@@ -849,6 +849,13 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
           recentConsolidations: [],
           verifiedEvidenceCount: 1,
           unresolvedGaps: ['Staging owner for Atlas is not recorded in memory.'],
+          sourceEvidence: [{
+            ref: 'e1', memoryVersionId: 'L0:source:v1', observationId: 'obs-test-source',
+            scope: { layer: 'project', id: 'atlas' }, text: 'I measured 12 mm.',
+            start: 0, end: 17, offsetUnit: 'unicode_code_point', sourceContentHash: 'source-hash',
+            renderedStart: 60, renderedEnd: 77, excerptHash: 'excerpt-hash',
+            eventTime: '2026-01-05T00:00:00.000Z', speakerId: 'Rin',
+          }],
         },
       })),
       forgetMemory,
@@ -911,11 +918,16 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(await screen.findByText('Staging owner for Atlas is not recorded in memory.')).toBeTruthy()
     expect(document.querySelector('[data-unresolved-gaps]')).toBeTruthy()
     expect(document.querySelector('[data-verified-evidence]')).toBeTruthy()
+    const sourceEvidence = document.querySelector('[data-source-evidence]')
+    expect(sourceEvidence?.textContent).toContain('I measured 12 mm.')
+    expect(sourceEvidence?.textContent).toContain('2026-01-05T00:00:00.000Z · Rin · e1')
     fireEvent.keyDown(window, { key: 'Escape' })
 
-    // 6. Orsus Memory Settings (Zero API keys, Storage selector, Compact Local Pack + Doctor)
+    // 6. Orsus Memory Settings (Zero API keys, v4 role labels, Storage selector, Compact Local Pack + Doctor)
     fireEvent.click(screen.getByRole('button', { name: en['memory.nav.settings'] }))
     expect(await screen.findByText(en['memory.settings.llmNoKeysNote'])).toBeTruthy()
+    expect(screen.getByLabelText(en['memory.settings.llmRoleWriter'])).toBeTruthy()
+    expect(screen.getByLabelText(en['memory.settings.llmRoleResolver'])).toBeTruthy()
     expect(screen.getAllByText(/gemini \/ gemini-3.5-flash/i).length).toBeGreaterThan(0)
     expect(screen.queryByPlaceholderText(/api key/i)).toBeNull()
     expect(screen.getByText(/Migrated legacy memory.sqlite/i)).toBeTruthy()
@@ -1004,6 +1016,49 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
         dirty: false,
         updatedAt: '2026-12-10T10:00:00.000Z',
       },
+      {
+        modelId: 'mm-timeline-1',
+        modelKey: 'scope_timeline',
+        modelKind: 'timeline' as const,
+        title: 'Space Chronological Timeline',
+        content: '[2026-12-10] Switched default storage to embedded SQLite.',
+        scopeLayer: 'space' as const,
+        scopeId: 'space-1',
+        sourceFactCount: 4,
+        sourceObservationCount: 7,
+        version: 3,
+        dirty: false,
+        updatedAt: '2026-12-10T10:05:00.000Z',
+      },
+      {
+        modelId: 'mm-topic-1',
+        modelKey: 'topic:storage',
+        modelKind: 'topic' as const,
+        title: 'Local-First Storage MemScene',
+        content: 'Prefers embedded SQLite with FTS5; avoids Docker prerequisites on desktop.',
+        scopeLayer: 'space' as const,
+        scopeId: 'space-1',
+        sourceFactCount: 5,
+        sourceObservationCount: 9,
+        version: 2,
+        dirty: false,
+        clusterCount: 4,
+        updatedAt: '2026-12-10T10:06:00.000Z',
+      },
+      {
+        modelId: 'mm-env-1',
+        modelKey: 'env:orsus-desktop',
+        modelKind: 'environment' as const,
+        title: 'Orsus Desktop UI Playbook',
+        content: 'Click Settings -> Models to bind a provider; run Doctor to verify FTS5 indexes.',
+        scopeLayer: 'space' as const,
+        scopeId: 'space-1',
+        sourceFactCount: 2,
+        sourceObservationCount: 3,
+        version: 1,
+        dirty: false,
+        updatedAt: '2026-12-10T10:07:00.000Z',
+      },
     ]
 
     const onOpenOrsusModelSettings = vi.fn()
@@ -1083,11 +1138,24 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     )
     expect(await screen.findByText('Project Atlas deploys on PostgreSQL 16.')).toBeTruthy()
 
-    // 1. Mental Models / Consolidated Knowledge view
+    // 1. Mental Models / Consolidated Knowledge view (all 5 kinds + filter pills + clusterCount badge)
     fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
     expect(await screen.findByText('Atlas Space Profile')).toBeTruthy()
+    expect(screen.getByText(/Historical timelines remain available/u)).toBeTruthy()
+    expect(screen.getByText('Space Chronological Timeline')).toBeTruthy()
+    expect(screen.getByText('Local-First Storage MemScene')).toBeTruthy()
+    expect(screen.getByText('Orsus Desktop UI Playbook')).toBeTruthy()
     expect(screen.getByText('6 facts · 14 observations')).toBeTruthy()
+    expect(screen.getByText('4 clustered')).toBeTruthy()
     expect(document.querySelector('[data-models-llm-required]')).toBeTruthy()
+    // Filter by Topic MemScene -> shows only topic card; filter by Entity (0 items) -> shows filtered empty state
+    fireEvent.click(document.querySelector('[data-filter-kind="topic"]')!)
+    expect(screen.getByText('Local-First Storage MemScene')).toBeTruthy()
+    expect(screen.queryByText('Space Chronological Timeline')).toBeNull()
+    fireEvent.click(document.querySelector('[data-filter-kind="entity"]')!)
+    expect(document.querySelector('[data-mental-models-empty-filtered]')).toBeTruthy()
+    fireEvent.click(document.querySelector('[data-filter-kind="all"]')!)
+    expect(screen.getByText('Orsus Desktop UI Playbook')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en['memory.models.refresh'] }))
     await waitFor(() => {
       expect(triggerReflect).toHaveBeenCalledWith({ force: true }, expect.any(AbortSignal))

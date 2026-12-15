@@ -94,6 +94,7 @@ const LLM_ROLE_ITEMS: readonly { readonly key: keyof MemoryExplorerLlmRoleOverri
   { key: 'router', labelKey: 'memory.settings.llmRoleRouter' },
   { key: 'writer', labelKey: 'memory.settings.llmRoleWriter' },
   { key: 'resolver', labelKey: 'memory.settings.llmRoleResolver' },
+  { key: 'judge', labelKey: 'memory.settings.llmRoleJudge' },
   { key: 'answer', labelKey: 'memory.settings.llmRoleAnswer' },
 ]
 

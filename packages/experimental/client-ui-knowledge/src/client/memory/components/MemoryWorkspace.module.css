@@ -2116,6 +2116,62 @@
   padding: 14px 0 24px;
 }
 
+.mentalModelsFilterBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+}
+
+.mentalModelFilterPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-6);
+  border: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-family: inherit;
+  font-size: var(--dsw-font-size-12);
+  font-weight: var(--dsw-font-weight-medium);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dsw-duration-fast) var(--dsw-ease-default),
+    color var(--dsw-duration-fast) var(--dsw-ease-default),
+    border-color var(--dsw-duration-fast) var(--dsw-ease-default);
+}
+
+.mentalModelFilterPill:hover {
+  background: var(--dsw-bg-hover);
+  color: var(--dsw-text-1);
+}
+
+.mentalModelFilterPill[data-active='true'] {
+  background: var(--dsw-bg-active);
+  border-color: var(--dsw-border-default);
+  color: var(--dsw-text-1);
+}
+
+.mentalModelFilterCount {
+  font-family: var(--dsw-font-mono);
+  font-size: 11px;
+  color: var(--dsw-text-3);
+}
+
+.mentalModelFilterPill[data-active='true'] .mentalModelFilterCount {
+  color: var(--dsw-text-2);
+}
+
+.mentalModelKindBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
 .mentalModelCard {
   padding: 14px 16px;
   border-radius: var(--dsw-radius-8);

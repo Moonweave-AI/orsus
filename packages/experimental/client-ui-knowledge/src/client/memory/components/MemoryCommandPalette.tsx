@@ -314,13 +314,30 @@ export function MemoryCommandPalette({
                     </button>
                   </div>
                 </div>
-                <div className={css.askAnswerCard}>
-                  {askResult.abstentionRequired === true
-                    ? t('memory.ask.abstainNotice')
-                    : askResult.answer !== undefined && askResult.answer.length > 0
-                      ? formatCleanMemoryText(askResult.answer)
-                      : t('memory.ask.emptyResult')}
-                </div>
+                {(askResult.abstentionRequired === true || (askResult.answer?.length ?? 0) > 0
+                  || (askResult.sourceEvidence?.length ?? 0) === 0) && (
+                  <div className={css.askAnswerCard}>
+                    {askResult.abstentionRequired === true
+                      ? t('memory.ask.abstainNotice')
+                      : askResult.answer
+                        ? formatCleanMemoryText(askResult.answer)
+                        : t('memory.ask.emptyResult')}
+                  </div>
+                )}
+                {askResult.sourceEvidence !== undefined && askResult.sourceEvidence.length > 0 && (
+                  <div className={css.filterSection} data-source-evidence="">
+                    <span className={css.filterLabel}>{t('memory.ask.sourceEvidenceHeading')}</span>
+                    {askResult.sourceEvidence.map(item => (
+                      <div key={item.ref} className={css.citationCard}>
+                        <span className={css.inspSub}>
+                          {[item.eventTime ?? item.recordedAt, item.speakerId ?? item.speakerRole, item.ref]
+                            .filter(part => part !== undefined).join(' · ')}
+                        </span>
+                        <p className={css.citationExcerpt}>{item.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {askResult.degradedChannels !== undefined && askResult.degradedChannels.length > 0 && (
                   <span className={css.inspSub}>{t('memory.ask.degradedNotice')}</span>
                 )}

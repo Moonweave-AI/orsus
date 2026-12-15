@@ -17,6 +17,7 @@ import {
   type ConsolidationOptions,
   type ConsolidationRunRecord,
   type EngineBitemporalFactVersion,
+  type EngineBitemporalHistoryResult,
   type EngineConflictItem,
   type EngineDeletionClosureReceipt,
   type EngineMentalModelItem,
@@ -1205,11 +1206,10 @@ export class KnowledgeController extends TypertRemoteService {
         ...(trace?.layerTokenUsage ?? {}),
       }
 
-      const synthesizedAnswer = formatCleanMemoryText(
-        evidenceResult?.answer !== undefined && evidenceResult.answer.trim().length > 0
-          ? evidenceResult.answer
-          : synthesizeMemoryAnswer(fallbackRecall?.items ?? bundle.facts, bundle.facts),
-      )
+      const reader = evidenceResult ?? bundle
+      const sourceEvidence = reader.sourceEvidence
+      const synthesizedAnswer = formatCleanMemoryText(evidenceResult?.answer
+        ?? (sourceEvidence === undefined ? synthesizeMemoryAnswer(fallbackRecall?.items ?? bundle.facts, bundle.facts) : ''))
       const unresolvedGaps = (evidenceResult?.unresolvedGaps ?? [])
         .map(gap => formatCleanMemoryText(gap))
         .filter(gap => gap.length > 0)
@@ -1217,7 +1217,7 @@ export class KnowledgeController extends TypertRemoteService {
         .map(item => ({ objectId: item.objectId, text: formatCleanMemoryText(item.text) }))
         .filter(item => item.text.length > 0)
       const verifiedEvidenceCount = evidenceResult !== undefined
-        ? evidenceResult.candidates.length
+        ? evidenceResult.candidates.filter(item => item.objectKind === 'fact' && item.epistemicStatus === 'supported').length
         : bundle.facts.length
 
       return {
@@ -1258,6 +1258,8 @@ export class KnowledgeController extends TypertRemoteService {
           .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
           .slice(0, 6),
         verifiedEvidenceCount,
+        ...(sourceEvidence === undefined ? {} : { sourceEvidence }),
+        ...(reader.readerReceipt === undefined ? {} : { readerReceipt: reader.readerReceipt }),
         ...(unresolvedGaps.length > 0 ? { unresolvedGaps } : {}),
         ...(evidenceResult?.abstentionRequired === true ? { abstentionRequired: true } : {}),
         ...(evidenceResult !== undefined && evidenceResult.degradedChannels.length > 0
@@ -1286,39 +1288,48 @@ export class KnowledgeController extends TypertRemoteService {
     const asker = this.authenticate()
     const parsed = parseFactHistoryRequest(request)
     const factId = parsed.factId
+    const temporal = parsed.validAt !== undefined || parsed.recordedAt !== undefined
     const owner = this.memoryOwner(asker.spaceId)
     const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
     const owners = this.candidateOwners(asker, owner, unboundSessions)
     const engine = this.ctx.get('memoryEngine')
     try {
-      const engineHistory = engine === undefined
-        ? undefined
-        : await optionalEngineCall(
-          () => engine.getBitemporalHistory(owner, factId, {
-            ...(parsed.validAt === undefined ? {} : { validAt: parsed.validAt }),
-            ...(parsed.recordedAt === undefined ? {} : { recordedAt: parsed.recordedAt }),
-          }),
-          undefined,
-        )
-      signal.throwIfAborted()
+      const scopes = this.explorerScopes(asker, owners, 'all', unboundSessions)
       let best: {
         readonly versions: readonly MemoryFact[]
         readonly lifecycleEvents: readonly MemoryLifecycleEvent[]
       } = { versions: [], lifecycleEvents: [] }
-      for (const candidate of owners) {
-        const result = await optionalMemoryRead(
-          () => this.ctx.memory.getFactHistory(candidate, FactId(factId), this.explorerScopes(asker, owners, 'all', unboundSessions)),
-          { factId: FactId(factId), versions: [], lifecycleEvents: [] },
-        )
-        signal.throwIfAborted()
-        if (result.versions.length > best.versions.length || result.lifecycleEvents.length > best.lifecycleEvents.length) {
-          best = result
-          if (best.versions.length > 0) break
+      let engineHistory: EngineBitemporalHistoryResult | undefined
+      if (temporal) {
+        if (engine === undefined) throw unavailable('memory-search', 'Point-in-time memory history is unavailable.')
+        engineHistory = await engine.getBitemporalHistory(owner, factId, {
+          scopes,
+          validAt: parsed.validAt,
+          recordedAt: parsed.recordedAt,
+        })
+      } else {
+        for (const candidate of owners) {
+          const read = () => this.ctx.memory.getFactHistory(candidate, FactId(factId), scopes)
+          const result = await optionalMemoryRead(read, {
+            factId: FactId(factId), versions: [], lifecycleEvents: [],
+          })
+          signal.throwIfAborted()
+          if (result.versions.length > best.versions.length || result.lifecycleEvents.length > best.lifecycleEvents.length) {
+            best = result
+            if (best.versions.length > 0) break
+          }
+        }
+        if (engine !== undefined) {
+          const read = () => engine.getBitemporalHistory(owner, factId, { scope: best.versions[0]?.scope })
+          engineHistory = await optionalEngineCall(read, undefined)
         }
       }
-      const versionsSource = engineHistory !== undefined && engineHistory.versions.length > 0
-        ? engineHistory.versions.map(versionToMemoryFact)
-        : best.versions
+      signal.throwIfAborted()
+      const versionsSource = temporal
+        ? (engineHistory?.versions ?? []).map(versionToMemoryFact)
+        : engineHistory !== undefined && engineHistory.versions.length > 0
+          ? engineHistory.versions.map(versionToMemoryFact)
+          : best.versions
       const versionsRaw = versionsSource.map(fact => serializeFact(fact, owner))
       const sourceIds = [...new Set(versionsRaw.map(fact => fact.sourceSessionId))]
       const titles = await this.resolveReadableSessionTitles(asker, sourceIds, signal)
@@ -1339,7 +1350,7 @@ export class KnowledgeController extends TypertRemoteService {
               ? fact.metadata['refLabel'].trim()
               : undefined),
         })),
-        lifecycleEvents: best.lifecycleEvents.map(serializeLifecycleEvent),
+        lifecycleEvents: temporal ? [] : best.lifecycleEvents.map(serializeLifecycleEvent),
         ...(sourceObservations.length > 0 ? { sourceObservations } : {}),
       }
     } catch (error) {
@@ -1520,8 +1531,12 @@ export class KnowledgeController extends TypertRemoteService {
     const edgeId = requireEdgeId(request)
     const owner = this.memoryOwner(asker.spaceId)
     try {
-      await this.forAuthorizedOwner(asker, owner, signal, candidate =>
-        this.ctx.memory.invalidateEdge(candidate, MemoryEdgeId(edgeId), new Date(), 'Invalidated from Memory Explorer'))
+      const unbound = await this.unboundLocalSessionIds(asker, signal)
+      const scopes = this.explorerScopes(asker, this.candidateOwners(asker, owner, unbound), 'all', unbound)
+        .filter(scope => scope.layer !== 'global' || scope.id === asker.principalId)
+      this.assertAsker(asker)
+      signal.throwIfAborted()
+      await this.ctx.memory.invalidateEdge(owner, MemoryEdgeId(edgeId), new Date(), 'Invalidated from Memory Explorer', scopes)
       return { ok: true, edgeId }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -1817,7 +1832,7 @@ export class KnowledgeController extends TypertRemoteService {
         storageMode: parsed.storageMode ?? fallback.storageMode,
         llm: {
           ...fallback.llm,
-          roleOverrides: { ...fallback.llm.roleOverrides, ...(parsed.llmRoleOverrides ?? {}) },
+          roleOverrides: parsed.llmRoleOverrides ?? fallback.llm.roleOverrides,
         },
       }
     } catch (error) {
@@ -2044,7 +2059,7 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * List consolidated v3 Mental Models (Profile, Entity, Topic) across authorized scopes.
+   * List consolidated Mental Models (`profile`, `timeline`, `topic`, `entity`, `environment`) across authorized scopes.
    * @param request - optional model kind filter and limit.
    * @param signal - cancellation for this call.
    * @returns sanitized Mental Models ready for Memory Studio display.
@@ -2081,7 +2096,7 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Trigger LLM-native Reflect consolidation to refresh Profile and Entity/Topic Mental Models.
+   * Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic MemScene, Entity, and Environment Mental Models.
    * @param request - optional force refresh toggle.
    * @param signal - cancellation for this call.
    * @returns refreshed Mental Models, or an explicit `llmNotConfigured` flag when Orsus has no configured LLM.
@@ -2286,6 +2301,7 @@ export class KnowledgeController extends TypertRemoteService {
     }
     add(ResidentId(`global:${asker.principalId}`))
     add(ResidentId(`space:${asker.spaceId}`))
+    add(ResidentId(`project:${asker.spaceId}`))
     if (this.isPrimarySpace(asker.spaceId)) {
       add(ResidentId('global:default'))
       add(ResidentId('space:default'))
@@ -3109,15 +3125,17 @@ function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateE
   let llmRoleOverrides: MemoryExplorerLlmRoleOverrides | undefined
   if (value.llmRoleOverrides !== undefined) {
     if (!plain(value.llmRoleOverrides)) throw badRequest()
-    assertAllowedKeys(value.llmRoleOverrides, new Set(['router', 'writer', 'resolver', 'answer']))
+    assertAllowedKeys(value.llmRoleOverrides, new Set(['router', 'writer', 'resolver', 'judge', 'answer']))
     const router = optionalString(value.llmRoleOverrides.router, 160)
     const writer = optionalString(value.llmRoleOverrides.writer, 160)
     const resolver = optionalString(value.llmRoleOverrides.resolver, 160)
+    const judge = optionalString(value.llmRoleOverrides.judge, 160)
     const answer = optionalString(value.llmRoleOverrides.answer, 160)
     llmRoleOverrides = {
       ...(router === undefined ? {} : { router }),
       ...(writer === undefined ? {} : { writer }),
       ...(resolver === undefined ? {} : { resolver }),
+      ...(judge === undefined ? {} : { judge }),
       ...(answer === undefined ? {} : { answer }),
     }
   }
@@ -3205,12 +3223,20 @@ function parseRepairEngineRequest(value: unknown): MemoryExplorerRepairEngineReq
   return { action: value.action }
 }
 
+function isMentalModelKind(value: unknown): value is EngineMentalModelKind {
+  return value === 'profile'
+    || value === 'entity'
+    || value === 'topic'
+    || value === 'timeline'
+    || value === 'environment'
+}
+
 function parseListMentalModelsRequest(value: unknown): MemoryExplorerListMentalModelsRequest {
   if (!plain(value)) throw badRequest()
   assertAllowedKeys(value, new Set(['kind', 'limit']))
   let kind: EngineMentalModelKind | undefined
   if (value.kind !== undefined) {
-    if (value.kind !== 'profile' && value.kind !== 'entity' && value.kind !== 'topic') throw badRequest()
+    if (!isMentalModelKind(value.kind)) throw badRequest()
     kind = value.kind
   }
   let limit: number | undefined
@@ -3254,6 +3280,7 @@ function sanitizeMentalModel(item: EngineMentalModelItem): MemoryExplorerMentalM
     sourceObservationCount: item.sourceObservationIds.length,
     version: item.version,
     dirty: item.dirty,
+    ...(item.clusterCount === undefined ? {} : { clusterCount: item.clusterCount }),
     updatedAt: item.updatedAt,
   }
 }
@@ -3394,7 +3421,8 @@ function versionToMemoryFact(version: EngineBitemporalFactVersion): MemoryFact {
     predicate: version.predicate,
     scope: version.scope,
     kind: 'fact',
-    pinned: version.mandatoryConstraint,
+    pinned: version.pinned ?? version.mandatoryConstraint,
+    ...(version.paused === undefined ? {} : { paused: version.paused }),
     validFrom: new Date(version.validFrom),
     ...(version.validTo === null ? {} : { validTo: new Date(version.validTo), invalidAt: new Date(version.validTo) }),
     recordedFrom: new Date(version.recordedFrom),

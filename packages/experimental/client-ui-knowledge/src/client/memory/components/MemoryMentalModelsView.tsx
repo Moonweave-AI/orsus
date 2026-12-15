@@ -1,14 +1,16 @@
 /**
- * Consolidated Knowledge & Mental Models view for Orsus Memory v3.
- * Renders evolving Scope Profile, Entity, and Topic reflection pages grounded in verified facts,
- * with manual LLM-native Reflect refresh and actionable `LLM_NOT_CONFIGURED` guidance.
+ * Consolidated Knowledge & Mental Models view for Orsus Memory.
+ * Renders evolving Scope Profile, Timeline, Topic MemScene, Entity, and Environment reflection pages
+ * grounded in verified facts, with kind filter pills, manual LLM-native Reflect refresh, and
+ * actionable `LLM_NOT_CONFIGURED` guidance.
  */
 
+import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { MemoryExplorerMentalModel, MemoryExplorerMentalModelKind } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
-import { MemoryIcon } from '../design/icons.tsx'
+import { MemoryIcon, type MemoryIconName } from '../design/icons.tsx'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryMentalModelsView}. */
@@ -21,10 +23,28 @@ export interface MemoryMentalModelsViewProps {
   readonly onOpenOrsusModelSettings?: (() => void) | undefined
 }
 
+const KIND_ORDER: readonly MemoryExplorerMentalModelKind[] = [
+  'profile',
+  'timeline',
+  'topic',
+  'entity',
+  'environment',
+]
+
 const KIND_LABELS: Readonly<Record<MemoryExplorerMentalModelKind, KnowledgeKey>> = {
   profile: 'memory.models.kind.profile',
-  entity: 'memory.models.kind.entity',
+  timeline: 'memory.models.kind.timeline',
   topic: 'memory.models.kind.topic',
+  entity: 'memory.models.kind.entity',
+  environment: 'memory.models.kind.environment',
+}
+
+const KIND_ICONS: Readonly<Record<MemoryExplorerMentalModelKind, MemoryIconName>> = {
+  profile: 'globe',
+  timeline: 'clock',
+  topic: 'layers',
+  entity: 'brain-circuit',
+  environment: 'code',
 }
 
 function formatShortTimestamp(iso: string): string {
@@ -34,7 +54,8 @@ function formatShortTimestamp(iso: string): string {
 }
 
 /**
- * Render consolidated v3 Mental Models (Scope Profile, Entity, and Topic pages) with Reflect refresh.
+ * Render consolidated Mental Models (Scope Profile, Timeline, Topic MemScene, Entity, and Environment pages)
+ * with monochrome category filter pills and Reflect refresh.
  * @param props - models list, loading/LLM configuration state, and refresh/settings handlers.
  * @returns consolidated knowledge view element.
  */
@@ -46,6 +67,27 @@ export function MemoryMentalModelsView({
   onRefresh,
   onOpenOrsusModelSettings,
 }: MemoryMentalModelsViewProps): ReactElement {
+  const [selectedKind, setSelectedKind] = useState<'all' | MemoryExplorerMentalModelKind>('all')
+
+  const countsByKind = useMemo(() => {
+    const counts: Record<MemoryExplorerMentalModelKind, number> = {
+      profile: 0,
+      timeline: 0,
+      topic: 0,
+      entity: 0,
+      environment: 0,
+    }
+    for (const item of models) {
+      counts[item.modelKind] += 1
+    }
+    return counts
+  }, [models])
+
+  const visibleModels = useMemo(
+    () => (selectedKind === 'all' ? models : models.filter(item => item.modelKind === selectedKind)),
+    [models, selectedKind],
+  )
+
   return (
     <div className={css.listPane} data-memory-models-panel="">
       <div className={css.listInner}>
@@ -83,15 +125,60 @@ export function MemoryMentalModelsView({
           </div>
         )}
 
+        {models.length > 0 && (
+          <div
+            className={css.mentalModelsFilterBar}
+            role="tablist"
+            aria-label={t('memory.models.title')}
+            data-mental-models-filter-bar=""
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedKind === 'all'}
+              data-active={selectedKind === 'all' || undefined}
+              data-filter-kind="all"
+              className={css.mentalModelFilterPill}
+              onClick={() => { setSelectedKind('all') }}
+            >
+              <span>{t('memory.models.filterAll')}</span>
+              <span className={css.mentalModelFilterCount}>{models.length}</span>
+            </button>
+            {KIND_ORDER.map(kind => (
+              <button
+                key={kind}
+                type="button"
+                role="tab"
+                aria-selected={selectedKind === kind}
+                data-active={selectedKind === kind || undefined}
+                data-filter-kind={kind}
+                className={css.mentalModelFilterPill}
+                onClick={() => { setSelectedKind(kind) }}
+              >
+                <MemoryIcon name={KIND_ICONS[kind]} size={12} />
+                <span>{t(KIND_LABELS[kind])}</span>
+                <span className={css.mentalModelFilterCount}>{countsByKind[kind]}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {models.length === 0 ? (
           <div className={css.emptyCenter}>
             <span className={css.emptyIcon}><MemoryIcon name="sparkles" size={24} /></span>
             <h3 className={css.emptyTitle}>{t('memory.models.emptyTitle')}</h3>
             <p className={css.emptyBody}>{t('memory.models.emptyDesc')}</p>
           </div>
+        ) : visibleModels.length === 0 ? (
+          <div className={css.emptyCenter} data-mental-models-empty-filtered="">
+            <span className={css.emptyIcon}>
+              <MemoryIcon name={selectedKind === 'all' ? 'sparkles' : KIND_ICONS[selectedKind]} size={22} />
+            </span>
+            <p className={css.emptyBody}>{t('memory.models.emptyFiltered')}</p>
+          </div>
         ) : (
           <div className={css.mentalModelsList}>
-            {models.map(item => (
+            {visibleModels.map(item => (
               <article
                 key={item.modelId}
                 className={css.mentalModelCard}
@@ -99,10 +186,18 @@ export function MemoryMentalModelsView({
               >
                 <div className={css.mentalModelHead}>
                   <div className={css.mentalModelTitleRow}>
-                    <span className={css.statusBadge}>{t(KIND_LABELS[item.modelKind])}</span>
+                    <span className={`${css.statusBadge} ${css.mentalModelKindBadge}`}>
+                      <MemoryIcon name={KIND_ICONS[item.modelKind]} size={12} />
+                      <span>{t(KIND_LABELS[item.modelKind])}</span>
+                    </span>
                     <h3 className={css.mentalModelTitle}>{item.title}</h3>
                   </div>
                   <div className={css.mentalModelBadges}>
+                    {item.clusterCount !== undefined && item.clusterCount > 1 && (
+                      <span className={css.statusBadge} data-mental-model-cluster-count={item.clusterCount}>
+                        {t('memory.models.clusterBadge', { count: item.clusterCount })}
+                      </span>
+                    )}
                     {item.dirty && (
                       <span className={css.statusBadge}>{t('memory.models.dirtyBadge')}</span>
                     )}

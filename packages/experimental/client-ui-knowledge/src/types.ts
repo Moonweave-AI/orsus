@@ -1,6 +1,7 @@
 /** Question answers, log-only evidence records, and Memory Explorer Remote DTOs. */
 
 import type { Branded } from '@moonweaveai/orsus-brand'
+import type { MemoryReaderReceipt, MemorySourceEvidence } from '@moonweaveai/orsus-experimental-memory'
 import type { KnowledgePublicationLanguage } from './publication-locales.ts'
 
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -651,10 +652,14 @@ export interface MemoryExplorerTraceResult {
   readonly compiledEpisodesCount: number
   readonly compiledProceduresCount: number
   readonly recentConsolidations: readonly MemoryExplorerConsolidationRun[]
-  /** Unresolved MemR3 knowledge gaps (`unresolved`) distinguishing what Orsus does not yet know. */
+  /** Requested evidence gaps that remain unresolved. */
   readonly unresolvedGaps?: readonly string[] | undefined
   /** Count of grounded evidence items verified against current storage. */
   readonly verifiedEvidenceCount?: number | undefined
+  /** Verbatim source excerpts from the authorized reader context. */
+  readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined
+  /** Audit identity of that same context. */
+  readonly readerReceipt?: MemoryReaderReceipt | undefined
   /** True when the verified engine recommends abstaining due to missing or deleted evidence. */
   readonly abstentionRequired?: boolean | undefined
   /** Retrieval channels degraded during this query (e.g. offline vector fallback). */
@@ -680,6 +685,7 @@ export interface MemoryExplorerLlmRoleOverrides {
   readonly router?: string | undefined
   readonly writer?: string | undefined
   readonly resolver?: string | undefined
+  readonly judge?: string | undefined
   readonly answer?: string | undefined
 }
 
@@ -694,8 +700,8 @@ export interface MemoryExplorerDoctorComponent {
 /** Hardware-adaptive local retrieval tier identifier. */
 export type MemoryExplorerHardwareTierId = 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced'
 
-/** Consolidated v3 Mental Model category synthesized by the Reflect primitive. */
-export type MemoryExplorerMentalModelKind = 'profile' | 'entity' | 'topic'
+/** Consolidated Mental Model category synthesized by the Reflect primitive. */
+export type MemoryExplorerMentalModelKind = 'profile' | 'entity' | 'topic' | 'timeline' | 'environment'
 
 /** One consolidated Mental Model reflection page rendered in Memory Studio. */
 export interface MemoryExplorerMentalModel {
@@ -710,16 +716,17 @@ export interface MemoryExplorerMentalModel {
   readonly sourceObservationCount: number
   readonly version: number
   readonly dirty: boolean
+  readonly clusterCount?: number | undefined
   readonly updatedAt: string
 }
 
-/** Request to list consolidated v3 Mental Models across authorized scopes. */
+/** Request to list consolidated Mental Models across authorized scopes. */
 export interface MemoryExplorerListMentalModelsRequest {
   readonly kind?: MemoryExplorerMentalModelKind | undefined
   readonly limit?: number | undefined
 }
 
-/** Response carrying consolidated v3 Mental Models for the active Space. */
+/** Response carrying consolidated Mental Models for the active Space. */
 export interface MemoryExplorerListMentalModelsResult {
   readonly models: readonly MemoryExplorerMentalModel[]
 }

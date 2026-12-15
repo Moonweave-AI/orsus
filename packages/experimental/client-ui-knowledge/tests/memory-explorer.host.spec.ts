@@ -1,6 +1,6 @@
 /** Host controller tests for the 5-layer Memory Explorer Remote methods. */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -1059,6 +1059,64 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(lite.facts.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('publishes exact timed history and preserves an empty result after revocation', async () => {
+    const { ctx, controller, memory, spaceId, asAlice } = await createHostFixture()
+    const first = await asAlice(signal => controller.createMemory({
+      statement: 'Gauge is on shelf C.', layer: 'project', kind: 'fact', entities: ['Gauge'],
+    }, signal))
+    const factId = first.factId
+    if (factId === undefined) throw new Error('Expected an existing legacy fact for the timed read')
+    const validAt = '2026-01-20T00:00:00.000Z'
+    const early = '2026-02-15T00:00:00.000Z'
+    const late = '2026-04-01T00:00:00.000Z'
+    const known = '2026-03-01T00:00:00.000Z'
+    const ask = (recordedAt: string) => asAlice(signal => controller.getFactHistory({ factId, validAt, recordedAt }, signal))
+    await expect(ask(early)).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+
+    let revoked = false
+    const read = vi.fn<OrsusMemoryEngineService['getBitemporalHistory']>(async (_owner, id, options) => {
+      const beforeChange = options?.recordedAt === early
+      return {
+        factId: id,
+        versions: revoked && !beforeChange ? [] : [{
+          factId: id,
+          revision: beforeChange ? 1 : 2,
+          statement: 'Gauge is on shelf C.',
+          subjectId: 'Gauge',
+          predicate: 'storage',
+          scope: { layer: 'project', id: spaceId },
+          epistemicKind: 'reported_fact',
+          epistemicStatus: 'supported',
+          retentionStatus: 'active',
+          validFrom: '2026-01-01T00:00:00.000Z',
+          validTo: beforeChange ? null : '2026-02-01T00:00:00.000Z',
+          recordedFrom: beforeChange ? '2026-01-05T00:00:00.000Z' : known,
+          recordedTo: beforeChange ? known : null,
+          supersedesFactId: null,
+          mandatoryConstraint: false,
+          sourceCitations: [],
+        }],
+        sourceObservations: [],
+      }
+    })
+    ctx.provide('memoryEngine', { getBitemporalHistory: read })
+    const legacyHistory = vi.spyOn(memory, 'getFactHistory')
+    const before = await ask(early)
+    const after = await ask(late)
+    revoked = true
+    const afterForget = await ask(late)
+    expect(legacyHistory).not.toHaveBeenCalled()
+    const scopes = read.mock.calls[0]?.[2]?.scopes
+    expect(scopes).toContainEqual({ layer: 'project', id: spaceId })
+    expect(read.mock.calls.map(([, id, options]) => [id, options])).toEqual(
+      [early, late, late].map(recordedAt => [factId, { validAt, recordedAt, scopes }]),
+    )
+    const recorded = await readFile(new URL('./expected/timed-fact-history.json', import.meta.url), 'utf8')
+    const expected: unknown = JSON.parse(recorded.replaceAll('__SPACE_ID__', spaceId).replaceAll('__FACT_ID__', factId))
+    const response: unknown = JSON.parse(JSON.stringify({ before, after, afterForget }))
+    expect(response).toEqual(expected)
+  })
+
   it('delegates bitemporal As-Of, conflicts/skills review, MemR3 gaps, D_closure deletion, and zero-API-key settings to ctx.memoryEngine', async () => {
     const { ctx, spaceId, asAlice } = await createHostFixture()
     const engineStatus = {
@@ -1363,20 +1421,65 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       },
     })
 
-    const sampleModel = {
-      modelId: 'mm-profile-1',
-      modelKey: 'scope_profile',
-      modelKind: 'profile' as const,
-      title: 'Workspace Profile (sessionId=11111111-2222-4333-8444-555555555555)',
-      content: 'Orsus defaults to embedded SQLite with unified LLM-native retention.',
-      scope: { layer: 'space' as const, id: spaceId },
-      sourceFactIds: ['f1', 'f2'],
-      sourceObservationIds: ['o1', 'o2', 'o3'],
-      version: 2,
-      dirty: false,
-      updatedAt: '2026-12-10T10:00:00.000Z',
-    }
-    const listMentalModelsSpy = vi.fn<NonNullable<OrsusMemoryEngineService['listMentalModels']>>(async () => [sampleModel])
+    const sampleModels = [
+      {
+        modelId: 'mm-profile-1',
+        modelKey: 'scope_profile',
+        modelKind: 'profile' as const,
+        title: 'Workspace Profile (sessionId=11111111-2222-4333-8444-555555555555)',
+        content: 'Orsus defaults to embedded SQLite with unified LLM-native retention.',
+        scope: { layer: 'space' as const, id: spaceId },
+        sourceFactIds: ['f1', 'f2'],
+        sourceObservationIds: ['o1', 'o2', 'o3'],
+        version: 2,
+        dirty: false,
+        updatedAt: '2026-12-10T10:00:00.000Z',
+      },
+      {
+        modelId: 'mm-timeline-1',
+        modelKey: 'scope_timeline',
+        modelKind: 'timeline' as const,
+        title: 'Chronological Timeline',
+        content: '[2026-12-10] Migrated default storage to embedded SQLite.',
+        scope: { layer: 'space' as const, id: spaceId },
+        sourceFactIds: ['f1'],
+        sourceObservationIds: ['o1'],
+        version: 1,
+        dirty: false,
+        updatedAt: '2026-12-10T10:01:00.000Z',
+      },
+      {
+        modelId: 'mm-topic-1',
+        modelKey: 'topic:storage',
+        modelKind: 'topic' as const,
+        title: 'Storage Architecture MemScene',
+        content: 'Prefers embedded SQLite locally; avoids mandatory Docker containers.',
+        scope: { layer: 'space' as const, id: spaceId },
+        sourceFactIds: ['f1', 'f2'],
+        sourceObservationIds: ['o1', 'o2'],
+        version: 3,
+        dirty: false,
+        clusterCount: 4,
+        updatedAt: '2026-12-10T10:02:00.000Z',
+      },
+      {
+        modelId: 'mm-env-1',
+        modelKey: 'env:orsus-desktop',
+        modelKind: 'environment' as const,
+        title: 'Orsus Desktop Environment',
+        content: 'Open Settings -> Models to bind a default LLM provider before running Reflect.',
+        scope: { layer: 'space' as const, id: spaceId },
+        sourceFactIds: ['f2'],
+        sourceObservationIds: ['o3'],
+        version: 1,
+        dirty: false,
+        updatedAt: '2026-12-10T10:03:00.000Z',
+      },
+    ]
+    const listMentalModelsSpy = vi.fn<NonNullable<OrsusMemoryEngineService['listMentalModels']>>(async (_r, opts) => {
+      if (opts?.kind === undefined) return sampleModels
+      return sampleModels.filter(item => item.modelKind === opts.kind)
+    })
     const triggerReflectSpy = vi.fn<NonNullable<OrsusMemoryEngineService['triggerReflect']>>(async () => {
       if (!llmConfigured) {
         const err = Object.assign(new Error('LLM_NOT_CONFIGURED: configure an Orsus model'), { code: 'LLM_NOT_CONFIGURED' })
@@ -1384,7 +1487,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       }
       return {
         scope: { layer: 'space' as const, id: spaceId },
-        updatedModels: [{ ...sampleModel, version: 3 }],
+        updatedModels: [{ ...sampleModels[0]!, version: 3 }],
       }
     })
 
@@ -1491,12 +1594,20 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(initial.localModel.tiers?.length).toBe(3)
     expect(initial.doctor.remediationAction).toBe('reindex_storage')
 
-    // v3 Mental Models list sanitizes raw UUIDs and exposes counts (never internal IDs)
-    const listed = await asAlice(signal => controller.listMentalModels({ kind: 'profile' }, signal))
-    expect(listed.models).toHaveLength(1)
-    expect(listed.models[0]?.title).not.toContain('11111111-2222-4333-8444-555555555555')
-    expect(listed.models[0]?.sourceFactCount).toBe(2)
-    expect(listed.models[0]?.sourceObservationCount).toBe(3)
+    // v4 Mental Models list sanitizes raw UUIDs, supports all 5 kinds, and exposes counts + clusterCount
+    const listedAll = await asAlice(signal => controller.listMentalModels({}, signal))
+    expect(listedAll.models).toHaveLength(4)
+    const listedProfile = await asAlice(signal => controller.listMentalModels({ kind: 'profile' }, signal))
+    expect(listedProfile.models).toHaveLength(1)
+    expect(listedProfile.models[0]?.title).not.toContain('11111111-2222-4333-8444-555555555555')
+    expect(listedProfile.models[0]?.sourceFactCount).toBe(2)
+    expect(listedProfile.models[0]?.sourceObservationCount).toBe(3)
+    const listedTopic = await asAlice(signal => controller.listMentalModels({ kind: 'topic' }, signal))
+    expect(listedTopic.models[0]?.clusterCount).toBe(4)
+    const listedTimeline = await asAlice(signal => controller.listMentalModels({ kind: 'timeline' }, signal))
+    expect(listedTimeline.models[0]?.modelKind).toBe('timeline')
+    const listedEnv = await asAlice(signal => controller.listMentalModels({ kind: 'environment' }, signal))
+    expect(listedEnv.models[0]?.modelKind).toBe('environment')
     await expect(
       asAlice(signal => controller.listMentalModels({ kind: 'invalid' } as never, signal)),
     ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
