@@ -172,7 +172,10 @@ async function setupEngine(options: EngineFixtureOptions = {}) {
         id,
         name: 'Alice',
         state: 'active',
+        charterRevision: 1,
         charter: {
+          residentId: id,
+          revision: 1,
           role: { title: 'Engineer' },
           purpose: 'Maintain memory.',
           domains: [],
@@ -190,8 +193,7 @@ async function setupEngine(options: EngineFixtureOptions = {}) {
           personaPage: { spaceId: 's', pageId: 'p' },
           kpis: [],
         },
-        createdAt: NOW,
-        updatedAt: NOW,
+        createdAt: NOW.getTime(),
       } as ReturnType<ResidentService['get']>),
     }
     const bindingsStub: Pick<ResidentBindingService, 'boundResidentId'> = {
@@ -483,8 +485,6 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
     await ctx.humanInbox.decide(inboxItem.id, 'approved', {
       kind: 'human',
       principal: 'owner',
-      at: NOW,
-      requestId: 'approve-forget-1',
     })
     const forgetResult = await forgetPromise
     agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
@@ -537,8 +537,6 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
     await ctx.humanInbox.decide(inboxItem.id, 'rejected', {
       kind: 'human',
       principal: 'owner',
-      at: NOW,
-      requestId: 'reject-forget-1',
     })
     const forgetResult = await forgetPromise
     agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

@@ -39,7 +39,7 @@ describe('screen permissions', () => {
     const report = await probeScreenPermissions({
       platform: 'darwin',
       systemPreferences: mac.preferences,
-      probeInputMonitoring: async () => 'granted',
+      probeInputMonitoring: async () => 'granted' as const,
     })
 
     expect(mac.isTrustedAccessibilityClient).toHaveBeenCalledExactlyOnceWith(false)
