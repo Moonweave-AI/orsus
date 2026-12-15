@@ -1,0 +1,62 @@
+{
+  "before": {
+    "factId": "__FACT_ID__",
+    "versions": [
+      {
+        "id": "__FACT_ID__",
+        "statement": "Gauge is on shelf C.",
+        "entities": ["Gauge"],
+        "entity": "Gauge",
+        "predicate": "storage",
+        "scopeLayer": "project",
+        "scopeId": "__SPACE_ID__",
+        "kind": "fact",
+        "trust": "internal",
+        "pinned": false,
+        "paused": false,
+        "accessCount": 0,
+        "validFrom": "2026-01-01T00:00:00.000Z",
+        "recordedFrom": "2026-01-05T00:00:00.000Z",
+        "recordedTo": "2026-03-01T00:00:00.000Z",
+        "epistemicStatus": "supported",
+        "revision": 1,
+        "sourceSessionId": "explorer:engine",
+        "sourceSeq": 0
+      }
+    ],
+    "lifecycleEvents": []
+  },
+  "after": {
+    "factId": "__FACT_ID__",
+    "versions": [
+      {
+        "id": "__FACT_ID__",
+        "statement": "Gauge is on shelf C.",
+        "entities": ["Gauge"],
+        "entity": "Gauge",
+        "predicate": "storage",
+        "scopeLayer": "project",
+        "scopeId": "__SPACE_ID__",
+        "kind": "fact",
+        "trust": "internal",
+        "pinned": false,
+        "paused": false,
+        "accessCount": 0,
+        "validFrom": "2026-01-01T00:00:00.000Z",
+        "validTo": "2026-02-01T00:00:00.000Z",
+        "invalidAt": "2026-02-01T00:00:00.000Z",
+        "recordedFrom": "2026-03-01T00:00:00.000Z",
+        "epistemicStatus": "supported",
+        "revision": 2,
+        "sourceSessionId": "explorer:engine",
+        "sourceSeq": 0
+      }
+    ],
+    "lifecycleEvents": []
+  },
+  "afterForget": {
+    "factId": "__FACT_ID__",
+    "versions": [],
+    "lifecycleEvents": []
+  }
+}

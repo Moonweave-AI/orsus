@@ -9,7 +9,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use `@moonweaveai/orsus-llm` to stream model calls through configured provider adapters, discover models, and resolve model capabilities and call defaults. Callers must keep all model-visible input reconstructable from the session log. Loop-built requests arrive deep-frozen, so extensions and adapters cannot rewrite them. Each stream is one provider attempt: provider-specific translation stays with its adapter, while the optional `@moonweaveai/orsus-llm-retry` package re-runs failed requests. Streams always end with a terminal result, so callers can handle success, failure, and cancellation consistently.
+Use `@moonweaveai/orsus-llm` to stream model calls, discover models, and resolve call defaults and capabilities. Callers must keep model-visible input reconstructable from Session logs. Loop-built requests are deep-frozen. Each stream is one provider attempt and ends with success, failure, or cancellation. The adapter handles provider translation, and the optional `@moonweaveai/orsus-llm-retry` package retries failed calls.
+
+On supported routes, auxiliary one-shot calls outside Session history can request strict JSON Schema output when they use no tools.
 
 ## Table of Contents
 

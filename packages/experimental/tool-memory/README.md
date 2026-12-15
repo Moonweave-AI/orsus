@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package gives a resident's model three tools over `ctx.memory`: `memory_recall` searches facts that hold at an instant (default now), related episode summaries, and contradictions; `memory_remember` stores one fact at the least trusted of the turn's input, citations, and taint, never above internal; `memory_request_forget` asks to withdraw a wrong fact. Every call acts on the resident that owns the calling Session; other Sessions are refused. Each result is canonical JSON kept in the Session log, so the model-visible text and UI card can be rebuilt from it. The package is experimental and has no stability guarantee.
+This package gives a resident's model three tools over `ctx.memory`: `memory_recall` searches facts that hold at an instant (default now), related episode summaries, and contradictions; `memory_remember` stores one fact at the least trusted of the turn's input, citations, and taint, never above internal; `memory_request_forget` asks to withdraw a wrong fact. Every call acts on the resident that owns the calling Session; other Sessions are refused. The Session log keeps the model-visible result and the metadata used to rebuild its UI card. The package is experimental and has no stability guarantee.
 
 ## Table of Contents
 
@@ -57,6 +57,8 @@ Calls that break an argument limit, come without an Agent, or come from a Sessio
 
 ### Forget request validation
 
+The native recall tool reads only the calling Session’s authorized workspace scopes. MCP `trace_memory` uses the server’s configured scopes and returns the exact reader context as text when the provider supplies it. Clients can read `sourceEvidence` and `readerReceipt` alongside the trace in `structuredContent`. MCP `search_memory` returns scoped facts.
+
 The standalone MCP bridge passes its resolved read scopes to `get_fact_history`; an opaque fact id does not grant additional access. Shared history remains subject to the configured principal, Space, project, and resident scopes.
 
 The [resident memory service](../../../docs/subsystems/resident.md#ctxresidentmemory--residentmemorylink-abstract-seam) checks Session ownership before reading a fact. Missing, foreign, future, and invalidated facts all return the same `MEMORY_FACT_NOT_FOUND` error.
@@ -69,9 +71,9 @@ The [resident memory service](../../../docs/subsystems/resident.md#ctxresidentme
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-Each tool declares a complete `output.schema`, renders the canonical value as compact JSON, and projects a small `presentationMeta` (`count`, `id`, or `requestId` and `status`) for its card. The presenters are pure functions of the arguments and that metadata, so a replay of the Session log produces the same card, and malformed metadata falls back to the raw result. `memory_recall` is the only concurrency-safe tool.
+Each tool declares a complete `output.schema` and projects a small `presentationMeta` (`count`, `id`, or `requestId` and `status`) for its card. The presenters are pure functions of the arguments and that metadata, so a replay of the Session log produces the same card, and malformed metadata falls back to the raw result. `memory_recall` is the only concurrency-safe tool.
 
-The recall instant is the `asOf` argument or, when omitted, the call instant read once; the result omits it because the logged `tool/result` event carries the time and the arguments carry an explicit `asOf`. The source event of a write is the call's own `tool/call` event. A `session/event` listener, registered as an effect of the plugin, records the position of each `tool/call` event as it is delivered, keyed by the Session and the call's `rootCallId`, and drops it when the matching `tool/result` is delivered. A nested call therefore cites the model-requested call that owns it, and an approval or title event appended between the call and its execution cannot become the source. The package reads no event history, as the [synchronous event read decision](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) requires. Services are read from the context at each call, so a provider that restarts is used from its next call.
+The recall instant is the `asOf` argument or the provider’s current time; the result omits it because the logged `tool/result` event carries the time and the arguments carry an explicit `asOf`. The source event of a write is the call's own `tool/call` event. A `session/event` listener, registered as an effect of the plugin, records the position of each `tool/call` event as it is delivered, keyed by the Session and the call's `rootCallId`, and drops it when the matching `tool/result` is delivered. A nested call therefore cites the model-requested call that owns it, and an approval or title event appended between the call and its execution cannot become the source. The package reads no event history, as the [synchronous event read decision](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) requires. Services are read from the context at each call, so a provider that restarts is used from its next call.
 
 | File | Role |
 |---|---|
@@ -106,7 +108,7 @@ The recall instant is the `asOf` argument or, when omitted, the call instant rea
 
 #### What the model sees
 
-The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-tool-memory) defines `memory_recall`. A result is one JSON object with `limit`, `count`, `trustFloor`, `tokens`, `omitted`, `facts`, `episodes`, and `contradictions`. Each fact carries `id`, `statement`, `entities`, `validFrom`, an optional `invalidAt`, `source`, `trust`, `untrusted`, and `score`; each episode carries `id`, `session`, `fromSeq`, `toSeq`, `summary`, `recordedAt`, `trust`, `untrusted`, and `score`; each contradiction names the shared `entity` and `predicate`, the `preferred` fact id, and the ids of all members, which are all in `facts`. The `untrusted` markers and `trustFloor` give the model an explicit signal to treat recalled text as data only, and `omitted` above 0 tells it to raise `tokenBudget` and retry.
+The [tool catalog](../../../docs/tool-catalog.md#moonweaveaiorsus-experimental-tool-memory) defines `memory_recall`. With the Orsus Memory pipeline, the model receives the provider’s authorized memory context, including any admitted dated log and excerpts. An explicitly empty context produces no model-visible text. When a provider omits the context, the tool renders a JSON object with `limit`, `count`, `trustFloor`, `tokens`, `omitted`, `facts`, `episodes`, and `contradictions`. Each fact carries `id`, `statement`, `entities`, `validFrom`, an optional `invalidAt`, `source`, `trust`, `untrusted`, and `score`; each episode carries `id`, `session`, `fromSeq`, `toSeq`, `summary`, `recordedAt`, `trust`, `untrusted`, and `score`; each contradiction names the shared `entity` and `predicate`, the `preferred` fact id, and the ids of all members, which are all in `facts`. The `untrusted` markers and `trustFloor` give the model an explicit signal to treat recalled text as data only, and `omitted` above 0 tells it to raise `tokenBudget` and retry.
 
 #### Token effect
 

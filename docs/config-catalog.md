@@ -2006,7 +2006,7 @@ export interface HomeConfig {
 
 ## `@moonweaveai/orsus-experimental-client-ui-knowledge`
 
-- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:7`](../packages/experimental/client-ui-knowledge/src/types.ts)
+- `source`: [`packages/experimental/client-ui-knowledge/src/types.ts:8`](../packages/experimental/client-ui-knowledge/src/types.ts)
 
 ```ts config-catalog
 /** Deployment limits. Every field is a positive integer validated at load. */
@@ -4632,7 +4632,7 @@ export type BuiltinReleaseUploadTarget = (typeof DEFAULT_RELEASE_UPLOAD_TARGETS)
 ## `@moonweaveai/orsus-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:85`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:86`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -5901,7 +5901,7 @@ export interface Config extends ProtocolConfig {
 
 - `inject`: `llm`
 - `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/llm/llm-pi-ai/src/config.ts:222`](../packages/llm/llm-pi-ai/src/config.ts)
+- `source`: [`packages/llm/llm-pi-ai/src/config.ts:224`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration: the provider routes this instance owns. */
@@ -5974,6 +5974,8 @@ export interface PiAiProviderProfile {
    * to answer instead.
    */
   defaultInput?: PiAiModality[]
+  /** Exact model IDs whose configured endpoint supports OpenAI strict JSON Schema output. */
+  jsonSchemaOutputModels?: string[]
   /** Provider request headers, validated against Fetch when the profile resolves; Harness attribution wins reserved names. */
   headers?: Record<string, string>
   /** Provider-neutral pi-ai reasoning level. */
@@ -9189,6 +9191,11 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@moonweaveai/orsus-experimental-inspector-profile` | — | [`packages/experimental/inspector-profile/src/index.ts`](../packages/experimental/inspector-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-media-cloud` | — | [`packages/experimental/media-cloud/src/index.ts`](../packages/experimental/media-cloud/src/index.ts) |
 | `@moonweaveai/orsus-experimental-memory` | — | [`packages/experimental/memory/src/index.ts`](../packages/experimental/memory/src/index.ts) |
+| `@moonweaveai/orsus-experimental-memory-embedded` | — | [`packages/experimental/memory-embedded/src/index.ts`](../packages/experimental/memory-embedded/src/index.ts) |
+| `@moonweaveai/orsus-experimental-memory-math` | — | [`packages/experimental/memory-math/src/index.ts`](../packages/experimental/memory-math/src/index.ts) |
+| `@moonweaveai/orsus-experimental-memory-models` | — | [`packages/experimental/memory-models/src/index.ts`](../packages/experimental/memory-models/src/index.ts) |
+| `@moonweaveai/orsus-experimental-memory-pg` | — | [`packages/experimental/memory-pg/src/index.ts`](../packages/experimental/memory-pg/src/index.ts) |
+| `@moonweaveai/orsus-experimental-memory-pipeline` | — | [`packages/experimental/memory-pipeline/src/index.ts`](../packages/experimental/memory-pipeline/src/index.ts) |
 | `@moonweaveai/orsus-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-org-profile` | — | [`packages/experimental/org-profile/src/index.ts`](../packages/experimental/org-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |

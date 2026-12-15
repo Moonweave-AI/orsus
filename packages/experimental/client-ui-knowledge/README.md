@@ -33,9 +33,13 @@ An answer requires exactly one active Knowledge Assistant in the asker's Space w
 
 Open Memory from the sidebar or type `#` in the command palette. The searchable memory table shows the source conversation’s current title; unnamed or deleted conversations use a localized label. Titles are read in one batch for source Sessions readable by the active member, including discovered local Sessions. Source identifiers remain navigation keys and are never used as display-name fallbacks.
 
+Ask Memory displays the exact source excerpts selected by the reader budget with their recorded attribution and citation labels. It continues to show fact answers from providers that return fact-only results.
+
 The workspace scrolls inside its panel. Counts describe loaded items; the Sources view shows the latest 150 episode records. Kind, trust, pinned, pause status, layer, and text filters apply before Host pagination. Quick Jump searches authorized facts through a cancellable lightweight request and opens results outside the loaded page; entity and community suggestions describe the loaded graph. Search and replacement-filter failures display an error and offer retry. Load more retains earlier rows, retries failed pages, and remains available when local recent/community filters hide every loaded row. Replacing a query cancels its old continuation and releases the loading state.
 
 The canvas graph groups repeated source/relation/target records into counted connections. Its initial snapshot contains at most 300 edges and 120 entity summaries; fact pagination does not fetch additional edges. The force simulation, graph zoom controls, entity selection, local neighborhoods, and time filtering operate on that loaded projection, not the complete memory database.
+
+The Mental Models view groups authorized profiles, topic scenes, entities, environment models, and previously stored timelines. Topic pages show the cluster count when provided. Memory Settings lets you choose a citation verification model separately from extraction and reasoning.
 
 ### Configuration
 

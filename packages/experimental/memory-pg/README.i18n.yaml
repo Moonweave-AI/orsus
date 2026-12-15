@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/memory-pg/README.md
+/:
+  en: 9a7b335cee44917e
+  zh: 8ccea07e3302cca4
+/moonweaveai-orsus-experimental-memory-pg:
+  en: 14c86cc0c1d10ea4
+  zh: 84a0f9f7182855d0
+/moonweaveai-orsus-experimental-memory-pg/summary:
+  en: 817e22160cf68da6
+  zh: ff5b9d82a7d754f1
+/moonweaveai-orsus-experimental-memory-pg/table-of-contents:
+  en: fd48a52c1d0686f0
+  zh: 9832c459659606f1
+/moonweaveai-orsus-experimental-memory-pg/capabilities:
+  en: 1e25900690669822
+  zh: 823b4af1566cc1b3
+/moonweaveai-orsus-experimental-memory-pg/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-memory-pg/model-experience/stored-memory-evidence:
+  en: fe68cda78e160e3b
+  zh: d166bcb8647f0cea
+/moonweaveai-orsus-experimental-memory-pg/model-experience/stored-memory-evidence/what-the-model-sees:
+  en: ac5db8d7bea25a49
+  zh: ac3e8cfa2b3ef03a
+/moonweaveai-orsus-experimental-memory-pg/model-experience/stored-memory-evidence/token-effect:
+  en: d1a90930e2b83472
+  zh: c9ae20b55cc145c3
+/moonweaveai-orsus-experimental-memory-pg/model-experience/stored-memory-evidence/kv-cache-effect:
+  en: f685650d26312b27
+  zh: 9b8b61a0b1913104
+/moonweaveai-orsus-experimental-memory-pg/known-limitations-and-deferred-work:
+  en: 1346efe0af02ce2c
+  zh: d2e0469077eea172
+/moonweaveai-orsus-experimental-memory-pg/known-limitations-and-deferred-work/dev-note:
+  en: 0225ba087c5266f3
+  zh: 4e706f1b2b984e63

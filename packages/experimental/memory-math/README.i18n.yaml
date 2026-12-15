@@ -1,0 +1,40 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/memory-math/README.md
+/:
+  en: 34ac87a6efd0fed2
+  zh: f80ada70318d5b68
+/moonweaveai-orsus-experimental-memory-math:
+  en: 8a8cd10573c94267
+  zh: 997b097f369fb227
+/moonweaveai-orsus-experimental-memory-math/summary:
+  en: 707de9814df4e9a0
+  zh: 6932ca107dc1904d
+/moonweaveai-orsus-experimental-memory-math/table-of-contents:
+  en: 1ab17be12be9a94b
+  zh: a0161446b68b1f08
+/moonweaveai-orsus-experimental-memory-math/retrieval:
+  en: 4ee9fd750a589993
+  zh: 73d5088a80f71bb3
+/moonweaveai-orsus-experimental-memory-math/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-memory-math/model-experience/retrieval-scores-and-evidence-selection:
+  en: 172f5792de5da9df
+  zh: 411b000b4b7d525d
+/moonweaveai-orsus-experimental-memory-math/model-experience/retrieval-scores-and-evidence-selection/what-the-model-sees:
+  en: 2cb9fc2569f71165
+  zh: 12b2002c74573277
+/moonweaveai-orsus-experimental-memory-math/model-experience/retrieval-scores-and-evidence-selection/token-effect:
+  en: be055aaaaea41f2d
+  zh: 4fee1aa394734b84
+/moonweaveai-orsus-experimental-memory-math/model-experience/retrieval-scores-and-evidence-selection/kv-cache-effect:
+  en: f56b6809f05c8385
+  zh: 939aa805ca6316af
+/moonweaveai-orsus-experimental-memory-math/known-limitations-and-deferred-work:
+  en: dea157cf04c9ab70
+  zh: d4de27289c830954
+/moonweaveai-orsus-experimental-memory-math/known-limitations-and-deferred-work/dev-note:
+  en: c55fe0dac9d2f68e
+  zh: 790cb77ac9aeb9dd

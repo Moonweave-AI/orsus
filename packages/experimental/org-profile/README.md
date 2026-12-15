@@ -42,7 +42,7 @@ The profile must already contain `@moonweaveai/orsus-base` and `@moonweaveai/ors
 |---|---|---|
 | `resident` | [`resident`](../resident/README.md) | Resident registry, revisioned charters, and one Agent per work thread. Limits: `maxResidents` (24) and `threadIdleCloseMinutes` (120). |
 | `human-inbox` | [`human-inbox`](../human-inbox/README.md) | Durable human approval queue and audit for resident Agents. |
-| `memory-pipeline` | [`memory-pipeline`](../memory-pipeline/README.md) | `ctx.memory` and `ctx.memoryEngine` provider with bitemporal facts, zero-Docker embedded storage default, automatic legacy `memory.sqlite` migration, and Orsus `ctx.llm` binding. Settings: `storageMode` (`embedded`), `consolidationCron` (`0 3 * * *`), and `untrustedRecallWeight` (0.3). |
+| `memory-pipeline` | [`memory-pipeline`](../memory-pipeline/README.md) | `ctx.memory` and `ctx.memoryEngine` provider with bitemporal facts, zero-Docker embedded storage default, automatic legacy `memory.sqlite` migration, and Orsus `ctx.llm` binding. Storage defaults to `embedded`. |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.md) | Resident memory tools for the model. |
 | `tool-resident` | [`tool-resident`](../tool-resident/README.md) | The charter read tool. |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.md) | Binds profile calls to a human Space sign-in. |

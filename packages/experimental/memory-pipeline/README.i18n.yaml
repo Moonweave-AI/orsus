@@ -1,0 +1,61 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/memory-pipeline/README.md
+/:
+  en: bbb8cfaf123389ab
+  zh: 8bb6ae836be9b3b2
+/moonweaveai-orsus-experimental-memory-pipeline:
+  en: 8b4199baadb77d31
+  zh: 2e7847ac579987e6
+/moonweaveai-orsus-experimental-memory-pipeline/summary:
+  en: 91da45b9c89d406d
+  zh: cacb846365a2b18d
+/moonweaveai-orsus-experimental-memory-pipeline/table-of-contents:
+  en: 2dff68fe06b5a27f
+  zh: 84430bf7a6266ab7
+/moonweaveai-orsus-experimental-memory-pipeline/architecture:
+  en: e1522ad178e311f2
+  zh: 4eaca40617a028b4
+/moonweaveai-orsus-experimental-memory-pipeline/profile-configuration:
+  en: 4b65f20ac693c60f
+  zh: f6becbe567e0dd1e
+/moonweaveai-orsus-experimental-memory-pipeline/rest-api:
+  en: ee27eea635e17641
+  zh: 01fd8f72b9e2ae80
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/write-and-reflection-requests:
+  en: cbee81da0d44f2e3
+  zh: 3ce169a60d41a426
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/write-and-reflection-requests/what-the-model-sees:
+  en: 408b631cd0a27e8e
+  zh: a0806b6de79ec345
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/write-and-reflection-requests/token-effect:
+  en: 45efc160ce29e0e1
+  zh: 71cc37f459d75710
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/write-and-reflection-requests/kv-cache-effect:
+  en: ae78a34c27fbb046
+  zh: d419baf3ed82724b
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/reader-context:
+  en: e9529207d3b7f4c1
+  zh: c95c8656be3870fd
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/reader-context/what-the-model-sees:
+  en: 685889d9af72f041
+  zh: 501caae9c4125fd6
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/reader-context/what-the-model-sees/reader-guidance:
+  en: 1317afd396583084
+  zh: 8b07d1ec4f3f3760
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/reader-context/token-effect:
+  en: 546915a8a8608498
+  zh: c5954664df68a22e
+/moonweaveai-orsus-experimental-memory-pipeline/model-experience/reader-context/kv-cache-effect:
+  en: d73fe9f79ffc6e2b
+  zh: 854b7f5fa55810e3
+/moonweaveai-orsus-experimental-memory-pipeline/known-limitations-and-deferred-work:
+  en: 81e4f3e760b255c1
+  zh: 186980e4b68fc2fc
+/moonweaveai-orsus-experimental-memory-pipeline/known-limitations-and-deferred-work/dev-note:
+  en: 0225ba087c5266f3
+  zh: 4e706f1b2b984e63

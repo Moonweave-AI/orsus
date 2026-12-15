@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-structured-output-types/guide.md
+/:
+  en: 94776aa31a06b1cb
+  zh: 3a6901167d3f01ce
+/orsus-memory-structured-output-types:
+  en: 70f6b6da84fc0d3d
+  zh: 400fdb1682b59299
+/orsus-memory-structured-output-types/change:
+  en: 364bd4a17a127d8e
+  zh: 8ed745ece14e4fd6
+/orsus-memory-structured-output-types/migration:
+  en: f5d504d10da9203e
+  zh: 6c9a99369371adbe

@@ -80,6 +80,7 @@ Each profile may set a `retryPolicy`; omission uses normal mode with five retrie
 | `baseURL` | catalog endpoint | Endpoint of every model on the route |
 | `models` | installed catalog | Replaces the route's catalog wholesale; each entry defaults from the installed model |
 | `modelOverrides` | none | Reshapes individual installed-catalog models without replacing the rest |
+| `jsonSchemaOutputModels` | none | Exact model IDs eligible for strict one-shot JSON Schema output |
 | `compat` | catalog detection | Wire-compatibility switches for unrecognized endpoints |
 | `defaultContextWindow` | `262,144` | Capacity fallback for undescribed models |
 | `defaultMaxTokens` | `32,768` | Output-cap fallback for undescribed models |
@@ -89,6 +90,8 @@ Each profile may set a `retryPolicy`; omission uses normal mode with five retrie
 | `retryPolicy` | normal, 5 retries | Provider-owned retry policy executed by `dsh-llm-retry` |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-llm-pi-ai) is the exhaustive source for every accepted field and its JSDoc.
+
+To enable native structured output on the official OpenAI route, set `jsonSchemaOutputModels: [gpt-4o-mini-2024-07-18]` under `config.providers.openai` and select `openai/gpt-4o-mini-2024-07-18` for the caller. Use an exact model ID that the configured endpoint supports. The adapter accepts OpenAI Responses and Chat Completions for this setting and advertises the capability on a prepared call. The caller may then send `GenerateOptions.jsonSchemaOutput` for a one-shot call outside a Session. Provider rejection is returned to the caller.
 
 ### Sign in to a provider
 

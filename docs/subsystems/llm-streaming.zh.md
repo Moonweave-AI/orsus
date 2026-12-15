@@ -609,6 +609,8 @@ interface LlmResolvedModelInfo extends LlmModelInfo {
   reasoning?: LlmModelReasoningInfo
   /** Declared mid-conversation system prompt handling; absent means only a leading system message is read. */
   systemPromptUpdate?: SystemPromptUpdate
+  /** The exact configured route supports provider-enforced JSON Schema output. */
+  supportsJsonSchemaOutput?: true
   /** Declared mid-conversation tool declaration handling; absent means every request declares the complete tool list. */
   toolUpdate?: ToolUpdate
 }
@@ -651,6 +653,8 @@ interface GenerateOptions {
    * system slot ahead of `messages`. Loop-built requests leave it undefined.
    */
   system?: string
+  /** Require a native response constraint on a supported one-shot call without tools. */
+  jsonSchemaOutput?: LlmJsonSchemaOutput
   /** Tool schemas (adapters map to the provider's `tools` field). */
   tools?: ToolSchema[]
   /** Session-folded tool history used for route projection; omission sends complete declarations without tool updates. */
@@ -677,6 +681,8 @@ interface GenerateOptions {
   purpose?: 'compaction' | 'session-title'
 }
 ```
+
+单次请求的调用方可以在准备好的调用声明 `supportsJsonSchemaOutput: true` 时传入 `GenerateOptions.jsonSchemaOutput`。该字段携带适用于提供方的名称和 JSON Schema。在缺少该能力的路由、Session 调用或携带工具的调用中，运行时会拒绝该约束。
 
 模型响应为何停止由可合并扩展的原因表示。提供方终态失败携带流式约定的 [`LlmFailure`](#llmfailure)：
 
@@ -858,6 +864,8 @@ interface PreparedLlmCall {
   readonly systemPromptUpdate?: SystemPromptUpdate
   /** Exact model tool update mode captured with the adapter dispatch generation. */
   readonly toolUpdate?: ToolUpdate
+  /** The captured adapter and model accept one-shot strict JSON Schema output. */
+  readonly supportsJsonSchemaOutput?: true
   /** Config fields materialized by the captured adapter rather than proposed by the caller. */
   readonly adapterDefaults: LlmCallConfigAdapterDefaults
   /**

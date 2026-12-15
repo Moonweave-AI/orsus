@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.memory` 把 resident 所知的内容存为事实，每条事实带有有效区间、来源 Session 事件和可信等级。召回可在任意时刻对事实求值，因此失效的事实不再出现在当前召回中，却仍可读取其过去；`compile` 则把一次查询变成一个 bundle，在 token 预算内包含事实、episode 摘要与矛盾。本包定义抽象服务、共享值类型，以及每个 provider 都要应用的纯函数；它本身不存储任何内容。
+`ctx.memory` 把 resident 所知的内容存为事实，每条事实带有有效区间、来源 Session 事件和可信等级。召回可在任意时刻对事实求值，因此失效的事实不再出现在当前召回中，却仍可读取其过去；`compile` 则把一次查询变成一个 bundle，在 token 预算内包含事实、episode 摘要与矛盾。提供方可以附带符合预算的记忆文本，用于组装提示词。本包定义抽象服务、共享值类型，以及每个 provider 都要应用的纯函数；它本身不存储任何内容。
 
 ## 目录
 
@@ -45,11 +45,15 @@ kind: "package-reference"
 | `maintain(request)` | 一次空闲时段维护：先生成笔记快照，再整合自上次维护以来的内容 |
 | `commitExtraction(extraction)` | 按提取标识原子存储一个片段及其事实。仅在 `supportsExtraction` 为 true 时使用。 |
 
+记忆管线在未加限制的 `compile` 结果中提供带日期和归属的 `sourceEvidence`。每段摘录携带阅读者可见的引用，以及原始内容和呈现文本中的精确偏移。`readerReceipt` 标识这份上下文和实际呈现的记忆版本。`recall` 返回事实。按记录类型或最低信任等级限制的 `compile` 请求返回符合要求的事实投影。
+
 提供方注册 `ctx.memoryExtractionEvidence` 后，Host 调用方可以用 `verifyCommittedExtraction(expected)` 核验提取记录。核验前，从保留的作业和维护 Session 重建原始提取输入。片段缺失、归属其他常驻 Agent 或没有回执时返回 false。同一常驻 Agent 的片段或回执与重建输入不符时抛出 `MEMORY_EXTRACTION_INCONSISTENT`。根据证据采取行动所需的审批由调用方负责。
 
 ### 事实与时间
 
 `getFactHistory(resident, factId, scopes?)` 默认将每个版本限定于该 resident。显式授权的作用域允许读取其他贡献者的项目、Space 和全局共享历史；私有 Agent 与 Session 事实仍要求 resident 归属一致。空作用域不允许任何读取。消费者必须先解析可读作用域；不可读的根事实返回空历史，提供方可限制版本深度和事件数量。
+
+使用 `ctx.memoryEngine.getBitemporalHistory` 读取确切事实 ID 的已授权修订。省略两个时间参数可读取仍保留的完整历史。`recordedAt` 用于筛选记录时间区间，`validAt` 独立筛选有效时间区间。两个区间都包含起点、排除终点。仅提供 `validAt` 时，记录截止点为调用时刻。来源撤回后，带时间条件的读取可能返回空结果。可传入 `scope` 或 `scopes` 限定读取范围。Studio 等调用方传入通过已认证请求确定的可读范围列表。空列表返回空结果。
 
 事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。设置 `recordUse: false` 时，提供方在该调用中不改变任何存储状态；默认记录返回的事实已被使用。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。`recordedBy` 是知识截止时刻，默认等于 `asOf`：提供方在其之后记录的事实即使 `validFrom` 更早也会被隐藏，在其之后记录的失效会被忽略，因此按时点查询永远看不到之后的知识，`asOf` 时刻的回测无法偷看未来。传入更晚的 `recordedBy` 可以询问按当时已知信息，`asOf` 时刻什么成立。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
 

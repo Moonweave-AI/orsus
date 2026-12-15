@@ -25,7 +25,7 @@ A fact holds from `validFrom` inclusive until `invalidAt` exclusive. Every fact 
 type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
-`recall` multiplies the score of an `untrusted` fact by the provider's configured weight and sets `untrustedMarker`. `minTrust` admits facts at that level or more trusted; omitted, it admits every level. The `memory_remember` tool stores a fact at the least trusted of the turn's admitted inputs and the tool results the call cites, never above `internal`; a `memory_recall` bundle whose `trustFloor` is `untrusted` marks the turn untrusted, which caps its autonomy at L1. `verified` is reached only through `confirmFact`, which replaces a current fact with a `verified` copy after a human approved it.
+`recall` sets `untrustedMarker` on `untrusted` facts. The pipeline provider preserves the retrieval rank across trust levels. `minTrust` admits facts at that level or more trusted; omitted, it admits every level. The `memory_remember` tool stores a fact at the least trusted of the turn's admitted inputs and the tool results the call cites, never above `internal`; a `memory_recall` bundle whose `trustFloor` is `untrusted` marks the turn untrusted, which caps its autonomy at L1. `verified` is reached only through `confirmFact`, which replaces a current fact with a `verified` copy after a human approved it.
 
 ```ts type-equiv
 /** The Session event a fact was derived from; every memory write names one. */
@@ -105,8 +105,18 @@ interface MemoryFact {
   readonly accessCount?: number | undefined
   /** First instant at which the fact holds. */
   readonly validFrom: Date
+  /** Optional explicit end of reality validity; absent while still open-ended. */
+  readonly validTo?: Date | undefined
   /** First instant at which the fact no longer holds; absent while it has not been invalidated. */
   readonly invalidAt?: Date | undefined
+  /** Instant when this fact version was recorded in knowledge storage. */
+  readonly recordedFrom?: Date | undefined
+  /** Instant when knowledge of this version was superseded or retracted; absent while current. */
+  readonly recordedTo?: Date | undefined
+  /** Epistemic status tracked by bitemporal engines (`supported`, `disputed`, `superseded`, `invalidated`). */
+  readonly epistemicStatus?: MemoryEpistemicStatus | undefined
+  /** Monotonic version revision number when persisted by a versioned engine. */
+  readonly revision?: number | undefined
   /** Instant when the fact was soft-archived, if archived. */
   readonly archivedAt?: Date | undefined
   /** Direct predecessor fact id when this fact superseded an earlier version. */
@@ -123,7 +133,7 @@ interface MemoryFact {
 ```ts type-equiv
 /** A fact returned by {@link MemoryService.recall} with its query-relative rank. */
 interface MemoryItem extends MemoryFact {
-  /** Relevance after trust weighting; larger is more relevant. Scores are comparable only within one result. */
+  /** Provider's relevance score. Larger is more relevant within one result. */
   readonly score: number
   /** True exactly when {@link trust} is `untrusted`; consumers must show or forward the marker with the statement. */
   readonly untrustedMarker: boolean
@@ -146,7 +156,7 @@ interface RecallQuery {
   readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements. */
   readonly text: string
-  /** Entities that add exact matches ahead of text matches. */
+  /** Entity names offered for exact fact lookup. */
   readonly entities?: readonly string[] | undefined
   /** The instant to evaluate facts at. Defaults to the current time. */
   readonly asOf?: Date | undefined
@@ -189,7 +199,7 @@ interface RecallSpec {
 }
 ```
 
-`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `recordedBy` (default `asOf`), `entities`, `minTrust`, and `recordUse` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf` or `recordedBy`. A provider searches with the spec, builds items with `scoreFact`, and returns `selectRecall(items, spec)`.
+`resolveRecallQuery` turns a `RecallQuery` into a `RecallSpec` with `asOf`, `recordedBy` (default `asOf`), `entities`, `minTrust`, and `recordUse` filled in, and rejects a `limit` that is not a positive safe integer and an invalid `asOf` or `recordedBy`. The pipeline provider returns eligible facts in retrieval order and uses the caller’s original timestamp fields to distinguish current reads from explicit time slices. Providers that calculate their own scores can use `scoreFact` and `selectRecall`.
 
 `selectRecall` keeps an item only when `validFrom <= asOf` and (`invalidAt` is absent or `invalidAt > asOf`), and its trust meets `minTrust`. It orders items by descending `score`, then later `validFrom`, then smaller `FactId`, and keeps at most `limit`. A recall with a past `asOf` therefore returns a fact that was later invalidated, and a recall at or after `invalidAt` does not.
 
@@ -198,6 +208,8 @@ Time has two axes. `asOf` selects a validity instant and `recordedBy` selects th
 ## Invalidation and actors
 
 `invalidate(id, at, reason, actor)` sets `invalidAt` to `at`, which may be past or future and must not precede `validFrom`. The first invalidation is kept. A `MemoryWrite` that carries `supersedes` invalidates the named fact at its own `validFrom` in the same step, only when the write is at least as trusted as the named fact.
+
+The Orsus Retain pipeline can retain source passages and report a partial result when an extracted change cannot be committed. Its [package reference](../../packages/experimental/memory-pipeline/README.md) explains source receipts and reconciled writes.
 
 `correctFact(resident, fact, at, reason, actor)` is the human correction path. It invalidates the fact only when it belongs to the addressed resident and holds at `at`, in one update, and reports missing, foreign, and already invalid facts with the same `MEMORY_FACT_NOT_FOUND` error. Correcting a fact that already has a scheduled future `invalidAt` overwrites that earlier invalidation and its attribution. The corrected fact is absent from `recall` and `listCurrent` from `at` on.
 
@@ -317,8 +329,10 @@ An extraction joins one episode, its facts, and an extraction id. A supporting p
 | `facts` | `MemoryItem` values in rank order. Every member of a returned contradiction is among them, with score `0` when it was not itself a match. |
 | `episodes` | Episode summaries recorded at or before `recordedBy`, ranked by text match, `untrusted` ones weighted like `untrusted` facts. |
 | `contradictions` | `MemoryContradiction` values: `entity`, `predicate`, the `preferred` fact id, and the ids of all members. |
-| `trustFloor` | The least trusted level among the returned facts and episodes; `verified` for an empty bundle. A consumer that taints a turn by recalled trust reads this field. |
+| `trustFloor` | The least trusted level among the returned evidence; `verified` for an empty bundle. A consumer that taints a turn by recalled trust reads this field. |
 | `tokens`, `omitted` | Estimated tokens used, and the number of facts, contradictions, and episodes dropped because they did not fit. |
+| `sourceEvidence` | Optional, verbatim source spans displayed in a pipeline Context Pack. A span identifies the source observation, scope, and content hash. It carries Unicode code-point offsets for both the original observation and the displayed excerpt, plus the excerpt digest. |
+| `readerReceipt` | Optional. The pack and query IDs, recorded-time cutoff, evidence IDs in display order, and an optional hash of the rendered reader text. |
 
 `resolveCompile` applies the recall defaults and rejects a `tokenBudget` that is not a positive safe integer. A token estimate is `ceil(length / charsPerToken)` of each statement or summary; the provider configures `charsPerToken`. `packBundle` places facts first, each contradiction as one unit with all members, then episodes. A unit that does not fit is dropped whole and later, smaller units are still tried, so `tokens` never exceeds the budget. A fact is never returned without the rest of its contradiction.
 

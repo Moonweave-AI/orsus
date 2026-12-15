@@ -603,6 +603,8 @@ interface LlmResolvedModelInfo extends LlmModelInfo {
   reasoning?: LlmModelReasoningInfo
   /** Declared mid-conversation system prompt handling; absent means only a leading system message is read. */
   systemPromptUpdate?: SystemPromptUpdate
+  /** The exact configured route supports provider-enforced JSON Schema output. */
+  supportsJsonSchemaOutput?: true
   /** Declared mid-conversation tool declaration handling; absent means every request declares the complete tool list. */
   toolUpdate?: ToolUpdate
 }
@@ -645,6 +647,8 @@ interface GenerateOptions {
    * system slot ahead of `messages`. Loop-built requests leave it undefined.
    */
   system?: string
+  /** Require a native response constraint on a supported one-shot call without tools. */
+  jsonSchemaOutput?: LlmJsonSchemaOutput
   /** Tool schemas (adapters map to the provider's `tools` field). */
   tools?: ToolSchema[]
   /** Session-folded tool history used for route projection; omission sends complete declarations without tool updates. */
@@ -671,6 +675,8 @@ interface GenerateOptions {
   purpose?: 'compaction' | 'session-title'
 }
 ```
+
+A one-shot caller can pass `GenerateOptions.jsonSchemaOutput` when the prepared call declares `supportsJsonSchemaOutput: true`. The field carries a provider-safe name and JSON Schema. The runtime rejects the constraint on routes without that capability and on Session calls or calls with tools.
 
 Why a model response stopped is a merge-extensible reason. Terminal provider failures carry the streaming contract's [`LlmFailure`](#llmfailure):
 
@@ -852,6 +858,8 @@ interface PreparedLlmCall {
   readonly systemPromptUpdate?: SystemPromptUpdate
   /** Exact model tool update mode captured with the adapter dispatch generation. */
   readonly toolUpdate?: ToolUpdate
+  /** The captured adapter and model accept one-shot strict JSON Schema output. */
+  readonly supportsJsonSchemaOutput?: true
   /** Config fields materialized by the captured adapter rather than proposed by the caller. */
   readonly adapterDefaults: LlmCallConfigAdapterDefaults
   /**

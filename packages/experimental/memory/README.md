@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.memory` stores what a resident knows as facts with a validity interval, a source Session event, and a trust level. Recall evaluates facts at any instant, so an invalidated fact disappears from current recall yet stays readable for the past, and `compile` turns a query into one bundle of facts, episode summaries, and contradictions within a token budget. This package defines the abstract service, the shared value types, and the pure functions that every provider applies; it stores nothing itself.
+`ctx.memory` stores what a resident knows as facts with a validity interval, a source Session event, and a trust level. Recall evaluates facts at any instant, so an invalidated fact disappears from current recall yet stays readable for the past, and `compile` turns a query into one bundle of facts, episode summaries, and contradictions within a token budget. Providers can attach their rendered, budgeted context for prompt assembly. This package defines the abstract service, the shared value types, and the pure functions that every provider applies; it stores nothing itself.
 
 ## Table of Contents
 
@@ -45,11 +45,15 @@ This is a library-style Service Definition with no default provider. The package
 | `maintain(request)` | One idle-time pass: snapshot the notes, then consolidate since the previous pass |
 | `commitExtraction(extraction)` | Store one episode and its facts atomically by extraction id. Use only when `supportsExtraction` is true. |
 
+The memory pipeline includes dated, attributed `sourceEvidence` in unrestricted `compile` results. Every excerpt carries its reader-visible reference and exact source and rendered-context offsets. `readerReceipt` identifies that context and its presented memory versions. `recall` continues to return facts. A `compile` request restricted by record kind or minimum trust returns eligible fact projections.
+
 Host consumers can use `ctx.memoryExtractionEvidence.verifyCommittedExtraction(expected)` when a provider supplies it. Reconstruct the original extraction from its retained job and maintenance Session before verifying it. Missing, foreign, and unreceipted episodes return false. A same-resident episode and receipt that disagree with the reconstructed input raise `MEMORY_EXTRACTION_INCONSISTENT`. The caller owns any approval required to act on the evidence.
 
 ### Facts and time
 
 `getFactHistory(resident, factId, scopes?)` restricts every version to the resident by default. Explicit authorized scopes permit shared project, Space, and global history across contributors; private agent and Session facts still require the resident owner. Empty scopes admit nothing. Consumers must resolve read scopes before calling; an unreadable root returns empty history, and providers may bound chain depth and event count.
+
+Use `ctx.memoryEngine.getBitemporalHistory` for the authorized versions of an exact fact ID. Omit both dates for the full retained history. A supplied `recordedAt` selects the recorded interval, and `validAt` independently selects the validity interval. Both intervals include their start and exclude their end. When only `validAt` is supplied, the recorded cutoff is the invocation time. A timed read can return empty after a source is withdrawn. Pass either `scope` or `scopes` to restrict the read. Callers such as Studio supply the readable scope list obtained from the authenticated request. An empty list yields no results.
 
 A fact holds from `validFrom` inclusive until `invalidAt` exclusive. `validFrom` is when the statement became true, not when it was written. With `recordUse: false`, a provider changes no stored state for the call; the default records that the returned facts were used. `recall` evaluates at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`, so `recall` with a past `asOf` returns facts that have since been invalidated. `recordedBy` is the knowledge cutoff and defaults to `asOf`: a fact the provider recorded after it is hidden even when its `validFrom` is earlier, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge and a backtest at `asOf` cannot look ahead. Pass a later `recordedBy` to ask what held at `asOf` according to what is known by then. Results are ordered by descending `score`; ties rank the later `validFrom` first, then the smaller `FactId`.
 

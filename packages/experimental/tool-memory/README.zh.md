@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索在某一时刻（默认当前）成立的事实、相关的 episode 摘要与矛盾；`memory_remember` 以本轮输入、引用与污点中最低的可信等级存入一条事实（不高于 internal）；`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；其他 Session 会被拒绝。每个结果都是保存在 Session 日志中的规范 JSON，因此模型可见文本与界面卡片都能从中重建。本包为实验性，不提供稳定性保证。
+本包在 `ctx.memory` 之上为 resident 的模型提供三个工具：`memory_recall` 搜索在某一时刻（默认当前）成立的事实、相关的 episode 摘要与矛盾；`memory_remember` 以本轮输入、引用与污点中最低的可信等级存入一条事实（不高于 internal）；`memory_request_forget` 请求撤回一条错误事实。每次调用都作用于拥有调用方 Session 的 resident；其他 Session 会被拒绝。Session 日志保存模型可见的结果和重建界面卡片所需的元数据。本包为实验性，不提供稳定性保证。
 
 ## 目录
 
@@ -57,6 +57,8 @@ kind: "package-reference"
 
 ### 遗忘请求校验
 
+原生召回工具只读取调用 Session 有权访问的工作区作用域。MCP 的 `trace_memory` 使用服务端配置的作用域，提供方返回阅读上下文时，以原文作为文本结果。客户端可在 `structuredContent` 中读取 `sourceEvidence`、`readerReceipt` 和检索记录。MCP 的 `search_memory` 返回作用域内的事实。
+
 独立 MCP 桥接将解析后的可读作用域传给 `get_fact_history`；不透明的事实 id 不授予额外权限。共享历史仍受配置的主体、Space、项目和 resident 作用域限制。
 
 [resident 记忆服务](../../../docs/subsystems/resident.zh.md#ctxresidentmemory--residentmemorylink-abstract-seam) 在读取事实前检查 Session 的归属。缺失、属于其他 resident、尚未生效或已失效的事实均返回同一个 `MEMORY_FACT_NOT_FOUND` 错误。
@@ -69,9 +71,9 @@ kind: "package-reference"
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-每个工具都声明完整的 `output.schema`，把规范值渲染为紧凑 JSON，并为其卡片投影一小段 `presentationMeta`（`count`、`id`，或 `requestId` 与 `status`）。呈现器是参数与该元数据的纯函数，因此重放 Session 日志会得到同样的卡片，元数据格式不符时回退到原始结果。`memory_recall` 是唯一可并发的工具。
+每个工具都声明完整的 `output.schema`，并为其卡片投影一小段 `presentationMeta`（`count`、`id`，或 `requestId` 与 `status`）。呈现器是参数与该元数据的纯函数，因此重放 Session 日志会得到同样的卡片，元数据格式不符时回退到原始结果。`memory_recall` 是唯一可并发的工具。
 
-召回时刻是 `asOf` 参数，省略时为只读取一次的调用时刻；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间，参数则带有显式的 `asOf`。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
+召回时刻是 `asOf` 参数，省略时为提供方的当前时刻；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间，参数则带有显式的 `asOf`。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
 
 | 文件 | 作用 |
 |---|---|
@@ -106,7 +108,7 @@ kind: "package-reference"
 
 #### 模型看到的内容
 
-[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)定义了 `memory_recall`。结果是一个 JSON 对象，含 `limit`、`count`、`trustFloor`、`tokens`、`omitted`、`facts`、`episodes` 与 `contradictions`。每条事实带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`；每个 episode 带有 `id`、`session`、`fromSeq`、`toSeq`、`summary`、`recordedAt`、`trust`、`untrusted` 与 `score`；每个矛盾给出共享的 `entity` 与 `predicate`、`preferred` 事实 id 以及全部成员的 id，这些成员都在 `facts` 中。`untrusted` 标记与 `trustFloor` 提示模型只把召回文本当作数据，`omitted` 大于 0 则提示它调大 `tokenBudget` 后重试。
+[工具目录](../../../docs/tool-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)定义了 `memory_recall`。使用 Orsus Memory 流水线时，模型会收到提供方已授权的记忆内容，包括预算内的带日期日志和摘录。提供方显式返回空记忆内容时，模型不会收到文本。提供方省略记忆内容时，工具以 JSON 对象呈现结果，含 `limit`、`count`、`trustFloor`、`tokens`、`omitted`、`facts`、`episodes` 与 `contradictions`。每条事实带有 `id`、`statement`、`entities`、`validFrom`、可选的 `invalidAt`、`source`、`trust`、`untrusted` 与 `score`；每个 episode 带有 `id`、`session`、`fromSeq`、`toSeq`、`summary`、`recordedAt`、`trust`、`untrusted` 与 `score`；每个矛盾给出共享的 `entity` 与 `predicate`、`preferred` 事实 id 以及全部成员的 id，这些成员都在 `facts` 中。`untrusted` 标记与 `trustFloor` 提示模型只把召回文本当作数据，`omitted` 大于 0 则提示它调大 `tokenBudget` 后重试。
 
 #### Token 影响
 

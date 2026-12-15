@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-fact-closure-history/guide.md
+/:
+  en: cf382ba1a72e3b8e
+  zh: 23e8b9a59eb667b0
+/orsus-memory-fact-closure-evidence-and-history:
+  en: a2eedfd7db0ac545
+  zh: 98bf62394c6ea17e
+/orsus-memory-fact-closure-evidence-and-history/change:
+  en: 2066ce92b2d8685e
+  zh: 0e6eb2c0ab2fda02
+/orsus-memory-fact-closure-evidence-and-history/migration:
+  en: f76c73c768cf0d73
+  zh: a5145aecb463ff60

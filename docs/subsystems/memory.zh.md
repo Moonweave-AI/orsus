@@ -25,7 +25,7 @@
 type Trust = 'verified' | 'internal' | 'untrusted'
 ```
 
-`recall` 把 `untrusted` 事实的分数乘以 provider 配置的权重，并设置 `untrustedMarker`。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。 `memory_remember` 工具以本轮已接纳输入与调用所引用工具结果中最低的可信等级存入事实，且不高于 `internal`；`trustFloor` 为 `untrusted` 的 `memory_recall` bundle 会把本轮标记为不可信，使其自治等级上限为 L1。只有 `confirmFact` 能达到 `verified`：它在人类批准后，把当前事实替换为 `verified` 副本。
+`recall` 为 `untrusted` 事实设置 `untrustedMarker`。流水线提供方保留各可信等级条目的检索顺序。`minTrust` 只接纳该等级及更可信的事实；省略时接纳所有等级。 `memory_remember` 工具以本轮已接纳输入与调用所引用工具结果中最低的可信等级存入事实，且不高于 `internal`；`trustFloor` 为 `untrusted` 的 `memory_recall` bundle 会把本轮标记为不可信，使其自治等级上限为 L1。只有 `confirmFact` 能达到 `verified`：它在人类批准后，把当前事实替换为 `verified` 副本。
 
 ```ts type-equiv
 /** The Session event a fact was derived from; every memory write names one. */
@@ -105,8 +105,18 @@ interface MemoryFact {
   readonly accessCount?: number | undefined
   /** First instant at which the fact holds. */
   readonly validFrom: Date
+  /** Optional explicit end of reality validity; absent while still open-ended. */
+  readonly validTo?: Date | undefined
   /** First instant at which the fact no longer holds; absent while it has not been invalidated. */
   readonly invalidAt?: Date | undefined
+  /** Instant when this fact version was recorded in knowledge storage. */
+  readonly recordedFrom?: Date | undefined
+  /** Instant when knowledge of this version was superseded or retracted; absent while current. */
+  readonly recordedTo?: Date | undefined
+  /** Epistemic status tracked by bitemporal engines (`supported`, `disputed`, `superseded`, `invalidated`). */
+  readonly epistemicStatus?: MemoryEpistemicStatus | undefined
+  /** Monotonic version revision number when persisted by a versioned engine. */
+  readonly revision?: number | undefined
   /** Instant when the fact was soft-archived, if archived. */
   readonly archivedAt?: Date | undefined
   /** Direct predecessor fact id when this fact superseded an earlier version. */
@@ -123,7 +133,7 @@ interface MemoryFact {
 ```ts type-equiv
 /** A fact returned by {@link MemoryService.recall} with its query-relative rank. */
 interface MemoryItem extends MemoryFact {
-  /** Relevance after trust weighting; larger is more relevant. Scores are comparable only within one result. */
+  /** Provider's relevance score. Larger is more relevant within one result. */
   readonly score: number
   /** True exactly when {@link trust} is `untrusted`; consumers must show or forward the marker with the statement. */
   readonly untrustedMarker: boolean
@@ -146,7 +156,7 @@ interface RecallQuery {
   readonly kinds?: readonly MemoryKind[] | undefined
   /** Free text matched against statements. */
   readonly text: string
-  /** Entities that add exact matches ahead of text matches. */
+  /** Entity names offered for exact fact lookup. */
   readonly entities?: readonly string[] | undefined
   /** The instant to evaluate facts at. Defaults to the current time. */
   readonly asOf?: Date | undefined
@@ -189,7 +199,7 @@ interface RecallSpec {
 }
 ```
 
-`resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`recordedBy`（默认 `asOf`）、`entities`、`minTrust` 与 `recordUse` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf` 或 `recordedBy`。provider 用该 spec 搜索，以 `scoreFact` 构造条目，并返回 `selectRecall(items, spec)`。
+`resolveRecallQuery` 把 `RecallQuery` 转为已填充 `asOf`、`recordedBy`（默认 `asOf`）、`entities`、`minTrust` 与 `recordUse` 的 `RecallSpec`，并拒绝不是正安全整数的 `limit` 和无效的 `asOf` 或 `recordedBy`。流水线提供方按检索顺序返回符合条件的事实，并用调用方原始的时间字段区分当前读取与指定时点读取。自行计算分数的提供方可使用 `scoreFact` 和 `selectRecall`。
 
 `selectRecall` 仅当 `validFrom <= asOf`，且 `invalidAt` 不存在或 `invalidAt > asOf`，并且可信等级满足 `minTrust` 时保留条目。排序依次为 `score` 降序、`validFrom` 较晚者优先、`FactId` 较小者优先，最多保留 `limit` 条。因此以过去的 `asOf` 召回会返回后来被失效的事实，而在 `invalidAt` 或之后召回则不会。
 
@@ -198,6 +208,8 @@ interface RecallSpec {
 ## 失效与操作者
 
 `invalidate(id, at, reason, actor)` 把 `invalidAt` 设为 `at`；`at` 可以在过去或未来，但不得早于 `validFrom`。首次失效会被保留。携带 `supersedes` 的 `MemoryWrite` 会在同一步骤中，于自身的 `validFrom` 使被指明的事实失效，且仅当写入的可信等级不低于被指明的事实。
+
+Orsus Retain 流水线无法提交提取出的变化时，可保留原文段落并报告部分完成。[流水线包参考](../../packages/experimental/memory-pipeline/README.zh.md)说明来源回执与核对后的写入。
 
 `correctFact(resident, fact, at, reason, actor)` 是人工纠正路径。仅当事实属于被指明的常驻 agent 且在 `at` 时仍然成立时，它才在一次更新中使该事实失效；缺失、属于其他常驻 agent 以及已失效的事实都以同一个 `MEMORY_FACT_NOT_FOUND` 错误报告。纠正一个已安排未来 `invalidAt` 的事实会覆盖先前的失效及其归属记录。被纠正的事实自 `at` 起不再出现在 `recall` 和 `listCurrent` 中。
 
@@ -317,8 +329,10 @@ interface ConsolidationReport {
 | `facts` | 按排名排列的 `MemoryItem`。所返回矛盾的每个成员都在其中；若某成员自身未命中查询，其分数为 `0`。 |
 | `episodes` | 在 `recordedBy` 当时或之前记录的 episode 摘要，按文本匹配排名，`untrusted` 的摘要与 `untrusted` 事实采用相同的权重。 |
 | `contradictions` | `MemoryContradiction`：`entity`、`predicate`、`preferred` 事实 id，以及所有成员的 id。 |
-| `trustFloor` | 所返回事实与 episode 中最低的可信等级；空 bundle 为 `verified`。按召回可信度标记回合污染的消费方读取此字段。 |
+| `trustFloor` | 所返回证据中最低的可信等级；空 bundle 为 `verified`。按召回可信度标记回合污染的消费方读取此字段。 |
 | `tokens`、`omitted` | 估算的已用 token 数，以及因放不进预算而被舍弃的事实、矛盾与 episode 数量。 |
+| `sourceEvidence` | 可选。流水线上下文包中实际呈现的逐字来源片段。每个片段附带来源观察记录、作用域和内容哈希，并记录原始观察记录与呈现片段中的 Unicode 码点偏移，以及片段摘要。 |
+| `readerReceipt` | 可选。包含上下文包与查询标识、记录时间截止点、按呈现顺序排列的证据标识，以及可选的呈现文本哈希。 |
 
 `resolveCompile` 应用召回默认值，并拒绝不是正安全整数的 `tokenBudget`。每条陈述或摘要的 token 估算为 `ceil(length / charsPerToken)`，`charsPerToken` 由提供方配置。`packBundle` 先放置事实（每个矛盾连同全部成员作为一个单元），再放置 episode。放不下的单元整体舍弃，之后更小的单元仍会尝试，因此 `tokens` 不会超过预算。一条事实不会脱离其矛盾的其余成员单独返回。
 

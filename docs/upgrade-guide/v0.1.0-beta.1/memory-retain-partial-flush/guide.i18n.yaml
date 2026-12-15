@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-retain-partial-flush/guide.md
+/:
+  en: 61d317710d2dbc7b
+  zh: e2245836570802c4
+/orsus-memory-partial-retain-results:
+  en: c616961754f926b7
+  zh: a27c2aaed2ea9520
+/orsus-memory-partial-retain-results/change:
+  en: 7013dcbcd62fe5aa
+  zh: 05404cd73e451d2b
+/orsus-memory-partial-retain-results/migration:
+  en: 99a0cd8e580f821c
+  zh: 83c00c542c2479fe

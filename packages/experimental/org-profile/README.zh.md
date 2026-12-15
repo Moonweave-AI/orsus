@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`orsus-experimental-org-profile` 为 agent 提供持久的[常驻身份](../resident/README.zh.md)、[零 Docker 内嵌长期记忆](../memory-pipeline/README.md)和处理审批请求的[人类收件箱](../human-inbox/README.zh.md)。将组合包应用到已初始化的 Web profile 后，即可使用记忆与章程工具以及[经 Space 认证的常驻 agent 档案](../resident-profile-controller/README.zh.md)。
+`orsus-experimental-org-profile` 为 agent 提供持久的[常驻身份](../resident/README.zh.md)、[零 Docker 内嵌长期记忆](../memory-pipeline/README.zh.md)和处理审批请求的[人类收件箱](../human-inbox/README.zh.md)。将组合包应用到已初始化的 Web profile 后，即可使用记忆与章程工具以及[经 Space 认证的常驻 agent 档案](../resident-profile-controller/README.zh.md)。
 
 ## 目录
 
@@ -42,7 +42,7 @@ profile 必须已包含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-ap
 |---|---|---|
 | `resident` | [`resident`](../resident/README.zh.md) | 常驻 agent 注册表、带修订号的章程，以及每个工作线程一个 Agent。限制：`maxResidents`（24）和 `threadIdleCloseMinutes`（120）。 |
 | `human-inbox` | [`human-inbox`](../human-inbox/README.zh.md) | 为常驻 agent 保存人类审批队列与审计记录。 |
-| `memory-pipeline` | [`memory-pipeline`](../memory-pipeline/README.md) | 提供双时间事实、默认零 Docker 内嵌存储、旧版 `memory.sqlite` 自动迁移与 Orsus `ctx.llm` 绑定的 `ctx.memory` 与 `ctx.memoryEngine`。设置：`storageMode`（`embedded`）、`consolidationCron`（`0 3 * * *`）和 `untrustedRecallWeight`（0.3）。 |
+| `memory-pipeline` | [`memory-pipeline`](../memory-pipeline/README.zh.md) | 提供双时间事实、默认零 Docker 内嵌存储、旧版 `memory.sqlite` 自动迁移与 Orsus `ctx.llm` 绑定的 `ctx.memory` 与 `ctx.memoryEngine`。存储模式默认为 `embedded`。 |
 | `tool-memory` | [`tool-memory`](../tool-memory/README.zh.md) | 面向模型的常驻记忆工具。 |
 | `tool-resident` | [`tool-resident`](../tool-resident/README.zh.md) | 章程读取工具。 |
 | `space-peer-auth` | [`space-peer-auth`](../space-peer-auth/README.zh.md) | 把档案调用绑定到人类 Space 登录。 |

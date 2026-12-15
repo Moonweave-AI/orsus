@@ -80,6 +80,7 @@ kind: "package-reference"
 | `baseURL` | 目录端点 | 路由上所有模型的端点 |
 | `models` | 已安装目录 | 整体替换路由目录；每个条目从已安装模型取默认值 |
 | `modelOverrides` | 无 | 重塑个别已安装目录模型，而不替换其余模型 |
+| `jsonSchemaOutputModels` | 无 | 允许对单次请求启用严格 JSON Schema 输出的确切模型 ID |
 | `compat` | 目录检测 | 无法识别端点的协议兼容开关 |
 | `defaultContextWindow` | `262,144` | 未描述模型的容量回退 |
 | `defaultMaxTokens` | `32,768` | 未描述模型的输出上限回退 |
@@ -89,6 +90,8 @@ kind: "package-reference"
 | `retryPolicy` | normal，5 次重试 | 由 `dsh-llm-retry` 执行的提供方自有重试策略 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-llm-pi-ai)是每个受支持字段及其 JSDoc 的穷尽式真源。
+
+要在官方 OpenAI 路由启用原生结构化输出，请在 `config.providers.openai` 下设置 `jsonSchemaOutputModels: [gpt-4o-mini-2024-07-18]`，并为调用方选择 `openai/gpt-4o-mini-2024-07-18`。请使用该端点支持的确切模型 ID。此设置适用于 OpenAI Responses 和 Chat Completions，适配器通过准备好的调用声明该能力。调用方可以在 Session 之外的单次请求中发送 `GenerateOptions.jsonSchemaOutput`。提供方拒绝请求时，调用方会收到失败结果。
 
 ### 登录提供方
 

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-pipeline-ephemeral-storage/guide.md
+/:
+  en: f218b4400d0c5d24
+  zh: 91e361f7009daa08
+/orsus-memory-ephemeral-storage:
+  en: 8998d3980c0964fc
+  zh: 0b943e0803c7d213
+/orsus-memory-ephemeral-storage/change:
+  en: 0c592a4642eed9e3
+  zh: c700ab5fbcb43b4b
+/orsus-memory-ephemeral-storage/migration:
+  en: 5608cfad0555032c
+  zh: bdba659970b3deb9

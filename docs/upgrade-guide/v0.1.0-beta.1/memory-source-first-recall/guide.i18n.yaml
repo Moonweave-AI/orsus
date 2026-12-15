@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-source-first-recall/guide.md
+/:
+  en: d0d4e10353fd9eaf
+  zh: d743c78d1dbf19b5
+/source-first-memory-recall:
+  en: 685b26838bad48dd
+  zh: 6edc384c1e7861ce
+/source-first-memory-recall/change:
+  en: 665cc94faf1ecb70
+  zh: 21730ee8049a27f8
+/source-first-memory-recall/migration:
+  en: d1af446e6b8821ac
+  zh: b6782f3f4763dff2

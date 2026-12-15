@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-rest-protocol/guide.md
+/:
+  en: abafd431e93d203d
+  zh: 206faabf422a28f8
+/memory-rest-protocol:
+  en: cab7a6fcecc37e1c
+  zh: 360728785c98e134
+/memory-rest-protocol/change:
+  en: c642aae06ad89079
+  zh: 584ba4855c6f1f77
+/memory-rest-protocol/migration:
+  en: 9986934af6a0fd3f
+  zh: 1d0b69a3a072464e
