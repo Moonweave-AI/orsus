@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/screen-session/README.md
+/:
+  en: b4cdc7e48d82bc80
+  zh: 22b65ab27799a610
+/moonweaveai-orsus-experimental-screen-session:
+  en: f0e8b0c29daaba9d
+  zh: 13bb704c6aab6d90
+/moonweaveai-orsus-experimental-screen-session/summary:
+  en: e1d572ede805be72
+  zh: c0786e13a516313a
+/moonweaveai-orsus-experimental-screen-session/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-orsus-experimental-screen-session/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-orsus-experimental-screen-session/use-this-package/when-to-choose-it:
+  en: 1f7ef72c7a730691
+  zh: 0218d39742573371
+/moonweaveai-orsus-experimental-screen-session/use-this-package/minimal-configuration:
+  en: 427bbfda17b8ec59
+  zh: 1ef865cb4503cd21
+/moonweaveai-orsus-experimental-screen-session/use-this-package/using-the-service:
+  en: 2bebf60bbef16db5
+  zh: 0c0c323a0f837242
+/moonweaveai-orsus-experimental-screen-session/understand-the-implementation:
+  en: 87a74256a5b9ec31
+  zh: f25bcfdf93be98fd
+/moonweaveai-orsus-experimental-screen-session/further-exploration:
+  en: e394f5988f5b753d
+  zh: 21f4876bf897ada9
+/moonweaveai-orsus-experimental-screen-session/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-screen-session/model-experience/screen-session-lifecycle-events:
+  en: 75724f8a1fc32634
+  zh: 9ddc76880864c0c2
+/moonweaveai-orsus-experimental-screen-session/model-experience/screen-session-lifecycle-events/what-the-model-sees:
+  en: bdf7b497df35a98b
+  zh: 805cad340c1e2255
+/moonweaveai-orsus-experimental-screen-session/model-experience/screen-session-lifecycle-events/token-effect:
+  en: ab46d196e1f079cc
+  zh: c50e5c2a8e21e68e
+/moonweaveai-orsus-experimental-screen-session/model-experience/screen-session-lifecycle-events/kv-cache-effect:
+  en: 9c26f189ea7eb3d0
+  zh: fd7097c850ab1983
+/moonweaveai-orsus-experimental-screen-session/known-limitations-and-deferred-work:
+  en: caa0ec42d419a1d9
+  zh: 2849d806a7798338
+/moonweaveai-orsus-experimental-screen-session/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

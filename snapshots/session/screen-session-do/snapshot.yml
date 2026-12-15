@@ -1,0 +1,10 @@
+version: 1
+scenario: screen-session-do
+profile: headless
+composition: screen-session-do
+recording: authored
+header:
+  class: screen-session-do
+  pin: true
+replay:
+  override: true

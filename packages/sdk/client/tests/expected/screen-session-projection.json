@@ -1,0 +1,55 @@
+{
+  "opened": {
+    "type": "screen/opened",
+    "data": {
+      "screenSessionId": "{{id:1}}",
+      "spec": {
+        "session": "{{session:1}}",
+        "sessionBinding": "existing",
+        "agent": "default",
+        "display": {
+          "id": "display-1",
+          "name": "Fixture Primary Display",
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 1440,
+            "height": 900
+          },
+          "scaleFactor": 2,
+          "primary": true
+        },
+        "speed": {
+          "preset": "balanced",
+          "interStepDelayMs": 250,
+          "verifyCadence": "commit-and-every-third"
+        },
+        "takeover": {
+          "thresholdPx": 40,
+          "resumeAfterMs": 2500
+        },
+        "stopChordMs": 1000,
+        "executionTarget": "host",
+        "computerUseProvider": "computer-use-host-screen",
+        "modelRoute": {
+          "provider": "orsus-official",
+          "model": "orsus-v4-flash",
+          "imageInputVerified": true
+        }
+      },
+      "actor": {
+        "kind": "human",
+        "id": "person-1"
+      }
+    }
+  },
+  "closed": {
+    "type": "screen/closed",
+    "data": {
+      "screenSessionId": "{{id:1}}",
+      "outcome": "done",
+      "summary": "Exported the deck and sent the email after approval."
+    }
+  },
+  "finalResponse": "Exported the deck as PDF and sent the email after your approval."
+}

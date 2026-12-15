@@ -61,6 +61,8 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'request/header',
   'sandbox/mode',
   'schedule/change',
+  'screen/closed',
+  'screen/opened',
   'session-log-cantilune/delivery-accepted',
   'session-log-deepseek/delivery-accepted',
   'session/end-seed',

@@ -1,0 +1,158 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_screen_look",
+        "name": "screen_display",
+        "argumentsDelta": "{\"method\": \"screenshot\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_screen_look",
+          "name": "screen_display",
+          "arguments": "{\"method\": \"screenshot\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 40,
+          "outputTokens": 18
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_screen_export",
+        "name": "screen_display",
+        "argumentsDelta": "{\"method\": \"click\", \"x\": 240, \"y\": 120, \"label\": \"Export PDF\", \"intent\": \"none\", \"tier\": 1}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_screen_export",
+          "name": "screen_display",
+          "arguments": "{\"method\": \"click\", \"x\": 240, \"y\": 120, \"label\": \"Export PDF\", \"intent\": \"none\", \"tier\": 1}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 60,
+          "outputTokens": 28
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_screen_send",
+        "name": "screen_display",
+        "argumentsDelta": "{\"method\": \"click\", \"x\": 680, \"y\": 420, \"label\": \"Send email\", \"intent\": \"send\", \"tier\": 2}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_screen_send",
+          "name": "screen_display",
+          "arguments": "{\"method\": \"click\", \"x\": 680, \"y\": 420, \"label\": \"Send email\", \"intent\": \"send\", \"tier\": 2}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 80,
+          "outputTokens": 28
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "Exported the deck as PDF and sent the email after your approval."
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Exported the deck as PDF and sent the email after your approval."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 120,
+          "outputTokens": 14
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

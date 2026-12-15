@@ -580,6 +580,7 @@
     { "path": "./packages/experimental/intervention" },
     { "path": "./packages/experimental/budget" },
     { "path": "./packages/experimental/environment" },
+    { "path": "./packages/experimental/screen-session" },
     { "path": "./packages/experimental/environment-apple-container" },
     { "path": "./packages/experimental/environment-ssh" },
     { "path": "./packages/experimental/mcp-environment" },
