@@ -5,7 +5,7 @@
  */
 
 import type { Duplex } from 'node:stream'
-import type { EgressPolicyRef, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { EgressPolicyRef, EnvironmentId, EnvironmentProviderKind } from '@moonweaveai/orsus-experimental-environment'
 
 /** Platforms the Engine can be asked to pull and run. */
 export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
@@ -19,6 +19,43 @@ export type PullPolicy = 'missing' | 'never'
 /** How helper data streams (process, terminal, and PTC output) reach the Host. */
 export type DataStreams = 'sockets' | 'admin-only'
 
+/** Supported Docker-compatible local container runtime kinds. */
+export type ContainerRuntimeKind =
+  | 'docker-desktop'
+  | 'colima'
+  | 'orbstack'
+  | 'podman-machine'
+  | 'podman-rootless'
+  | 'docker-engine'
+  | 'docker-desktop-wsl2'
+  | 'custom'
+
+/** Where a resolved `socketPath` came from during configuration resolution. */
+export type SocketPathSource = 'explicit-config' | 'docker-host-env' | 'auto'
+
+/** Resource tier preset identifier for agent computers. */
+export type ContainerSizePresetId = 'small' | 'medium' | 'large'
+
+/** Validated resource configuration for one agent computer size preset. */
+export interface ContainerSizePresetConfig {
+  /** Virtual CPU count allocated to the container. */
+  readonly cpus: number
+  /** Memory allocation in MiB. */
+  readonly memoryMiB: number
+  /** Recommended disk allowance in GiB for Settings resource-cost display. */
+  readonly diskGiB: number
+}
+
+/** Validated resource preset map for Small, Medium, and Large agent computers. */
+export interface ContainerSizePresetsConfig {
+  /** Small agent computer preset (default: 2 vCPU, 4 GiB RAM, 20 GiB disk). */
+  readonly small: ContainerSizePresetConfig
+  /** Medium agent computer preset (default: 4 vCPU, 8 GiB RAM, 40 GiB disk). */
+  readonly medium: ContainerSizePresetConfig
+  /** Large agent computer preset (default: 8 vCPU, 16 GiB RAM, 80 GiB disk). */
+  readonly large: ContainerSizePresetConfig
+}
+
 /** Host facts read once at load so resolution never reads the process environment. */
 export interface HostFacts {
   /** Value of `DOCKER_HOST`, or `undefined` when unset. */
@@ -27,12 +64,30 @@ export interface HostFacts {
   readonly homeDir: string
   /** Operating system of the Host process; selects the default {@link DataStreams}. */
   readonly platform: NodeJS.Platform
+  /** Optional `XDG_RUNTIME_DIR` value on Linux; used for rootless Podman and rootless Docker sockets. */
+  readonly xdgRuntimeDir?: string | undefined
+  /** Optional effective POSIX user id; used as fallback for `/run/user/<uid>/podman/podman.sock` on Linux. */
+  readonly uid?: number | undefined
+  /** Optional Host CPU architecture (for example `'arm64'` or `'x64'`); fallback when Engine info omits it. */
+  readonly arch?: string | undefined
 }
 
 /** Validated settings of the provider; every field is explicit. */
 export interface DockerSpec {
   /** Absolute path of the Engine Unix socket or Windows pipe, or `''` for dynamic socket auto-discovery on `probe()`. */
   readonly socketPath: string
+  /** Origin of `socketPath`: explicit plugin config, `DOCKER_HOST` environment variable, or `'auto'` discovery. */
+  readonly socketPathSource: SocketPathSource
+  /** Ordered local container runtime kinds probed during auto-discovery. */
+  readonly probeOrder: readonly ContainerRuntimeKind[]
+  /** Deadline in milliseconds for probing one candidate Engine socket. */
+  readonly probeTimeoutMs: number
+  /** Additional validated Unix sockets or Windows named pipes probed when `'custom'` appears in `probeOrder`. */
+  readonly customSockets: readonly string[]
+  /** Validated Small, Medium, and Large agent computer resource presets. */
+  readonly sizePresets: ContainerSizePresetsConfig
+  /** Default agent computer size preset identifier. */
+  readonly defaultSizePreset: ContainerSizePresetId
   /**
    * Optional fallback Docker bridge network used when `ctx.egress` is absent and network posture is `'balanced'`;
    * empty refuses missing egress.
@@ -128,10 +183,284 @@ export interface EngineDescription {
   readonly version: string
   /** Newest Engine API version the daemon speaks. */
   readonly apiVersion: string
+  /** Target container architecture normalized to OCI form (for example `'arm64'` or `'amd64'`), or `undefined` when unreported. */
+  readonly arch?: string | undefined
+  /** Operating system banner reported by `/info`, when present. */
+  readonly operatingSystem?: string | undefined
+  /** Kernel version banner reported by `/info`, when present. */
+  readonly kernelVersion?: string | undefined
   /** Whether the daemon runs without root. */
   readonly rootless: boolean
+  /** Security options reported by `/info`. */
+  readonly securityOptions: readonly string[]
   /** OCI runtime names the daemon can start containers with. */
   readonly runtimes: readonly string[]
+  /** Host or VM CPU count reported by `/info` (`NCPU`), when positive. */
+  readonly cpus?: number | undefined
+  /** Host or VM total memory in bytes reported by `/info` (`MemTotal`), when positive. */
+  readonly memoryBytes?: number | undefined
+}
+
+/** Where a candidate socket entry originated during container runtime probing. */
+export type RuntimeCandidateSource = 'explicit-config' | 'docker-host-env' | 'probe-order' | 'custom-config'
+
+/** One candidate Engine socket scheduled for probing. */
+export interface RuntimeSocketCandidate {
+  /** Expected runtime kind for this candidate slot. */
+  readonly kind: ContainerRuntimeKind
+  /** Absolute Unix socket path or Windows named pipe. */
+  readonly socketPath: string
+  /** Source that contributed this candidate. */
+  readonly source: RuntimeCandidateSource
+}
+
+/** Probe outcome status for a single candidate container runtime socket. */
+export type ProbedCandidateStatus = 'available' | 'missing' | 'unreachable' | 'timeout' | 'incompatible' | 'error'
+
+/** Machine-readable failure codes explaining why a probed candidate did not become active. */
+export type ContainerRuntimeFailureCode =
+  | 'socket_missing'
+  | 'socket_unreachable'
+  | 'probe_timeout'
+  | 'engine_api_too_old'
+  | 'docker_engine_too_old'
+  | 'rootless_required'
+  | 'runtime_class_missing'
+  | 'data_streams_unsupported'
+  | 'protocol_error'
+  | 'api_error'
+
+/** Trace entry for one candidate socket evaluated during container runtime detection. */
+export interface ProbedRuntimeCandidate {
+  /** Runtime kind associated with this candidate (refined from Engine metadata when reachable). */
+  readonly kind: ContainerRuntimeKind
+  /** Human-readable display name of the runtime kind. */
+  readonly displayName: string
+  /** Source that contributed this candidate socket. */
+  readonly source: RuntimeCandidateSource
+  /** Absolute Unix socket path or Windows named pipe checked. */
+  readonly socketPath: string
+  /** Outcome of probing this candidate. */
+  readonly status: ProbedCandidateStatus
+  /** Elapsed probe duration in milliseconds. */
+  readonly durationMs: number
+  /** Machine-readable failure reason when `status !== 'available'`. */
+  readonly reasonCode?: ContainerRuntimeFailureCode | undefined
+  /** Diagnostic message (free of Host paths) when `status !== 'available'`. */
+  readonly reason?: string | undefined
+}
+
+/** Live metadata of the healthy local container runtime selected by detection. */
+export interface DetectedContainerRuntime {
+  /** Classified local container runtime kind. */
+  readonly kind: ContainerRuntimeKind
+  /** Human-readable runtime display name. */
+  readonly displayName: string
+  /** Active Engine Unix socket path or Windows named pipe. */
+  readonly socketPath: string
+  /** Engine product version reported by `/version`. */
+  readonly engineVersion: string
+  /** Engine API version reported by `/version`. */
+  readonly apiVersion: string
+  /** Target container architecture (for example `'arm64'`, `'amd64'`, or `'unknown'`). */
+  readonly arch: string
+  /** Whether the Engine daemon runs rootless. */
+  readonly rootless: boolean
+  /** Security options reported by `/info`. */
+  readonly securityOptions: readonly string[]
+  /** OCI runtimes registered on the Engine. */
+  readonly runtimes: readonly string[]
+  /** Operating system banner reported by `/info`, when present. */
+  readonly operatingSystem?: string | undefined
+  /** Host or VM CPU count reported by `/info`, when available. */
+  readonly cpus?: number | undefined
+  /** Host or VM total memory in bytes reported by `/info`, when available. */
+  readonly memoryBytes?: number | undefined
+}
+
+/** Resource allocation and UI localization metadata for one agent computer size preset. */
+export interface ContainerSizePresetMetadata {
+  /** Preset identifier (`'small' | 'medium' | 'large'`). */
+  readonly id: ContainerSizePresetId
+  /** Localization key for the preset title. */
+  readonly labelKey: string
+  /** Localization key for the preset description. */
+  readonly descriptionKey: string
+  /** Whether this preset is the configured default. */
+  readonly isDefault: boolean
+  /** Virtual CPU count. */
+  readonly cpus: number
+  /** Memory allocation in MiB. */
+  readonly memoryMiB: number
+  /** Memory allocation in bytes. */
+  readonly memoryBytes: number
+  /** Recommended disk allowance in GiB. */
+  readonly diskGiB: number
+  /** Whether the currently detected runtime has sufficient CPU and memory for this preset, when capacity is known. */
+  readonly fitsDetectedRuntime?: boolean | undefined
+}
+
+/** Supported Host OS family for container runtime install guidance. */
+export type OnboardingPlatform = 'darwin' | 'win32' | 'linux' | 'other'
+
+/** One structured per-OS container runtime installation option. */
+export interface ContainerRuntimeInstallOption {
+  /** Stable option identifier (for example `'darwin-docker-desktop'`, `'darwin-colima'`). */
+  readonly id: string
+  /** Container runtime kind installed by this option. */
+  readonly kind: ContainerRuntimeKind
+  /** Product display name (for example `'Docker Desktop'`, `'Colima'`). */
+  readonly displayName: string
+  /** Whether this option is the primary recommendation for the platform. */
+  readonly recommended: boolean
+  /** Localization key for the option's summary copy. */
+  readonly summaryKey: string
+  /** Official download or installation documentation URL. */
+  readonly installUrl: string
+  /** Optional terminal installation commands. */
+  readonly installCommands: readonly string[]
+  /** Optional terminal start commands after installation. */
+  readonly startCommands: readonly string[]
+  /** Ordered localization keys for step-by-step setup guidance. */
+  readonly stepKeys: readonly string[]
+}
+
+/** Structured per-OS installation and remediation guidance when no local container runtime answers. */
+export interface ContainerRuntimeOnboarding {
+  /** Host platform family. */
+  readonly platform: OnboardingPlatform
+  /** Localization key explaining why the dock `+` button or Settings toggle is disabled. */
+  readonly disabledReasonKey: string
+  /** Localization key for the onboarding panel title. */
+  readonly titleKey: string
+  /** Localization key for the onboarding panel summary. */
+  readonly summaryKey: string
+  /** Localization key for the re-probe button. */
+  readonly retryActionKey: string
+  /** Ordered localization keys for troubleshooting and remediation guidance. */
+  readonly remediationKeys: readonly string[]
+  /** Per-OS container runtime installation options. */
+  readonly options: readonly ContainerRuntimeInstallOption[]
+  /** Configured size presets metadata showing real CPU, memory, and disk allocations. */
+  readonly sizePresets: readonly ContainerSizePresetMetadata[]
+  /** Configured default size preset identifier. */
+  readonly defaultSizePreset: ContainerSizePresetId
+}
+
+/** Structured result of probing local Docker-compatible container runtime sockets. */
+export type ContainerRuntimeDetectionResult =
+  | {
+    readonly status: 'available'
+    readonly runtime: DetectedContainerRuntime
+    readonly checked: readonly ProbedRuntimeCandidate[]
+    readonly sizePresets: readonly ContainerSizePresetMetadata[]
+    readonly defaultSizePreset: ContainerSizePresetId
+    readonly probedAt: number
+  }
+  | {
+    readonly status: 'unavailable'
+    readonly errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
+    readonly checked: readonly ProbedRuntimeCandidate[]
+    readonly onboarding: ContainerRuntimeOnboarding
+    readonly probedAt: number
+  }
+
+/** Delivery category for non-Docker environment providers registered on `ctx.environments`. */
+export type AlternativeProviderCategory = 'remote-ssh' | 'local-vm' | 'cloud' | 'host' | 'other'
+
+/** Summary of another provider registered with `ctx.environments` alongside local containers. */
+export interface RegisteredProviderSummary {
+  /** Provider kind registered with `ctx.environments`. */
+  readonly kind: EnvironmentProviderKind
+  /** High-level delivery category. */
+  readonly category: AlternativeProviderCategory
+  /** `true` when this entry is the same-world `host` provider, which is never a silent container fallback. */
+  readonly isHost: boolean
+}
+
+/**
+ * Combined read-only status snapshot exposed to Settings › Agents' computers and the dock `+` control.
+ * Clearly separates local container runtime availability from other registered environment providers.
+ */
+export interface ContainerRuntimeStatusSnapshot {
+  /** Local Docker-compatible container runtime detection result. */
+  readonly localContainer: ContainerRuntimeDetectionResult
+  /** Convenience flag equal to `localContainer.status === 'available'`. */
+  readonly canProvisionLocalContainer: boolean
+  /** Other environment providers registered on `ctx.environments` (excluding `'docker'`). */
+  readonly otherProviders: readonly RegisteredProviderSummary[]
+  /** Whether at least one non-host alternative provider (for example SSH, Apple container, or cloud) is registered. */
+  readonly hasAlternativeIsolatedProvider: boolean
+  /** Configured size presets metadata with capacity fit against `localContainer.runtime` when available. */
+  readonly sizePresets: readonly ContainerSizePresetMetadata[]
+  /** Configured default size preset identifier. */
+  readonly defaultSizePreset: ContainerSizePresetId
+  /** Configured auto-discovery probe order. */
+  readonly probeOrder: readonly ContainerRuntimeKind[]
+  /** Configured per-socket probe timeout in milliseconds. */
+  readonly probeTimeoutMs: number
+  /** Whether an explicit `socketPath` or `DOCKER_HOST` override is active instead of auto-discovery. */
+  readonly hasExplicitSocketOverride: boolean
+}
+
+/** Narrow read-only remote facade suitable for Settings and dock controllers without touching sockets in renderers. */
+export interface ContainerRuntimeRemote {
+  /**
+   * Read the current container runtime status snapshot (running an initial live probe if none has completed yet).
+   * @param signal - cancels an initial cold probe.
+   * @returns structured {@link ContainerRuntimeStatusSnapshot}.
+   */
+  status(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>
+  /**
+   * Trigger a live re-probe of all candidate container runtime sockets and return the updated snapshot.
+   * @param signal - cancels the live re-probe.
+   * @returns freshly probed {@link ContainerRuntimeStatusSnapshot}.
+   */
+  reprobe(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>
+  /**
+   * Return structured per-OS onboarding guidance and size presets without socket I/O.
+   * @param platform - optional target OS platform override; defaults to the Host platform.
+   * @returns structured {@link ContainerRuntimeOnboarding}.
+   */
+  onboarding(platform?: NodeJS.Platform): ContainerRuntimeOnboarding
+}
+
+/** Host Cordis service (`ctx.containerRuntime`) owning container runtime detection, onboarding data, and size presets. */
+export interface ContainerRuntimeService {
+  /**
+   * Probe container runtime sockets in configured order and update the service's cached detection result.
+   * @param signal - cancels the live probe.
+   * @returns structured {@link ContainerRuntimeDetectionResult}.
+   */
+  detect(signal?: AbortSignal): Promise<ContainerRuntimeDetectionResult>
+  /**
+   * Return the latest status snapshot, performing a single-flight initial probe if none has completed yet.
+   * @param signal - cancels an initial cold probe.
+   * @returns structured {@link ContainerRuntimeStatusSnapshot}.
+   */
+  getStatus(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>
+  /**
+   * Force a live re-probe of container runtime sockets and return the refreshed status snapshot.
+   * @param signal - cancels the live re-probe.
+   * @returns freshly probed {@link ContainerRuntimeStatusSnapshot}.
+   */
+  reprobe(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>
+  /**
+   * Synchronously read the latest cached detection result without performing I/O.
+   * @returns cached {@link ContainerRuntimeDetectionResult}, or `undefined` before the first probe completes.
+   */
+  peekLastDetection(): ContainerRuntimeDetectionResult | undefined
+  /**
+   * Return structured per-OS onboarding guidance and configured size presets without probing sockets.
+   * @param platform - optional target OS platform override; defaults to the Host platform.
+   * @returns structured {@link ContainerRuntimeOnboarding}.
+   */
+  getOnboarding(platform?: NodeJS.Platform): ContainerRuntimeOnboarding
+  /**
+   * Return configured agent computer size presets with capacity fit against the last detected runtime when known.
+   * @returns ordered {@link ContainerSizePresetMetadata} list.
+   */
+  getSizePresets(): readonly ContainerSizePresetMetadata[]
 }
 
 /** Output of a command run inside a container. */

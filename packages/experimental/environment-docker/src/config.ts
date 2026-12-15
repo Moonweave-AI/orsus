@@ -10,7 +10,19 @@ import { EXEC_STDIO_GUEST_SOCKET_DIRECTORY } from '@moonweaveai/orsus-remote-hel
 import z from '@moonweaveai/schemastery'
 import { socketRootLengthProblem } from './socket-directory.ts'
 import { FRAME_MAX_PAYLOAD_BYTES } from './tunnel-frames.ts'
-import type { DataStreams, DockerPlatform, DockerSpec, HostFacts, PullPolicy, RootlessDaemonPolicy } from './types.ts'
+import type {
+  ContainerRuntimeKind,
+  ContainerSizePresetConfig,
+  ContainerSizePresetId,
+  ContainerSizePresetsConfig,
+  DataStreams,
+  DockerPlatform,
+  DockerSpec,
+  HostFacts,
+  PullPolicy,
+  RootlessDaemonPolicy,
+  SocketPathSource,
+} from './types.ts'
 
 /** Newest timer delay Node accepts, in milliseconds. */
 const MAX_TIMER_MS = 2_147_483_647
@@ -18,13 +30,62 @@ const MAX_TIMER_MS = 2_147_483_647
 /** Oldest Engine API minor version the provider's request bodies require (`1.41`). */
 export const MIN_API_MINOR = 41
 
+/** Canonical list of supported Docker-compatible container runtime kinds. */
+export const CONTAINER_RUNTIME_KINDS: readonly ContainerRuntimeKind[] = Object.freeze([
+  'docker-desktop',
+  'colima',
+  'orbstack',
+  'podman-machine',
+  'podman-rootless',
+  'docker-engine',
+  'docker-desktop-wsl2',
+  'custom',
+])
+
+/** Default auto-discovery probe order across local Docker-compatible runtimes. */
+export const DEFAULT_PROBE_ORDER: readonly ContainerRuntimeKind[] = Object.freeze([
+  'docker-desktop',
+  'colima',
+  'orbstack',
+  'podman-machine',
+  'podman-rootless',
+  'docker-engine',
+  'docker-desktop-wsl2',
+])
+
+/** Default per-socket Engine API probe deadline in milliseconds. */
+export const DEFAULT_PROBE_TIMEOUT_MS = 2000
+
+/** Canonical agent computer size preset identifiers in ascending order. */
+export const CONTAINER_SIZE_PRESET_IDS: readonly ContainerSizePresetId[] = Object.freeze(['small', 'medium', 'large'])
+
+/** Default agent computer size preset identifier. */
+export const DEFAULT_SIZE_PRESET_ID: ContainerSizePresetId = 'medium'
+
+/** Default resource allocations for Small, Medium, and Large agent computers. */
+export const DEFAULT_SIZE_PRESETS: ContainerSizePresetsConfig = Object.freeze({
+  small: Object.freeze({ cpus: 2, memoryMiB: 4096, diskGiB: 20 }),
+  medium: Object.freeze({ cpus: 4, memoryMiB: 8192, diskGiB: 40 }),
+  large: Object.freeze({ cpus: 8, memoryMiB: 16384, diskGiB: 80 }),
+})
+
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
 export interface Config {
   /**
    * Engine Unix socket or Windows named pipe; empty or `'auto'` reads `DOCKER_HOST` when set,
-   * otherwise initializes cleanly and dynamically probes standard socket paths on `probe()`.
+   * otherwise initializes cleanly and dynamically probes candidate socket paths in `probeOrder` on `probe()`.
    */
   socketPath: string
+  /** Ordered local container runtime kinds probed during auto-discovery (`socketPath: ''` or `'auto'`). */
+  probeOrder: ContainerRuntimeKind[]
+  /** Deadline in milliseconds for probing each candidate Engine socket during runtime detection. */
+  probeTimeoutMs: number
+  /** Additional Unix sockets or Windows named pipes probed when `'custom'` is listed in `probeOrder`. */
+  customSockets: string[]
+  /** Resource presets (`small`, `medium`, `large`) surfaced to Settings and mapped to environment resource quotas. */
+  sizePresets: ContainerSizePresetsConfig
+  /** Default agent computer size preset identifier (`'small' | 'medium' | 'large'`). */
+  defaultSizePreset: ContainerSizePresetId
   /**
    * Optional Docker bridge network (for example `'bridge'`) used as an explicit fallback when
    * `ctx.egress` is not mounted and network posture is `'balanced'`. Empty (default) refuses
@@ -134,9 +195,47 @@ export interface Config {
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
 export type ConfigInput = Partial<Config>
 
+const runtimeKindSchema: z<ContainerRuntimeKind> = z.union([
+  z.const('docker-desktop'),
+  z.const('colima'),
+  z.const('orbstack'),
+  z.const('podman-machine'),
+  z.const('podman-rootless'),
+  z.const('docker-engine'),
+  z.const('docker-desktop-wsl2'),
+  z.const('custom'),
+])
+
+const sizePresetIdSchema: z<ContainerSizePresetId> = z.union([
+  z.const('small'),
+  z.const('medium'),
+  z.const('large'),
+])
+
+function sizePresetSchema(defaults: ContainerSizePresetConfig): z<ContainerSizePresetConfig> {
+  return z.object({
+    cpus: z.number().default(defaults.cpus),
+    memoryMiB: z.number().step(1).default(defaults.memoryMiB),
+    diskGiB: z.number().step(1).default(defaults.diskGiB),
+  }).default({ ...defaults })
+}
+
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
   socketPath: z.string().default(''),
+  probeOrder: z.array(runtimeKindSchema).default([...DEFAULT_PROBE_ORDER]),
+  probeTimeoutMs: z.number().step(1).default(DEFAULT_PROBE_TIMEOUT_MS),
+  customSockets: z.array(z.string()).default([]),
+  sizePresets: z.object({
+    small: sizePresetSchema(DEFAULT_SIZE_PRESETS.small),
+    medium: sizePresetSchema(DEFAULT_SIZE_PRESETS.medium),
+    large: sizePresetSchema(DEFAULT_SIZE_PRESETS.large),
+  }).default({
+    small: { ...DEFAULT_SIZE_PRESETS.small },
+    medium: { ...DEFAULT_SIZE_PRESETS.medium },
+    large: { ...DEFAULT_SIZE_PRESETS.large },
+  }),
+  defaultSizePreset: sizePresetIdSchema.default(DEFAULT_SIZE_PRESET_ID),
   fallbackBridgeNetwork: z.string().default(''),
   apiVersion: z.string().default(''),
   namePrefix: z.string().default('orsus'),
@@ -176,6 +275,11 @@ export const Config: z<ConfigInput, Config> = z.object({
 /** Every key of {@link Config}; a test keeps it equal to the schema. */
 export const CONFIG_KEYS: readonly string[] = [
   'socketPath',
+  'probeOrder',
+  'probeTimeoutMs',
+  'customSockets',
+  'sizePresets',
+  'defaultSizePreset',
   'fallbackBridgeNetwork',
   'apiVersion',
   'namePrefix',
@@ -254,15 +358,93 @@ function bridgeRuntimeOf(value: string): string {
 
 const WINDOWS_PIPE = /^\\\\[.?]\\pipe\\[^\\/\0]+$/u
 
-function resolveSocketPath(configured: string, host: HostFacts): string {
-  if (configured === 'auto') return ''
-  const raw = configured !== '' ? configured : host.dockerHost
-  if (raw === undefined || raw === '') return ''
-  if (raw.startsWith('npipe://')) return resolveSocketPath(raw.slice('npipe://'.length).replaceAll('/', '\\'), host)
+/**
+ * Normalize and validate a Unix socket path or Windows named pipe specifier.
+ * @param field - configuration field name used in error messages.
+ * @param raw - raw socket path or URI (`unix://...`, `npipe://...`, absolute POSIX path, or `\\.\pipe\...`).
+ * @returns normalized Unix socket path or Windows named pipe.
+ * @throws Error naming `field` when `raw` is empty, relative, or uses an unsupported scheme.
+ */
+export function normalizeDockerSocketPath(field: string, raw: string): string {
+  if (raw === '') fail(`\`${field}\` must not be empty`)
+  if (raw.startsWith('npipe://')) return normalizeDockerSocketPath(field, raw.slice('npipe://'.length).replaceAll('/', '\\'))
   if (WINDOWS_PIPE.test(raw)) return raw
-  if (raw.startsWith('unix://')) return absolutePath('socketPath', raw.slice('unix://'.length))
+  if (raw.startsWith('unix://')) return absolutePath(field, raw.slice('unix://'.length))
   if (raw.includes('://')) fail('only Unix sockets and Windows named pipes are supported; `socketPath` and `DOCKER_HOST` must be `unix://<absolute path>`, `npipe:////./pipe/<name>`, or an absolute path')
-  return absolutePath('socketPath', raw)
+  return absolutePath(field, raw)
+}
+
+function resolveSocketPath(configured: string, host: HostFacts): { readonly socketPath: string; readonly source: SocketPathSource } {
+  if (configured === 'auto') return { socketPath: '', source: 'auto' }
+  if (configured !== '') return { socketPath: normalizeDockerSocketPath('socketPath', configured), source: 'explicit-config' }
+  if (host.dockerHost !== undefined && host.dockerHost !== '') {
+    return { socketPath: normalizeDockerSocketPath('socketPath', host.dockerHost), source: 'docker-host-env' }
+  }
+  return { socketPath: '', source: 'auto' }
+}
+
+function resolveProbeOrder(value: readonly ContainerRuntimeKind[]): readonly ContainerRuntimeKind[] {
+  if (value.length === 0) fail('`probeOrder` must list at least one container runtime kind')
+  const seen = new Set<ContainerRuntimeKind>()
+  for (const kind of value) {
+    if (!CONTAINER_RUNTIME_KINDS.includes(kind)) {
+      fail(`\`probeOrder\` contains unsupported runtime kind "${kind}"`)
+    }
+    if (seen.has(kind)) fail(`\`probeOrder\` repeats runtime kind "${kind}"`)
+    seen.add(kind)
+  }
+  return Object.freeze([...value])
+}
+
+function resolveCustomSockets(
+  sockets: readonly string[],
+  probeOrder: readonly ContainerRuntimeKind[],
+): readonly string[] {
+  if (sockets.length === 0) return Object.freeze([])
+  if (!probeOrder.includes('custom')) {
+    fail('`customSockets` requires `"custom"` in `probeOrder`')
+  }
+  const normalized: string[] = []
+  const seen = new Set<string>()
+  for (const raw of sockets) {
+    const path = normalizeDockerSocketPath('customSockets', raw)
+    if (seen.has(path)) fail(`\`customSockets\` repeats socket "${path}"`)
+    seen.add(path)
+    normalized.push(path)
+  }
+  return Object.freeze(normalized)
+}
+
+const SIZE_PRESET_FIELD_KEYS: readonly string[] = ['cpus', 'memoryMiB', 'diskGiB']
+
+function resolveSizePreset(id: ContainerSizePresetId, value: ContainerSizePresetConfig): ContainerSizePresetConfig {
+  const unknownField = Object.keys(value).find(key => !SIZE_PRESET_FIELD_KEYS.includes(key))
+  if (unknownField !== undefined) fail(`unknown config key "sizePresets.${id}.${unknownField}"`)
+  if (!Number.isFinite(value.cpus) || value.cpus < 0.5 || value.cpus > 256) {
+    fail(`\`sizePresets.${id}.cpus\` must be a finite number from 0.5 to 256`)
+  }
+  return Object.freeze({
+    cpus: value.cpus,
+    memoryMiB: integer(`sizePresets.${id}.memoryMiB`, value.memoryMiB, 256, 1_048_576),
+    diskGiB: integer(`sizePresets.${id}.diskGiB`, value.diskGiB, 1, 16_384),
+  })
+}
+
+function resolveSizePresets(value: ContainerSizePresetsConfig): ContainerSizePresetsConfig {
+  const unknownPreset = Object.keys(value).find(key => !CONTAINER_SIZE_PRESET_IDS.includes(key as ContainerSizePresetId))
+  if (unknownPreset !== undefined) fail(`unknown config key "sizePresets.${unknownPreset}"`)
+  return Object.freeze({
+    small: resolveSizePreset('small', value.small),
+    medium: resolveSizePreset('medium', value.medium),
+    large: resolveSizePreset('large', value.large),
+  })
+}
+
+function resolveDefaultSizePreset(value: ContainerSizePresetId): ContainerSizePresetId {
+  if (!CONTAINER_SIZE_PRESET_IDS.includes(value)) {
+    fail(`\`defaultSizePreset\` must be one of ${CONTAINER_SIZE_PRESET_IDS.join(', ')}`)
+  }
+  return value
 }
 
 /** Root of a Host path: `socketRoot` must be absolute for the Host's own path syntax and never a filesystem root. */
@@ -321,8 +503,19 @@ export function resolveDockerSpec(config: Config, host: HostFacts): DockerSpec {
   if (dataStreams === 'sockets' && host.platform === 'win32') fail('`dataStreams: sockets` needs a POSIX Host; use `admin-only` on Windows')
   const lengthProblem = dataStreams === 'sockets' ? socketRootLengthProblem(socketRoot, host.platform) : undefined
   if (lengthProblem !== undefined) fail(`\`socketRoot\`: ${lengthProblem}`)
+  const resolvedSocket = resolveSocketPath(config.socketPath, host)
+  const probeOrder = resolveProbeOrder(config.probeOrder)
+  const customSockets = resolveCustomSockets(config.customSockets, probeOrder)
+  const sizePresets = resolveSizePresets(config.sizePresets)
+  const defaultSizePreset = resolveDefaultSizePreset(config.defaultSizePreset)
   return {
-    socketPath: resolveSocketPath(config.socketPath, host),
+    socketPath: resolvedSocket.socketPath,
+    socketPathSource: resolvedSocket.source,
+    probeOrder,
+    probeTimeoutMs: integer('probeTimeoutMs', config.probeTimeoutMs, 1, MAX_TIMER_MS),
+    customSockets,
+    sizePresets,
+    defaultSizePreset,
     fallbackBridgeNetwork: config.fallbackBridgeNetwork,
     apiVersion: config.apiVersion,
     namePrefix: config.namePrefix,

@@ -26,9 +26,10 @@ async function failure(promise: Promise<unknown>): Promise<EngineError> {
 
 describe('Engine API requests', () => {
   it('reads and validates the version and info documents under the configured API prefix', async () => {
+    await expect(client.ping()).resolves.toBe(true)
     await expect(client.version()).resolves.toMatchObject({ Version: '27.1.0', ApiVersion: '1.46' })
     await expect(client.info()).resolves.toMatchObject({ Name: 'host' })
-    expect(engine.requests.map(request => request.path)).toEqual(['/version', '/info'])
+    expect(engine.requests.map(request => request.path)).toEqual(['/_ping', '/version', '/info'])
   })
 
   it('reports a malformed document as a protocol failure', async () => {

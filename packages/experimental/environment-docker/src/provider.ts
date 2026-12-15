@@ -6,7 +6,6 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import {
   abortErrorOf,
@@ -14,7 +13,6 @@ import {
   EnvironmentId,
   gateHelperConnection,
   openSingleFlight,
-  standardDockerSocketCandidates,
   waitUnlessAborted,
   type EnvironmentExecOptions,
   type EnvironmentExecResult,
@@ -36,7 +34,6 @@ import {
 import { z } from 'zod'
 import { withEngineStreams } from './admin-only.ts'
 import { bridgeReapCommandOf } from './bridge-script.ts'
-import { MIN_API_MINOR } from './config.ts'
 import {
   containerBody,
   effectiveVolumes,
@@ -49,7 +46,6 @@ import {
   snapshotImageRepoTag,
   snapshotLabelsOf,
   snapshotTransferContainerBody,
-  supportsStorageQuota,
   tunnelRelayCommand,
   volumeLabelsOf,
   volumeNameOf,
@@ -57,10 +53,12 @@ import {
 import { EngineClient } from './engine.ts'
 import { volumeOwnershipContainerBody } from './volume-ownership.ts'
 import { EngineError, TunnelError } from './errors.ts'
-import { describeEngine, engineLabel } from './runtime.ts'
+import { engineLabel } from './runtime.ts'
+import { probeContainerRuntimeDetailed, type DetailedContainerRuntimeProbe } from './runtime-detection.ts'
 import { prepareSocketDirectory, removeSocketDirectory, socketDirectoryOf } from './socket-directory.ts'
 import { EgressTunnelLease } from './tunnel.ts'
 import type {
+  ContainerRuntimeDetectionResult,
   DockerSnapshotMetadata,
   DockerSpec,
   EgressAttachment,
@@ -68,9 +66,9 @@ import type {
   EgressRequest,
   EgressSeam,
   EgressSource,
-  EngineDescription,
   HostFacts,
   OwnedObjects,
+  RuntimeSocketCandidate,
 } from './types.ts'
 
 const MIB = 1024 * 1024
@@ -185,8 +183,14 @@ export interface DockerEnvironmentProviderOptions {
   readonly now?: (() => number) | undefined
   /** Host facts used during dynamic socket discovery when `spec.socketPath` is empty. */
   readonly host?: HostFacts | undefined
+  /** Optional custom list of typed candidate Docker sockets consulted during auto-discovery (`spec.socketPath === ''`). */
+  readonly runtimeCandidates?: (() => readonly RuntimeSocketCandidate[]) | undefined
   /** Optional custom list of candidate Docker sockets consulted during auto-discovery (`spec.socketPath === ''`). */
   readonly socketCandidates?: (() => readonly string[]) | undefined
+  /** Optional file-existence predicate for Unix socket candidates during detection. */
+  readonly pathExists?: ((socketPath: string) => boolean) | undefined
+  /** Optional Engine client factory used exclusively when probing candidate sockets. */
+  readonly probeEngineFactory?: ((socketPath: string) => EngineClient) | undefined
   /** Optional warning sink for degraded fallbacks such as `fallbackBridgeNetwork`. */
   readonly warn?: ((message: string) => void) | undefined
 }
@@ -206,11 +210,15 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly instances = new Map<string, DockerInstance>()
   private readonly docker: DockerSpec
   private readonly engine: EngineClient
+  private readonly injectedEngine: EngineClient | undefined
   private readonly helpers: HelperClientFactory
   private readonly egress: EgressSource | undefined
   private readonly now: () => number
   private readonly host: HostFacts | undefined
+  private readonly runtimeCandidates: (() => readonly RuntimeSocketCandidate[]) | undefined
   private readonly socketCandidates: (() => readonly string[]) | undefined
+  private readonly pathExists: ((socketPath: string) => boolean) | undefined
+  private readonly probeEngineFactory: ((socketPath: string) => EngineClient) | undefined
   private readonly warn: (message: string) => void
   private storageQuotaSupported = false
   private disposed = false
@@ -220,20 +228,35 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   constructor(options: DockerEnvironmentProviderOptions) {
     this.docker = options.spec
+    this.injectedEngine = options.engine
     this.engine = options.engine ?? new EngineClient(options.spec)
     this.helpers = options.helpers ?? remoteHelperClients
     this.egress = options.egress
     this.now = options.now ?? Date.now
     this.host = options.host
+    this.runtimeCandidates = options.runtimeCandidates
     this.socketCandidates = options.socketCandidates
+    this.pathExists = options.pathExists
+    this.probeEngineFactory = options.probeEngineFactory
     this.warn = options.warn ?? (() => undefined)
   }
 
   /**
+   * Probe configured Docker-compatible Engine API sockets in order and return structured runtime metadata
+   * or per-OS onboarding guidance. Never falls back to the Host.
+   * @param signal - cancels the probe.
+   * @returns structured {@link ContainerRuntimeDetectionResult}.
+   */
+  async detectRuntime(signal?: AbortSignal): Promise<ContainerRuntimeDetectionResult> {
+    return (await this.probeDetailed(signal)).detection
+  }
+
+  /**
    * Ask the Engine for its version and information and check the configured requirements.
-   * When configured in auto-discovery mode (`socketPath === ''`), dynamically re-probes standard Docker Engine
-   * socket paths (`DOCKER_HOST`, Docker Desktop, Colima, OrbStack, `/var/run/docker.sock`, Windows named pipe)
-   * on every call so starting a container runtime after boot immediately unlocks provisioning.
+   * When configured in auto-discovery mode (`socketPath === ''`), dynamically re-probes Engine API
+   * sockets in `spec.probeOrder` (`DOCKER_HOST`, Docker Desktop, Colima, OrbStack, Podman machine,
+   * rootless Podman, Docker Engine, Docker Desktop WSL2) on every call so starting a container
+   * runtime after boot immediately unlocks provisioning.
    * @param signal - cancels the probe.
    * @returns `available` with the engine flavor, version, and rootless status; otherwise the reason
    *   (unreachable socket, Engine API older than configured, Docker Engine `20.10.24` or older,
@@ -241,98 +264,57 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    *   `dataStreams: sockets` on an Engine that cannot deliver Unix sockets to the Host).
    */
   async probe(signal?: AbortSignal): Promise<ProbeResult> {
-    if (signal?.aborted) throw abortErrorOf(signal)
-    if (this.docker.socketPath !== '') {
-      return (await this.probeActiveSocket(signal)).result
+    const detailed = await this.probeDetailed(signal)
+    if (detailed.detection.status === 'available' && detailed.description !== undefined) {
+      return { available: true, isolation: 'container', runtime: engineLabel(detailed.description) }
     }
-    const previousSocket = this.engine.socketPath
-    let lastPolicyFailure: ProbeResult | undefined
-    let lastUnreachable: ProbeResult | undefined
-    if (previousSocket !== '') {
-      const current = await this.probeActiveSocket(signal)
-      if (current.ok || !current.unreachable) return current.result
-      lastUnreachable = current.result
-    }
-    const candidates = this.discoverSocketCandidates().filter(candidate => candidate !== previousSocket)
-    for (const candidate of candidates) {
-      if (signal?.aborted) throw abortErrorOf(signal)
-      this.engine.setSocketPath(candidate)
-      const outcome = await this.probeActiveSocket(signal)
-      if (outcome.ok) return outcome.result
-      if (!outcome.unreachable) {
-        lastPolicyFailure ??= outcome.result
-      } else {
-        lastUnreachable = outcome.result
-      }
-    }
-    if (lastPolicyFailure !== undefined) return lastPolicyFailure
-    this.engine.setSocketPath('')
-    return lastUnreachable ?? unavailable(
-      'no running Docker-compatible Engine socket found (checked DOCKER_HOST, Docker Desktop, Colima, OrbStack, and /var/run/docker.sock)',
+    return unavailable(
+      detailed.failureReason ?? 'no running Docker-compatible container runtime answered',
     )
   }
 
-  private async probeActiveSocket(
-    signal?: AbortSignal,
-  ): Promise<{ readonly ok: boolean; readonly unreachable: boolean; readonly result: ProbeResult }> {
-    let described: EngineDescription
-    try {
-      const [version, info] = await Promise.all([this.engine.version(signal), this.engine.info(signal)])
-      this.storageQuotaSupported = supportsStorageQuota(info.Driver, info.DriverStatus)
-      described = describeEngine(version, info)
-    } catch (error: unknown) {
-      if (error instanceof EngineError) {
-        const isUnreachable = error.kind === 'unreachable' || error.kind === 'timeout'
-        return { ok: false, unreachable: isUnreachable, result: unavailable(error.message) }
+  private async probeDetailed(signal?: AbortSignal): Promise<DetailedContainerRuntimeProbe> {
+    const host: HostFacts = this.host ?? {
+      dockerHost: process.env.DOCKER_HOST,
+      homeDir: homedir(),
+      platform: process.platform,
+      xdgRuntimeDir: process.env.XDG_RUNTIME_DIR,
+      uid: process.getuid?.(),
+      arch: process.arch,
+    }
+    const injected = this.injectedEngine
+    const engineFactory = this.probeEngineFactory ?? (
+      injected === undefined
+        ? undefined
+        : (socketPath: string): EngineClient => (
+          socketPath === injected.socketPath || this.docker.socketPath !== ''
+            ? injected
+            : new EngineClient({
+              socketPath,
+              apiVersion: this.docker.apiVersion,
+              requestTimeoutMs: this.docker.probeTimeoutMs,
+            })
+        )
+    )
+    const detailed = await probeContainerRuntimeDetailed({
+      spec: this.docker,
+      host,
+      runtimeCandidates: this.runtimeCandidates,
+      socketCandidates: this.socketCandidates,
+      pathExists: this.pathExists,
+      engineFactory,
+      now: this.now,
+    }, signal)
+    if (detailed.detection.status === 'available') {
+      this.storageQuotaSupported = detailed.storageQuotaSupported
+      this.engine.setSocketPath(detailed.detection.runtime.socketPath)
+    } else {
+      this.storageQuotaSupported = false
+      if (this.docker.socketPath === '') {
+        this.engine.setSocketPath('')
       }
-      throw error
     }
-    const minor = (api: string): number => Number(api.split('.')[1])
-    const required = this.docker.apiVersion === '' ? `1.${MIN_API_MINOR}` : this.docker.apiVersion
-    if (minor(described.apiVersion) < minor(required)) {
-      return {
-        ok: false,
-        unreachable: false,
-        result: unavailable(
-          `the Engine API ${described.apiVersion} is older than the ${this.docker.apiVersion === '' ? 'required' : 'configured'} ${required}`,
-        ),
-      }
-    }
-    const unsupportedEngine = dockerEngineVersionProblem(described)
-    if (unsupportedEngine !== undefined) return { ok: false, unreachable: false, result: unavailable(unsupportedEngine) }
-    if (this.docker.rootlessDaemon === 'require' && !described.rootless) {
-      return { ok: false, unreachable: false, result: unavailable('the Engine daemon runs as root and `rootlessDaemon` is `require`') }
-    }
-    if (this.docker.runtimeClass !== '' && !described.runtimes.includes(this.docker.runtimeClass)) {
-      return { ok: false, unreachable: false, result: unavailable(`the Engine has no OCI runtime named '${this.docker.runtimeClass}'`) }
-    }
-    if (this.docker.dataStreams === 'sockets') {
-      const unreachable = socketsProblem(described)
-      if (unreachable !== undefined) return { ok: false, unreachable: false, result: unavailable(unreachable) }
-    }
-    return {
-      ok: true,
-      unreachable: false,
-      result: { available: true, isolation: 'container', runtime: engineLabel(described) },
-    }
-  }
-
-  private discoverSocketCandidates(): readonly string[] {
-    const raw = this.socketCandidates !== undefined
-      ? this.socketCandidates()
-      : standardDockerSocketCandidates({
-        env: this.host?.dockerHost === undefined ? process.env : { ...process.env, DOCKER_HOST: this.host.dockerHost },
-        homeDir: this.host?.homeDir ?? homedir(),
-        platform: this.host?.platform ?? process.platform,
-      })
-    const seen = new Set<string>()
-    const active: string[] = []
-    for (const candidate of raw) {
-      if (candidate === '' || seen.has(candidate)) continue
-      seen.add(candidate)
-      if (isWindowsPipe(candidate) || existsSync(candidate)) active.push(candidate)
-    }
-    return active
+    return detailed
   }
 
   /**
@@ -374,7 +356,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (signal?.aborted) throw abortErrorOf(signal)
     if (this.disposed) throw this.closed()
     if (this.docker.socketPath === '' && this.engine.socketPath === '') {
-      await this.probe(signal)
+      const detection = await this.detectRuntime(signal)
+      if (detection.status === 'unavailable') {
+        throw new EnvironmentError(
+          `Docker environment '${id}' could not be created: no local Docker-compatible container runtime answered (checked ${detection.checked.length} candidate(s)); refusing to fall back to the Host.`,
+          'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+          { environmentId: id, provider: this.kind },
+        )
+      }
     }
     const { seam: egress, fallbackNetwork } = this.egressFor(spec, id)
     const names = namesOf(this.docker.namePrefix, id)
@@ -1321,42 +1310,6 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 }
 
-/** Newest Docker Engine version known to add a default route on `--internal` networks on Linux (`20.10.24`). */
-const MAX_UNSUPPORTED_DOCKER_ENGINE: readonly [number, number, number] = [20, 10, 24]
-
-/**
- * Why this Docker Engine version cannot isolate `--internal` networks without a default route,
- * or `undefined` when the version is newer than `20.10.24` or belongs to a non-Docker Engine.
- */
-function dockerEngineVersionProblem(engine: EngineDescription): string | undefined {
-  if (engine.flavor === 'podman' || engine.flavor === 'unknown') return undefined
-  if (!versionAtMost(engine.version, MAX_UNSUPPORTED_DOCKER_ENGINE)) return undefined
-  return `Docker Engine ${engine.version} is not supported; Docker Engine newer than 20.10.24 is required because 20.10.24 and earlier add a default route on \`--internal\` networks`
-}
-
-function versionAtMost(version: string, max: readonly [number, number, number]): boolean {
-  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(version)
-  if (match === null) return false
-  const major = Number(match[1])
-  const minor = Number(match[2])
-  const patch = Number(match[3])
-  const [maxMajor, maxMinor, maxPatch] = max
-  if (major !== maxMajor) return major < maxMajor
-  if (minor !== maxMinor) return minor < maxMinor
-  return patch <= maxPatch
-}
-
-/** Why `dataStreams: sockets` cannot work on this Engine, or `undefined` when it can. */
-function socketsProblem(engine: EngineDescription): string | undefined {
-  if (engine.flavor === 'colima' || engine.flavor === 'docker-desktop' || engine.flavor === 'orbstack') {
-    return `\`dataStreams: sockets\` needs an Engine on the Host kernel, but ${engine.flavor} runs containers in a VM that cannot deliver Unix sockets to the Host; set \`dataStreams: admin-only\``
-  }
-  if (engine.rootless) {
-    return '`dataStreams: sockets` needs the container user to write a Host-owned owner-only directory, which a rootless Engine\'s user remapping prevents; set `dataStreams: admin-only`'
-  }
-  return undefined
-}
-
 function unavailable(reason: string): ProbeResult {
   return { available: false, isolation: 'container', reason }
 }
@@ -1366,10 +1319,6 @@ function localBuildImageTag(ref: string): string | undefined {
   if (atIndex <= 0) return undefined
   const repo = ref.slice(0, atIndex)
   return `${repo}:local`
-}
-
-function isWindowsPipe(path: string): boolean {
-  return path.startsWith('\\\\.\\pipe\\') || path.startsWith('//./pipe/')
 }
 
 function sanitizeArchiveSegment(name: string): string {

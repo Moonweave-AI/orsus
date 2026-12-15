@@ -242,6 +242,11 @@ export class FakeEngine {
       return labels[key as string] === value
     })
     let m: RegExpExecArray | null
+    if (method === 'GET' && path === '/_ping') {
+      response.writeHead(200, { 'Content-Type': 'text/plain' })
+      response.end('OK')
+      return true
+    }
     if (method === 'GET' && path === '/version') return reply(200, this.version)
     if (method === 'GET' && path === '/info') return reply(200, this.info)
     if (method === 'GET' && (m = /^\/images\/(.+)\/json$/u.exec(path)) !== null) {

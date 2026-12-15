@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { Config, CONFIG_KEYS, resolveDockerSpec, type ConfigInput, type HostFacts } from '../src/index.ts'
+import {
+  Config,
+  CONFIG_KEYS,
+  DEFAULT_PROBE_ORDER,
+  DEFAULT_PROBE_TIMEOUT_MS,
+  DEFAULT_SIZE_PRESET_ID,
+  DEFAULT_SIZE_PRESETS,
+  resolveDockerSpec,
+  type ConfigInput,
+  type HostFacts,
+} from '../src/index.ts'
 
 const HOST: HostFacts = { dockerHost: 'unix:///run/user/1000/docker.sock', homeDir: '/home/dsh', platform: 'linux' }
 
@@ -15,6 +25,12 @@ describe('docker provider configuration', () => {
   it('resolves rootless, non-privileged defaults from DOCKER_HOST and the home directory', () => {
     expect(resolve()).toEqual({
       socketPath: '/run/user/1000/docker.sock',
+      socketPathSource: 'docker-host-env',
+      probeOrder: [...DEFAULT_PROBE_ORDER],
+      probeTimeoutMs: DEFAULT_PROBE_TIMEOUT_MS,
+      customSockets: [],
+      sizePresets: DEFAULT_SIZE_PRESETS,
+      defaultSizePreset: DEFAULT_SIZE_PRESET_ID,
       fallbackBridgeNetwork: '',
       apiVersion: '',
       namePrefix: 'orsus',
@@ -94,9 +110,13 @@ describe('docker provider configuration', () => {
   })
 
   it('allows omitted or auto socketPath for runtime auto-discovery and accepts fallbackBridgeNetwork', () => {
-    expect(resolve({}, { ...HOST, dockerHost: undefined }).socketPath).toBe('')
-    expect(resolve({}, { ...HOST, dockerHost: '' }).socketPath).toBe('')
-    expect(resolve({ socketPath: 'auto' }, HOST).socketPath).toBe('')
+    expect(resolve({}, { ...HOST, dockerHost: undefined })).toMatchObject({ socketPath: '', socketPathSource: 'auto' })
+    expect(resolve({}, { ...HOST, dockerHost: '' })).toMatchObject({ socketPath: '', socketPathSource: 'auto' })
+    expect(resolve({ socketPath: 'auto' }, HOST)).toMatchObject({ socketPath: '', socketPathSource: 'auto' })
+    expect(resolve({ socketPath: '/var/run/docker.sock' }, HOST)).toMatchObject({
+      socketPath: '/var/run/docker.sock',
+      socketPathSource: 'explicit-config',
+    })
     expect(resolve({ fallbackBridgeNetwork: 'bridge' }, HOST).fallbackBridgeNetwork).toBe('bridge')
   })
 
@@ -146,12 +166,55 @@ describe('docker provider configuration', () => {
     ['negative tunnel restarts', { egressTunnelRestarts: -1 }, HOST, '`egressTunnelRestarts`'],
     ['no tunnel restart delay', { egressTunnelRestartDelayMs: 0 }, HOST, '`egressTunnelRestartDelayMs`'],
     ['short lease', { leaseMs: 100 }, HOST, '`leaseMs`'],
+    ['empty probeOrder', { probeOrder: [] }, HOST, '`probeOrder` must list at least one'],
+    ['duplicate probeOrder', { probeOrder: ['colima', 'colima'] }, HOST, '`probeOrder` repeats runtime kind'],
+    ['zero probeTimeoutMs', { probeTimeoutMs: 0 }, HOST, '`probeTimeoutMs`'],
+    ['oversized probeTimeoutMs', { probeTimeoutMs: 2_147_483_648 }, HOST, '`probeTimeoutMs`'],
+    ['customSockets without custom in probeOrder', { customSockets: ['/run/custom.sock'] }, HOST, '`customSockets` requires `"custom"` in `probeOrder`'],
+    ['empty customSockets entry', { probeOrder: ['custom'], customSockets: [''] }, HOST, '`customSockets` must not be empty'],
+    ['relative customSockets entry', { probeOrder: ['custom'], customSockets: ['rel.sock'] }, HOST, '`customSockets` must be an absolute path'],
+    ['duplicate customSockets entry', { probeOrder: ['custom'], customSockets: ['unix:///run/a.sock', '/run/a.sock'] }, HOST, '`customSockets` repeats socket'],
+    ['too-small preset cpus', { sizePresets: { ...DEFAULT_SIZE_PRESETS, small: { cpus: 0.25, memoryMiB: 4096, diskGiB: 20 } } }, HOST, '`sizePresets.small.cpus`'],
+    ['too-small preset memoryMiB', { sizePresets: { ...DEFAULT_SIZE_PRESETS, medium: { cpus: 4, memoryMiB: 128, diskGiB: 40 } } }, HOST, '`sizePresets.medium.memoryMiB`'],
+    ['zero preset diskGiB', { sizePresets: { ...DEFAULT_SIZE_PRESETS, large: { cpus: 8, memoryMiB: 16384, diskGiB: 0 } } }, HOST, '`sizePresets.large.diskGiB`'],
   ] satisfies [string, ConfigInput, HostFacts, string][])('fails at load for %s', (_label, input, host, message) => {
     expect(() => resolve(input, host)).toThrow(message)
   })
 
-  it('rejects unknown keys', () => {
+  it('rejects unknown keys and invalid nested preset or probeOrder values', () => {
     expect(() => resolveDockerSpec(Object.assign(Config({}), { surprise: 1 }), HOST)).toThrow('unknown config key "surprise"')
+    expect(() => resolveDockerSpec(Object.assign(Config({}), { probeOrder: ['unknown-runtime'] }), HOST)).toThrow('unsupported runtime kind')
+    expect(() => resolveDockerSpec(Object.assign(Config({}), { defaultSizePreset: 'huge' }), HOST)).toThrow('`defaultSizePreset` must be one of')
+    expect(() => resolveDockerSpec(Object.assign(Config({}), {
+      sizePresets: Object.assign({ ...DEFAULT_SIZE_PRESETS }, { xlarge: { cpus: 16, memoryMiB: 32768, diskGiB: 160 } }),
+    }), HOST)).toThrow('unknown config key "sizePresets.xlarge"')
+    expect(() => resolveDockerSpec(Object.assign(Config({}), {
+      sizePresets: {
+        ...DEFAULT_SIZE_PRESETS,
+        small: Object.assign({ ...DEFAULT_SIZE_PRESETS.small }, { extra: 1 }),
+      },
+    }), HOST)).toThrow('unknown config key "sizePresets.small.extra"')
+  })
+
+  it('accepts custom probeOrder, customSockets, probeTimeoutMs, and custom sizePresets', () => {
+    const spec = resolve({
+      probeOrder: ['orbstack', 'colima', 'custom'],
+      probeTimeoutMs: 750,
+      customSockets: ['unix:///run/custom-docker.sock', 'npipe:////./pipe/custom_engine'],
+      defaultSizePreset: 'large',
+      sizePresets: {
+        small: { cpus: 1, memoryMiB: 2048, diskGiB: 10 },
+        medium: { cpus: 4, memoryMiB: 8192, diskGiB: 40 },
+        large: { cpus: 12, memoryMiB: 24576, diskGiB: 120 },
+      },
+    })
+    expect(spec.probeOrder).toEqual(['orbstack', 'colima', 'custom'])
+    expect(Object.isFrozen(spec.probeOrder)).toBe(true)
+    expect(spec.probeTimeoutMs).toBe(750)
+    expect(spec.customSockets).toEqual(['/run/custom-docker.sock', '\\\\.\\pipe\\custom_engine'])
+    expect(Object.isFrozen(spec.customSockets)).toBe(true)
+    expect(spec.defaultSizePreset).toBe('large')
+    expect(spec.sizePresets.large).toEqual({ cpus: 12, memoryMiB: 24576, diskGiB: 120 })
   })
 
   it('accepts extra GPU capabilities and freezes them', () => {
