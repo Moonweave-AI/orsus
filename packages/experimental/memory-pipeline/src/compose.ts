@@ -402,7 +402,7 @@ export async function composeContextPack(
         ...(request.retrieval.chronological_chains === undefined
           ? {}
           : { chronological_chains: request.retrieval.chronological_chains }),
-        unresolved: [],
+        unresolved: request.retrieval.unresolved_gaps === undefined ? [] : [...request.retrieval.unresolved_gaps],
         abstention_required: finalPack.reader_presented_ids.length === 0,
         rendered_untrusted_section: finalPack.body,
         token_count: finalPack.tokens,

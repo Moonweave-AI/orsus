@@ -97,6 +97,7 @@ export function presentForgetResult(
   if (status === 'pending') return { card: 'generic', title: `Forget request for ${args.factId} is pending` }
   if (status === 'already-pending') return { card: 'generic', title: `Forget request for ${args.factId} was already pending` }
   if (status === 'archived') return { card: 'generic', title: `Archived fact ${args.factId}` }
+  if (status === 'forgotten') return { card: 'generic', title: `Forgotten fact ${args.factId}` }
   return undefined
 }
 

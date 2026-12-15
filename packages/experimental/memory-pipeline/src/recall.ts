@@ -687,6 +687,7 @@ export async function recallMemory(
         query_temporal_mode: temporalResolution.mode,
         query_temporal_window: temporalResolution.window,
         gap_rounds_used: reflected.gap_rounds_used,
+        ...(reflected.unresolved_gaps.length > 0 ? { unresolved_gaps: reflected.unresolved_gaps } : {}),
         unified_candidates: unifiedCandidates,
       }
     },

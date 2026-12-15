@@ -548,6 +548,8 @@ export interface MemoryBundle {
   readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined
   /** The receipt for the rendered context, when the provider records reader exposure. */
   readonly readerReceipt?: MemoryReaderReceipt | undefined
+  /** Unresolved evidence gaps reported by the memory engine when recall could not close every gap. */
+  readonly unresolvedGaps?: readonly string[] | undefined
   /** Structured retrieval pipeline trace emitted by providers that support hybrid graph/vector scoring. */
   readonly trace?: RetrievalTrace | undefined
 }

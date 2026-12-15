@@ -126,6 +126,47 @@ export function parseInstant(name: string, value: string): Date {
   return instant
 }
 
+/** Resolved bitemporal query cutoffs parsed from `memory_recall`'s `asOf` argument. */
+export interface ParsedAsOf {
+  /** Reality validity instant (`validAt`). */
+  readonly validAt: Date
+  /** ISO 8601 UTC timestamp for `validAt`. */
+  readonly validAtIso: string
+  /** Knowledge recording cutoff (`recordedAt`), when explicitly bounded. */
+  readonly recordedAt?: Date | undefined
+  /** ISO 8601 UTC timestamp for `recordedAt`, when explicitly bounded. */
+  readonly recordedAtIso?: string | undefined
+}
+
+/**
+ * Parse the `asOf` argument of `memory_recall` from either an ISO 8601 string (applied to both
+ * `validAt` and `recordedAt`) or a bitemporal slice object (`{ validAt?, recordedAt? }`).
+ * @param value - ISO 8601 date/date-time string or bitemporal slice object.
+ * @param now - fallback reality instant used when only `recordedAt` is supplied.
+ * @returns resolved valid-time and optional recording-time cutoffs.
+ * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_ARGUMENT` when neither field is supplied or a timestamp is invalid.
+ */
+export function parseAsOf(
+  value: string | { readonly validAt?: string | undefined; readonly recordedAt?: string | undefined },
+  now: Date,
+): ParsedAsOf {
+  if (typeof value === 'string') {
+    const instant = parseInstant('asOf', value)
+    const iso = instant.toISOString()
+    return { validAt: instant, validAtIso: iso, recordedAt: instant, recordedAtIso: iso }
+  }
+  if (value.validAt === undefined && value.recordedAt === undefined) {
+    throw new MemoryToolError('asOf must specify validAt or recordedAt', 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  const validAt = value.validAt === undefined ? now : parseInstant('asOf.validAt', value.validAt)
+  const recordedAt = value.recordedAt === undefined ? undefined : parseInstant('asOf.recordedAt', value.recordedAt)
+  return {
+    validAt,
+    validAtIso: validAt.toISOString(),
+    ...(recordedAt === undefined ? {} : { recordedAt, recordedAtIso: recordedAt.toISOString() }),
+  }
+}
+
 /**
  * Parse the instant a fact became true.
  * @param value - an ISO 8601 date or date-time.

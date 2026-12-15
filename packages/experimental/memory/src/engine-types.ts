@@ -6,8 +6,8 @@
  * @module @moonweaveai/orsus-experimental-memory/engine-types
  */
 
-import type { ResidentId } from './ids.ts'
-import type { MemoryReaderReceipt, MemoryScope, MemorySourceEvidence } from './types.ts'
+import type { FactId, ResidentId } from './ids.ts'
+import type { MemoryReaderReceipt, MemoryReconciliationOperation, MemoryScope, MemorySourceEvidence, MemoryWrite, Trust } from './types.ts'
 
 /** Epistemic lifecycle state of one bitemporal fact version. */
 export type MemoryEpistemicStatus =
@@ -67,6 +67,8 @@ export interface EngineBitemporalFactVersion {
   readonly pinned?: boolean | undefined
   readonly paused?: boolean | undefined
   readonly mandatoryConstraint: boolean
+  /** Stored trust tier of this fact version when resolved from engine qualifiers or epistemic kind. */
+  readonly trust?: Trust | undefined
   readonly sourceCitations: readonly EngineSourceCitation[]
 }
 
@@ -160,6 +162,8 @@ export interface EngineEvidenceCandidate {
   readonly validTo: string | null
   readonly recordedFrom: string
   readonly score: number
+  /** Resolved trust tier for fact candidates; non-fact evidence defaults to `'untrusted'`. */
+  readonly trust?: Trust | undefined
   readonly isCounterEvidence?: boolean | undefined
   readonly sourceCitations: readonly EngineSourceCitation[]
 }
@@ -179,6 +183,10 @@ export interface EngineEvidenceSearchResult {
   readonly counterEvidence: readonly EngineEvidenceCandidate[]
   /** Exact authorized source excerpts in reader order. */
   readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined
+  /** Composed reader context rendered within the requested token budget. */
+  readonly renderedContext?: string | undefined
+  /** Least trusted level among presented evidence (`'verified'` when empty). */
+  readonly trustFloor?: Trust | undefined
   /** Identifies the reader context used for this result. */
   readonly readerReceipt?: MemoryReaderReceipt | undefined
   readonly unresolvedGaps: readonly string[]
@@ -297,6 +305,19 @@ export interface EngineRetainSessionSourceSummary {
   readonly unresolvedSourceCount: number
   /** Sources accounted for without an authored claim under the current writer. */
   readonly sourceOnlySourceCount?: number
+}
+
+/** Structured receipt returned when explicitly retaining a fact through `ctx.memoryEngine.retainFact`. */
+export interface EngineRetainReceipt {
+  readonly factId: FactId
+  readonly revision: number
+  readonly observationId: string
+  readonly scope: MemoryScope
+  readonly operation: MemoryReconciliationOperation
+  readonly recordedAt: string
+  readonly contentSha256: string
+  readonly segmentationJobId?: string | null | undefined
+  readonly governanceProposalId?: string | undefined
 }
 
 /** Result returned by `ctx.memoryEngine.flushSession`. */
@@ -702,4 +723,12 @@ export interface OrsusMemoryEngineService {
     sessionId: string,
     scope?: MemoryScope,
   ): Promise<EngineFlushSessionResult>
+
+  /**
+   * Retain one explicit structured fact through the engine, returning its backing observation,
+   * committed fact version, and durable job receipt while preserving trust and deletion lineage.
+   * @param write - validated memory write carrying caller trust, source event, and optional scope/relations.
+   * @returns structured retain receipt naming the committed fact and backing observation.
+   */
+  retainFact?(write: MemoryWrite): Promise<EngineRetainReceipt>
 }

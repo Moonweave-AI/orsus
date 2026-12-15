@@ -52,6 +52,9 @@ describe('completed cards', () => {
     expect(presentForgetResult(args, ok({ requestId: 'x', status: 'archived' }))).toEqual({
       card: 'generic', title: 'Archived fact fact-2',
     })
+    expect(presentForgetResult(args, ok({ requestId: 'x', status: 'forgotten' }))).toEqual({
+      card: 'generic', title: 'Forgotten fact fact-2',
+    })
   })
 
   it('present memory consolidation pending and completed cards', () => {

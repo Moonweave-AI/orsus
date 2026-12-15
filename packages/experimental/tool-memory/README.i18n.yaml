@@ -9,17 +9,17 @@
   en: 5c2de9ce75f7a22d
   zh: 682a79e41d1af881
 /moonweaveai-orsus-experimental-tool-memory/summary:
-  en: 170a942bc07331d0
-  zh: 9440a154c97b9bb5
+  en: 71fc3e44eacb912b
+  zh: 66d09570de7c88d7
 /moonweaveai-orsus-experimental-tool-memory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-orsus-experimental-tool-memory/use-this-package:
-  en: a8b0b2217fbc6a8f
-  zh: 4cf83e3faf8a30b8
+  en: d0bcc4ebec31a71f
+  zh: 1f247e7ed190c35b
 /moonweaveai-orsus-experimental-tool-memory/use-this-package/what-the-tools-do:
-  en: d54745539bf98f13
-  zh: d5e8a5a1b46fe982
+  en: e862bc7efc2c2974
+  zh: 8a50f253058acc2c
 /moonweaveai-orsus-experimental-tool-memory/use-this-package/forget-request-validation:
   en: dabbc901f78d7877
   zh: b10fa873306e205c
@@ -36,8 +36,8 @@
   en: 5664bfcded4dc891
   zh: 4fcf0d44b6edaba2
 /moonweaveai-orsus-experimental-tool-memory/model-experience/recall-tool/what-the-model-sees:
-  en: b587640dbafbbb3f
-  zh: 8869c4b16d3a2def
+  en: 5f9b496967e1abbf
+  zh: 1428a4804f0a618d
 /moonweaveai-orsus-experimental-tool-memory/model-experience/recall-tool/token-effect:
   en: 64951a1c008ea858
   zh: fba1512473b9be56
@@ -48,8 +48,8 @@
   en: 083d93daed2a07a8
   zh: 3f68b53add2e54f6
 /moonweaveai-orsus-experimental-tool-memory/model-experience/remember-tool/what-the-model-sees:
-  en: e0ed391e1b369a16
-  zh: 79b83e1c8ff3b7a7
+  en: aefeeb66db0cc26c
+  zh: 3c6267a4544ccbb3
 /moonweaveai-orsus-experimental-tool-memory/model-experience/remember-tool/token-effect:
   en: e84b0588761c622a
   zh: 7636b70b016f803c
@@ -60,8 +60,8 @@
   en: f7ac67e8a58cd034
   zh: 3dbe3be1992fe0b5
 /moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool/what-the-model-sees:
-  en: 592f842131cb9493
-  zh: 82367c943ac2e2c1
+  en: 41fcf36ccded561f
+  zh: 91bacfe8abcdc257
 /moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool/token-effect:
   en: db733a3199657613
   zh: e05c2234eb4a4e2e
@@ -69,8 +69,8 @@
   en: 3bdffbf4854f2185
   zh: 8f197fed0f4310c6
 /moonweaveai-orsus-experimental-tool-memory/known-limitations-and-deferred-work:
-  en: 4c0d5a6580d710ee
-  zh: 2e9a18c3df2f2cf1
+  en: bee4b14863b49ac2
+  zh: bd00dea3f3ff216b
 /moonweaveai-orsus-experimental-tool-memory/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

@@ -15,6 +15,9 @@ import { HarnessError } from '@moonweaveai/orsus-llm'
  * - `MEMORY_TOOL_TURN_UNAVAILABLE`: the turn could not be marked untrusted, so the tool withheld the recalled evidence.
  * - `MEMORY_TOOL_CONFIRMATION_UNAVAILABLE`: `requestVerified` was set and no confirmation inbox exists; nothing was stored.
  * - `MEMORY_TOOL_CONFIRMATION_FAILED`: the fact was stored but its confirmation request could not be posted.
+ * - `MEMORY_TOOL_APPROVAL_UNAVAILABLE`: human approval is required before deleting memory with closure, and no approval service
+ *   or approver is available; nothing was deleted.
+ * - `MEMORY_TOOL_FORGET_DENIED`: the human reviewer rejected or cancelled the memory forget request; nothing was deleted.
  * - `MEMORY_TOOL_INVALID_CONFIG`: the plugin configuration is inconsistent; raised at load, before any tool exists.
  */
 export type MemoryToolErrorCode =
@@ -25,6 +28,8 @@ export type MemoryToolErrorCode =
   | 'MEMORY_TOOL_TURN_UNAVAILABLE'
   | 'MEMORY_TOOL_CONFIRMATION_UNAVAILABLE'
   | 'MEMORY_TOOL_CONFIRMATION_FAILED'
+  | 'MEMORY_TOOL_APPROVAL_UNAVAILABLE'
+  | 'MEMORY_TOOL_FORGET_DENIED'
   | 'MEMORY_TOOL_INVALID_CONFIG'
 
 /** Typed memory-tool failure whose `code` is one closed taxonomy member. */
