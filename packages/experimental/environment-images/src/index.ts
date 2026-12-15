@@ -40,9 +40,9 @@ export const inject: string[] = []
 export interface Config {
   /** Absolute path of `images.json`; SBOM files are read from its directory. */
   catalogPath: string
-  /** Registry prefix joined to catalog references; empty keeps `orsus/<name>@sha256:...`. */
+  /** Registry prefix joined to catalog references (for example `ghcr.io/moonweave-ai`); empty keeps local `orsus/<name>@sha256:...`. */
   registry: string
-  /** Platforms every catalog image must provide; defaults to both `linux/amd64` and `linux/arm64`. */
+  /** Platforms every catalog image must provide; defaults to `['linux/arm64']` to match the shipped catalog. */
   platforms: ImagePlatform[]
   /** Optional per-image digest-pinned reference overrides for custom or local builds. */
   imageOverrides?: ImageOverrides | undefined
@@ -65,7 +65,7 @@ export type ConfigInput = Partial<Config>
 export const Config: z<ConfigInput, Config> = z.object({
   catalogPath: z.string().required(),
   registry: z.string().default(''),
-  platforms: z.array(z.union([z.const('linux/amd64'), z.const('linux/arm64')])).default(['linux/amd64', 'linux/arm64']),
+  platforms: z.array(z.union([z.const('linux/amd64'), z.const('linux/arm64')])).default(['linux/arm64']),
   imageOverrides: z.union([z.dict(z.string().min(1)), z.const(undefined)]),
   cache: z.object({
     volumeName: z.string().default('cache'),
@@ -85,8 +85,14 @@ function validateConfigAtLoad(config: Config): void {
   const unknownKey = Object.keys(config).find(key => !KNOWN_CONFIG_KEYS.includes(key))
   if (unknownKey !== undefined) throw new Error(`environment-images: unknown config key "${unknownKey}"`)
   if (!isAbsolute(config.catalogPath)) throw new Error('environment-images: `catalogPath` must be an absolute path')
-  if (config.registry !== config.registry.trim() || config.registry.endsWith('/')) {
-    throw new Error('environment-images: `registry` must not carry whitespace or a trailing slash')
+  if (
+    config.registry !== config.registry.trim()
+    || /\s/.test(config.registry)
+    || config.registry.includes('://')
+    || config.registry.startsWith('/')
+    || config.registry.endsWith('/')
+  ) {
+    throw new Error('environment-images: `registry` must not carry a URL scheme, whitespace, or a leading or trailing slash')
   }
   if (config.platforms.length === 0) throw new Error('environment-images: `platforms` must list at least one platform')
   if (new Set(config.platforms).size !== config.platforms.length) throw new Error('environment-images: `platforms` repeats a platform')

@@ -20,6 +20,101 @@ import {
 export const SHA256_DIGEST = /^sha256:[0-9a-f]{64}$/
 
 const HEX_64 = /^[0-9a-f]{64}$/
+const PLACEHOLDER_CYCLE_PERIODS = [1, 2, 4, 8, 16, 32] as const
+const PLACEHOLDER_MIN_REPEAT_LEN = 16
+const PLACEHOLDER_MIN_NIBBLE_RUN = 12
+const PLACEHOLDER_MIN_BYTE_PAIR_RUN = 8
+const PLACEHOLDER_MIN_DISTINCT_HEX = 8
+
+function nibbleAt(hex: string, index: number): number {
+  const code = hex.charCodeAt(index)
+  return code <= 57 ? code - 48 : code - 87
+}
+
+/**
+ * Inspect a 64-character lowercase SHA-256 hex digest (with or without the `sha256:` prefix) for deterministic
+ * placeholder patterns: single-digit repeats, short repeating hex cycles, repeated 16+ character blocks, low hex
+ * diversity, or sequential / interleaved-step hex progressions.
+ * @param digest - candidate `sha256:<64 hex>` digest or 64-character lowercase hex string.
+ * @returns a concrete failure reason when the digest matches a placeholder pattern, or `undefined` otherwise.
+ */
+export function placeholderDigestReason(digest: string): string | undefined {
+  const hex = digest.startsWith('sha256:') ? digest.slice('sha256:'.length) : digest
+  if (!HEX_64.test(hex)) return undefined
+
+  for (const period of PLACEHOLDER_CYCLE_PERIODS) {
+    const unit = hex.slice(0, period)
+    if (unit.repeat(64 / period) === hex) {
+      return period === 1
+        ? `repeats the single hex digit "${unit}"`
+        : `repeats a ${String(period)}-character hex cycle`
+    }
+  }
+
+  if (new Set(hex).size < PLACEHOLDER_MIN_DISTINCT_HEX) {
+    return `uses fewer than ${String(PLACEHOLDER_MIN_DISTINCT_HEX)} distinct hex digits`
+  }
+
+  for (let start = 0; start <= hex.length - PLACEHOLDER_MIN_REPEAT_LEN * 2; start += 1) {
+    const block = hex.slice(start, start + PLACEHOLDER_MIN_REPEAT_LEN)
+    if (hex.indexOf(block, start + PLACEHOLDER_MIN_REPEAT_LEN) !== -1) {
+      return `contains a repeated ${String(PLACEHOLDER_MIN_REPEAT_LEN)}-character hex block`
+    }
+  }
+
+  let nibbleRun = 2
+  let prevNibbleStep = (nibbleAt(hex, 1) - nibbleAt(hex, 0) + 16) % 16
+  for (let i = 2; i < hex.length; i += 1) {
+    const step = (nibbleAt(hex, i) - nibbleAt(hex, i - 1) + 16) % 16
+    if (step === prevNibbleStep) {
+      nibbleRun += 1
+      if (nibbleRun >= PLACEHOLDER_MIN_NIBBLE_RUN) {
+        return `contains a ${String(PLACEHOLDER_MIN_NIBBLE_RUN)}-character sequential hex progression`
+      }
+    } else {
+      prevNibbleStep = step
+      nibbleRun = 2
+    }
+  }
+
+  for (const offset of [0, 1]) {
+    const pairCount = Math.floor((hex.length - offset) / 2)
+    if (pairCount < PLACEHOLDER_MIN_BYTE_PAIR_RUN) continue
+    let pairRun = 2
+    let prevHiStep = (nibbleAt(hex, offset + 2) - nibbleAt(hex, offset) + 16) % 16
+    let prevLoStep = (nibbleAt(hex, offset + 3) - nibbleAt(hex, offset + 1) + 16) % 16
+    for (let p = 2; p < pairCount; p += 1) {
+      const idx = offset + p * 2
+      const hiStep = (nibbleAt(hex, idx) - nibbleAt(hex, idx - 2) + 16) % 16
+      const loStep = (nibbleAt(hex, idx + 1) - nibbleAt(hex, idx - 1) + 16) % 16
+      if (hiStep === prevHiStep && loStep === prevLoStep) {
+        pairRun += 1
+        if (pairRun >= PLACEHOLDER_MIN_BYTE_PAIR_RUN) {
+          return `contains a ${String(PLACEHOLDER_MIN_BYTE_PAIR_RUN)}-byte interleaved sequential hex progression`
+        }
+      } else {
+        prevHiStep = hiStep
+        prevLoStep = loStep
+        pairRun = 2
+      }
+    }
+  }
+
+  return undefined
+}
+
+/**
+ * Reject a SHA-256 digest that matches a deterministic placeholder pattern.
+ * @param digest - candidate `sha256:<64 hex>` digest or 64-character lowercase hex string.
+ * @param where - location label included in the failure message.
+ * @throws EnvironmentError `IMAGE_NOT_PINNED` when the digest matches a placeholder pattern.
+ */
+export function assertNonPlaceholderDigest(digest: string, where: string): void {
+  const reason = placeholderDigestReason(digest)
+  if (reason !== undefined) {
+    throw notPinned(`${where}: digest "${digest}" is a placeholder (${reason}); replace it with a real build digest`)
+  }
+}
 
 /** Key of the helper source hash in {@link BuildReport.contextFiles}; the helper is built from the repository. */
 export const HELPER_CONTEXT_KEY = 'helper'
@@ -204,6 +299,7 @@ export function buildCatalogEntry(options: {
   if (!parsed.success) throw schemaFailure(`build report of ${recipe.name}`, parsed.error)
   const report = parsed.data
   if (!SHA256_DIGEST.test(report.index)) throw notPinned(`build report of ${recipe.name}: index digest "${report.index}" is not sha256:<hex>`)
+  assertNonPlaceholderDigest(report.index, `build report of ${recipe.name}: index`)
   const reported = Object.keys(report.platforms).sort()
   const unsupported = reported.filter(name => !recipe.platforms.some(supported => supported === name))
   if (reported.length === 0 || unsupported.length > 0) {
@@ -218,6 +314,7 @@ export function buildCatalogEntry(options: {
   }
   for (const [name, build] of Object.entries(report.platforms)) {
     if (!SHA256_DIGEST.test(build.digest)) throw notPinned(`build report of ${recipe.name}: ${name} digest "${build.digest}" is not sha256:<hex>`)
+    assertNonPlaceholderDigest(build.digest, `build report of ${recipe.name}: ${name}`)
     if (!HEX_64.test(build.sbom.sha256)) throw invalid(`build report of ${recipe.name}: ${name} SBOM hash is not lowercase SHA-256`)
     checkSbomPath(build.sbom.path, `build report of ${recipe.name}`)
   }

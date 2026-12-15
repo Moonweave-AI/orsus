@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
+  assertNonPlaceholderDigest,
   buildCatalogEntry,
   canonicalJson,
   IMAGE_NAMES,
@@ -10,6 +11,7 @@ import {
   parseBasePins,
   parseCatalog,
   parseRecipe,
+  placeholderDigestReason,
   recipeDigest,
   resolveRecipeInputs,
   sbomManifest,
@@ -322,7 +324,80 @@ describe('catalog loading', () => {
     expectCode(() => loadCatalog('/c/images.json', () => { throw 'nope' }), 'ENVIRONMENT_INPUT_INVALID', /nope/)
   })
 
-  it('loads the shipped images.json from disk', () => {
-    expect(loadCatalog(`${IMAGES_DIR}images.json`).version).toBe(1)
+  it('loads the shipped images.json from disk with real non-placeholder digests and Syft SBOMs', () => {
+    const shipped = loadCatalog(`${IMAGES_DIR}images.json`)
+    expect(shipped.version).toBe(1)
+    expect(shipped.images.map(entry => entry.name)).toEqual(['env-core', 'env-docparse-grobid', 'env-gui'])
+    for (const entry of shipped.images) {
+      const refDigest = entry.ref.slice(entry.ref.indexOf('@') + 1)
+      expect(placeholderDigestReason(refDigest)).toBeUndefined()
+      expect(placeholderDigestReason(entry.recipeDigest)).toBeUndefined()
+      for (const [, build] of Object.entries(entry.platforms)) {
+        expect(placeholderDigestReason(build.digest)).toBeUndefined()
+        expect(placeholderDigestReason(build.sbom.sha256)).toBeUndefined()
+        const sbomDoc = JSON.parse(readFileSync(`${IMAGES_DIR}${build.sbom.path}`, 'utf8')) as {
+          spdxVersion?: string
+          creationInfo?: { creators?: string[] }
+          packages?: unknown[]
+        }
+        expect(sbomDoc.spdxVersion).toBe('SPDX-2.3')
+        expect(sbomDoc.creationInfo?.creators?.some(creator => creator.startsWith('Tool: syft-'))).toBe(true)
+        expect(sbomDoc.creationInfo?.creators).not.toContain('Tool: orsus-image-catalog')
+        expect((sbomDoc.packages ?? []).length).toBeGreaterThan(10)
+      }
+    }
+  })
+
+  it.each([
+    ['legacy env-core amd64 placeholder', 'sha256:8f4d9c0e1b2a3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5'],
+    ['legacy env-gui amd64 placeholder', 'sha256:2a1b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809'],
+    ['legacy env-docparse-grobid amd64 placeholder', 'sha256:7e6d5c4b3a291807f6e5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908f'],
+    ['all-zero digest', `sha256:${'0'.repeat(64)}`],
+    ['all-f digest', `sha256:${'f'.repeat(64)}`],
+    ['short repeating hex cycle', `sha256:${'deadbeef'.repeat(8)}`],
+    ['repeated half-digest', `sha256:${fakeHex('half').slice(0, 32).repeat(2)}`],
+    ['ascending sequential hex run', `sha256:0123456789abcdef${fakeHex('tail').slice(16)}`],
+    ['descending sequential hex run', `sha256:fedcba9876543210${fakeHex('tail2').slice(16)}`],
+    ['interleaved byte-step progression without repetition', `sha256:1b2a3c4d5e6f708192a3${fakeHex('tail3').slice(20)}`],
+  ])('rejects %s in catalog entries and build reports with IMAGE_NOT_PINNED', (_label, badDigest) => {
+    expect(placeholderDigestReason(badDigest)).toBeDefined()
+    expectCode(() => { assertNonPlaceholderDigest(badDigest, 'test') }, 'IMAGE_NOT_PINNED', /placeholder/)
+
+    const badPlatformCatalog = JSON.parse(json) as CatalogDoc
+    badPlatformCatalog.images[0]!.platforms['linux/amd64']!.digest = badDigest
+    expectCode(() => parseCatalog(badPlatformCatalog), 'IMAGE_NOT_PINNED', /placeholder/)
+
+    const badRefCatalog = JSON.parse(json) as CatalogDoc
+    badRefCatalog.images[0]!.ref = `orsus/env-core@${badDigest}`
+    expectCode(() => parseCatalog(badRefCatalog), 'IMAGE_NOT_PINNED', /placeholder/)
+
+    const { recipe, dockerfile } = shippedRecipes()['env-core']
+    const inputs = resolveRecipeInputs(recipe, pinnedPins(), { version: 1, images: [] })
+    const report = fakeReport(recipe)
+    expectCode(() => buildCatalogEntry({ recipe, dockerfile, inputs, report: { ...report, index: badDigest } }), 'IMAGE_NOT_PINNED', /placeholder/)
+    expectCode(() => buildCatalogEntry({
+      recipe,
+      dockerfile,
+      inputs,
+      report: {
+        ...report,
+        platforms: { ...report.platforms, 'linux/amd64': { ...report.platforms['linux/amd64']!, digest: badDigest } },
+      },
+    }), 'IMAGE_NOT_PINNED', /placeholder/)
+  })
+
+  it('rejects synthetic Tool: orsus-image-catalog placeholder SBOMs even when their SHA-256 matches', () => {
+    const syntheticSbom = new TextEncoder().encode(JSON.stringify({
+      spdxVersion: 'SPDX-2.3',
+      creationInfo: { creators: ['Organization: Moonweave AI', 'Tool: orsus-image-catalog'] },
+      packages: [],
+    }))
+    const hash = createHash('sha256').update(syntheticSbom).digest('hex')
+    const catalogJson = json.replace(/"sha256":"[0-9a-f]{64}"/g, `"sha256":"${hash}"`)
+    expectCode(
+      () => loadCatalog('/catalog/images.json', path => (path.endsWith('images.json') ? new TextEncoder().encode(catalogJson) : syntheticSbom)),
+      'ENVIRONMENT_INPUT_INVALID',
+      /synthetic placeholder \(Tool: orsus-image-catalog\)/,
+    )
   })
 })
