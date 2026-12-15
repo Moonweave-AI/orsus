@@ -137,6 +137,10 @@ export interface PipelineConfig {
     readonly worker_lease_ms: number
     /** Minimum delay before a failed derived step can be retried. */
     readonly worker_retry_ms: number
+    /** Idle duration in milliseconds after a Session turn completes before triggering automatic `flushSession` (0 disables idle flush). */
+    readonly idle_flush_ms: number
+    /** Maximum wait budget in milliseconds for one lifecycle-triggered `flushSession` call before recording a timeout diagnostic. */
+    readonly flush_deadline_ms: number
     /** Preferred token size of one retrievable passage MemCell cut from a batch. */
     readonly passage_target_tokens: number
     /** Upper token bound of one passage MemCell; longer single observations are split into text slices. */

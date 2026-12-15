@@ -293,6 +293,16 @@ export class MemoryPipeline {
   }
 
   /**
+   * List namespaces that have observed conversational turns for a Session within this process.
+   * @param tenantId - owning tenant identifier.
+   * @param sessionId - session identifier to inspect.
+   * @returns namespaces observed for that Session.
+   */
+  listObservedNamespacesForSession(tenantId: string, sessionId: string): readonly QualifiedNamespace[] {
+    return this.#deps.buffer.listObservedNamespacesForSession(tenantId, sessionId)
+  }
+
+  /**
    * Primitive 1 (`Retain`): Flush multiple ordered sessions within one namespace using
    * cross-session parallel Phase 1 Map extraction and strict causal sequential Phase 2 Reduce.
    * @param principal - server-authenticated principal.

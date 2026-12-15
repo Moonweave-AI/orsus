@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_recall_flushed", "name": "memory_recall", "argumentsDelta": "{\"query\":\"deployment freeze window\",\"limit\":3,\"withGaps\":true}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_recall_flushed", "name": "memory_recall", "arguments": "{\"query\":\"deployment freeze window\",\"limit\":3,\"withGaps\":true}" } },
+      { "type": "usage", "usage": { "inputTokens": 25, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "tool-call" },
+      { "type": "tool-call-delta", "index": 0, "id": "call_recall_asof", "name": "memory_recall", "argumentsDelta": "{\"query\":\"deployment freeze window\",\"asOf\":{\"validAt\":\"2026-11-16T00:00:00Z\",\"recordedAt\":\"2026-11-16T00:00:00Z\"},\"limit\":3}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_recall_asof", "name": "memory_recall", "arguments": "{\"query\":\"deployment freeze window\",\"asOf\":{\"validAt\":\"2026-11-16T00:00:00Z\",\"recordedAt\":\"2026-11-16T00:00:00Z\"},\"limit\":3}" } },
+      { "type": "usage", "usage": { "inputTokens": 35, "outputTokens": 8 } },
+      { "type": "finish", "reason": { "kind": "tool-calls" } }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      { "type": "block-start", "index": 0, "blockType": "text" },
+      { "type": "text-delta", "index": 0, "text": "The deployment freeze window is Thursdays at 16:00 UTC. MEMORY FLUSH COMPLETE" },
+      { "type": "block-end", "index": 0, "block": { "type": "text", "text": "The deployment freeze window is Thursdays at 16:00 UTC. MEMORY FLUSH COMPLETE" } },
+      { "type": "usage", "usage": { "inputTokens": 45, "outputTokens": 12 } },
+      { "type": "finish", "reason": { "kind": "stop" } }
+    ]
+  }
+]

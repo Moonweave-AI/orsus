@@ -50,6 +50,7 @@ import {
   type EngineConflictResolutionRequest,
   type EngineDeletionClosureReceipt,
   type EngineDeletionClosureRequest,
+  type EngineDoctorComponent,
   type EngineDoctorRemediationAction,
   type EngineDoctorReport,
   type EngineEvidenceCandidate,
@@ -147,6 +148,7 @@ import { describeRetainProjection } from './retain-projection.ts'
 import type { CompleteMemoryStoragePort, MemoryStoragePort } from './ports.ts'
 import { proposeStructuredFacts, workingStateReducer } from './retain.ts'
 import { startRetainWorker } from './retain-worker.ts'
+import { SessionFlushLifecycleController, type RetainFlushTimerHost } from './session-flush-lifecycle.ts'
 import type {
   ChronologicalUpdateChain,
   ContextPack,
@@ -213,6 +215,14 @@ export interface MemoryPipelineCordisBridgeConfig {
   readonly localModelManager?: OrsusLocalModelManager | undefined
   /** Reads the active graph expansion setting. */
   readonly graphExpansionEnabled?: (() => boolean) | undefined
+  /** Optional idle duration in milliseconds after `turn/end` before triggering automatic `flushSession` (0 disables idle flush). */
+  readonly idleFlushMs?: number | undefined
+  /** Optional wait budget in milliseconds for one lifecycle-triggered `flushSession` call. */
+  readonly flushDeadlineMs?: number | undefined
+  /** Optional timer host override for deterministic fake-clock tests. */
+  readonly flushTimerHost?: RetainFlushTimerHost | undefined
+  /** Optional notification invoked when work Session sources are adopted for Retain projection. */
+  readonly onSessionSourcesAdopted?: ((sessionId: string, resident: ResidentId, scope: MemoryScope) => void) | undefined
   /** Optional teardown hook awaited AFTER `ctx.memory` and `ctx.memoryEngine` consumers have unwound. */
   readonly onDispose?: (() => Promise<void> | void) | undefined
 }
@@ -265,6 +275,10 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
   readonly pipeline?: Readonly<Record<string, unknown>>
+  /** Idle delay in ms after `turn/end` before automatic `flushSession` (overrides `pipeline.retain.idle_flush_ms`; 0 disables). */
+  readonly idleFlushMs?: number
+  /** Wait budget in ms for one lifecycle-triggered `flushSession` call (overrides `pipeline.retain.flush_deadline_ms`). */
+  readonly flushDeadlineMs?: number
   /** Optional inspection feature flags (graph & bitemporal inspection). */
   readonly experimental?: {
     /** Enable graph personalized PageRank inspection features. */
@@ -287,6 +301,8 @@ export interface OrsusMemoryEnginePluginConfig extends OrsusMemoryEngineSchemaCo
     readonly migration?: EngineMigrationStatus | undefined
     readonly close: () => Promise<void>
   }>) | undefined
+  /** Optional timer host override for deterministic fake-clock tests. */
+  readonly flushTimerHost?: RetainFlushTimerHost | undefined
 }
 
 /** Schemastery schema for {@link OrsusMemoryEnginePlugin} validated by Cordis at load time. */
@@ -316,6 +332,8 @@ export const Config: z<OrsusMemoryEngineSchemaConfig> = z.object({
   }),
   localModelDir: z.string(),
   pipeline: z.dict(z.any<unknown>()),
+  idleFlushMs: z.number().min(0).step(1),
+  flushDeadlineMs: z.number().min(100).step(1),
   experimental: z.object({
     graphPprEnabled: z.boolean(),
     bitemporalViewEnabled: z.boolean(),
@@ -943,6 +961,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   private pipelineSource: MemoryPipeline | (() => MemoryPipeline)
   private readonly tenantId: string
   private readonly graphExpansionEnabled: () => boolean
+  private readonly onSessionSourcesAdopted: ((sessionId: string, resident: ResidentId, scope: MemoryScope) => void) | undefined
   private accepting = true
   private readonly workPollMs: number
   private readonly workStorageReady: (() => Promise<void>) | undefined
@@ -979,6 +998,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     this.workStorageReady = 'workStorageReady' in config ? config.workStorageReady : undefined
     this.tenantId = config.tenantId ?? DEFAULT_BRIDGE_TENANT_ID
     this.graphExpansionEnabled = config.graphExpansionEnabled ?? (() => true)
+    this.onSessionSourcesAdopted = config.onSessionSourcesAdopted
   }
 
   /**
@@ -2248,9 +2268,16 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     if (this.workStorageReady !== undefined) await this.workStorageReady()
     this.assertOpen()
     const pipeline = this.pipeline
-    const namespace = orsusScopeToNamespace(defaultScopeForResident(resident))
+    const scope = defaultScopeForResident(resident)
+    const namespace = orsusScopeToNamespace(scope)
     const principal = this.principalFor(resident, [namespace])
-    await this.commitOriginalWorkSources(pipeline, principal, namespace, session, sources, { skipRevoked: true, projectSources })
+    const committed = await this.commitOriginalWorkSources(pipeline, principal, namespace, session, sources, {
+      skipRevoked: true,
+      projectSources,
+    })
+    if (committed.length > 0 && projectSources) {
+      this.onSessionSourcesAdopted?.(session, resident, scope)
+    }
   }
 
   private async commitOriginalWorkSources(
@@ -2578,6 +2605,8 @@ interface EngineRuntimeController {
   getPipeline(): MemoryPipeline
   prepareRecallAdmission(namespaces: readonly QualifiedNamespace[]): ProductRecallAdmission
   retainFact(write: MemoryWrite): Promise<EngineRetainReceipt>
+  getRetainFlushHealth?(): EngineDoctorComponent
+  recordManualFlushOutcome?(scope: MemoryScope, sessionId: string, result: EngineFlushSessionResult): void
   getStorageUnavailableReason?(): string | undefined
   getStorageMode(): OrsusMemoryStorageMode
   getEmbeddedPath(): string | undefined
@@ -3138,6 +3167,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   /** @inheritdoc */
   async runDoctor(): Promise<EngineDoctorReport> {
     const storageIssue = this.controller.getStorageUnavailableReason?.()
+    const retainFlush = this.controller.getRetainFlushHealth?.()
     if (storageIssue !== undefined) {
       return {
         status: 'not_ready',
@@ -3145,6 +3175,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
         database: { ready: false, detail: storageIssue },
         indexes: { ready: false, detail: 'Memory indexes are unavailable until storage opens.' },
         models: { ready: false, degraded: true, detail: 'Memory model health has not been checked.' },
+        ...(retainFlush === undefined ? {} : { retainFlush }),
       }
     }
     const pipeline = this.controller.getPipeline()
@@ -3156,8 +3187,9 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const remediationAction: EngineDoctorRemediationAction = !health.components.indexes.ready
       ? 'reindex_storage'
       : (localDoctor?.remediationAction ?? 'none')
+    const status = health.status === 'ready' && retainFlush?.ready === false ? 'degraded' : health.status
     return {
-      status: health.status,
+      status,
       checkedAt: health.checked_at,
       database: {
         ready: health.components.database.ready,
@@ -3175,6 +3207,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
         ready: health.components.indexes.ready,
         detail: health.components.indexes.detail ?? (health.components.indexes.ready ? 'ready' : 'unavailable'),
       },
+      ...(retainFlush === undefined ? {} : { retainFlush }),
       remediationAction,
     }
   }
@@ -3495,7 +3528,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       session_id: sessionId,
     })
     const summary = res.session_source_summary
-    return {
+    const flushResult: EngineFlushSessionResult = {
       scope: resolvedScope,
       sessionId,
       memcellsCount: res.memcells.length,
@@ -3528,6 +3561,8 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
         ...(summary.schema_version === 'retain-session-sources.v2' ? { sourceOnlySourceCount: summary.source_only_source_count } : {}),
       } }),
     }
+    this.controller.recordManualFlushOutcome?.(resolvedScope, sessionId, flushResult)
+    return flushResult
   }
 
   /** @inheritdoc */
@@ -3790,14 +3825,42 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   }
 }
 
+function mergeRetainFlushOverrides(
+  pipelineOverrides: Readonly<Record<string, unknown>> | undefined,
+  idleFlushMs: number | undefined,
+  flushDeadlineMs: number | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+  if (idleFlushMs === undefined && flushDeadlineMs === undefined) return pipelineOverrides
+  const base = pipelineOverrides ?? {}
+  const rawRetain = Object.hasOwn(base, 'retain') ? base['retain'] : undefined
+  if (rawRetain !== undefined && !isPlainObject(rawRetain)) {
+    return base
+  }
+  return {
+    ...base,
+    retain: {
+      ...(rawRetain ?? {}),
+      ...(idleFlushMs === undefined ? {} : { idle_flush_ms: idleFlushMs }),
+      ...(flushDeadlineMs === undefined ? {} : { flush_deadline_ms: flushDeadlineMs }),
+    },
+  }
+}
+
 /**
  * Cordis function plugin mounting {@link MemoryPipelineServiceAdapter} onto `ctx.memory` and
  * {@link OrsusMemoryEngineServiceImpl} onto `ctx.memoryEngine` with strict reverse-order teardown
- * (admission gate -> service withdrawal -> resource cleanup).
+ * (lifecycle flush & admission gate -> service withdrawal -> resource cleanup).
  * @param ctx - Cordis plugin context.
  * @param config - pre-constructed pipeline instance and optional resource teardown callback.
  */
 export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCordisBridgeConfig): void {
+  const flushTiming = config.idleFlushMs === undefined && config.flushDeadlineMs === undefined
+    ? config.pipeline.config.retain
+    : resolvePipelineConfig(mergeRetainFlushOverrides(undefined, config.idleFlushMs, config.flushDeadlineMs)).retain
+  const idleFlushMs = config.idleFlushMs ?? config.pipeline.config.retain.idle_flush_ms
+  const flushDeadlineMs = config.flushDeadlineMs ?? config.pipeline.config.retain.flush_deadline_ms
+  const maxTrackedSessions = Math.max(flushTiming.session_hint_capacity, config.pipeline.config.retain.session_hint_capacity)
+
   ctx.effect(function* () {
     // 1. Register underlying resource teardown first so it runs LAST during reverse disposal.
     yield ctx.effect(() => async () => {
@@ -3805,6 +3868,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     })
 
     const activePipeline = config.pipeline
+    const tenantId = config.tenantId ?? DEFAULT_BRIDGE_TENANT_ID
     let currentExperimental: EngineExperimentalFlags = {
       fsrsAffectRanking: false,
       graphPprEnabled: true,
@@ -3812,15 +3876,29 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     }
     let roleOverrides: EngineLlmRoleOverrides = {}
 
+    const lifecycleRef: { current?: SessionFlushLifecycleController } = {}
+
     // 2. Mount `MemoryPipelineServiceAdapter` (extends Cordis `Service` -> registers `ctx.memory`).
     const memoryService = new MemoryPipelineServiceAdapter(ctx, {
       ...config,
       graphExpansionEnabled: () => currentExperimental.graphPprEnabled ?? true,
+      onSessionSourcesAdopted: (sessionId, resident, scope) => {
+        config.onSessionSourcesAdopted?.(sessionId, resident, scope)
+        lifecycleRef.current?.noteSessionTarget(sessionId, resident, scope, true)
+      },
     })
-    const engineService = new OrsusMemoryEngineServiceImpl(ctx, config.tenantId ?? DEFAULT_BRIDGE_TENANT_ID, {
+    const engineService = new OrsusMemoryEngineServiceImpl(ctx, tenantId, {
       getPipeline: () => activePipeline,
       prepareRecallAdmission: namespaces => memoryService.prepareRecallAdmission(namespaces),
       retainFact: write => memoryService.retainFact(write),
+      getRetainFlushHealth: () => lifecycleRef.current?.getHealthComponent() ?? {
+        ready: true,
+        degraded: false,
+        detail: 'Automatic retain flush ready.',
+      },
+      recordManualFlushOutcome: (scope, sessionId, result) => {
+        lifecycleRef.current?.recordManualFlushOutcome(scope, sessionId, result)
+      },
       getStorageMode: () => config.storageMode ?? 'embedded',
       getEmbeddedPath: () => config.embeddedPath,
       getPostgresHostDisplay: () => config.postgresHostDisplay,
@@ -3843,6 +3921,20 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
       },
     })
 
+    const flushLifecycle = new SessionFlushLifecycleController({
+      idleFlushMs,
+      flushDeadlineMs,
+      maxTrackedSessions,
+      executeFlush: (resident, sessionId, scope) => engineService.flushSession(resident, sessionId, scope),
+      listObservedNamespaces: sessionId => activePipeline.listObservedNamespacesForSession(tenantId, sessionId),
+      namespaceToScope: namespaceToOrsusScope,
+      reportWarning: (message, details) => {
+        ctx.logger.warn(message, details)
+      },
+      timerHost: config.flushTimerHost,
+    })
+    lifecycleRef.current = flushLifecycle
+
     // 3. Expose `ctx.memoryEngine` and `ctx.memoryExtractionEvidence` as scoped Cordis services.
     const disposeEngine = provideScopedService(ctx, 'memoryEngine', engineService)
     if (disposeEngine !== undefined) yield disposeEngine
@@ -3852,8 +3944,12 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     })
     if (disposeEvidence !== undefined) yield disposeEvidence
 
-    // 4. Stop admitting new requests first during disposal, before service withdrawal and backend close.
-    yield ctx.effect(() => () => memoryService.stopAdmission())
+    // 4. Attach Session close/idle retain flush lifecycle and tear it down FIRST before service withdrawal and backend close.
+    flushLifecycle.attach(ctx)
+    yield ctx.effect(() => async () => {
+      await flushLifecycle.dispose()
+      await memoryService.stopAdmission()
+    })
   })
 }
 
@@ -3899,7 +3995,9 @@ function openEmbeddedStorageSync(
  * @param rawConfig - validated {@link OrsusMemoryEnginePluginConfig}.
  */
 export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {}): void {
-  const pipelineConfig = resolvePipelineConfig(rawConfig.pipeline)
+  const pipelineConfig = resolvePipelineConfig(
+    mergeRetainFlushOverrides(rawConfig.pipeline, rawConfig.idleFlushMs, rawConfig.flushDeadlineMs),
+  )
   const orsusHome = defaultOrsusMemoryHome()
   let storageMode: OrsusMemoryStorageMode = rawConfig.storageMode ?? 'embedded'
   const embeddedPath = rawConfig.path ?? join(orsusHome, 'memory', 'agent-memory.sqlite')
@@ -4052,11 +4150,15 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
     })
 
     // 2. Mount `ctx.memory` and `ctx.memoryEngine`.
+    const lifecycleRef: { current?: SessionFlushLifecycleController } = {}
     const memoryService = new MemoryPipelineServiceAdapter(ctx, {
       pipeline: getPipeline,
       workPollMs: pipelineConfig.retain.worker_poll_ms,
       workStorageReady: () => initPromise,
       graphExpansionEnabled: () => experimental.graphPprEnabled ?? true,
+      onSessionSourcesAdopted: (sessionId, resident, scope) => {
+        lifecycleRef.current?.noteSessionTarget(sessionId, resident, scope, true)
+      },
       tenantId,
       storageMode,
       embeddedPath,
@@ -4068,6 +4170,14 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       getPipeline,
       prepareRecallAdmission: namespaces => memoryService.prepareRecallAdmission(namespaces),
       retainFact: write => memoryService.retainFact(write),
+      getRetainFlushHealth: () => lifecycleRef.current?.getHealthComponent() ?? {
+        ready: true,
+        degraded: false,
+        detail: 'Automatic retain flush ready.',
+      },
+      recordManualFlushOutcome: (scope, sessionId, result) => {
+        lifecycleRef.current?.recordManualFlushOutcome(scope, sessionId, result)
+      },
       getStorageUnavailableReason: storageIssue,
       getStorageMode: () => storageMode,
       getEmbeddedPath: () => embeddedPath,
@@ -4156,6 +4266,23 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       }),
     })
 
+    const flushLifecycle = new SessionFlushLifecycleController({
+      idleFlushMs: pipelineConfig.retain.idle_flush_ms,
+      flushDeadlineMs: pipelineConfig.retain.flush_deadline_ms,
+      maxTrackedSessions: pipelineConfig.retain.session_hint_capacity,
+      executeFlush: (resident, sessionId, scope) => engineService.flushSession(resident, sessionId, scope),
+      listObservedNamespaces: (sessionId) => {
+        if (!accepting || active === undefined) return []
+        return active.pipeline.listObservedNamespacesForSession(tenantId, sessionId)
+      },
+      namespaceToScope: namespaceToOrsusScope,
+      reportWarning: (message, details) => {
+        ctx.logger.warn(message, details)
+      },
+      timerHost: rawConfig.flushTimerHost,
+    })
+    lifecycleRef.current = flushLifecycle
+
     const disposeEngine = provideScopedService(ctx, 'memoryEngine', engineService)
     if (disposeEngine !== undefined) yield disposeEngine
     const disposeEvidence = provideScopedService(ctx, 'memoryExtractionEvidence', {
@@ -4174,9 +4301,11 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       })
     }
 
-    yield ctx.effect(() => () => {
+    flushLifecycle.attach(ctx)
+    yield ctx.effect(() => async () => {
+      await flushLifecycle.dispose()
       accepting = false
-      return memoryService.stopAdmission()
+      await memoryService.stopAdmission()
     })
   })
 }
