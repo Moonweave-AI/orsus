@@ -157,7 +157,7 @@ it('reports screenshot pixel coordinates while preserving native capabilities', 
   native.request.mockResolvedValueOnce(capabilities)
   const result = await f.execute('getCapabilities')
   expect(result.isError).toBe(false)
-  expect(result.value).toEqual({ ...capabilities, coordinateSpace: 'screenshot-pixels' })
+  expect(result.value).toEqual({ ...capabilities, coordinateSpace: 'screenshot-pixels', fullDisplay: false })
   expect(native.request).toHaveBeenCalledExactlyOnceWith('getCapabilities', {}, expect.any(AbortSignal), ToolCallId('lifecycle-1'))
 })
 

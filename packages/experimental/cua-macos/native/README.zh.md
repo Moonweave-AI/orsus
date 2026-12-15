@@ -43,7 +43,7 @@ AppKit 在主事件循环上运行。阻塞式 AX 和输入使用每条连接的
 
 | 方法 | 结果 |
 | --- | --- |
-| `getCapabilities` | `{platform: "macos", permissions: {accessibility, screenRecording}, sessionLocked, methods, coordinateSpace: "window-points", browser: false}`。权限值是布尔型预检结果，不打开系统提示。 |
+| `getCapabilities` | `{platform: "macos", permissions: {accessibility, screenRecording}, sessionLocked, methods, coordinateSpace: "window-points", browser: false, fullDisplay: false}`。权限值是布尔型预检结果，不打开系统提示。 |
 | `listApps` | 运行中的普通应用数组，元素为 `{pid, name, bundleId}`。 |
 | `findApps` | 从标准应用目录或绝对应用路径返回已安装匹配项 `{id, displayName, path, isRunning, pid?}`；发现过程不启动应用。 |
 | `getApp` | 按精确名称、bundle ID、十进制 PID 或应用路径选择，返回 `{appHandle, pid, name, bundleId, authorization}`。未运行的选择具有 `pid: null`，等待 Host 授权。名称歧义会失败。 |

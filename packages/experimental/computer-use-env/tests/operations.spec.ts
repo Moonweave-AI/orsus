@@ -117,13 +117,26 @@ describe('observation', () => {
   it('reports capabilities with X-only methods on an X display', async () => {
     const x = harness()
     const capabilities = await x.run(request('getCapabilities', {})) as { methods: string[] }
-    expect(capabilities).toMatchObject({ platform: 'linux', coordinateSpace: 'screenshot-pixels', browser: false })
-    expect(capabilities.methods).toEqual(expect.arrayContaining(['activate', 'show']) as string[])
+    expect(capabilities).toMatchObject({ platform: 'linux', coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: false })
+    expect(capabilities.methods).toEqual(expect.arrayContaining(['activate', 'show', 'annotate']) as string[])
     const wayland = harness({ display: 'wayland', displayName: 'wayland-1' })
     const waylandCapabilities = await wayland.run(request('getCapabilities', {})) as { methods: string[] }
     expect(waylandCapabilities.methods).not.toContain('activate')
+    expect(waylandCapabilities.methods).toContain('annotate')
     await x.rig.pool.dispose()
     await wayland.rig.pool.dispose()
+  })
+
+  it('echoes annotate marks without running desktop commands and rejects display-scoped operations', async () => {
+    const h = harness()
+    await h.run(request('getCapabilities', {}))
+    const before = h.commands().length
+    const marks = [{ x: 10, y: 20, w: 80, h: 30, label: 'Save', n: 1 }]
+    expect(await h.run(request('annotate', { marks }))).toEqual({ marks })
+    expect(h.commands().slice(before)).toEqual([])
+    await expect(h.run(request('screenshot', {}))).rejects.toMatchObject({ code: 'FULL_DISPLAY_UNSUPPORTED' })
+    await expect(h.run(request('click', { x: 10, y: 20 }))).rejects.toMatchObject({ code: 'FULL_DISPLAY_UNSUPPORTED' })
+    await h.rig.pool.dispose()
   })
 
   it('selects a running application by name or pid and rejects unknown handles', async () => {

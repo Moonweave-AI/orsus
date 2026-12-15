@@ -67,56 +67,49 @@
     },
     {
       "name": "cua",
-      "description": "Inspect macOS permissions, select an application and window, read AX state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.",
+      "description": "Inspect macOS permissions, select an application and window, read AX state, capture screenshots, draw non-acting overlay marks with annotate, or dispatch input. Use appHandle from getApp unless fullDisplay is true; declare intent (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\") whenever an input commits an action; verify actions by reading fresh state.",
       "parameters": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "getCapabilities"
-              },
-              "params": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "getCapabilities",
+              "listApps",
+              "findApps",
+              "getApp",
+              "activate",
+              "show",
+              "listWindows",
+              "getState",
+              "hover",
+              "click",
+              "setValue",
+              "selectText",
+              "performSecondaryAction",
+              "typeText",
+              "paste",
+              "pressKey",
+              "scroll",
+              "drag",
+              "screenshot",
+              "annotate"
+            ],
+            "description": "Computer-use operation name."
+          },
+          "params": {
+            "anyOf": [
+              {
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "listApps"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "findApps"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "query": {
@@ -129,22 +122,8 @@
                   "query"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "getApp"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "selector": {
@@ -156,22 +135,8 @@
                   "selector"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "activate"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "appHandle": {
@@ -183,22 +148,8 @@
                   "appHandle"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "show"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "appHandle": {
@@ -215,22 +166,8 @@
                   "appHandle"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "listWindows"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "appHandle": {
@@ -242,22 +179,8 @@
                   "appHandle"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "getState"
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "appHandle": {
@@ -276,28 +199,18 @@
                   "details": {
                     "description": "Include identifiers, global-point bounds and complete action names.",
                     "type": "boolean"
+                  },
+                  "compressed": {
+                    "description": "Return the token-compressed short-ID accessibility tree as `tree`.",
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "appHandle"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "hover"
               },
-              "params": {
+              {
                 "anyOf": [
                   {
                     "type": "object",
@@ -320,6 +233,29 @@
                       "appHandle",
                       "snapshotId",
                       "elementIndex"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "targetId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Stable short ID from a compressed accessibility tree, such as \"btn_a1b2\"."
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "targetId"
                     ],
                     "additionalProperties": false
                   },
@@ -403,22 +339,8 @@
                     "additionalProperties": false
                   }
                 ]
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "click"
               },
-              "params": {
+              {
                 "anyOf": [
                   {
                     "type": "object",
@@ -457,6 +379,18 @@
                           ]
                         }
                       },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
                       "clickCount": {
                         "anyOf": [
                           {
@@ -474,6 +408,74 @@
                       "appHandle",
                       "snapshotId",
                       "elementIndex"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "targetId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Stable short ID from a compressed accessibility tree, such as \"btn_a1b2\"."
+                      },
+                      "mouseButton": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "right",
+                          "middle"
+                        ]
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
+                      "clickCount": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 1
+                          },
+                          {
+                            "type": "number",
+                            "const": 2
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "targetId"
                     ],
                     "additionalProperties": false
                   },
@@ -526,6 +528,18 @@
                             "fn"
                           ]
                         }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
                       },
                       "clickCount": {
                         "anyOf": [
@@ -600,6 +614,18 @@
                           ]
                         }
                       },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
                       "clickCount": {
                         "anyOf": [
                           {
@@ -621,197 +647,478 @@
                       "relative"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "relative": {
+                        "description": "Omitted or false uses pixels in the latest display screenshot returned by this tool (requires fullDisplay).",
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "mouseButton": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "right",
+                          "middle"
+                        ]
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
+                      "clickCount": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 1
+                          },
+                          {
+                            "type": "number",
+                            "const": 2
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "relative": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Use integer thousandths of the display width and height, from 0 to 1000 (requires fullDisplay)."
+                      },
+                      "mouseButton": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "right",
+                          "middle"
+                        ]
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
+                      "clickCount": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 1
+                          },
+                          {
+                            "type": "number",
+                            "const": 2
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "relative"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "setValue"
               },
-              "params": {
-                "type": "object",
-                "properties": {
-                  "appHandle": {
-                    "type": "string",
-                    "minLength": 1
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "elementIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "snapshotId",
+                      "elementIndex",
+                      "value"
+                    ],
+                    "additionalProperties": false
                   },
-                  "snapshotId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "elementIndex": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "value": {
-                    "type": "string"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "targetId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Stable short ID from a compressed accessibility tree, such as \"btn_a1b2\"."
+                      },
+                      "value": {
+                        "type": "string"
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "targetId",
+                      "value"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "appHandle",
-                  "snapshotId",
-                  "elementIndex",
-                  "value"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "selectText"
+                ]
               },
-              "params": {
-                "type": "object",
-                "properties": {
-                  "appHandle": {
-                    "type": "string",
-                    "minLength": 1
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "elementIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "suffix": {
+                        "type": "string"
+                      },
+                      "selectionType": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "cursor_before",
+                          "cursor_after"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "snapshotId",
+                      "elementIndex",
+                      "text"
+                    ],
+                    "additionalProperties": false
                   },
-                  "snapshotId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "elementIndex": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "text": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "prefix": {
-                    "type": "string"
-                  },
-                  "suffix": {
-                    "type": "string"
-                  },
-                  "selectionType": {
-                    "type": "string",
-                    "enum": [
-                      "text",
-                      "cursor_before",
-                      "cursor_after"
-                    ]
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "targetId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Stable short ID from a compressed accessibility tree, such as \"btn_a1b2\"."
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "suffix": {
+                        "type": "string"
+                      },
+                      "selectionType": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "cursor_before",
+                          "cursor_after"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "targetId",
+                      "text"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "appHandle",
-                  "snapshotId",
-                  "elementIndex",
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "performSecondaryAction"
+                ]
               },
-              "params": {
-                "type": "object",
-                "properties": {
-                  "appHandle": {
-                    "type": "string",
-                    "minLength": 1
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "elementIndex": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "snapshotId",
+                      "elementIndex",
+                      "action"
+                    ],
+                    "additionalProperties": false
                   },
-                  "snapshotId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "elementIndex": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "action": {
-                    "type": "string",
-                    "minLength": 1
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "targetId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Stable short ID from a compressed accessibility tree, such as \"btn_a1b2\"."
+                      },
+                      "action": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "targetId",
+                      "action"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "appHandle",
-                  "snapshotId",
-                  "elementIndex",
-                  "action"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "typeText"
+                ]
               },
-              "params": {
-                "type": "object",
-                "properties": {
-                  "appHandle": {
-                    "type": "string",
-                    "minLength": 1
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "text"
+                    ],
+                    "additionalProperties": false
                   },
-                  "text": {
-                    "type": "string"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "appHandle",
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "paste"
+                ]
               },
-              "params": {
+              {
                 "type": "object",
                 "properties": {
                   "appHandle": {
@@ -827,6 +1134,18 @@
                       "text",
                       "html"
                     ]
+                  },
+                  "intent": {
+                    "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                    "type": "string",
+                    "enum": [
+                      "send",
+                      "submit",
+                      "delete",
+                      "publish",
+                      "pay",
+                      "none"
+                    ]
                   }
                 },
                 "required": [
@@ -834,67 +1153,98 @@
                   "text"
                 ],
                 "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "pressKey"
               },
-              "params": {
-                "type": "object",
-                "properties": {
-                  "appHandle": {
-                    "type": "string",
-                    "minLength": 1
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "key"
+                    ],
+                    "additionalProperties": false
                   },
-                  "key": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "modifiers": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "command",
-                        "control",
-                        "option",
-                        "shift",
-                        "fn"
-                      ]
-                    }
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
                   }
-                },
-                "required": [
-                  "appHandle",
-                  "key"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "scroll"
+                ]
               },
-              "params": {
+              {
                 "anyOf": [
                   {
                     "type": "object",
@@ -998,24 +1348,93 @@
                       "deltaLinesY"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "relative": {
+                        "description": "Omitted or false uses pixels in the latest display screenshot returned by this tool (requires fullDisplay).",
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "deltaLinesX": {
+                        "type": "integer",
+                        "minimum": -10,
+                        "maximum": 10
+                      },
+                      "deltaLinesY": {
+                        "type": "integer",
+                        "minimum": -10,
+                        "maximum": 10
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "deltaLinesX",
+                      "deltaLinesY"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "relative": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Use integer thousandths of the display width and height, from 0 to 1000 (requires fullDisplay)."
+                      },
+                      "deltaLinesX": {
+                        "type": "integer",
+                        "minimum": -10,
+                        "maximum": 10
+                      },
+                      "deltaLinesY": {
+                        "type": "integer",
+                        "minimum": -10,
+                        "maximum": 10
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "relative",
+                      "deltaLinesX",
+                      "deltaLinesY"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "drag"
               },
-              "params": {
+              {
                 "anyOf": [
                   {
                     "type": "object",
@@ -1049,6 +1468,18 @@
                             "fn"
                           ]
                         }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
                       },
                       "snapshotId": {
                         "type": "string",
@@ -1117,6 +1548,18 @@
                             "fn"
                           ]
                         }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
                       },
                       "snapshotId": {
                         "type": "string",
@@ -1157,51 +1600,373 @@
                       "toY"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "mouseButton": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "right",
+                          "middle"
+                        ]
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
+                      "relative": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "fromX": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "fromY": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "toX": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "toY": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "fromX",
+                      "fromY",
+                      "toX",
+                      "toY"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "mouseButton": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "right",
+                          "middle"
+                        ]
+                      },
+                      "modifiers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "command",
+                            "control",
+                            "option",
+                            "shift",
+                            "fn"
+                          ]
+                        }
+                      },
+                      "intent": {
+                        "description": "Declare whenever this input commits an action (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\").",
+                        "type": "string",
+                        "enum": [
+                          "send",
+                          "submit",
+                          "delete",
+                          "publish",
+                          "pay",
+                          "none"
+                        ]
+                      },
+                      "relative": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "fromX": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "fromY": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "toX": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "toY": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      }
+                    },
+                    "required": [
+                      "relative",
+                      "fromX",
+                      "fromY",
+                      "toX",
+                      "toY"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
-              }
-            },
-            "required": [
-              "method",
-              "params"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "method": {
-                "type": "string",
-                "const": "screenshot"
               },
-              "params": {
+              {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "appHandle": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "windowId": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 4294967295
+                      }
+                    },
+                    "required": [
+                      "appHandle",
+                      "windowId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              {
                 "type": "object",
                 "properties": {
-                  "appHandle": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "windowId": {
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 4294967295
+                  "marks": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "w": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "h": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "n": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "w",
+                        "h",
+                        "label",
+                        "n"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Numbered overlay callout marks drawn with labels; dispatches no OS input."
                   }
                 },
                 "required": [
-                  "appHandle",
-                  "windowId"
+                  "marks"
                 ],
                 "additionalProperties": false
               }
-            },
-            "required": [
-              "method",
-              "params"
             ],
-            "additionalProperties": false
+            "description": "Operation parameters matching the selected method."
           }
+        },
+        "required": [
+          "method",
+          "params"
         ],
-        "type": "object"
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cua_compile_skill",
+      "description": "Compile the Agent’s recorded verified CUA GUI trajectory into a parameterized zero-token deterministic verify_and_retry skill persisted to ~/.orsus/skills and registered in ctx.skills.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "traceId": {
+            "type": "string",
+            "description": "Optional trace identifier; defaults to the active or latest recorded CUA trace."
+          },
+          "skillName": {
+            "type": "string",
+            "description": "Optional kebab-case skill name override."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional workflow description override."
+          },
+          "maxRetries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Retry budget per step on assertion drift."
+          },
+          "persistDir": {
+            "type": "string",
+            "description": "Optional persistence directory; defaults to ~/.orsus/skills."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "cua_replay_skill",
+      "description": "Deterministically replay a compiled CUA skill at 0 reasoning tokens with L0 -> L1 -> L2 anchor fallback and verify_and_retry assertions.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "skillName": {
+            "type": "string",
+            "description": "Name of the compiled CUA skill."
+          },
+          "appHandle": {
+            "type": "string",
+            "description": "Optional target application handle; defaults to the Agent’s last selected app."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional parameter values overriding recorded defaults."
+          }
+        },
+        "required": [
+          "skillName"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dispatch_harness",
+      "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short (3-6 word) label describing this task."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Complete self-contained task prompt for the selected harness."
+          },
+          "harness": {
+            "type": "string",
+            "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
+          },
+          "required_capabilities": {
+            "type": "array",
+            "description": "Optional capabilities required from candidate harnesses.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "streaming",
+                "worktree",
+                "steer",
+                "approvalForwarding",
+                "mcp",
+                "structuredDiff"
+              ]
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree and branch for this run."
+          },
+          "allow_failover": {
+            "type": "boolean",
+            "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional USD budget cap for this run."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
       }
     },
     {
@@ -1263,6 +2028,57 @@
       }
     },
     {
+      "name": "fan_out_harnesses",
+      "description": "Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short label for the fan-out comparison group."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Shared task prompt dispatched to every selected harness."
+          },
+          "harnesses": {
+            "type": "array",
+            "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"]).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority applied to every spawned branch.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree for each harness (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional base repository directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional per-branch USD budget cap."
+          }
+        },
+        "required": [
+          "description",
+          "prompt",
+          "harnesses"
+        ]
+      }
+    },
+    {
       "name": "get_goal",
       "description": "Read the current session goal, including the id and revision that update_goal requires.",
       "parameters": {
@@ -1311,6 +2127,43 @@
         },
         "required": [
           "pattern"
+        ]
+      }
+    },
+    {
+      "name": "harness_run_control",
+      "description": "Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner).",
+            "enum": [
+              "list",
+              "steer",
+              "pause",
+              "resume",
+              "cancel",
+              "diff",
+              "accept_winner"
+            ]
+          },
+          "run_id": {
+            "type": "string",
+            "description": "Target run id (required for steer, pause, resume, cancel, diff, accept_winner)."
+          },
+          "fan_out_id": {
+            "type": "string",
+            "description": "Fan-out comparison group id (required for accept_winner)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Steering instruction message (required for steer)."
+          }
+        },
+        "required": [
+          "action"
         ]
       }
     },
@@ -1395,6 +2248,19 @@
               "children",
               "descendants"
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "list_harnesses",
+      "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "probe": {
+            "type": "boolean",
+            "description": "Run a fresh live binary/version/auth probe before returning results (default false)."
           }
         }
       }

@@ -35,7 +35,9 @@ kind: "package-library"
 
 应用授权发生在启动、观察、截图和输入之前。任务许可绑定已选择的应用实例；长期许可要求平台验证可执行文件身份。撤销会关闭受影响的 Agent 连接，因此旧对象必须重新选择目标。取消、超时或重新连接后均不重放输入。
 
-动作返回 `dispatched:true, verified:false`；请读取新状态以验证结果。坐标操作默认使用最近返回截图中的像素；成功观察窗口后，传入 `relative: true` 可使用 0～1000 的整数比例。Host 在返回截图前解析附件归一化和当前模型的图片缩放规则，再将输入换算为原生窗口 point。窗口尺寸变化会使截图映射失效，绝对坐标遇到 `SCREENSHOT_REQUIRED` 时需要重新截图。窗口缩放后以 `WINDOW_CHANGED` 拒绝旧坐标；单纯移动窗口不改变窗口内坐标。
+动作返回 `dispatched:true, verified:false`；请读取新状态以验证结果。坐标操作默认使用最近返回截图中的像素；成功观察窗口或显示器后，传入 `relative: true` 可使用 0～1000 的整数比例。Host 在返回截图前解析附件归一化和当前模型的图片缩放规则，再将输入换算为原生窗口或显示器 point。窗口尺寸变化会使截图映射失效，绝对坐标遇到 `SCREENSHOT_REQUIRED` 时需要重新截图。窗口缩放后以 `WINDOW_CHANGED` 拒绝旧坐标；单纯移动窗口不改变窗口内坐标。
+
+`getCapabilities` 返回 `fullDisplay: boolean`。当 `fullDisplay` 为 `true` 时，`screenshot`、`click`、`drag`、`scroll`、`typeText` 和 `pressKey` 接受不含 `appHandle` 的显示器级参数，并保留 `relative: true` 的千分比整数坐标；当 `fullDisplay` 为 `false` 时，显示器级调用返回 `FULL_DISPLAY_UNSUPPORTED`。输入方法（`click`、`typeText`、`pressKey`、`setValue`、`paste`、`drag`、`performSecondaryAction`）接受可选的 `intent`（`send`、`submit`、`delete`、`publish`、`pay`、`none`），在原生分派前由 Host 移除。`annotate` 通过 `cua/activity` 绘制带编号和标签的覆盖标记，不发送操作系统输入并原样返回 `marks`。每个输入动作和 `annotate` 通过 `output.presentationMeta` 在持久化的 `tool/result` 和 `tool/ptc-dispatch` 事件上附加可重放的步骤元数据（`marks`、`tier`、`intent`、`frameAttachmentId`），同时保持模型可见文本简洁。每次操作系统输入分派前，执行器调用 `cua/before-action` Cordis 瀑布流（`CuaBeforeAction` → `CuaBeforeActionResult`），默认返回 `{ kind: 'allow' }`，`refuse` 抛出 `NativeError`，`ask` 经由 `ctx.approval` 处理并在不可用或被拒时失败关闭。
 
 -----
 

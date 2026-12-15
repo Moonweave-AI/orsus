@@ -18,8 +18,13 @@ function variants(schema: Schema): Schema[] { return schema.anyOf ?? schema.oneO
  */
 export function renderNativeProtocol(): { json: string; swift: string } {
   const resources = new Map(Object.entries(NativeResourceParameters))
+  const hostOnlyMethods = new Set(['annotate'])
+  const displayCapableMethods = new Set(['screenshot', 'click', 'drag', 'scroll', 'typeText', 'pressKey'])
   const modelMethods = Request.options.map(schema => schema.shape.method.value).sort()
-  const schemas = [...Request.options, ...NativeOnlyOperations].map(schema => z.toJSONSchema(schema))
+  const schemas = [
+    ...Request.options.filter(schema => !hostOnlyMethods.has(schema.shape.method.value)),
+    ...NativeOnlyOperations,
+  ].map(schema => z.toJSONSchema(schema))
   const fields = new Map<string, Set<string>>()
   const enums = new Map<string, Map<string, Set<string>>>()
   for (const schema of schemas) {
@@ -29,18 +34,20 @@ export function renderNativeProtocol(): { json: string; swift: string } {
       const relative = variant.properties?.relative
       if (relative !== undefined && typeof relative !== 'boolean' && relative.const === true) return false
       if (variant.properties?.targetId !== undefined) return false
+      if (displayCapableMethods.has(method) && variant.properties?.appHandle === undefined) return false
       return true
     })
     const params = nativeVariants.length === 1 ? object(nativeVariants[0]) : { anyOf: nativeVariants }
     schema.properties = { ...schema.properties, params }
     const extension = resources.get(method)
     for (const variant of variants(params)) {
-      // The Host resolves image pixels, relative coordinates, short IDs, and tree compression before native dispatch.
+      // The Host resolves image pixels, relative coordinates, short IDs, committing intent, and tree compression before native dispatch.
       if (variant.properties) {
         delete variant.properties.relative
         delete variant.properties.compressed
+        delete variant.properties.intent
       }
-      if (variant.required) variant.required = variant.required.filter(name => name !== 'relative' && name !== 'compressed')
+      if (variant.required) variant.required = variant.required.filter(name => name !== 'relative' && name !== 'compressed' && name !== 'intent')
       if (extension !== undefined) {
         const extra = z.toJSONSchema(extension)
         if (variant.type !== 'object') throw new Error(`Host fields require object parameters: ${method}`)

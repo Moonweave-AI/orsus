@@ -1,4 +1,4 @@
-/** Agent-owned mapping from observed screenshot pixels or integer ratios to native window points. */
+/** Agent-owned mapping from observed screenshot pixels or integer ratios to native window or display points. */
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import type { CuaAppHandle, CuaOperation, CuaWindowInfo } from './types.ts'
@@ -10,9 +10,16 @@ interface Frame {
   image?: { width: number; height: number }
 }
 
-/** Tracks only the current window geometry and last successfully prepared screenshot. */
+const DEFAULT_DISPLAY_KEY = '__default__'
+
+function displayKey(displayId: string | undefined): string {
+  return displayId === undefined ? DEFAULT_DISPLAY_KEY : `display:${displayId}`
+}
+
+/** Tracks only the current window and display geometry and last successfully prepared screenshot. */
 export class CuaCoordinates {
   private readonly applications = new Map<CuaAppHandle, Map<number, Frame>>()
+  private readonly displays = new Map<string, Frame>()
 
   /**
    * Invalidate screenshot mappings when a window closes or changes size.
@@ -33,6 +40,18 @@ export class CuaCoordinates {
   }
 
   /**
+   * Record observed display geometry in display points; resizing invalidates any prior display screenshot mapping.
+   * @param displayId - display identifier, or `undefined` for the active default display.
+   * @param bounds - current display size in display points.
+   */
+  observeDisplay(displayId: string | undefined, bounds: { width: number; height: number }): void {
+    const key = displayKey(displayId)
+    const old = this.displays.get(key)
+    const unchanged = old?.width === bounds.width && old.height === bounds.height
+    this.displays.set(key, unchanged ? old : { width: bounds.width, height: bounds.height })
+  }
+
+  /**
    * Bind the exact image delivered to the model to its native window size.
    * @param appHandle - native application selection.
    * @param windowId - selected native window.
@@ -48,16 +67,40 @@ export class CuaCoordinates {
   }
 
   /**
-   * Convert admitted coordinate arguments once, before native dispatch.
+   * Bind the exact display screenshot delivered to the model to its native display size in points.
+   * @param displayId - display identifier, or `undefined` for the active default display.
+   * @param bounds - capture-time display size in points.
+   * @param image - encoded model-request image dimensions.
+   */
+  screenshotDisplay(
+    displayId: string | undefined, bounds: { width: number; height: number }, image: { width: number; height: number },
+  ): void {
+    this.displays.set(displayKey(displayId), {
+      width: bounds.width,
+      height: bounds.height,
+      image: { width: image.width, height: image.height },
+    })
+  }
+
+  /**
+   * Convert admitted coordinate arguments once, before native dispatch, and remove Host-only options (`relative`, `intent`).
    * @param request - model request already checked by the operation schema.
-   * @returns native parameters with Host-only coordinate options removed.
+   * @returns native parameters with Host-only options removed.
    */
   parameters(request: CuaOperation): Record<string, JsonValue> {
     const params = request.params
     const native = z.record(z.string(), z.json()).parse(params)
+    delete native.intent
     if (!('x' in params) && !('fromX' in params)) return native
-    const frame = this.applications.get(params.appHandle as CuaAppHandle)?.get(params.windowId)
-    if (!frame || frame.width <= 0 || frame.height <= 0) throw new NativeError('STALE_SNAPSHOT', 'Read fresh window state before coordinate input')
+    const isWindowScoped = 'appHandle' in params
+    const frame = isWindowScoped
+      ? this.applications.get(params.appHandle as CuaAppHandle)?.get(params.windowId)
+      : this.displays.get(displayKey(params.displayId))
+    if (!frame || frame.width <= 0 || frame.height <= 0) {
+      throw isWindowScoped
+        ? new NativeError('STALE_SNAPSHOT', 'Read fresh window state before coordinate input')
+        : new NativeError('SCREENSHOT_REQUIRED', 'Take a display screenshot before using display coordinates')
+    }
     const relative = params.relative === true
     if (!relative && !frame.image) throw new NativeError('SCREENSHOT_REQUIRED', 'Take a fresh screenshot before using absolute pixel coordinates')
     const convert = (value: number, axis: 'width' | 'height'): number => {

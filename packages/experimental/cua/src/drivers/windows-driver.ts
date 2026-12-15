@@ -242,6 +242,7 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
           methods = @('getCapabilities','listApps','findApps','getApp','listWindows','getState','hover','click','setValue','performSecondaryAction','scroll','typeText','pressKey','screenshot','show','activate')
           coordinateSpace = 'window-points'
           browser = $false
+          fullDisplay = $false
         }}
       }
       'listApps' {
@@ -439,6 +440,7 @@ export function buildWindowsPostMessageSequence(operation: CuaOperation): Window
       return packets
     }
     case 'scroll': {
+      if (!('windowId' in operation.params)) return []
       const hwnd = operation.params.windowId
       const lParam = packWin32Point(operation.params.x, operation.params.y)
       const packets: WindowsPostMessagePacket[] = []
@@ -453,6 +455,7 @@ export function buildWindowsPostMessageSequence(operation: CuaOperation): Window
       return packets
     }
     case 'drag': {
+      if (!('windowId' in operation.params)) return []
       const hwnd = operation.params.windowId
       const start = packWin32Point(operation.params.fromX, operation.params.fromY)
       const end = packWin32Point(operation.params.toX, operation.params.toY)
@@ -564,8 +567,9 @@ export function createWindowsCuaBackend(options: WindowsDriverOptions = {}): Cua
     helperPath: argv[0] ?? 'powershell.exe',
     createChannel: options.createChannel ?? createWindowsNativeChannelFactory(options),
     guidance: WINDOWS_DRIVER_GUIDANCE,
-    description: 'Inspect Windows applications via UI Automation, capture windows with PrintWindow, and dispatch background PostMessageW input.',
+    description: 'Inspect Windows applications via UI Automation, capture windows with PrintWindow, annotate overlay marks without acting, and dispatch background PostMessageW input. Declare intent ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.',
     scope: 'host',
+    fullDisplay: false,
   }
 }
 

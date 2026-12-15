@@ -10,13 +10,39 @@ import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import { admitEncodedImages } from '@moonweaveai/orsus-attachment'
 import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
-import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
 import { z } from 'zod'
 import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelFactory } from './native-client.ts'
 import { ApplicationAuthorizationResult, ApplicationAccess } from './application-access.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
-import type { CuaAppHandle, CuaOperation } from './types.ts'
-import { AppResult, cuaToolParameters, NativeScreenshotResult, Request, ScreenshotResult, StateResult, WindowsResult } from './protocol.ts'
+import type {
+  CuaAnnotateMark,
+  CuaAppHandle,
+  CuaAppIdentity,
+  CuaBeforeAction,
+  CuaBeforeActionApproval,
+  CuaBeforeActionKind,
+  CuaBeforeActionResult,
+  CuaBeforeActionTarget,
+  CuaBounds,
+  CuaDeliveryTier,
+  CuaOperation,
+  CuaPointerModifier,
+  CuaResultMark,
+  CuaResultMeta,
+  CuaWindowInfo,
+} from './types.ts'
+import {
+  AppResult,
+  CuaActionIntentSchema,
+  CuaResultMetaSchema,
+  cuaToolParameters,
+  NativeScreenshotResult,
+  Request,
+  ScreenshotResult,
+  StateResult,
+  WindowsResult,
+} from './protocol.ts'
 import { CuaCoordinates } from './coordinates.ts'
 import {
   ensureCuaRouter,
@@ -45,6 +71,30 @@ import {
   type SkillReplayRuntime,
 } from './skill-compiler.ts'
 export { CuaCoordinates } from './coordinates.ts'
+export {
+  AnnotateResult,
+  CuaActionIntentSchema,
+  CuaAnnotateMarkSchema,
+  CuaDeliveryTierSchema,
+  CuaResultMarkSchema,
+  CuaResultMetaSchema,
+} from './protocol.ts'
+export type {
+  CuaActionIntent,
+  CuaAnnotateMark,
+  CuaAnnotateResult,
+  CuaAppIdentity,
+  CuaBeforeAction,
+  CuaBeforeActionApproval,
+  CuaBeforeActionKind,
+  CuaBeforeActionResult,
+  CuaBeforeActionTarget,
+  CuaDeliveryTier,
+  CuaIntentOptions,
+  CuaPointerModifier,
+  CuaResultMark,
+  CuaResultMeta,
+} from './types.ts'
 export * from './tree-diff.ts'
 export * from './router.ts'
 export * from './skill-compiler.ts'
@@ -58,6 +108,23 @@ import type { ComputerUseIsolation, ComputerUseScope } from '@moonweaveai/orsus-
 import type {} from '@moonweaveai/orsus-ptc-runtime'
 import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
+
+declare module '@moonweaveai/cordis' {
+  interface Events {
+    /**
+     * Allow, ask for human approval, or refuse before dispatching a CUA OS input action.
+     * Return a decision to gate the action or call `next()` to delegate; the default terminal
+     * handler returns `{ kind: 'allow' }`.
+     * @param action - pending CUA input context including session, agent, target, action kind, and optional declared intent.
+     * @param next - delegates to the next guard listener or the terminal allow handler.
+     * @mode waterfall
+     */
+    'cua/before-action'(
+      action: CuaBeforeAction,
+      next: () => Promise<CuaBeforeActionResult>,
+    ): Promise<CuaBeforeActionResult>
+  }
+}
 
 
 /** Native executable and per-operation resource bounds. */
@@ -144,14 +211,273 @@ interface CuaExecution extends ToolExecution {
 /** Stored-screenshot result as the tool returns it. */
 export type ScreenshotValue = z.infer<typeof ScreenshotResult> & { attachment: { [K in keyof ImageAttachmentRef]: ImageAttachmentRef[K] } }
 
+/** Input operation methods gated by `cua/before-action` and tagged with step-frame result metadata. */
+export const CUA_INPUT_ACTION_METHODS: ReadonlySet<CuaBeforeActionKind> = new Set<CuaBeforeActionKind>([
+  'click',
+  'typeText',
+  'pressKey',
+  'setValue',
+  'paste',
+  'drag',
+  'performSecondaryAction',
+  'scroll',
+  'hover',
+  'selectText',
+])
+
+const DISPLAY_SCOPED_CAPABLE_METHODS: ReadonlySet<CuaOperation['method']> = new Set<CuaOperation['method']>([
+  'screenshot',
+  'click',
+  'drag',
+  'scroll',
+  'typeText',
+  'pressKey',
+])
+
+/**
+ * Whether a validated CUA operation targets the display directly without an `appHandle` (`fullDisplay` mode).
+ * @param request - validated CUA operation.
+ * @returns `true` when the operation omits `appHandle` on a display-capable method.
+ */
+export function isDisplayScopedOperation(request: CuaOperation): boolean {
+  return DISPLAY_SCOPED_CAPABLE_METHODS.has(request.method) && !('appHandle' in request.params)
+}
+
+/**
+ * Narrow a validated CUA operation to an OS input action gated by `cua/before-action`.
+ * @param request - validated CUA operation.
+ * @returns `true` when `request.method` dispatches OS input.
+ */
+export function isCuaInputAction(
+  request: CuaOperation,
+): request is Extract<CuaOperation, { method: CuaBeforeActionKind }> {
+  return CUA_INPUT_ACTION_METHODS.has(request.method as CuaBeforeActionKind)
+}
+
+type CuaApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
+
+function normalizeApprovalOutcome(value: unknown): CuaApprovalOutcome {
+  if (value === 'allowed-once' || value === 'rejected' || value === 'cancelled' || value === 'unavailable') {
+    return value
+  }
+  return 'unavailable'
+}
+
+/**
+ * Run the `cua/before-action` Cordis waterfall before dispatching an OS input action.
+ * Defaults to `{ kind: 'allow' }` when no listener intervenes, throws `NativeError(code, message)` on `'refuse'`,
+ * and routes `'ask'` through the mounted `approval` service, failing closed when unavailable or denied.
+ * @param ctx - Host Cordis context hosting the waterfall and optional `approval` service.
+ * @param action - pending CUA input context.
+ */
+export async function enforceCuaBeforeAction(ctx: Context, action: CuaBeforeAction): Promise<void> {
+  action.signal.throwIfAborted()
+  const decision = await ctx.waterfall(
+    'cua/before-action',
+    action,
+    () => Promise.resolve<CuaBeforeActionResult>({ kind: 'allow' }),
+  )
+  action.signal.throwIfAborted()
+  switch (decision.kind) {
+    case 'allow':
+      return
+    case 'refuse':
+      throw new NativeError(decision.code, decision.message)
+    case 'ask': {
+      const rawApproval: unknown = ctx.get('approval' as string)
+      if (
+        typeof rawApproval !== 'object'
+        || rawApproval === null
+        || !('request' in rawApproval)
+        || typeof rawApproval.request !== 'function'
+      ) {
+        throw new NativeError(
+          'APPROVAL_UNAVAILABLE',
+          decision.approval.reason ?? 'CUA action requires approval, but no approval service is available',
+        )
+      }
+      const approvalRequest: CuaBeforeActionApproval & { agent: Agent; toolName: string; signal: AbortSignal } = {
+        ...decision.approval,
+        agent: decision.approval.agent ?? action.agent,
+        toolName: decision.approval.toolName ?? 'cua',
+        ...(decision.approval.callId !== undefined
+          ? { callId: decision.approval.callId }
+          : action.callId !== undefined ? { callId: action.callId } : {}),
+        signal: decision.approval.signal ?? action.signal,
+      }
+      const rawOutcome = await (rawApproval.request as (req: typeof approvalRequest) => Promise<unknown>)(approvalRequest)
+      action.signal.throwIfAborted()
+      const outcome = normalizeApprovalOutcome(rawOutcome)
+      switch (outcome) {
+        case 'allowed-once':
+          return
+        case 'rejected':
+          throw new NativeError(
+            'APPROVAL_DENIED',
+            decision.approval.reason ?? 'CUA action was rejected by the user',
+          )
+        case 'cancelled':
+          throw new NativeError('APPROVAL_CANCELLED', 'CUA action approval was cancelled')
+        case 'unavailable':
+          throw new NativeError(
+            'APPROVAL_UNAVAILABLE',
+            decision.approval.reason ?? 'CUA action approval is unavailable',
+          )
+        default:
+          return assertNever(outcome)
+      }
+    }
+    default:
+      return assertNever(decision)
+  }
+}
+
+/** Input details used to construct replayable step-frame result metadata. */
+export interface BuildCuaResultMetaOptions {
+  /** Validated CUA operation executed. */
+  readonly request: CuaOperation
+  /** Delivery tier (`1` = AX, `2` = process/window event, `3` = HID/display), omitted for `annotate`. */
+  readonly tier?: CuaDeliveryTier | undefined
+  /** Resolved accessibility target node when targeting an AX element. */
+  readonly matchedNode?: CompressedUiNode | undefined
+  /** Latest screenshot attachment identifier for the executing agent when available. */
+  readonly frameAttachmentId?: string | undefined
+}
+
+/**
+ * Construct persisted step-frame metadata (`marks`, `tier`, `intent`, `frameAttachmentId`) for a CUA input action or `annotate` call.
+ * @param options - executed operation, delivery tier, optional matched AX node, and optional frame attachment identifier.
+ * @returns validated {@link CuaResultMeta} object.
+ */
+export function buildCuaResultMeta(options: BuildCuaResultMetaOptions): CuaResultMeta {
+  const { request, tier, matchedNode, frameAttachmentId } = options
+  if (request.method === 'annotate') {
+    const marks: CuaResultMark[] = request.params.marks.map(mark => ({
+      kind: 'annotate',
+      bounds: { x: mark.x, y: mark.y, w: mark.w, h: mark.h },
+      label: mark.label,
+      n: mark.n,
+    }))
+    return {
+      method: 'annotate',
+      marks,
+      ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+    }
+  }
+  const params = request.params as Record<string, unknown>
+  const intent = CuaActionIntentSchema.safeParse(params.intent)
+  const marks: CuaResultMark[] = []
+  if (matchedNode?.bounds !== undefined) {
+    marks.push({
+      kind: 'target',
+      bounds: {
+        x: matchedNode.bounds.x,
+        y: matchedNode.bounds.y,
+        w: matchedNode.bounds.width,
+        h: matchedNode.bounds.height,
+      },
+      label: matchedNode.name || matchedNode.role || matchedNode.shortId || request.method,
+    })
+  } else if (
+    request.method === 'drag'
+    && typeof params.fromX === 'number'
+    && typeof params.fromY === 'number'
+    && typeof params.toX === 'number'
+    && typeof params.toY === 'number'
+  ) {
+    marks.push({
+      kind: 'drag',
+      bounds: {
+        x: Math.min(params.fromX, params.toX),
+        y: Math.min(params.fromY, params.toY),
+        w: Math.abs(params.toX - params.fromX),
+        h: Math.abs(params.toY - params.fromY),
+      },
+      label: 'drag',
+    })
+  } else if (typeof params.x === 'number' && typeof params.y === 'number') {
+    marks.push({
+      kind: 'target',
+      bounds: { x: params.x, y: params.y, w: 0, h: 0 },
+      label: request.method,
+    })
+  }
+  return {
+    method: request.method,
+    marks,
+    ...(tier === undefined ? {} : { tier }),
+    ...(intent.success ? { intent: intent.data } : {}),
+    ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+  }
+}
+
+/**
+ * Serialize validated {@link CuaResultMeta} into a strict `JsonValue` object without `undefined` properties.
+ * @param meta - validated step-frame result metadata.
+ * @returns JSON-safe object matching {@link CuaResultMeta}.
+ */
+export function serializeCuaResultMeta(meta: CuaResultMeta): Record<string, JsonValue> {
+  return {
+    method: meta.method,
+    marks: meta.marks.map(mark => ({
+      kind: mark.kind,
+      bounds: { x: mark.bounds.x, y: mark.bounds.y, w: mark.bounds.w, h: mark.bounds.h },
+      label: mark.label,
+      ...(mark.n === undefined ? {} : { n: mark.n }),
+    })),
+    ...(meta.tier === undefined ? {} : { tier: meta.tier }),
+    ...(meta.intent === undefined ? {} : { intent: meta.intent }),
+    ...(meta.frameAttachmentId === undefined ? {} : { frameAttachmentId: meta.frameAttachmentId }),
+  }
+}
+
+/**
+ * Project replayable step-frame metadata onto persisted `tool/result` and `tool/ptc-dispatch` events.
+ * Returns `CuaResultMeta` for input actions, `annotate`, and `screenshot`, or `null` for non-step discovery calls.
+ * @param args - tool call arguments.
+ * @param value - canonical JSON value returned by the `cua` tool body.
+ * @returns persisted presentation metadata value (never `undefined`).
+ */
+export function projectCuaPresentationMeta(args: unknown, value: JsonValue): JsonValue {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    if ('meta' in value) {
+      const parsed = CuaResultMetaSchema.safeParse(value.meta)
+      if (parsed.success) return serializeCuaResultMeta(parsed.data)
+    }
+    const method = typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string'
+      ? args.method
+      : undefined
+    if (method === 'screenshot' && 'attachment' in value) {
+      const attachment = value.attachment
+      if (
+        typeof attachment === 'object'
+        && attachment !== null
+        && !Array.isArray(attachment)
+        && typeof attachment.attachmentId === 'string'
+        && attachment.attachmentId.length > 0
+      ) {
+        return { method: 'screenshot', marks: [], frameAttachmentId: attachment.attachmentId }
+      }
+    }
+  }
+  return null
+}
+
 /**
  * Native values stay available to programs; only metadata and the stored image enter model content.
+ * Strips Host presentation `meta` before serializing non-screenshot results for the model.
  * @param args - the tool call arguments.
  * @param value - the JSON result of the call.
  * @returns the model-visible content blocks.
  */
 export function renderResult(args: unknown, value: JsonValue): ContentBlock[] {
-  if ((args as CuaOperation).method !== 'screenshot') return [{ type: 'text', text: JSON.stringify(value) }]
+  if ((args as CuaOperation).method !== 'screenshot') {
+    if (typeof value === 'object' && value !== null && !Array.isArray(value) && 'meta' in value) {
+      const { meta: _meta, ...modelValue } = value
+      return [{ type: 'text', text: JSON.stringify(modelValue) }]
+    }
+    return [{ type: 'text', text: JSON.stringify(value) }]
+  }
   const { data: _data, mimeType: _mimeType, attachment, ...metadata } = value as ScreenshotValue
   return [{ type: 'text', text: JSON.stringify(metadata) }, { type: 'image', attachment }]
 }
@@ -180,6 +506,17 @@ export interface CuaBackend {
   description: string
   /** Target environment scope served by this native backend; defaults to `'host'`. */
   scope?: ComputerUseScope | undefined
+  /** Whether this backend accepts display-scoped `screenshot` and input actions without an `appHandle`; defaults to `false`. */
+  fullDisplay?: boolean | undefined
+}
+
+function residentIdOfAgent(ctx: Context, agent: Agent): string | undefined {
+  const bindings: unknown = ctx.get('residentBindings' as string)
+  if (typeof bindings !== 'object' || bindings === null || !('boundResidentId' in bindings) || typeof bindings.boundResidentId !== 'function') {
+    return undefined
+  }
+  const bound = (bindings.boundResidentId as (sessionId: Agent['id']) => unknown)(agent.id)
+  return typeof bound === 'string' && bound.length > 0 ? bound : undefined
 }
 
 function isolationOfAgent(ctx: Context, agent: Agent): ComputerUseIsolation {
@@ -233,6 +570,9 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
   }
   const clients = new Map<Agent, NativeClient>()
   const lastTrees = new WeakMap<Agent, Map<string, CachedAppTree>>()
+  const lastWindows = new WeakMap<Agent, Map<string, readonly CuaWindowInfo[]>>()
+  const appIdentities = new WeakMap<Agent, Map<string, CuaAppIdentity>>()
+  const lastFrameAttachmentId = new WeakMap<Agent, string>()
   const lastAppHandles = new WeakMap<Agent, string>()
   const traceRecorder = new CuaTraceRecorder()
   const activeTraces = new WeakMap<Agent, string>()
@@ -263,6 +603,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         } finally {
           await Promise.allSettled([...pending].filter(([, owner]) => owner === agent).map(([task]) => task))
           clients.delete(agent)
+          lastTrees.delete(agent)
+          lastWindows.delete(agent)
+          appIdentities.delete(agent)
+          lastFrameAttachmentId.delete(agent)
+          lastAppHandles.delete(agent)
           access.forget(agent)
           ownerCleanups.delete(agent)
         }
@@ -335,7 +680,18 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         }
         const image = await attachments.readImageRequest(attachment, target(attachment), signal)
         signal.throwIfAborted()
-        execution.coordinates.screenshot(parsedParams.appHandle as CuaAppHandle, screenshot.windowId, screenshot.bounds, image)
+        if ('appHandle' in parsedParams) {
+          if (screenshot.windowId === undefined) {
+            throw new NativeError('NATIVE_PROTOCOL', 'Window screenshot response is missing windowId')
+          }
+          execution.coordinates.screenshot(parsedParams.appHandle as CuaAppHandle, screenshot.windowId, screenshot.bounds, image)
+        } else {
+          execution.coordinates.screenshotDisplay(parsedParams.displayId, screenshot.bounds, image)
+          if (screenshot.displayId !== undefined && screenshot.displayId !== parsedParams.displayId) {
+            execution.coordinates.screenshotDisplay(screenshot.displayId, screenshot.bounds, image)
+          }
+        }
+        lastFrameAttachmentId.set(agent, attachment.attachmentId)
         const base64Data = Buffer.from(image.data).toString('base64')
         const previewEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
         previewEmitter.emit('cua/preview-frame', {
@@ -357,6 +713,57 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ? cachedBefore?.nodes.find(node => node.elementIndex === rawParams.elementIndex)
           : undefined
       )
+      if (isCuaInputAction(request)) {
+        const displayIdValue = typeof rawParams.displayId === 'string' ? rawParams.displayId : undefined
+        const storedApp = appKey !== undefined ? appIdentities.get(agent)?.get(appKey) : undefined
+        const appIdentity: CuaAppIdentity = appKey !== undefined
+          ? (storedApp ?? { appHandle: appKey as CuaAppHandle })
+          : { ...(displayIdValue === undefined ? {} : { displayId: displayIdValue }) }
+        const windowIdValue = typeof rawParams.windowId === 'number' ? rawParams.windowId : undefined
+        const windowRecord = appKey !== undefined && windowIdValue !== undefined
+          ? lastWindows.get(agent)?.get(appKey)?.find(win => win.windowId === windowIdValue)
+          : undefined
+        const targetBounds: CuaBounds | undefined = matchedNode?.bounds
+          ?? (typeof rawParams.fromX === 'number' && typeof rawParams.fromY === 'number'
+            && typeof rawParams.toX === 'number' && typeof rawParams.toY === 'number'
+            ? {
+              x: Math.min(rawParams.fromX, rawParams.toX),
+              y: Math.min(rawParams.fromY, rawParams.toY),
+              width: Math.abs(rawParams.toX - rawParams.fromX),
+              height: Math.abs(rawParams.toY - rawParams.fromY),
+            }
+            : typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
+              ? { x: rawParams.x, y: rawParams.y, width: 0, height: 0 }
+              : windowRecord?.bounds)
+        const targetTitle = matchedNode?.name || windowRecord?.title || storedApp?.name
+        const beforeTarget: CuaBeforeActionTarget = {
+          app: appIdentity,
+          ...(matchedNode?.role === undefined ? {} : { role: matchedNode.role }),
+          ...(targetTitle === undefined || targetTitle.length === 0 ? {} : { title: targetTitle }),
+          ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
+        }
+        const parsedIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
+        const residentId = residentIdOfAgent(ctx, agent)
+        const frameAttachmentId = lastFrameAttachmentId.get(agent)
+        const modifiers = Array.isArray(rawParams.modifiers)
+          ? rawParams.modifiers as readonly CuaPointerModifier[]
+          : undefined
+        await enforceCuaBeforeAction(ctx, {
+          session: agent.id,
+          agent,
+          ...(residentId === undefined ? {} : { residentId }),
+          target: beforeTarget,
+          action: request.method,
+          ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
+          ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
+          ...(modifiers === undefined ? {} : { modifiers }),
+          ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
+          ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+          callId: execution.callId,
+          signal,
+        })
+        signal.throwIfAborted()
+      }
 
       let result: JsonValue
       let winningTier: ActionTier = typeof rawParams.elementIndex === 'number' ? 'L1' : 'L2'
@@ -495,13 +902,43 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           : AppResult.parse(prepared)
         if (selected.appHandle !== prepared.appHandle) throw new NativeError('NATIVE_PROTOCOL', 'Launched application has another handle')
         lastAppHandles.set(agent, selected.appHandle)
+        let identities = appIdentities.get(agent)
+        if (identities === undefined) {
+          identities = new Map()
+          appIdentities.set(agent, identities)
+        }
+        identities.set(selected.appHandle, {
+          appHandle: selected.appHandle,
+          pid: selected.pid,
+          name: selected.name,
+          ...(selected.bundleId === undefined ? {} : { bundleId: selected.bundleId }),
+          executablePath: authorization.executablePath,
+        })
         return selected
       }
       signal.throwIfAborted()
-      if (method === 'getCapabilities') return { ...z.record(z.string(), z.json()).parse(result), coordinateSpace: 'screenshot-pixels' }
+      if (method === 'getCapabilities') {
+        const raw = z.record(z.string(), z.json()).parse(result)
+        const fullDisplay = backend.fullDisplay === true && (typeof raw.fullDisplay === 'boolean' ? raw.fullDisplay : true)
+        const methods = Array.isArray(raw.methods)
+          ? (raw.methods.includes('annotate') ? raw.methods : [...raw.methods, 'annotate'])
+          : undefined
+        return {
+          ...raw,
+          ...(methods === undefined ? {} : { methods }),
+          coordinateSpace: 'screenshot-pixels',
+          fullDisplay,
+        }
+      }
       if (method === 'getState') {
         const state = StateResult.parse(result)
         execution.coordinates.observe(state.appHandle, state.windows, state.windowId ?? undefined)
+        let windowsByApp = lastWindows.get(agent)
+        if (windowsByApp === undefined) {
+          windowsByApp = new Map()
+          lastWindows.set(agent, windowsByApp)
+        }
+        windowsByApp.set(state.appHandle, state.windows)
         const compressed = assignStableShortIds(parseAxTreeText(state.tree))
         const stateHash = computeTreeStateHash(compressed)
         let byApp = lastTrees.get(agent)
@@ -514,19 +951,29 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           verifyPostActionDiff(prior.nodes, compressed)
         }
         byApp.set(state.appHandle, { snapshotId: state.snapshotId, nodes: compressed, stateHash })
-        if (compressed.length > 0) {
+        const wantCompressed = (parsedParams as { readonly compressed?: boolean }).compressed === true
+        if (wantCompressed && compressed.length > 0) {
           const compressedTree = renderCompressedTree(compressed)
-          const wantCompressed = (parsedParams as { readonly compressed?: boolean }).compressed === true
           return {
             ...state,
-            ...(wantCompressed ? { tree: compressedTree } : {}),
+            tree: compressedTree,
             compressedTree,
             stateHash,
           }
         }
         return state
       }
-      if (method === 'listWindows') execution.coordinates.observe(parsedParams.appHandle as CuaAppHandle, WindowsResult.parse(result))
+      if (method === 'listWindows') {
+        const windows = WindowsResult.parse(result)
+        const appHandle = parsedParams.appHandle as CuaAppHandle
+        execution.coordinates.observe(appHandle, windows)
+        let windowsByApp = lastWindows.get(agent)
+        if (windowsByApp === undefined) {
+          windowsByApp = new Map()
+          lastWindows.set(agent, windowsByApp)
+        }
+        windowsByApp.set(appHandle, windows)
+      }
       const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
       const cursorX = typeof rawParams.x === 'number'
         ? rawParams.x
@@ -545,9 +992,24 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         tier: winningTier,
         at: Date.now(),
       })
+      if (isCuaInputAction(request) && typeof result === 'object' && result !== null && !Array.isArray(result)) {
+        const isSystemPointerHover = method === 'hover' && result.hoverRoute === 'system-pointer'
+        const deliveryTier: CuaDeliveryTier = isDisplayScopedOperation(request) || isSystemPointerHover
+          ? 3
+          : typeof rawParams.elementIndex === 'number'
+            ? 1
+            : 2
+        const meta = serializeCuaResultMeta(buildCuaResultMeta({
+          request,
+          tier: deliveryTier,
+          matchedNode,
+          frameAttachmentId: lastFrameAttachmentId.get(agent),
+        }))
+        return { ...result, meta }
+      }
       return result
     }
-    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp', 'annotate'])
     const executeNative = async (
       args: Record<string, unknown>,
       execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
@@ -559,6 +1021,29 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       const owner = ownerFor(agent)
       const signal = AbortSignal.any([execution.signal, lifetime.signal, owner.signal])
       signal.throwIfAborted()
+      if (request.method === 'annotate') {
+        const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
+        const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+        const marks: readonly CuaAnnotateMark[] = request.params.marks
+        activityEmitter.emit('cua/activity', {
+          sessionId: agent.id,
+          agentName: maybeOptions?.name ?? 'Orsus',
+          method: 'annotate',
+          marks,
+          at: Date.now(),
+        })
+        const meta = serializeCuaResultMeta(buildCuaResultMeta({
+          request,
+          frameAttachmentId: lastFrameAttachmentId.get(agent),
+        }))
+        return { marks: marks.map(mark => ({ ...mark })), meta }
+      }
+      if (isDisplayScopedOperation(request) && backend.fullDisplay !== true) {
+        throw new NativeError(
+          'FULL_DISPLAY_UNSUPPORTED',
+          `Method "${request.method}" without an appHandle requires a provider with fullDisplay: true`,
+        )
+      }
       const operation = (async () => {
         const previous = clients.get(agent)
         if (previous?.disposed) await previous.dispose()
@@ -616,7 +1101,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     const cuaTool = {
       name: 'cua', description: backend.description,
       parameters: cuaToolParameters(),
-      output: { schema: {}, render: renderResult },
+      output: { schema: {}, render: renderResult, presentationMeta: projectCuaPresentationMeta },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const agent = execution.agent
         if (agent !== undefined) {

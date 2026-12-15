@@ -2,7 +2,7 @@
 import { Buffer } from 'node:buffer'
 import type { z } from 'zod'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { ActionResult, AppResult, AppsResult, CapabilitiesResult, FoundAppsResult, HoverResult, Request, ScreenshotResult, ShowResult, StateResult, WindowsResult } from './protocol.ts'
+import { ActionResult, AnnotateResult, AppResult, AppsResult, CapabilitiesResult, FoundAppsResult, HoverResult, Request, ScreenshotResult, ShowResult, StateResult, WindowsResult } from './protocol.ts'
 import type { CuaApi, CuaApp, CuaAppHandle, CuaDispatch, CuaObservationOptions, CuaObservationSink, CuaOperation, CuaScreenshot, CuaSurface, CuaWindow } from './types.ts'
 export type * from './types.ts'
 
@@ -128,15 +128,20 @@ export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): 
         if (mouseButton !== 'left' && clickCount !== 1) throw new Error('Only left double-click is supported')
         const modifiers = options?.modifiers === undefined ? {} : { modifiers: [...options.modifiers] }
         const relative = options?.relative === undefined ? {} : { relative: options.relative }
+        const intent = options?.intent === undefined ? {} : { intent: options.intent }
         if (typeof target === 'number') {
-          return action('click', { ...snapshotParams(), ...modifiers, ...relative, elementIndex: target,
+          return action('click', { ...snapshotParams(), ...modifiers, ...relative, ...intent, elementIndex: target,
             ...mouseButton === 'left' ? {} : { mouseButton }, ...clickCount === 1 ? {} : { clickCount },
           })
         }
         const [x, y] = target
-        return action('click', { ...snapshotParams(), windowId: windowId(), x, y, mouseButton, clickCount, ...modifiers, ...relative })
+        return action('click', { ...snapshotParams(), windowId: windowId(), x, y, mouseButton, clickCount, ...modifiers, ...relative, ...intent })
       },
-      async setValue(index, value) { return action('setValue', { ...snapshotParams(), elementIndex: index, value }) },
+      async setValue(index, value, options) {
+        return action('setValue', { ...snapshotParams(), elementIndex: index, value,
+          ...options?.intent === undefined ? {} : { intent: options.intent },
+        })
+      },
       async selectText(index, text, options) {
         return action('selectText', { ...snapshotParams(), elementIndex: index, text,
           ...options?.prefix === undefined ? {} : { prefix: options.prefix },
@@ -144,7 +149,11 @@ export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): 
           ...options?.selectionType === undefined ? {} : { selectionType: options.selectionType },
         })
       },
-      async performSecondaryAction(index, name) { return action('performSecondaryAction', { ...snapshotParams(), elementIndex: index, action: name }) },
+      async performSecondaryAction(index, name, options) {
+        return action('performSecondaryAction', { ...snapshotParams(), elementIndex: index, action: name,
+          ...options?.intent === undefined ? {} : { intent: options.intent },
+        })
+      },
       async scroll(options) {
         if (options.deltaLinesX === 0 && options.deltaLinesY === 0) throw new Error('At least one scroll delta must be nonzero')
         return action('scroll', {
@@ -158,6 +167,7 @@ export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): 
           ...options?.relative === undefined ? {} : { relative: options.relative },
           ...options?.mouseButton === undefined ? {} : { mouseButton: options.mouseButton },
           ...options?.modifiers === undefined ? {} : { modifiers: [...options.modifiers] },
+          ...options?.intent === undefined ? {} : { intent: options.intent },
         })
       },
     }
@@ -167,6 +177,13 @@ export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): 
   const api: CuaApi = {
     async getCapabilities(options) {
       const result = CapabilitiesResult.parse(await call('getCapabilities', {}))
+      await emit(result, options)
+      return result
+    },
+    async annotate(marks, options) {
+      const result = AnnotateResult.parse(await call('annotate', {
+        marks: marks.map(mark => ({ x: mark.x, y: mark.y, w: mark.w, h: mark.h, label: mark.label, n: mark.n })),
+      }))
       await emit(result, options)
       return result
     },
@@ -203,11 +220,22 @@ export function createCuaApi(dispatch: CuaDispatch, sink?: CuaObservationSink): 
           await window.getAXState()
           return window
         },
-        async typeText(text) { return action('typeText', { appHandle, text }) },
-        async paste(text, options) { return action('paste', { appHandle, text,
-          ...options?.format === undefined ? {} : { format: options.format },
-        }) },
-        async pressKey(key) { return action('pressKey', { appHandle, ...keyChord(key) }) },
+        async typeText(text, options) {
+          return action('typeText', { appHandle, text,
+            ...options?.intent === undefined ? {} : { intent: options.intent },
+          })
+        },
+        async paste(text, options) {
+          return action('paste', { appHandle, text,
+            ...options?.format === undefined ? {} : { format: options.format },
+            ...options?.intent === undefined ? {} : { intent: options.intent },
+          })
+        },
+        async pressKey(key, options) {
+          return action('pressKey', { appHandle, ...keyChord(key),
+            ...options?.intent === undefined ? {} : { intent: options.intent },
+          })
+        },
       }
       await app.getAXState()
       return app

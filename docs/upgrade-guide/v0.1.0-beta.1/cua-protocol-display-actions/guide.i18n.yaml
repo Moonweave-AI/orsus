@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/cua-protocol-display-actions/guide.md
+/:
+  en: 4dfef95ea7d8e0e0
+  zh: 16510ddd51df6266
+/cua-protocol-display-actions-intent-annotate-and-guard-hook:
+  en: fbe534451ef66505
+  zh: 0b71d1bc10666ed6
+/cua-protocol-display-actions-intent-annotate-and-guard-hook/change:
+  en: 220c6225bde7e84c
+  zh: 5244be9fb2bb0c96
+/cua-protocol-display-actions-intent-annotate-and-guard-hook/migration:
+  en: 1467c1ff1a23ab88
+  zh: 7743f9b8005d5705

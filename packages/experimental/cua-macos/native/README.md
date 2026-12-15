@@ -43,7 +43,7 @@ Successful `activate` and `performSecondaryAction` AXRaise results include `fore
 
 | Method | Result |
 | --- | --- |
-| `getCapabilities` | `{platform: "macos", permissions: {accessibility, screenRecording}, sessionLocked, methods, coordinateSpace: "window-points", browser: false}`. Permission values are boolean preflight observations; no system prompt opens. |
+| `getCapabilities` | `{platform: "macos", permissions: {accessibility, screenRecording}, sessionLocked, methods, coordinateSpace: "window-points", browser: false, fullDisplay: false}`. Permission values are boolean preflight observations; no system prompt opens. |
 | `listApps` | Array of `{pid, name, bundleId}` for running regular applications. |
 | `findApps` | Installed matches `{id, displayName, path, isRunning, pid?}` from standard application directories or an absolute application path; discovery never launches them. |
 | `getApp` | `{appHandle, pid, name, bundleId, authorization}` selected by exact name, bundle ID, decimal PID or application path. A stopped selection has `pid: null` and waits for Host consent. Ambiguous names fail. |
