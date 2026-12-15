@@ -12,8 +12,9 @@ import { hydrateProviderRecords } from '@moonweaveai/orsus-experimental-environm
 import { Config, resolveDockerSpec } from './config.ts'
 import { DockerEnvironmentProvider, type HelperClientFactory } from './provider.ts'
 import { isEgressSeam } from './egress.ts'
+import { ContainerRuntimeServiceImpl } from './runtime-service.ts'
 import { assertSocketRootUsable, createDefaultSocketRoot } from './socket-directory.ts'
-import type { EgressSeam, HostFacts } from './types.ts'
+import type { EgressSeam, HostFacts, RuntimeSocketCandidate } from './types.ts'
 
 export * from './admin-only.ts'
 export * from './config.ts'
@@ -21,7 +22,10 @@ export * from './containers.ts'
 export * from './egress.ts'
 export * from './engine.ts'
 export * from './errors.ts'
+export * from './onboarding.ts'
 export * from './provider.ts'
+export * from './runtime-detection.ts'
+export * from './runtime-service.ts'
 export * from './runtime.ts'
 export * from './socket-directory.ts'
 export * from './tunnel-frames.ts'
@@ -42,8 +46,12 @@ export interface EnvironmentDockerPluginOptions {
   readonly egress?: EgressSeam | undefined
   /** Host facts for resolving omitted paths; defaults to `DOCKER_HOST`, the home directory, and the process platform. */
   readonly host?: HostFacts | undefined
+  /** Optional custom list of typed candidate Docker sockets consulted during auto-discovery (`socketPath === ''`). */
+  readonly runtimeCandidates?: (() => readonly RuntimeSocketCandidate[]) | undefined
   /** Optional custom list of candidate Docker sockets consulted during auto-discovery (`socketPath === ''`). */
   readonly socketCandidates?: (() => readonly string[]) | undefined
+  /** Optional file-existence predicate for Unix socket candidates during detection. */
+  readonly pathExists?: ((socketPath: string) => boolean) | undefined
 }
 
 /** Cordis plugin object registering the `docker` environment provider. */
@@ -96,6 +104,9 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     dockerHost: process.env.DOCKER_HOST,
     homeDir: homedir(),
     platform: process.platform,
+    xdgRuntimeDir: process.env.XDG_RUNTIME_DIR,
+    uid: process.getuid?.(),
+    arch: process.arch,
   }
   const spec = resolveDockerSpec(config, host)
   if (spec.dataStreams === 'sockets') {
@@ -107,16 +118,27 @@ function start(ctx: Context, config: Config, options: EnvironmentDockerPluginOpt
     helpers: options.helpers,
     egress: options.egress ?? (() => mountedEgress(ctx)),
     host,
+    runtimeCandidates: options.runtimeCandidates,
     socketCandidates: options.socketCandidates,
+    pathExists: options.pathExists,
     warn: (message) => { ctx.logger('environment-docker').warn(message) },
+  })
+  const runtimeService = new ContainerRuntimeServiceImpl({
+    spec,
+    host,
+    detect: signal => provider.detectRuntime(signal),
+    listProviders: () => ctx.environments.listProviders(),
   })
 
   hydrateProviderRecords(ctx.environments.list({ provider: provider.kind }), provider)
 
-  // Cordis runs yielded disposers in reverse: stop reacting to egress mounts, unregister the provider, then release containers.
+  // Cordis runs yielded disposers in reverse: stop reacting to egress mounts, withdraw ctx.containerRuntime,
+  // unregister the provider, await in-flight probe quiescence, then release containers.
   ctx.effect(function* () {
     yield () => provider.dispose()
+    yield () => runtimeService.dispose()
     yield ctx.environments.registerProvider(provider)
+    yield ctx.provide('containerRuntime', runtimeService)
     if (options.egress === undefined) {
       // Attach hydrated non-disabled containers as soon as `ctx.egress` finishes its asynchronous startup (or reloads).
       yield ctx.inject(['egress' as string], (egressCtx) => {

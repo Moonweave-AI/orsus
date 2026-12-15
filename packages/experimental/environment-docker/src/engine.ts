@@ -17,6 +17,8 @@ import type { ContainerState, DockerSpec, ExecOptions, ExecResult, OwnedObjects 
 const versionSchema = z.object({
   Version: z.string(),
   ApiVersion: z.string(),
+  Arch: z.string().optional(),
+  Os: z.string().optional(),
   Components: z.array(z.object({ Name: z.string() })).default([]),
   Platform: z.object({ Name: z.string() }).optional(),
 })
@@ -24,6 +26,11 @@ const versionSchema = z.object({
 const infoSchema = z.object({
   Name: z.string().optional(),
   OperatingSystem: z.string().optional(),
+  OSType: z.string().optional(),
+  Architecture: z.string().optional(),
+  KernelVersion: z.string().optional(),
+  NCPU: z.number().optional(),
+  MemTotal: z.number().optional(),
   Driver: z.string().optional(),
   DriverStatus: z.array(z.array(z.string())).nullable().optional(),
   SecurityOptions: z.array(z.string()).optional(),
@@ -180,21 +187,34 @@ export class EngineClient {
   }
 
   /**
+   * Check whether the Engine socket answers `GET /_ping`.
+   * @param signal - cancels the request.
+   * @param timeoutMs - optional per-call deadline overriding `requestTimeoutMs`.
+   * @returns `true` when the Engine answered `200 OK`.
+   */
+  async ping(signal?: AbortSignal, timeoutMs?: number): Promise<boolean> {
+    const response = await this.call('ping engine', 'GET', '/_ping', { signal, timeoutMs, unversioned: true })
+    return response.status === 200
+  }
+
+  /**
    * Read the Engine's version document.
    * @param signal - cancels the request.
+   * @param timeoutMs - optional per-call deadline overriding `requestTimeoutMs`.
    * @returns the parsed document.
    */
-  async version(signal?: AbortSignal): Promise<EngineVersion> {
-    return this.parse('read version', await this.call('read version', 'GET', '/version', { signal, unversioned: true }), versionSchema)
+  async version(signal?: AbortSignal, timeoutMs?: number): Promise<EngineVersion> {
+    return this.parse('read version', await this.call('read version', 'GET', '/version', { signal, timeoutMs, unversioned: true }), versionSchema)
   }
 
   /**
    * Read the Engine's system information.
    * @param signal - cancels the request.
+   * @param timeoutMs - optional per-call deadline overriding `requestTimeoutMs`.
    * @returns the parsed document.
    */
-  async info(signal?: AbortSignal): Promise<EngineInfo> {
-    return this.parse('read info', await this.call('read info', 'GET', '/info', { signal }), infoSchema)
+  async info(signal?: AbortSignal, timeoutMs?: number): Promise<EngineInfo> {
+    return this.parse('read info', await this.call('read info', 'GET', '/info', { signal, timeoutMs }), infoSchema)
   }
 
   /**
@@ -587,10 +607,10 @@ export class EngineClient {
   }
 
   /** The configured API version, or the Engine's own newest version negotiated once from `/version`. */
-  private apiVersion(signal?: AbortSignal): Promise<string> {
+  private apiVersion(signal?: AbortSignal, timeoutMs?: number): Promise<string> {
     if (this.spec.apiVersion !== '') return Promise.resolve(this.spec.apiVersion)
     // A failed negotiation is not cached: the next request reads `/version` again.
-    this.negotiated ??= this.version(signal).then(
+    this.negotiated ??= this.version(signal, timeoutMs).then(
       version => version.ApiVersion,
       (error: unknown) => {
         this.negotiated = undefined
@@ -613,7 +633,7 @@ export class EngineClient {
     const timeout = AbortSignal.timeout(options.timeoutMs ?? this.spec.requestTimeoutMs)
     const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
     const payload = options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body))
-    const version = options.unversioned === true ? undefined : await this.apiVersion(options.signal)
+    const version = options.unversioned === true ? undefined : await this.apiVersion(options.signal, options.timeoutMs)
     let response: RawResponse
     try {
       response = await new Promise<RawResponse>((resolve, reject) => {
