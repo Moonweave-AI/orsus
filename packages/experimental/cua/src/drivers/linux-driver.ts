@@ -194,6 +194,7 @@ for raw in sys.stdin:
                             'hover', 'click', 'setValue', 'performSecondaryAction', 'typeText', 'pressKey', 'scroll', 'drag', 'screenshot'],
                 'coordinateSpace': 'window-points',
                 'browser': False,
+                'fullDisplay': False,
             }})
         elif method == 'listApps':
             reply({'id': req_id, 'result': list_apps()})
@@ -413,6 +414,9 @@ export function buildLinuxWindowCommand(
 
   // X11 targeted window delivery via `--window <id>` (XSendEvent) + XComposite `import -window`.
   if (operation.method === 'screenshot') {
+    if (!('windowId' in operation.params)) {
+      return { mode: 'x11-window', commands: [], nonIntrusive: true }
+    }
     return {
       mode: 'x11-window',
       commands: [['import', '-window', String(operation.params.windowId), 'png:-']],
@@ -433,6 +437,9 @@ export function buildLinuxWindowCommand(
     }
   }
   if (operation.method === 'scroll') {
+    if (!('windowId' in operation.params)) {
+      return { mode: 'x11-window', commands: [], nonIntrusive: true }
+    }
     const win = String(operation.params.windowId)
     const commands: string[][] = [
       ['xdotool', 'mousemove', '--window', win, String(Math.round(operation.params.x)), String(Math.round(operation.params.y))],
@@ -499,8 +506,9 @@ export function createLinuxCuaBackend(options: LinuxDriverOptions = {}): CuaBack
     helperPath: python,
     createChannel: options.createChannel ?? createLinuxNativeChannelFactory(options),
     guidance: LINUX_DRIVER_GUIDANCE,
-    description: 'Inspect Linux desktop applications via AT-SPI2, capture via XComposite/grim, and dispatch non-intrusive X11/Wayland input.',
+    description: 'Inspect Linux desktop applications via AT-SPI2, capture via XComposite/grim, annotate overlay marks without acting, and dispatch non-intrusive X11/Wayland input. Declare intent ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.',
     scope: 'host',
+    fullDisplay: false,
   }
 }
 

@@ -17,7 +17,7 @@ export type Config = CuaConfig
 /** Validate the shared configuration before preparing the macOS helper. */
 export const Config: typeof CuaConfig = CuaConfig
 
-const description = 'Inspect macOS permissions, select an application and window, read AX state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.'
+const description = 'Inspect macOS permissions, select an application and window, read AX state, capture screenshots, draw non-acting overlay marks with annotate, or dispatch input. Use appHandle from getApp unless fullDisplay is true; declare intent ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action; verify actions by reading fresh state.'
 
 /**
  * Mount logged native operations with separate Agent connections to the shared helper.
@@ -34,6 +34,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       guidance: GUIDANCE,
       description,
       scope: 'host',
+      fullDisplay: false,
     })
     return
   }
@@ -65,5 +66,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     guidance: GUIDANCE,
     description,
     scope: 'host',
+    fullDisplay: false,
   })
 }

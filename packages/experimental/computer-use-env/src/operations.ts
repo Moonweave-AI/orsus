@@ -53,7 +53,7 @@ export interface SupervisedBrowserResolver {
 /** Methods every display stack supports; window activation needs an X display. */
 const METHODS = [
   'getCapabilities', 'listApps', 'findApps', 'getApp', 'listWindows', 'getState', 'hover', 'click', 'setValue',
-  'performSecondaryAction', 'typeText', 'paste', 'pressKey', 'scroll', 'drag', 'screenshot',
+  'performSecondaryAction', 'typeText', 'paste', 'pressKey', 'scroll', 'drag', 'screenshot', 'annotate',
 ] as const
 
 type WindowInfo = {
@@ -169,7 +169,9 @@ export class AgentOperations {
     switch (request.method) {
       case 'getCapabilities':
         return { platform: 'linux', permissions: { accessibility: true, screenRecording: true }, sessionLocked: null,
-          methods: [...METHODS, ...this.config.display === 'x11' ? ['activate', 'show'] : []], coordinateSpace: 'screenshot-pixels', browser: false }
+          methods: [...METHODS, ...this.config.display === 'x11' ? ['activate', 'show'] : []], coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: false }
+      case 'annotate':
+        return { marks: request.params.marks.map(mark => ({ ...mark })) }
       case 'listApps': return (await this.apps(run)).map(({ pid, name }) => ({ pid, name }))
       case 'findApps': return this.findApps(run, request.params.query)
       case 'getApp': return this.getApp(run, request.params.selector)
@@ -188,14 +190,26 @@ export class AgentOperations {
         return this.edit(run, request.params.appHandle, target.snapshotId, target.elementIndex, 'do-action', request.params.action)
       }
       case 'selectText': throw new NativeError('UNSUPPORTED', 'selectText is not available on the environment desktop; use setValue or keyboard selection')
-      case 'typeText': return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
+      case 'typeText':
+        if (!('appHandle' in request.params)) {
+          throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'typeText without an appHandle requires fullDisplay: true')
+        }
+        return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
       case 'paste':
         if (request.params.format === 'html') throw new NativeError('UNSUPPORTED', 'HTML paste is not available on the environment desktop; paste text')
         return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
-      case 'pressKey': return this.dispatched(run, this.input.key(request.params.key, request.params.modifiers ?? []), request.params.appHandle)
+      case 'pressKey':
+        if (!('appHandle' in request.params)) {
+          throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'pressKey without an appHandle requires fullDisplay: true')
+        }
+        return this.dispatched(run, this.input.key(request.params.key, request.params.modifiers ?? []), request.params.appHandle)
       case 'scroll': return this.scroll(run, request.params, native)
       case 'drag': return this.drag(run, request.params, native)
-      case 'screenshot': return this.screenshot(run, request.params.appHandle, request.params.windowId)
+      case 'screenshot':
+        if (!('appHandle' in request.params)) {
+          throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'screenshot without an appHandle requires fullDisplay: true')
+        }
+        return this.screenshot(run, request.params.appHandle, request.params.windowId)
     }
   }
 
@@ -545,6 +559,9 @@ export class AgentOperations {
   }
 
   private async scroll(run: Run, params: Extract<CuaOperation, { method: 'scroll' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    if (!('appHandle' in params)) {
+      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'scroll without an appHandle requires fullDisplay: true')
+    }
     const [x, y] = await this.point(run, params, native)
     return this.dispatched(run, this.input.scroll(x, y, params.deltaLinesX, params.deltaLinesY), params.appHandle)
   }
@@ -556,6 +573,9 @@ export class AgentOperations {
   }
 
   private async click(run: Run, params: Extract<CuaOperation, { method: 'click' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    if (!('appHandle' in params)) {
+      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'click without an appHandle requires fullDisplay: true')
+    }
     const [x, y] = await this.point(run, params, native)
     const button: PointerButton = params.mouseButton ?? 'left'
     const modifiers: readonly Modifier[] = params.modifiers ?? []
@@ -564,6 +584,9 @@ export class AgentOperations {
   }
 
   private async drag(run: Run, params: Extract<CuaOperation, { method: 'drag' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    if (!('appHandle' in params)) {
+      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'drag without an appHandle requires fullDisplay: true')
+    }
     this.pid(run, params.appHandle)
     const [x, y] = await this.origin(run, params.windowId)
     const from: readonly [number, number] = [x + (native.fromX as number), y + (native.fromY as number)]

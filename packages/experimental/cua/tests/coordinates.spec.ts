@@ -84,3 +84,34 @@ it('keeps other windows mapped during scoped observations and only removes the s
   coordinates.observe(handle, [], 7)
   expect(() => coordinates.parameters(call('click', { x: 0, y: 0 }))).toThrow('STALE_SNAPSHOT')
 })
+
+it('maps fullDisplay coordinates in absolute pixels and relative thousandths and strips intent', () => {
+  const coordinates = new CuaCoordinates()
+  expect(() => coordinates.parameters(Request.parse({ method: 'click', params: { x: 10, y: 20 } }))).toThrow('SCREENSHOT_REQUIRED')
+  coordinates.screenshotDisplay(undefined, { width: 1440, height: 900 }, { width: 2880, height: 1800 })
+  coordinates.screenshotDisplay('ext-2', { width: 1920, height: 1080 }, { width: 1920, height: 1080 })
+
+  expect(coordinates.parameters(Request.parse({
+    method: 'click',
+    params: { x: 1440, y: 900, intent: 'send' },
+  }))).toEqual({ x: 720, y: 450 })
+
+  expect(coordinates.parameters(Request.parse({
+    method: 'click',
+    params: { displayId: 'ext-2', x: 500, y: 250, relative: true, intent: 'submit' },
+  }))).toEqual({ displayId: 'ext-2', x: 960, y: 270 })
+
+  expect(coordinates.parameters(Request.parse({
+    method: 'drag',
+    params: { fromX: 0, fromY: 0, toX: 1000, toY: 1000, relative: true, intent: 'none' },
+  }))).toEqual({ fromX: 0, fromY: 0, toX: 1439, toY: 899 })
+
+  expect(coordinates.parameters(Request.parse({
+    method: 'typeText',
+    params: { appHandle: handle, text: 'hello', intent: 'send' },
+  }))).toEqual({ appHandle: handle, text: 'hello' })
+
+  coordinates.observeDisplay(undefined, { width: 1280, height: 720 })
+  expect(() => coordinates.parameters(Request.parse({ method: 'click', params: { x: 10, y: 10 } }))).toThrow('SCREENSHOT_REQUIRED')
+  expect(coordinates.parameters(Request.parse({ method: 'click', params: { x: 500, y: 500, relative: true } }))).toEqual({ x: 640, y: 360 })
+})

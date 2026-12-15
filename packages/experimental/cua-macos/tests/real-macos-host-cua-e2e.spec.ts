@@ -27,21 +27,22 @@ import {
   StateResult,
   WindowsResult,
 } from '@moonweaveai/orsus-cua/protocol'
-import { ensureCuaRouter, type L0ProtocolAdapter, type L1AccessibilityAdapter, type L2VisualAdapter } from '@moonweaveai/orsus-cua/router'
-import {
-  CuaTraceRecorder,
-  compileTraceToSkill,
-  registerCompiledSkill,
-  replayCompiledSkill,
-  type SkillReplayRuntime,
-} from '@moonweaveai/orsus-cua/skill-compiler'
 import {
   assignStableShortIds,
+  compileTraceToSkill,
   computeTreeStateHash,
+  CuaTraceRecorder,
+  ensureCuaRouter,
   parseAxTreeText,
+  registerCompiledSkill,
   renderCompressedTree,
+  replayCompiledSkill,
   type CompressedUiNode,
-} from '@moonweaveai/orsus-cua/tree-diff'
+  type L0ProtocolAdapter,
+  type L1AccessibilityAdapter,
+  type L2VisualAdapter,
+  type SkillReplayRuntime,
+} from '@moonweaveai/orsus-cua'
 import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
 import { SessionId } from '@moonweaveai/orsus-session'
 import Subprocess from '@moonweaveai/orsus-subprocess-local'

@@ -31,7 +31,7 @@ Use the workflow tool ONLY when the user explicitly asks for a workflow or for l
 
 Start independent delegations with `subagent` or `subagent_fork` together in one assistant message and continue useful work while they run.
 
-Use cua with method getCapabilities and params {} to inspect permissions and sessionLocked. If sessionLocked is true or an operation reports SESSION_LOCKED, stop UI attempts and ask the user to unlock macOS. A null sessionLocked means no usable console session was verified. After unlocking, read fresh state; screenshots from a locked desktop are not current observations. Use listApps or cua.getState to discover running applications, and findApps(query) to search installed applications by name, bundle ID or absolute path. getApp requests user consent before launching a stopped application in the background, or before observations and input on a running one. If access is denied or revoked, stop using that application until the user explicitly grants access again. Never switch tools to bypass a refusal. Keep the returned appHandle; every app operation requires it. listWindows returns window IDs and point bounds. Raw getState returns AX text and snapshotId. Menu-bar entries are shown by default; includeMenus=true expands their contents. details=true adds identifiers, global-point bounds and complete action names. Both options also apply to getAXState. Each read replaces the indices for that app/window scope. Use its element indices only with that snapshotId. Raw screenshot and coordinate operations require a windowId. Coordinates are pixels in the latest returned screenshot, measured from its top-left. Set relative:true for integer thousandths from 0 to 1000 instead. The Host converts both modes to native window points; AX detail bounds remain global macOS points. A verified window can expose no AX elements. Its empty snapshot permits screenshots and coordinate input; element-index actions require an element from a fresh AX observation.
+Use cua with method getCapabilities and params {} to inspect permissions, fullDisplay, and sessionLocked. If sessionLocked is true or an operation reports SESSION_LOCKED, stop UI attempts and ask the user to unlock macOS. A null sessionLocked means no usable console session was verified. After unlocking, read fresh state; screenshots from a locked desktop are not current observations. Use listApps or cua.getState to discover running applications, and findApps(query) to search installed applications by name, bundle ID or absolute path. getApp requests user consent before launching a stopped application in the background, or before observations and input on a running one. If access is denied or revoked, stop using that application until the user explicitly grants access again. Never switch tools to bypass a refusal. Keep the returned appHandle; every app operation requires it unless getCapabilities reports fullDisplay: true, in which case screenshot, click, drag, scroll, typeText and pressKey also accept display coordinates without an appHandle. Use annotate({ marks: [{ x, y, w, h, label, n }] }) to draw numbered overlay marks with labels without dispatching OS input. On input methods (click, typeText, pressKey, setValue, paste, drag, performSecondaryAction), declare intent ("send", "submit", "delete", "publish", "pay", or "none") whenever the input commits an action. listWindows returns window IDs and point bounds. Raw getState returns AX text and snapshotId. Menu-bar entries are shown by default; includeMenus=true expands their contents. details=true adds identifiers, global-point bounds and complete action names. Both options also apply to getAXState. Each read replaces the indices for that app/window scope. Use its element indices only with that snapshotId. Raw screenshot and coordinate operations require a windowId when fullDisplay is false. Coordinates are pixels in the latest returned screenshot, measured from its top-left. Set relative:true for integer thousandths from 0 to 1000 instead. The Host converts both modes to native window points; AX detail bounds remain global macOS points. A verified window can expose no AX elements. Its empty snapshot permits screenshots and coordinate input; element-index actions require an element from a fresh AX observation.
 
 Initialize the object API once in persistent PTC. Reuse its variables in later calls; put temporary declarations inside { ... } blocks to avoid redeclaration errors. All object methods are async. getAXState returns text, not a structured state object. Its text separates values and placeholders, and reports subroles, help, URLs, disabled/focused/selected/expanded state and UTF-16 selection ranges when available. Writability is true, false or unknown on relevant controls; omitted state fields do not assert false. selection=unavailable means the reported range exceeds the observed text. Compact output omits ordinary Press/Pick (click), ShowMenu (right click) and ScrollToVisible actions; details=true lists every available action. Use the displayed action name with performSecondaryAction; ambiguous aliases require the complete name from details=true. Truncation reports the reached provider limit. Narrow the window or increase that provider limit before reading again.
 
@@ -41,7 +41,8 @@ CuaScreenshot contains { bytes: Uint8Array, mimeType: "image/png" | "image/jpeg"
 
 Object API signatures (options default to { emit: true }):
 
-- cua.getCapabilities(options?) -> { platform, permissions, sessionLocked, methods, coordinateSpace, browser }
+- cua.getCapabilities(options?) -> { platform, permissions, sessionLocked, methods, coordinateSpace, browser, fullDisplay }
+- cua.annotate(marks: Array<{ x, y, w, h, label, n }>, options?) -> { marks } (draws numbered overlay marks without dispatching OS input)
 - cua.listApps(options?) -> Array<{ id, displayName, isRunning: true, pid }>
 - cua.findApps(query: string, options?) -> Array<{ id, displayName, path, isRunning, pid? }>
 - cua.getState(options?) -> { apps, browsers: [] }
@@ -49,8 +50,8 @@ Object API signatures (options default to { emit: true }):
 - app.activate() -> { dispatched: true, verified: false }
 - app.getWindows(options?) -> Array<{ windowId, pid, appName, title, bounds, isOnScreen, onCurrentSpace }>
 - app.getWindow(windowId: number) -> Window
-- app.typeText(text: string), app.pressKey(chord: string) -> action result
-- app.paste(text: string, options?: { format?: "text" | "html" }) -> action result
+- app.typeText(text: string, options?: { intent? }), app.pressKey(chord: string, options?: { intent? }) -> action result
+- app.paste(text: string, options?: { format?: "text" | "html", intent? }) -> action result
 
 App and Window methods:
 
@@ -59,12 +60,12 @@ App and Window methods:
 - getScreenshot(options?: { emit?: boolean }) -> CuaScreenshot
 - getAXStateAndScreenshot(options?) -> { state: string, screenshot: CuaScreenshot }
 - hover(target: number | [x, y], options?: { relative?: boolean }) -> { dispatched, verified, hoverRoute, systemPointerMoved }
-- click(target: number | [x, y], options?: { mouseButton?: "left" | "right" | "middle", clickCount?: 1 | 2, modifiers?: Array<"command" | "control" | "option" | "shift" | "fn">, relative?: boolean }) -> action result
-- setValue(elementIndex: number, value: string) -> action result
+- click(target: number | [x, y], options?: { mouseButton?: "left" | "right" | "middle", clickCount?: 1 | 2, modifiers?: Array<"command" | "control" | "option" | "shift" | "fn">, relative?: boolean, intent?: "send" | "submit" | "delete" | "publish" | "pay" | "none" }) -> action result
+- setValue(elementIndex: number, value: string, options?: { intent? }) -> action result
 - selectText(elementIndex: number, text: string, options?: { prefix?: string, suffix?: string, selectionType?: "text" | "cursor_before" | "cursor_after" }) -> action result
-- performSecondaryAction(elementIndex: number, action: string) -> action result
+- performSecondaryAction(elementIndex: number, action: string, options?: { intent? }) -> action result
 - scroll({ x, y, deltaLinesX, deltaLinesY, relative? }) -> action result
-- drag(from: [x, y], to: [x, y], options?: { mouseButton?: "left" | "right" | "middle", modifiers?: Array<"command" | "control" | "option" | "shift" | "fn">, relative?: boolean }) -> action result
+- drag(from: [x, y], to: [x, y], options?: { mouseButton?: "left" | "right" | "middle", modifiers?: Array<"command" | "control" | "option" | "shift" | "fn">, relative?: boolean, intent? }) -> action result
 
 Raw operation tools use { method, params }, including params: {} for parameterless methods. getApp selects without activating the app. Keep applications in the background for observation and routine input. Do not activate or raise an app during initialization, before each action, or merely because another app is foreground. Prefer advertised AX actions. If a window is hidden or minimized, try app.show() or window.show() and read fresh state. show requests unhide and unminimize without activation, raising or switching Spaces; it chooses the explicit, focused, main or sole AX window. A null windowId means no window was selected for restoration. foregroundChanged compares the front app and top window before and after the request; null means unavailable, and delayed focus changes remain possible. If restoration is unsupported or the window remains unusable, including another Space or Stage Manager, explain the needed foreground step, use app.activate() or an advertised raise action, and read fresh state. Completing the task takes priority when foreground access is necessary. Avoid repeated activation when the user switches away; continue background-capable steps and report what requires foreground access. Applications may still change focus in response to input.
 
@@ -117,8 +118,33 @@ interface ToolArgsMap {
     /** Optional positive safe-integer limit on automatic continuation rounds. */
     max_goal_rounds?: number;
   } & Record<string, JsonValue>;
-  /** Inspect macOS permissions, select an application and window, read AX state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state. */
+  /** Inspect macOS permissions, select an application and window, read AX state, capture screenshots, draw non-acting overlay marks with annotate, or dispatch input. Use appHandle from getApp unless fullDisplay is true; declare intent ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action; verify actions by reading fresh state. */
   cua: unknown;
+  /** Compile the Agent’s recorded verified CUA GUI trajectory into a parameterized zero-token deterministic verify_and_retry skill persisted to ~/.orsus/skills and registered in ctx.skills. */
+  cua_compile_skill: unknown;
+  /** Deterministically replay a compiled CUA skill at 0 reasoning tokens with L0 -> L1 -> L2 anchor fallback and verify_and_retry assertions. */
+  cua_replay_skill: unknown;
+  /** Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover. */
+  dispatch_harness: {
+    /** Short (3-6 word) label describing this task. */
+    description: string;
+    /** Complete self-contained task prompt for the selected harness. */
+    prompt: string;
+    /** Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id). */
+    harness?: string;
+    /** Optional capabilities required from candidate harnesses. */
+    required_capabilities?: ("streaming" | "worktree" | "steer" | "approvalForwarding" | "mcp" | "structuredDiff")[];
+    /** Scheduling priority (urgent, high, normal, low). Defaults to normal. */
+    priority?: "urgent" | "high" | "normal" | "low";
+    /** Provision an isolated Git worktree and branch for this run. */
+    isolate_worktree?: boolean;
+    /** Fail over automatically to the next healthy harness on startup/quota error (default true). */
+    allow_failover?: boolean;
+    /** Optional working directory override. */
+    cwd?: string;
+    /** Optional USD budget cap for this run. */
+    budget_usd?: number;
+  } & Record<string, JsonValue>;
   /** Edit an existing UTF-8 text file by replacing literal text. */
   edit: {
     /** Path to edit, resolved by the filesystem backend. Provide `file_path` before `old_string` and `new_string` in the arguments. */
@@ -139,6 +165,23 @@ interface ToolArgsMap {
     /** The complete plan, as markdown, starting with a # heading that names it. */
     plan: string;
   } & Record<string, JsonValue>;
+  /** Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison. */
+  fan_out_harnesses: {
+    /** Short label for the fan-out comparison group. */
+    description: string;
+    /** Shared task prompt dispatched to every selected harness. */
+    prompt: string;
+    /** List of harness ids to run in parallel (e.g. ["orsus", "claude-code", "codex"]). */
+    harnesses: string[];
+    /** Scheduling priority applied to every spawned branch. */
+    priority?: "urgent" | "high" | "normal" | "low";
+    /** Provision an isolated Git worktree for each harness (default true). */
+    isolate_worktree?: boolean;
+    /** Optional base repository directory override. */
+    cwd?: string;
+    /** Optional per-branch USD budget cap. */
+    budget_usd?: number;
+  } & Record<string, JsonValue>;
   /** Read the current session goal, including the id and revision that update_goal requires. */
   get_goal: Record<string, JsonValue>;
   /** Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved. */
@@ -156,6 +199,17 @@ interface ToolArgsMap {
     path?: string;
     /** One glob filter for which files to search (e.g. "*.ts", "*.{js,jsx}"). Not a list; negation is not supported. */
     include?: string;
+  } & Record<string, JsonValue>;
+  /** Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner. */
+  harness_run_control: {
+    /** Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner). */
+    action: "list" | "steer" | "pause" | "resume" | "cancel" | "diff" | "accept_winner";
+    /** Target run id (required for steer, pause, resume, cancel, diff, accept_winner). */
+    run_id?: string;
+    /** Fan-out comparison group id (required for accept_winner). */
+    fan_out_id?: string;
+    /** Steering instruction message (required for steer). */
+    message?: string;
   } & Record<string, JsonValue>;
   /** Ask a subagent to stop its current work. This call returns without waiting for it to stop. You can continue a local direct child's conversation later with send_message. External executions stop permanently and cannot receive follow-ups. Subagents it started will keep running. */
   interrupt_agent: {
@@ -184,6 +238,11 @@ interface ToolArgsMap {
   list_agents: {
     /** children (default) lists direct children, which accept send_message in any status. descendants lists the whole tree below you with each entry's parent session id and depth; entries deeper than 1 accept only interrupt_agent. */
     scope?: "children" | "descendants";
+  } & Record<string, JsonValue>;
+  /** List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization. */
+  list_harnesses: {
+    /** Run a fresh live binary/version/auth probe before returning results (default false). */
+    probe?: boolean;
   } & Record<string, JsonValue>;
   /** Read a UTF-8 text file and return line-numbered content. */
   read: {
@@ -369,6 +428,14 @@ interface ToolOutputMap {
     activation: "armed" | "disarmed";
   };
   cua: JsonValue;
+  cua_compile_skill: JsonValue;
+  cua_replay_skill: JsonValue;
+  dispatch_harness: {
+    runId: string;
+    harnessId: string;
+    status: string;
+    worktreeBranch?: string;
+  };
   edit: {
     /** Canonical absolute path in the filesystem execution world. */
     path: string;
@@ -377,6 +444,11 @@ interface ToolOutputMap {
   };
   exit_plan_mode: {
     approved: boolean;
+  };
+  fan_out_harnesses: {
+    fanOutId: string;
+    runIds: string[];
+    status: string;
   };
   get_goal: {
     goal: null;
@@ -405,6 +477,15 @@ interface ToolOutputMap {
       lineNumber: number;
       line: string;
     }[];
+  };
+  harness_run_control: {
+    action: string;
+    summary: string;
+    accepted?: boolean;
+    filesChanged?: number;
+    insertions?: number;
+    deletions?: number;
+    mergedBranch?: string;
   };
   interrupt_agent: {
     accepted: boolean;
@@ -456,6 +537,18 @@ interface ToolOutputMap {
     parent?: string;
     depth?: number;
   })[];
+  list_harnesses: {
+    id: string;
+    family: string;
+    displayName: string;
+    protocol: string;
+    health: string;
+    installed: boolean;
+    version?: string;
+    authReady: boolean;
+    activeSlots: number;
+    maxSlots: number;
+  }[];
   read: {
     /** Canonical absolute path in the filesystem execution world. */
     path: string;

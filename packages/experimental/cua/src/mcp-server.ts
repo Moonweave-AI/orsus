@@ -231,7 +231,7 @@ export function createCuaMcpServer(deps: CuaMcpServerDeps): CuaMcpServer {
   const tools: CuaMcpToolDefinition[] = [
     {
       name: 'cua',
-      description: 'Execute a validated Computer Use (CUA 2.0) operation supporting compressed short-ID targets, A11y inspection, input, and screenshots.',
+      description: 'Execute a validated Computer Use (CUA 2.0) operation supporting compressed short-ID targets, A11y inspection, screenshots, non-acting annotate marks, and input actions. Declare intent ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.',
       inputSchema: cuaToolParameters(),
     },
     ...(deps.compileSkill === undefined

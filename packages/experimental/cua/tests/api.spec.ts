@@ -9,7 +9,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG
 const bounds = { x: -640, y: 100, width: 640, height: 480 }
 const selected = { appHandle: 'app-17', pid: 17, name: 'Editor', bundleId: 'test.editor' }
 const delivered = { dispatched: true, verified: false }
-const capabilities = { platform: 'macos', sessionLocked: false, permissions: { accessibility: true, screenRecording: false }, methods: ['getState', 'click'], coordinateSpace: 'screenshot-pixels', browser: false }
+const capabilities = { platform: 'macos', sessionLocked: false, permissions: { accessibility: true, screenRecording: false }, methods: ['getState', 'click', 'annotate'], coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: false }
 
 function windowInfo(windowId: number) {
   return { windowId, pid: 17, appName: 'Editor', title: `Document ${windowId}`, bounds, isOnScreen: true, onCurrentSpace: null }
@@ -22,6 +22,7 @@ function fixture(withSink = true) {
   const dispatch = vi.fn(async ({ method, params }: CuaOperation): Promise<JsonValue> => {
     switch (method) {
       case 'getCapabilities': return capabilities
+      case 'annotate': return { marks: params.marks }
       case 'listApps': return [selected, { pid: 18, name: 'Utility' }]
       case 'getApp': return selected
       case 'listWindows': return windows
@@ -32,7 +33,11 @@ function fixture(withSink = true) {
         snapshotId: `snapshot-${++generation}`, tree: `Tree ${generation}`, truncated: false,
         windows: params.windowId === undefined ? windows : windows.filter(window => window.windowId === params.windowId),
       }
-      case 'screenshot': return { mimeType: 'image/png', data: PNG, pixelWidth: 1, pixelHeight: 1, windowId: params.windowId, bounds, coordinateSpace: 'screenshot-pixels' }
+      case 'screenshot': return {
+        mimeType: 'image/png', data: PNG, pixelWidth: 1, pixelHeight: 1,
+        ...('windowId' in params ? { windowId: params.windowId } : {}),
+        bounds, coordinateSpace: 'screenshot-pixels',
+      }
       default: return delivered
     }
   })
@@ -585,4 +590,28 @@ it('expands menu contents and details only for the requested observation', async
   expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'getState', params: { appHandle: selected.appHandle, includeMenus: true, details: true } })
   await app.getAXState({ includeMenus: false, details: false })
   expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'getState', params: { appHandle: selected.appHandle, includeMenus: false, details: false } })
+})
+
+it('annotates numbered marks and forwards committing intent across input methods', async () => {
+  const f = fixture()
+  const marks = [{ x: 12, y: 24, w: 90, h: 32, label: 'Submit', n: 1 }]
+  expect(await f.api.annotate(marks)).toEqual({ marks })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'annotate', params: { marks } })
+  expect(f.sink.text).toHaveBeenLastCalledWith(JSON.stringify({ marks }))
+
+  const app = await f.api.getApp('Editor')
+  await app.click(0, { intent: 'send' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'click', params: { appHandle: selected.appHandle, snapshotId: 'snapshot-1', elementIndex: 0, intent: 'send' } })
+  await app.setValue(0, 'draft', { intent: 'submit' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'setValue', params: { appHandle: selected.appHandle, snapshotId: 'snapshot-1', elementIndex: 0, value: 'draft', intent: 'submit' } })
+  await app.performSecondaryAction(0, 'AXPress', { intent: 'delete' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'performSecondaryAction', params: { appHandle: selected.appHandle, snapshotId: 'snapshot-1', elementIndex: 0, action: 'AXPress', intent: 'delete' } })
+  await app.drag([1, 2], [3, 4], { intent: 'none' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'drag', params: { appHandle: selected.appHandle, snapshotId: 'snapshot-1', windowId: 23, fromX: 1, fromY: 2, toX: 3, toY: 4, intent: 'none' } })
+  await app.typeText('ship it', { intent: 'publish' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'typeText', params: { appHandle: selected.appHandle, text: 'ship it', intent: 'publish' } })
+  await app.paste('$10', { format: 'text', intent: 'pay' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'paste', params: { appHandle: selected.appHandle, text: '$10', format: 'text', intent: 'pay' } })
+  await app.pressKey('cmd+Return', { intent: 'send' })
+  expect(f.dispatch).toHaveBeenLastCalledWith({ method: 'pressKey', params: { appHandle: selected.appHandle, key: 'Return', modifiers: ['command'], intent: 'send' } })
 })

@@ -14,9 +14,20 @@ import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import { cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/orsus-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/orsus-cua/api'
 import {
-  renderResult,
+  buildCuaResultMeta,
+  CuaActionIntentSchema,
+  enforceCuaBeforeAction,
   ensureCuaRouter,
+  isCuaInputAction,
+  isDisplayScopedOperation,
+  projectCuaPresentationMeta,
+  renderResult,
+  serializeCuaResultMeta,
   type ActionTier,
+  type CuaAppIdentity,
+  type CuaBeforeActionTarget,
+  type CuaDeliveryTier,
+  type CuaPointerModifier,
   type L1AccessibilityAdapter,
   type L2VisualAdapter,
   type RouterActionKind,
@@ -136,6 +147,7 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     browserLookup,
   )
   const sessions = new Map<Agent, AgentDesktopSession>()
+  const lastFrameAttachmentId = new WeakMap<Agent, string>()
   const resources = new SessionResources<AgentDesktopSession>(ctx, {
     label: name,
     exclusive: false,
@@ -159,7 +171,14 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
         supervisedBrowser,
       })
       sessions.set(agent, session)
-      return Promise.resolve({ value: session, close: () => { sessions.delete(agent); return Promise.resolve() } })
+      return Promise.resolve({
+        value: session,
+        close: () => {
+          sessions.delete(agent)
+          lastFrameAttachmentId.delete(agent)
+          return Promise.resolve()
+        },
+      })
     },
   })
   const screenshot = async (
@@ -184,9 +203,23 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     }
     const image = await attachments.readImageRequest(attachment, llm.imageRequestTarget(provider, model, attachment), signal)
     signal.throwIfAborted()
+    if (shot.windowId === undefined) {
+      throw new NativeError('NATIVE_PROTOCOL', 'Window screenshot response is missing windowId')
+    }
     session.coordinates.screenshot((request.params as { appHandle: string }).appHandle as CuaAppHandle, shot.windowId, shot.bounds, image)
-    return { ...shot, mimeType: image.mediaType, data: Buffer.from(image.data).toString('base64'), pixelWidth: image.width, pixelHeight: image.height,
-      coordinateSpace: 'screenshot-pixels', attachment: { ...attachment } }
+    lastFrameAttachmentId.set(agent, attachment.attachmentId)
+    return {
+      mimeType: image.mediaType,
+      data: Buffer.from(image.data).toString('base64'),
+      pixelWidth: image.width,
+      pixelHeight: image.height,
+      windowId: shot.windowId,
+      ...(shot.displayId === undefined ? {} : { displayId: shot.displayId }),
+      ...(shot.scaleFactor === undefined ? {} : { scaleFactor: shot.scaleFactor }),
+      bounds: { x: shot.bounds.x, y: shot.bounds.y, width: shot.bounds.width, height: shot.bounds.height },
+      coordinateSpace: 'screenshot-pixels',
+      attachment: { ...attachment },
+    }
   }
   ctx.effect(function* () {
     const providerName = ComputerUseProviderName('dsh-computer-use-env')
@@ -197,6 +230,31 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       const request = Request.parse(args)
       const agent = execution.agent
       if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')
+      execution.signal.throwIfAborted()
+      if (request.method === 'annotate') {
+        const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
+        const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
+        activityEmitter.emit('cua/activity', {
+          sessionId: agent.id,
+          agentName: maybeOptions?.name ?? 'Orsus',
+          method: 'annotate',
+          marks: request.params.marks,
+          viewportWidth: config.width,
+          viewportHeight: config.height,
+          at: Date.now(),
+        })
+        const meta = serializeCuaResultMeta(buildCuaResultMeta({
+          request,
+          frameAttachmentId: lastFrameAttachmentId.get(agent),
+        }))
+        return { marks: request.params.marks.map(mark => ({ ...mark })), meta }
+      }
+      if (isDisplayScopedOperation(request)) {
+        throw new NativeError(
+          'FULL_DISPLAY_UNSUPPORTED',
+          `Method "${request.method}" without an appHandle requires a provider with fullDisplay: true`,
+        )
+      }
       const { environmentId } = placementOf(ctx.environmentBindings, agent)
       const guard = ctx.environments.acquireInputLease(environmentId, {
         provider: 'computer',
@@ -208,6 +266,46 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
           const appHandle = typeof params.appHandle === 'string' ? params.appHandle : undefined
           const targetInfo = appHandle === undefined ? {} : session.lookupActivityTarget(appHandle, params)
           const matchedNode = targetInfo.node
+          if (isCuaInputAction(request)) {
+            const appIdentity: CuaAppIdentity = appHandle === undefined ? {} : { appHandle: appHandle as CuaAppHandle }
+            const targetBounds = targetInfo.bounds
+              ?? (typeof params.fromX === 'number' && typeof params.fromY === 'number'
+                && typeof params.toX === 'number' && typeof params.toY === 'number'
+                ? {
+                  x: Math.min(params.fromX, params.toX),
+                  y: Math.min(params.fromY, params.toY),
+                  width: Math.abs(params.toX - params.fromX),
+                  height: Math.abs(params.toY - params.fromY),
+                }
+                : typeof params.x === 'number' && typeof params.y === 'number'
+                  ? { x: params.x, y: params.y, width: 0, height: 0 }
+                  : undefined)
+            const beforeTarget: CuaBeforeActionTarget = {
+              app: appIdentity,
+              ...(matchedNode?.role === undefined ? {} : { role: matchedNode.role }),
+              ...(matchedNode?.name === undefined || matchedNode.name.length === 0 ? {} : { title: matchedNode.name }),
+              ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
+            }
+            const parsedIntent = CuaActionIntentSchema.safeParse(params.intent)
+            const frameAttachmentId = lastFrameAttachmentId.get(agent)
+            const modifiers = Array.isArray(params.modifiers)
+              ? params.modifiers as readonly CuaPointerModifier[]
+              : undefined
+            await enforceCuaBeforeAction(ctx, {
+              session: agent.id,
+              agent,
+              target: beforeTarget,
+              action: request.method,
+              ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
+              ...(typeof params.key === 'string' ? { key: params.key } : {}),
+              ...(modifiers === undefined ? {} : { modifiers }),
+              ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
+              ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+              callId: execution.callId,
+              signal,
+            })
+            signal.throwIfAborted()
+          }
           let result: JsonValue
           let winningTier: ActionTier = typeof params.elementIndex === 'number' || typeof params.targetId === 'string' ? 'L1' : 'L2'
 
@@ -305,7 +403,23 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
             viewportHeight: config.height,
             at: Date.now(),
           })
-          return request.method === 'screenshot' ? await screenshot(agent, session, request, result, signal) : result
+          if (request.method === 'screenshot') return await screenshot(agent, session, request, result, signal)
+          if (isCuaInputAction(request) && typeof result === 'object' && result !== null && !Array.isArray(result)) {
+            const isSystemPointerHover = request.method === 'hover' && result.hoverRoute === 'system-pointer'
+            const deliveryTier: CuaDeliveryTier = isSystemPointerHover
+              ? 3
+              : typeof params.elementIndex === 'number' || typeof params.targetId === 'string'
+                ? 1
+                : 2
+            const meta = serializeCuaResultMeta(buildCuaResultMeta({
+              request,
+              tier: deliveryTier,
+              matchedNode,
+              frameAttachmentId: lastFrameAttachmentId.get(agent),
+            }))
+            return { ...result, meta }
+          }
+          return result
         })
       } finally {
         guard.release()
@@ -325,11 +439,11 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       await resources.dispose()
       await pool.dispose()
     }
-    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp'])
+    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp', 'annotate'])
     const cuaTool = {
       name: 'cua', description: DESCRIPTION,
       parameters: cuaToolParameters(),
-      output: { schema: {}, render: renderResult },
+      output: { schema: {}, render: renderResult, presentationMeta: projectCuaPresentationMeta },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const agent = execution.agent
         if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')

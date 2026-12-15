@@ -1,7 +1,14 @@
 /** Model-authored operation JSON cannot supply host configuration or bypass retained identities. */
 import { expect, it } from 'vitest'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import { Request, ScreenshotResult } from '../src/protocol.ts'
+import {
+  AnnotateResult,
+  CapabilitiesResult,
+  CuaResultMetaSchema,
+  NativeScreenshotResult,
+  Request,
+  ScreenshotResult,
+} from '../src/protocol.ts'
 
 const rejectedRequests: Array<{ reason: string; request: JsonValue }> = [
   { reason: 'raw process ID instead of a selected app handle', request: { method: 'typeText', params: { pid: 17, text: 'hello' } } },
@@ -71,4 +78,67 @@ it.each(['click', 'hover', 'scroll', 'drag'])('validates integer thousandths for
   for (const value of [-1, 1001, 0.5]) {
     expect(Request.safeParse({ method, params: { ...params, [method === 'drag' ? 'toX' : 'x']: value } }).success).toBe(false)
   }
+})
+
+it('accepts fullDisplay operations without an appHandle and validates relative display thousandths', () => {
+  expect(Request.safeParse({ method: 'screenshot', params: {} }).success).toBe(true)
+  expect(Request.safeParse({ method: 'screenshot', params: { displayId: 'main' } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'click', params: { x: 120, y: 80, intent: 'submit' } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'click', params: { displayId: 'main', x: 500, y: 500, relative: true } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'click', params: { x: 1001, y: 0, relative: true } }).success).toBe(false)
+  expect(Request.safeParse({ method: 'drag', params: { fromX: 10, fromY: 20, toX: 30, toY: 40, intent: 'none' } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'drag', params: { fromX: 0, fromY: 0, toX: 1000, toY: 1000, relative: true } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'scroll', params: { x: 50, y: 60, deltaLinesX: 0, deltaLinesY: -2 } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'scroll', params: { x: 500, y: 500, relative: true, deltaLinesX: 1, deltaLinesY: 0 } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'typeText', params: { text: 'hello', intent: 'send' } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'pressKey', params: { key: 'Return', modifiers: ['command'], intent: 'send' } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'screenshot', params: { displayId: '' } }).success).toBe(false)
+})
+
+it.each(['send', 'submit', 'delete', 'publish', 'pay', 'none'] as const)('accepts intent %s on all committing input methods', (intent) => {
+  expect(Request.safeParse({ method: 'click', params: { appHandle: 'app', snapshotId: 's', elementIndex: 0, intent } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'typeText', params: { appHandle: 'app', text: 'hi', intent } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'pressKey', params: { appHandle: 'app', key: 'Return', intent } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'setValue', params: { appHandle: 'app', snapshotId: 's', elementIndex: 0, value: 'v', intent } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'paste', params: { appHandle: 'app', text: 'hi', intent } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'drag', params: { appHandle: 'app', windowId: 7, fromX: 1, fromY: 2, toX: 3, toY: 4, intent } }).success).toBe(true)
+  expect(Request.safeParse({ method: 'performSecondaryAction', params: { appHandle: 'app', snapshotId: 's', elementIndex: 0, action: 'AXPress', intent } }).success).toBe(true)
+})
+
+it('rejects invalid intent values', () => {
+  expect(Request.safeParse({ method: 'click', params: { appHandle: 'app', snapshotId: 's', elementIndex: 0, intent: 'buy' } }).success).toBe(false)
+  expect(Request.safeParse({ method: 'typeText', params: { appHandle: 'app', text: 'x', intent: '' } }).success).toBe(false)
+})
+
+it('validates annotate marks and result metadata schemas', () => {
+  const marks = [{ x: 10, y: 20, w: 120, h: 36, label: 'Send button', n: 1 }]
+  expect(Request.parse({ method: 'annotate', params: { marks } })).toEqual({ method: 'annotate', params: { marks } })
+  expect(AnnotateResult.parse({ marks })).toEqual({ marks })
+  expect(Request.safeParse({ method: 'annotate', params: { marks: [{ x: 0, y: 0, w: -1, h: 10, label: 'Bad', n: 1 }] } }).success).toBe(false)
+  expect(Request.safeParse({ method: 'annotate', params: { marks: [{ x: 0, y: 0, w: 10, h: 10, label: 'Bad', n: 0 }] } }).success).toBe(false)
+  expect(Request.safeParse({ method: 'annotate', params: { marks: [{ x: 0, y: 0, w: 10, h: 10, label: '', n: 1 }] } }).success).toBe(false)
+  expect(Request.safeParse({ method: 'annotate', params: { marks, extra: true } }).success).toBe(false)
+
+  expect(CapabilitiesResult.safeParse({
+    platform: 'macos', permissions: { accessibility: true, screenRecording: true },
+    sessionLocked: false, methods: ['getCapabilities', 'annotate'], coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: true,
+  }).success).toBe(true)
+  expect(CapabilitiesResult.safeParse({
+    platform: 'macos', permissions: { accessibility: true, screenRecording: true },
+    sessionLocked: false, methods: ['getCapabilities'], coordinateSpace: 'screenshot-pixels', browser: false,
+  }).success).toBe(false)
+
+  expect(NativeScreenshotResult.safeParse({
+    mimeType: 'image/png', data: 'AQ==', pixelWidth: 2880, pixelHeight: 1800,
+    displayId: 'display-1', scaleFactor: 2,
+    bounds: { x: 0, y: 0, width: 1440, height: 900 }, coordinateSpace: 'display-points',
+  }).success).toBe(true)
+
+  expect(CuaResultMetaSchema.parse({
+    method: 'click',
+    marks: [{ kind: 'target', bounds: { x: 10, y: 20, w: 40, h: 20 }, label: 'Send' }],
+    tier: 1,
+    intent: 'send',
+    frameAttachmentId: 'att-1',
+  })).toMatchObject({ method: 'click', tier: 1, intent: 'send', frameAttachmentId: 'att-1' })
 })
