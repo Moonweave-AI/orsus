@@ -1,0 +1,379 @@
+import { EventEmitter } from 'node:events'
+import type { BrowserWindowConstructorOptions, MenuItemConstructorOptions } from 'electron'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  DESKTOP_HOST_PROTOCOL_VERSION,
+  MAX_SCREEN_AUDIO_FRAME_BYTES,
+  SCREEN_AUDIO_FRAME_HEADER_BYTES,
+  SCREEN_AUDIO_FRAME_MAGIC,
+  ScreenAudioFrameDecoder,
+  ScreenAudioFrameError,
+  decodeScreenAudioFrame,
+  encodeScreenAudioFrame,
+  parseDesktopToHostScreenMessage,
+  parseHostToDesktopScreenMessage,
+  type DesktopToHostScreenMessage,
+  type HostToDesktopScreenMessage,
+} from '../src/host-protocol.ts'
+import { resolveDesktopLocale } from '../src/locale.ts'
+import type { GlobalShortcutBackend } from '../src/global-shortcuts.ts'
+import type { ScreenBarBrowserWindowLike, ScreenBarIpcMainFacade, ScreenDisplayFacade, ScreenDisplayInfo } from '../src/screen-bar-window.ts'
+import type { ScreenOverlayBrowserWindowLike } from '../src/screen-overlay-window.ts'
+import { DesktopScreenShell } from '../src/screen-shell.ts'
+import { DesktopTray } from '../src/tray.ts'
+
+const native = await vi.hoisted(async () => {
+  const { EventEmitter: EE } = await import('node:events')
+  const trays: FakeTray[] = []
+  class FakeTray extends EE {
+    readonly setToolTip = vi.fn()
+    readonly setContextMenu = vi.fn()
+    readonly destroy = vi.fn()
+    constructor(readonly image: unknown) { super(); trays.push(this) }
+  }
+  const menus: MenuItemConstructorOptions[][] = []
+  return {
+    trays,
+    FakeTray,
+    menus,
+    createFromPath: vi.fn((path: string) => ({ path })),
+    buildFromTemplate: vi.fn((template: MenuItemConstructorOptions[]) => { menus.push(template); return { template } }),
+  }
+})
+vi.mock('electron', () => ({
+  Tray: native.FakeTray,
+  nativeImage: { createFromPath: native.createFromPath },
+  Menu: { buildFromTemplate: native.buildFromTemplate },
+  BrowserWindow: vi.fn(),
+  globalShortcut: {},
+  ipcMain: {},
+  screen: {},
+  shell: {},
+  systemPreferences: {},
+}))
+
+afterEach(() => {
+  native.trays.length = 0
+  native.menus.length = 0
+  vi.clearAllMocks()
+})
+
+function menuLabels(menu: MenuItemConstructorOptions[]): (string | undefined)[] {
+  return menu.map(item => item.type === 'separator' ? 'separator' : item.label)
+}
+
+describe('DesktopTray screen-session entries', () => {
+  it('shows Show/Hide the bar and Stop ONLY while an active screen session exists', () => {
+    let locale = resolveDesktopLocale('en')
+    const toggleBar = vi.fn()
+    const stop = vi.fn()
+    const tray = new DesktopTray({
+      iconPath: '/app/tray.ico',
+      locale: () => locale,
+      open: vi.fn(),
+      quit: vi.fn(),
+      screen: { toggleBar, stop },
+    })
+
+    // Idle: no screen-session controls in tray menu.
+    expect(menuLabels(native.menus.at(-1)!)).toEqual(['Open Orsus', 'separator', 'Quit Orsus'])
+
+    // Active session with hidden bar: displays "Show the bar" and "Stop".
+    tray.setScreenSession({ active: true, barVisible: false })
+    const activeHidden = native.menus.at(-1)!
+    expect(menuLabels(activeHidden)).toEqual([
+      'Open Orsus',
+      'separator',
+      'Show the bar',
+      'Stop',
+      'separator',
+      'Quit Orsus',
+    ])
+    ;(activeHidden[2] as { click: () => void }).click()
+    ;(activeHidden[3] as { click: () => void }).click()
+    expect(toggleBar).toHaveBeenCalledOnce()
+    expect(stop).toHaveBeenCalledOnce()
+
+    // Active session with visible bar: switches to "Hide the bar".
+    tray.setScreenSession({ active: true, barVisible: true })
+    expect(menuLabels(native.menus.at(-1)!)).toEqual([
+      'Open Orsus',
+      'separator',
+      'Hide the bar',
+      'Stop',
+      'separator',
+      'Quit Orsus',
+    ])
+
+    // Localized Chinese labels.
+    locale = resolveDesktopLocale('zh-CN')
+    tray.relabel()
+    expect(menuLabels(native.menus.at(-1)!)).toEqual([
+      '打开 Orsus',
+      'separator',
+      '隐藏控制栏',
+      '停止',
+      'separator',
+      '退出 Orsus',
+    ])
+
+    // Session ends -> back to idle menu without screen controls.
+    tray.setScreenSession({ active: false, barVisible: false })
+    expect(menuLabels(native.menus.at(-1)!)).toEqual(['打开 Orsus', 'separator', '退出 Orsus'])
+
+    tray.dispose()
+  })
+})
+
+describe('host-protocol screen messages and binary audio framing', () => {
+  it('keeps DESKTOP_HOST_PROTOCOL_VERSION stable and validates all typed screen messages', () => {
+    expect(DESKTOP_HOST_PROTOCOL_VERSION).toBe(4)
+
+    const validToHost: readonly DesktopToHostScreenMessage[] = [
+      { type: 'screen.shortcut', id: 'toggle-bar', accelerator: 'Control+Alt+Space', timestamp: 10 },
+      { type: 'screen.shortcut', id: 'escape', accelerator: 'Escape', timestamp: 11 },
+      { type: 'screen.command', command: { action: 'send', text: 'Click send' }, timestamp: 12 },
+      { type: 'screen.command', command: { action: 'snapPosition', position: 'left', displayId: 1 }, timestamp: 13 },
+      {
+        type: 'screen.shortcut.status',
+        requestId: 2,
+        status: { accelerator: 'Control+Alt+Space', registered: false, conflict: true, reason: 'in use' },
+      },
+      {
+        type: 'screen.permissions.status',
+        requestId: 3,
+        report: {
+          platform: 'win32',
+          status: 'not-required',
+          message: 'nothing to grant',
+          permissions: [{ kind: 'screen-recording', status: 'not-required', required: false }],
+        },
+      },
+    ]
+    for (const message of validToHost) {
+      expect(parseDesktopToHostScreenMessage(message)).toEqual(message)
+    }
+
+    const validFromHost: readonly HostToDesktopScreenMessage[] = [
+      { type: 'screen.state', sessionId: 'sess-1', displayId: 1, state: { kind: 'working', step: { label: 'Reading' } }, barVisible: true },
+      { type: 'screen.state', state: { kind: 'paused', by: 'mouse', pinned: true, since: 500 } },
+      { type: 'screen.state', state: { kind: 'review', approval: 'appr-1' } },
+      { type: 'screen.state', state: { kind: 'teaching', marks: [{ n: 1, x: 10, y: 20, width: 30, height: 40, label: 'Save' }] } },
+      { type: 'screen.overlay', activity: { displayId: 1, kind: 'click', point: { x: 50, y: 60 }, bounds: { x: 40, y: 50, width: 20, height: 20 }, label: 'OK' } },
+      { type: 'screen.permissions.query', requestId: 7, openSettings: 'screen-recording' },
+      { type: 'screen.shortcut.configure', requestId: 8, accelerator: 'CommandOrControl+Alt+K' },
+    ]
+    for (const message of validFromHost) {
+      expect(parseHostToDesktopScreenMessage(message)).toEqual(message)
+    }
+
+    // Rejects malformed payloads cleanly.
+    expect(parseDesktopToHostScreenMessage({ type: 'screen.shortcut', id: 'unknown', accelerator: 'A', timestamp: 1 })).toBeUndefined()
+    expect(parseDesktopToHostScreenMessage({ type: 'screen.command', command: { action: 'approve', approvalId: '' }, timestamp: 1 })).toBeUndefined()
+    expect(parseDesktopToHostScreenMessage({ type: 'screen.shortcut.status', status: { accelerator: 'A', registered: true, conflict: true } })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ type: 'screen.state', state: { kind: 'paused', by: 'alien', pinned: false, since: 1 } })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ type: 'screen.permissions.query', openSettings: 'camera' })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ type: 'screen.shortcut.configure', accelerator: 42 })).toBeUndefined()
+  })
+
+  it('frames PCM audio as compact raw binary packets without JSON stringification and decodes split/coalesced streams', () => {
+    const samplesA = new Int16Array([0, 1234, -5678, 32767, -32768])
+    const samplesB = new Int16Array([42, -42])
+
+    const packetA = encodeScreenAudioFrame({
+      streamId: 9,
+      sequence: 1,
+      sampleRate: 16000,
+      channels: 1,
+      pcm: samplesA,
+    })
+    const packetB = encodeScreenAudioFrame({
+      streamId: 9,
+      sequence: 2,
+      sampleRate: 48000,
+      channels: 2,
+      endOfStream: true,
+      pcm: samplesB,
+    })
+
+    // Exact binary wire length: 24-byte header + raw PCM bytes (no base64/JSON overhead).
+    expect(packetA.byteLength).toBe(SCREEN_AUDIO_FRAME_HEADER_BYTES + samplesA.byteLength)
+    expect(Array.from(packetA.subarray(0, 4))).toEqual(Array.from(SCREEN_AUDIO_FRAME_MAGIC))
+
+    const decodedA = decodeScreenAudioFrame(packetA)
+    expect(decodedA).toMatchObject({
+      streamId: 9,
+      sequence: 1,
+      sampleRate: 16000,
+      channels: 1,
+      endOfStream: false,
+    })
+    expect(Array.from(decodedA.pcm)).toEqual(Array.from(samplesA))
+
+    // Incremental stream decoder handles arbitrary chunk boundaries + coalesced packets.
+    const combined = new Uint8Array(packetA.byteLength + packetB.byteLength)
+    combined.set(packetA, 0)
+    combined.set(packetB, packetA.byteLength)
+
+    const decoder = new ScreenAudioFrameDecoder()
+    expect(decoder.push(combined.subarray(0, 10))).toEqual([])
+    expect(decoder.bufferedBytes).toBe(10)
+    expect(decoder.push(combined.subarray(10, packetA.byteLength + 5))).toHaveLength(1)
+    expect(decoder.bufferedBytes).toBe(5)
+    const rest = decoder.push(combined.subarray(packetA.byteLength + 5))
+    expect(rest).toHaveLength(1)
+    expect(rest[0]).toMatchObject({ streamId: 9, sequence: 2, sampleRate: 48000, channels: 2, endOfStream: true })
+    expect(Array.from(rest[0]!.pcm)).toEqual([42, -42])
+    expect(decoder.bufferedBytes).toBe(0)
+  })
+
+  it('rejects malformed, truncated, oversized, or odd-length binary audio frames with structured error codes', () => {
+    const valid = encodeScreenAudioFrame({
+      streamId: 1,
+      sequence: 0,
+      sampleRate: 24000,
+      channels: 1,
+      pcm: new Int16Array([1, 2]),
+    })
+
+    const badMagic = valid.slice()
+    badMagic[0] = 0x00
+    expect(() => decodeScreenAudioFrame(badMagic)).toThrow(ScreenAudioFrameError)
+    try { decodeScreenAudioFrame(badMagic) } catch (error) {
+      expect((error as ScreenAudioFrameError).code).toBe('invalid-magic')
+    }
+
+    const badVersion = valid.slice()
+    badVersion[4] = 99
+    try { decodeScreenAudioFrame(badVersion) } catch (error) {
+      expect((error as ScreenAudioFrameError).code).toBe('unsupported-version')
+    }
+
+    const truncated = valid.subarray(0, valid.byteLength - 2)
+    try { decodeScreenAudioFrame(truncated) } catch (error) {
+      expect((error as ScreenAudioFrameError).code).toBe('truncated-frame')
+    }
+
+    const trailing = new Uint8Array(valid.byteLength + 2)
+    trailing.set(valid, 0)
+    try { decodeScreenAudioFrame(trailing) } catch (error) {
+      expect((error as ScreenAudioFrameError).code).toBe('invalid-length')
+    }
+
+    expect(() => encodeScreenAudioFrame({
+      streamId: 1,
+      sequence: 0,
+      sampleRate: 16000,
+      channels: 1,
+      pcm: new Uint8Array(3),
+    })).toThrow(ScreenAudioFrameError)
+
+    expect(() => encodeScreenAudioFrame({
+      streamId: 1,
+      sequence: 0,
+      sampleRate: 16000,
+      channels: 1,
+      pcm: new Uint8Array(MAX_SCREEN_AUDIO_FRAME_BYTES + 2),
+    })).toThrow(ScreenAudioFrameError)
+  })
+})
+
+describe('DesktopScreenShell coordination', () => {
+  it('coordinates shortcuts, bar, overlays, tray visibility, and permission queries cleanly', async () => {
+    const display: ScreenDisplayInfo = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 24, width: 1440, height: 876 },
+      scaleFactor: 2,
+    }
+    class InlineScreenFacade extends EventEmitter implements ScreenDisplayFacade {
+      getPrimaryDisplay(): ScreenDisplayInfo { return display }
+      getAllDisplays(): readonly ScreenDisplayInfo[] { return [display] }
+    }
+    const screen = new InlineScreenFacade()
+
+    const shortcutCallbacks = new Map<string, () => void>()
+    const shortcutBackend: GlobalShortcutBackend = {
+      register: (acc, cb) => { shortcutCallbacks.set(acc, cb); return true },
+      unregister: (acc) => { shortcutCallbacks.delete(acc) },
+      isRegistered: acc => shortcutCallbacks.has(acc),
+    }
+
+    const ipcMainFacade: ScreenBarIpcMainFacade = {
+      handle: vi.fn(),
+      removeHandler: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
+    }
+
+    const makeWindow = (_options: BrowserWindowConstructorOptions): ScreenBarBrowserWindowLike & ScreenOverlayBrowserWindowLike => {
+      let destroyed = false
+      let visible = false
+      return {
+        webContents: {
+          mainFrame: { url: 'orsus-app://screen-bar/index.html' },
+          send: vi.fn(),
+          setWindowOpenHandler: vi.fn(),
+          on: vi.fn(),
+        },
+        show: vi.fn(() => { visible = true }),
+        showInactive: vi.fn(() => { visible = true }),
+        hide: vi.fn(() => { visible = false }),
+        focus: vi.fn(),
+        destroy: vi.fn(() => { destroyed = true; visible = false }),
+        isDestroyed: () => destroyed,
+        isVisible: () => visible,
+        setBounds: vi.fn(),
+        setIgnoreMouseEvents: vi.fn(),
+        setAlwaysOnTop: vi.fn(),
+        setVisibleOnAllWorkspaces: vi.fn(),
+        setContentProtection: vi.fn(),
+        loadURL: vi.fn(async () => {}),
+      }
+    }
+
+    const sent: DesktopToHostScreenMessage[] = []
+    const trayUpdates: { active: boolean; barVisible: boolean }[] = []
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'win32',
+      shortcutBackend,
+      screenFacade: screen,
+      ipcMainFacade,
+      createBarWindow: makeWindow,
+      createOverlayWindow: makeWindow,
+      now: () => 999,
+      sendToHost: (message) => { sent.push(message) },
+      onTraySessionChange: (next) => { trayUpdates.push(next) },
+    })
+
+    expect(shell.start()).toEqual({ accelerator: 'Control+Alt+Space', registered: true, conflict: false })
+    expect(shell.inspect()).toMatchObject({
+      escapeRegistered: false,
+      bar: { created: true, visible: false, displayId: 1, snapPosition: 'center' },
+      overlays: [{ displayId: 1, visible: false }],
+      state: { kind: 'idle' },
+    })
+
+    // Host moves session into working -> Escape registered, tray active.
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, displayId: 1 })
+    expect(shell.inspect().escapeRegistered).toBe(true)
+    expect(trayUpdates.at(-1)).toEqual({ active: true, barVisible: true })
+
+    // Host queries permissions -> receives structured screen.permissions.status with correlated requestId.
+    shell.handleHostMessage({ type: 'screen.permissions.query', requestId: 12 })
+    await vi.waitFor(() => {
+      expect(sent.some(msg => msg.type === 'screen.permissions.status' && msg.requestId === 12)).toBe(true)
+    })
+
+    // Tray stop sends screen.command stop.
+    shell.stopFromTray()
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 999 })
+
+    shell.dispose()
+    expect(shell.inspect().bar.created).toBe(false)
+    expect(shell.inspect().overlays).toEqual([])
+    expect(shortcutCallbacks.size).toBe(0)
+  })
+})

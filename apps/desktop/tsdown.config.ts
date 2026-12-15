@@ -101,7 +101,15 @@ export default defineConfig([
     entry: ['lib/types/feed-worker.js'],
     plugins: [packagedImportsPlugin(mainProcessImports)],
   },
-  ...(['preload-app', 'preload-welcome', 'preload-platform-account', 'preload-mandatory', 'preload-update-dialog'] as const).map(name => ({
+  ...([
+    'preload-app',
+    'preload-welcome',
+    'preload-platform-account',
+    'preload-mandatory',
+    'preload-update-dialog',
+    'screen-bar-preload',
+    'screen-overlay-preload',
+  ] as const).map(name => ({
     // Sandboxed Electron preloads run as CommonJS even though the application package is ESM.
     entry: { [name]: `lib/types/${name}.js` },
     plugins: [packagedImportsPlugin(preloadImports)],
