@@ -2437,16 +2437,26 @@ export type AppleContainerTransportPreference = 'auto' | 'vsock' | 'exec-stdio'
 ## `@moonweaveai/orsus-experimental-environment-docker`
 
 - `inject`: `environments`
-- `source`: [`packages/experimental/environment-docker/src/config.ts:22`](../packages/experimental/environment-docker/src/config.ts)
+- `source`: [`packages/experimental/environment-docker/src/config.ts:73`](../packages/experimental/environment-docker/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-environment-docker`. */
 export interface Config {
   /**
    * Engine Unix socket or Windows named pipe; empty or `'auto'` reads `DOCKER_HOST` when set,
-   * otherwise initializes cleanly and dynamically probes standard socket paths on `probe()`.
+   * otherwise initializes cleanly and dynamically probes candidate socket paths in `probeOrder` on `probe()`.
    */
   socketPath: string
+  /** Ordered local container runtime kinds probed during auto-discovery (`socketPath: ''` or `'auto'`). */
+  probeOrder: ContainerRuntimeKind[]
+  /** Deadline in milliseconds for probing each candidate Engine socket during runtime detection. */
+  probeTimeoutMs: number
+  /** Additional Unix sockets or Windows named pipes probed when `'custom'` is listed in `probeOrder`. */
+  customSockets: string[]
+  /** Resource presets (`small`, `medium`, `large`) surfaced to Settings and mapped to environment resource quotas. */
+  sizePresets: ContainerSizePresetsConfig
+  /** Default agent computer size preset identifier (`'small' | 'medium' | 'large'`). */
+  defaultSizePreset: ContainerSizePresetId
   /**
    * Optional Docker bridge network (for example `'bridge'`) used as an explicit fallback when
    * `ctx.egress` is not mounted and network posture is `'balanced'`. Empty (default) refuses
@@ -2553,6 +2563,30 @@ export interface Config {
   leaseMs: number
 }
 
+/** Supported Docker-compatible local container runtime kinds. */
+export type ContainerRuntimeKind =
+  | 'docker-desktop'
+  | 'colima'
+  | 'orbstack'
+  | 'podman-machine'
+  | 'podman-rootless'
+  | 'docker-engine'
+  | 'docker-desktop-wsl2'
+  | 'custom'
+
+/** Validated resource preset map for Small, Medium, and Large agent computers. */
+export interface ContainerSizePresetsConfig {
+  /** Small agent computer preset (default: 2 vCPU, 4 GiB RAM, 20 GiB disk). */
+  readonly small: ContainerSizePresetConfig
+  /** Medium agent computer preset (default: 4 vCPU, 8 GiB RAM, 40 GiB disk). */
+  readonly medium: ContainerSizePresetConfig
+  /** Large agent computer preset (default: 8 vCPU, 16 GiB RAM, 80 GiB disk). */
+  readonly large: ContainerSizePresetConfig
+}
+
+/** Resource tier preset identifier for agent computers. */
+export type ContainerSizePresetId = 'small' | 'medium' | 'large'
+
 /** How helper data streams (process, terminal, and PTC output) reach the Host. */
 export type DataStreams = 'sockets' | 'admin-only'
 
@@ -2564,6 +2598,16 @@ export type DockerPlatform = 'linux/amd64' | 'linux/arm64'
 
 /** Image acquisition policy. */
 export type PullPolicy = 'missing' | 'never'
+
+/** Validated resource configuration for one agent computer size preset. */
+export interface ContainerSizePresetConfig {
+  /** Virtual CPU count allocated to the container. */
+  readonly cpus: number
+  /** Memory allocation in MiB. */
+  readonly memoryMiB: number
+  /** Recommended disk allowance in GiB for Settings resource-cost display. */
+  readonly diskGiB: number
+}
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-environment-docker -->
 
@@ -2716,9 +2760,9 @@ export type CredentialInjectionRule =
 export interface Config {
   /** Absolute path of `images.json`; SBOM files are read from its directory. */
   catalogPath: string
-  /** Registry prefix joined to catalog references; empty keeps `orsus/<name>@sha256:...`. */
+  /** Registry prefix joined to catalog references (for example `ghcr.io/moonweave-ai`); empty keeps local `orsus/<name>@sha256:...`. */
   registry: string
-  /** Platforms every catalog image must provide; defaults to both `linux/amd64` and `linux/arm64`. */
+  /** Platforms every catalog image must provide; defaults to `['linux/arm64']` to match the shipped catalog. */
   platforms: ImagePlatform[]
   /** Optional per-image digest-pinned reference overrides for custom or local builds. */
   imageOverrides?: ImageOverrides | undefined
@@ -3357,7 +3401,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
 - `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:246`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:257`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
@@ -3382,6 +3426,10 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly localModelDir?: string
   /** Operational limits and model settings resolved by the pipeline configuration. */
   readonly pipeline?: Readonly<Record<string, unknown>>
+  /** Idle delay in ms after `turn/end` before automatic `flushSession` (overrides `pipeline.retain.idle_flush_ms`; 0 disables). */
+  readonly idleFlushMs?: number
+  /** Wait budget in ms for one lifecycle-triggered `flushSession` call (overrides `pipeline.retain.flush_deadline_ms`). */
+  readonly flushDeadlineMs?: number
   /** Optional inspection feature flags (graph & bitemporal inspection). */
   readonly experimental?: {
     /** Enable graph personalized PageRank inspection features. */
@@ -4810,6 +4858,65 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-scholar -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-screen-session -->
+<a id="moonweaveaiorsus-experimental-screen-session"></a>
+
+## `@moonweaveai/orsus-experimental-screen-session`
+
+- `inject`: `sessions`
+- `source`: [`packages/experimental/screen-session/src/config.ts:39`](../packages/experimental/screen-session/src/config.ts)
+
+```ts config-catalog
+/** Validated deployment configuration of `@moonweaveai/orsus-experimental-screen-session`. */
+export interface Config {
+  /** Default speed preset filled by `resolve()` when a request omits `speed`. */
+  readonly defaultSpeed: SpeedPreset
+  /** Per-preset inter-step delays and verification cadences. */
+  readonly speedProfiles: SpeedProfilesConfig
+  /** Person-input takeover threshold and auto-resume stillness window. */
+  readonly takeover: TakeoverConfig
+  /** Double-Escape stop chord window in milliseconds (default 1000). */
+  readonly stopChordMs: number
+  /** Default resident agent id filled by `resolve()` when a request omits `agent`. */
+  readonly defaultAgent: string
+  /** Computer-use provider name bound to opened full-screen sessions. */
+  readonly computerUseProvider: string
+}
+
+/** Caller-selectable execution pacing preset. */
+export type SpeedPreset = (typeof SPEED_PRESETS)[number]
+
+/** Validated speed profile table keyed by every {@link SpeedPreset}. */
+export interface SpeedProfilesConfig {
+  /** Slow, high-verification profile (default 600 ms / every step). */
+  readonly deliberate: SpeedProfileConfig
+  /** Default balanced profile (default 250 ms / commits and every third step). */
+  readonly balanced: SpeedProfileConfig
+  /** Fast profile (default 0 ms / screen change or commit). */
+  readonly fast: SpeedProfileConfig
+}
+
+/** Validated person-takeover sensitivity and auto-resume configuration. */
+export interface TakeoverConfig {
+  /** Accumulated pointer travel in logical pixels required to pause the agent (default 40). */
+  readonly thresholdPx: number
+  /** Milliseconds of person stillness before auto-resume unless pinned (default 2500). */
+  readonly resumeAfterMs: number
+}
+
+/** Per-preset pacing configuration validated by {@link Config}. */
+export interface SpeedProfileConfig {
+  /** Milliseconds to wait between consecutive actions (`0`..`MAX_CLOCK_DELAY_MS`). */
+  readonly interStepDelayMs: number
+  /** Post-action verification cadence for this preset. */
+  readonly verifyCadence: VerifyCadence
+}
+
+/** When the agent captures another frame to verify screen state. */
+export type VerifyCadence = (typeof VERIFY_CADENCES)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-screen-session -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-space-chat -->
 <a id="moonweaveaiorsus-experimental-space-chat"></a>

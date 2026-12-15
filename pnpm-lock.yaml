@@ -13193,6 +13193,9 @@ importers:
       '@moonweaveai/orsus-experimental-scholar':
         specifier: workspace:*
         version: link:../scholar
+      '@moonweaveai/orsus-experimental-screen-session':
+        specifier: workspace:*
+        version: link:../screen-session
       '@moonweaveai/orsus-experimental-space-chat':
         specifier: workspace:*
         version: link:../space-chat
@@ -14497,6 +14500,49 @@ importers:
       '@moonweaveai/orsus-working-directory':
         specifier: workspace:*
         version: link:../../session/working-directory
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
+  packages/experimental/screen-session:
+    dependencies:
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
+      '@moonweaveai/orsus-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/orsus-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)

@@ -265,6 +265,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-resident` | yes | Resident agent identities with revisioned charters over the domain data form |
 | `@moonweaveai/orsus-experimental-resident-profile-controller` | yes | Host controller for resident profiles, memory corrections, and charter drafts |
 | `@moonweaveai/orsus-experimental-scholar` | yes | Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector and a literature funnel that watches feeds, scores papers, and indexes them into a Space database and the evidence ledger |
+| `@moonweaveai/orsus-experimental-screen-session` | yes | Full-screen computer-use session Service Definition (ctx.screenSession), state machine, takeover timers, double-Esc chord, and fake display provider |
 | `@moonweaveai/orsus-experimental-session-inspector` | no | Experimental virtualized Session log and live Chat group/node inspectors |
 | `@moonweaveai/orsus-experimental-space-chat` | yes | Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus |
 | `@moonweaveai/orsus-experimental-space-peer-auth` | yes | Space-authenticated Connection peers for resident profile RPCs |

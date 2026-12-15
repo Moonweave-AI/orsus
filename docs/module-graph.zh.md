@@ -30,8 +30,8 @@ flowchart TD
     pkg_util_workspace_path["util-workspace-path"]
   end
   subgraph group_llm["packages/llm"]
-    pkg_orsus_llm_api_extensions["orsus-llm-api-extensions"]
     pkg_llm["llm"]
+    pkg_llm_api_extensions["llm-api-extensions"]
     pkg_llm_orsus["llm-orsus"]
     pkg_llm_orsus_account["llm-orsus-account"]
     pkg_llm_orsus_api_key["llm-orsus-api-key"]
@@ -77,8 +77,8 @@ flowchart TD
     pkg_subagent_acp["subagent-acp"]
     pkg_subagent_claude_code["subagent-claude-code"]
     pkg_subagent_codex["subagent-codex"]
-    pkg_subagent_dsh_sdk["subagent-orsus-sdk"]
     pkg_subagent_fork_in_process["subagent-fork-in-process"]
+    pkg_subagent_orsus_sdk["subagent-orsus-sdk"]
     pkg_subagent_spawn_in_process["subagent-spawn-in-process"]
     pkg_tool_subagent["tool-subagent"]
     pkg_tool_subagent_control["tool-subagent-control"]
@@ -86,10 +86,10 @@ flowchart TD
   subgraph group_web["packages/web"]
     pkg_tool_web["tool-web"]
     pkg_web["web"]
-    pkg_web_orsus_api["web-orsus-api"]
     pkg_web_fetch_http["web-fetch-http"]
-    pkg_web_search_orsus["web-search-orsus"]
+    pkg_web_orsus_api["web-orsus-api"]
     pkg_web_search_exa["web-search-exa"]
+    pkg_web_search_orsus["web-search-orsus"]
     pkg_web_search_perplexity["web-search-perplexity"]
     pkg_web_search_searxng["web-search-searxng"]
   end
@@ -162,7 +162,6 @@ flowchart TD
     pkg_client_ui_approval["client-ui-approval"]
     pkg_client_ui_attachment["client-ui-attachment"]
     pkg_client_ui_brand_official["client-ui-brand-official"]
-    pkg_client_ui_orsus_model_label_1017["client-ui-orsus-model-label-1017"]
     pkg_client_ui_chat["client-ui-chat"]
     pkg_client_ui_commands["client-ui-commands"]
     pkg_client_ui_conversation["client-ui-conversation"]
@@ -179,6 +178,7 @@ flowchart TD
     pkg_client_ui_message_feedback["client-ui-message-feedback"]
     pkg_client_ui_model_selection["client-ui-model-selection"]
     pkg_client_ui_open_in_app["client-ui-open-in-app"]
+    pkg_client_ui_orsus_model_label_1017["client-ui-orsus-model-label-1017"]
     pkg_client_ui_permission_presets["client-ui-permission-presets"]
     pkg_client_ui_plan["client-ui-plan"]
     pkg_client_ui_plugin_manager["client-ui-plugin-manager"]
@@ -237,9 +237,9 @@ flowchart TD
     pkg_tmux_context["tmux-context"]
   end
   subgraph group_credentials["packages/credentials"]
+    pkg_account["account"]
+    pkg_account_platform["account-platform"]
     pkg_authorization["authorization"]
-    pkg_orsus_account["orsus-account"]
-    pkg_orsus_account_platform["orsus-account-platform"]
     pkg_credentials["credentials"]
     pkg_credentials_local["credentials-local"]
   end
@@ -318,6 +318,11 @@ flowchart TD
     pkg_experimental_media_cloud["experimental-media-cloud"]
     pkg_experimental_media_comfyui["experimental-media-comfyui"]
     pkg_experimental_memory["experimental-memory"]
+    pkg_experimental_memory_embedded["experimental-memory-embedded"]
+    pkg_experimental_memory_math["experimental-memory-math"]
+    pkg_experimental_memory_models["experimental-memory-models"]
+    pkg_experimental_memory_pg["experimental-memory-pg"]
+    pkg_experimental_memory_pipeline["experimental-memory-pipeline"]
     pkg_experimental_memory_sqlite["experimental-memory-sqlite"]
     pkg_experimental_messages["experimental-messages"]
     pkg_experimental_messages_profile["experimental-messages-profile"]
@@ -343,6 +348,7 @@ flowchart TD
     pkg_experimental_resident["experimental-resident"]
     pkg_experimental_resident_profile_controller["experimental-resident-profile-controller"]
     pkg_experimental_scholar["experimental-scholar"]
+    pkg_experimental_screen_session["experimental-screen-session"]
     pkg_experimental_session_inspector["experimental-session-inspector"]
     pkg_experimental_session_search["experimental-session-search"]
     pkg_experimental_session_titles_bundle["experimental-session-titles-bundle"]
@@ -543,7 +549,6 @@ flowchart TD
     pkg_workflow_ptc["workflow-ptc"]
   end
   subgraph group_workspace["packages/workspace"]
-    pkg_orsus_tools["workspace-tools"]
     pkg_data_files["data-files"]
     pkg_data_sources["data-sources"]
     pkg_data_tree["data-tree"]
@@ -551,6 +556,7 @@ flowchart TD
     pkg_project_graph["project-graph"]
     pkg_space["space"]
     pkg_workspace["workspace"]
+    pkg_workspace_tools["workspace-tools"]
   end
   pkg_session --> pkg_scope
   pkg_system_prompt --> pkg_llm
@@ -625,7 +631,7 @@ flowchart TD
   pkg_sandbox_windows_acl --> pkg_skill
   pkg_sandbox_windows_acl --> pkg_subprocess
   pkg_session_format_catalog --> pkg_session
-  pkg_session_log_orsus --> pkg_orsus_llm_api_extensions
+  pkg_session_log_orsus --> pkg_llm_api_extensions
   pkg_session_log_orsus --> pkg_session
   pkg_session_persistence --> pkg_brand
   pkg_session_persistence --> pkg_session
@@ -652,6 +658,8 @@ flowchart TD
   pkg_config_editor --> pkg_hmr
   pkg_reply_language --> pkg_member_preferences
   pkg_reply_language --> pkg_system_prompt
+  pkg_experimental_memory_pipeline --> pkg_experimental_memory
+  pkg_experimental_memory_pipeline --> pkg_session
   pkg_experimental_space_peer_auth --> pkg_host_webserver
   pkg_experimental_space_peer_auth --> pkg_space
   pkg_experimental_space_peer_auth --> pkg_storage_domain
@@ -698,11 +706,11 @@ flowchart TD
   pkg_llm_orsus --> pkg_anonymous_user_id
   pkg_llm_orsus --> pkg_atomic_write
   pkg_llm_orsus --> pkg_attachment
-  pkg_llm_orsus --> pkg_orsus_llm_api_extensions
   pkg_llm_orsus --> pkg_fs
   pkg_llm_orsus --> pkg_home_paths
   pkg_llm_orsus --> pkg_launch_environment
   pkg_llm_orsus --> pkg_llm
+  pkg_llm_orsus --> pkg_llm_api_extensions
   pkg_llm_orsus --> pkg_timeout
   pkg_llm_pi_ai --> pkg_attachment
   pkg_llm_pi_ai --> pkg_authorization
@@ -784,10 +792,10 @@ flowchart TD
   pkg_tmux_context --> pkg_session
   pkg_tmux_context --> pkg_session_projection
   pkg_tmux_context --> pkg_shell
-  pkg_orsus_account --> pkg_agent
-  pkg_orsus_account --> pkg_brand
-  pkg_orsus_account --> pkg_llm
-  pkg_orsus_account --> pkg_util_values
+  pkg_account --> pkg_agent
+  pkg_account --> pkg_brand
+  pkg_account --> pkg_llm
+  pkg_account --> pkg_util_values
   pkg_commands --> pkg_agent
   pkg_commands --> pkg_attachment
   pkg_commands --> pkg_brand
@@ -841,7 +849,7 @@ flowchart TD
   pkg_workflow --> pkg_brand
   pkg_workflow --> pkg_llm
   pkg_workflow --> pkg_session
-  pkg_llm_orsus_account --> pkg_orsus_account
+  pkg_llm_orsus_account --> pkg_account
   pkg_llm_orsus_account --> pkg_launch_environment
   pkg_llm_orsus_account --> pkg_llm
   pkg_llm_orsus_account --> pkg_llm_orsus
@@ -867,29 +875,29 @@ flowchart TD
   pkg_skill_filesystem --> pkg_fs
   pkg_skill_filesystem --> pkg_home_paths
   pkg_skill_filesystem --> pkg_skill
+  pkg_web_orsus_api --> pkg_account
   pkg_web_orsus_api --> pkg_agent
-  pkg_web_orsus_api --> pkg_orsus_account
   pkg_web_orsus_api --> pkg_credentials
   pkg_web_orsus_api --> pkg_launch_environment
   pkg_web_orsus_api --> pkg_session
   pkg_web_orsus_api --> pkg_web
+  pkg_web_search_orsus --> pkg_account
   pkg_web_search_orsus --> pkg_agent
-  pkg_web_search_orsus --> pkg_orsus_account
   pkg_web_search_orsus --> pkg_credentials
   pkg_web_search_orsus --> pkg_launch_environment
   pkg_web_search_orsus --> pkg_session
   pkg_web_search_orsus --> pkg_web
+  pkg_api_account_controller --> pkg_account
   pkg_api_account_controller --> pkg_agent
-  pkg_api_account_controller --> pkg_orsus_account
   pkg_api_account_controller --> pkg_typert_protocol
   pkg_compaction --> pkg_brand
   pkg_compaction --> pkg_commands
   pkg_compaction --> pkg_llm
   pkg_compaction --> pkg_session
-  pkg_orsus_account_platform --> pkg_authorization
-  pkg_orsus_account_platform --> pkg_orsus_account
-  pkg_orsus_account_platform --> pkg_credentials
-  pkg_orsus_account_platform --> pkg_host_webserver
+  pkg_account_platform --> pkg_account
+  pkg_account_platform --> pkg_authorization
+  pkg_account_platform --> pkg_credentials
+  pkg_account_platform --> pkg_host_webserver
   pkg_experimental_ptc_runtime_python --> pkg_ptc_runtime
   pkg_experimental_ptc_runtime_python --> pkg_sandbox
   pkg_experimental_ptc_runtime_python --> pkg_sandbox_policy
@@ -1021,6 +1029,7 @@ flowchart TD
   pkg_agent_instructions --> pkg_sandbox_policy
   pkg_agent_instructions --> pkg_session
   pkg_agent_instructions --> pkg_session_projection
+  pkg_agent_instructions --> pkg_system_prompt
   pkg_agent_instructions --> pkg_tools
   pkg_agent_instructions --> pkg_working_directory
   pkg_file_reference_local --> pkg_agent
@@ -1180,9 +1189,9 @@ flowchart TD
   pkg_ssh --> pkg_subprocess
   pkg_ssh --> pkg_subprocess_local
   pkg_ssh --> pkg_util_values
-  pkg_llm_replay --> pkg_orsus_llm_api_extensions
   pkg_llm_replay --> pkg_compaction
   pkg_llm_replay --> pkg_llm
+  pkg_llm_replay --> pkg_llm_api_extensions
   pkg_llm_replay --> pkg_session
   pkg_tool_workflow --> pkg_agent
   pkg_tool_workflow --> pkg_jobs
@@ -1191,13 +1200,13 @@ flowchart TD
   pkg_tool_workflow --> pkg_system_prompt
   pkg_tool_workflow --> pkg_tools
   pkg_tool_workflow --> pkg_workflow
-  pkg_orsus_tools --> pkg_agent
-  pkg_orsus_tools --> pkg_space
-  pkg_orsus_tools --> pkg_system_prompt
-  pkg_orsus_tools --> pkg_tools
+  pkg_workspace_tools --> pkg_agent
+  pkg_workspace_tools --> pkg_space
+  pkg_workspace_tools --> pkg_system_prompt
+  pkg_workspace_tools --> pkg_tools
   pkg_plugin_package_inventory_orsus --> pkg_agent
   pkg_plugin_package_inventory_orsus --> pkg_agent_preset_registry
-  pkg_plugin_package_inventory_orsus --> pkg_orsus_llm_api_extensions
+  pkg_plugin_package_inventory_orsus --> pkg_llm_api_extensions
   pkg_plugin_package_inventory_orsus --> pkg_session
   pkg_token_meter --> pkg_compaction
   pkg_token_meter --> pkg_compaction_image_offload
@@ -1426,6 +1435,10 @@ flowchart TD
   pkg_experimental_human_inbox --> pkg_storage_domain
   pkg_experimental_human_inbox --> pkg_user_approval
   pkg_experimental_human_inbox --> pkg_user_questions
+  pkg_experimental_screen_session --> pkg_experimental_resident
+  pkg_experimental_screen_session --> pkg_llm
+  pkg_experimental_screen_session --> pkg_session
+  pkg_experimental_screen_session --> pkg_user_approval
   pkg_tool_session_query --> pkg_agent
   pkg_tool_session_query --> pkg_llm
   pkg_tool_session_query --> pkg_session
@@ -1684,12 +1697,12 @@ flowchart TD
   pkg_client_test_runtime --> pkg_session
   pkg_client_test_runtime --> pkg_subagent
   pkg_client_test_runtime --> pkg_typert_protocol
-  pkg_subagent_dsh_sdk --> pkg_agent
-  pkg_subagent_dsh_sdk --> pkg_llm
-  pkg_subagent_dsh_sdk --> pkg_sdk_client
-  pkg_subagent_dsh_sdk --> pkg_session
-  pkg_subagent_dsh_sdk --> pkg_subagent
-  pkg_subagent_dsh_sdk --> pkg_subprocess
+  pkg_subagent_orsus_sdk --> pkg_agent
+  pkg_subagent_orsus_sdk --> pkg_llm
+  pkg_subagent_orsus_sdk --> pkg_sdk_client
+  pkg_subagent_orsus_sdk --> pkg_session
+  pkg_subagent_orsus_sdk --> pkg_subagent
+  pkg_subagent_orsus_sdk --> pkg_subprocess
   pkg_experimental_duty --> pkg_agent
   pkg_experimental_duty --> pkg_experimental_autonomy
   pkg_experimental_duty --> pkg_experimental_memory
@@ -1888,8 +1901,10 @@ flowchart TD
   pkg_experimental_environment_apple_container --> pkg_remote_helper
   pkg_experimental_environment_docker --> pkg_experimental_environment
   pkg_experimental_environment_docker --> pkg_remote_helper
+  pkg_experimental_environment_ssh --> pkg_credentials
   pkg_experimental_environment_ssh --> pkg_experimental_environment
-  pkg_experimental_environment_ssh --> pkg_ssh
+  pkg_experimental_environment_ssh --> pkg_remote_helper
+  pkg_experimental_environment_ssh --> pkg_storage_domain
   pkg_experimental_evidence --> pkg_agent
   pkg_experimental_evidence --> pkg_experimental_environment
   pkg_experimental_evidence --> pkg_experimental_resident
@@ -2118,11 +2133,11 @@ flowchart TD
   pkg_experimental_tool_environment --> pkg_session
   pkg_experimental_tool_environment --> pkg_tools
   pkg_experimental_tool_environment --> pkg_user_approval
-  pkg_experimental_tool_resident --> pkg_orsus_tools
   pkg_experimental_tool_resident --> pkg_experimental_autonomy
   pkg_experimental_tool_resident --> pkg_experimental_resident
   pkg_experimental_tool_resident --> pkg_experimental_resident_profile_controller
   pkg_experimental_tool_resident --> pkg_tools
+  pkg_experimental_tool_resident --> pkg_workspace_tools
   pkg_experimental_watchdog --> pkg_agent
   pkg_experimental_watchdog --> pkg_api_remote_access
   pkg_experimental_watchdog --> pkg_client_connection
@@ -2234,8 +2249,8 @@ flowchart TD
 | [`util-time`](../packages/util/time) | `util` | — |
 | [`util-values`](../packages/util/values) | `util` | — |
 | [`util-workspace-path`](../packages/util/workspace-path) | `util` | — |
-| [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions) | `llm` | — |
 | [`llm`](../packages/llm/llm) | `llm` | — |
+| [`llm-api-extensions`](../packages/llm/orsus-llm-api-extensions) | `llm` | — |
 | [`scope`](../packages/core/scope) | `core` | — |
 | [`api-gateway`](../packages/api/gateway) | `api` | — |
 | [`api-job-controller`](../packages/api/job-controller) | `api` | — |
@@ -2258,7 +2273,6 @@ flowchart TD
 | [`client-ui-approval`](../packages/client/ui-approval) | `client` | — |
 | [`client-ui-attachment`](../packages/client/ui-attachment) | `client` | — |
 | [`client-ui-brand-official`](../packages/client/ui-brand-official) | `client` | — |
-| [`client-ui-orsus-model-label-1017`](../packages/client/ui-orsus-model-label-1017) | `client` | — |
 | [`client-ui-chat`](../packages/client/ui-chat) | `client` | — |
 | [`client-ui-commands`](../packages/client/ui-commands) | `client` | — |
 | [`client-ui-conversation`](../packages/client/ui-conversation) | `client` | — |
@@ -2274,6 +2288,7 @@ flowchart TD
 | [`client-ui-message-feedback`](../packages/client/ui-message-feedback) | `client` | — |
 | [`client-ui-model-selection`](../packages/client/ui-model-selection) | `client` | — |
 | [`client-ui-open-in-app`](../packages/client/ui-open-in-app) | `client` | — |
+| [`client-ui-orsus-model-label-1017`](../packages/client/ui-orsus-model-label-1017) | `client` | — |
 | [`client-ui-permission-presets`](../packages/client/ui-permission-presets) | `client` | — |
 | [`client-ui-plan`](../packages/client/ui-plan) | `client` | — |
 | [`client-ui-plugin-manager`](../packages/client/ui-plugin-manager) | `client` | — |
@@ -2328,6 +2343,10 @@ flowchart TD
 | [`experimental-cot-translation-bundle`](../packages/experimental/cot-translation-bundle) | `experimental` | — |
 | [`experimental-inspector`](../packages/experimental/inspector) | `experimental` | — |
 | [`experimental-inspector-profile`](../packages/experimental/inspector-profile) | `experimental` | — |
+| [`experimental-memory-embedded`](../packages/experimental/memory-embedded) | `experimental` | — |
+| [`experimental-memory-math`](../packages/experimental/memory-math) | `experimental` | — |
+| [`experimental-memory-models`](../packages/experimental/memory-models) | `experimental` | — |
+| [`experimental-memory-pg`](../packages/experimental/memory-pg) | `experimental` | — |
 | [`experimental-messages-profile`](../packages/experimental/messages-profile) | `experimental` | — |
 | [`experimental-org-profile`](../packages/experimental/org-profile) | `experimental` | — |
 | [`experimental-org-system-profile`](../packages/experimental/org-system-profile) | `experimental` | — |
@@ -2402,7 +2421,7 @@ flowchart TD
 | [`sandbox`](../packages/sandbox/sandbox) | `sandbox` | [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`sandbox-windows-acl`](../packages/sandbox/sandbox-windows-acl) | `sandbox` | [`skill`](../packages/skill/skill), [`subprocess`](../packages/subprocess/subprocess) |
 | [`session-format-catalog`](../packages/session/session-format-catalog) | `session` | [`session`](../packages/core/session) |
-| [`session-log-orsus`](../packages/session/session-log-orsus) | `session` | [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`session`](../packages/core/session) |
+| [`session-log-orsus`](../packages/session/session-log-orsus) | `session` | [`llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`session`](../packages/core/session) |
 | [`session-persistence`](../packages/session/session-persistence) | `session` | [`brand`](../packages/util/brand), [`session`](../packages/core/session), [`timeout`](../packages/util/timeout) |
 | [`session-projection`](../packages/session/session-projection) | `session` | [`session`](../packages/core/session) |
 | [`member-preferences`](../packages/settings/member-preferences) | `settings` | [`storage-domain`](../packages/storage/storage-domain) |
@@ -2417,6 +2436,7 @@ flowchart TD
 | [`session-log-export`](../packages/session-query/session-log-export) | `session-query` | [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence) |
 | [`config-editor`](../packages/boot/config-editor) | `boot` | [`app-boot`](../packages/boot/app-boot), [`hmr`](../packages/boot/hmr) |
 | [`reply-language`](../packages/context/reply-language) | `context` | [`member-preferences`](../packages/settings/member-preferences), [`system-prompt`](../packages/core/system-prompt) |
+| [`experimental-memory-pipeline`](../packages/experimental/memory-pipeline) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`session`](../packages/core/session) |
 | [`experimental-space-peer-auth`](../packages/experimental/space-peer-auth) | `experimental` | [`host-webserver`](../packages/host/webserver), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`util-time`](../packages/util/time) |
 | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | `experimental` | [`settings`](../packages/settings/settings) |
 | [`experimental-translator`](../packages/experimental/translator) | `experimental` | [`credentials`](../packages/credentials/credentials), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`timeout`](../packages/util/timeout), [`util-values`](../packages/util/values) |
@@ -2432,7 +2452,7 @@ flowchart TD
 | [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) | `ssh` | [`remote-helper`](../packages/ssh/remote-helper), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-local`](../packages/subprocess/subprocess-local) |
 | [`project-graph`](../packages/workspace/project-graph) | `workspace` | [`data-tree`](../packages/workspace/data-tree), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`workspace`](../packages/workspace/workspace) | `workspace` | [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`storage`](../packages/storage/storage), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
-| [`llm-orsus`](../packages/llm/llm-orsus) | `llm` | [`anonymous-user-id`](../packages/identity/anonymous-user-id), [`atomic-write`](../packages/util/atomic-write), [`attachment`](../packages/attachment/attachment), [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`fs`](../packages/fs/fs), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`timeout`](../packages/util/timeout) |
+| [`llm-orsus`](../packages/llm/llm-orsus) | `llm` | [`anonymous-user-id`](../packages/identity/anonymous-user-id), [`atomic-write`](../packages/util/atomic-write), [`attachment`](../packages/attachment/attachment), [`fs`](../packages/fs/fs), [`home-paths`](../packages/util/home-paths), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`timeout`](../packages/util/timeout) |
 | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | `llm` | [`attachment`](../packages/attachment/attachment), [`authorization`](../packages/credentials/authorization), [`credentials`](../packages/credentials/credentials), [`fs`](../packages/fs/fs), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`timeout`](../packages/util/timeout) |
 | [`agent`](../packages/core/agent) | `core` | [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`system-prompt`](../packages/core/system-prompt), [`typert-protocol`](../packages/typert/protocol), [`util-values`](../packages/util/values), [`workspace`](../packages/workspace/workspace) |
 | [`fs-local`](../packages/fs/fs-local) | `fs` | [`fs`](../packages/fs/fs) |
@@ -2454,7 +2474,7 @@ flowchart TD
 | [`harness-dev-context`](../packages/context/harness-dev-context) | `context` | [`agent`](../packages/core/agent), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`system-prompt`](../packages/core/system-prompt) |
 | [`time-context`](../packages/context/time-context) | `context` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection) |
 | [`tmux-context`](../packages/context/tmux-context) | `context` | [`agent`](../packages/core/agent), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`shell`](../packages/shell/shell) |
-| [`orsus-account`](../packages/credentials/orsus-account) | `credentials` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`util-values`](../packages/util/values) |
+| [`account`](../packages/credentials/orsus-account) | `credentials` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`util-values`](../packages/util/values) |
 | [`commands`](../packages/interaction/commands) | `interaction` | [`agent`](../packages/core/agent), [`attachment`](../packages/attachment/attachment), [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`typert-protocol`](../packages/typert/protocol) |
 | [`user-approval`](../packages/interaction/user-approval) | `interaction` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt) |
 | [`user-questions`](../packages/interaction/user-questions) | `interaction` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`typert-protocol`](../packages/typert/protocol) |
@@ -2466,16 +2486,16 @@ flowchart TD
 | [`terminal`](../packages/terminal/terminal) | `terminal` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand) |
 | [`loader-smoke`](../packages/test-support/loader-smoke) | `test-support` | [`agent`](../packages/core/agent), [`http-proxy`](../packages/util/http-proxy), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
 | [`workflow`](../packages/workflow/workflow) | `workflow` | [`agent`](../packages/core/agent), [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
-| [`llm-orsus-account`](../packages/llm/llm-orsus-account) | `llm` | [`orsus-account`](../packages/credentials/orsus-account), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`llm-orsus`](../packages/llm/llm-orsus), [`timeout`](../packages/util/timeout) |
+| [`llm-orsus-account`](../packages/llm/llm-orsus-account) | `llm` | [`account`](../packages/credentials/orsus-account), [`launch-environment`](../packages/util/launch-environment), [`llm`](../packages/llm/llm), [`llm-orsus`](../packages/llm/llm-orsus), [`timeout`](../packages/util/timeout) |
 | [`tools`](../packages/core/tools) | `core` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`scope`](../packages/core/scope), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`user-approval`](../packages/interaction/user-approval), [`working-directory`](../packages/session/working-directory) |
 | [`command-goal`](../packages/goal/command-goal) | `goal` | [`commands`](../packages/interaction/commands), [`goal`](../packages/goal/goal), [`llm`](../packages/llm/llm) |
 | [`fs-sandbox`](../packages/fs/fs-sandbox) | `fs` | [`fs`](../packages/fs/fs), [`fs-local`](../packages/fs/fs-local), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy) |
 | [`skill-filesystem`](../packages/skill/skill-filesystem) | `skill` | [`commands`](../packages/interaction/commands), [`fs`](../packages/fs/fs), [`home-paths`](../packages/util/home-paths), [`skill`](../packages/skill/skill) |
-| [`web-orsus-api`](../packages/web/web-orsus-api) | `web` | [`agent`](../packages/core/agent), [`orsus-account`](../packages/credentials/orsus-account), [`credentials`](../packages/credentials/credentials), [`launch-environment`](../packages/util/launch-environment), [`session`](../packages/core/session), [`web`](../packages/web/web) |
-| [`web-search-orsus`](../packages/web/web-search-orsus) | `web` | [`agent`](../packages/core/agent), [`orsus-account`](../packages/credentials/orsus-account), [`credentials`](../packages/credentials/credentials), [`launch-environment`](../packages/util/launch-environment), [`session`](../packages/core/session), [`web`](../packages/web/web) |
-| [`api-account-controller`](../packages/api/account-controller) | `api` | [`agent`](../packages/core/agent), [`orsus-account`](../packages/credentials/orsus-account), [`typert-protocol`](../packages/typert/protocol) |
+| [`web-orsus-api`](../packages/web/web-orsus-api) | `web` | [`account`](../packages/credentials/orsus-account), [`agent`](../packages/core/agent), [`credentials`](../packages/credentials/credentials), [`launch-environment`](../packages/util/launch-environment), [`session`](../packages/core/session), [`web`](../packages/web/web) |
+| [`web-search-orsus`](../packages/web/web-search-orsus) | `web` | [`account`](../packages/credentials/orsus-account), [`agent`](../packages/core/agent), [`credentials`](../packages/credentials/credentials), [`launch-environment`](../packages/util/launch-environment), [`session`](../packages/core/session), [`web`](../packages/web/web) |
+| [`api-account-controller`](../packages/api/account-controller) | `api` | [`account`](../packages/credentials/orsus-account), [`agent`](../packages/core/agent), [`typert-protocol`](../packages/typert/protocol) |
 | [`compaction`](../packages/compaction/compaction) | `compaction` | [`brand`](../packages/util/brand), [`commands`](../packages/interaction/commands), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
-| [`orsus-account-platform`](../packages/credentials/orsus-account-platform) | `credentials` | [`authorization`](../packages/credentials/authorization), [`orsus-account`](../packages/credentials/orsus-account), [`credentials`](../packages/credentials/credentials), [`host-webserver`](../packages/host/webserver) |
+| [`account-platform`](../packages/credentials/orsus-account-platform) | `credentials` | [`account`](../packages/credentials/orsus-account), [`authorization`](../packages/credentials/authorization), [`credentials`](../packages/credentials/credentials), [`host-webserver`](../packages/host/webserver) |
 | [`experimental-ptc-runtime-python`](../packages/experimental/ptc-runtime-python) | `experimental` | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`timeout`](../packages/util/timeout), [`util-values`](../packages/util/values) |
 | [`experimental-worktree`](../packages/experimental/worktree) | `experimental` | [`agent`](../packages/core/agent), [`fs`](../packages/fs/fs), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`subprocess`](../packages/subprocess/subprocess), [`working-directory`](../packages/session/working-directory) |
 | [`command-feedback`](../packages/feedback/command-feedback) | `feedback` | [`anonymous-user-id`](../packages/identity/anonymous-user-id), [`commands`](../packages/interaction/commands), [`session`](../packages/core/session), [`typert-protocol`](../packages/typert/protocol) |
@@ -2499,7 +2519,7 @@ flowchart TD
 | [`plan-mode`](../packages/plan/plan-mode) | `plan` | [`agent`](../packages/core/agent), [`commands`](../packages/interaction/commands), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`user-questions`](../packages/interaction/user-questions) |
 | [`command-compact`](../packages/compaction/command-compact) | `compaction` | [`commands`](../packages/interaction/commands), [`compaction`](../packages/compaction/compaction) |
 | [`compaction-image-offload`](../packages/compaction/compaction-image-offload) | `compaction` | [`agent`](../packages/core/agent), [`compaction`](../packages/compaction/compaction), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
-| [`agent-instructions`](../packages/context/agent-instructions) | `context` | [`agent`](../packages/core/agent), [`fs`](../packages/fs/fs), [`home-paths`](../packages/util/home-paths), [`llm`](../packages/llm/llm), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
+| [`agent-instructions`](../packages/context/agent-instructions) | `context` | [`agent`](../packages/core/agent), [`fs`](../packages/fs/fs), [`home-paths`](../packages/util/home-paths), [`llm`](../packages/llm/llm), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`file-reference-local`](../packages/context/file-reference-local) | `context` | [`agent`](../packages/core/agent), [`file-reference`](../packages/context/file-reference), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`tool-present`](../packages/deliverables/tool-present) | `deliverables` | [`agent`](../packages/core/agent), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`workspace-changes`](../packages/deliverables/workspace-changes) | `deliverables` | [`agent`](../packages/core/agent), [`fs`](../packages/fs/fs), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`tools`](../packages/core/tools), [`user-approval`](../packages/interaction/user-approval) |
@@ -2530,10 +2550,10 @@ flowchart TD
 | [`tool-bash-persistent`](../packages/shell/tool-bash-persistent) | `shell` | [`agent`](../packages/core/agent), [`output-retention`](../packages/util/output-retention), [`terminal`](../packages/terminal/terminal), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`tool-pwsh-persistent`](../packages/shell/tool-pwsh-persistent) | `shell` | [`agent`](../packages/core/agent), [`output-retention`](../packages/util/output-retention), [`terminal`](../packages/terminal/terminal), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools), [`working-directory`](../packages/session/working-directory) |
 | [`ssh`](../packages/ssh/ssh) | `ssh` | [`fs`](../packages/fs/fs), [`fs-local`](../packages/fs/fs-local), [`fs-sandbox`](../packages/fs/fs-sandbox), [`remote-helper`](../packages/ssh/remote-helper), [`sandbox`](../packages/sandbox/sandbox), [`sandbox-local`](../packages/sandbox/sandbox-local), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session-projection`](../packages/session/session-projection), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-local`](../packages/subprocess/subprocess-local), [`util-values`](../packages/util/values) |
-| [`llm-replay`](../packages/test-support/llm-replay) | `test-support` | [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`compaction`](../packages/compaction/compaction), [`llm`](../packages/llm/llm), [`session`](../packages/core/session) |
+| [`llm-replay`](../packages/test-support/llm-replay) | `test-support` | [`compaction`](../packages/compaction/compaction), [`llm`](../packages/llm/llm), [`llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`session`](../packages/core/session) |
 | [`tool-workflow`](../packages/workflow/tool-workflow) | `workflow` | [`agent`](../packages/core/agent), [`jobs`](../packages/jobs/jobs), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools), [`workflow`](../packages/workflow/workflow) |
 | [`workspace-tools`](../packages/workspace/workspace-tools) | `workspace` | [`agent`](../packages/core/agent), [`space`](../packages/workspace/space), [`system-prompt`](../packages/core/system-prompt), [`tools`](../packages/core/tools) |
-| [`plugin-package-inventory-orsus`](../packages/llm/plugin-package-inventory-orsus) | `llm` | [`agent`](../packages/core/agent), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`session`](../packages/core/session) |
+| [`plugin-package-inventory-orsus`](../packages/llm/plugin-package-inventory-orsus) | `llm` | [`agent`](../packages/core/agent), [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`llm-api-extensions`](../packages/llm/orsus-llm-api-extensions), [`session`](../packages/core/session) |
 | [`token-meter`](../packages/llm/token-meter) | `llm` | [`compaction`](../packages/compaction/compaction), [`compaction-image-offload`](../packages/compaction/compaction-image-offload), [`llm`](../packages/llm/llm), [`llm-retry`](../packages/llm/llm-retry), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection) |
 | [`session-query`](../packages/session-query/session-query) | `session-query` | [`brand`](../packages/util/brand), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-persistence`](../packages/session/session-persistence), [`session-projection`](../packages/session/session-projection), [`session-projection-cache`](../packages/session/session-projection-cache), [`session-title`](../packages/session/session-title), [`tool-todo`](../packages/todo/tool-todo) |
 | [`api-settings-controller`](../packages/api/settings-controller) | `api` | [`agent-preset-registry`](../packages/preset/agent-preset-registry), [`client-connection`](../packages/client/connection), [`config-editor`](../packages/boot/config-editor), [`credentials`](../packages/credentials/credentials), [`mcp-resources`](../packages/mcp/mcp-resources), [`member-preferences`](../packages/settings/member-preferences), [`native-command`](../packages/util/native-command), [`session`](../packages/core/session), [`settings`](../packages/settings/settings), [`typert-protocol`](../packages/typert/protocol) |
@@ -2563,6 +2583,7 @@ flowchart TD
 | [`experimental-client-ui-environment-view`](../packages/experimental/client-ui-environment-view) | `experimental` | [`mcp-client`](../packages/mcp/mcp-client), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`util-time`](../packages/util/time) |
 | [`experimental-client-ui-knowledge`](../packages/experimental/client-ui-knowledge) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-human-inbox`](../packages/experimental/human-inbox) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`user-approval`](../packages/interaction/user-approval), [`user-questions`](../packages/interaction/user-questions) |
+| [`experimental-screen-session`](../packages/experimental/screen-session) | `experimental` | [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`user-approval`](../packages/interaction/user-approval) |
 | [`tool-session-query`](../packages/experimental/tool-session-query) | `experimental` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-query`](../packages/session-query/session-query), [`system-prompt`](../packages/core/system-prompt), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools) |
 | [`webhook-github`](../packages/experimental/webhook-github) | `experimental` | [`credentials`](../packages/credentials/credentials), [`host-webserver`](../packages/host/webserver), [`session`](../packages/core/session), [`webhook`](../packages/experimental/webhook) |
 | [`data-sources`](../packages/workspace/data-sources) | `workspace` | [`data-tree`](../packages/workspace/data-tree), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`space`](../packages/workspace/space) |
@@ -2619,7 +2640,7 @@ flowchart TD
 | [`experimental-browser-use-env`](../packages/experimental/browser-use-env) | `experimental` | [`agent`](../packages/core/agent), [`experimental-browser-use-runtime`](../packages/experimental/browser-use-runtime), [`experimental-environment`](../packages/experimental/environment), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`tools`](../packages/core/tools) |
 | [`experimental-environment-apple-container`](../packages/experimental/environment-apple-container) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper) |
 | [`experimental-environment-docker`](../packages/experimental/environment-docker) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper) |
-| [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | `experimental` | [`experimental-environment`](../packages/experimental/environment), [`ssh`](../packages/ssh/ssh) |
+| [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | `experimental` | [`credentials`](../packages/credentials/credentials), [`experimental-environment`](../packages/experimental/environment), [`remote-helper`](../packages/ssh/remote-helper), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-evidence`](../packages/experimental/evidence) | `experimental` | [`agent`](../packages/core/agent), [`experimental-environment`](../packages/experimental/environment), [`experimental-resident`](../packages/experimental/resident), [`fs`](../packages/fs/fs), [`llm`](../packages/llm/llm), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`storage-domain`](../packages/storage/storage-domain), [`tool-present`](../packages/deliverables/tool-present), [`tool-web`](../packages/web/tool-web), [`tools`](../packages/core/tools), [`web`](../packages/web/web), [`working-directory`](../packages/session/working-directory) |
 | [`experimental-mcp-environment`](../packages/experimental/mcp-environment) | `experimental` | [`agent`](../packages/core/agent), [`experimental-environment`](../packages/experimental/environment), [`mcp-client`](../packages/mcp/mcp-client), [`remote-helper`](../packages/ssh/remote-helper), [`session`](../packages/core/session), [`subprocess`](../packages/subprocess/subprocess), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper) |
 | [`experimental-media-cloud`](../packages/experimental/media-cloud) | `experimental` | [`attachment`](../packages/attachment/attachment), [`credentials`](../packages/credentials/credentials), [`experimental-media`](../packages/experimental/media) |
@@ -2646,7 +2667,7 @@ flowchart TD
 | [`experimental-pack-science`](../packages/experimental/pack-science) | `experimental` | [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-environment`](../packages/experimental/environment), [`experimental-verify`](../packages/experimental/verify), [`skill`](../packages/skill/skill), [`tools`](../packages/core/tools) |
 | [`experimental-taint`](../packages/experimental/taint) | `experimental` | [`agent`](../packages/core/agent), [`api-session-controller`](../packages/api/session-controller), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-environment`](../packages/experimental/environment), [`experimental-environment-egress`](../packages/experimental/environment-egress), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`skill`](../packages/skill/skill), [`storage-domain`](../packages/storage/storage-domain), [`tools`](../packages/core/tools), [`user-approval`](../packages/interaction/user-approval), [`util-values`](../packages/util/values), [`working-directory`](../packages/session/working-directory) |
 | [`experimental-tool-environment`](../packages/experimental/tool-environment) | `experimental` | [`agent`](../packages/core/agent), [`experimental-environment`](../packages/experimental/environment), [`experimental-environment-egress`](../packages/experimental/environment-egress), [`mcp-client`](../packages/mcp/mcp-client), [`session`](../packages/core/session), [`tools`](../packages/core/tools), [`user-approval`](../packages/interaction/user-approval) |
-| [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`workspace-tools`](../packages/workspace/workspace-tools), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`tools`](../packages/core/tools) |
+| [`experimental-tool-resident`](../packages/experimental/tool-resident) | `experimental` | [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`tools`](../packages/core/tools), [`workspace-tools`](../packages/workspace/workspace-tools) |
 | [`experimental-watchdog`](../packages/experimental/watchdog) | `experimental` | [`agent`](../packages/core/agent), [`api-remote-access`](../packages/api/remote-access), [`client-connection`](../packages/client/connection), [`experimental-agent-bus`](../packages/experimental/agent-bus), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-duty`](../packages/experimental/duty), [`experimental-environment`](../packages/experimental/environment), [`experimental-environment-egress`](../packages/experimental/environment-egress), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-resident`](../packages/experimental/resident), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`storage-domain`](../packages/storage/storage-domain), [`typert-protocol`](../packages/typert/protocol) |
 | [`experimental-workspace-people`](../packages/experimental/workspace-people) | `experimental` | [`experimental-automations`](../packages/experimental/automations), [`experimental-autonomy`](../packages/experimental/autonomy), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-objectives`](../packages/experimental/objectives), [`experimental-org`](../packages/experimental/org), [`experimental-resident`](../packages/experimental/resident), [`experimental-resident-profile-controller`](../packages/experimental/resident-profile-controller), [`experimental-workspace-domain`](../packages/experimental/workspace-domain), [`mcp-resources`](../packages/mcp/mcp-resources), [`member-preferences`](../packages/settings/member-preferences), [`plugin-manager`](../packages/boot/plugin-manager), [`skill`](../packages/skill/skill), [`space`](../packages/workspace/space), [`storage`](../packages/storage/storage), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-harness-learning`](../packages/experimental/harness-learning) | `experimental` | [`agent`](../packages/core/agent), [`experimental-bench`](../packages/experimental/bench), [`experimental-human-inbox`](../packages/experimental/human-inbox), [`experimental-intervention`](../packages/experimental/intervention), [`experimental-resident`](../packages/experimental/resident), [`experimental-watchdog`](../packages/experimental/watchdog), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`skill`](../packages/skill/skill), [`subagent`](../packages/subagent/subagent), [`tools`](../packages/core/tools) |

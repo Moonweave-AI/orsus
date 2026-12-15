@@ -1,0 +1,1968 @@
+{
+  "formatVersion": 2,
+  "roots": [
+    {
+      "key": "event:approval/decided",
+      "kind": "event",
+      "event": "approval/decided",
+      "surface": false,
+      "digest": "afbeed2bc457ee7c8bfe1d0b0611008a149d7f6793c98167a66040708af35da1",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 19,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 21,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "by",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "id",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "outcome",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "scope",
+                "type": 8,
+                "optional": true
+              },
+              {
+                "name": "source",
+                "type": 12,
+                "optional": true
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5,
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "allowed-once"
+          },
+          {
+            "kind": "literal",
+            "value": "cancelled"
+          },
+          {
+            "kind": "literal",
+            "value": "rejected"
+          },
+          {
+            "kind": "literal",
+            "value": "unavailable"
+          },
+          {
+            "kind": "union",
+            "types": [
+              9,
+              10,
+              11
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "always"
+          },
+          {
+            "kind": "literal",
+            "value": "once"
+          },
+          {
+            "kind": "literal",
+            "value": "session"
+          },
+          {
+            "kind": "union",
+            "types": [
+              13,
+              14,
+              15,
+              16,
+              17,
+              18
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "allowance"
+          },
+          {
+            "kind": "literal",
+            "value": "auto-policy"
+          },
+          {
+            "kind": "literal",
+            "value": "auto-review"
+          },
+          {
+            "kind": "literal",
+            "value": "autonomy-level"
+          },
+          {
+            "kind": "literal",
+            "value": "policy"
+          },
+          {
+            "kind": "literal",
+            "value": "inbox"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "approval/decided"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:approval/policy",
+      "kind": "event",
+      "event": "approval/policy",
+      "surface": false,
+      "digest": "cbb22a51cf11bbf45350236bb0d0aca11cb4b478f440b3a85e3b13cd17ec252a",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 7,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 9,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "policy",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "source",
+                "type": 6,
+                "optional": true
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "ask"
+          },
+          {
+            "kind": "literal",
+            "value": "auto"
+          },
+          {
+            "kind": "literal",
+            "value": "never"
+          },
+          {
+            "kind": "literal",
+            "value": "delegation"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "approval/policy"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:computer/takeover",
+      "kind": "event",
+      "event": "computer/takeover",
+      "surface": false,
+      "digest": "00ac0d14a08d157cc82a43a317ea2fdc312ab6f838c9fa1457fd5739dd1afd2e",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 24,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 25,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              2,
+              18
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "environmentId",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "phase",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "startedAt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "surface",
+                "type": 11,
+                "optional": true
+              },
+              {
+                "name": "takeoverId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "target",
+                "type": 14,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": "started"
+          },
+          {
+            "kind": "union",
+            "types": [
+              6,
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "keyboard"
+          },
+          {
+            "kind": "literal",
+            "value": "manual"
+          },
+          {
+            "kind": "literal",
+            "value": "mouse"
+          },
+          {
+            "kind": "literal",
+            "value": "signin"
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "browser"
+          },
+          {
+            "kind": "literal",
+            "value": "desktop"
+          },
+          {
+            "kind": "union",
+            "types": [
+              15,
+              16,
+              17
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "environment"
+          },
+          {
+            "kind": "literal",
+            "value": "host"
+          },
+          {
+            "kind": "literal",
+            "value": "tab"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "durationMs",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "endedAt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "environmentId",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "phase",
+                "type": 19,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "returnReason",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "startedAt",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "summary",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "surface",
+                "type": 11,
+                "optional": true
+              },
+              {
+                "name": "takeoverId",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "target",
+                "type": 14,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "returned"
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22,
+              23
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "literal",
+            "value": "released"
+          },
+          {
+            "kind": "literal",
+            "value": "timeout"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "computer/takeover"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:environment/bound",
+      "kind": "event",
+      "event": "environment/bound",
+      "surface": false,
+      "digest": "c1c2dd806c33c63980ae4adcf945df24c23c1913c037ba28a0a9f9c8c8a68cac",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 39,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 40,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "degradedReason",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "display",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "egress",
+                "type": 8,
+                "optional": false
+              },
+              {
+                "name": "environmentId",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "image",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "isolation",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "mode",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "os",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "owner",
+                "type": 25,
+                "optional": false
+              },
+              {
+                "name": "provider",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "source",
+                "type": 33,
+                "optional": false
+              },
+              {
+                "name": "workspacePath",
+                "type": 14,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              4
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "container-runtime-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "image-missing"
+          },
+          {
+            "kind": "union",
+            "types": [
+              6,
+              7
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "available"
+          },
+          {
+            "kind": "literal",
+            "value": "unavailable"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "allow",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "deny",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "posture",
+                "type": 10,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "balanced"
+          },
+          {
+            "kind": "literal",
+            "value": "strict"
+          },
+          {
+            "kind": "literal",
+            "value": "disabled"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              16,
+              17,
+              18,
+              19
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "same-world"
+          },
+          {
+            "kind": "literal",
+            "value": "vm"
+          },
+          {
+            "kind": "literal",
+            "value": "container"
+          },
+          {
+            "kind": "literal",
+            "value": "remote"
+          },
+          {
+            "kind": "union",
+            "types": [
+              21,
+              22,
+              23,
+              24
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "host"
+          },
+          {
+            "kind": "literal",
+            "value": "ephemeral"
+          },
+          {
+            "kind": "literal",
+            "value": "own"
+          },
+          {
+            "kind": "literal",
+            "value": "project"
+          },
+          {
+            "kind": "union",
+            "types": [
+              26,
+              28,
+              29,
+              31
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 27,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 30,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "resident"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 32,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "session"
+          },
+          {
+            "kind": "union",
+            "types": [
+              34,
+              35,
+              36,
+              37,
+              38
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "charter"
+          },
+          {
+            "kind": "literal",
+            "value": "fork"
+          },
+          {
+            "kind": "literal",
+            "value": "command"
+          },
+          {
+            "kind": "literal",
+            "value": "default"
+          },
+          {
+            "kind": "literal",
+            "value": "inherited"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "environment/bound"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:environment/changed",
+      "kind": "event",
+      "event": "environment/changed",
+      "surface": false,
+      "digest": "e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 43,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 44,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "current",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "previous",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 40,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "degradedReason",
+                "type": 3,
+                "optional": true
+              },
+              {
+                "name": "display",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "egress",
+                "type": 9,
+                "optional": false
+              },
+              {
+                "name": "environmentId",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "image",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "isolation",
+                "type": 16,
+                "optional": false
+              },
+              {
+                "name": "mode",
+                "type": 21,
+                "optional": false
+              },
+              {
+                "name": "os",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "owner",
+                "type": 26,
+                "optional": false
+              },
+              {
+                "name": "provider",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "source",
+                "type": 34,
+                "optional": false
+              },
+              {
+                "name": "workspacePath",
+                "type": 15,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              4,
+              5
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "container-runtime-unavailable"
+          },
+          {
+            "kind": "literal",
+            "value": "image-missing"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "available"
+          },
+          {
+            "kind": "literal",
+            "value": "unavailable"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "allow",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "deny",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "posture",
+                "type": 11,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "union",
+            "types": [
+              12,
+              13,
+              14
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "balanced"
+          },
+          {
+            "kind": "literal",
+            "value": "strict"
+          },
+          {
+            "kind": "literal",
+            "value": "disabled"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "union",
+            "types": [
+              17,
+              18,
+              19,
+              20
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "remote"
+          },
+          {
+            "kind": "literal",
+            "value": "same-world"
+          },
+          {
+            "kind": "literal",
+            "value": "vm"
+          },
+          {
+            "kind": "literal",
+            "value": "container"
+          },
+          {
+            "kind": "union",
+            "types": [
+              22,
+              23,
+              24,
+              25
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "host"
+          },
+          {
+            "kind": "literal",
+            "value": "ephemeral"
+          },
+          {
+            "kind": "literal",
+            "value": "own"
+          },
+          {
+            "kind": "literal",
+            "value": "project"
+          },
+          {
+            "kind": "union",
+            "types": [
+              27,
+              29,
+              30,
+              32
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 28,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 25,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 31,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "resident"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 33,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "session"
+          },
+          {
+            "kind": "union",
+            "types": [
+              35,
+              36,
+              37,
+              38,
+              39
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "charter"
+          },
+          {
+            "kind": "literal",
+            "value": "command"
+          },
+          {
+            "kind": "literal",
+            "value": "fork"
+          },
+          {
+            "kind": "literal",
+            "value": "default"
+          },
+          {
+            "kind": "literal",
+            "value": "inherited"
+          },
+          {
+            "kind": "union",
+            "types": [
+              35,
+              36,
+              41,
+              42
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "released"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "environment/changed"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:screen/closed",
+      "kind": "event",
+      "event": "screen/closed",
+      "surface": false,
+      "digest": "77dc97f8d2592d36b62a805b86ad3eb3dc3a08bdff87f2809af20142d485ce1f",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 27,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 28,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 28,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 29,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "actor",
+                "type": 2,
+                "optional": true
+              },
+              {
+                "name": "outcome",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "screenSessionId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "stopReason",
+                "type": 14,
+                "optional": true
+              },
+              {
+                "name": "summary",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "unverifiedInputNotice",
+                "type": 4,
+                "optional": true
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              6,
+              8
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 5,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": "system"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 9,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "resident"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12,
+              13
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "done"
+          },
+          {
+            "kind": "literal",
+            "value": "failed"
+          },
+          {
+            "kind": "literal",
+            "value": "stopped"
+          },
+          {
+            "kind": "union",
+            "types": [
+              15,
+              17,
+              19,
+              21,
+              23,
+              25
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "detail",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "kind",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "permission-revoked"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "type": 18,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "bar-button"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "type": 20,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "esc-chord"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "kind",
+                "type": 22,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "menu-bar"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "detail",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "kind",
+                "type": 24,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "external"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "detail",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "kind",
+                "type": 26,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "helper-crashed"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "literal",
+            "value": "screen/closed"
+          }
+        ]
+      }
+    },
+    {
+      "key": "event:screen/opened",
+      "kind": "event",
+      "event": "screen/opened",
+      "surface": false,
+      "digest": "77362fa64ee15ec1b9953ca7610bf460c93a6edc6064081d23e9c291e560c838",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 30,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 31,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "actor",
+                "type": 2,
+                "optional": false
+              },
+              {
+                "name": "screenSessionId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "spec",
+                "type": 10,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              3,
+              6,
+              8
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 5,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": "resident"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 7,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "system"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "kind",
+                "type": 9,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "agent",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "computerUseProvider",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "display",
+                "type": 11,
+                "optional": false
+              },
+              {
+                "name": "executionTarget",
+                "type": 15,
+                "optional": false
+              },
+              {
+                "name": "modelRoute",
+                "type": 16,
+                "optional": true
+              },
+              {
+                "name": "session",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "sessionBinding",
+                "type": 17,
+                "optional": false
+              },
+              {
+                "name": "speed",
+                "type": 20,
+                "optional": false
+              },
+              {
+                "name": "stopChordMs",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "takeover",
+                "type": 29,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "bounds",
+                "type": 12,
+                "optional": false
+              },
+              {
+                "name": "id",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "name",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "primary",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "scaleFactor",
+                "type": 13,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "height",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "width",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "x",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "y",
+                "type": 13,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "boolean"
+          },
+          {
+            "kind": "literal",
+            "value": "host"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "imageInputVerified",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "model",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "provider",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              18,
+              19
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "existing"
+          },
+          {
+            "kind": "literal",
+            "value": "new"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "interStepDelayMs",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "preset",
+                "type": 21,
+                "optional": false
+              },
+              {
+                "name": "verifyCadence",
+                "type": 25,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              22,
+              23,
+              24
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "balanced"
+          },
+          {
+            "kind": "literal",
+            "value": "deliberate"
+          },
+          {
+            "kind": "literal",
+            "value": "fast"
+          },
+          {
+            "kind": "union",
+            "types": [
+              26,
+              27,
+              28
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "change-or-commit"
+          },
+          {
+            "kind": "literal",
+            "value": "commit-and-every-third"
+          },
+          {
+            "kind": "literal",
+            "value": "every-step"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "resumeAfterMs",
+                "type": 13,
+                "optional": false
+              },
+              {
+                "name": "thresholdPx",
+                "type": 13,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "screen/opened"
+          }
+        ]
+      }
+    }
+  ],
+  "types": []
+}

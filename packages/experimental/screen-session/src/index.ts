@@ -10,7 +10,6 @@ import type {} from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-session'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, validateConfigAtLoad } from './config.ts'
-import type { Config as ScreenSessionConfig } from './config.ts'
 import { ScreenSessionServiceImpl, type ModelImageInputChecker } from './service.ts'
 import type { ScreenSessionService } from './types.ts'
 import './events.ts'
@@ -63,7 +62,7 @@ export interface ScreenSessionPlugin {
    * @param ctx - Host Cordis context with `sessions`.
    * @param config - validated plugin configuration.
    */
-  apply(ctx: Context, config: ScreenSessionConfig): void
+  apply(ctx: Context, config: Config): void
 }
 
 /**
@@ -88,11 +87,11 @@ export function createScreenSessionPlugin(options: ScreenSessionPluginOptions): 
  * @param ctx - Host Cordis context providing `sessions`.
  * @param config - validated plugin configuration.
  */
-export function apply(ctx: Context, config: ScreenSessionConfig): void {
+export function apply(ctx: Context, config: Config): void {
   start(ctx, config, { clock: systemClock })
 }
 
-function start(ctx: Context, config: ScreenSessionConfig, options: ScreenSessionPluginOptions): void {
+function start(ctx: Context, config: Config, options: ScreenSessionPluginOptions): void {
   validateConfigAtLoad(config)
   const service = new ScreenSessionServiceImpl(ctx, config, options.clock, options.checkModelImageInput)
   // Cordis runs yielded disposers in reverse order: `ctx.screenSession` withdraws from dependents
