@@ -79,7 +79,58 @@ Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每�
 <a id="profile-configuration"></a>
 ## Profile 配置
 
-在 `retain`、`reflect`、`recall`、`runtime` 和 `maintenance` 中设置运行参数。Orsus 提供 `schema_version: memory-system.v3` 和 `pipeline_version: pipeline.v9`。显式提供的版本必须与运行中的引擎一致。关键 V9 默认值包括 `retain.window_target_tokens: 6000`、`retain.window_max_tokens: 12000`、`retain.max_parallel_windows: 8`、`retain.recent_context_units: 8`、`retain.window_max_spans: 64`、`retain.reconcile_batch_max_input_tokens: 8000`、`retain.reconcile_candidates_per_search: 6`、`reflect.consolidation_trigger_tokens: 24000`、`reflect.community_max_input_tokens: 16000`、`recall.rerank_candidates: 96`、`recall.ppr_damping: 0.5`、`recall.ppr_query_temperature: 0.15`、`recall.max_gap_rounds: 3`、`recall.max_gap_queries_per_round: 2`、`recall.submodular_facet_count: 64`、`recall.submodular_cost_exponent: 0.5`、`runtime.transient_retry_attempts: 3` 和 `runtime.transient_retry_base_ms: 1000`。
+在 `cordis.yml` 中挂载 `OrsusMemoryEnginePlugin`（`memory-pipeline`）。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-memory-pipeline)是 Cordis 插件字段的权威 Schema 参考：
+
+| Cordis 字段 | 默认值 | 含义 |
+|---|---|---|
+| `storageMode` | `'embedded'` | 存储后端（`'embedded'` 内嵌 SQLite 或 `'postgres'` PG17）。 |
+| `path` | `<ORSUS_HOME>/memory/agent-memory.sqlite` | 内嵌 SQLite 数据库路径。 |
+| `angularSearch` | 存储默认值 | 内嵌稠密角度检索参数（`probesPerSide`：1–128，`candidateLimit`：1–4096）。 |
+| `legacySqlitePath` | `<ORSUS_HOME>/memory.sqlite` | 存在时于首次启动自动迁移的旧版数据库路径。 |
+| `postgresUrl` | — | 非超级用户且无 `BYPASSRLS` 的 PostgreSQL 连接 URL；`storageMode` 为 `'postgres'` 时必填。 |
+| `postgresDenseSearch` | 存储默认值 | PostgreSQL 稠密检索上限（`efSearch`、`maxScanTuples`、`maxCandidates`、`candidateMultiplier`、`maxTopK`）。 |
+| `tenantId` | `'default'` | 作用域存储与回执使用的租户标识。 |
+| `llmRoleOverrides` | 跟随 Orsus | 针对 `router`、`writer`、`resolver`、`judge` 和 `answer` 的可选 `provider/model` 覆盖项。 |
+| `localModelDir` | `<ORSUS_HOME>/models/memory` | 轻量 Tier 1 GGUF 模型包与托管本地运行时的存储目录。 |
+| `pipeline` | `DEFAULT_PIPELINE_CONFIG` | 由 `resolvePipelineConfig` 校验的 `retain`、`reflect`、`recall`、`runtime` 与 `maintenance` 运行参数覆盖项。 |
+| `experimental.graphPprEnabled` | `true` | 在召回阶段启用图谱个性化 PageRank 扩展。 |
+| `experimental.bitemporalViewEnabled` | `true` | 在 Memory Studio 中启用双时态历史检查视图。 |
+
+在 `config.pipeline` 下设置 `retain`、`reflect`、`recall`、`runtime` 和 `maintenance` 的运行参数覆盖项。Orsus 提供 `schema_version: memory-system.v3` 和 `pipeline_version: pipeline.v9`；显式提供的版本必须与运行中的引擎一致。完整的 `src/config.ts` 默认值如下：
+
+| 流水线字段 | 默认值 | 含义 |
+|---|---|---|
+| `retain.window_target_tokens` / `window_max_tokens` / `max_parallel_windows` | `6000` / `12000` / `8` | 写入提取窗口的 token 目标、硬上限与并发窗口数。 |
+| `retain.recent_context_units` / `window_max_spans` / `flush_observation_page_size` | `8` / `64` / `5000` | 只读指代上下文单元数、单窗口最大当前片段数与批处理分页大小。 |
+| `retain.session_hint_capacity` / `worker_observation_page_size` | `256` / `64` | 进程内已完成窗口提示缓存容量与后台工作器观察分页大小。 |
+| `retain.worker_poll_ms` / `worker_lease_ms` / `worker_retry_ms` | `1000` / `300000` / `30000` | 后台工作器的轮询间隔、租约时长与失败重试延迟（毫秒）。 |
+| `retain.passage_target_tokens` / `passage_max_tokens` / `source_span_max_codepoints` | `768` / `1024` / `8192` | 段落 token 目标与上限，以及每段新建原文索引的最大 Unicode 码点数。 |
+| `retain.max_observation_bytes` | `524288` | 单条观察记录的最大字节数（512 KiB）。 |
+| `retain.working_goal_max_chars` / `constraint` / `unresolved` / `action` | `240` / `400` / `300` / `200` | 会话工作状态各字段的单条字符上限。 |
+| `retain.working_state_max_recent` / `constraints` / `pending` / `unresolved` | `24` / `32` / `32` / `16` | 会话工作状态各分区的最大条目数。 |
+| `retain.synthesis_enabled` / `synthesis_context_turns` | `true` / `2` | 启用跨轮综合提取，并设置同会话前序上下文轮次数。 |
+| `retain.reconcile_batch_max_input_tokens` / `reconcile_subject_fact_limit` / `reconcile_candidates_per_search` | `8000` / `120` / `6` | 核对提示预算、主体有效事实读取上限与各检索分支候选上限。 |
+| `reflect.active_fact_limit` / `existing_models_per_kind_limit` / `memcell_lookup_limit` | `400` / `100` / `64` | 反思阶段读取的有效事实、每类既有模型与 MemCell 上限。 |
+| `reflect.prompt_fact_limit` / `prompt_memcell_limit` / `prompt_memcell_excerpt_chars` | `60` / `12` / `600` | 单次综合提示纳入的事实条数、MemCell 摘录数与单条摘录字符上限。 |
+| `reflect.environment_observation_limit` / `max_entity_models_per_run` / `max_topic_models_per_run` | `500` / `8` / `6` | 环境归因观察扫描上限，以及单次运行的实体与主题模型刷新上限。 |
+| `reflect.session_scenes_enabled` / `scene_prompt_max_tokens` / `scene_cue_max_tokens` | `true` / `8192` / `384` | 跨会话场景生成开关、场景提示 token 上限与线索 token 上限。 |
+| `reflect.consolidation_trigger_tokens` / `community_max_input_tokens` | `24000` / `16000` | 触发阶段 3 社区整合的新增 token 阈值与单次社区综合输入上限。 |
+| `recall.update_chain_fact_limit` / `mental_model_candidate_limit` / `candidate_per_branch` | `12` / `20` / `60` | 演进链事实上限、心智模型候选上限与每条发现通道的候选上限。 |
+| `recall.rrf_k` / `reader_tokenizer` | `60` / `'model_port'` | 倒数排名融合平滑常数与读取方分词器（`'model_port'` 或 `'o200k_base'`）。 |
+| `recall.rerank_candidates` / `max_returned_candidates` / `rerank_max_item_tokens` | `96` / `160` / `1500` | 交叉编码器候选数、返回给组装的总候选上限与单条重排 token 上限。 |
+| `recall.max_context_tokens` / `max_retrieval_model_tokens` | `48000` / `48000` | 呈现记忆内容的读取预算与独立的检索模型 token 预算。 |
+| `recall.graph_max_hops` / `graph_max_nodes` | `2` / `120` | 图谱遍历最大跳数与获授权节点上限。 |
+| `recall.source_neighbor_radius` / `local_window_max_tokens` / `bridge_subquery_max_entities` | `2` / `420` / `8` | 同会话邻近半径、局部窗口 token 上限与桥接实体子查询上限。 |
+| `recall.ppr_damping` / `ppr_query_temperature` / `ppr_max_iterations` / `ppr_tolerance` | `0.5` / `0.15` / `50` / `1e-6` | 查询调制 Boltzmann Softmax PPR 的阻尼系数、温度、迭代上限与 L1 收敛容差。 |
+| `recall.ppr_graph_max_facts` / `ppr_fact_seed_count` / `ppr_entity_seed_count` | `2000` / `16` / `16` | 来源支撑 PPR 图谱的事实上限以及稠密事实与实体种子数。 |
+| `recall.ppr_synonymy_max_neighbors` / `ppr_synonymy_max_entities` / `ppr_graph_max_passages` | `3` / `64` / `2000` | 学习近邻上限（`0` 表示禁用）、嵌入名称上限与 PPR 段落上限。 |
+| `recall.max_gap_rounds` / `max_gap_queries_per_round` | `3` / `2` | 有界证据缺口反思轮次（`0` 表示禁用）与每轮补充查询上限。 |
+| `recall.submodular_facet_count` / `submodular_cost_exponent` | `64` / `0.5` | CELF 设施选址覆盖维度数与 `[0, 1]` 区间内的边际 token 成本指数。 |
+| `runtime.embedding_space_id` / `embedding_dim` | `DEFAULT_EMBEDDING_SPACE_ID` / `1024` | 固定默认嵌入空间（`emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade`）与向量维度。 |
+| `runtime.llm_deadline_ms` / `rerank_deadline_ms` | `180000` / `15000` | 单次 LLM 请求超时与交叉编码器重排超时（毫秒）。 |
+| `runtime.retain_max_output_tokens` / `reflect_max_output_tokens` / `writer_diagnostic_max_rows` | `8192` / `8192` / `64` | 写入与反思结构化输出 token 上限，以及单次诊断追踪采样的写入拒绝条目数。 |
+| `runtime.transient_retry_attempts` / `transient_retry_base_ms` | `3` / `1000` | 带抖动指数退避的重试次数（`0` 表示禁用）与基础退避时长（毫秒）。 |
+| `maintenance.max_replay_jobs_per_run` / `max_replay_token_budget` / `archive_inactive_days` | `25` / `32000` / `90` | 单次重放作业上限、重放 token 预算与非活跃记忆归档天数。 |
 
 在 `cordis.yml` 的 `memory-pipeline` 条目下，通过 `config.pipeline` 设置 `pipeline.recall.max_context_tokens`。默认值为 48,000 token。调用方显式给出的预算优先，覆盖呈现后的记忆内容及其外层标记。搜索请求可用 `budget.memory_tokens` 覆盖读取预算。检索模型拥有独立预算，由 `pipeline.recall.max_retrieval_model_tokens` 或请求中的 `budget.retrieval_model_tokens` 设置，默认值为 48,000 token。通过 `pipeline.retain.source_span_max_codepoints` 限制每段逐字来源证据的 Unicode 码点数。默认值为 8192。来源分段限制适用于新来源和符合条件但尚未切分的历史来源。重试或改变上限时保留既有的精确片段。模型输入窗口受独立限制。
 

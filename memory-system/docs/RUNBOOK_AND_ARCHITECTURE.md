@@ -2,9 +2,9 @@
 
 - **Product Name**: **Orsus** (`orsus`)
 - **Frozen Specification**: `memory-system/spec/Agent_Memory_Complete_System_2026-12-09.md` (`SHA-256: 294ffb842b682650596a46a31f4c28d8bfb214bc45f7c8953038e0dfda247273`, 30 chapters, 122 display equations, 15 Mermaid diagrams, 130 references)
-- **Workspace Branch**: `s2/integration` (`memory-system/` + `packages/experimental/memory-{math,pg,embedded,models,pipeline}/` + `packages/experimental/{client-ui-knowledge,org-profile,org-system-profile}/`)
-- **Active production pipeline** uses `pipeline.v9`. Ingest commits lexical source spans with the observation. Recall ranks original evidence by default. Compose checks exact sources and exposes only the excerpts that fit the reader budget.
-- **Desktop default** uses embedded `node:sqlite` and Orsus Model Settings. Storage commits and indexes original text without inference. Product Recall checks for a configured native resolver and makes no generative model call during retrieval. Required derivation stays pending with `LLM_NOT_CONFIGURED` when its model is missing. Configured local embedding and reranking can supplement lexical retrieval. PostgreSQL 17 with ParadeDB remains an optional deployment.
+- **Workspace Branch**: `s2/integration` (`memory-system/` + `packages/experimental/{memory,memory-math,memory-pg,memory-embedded,memory-models,memory-pipeline,tool-memory,client-ui-knowledge,org-profile,org-system-profile}/`)
+- **Active production pipeline** uses `pipeline.v9` (`schema_version: 'memory-system.v3'`). Ingest segments observations on ICU UAX #29 sentence boundaries into verifiable `L0` discourse units and commits lexical source spans with the observation. Retain extracts `L1` episodic narratives and `L2` bitemporal assertions in bounded parallel windows (`retain.max_parallel_windows: 8`) and folds windows in causal sequence (`reconcile_state.v9`). Reflect consolidates entity-incidence communities into `L3` summaries across all five Mental Model kinds (`profile`, `entity`, `topic`, `timeline`, `environment`). Recall runs four-way `L0`–`L3` discovery with cross-encoder reranking (`recall.rerank_candidates: 96`) and bounded evidence-gap reflection (`recall.max_gap_rounds: 3`). Compose selects exact sources via CELF submodular packing under the reader budget (`recall.max_context_tokens: 48000`).
+- **Desktop default** uses embedded `node:sqlite` (schema 18) and Orsus Model Settings (`ctx.llm`). Storage commits and indexes original text without inference. Recall checks for a configured Orsus model route and runs bounded temporal routing (`resolve_query_time.v9`) and evidence-gap reflection (`assess_evidence_gap.v9`) within `recall.max_retrieval_model_tokens` (`48000`); set `recall.max_gap_rounds: 0` to disable LLM reflection during recall. Required derivation stays pending with `LLM_NOT_CONFIGURED` when its model is missing. Configured local embedding and reranking can supplement lexical retrieval. PostgreSQL 17 with ParadeDB (migrations `001`–`035`) remains an optional deployment.
 - **Historical Wave 2 verification profile** used Gemini Flash for structured tasks and independent judging, with local embedding, reranking, and NLI models. Wave 1 and specification reference profiles remain archived with their original settings.
 
 > Specification coverage, engineering correctness, and empirical effectiveness require separate evidence. The archived measurements below concern their named generations and run conditions.
@@ -17,12 +17,14 @@ All TypeScript packages use pure-ESM (`"type": "module"`), strict TypeScript, ze
 
 | Package / Directory | Canonical Name / Role | Primary Responsibility |
 |---|---|---|
+| `packages/experimental/memory/` | `@moonweaveai/orsus-experimental-memory` | Cordis `MemoryService` (`ctx.memory`) and `OrsusMemoryEngineService` (`ctx.memoryEngine`) service definitions, scope chains, bitemporal history, conflicts, procedural skills, and 5-kind Mental Model types (`profile`, `entity`, `topic`, `timeline`, `environment`). |
 | `packages/experimental/memory-math/` | `@moonweaveai/orsus-experimental-memory-math` | Branded quantities (`Probability`, `Logit`, `Similarity`, `ActivationWeight`, `SourceTrust`, `ExpectedUtility`, `SalienceScore`, `GapCoverage`), `WritePolicy` salience (`salience.ts`, `MATH-009`), historical MemR3 `Stop_k` oracle (`memr3.ts`, `MATH-010..013`), chronological timeline comparator (`temporal.ts`, `MATH-030..031`), multi-layer weighted RRF (`retrieval.ts`, `MATH-052`), FSRS-6/7, isolated errata (`R_note`), BOCPD, PPR/MMR, LOO/Shapley/POMDP/VOI/IPS/DR, calibration & ops |
-| `packages/experimental/memory-embedded/` | `@moonweaveai/orsus-experimental-memory-embedded` | Built-in `node:sqlite`, schema 16, source passage and bounded angular indexes, bitemporal history, read barriers, and tombstone-safe restore. |
-| `packages/experimental/memory-pg/` | `@moonweaveai/orsus-experimental-memory-pg` | PostgreSQL 17 with `pgvector` and ParadeDB BM25, migrations `001`–`033`, scoped RLS, ordered locks, bitemporal history, and read and write receipts. |
+| `packages/experimental/memory-embedded/` | `@moonweaveai/orsus-experimental-memory-embedded` | Built-in `node:sqlite`, schema 18, source passage and bounded angular indexes, bitemporal history, read barriers, and tombstone-safe restore. |
+| `packages/experimental/memory-pg/` | `@moonweaveai/orsus-experimental-memory-pg` | PostgreSQL 17 with `pgvector` and ParadeDB BM25, migrations `001`–`035`, scoped RLS, ordered locks, bitemporal history, and read and write receipts. |
 | `packages/experimental/memory-models/` | `@moonweaveai/orsus-experimental-memory-models` | Named model profiles (`orsus_desktop_embedded_default`, `api_gemini_balanced_local_light`, `api_deepseek_local_06b`, `api_gpt_deepseek_local_06b`), real HTTP adapters (Gemini, DeepSeek, OpenAI, vLLM, llama.cpp, local worker), 6-arch `runtime-manifest.json` (`ggml-org/llama.cpp` `b13132`), `OrsusLocalModelManager` (3 hardware-adaptive tiers: Tier 0 zero-download, Tier 1-Eco `Q4_K_M`, Tier 1-Balanced `Q8_0` + `bge-reranker-v2-m3` `Q4_0`, managed dual `llama-server` with Range 206 resume & idle unload), 4-layer structured validator, `MATH-079` budget pre-check, `COMM-01` cache key, `doctor` CLI |
-| `packages/experimental/memory-pipeline/` | `@moonweaveai/orsus-experimental-memory-pipeline` | Retain, Reflect, scoped source-first Recall, and reader-budgeted Compose. Cordis exposes `ctx.memory` and `ctx.memoryEngine` and sends required model tasks through Orsus Model Settings. |
-| `packages/experimental/client-ui-knowledge/` | `@moonweaveai/orsus-experimental-client-ui-knowledge` | Orsus Memory Studio with scoped source evidence, bitemporal inspection, conflict and skill review, Memory Settings, Doctor, and backup and restore. |
+| `packages/experimental/memory-pipeline/` | `@moonweaveai/orsus-experimental-memory-pipeline` | Unified `pipeline.v9` (`memory-system.v3`) Retain (`L0`–`L2`), Reflect (`L3` community summaries), four-way `L0`–`L3` Recall with bounded gap reflection, and CELF Compose. Cordis exposes `ctx.memory`, `ctx.memoryEngine`, and `ctx.memoryExtractionEvidence` and routes required model tasks through Orsus Model Settings. |
+| `packages/experimental/tool-memory/` | `@moonweaveai/orsus-experimental-tool-memory` | Model-facing memory tools (`memory_recall`, `memory_remember`, `memory_request_forget`, `memory_consolidate`) and MCP bridge respecting trust and taint ceilings. |
+| `packages/experimental/client-ui-knowledge/` | `@moonweaveai/orsus-experimental-client-ui-knowledge` | Orsus Memory Studio with scoped source evidence, 5-kind Summaries/Mental Models (`profile`, `entity`, `topic`, `timeline`, `environment`), bitemporal inspection, conflict and skill review, Memory Settings, Doctor, and backup and restore. |
 | `memory-system/model-worker/` | Local `<=3B` Python 3.12 (`uv`) FastAPI worker (`:8765`) | Real local weights (`cuda -> mps -> cpu` auto-select, serialized `asyncio.Lock` + `torch.mps.synchronize()` MPS guard, lock-free `/internal/health` reporting `inference_busy`, LRU RAM guard): `Qwen3-Embedding-0.6B`, `Qwen3-Reranker-0.6B`, `mDeBERTa-v3-base-mnli-xnli`, comparison `BAAI/bge-m3` & `bge-reranker-v2-m3`, lazy multimodal (`Qwen3-VL-2B`, Whisper, OCR) |
 | `memory-system/infra/` | Container & Backup/Restore Infra (`:5439`) | `docker-compose.yml` (`paradedb/paradedb:0.28.0-pg17` + optional `opensearch` profile), `init/01-extensions-and-roles.sql`, `backup.sh`, `restore_with_tombstones.sh` |
 | `memory-system/spec/` & `ledgers/` | Frozen Spec & Bidirectional Ledgers | Verbatim spec copy, `spec_fingerprint.json`, `requirements.jsonl`, `math_inventory.json`, `symbol_registry.json`, `algorithm_profiles.yaml`, `diagrams_map.json`, `traceability.jsonl`, `reference_adoption.md`, CI gate `scripts/extract_and_verify_ledgers.py` |
@@ -33,20 +35,20 @@ All TypeScript packages use pure-ESM (`"type": "module"`), strict TypeScript, ze
 ```mermaid
 flowchart TD
   Client["Agent Runtime / Orsus Memory Studio UI (text-sanitize.ts)"] --> Bridge["Orsus Cordis Bridge / REST API (:8787)"]
-  Bridge --> S1["Ingest: scoped observation + lexical source spans"]
-  Bridge --> S5["Recall: scoped original source ranking"]
+  Bridge --> S1["Ingest: scoped observation + lossless L0 discourse & lexical spans"]
+  Bridge --> S5["Recall: 4-way L0-L3 discovery, rerank & bounded gap reflection"]
   S1 --> Storage["Storage Engine: Embedded node:sqlite (Default) | PG17+RLS (:5439 Advanced)"]
   Storage --> Queue["Serialized Jobs & Outbox (namespace_change_log)"]
-  Queue --> S234["Retain and Reflect: bounded derivation and indexing"]
+  Queue --> S234["Retain (L1-L2 extract & reconcile) & Reflect (L3 community summaries)"]
   S234 --> Storage
   S5 --> Search["FTS5/ParadeDB BM25 + Isolated embedding_space_id Vectors"]
   Search --> S5
-  S5 --> S6["Compose: exact sources, reader budget, and read receipt"]
+  S5 --> S6["Compose: CELF submodular packing, reader budget & read receipt"]
   S6 --> Storage
   S6 --> Client
-  Client --> S7["Stage 7: 5-Tuple Feedback & Checkpoint Replay"]
+  Client --> S7["Feedback: 5-Tuple Rewards, FSRS-6 & Checkpoint Replay"]
   S7 --> Storage
-  Queue --> S8["Stage 8: Budgeted Replay, Archival & D_closure Deletion"]
+  Queue --> S8["Lifecycle (stage8-lifecycle.ts): Budgeted Replay, Archival & D_closure Deletion"]
   S8 --> Storage
   S234 --> MG["Model Gateway (zero DB write permission)"]
   S5 --> MG
@@ -98,7 +100,7 @@ sequenceDiagram
 
 | Component | Release Default (`orsus_desktop_embedded_default`) | Wave 2 Balanced Eval (`api_gemini_balanced_local_light`) | Wave 1 / Spec Reference Pin |
 |---|---|---|---|
-| `router_llm` / `answer_llm` | The host chooses the answer model through Orsus Settings. Source Recall has a bounded retrieval-model budget and no generative verification loop. | Gemini `gemini-3.5-flash-lite` (non-thinking) | Wave 1: DeepSeek `deepseek-flash`; Spec ref: `Qwen/Qwen3-4B-Instruct-2507` / `Qwen3.5-9B` |
+| `router_llm` / `answer_llm` | The host chooses models through Orsus Settings (`ctx.llm`). Recall runs bounded `resolve_query_time.v9` temporal routing and `assess_evidence_gap.v9` evidence-gap reflection within `recall.max_retrieval_model_tokens` (`48000`) and `recall.max_gap_rounds` (`3`). | Gemini `gemini-3.5-flash-lite` (non-thinking) | Wave 1: DeepSeek `deepseek-flash`; Spec ref: `Qwen/Qwen3-4B-Instruct-2507` / `Qwen3.5-9B` |
 | `writer_llm` | Orsus Settings `ctx.llm` (`agentDefaultModel`) | Gemini `gemini-3.5-flash` (`thinkingBudget: 0`, strict `responseSchema`) | Wave 1: DeepSeek `deepseek-v4-pro`; Spec ref: `Qwen/Qwen3.5-9B` |
 | `resolver_llm` / `judge_llm` | Orsus Settings `ctx.llm` (user-configured) | Resolver `gemini-3.5-flash` (thinking); Judge `gemini-3.8-flash` (independent from answer) | Wave 1: DeepSeek `deepseek-v4-pro` (thinking); Spec ref: `Qwen/Qwen3.6-27B` |
 | `embedding_text` (`<=3B` local) | Tier 0: Zero-download lexical hybrid (`0 MB`); Optional Tier 1: `Qwen3-Embedding-0.6B` Q4_K_M (`~395 MB`, `<8 GB` RAM guard) | `Qwen/Qwen3-Embedding-0.6B` rev `97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3` (`1024`-dim, `last_valid_token`, `emb-qwen-qwen3-embedding-0.6b-r97b0c614be4d-d1024-last_valid_token-ab1a3beade`) | Comparison: `BAAI/bge-m3` rev `5617a9f61b028005a4858fdac845db406aefb181` (`cls_token`, `emb-baai-bge-m3-r5617a9f61b02-d1024-cls_token-2c9af112bd`, no query instruction, `bge_m3_learned_lexical` sparse); optional `gemini-embedding-2` (isolated space) |
@@ -117,10 +119,14 @@ Request fields vary by endpoint. Fact proposals, corrections, and job lookups us
 
 | Endpoint | Semantics & Key Inputs | Output & Watermarks | Idempotency / Error Codes |
 |---|---|---|---|
+| `GET /v1/working-state` | `namespace`, `session_id` query parameters | Current session `working_state` (goals, constraints, pending actions, unresolved questions) | Read-only; `422` when required query parameters are missing |
 | `POST /v1/observations` | Normalized observation, scope, `source_id`, `source_event_id`, `event_time` | Receipt with `observation_id`, `content_sha256`, `sequence`, and `watermarks` | Same identity and content hash return the existing receipt. A different hash returns `409`. |
 | `POST /v1/observations:batch` | Ordered batch, `source_id`, `import_id` | Per-item receipt/status & watermarks | Partial failures recorded item-by-item without silent drops |
 | `POST /v1/memory:search` | `query`, authorized scope, `valid_time`, `recorded_time_cutoff`, budget, optional `evidence_mode` | Ranked source candidates by default, or fact versions on request | Search returns candidates. The Context Pack receipt identifies displayed evidence. |
 | `POST /v1/context:build` | Primary namespace, context budget, and an authenticated search `query_id` | Rendered Context Pack, exposure receipt, and exact displayed evidence metadata | Missing or mismatched IDs return 404. The final read transaction seals the displayed evidence. |
+| `POST /v1/sessions:flush` | `namespace`, `session_id`, optional `tenant_id` | Processed windows, `retain_projection`, and `source_receipts` | Returns `503` when derivation fails with `LLM_NOT_CONFIGURED`; raw observations remain searchable |
+| `POST /v1/reflect` | `namespace`, optional `tenant_id`, optional `force` | Updated `L3` summaries / Mental Models and `model_run_ids` | Consolidates active entity-incidence communities; fails loud with `LLM_NOT_CONFIGURED` if unconfigured |
+| `GET /v1/mental-models` | `namespace`, optional `model_kind` (`profile`/`entity`/`topic`/`timeline`/`environment`), `model_key`, `limit` | Authorized active consolidated Mental Model items | Read-only; scoped to the caller's authorized namespace |
 | `POST /v1/feedback` | `feedback_id`, `revision`, `task_id`, presented versions, 5-tuple `(r,p,u,v,y_t)` | Feedback receipt & routing actions (revalidation / utility / gated FSRS) | Double-checked lock idempotency on `(feedback_id, revision)` |
 | `POST /v1/facts:propose` | Complete structured candidate actions with grounded `source_refs` for writes | `committed_facts`, `deferred_actions`, `noop_count`, and `protocol: 'inductive'` | Invalid fields return `422` with the field path. Missing sources and slot or version conflicts return `409`. |
 | `GET /v1/memories/{id}/history` | Object ID, optional `valid_at` / `recorded_at` (`as_of`), scope | Bitemporal version chain + source lineage | Read-only; `404` hides cross-tenant existence |
@@ -227,15 +233,15 @@ memory-system/infra/restore_with_tombstones.sh /path/to/backup_dir/dump.pgdump /
 ## 5. Orsus Release End-User Integration, Memory Studio UI & Task UUID Sanitizer
 
 - **Zero-Docker Default Release Experience (`orsus_desktop_embedded_default`)**:
-  - **Storage**: `org-profile` and `org-system-profile` default to embedded `node:sqlite` schema 16. Original text and lexical spans commit together. Source citations and search use the original receipt and valid-time cutoffs. PostgreSQL 17 with ParadeDB is available after applying migrations through `033`.
-  - **LLM binding**: Required memory tasks use Orsus `ctx.llm` and the configured model catalog. The storage layer accepts and indexes original text independently of inference. Product Recall requires a configured native resolver. A missing model reports `LLM_NOT_CONFIGURED` when a task needs it.
+  - **Storage**: `org-profile` and `org-system-profile` default to embedded `node:sqlite` schema 18. Original text and lexical spans commit together. Source citations and search use the original receipt and valid-time cutoffs. PostgreSQL 17 with ParadeDB is available after applying migrations through `035`.
+  - **LLM binding**: Required memory tasks use Orsus `ctx.llm` and the configured model catalog. The storage layer accepts and indexes original text independently of inference. Product Recall checks for a configured Orsus model route and executes bounded temporal routing (`resolve_query_time.v9`) and evidence-gap reflection (`assess_evidence_gap.v9`) within the retrieval-model budget. A missing model reports `LLM_NOT_CONFIGURED` when a task needs it.
   - **3-Tier Hardware-Adaptive Local Retrieval & Managed Runtime Provisioner (`OrsusLocalModelManager`, `runtime-manifest.json`)**:
     - **Tier 0 (`tier0_zero_download`, Default)**: Instant zero-download `node:sqlite` FTS5 BM25 + lexical hybrid (`0 MB` disk/RAM).
     - **Tier 1-Eco (`tier1_eco`, 8 GB+ RAM / 600 MB disk)**: `mradermacher/Qwen3-Embedding-0.6B-GGUF` `Q4_K_M` (`396,475,040 B` / `~378 MiB`, `~550 MiB` RAM).
     - **Tier 1-Balanced (`tier1_balanced`, 16 GB+ RAM / 1.5 GB disk)**: `Qwen/Qwen3-Embedding-0.6B-GGUF` `Q8_0` (`639,150,592 B`) + fast `gpustack/bge-reranker-v2-m3-GGUF` `Q4_0` (`422,156,704 B`).
     - Auto-provisions official pinned `ggml-org/llama.cpp` `b13132` binaries across all 6 OS×Arch targets (Range 206 resume, streaming SHA-256, tar-slip guard, process-group teardown, 10-min idle unload, `<8 GB` RAM protection).
 - **Cordis bridge** registers `ctx.memory`, `ctx.memoryEngine`, and `ctx.memoryExtractionEvidence`. It exposes scoped source receipts, model usage, and backup, restore, and Doctor operations. [Pipeline reference](../../packages/experimental/memory-pipeline/README.md)
-- **Orsus Memory Studio** exposes source excerpts, historical inspection, and runtime and storage settings. The release workflow defines the six target architectures. [Release workflow](../../.github/workflows/memory-release-matrix.yml)
+- **Orsus Memory Studio** exposes source excerpts, 5-kind Summaries/Mental Models (`profile`, `entity`, `topic`, `timeline`, `environment`), historical inspection, and runtime and storage settings. The release workflow defines the six target architectures. [Release workflow](../../.github/workflows/memory-release-matrix.yml)
 
 ---
 
@@ -284,7 +290,7 @@ These measurements retain the original dates, model settings, and evaluation sco
   - `Qwen/Qwen3-Embedding-0.6B`: `Recall@1 = 1.00`, avg margin `+0.6127`, `paired_query_doc_cosine = 0.820438` (`memory-query-v1`), warm `p50 = 91.53 ms`.
   - `BAAI/bge-m3`: `Recall@1 = 1.00`, avg margin `+0.4671`, `paired_query_doc_cosine = 1.0000` (no query instruction verified), typed `bge_m3_learned_lexical` sparse weights verified, warm `p50 = 150.81 ms`, MPS cleanly evicted back to `0.0 MiB`.
   - Rerankers: `Qwen3-Reranker-0.6B` `Top-1 = 1.00` (`raw_logit_difference`, warm `p50 = 311.46 ms`) vs `BAAI/bge-reranker-v2-m3` `Top-1 = 1.00` (`cross_encoder_logit`, warm `p50 = 22.38 ms`).
-- **Empirical Task Effectiveness (Plane C) & Final v3 Frozen `v4` Three-Axis Summary (`memory-system/reports/v3_evaluation_report.md`, `memory-system/reports/frozen_v4_stats_summary.json`, `memory-system/progress.json`)**:
+- **Empirical Task Effectiveness (Plane C) & Final v3 Frozen `v4` Three-Axis Summary (`memory-system/reports/v3_evaluation_report.md`, `memory-system/reports/frozen_v4_stats_summary.json`, historical pre-v9 `memory-system/progress.json`)**:
   - **Axis A (Spec Coverage)**: `node memory-system/scripts/memory-ctl.mjs check-coverage --mode=full` **PASS** (`115/115` reqs `verified`, `251/251` unique symbols across `15` homonym groups, `122/122` display eqs / `162` sub-relations / `R_note` locked negative-only, `395/395` inline+table TeX, `15/15` Mermaid diagrams, `130/130` refs, `15` profiles, `232/232` traceability rows `verified`, `42/42` active eval run dirs on disk, and `check_no_hardcoding.py` Rules 1–5 PASS with `0/45` retired v2 gates).
   - **Axis B (Engineering, Live Runtime & Release Readiness)**: **6/6 peer components reviewed & PASS**, **23/23 (100%) combined targeted storage mutations killed** (PG17 + Release `node:sqlite` + Layer 0 + v3 MemCell/MentalModel `D_closure`), **12/12 uncontended PG17 soak & dual-index targets MET** (`soak_and_migration_v3_report.json`), **7/7 live Gemini `doctor` PASS**, **6-arch `llama.cpp` `b13132` runtime provisioner live-verified** (`darwin-arm64` + `linux-arm64` Docker), **241+ Desktop/UI/Profile/Resident/Autonomy Vitest PASS** + `verify-client-ui-i18n` (`1,566` files) + `memory-release-smoke.mjs` (`95 ms`) + `.github/workflows/memory-release-matrix.yml` + dark/light real-host QA GIF (`orsus-memory-v3-demo.gif`), and **36/37 live v3 Ch. 23.9 + Ch. 24 lifecycle PASS** (`lifecycle_results_v3_gemini.json`, `deletion_leak_rate = 0.0`, `CH24-E2E-FULL = PASS`, 1/37 `LC-04-POS` historical literal miss disclosed; Wave 2 `lifecycle_results_gemini.json` 37/37 & Wave 1 `lifecycle_results.json` 36/37 archived untouched).
   - **Axis C (Empirical Task Effectiveness — Frozen `evaluation_plan_v4_gemini.yaml` `SHA-256: 883004c4687b66b2d301504390d2bac05d441de1c9761dcd0befcc1a8ee7cc60`, `$11.7611` across 10 held-out runs, 0 errors)**: **`effectiveness_demonstrated` on pooled (`N=120 / 48 cl`) and long-horizon (`>64k`, `N=58 / 22 cl`) memory effectiveness** (Wave 1 `3a4b2062...` & Wave 2 `fd99e90a...` archives preserved untouched):

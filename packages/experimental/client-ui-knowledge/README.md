@@ -39,7 +39,7 @@ The workspace scrolls inside its panel. Counts describe loaded items; the Source
 
 The canvas graph groups repeated source/relation/target records into counted connections. Its initial snapshot contains at most 300 edges and 120 entity summaries; fact pagination does not fetch additional edges. The force simulation, graph zoom controls, entity selection, local neighborhoods, and time filtering operate on that loaded projection, not the complete memory database.
 
-The Mental Models view groups authorized profiles, topic scenes, entities, environment models, and previously stored timelines. Topic pages show the cluster count when provided. Memory Settings lets you choose a citation verification model separately from extraction and reasoning.
+The Summaries view groups authorized profile, topic, entity, environment, and previously stored timeline summaries. Topic pages show the cluster count when provided. Memory Settings lets you choose a citation verification model separately from extraction and reasoning.
 
 ### Configuration
 

@@ -2096,10 +2096,10 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic MemScene, Entity, and Environment Mental Models.
+   * Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic, Entity, and Environment summaries.
    * @param request - optional force refresh toggle.
    * @param signal - cancellation for this call.
-   * @returns refreshed Mental Models, or an explicit `llmNotConfigured` flag when Orsus has no configured LLM.
+   * @returns refreshed summaries (Mental Models), or an explicit `llmNotConfigured` flag when Orsus has no configured LLM.
    * @throws RemoteError when unsigned, invalid, or reflection fails unexpectedly.
    */
   @Remote

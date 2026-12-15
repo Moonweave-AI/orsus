@@ -156,12 +156,15 @@ export type KnowledgePort = TypertRemoteNamespaceMap['knowledgePage'] & {
     request: MemoryExplorerRepairEngineRequest,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<MemoryExplorerEngineStatus>>
-  /** List consolidated v3 Mental Models (Profile, Entity, Topic) across authorized scopes. */
+  /**
+   * List consolidated memory summaries across all five Mental Model kinds
+   * (`profile`, `entity`, `topic`, `timeline`, `environment`) in authorized scopes.
+   */
   readonly listMentalModels?: (
     request: MemoryExplorerListMentalModelsRequest,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<MemoryExplorerListMentalModelsResult>>
-  /** Trigger LLM-native Reflect consolidation to refresh Mental Models in the active Space. */
+  /** Trigger LLM-native Reflect consolidation to refresh summaries across authorized Mental Model kinds. */
   readonly triggerReflect?: (
     request: MemoryExplorerTriggerReflectRequest,
     signal?: AbortSignal,
