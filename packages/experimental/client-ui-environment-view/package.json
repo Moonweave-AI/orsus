@@ -64,6 +64,7 @@
     "@moonweaveai/orsus-brand": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
     "@moonweaveai/orsus-util-crypto": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "ws": "^8.21.3",
     "zod": "^4.4.3"
@@ -93,7 +94,6 @@
     "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
-    "@moonweaveai/orsus-util-values": "workspace:*",
     "@novnc/novnc": "1.5.0",
     "@testing-library/react": "^16.3.3",
     "@types/ws": "^8.18.1",

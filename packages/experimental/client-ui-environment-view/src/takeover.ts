@@ -15,9 +15,17 @@ import type {
 import type { SessionId } from '@moonweaveai/orsus-session'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
-import type { EnvironmentTakeoverData, EnvironmentTakeoverReturnedData, EnvironmentTakeoverReturnReason } from './session-events.ts'
+import type {
+  ComputerTakeoverData,
+  ComputerTakeoverReason,
+  ComputerTakeoverReturnedData,
+  ComputerTakeoverReturnReason,
+  ComputerTakeoverStartedData,
+  ComputerTakeoverTarget,
+} from './session-events.ts'
 import { registerTakeoverSummaryContext } from './summary-context.ts'
 import type { TakeoverId, TakeoverView, ViewId, ViewSurface } from './types.ts'
 import './session-events.ts'
@@ -34,12 +42,24 @@ declare module '@moonweaveai/cordis' {
   }
 }
 
+/** Optional target and acquisition-reason overrides for {@link EnvironmentTakeover.start}. */
+export interface StartTakeoverOptions {
+  /** Computer target class; when omitted, resolves to `'host'` for same-world bindings and `'environment'` otherwise. */
+  readonly target?: ComputerTakeoverTarget | undefined
+  /** Why the human took control; when omitted, resolves to `'manual'`. */
+  readonly reason?: ComputerTakeoverReason | undefined
+}
+
 /** One takeover as Host code sees it. */
 export interface TakeoverRecord {
   /** Identity of the takeover. */
   readonly id: TakeoverId
   /** Session whose environment the human controls. */
   readonly sessionId: SessionId
+  /** Computer target class (`'host'`, `'environment'`, or `'tab'`). */
+  readonly target: ComputerTakeoverTarget
+  /** Why the human took control (`'mouse'`, `'keyboard'`, `'manual'`, or `'signin'`). */
+  readonly reason: ComputerTakeoverReason
   /** Environment bound to the Session when the takeover started. */
   readonly environmentId: EnvironmentId
   /** Surface the human took over. */
@@ -93,7 +113,7 @@ interface ActiveTakeover {
   preparation: Promise<void> | undefined
   input: Promise<void> | undefined
   revoked: boolean
-  returnData: EnvironmentTakeoverReturnedData | undefined
+  returnData: ComputerTakeoverReturnedData | undefined
   shutdownFailure: EnvironmentViewError | undefined
   readonly done: PromiseWithResolvers<void>
   returning: Promise<TakeoverRecord> | undefined
@@ -121,10 +141,36 @@ function untilAborted(signal: AbortSignal): Promise<never> {
   })
 }
 
+/** Explicit default resolution for {@link EnvironmentTakeover.start}. */
+function resolveStartTakeover(
+  isolation: 'same-world' | 'container' | 'vm' | 'remote',
+  options: StartTakeoverOptions | undefined,
+): { readonly target: ComputerTakeoverTarget; readonly reason: ComputerTakeoverReason } {
+  return {
+    target: options?.target ?? (isolation === 'same-world' ? 'host' : 'environment'),
+    reason: options?.reason ?? 'manual',
+  }
+}
+
+function startedAuditSummary(target: ComputerTakeoverTarget): string {
+  switch (target) {
+    case 'environment':
+      return 'Human took control of the environment.'
+    case 'host':
+      return 'Human took control of this computer.'
+    case 'tab':
+      return 'Human took control of the browser tab.'
+    /* v8 ignore next 2 -- closed ComputerTakeoverTarget union. */
+    default:
+      return assertNever(target, 'ComputerTakeoverTarget')
+  }
+}
+
 /**
- * Tracks takeovers per Session. A takeover starts only on a Session bound to an isolated environment, pauses the
- * Agent's new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or
- * the Agent goes away. Each start and return is a logged `environment/takeover` Session event.
+ * Tracks takeovers per Session. A takeover starts on a Session bound to an isolated environment (or an opted-in
+ * same-world Host browser), pauses the Agent's new tool calls, and ends by an explicit return, by the configured
+ * maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `computer/takeover`
+ * Session event.
  */
 export class EnvironmentTakeover extends Service {
   static inject = ['environments', 'environmentBindings', 'systemPrompt', 'sessionProjections']
@@ -236,12 +282,14 @@ export class EnvironmentTakeover extends Service {
    * @param agent - the Agent whose Session is bound to the environment.
    * @param surface - what the human takes over.
    * @param viewId - attached stream allowed to submit human input, including when claiming an approved takeover.
+   * @param options - optional target and acquisition-reason overrides; defaults to `'environment'` (or `'host'` in
+   *   same-world mode) and `'manual'`.
    * @returns the started or claimed takeover.
    * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
    *   `VIEW_SURFACE_UNAVAILABLE` without a display, `VIEW_TAKEOVER_ACTIVE` if another viewer owns input,
    *   `VIEW_CLOSED` while the plugin stops, or `VIEW_LOG_FAILED` if the start could not be logged.
    */
-  start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord {
+  start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord {
     if (this.disposing) throw new EnvironmentViewError('The takeover service is stopping.', 'VIEW_CLOSED')
     const binding = this.ctx.environmentBindings.current(agent)
     if (binding === undefined) throw new EnvironmentViewError('The Session is not bound to an environment.', 'VIEW_NOT_BOUND')
@@ -263,14 +311,25 @@ export class EnvironmentTakeover extends Service {
     if (this.ctx.environments.isInputBlocked(binding.data.environmentId)) {
       throw new EnvironmentViewError('A takeover is already in progress for this environment.', 'VIEW_TAKEOVER_ACTIVE')
     }
+    const resolved = resolveStartTakeover(binding.data.isolation, options)
     const record: TakeoverRecord = {
       id: brandString<TakeoverId>(randomUUID()),
       sessionId: agent.id,
+      target: resolved.target,
+      reason: resolved.reason,
       environmentId: binding.data.environmentId,
       surface,
       startedAt: this.clock.now().getTime(),
     }
-    const data = { phase: 'started', takeoverId: record.id, surface, environmentId: record.environmentId } as const
+    const data: ComputerTakeoverStartedData = {
+      phase: 'started',
+      takeoverId: record.id,
+      target: record.target,
+      reason: record.reason,
+      startedAt: record.startedAt,
+      surface,
+      ...(record.target === 'environment' ? { environmentId: record.environmentId } : {}),
+    }
     this.starting.add(agent.id)
     try {
       this.append(agent, data)
@@ -290,6 +349,7 @@ export class EnvironmentTakeover extends Service {
     }
     entry.inputLease = this.ctx.environments.beginExclusiveInput(record.environmentId, record.id, {
       drainTimeoutMs: this.config.inputDrainTimeoutMs,
+      reason: record.reason,
       signal: drainAbort.signal,
     }).then((lease) => {
       entry.inputLeaseToken = lease.token
@@ -307,13 +367,13 @@ export class EnvironmentTakeover extends Service {
    * Concurrent calls share the first return. If the Session append fails, human input stays revoked and
    * Agent calls stay paused. A later call retries the same return record.
    * @param sessionId - Session whose takeover ends.
-   * @param reason - why control returns.
+   * @param returnReason - why control returns.
    * @returns the ended takeover.
    * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress, or `VIEW_LOG_FAILED` on a failed append.
    * @remarks A desktop release failure rejects with `VIEW_INPUT_RELEASE_FAILED` before summarization or logging.
    * Human input stays revoked and Agent calls stay paused until the release is sent.
    */
-  returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord> {
+  returnControl(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord> {
     const entry = this.active.get(sessionId)
     if (entry === undefined) return Promise.reject(new EnvironmentViewError('No takeover is in progress for this Session.', 'VIEW_NO_TAKEOVER'))
     if (entry.returning !== undefined) return entry.returning
@@ -323,7 +383,7 @@ export class EnvironmentTakeover extends Service {
     const returning = Promise.withResolvers<TakeoverRecord>()
     entry.returning = returning.promise
     if (newlyRevoked) this.notifyInput(sessionId, 'environment/takeover-input-revoked')
-    void this.finish(entry, reason).then(
+    void this.finish(entry, returnReason).then(
       (record) => { entry.returning = undefined; returning.resolve(record) },
       (error: unknown) => { entry.returning = undefined; returning.reject(error) },
     )
@@ -427,9 +487,9 @@ export class EnvironmentTakeover extends Service {
     }
   }
 
-  private returnQuietly(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): void {
+  private returnQuietly(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): void {
     if (!this.active.has(sessionId)) return
-    this.returnControl(sessionId, reason).catch((error: unknown) => {
+    this.returnControl(sessionId, returnReason).catch((error: unknown) => {
       if (error instanceof EnvironmentViewError && error.code === 'VIEW_INPUT_RELEASE_FAILED') {
         this.ctx.logger.warn(error.message, { sessionId })
         return
@@ -438,7 +498,7 @@ export class EnvironmentTakeover extends Service {
     })
   }
 
-  private async finish(entry: ActiveTakeover, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord> {
+  private async finish(entry: ActiveTakeover, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord> {
     const { record } = entry
     if (entry.inputLeaseToken === undefined) entry.drainAbort.abort()
     if (entry.input !== undefined) await entry.input
@@ -455,15 +515,25 @@ export class EnvironmentTakeover extends Service {
       }
       if (entry.preparation !== undefined) await entry.preparation
       const summary = await this.summarize(record)
+      const endedAt = this.clock.now().getTime()
       entry.returnData = {
-        phase: 'returned', takeoverId: record.id, surface: record.surface, environmentId: record.environmentId, reason,
-        durationMs: this.clock.now().getTime() - record.startedAt, ...summary === undefined ? {} : { summary },
+        phase: 'returned',
+        takeoverId: record.id,
+        target: record.target,
+        reason: record.reason,
+        returnReason,
+        startedAt: record.startedAt,
+        endedAt,
+        durationMs: Math.max(0, endedAt - record.startedAt),
+        surface: record.surface,
+        ...(record.target === 'environment' ? { environmentId: record.environmentId } : {}),
+        ...(summary === undefined ? {} : { summary }),
       }
     }
     const returned = entry.returnData
     this.append(entry.agent, returned)
     const audit = this.enqueueAudit(record, returned)
-    await this.releaseInputLease(entry)
+    await this.releaseInputLease(entry, returned.returnReason)
     this.active.delete(record.sessionId)
     entry.done.resolve()
     this.publish(record, returned)
@@ -471,12 +541,12 @@ export class EnvironmentTakeover extends Service {
     return record
   }
 
-  private async releaseInputLease(entry: ActiveTakeover): Promise<void> {
+  private async releaseInputLease(entry: ActiveTakeover, returnReason: ComputerTakeoverReturnReason): Promise<void> {
     const lease = await entry.inputLease.catch(() => undefined)
     const token = entry.inputLeaseToken ?? lease?.token
     entry.inputLeaseToken = undefined
     if (token !== undefined) {
-      this.ctx.environments.endExclusiveInput(entry.record.environmentId, token)
+      this.ctx.environments.endExclusiveInput(entry.record.environmentId, token, returnReason)
     }
   }
 
@@ -524,29 +594,29 @@ export class EnvironmentTakeover extends Service {
     }
   }
 
-  private append(agent: Agent, data: EnvironmentTakeoverData): void {
+  private append(agent: Agent, data: ComputerTakeoverData): void {
     try {
-      agent.session.append('environment/takeover', data)
+      agent.session.append('computer/takeover', data)
     } catch (cause) {
       throw new EnvironmentViewError('The takeover transition could not be saved to the Session.', 'VIEW_LOG_FAILED', { cause })
     }
   }
 
-  private publish(record: TakeoverRecord, data: EnvironmentTakeoverData): void {
+  private publish(record: TakeoverRecord, data: ComputerTakeoverData): void {
     try {
-      this.ctx.emit('environment/takeover', record.sessionId, data)
+      this.ctx.emit('computer/takeover', record.sessionId, data)
     } catch {
       // The Session transition committed before publication.
       this.ctx.logger.warn('A takeover observer could not be notified.', { phase: data.phase })
     }
   }
 
-  private enqueueAudit(record: TakeoverRecord, data: EnvironmentTakeoverData): Promise<void> {
+  private enqueueAudit(record: TakeoverRecord, data: ComputerTakeoverData): Promise<void> {
     this.auditTail = this.auditTail.then(() => this.audit(record, data))
     return this.auditTail
   }
 
-  private async audit(record: TakeoverRecord, data: EnvironmentTakeoverData): Promise<void> {
+  private async audit(record: TakeoverRecord, data: ComputerTakeoverData): Promise<void> {
     try {
       const stream = this.ctx.get('humanInbox')?.auditStream
       if (stream === undefined) return
@@ -554,11 +624,15 @@ export class EnvironmentTakeover extends Service {
         kind: 'environment-takeover',
         actor: { kind: 'system', source: 'environment-view' },
         subject: record.environmentId,
-        summary: data.phase === 'started' ? 'Human took control of the environment.'
+        summary: data.phase === 'started' ? startedAuditSummary(record.target)
           : data.summary?.replace(/\s+/gu, ' ').trim() || 'Human takeover ended.',
         detail: {
-          phase: data.phase === 'started' ? 'started' : 'ended', takeoverId: record.id, surface: record.surface,
-          ...(data.phase === 'returned' ? { reason: data.reason, durationMs: data.durationMs } : {}),
+          phase: data.phase === 'started' ? 'started' : 'ended',
+          takeoverId: record.id,
+          target: record.target,
+          reason: record.reason,
+          surface: record.surface,
+          ...(data.phase === 'returned' ? { returnReason: data.returnReason, durationMs: data.durationMs } : {}),
         },
       }, { redact: true })
     } catch {

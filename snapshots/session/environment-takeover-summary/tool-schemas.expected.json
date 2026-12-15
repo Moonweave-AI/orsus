@@ -66,6 +66,72 @@
       }
     },
     {
+      "name": "dispatch_harness",
+      "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short (3-6 word) label describing this task."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Complete self-contained task prompt for the selected harness."
+          },
+          "harness": {
+            "type": "string",
+            "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
+          },
+          "required_capabilities": {
+            "type": "array",
+            "description": "Optional capabilities required from candidate harnesses.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "streaming",
+                "worktree",
+                "steer",
+                "approvalForwarding",
+                "mcp",
+                "structuredDiff"
+              ]
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree and branch for this run."
+          },
+          "allow_failover": {
+            "type": "boolean",
+            "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional USD budget cap for this run."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
       "name": "edit",
       "description": "Edit an existing UTF-8 text file by replacing literal text.",
       "parameters": {
@@ -109,7 +175,7 @@
     },
     {
       "name": "environment",
-      "description": "Inspect and manage the environment your tools run in. Actions:\n- status: facts of the environment, its snapshots, forwarded ports, and pending changes.\n- snapshot: save the environment state; optional label.\n- restore: replace the environment state with a snapshot (snapshotId from status). Asks for approval; applies when your next turn starts.\n- request_change: change = widen_network (domains), add_gpu (gpus = total wanted), or change_image (image = digest-pinned reference), with a reason. Asks for approval. Network changes apply at the next request; GPU and image changes restart the environment when your next turn starts.\n- request_change with takeover = browser (and a reason) asks a human to take over your browser, for example to sign in. Never type their passwords yourself. When they approve, your later tool calls wait until they return control; then you see a summary of the pages visited, the cookies set by domain (names only), and the files touched.\n- forward_port: expose a server listening on port inside the environment as a URL the Host browser can open; close: true ends the forward.",
+      "description": "Inspect and manage the environment your tools run in. Actions:\n- status: facts of the environment (including targetKind: host | container | ssh, SSH host/latency/health, available SSH targets, snapshots, forwarded ports, and pending changes).\n- snapshot: save the environment state; optional label.\n- restore: replace the environment state with a snapshot (snapshotId from status). Asks for approval; applies when your next turn starts.\n- request_change: change = widen_network (domains), add_gpu (gpus = total wanted), change_image (image = digest-pinned reference), or switch_target (target = host | container | ssh, plus sshProfile when target = ssh), with a reason. Asks for approval.\n- request_change with takeover = browser (and a reason) asks a human to take over your browser, for example to sign in. Never type their passwords yourself. When they approve, your later tool calls wait until they return control; then you see a summary of the pages visited, the cookies set by domain (names only), and the files touched.\n- forward_port: expose a server listening on port inside a container or SSH environment as a URL the Host browser can open; close: true ends the forward.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -134,11 +200,12 @@
           },
           "change": {
             "type": "string",
-            "description": "request_change: widen_network, add_gpu, or change_image.",
+            "description": "request_change: widen_network, add_gpu, change_image, or switch_target.",
             "enum": [
               "widen_network",
               "add_gpu",
-              "change_image"
+              "change_image",
+              "switch_target"
             ]
           },
           "takeover": {
@@ -162,6 +229,19 @@
           "image": {
             "type": "string",
             "description": "request_change change_image: digest-pinned image reference, name@sha256:<digest>."
+          },
+          "target": {
+            "type": "string",
+            "description": "request_change switch_target: destination execution target (host, container, or ssh).",
+            "enum": [
+              "host",
+              "container",
+              "ssh"
+            ]
+          },
+          "sshProfile": {
+            "type": "string",
+            "description": "request_change switch_target (when target is ssh): SSH profile id or alias listed by status."
           },
           "reason": {
             "type": "string",
@@ -194,6 +274,57 @@
         },
         "required": [
           "plan"
+        ]
+      }
+    },
+    {
+      "name": "fan_out_harnesses",
+      "description": "Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short label for the fan-out comparison group."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Shared task prompt dispatched to every selected harness."
+          },
+          "harnesses": {
+            "type": "array",
+            "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"]).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority applied to every spawned branch.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree for each harness (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional base repository directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional per-branch USD budget cap."
+          }
+        },
+        "required": [
+          "description",
+          "prompt",
+          "harnesses"
         ]
       }
     },
@@ -246,6 +377,43 @@
         },
         "required": [
           "pattern"
+        ]
+      }
+    },
+    {
+      "name": "harness_run_control",
+      "description": "Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner).",
+            "enum": [
+              "list",
+              "steer",
+              "pause",
+              "resume",
+              "cancel",
+              "diff",
+              "accept_winner"
+            ]
+          },
+          "run_id": {
+            "type": "string",
+            "description": "Target run id (required for steer, pause, resume, cancel, diff, accept_winner)."
+          },
+          "fan_out_id": {
+            "type": "string",
+            "description": "Fan-out comparison group id (required for accept_winner)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Steering instruction message (required for steer)."
+          }
+        },
+        "required": [
+          "action"
         ]
       }
     },
@@ -330,6 +498,19 @@
               "children",
               "descendants"
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "list_harnesses",
+      "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "probe": {
+            "type": "boolean",
+            "description": "Run a fresh live binary/version/auth probe before returning results (default false)."
           }
         }
       }

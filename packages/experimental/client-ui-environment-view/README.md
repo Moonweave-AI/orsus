@@ -66,7 +66,7 @@ The Client plugin registers the `environment` tab type, one view model per Sessi
 <a id="model-experience"></a>
 ## Model Experience
 
-Indirectly, through the logged `environment/takeover` `returned` summary injected into request context (visited origins, cookie names by domain, and workspace file changes) until the turn producing an assistant message from that request completes, with taint tracking reporting the summary as an untrusted observation before dispatching any request containing it.
+Indirectly, through the logged `computer/takeover` `returned` summary injected into request context (visited origins, cookie names by domain, and workspace file changes, plus target and duration notices for `host` and `tab` takeovers) until the turn producing an assistant message from that request completes, with taint tracking reporting the summary as an untrusted observation before dispatching any request containing it.
 
 #### KV Cache effect
 

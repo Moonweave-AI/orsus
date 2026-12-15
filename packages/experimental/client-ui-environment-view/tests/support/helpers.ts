@@ -122,12 +122,13 @@ export function environmentsOf(
     beginExclusiveInput: (
       id: EnvironmentId,
       owner: string,
-      opts?: { drainTimeoutMs?: number; signal?: AbortSignal },
+      opts?: Parameters<InputLeaseController['beginExclusiveInput']>[2],
     ) => inputLeases.beginExclusiveInput(id, owner, opts),
     endExclusiveInput: (
       id: EnvironmentId,
       token: Parameters<InputLeaseController['endExclusiveInput']>[1],
-    ) => inputLeases.endExclusiveInput(id, token),
+      returnReason?: Parameters<InputLeaseController['endExclusiveInput']>[2],
+    ) => inputLeases.endExclusiveInput(id, token, returnReason),
     isInputBlocked: (id: EnvironmentId) => inputLeases.isInputBlocked(id),
     activeInputCount: (id: EnvironmentId) => inputLeases.activeInputCount(id),
     registerSupervisedBrowser: (browser: Parameters<SupervisedBrowserRegistry['register']>[0]) => supervisedBrowsers.register(browser),

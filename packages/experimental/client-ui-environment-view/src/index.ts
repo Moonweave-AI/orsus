@@ -39,11 +39,16 @@ export type { ConfigInput } from './config.ts'
 export { EnvironmentViewError } from './errors.ts'
 export type { EnvironmentViewErrorCode } from './errors.ts'
 export { EnvironmentTakeover, takeoverView } from './takeover.ts'
-export type { TakeoverRecord, TakeoverSummarizer } from './takeover.ts'
+export type { StartTakeoverOptions, TakeoverRecord, TakeoverSummarizer } from './takeover.ts'
 export { renderTakeoverSummary, takeoverSummaryProjection } from './summary-context.ts'
 export type { PendingTakeoverSummary, TakeoverSummaryState } from './summary-context.ts'
 export type {
-  EnvironmentTakeoverData, EnvironmentTakeoverReturnedData, EnvironmentTakeoverReturnReason, EnvironmentTakeoverStartedData,
+  ComputerTakeoverData,
+  ComputerTakeoverReason,
+  ComputerTakeoverReturnedData,
+  ComputerTakeoverReturnReason,
+  ComputerTakeoverStartedData,
+  ComputerTakeoverTarget,
 } from './session-events.ts'
 export type * from './types.ts'
 export type { VncChannel, VncOpener } from './vnc.ts'
@@ -1065,7 +1070,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
         const readyId = connected === undefined ? null : viewId
         if (readyId !== null) {
           this.attached.set(viewId, { agent, surface, peer, environmentId: binding.data.environmentId, signal: connectionSignal })
-          const offTakeover = this.ctx.on('environment/takeover', emitTakeover)
+          const offTakeover = this.ctx.on('computer/takeover', emitTakeover)
           const offInput = this.ctx.on('environment/takeover-input-revoked', emitTakeover)
           const offReady = this.ctx.on('environment/takeover-input-ready', emitTakeover)
           const offPause = this.ctx.on('environment/pause', emitPause)

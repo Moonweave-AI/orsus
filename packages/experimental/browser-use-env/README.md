@@ -86,7 +86,7 @@ const { contextId } = await browser.ready()
 
 #### What the model sees
 
-Nothing changes in tool names, schemas, or prompt text: the mounted provider keeps its own tool names, for example `browser_navigate` from Playwright MCP. Its browser tools operate on pages that live inside the Agent's environment; their results are ordinary tool results. After a human takes over the browser and returns control, the summary this package produces is logged in the `returned` record of `environment/takeover` and shown to the next step by the environment view.
+Nothing changes in tool names, schemas, or prompt text: the mounted provider keeps its own tool names, for example `browser_navigate` from Playwright MCP. Its browser tools operate on pages that live inside the Agent's environment; their results are ordinary tool results. After a human takes over the browser and returns control, the summary this package produces is logged in the `returned` record of `computer/takeover` and shown to the next step by the environment view.
 
 #### Token effect
 

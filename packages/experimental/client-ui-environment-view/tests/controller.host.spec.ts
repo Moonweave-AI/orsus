@@ -311,7 +311,15 @@ describe('EnvironmentViewController', () => {
       expect(collector.items[0]).toEqual({ type: 'ready', surface: 'browser', viewId, takeover: null, controlling: false })
       const started = controller.startTakeover(fake.agent, 'browser', viewId, signal())
       await vi.waitFor(() => { expect(collector.items).toContainEqual({ type: 'takeover', takeover: started, controlling: true }) })
-      ctx.emit('environment/takeover', sid('other'), { phase: 'started', takeoverId: started.id, surface: 'browser', environmentId: eid('env-a') })
+      ctx.emit('computer/takeover', sid('other'), {
+        phase: 'started',
+        takeoverId: started.id,
+        target: 'environment',
+        reason: 'manual',
+        startedAt: started.startedAt,
+        surface: 'browser',
+        environmentId: eid('env-a'),
+      })
       await controller.returnTakeover(fake.agent, signal())
       await vi.waitFor(() => { expect(collector.items.at(-1)).toEqual({ type: 'takeover', takeover: null, controlling: false }) })
       abort.abort()
@@ -494,7 +502,7 @@ describe('EnvironmentViewController', () => {
         await resumed
       }
       expect(await resumed).toBe(0)
-      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason })
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: reason })
       expect(pointerWrites).toEqual([press, release])
       expect(collector.finished).toBe(false)
     })
@@ -561,7 +569,7 @@ describe('EnvironmentViewController', () => {
       await vi.waitFor(() => { expect(controller.takeover.current(fake.agent.id)).toBeUndefined() })
       expect(channelClosed).toBe(1)
       expect(pointerWrites).toEqual([press, release])
-      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'released' })
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: 'released' })
     })
 
     it('retries desktop button release after a write error and resumes once the release succeeds', async () => {
@@ -586,7 +594,7 @@ describe('EnvironmentViewController', () => {
       await controller.returnTakeover(fake.agent, signal())
       expect(write).toHaveBeenLastCalledWith(release, expect.any(Function))
       expect(controller.takeover.current(fake.agent.id)).toBeUndefined()
-      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', reason: 'human' })
+      expect(fake.appended.at(-1)?.data).toMatchObject({ phase: 'returned', returnReason: 'human' })
     })
 
     it('refuses input from another attached viewer during the initiating viewer’s takeover', async () => {

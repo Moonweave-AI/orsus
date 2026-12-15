@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/computer-takeover-events/guide.md
+/:
+  en: e60b89f8469cac16
+  zh: 2d67f7492aebe734
+/computer-takeover-events-and-generalized-input-leases:
+  en: 9bb317e6df65e59f
+  zh: 8ab963c06eebd179
+/computer-takeover-events-and-generalized-input-leases/change:
+  en: 52dc66b1b55070fa
+  zh: 38122617807bed75
+/computer-takeover-events-and-generalized-input-leases/migration:
+  en: 77692a600ec435e6
+  zh: fa2daa4e53ea4d97

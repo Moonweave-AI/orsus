@@ -113,7 +113,7 @@ export async function apply(ctx: Context): Promise<void> {
         files: undefined,
       }, BrowserConfig({}))),
       // The human signs in elsewhere and hands control back after the takeover is logged, before the next model request.
-      inner.on('environment/takeover', (sessionId, data) => {
+      inner.on('computer/takeover', (sessionId, data) => {
         if (data.phase === 'started') pending.add(sessionId)
       }),
       inner.on('agent/request', async ({ agent }, next) => {

@@ -86,7 +86,7 @@ const { contextId } = await browser.ready()
 
 #### 模型看到什么
 
-工具名称、schema 和提示文本均无变化：所挂载的提供方保留自己的工具名称，例如 Playwright MCP 的 `browser_navigate`。其浏览器工具操作位于智能体环境内的页面；其结果是普通工具结果。人接管浏览器并返回控制权后，本包生成的摘要记录在 `environment/takeover` 的 `returned` 记录中，并由环境视图展示给下一步。
+工具名称、schema 和提示文本均无变化：所挂载的提供方保留自己的工具名称，例如 Playwright MCP 的 `browser_navigate`。其浏览器工具操作位于智能体环境内的页面；其结果是普通工具结果。人接管浏览器并返回控制权后，本包生成的摘要记录在 `computer/takeover` 的 `returned` 记录中，并由环境视图展示给下一步。
 
 #### Token 影响
 
