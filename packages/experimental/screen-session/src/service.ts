@@ -1,0 +1,1041 @@
+/**
+ * Default implementation of `ctx.screenSession` (`ScreenSessionService`): explicit
+ * request resolution, work Session binding, full-screen state machine, pointer/keyboard
+ * takeover timers on an injectable clock, double-Escape stop chord, review routing,
+ * orb visibility, and quiescent disposal.
+ * @module @moonweaveai/orsus-experimental-screen-session/service
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type {} from '@moonweaveai/orsus-llm'
+import { SessionId, type Session } from '@moonweaveai/orsus-session'
+import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
+import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
+import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
+import type { Config } from './config.ts'
+import { ScreenSessionError } from './errors.ts'
+import type { ScreenClosedEventData, ScreenOpenedEventData, ScreenStateEvent } from './events.ts'
+import {
+  SPEED_PRESETS,
+  ScreenSessionId,
+  type ApprovalId,
+  type DisplayInfo,
+  type EscPressResult,
+  type InFlightInputInfo,
+  type PauseCause,
+  type PersonInput,
+  type ReviewResolutionOptions,
+  type ScreenDisplayProvider,
+  type ScreenMark,
+  type ScreenSessionActor,
+  type ScreenSessionHandle,
+  type ScreenSessionRequest,
+  type ScreenSessionService,
+  type ScreenSessionSnapshot,
+  type ScreenSessionSpec,
+  type ScreenState,
+  type StepCaption,
+  type StopReason,
+} from './types.ts'
+
+/** Optional synchronous model image-input predicate injected into {@link ScreenSessionServiceImpl}. */
+export type ModelImageInputChecker = (provider: string, model: string) => boolean | undefined
+
+interface PauseWaiter {
+  readonly resolve: () => void
+  readonly reject: (error: Error) => void
+  readonly cleanup: () => void
+}
+
+interface ActiveScreenSession {
+  readonly id: ScreenSessionId
+  readonly spec: ScreenSessionSpec
+  readonly session: Session
+  readonly controller: AbortController
+  readonly openedAt: number
+  state: ScreenState
+  hidden: boolean
+  lastStep: StepCaption | undefined
+  pointerTravelPx: number
+  resumeTimer: TimerHandle | undefined
+  escTimer: TimerHandle | undefined
+  stopHintExpiresAt: number | undefined
+  inFlightInput: InFlightInputInfo | undefined
+  closedAt: number | undefined
+  closedEventLogged: boolean
+  closed: boolean
+  takeoverCount: number
+  totalTakeoverMs: number
+  readonly pauseWaiters: Set<PauseWaiter>
+}
+
+const MODELS_SETTING_HINT = 'Settings › Models'
+
+function validateNonBlank(value: string, label: string): void {
+  if (value.trim().length === 0) {
+    throw new ScreenSessionError(`${label} must be a non-blank string.`, 'SCREEN_SESSION_INPUT_INVALID')
+  }
+}
+
+function validateDisplayInfo(display: DisplayInfo): DisplayInfo {
+  validateNonBlank(display.id, 'display.id')
+  validateNonBlank(display.name, 'display.name')
+  if (!Number.isFinite(display.bounds.x) || !Number.isFinite(display.bounds.y)
+    || !Number.isFinite(display.bounds.width) || display.bounds.width <= 0
+    || !Number.isFinite(display.bounds.height) || display.bounds.height <= 0) {
+    throw new ScreenSessionError(
+      `Display "${display.id}" reported invalid bounds (${display.bounds.width}x${display.bounds.height}).`,
+      'SCREEN_SESSION_INPUT_INVALID',
+      { displayId: display.id },
+    )
+  }
+  if (!Number.isFinite(display.scaleFactor) || display.scaleFactor <= 0) {
+    throw new ScreenSessionError(
+      `Display "${display.id}" reported invalid scaleFactor ${String(display.scaleFactor)}.`,
+      'SCREEN_SESSION_INPUT_INVALID',
+      { displayId: display.id },
+    )
+  }
+  return {
+    id: display.id,
+    name: display.name,
+    bounds: {
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+    },
+    scaleFactor: display.scaleFactor,
+    primary: display.primary,
+  }
+}
+
+function buildUnverifiedInputNotice(input: InFlightInputInfo): string {
+  const target = input.label === undefined
+    ? `${input.action} (tier ${input.tier})`
+    : `${input.action} "${input.label}" (tier ${input.tier})`
+  return `Stopped while ${target} was unverified; the input may have arrived on screen and nothing is retried.`
+}
+
+function modelNoImageInputError(provider: string, model: string): ScreenSessionError {
+  return new ScreenSessionError(
+    `Model route "${provider}/${model}" has no image input capability required for full-screen computer use. Change the model in ${MODELS_SETTING_HINT} to a vision-capable model.`,
+    'SCREEN_MODEL_NO_IMAGE_INPUT',
+    { provider, model, settingToChange: MODELS_SETTING_HINT },
+  )
+}
+
+function abortErrorFromSignal(signal: AbortSignal): Error {
+  if (signal.reason instanceof Error) return signal.reason
+  return new Error(typeof signal.reason === 'string' ? signal.reason : 'The screen session wait was aborted.')
+}
+
+/**
+ * Default `ctx.screenSession` implementation backed by `ctx.sessions`, an injectable {@link Clock},
+ * and registered {@link ScreenDisplayProvider} instances.
+ */
+export class ScreenSessionServiceImpl implements ScreenSessionService {
+  private readonly displayProviders: ScreenDisplayProvider[] = []
+  private readonly entries = new Map<ScreenSessionId, ActiveScreenSession>()
+  private readonly bySessionId = new Map<SessionId, ActiveScreenSession>()
+  private disposed = false
+
+  /**
+   * @param ctx - Host Cordis context providing `sessions` and optional `llm`.
+   * @param config - validated screen-session configuration.
+   * @param clock - clock owning stillness auto-resume and double-Escape chord timers.
+   * @param checkModelImageInput - optional synchronous model image-input capability predicate.
+   */
+  constructor(
+    private readonly ctx: Context,
+    private readonly config: Config,
+    private readonly clock: Clock,
+    private readonly checkModelImageInput?: ModelImageInputChecker,
+  ) {}
+
+  registerDisplayProvider(provider: ScreenDisplayProvider): () => void {
+    this.assertOpen()
+    validateNonBlank(provider.name, 'display provider name')
+    const remove = (): void => {
+      const index = this.displayProviders.lastIndexOf(provider)
+      if (index >= 0) this.displayProviders.splice(index, 1)
+    }
+    let active = true
+    const disposeEffect = this.ctx.effect(() => {
+      this.displayProviders.push(provider)
+      return () => {
+        if (!active) return
+        active = false
+        remove()
+      }
+    }, 'screenSession.registerDisplayProvider()')
+    return () => {
+      if (!active) return
+      active = false
+      remove()
+      void disposeEffect()
+    }
+  }
+
+  displayProvider(): ScreenDisplayProvider | undefined {
+    return this.displayProviders.at(-1)
+  }
+
+  resolve(request: ScreenSessionRequest): ScreenSessionSpec {
+    this.assertOpen()
+    const provider = this.displayProvider()
+    if (provider === undefined) {
+      throw new ScreenSessionError(
+        'No screen display provider is registered; mount a display provider before resolving a screen session.',
+        'SCREEN_DISPLAY_UNAVAILABLE',
+      )
+    }
+
+    let resolvedDisplay: DisplayInfo | undefined
+    if (request.display !== undefined) {
+      validateNonBlank(request.display, 'request.display')
+      resolvedDisplay = provider.listDisplays().find(candidate => candidate.id === request.display)
+      if (resolvedDisplay === undefined) {
+        throw new ScreenSessionError(
+          `Display "${request.display}" was not found on provider "${provider.name}".`,
+          'SCREEN_DISPLAY_NOT_FOUND',
+          { displayId: request.display },
+        )
+      }
+    } else {
+      resolvedDisplay = provider.displayUnderPointer()
+      if (resolvedDisplay === undefined) {
+        throw new ScreenSessionError(
+          `Display provider "${provider.name}" reported no available display under the pointer.`,
+          'SCREEN_DISPLAY_UNAVAILABLE',
+        )
+      }
+    }
+    const display = validateDisplayInfo(resolvedDisplay)
+
+    const preset = request.speed ?? this.config.defaultSpeed
+    if (!(SPEED_PRESETS as readonly string[]).includes(preset)) {
+      throw new ScreenSessionError(
+        `Unknown speed preset "${preset}".`,
+        'SCREEN_SESSION_INPUT_INVALID',
+      )
+    }
+    const profileConfig = this.config.speedProfiles[preset]
+
+    let agent: ResidentId
+    if (request.agent !== undefined) {
+      validateNonBlank(request.agent, 'request.agent')
+      agent = request.agent
+    } else {
+      agent = ResidentId(this.config.defaultAgent)
+    }
+
+    let session: SessionId
+    let sessionBinding: 'existing' | 'new'
+    if (request.session !== undefined) {
+      validateNonBlank(request.session, 'request.session')
+      if (this.ctx.sessions.get(request.session) === undefined) {
+        throw new ScreenSessionError(
+          `Work Session "${request.session}" does not exist in the live session store.`,
+          'SCREEN_SESSION_NOT_FOUND',
+          { sessionId: request.session },
+        )
+      }
+      session = request.session
+      sessionBinding = 'existing'
+    } else {
+      session = SessionId(`screen-work-${randomUUID()}`)
+      sessionBinding = 'new'
+    }
+
+    let modelRoute: ScreenSessionSpec['modelRoute']
+    if (request.modelRoute !== undefined) {
+      validateNonBlank(request.modelRoute.provider, 'request.modelRoute.provider')
+      validateNonBlank(request.modelRoute.model, 'request.modelRoute.model')
+      const { provider: routeProvider, model: routeModel, inputModalities } = request.modelRoute
+      let imageInputVerified = false
+      if (inputModalities !== undefined) {
+        if (!inputModalities.includes('image')) {
+          throw modelNoImageInputError(routeProvider, routeModel)
+        }
+        imageInputVerified = true
+      } else if (this.checkModelImageInput !== undefined) {
+        const supportsImage = this.checkModelImageInput(routeProvider, routeModel)
+        if (supportsImage === false) {
+          throw modelNoImageInputError(routeProvider, routeModel)
+        }
+        imageInputVerified = supportsImage === true
+      }
+      modelRoute = {
+        provider: routeProvider,
+        model: routeModel,
+        imageInputVerified,
+      }
+    }
+
+    const spec: ScreenSessionSpec = {
+      session,
+      sessionBinding,
+      agent,
+      display,
+      speed: {
+        preset,
+        interStepDelayMs: profileConfig.interStepDelayMs,
+        verifyCadence: profileConfig.verifyCadence,
+      },
+      takeover: {
+        thresholdPx: this.config.takeover.thresholdPx,
+        resumeAfterMs: this.config.takeover.resumeAfterMs,
+      },
+      stopChordMs: this.config.stopChordMs,
+      executionTarget: 'host',
+      computerUseProvider: this.config.computerUseProvider,
+      ...(modelRoute === undefined ? {} : { modelRoute }),
+    }
+    return deepFreeze(spec)
+  }
+
+  async resolveWithModelCheck(request: ScreenSessionRequest, signal?: AbortSignal): Promise<ScreenSessionSpec> {
+    this.assertOpen()
+    if (request.modelRoute !== undefined && request.modelRoute.inputModalities === undefined) {
+      validateNonBlank(request.modelRoute.provider, 'request.modelRoute.provider')
+      validateNonBlank(request.modelRoute.model, 'request.modelRoute.model')
+      const llm = this.ctx.get('llm')
+      if (llm !== undefined) {
+        const info = await llm.resolveModelInfo(request.modelRoute.provider, request.modelRoute.model, signal)
+        const nextRoute = info.inputModalities === undefined
+          ? request.modelRoute
+          : { ...request.modelRoute, inputModalities: info.inputModalities }
+        return this.resolve({ ...request, modelRoute: nextRoute })
+      }
+    }
+    return this.resolve(request)
+  }
+
+  async open(spec: ScreenSessionSpec, actor: ScreenSessionActor): Promise<ScreenSessionHandle> {
+    this.assertOpen()
+    validateNonBlank(actor.id, 'actor.id')
+    if (this.bySessionId.has(spec.session)) {
+      throw new ScreenSessionError(
+        `A screen session is already open for work Session "${spec.session}".`,
+        'SCREEN_SESSION_ALREADY_OPEN',
+        { sessionId: spec.session },
+      )
+    }
+
+    if (spec.modelRoute !== undefined && !spec.modelRoute.imageInputVerified) {
+      const llm = this.ctx.get('llm')
+      if (llm !== undefined && llm.listProviders().some(item => item.id === spec.modelRoute?.provider)) {
+        const info = await llm.resolveModelInfo(spec.modelRoute.provider, spec.modelRoute.model)
+        if (info.inputModalities !== undefined && !info.inputModalities.includes('image')) {
+          throw modelNoImageInputError(spec.modelRoute.provider, spec.modelRoute.model)
+        }
+      }
+    }
+
+    let boundSession: Session
+    switch (spec.sessionBinding) {
+      case 'existing': {
+        const existing = this.ctx.sessions.get(spec.session)
+        if (existing === undefined) {
+          throw new ScreenSessionError(
+            `Work Session "${spec.session}" is no longer live in the session store.`,
+            'SCREEN_SESSION_NOT_FOUND',
+            { sessionId: spec.session },
+          )
+        }
+        boundSession = existing
+        break
+      }
+      case 'new': {
+        if (this.ctx.sessions.get(spec.session) !== undefined) {
+          throw new ScreenSessionError(
+            `Work Session "${spec.session}" already exists; resolve a fresh spec or bind with sessionBinding "existing".`,
+            'SCREEN_SESSION_ALREADY_OPEN',
+            { sessionId: spec.session },
+          )
+        }
+        boundSession = this.ctx.sessions.create(spec.session)
+        break
+      }
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(spec.sessionBinding, 'ScreenSessionService.open sessionBinding')
+    }
+
+    const id = ScreenSessionId(`screen_${randomUUID()}`)
+    const controller = new AbortController()
+    const openedAt = this.clock.now().getTime()
+    const entry: ActiveScreenSession = {
+      id,
+      spec,
+      session: boundSession,
+      controller,
+      openedAt,
+      state: { kind: 'ready' },
+      hidden: false,
+      lastStep: undefined,
+      pointerTravelPx: 0,
+      resumeTimer: undefined,
+      escTimer: undefined,
+      stopHintExpiresAt: undefined,
+      inFlightInput: undefined,
+      closedAt: undefined,
+      closedEventLogged: false,
+      closed: false,
+      takeoverCount: 0,
+      totalTakeoverMs: 0,
+      pauseWaiters: new Set(),
+    }
+
+    this.entries.set(id, entry)
+    this.bySessionId.set(spec.session, entry)
+
+    const openedPayload: ScreenOpenedEventData = {
+      screenSessionId: id,
+      spec,
+      actor,
+    }
+    boundSession.append('screen/opened', openedPayload)
+    this.emitState(entry)
+
+    return {
+      id,
+      session: spec.session,
+      spec,
+      signal: controller.signal,
+      snapshot: () => this.get(id),
+      close: () => this.close(id),
+    }
+  }
+
+  get(id: ScreenSessionId): ScreenSessionSnapshot | undefined {
+    const entry = this.entries.get(id)
+    if (entry === undefined) return undefined
+    return this.snapshotOf(entry)
+  }
+
+  list(): readonly ScreenSessionSnapshot[] {
+    return [...this.entries.values()].map(entry => this.snapshotOf(entry))
+  }
+
+  startTeaching(id: ScreenSessionId, marks: readonly ScreenMark[]): void {
+    const entry = this.requireEntry(id)
+    switch (entry.state.kind) {
+      case 'ready':
+      case 'teaching':
+      case 'working':
+        break
+      case 'paused':
+      case 'review':
+      case 'finished':
+        throw new ScreenSessionError(
+          `Cannot enter "teaching" from state "${entry.state.kind}".`,
+          'SCREEN_SESSION_INVALID_STATE',
+          { screenSessionId: id, state: entry.state.kind },
+        )
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.startTeaching state')
+    }
+    this.clearEscHint(entry)
+    entry.pointerTravelPx = 0
+    entry.state = {
+      kind: 'teaching',
+      marks: marks.map(mark => ({ ...mark })),
+    }
+    this.emitState(entry)
+  }
+
+  startWorking(id: ScreenSessionId, step?: StepCaption): void {
+    const entry = this.requireEntry(id)
+    switch (entry.state.kind) {
+      case 'ready':
+      case 'teaching':
+      case 'working':
+        break
+      case 'paused':
+      case 'review':
+      case 'finished':
+        throw new ScreenSessionError(
+          `Cannot enter "working" from state "${entry.state.kind}".`,
+          'SCREEN_SESSION_INVALID_STATE',
+          { screenSessionId: id, state: entry.state.kind },
+        )
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.startWorking state')
+    }
+    if (entry.state.kind !== 'working') {
+      entry.pointerTravelPx = 0
+    }
+    const nextStep = step === undefined ? undefined : { ...step }
+    entry.lastStep = nextStep
+    entry.state = nextStep === undefined
+      ? { kind: 'working' }
+      : { kind: 'working', step: nextStep }
+    this.emitState(entry)
+  }
+
+  updateStep(id: ScreenSessionId, step: StepCaption): void {
+    const entry = this.requireEntry(id)
+    if (entry.state.kind !== 'working') {
+      throw new ScreenSessionError(
+        `Cannot update step caption while in state "${entry.state.kind}".`,
+        'SCREEN_SESSION_INVALID_STATE',
+        { screenSessionId: id, state: entry.state.kind },
+      )
+    }
+    const copied: StepCaption = { ...step }
+    entry.lastStep = copied
+    entry.state = { kind: 'working', step: copied }
+    this.emitState(entry)
+  }
+
+  markInputDispatched(id: ScreenSessionId, input: Omit<InFlightInputInfo, 'dispatchedAt'>): void {
+    const entry = this.requireEntry(id)
+    validateNonBlank(input.action, 'input.action')
+    if (entry.state.kind === 'finished') {
+      throw new ScreenSessionError(
+        `Cannot record dispatched input on finished screen session "${id}".`,
+        'SCREEN_SESSION_INVALID_STATE',
+        { screenSessionId: id, state: entry.state.kind },
+      )
+    }
+    entry.inFlightInput = {
+      action: input.action,
+      tier: input.tier,
+      ...(input.label === undefined ? {} : { label: input.label }),
+      dispatchedAt: this.clock.now().getTime(),
+    }
+  }
+
+  markInputVerified(id: ScreenSessionId): void {
+    const entry = this.requireEntry(id)
+    entry.inFlightInput = undefined
+  }
+
+  personInput(id: ScreenSessionId, input: PersonInput): void {
+    const entry = this.requireEntry(id)
+    switch (input.kind) {
+      case 'pointer-move': {
+        if (!Number.isFinite(input.dx) || !Number.isFinite(input.dy)) {
+          throw new ScreenSessionError('Pointer movement deltas must be finite numbers.', 'SCREEN_SESSION_INPUT_INVALID', {
+            screenSessionId: id,
+          })
+        }
+        const distance = Math.hypot(input.dx, input.dy)
+        if (entry.state.kind === 'working') {
+          entry.pointerTravelPx += distance
+          if (entry.pointerTravelPx >= entry.spec.takeover.thresholdPx) {
+            entry.pointerTravelPx = 0
+            this.enterPaused(entry, 'mouse', false)
+          }
+        } else if (entry.state.kind === 'paused' && !entry.state.pinned && distance > 0) {
+          this.armResumeTimer(entry)
+        }
+        return
+      }
+      case 'pointer-button': {
+        if (entry.state.kind === 'working') {
+          if (!input.pressed) return
+          entry.pointerTravelPx = 0
+          this.enterPaused(entry, 'mouse', false)
+        } else if (entry.state.kind === 'paused' && !entry.state.pinned) {
+          this.armResumeTimer(entry)
+        }
+        return
+      }
+      case 'key': {
+        validateNonBlank(input.key, 'input.key')
+        if (entry.state.kind === 'working') {
+          if (!input.pressed) return
+          entry.pointerTravelPx = 0
+          this.enterPaused(entry, 'keyboard', false)
+        } else if (entry.state.kind === 'paused' && !entry.state.pinned) {
+          this.armResumeTimer(entry)
+        }
+        return
+      }
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(input, 'ScreenSessionService.personInput input')
+    }
+  }
+
+  pin(id: ScreenSessionId, pinned: boolean): void {
+    const entry = this.requireEntry(id)
+    if (pinned) {
+      switch (entry.state.kind) {
+        case 'working':
+          entry.pointerTravelPx = 0
+          this.enterPaused(entry, 'manual', true)
+          return
+        case 'paused':
+          this.clearResumeTimer(entry)
+          if (!entry.state.pinned) {
+            entry.state = {
+              kind: 'paused',
+              by: entry.state.by,
+              pinned: true,
+              since: entry.state.since,
+            }
+            this.emitState(entry)
+          }
+          return
+        case 'ready':
+        case 'teaching':
+        case 'review':
+        case 'finished':
+          throw new ScreenSessionError(
+            `Cannot pin control while in state "${entry.state.kind}".`,
+            'SCREEN_SESSION_INVALID_STATE',
+            { screenSessionId: id, state: entry.state.kind },
+          )
+        /* v8 ignore next -- closed-union exhaustiveness guard */
+        default:
+          assertNever(entry.state, 'ScreenSessionService.pin(true) state')
+      }
+    }
+
+    switch (entry.state.kind) {
+      case 'paused':
+        this.resumeFromPause(entry)
+        return
+      case 'working':
+        return
+      case 'ready':
+      case 'teaching':
+      case 'review':
+      case 'finished':
+        throw new ScreenSessionError(
+          `Cannot unpin control while in state "${entry.state.kind}".`,
+          'SCREEN_SESSION_INVALID_STATE',
+          { screenSessionId: id, state: entry.state.kind },
+        )
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.pin(false) state')
+    }
+  }
+
+  async waitUntilNotPaused(id: ScreenSessionId, signal?: AbortSignal): Promise<void> {
+    const entry = this.requireEntry(id)
+    if (signal?.aborted === true) {
+      throw abortErrorFromSignal(signal)
+    }
+    if (entry.state.kind === 'finished') {
+      throw new ScreenSessionError(
+        `Screen session "${id}" has already finished with outcome "${entry.state.outcome}".`,
+        'SCREEN_SESSION_INVALID_STATE',
+        { screenSessionId: id, state: entry.state.kind },
+      )
+    }
+    if (entry.state.kind !== 'paused') return
+
+    await new Promise<void>((resolve, reject) => {
+      const activeSignal = signal
+      const onSignalAbort = (): void => {
+        waiter.cleanup()
+        entry.pauseWaiters.delete(waiter)
+        reject(activeSignal === undefined ? new Error('The screen session wait was aborted.') : abortErrorFromSignal(activeSignal))
+      }
+      const waiter: PauseWaiter = {
+        resolve: () => {
+          waiter.cleanup()
+          resolve()
+        },
+        reject: (error: Error) => {
+          waiter.cleanup()
+          reject(error)
+        },
+        cleanup: () => {
+          if (activeSignal !== undefined) activeSignal.removeEventListener('abort', onSignalAbort)
+        },
+      }
+      if (activeSignal !== undefined) {
+        activeSignal.addEventListener('abort', onSignalAbort, { once: true })
+      }
+      entry.pauseWaiters.add(waiter)
+    })
+  }
+
+  async escPress(id: ScreenSessionId, actor?: ScreenSessionActor): Promise<EscPressResult> {
+    const entry = this.requireEntry(id)
+    switch (entry.state.kind) {
+      case 'review':
+        // Escape never decides or cancels an active review approval.
+        return { kind: 'ignored', reason: 'review' }
+      case 'ready':
+      case 'teaching':
+      case 'paused':
+      case 'finished':
+        return { kind: 'ignored', reason: entry.state.kind }
+      case 'working': {
+        const now = this.clock.now().getTime()
+        if (entry.stopHintExpiresAt !== undefined && now <= entry.stopHintExpiresAt) {
+          this.clearEscHint(entry)
+          await this.stop(id, actor ?? { kind: 'human', id: 'keyboard' }, { kind: 'esc-chord' })
+          return { kind: 'stopped' }
+        }
+        this.clearEscHint(entry)
+        const expiresAt = now + entry.spec.stopChordMs
+        entry.stopHintExpiresAt = expiresAt
+        entry.escTimer = this.clock.setTimeout(() => {
+          entry.escTimer = undefined
+          if (entry.closed || entry.stopHintExpiresAt !== expiresAt) return
+          entry.stopHintExpiresAt = undefined
+          this.emitState(entry)
+        }, entry.spec.stopChordMs)
+        this.emitState(entry)
+        return { kind: 'hint', expiresAt }
+      }
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.escPress state')
+    }
+  }
+
+  enterReview(id: ScreenSessionId, approval: ApprovalId): void {
+    const entry = this.requireEntry(id)
+    validateNonBlank(approval, 'approval')
+    switch (entry.state.kind) {
+      case 'working':
+      case 'paused':
+        break
+      case 'ready':
+      case 'teaching':
+      case 'review':
+      case 'finished':
+        throw new ScreenSessionError(
+          `Cannot enter "review" from state "${entry.state.kind}".`,
+          'SCREEN_SESSION_INVALID_STATE',
+          { screenSessionId: id, state: entry.state.kind },
+        )
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.enterReview state')
+    }
+    this.clearResumeTimer(entry)
+    this.clearEscHint(entry)
+    entry.state = { kind: 'review', approval }
+    this.emitState(entry)
+  }
+
+  resolveReview(
+    id: ScreenSessionId,
+    approval: ApprovalId,
+    outcome: ApprovalOutcome,
+    options?: ReviewResolutionOptions,
+  ): void {
+    const entry = this.requireEntry(id)
+    if (entry.state.kind !== 'review') {
+      throw new ScreenSessionError(
+        `Cannot resolve review while in state "${entry.state.kind}".`,
+        'SCREEN_SESSION_INVALID_STATE',
+        { screenSessionId: id, state: entry.state.kind },
+      )
+    }
+    if (entry.state.approval !== approval) {
+      throw new ScreenSessionError(
+        `Approval "${approval}" does not match active review approval "${entry.state.approval}".`,
+        'SCREEN_REVIEW_MISMATCH',
+        { screenSessionId: id, approvalId: approval },
+      )
+    }
+    switch (outcome) {
+      case 'allowed-once':
+      case 'rejected':
+      case 'unavailable':
+        entry.pointerTravelPx = 0
+        entry.state = entry.lastStep === undefined
+          ? { kind: 'working' }
+          : { kind: 'working', step: entry.lastStep }
+        this.emitState(entry)
+        return
+      case 'cancelled':
+        if (options?.handControlToPerson === true) {
+          entry.pointerTravelPx = 0
+          this.enterPaused(entry, 'manual', true)
+          return
+        }
+        entry.pointerTravelPx = 0
+        entry.state = entry.lastStep === undefined
+          ? { kind: 'working' }
+          : { kind: 'working', step: entry.lastStep }
+        this.emitState(entry)
+        return
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(outcome, 'ScreenSessionService.resolveReview outcome')
+    }
+  }
+
+  setHidden(id: ScreenSessionId, hidden: boolean): void {
+    const entry = this.requireEntry(id)
+    if (entry.hidden === hidden) return
+    entry.hidden = hidden
+    this.emitState(entry)
+  }
+
+  finish(id: ScreenSessionId, outcome: 'done' | 'failed', summary?: string): void {
+    const entry = this.requireEntry(id)
+    if (entry.state.kind === 'finished') {
+      throw new ScreenSessionError(
+        `Screen session "${id}" has already finished with outcome "${entry.state.outcome}".`,
+        'SCREEN_SESSION_INVALID_STATE',
+        { screenSessionId: id, state: entry.state.kind },
+      )
+    }
+    this.clearResumeTimer(entry)
+    this.clearEscHint(entry)
+    this.rejectPauseWaiters(
+      entry,
+      new ScreenSessionError(`Screen session "${id}" finished (${outcome}).`, 'SCREEN_SESSION_INVALID_STATE', {
+        screenSessionId: id,
+        state: 'finished',
+      }),
+    )
+    entry.closedAt = this.clock.now().getTime()
+    entry.state = {
+      kind: 'finished',
+      outcome,
+      ...(summary === undefined ? {} : { summary }),
+    }
+    this.logClosedOnce(entry, {
+      screenSessionId: id,
+      outcome,
+      ...(summary === undefined ? {} : { summary }),
+    })
+    this.emitState(entry)
+  }
+
+  stop(id: ScreenSessionId, actor: ScreenSessionActor, reason: StopReason): Promise<void> {
+    let entry: ActiveScreenSession
+    try {
+      entry = this.requireEntry(id)
+      validateNonBlank(actor.id, 'actor.id')
+    } catch (error: unknown) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+    }
+    if (entry.state.kind === 'finished') return Promise.resolve()
+
+    this.clearResumeTimer(entry)
+    this.clearEscHint(entry)
+
+    const unverifiedInputNotice = entry.inFlightInput === undefined
+      ? undefined
+      : buildUnverifiedInputNotice(entry.inFlightInput)
+
+    entry.closedAt = this.clock.now().getTime()
+    entry.state = {
+      kind: 'finished',
+      outcome: 'stopped',
+      ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
+    }
+
+    const stopError = new ScreenSessionError(
+      unverifiedInputNotice ?? `Screen session "${id}" stopped (${reason.kind}).`,
+      'SCREEN_SESSION_CLOSED',
+      { screenSessionId: id, state: 'finished' },
+    )
+    if (!entry.controller.signal.aborted) {
+      entry.controller.abort(reason)
+    }
+    this.rejectPauseWaiters(entry, stopError)
+
+    this.logClosedOnce(entry, {
+      screenSessionId: id,
+      outcome: 'stopped',
+      stopReason: reason,
+      actor,
+      ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
+    })
+    this.emitState(entry)
+    return Promise.resolve()
+  }
+
+  close(id: ScreenSessionId): Promise<void> {
+    const entry = this.entries.get(id)
+    if (entry === undefined) return Promise.resolve()
+
+    this.clearResumeTimer(entry)
+    this.clearEscHint(entry)
+
+    if (entry.state.kind !== 'finished') {
+      const unverifiedInputNotice = entry.inFlightInput === undefined
+        ? undefined
+        : buildUnverifiedInputNotice(entry.inFlightInput)
+      entry.closedAt = this.clock.now().getTime()
+      entry.state = {
+        kind: 'finished',
+        outcome: 'stopped',
+        ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
+      }
+      if (!entry.controller.signal.aborted) {
+        entry.controller.abort({ kind: 'external', detail: 'closed' } satisfies StopReason)
+      }
+      this.logClosedOnce(entry, {
+        screenSessionId: id,
+        outcome: 'stopped',
+        stopReason: { kind: 'external', detail: 'closed' },
+        ...(unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice }),
+      })
+      this.emitState(entry)
+    }
+
+    this.rejectPauseWaiters(
+      entry,
+      new ScreenSessionError(`Screen session "${id}" was closed.`, 'SCREEN_SESSION_CLOSED', {
+        screenSessionId: id,
+        state: 'finished',
+      }),
+    )
+
+    entry.closed = true
+    this.entries.delete(id)
+    if (this.bySessionId.get(entry.spec.session) === entry) {
+      this.bySessionId.delete(entry.spec.session)
+    }
+    return Promise.resolve()
+  }
+
+  /**
+   * Quiescent service disposal: closes all live screen sessions, cancels every scheduled
+   * timer, clears registered display providers, and rejects future operations.
+   * @returns resolution once every open screen session has closed.
+   */
+  async dispose(): Promise<void> {
+    if (this.disposed) return
+    this.disposed = true
+    const ids = [...this.entries.keys()]
+    for (const id of ids) {
+      await this.close(id)
+    }
+    this.displayProviders.length = 0
+  }
+
+  private assertOpen(): void {
+    if (this.disposed) {
+      throw new ScreenSessionError('Screen session service has been disposed.', 'SCREEN_SESSION_CLOSED')
+    }
+  }
+
+  private requireEntry(id: ScreenSessionId): ActiveScreenSession {
+    this.assertOpen()
+    const entry = this.entries.get(id)
+    if (entry === undefined) {
+      throw new ScreenSessionError(
+        `Screen session "${id}" does not exist or is already closed.`,
+        'SCREEN_SESSION_NOT_FOUND',
+        { screenSessionId: id },
+      )
+    }
+    return entry
+  }
+
+  private enterPaused(entry: ActiveScreenSession, by: PauseCause, pinned: boolean): void {
+    this.clearEscHint(entry)
+    this.clearResumeTimer(entry)
+    const since = this.clock.now().getTime()
+    entry.state = {
+      kind: 'paused',
+      by,
+      pinned,
+      since,
+    }
+    if (!pinned) {
+      this.armResumeTimer(entry)
+    }
+    this.emitState(entry)
+  }
+
+  private armResumeTimer(entry: ActiveScreenSession): void {
+    this.clearResumeTimer(entry)
+    const delayMs = entry.spec.takeover.resumeAfterMs
+    entry.resumeTimer = this.clock.setTimeout(() => {
+      entry.resumeTimer = undefined
+      if (entry.closed || entry.state.kind !== 'paused' || entry.state.pinned) return
+      this.resumeFromPause(entry)
+    }, delayMs)
+  }
+
+  private resumeFromPause(entry: ActiveScreenSession): void {
+    if (entry.state.kind !== 'paused') return
+    this.clearResumeTimer(entry)
+    const durationMs = Math.max(0, this.clock.now().getTime() - entry.state.since)
+    entry.takeoverCount += 1
+    entry.totalTakeoverMs += durationMs
+    entry.pointerTravelPx = 0
+    entry.state = entry.lastStep === undefined
+      ? { kind: 'working' }
+      : { kind: 'working', step: entry.lastStep }
+    const waiters = [...entry.pauseWaiters]
+    entry.pauseWaiters.clear()
+    for (const waiter of waiters) waiter.resolve()
+    this.emitState(entry)
+  }
+
+  private clearResumeTimer(entry: ActiveScreenSession): void {
+    if (entry.resumeTimer !== undefined) {
+      this.clock.clearTimeout(entry.resumeTimer)
+      entry.resumeTimer = undefined
+    }
+  }
+
+  private clearEscHint(entry: ActiveScreenSession): void {
+    if (entry.escTimer !== undefined) {
+      this.clock.clearTimeout(entry.escTimer)
+      entry.escTimer = undefined
+    }
+    entry.stopHintExpiresAt = undefined
+  }
+
+  private rejectPauseWaiters(entry: ActiveScreenSession, error: Error): void {
+    const waiters = [...entry.pauseWaiters]
+    entry.pauseWaiters.clear()
+    for (const waiter of waiters) waiter.reject(error)
+  }
+
+  private logClosedOnce(entry: ActiveScreenSession, payload: ScreenClosedEventData): void {
+    if (entry.closedEventLogged) return
+    entry.closedEventLogged = true
+    entry.session.append('screen/closed', payload)
+  }
+
+  private snapshotOf(entry: ActiveScreenSession): ScreenSessionSnapshot {
+    const snapshot: ScreenSessionSnapshot = {
+      id: entry.id,
+      spec: entry.spec,
+      state: entry.state,
+      hidden: entry.hidden,
+      stopHint: entry.stopHintExpiresAt !== undefined,
+      ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
+      ...(entry.inFlightInput === undefined ? {} : { inFlightInput: { ...entry.inFlightInput } }),
+      openedAt: entry.openedAt,
+      ...(entry.closedAt === undefined ? {} : { closedAt: entry.closedAt }),
+      takeoverCount: entry.takeoverCount,
+      totalTakeoverMs: entry.totalTakeoverMs,
+    }
+    return deepFreeze(snapshot)
+  }
+
+  private emitState(entry: ActiveScreenSession): void {
+    const event: ScreenStateEvent = deepFreeze({
+      id: entry.id,
+      session: entry.spec.session,
+      state: entry.state,
+      hidden: entry.hidden,
+      stopHint: entry.stopHintExpiresAt !== undefined,
+      ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
+    })
+    try {
+      this.ctx.emit('screen/state', event)
+    } catch (error: unknown) {
+      // Observers must not fail or roll back a committed screen state transition.
+      this.ctx.logger.warn(`screen-session: a screen/state listener threw for "${entry.id}".`, error)
+    }
+  }
+}

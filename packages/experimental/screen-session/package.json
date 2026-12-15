@@ -1,0 +1,69 @@
+{
+  "name": "@moonweaveai/orsus-experimental-screen-session",
+  "description": "Full-screen computer-use session Service Definition (ctx.screenSession), state machine, takeover timers, double-Esc chord, and fake display provider",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/screen-session"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-crypto": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/orsus-experimental-resident": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-llm": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-user-approval": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

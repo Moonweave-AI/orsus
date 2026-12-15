@@ -95,6 +95,7 @@
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-resident-profile-controller": "workspace:*",
     "@moonweaveai/orsus-experimental-scholar": "workspace:*",
+    "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
     "@moonweaveai/orsus-experimental-space-chat": "workspace:*",
     "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/orsus-experimental-taint": "workspace:*",

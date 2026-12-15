@@ -265,6 +265,9 @@
       name: '@moonweaveai/orsus-experimental-cua-macos'
       disabled: !!js "!['darwin', 'win32', 'linux'].includes(process.platform)"
 
+    - id: screen-session
+      name: '@moonweaveai/orsus-experimental-screen-session'
+
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'
 

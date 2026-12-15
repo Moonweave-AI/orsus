@@ -1,0 +1,3 @@
+- insert:
+    - id: screen-session-do-fixture
+      name: './screen-session-do.fixture.ts'

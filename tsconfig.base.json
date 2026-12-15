@@ -461,6 +461,8 @@
       "@moonweaveai/orsus-experimental-environment": ["./packages/experimental/environment/src"],
       "@moonweaveai/orsus-experimental-environment/types": ["./packages/experimental/environment/src/types.ts"],
       "@moonweaveai/orsus-experimental-environment/binding": ["./packages/experimental/environment/src/binding.ts"],
+      "@moonweaveai/orsus-experimental-screen-session": ["./packages/experimental/screen-session/src"],
+      "@moonweaveai/orsus-experimental-screen-session/types": ["./packages/experimental/screen-session/src/types.ts"],
       "@moonweaveai/orsus-experimental-environment-apple-container": ["./packages/experimental/environment-apple-container/src"],
       "@moonweaveai/orsus-experimental-environment-ssh": ["./packages/experimental/environment-ssh/src"],
       "@moonweaveai/orsus-experimental-mcp-environment": ["./packages/experimental/mcp-environment/src"],
