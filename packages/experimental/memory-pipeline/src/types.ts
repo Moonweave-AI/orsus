@@ -676,6 +676,8 @@ export interface RetrievalResult {
   readonly query_temporal_window?: { readonly start_utc: string | null; readonly end_utc: string | null } | undefined
   /** Number of schema-driven evidence-gap reflection rounds executed. */
   readonly gap_rounds_used?: number | undefined
+  /** Supplementary gap queries that remained unfilled after evidence-gap reflection. */
+  readonly unresolved_gaps?: readonly string[] | undefined
   /** Homogeneous `L0`-`L3` candidates produced by V9 retrieval for single-pass CELF packing. */
   readonly unified_candidates?: readonly UnifiedMemoryCandidate[] | undefined
 }

@@ -45,6 +45,7 @@ export {
   type EngineFlushSessionResult,
   type EngineMentalModelItem,
   type EngineReflectResult,
+  type EngineRetainReceipt,
   type MemoryPipelineCordisBridgeConfig,
   type OrsusMemoryEnginePluginConfig,
   type OrsusMemoryEngineSchemaConfig,

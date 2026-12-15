@@ -87,6 +87,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   const services = {
     get memory() { return ctx.memory },
+    get memoryEngine() { return ctx.get('memoryEngine') },
     get residentMemory() { return ctx.get('residentMemory') },
   }
   const [recall, ...writes] = createMemoryTools({
@@ -97,6 +98,7 @@ export function apply(ctx: Context, config: Config): void {
     recordsUse,
     autonomy: () => ctx.get('autonomy'),
     taint: () => ctx.get('taint'),
+    approval: () => ctx.get('approval'),
     trustedResultTools: new Set(config.trustedResultTools),
   })
   ctx.tools.register(recall)

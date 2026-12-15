@@ -38,6 +38,7 @@ export interface ReflectGapDeps extends EmbeddingDependencies {
 export interface ReflectGapResult {
   readonly candidates: readonly UnifiedMemoryCandidate[]
   readonly gap_rounds_used: number
+  readonly unresolved_gaps: readonly string[]
   readonly rerank_tokens: number
   readonly model_calls: number
   readonly rerank_degraded: boolean
@@ -350,6 +351,7 @@ export async function scoreAndReflectEvidenceGaps(
   let totalCalls = initialScore.modelCalls
   let rerankDegraded = initialScore.degraded
   let gapRoundsUsed = 0
+  let unresolvedGaps: readonly string[] = []
 
   const maxRounds = input.allow_reflection ? deps.config.recall.max_gap_rounds : 0
   const maxQueries = deps.config.recall.max_gap_queries_per_round
@@ -407,7 +409,10 @@ export async function scoreAndReflectEvidenceGaps(
       break
     }
 
-    if (assessment.sufficient || assessment.queries.length === 0) break
+    if (assessment.sufficient || assessment.queries.length === 0) {
+      unresolvedGaps = []
+      break
+    }
     gapRoundsUsed += 1
 
     // Embed supplementary gap queries in one batch when embedding space is active.
@@ -506,6 +511,8 @@ export async function scoreAndReflectEvidenceGaps(
       }),
     )
 
+    const filledQueries = new Set(perQueryFused.map(item => item.gapQuery))
+    unresolvedGaps = assessment.queries.filter(gapQuery => !filledQueries.has(gapQuery))
     if (perQueryFused.length === 0) break
 
     // Score each supplementary gap query's candidates against its own targeted `gapQuery` so
@@ -554,6 +561,7 @@ export async function scoreAndReflectEvidenceGaps(
   return {
     candidates: finalList.slice(0, deps.config.recall.max_returned_candidates),
     gap_rounds_used: gapRoundsUsed,
+    unresolved_gaps: unresolvedGaps,
     rerank_tokens: totalTokens,
     model_calls: totalCalls,
     rerank_degraded: rerankDegraded,

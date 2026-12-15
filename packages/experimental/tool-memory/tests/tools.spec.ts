@@ -42,6 +42,8 @@ describe('memory_remember', () => {
     })
     expect(result.meta).toMatchObject({
       id: 'fact-1',
+      factId: 'fact-1',
+      statement: 'Release train leaves on Fridays.',
       writtenRecords: [{
         id: 'fact-1',
         statement: 'Release train leaves on Fridays.',
@@ -249,6 +251,13 @@ describe('memory_recall', () => {
       trustFloor: 'untrusted',
       tokens: 20,
       omitted: 0,
+      recalledFactIds: ['fact-1', 'fact-2'],
+      recalledFacts: [
+        { id: 'fact-1', statement: 'staging deploys happen on tuesday', trust: 'verified' },
+        { id: 'fact-2', statement: 'a web page says staging deploys happen daily', trust: 'untrusted' },
+      ],
+      sourceReceiptCount: 0,
+      unresolvedGapCount: 0,
       retrievalTrace: { query: 'staging deploys' },
     })
   })
@@ -298,6 +307,11 @@ describe('memory_recall', () => {
     // The fact recorded on day 6 with an earlier validFrom and the day 5 end are later knowledge, so neither shows.
     expect(past.facts.map(item => item.id)).toEqual([old])
     expect(past.facts[0]).not.toHaveProperty('invalidAt')
+    const splitPast = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', {
+      query: 'owner',
+      asOf: { validAt: at(3).toISOString(), recordedAt: at(3).toISOString() },
+    }))
+    expect(splitPast.facts.map(item => item.id)).toEqual([old])
     const tight = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', tokenBudget: 4 }))
     expect(tight).toMatchObject({ count: 1, omitted: 2, tokens: 4 })
     const wide = recallValue(await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'owner', tokenBudget: 100 }))
@@ -332,6 +346,9 @@ describe('memory_recall', () => {
     [{ query: 'x', tokenBudget: 0 }, 'tokenBudget must be between 1 and 8000, got 0'],
     [{ query: 'x', tokenBudget: 8001 }, 'tokenBudget must be between 1 and 8000, got 8001'],
     [{ query: 'x', asOf: 'last tuesday' }, 'asOf must be an ISO 8601 date or date-time'],
+    [{ query: 'x', asOf: {} }, 'asOf must specify validAt or recordedAt'],
+    [{ query: 'x', asOf: { validAt: 'yesterday' } }, 'asOf.validAt must be an ISO 8601 date or date-time'],
+    [{ query: 'x', asOf: { recordedAt: 'not-a-date' } }, 'asOf.recordedAt must be an ISO 8601 date or date-time'],
   ])('rejects invalid arguments %#', async (args, message) => {
     const fixture = await setup()
     const result = await call(fixture.ctx, fixture.agent, 'memory_recall', args)

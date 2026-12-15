@@ -66,6 +66,7 @@ import {
   type EngineProceduralSkillReviewRequest,
   type EngineProceduralSkillReviewResult,
   type EngineRestoreResult,
+  type EngineRetainReceipt,
   type EngineSettingsPatch,
   type EngineSourceCitation,
   type EngineSourceObservation,
@@ -240,7 +241,7 @@ export interface EngineReflectResult {
   readonly skippedReason?: string | undefined
 }
 
-export type { EngineFlushSessionResult } from '@moonweaveai/orsus-experimental-memory'
+export type { EngineFlushSessionResult, EngineRetainReceipt } from '@moonweaveai/orsus-experimental-memory'
 
 /** Serializable Cordis configuration fields validated by {@link Config}. */
 export interface OrsusMemoryEngineSchemaConfig {
@@ -380,18 +381,23 @@ function mapEpistemicStatus(status: FactVersionRecord['epistemic_status']): Memo
   return status
 }
 
+function resolveFactTrust(
+  record: {
+    readonly epistemic_kind: FactVersionRecord['epistemic_kind']
+    readonly qualifiers?: FactVersionRecord['qualifiers'] | undefined
+  },
+): Trust {
+  const trustRaw = record.qualifiers?.['trust']
+  if (trustRaw === 'verified' || trustRaw === 'internal' || trustRaw === 'untrusted') return trustRaw
+  if (record.epistemic_kind === 'observed_fact' || record.epistemic_kind === 'declared_policy') return 'verified'
+  return record.epistemic_kind === 'reported_fact' ? 'internal' : 'untrusted'
+}
+
 function mapFactRecordToOrsus(
   record: FactVersionRecord,
   controls?: FactControls,
 ): MemoryFact {
-  const trustRaw = record.qualifiers['trust']
-  const trust: Trust = trustRaw === 'verified' || trustRaw === 'internal' || trustRaw === 'untrusted'
-    ? trustRaw
-    : record.epistemic_kind === 'observed_fact' || record.epistemic_kind === 'declared_policy'
-      ? 'verified'
-      : record.epistemic_kind === 'reported_fact'
-        ? 'internal'
-        : 'untrusted'
+  const trust = resolveFactTrust(record)
 
   const sessionRaw = typeof record.qualifiers['source_session'] === 'string'
     ? record.qualifiers['source_session']
@@ -532,6 +538,7 @@ function mapFactToBitemporalVersion(
     mandatoryConstraint: record.mandatory_constraint,
     pinned: controls?.pinned ?? record.mandatory_constraint,
     paused: controls?.paused === true,
+    trust: resolveFactTrust(record),
     sourceCitations: studioSourceCitations(record.source_refs, sources),
   }
 }
@@ -1227,6 +1234,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       renderedContext,
       sourceEvidence,
       readerReceipt: readerReceipt(pack),
+      unresolvedGaps: pack.unresolved,
       trace: {
         query: query.text,
         scopesSearched: scopes,
@@ -1248,9 +1256,26 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     return this.rememberWithPipeline(this.pipeline, write)
   }
 
+  /**
+   * Retain one explicit structured fact through the pipeline and return its full retain receipt.
+   * @param write - validated memory write carrying caller trust, source event, and optional scope/relations.
+   * @returns structured retain receipt naming the committed fact version and backing observation.
+   */
+  async retainFact(write: MemoryWrite): Promise<EngineRetainReceipt> {
+    this.assertOpen()
+    return this.retainFactWithPipeline(this.pipeline, write)
+  }
+
   private async rememberWithPipeline(
     pipeline: MemoryPipeline, write: MemoryWrite, origin: 'declared_write' | 'derived_receipt' = 'declared_write',
   ): Promise<FactId> {
+    const receipt = await this.retainFactWithPipeline(pipeline, write, origin)
+    return receipt.factId
+  }
+
+  private async retainFactWithPipeline(
+    pipeline: MemoryPipeline, write: MemoryWrite, origin: 'declared_write' | 'derived_receipt' = 'declared_write',
+  ): Promise<EngineRetainReceipt> {
     const scope = write.scope ?? defaultScopeForResident(write.resident)
     const namespace = orsusScopeToNamespace(scope)
     this.knownNamespaces.add(namespace)
@@ -1289,7 +1314,16 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     }
     const factId = FactId(committed.fact_id)
     await this.recordBackedFactRelations(pipeline, write, scope, factId)
-    return factId
+    return {
+      factId,
+      revision: committed.revision,
+      observationId: ingestReceipt.observation_id,
+      scope,
+      operation: write.supersedes !== undefined ? 'UPDATE' : 'ADD',
+      recordedAt: committed.recorded_from,
+      contentSha256: ingestReceipt.content_sha256,
+      segmentationJobId: null,
+    }
   }
 
   private buildBackedFact(
@@ -2543,6 +2577,7 @@ async function readBackupTombstones(backupPath: string): Promise<readonly Durabl
 interface EngineRuntimeController {
   getPipeline(): MemoryPipeline
   prepareRecallAdmission(namespaces: readonly QualifiedNamespace[]): ProductRecallAdmission
+  retainFact(write: MemoryWrite): Promise<EngineRetainReceipt>
   getStorageUnavailableReason?(): string | undefined
   getStorageMode(): OrsusMemoryStorageMode
   getEmbeddedPath(): string | undefined
@@ -2976,6 +3011,25 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const sources = await readStudioCitationSources(
       pipeline.storage, this.tenantId, namespaces, sourceItems, searchRes.plan.recorded_time_cutoff,
     )
+    const presentedFactIds = [...new Set(
+      presented.filter(item => item.object_kind === 'fact').map(item => item.object_id),
+    )]
+    const historicalRead = request.validAt !== undefined || request.recordedAt !== undefined
+    const factRows = presentedFactIds.length === 0
+      ? []
+      : !historicalRead
+        ? await pipeline.storage.getFactsByIds(this.tenantId, namespaces, presentedFactIds)
+        : (await Promise.all(presentedFactIds.map(factId => pipeline.storage.listFacts({
+          tenant_id: this.tenantId,
+          namespaces,
+          fact_id: factId,
+          valid_time: request.validAt === undefined ? { relation: 'any' } : { relation: 'at', at_utc: request.validAt },
+          ...(request.recordedAt === undefined ? {} : { recorded_time_cutoff: request.recordedAt }),
+          include_superseded: true,
+        })))).flat()
+    const factTrustByVersion = new Map<string, Trust>(
+      factRows.map(row => [`F:${row.fact_id}:v${String(row.revision)}`, resolveFactTrust(row)]),
+    )
     admission.assertCurrent()
 
     const mapCandidate = (c: (typeof presented)[number], isCounter: boolean): EngineEvidenceCandidate => ({
@@ -2989,6 +3043,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       validTo: c.valid_to,
       recordedFrom: c.recorded_from,
       score: c.final_rank_score,
+      trust: c.object_kind === 'fact' ? (factTrustByVersion.get(c.memory_version_id) ?? 'untrusted') : 'untrusted',
       ...(isCounter ? { isCounterEvidence: true } : {}),
       sourceCitations: c.evidence === undefined
         ? studioSourceCitations(c.source_refs, sources)
@@ -3014,6 +3069,12 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
         score: c.final_rank_score,
       }))
 
+    const renderedContext = pack.abstention_required === true ? '' : pack.rendered_untrusted_section
+    const trustFloor = leastTrusted([
+      chronologicalChains.length > 0 ? 'untrusted' : 'verified',
+      ...presented.map(item => factTrustByVersion.get(item.memory_version_id) ?? 'untrusted'),
+    ])
+
     return {
       query: request.query,
       candidates: presented.filter(candidate => candidate.is_counter_evidence !== true)
@@ -3021,6 +3082,8 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       counterEvidence: presented.filter(candidate => candidate.is_counter_evidence === true)
         .map(candidate => mapCandidate(candidate, true)),
       sourceEvidence,
+      renderedContext,
+      trustFloor,
       readerReceipt: readerReceipt(pack),
       unresolvedGaps: pack.unresolved,
       chronologicalChains,
@@ -3468,6 +3531,11 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   }
 
   /** @inheritdoc */
+  async retainFact(write: MemoryWrite): Promise<EngineRetainReceipt> {
+    return this.controller.retainFact(write)
+  }
+
+  /** @inheritdoc */
   async updateEngineSettings(patch: EngineSettingsPatch): Promise<EngineStatusSnapshot> {
     await this.controller.applySettingsPatch(patch)
     return this.getEngineStatus()
@@ -3752,6 +3820,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     const engineService = new OrsusMemoryEngineServiceImpl(ctx, config.tenantId ?? DEFAULT_BRIDGE_TENANT_ID, {
       getPipeline: () => activePipeline,
       prepareRecallAdmission: namespaces => memoryService.prepareRecallAdmission(namespaces),
+      retainFact: write => memoryService.retainFact(write),
       getStorageMode: () => config.storageMode ?? 'embedded',
       getEmbeddedPath: () => config.embeddedPath,
       getPostgresHostDisplay: () => config.postgresHostDisplay,
@@ -3998,6 +4067,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
     const engineService = new OrsusMemoryEngineServiceImpl(ctx, tenantId, {
       getPipeline,
       prepareRecallAdmission: namespaces => memoryService.prepareRecallAdmission(namespaces),
+      retainFact: write => memoryService.retainFact(write),
       getStorageUnavailableReason: storageIssue,
       getStorageMode: () => storageMode,
       getEmbeddedPath: () => embeddedPath,

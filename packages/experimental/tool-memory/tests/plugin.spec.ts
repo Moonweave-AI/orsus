@@ -38,7 +38,7 @@ describe('plugin', () => {
     }
     expect(tools[0]?.output.schema.properties?.facts?.items?.properties).toHaveProperty('untrusted')
     expect(Object.keys(tools[0]?.output.schema.properties ?? {})).toEqual([
-      'limit', 'count', 'trustFloor', 'tokens', 'omitted', 'context', 'readerReceipt', 'sourceEvidence',
+      'limit', 'count', 'trustFloor', 'tokens', 'omitted', 'asOf', 'context', 'unresolvedGaps', 'readerReceipt', 'sourceEvidence',
       'facts', 'episodes', 'procedures', 'contradictions', 'trace',
     ])
     expect(tools[0]?.output.schema.properties?.readerReceipt).toMatchObject({
@@ -52,11 +52,25 @@ describe('plugin', () => {
       properties: {
         limit: { description: `${CANDIDATES} from 1 to 25. Defaults to 8.` },
         tokenBudget: { description: `${BUDGET} from 1 to 8000. Defaults to 1500. ${UNCOUNTED} ${RETRY}` },
-        asOf: { type: 'string' },
+        asOf: {
+          oneOf: [
+            { type: 'string' },
+            {
+              type: 'object',
+              properties: {
+                validAt: { type: 'string' },
+                recordedAt: { type: 'string' },
+              },
+            },
+          ],
+        },
+        withGaps: { type: 'boolean' },
       },
     })
     expect(tools[1]?.output.schema.properties).toHaveProperty('source')
-    expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending', 'archived'])
+    expect(tools[1]?.output.schema.properties).toHaveProperty('retainReceipt')
+    expect(tools[2]?.output.schema.properties?.status?.enum).toEqual(['pending', 'already-pending', 'archived', 'forgotten'])
+    expect(tools[2]?.output.schema.properties).toHaveProperty('deletionReceipt')
     expect(tools[3]?.output.schema.properties).toHaveProperty('promoted')
     await ctx.fiber.dispose()
     expect(NAMES.map(name => registry.get(name, scope))).toEqual([undefined, undefined, undefined, undefined])
