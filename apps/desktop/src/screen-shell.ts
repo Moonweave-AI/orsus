@@ -1,6 +1,6 @@
-/** Coordinates global shortcuts, pre-created screen bar and overlay windows, and OS permission probes. */
+/** Coordinates global shortcuts, pre-created screen bar/overlay windows, permission probes, onboarding, and voice relay. */
 
-import type { WebContents } from 'electron'
+import type { BrowserWindowConstructorOptions, WebContents } from 'electron'
 import type {
   DesktopToHostScreenMessage,
   HostToDesktopScreenMessage,
@@ -11,6 +11,7 @@ import type {
   ScreenState,
 } from './host-protocol.ts'
 import { ScreenGlobalShortcuts, type GlobalShortcutBackend } from './global-shortcuts.ts'
+import type { ScreenBarFirstUseState, ScreenBarVoiceEvent } from './screen-bar-preload.ts'
 import {
   ScreenBarWindow,
   type ScreenBarBrowserWindowLike,
@@ -24,13 +25,13 @@ import {
   type ScreenOverlayWindowSnapshot,
 } from './screen-overlay-window.ts'
 import {
+  createMacOSNativeHelperPermissionProbe,
   openScreenPermissionSettings,
   probeScreenPermissions,
   promptScreenPermission,
   type ScreenPermissionsDependencies,
 } from './screen-permissions.ts'
 import type { DesktopTrayScreenSession } from './tray.ts'
-import type { BrowserWindowConstructorOptions } from 'electron'
 
 /** Diagnostic snapshot returned by {@link DesktopScreenShell.inspect} for desktop acceptance checks. */
 export interface DesktopScreenShellInspection {
@@ -71,6 +72,12 @@ export interface DesktopScreenShellOptions {
   readonly createOverlayWindow?: (options: BrowserWindowConstructorOptions) => ScreenOverlayBrowserWindowLike
   /** Optional platform permission probe dependencies. */
   readonly permissions?: ScreenPermissionsDependencies
+  /** Polling interval in milliseconds while the onboarding permissions sheet is visible. */
+  readonly permissionsPollIntervalMs?: number
+  /** Initial persisted first-use onboarding completion flag. */
+  readonly firstUseCompleted?: boolean
+  /** Receives first-use onboarding completion or `"Show again"` transitions. */
+  readonly onFirstUseChange?: (state: ScreenBarFirstUseState) => void
   /** Clock used to timestamp forwarded events. */
   readonly now?: () => number
   /** Forward one typed screen control message to the Desktop Host. */
@@ -100,9 +107,16 @@ export class DesktopScreenShell {
 
   /** @param options - Preload paths, host message forwarders, and optional testing facades. */
   constructor(options: DesktopScreenShellOptions) {
+    const targetPlatform = options.platform ?? process.platform
+    const defaultNativeHelperProbe = targetPlatform === 'darwin'
+      && options.permissions?.probeNativeHelper === undefined
+      && options.permissions?.probeInputMonitoring === undefined
+      ? createMacOSNativeHelperPermissionProbe()
+      : undefined
     this.permissionsDeps = {
       ...(options.platform === undefined ? {} : { platform: options.platform }),
       ...options.permissions,
+      ...(defaultNativeHelperProbe === undefined ? {} : { probeNativeHelper: defaultNativeHelperProbe }),
     }
     this.now = options.now ?? (() => Date.now())
     this.sendToHost = options.sendToHost
@@ -124,6 +138,12 @@ export class DesktopScreenShell {
       },
       ...(options.sendAudioFrame === undefined ? {} : { onAudioFrame: options.sendAudioFrame }),
       onVisibilityChange: () => { this.syncTray() },
+      probePermissions: () => probeScreenPermissions(this.permissionsDeps),
+      openPermissionSettings: kind => openScreenPermissionSettings(kind, this.permissionsDeps),
+      promptPermission: kind => promptScreenPermission(kind, this.permissionsDeps),
+      ...(options.permissionsPollIntervalMs === undefined ? {} : { permissionsPollIntervalMs: options.permissionsPollIntervalMs }),
+      ...(options.firstUseCompleted === undefined ? {} : { firstUseCompleted: options.firstUseCompleted }),
+      ...(options.onFirstUseChange === undefined ? {} : { onFirstUseChange: options.onFirstUseChange }),
     })
 
     this.overlays = new ScreenOverlayWindowManager({
@@ -211,6 +231,28 @@ export class DesktopScreenShell {
     }
   }
 
+  /**
+   * Forward one live streaming speech transcript or provider event to the floating bar renderer.
+   * @param event - Speech event produced by Host `ctx.speechToText.openStream`.
+   */
+  pushVoiceEvent(event: ScreenBarVoiceEvent): void {
+    if (this.disposed) return
+    this.barWindow.pushVoiceEvent(event)
+  }
+
+  /**
+   * Re-open the first-use onboarding and live permissions sheet (`"Show again"` hook for Settings `CU-11`).
+   * Reveals the bar window if hidden so the person immediately sees the onboarding sheet.
+   * @returns Updated first-use state (`{ completed, show: true }`).
+   */
+  showFirstUseAgain(): ScreenBarFirstUseState {
+    const next = this.barWindow.showFirstUseAgain()
+    if (!this.disposed && !this.barWindow.isVisible) {
+      this.barWindow.show()
+    }
+    return next
+  }
+
   /** Toggle bar visibility from the system tray menu and inform the Host. */
   toggleBarFromTray(): void {
     if (this.disposed) return
@@ -280,6 +322,7 @@ export class DesktopScreenShell {
     }
     const report = await probeScreenPermissions(this.permissionsDeps)
     if (this.disposed) return
+    this.barWindow.pushPermissionsReport(report)
     this.forwardToHost({
       type: 'screen.permissions.status',
       ...(query.requestId === undefined ? {} : { requestId: query.requestId }),

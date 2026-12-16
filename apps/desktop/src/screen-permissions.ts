@@ -1,5 +1,10 @@
-/** Cross-platform OS permission probes and Settings deep links for full-screen computer use. */
+/** Cross-platform OS permission probes, live macOS native helper probing, polling, and Settings deep links. */
 
+import { spawn } from 'node:child_process'
+import { constants as fsConstants } from 'node:fs'
+import { access } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { shell, systemPreferences } from 'electron'
 import type {
   LinuxPortalAvailability,
@@ -24,6 +29,20 @@ export const MACOS_PERMISSION_SETTINGS_URLS: Readonly<Record<ScreenPermissionKin
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 }
 
+/** Default timeout in milliseconds for one macOS native helper `checkScreenPermissions` RPC. */
+export const DEFAULT_NATIVE_PERMISSION_PROBE_TIMEOUT_MS = 2500
+
+/** Default live permission re-check polling interval in milliseconds while the onboarding sheet is visible. */
+export const DEFAULT_PERMISSIONS_POLL_INTERVAL_MS = 1000
+
+/** Structured flags returned by the macOS native helper `checkScreenPermissions` RPC. */
+export interface MacOSNativePermissionsSnapshot {
+  readonly screenRecording: boolean
+  readonly accessibility: boolean
+  readonly listenEvent: boolean
+  readonly sessionLocked: boolean | null
+}
+
 /** Narrow macOS `systemPreferences` contract for probing and prompting TCC grants. */
 export interface MacOSScreenSystemPreferences {
   getMediaAccessStatus(mediaType: 'screen' | 'microphone'): MacOSMediaAccessStatus
@@ -34,6 +53,11 @@ export interface MacOSScreenSystemPreferences {
 /** Extensible native-helper hook that reports macOS Input Monitoring grant status. */
 export interface InputMonitoringProbe {
   (): Promise<ScreenPermissionStatus> | ScreenPermissionStatus
+}
+
+/** Live macOS native helper probe invoking `checkScreenPermissions`; returns `undefined` when helper is absent. */
+export interface MacOSNativeHelperProbe {
+  (): Promise<MacOSNativePermissionsSnapshot | undefined> | MacOSNativePermissionsSnapshot | undefined
 }
 
 /** Extensible Windows target-elevation detector used to surface UIPI takeover notices. */
@@ -55,6 +79,50 @@ export interface LinuxPortalProbe {
   probe(sessionType: LinuxSessionType): Promise<LinuxPortalAvailability> | LinuxPortalAvailability
 }
 
+/** Options for locating the compiled `dsh-cua-native` macOS helper binary. */
+export interface ResolveMacOSNativeHelperOptions {
+  /** Target CPU architecture; defaults to `process.arch`. */
+  readonly arch?: string
+  /** Environment variables checked for `ORSUS_CUA_NATIVE_HELPER_PATH`. */
+  readonly env?: NodeJS.ProcessEnv
+  /** Electron packaged `process.resourcesPath`, when running in a packaged app. */
+  readonly resourcesPath?: string
+  /** Injectable executability predicate for deterministic tests. */
+  readonly checkExecutable?: (candidate: string) => Promise<boolean>
+}
+
+/** Minimal spawned child-process contract accepted by {@link invokeMacOSNativePermissionCheck}. */
+export interface NativePermissionHelperProcess {
+  readonly stdin: {
+    write(chunk: string, callback?: (error: Error | null | undefined) => void): unknown
+    end(): unknown
+  } | null
+  readonly stdout: {
+    on(event: 'data', listener: (chunk: Buffer | string) => void): unknown
+    removeAllListeners(event?: string): unknown
+  } | null
+  kill(): boolean
+  once(event: 'error', listener: (error: Error) => void): unknown
+  once(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown
+  removeAllListeners(event?: string): unknown
+}
+
+/** Options for invoking `checkScreenPermissions` against the macOS native helper. */
+export interface InvokeMacOSNativePermissionCheckOptions {
+  /** Maximum milliseconds to wait for the helper JSONL response before terminating it. */
+  readonly timeoutMs?: number
+  /** Injectable process spawner for deterministic unit tests. */
+  readonly spawnProcess?: (executable: string) => NativePermissionHelperProcess
+}
+
+/** Options for constructing {@link createMacOSNativeHelperPermissionProbe}. */
+export interface CreateMacOSNativeHelperProbeOptions
+  extends ResolveMacOSNativeHelperOptions,
+  InvokeMacOSNativePermissionCheckOptions {
+  /** Explicit absolute helper binary path bypassing filesystem candidate discovery. */
+  readonly helperPath?: string
+}
+
 /** Dependencies injected into {@link probeScreenPermissions}, {@link openScreenPermissionSettings}, and {@link promptScreenPermission}. */
 export interface ScreenPermissionsDependencies {
   readonly platform?: NodeJS.Platform
@@ -62,14 +130,243 @@ export interface ScreenPermissionsDependencies {
   readonly systemPreferences?: MacOSScreenSystemPreferences
   readonly openExternal?: (url: string) => Promise<void>
   readonly probeInputMonitoring?: InputMonitoringProbe
+  /** Live native helper `checkScreenPermissions` probe; pass `null` to disable default auto-probing. */
+  readonly probeNativeHelper?: MacOSNativeHelperProbe | null
   readonly detectWindowsElevation?: WindowsTargetElevationDetector
   readonly probeLinuxPortals?: LinuxPortalProbe
+}
+
+/** Options configuring {@link ScreenPermissionsPoller}. */
+export interface ScreenPermissionsPollerOptions {
+  /** Polling cadence in milliseconds; defaults to {@link DEFAULT_PERMISSIONS_POLL_INTERVAL_MS}. */
+  readonly intervalMs?: number
+  /** Dependencies forwarded to {@link probeScreenPermissions} on each tick. */
+  readonly dependencies?: ScreenPermissionsDependencies
+  /** Custom probe override (defaults to `() => probeScreenPermissions(dependencies)`). */
+  readonly probe?: () => Promise<ScreenPermissionsReport>
+  /** Invoked whenever the polled permissions report changes. */
+  readonly onChange: (report: ScreenPermissionsReport) => void
 }
 
 const DEFAULT_LINUX_PORTALS: LinuxPortalAvailability = {
   globalShortcuts: false,
   screenCast: false,
   remoteDesktop: false,
+}
+
+async function isExecutableFile(candidate: string): Promise<boolean> {
+  try {
+    await access(candidate, fsConstants.X_OK)
+    return true
+  } catch (_error) {
+    // Missing or non-executable binary candidates fall through to the next path.
+    return false
+  }
+}
+
+/**
+ * Locate the compiled macOS `dsh-cua-native` helper binary across environment override,
+ * packaged Electron resources, and local workspace checkout paths.
+ * @param options - Optional architecture, env, resourcesPath, and executability checker.
+ * @returns Absolute executable path when present, or `undefined` when absent.
+ */
+export async function resolveMacOSNativeHelperPath(
+  options: ResolveMacOSNativeHelperOptions = {},
+): Promise<string | undefined> {
+  const arch = options.arch ?? process.arch
+  if (arch !== 'arm64' && arch !== 'x64') return undefined
+  const env = options.env ?? process.env
+  const check = options.checkExecutable ?? isExecutableFile
+  const candidates: string[] = []
+  const envOverride = env.ORSUS_CUA_NATIVE_HELPER_PATH?.trim()
+  if (envOverride !== undefined && envOverride.length > 0) {
+    candidates.push(envOverride)
+  }
+  const resourcesPath = options.resourcesPath ?? (process as NodeJS.Process & { readonly resourcesPath?: string }).resourcesPath
+  if (typeof resourcesPath === 'string' && resourcesPath.length > 0) {
+    candidates.push(join(resourcesPath, 'cua-macos', 'native', 'bin', `darwin-${arch}`, 'dsh-cua-native'))
+    candidates.push(join(
+      resourcesPath,
+      'app.asar.unpacked',
+      'node_modules',
+      '@moonweaveai',
+      'orsus-experimental-cua-macos',
+      'native',
+      'bin',
+      `darwin-${arch}`,
+      'dsh-cua-native',
+    ))
+  }
+  const moduleDir = fileURLToPath(new URL('.', import.meta.url))
+  candidates.push(resolve(
+    moduleDir,
+    '../../../packages/experimental/cua-macos/native/bin',
+    `darwin-${arch}`,
+    'dsh-cua-native',
+  ))
+  for (const candidate of candidates) {
+    if (await check(candidate)) return candidate
+  }
+  return undefined
+}
+
+function parseNativePermissionsResult(raw: unknown): MacOSNativePermissionsSnapshot | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const record = raw as Record<string, unknown>
+  if (typeof record.screenRecording !== 'boolean'
+    || typeof record.accessibility !== 'boolean'
+    || typeof record.listenEvent !== 'boolean') {
+    return undefined
+  }
+  const sessionLocked = record.sessionLocked
+  if (sessionLocked !== null && sessionLocked !== undefined && typeof sessionLocked !== 'boolean') {
+    return undefined
+  }
+  return {
+    screenRecording: record.screenRecording,
+    accessibility: record.accessibility,
+    listenEvent: record.listenEvent,
+    sessionLocked: sessionLocked === undefined ? null : sessionLocked,
+  }
+}
+
+/**
+ * Invoke one bounded `checkScreenPermissions` JSONL request against the macOS native helper.
+ * Terminates the child proxy cleanly once the matching reply arrives or when `timeoutMs` elapses.
+ * @param helperPath - Absolute path to the executable `dsh-cua-native` helper.
+ * @param options - Optional timeout and injectable spawner for unit tests.
+ * @returns Validated live macOS permission flags from the native helper.
+ */
+export function invokeMacOSNativePermissionCheck(
+  helperPath: string,
+  options: InvokeMacOSNativePermissionCheckOptions = {},
+): Promise<MacOSNativePermissionsSnapshot> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_NATIVE_PERMISSION_PROBE_TIMEOUT_MS
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return Promise.reject(new Error('screen permissions: timeoutMs must be a positive finite number'))
+  }
+  const requestId = 'screen-permissions-check'
+  const spawnProcess = options.spawnProcess ?? ((executable: string) => spawn(executable, [], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }))
+
+  return new Promise<MacOSNativePermissionsSnapshot>((resolvePromise, rejectPromise) => {
+    let child: NativePermissionHelperProcess
+    try {
+      child = spawnProcess(helperPath)
+    } catch (error) {
+      rejectPromise(error instanceof Error ? error : new Error(String(error)))
+      return
+    }
+    const stdin = child.stdin
+    const stdout = child.stdout
+    if (stdin === null || stdout === null) {
+      child.kill()
+      rejectPromise(new Error('screen permissions: native helper stdio pipes are unavailable'))
+      return
+    }
+
+    let settled = false
+    let buffered = ''
+    type HelperOutcome =
+      | { readonly ok: true; readonly value: MacOSNativePermissionsSnapshot }
+      | { readonly ok: false; readonly error: Error }
+    const finish = (outcome: HelperOutcome): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      stdout.removeAllListeners('data')
+      child.removeAllListeners('error')
+      child.removeAllListeners('exit')
+      try { stdin.end() } catch (_error) {
+        // Closing an already ended stdin pipe during teardown is safe to ignore.
+      }
+      try { child.kill() } catch (_error) {
+        // Process already exited cleanly before kill().
+      }
+      if (outcome.ok) resolvePromise(outcome.value)
+      else rejectPromise(outcome.error)
+    }
+
+    const timer = setTimeout(() => {
+      finish({ ok: false, error: new Error(`screen permissions: native helper timed out after ${timeoutMs}ms`) })
+    }, timeoutMs)
+
+    child.once('error', (error: Error) => {
+      finish({ ok: false, error })
+    })
+    child.once('exit', (code: number | null, signal: NodeJS.Signals | null) => {
+      finish({
+        ok: false,
+        error: new Error(`screen permissions: native helper exited before replying (${String(code)}, ${String(signal)})`),
+      })
+    })
+
+    stdout.on('data', (chunk: Buffer | string) => {
+      buffered += typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+      let newlineIndex = buffered.indexOf('\n')
+      while (newlineIndex >= 0) {
+        const line = buffered.slice(0, newlineIndex).trim()
+        buffered = buffered.slice(newlineIndex + 1)
+        if (line.length > 0) {
+          let parsed: unknown
+          try {
+            parsed = JSON.parse(line)
+          } catch (_error) {
+            // Ignore non-JSON diagnostic lines until a valid reply arrives.
+            newlineIndex = buffered.indexOf('\n')
+            continue
+          }
+          if (typeof parsed === 'object' && parsed !== null && (parsed as Record<string, unknown>).id === requestId) {
+            const reply = parsed as Record<string, unknown>
+            if ('error' in reply && typeof reply.error === 'object' && reply.error !== null) {
+              const message = typeof (reply.error as Record<string, unknown>).message === 'string'
+                ? (reply.error as Record<string, unknown>).message as string
+                : 'native checkScreenPermissions error'
+              finish({ ok: false, error: new Error(message) })
+              return
+            }
+            const validated = parseNativePermissionsResult(reply.result)
+            if (validated === undefined) {
+              finish({ ok: false, error: new Error('screen permissions: malformed checkScreenPermissions reply') })
+              return
+            }
+            finish({ ok: true, value: validated })
+            return
+          }
+        }
+        newlineIndex = buffered.indexOf('\n')
+      }
+    })
+
+    const requestLine = `${JSON.stringify({ id: requestId, method: 'checkScreenPermissions', params: {} })}\n`
+    stdin.write(requestLine, (error) => {
+      if (error !== null && error !== undefined) {
+        finish({ ok: false, error })
+      }
+    })
+  })
+}
+
+/**
+ * Create a live macOS native helper permission probe that resolves `dsh-cua-native` and runs
+ * `checkScreenPermissions`, gracefully returning `undefined` whenever the helper binary is absent.
+ * @param options - Optional helper path, candidate discovery options, and timeout overrides.
+ * @returns Reusable {@link MacOSNativeHelperProbe} safe for repeated live polling.
+ */
+export function createMacOSNativeHelperPermissionProbe(
+  options: CreateMacOSNativeHelperProbeOptions = {},
+): MacOSNativeHelperProbe {
+  return async () => {
+    const resolvedPath = options.helperPath ?? await resolveMacOSNativeHelperPath(options)
+    if (resolvedPath === undefined) return undefined
+    try {
+      return await invokeMacOSNativePermissionCheck(resolvedPath, options)
+    } catch (_error) {
+      // Missing/unusable helper binary degrades cleanly to Electron systemPreferences + unknown listenEvent.
+      return undefined
+    }
+  }
 }
 
 /**
@@ -102,11 +399,12 @@ export function screenPermissionSettingsUrl(
 
 async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies): Promise<ScreenPermissionsReport> {
   const preferences = dependencies.systemPreferences ?? systemPreferences
-  const screenStatus = preferences.getMediaAccessStatus('screen')
-  const accessibilityGranted = preferences.isTrustedAccessibilityClient(false)
+  let screenStatus: ScreenPermissionStatus = preferences.getMediaAccessStatus('screen')
+  let accessibilityGranted = preferences.isTrustedAccessibilityClient(false)
   const microphoneStatus = readMacOSMicrophonePermissionStatus(preferences)
   let inputMonitoringStatus: ScreenPermissionStatus = 'unknown'
   let inputMonitoringDetail: string | undefined = 'native helper probe unavailable'
+
   if (dependencies.probeInputMonitoring !== undefined) {
     try {
       inputMonitoringStatus = await dependencies.probeInputMonitoring()
@@ -115,7 +413,26 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
       inputMonitoringStatus = 'unknown'
       inputMonitoringDetail = error instanceof Error ? error.message : String(error)
     }
+  } else if (dependencies.probeNativeHelper !== null) {
+    const helperProbe = dependencies.probeNativeHelper
+      ?? (dependencies.systemPreferences === undefined ? createMacOSNativeHelperPermissionProbe() : undefined)
+    if (helperProbe !== undefined) {
+      try {
+        const snapshot = await helperProbe()
+        if (snapshot !== undefined) {
+          if (snapshot.screenRecording) screenStatus = 'granted'
+          else if (screenStatus === 'unknown') screenStatus = 'denied'
+          if (snapshot.accessibility) accessibilityGranted = true
+          inputMonitoringStatus = snapshot.listenEvent ? 'granted' : 'denied'
+          inputMonitoringDetail = undefined
+        }
+      } catch (error) {
+        inputMonitoringStatus = 'unknown'
+        inputMonitoringDetail = error instanceof Error ? error.message : String(error)
+      }
+    }
   }
+
   const permissions: ScreenPermissionEntry[] = [
     {
       kind: 'screen-recording',
@@ -315,5 +632,85 @@ export async function promptScreenPermission(
       const status = kind === 'screen-recording' ? preferences.getMediaAccessStatus('screen') : 'unknown'
       return { status, openedSettings }
     }
+  }
+}
+
+/**
+ * Live permission re-check poller active solely while the first-use or permissions sheet is visible.
+ * Coalesces overlapping ticks and emits only when the structured permissions report changes.
+ */
+export class ScreenPermissionsPoller {
+  private readonly intervalMs: number
+  private readonly runProbe: () => Promise<ScreenPermissionsReport>
+  private readonly onChange: (report: ScreenPermissionsReport) => void
+  private timer: ReturnType<typeof setInterval> | undefined
+  private inFlight = false
+  private lastSerialized: string | undefined
+  private disposed = false
+
+  /** @param options - Polling interval, probe function, and change listener. */
+  constructor(options: ScreenPermissionsPollerOptions) {
+    const intervalMs = options.intervalMs ?? DEFAULT_PERMISSIONS_POLL_INTERVAL_MS
+    if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
+      throw new Error('screen permissions poller: intervalMs must be a positive finite number')
+    }
+    this.intervalMs = Math.round(intervalMs)
+    this.runProbe = options.probe ?? (() => probeScreenPermissions(options.dependencies))
+    this.onChange = options.onChange
+  }
+
+  /** Whether periodic permission polling is currently active. */
+  get isRunning(): boolean { return this.timer !== undefined }
+
+  /** Start polling immediately (triggering one probe right away) and continue on `intervalMs`. */
+  start(): void {
+    if (this.disposed || this.timer !== undefined) return
+    void this.pollOnce()
+    this.timer = setInterval(() => {
+      void this.pollOnce()
+    }, this.intervalMs)
+  }
+
+  /** Stop periodic polling cleanly while allowing future restarts. */
+  stop(): void {
+    if (this.timer !== undefined) {
+      clearInterval(this.timer)
+      this.timer = undefined
+    }
+  }
+
+  /**
+   * Execute one non-overlapping permission probe and emit if the report changed.
+   * @returns Latest probed report, or `undefined` when skipped due to overlap or disposal.
+   */
+  async pollOnce(): Promise<ScreenPermissionsReport | undefined> {
+    if (this.isDisposed() || this.inFlight) return undefined
+    this.inFlight = true
+    try {
+      const report = await this.runProbe()
+      if (this.isDisposed()) return undefined
+      const serialized = JSON.stringify(report)
+      if (serialized !== this.lastSerialized) {
+        this.lastSerialized = serialized
+        this.onChange(report)
+      }
+      return report
+    } catch (error) {
+      console.warn('screen permissions poller: probe failed', error)
+      return undefined
+    } finally {
+      this.inFlight = false
+    }
+  }
+
+  /** Stop polling and prevent any further callbacks; idempotent. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.stop()
+  }
+
+  private isDisposed(): boolean {
+    return this.disposed
   }
 }

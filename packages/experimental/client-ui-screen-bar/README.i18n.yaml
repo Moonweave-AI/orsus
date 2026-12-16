@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/client-ui-screen-bar/README.md
+/:
+  en: 504ee01c74bb1761
+  zh: d82296ffaf796f75
+/moonweaveai-orsus-experimental-client-ui-screen-bar:
+  en: 1ee459e79693bbd4
+  zh: d6c400f097ba20fd
+/moonweaveai-orsus-experimental-client-ui-screen-bar/summary:
+  en: 9df0505c5516be8d
+  zh: 18444912168a131a
+/moonweaveai-orsus-experimental-client-ui-screen-bar/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 364c80ee00a374ff
+/moonweaveai-orsus-experimental-client-ui-screen-bar/use-this-package:
+  en: 7681688d017a5441
+  zh: e854fcfaf389eccf
+/moonweaveai-orsus-experimental-client-ui-screen-bar/understand-the-implementation:
+  en: 8ce5549270cce2b6
+  zh: 68bf54dd80c12bd9
+/moonweaveai-orsus-experimental-client-ui-screen-bar/further-exploration:
+  en: 467ab10ce25c6884
+  zh: 973d4af97f6a6b61
+/moonweaveai-orsus-experimental-client-ui-screen-bar/model-experience:
+  en: 00eeba233308156c
+  zh: 5d83f07b2609220f
+/moonweaveai-orsus-experimental-client-ui-screen-bar/model-experience/kv-cache-effect:
+  en: 4f0eadf94828e66e
+  zh: 173d6d7020e6aae1
+/moonweaveai-orsus-experimental-client-ui-screen-bar/known-limitations-and-deferred-work:
+  en: 68c7eaf86cc1f5bd
+  zh: 02fadcd9c95b631e
+/moonweaveai-orsus-experimental-client-ui-screen-bar/known-limitations-and-deferred-work/dev-note:
+  en: 0225ba087c5266f3
+  zh: 4e706f1b2b984e63
