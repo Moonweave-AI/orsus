@@ -113,7 +113,7 @@ function aggregateHeapArgs(face: 'host' | 'client'): string[] {
   if (face === 'client') return []
   // An explicit CLI flag would override the operator's inherited Node option.
   const explicitHeap = /(?:^|\s)"?--max[-_]old[-_]space[-_]size="?\d+"?(?=\s|$)/
-  return explicitHeap.test(process.env.NODE_OPTIONS ?? '') ? [] : ['--max-old-space-size=6144']
+  return explicitHeap.test(process.env.NODE_OPTIONS ?? '') ? [] : ['--max-old-space-size=8192']
 }
 
 function hostHeapArgs(face: 'host' | 'client'): string[] {

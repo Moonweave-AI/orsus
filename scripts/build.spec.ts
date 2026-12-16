@@ -75,13 +75,13 @@ describe('repository build steps', () => {
   it('sizes the Host aggregate separately and honors a numeric Node heap option', () => {
     try {
       vi.stubEnv('NODE_OPTIONS', '--trace-warnings')
-      expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).toContain('--max-old-space-size=6144')
+      expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).toContain('--max-old-space-size=8192')
       expect(buildGates(root, 'artifacts').find(gate => gate.id === 'host-src')?.args).toContain('--max-old-space-size=8192')
       vi.stubEnv('NODE_OPTIONS', '--trace-warnings --max-old-space-size=5632')
-      expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=6144')
+      expect(buildGates(root, 'check').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=8192')
       expect(buildGates(root, 'artifacts').find(gate => gate.id === 'host-src')?.args).not.toContain('--max-old-space-size=8192')
       vi.stubEnv('NODE_OPTIONS', '"--max_old_space_size=5632"')
-      expect(buildGates(root, 'typecheck').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=6144')
+      expect(buildGates(root, 'typecheck').find(gate => gate.id === 'host-check')?.args).not.toContain('--max-old-space-size=8192')
     } finally {
       vi.unstubAllEnvs()
     }

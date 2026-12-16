@@ -347,7 +347,7 @@ function createRealElectronFactory(): AgentTabElectronFactory {
         detach: () => { dbg.detach() },
         isAttached: () => dbg.isAttached(),
         sendCommand: (method, commandParams, sessionId) => dbg.sendCommand(method, commandParams, sessionId),
-        on: ((event: 'message' | 'detach', listener: (...args: never[]) => void) => {
+        on: (event: 'message' | 'detach', listener: (...args: never[]) => void) => {
           if (event === 'message') {
             const cb = listener as (event: unknown, method: string, params: unknown, sessionId: string) => void
             dbg.on('message', (ev, method, params, sessionId) => { cb(ev, method, params, sessionId) })
@@ -355,7 +355,7 @@ function createRealElectronFactory(): AgentTabElectronFactory {
             const cb = listener as (event: unknown, reason: string) => void
             dbg.on('detach', (ev, reason) => { cb(ev, reason) })
           }
-        }) as AgentTabDebuggerLike['on'],
+        },
       },
       isDestroyed: () => wc.isDestroyed(),
       getURL: () => wc.getURL(),
@@ -367,7 +367,7 @@ function createRealElectronFactory(): AgentTabElectronFactory {
       },
       setBackgroundThrottling: (allowed) => { wc.setBackgroundThrottling(allowed) },
       setWindowOpenHandler: (handler) => { wc.setWindowOpenHandler(details => handler(details)) },
-      on: ((event: string, listener: (...args: never[]) => void) => {
+      on: (event: string, listener: (...args: never[]) => void) => {
         switch (event) {
           case 'will-navigate':
             wc.on('will-navigate', (ev, url) => { (listener as (e: { preventDefault(): void }, u: string) => void)(ev, url) })
@@ -390,7 +390,7 @@ function createRealElectronFactory(): AgentTabElectronFactory {
           default:
             break
         }
-      }) as AgentTabWebContentsLike['on'],
+      },
       once: (_event, listener) => { wc.once('destroyed', () => { listener() }) },
     }
     const adapted: AgentTabViewLike = {
