@@ -13,6 +13,7 @@ import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import { QuestionMode } from '../src/client/QuestionMode.tsx'
 import { QuestionThread } from '../src/client/question-thread.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
+import { makeStubKnowledgePort } from './support/make-knowledge-port.ts'
 
 vi.mock('@moonweaveai/orsus-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
 
@@ -35,33 +36,7 @@ const answer: KnowledgeAnswer = {
 }
 
 function port(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
-  const emptySnapshot = {
-    spaceId: answer.spaceId,
-    facts: [],
-    episodes: [],
-    procedures: [],
-    edges: [],
-    contradictions: [],
-    consolidationRuns: [],
-  }
-  return {
-    ask: vi.fn(async () => ({ ok: true as const, value: answer })),
-    saveAsPage: vi.fn(async () => ({ ok: true as const, value: { pageId: 'saved' } })),
-    makeTask: vi.fn(async () => ({ ok: true as const, value: { pageId: 'task' } })),
-    listMemories: vi.fn(async () => ({ ok: true as const, value: emptySnapshot })),
-    createMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-new' } })),
-    updateMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-updated' } })),
-    verifyMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-verified' } })),
-    pinMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
-    forgetMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
-    restoreMemory: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-restored' } })),
-    resolveContradiction: vi.fn(async () => ({ ok: true as const, value: { ok: true as const, factId: 'fact-1' } })),
-    consolidateMemories: vi.fn(async () => ({
-      ok: true as const,
-      value: { promoted: 0, merged: 0, invalidatedCount: 0, decayed: 0, contradictions: [], summary: 'ok' },
-    })),
-    ...overrides,
-  }
+  return makeStubKnowledgePort(overrides, { answer })
 }
 
 function setup(remote = port(), text = 'billing') {

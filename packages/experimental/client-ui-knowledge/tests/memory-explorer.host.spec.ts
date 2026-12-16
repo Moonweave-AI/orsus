@@ -1657,4 +1657,265 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(repaired.doctor.status).toBe('ready')
     expect(repaired.doctor.remediationAction).toBeUndefined()
   })
+
+  it('wires flushSession, CUA procedure review/environmentFingerprint, doctor.retainFlush, PostgreSQL SSL/pool credential redaction, and local pack lifecycle actions', async () => {
+    const { ctx, spaceId, asAlice } = await createHostFixture()
+    const envJson = JSON.stringify({
+      os: 'darwin',
+      arch: 'arm64',
+      appBundleId: 'com.apple.Safari',
+      appName: 'Safari',
+      appVersion: '18.2',
+      displayScale: 2,
+    })
+
+    const flushSpy = vi.fn(async (_resident, sessionId: string) => ({
+      scope: { layer: 'space' as const, id: spaceId },
+      sessionId,
+      memcellsCount: 2,
+      addedFactsCount: 3,
+      updatedFactsCount: 1,
+      extendedFactsCount: 0,
+      invalidatedFactsCount: 0,
+      unresolvedTransitionCount: 0,
+      sessionUnresolvedTransitionCount: 0,
+      retainProjection: { status: 'complete' as const },
+    }))
+    const reviewSkillSpy = vi.fn(async () => undefined)
+    const forgetWithClosureSpy = vi.fn(async () => ({
+      deletionReceiptId: 'rcpt-proc-1',
+      deletionEpoch: 7,
+      purgedFactsCount: 1,
+      purgedEpisodesCount: 0,
+      purgedChunksCount: 2,
+      purgedEdgesCount: 1,
+      purgedObservationsCount: 1,
+      revalidatedFactIds: ['fact-survivor-1'],
+      purgedProjections: ['facts', 'fts', 'vectors'],
+      backupRetentionNotice: 'Tombstone persisted for restore replay.',
+    }))
+    const testPgSpy = vi.fn(async (input: { readonly connectionString: string }) => ({
+      ok: false,
+      latencyMs: 12,
+      detail: `Failed auth for ${input.connectionString} password=super_secret_pw`,
+    }))
+    const updateSettingsSpy = vi.fn(async () => mockStatus)
+    const verifyPackSpy = vi.fn(async () => ({
+      ...mockStatus,
+      localModel: { ...mockStatus.localModel, verified: true },
+    }))
+    const removePackSpy = vi.fn(async () => mockStatus)
+    const cancelReindexSpy = vi.fn(async () => ({
+      ...mockStatus,
+      localModel: {
+        ...mockStatus.localModel,
+        reindex: {
+          jobId: 'reindex-1',
+          phase: 'cancelled',
+          fromTier: 'tier0_zero_download',
+          toTier: 'tier1_eco',
+          fromSpaceId: null,
+          toSpaceId: 'space-eco',
+          processedItems: 3,
+          totalItems: 10,
+          percent: 30,
+          startedAt: '2026-11-05T00:00:00.000Z',
+          completedAt: '2026-11-05T00:00:02.000Z',
+          error: null,
+        },
+      },
+    }))
+
+    const mockStatus = {
+      storageMode: 'embedded' as const,
+      embeddedPath: '/tmp/orsus-test/agent-memory.sqlite',
+      postgresConfigured: false,
+      llm: {
+        configured: true,
+        defaultProvider: 'openai',
+        defaultModel: 'gpt-4o-mini',
+        availableModels: [{ provider: 'openai', model: 'gpt-4o-mini' }],
+        roleOverrides: {},
+        offlineFallbackActive: false,
+      },
+      localModel: {
+        tier: 'tier1_local_pack' as const,
+        resolvedHardwareTier: 'tier1_eco' as const,
+        recommendedHardwareTier: 'tier1_eco' as const,
+        diskMb: 395,
+        ramMb: 550,
+        maxRecommendedDiskMb: 600,
+        maxRecommendedRamMb: 1024,
+        lowRamProtected: false,
+        state: 'ready' as const,
+        verified: true,
+        reindex: {
+          jobId: 'reindex-1',
+          phase: 'running',
+          fromTier: 'tier0_zero_download',
+          toTier: 'tier1_eco',
+          fromSpaceId: null,
+          toSpaceId: 'space-eco',
+          processedItems: 3,
+          totalItems: 10,
+          percent: 30,
+          startedAt: '2026-11-05T00:00:00.000Z',
+          completedAt: null,
+          error: null,
+        },
+      },
+      doctor: {
+        status: 'ready' as const,
+        checkedAt: '2026-11-05T00:00:00.000Z',
+        database: { ready: true, detail: 'Embedded SQLite ready' },
+        models: { ready: true, detail: 'Tier 1-Eco ready' },
+        indexes: { ready: true, detail: 'FTS5 + vectors ready' },
+        retainFlush: { ready: true, detail: 'Zero pending retain failures' },
+      },
+    }
+
+    ctx.provide('memoryEngine', {
+      getEngineStatus: vi.fn(async () => mockStatus),
+      updateEngineSettings: updateSettingsSpy,
+      testPostgresConnection: testPgSpy,
+      runDoctor: vi.fn(async () => mockStatus.doctor),
+      listConflicts: vi.fn(async () => []),
+      listProceduralSkills: vi.fn(async () => [
+        {
+          procedureId: 'proc-cua-1',
+          scope: { layer: 'space' as const, id: spaceId },
+          goalType: 'Export Safari reading list',
+          preconditions: ['Safari is frontmost'],
+          steps: ['Open File menu', 'Click Export Bookmarks'],
+          postconditions: ['Bookmarks HTML saved'],
+          failureSignals: ['Menu item disabled'],
+          recovery: ['Focus main browser window'],
+          environmentFingerprint: envJson,
+          validationStatus: 'in_use' as const,
+          validatedByPrincipalId: 'principal-alice',
+          supportRunsCount: 5,
+          counterexamplesCount: 1,
+          revision: 2,
+          sourceCitations: [],
+          createdAt: '2026-11-04T00:00:00.000Z',
+          updatedAt: '2026-11-05T00:00:00.000Z',
+        },
+      ]),
+      reviewProceduralSkill: reviewSkillSpy,
+      forgetWithClosure: forgetWithClosureSpy,
+      flushSession: flushSpy,
+      verifyLocalModelPack: verifyPackSpy,
+      removeLocalModelPack: removePackSpy,
+      cancelLocalModelReindex: cancelReindexSpy,
+    } as never)
+    const controller = ctx.knowledgePage
+
+    // 1. listMemories surfaces full proceduralSkills with parsed environmentFingerprint
+    const listed = await asAlice(signal => controller.listMemories({ layer: 'all', limit: 50 }, signal))
+    expect(listed.proceduralSkills).toHaveLength(1)
+    expect(listed.proceduralSkills?.[0]).toMatchObject({
+      procedureId: 'proc-cua-1',
+      goalType: 'Export Safari reading list',
+      validationStatus: 'in_use',
+      supportRunsCount: 5,
+      counterexamplesCount: 1,
+      failureSignals: ['Menu item disabled'],
+      recovery: ['Focus main browser window'],
+      parsedEnvironment: {
+        os: 'darwin',
+        arch: 'arm64',
+        appBundleId: 'com.apple.Safari',
+        appName: 'Safari',
+        appVersion: '18.2',
+        displayScale: 2,
+      },
+    })
+
+    // 2. reviewProcedure supports approve, deprecate, supersede, and delete (with closure receipt)
+    const superseded = await asAlice(signal => controller.reviewProcedure({
+      procedureId: 'proc-cua-1',
+      decision: 'supersede',
+      replacementSteps: ['Press Cmd+Shift+E', 'Confirm export'],
+    }, signal))
+    expect(superseded.ok).toBe(true)
+    expect(reviewSkillSpy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      procedureId: 'proc-cua-1',
+      decision: 'deprecate',
+    }))
+
+    const deleted = await asAlice(signal => controller.reviewProcedure({
+      procedureId: 'proc-cua-1',
+      decision: 'delete',
+    }, signal))
+    expect(deleted.ok).toBe(true)
+    expect(deleted.deletionReceipt?.deletionReceiptId).toBe('rcpt-proc-1')
+    expect(deleted.deletionReceipt?.deletionEpoch).toBe(7)
+    expect(forgetWithClosureSpy).toHaveBeenCalledOnce()
+
+    // 3. flushSession flushes authorized space sessions and rejects unauthorized sessionId
+    const flushed = await asAlice(signal => controller.flushSession({}, signal))
+    expect(flushed).toMatchObject({
+      ok: true,
+      flushedSessions: 1,
+      memcellsWritten: 2,
+      factsExtracted: 4,
+      projectionStatus: 'ready',
+    })
+    expect(flushSpy).toHaveBeenCalledOnce()
+    await expect(
+      asAlice(signal => controller.flushSession({ sessionId: 'foreign-session-999' }, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/forbidden' })
+
+    // 4. doctor.retainFlush and localModel.reindex preserved cleanly
+    const status = await asAlice(signal => controller.getEngineStatus({}, signal))
+    expect(status.doctor.retainFlush).toEqual({ ready: true, detail: 'Zero pending retain failures' })
+    expect(status.localModel.reindex?.phase).toBe('running')
+    expect(status.localModel.reindex?.percent).toBe(30)
+    const doctor = await asAlice(signal => controller.runEngineDoctor({}, signal))
+    expect(doctor.retainFlush).toEqual({ ready: true, detail: 'Zero pending retain failures' })
+
+    // 5. testPostgresConnection appends SSL/pool params, returns sanitizedHostDisplay, and redacts passwords
+    const pgProbe = await asAlice(signal => controller.testPostgresConnection({
+      connectionString: 'postgresql://memory_app:super_secret_pw@db.example.test:5439/orsus_memory',
+      sslMode: 'require',
+      maxPoolSize: 16,
+    }, signal))
+    expect(testPgSpy).toHaveBeenCalledWith({
+      connectionString: 'postgresql://memory_app:super_secret_pw@db.example.test:5439/orsus_memory?sslmode=require&pool_max=16',
+    })
+    expect(pgProbe.sanitizedHostDisplay).toBe('db.example.test:5439/orsus_memory')
+    expect(pgProbe.detail).not.toContain('super_secret_pw')
+    expect(pgProbe.detail).toContain('***')
+
+    // Reject out-of-range pool size & invalid SSL mode
+    await expect(
+      asAlice(signal => controller.testPostgresConnection({
+        connectionString: 'postgresql://db.example.test:5439/orsus_memory',
+        maxPoolSize: 999,
+      }, signal)),
+    ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+
+    // 6. manageLocalModel routes verify, remove-pack, and cancel-reindex cleanly
+    await asAlice(signal => controller.manageLocalModel({ action: 'verify', tier: 'tier1_eco' }, signal))
+    expect(verifyPackSpy).toHaveBeenCalledWith({ tier: 'tier1_eco' })
+    await asAlice(signal => controller.manageLocalModel({ action: 'remove-pack', tier: 'tier1_eco' }, signal))
+    expect(removePackSpy).toHaveBeenCalledWith({ tier: 'tier1_eco' })
+    const cancelledReindex = await asAlice(signal => controller.manageLocalModel({ action: 'cancel-reindex' }, signal))
+    expect(cancelReindexSpy).toHaveBeenCalledOnce()
+    expect(cancelledReindex.localModel.reindex?.phase).toBe('cancelled')
+
+    // 7. updateEngineSettings forwards SSL/pool configuration
+    const updated = await asAlice(signal => controller.updateEngineSettings({
+      storageMode: 'postgres',
+      postgresUrl: 'postgresql://memory_app:pw@db.example.test:5439/orsus_memory',
+      sslMode: 'verify-full',
+      maxPoolSize: 12,
+    }, signal))
+    expect(updateSettingsSpy).toHaveBeenCalledWith({
+      storageMode: 'postgres',
+      postgresUrl: 'postgresql://memory_app:pw@db.example.test:5439/orsus_memory?sslmode=verify-full&pool_max=12',
+    })
+    expect(updated.postgresSslMode).toBe('verify-full')
+    expect(updated.postgresMaxPoolSize).toBe(12)
+  })
 })

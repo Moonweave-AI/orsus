@@ -12,19 +12,52 @@ import { IconDatabaseOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-pr
 import type { PaletteModeView } from '@moonweaveai/orsus-experimental-client-ui-command-palette/client'
 import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import { registerKnowledgeEntityAdapters, type KnowledgeEntityDestination } from './entity-adapters.tsx'
-import { MemoryExplorer } from './MemoryExplorer.tsx'
+import {
+  MEMORY_FOCUS_EVENT,
+  MEMORY_FOCUS_FACT_EVENT,
+  MemoryExplorer,
+  type MemoryFocusPayload,
+} from './MemoryExplorer.tsx'
+import { MemorySettingsSection } from './memory/components/MemorySettingsSection.tsx'
 import type { KnowledgePort } from './port.ts'
 import { QuestionMode, type KnowledgeTranslate } from './QuestionMode.tsx'
 import { en, NS, zh } from './locales.ts'
 import { QuestionThread } from './question-thread.ts'
 
-export { MemoryExplorer } from './MemoryExplorer.tsx'
-export type { MemoryExplorerProps, MemoryExplorerView, MemoryScopeFilter } from './MemoryExplorer.tsx'
+export {
+  MEMORY_FOCUS_EVENT,
+  MEMORY_FOCUS_FACT_EVENT,
+  MemoryExplorer,
+  parseMemoryFocusFromLocation,
+} from './MemoryExplorer.tsx'
+export type {
+  MemoryExplorerProps,
+  MemoryExplorerView,
+  MemoryFocusPayload,
+  MemoryScopeFilter,
+} from './MemoryExplorer.tsx'
+export { MemorySettingsSection } from './memory/components/MemorySettingsSection.tsx'
+export type { MemorySettingsSectionProps } from './memory/components/MemorySettingsSection.tsx'
 export { MemoryGraphView } from './MemoryGraphView.tsx'
 export type { MemoryGraphViewProps } from './MemoryGraphView.tsx'
 
 /** Main workspace panel identifier registered when the shell slot registry is present. */
 export const MEMORY_EXPLORER_PANEL_ID = 'memory-explorer' as const
+
+/** Settings section identifier registered via `settings.section` (`order: 26`). */
+export const MEMORY_SETTINGS_SECTION_ID = 'memory' as const
+
+/**
+ * Dispatch a browser-side deep-link focus event so Memory Explorer opens and focuses `factId`
+ * (and optionally highlights `recalledFactIds`).
+ * @param payload - target fact id and optional recalled fact ids.
+ * @returns `true` when dispatched in a browser environment, `false` otherwise.
+ */
+export function dispatchMemoryFocus(payload: MemoryFocusPayload): boolean {
+  if (typeof window === 'undefined' || typeof CustomEvent === 'undefined') return false
+  window.dispatchEvent(new CustomEvent<MemoryFocusPayload>(MEMORY_FOCUS_EVENT, { detail: payload }))
+  return true
+}
 
 interface OptionalMainSlots {
   readonly inject?: (name: string, register: () => () => void) => void
@@ -46,6 +79,10 @@ interface OptionalSettingsNavigation {
   readonly openSection?: ((id: string) => void) | undefined
 }
 
+interface OptionalLayoutNavigation {
+  readonly selectPanel?: ((id: string) => void) | undefined
+}
+
 function isOptionalMainSlots(value: unknown): value is OptionalMainSlots {
   if (typeof value !== 'object' || value === null) return false
   return 'inject' in value && typeof value.inject === 'function'
@@ -59,6 +96,32 @@ function readOptionalSettingsNavigation(scope: Context): OptionalSettingsNavigat
   const openSection = candidate.openSection
   if (typeof openSection !== 'function') return undefined
   return { openSection: (id: string) => { openSection.call(candidate, id) } }
+}
+
+function readOptionalLayoutNavigation(scope: Context): OptionalLayoutNavigation | undefined {
+  const candidate = lab.optionalService(scope, 'layout')
+  if (typeof candidate !== 'object' || candidate === null) return undefined
+  if (!('selectPanel' in candidate)) return undefined
+  const selectPanel = candidate.selectPanel
+  if (typeof selectPanel !== 'function') return undefined
+  return { selectPanel: (id: string) => { selectPanel.call(candidate, id) } }
+}
+
+function parseFocusEventDetail(detail: unknown): MemoryFocusPayload | null {
+  if (typeof detail !== 'object' || detail === null) return null
+  const factId = 'factId' in detail && typeof detail.factId === 'string' && detail.factId.trim().length > 0
+    ? detail.factId.trim()
+    : undefined
+  const recalledFactIds = 'recalledFactIds' in detail && Array.isArray(detail.recalledFactIds)
+    ? detail.recalledFactIds
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .map(item => item.trim())
+    : undefined
+  if (factId === undefined && (recalledFactIds === undefined || recalledFactIds.length === 0)) return null
+  return {
+    ...(factId === undefined ? {} : { factId }),
+    ...(recalledFactIds === undefined || recalledFactIds.length === 0 ? {} : { recalledFactIds }),
+  }
 }
 
 /** Locale, the command palette, authorized navigation, and the knowledge Remote. */
@@ -203,13 +266,54 @@ export async function apply(ctx: Context): Promise<void> {
       signal.throwIfAborted()
       await ctx.uiSpaceOpenSession(SessionId(sessionId), SessionSeq(seq), signal)
     }
+    let pendingFocus: MemoryFocusPayload | null = null
+    const focusListeners = new Set<() => void>()
+    const focusStore = {
+      getSnapshot: (): MemoryFocusPayload | null => pendingFocus,
+      subscribe: (listener: () => void): (() => void) => {
+        focusListeners.add(listener)
+        return () => { focusListeners.delete(listener) }
+      },
+    }
+    panelScope.effect(() => {
+      if (typeof window === 'undefined') return () => {}
+      const onFocus = (event: Event): void => {
+        if (!(event instanceof CustomEvent)) return
+        const payload = parseFocusEventDetail(event.detail)
+        if (payload === null) return
+        pendingFocus = payload
+        for (const listener of focusListeners) listener()
+        readOptionalLayoutNavigation(panelScope)?.selectPanel?.(MEMORY_EXPLORER_PANEL_ID)
+      }
+      window.addEventListener(MEMORY_FOCUS_EVENT, onFocus)
+      window.addEventListener(MEMORY_FOCUS_FACT_EVENT, onFocus)
+      return () => {
+        window.removeEventListener(MEMORY_FOCUS_EVENT, onFocus)
+        window.removeEventListener(MEMORY_FOCUS_FACT_EVENT, onFocus)
+        focusListeners.clear()
+        pendingFocus = null
+      }
+    }, 'client-ui-knowledge: deep-link focus listener')
+
     const PanelView = (): ReactElement => createElement(AuthorizedMemoryExplorer, {
       access,
       port: knowledgePage,
       t,
+      focusStore,
       onOpenSession: openEpisodeSession,
       onOpenOrsusModelSettings: () => {
         readOptionalSettingsNavigation(panelScope)?.openSection?.('models')
+      },
+    })
+    const SettingsMemoryView = (): ReactElement => createElement(AuthorizedMemorySettingsSection, {
+      access,
+      port: knowledgePage,
+      t,
+      onOpenOrsusModelSettings: () => {
+        readOptionalSettingsNavigation(panelScope)?.openSection?.('models')
+      },
+      onOpenWorkspace: () => {
+        readOptionalLayoutNavigation(panelScope)?.selectPanel?.(MEMORY_EXPLORER_PANEL_ID)
       },
     })
     slots.inject('main', () => registerSlot({
@@ -225,20 +329,36 @@ export async function apply(ctx: Context): Promise<void> {
       locale: NS,
       label: () => t('entity.memory'),
     }, ({ size }) => createElement(IconDatabaseOutlineRegular, { size: size ?? 16 })))
+    slots.inject('settings.section', () => registerSlot({
+      name: 'settings.section',
+      id: MEMORY_SETTINGS_SECTION_ID,
+      order: 26,
+      locale: NS,
+      label: () => t('memory.settings.nav'),
+      inject: () => ({}),
+    }, SettingsMemoryView))
   })
 }
 
-function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSession, onOpenOrsusModelSettings, onClose }: {
+interface FocusPayloadStore {
+  readonly getSnapshot: () => MemoryFocusPayload | null
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+function AuthorizedMemoryExplorer({ access, port, t, initialSearch, focusStore, onOpenSession, onOpenOrsusModelSettings, onClose }: {
   readonly access: Context['uiSpaceMemberAccess']
   readonly port: KnowledgePort
   readonly t: KnowledgeTranslate
   readonly initialSearch?: string | undefined
+  readonly focusStore?: FocusPayloadStore | undefined
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
   readonly onOpenOrsusModelSettings?: (() => void) | undefined
   readonly onClose?: (() => void) | undefined
 }): ReactElement {
   const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
   const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
+  const subscribeFocus = useCallback((listener: () => void) => focusStore?.subscribe(listener) ?? (() => {}), [focusStore])
+  const deepLinkFocus = useSyncExternalStore(subscribeFocus, () => focusStore?.getSnapshot() ?? null)
   const signal = membership.signal
   if (signal === undefined || signal.aborted) {
     return createElement('p', { role: 'status' }, t('error.unauthenticated'))
@@ -249,9 +369,34 @@ function AuthorizedMemoryExplorer({ access, port, t, initialSearch, onOpenSessio
     lease: signal,
     t,
     ...(initialSearch === undefined ? {} : { initialSearch }),
+    ...(deepLinkFocus?.factId === undefined ? {} : { focusFactId: deepLinkFocus.factId }),
+    ...(deepLinkFocus?.recalledFactIds === undefined ? {} : { recalledFactIds: deepLinkFocus.recalledFactIds }),
     ...(onOpenSession === undefined ? {} : { onOpenSession }),
     ...(onOpenOrsusModelSettings === undefined ? {} : { onOpenOrsusModelSettings }),
     ...(onClose === undefined ? {} : { onClose }),
+  })
+}
+
+function AuthorizedMemorySettingsSection({ access, port, t, onOpenOrsusModelSettings, onOpenWorkspace }: {
+  readonly access: Context['uiSpaceMemberAccess']
+  readonly port: KnowledgePort
+  readonly t: KnowledgeTranslate
+  readonly onOpenOrsusModelSettings?: (() => void) | undefined
+  readonly onOpenWorkspace?: (() => void) | undefined
+}): ReactElement {
+  const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
+  const membership = useSyncExternalStore(subscribe, () => access.getSnapshot())
+  const signal = membership.signal
+  if (signal === undefined || signal.aborted) {
+    return createElement('p', { role: 'status' }, t('error.unauthenticated'))
+  }
+  return createElement(MemorySettingsSection, {
+    key: membership.revision,
+    port,
+    lease: signal,
+    t,
+    ...(onOpenOrsusModelSettings === undefined ? {} : { onOpenOrsusModelSettings }),
+    ...(onOpenWorkspace === undefined ? {} : { onOpenWorkspace }),
   })
 }
 

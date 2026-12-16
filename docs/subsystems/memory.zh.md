@@ -367,6 +367,26 @@ interface ConsolidationReport {
 | `MEMORY_FORBIDDEN` | 操作者无权修改该事实 |
 | `MEMORY_PROCEDURE_NOT_FOUND` | procedure id 未知或属于另一个 resident |
 
+## 存储后端与自托管
+
+记忆引擎默认使用位于 `<ORSUS_HOME>/memory/agent-memory.sqlite` 的嵌入式 SQLite 存储，内置 SQLite FTS5 BM25 词法检索与按空间隔离的稠密向量索引，无需安装 Docker 或 Python。检测到旧版 SQLite 数据库时，引擎会自动迁移历史记忆，并在写入新表结构前保留原文件备份。
+
+团队与自托管环境可通过 [`memory-system/infra/docker-compose.yml`](../../memory-system/infra/docker-compose.yml) 切换到外部 PostgreSQL 17（搭配 `pgvector`、ParadeDB `pg_search` BM25 与 `btree_gist`）。参考容器运行 `paradedb/paradedb:0.28.0-pg17`（默认宿主机端口 `5439`），并通过 [`01-extensions-and-roles.sql`](../../memory-system/infra/init/01-extensions-and-roles.sql) 初始化三个角色：负责架构迁移的 `memory_migrator`、启用 `NOBYPASSRLS` 与 `FORCE ROW LEVEL SECURITY` 以保证租户隔离的运行时角色 `memory_app`，以及用于只读诊断的 `memory_readonly`。
+
+在 **设置 → 记忆** 中选择 PostgreSQL，填写连接 URL，按需配置 TLS `sslmode`（`disable`、`prefer`、`require` 或 `verify-full`）与最大连接池大小，并在应用前点击 **测试连接** 验证连通性。诊断结果与宿主日志会自动脱敏连接密码，切换后端时本地嵌入式 SQLite 文件保持原样不受影响。嵌入式 SQLite 可在 **设置 → 记忆** 中直接执行一致快照备份与防复活恢复，PostgreSQL 部署可通过 `backup.sh` 与 `restore_with_tombstones.sh` 重放删除墓碑，确保已遗忘记忆在恢复后永不复活。
+
+## 本地检索模型包
+
+`packages/experimental/memory-models` 提供三档硬件自适应本地检索模型包，均可在 **设置 → 记忆** 中直接管理，无需 Python 或外部模型服务。
+
+| 质量档位 | 硬件档位标识 | 包含的本地模型 | 磁盘 / 内存占用 | 检索行为 |
+|---|---|---|---|---|
+| `Off`（关闭） | `tier0_zero_download` | 无（内置词法检索） | 0 MB / ~0 MB | 离线即用的 FTS5 BM25 与子词检索 |
+| `Eco`（节能） | `tier1_eco` | `Qwen3-Embedding-0.6B` Q4_K_M GGUF | ~395 MB / ~550 MB | 词法 + 轻量稠密语义混合检索，适配 8 GB 内存主机 |
+| `Balanced`（均衡） | `tier1_balanced` | `Qwen3-Embedding-0.6B` Q8_0 GGUF + `bge-reranker-v2-m3` Q4_0 GGUF | ~1.0 GB / ~1.1 GB | 完整稠密语义检索 + 交叉编码器快速精排，适配 16 GB+ 主机 |
+
+每个下载的运行时压缩包与 GGUF 权重文件都会对照 [`runtime-manifest.json`](../../packages/experimental/memory-models/runtime-manifest.json) 中固定的 SHA-256 摘要执行流式校验，已安装的模型包可在本地离线复核或按档位单独移除，不影响其他模型包。离线或镜像不可达时，现有已安装模型包仍可正常使用，检索可平滑回退至 `Off` 档位。由于 `Eco` 与 `Balanced` 对应相互隔离的 `ManagedEmbeddingSpace` 标识，切换模型包会触发非阻塞、可取消的后台重建索引任务，并在 **设置 → 记忆** 中实时展示进度，期间检索保持可用。提取、反思与摘要合成直接复用 Orsus 设置中已配置的默认语言模型，无需单独保存 API 密钥。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

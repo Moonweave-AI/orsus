@@ -373,6 +373,18 @@ export function MemoryCommandPalette({
                     ))}
                   </div>
                 )}
+                {askResult.chronologicalChains !== undefined && askResult.chronologicalChains.length > 0 && (
+                  <div className={css.gapBox} data-chronological-chains="">
+                    <span className={css.inspSectionTitle}>{t('memory.ask.chainsHeading')}</span>
+                    <ul className={css.gapList}>
+                      {askResult.chronologicalChains.map(chain => (
+                        <li key={chain.entity}>
+                          {`${chain.entity}: ${chain.steps.join(' -> ')}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {askResult.pprPaths.length > 0 && (
                   <div className={css.filterSection}>
                     <span className={css.filterLabel}>{t('memory.palette.pprPaths')}</span>

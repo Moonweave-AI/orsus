@@ -37,7 +37,7 @@ kind: "package-reference"
 ## 核心接口
 
 - **运行时清单（`runtime-manifest.json`、`runtime-manifest.ts`）**固定官方 llama.cpp `b13132` 版本的归档地址、大小和 SHA-256，并记录 GGUF 权重及硬件条件。不受支持的平台记录原因并使用第 0 层。
-- **本地模型管理（`local-manager.ts`）**通过 `resolveLocalModelManagerConfig()` 解析资源阈值。第 1 层包括使用 378 MiB 量化嵌入模型的节省资源配置，以及结合嵌入与重排模型的平衡配置。管理器支持 HTTP 断点续传、流式校验、安全解包和原子安装，并管理本地进程的空闲退出和崩溃重启。
+- **本地模型管理（`local-manager.ts`）**通过 `resolveLocalModelManagerConfig()` 解析资源阈值，并提供 `Off` / `Eco` / `Balanced` 模型包描述符与生命周期接口（`getModelPackDescriptors`、`selectQualityTier`、`verifyTierAssets`、`removeTierPack`）。第 1 层包括使用 378 MiB 量化嵌入模型的节能配置，以及结合嵌入与重排模型的均衡配置。管理器支持 HTTP 断点续传、流式校验、安全解包、原子安装、离线优雅降级、切换嵌入空间时的非阻塞可取消后台重建索引（`triggerBackgroundReindex`、`cancelBackgroundReindex`），并管理本地进程的空闲退出和崩溃重启。
 - **适配器和网关（`adapters.ts`、`gateway.ts`）**覆盖 Gemini、DeepSeek、OpenAI、vLLM、llama.cpp 和本地工作模型。可设置 `defaultRerankerModel`，并通过 `createRetrievalPort()` 提供给记忆流水线。
 - **结构化校验（`validator.ts`）**依次检查语法、JSON Schema、业务限制和来源证据。语法或 Schema 最多修复一次，证据校验失败时按路由、写入、推理和延期的路径处理。
 - **预算和结果缓存（`budget_and_cache.ts`）**先计入必需提示词并预留输出令牌，然后按余量纳入可选历史文本。网关发送和计算摘要时使用保留的提示词及其历史文本标记。若流水线请求的输出上限与必需输入无法同时容纳，可使用该角色配置的较小预留量。直接调用网关时，显式预留量有效，调用方也可以主动启用协商。缓存键绑定实际预留量、模型修订、策略、权限和快照。删除来源时清理关联缓存。

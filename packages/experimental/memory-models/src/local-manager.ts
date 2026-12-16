@@ -60,6 +60,105 @@ export type { HardwareTierId, LocalModelAssetSpec, LocalRuntimeManifest, Runtime
 /** End-user local retrieval execution tier (`tier1_compact_local` is preserved as an alias for Tier 1). */
 export type LocalRetrievalTier = HardwareTierId | 'tier1_compact_local'
 
+/** User-facing local model quality tier name corresponding to Tier 0, Tier 1-Eco, and Tier 1-Balanced. */
+export type LocalModelQualityTier = 'off' | 'eco' | 'balanced'
+
+/** Phase of an asynchronous background reindex job triggered after switching local embedding packs. */
+export type BackgroundReindexPhase = 'idle' | 'running' | 'completed' | 'cancelled' | 'error'
+
+/** Progress snapshot for the active or most recent non-blocking background reindex job. */
+export interface BackgroundReindexStatus {
+  readonly jobId: string | null
+  readonly phase: BackgroundReindexPhase
+  readonly fromTier: HardwareTierId | null
+  readonly toTier: HardwareTierId | null
+  readonly fromSpaceId: string | null
+  readonly toSpaceId: string | null
+  readonly processedItems: number
+  readonly totalItems: number
+  readonly percent: number
+  readonly startedAt: string | null
+  readonly completedAt: string | null
+  readonly error: string | null
+}
+
+/** Context passed to an asynchronous {@link BackgroundReindexHandler} when the active embedding space changes. */
+export interface BackgroundReindexContext {
+  readonly jobId: string
+  readonly fromTier: HardwareTierId
+  readonly toTier: HardwareTierId
+  readonly fromSpaceId: string | null
+  readonly toSpaceId: string | null
+  readonly signal: AbortSignal
+  readonly reportProgress: (processedItems: number, totalItems: number) => void
+}
+
+/** Asynchronous callback executed off the hot path when switching local model packs changes the embedding space. */
+export type BackgroundReindexHandler = (context: BackgroundReindexContext) => Promise<void>
+
+/** Per-asset descriptor inside a {@link LocalModelPackDescriptor}. */
+export interface LocalModelPackAssetDescriptor {
+  readonly id: string
+  readonly role: 'embedding' | 'reranker'
+  readonly name: string
+  readonly repoId: string
+  readonly revision: string
+  readonly sha256: string
+  readonly bytes: number
+  readonly estimatedRamMb: number
+  readonly optional: boolean
+  readonly installed: boolean
+  readonly verified: boolean
+  readonly partialBytes: number
+  readonly filePath: string
+}
+
+/** Complete local model pack descriptor for one `Off` / `Eco` / `Balanced` tier. */
+export interface LocalModelPackDescriptor {
+  readonly qualityTier: LocalModelQualityTier
+  readonly hardwareTier: HardwareTierId
+  readonly embeddingAsset: LocalModelPackAssetDescriptor | null
+  readonly rerankerAsset: LocalModelPackAssetDescriptor | null
+  readonly assets: readonly LocalModelPackAssetDescriptor[]
+  readonly embeddingSpaceId: string | null
+  readonly totalDiskBytes: number
+  readonly installedDiskBytes: number
+  readonly estimatedRamMb: number
+  readonly installed: boolean
+  readonly verified: boolean
+  readonly offlineReady: boolean
+  readonly recommended: boolean
+  readonly active: boolean
+}
+
+/** Per-asset SHA-256 verification outcome returned by {@link OrsusLocalModelManager.verifyTierAssets}. */
+export interface LocalAssetVerificationOutcome {
+  readonly assetId: string
+  readonly fileName: string
+  readonly expectedSha256: string
+  readonly actualSha256: string | null
+  readonly exists: boolean
+  readonly sizeMatches: boolean
+  readonly hashMatches: boolean
+  readonly filePath: string
+}
+
+/** Aggregated on-disk SHA-256 verification result for one model pack. */
+export interface PackVerificationResult {
+  readonly tier: HardwareTierId
+  readonly qualityTier: LocalModelQualityTier
+  readonly verified: boolean
+  readonly assets: readonly LocalAssetVerificationOutcome[]
+}
+
+/** Outcome returned by {@link OrsusLocalModelManager.selectQualityTier}. */
+export interface SelectQualityTierResult {
+  readonly previousTier: HardwareTierId
+  readonly activeTier: HardwareTierId
+  readonly qualityTier: LocalModelQualityTier
+  readonly reindex: BackgroundReindexStatus
+}
+
 /** Source from which the local `llama-server` executable was resolved. */
 export type RuntimeBinarySource = 'explicit' | 'prebundled' | 'provisioned' | 'env' | 'path' | 'missing'
 
@@ -167,6 +266,8 @@ export interface LocalModelManagerStatus {
   readonly idleEvictMs: number
   readonly lastActivityAt: string | null
   readonly lastError: string | null
+  readonly reindex: BackgroundReindexStatus
+  readonly packs: readonly LocalModelPackDescriptor[]
 }
 
 /** Local doctor probe summary returned by {@link OrsusLocalModelManager.runLocalDoctor}. */
@@ -351,6 +452,7 @@ export interface OrsusLocalModelManagerOptions {
   readonly totalMemBytesImpl?: () => number
   readonly freeMemBytesImpl?: () => number
   readonly freeDiskBytesImpl?: (dirPath: string) => number | null
+  readonly onEmbeddingSpaceChanged?: BackgroundReindexHandler | undefined
 }
 
 /** Fully resolved, validated specification computed once by {@link resolveLocalModelManagerConfig}. */
@@ -385,6 +487,7 @@ export interface ResolvedLocalModelManagerSpec {
   readonly totalMemBytesImpl: () => number
   readonly freeMemBytesImpl: () => number
   readonly freeDiskBytesImpl: (dirPath: string) => number | null
+  readonly onEmbeddingSpaceChanged: BackgroundReindexHandler | undefined
 }
 
 function resolveTargetSpec(manifest: LocalRuntimeManifest, target: string): RuntimeTargetSpec {
@@ -520,6 +623,7 @@ export function resolveLocalModelManagerConfig(
     totalMemBytesImpl: options?.totalMemBytesImpl ?? totalmem,
     freeMemBytesImpl: options?.freeMemBytesImpl ?? freemem,
     freeDiskBytesImpl: options?.freeDiskBytesImpl ?? defaultFreeDiskBytes,
+    onEmbeddingSpaceChanged: options?.onEmbeddingSpaceChanged,
   }
 }
 
@@ -527,9 +631,69 @@ function isErrnoCode(err: unknown, code: string): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === code
 }
 
+function isLikelyOfflineError(err: unknown): boolean {
+  if (err instanceof ModelGatewayError && err.code === 'NETWORK_ERROR') return true
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const code = String(err.code)
+    if (
+      code === 'ENOTFOUND' ||
+      code === 'EAI_AGAIN' ||
+      code === 'ECONNREFUSED' ||
+      code === 'ENETUNREACH' ||
+      code === 'EHOSTUNREACH' ||
+      code === 'ECONNRESET' ||
+      code === 'ETIMEDOUT'
+    ) {
+      return true
+    }
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  return /\b(?:fetch failed|enotfound|eai_again|econnrefused|enetunreach|ehostunreach|offline|network)\b/iu.test(message)
+}
+
+function createIdleReindexStatus(): BackgroundReindexStatus {
+  return {
+    jobId: null,
+    phase: 'idle',
+    fromTier: null,
+    toTier: null,
+    fromSpaceId: null,
+    toSpaceId: null,
+    processedItems: 0,
+    totalItems: 0,
+    percent: 0,
+    startedAt: null,
+    completedAt: null,
+    error: null,
+  }
+}
+
 function normalizeHardwareTier(tier: LocalRetrievalTier): HardwareTierId {
   if (tier === 'tier1_compact_local') return 'tier1_balanced'
   return tier
+}
+
+/**
+ * Map a {@link LocalRetrievalTier} to its user-facing quality tier (`off`, `eco`, or `balanced`).
+ * @param tier - hardware or retrieval tier identifier.
+ * @returns corresponding {@link LocalModelQualityTier}.
+ */
+export function hardwareTierToQualityTier(tier: LocalRetrievalTier): LocalModelQualityTier {
+  const resolved = normalizeHardwareTier(tier)
+  if (resolved === 'tier1_eco') return 'eco'
+  if (resolved === 'tier1_balanced') return 'balanced'
+  return 'off'
+}
+
+/**
+ * Map a user-facing quality tier (`off`, `eco`, or `balanced`) to its {@link HardwareTierId}.
+ * @param quality - user-facing quality tier name.
+ * @returns corresponding {@link HardwareTierId}.
+ */
+export function qualityTierToHardwareTier(quality: LocalModelQualityTier): HardwareTierId {
+  if (quality === 'eco') return 'tier1_eco'
+  if (quality === 'balanced') return 'tier1_balanced'
+  return 'tier0_zero_download'
 }
 
 /**
@@ -843,9 +1007,20 @@ export async function downloadVerifiedLocalAsset(params: {
     message: lastError?.message ?? 'All download origins failed',
   })
 
-  throw (
-    lastError ??
-    new ModelGatewayError('NETWORK_ERROR', `Failed to download ${asset.name} from all configured origins`)
+  if (lastError instanceof ModelGatewayError) {
+    throw lastError
+  }
+  const offline = isLikelyOfflineError(lastError)
+  throw new ModelGatewayError(
+    'NETWORK_ERROR',
+    offline
+      ? `Offline or mirror unreachable while downloading ${asset.name}: ${lastError?.message ?? 'all origins failed'}`
+      : `Failed to download ${asset.name} from all configured origins: ${lastError?.message ?? 'unknown error'}`,
+    {
+      retryable: true,
+      cause: lastError,
+      details: { offline, assetId: asset.id, fileName: asset.name },
+    },
   )
 }
 
@@ -1175,6 +1350,10 @@ export class OrsusLocalModelManager {
   private lastError: string | null = null
   private restartCount = 0
   private tierGeneration = 0
+  private verifiedAssetIds = new Set<string>()
+  private reindexStatus: BackgroundReindexStatus = createIdleReindexStatus()
+  private activeReindexController: AbortController | null = null
+  private activeReindexJobId: string | null = null
   private lastStartOptions: {
     readonly tier?: LocalRetrievalTier | undefined
     readonly allowLowRamOverride?: boolean | undefined
@@ -1549,11 +1728,370 @@ export class OrsusLocalModelManager {
   }
 
   /**
+   * Compute the deterministic {@link ManagedEmbeddingSpace} produced by one retrieval tier's
+   * primary embedding asset, or `null` for `tier0_zero_download` (lexical-only Off mode).
+   *
+   * @param tier - target hardware tier or quality tier alias.
+   * @returns managed embedding space descriptor, or `null` when no dense model applies.
+   */
+  getEmbeddingSpaceForTier(tier: LocalRetrievalTier | LocalModelQualityTier): ManagedEmbeddingSpace | null {
+    const hardwareTier: HardwareTierId =
+      tier === 'off' || tier === 'eco' || tier === 'balanced'
+        ? qualityTierToHardwareTier(tier)
+        : normalizeHardwareTier(tier)
+    if (hardwareTier === 'tier0_zero_download') return null
+    const primaryEmbed = this.resolvePrimaryEmbeddingAsset(hardwareTier)
+    if (!primaryEmbed) return null
+    return embeddingSpaceForAsset(primaryEmbed, primaryEmbed.queryInstruction ?? '', this.spec.defaultCtxSize)
+  }
+
+  /**
+   * Return the current non-blocking background reindex status snapshot.
+   * @returns {@link BackgroundReindexStatus}.
+   */
+  getReindexStatus(): BackgroundReindexStatus {
+    return this.reindexStatus
+  }
+
+  /**
+   * Trigger a non-blocking background reindex after a pack or embedding-space switch.
+   * Supersedes and cancels any prior in-flight background reindex job without blocking the caller.
+   *
+   * @param params - source tier, target tier, and optional override handler.
+   * @returns immediate {@link BackgroundReindexStatus} snapshot for the started (or completed) job.
+   */
+  triggerBackgroundReindex(params: {
+    readonly fromTier: HardwareTierId
+    readonly toTier: HardwareTierId
+    readonly handler?: BackgroundReindexHandler | undefined
+  }): BackgroundReindexStatus {
+    const fromSpaceId = this.getEmbeddingSpaceForTier(params.fromTier)?.id ?? null
+    const toSpaceId = this.getEmbeddingSpaceForTier(params.toTier)?.id ?? null
+    if (fromSpaceId === toSpaceId) {
+      return this.reindexStatus
+    }
+
+    if (this.activeReindexController !== null) {
+      this.activeReindexController.abort(new Error('Superseded by newer local model pack selection'))
+      this.activeReindexController = null
+    }
+
+    const jobId = `reindex_${randomUUID()}`
+    const startedAt = new Date().toISOString()
+    const handler = params.handler ?? this.spec.onEmbeddingSpaceChanged
+
+    if (handler === undefined) {
+      this.activeReindexJobId = null
+      this.reindexStatus = {
+        jobId,
+        phase: 'completed',
+        fromTier: params.fromTier,
+        toTier: params.toTier,
+        fromSpaceId,
+        toSpaceId,
+        processedItems: 0,
+        totalItems: 0,
+        percent: 100,
+        startedAt,
+        completedAt: startedAt,
+        error: null,
+      }
+      return this.reindexStatus
+    }
+
+    const controller = new AbortController()
+    this.activeReindexController = controller
+    this.activeReindexJobId = jobId
+    this.reindexStatus = {
+      jobId,
+      phase: 'running',
+      fromTier: params.fromTier,
+      toTier: params.toTier,
+      fromSpaceId,
+      toSpaceId,
+      processedItems: 0,
+      totalItems: 0,
+      percent: 0,
+      startedAt,
+      completedAt: null,
+      error: null,
+    }
+
+    const reportProgress = (processedItems: number, totalItems: number): void => {
+      if (this.activeReindexJobId !== jobId || controller.signal.aborted) return
+      const safeTotal = Math.max(0, Math.floor(totalItems))
+      const safeProcessed = Math.max(0, Math.min(safeTotal > 0 ? safeTotal : Math.floor(processedItems), Math.floor(processedItems)))
+      const percent = safeTotal > 0
+        ? Math.min(100, Number(((safeProcessed / safeTotal) * 100).toFixed(1)))
+        : 0
+      this.reindexStatus = {
+        ...this.reindexStatus,
+        processedItems: safeProcessed,
+        totalItems: safeTotal,
+        percent,
+      }
+    }
+
+    void Promise.resolve()
+      .then(() =>
+        handler({
+          jobId,
+          fromTier: params.fromTier,
+          toTier: params.toTier,
+          fromSpaceId,
+          toSpaceId,
+          signal: controller.signal,
+          reportProgress,
+        }),
+      )
+      .then(() => {
+        if (this.activeReindexJobId !== jobId) return
+        this.activeReindexController = null
+        this.activeReindexJobId = null
+        if (controller.signal.aborted) {
+          this.reindexStatus = {
+            ...this.reindexStatus,
+            phase: 'cancelled',
+            completedAt: new Date().toISOString(),
+          }
+          return
+        }
+        this.reindexStatus = {
+          ...this.reindexStatus,
+          phase: 'completed',
+          processedItems: Math.max(this.reindexStatus.processedItems, this.reindexStatus.totalItems),
+          percent: 100,
+          completedAt: new Date().toISOString(),
+          error: null,
+        }
+      })
+      .catch((err: unknown) => {
+        if (this.activeReindexJobId !== jobId) return
+        this.activeReindexController = null
+        this.activeReindexJobId = null
+        if (controller.signal.aborted) {
+          this.reindexStatus = {
+            ...this.reindexStatus,
+            phase: 'cancelled',
+            completedAt: new Date().toISOString(),
+            error: null,
+          }
+          return
+        }
+        this.reindexStatus = {
+          ...this.reindexStatus,
+          phase: 'error',
+          completedAt: new Date().toISOString(),
+          error: err instanceof Error ? err.message : String(err),
+        }
+      })
+
+    return this.reindexStatus
+  }
+
+  /**
+   * Cancel any in-flight background reindex job cleanly without blocking.
+   * @returns `true` if a running reindex was aborted, `false` when idle.
+   */
+  cancelBackgroundReindex(): boolean {
+    if (this.activeReindexController === null) return false
+    const ctrl = this.activeReindexController
+    this.activeReindexController = null
+    this.activeReindexJobId = null
+    ctrl.abort(new Error('Background memory reindex cancelled by user'))
+    this.reindexStatus = {
+      ...this.reindexStatus,
+      phase: 'cancelled',
+      completedAt: new Date().toISOString(),
+      error: null,
+    }
+    return true
+  }
+
+  /**
+   * Verify on-disk SHA-256 checksums for every GGUF asset in one tier pack without network access.
+   *
+   * @param tier - target hardware tier or `off`/`eco`/`balanced` quality tier.
+   * @param signal - optional cancellation signal.
+   * @returns structured {@link PackVerificationResult}.
+   */
+  async verifyTierAssets(
+    tier: LocalRetrievalTier | LocalModelQualityTier,
+    signal?: AbortSignal,
+  ): Promise<PackVerificationResult> {
+    const hardwareTier: HardwareTierId =
+      tier === 'off' || tier === 'eco' || tier === 'balanced'
+        ? qualityTierToHardwareTier(tier)
+        : normalizeHardwareTier(tier)
+    const qualityTier = hardwareTierToQualityTier(hardwareTier)
+    if (hardwareTier === 'tier0_zero_download') {
+      return { tier: hardwareTier, qualityTier, verified: true, assets: [] }
+    }
+
+    const targets = this.resolveAssetsForTier(hardwareTier, true)
+    const outcomes: LocalAssetVerificationOutcome[] = []
+    for (const asset of targets) {
+      signal?.throwIfAborted()
+      const filePath = join(this.storageDir, asset.name)
+      let exists = false
+      let sizeMatches = false
+      let actualSha256: string | null = null
+      let hashMatches = false
+
+      try {
+        const info = await stat(filePath)
+        exists = info.isFile()
+        sizeMatches = exists && info.size === asset.bytes
+        if (exists) {
+          actualSha256 = await hashLocalFileSha256(filePath, signal)
+          hashMatches = sizeMatches && actualSha256 === asset.sha256
+        }
+      } catch (err) {
+        if (!isErrnoCode(err, 'ENOENT')) throw err
+      }
+
+      if (hashMatches) {
+        this.verifiedAssetIds.add(asset.id)
+      } else {
+        this.verifiedAssetIds.delete(asset.id)
+      }
+
+      outcomes.push({
+        assetId: asset.id,
+        fileName: asset.name,
+        expectedSha256: asset.sha256,
+        actualSha256,
+        exists,
+        sizeMatches,
+        hashMatches,
+        filePath,
+      })
+    }
+
+    const requiredTargets = targets.filter(a => !a.optional)
+    const requiredOutcomes = outcomes.filter(o => requiredTargets.some(r => r.id === o.assetId))
+    const verified = requiredOutcomes.length > 0 && requiredOutcomes.every(o => o.hashMatches)
+    return { tier: hardwareTier, qualityTier, verified, assets: outcomes }
+  }
+
+  /**
+   * Build structured descriptors for the `Off`, `Eco`, and `Balanced` local model packs including
+   * pinned SHA-256 digests, disk/RAM footprint, offline readiness, and verification state.
+   *
+   * @param options - pass `{ verifyHashes: true }` to stream-hash installed files on disk.
+   * @returns ordered list of three {@link LocalModelPackDescriptor} entries (`off`, `eco`, `balanced`).
+   */
+  async getModelPackDescriptors(options?: {
+    readonly verifyHashes?: boolean | undefined
+    readonly signal?: AbortSignal | undefined
+  }): Promise<readonly LocalModelPackDescriptor[]> {
+    const [assets, runtime] = await Promise.all([this.inspectAssets(), this.inspectRuntime()])
+    const rec = this.recommendTier()
+    if (options?.verifyHashes === true) {
+      await this.verifyTierAssets('tier1_eco', options.signal)
+      await this.verifyTierAssets('tier1_balanced', options.signal)
+    }
+    return this.buildPackDescriptors(assets, runtime, rec)
+  }
+
+  /**
+   * Remove downloaded GGUF and `.part` files belonging to one specific Tier 1 pack (`eco` or `balanced`)
+   * without deleting the other pack. Switches cleanly back to `tier0_zero_download` if removing the active pack.
+   *
+   * @param tier - pack to remove (`tier1_eco`, `tier1_balanced`, `eco`, or `balanced`).
+   * @param options - pass `{ removeRuntimeIfUnused: true }` to delete the provisioned runtime when no Tier 1 files remain.
+   * @returns list of removed file or directory paths.
+   */
+  async removeTierPack(
+    tier: 'tier1_eco' | 'tier1_balanced' | 'eco' | 'balanced',
+    options?: { readonly removeRuntimeIfUnused?: boolean | undefined },
+  ): Promise<readonly string[]> {
+    const hardwareTier: 'tier1_eco' | 'tier1_balanced' =
+      tier === 'eco' || tier === 'tier1_eco' ? 'tier1_eco' : 'tier1_balanced'
+    if (this.resolvedHardwareTier === hardwareTier) {
+      await this.setActiveTier('tier0_zero_download')
+    }
+    const targets = this.assets.filter(a => a.tier === hardwareTier)
+    const removed: string[] = []
+    for (const asset of targets) {
+      this.verifiedAssetIds.delete(asset.id)
+      const dest = join(this.storageDir, asset.name)
+      const part = `${dest}.part`
+      for (const candidate of [dest, part]) {
+        try {
+          await stat(candidate)
+          await rm(candidate, { force: true })
+          removed.push(candidate)
+        } catch (err) {
+          if (!isErrnoCode(err, 'ENOENT')) throw err
+        }
+      }
+    }
+    if (options?.removeRuntimeIfUnused === true) {
+      const remaining = await this.inspectAssets()
+      const anyInstalled = remaining.some(a => a.installed || a.partialBytes > 0)
+      if (!anyInstalled) {
+        const runtimeDir = join(this.storageDir, 'runtime')
+        try {
+          await stat(runtimeDir)
+          await rm(runtimeDir, { recursive: true, force: true })
+          removed.push(runtimeDir)
+          this.runtimeBinaryPath = null
+        } catch (err) {
+          if (!isErrnoCode(err, 'ENOENT')) throw err
+        }
+      }
+    }
+    return removed
+  }
+
+  /**
+   * Select a user-facing quality tier (`off`, `eco`, or `balanced`) and trigger a non-blocking
+   * background reindex whenever the active embedding space changes.
+   *
+   * @param quality - target quality tier (`off`, `eco`, or `balanced`).
+   * @param options - optional background reindex controls.
+   * @returns previous tier, active tier, and immediate {@link BackgroundReindexStatus}.
+   */
+  async selectQualityTier(
+    quality: LocalModelQualityTier,
+    options?: {
+      readonly triggerReindex?: boolean | undefined
+      readonly reindexHandler?: BackgroundReindexHandler | undefined
+    },
+  ): Promise<SelectQualityTierResult> {
+    const previousTier = this.resolvedHardwareTier
+    const targetHardwareTier = qualityTierToHardwareTier(quality)
+    await this.setActiveTier(targetHardwareTier, { triggerReindex: false })
+    const reindex =
+      options?.triggerReindex === false
+        ? this.reindexStatus
+        : this.triggerBackgroundReindex({
+          fromTier: previousTier,
+          toTier: targetHardwareTier,
+          handler: options?.reindexHandler,
+        })
+    return {
+      previousTier,
+      activeTier: targetHardwareTier,
+      qualityTier: quality,
+      reindex,
+    }
+  }
+
+  /**
    * Select the retrieval tier and stop any child processes using the previous tier.
+   * When the active embedding space changes and an `onEmbeddingSpaceChanged` callback is configured,
+   * triggers a non-blocking background reindex unless `options.triggerReindex` is `false`.
    * @param tier - target tier.
+   * @param options - optional background reindex toggle.
    * @returns void.
    */
-  async setActiveTier(tier: LocalRetrievalTier): Promise<void> {
+  async setActiveTier(
+    tier: LocalRetrievalTier,
+    options?: { readonly triggerReindex?: boolean | undefined },
+  ): Promise<void> {
+    const previousTier = this.resolvedHardwareTier
     const resolved = normalizeHardwareTier(tier)
     if (tier === 'tier0_zero_download' || this.resolvedHardwareTier !== resolved) {
       this.tierGeneration += 1
@@ -1562,6 +2100,13 @@ export class OrsusLocalModelManager {
     }
     this.activeTier = tier
     this.resolvedHardwareTier = resolved
+    if (
+      options?.triggerReindex !== false &&
+      previousTier !== resolved &&
+      this.spec.onEmbeddingSpaceChanged !== undefined
+    ) {
+      this.triggerBackgroundReindex({ fromTier: previousTier, toTier: resolved })
+    }
   }
 
   /**
@@ -1705,6 +2250,7 @@ export class OrsusLocalModelManager {
           fetchImpl: this.spec.fetchImpl,
         })
         installedPaths[asset.id] = dest
+        this.verifiedAssetIds.add(asset.id)
       }
 
       this.downloadState = 'idle'
@@ -2253,7 +2799,9 @@ export class OrsusLocalModelManager {
    * @returns list of removed file/directory paths.
    */
   async uninstallTier1(options?: { readonly removeRuntime?: boolean | undefined }): Promise<readonly string[]> {
-    await this.setActiveTier('tier0_zero_download')
+    await this.setActiveTier('tier0_zero_download', { triggerReindex: false })
+    this.cancelBackgroundReindex()
+    this.verifiedAssetIds.clear()
     const removed: string[] = []
     for (const asset of this.assets) {
       const dest = join(this.storageDir, asset.name)
@@ -2316,6 +2864,91 @@ export class OrsusLocalModelManager {
     ]
   }
 
+  private buildPackDescriptors(
+    assets: readonly LocalAssetStatus[],
+    runtime: LocalRuntimeProvisionStatus,
+    rec: TierRecommendation,
+  ): readonly LocalModelPackDescriptor[] {
+    const assetSpecById = new Map(this.assets.map(spec => [spec.id, spec]))
+    const toPackAssets = (tier: 'tier1_eco' | 'tier1_balanced'): readonly LocalModelPackAssetDescriptor[] =>
+      assets
+        .filter(a => a.tier === tier)
+        .map((a) => {
+          const spec = assetSpecById.get(a.id)
+          return {
+            id: a.id,
+            role: a.role,
+            name: a.name,
+            repoId: a.repoId,
+            revision: a.revision,
+            sha256: spec?.sha256 ?? '',
+            bytes: a.bytes,
+            estimatedRamMb: a.estimatedRamMb,
+            optional: a.optional,
+            installed: a.installed,
+            verified: a.installed && this.verifiedAssetIds.has(a.id),
+            partialBytes: a.partialBytes,
+            filePath: a.filePath,
+          }
+        })
+
+    const ecoPackAssets = toPackAssets('tier1_eco')
+    const balancedPackAssets = toPackAssets('tier1_balanced')
+    const ecoRequiredInstalled = ecoPackAssets.length > 0 && ecoPackAssets.filter(a => !a.optional).every(a => a.installed)
+    const balancedRequiredInstalled = balancedPackAssets.length > 0 && balancedPackAssets.filter(a => !a.optional).every(a => a.installed)
+
+    return [
+      {
+        qualityTier: 'off',
+        hardwareTier: 'tier0_zero_download',
+        embeddingAsset: null,
+        rerankerAsset: null,
+        assets: [],
+        embeddingSpaceId: null,
+        totalDiskBytes: 0,
+        installedDiskBytes: 0,
+        estimatedRamMb: 0,
+        installed: true,
+        verified: true,
+        offlineReady: true,
+        recommended: rec.recommendedHardwareTier === 'tier0_zero_download',
+        active: this.resolvedHardwareTier === 'tier0_zero_download',
+      },
+      {
+        qualityTier: 'eco',
+        hardwareTier: 'tier1_eco',
+        embeddingAsset: ecoPackAssets.find(a => a.role === 'embedding') ?? null,
+        rerankerAsset: ecoPackAssets.find(a => a.role === 'reranker') ?? null,
+        assets: ecoPackAssets,
+        embeddingSpaceId: this.getEmbeddingSpaceForTier('tier1_eco')?.id ?? null,
+        totalDiskBytes: ecoPackAssets.reduce((sum, a) => sum + a.bytes, 0),
+        installedDiskBytes: ecoPackAssets.reduce((sum, a) => sum + (a.installed ? a.bytes : a.partialBytes), 0),
+        estimatedRamMb: ecoPackAssets.reduce((sum, a) => sum + a.estimatedRamMb, 0),
+        installed: ecoRequiredInstalled,
+        verified: ecoRequiredInstalled && ecoPackAssets.filter(a => !a.optional).every(a => a.verified),
+        offlineReady: ecoRequiredInstalled && runtime.installed,
+        recommended: rec.recommendedHardwareTier === 'tier1_eco',
+        active: this.resolvedHardwareTier === 'tier1_eco',
+      },
+      {
+        qualityTier: 'balanced',
+        hardwareTier: 'tier1_balanced',
+        embeddingAsset: balancedPackAssets.find(a => a.role === 'embedding') ?? null,
+        rerankerAsset: balancedPackAssets.find(a => a.role === 'reranker') ?? null,
+        assets: balancedPackAssets,
+        embeddingSpaceId: this.getEmbeddingSpaceForTier('tier1_balanced')?.id ?? null,
+        totalDiskBytes: balancedPackAssets.reduce((sum, a) => sum + a.bytes, 0),
+        installedDiskBytes: balancedPackAssets.reduce((sum, a) => sum + (a.installed ? a.bytes : a.partialBytes), 0),
+        estimatedRamMb: balancedPackAssets.reduce((sum, a) => sum + a.estimatedRamMb, 0),
+        installed: balancedRequiredInstalled,
+        verified: balancedRequiredInstalled && balancedPackAssets.filter(a => !a.optional).every(a => a.verified),
+        offlineReady: balancedRequiredInstalled && runtime.installed,
+        recommended: rec.recommendedHardwareTier === 'tier1_balanced',
+        active: this.resolvedHardwareTier === 'tier1_balanced',
+      },
+    ]
+  }
+
   /**
    * Collect complete JSON-serializable status for Orsus Settings UI and diagnostics.
    * @returns {@link LocalModelManagerStatus}.
@@ -2343,6 +2976,8 @@ export class OrsusLocalModelManager {
       idleEvictMs: this.idleEvictMs,
       lastActivityAt: this.lastActivityAt,
       lastError: this.lastError,
+      reindex: this.reindexStatus,
+      packs: this.buildPackDescriptors(assets, runtime, recommendation),
     }
   }
 
@@ -2453,6 +3088,7 @@ export class OrsusLocalModelManager {
    */
   async dispose(): Promise<void> {
     this.cancelDownload()
-    await this.setActiveTier('tier0_zero_download')
+    this.cancelBackgroundReindex()
+    await this.setActiveTier('tier0_zero_download', { triggerReindex: false })
   }
 }

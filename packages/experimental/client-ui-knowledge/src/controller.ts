@@ -90,12 +90,15 @@ import type {
   MemoryExplorerEngineStatus,
   MemoryExplorerEntityAlias,
   MemoryExplorerEntitySummary,
+  MemoryExplorerEnvironmentFingerprint,
   MemoryExplorerEpisode,
   MemoryExplorerExportRequest,
   MemoryExplorerExportResult,
   MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
   MemoryExplorerFactRequest,
+  MemoryExplorerFlushSessionRequest,
+  MemoryExplorerFlushSessionResult,
   MemoryExplorerForgetRequest,
   MemoryExplorerForgetSourceRequest,
   MemoryExplorerGovernanceItem,
@@ -117,12 +120,16 @@ import type {
   MemoryExplorerMutationResult,
   MemoryExplorerPauseRequest,
   MemoryExplorerPinRequest,
+  MemoryExplorerPostgresSslMode,
+  MemoryExplorerProceduralSkill,
   MemoryExplorerProcedure,
+  MemoryExplorerReindexStatus,
   MemoryExplorerRepairEngineRequest,
   MemoryExplorerResolveConflictRequest,
   MemoryExplorerResolveGovernanceRequest,
   MemoryExplorerRestoreRequest,
   MemoryExplorerRestoreResult,
+  MemoryExplorerReviewProcedureRequest,
   MemoryExplorerSetClientAclRequest,
   MemoryExplorerSnapshot,
   MemoryExplorerSourceCitation,
@@ -546,6 +553,17 @@ export class KnowledgeController extends TypertRemoteService {
       const governanceQueue = isLite
         ? undefined
         : buildGovernanceQueue(contradictions, proposalsRaw, factLookup, engineConflictsRaw, engineSkillsRaw)
+      const proceduralSkills: readonly MemoryExplorerProceduralSkill[] | undefined = isLite
+        ? undefined
+        : engineSkillsRaw
+          .filter((skill) => {
+            if (parsed.layer !== 'all' && skill.scope.layer !== parsed.layer) return false
+            if (needle === undefined) return true
+            return skill.goalType.toLowerCase().includes(needle)
+              || skill.steps.some(step => step.toLowerCase().includes(needle))
+              || skill.environmentFingerprint.toLowerCase().includes(needle)
+          })
+          .map(serializeProceduralSkill)
 
       const lifecycleEvents: readonly MemoryExplorerLifecycleEvent[] = lifecycleRaw.map(serializeLifecycleEvent)
       const clientAnalytics: readonly MemoryExplorerClientAnalytics[] = analyticsRaw.map(serializeClientAnalytics)
@@ -596,6 +614,7 @@ export class KnowledgeController extends TypertRemoteService {
         ...(vaults === undefined ? {} : { vaults }),
         communities,
         ...(governanceQueue === undefined ? {} : { governanceQueue }),
+        ...(proceduralSkills === undefined ? {} : { proceduralSkills }),
         lifecycleEvents,
         clientAnalytics,
         ...(entitySummaries === undefined ? {} : { entitySummaries }),
@@ -904,6 +923,170 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
+   * Review, deprecate, supersede, or delete one CUA learned procedural skill.
+   * @param request - procedure id, review decision, optional reason, and optional replacement steps.
+   * @param signal - cancellation for this call.
+   * @returns mutation receipt naming the procedure or successor fact id and any deletion closure receipt.
+   * @throws RemoteError when unsigned, invalid, or the active engine does not support procedural skill review.
+   */
+  @Remote
+  async reviewProcedure(
+    request: MemoryExplorerReviewProcedureRequest,
+    signal: AbortSignal,
+  ): Promise<MemoryExplorerMutationResult> {
+    signal.throwIfAborted()
+    const asker = this.authenticate()
+    const parsed = parseReviewProcedureRequest(request)
+    const owner = this.memoryOwner(asker.spaceId)
+    const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined) {
+      throw unavailable('publication', 'Procedural skill review is unavailable on the active engine.')
+    }
+    const reason = parsed.reason ?? `Procedure ${parsed.decision} via Orsus Memory Studio`
+    try {
+      if (parsed.decision === 'delete') {
+        const receipt = await engine.forgetWithClosure(owner, {
+          factIds: [parsed.procedureId],
+          reason,
+        })
+        await optionalEngineCall(
+          () => engine.reviewProceduralSkill(owner, {
+            procedureId: parsed.procedureId,
+            decision: 'deprecate',
+            verifierId: asker.principalId,
+            reason,
+          }),
+          undefined,
+        )
+        signal.throwIfAborted()
+        return {
+          ok: true,
+          factId: parsed.procedureId,
+          operation: 'DELETE',
+          deletionReceipt: serializeDeletionReceipt(receipt),
+        }
+      }
+
+      if (parsed.decision === 'supersede') {
+        await engine.reviewProceduralSkill(owner, {
+          procedureId: parsed.procedureId,
+          decision: 'deprecate',
+          verifierId: asker.principalId,
+          reason,
+        })
+        let successorFactId: string | undefined
+        if (parsed.replacementSteps !== undefined && parsed.replacementSteps.length > 0) {
+          const scope = this.writeScopeForLayer(asker, owner, 'space')
+          const outcome = await this.ctx.memory.recordFact({
+            resident: owner,
+            scope,
+            kind: 'procedure',
+            statement: parsed.replacementSteps.join(' -> '),
+            entities: ['procedure'],
+            validFrom: new Date(),
+            source: { session: this.explorerSourceSession(asker), seq: 0 },
+            trust: 'verified',
+            clientId: 'orsus',
+            spaceId: asker.spaceId,
+          })
+          successorFactId = outcome.factId
+        }
+        signal.throwIfAborted()
+        return {
+          ok: true,
+          factId: successorFactId ?? parsed.procedureId,
+          operation: 'UPDATE',
+        }
+      }
+
+      await engine.reviewProceduralSkill(owner, {
+        procedureId: parsed.procedureId,
+        decision: parsed.decision,
+        verifierId: asker.principalId,
+        reason,
+      })
+      signal.throwIfAborted()
+      return {
+        ok: true,
+        factId: parsed.procedureId,
+        operation: 'UPDATE',
+      }
+    } catch (error) {
+      this.mapMemoryError(error, signal, 'publication')
+    }
+  }
+
+  /**
+   * Explicitly flush active or named conversation buffers into durable memory via `orsusMem`.
+   * @param request - optional explicit session id; omits to flush active authorized Space sessions.
+   * @param signal - cancellation for this call.
+   * @returns aggregated flush receipt reporting memcells written, facts extracted, and projection status.
+   * @throws RemoteError when unsigned, invalid, unauthorized for the requested session, or flush is unavailable.
+   */
+  @Remote
+  async flushSession(
+    request: MemoryExplorerFlushSessionRequest,
+    signal: AbortSignal,
+  ): Promise<MemoryExplorerFlushSessionResult> {
+    signal.throwIfAborted()
+    const asker = this.authenticate()
+    const parsed = parseFlushSessionRequest(request)
+    const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined || typeof engine.flushSession !== 'function') {
+      throw unavailable('publication', 'Session flush is unavailable on the active engine.')
+    }
+    const owner = this.memoryOwner(asker.spaceId)
+    const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
+    signal.throwIfAborted()
+    const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
+
+    let targetSessions: readonly string[]
+    if (parsed.sessionId !== undefined) {
+      const readable = this.readableExplorerSessions(asker, [parsed.sessionId])
+      if (!readable.has(parsed.sessionId)) throw forbidden()
+      targetSessions = [parsed.sessionId]
+    } else {
+      const combined = [...new Set([...boundSessions, ...unboundSessions])].slice(0, 5)
+      targetSessions = combined.length > 0 ? combined : [this.explorerSourceSession(asker)]
+    }
+
+    const scope = this.writeScopeForLayer(asker, owner, 'space')
+    let memcellsWritten = 0
+    let factsExtracted = 0
+    let projectionStatus: 'ready' | 'pending' | 'degraded' = 'ready'
+    let derivationFailure: string | undefined
+    try {
+      for (const sid of targetSessions) {
+        signal.throwIfAborted()
+        const result = await engine.flushSession(owner, sid, scope)
+        memcellsWritten += result.memcellsCount
+        factsExtracted += result.addedFactsCount + result.updatedFactsCount + result.extendedFactsCount
+        if (result.retainProjection.status === 'partial') {
+          if (result.retainProjection.reason === 'derivation_failed') {
+            projectionStatus = 'degraded'
+          } else if (projectionStatus === 'ready') {
+            projectionStatus = 'pending'
+          }
+          if (derivationFailure === undefined) {
+            derivationFailure = formatCleanMemoryText(result.retainProjection.reason)
+          }
+        }
+      }
+      signal.throwIfAborted()
+      return {
+        ok: projectionStatus !== 'degraded' && derivationFailure === undefined,
+        flushedSessions: targetSessions.length,
+        memcellsWritten,
+        factsExtracted,
+        projectionStatus,
+        ...(derivationFailure === undefined ? {} : { derivationFailure }),
+      }
+    } catch (error) {
+      this.mapMemoryError(error, signal, 'publication')
+    }
+  }
+
+  /**
    * Soft-archive / forget a currently valid fact while retaining its audit trail.
    * @param request - fact id and optional withdrawal reason.
    * @param signal - cancellation for this call.
@@ -928,12 +1111,11 @@ export class KnowledgeController extends TypertRemoteService {
           }),
           undefined,
         )
-        if (
-          receipt !== undefined
-          && (receipt.purgedFactsCount > 0 || receipt.purgedObservationsCount > 0 || receipt.purgedEdgesCount > 0)
-        ) {
+        if (receipt !== undefined) {
           deletionReceipt = serializeDeletionReceipt(receipt)
-          return { ok: true, factId: parsed.factId, deletionReceipt }
+          if (receipt.purgedFactsCount > 0 || receipt.purgedObservationsCount > 0 || receipt.purgedEdgesCount > 0) {
+            return { ok: true, factId: parsed.factId, deletionReceipt }
+          }
         }
       }
       await this.forAuthorizedOwner(asker, owner, signal, candidate =>
@@ -1216,6 +1398,17 @@ export class KnowledgeController extends TypertRemoteService {
       const counterEvidence = (evidenceResult?.counterEvidence ?? [])
         .map(item => ({ objectId: item.objectId, text: formatCleanMemoryText(item.text) }))
         .filter(item => item.text.length > 0)
+      const chronologicalChains = (evidenceResult?.chronologicalChains ?? [])
+        .map((chain) => {
+          const subject = isOpaqueIdentifier(chain.subjectId) ? '' : formatCleanMemoryText(chain.subjectId)
+          const predicate = formatCleanMemoryText(chain.predicate)
+          const label = [subject, predicate].filter(part => part.length > 0).join(' · ')
+          return {
+            entity: label,
+            steps: chain.entries.map(entry => formatCleanMemoryText(entry.statement)).filter(step => step.length > 0),
+          }
+        })
+        .filter(chain => chain.entity.length > 0 && chain.steps.length > 0)
       const verifiedEvidenceCount = evidenceResult !== undefined
         ? evidenceResult.candidates.filter(item => item.objectKind === 'fact' && item.epistemicStatus === 'supported').length
         : bundle.facts.length
@@ -1266,6 +1459,7 @@ export class KnowledgeController extends TypertRemoteService {
           ? { degradedChannels: [...evidenceResult.degradedChannels] }
           : {}),
         ...(counterEvidence.length > 0 ? { counterEvidence } : {}),
+        ...(chronologicalChains.length > 0 ? { chronologicalChains } : {}),
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
@@ -1820,16 +2014,29 @@ export class KnowledgeController extends TypertRemoteService {
     this.authenticate()
     const parsed = parseUpdateEngineSettingsRequest(request)
     const engine = this.ctx.get('memoryEngine')
+    const normalizedPostgresUrl = parsed.postgresUrl === undefined
+      ? undefined
+      : applyPostgresConnectionParams(parsed.postgresUrl, parsed.sslMode, parsed.maxPoolSize)
     try {
       if (engine !== undefined) {
-        const updated = await engine.updateEngineSettings(parsed)
+        const updated = await engine.updateEngineSettings({
+          ...(parsed.storageMode === undefined ? {} : { storageMode: parsed.storageMode }),
+          ...(normalizedPostgresUrl === undefined ? {} : { postgresUrl: normalizedPostgresUrl }),
+          ...(parsed.llmRoleOverrides === undefined ? {} : { llmRoleOverrides: parsed.llmRoleOverrides }),
+        })
         signal.throwIfAborted()
-        return sanitizeEngineStatus(updated)
+        return {
+          ...sanitizeEngineStatus(updated),
+          ...(parsed.sslMode === undefined ? {} : { postgresSslMode: parsed.sslMode }),
+          ...(parsed.maxPoolSize === undefined ? {} : { postgresMaxPoolSize: parsed.maxPoolSize }),
+        }
       }
       const fallback = defaultOfflineEngineStatus()
       return {
         ...fallback,
         storageMode: parsed.storageMode ?? fallback.storageMode,
+        ...(parsed.sslMode === undefined ? {} : { postgresSslMode: parsed.sslMode }),
+        ...(parsed.maxPoolSize === undefined ? {} : { postgresMaxPoolSize: parsed.maxPoolSize }),
         llm: {
           ...fallback.llm,
           roleOverrides: parsed.llmRoleOverrides ?? fallback.llm.roleOverrides,
@@ -1841,10 +2048,10 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Test connectivity to an optional PostgreSQL + ParadeDB backend without storing credentials on the client.
-   * @param request - PostgreSQL connection string to test.
+   * Test connectivity to an optional PostgreSQL + ParadeDB backend without storing or echoing credentials.
+   * @param request - PostgreSQL connection string, optional SSL mode, and optional pool size to test.
    * @param signal - cancellation for this call.
-   * @returns connection test verdict and measured latency.
+   * @returns sanitized connection test verdict, host display, and measured latency.
    * @throws RemoteError when unsigned, malformed, or probing fails.
    */
   @Remote
@@ -1855,17 +2062,28 @@ export class KnowledgeController extends TypertRemoteService {
     signal.throwIfAborted()
     this.authenticate()
     const parsed = parseTestPostgresRequest(request)
+    const effectiveConnectionString = applyPostgresConnectionParams(
+      parsed.connectionString,
+      parsed.sslMode,
+      parsed.maxPoolSize,
+    )
+    const sanitizedHostDisplay = sanitizePostgresHostDisplay(effectiveConnectionString)
     const engine = this.ctx.get('memoryEngine')
     if (engine === undefined) {
-      return { ok: false, detail: 'PostgreSQL probe requires the Orsus memory engine plugin.' }
+      return {
+        ok: false,
+        ...(sanitizedHostDisplay === undefined ? {} : { sanitizedHostDisplay }),
+        detail: 'PostgreSQL probe requires the Orsus memory engine plugin.',
+      }
     }
     try {
-      const result = await engine.testPostgresConnection({ connectionString: parsed.connectionString })
+      const result = await engine.testPostgresConnection({ connectionString: effectiveConnectionString })
       signal.throwIfAborted()
       return {
         ok: result.ok,
         ...(result.latencyMs === undefined ? {} : { latencyMs: result.latencyMs }),
-        detail: formatCleanMemoryText(result.detail),
+        ...(sanitizedHostDisplay === undefined ? {} : { sanitizedHostDisplay }),
+        detail: formatCleanMemoryText(redactPostgresCredentials(result.detail)),
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
@@ -1873,8 +2091,8 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Download, cancel, unload, or clear the optional compact Tier 1 local retrieval model pack.
-   * @param request - local model lifecycle action and optional pack/mirror overrides.
+   * Download, verify, cancel, unload, remove, or cancel background reindex for local retrieval model packs.
+   * @param request - local model lifecycle action and optional pack/tier/mirror overrides.
    * @param signal - cancellation for this call.
    * @returns updated engine status snapshot reflecting Tier 0 / Tier 1 state.
    * @throws RemoteError when unsigned, invalid, or the local model action fails.
@@ -1890,6 +2108,11 @@ export class KnowledgeController extends TypertRemoteService {
     const engine = this.ctx.get('memoryEngine')
     try {
       if (engine === undefined) return defaultOfflineEngineStatus()
+      const extended = engine as typeof engine & {
+        readonly verifyLocalModelPack?: (input?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' }) => Promise<EngineStatusSnapshot>
+        readonly removeLocalModelPack?: (input?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' }) => Promise<EngineStatusSnapshot>
+        readonly cancelLocalModelReindex?: () => Promise<EngineStatusSnapshot>
+      }
       if (parsed.action === 'download' && typeof engine.downloadLocalModelPack === 'function') {
         const next = await engine.downloadLocalModelPack({
           ...(parsed.tier === undefined ? {} : { tier: parsed.tier }),
@@ -1907,6 +2130,38 @@ export class KnowledgeController extends TypertRemoteService {
         signal.throwIfAborted()
         return sanitizeEngineStatus(next)
       }
+      if (parsed.action === 'verify') {
+        if (typeof extended.verifyLocalModelPack === 'function') {
+          const next = await extended.verifyLocalModelPack(parsed.tier === undefined ? undefined : { tier: parsed.tier })
+          signal.throwIfAborted()
+          return sanitizeEngineStatus(next)
+        }
+        if (typeof engine.runDoctor === 'function') {
+          await engine.runDoctor()
+        }
+        const status = await engine.getEngineStatus()
+        signal.throwIfAborted()
+        return sanitizeEngineStatus(status)
+      }
+      if (parsed.action === 'remove-pack') {
+        if (typeof extended.removeLocalModelPack === 'function') {
+          const next = await extended.removeLocalModelPack(parsed.tier === undefined ? undefined : { tier: parsed.tier })
+          signal.throwIfAborted()
+          return sanitizeEngineStatus(next)
+        }
+        if (typeof engine.unloadLocalModelPack === 'function') {
+          const next = await engine.unloadLocalModelPack({ clearCache: true })
+          signal.throwIfAborted()
+          return sanitizeEngineStatus(next)
+        }
+      }
+      if (parsed.action === 'cancel-reindex') {
+        if (typeof extended.cancelLocalModelReindex === 'function') {
+          const next = await extended.cancelLocalModelReindex()
+          signal.throwIfAborted()
+          return sanitizeEngineStatus(next)
+        }
+      }
       if ((parsed.action === 'unload' || parsed.action === 'clear-cache') && typeof engine.unloadLocalModelPack === 'function') {
         const next = await engine.unloadLocalModelPack({ clearCache: parsed.action === 'clear-cache' })
         signal.throwIfAborted()
@@ -1921,7 +2176,7 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Execute a live readiness (`doctor`) health probe across storage, local retrieval models, and indexes.
+   * Execute a live readiness (`doctor`) health probe across storage, local retrieval models, indexes, and retain flush.
    * @param request - empty object request.
    * @param signal - cancellation for this call.
    * @returns structured doctor readiness report.
@@ -1946,6 +2201,9 @@ export class KnowledgeController extends TypertRemoteService {
           database: { ...report.database, detail: formatCleanMemoryText(report.database.detail) },
           models: { ...report.models, detail: formatCleanMemoryText(report.models.detail) },
           indexes: { ...report.indexes, detail: formatCleanMemoryText(report.indexes.detail) },
+          ...(report.retainFlush === undefined
+            ? {}
+            : { retainFlush: { ...report.retainFlush, detail: formatCleanMemoryText(report.retainFlush.detail) } }),
           ...(report.remediationAction === undefined ? {} : { remediationAction: report.remediationAction }),
         }
       }
@@ -3113,15 +3371,108 @@ function parseForgetSourceRequest(value: unknown): { readonly episodeId: string;
   return { episodeId, ...(reason === undefined ? {} : { reason }) }
 }
 
+function parsePostgresSslMode(value: unknown): MemoryExplorerPostgresSslMode | undefined {
+  if (value === undefined) return undefined
+  if (value === 'disable' || value === 'prefer' || value === 'require' || value === 'verify-full') {
+    return value
+  }
+  throw badRequest()
+}
+
+function parsePostgresPoolSize(value: unknown): number | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 128) {
+    throw badRequest()
+  }
+  return value
+}
+
+function applyPostgresConnectionParams(
+  connectionString: string,
+  sslMode?: MemoryExplorerPostgresSslMode,
+  maxPoolSize?: number,
+): string {
+  if (sslMode === undefined && maxPoolSize === undefined) return connectionString
+  try {
+    const parsed = new URL(connectionString)
+    if (sslMode !== undefined && !parsed.searchParams.has('sslmode')) {
+      parsed.searchParams.set('sslmode', sslMode)
+    }
+    if (maxPoolSize !== undefined && !parsed.searchParams.has('pool_max')) {
+      parsed.searchParams.set('pool_max', String(maxPoolSize))
+    }
+    return parsed.toString()
+  } catch (_invalidUrl) {
+    // Keep original connection string when non-URI libpq syntax is supplied.
+    return connectionString
+  }
+}
+
+function sanitizePostgresHostDisplay(connectionString: string): string | undefined {
+  try {
+    const parsed = new URL(connectionString)
+    const host = parsed.hostname
+    if (host.length === 0) return undefined
+    const port = parsed.port.length > 0 ? `:${parsed.port}` : ''
+    const db = parsed.pathname.replace(/^\/+/u, '')
+    return db.length > 0 ? `${host}${port}/${db}` : `${host}${port}`
+  } catch (_invalidUrl) {
+    return undefined
+  }
+}
+
+function redactPostgresCredentials(text: string): string {
+  return text
+    .replace(/\b(postgres(?:ql)?:\/\/)([^:@/\s]+):([^@/\s]+)@/giu, '$1***:***@')
+    .replace(/\bpassword\s*=\s*([^\s;]+)/giu, 'password=***')
+}
+
+function parseReviewProcedureRequest(value: unknown): MemoryExplorerReviewProcedureRequest {
+  if (!plain(value)) throw badRequest()
+  assertAllowedKeys(value, new Set(['procedureId', 'decision', 'reason', 'replacementSteps']))
+  const procedureId = requiredString(value.procedureId, 200)
+  const decision = value.decision
+  if (
+    decision !== 'approve'
+    && decision !== 'reject'
+    && decision !== 'deprecate'
+    && decision !== 'supersede'
+    && decision !== 'delete'
+  ) {
+    throw badRequest()
+  }
+  const reason = optionalString(value.reason, 500)
+  let replacementSteps: readonly string[] | undefined
+  if (value.replacementSteps !== undefined) {
+    if (!Array.isArray(value.replacementSteps) || value.replacementSteps.length > 64) throw badRequest()
+    replacementSteps = value.replacementSteps.map(step => requiredString(step, 500))
+  }
+  return {
+    procedureId,
+    decision,
+    ...(reason === undefined ? {} : { reason }),
+    ...(replacementSteps === undefined ? {} : { replacementSteps }),
+  }
+}
+
+function parseFlushSessionRequest(value: unknown): MemoryExplorerFlushSessionRequest {
+  if (!plain(value)) throw badRequest()
+  assertAllowedKeys(value, new Set(['sessionId']))
+  const sessionId = optionalString(value.sessionId, 200)
+  return sessionId === undefined ? {} : { sessionId }
+}
+
 function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateEngineSettingsRequest {
   if (!plain(value)) throw badRequest()
-  assertAllowedKeys(value, new Set(['storageMode', 'postgresUrl', 'llmRoleOverrides']))
+  assertAllowedKeys(value, new Set(['storageMode', 'postgresUrl', 'sslMode', 'maxPoolSize', 'llmRoleOverrides']))
   let storageMode: 'embedded' | 'postgres' | undefined
   if (value.storageMode !== undefined) {
     if (value.storageMode !== 'embedded' && value.storageMode !== 'postgres') throw badRequest()
     storageMode = value.storageMode
   }
   const postgresUrl = optionalString(value.postgresUrl, 1024)
+  const sslMode = parsePostgresSslMode(value.sslMode)
+  const maxPoolSize = parsePostgresPoolSize(value.maxPoolSize)
   let llmRoleOverrides: MemoryExplorerLlmRoleOverrides | undefined
   if (value.llmRoleOverrides !== undefined) {
     if (!plain(value.llmRoleOverrides)) throw badRequest()
@@ -3142,19 +3493,37 @@ function parseUpdateEngineSettingsRequest(value: unknown): MemoryExplorerUpdateE
   return {
     ...(storageMode === undefined ? {} : { storageMode }),
     ...(postgresUrl === undefined ? {} : { postgresUrl }),
+    ...(sslMode === undefined ? {} : { sslMode }),
+    ...(maxPoolSize === undefined ? {} : { maxPoolSize }),
     ...(llmRoleOverrides === undefined ? {} : { llmRoleOverrides }),
   }
 }
 
 function parseTestPostgresRequest(value: unknown): MemoryExplorerTestPostgresRequest {
-  if (!plain(value) || !exactKeys(value, ['connectionString'])) throw badRequest()
-  return { connectionString: requiredString(value.connectionString, 1024) }
+  if (!plain(value)) throw badRequest()
+  assertAllowedKeys(value, new Set(['connectionString', 'sslMode', 'maxPoolSize']))
+  const connectionString = requiredString(value.connectionString, 1024)
+  const sslMode = parsePostgresSslMode(value.sslMode)
+  const maxPoolSize = parsePostgresPoolSize(value.maxPoolSize)
+  return {
+    connectionString,
+    ...(sslMode === undefined ? {} : { sslMode }),
+    ...(maxPoolSize === undefined ? {} : { maxPoolSize }),
+  }
 }
 
 function parseLocalModelActionRequest(value: unknown): MemoryExplorerLocalModelActionRequest {
   if (!plain(value)) throw badRequest()
   assertAllowedKeys(value, new Set(['action', 'tier', 'packId', 'provisionRuntimeIfMissing', 'mirror']))
-  if (value.action !== 'download' && value.action !== 'cancel' && value.action !== 'unload' && value.action !== 'clear-cache') {
+  if (
+    value.action !== 'download'
+    && value.action !== 'cancel'
+    && value.action !== 'unload'
+    && value.action !== 'clear-cache'
+    && value.action !== 'verify'
+    && value.action !== 'remove-pack'
+    && value.action !== 'cancel-reindex'
+  ) {
     throw badRequest()
   }
   let tier: 'tier1_eco' | 'tier1_balanced' | undefined
@@ -3462,12 +3831,42 @@ function serializeDeletionReceipt(receipt: EngineDeletionClosureReceipt): Memory
   }
 }
 
+function sanitizeReindexStatus(raw: unknown): MemoryExplorerReindexStatus | undefined {
+  if (!plain(raw)) return undefined
+  const phase = raw.phase
+  if (phase !== 'idle' && phase !== 'running' && phase !== 'completed' && phase !== 'cancelled' && phase !== 'error') {
+    return undefined
+  }
+  const tierOrNull = (val: unknown): 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced' | null =>
+    val === 'tier0_zero_download' || val === 'tier1_eco' || val === 'tier1_balanced' ? val : null
+  return {
+    jobId: typeof raw.jobId === 'string' ? raw.jobId : null,
+    phase,
+    fromTier: tierOrNull(raw.fromTier),
+    toTier: tierOrNull(raw.toTier),
+    fromSpaceId: typeof raw.fromSpaceId === 'string' ? raw.fromSpaceId : null,
+    toSpaceId: typeof raw.toSpaceId === 'string' ? raw.toSpaceId : null,
+    processedItems: typeof raw.processedItems === 'number' && Number.isFinite(raw.processedItems) ? raw.processedItems : 0,
+    totalItems: typeof raw.totalItems === 'number' && Number.isFinite(raw.totalItems) ? raw.totalItems : 0,
+    percent: typeof raw.percent === 'number' && Number.isFinite(raw.percent) ? raw.percent : 0,
+    startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
+    completedAt: typeof raw.completedAt === 'string' ? raw.completedAt : null,
+    error: typeof raw.error === 'string' ? formatCleanMemoryText(raw.error) : null,
+  }
+}
+
 function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEngineStatus {
+  const rawLocal = snapshot.localModel as EngineStatusSnapshot['localModel'] & {
+    readonly reindex?: unknown
+    readonly verified?: unknown
+  }
+  const reindex = sanitizeReindexStatus(rawLocal.reindex)
+  const verified = typeof rawLocal.verified === 'boolean' ? rawLocal.verified : undefined
   return {
     storageMode: snapshot.storageMode,
     ...(snapshot.embeddedPath === undefined ? {} : { embeddedPath: snapshot.embeddedPath }),
     postgresConfigured: snapshot.postgresConfigured,
-    ...(snapshot.postgresHostDisplay === undefined ? {} : { postgresHostDisplay: snapshot.postgresHostDisplay }),
+    ...(snapshot.postgresHostDisplay === undefined ? {} : { postgresHostDisplay: redactPostgresCredentials(snapshot.postgresHostDisplay) }),
     ...(snapshot.tokenUsage === undefined
       ? {}
       : {
@@ -3494,6 +3893,8 @@ function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEng
     },
     localModel: {
       ...snapshot.localModel,
+      ...(verified === undefined ? {} : { verified }),
+      ...(reindex === undefined ? {} : { reindex }),
       ...(snapshot.localModel.unsupportedReason === undefined
         ? {}
         : { unsupportedReason: formatCleanMemoryText(snapshot.localModel.unsupportedReason) }),
@@ -3517,6 +3918,9 @@ function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEng
       database: { ...snapshot.doctor.database, detail: formatCleanMemoryText(snapshot.doctor.database.detail) },
       models: { ...snapshot.doctor.models, detail: formatCleanMemoryText(snapshot.doctor.models.detail) },
       indexes: { ...snapshot.doctor.indexes, detail: formatCleanMemoryText(snapshot.doctor.indexes.detail) },
+      ...(snapshot.doctor.retainFlush === undefined
+        ? {}
+        : { retainFlush: { ...snapshot.doctor.retainFlush, detail: formatCleanMemoryText(snapshot.doctor.retainFlush.detail) } }),
       ...(snapshot.doctor.remediationAction === undefined ? {} : { remediationAction: snapshot.doctor.remediationAction }),
     },
   }
@@ -3754,6 +4158,102 @@ function computeSovereignVaults(
   })
 }
 
+function parseEnvironmentFingerprint(rawInput: string): MemoryExplorerEnvironmentFingerprint | undefined {
+  const raw = rawInput.trim()
+  if (raw.length === 0) return undefined
+  const readStr = (obj: Record<string, unknown>, keys: readonly string[]): string | undefined => {
+    for (const key of keys) {
+      const v = obj[key]
+      if (typeof v === 'string' && v.trim().length > 0) return v.trim()
+    }
+    return undefined
+  }
+  const readScale = (obj: Record<string, unknown>): string | number | undefined => {
+    const v = obj.displayScale ?? obj.display_scale ?? obj.scale
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v
+    if (typeof v === 'string' && v.trim().length > 0) return v.trim()
+    return undefined
+  }
+
+  if (raw.startsWith('{') && raw.endsWith('}')) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (plain(parsed)) {
+        const os = readStr(parsed, ['os', 'platform'])
+        const arch = readStr(parsed, ['arch', 'cpuArch'])
+        const appBundleId = readStr(parsed, ['appBundleId', 'app_bundle_id', 'bundleId'])
+        const appName = readStr(parsed, ['appName', 'app_name', 'app'])
+        const appVersion = readStr(parsed, ['appVersion', 'app_version', 'version'])
+        const displayScale = readScale(parsed)
+        return {
+          ...(os === undefined ? {} : { os }),
+          ...(arch === undefined ? {} : { arch }),
+          ...(appBundleId === undefined ? {} : { appBundleId }),
+          ...(appName === undefined ? {} : { appName }),
+          ...(appVersion === undefined ? {} : { appVersion }),
+          ...(displayScale === undefined ? {} : { displayScale }),
+          raw,
+        }
+      }
+    } catch (_jsonErr) {
+      // Fall through to key=value or raw string parsing.
+    }
+  }
+
+  const kv: Record<string, string> = {}
+  for (const token of raw.split(/[;,|]/u)) {
+    const eqIdx = token.indexOf('=')
+    const sepIdx = eqIdx > 0 ? eqIdx : token.indexOf(':')
+    if (sepIdx > 0) {
+      const key = token.slice(0, sepIdx).trim()
+      const val = token.slice(sepIdx + 1).trim()
+      if (key.length > 0 && val.length > 0) kv[key] = val
+    }
+  }
+  const os = readStr(kv, ['os', 'platform'])
+  const arch = readStr(kv, ['arch', 'cpuArch'])
+  const appBundleId = readStr(kv, ['appBundleId', 'app_bundle_id', 'bundleId'])
+  const appName = readStr(kv, ['appName', 'app_name', 'app'])
+  const appVersion = readStr(kv, ['appVersion', 'app_version', 'version'])
+  const displayScale = readScale(kv)
+  return {
+    ...(os === undefined ? {} : { os }),
+    ...(arch === undefined ? {} : { arch }),
+    ...(appBundleId === undefined ? {} : { appBundleId }),
+    ...(appName === undefined ? {} : { appName }),
+    ...(appVersion === undefined ? {} : { appVersion }),
+    ...(displayScale === undefined ? {} : { displayScale }),
+    raw,
+  }
+}
+
+function serializeProceduralSkill(skill: EngineProceduralSkillItem): MemoryExplorerProceduralSkill {
+  const citations = serializeSourceCitations(skill.sourceCitations)
+  const parsedEnv = parseEnvironmentFingerprint(skill.environmentFingerprint)
+  return {
+    procedureId: skill.procedureId,
+    scopeLayer: skill.scope.layer,
+    scopeId: skill.scope.id,
+    goalType: formatCleanMemoryText(skill.goalType),
+    preconditions: skill.preconditions.map(item => formatCleanMemoryText(item)),
+    steps: skill.steps.map(item => formatCleanMemoryText(item)),
+    postconditions: skill.postconditions.map(item => formatCleanMemoryText(item)),
+    failureSignals: skill.failureSignals.map(item => formatCleanMemoryText(item)),
+    recovery: skill.recovery.map(item => formatCleanMemoryText(item)),
+    ...(parsedEnv === undefined ? {} : { environmentFingerprint: parsedEnv.raw, parsedEnvironment: parsedEnv }),
+    validationStatus: skill.validationStatus,
+    ...(skill.validatedByPrincipalId === null || skill.validatedByPrincipalId.length === 0
+      ? {}
+      : { validatedByPrincipalId: skill.validatedByPrincipalId }),
+    supportRunsCount: skill.supportRunsCount,
+    counterexamplesCount: skill.counterexamplesCount,
+    revision: skill.revision,
+    ...(citations.length > 0 ? { sourceCitations: citations } : {}),
+    createdAt: skill.createdAt,
+    updatedAt: skill.updatedAt,
+  }
+}
+
 function buildGovernanceQueue(
   contradictions: readonly MemoryExplorerContradiction[],
   proposals: readonly MemoryGovernanceProposal[],
@@ -3815,6 +4315,7 @@ function buildGovernanceQueue(
     if (seenIds.has(itemId)) continue
     seenIds.add(itemId)
     const citations = serializeSourceCitations(skill.sourceCitations)
+    const parsedEnv = parseEnvironmentFingerprint(skill.environmentFingerprint)
     items.push({
       id: itemId,
       kind: 'skill-contract',
@@ -3830,10 +4331,15 @@ function buildGovernanceQueue(
         preconditions: skill.preconditions.map(item => formatCleanMemoryText(item)),
         steps: skill.steps.map(item => formatCleanMemoryText(item)),
         postconditions: skill.postconditions.map(item => formatCleanMemoryText(item)),
+        failureSignals: skill.failureSignals.map(item => formatCleanMemoryText(item)),
+        recovery: skill.recovery.map(item => formatCleanMemoryText(item)),
         validationStatus: skill.validationStatus,
-        ...(skill.environmentFingerprint.length > 0 && !isOpaqueIdentifier(skill.environmentFingerprint)
-          ? { environmentFingerprint: skill.environmentFingerprint }
-          : {}),
+        ...(skill.validatedByPrincipalId === null || skill.validatedByPrincipalId.length === 0
+          ? {}
+          : { validatedByPrincipalId: skill.validatedByPrincipalId }),
+        supportRunsCount: skill.supportRunsCount,
+        counterexamplesCount: skill.counterexamplesCount,
+        ...(parsedEnv === undefined ? {} : { environmentFingerprint: parsedEnv.raw, parsedEnvironment: parsedEnv }),
       },
       createdAt: skill.createdAt,
     })

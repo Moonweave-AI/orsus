@@ -22,6 +22,7 @@ export interface MemorySidebarProps {
   readonly recentCount: number
   readonly pinnedCount: number
   readonly reviewCount: number
+  readonly procedureCount?: number | undefined
   readonly entityCount: number
   readonly sourceCount: number
   readonly layerCounts: Readonly<Record<MemoryExplorerLayer, number>>
@@ -59,6 +60,7 @@ export function MemorySidebar({
   recentCount,
   pinnedCount,
   reviewCount,
+  procedureCount,
   entityCount,
   sourceCount,
   layerCounts,
@@ -156,6 +158,7 @@ export function MemorySidebar({
           {renderNavBtn('recent', 'clock', t('memory.nav.recent'), recentCount)}
           {renderNavBtn('pinned', 'pin', t('memory.nav.pinned'), pinnedCount)}
           {renderNavBtn('review', 'inbox', t('memory.nav.review'), reviewCount, reviewCount > 0)}
+          {renderNavBtn('procedures', 'code', t('memory.nav.procedures'), procedureCount)}
           {renderNavBtn('entities', 'network', t('memory.nav.entities'), entityCount)}
           {renderNavBtn('sources', 'doc', t('memory.nav.sources'), sourceCount)}
         </div>
