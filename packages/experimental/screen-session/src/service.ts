@@ -1,6 +1,7 @@
 /**
  * Default implementation of `ctx.screenSession` (`ScreenSessionService`): explicit
- * request resolution, work Session binding, full-screen state machine, pointer/keyboard
+ * request resolution, work Session binding, full-screen state machine, teach-mark
+ * lifetime and `"Do it, and …"` handoffs, engine-backed global preferences, pointer/keyboard
  * takeover timers on an injectable clock, double-Escape stop chord, review routing,
  * orb visibility, and quiescent disposal.
  * @module @moonweaveai/orsus-experimental-screen-session/service
@@ -18,6 +19,7 @@ import {
   type InputLeaseTarget,
   type TargetInputGuard,
 } from '@moonweaveai/orsus-experimental-environment'
+import type { EngineDeletionClosureReceipt, FactId } from '@moonweaveai/orsus-experimental-memory/types'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-llm'
 import { SessionId, type Session, type SessionEvent } from '@moonweaveai/orsus-session'
@@ -28,21 +30,29 @@ import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { ScreenSessionError } from './errors.ts'
 import type { ScreenClosedEventData, ScreenOpenedEventData, ScreenStateEvent } from './events.ts'
+import { ScreenPreferencesStore } from './preferences.ts'
 import { formatHostTakeoverSummary } from './takeover-notice.ts'
 import {
   HostTakeoverId,
   SPEED_PRESETS,
   ScreenSessionId,
+  type AddScreenPreferenceOptions,
   type ApprovalId,
+  type ContinueFromTeachingOptions,
   type DisplayInfo,
   type EscPressResult,
   type HostTakeoverEventData,
   type InFlightInputInfo,
   type PauseCause,
   type PersonInput,
+  type RemoveScreenPreferenceOptions,
   type ReviewResolutionOptions,
   type ScreenDisplayProvider,
   type ScreenMark,
+  type ScreenPreference,
+  type ScreenPreferenceScopeOptions,
+  type ScreenPreferenceUpdateResult,
+  type ScreenPreferencesClearResult,
   type ScreenSessionActor,
   type ScreenSessionHandle,
   type ScreenSessionRequest,
@@ -52,6 +62,8 @@ import {
   type ScreenState,
   type StepCaption,
   type StopReason,
+  type TeachToDoTransition,
+  type UpdateScreenPreferenceOptions,
 } from './types.ts'
 
 /** Optional synchronous model image-input predicate injected into {@link ScreenSessionServiceImpl}. */
@@ -105,6 +117,10 @@ type HostTakeoverEmitter = Context & {
   emit(name: 'computer/takeover', sessionId: SessionId, data: HostTakeoverEventData): void
 }
 
+type CuaActivityListenerContext = Context & {
+  on(name: 'cua/activity', listener: (payload: unknown) => void): () => void
+}
+
 interface ActiveScreenSession {
   readonly id: ScreenSessionId
   readonly spec: ScreenSessionSpec
@@ -118,6 +134,13 @@ interface ActiveScreenSession {
   activeTakeover: ActiveHostTakeover | undefined
   escTimer: TimerHandle | undefined
   stopHintExpiresAt: number | undefined
+  teachMarkTimer: TimerHandle | undefined
+  teachMarksExpiresAt: number | undefined
+  lastTeachMarks: readonly ScreenMark[]
+  teachPromptIncluded: boolean
+  recalledPreferences: readonly ScreenPreference[]
+  preferencesContextText: string
+  preferencesContextDegraded: boolean
   inFlightInput: InFlightInputInfo | undefined
   closedAt: number | undefined
   closedEventLogged: boolean
@@ -129,10 +152,73 @@ interface ActiveScreenSession {
 
 const MODELS_SETTING_HINT = 'Settings › Models'
 
+const CUA_ACTING_METHODS: ReadonlySet<string> = new Set([
+  'click',
+  'drag',
+  'typeText',
+  'pressKey',
+  'setValue',
+  'paste',
+  'scroll',
+  'performSecondaryAction',
+])
+
 function validateNonBlank(value: string, label: string): void {
   if (value.trim().length === 0) {
     throw new ScreenSessionError(`${label} must be a non-blank string.`, 'SCREEN_SESSION_INPUT_INVALID')
   }
+}
+
+function validateScreenMarks(marks: readonly ScreenMark[], id?: ScreenSessionId): ScreenMark[] {
+  const copied: ScreenMark[] = []
+  for (const mark of marks) {
+    if (!Number.isSafeInteger(mark.n) || mark.n < 1) {
+      throw new ScreenSessionError(
+        `Teach mark number must be a positive integer, received ${String(mark.n)}.`,
+        'SCREEN_SESSION_INPUT_INVALID',
+        id === undefined ? undefined : { screenSessionId: id },
+      )
+    }
+    if (!Number.isFinite(mark.x) || !Number.isFinite(mark.y)
+      || !Number.isFinite(mark.w) || mark.w < 0
+      || !Number.isFinite(mark.h) || mark.h < 0) {
+      throw new ScreenSessionError(
+        `Teach mark #${String(mark.n)} has invalid geometry (${String(mark.x)}, ${String(mark.y)}, ${String(mark.w)}x${String(mark.h)}).`,
+        'SCREEN_SESSION_INPUT_INVALID',
+        id === undefined ? undefined : { screenSessionId: id },
+      )
+    }
+    validateNonBlank(mark.label, `teach mark #${String(mark.n)} label`)
+    copied.push({ ...mark })
+  }
+  return copied
+}
+
+function parseCuaActivityMarks(rawMarks: unknown): ScreenMark[] | undefined {
+  if (!Array.isArray(rawMarks)) return undefined
+  const parsed: ScreenMark[] = []
+  for (const item of rawMarks) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return undefined
+    const rec = item as Record<string, unknown>
+    const n = rec['n']
+    const x = rec['x']
+    const y = rec['y']
+    const w = typeof rec['w'] === 'number' ? rec['w'] : rec['width']
+    const h = typeof rec['h'] === 'number' ? rec['h'] : rec['height']
+    const label = rec['label']
+    if (
+      typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1
+      || typeof x !== 'number' || !Number.isFinite(x)
+      || typeof y !== 'number' || !Number.isFinite(y)
+      || typeof w !== 'number' || !Number.isFinite(w) || w < 0
+      || typeof h !== 'number' || !Number.isFinite(h) || h < 0
+      || typeof label !== 'string' || label.trim().length === 0
+    ) {
+      return undefined
+    }
+    parsed.push({ n, x, y, w, h, label, kind: 'teach' })
+  }
+  return parsed
 }
 
 function validateDisplayInfo(display: DisplayInfo): DisplayInfo {
@@ -190,19 +276,21 @@ function abortErrorFromSignal(signal: AbortSignal): Error {
 
 /**
  * Default `ctx.screenSession` implementation backed by `ctx.sessions`, an injectable {@link Clock},
- * and registered {@link ScreenDisplayProvider} instances.
+ * registered {@link ScreenDisplayProvider} instances, and optional `ctx.memoryEngine`.
  */
 export class ScreenSessionServiceImpl implements ScreenSessionService {
   private readonly displayProviders: ScreenDisplayProvider[] = []
   private readonly entries = new Map<ScreenSessionId, ActiveScreenSession>()
   private readonly bySessionId = new Map<SessionId, ActiveScreenSession>()
   private readonly localInputLeases: InputLeaseController
+  private readonly preferencesStore: ScreenPreferencesStore
+  private syncingOverlayMarks = false
   private disposed = false
 
   /**
-   * @param ctx - Host Cordis context providing `sessions` and optional `llm` / `environments`.
+   * @param ctx - Host Cordis context providing `sessions` and optional `llm` / `environments` / `memoryEngine`.
    * @param config - validated screen-session configuration.
-   * @param clock - clock owning stillness auto-resume and double-Escape chord timers.
+   * @param clock - clock owning stillness auto-resume, double-Escape chord, and teach-mark expiry timers.
    * @param checkModelImageInput - optional synchronous model image-input capability predicate.
    */
   constructor(
@@ -218,6 +306,77 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         this.ctx.logger.warn('screen-session: host input lease observer threw.', error)
       },
     )
+    this.preferencesStore = new ScreenPreferencesStore(ctx, config, clock)
+  }
+
+  /**
+   * Subscribe to root-bus `cua/activity` notifications so `cua.annotate` automatically updates
+   * teach marks with the configured `teachMarkLifetimeMs` timer and acting steps clear stale marks.
+   * @returns idempotent disposer detaching the `cua/activity` listener.
+   */
+  mountActivityBridge(): () => void {
+    const root = this.ctx.root as CuaActivityListenerContext
+    return root.on('cua/activity', (payload: unknown) => {
+      if (this.disposed || this.syncingOverlayMarks) return
+      if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return
+      const record = payload as Record<string, unknown>
+      const sessionRaw = record['sessionId']
+      const methodRaw = record['method']
+      if (typeof sessionRaw !== 'string' || sessionRaw.length === 0 || typeof methodRaw !== 'string') return
+      const entry = this.bySessionId.get(SessionId(sessionRaw))
+      if (entry === undefined || entry.closed) return
+
+      if (methodRaw === 'annotate') {
+        if (entry.state.kind !== 'ready' && entry.state.kind !== 'teaching' && entry.state.kind !== 'working') {
+          return
+        }
+        const marks = parseCuaActivityMarks(record['marks'])
+        if (marks === undefined) return
+        this.clearEscHint(entry)
+        entry.pointerTravelPx = 0
+        this.applyTeachingMarks(entry, marks, { notifyProvider: false })
+        return
+      }
+
+      if (CUA_ACTING_METHODS.has(methodRaw) && entry.state.kind === 'teaching') {
+        this.clearTeachMarkTimer(entry)
+        this.syncOverlayMarks(entry, [])
+        entry.pointerTravelPx = 0
+        const step: StepCaption = { label: `Running ${methodRaw}` }
+        entry.lastStep = step
+        entry.state = { kind: 'working', step }
+        this.emitState(entry)
+      }
+    })
+  }
+
+  /**
+   * Decide whether the full-screen `teach` vs `do` system-prompt section applies to `sessionId`.
+   * Latches `true` on the first prompt assembly while the bound screen session is in `ready` or
+   * `teaching`, keeping the system prompt stable across subsequent `working` steps and turns.
+   * @param sessionId - work Session identifier being assembled.
+   * @returns `true` when `screen-session:teach-or-do` should be included.
+   */
+  shouldIncludeTeachOrDoPrompt(sessionId: SessionId): boolean {
+    const entry = this.bySessionId.get(sessionId)
+    if (entry === undefined || entry.closed) return false
+    if (entry.teachPromptIncluded) return true
+    if (entry.state.kind === 'ready' || entry.state.kind === 'teaching') {
+      entry.teachPromptIncluded = true
+      return true
+    }
+    return false
+  }
+
+  /**
+   * Read the recalled global preferences runtime-context text for `sessionId`.
+   * @param sessionId - work Session identifier being assembled or refreshed.
+   * @returns rendered preferences context text, or `''` when none applies.
+   */
+  preferencesContextForSession(sessionId: SessionId): string {
+    const entry = this.bySessionId.get(sessionId)
+    if (entry === undefined || entry.closed) return ''
+    return entry.preferencesContextText
   }
 
   registerDisplayProvider(provider: ScreenDisplayProvider): () => void {
@@ -400,6 +559,16 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       }
     }
 
+    const recalled = await this.preferencesStore.recallForSessionOpen(spec.agent)
+    this.assertOpen()
+    if (this.bySessionId.has(spec.session)) {
+      throw new ScreenSessionError(
+        `A screen session is already open for work Session "${spec.session}".`,
+        'SCREEN_SESSION_ALREADY_OPEN',
+        { sessionId: spec.session },
+      )
+    }
+
     let boundSession: Session
     switch (spec.sessionBinding) {
       case 'existing': {
@@ -446,6 +615,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       activeTakeover: undefined,
       escTimer: undefined,
       stopHintExpiresAt: undefined,
+      teachMarkTimer: undefined,
+      teachMarksExpiresAt: undefined,
+      lastTeachMarks: [],
+      teachPromptIncluded: false,
+      recalledPreferences: recalled.preferences,
+      preferencesContextText: recalled.contextText,
+      preferencesContextDegraded: recalled.degraded,
       inFlightInput: undefined,
       closedAt: undefined,
       closedEventLogged: false,
@@ -533,13 +709,158 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       default:
         assertNever(entry.state, 'ScreenSessionService.startTeaching state')
     }
+    const validated = validateScreenMarks(marks, id)
     this.clearEscHint(entry)
     entry.pointerTravelPx = 0
-    entry.state = {
-      kind: 'teaching',
-      marks: marks.map(mark => ({ ...mark })),
+    this.applyTeachingMarks(entry, validated, { notifyProvider: true })
+  }
+
+  refreshTeachingMarks(id: ScreenSessionId, marks: readonly ScreenMark[]): void {
+    const entry = this.requireEntry(id)
+    switch (entry.state.kind) {
+      case 'ready':
+      case 'teaching':
+        break
+      case 'working':
+      case 'paused':
+      case 'review':
+      case 'finished':
+        throw new ScreenSessionError(
+          `Cannot refresh teaching marks while in state "${entry.state.kind}".`,
+          'SCREEN_SESSION_INVALID_STATE',
+          { screenSessionId: id, state: entry.state.kind },
+        )
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.refreshTeachingMarks state')
     }
+    const validated = validateScreenMarks(marks, id)
+    this.applyTeachingMarks(entry, validated, { notifyProvider: true })
+  }
+
+  clearTeachingMarks(id: ScreenSessionId): void {
+    const entry = this.requireEntry(id)
+    if (entry.state.kind === 'finished') {
+      throw new ScreenSessionError(
+        `Cannot clear teaching marks on finished screen session "${id}".`,
+        'SCREEN_SESSION_INVALID_STATE',
+        { screenSessionId: id, state: entry.state.kind },
+      )
+    }
+    const wasTeaching = entry.state.kind === 'teaching'
+    this.clearTeachMarkTimer(entry)
+    if (wasTeaching) {
+      entry.state = { kind: 'ready' }
+      this.emitState(entry)
+      this.syncOverlayMarks(entry, [])
+    }
+  }
+
+  continueFromTeaching(
+    id: ScreenSessionId,
+    options?: ContinueFromTeachingOptions,
+  ): TeachToDoTransition {
+    const entry = this.requireEntry(id)
+    const followUp = options?.followUp?.trim()
+    if (options?.followUp !== undefined && (followUp === undefined || followUp.length === 0)) {
+      throw new ScreenSessionError(
+        'Follow-up text for continueFromTeaching() must be non-blank when provided.',
+        'SCREEN_SESSION_INPUT_INVALID',
+        { screenSessionId: id },
+      )
+    }
+
+    let wasTeaching = false
+    switch (entry.state.kind) {
+      case 'teaching':
+        wasTeaching = true
+        break
+      case 'ready':
+        if (entry.lastTeachMarks.length === 0) {
+          throw new ScreenSessionError(
+            `Cannot continue from teaching in state "ready" because no teaching marks were recorded on "${id}".`,
+            'SCREEN_SESSION_INVALID_STATE',
+            { screenSessionId: id, state: entry.state.kind },
+          )
+        }
+        break
+      case 'working':
+      case 'paused':
+      case 'review':
+      case 'finished':
+        throw new ScreenSessionError(
+          `Cannot continue from teaching while in state "${entry.state.kind}".`,
+          'SCREEN_SESSION_INVALID_STATE',
+          { screenSessionId: id, state: entry.state.kind },
+        )
+      /* v8 ignore next -- closed-union exhaustiveness guard */
+      default:
+        assertNever(entry.state, 'ScreenSessionService.continueFromTeaching state')
+    }
+
+    const reusedMarks = entry.lastTeachMarks.map(mark => ({ ...mark }))
+    this.clearTeachMarkTimer(entry)
+    if (wasTeaching) {
+      this.syncOverlayMarks(entry, [])
+    }
+    entry.pointerTravelPx = 0
+    const nextStep: StepCaption = options?.step !== undefined
+      ? { ...options.step }
+      : { label: followUp ?? 'Continuing from teaching marks' }
+    entry.lastStep = nextStep
+    const nextState: Extract<ScreenState, { readonly kind: 'working' }> = {
+      kind: 'working',
+      step: nextStep,
+    }
+    entry.state = nextState
     this.emitState(entry)
+    return deepFreeze({
+      reusedMarks,
+      ...(followUp === undefined ? {} : { followUp }),
+      state: nextState,
+    })
+  }
+
+  async listPreferences(options?: ScreenPreferenceScopeOptions): Promise<readonly ScreenPreference[]> {
+    this.assertOpen()
+    return await this.preferencesStore.list(options)
+  }
+
+  async addPreference(statement: string, options?: AddScreenPreferenceOptions): Promise<ScreenPreference> {
+    this.assertOpen()
+    const created = await this.preferencesStore.add(statement, options)
+    await this.refreshOpenSessionPreferences()
+    return created
+  }
+
+  async updatePreference(
+    factId: FactId,
+    statement: string,
+    options?: UpdateScreenPreferenceOptions,
+  ): Promise<ScreenPreferenceUpdateResult> {
+    this.assertOpen()
+    const updated = await this.preferencesStore.update(factId, statement, options)
+    await this.refreshOpenSessionPreferences()
+    return updated
+  }
+
+  async removePreference(
+    factId: FactId,
+    options?: RemoveScreenPreferenceOptions,
+  ): Promise<EngineDeletionClosureReceipt> {
+    this.assertOpen()
+    const receipt = await this.preferencesStore.remove(factId, options)
+    await this.refreshOpenSessionPreferences()
+    return receipt
+  }
+
+  async clearPreferences(options?: RemoveScreenPreferenceOptions): Promise<ScreenPreferencesClearResult> {
+    this.assertOpen()
+    const result = await this.preferencesStore.clear(options)
+    if (result.clearedCount > 0) {
+      await this.refreshOpenSessionPreferences()
+    }
+    return result
   }
 
   startWorking(id: ScreenSessionId, step?: StepCaption): void {
@@ -560,6 +881,11 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       /* v8 ignore next -- closed-union exhaustiveness guard */
       default:
         assertNever(entry.state, 'ScreenSessionService.startWorking state')
+    }
+    const wasTeaching = entry.state.kind === 'teaching'
+    this.clearTeachMarkTimer(entry)
+    if (wasTeaching) {
+      this.syncOverlayMarks(entry, [])
     }
     if (entry.state.kind !== 'working') {
       entry.pointerTravelPx = 0
@@ -826,6 +1152,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
     this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
+    this.clearTeachMarkTimer(entry)
     entry.state = { kind: 'review', approval }
     this.emitState(entry)
   }
@@ -895,8 +1222,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         { screenSessionId: id, state: entry.state.kind },
       )
     }
+    const wasTeaching = entry.state.kind === 'teaching'
     this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
+    this.clearTeachMarkTimer(entry)
+    if (wasTeaching) {
+      this.syncOverlayMarks(entry, [])
+    }
     this.rejectPauseWaiters(
       entry,
       new ScreenSessionError(`Screen session "${id}" finished (${outcome}).`, 'SCREEN_SESSION_INVALID_STATE', {
@@ -928,8 +1260,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
     if (entry.state.kind === 'finished') return Promise.resolve()
 
+    const wasTeaching = entry.state.kind === 'teaching'
     this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
+    this.clearTeachMarkTimer(entry)
+    if (wasTeaching) {
+      this.syncOverlayMarks(entry, [])
+    }
 
     const unverifiedInputNotice = entry.inFlightInput === undefined
       ? undefined
@@ -967,8 +1304,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     const entry = this.entries.get(id)
     if (entry === undefined) return Promise.resolve()
 
+    const wasTeaching = entry.state.kind === 'teaching'
     this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
+    this.clearTeachMarkTimer(entry)
+    if (wasTeaching) {
+      this.syncOverlayMarks(entry, [])
+    }
 
     if (entry.state.kind !== 'finished') {
       const unverifiedInputNotice = entry.inFlightInput === undefined
@@ -1043,6 +1385,79 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     return entry
   }
 
+  private applyTeachingMarks(
+    entry: ActiveScreenSession,
+    marks: readonly ScreenMark[],
+    options: { readonly notifyProvider: boolean },
+  ): void {
+    this.clearTeachMarkTimer(entry)
+    if (marks.length === 0) {
+      if (entry.state.kind === 'teaching') {
+        entry.state = { kind: 'ready' }
+      }
+      this.emitState(entry)
+      if (options.notifyProvider) {
+        this.syncOverlayMarks(entry, [])
+      }
+      return
+    }
+    const copied = marks.map(mark => ({ ...mark }))
+    entry.lastTeachMarks = copied
+    const expiresAt = this.clock.now().getTime() + this.config.teachMarkLifetimeMs
+    entry.teachMarksExpiresAt = expiresAt
+    entry.state = {
+      kind: 'teaching',
+      marks: copied,
+    }
+    entry.teachMarkTimer = this.clock.setTimeout(() => {
+      entry.teachMarkTimer = undefined
+      if (entry.closed || entry.teachMarksExpiresAt !== expiresAt || entry.state.kind !== 'teaching') return
+      entry.teachMarksExpiresAt = undefined
+      entry.state = { kind: 'ready' }
+      this.emitState(entry)
+      this.syncOverlayMarks(entry, [])
+    }, this.config.teachMarkLifetimeMs)
+    this.emitState(entry)
+    if (options.notifyProvider) {
+      this.syncOverlayMarks(entry, copied)
+    }
+  }
+
+  private clearTeachMarkTimer(entry: ActiveScreenSession): void {
+    if (entry.teachMarkTimer !== undefined) {
+      this.clock.clearTimeout(entry.teachMarkTimer)
+      entry.teachMarkTimer = undefined
+    }
+    entry.teachMarksExpiresAt = undefined
+  }
+
+  private syncOverlayMarks(entry: ActiveScreenSession, marks: readonly ScreenMark[]): void {
+    const provider = this.displayProvider()
+    if (provider?.annotate === undefined) return
+    const copied = marks.map(mark => ({ ...mark }))
+    this.syncingOverlayMarks = true
+    try {
+      void provider.annotate(entry.spec.display.id, copied).catch((error: unknown) => {
+        if (!this.disposed) {
+          this.ctx.logger.warn(`screen-session: overlay annotate failed for "${entry.id}".`, error)
+        }
+      })
+    } finally {
+      this.syncingOverlayMarks = false
+    }
+  }
+
+  private async refreshOpenSessionPreferences(): Promise<void> {
+    for (const entry of this.entries.values()) {
+      if (entry.closed || entry.state.kind === 'finished') continue
+      const recalled = await this.preferencesStore.recallForSessionOpen(entry.spec.agent)
+      if (!this.entries.has(entry.id)) continue
+      entry.recalledPreferences = recalled.preferences
+      entry.preferencesContextText = recalled.contextText
+      entry.preferencesContextDegraded = recalled.degraded
+    }
+  }
+
   private hostTargetOf(entry: ActiveScreenSession): InputLeaseTarget {
     return { kind: 'host', displayId: entry.spec.display.id }
   }
@@ -1058,6 +1473,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
   private enterPaused(entry: ActiveScreenSession, by: PauseCause, pinned: boolean): void {
     this.clearEscHint(entry)
+    this.clearTeachMarkTimer(entry)
     const since = this.clock.now().getTime()
     const takeoverId = HostTakeoverId(`takeover_${randomUUID()}`)
     const target = this.hostTargetOf(entry)
@@ -1214,6 +1630,10 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       hidden: entry.hidden,
       stopHint: entry.stopHintExpiresAt !== undefined,
       ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
+      ...(entry.teachMarksExpiresAt === undefined ? {} : { teachMarksExpiresAt: entry.teachMarksExpiresAt }),
+      ...(entry.lastTeachMarks.length === 0 ? {} : { lastTeachMarks: entry.lastTeachMarks.map(mark => ({ ...mark })) }),
+      ...(entry.recalledPreferences.length === 0 ? {} : { recalledPreferences: entry.recalledPreferences.map(pref => ({ ...pref })) }),
+      ...(entry.preferencesContextDegraded ? { preferencesContextDegraded: true } : {}),
       ...(entry.inFlightInput === undefined ? {} : { inFlightInput: { ...entry.inFlightInput } }),
       openedAt: entry.openedAt,
       ...(entry.closedAt === undefined ? {} : { closedAt: entry.closedAt }),
@@ -1231,6 +1651,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       hidden: entry.hidden,
       stopHint: entry.stopHintExpiresAt !== undefined,
       ...(entry.stopHintExpiresAt === undefined ? {} : { stopHintExpiresAt: entry.stopHintExpiresAt }),
+      ...(entry.teachMarksExpiresAt === undefined ? {} : { teachMarksExpiresAt: entry.teachMarksExpiresAt }),
     })
     try {
       this.ctx.emit('screen/state', event)

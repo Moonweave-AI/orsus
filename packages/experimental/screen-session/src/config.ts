@@ -1,7 +1,8 @@
 /**
  * Validated Cordis configuration schema for `@moonweaveai/orsus-experimental-screen-session`.
- * Every pacing delay, takeover threshold, stillness resume window, and stop-chord window is
- * declared here as a validated Config field with no hardcoded runtime tunables.
+ * Every pacing delay, takeover threshold, stillness resume window, stop-chord window,
+ * teach-mark lifetime, and preference recall limit is declared here as a validated Config
+ * field with no hardcoded runtime tunables.
  * @module @moonweaveai/orsus-experimental-screen-session/config
  */
 
@@ -35,6 +36,16 @@ export interface TakeoverConfig {
   readonly resumeAfterMs: number
 }
 
+/** Validated memory-backed "How you like things done" preference storage and recall configuration. */
+export interface PreferencesConfig {
+  /** Global memory scope identifier (`{ layer: 'global', id }`, default `'default'`). */
+  readonly scopeId: string
+  /** Maximum active global preference facts recalled per listing or session open (default `32`). */
+  readonly maxFacts: number
+  /** Include the global `profile` Mental Model summary alongside preferences at session open (default `true`). */
+  readonly includeProfileSummary: boolean
+}
+
 /** Validated deployment configuration of `@moonweaveai/orsus-experimental-screen-session`. */
 export interface Config {
   /** Default speed preset filled by `resolve()` when a request omits `speed`. */
@@ -45,6 +56,10 @@ export interface Config {
   readonly takeover: TakeoverConfig
   /** Double-Escape stop chord window in milliseconds (default 1000). */
   readonly stopChordMs: number
+  /** Automatic lifetime in milliseconds for `cua.annotate` teach marks before clearing (default 20000). */
+  readonly teachMarkLifetimeMs: number
+  /** Global pinned preference storage and session-open recall configuration. */
+  readonly preferences: PreferencesConfig
   /** Default resident agent id filled by `resolve()` when a request omits `agent`. */
   readonly defaultAgent: string
   /** Computer-use provider name bound to opened full-screen sessions. */
@@ -64,9 +79,13 @@ export interface ConfigInput {
   readonly speedProfiles?: SpeedProfilesConfigInput
   readonly takeover?: Partial<TakeoverConfig>
   readonly stopChordMs?: number
+  readonly teachMarkLifetimeMs?: number
+  readonly preferences?: Partial<PreferencesConfig>
   readonly defaultAgent?: string
   readonly computerUseProvider?: string
 }
+
+const MAX_PREFERENCE_FACTS_LIMIT = 256
 
 const verifyCadenceSchema: z<VerifyCadence, VerifyCadence> = z.union(
   VERIFY_CADENCES.map(cadence => z.const(cadence)),
@@ -103,6 +122,12 @@ export const Config: z<ConfigInput, Config> = z.object({
     resumeAfterMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(2500),
   }).default({ thresholdPx: 40, resumeAfterMs: 2500 }),
   stopChordMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(1000),
+  teachMarkLifetimeMs: z.number().step(1).min(1).max(MAX_CLOCK_DELAY_MS).default(20_000),
+  preferences: z.object({
+    scopeId: z.string().min(1).default('default'),
+    maxFacts: z.number().step(1).min(1).max(MAX_PREFERENCE_FACTS_LIMIT).default(32),
+    includeProfileSummary: z.boolean().default(true),
+  }).default({ scopeId: 'default', maxFacts: 32, includeProfileSummary: true }),
   defaultAgent: z.string().min(1).default('default'),
   computerUseProvider: z.string().min(1).default('computer-use-host-screen'),
 })
@@ -112,12 +137,15 @@ const KNOWN_TOP_KEYS: ReadonlySet<string> = new Set([
   'speedProfiles',
   'takeover',
   'stopChordMs',
+  'teachMarkLifetimeMs',
+  'preferences',
   'defaultAgent',
   'computerUseProvider',
 ])
 
 const KNOWN_PROFILE_KEYS: ReadonlySet<string> = new Set(['interStepDelayMs', 'verifyCadence'])
 const KNOWN_TAKEOVER_KEYS: ReadonlySet<string> = new Set(['thresholdPx', 'resumeAfterMs'])
+const KNOWN_PREFERENCES_KEYS: ReadonlySet<string> = new Set(['scopeId', 'maxFacts', 'includeProfileSummary'])
 
 /**
  * Enforce strict load-time config invariants beyond Schemastery coercion: reject unknown keys,
@@ -162,6 +190,24 @@ export function validateConfigAtLoad(config: Config): void {
   }
   if (!Number.isSafeInteger(config.stopChordMs) || config.stopChordMs < 1 || config.stopChordMs > MAX_CLOCK_DELAY_MS) {
     throw new Error(`screen-session: "stopChordMs" must be an integer between 1 and ${MAX_CLOCK_DELAY_MS}`)
+  }
+  if (!Number.isSafeInteger(config.teachMarkLifetimeMs)
+    || config.teachMarkLifetimeMs < 1
+    || config.teachMarkLifetimeMs > MAX_CLOCK_DELAY_MS) {
+    throw new Error(`screen-session: "teachMarkLifetimeMs" must be an integer between 1 and ${MAX_CLOCK_DELAY_MS}`)
+  }
+  for (const key of Object.keys(config.preferences)) {
+    if (!KNOWN_PREFERENCES_KEYS.has(key)) {
+      throw new Error(`screen-session: unknown config key "preferences.${key}"`)
+    }
+  }
+  if (config.preferences.scopeId.trim().length === 0) {
+    throw new Error('screen-session: "preferences.scopeId" must be a non-blank string')
+  }
+  if (!Number.isSafeInteger(config.preferences.maxFacts)
+    || config.preferences.maxFacts < 1
+    || config.preferences.maxFacts > MAX_PREFERENCE_FACTS_LIMIT) {
+    throw new Error(`screen-session: "preferences.maxFacts" must be an integer between 1 and ${MAX_PREFERENCE_FACTS_LIMIT}`)
   }
   if (config.defaultAgent.trim().length === 0) {
     throw new Error('screen-session: "defaultAgent" must be a non-blank string')

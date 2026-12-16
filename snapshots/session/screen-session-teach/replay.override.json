@@ -1,0 +1,234 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_teach_screenshot",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"screenshot\", \"params\": {}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_teach_screenshot",
+          "name": "cua",
+          "arguments": "{\"method\": \"screenshot\", \"params\": {}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 45,
+          "outputTokens": 18
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_teach_annotate",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"annotate\", \"params\": {\"marks\": [{\"n\": 1, \"x\": 24, \"y\": 36, \"w\": 56, \"h\": 16, \"label\": \"Export To\"}, {\"n\": 2, \"x\": 84, \"y\": 36, \"w\": 48, \"h\": 16, \"label\": \"PDF\u2026\"}]}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_teach_annotate",
+          "name": "cua",
+          "arguments": "{\"method\": \"annotate\", \"params\": {\"marks\": [{\"n\": 1, \"x\": 24, \"y\": 36, \"w\": 56, \"h\": 16, \"label\": \"Export To\"}, {\"n\": 2, \"x\": 84, \"y\": 36, \"w\": 48, \"h\": 16, \"label\": \"PDF\u2026\"}]}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 75,
+          "outputTokens": 44
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "In the File menu, choose \u2460 Export To, then \u2461 PDF\u2026; keep the defaults on the next screen and save to Documents."
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "In the File menu, choose \u2460 Export To, then \u2461 PDF\u2026; keep the defaults on the next screen and save to Documents."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 110,
+          "outputTokens": 26
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_do_export_to",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"click\", \"params\": {\"x\": 52, \"y\": 44, \"intent\": \"none\"}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_do_export_to",
+          "name": "cua",
+          "arguments": "{\"method\": \"click\", \"params\": {\"x\": 52, \"y\": 44, \"intent\": \"none\"}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 150,
+          "outputTokens": 24
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_do_pdf",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"click\", \"params\": {\"x\": 108, \"y\": 44, \"intent\": \"none\"}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_do_pdf",
+          "name": "cua",
+          "arguments": "{\"method\": \"click\", \"params\": {\"x\": 108, \"y\": 44, \"intent\": \"none\"}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 180,
+          "outputTokens": 24
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "Done. Reused \u2460 Export To and \u2461 PDF\u2026 to start the export and prepare the email to Yuki."
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "Done. Reused \u2460 Export To and \u2461 PDF\u2026 to start the export and prepare the email to Yuki."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 210,
+          "outputTokens": 22
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

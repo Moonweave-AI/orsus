@@ -14,6 +14,11 @@ import type {
   InputLeaseTarget,
   TargetInputGuard,
 } from '@moonweaveai/orsus-experimental-environment/types'
+import type {
+  EngineDeletionClosureReceipt,
+  FactId,
+  MemoryScope,
+} from '@moonweaveai/orsus-experimental-memory/types'
 import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ModelModality } from '@moonweaveai/orsus-llm/types'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -23,8 +28,11 @@ export type {
   ComputerInputLeaseSnapshot,
   ComputerTakeoverReason,
   ComputerTakeoverReturnReason,
+  EngineDeletionClosureReceipt,
   EnvironmentInputOperation,
+  FactId,
   InputLeaseTarget,
+  MemoryScope,
   TargetInputGuard,
 }
 
@@ -348,6 +356,106 @@ export interface ReviewResolutionOptions {
   readonly handControlToPerson?: boolean
 }
 
+/** Closed list of model-classified full-screen request modes (`teach` vs `do`). */
+export const SCREEN_REQUEST_MODES = ['teach', 'do'] as const
+
+/** Model-classified intent for a full-screen request (`teach` draws marks only; `do` acts). */
+export type ScreenRequestMode = (typeof SCREEN_REQUEST_MODES)[number]
+
+/** Structured first-step classification emitted by the model for a full-screen request. */
+export interface ScreenFirstStepClassification {
+  /** Whether the agent should teach with `cua.annotate` marks or act directly on the screen. */
+  readonly mode: ScreenRequestMode
+  /** Optional concise model explanation of the chosen mode or first action. */
+  readonly summary?: string
+}
+
+/** Options accepted by {@link ScreenSessionService.continueFromTeaching} (`"Do it, and …"` handoff). */
+export interface ContinueFromTeachingOptions {
+  /** Optional follow-up request text (for example `"Do it, and email it to Yuki"`). */
+  readonly followUp?: string
+  /** Optional explicit step caption for the entering `working` state. */
+  readonly step?: StepCaption
+}
+
+/** Result returned by {@link ScreenSessionService.continueFromTeaching}. */
+export interface TeachToDoTransition {
+  /** Numbered marks from the prior `teaching` turn retained for reuse as initial `do` targets. */
+  readonly reusedMarks: readonly ScreenMark[]
+  /** Follow-up request text when supplied by the caller. */
+  readonly followUp?: string
+  /** Resulting `working` state after clearing teach marks. */
+  readonly state: Extract<ScreenState, { readonly kind: 'working' }>
+}
+
+/** One active global pinned "How you like things done" preference backed by `ctx.memoryEngine`. */
+export interface ScreenPreference {
+  /** Bitemporal memory fact identifier owned by `ctx.memoryEngine`. */
+  readonly factId: FactId
+  /** Monotonic revision number of this preference version. */
+  readonly revision: number
+  /** Human-authored preference statement ("How you like things done"). */
+  readonly statement: string
+  /** Stable slot key identifying this preference across superseding edits. */
+  readonly key: string
+  /** Global memory scope storing this preference (`{ layer: 'global', id }`). */
+  readonly scope: MemoryScope
+  /** Always `true` for active pinned computer-use preferences. */
+  readonly pinned: boolean
+  /** ISO-8601 reality validity start timestamp. */
+  readonly validFrom: string
+  /** ISO-8601 recording timestamp in memory storage. */
+  readonly recordedFrom: string
+  /** Superseded predecessor fact id when edited, or `null` for an initial version. */
+  readonly supersedesFactId: string | null
+}
+
+/** Common resident and global-scope overrides accepted by preference CRUD methods. */
+export interface ScreenPreferenceScopeOptions {
+  /** Resident anchor for `ctx.memoryEngine`; omitted uses `ResidentId(config.defaultAgent)`. */
+  readonly resident?: ResidentId
+  /** Global scope identifier override; omitted uses `config.preferences.scopeId`. */
+  readonly scopeId?: string
+}
+
+/** Options accepted by {@link ScreenSessionService.addPreference}. */
+export interface AddScreenPreferenceOptions extends ScreenPreferenceScopeOptions {
+  /** Optional stable preference slot key; omitted generates a unique key. */
+  readonly key?: string
+}
+
+/** Options accepted by {@link ScreenSessionService.updatePreference}. */
+export interface UpdateScreenPreferenceOptions extends ScreenPreferenceScopeOptions {
+  /** Optional audit reason recorded on the superseding preference version. */
+  readonly reason?: string
+}
+
+/** Options accepted by {@link ScreenSessionService.removePreference} and {@link ScreenSessionService.clearPreferences}. */
+export interface RemoveScreenPreferenceOptions extends ScreenPreferenceScopeOptions {
+  /** Optional deletion audit reason forwarded to `ctx.memoryEngine.forgetWithClosure`. */
+  readonly reason?: string
+}
+
+/** Result returned by {@link ScreenSessionService.updatePreference} after superseding the prior version. */
+export interface ScreenPreferenceUpdateResult {
+  /** Superseded prior fact id preserved in bitemporal memory history. */
+  readonly previousFactId: FactId
+  /** Newly active superseding preference fact. */
+  readonly preference: ScreenPreference
+  /** Always `true`: edits supersede prior versions rather than mutating in place. */
+  readonly superseded: true
+}
+
+/** Result returned by {@link ScreenSessionService.clearPreferences}. */
+export interface ScreenPreferencesClearResult {
+  /** Number of active preference facts purged. */
+  readonly clearedCount: number
+  /** Fact identifiers purged through `ctx.memoryEngine.forgetWithClosure`. */
+  readonly clearedFactIds: readonly FactId[]
+  /** `D_closure` deletion receipt when at least one preference was purged; absent when already empty. */
+  readonly receipt?: EngineDeletionClosureReceipt
+}
+
 /** Immutable read snapshot of one live full-screen session. */
 export interface ScreenSessionSnapshot {
   /** Screen session identifier. */
@@ -362,6 +470,14 @@ export interface ScreenSessionSnapshot {
   readonly stopHint: boolean
   /** Epoch milliseconds when the single-Escape hint expires; absent when `stopHint` is false. */
   readonly stopHintExpiresAt?: number
+  /** Epoch milliseconds when active `teaching` marks expire automatically; absent outside `teaching`. */
+  readonly teachMarksExpiresAt?: number
+  /** Marks retained from the most recent `teaching` step for `"Do it, and …"` target reuse. */
+  readonly lastTeachMarks?: readonly ScreenMark[]
+  /** Active global pinned preferences recalled into model-visible context at session open, when any. */
+  readonly recalledPreferences?: readonly ScreenPreference[]
+  /** True only when `ctx.memoryEngine` was mounted at session open and preference recall failed. */
+  readonly preferencesContextDegraded?: boolean
   /** Unverified input currently in flight, when any. */
   readonly inFlightInput?: InFlightInputInfo
   /** Epoch milliseconds when the screen session opened. */
@@ -586,11 +702,79 @@ export interface ScreenSessionService {
    */
   activeHostInputLease(id: ScreenSessionId): ComputerInputLeaseSnapshot | undefined
   /**
-   * Enter the `teaching` state with numbered overlay marks and no input dispatch.
+   * Enter the `teaching` state with numbered overlay marks and no input dispatch, arming the
+   * configured `teachMarkLifetimeMs` automatic expiry timer.
    * @param id - open screen session identifier.
    * @param marks - numbered overlay marks to present.
    */
   startTeaching(id: ScreenSessionId, marks: readonly ScreenMark[]): void
+  /**
+   * Replace the active `teaching` marks, refresh the configured `teachMarkLifetimeMs` timer,
+   * and emit updated overlay marks. Passing an empty list clears marks and returns to `ready`.
+   * @param id - open screen session identifier.
+   * @param marks - refreshed numbered overlay marks.
+   */
+  refreshTeachingMarks(id: ScreenSessionId, marks: readonly ScreenMark[]): void
+  /**
+   * Cancel the active teach-mark timer, clear overlay marks, and return `teaching` to `ready`
+   * (for example when the person clicks "Got it" or starts a fresh prompt).
+   * @param id - open screen session identifier.
+   */
+  clearTeachingMarks(id: ScreenSessionId): void
+  /**
+   * Transition from `teaching` (or `ready` with retained marks) into `working` for a
+   * `"Do it, and …"` follow-up in the same bound Session, clearing active overlay marks and
+   * returning the prior annotated marks for target reuse.
+   * @param id - open screen session identifier.
+   * @param options - optional follow-up text and step caption.
+   * @returns transition summary carrying reused marks and the new `working` state.
+   */
+  continueFromTeaching(id: ScreenSessionId, options?: ContinueFromTeachingOptions): TeachToDoTransition
+  /**
+   * List active global pinned "How you like things done" preferences from `ctx.memoryEngine`.
+   * Fails with `SCREEN_MEMORY_UNAVAILABLE` when `ctx.memoryEngine` is not mounted.
+   * @param options - optional resident anchor and global scope id override.
+   * @returns ordered list of active global pinned preference facts.
+   */
+  listPreferences(options?: ScreenPreferenceScopeOptions): Promise<readonly ScreenPreference[]>
+  /**
+   * Store a new global pinned "How you like things done" preference fact in `ctx.memoryEngine`.
+   * Fails with `SCREEN_MEMORY_UNAVAILABLE` when `ctx.memoryEngine` is not mounted.
+   * @param statement - non-blank preference text authored by the person.
+   * @param options - optional slot key, resident anchor, and global scope id override.
+   * @returns newly committed pinned global preference fact.
+   */
+  addPreference(statement: string, options?: AddScreenPreferenceOptions): Promise<ScreenPreference>
+  /**
+   * Edit an existing preference by superseding the prior fact in `ctx.memoryEngine` (preserving
+   * full bitemporal history, never mutating in place).
+   * @param factId - active preference fact id to supersede.
+   * @param statement - replacement non-blank preference text.
+   * @param options - optional audit reason, resident anchor, and global scope id override.
+   * @returns update result naming the superseded fact id and newly active preference fact.
+   */
+  updatePreference(
+    factId: FactId,
+    statement: string,
+    options?: UpdateScreenPreferenceOptions,
+  ): Promise<ScreenPreferenceUpdateResult>
+  /**
+   * Remove one active preference fact through `ctx.memoryEngine.forgetWithClosure`.
+   * @param factId - active preference fact id to forget.
+   * @param options - optional audit reason, resident anchor, and global scope id override.
+   * @returns `D_closure` deletion receipt from `ctx.memoryEngine`.
+   */
+  removePreference(
+    factId: FactId,
+    options?: RemoveScreenPreferenceOptions,
+  ): Promise<EngineDeletionClosureReceipt>
+  /**
+   * Clear all active global computer-use preferences through `ctx.memoryEngine.forgetWithClosure`
+   * without touching unrelated global memory facts.
+   * @param options - optional audit reason, resident anchor, and global scope id override.
+   * @returns clear count, purged fact ids, and optional `D_closure` deletion receipt.
+   */
+  clearPreferences(options?: RemoveScreenPreferenceOptions): Promise<ScreenPreferencesClearResult>
   /**
    * Enter the `working` state with an optional initial step caption.
    * @param id - open screen session identifier.
