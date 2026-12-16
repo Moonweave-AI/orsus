@@ -4,16 +4,19 @@
  * `<Menu>` row actions, Shift/Cmd multi-select batch bar, and cursor-based pagination.
  */
 
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { MouseEvent, ReactElement } from 'react'
 import { Menu, type MenuEntry } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   MemoryExplorerBatchAction,
+  MemoryExplorerEnvironmentFingerprint,
   MemoryExplorerEpisode,
   MemoryExplorerFact,
   MemoryExplorerGovernanceItem,
   MemoryExplorerKind,
   MemoryExplorerLayer,
+  MemoryExplorerProceduralSkill,
+  MemoryExplorerProcedureReviewDecision,
   MemoryExplorerProcedureValidationStatus,
 } from '../../../types.ts'
 import type { KnowledgeKey } from '../../locales.ts'
@@ -36,6 +39,8 @@ export interface MemoryListProps {
   readonly nodes: readonly MemoryGraphNode[]
   readonly episodes: readonly MemoryExplorerEpisode[]
   readonly governanceQueue: readonly MemoryExplorerGovernanceItem[]
+  readonly proceduralSkills?: readonly MemoryExplorerProceduralSkill[] | undefined
+  readonly recalledFactIds?: ReadonlySet<string> | undefined
   readonly groupBy: MemoryGroupBy
   readonly selection: MemorySelection
   readonly filtering: boolean
@@ -54,6 +59,7 @@ export interface MemoryListProps {
   readonly onRestoreFact: (factId: string) => void
   readonly onBatchAction: (factIds: readonly string[], action: MemoryExplorerBatchAction) => void
   readonly onResolveGovernance: (itemId: string, action: 'approve' | 'keep-existing' | 'reject') => void
+  readonly onReviewProcedure?: ((procedureId: string, decision: MemoryExplorerProcedureReviewDecision) => void) | undefined
   readonly onLoadMore: () => void
   readonly onClearFilters: () => void
   readonly onOpenCreate: () => void
@@ -125,18 +131,50 @@ function formatRelativeTime(iso: string, t: KnowledgeTranslate): string {
   return iso.slice(0, 10)
 }
 
+function renderEnvironmentFingerprintChips(
+  t: KnowledgeTranslate,
+  parsed: MemoryExplorerEnvironmentFingerprint | undefined,
+  raw: string | undefined,
+): ReactElement | null {
+  const chips: { readonly key: string; readonly label: string }[] = []
+  if (parsed !== undefined) {
+    if (parsed.os !== undefined) chips.push({ key: 'os', label: `${t('memory.procedures.envOs')}: ${parsed.os}` })
+    if (parsed.arch !== undefined) chips.push({ key: 'arch', label: `${t('memory.procedures.envArch')}: ${parsed.arch}` })
+    if (parsed.appName !== undefined) chips.push({ key: 'app', label: `${t('memory.procedures.envApp')}: ${parsed.appName}` })
+    if (parsed.appBundleId !== undefined) chips.push({ key: 'bundle', label: `${t('memory.procedures.envBundle')}: ${parsed.appBundleId}` })
+    if (parsed.appVersion !== undefined) chips.push({ key: 'ver', label: `${t('memory.procedures.envVersion')}: ${parsed.appVersion}` })
+    if (parsed.displayScale !== undefined) {
+      chips.push({ key: 'scale', label: t('memory.procedures.envScale', { scale: String(parsed.displayScale) }) })
+    }
+  }
+  const fallback = raw?.trim() ?? parsed?.raw.trim() ?? ''
+  if (chips.length === 0 && fallback.length === 0) return null
+  return (
+    <div className={css.skillSection} data-skill-env-fingerprint="">
+      <span className={css.reviewColLabel}>{t('memory.procedures.envHeading')}</span>
+      <div className={css.chipRow}>
+        {chips.length > 0
+          ? chips.map(chip => <span key={chip.key} className={`${css.tagPill} ${css.propMono}`}>{chip.label}</span>)
+          : <span className={`${css.tagPill} ${css.propMono}`}>{fallback}</span>}
+      </div>
+    </div>
+  )
+}
+
 /**
- * Render the active List-family surface: Memories list, Review queue, Entities directory, or Sources stream.
+ * Render the active List-family surface: Memories list, Review queue, Procedures, Entities directory, or Sources stream.
  * @param props - filtered items, selection state, pagination controls, and action handlers.
  * @returns scrollable list container.
  */
-export function MemoryList({
+function MemoryListImpl({
   t,
   section,
   facts,
   nodes,
   episodes,
   governanceQueue,
+  proceduralSkills = [],
+  recalledFactIds,
   groupBy,
   selection,
   filtering,
@@ -155,6 +193,7 @@ export function MemoryList({
   onRestoreFact,
   onBatchAction,
   onResolveGovernance,
+  onReviewProcedure,
   onLoadMore,
   onClearFilters,
   onOpenCreate,
@@ -267,6 +306,23 @@ export function MemoryList({
                           </ul>
                         </div>
                       )}
+                      {skill.failureSignals !== undefined && skill.failureSignals.length > 0 && (
+                        <div className={css.skillSection}>
+                          <span className={css.reviewColLabel}>{t('memory.procedures.failureSignals')}</span>
+                          <ul className={css.skillOrderedList}>
+                            {skill.failureSignals.map((sig, idx) => <li key={idx}>{sig}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {skill.recovery !== undefined && skill.recovery.length > 0 && (
+                        <div className={css.skillSection}>
+                          <span className={css.reviewColLabel}>{t('memory.procedures.recovery')}</span>
+                          <ul className={css.skillOrderedList}>
+                            {skill.recovery.map((step, idx) => <li key={idx}>{step}</li>)}
+                          </ul>
+                        </div>
+                      )}
+                      {renderEnvironmentFingerprintChips(t, skill.parsedEnvironment, skill.environmentFingerprint)}
                     </div>
                   ) : (
                     <div className={css.reviewDiff}>
@@ -319,6 +375,148 @@ export function MemoryList({
                 </article>
               )
             })}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // 1b. Learned CUA Procedures (candidate, sandbox_validated, in_use, deprecated)
+  if (section === 'procedures') {
+    if (proceduralSkills.length === 0) {
+      return (
+        <div className={css.emptyCenter} data-memory-procedures-panel="">
+          <span className={css.emptyIcon}><MemoryIcon name="code" size={28} /></span>
+          <h2 className={css.emptyTitle}>{t('memory.procedures.emptyTitle')}</h2>
+          <p className={css.emptyBody}>{t('memory.procedures.emptyBody')}</p>
+        </div>
+      )
+    }
+    return (
+      <div className={css.listScroll} data-memory-procedures-panel="">
+        <div className={css.listInner}>
+          <div className={css.reviewList}>
+            {proceduralSkills.map(skill => (
+              <article
+                key={skill.procedureId}
+                className={css.reviewItem}
+                data-procedure-item={skill.procedureId}
+                data-procedure-status={skill.validationStatus}
+              >
+                <div className={css.reviewHeader}>
+                  <h3 className={css.reviewTitle}>{skill.goalType}</h3>
+                  <span className={css.statusBadge}>{t(SKILL_STATUS_KEYS[skill.validationStatus])}</span>
+                </div>
+                <span className={css.inspSub}>
+                  {t('memory.procedures.supportMeta', {
+                    runs: skill.supportRunsCount,
+                    counterexamples: skill.counterexamplesCount,
+                    revision: skill.revision,
+                  })}
+                </span>
+                <div className={css.skillContractBox}>
+                  {renderEnvironmentFingerprintChips(t, skill.parsedEnvironment, skill.environmentFingerprint)}
+                  {skill.preconditions.length > 0 && (
+                    <div className={css.skillSection}>
+                      <span className={css.reviewColLabel}>{t('memory.review.skillPreconditions')}</span>
+                      <ul className={css.skillOrderedList}>
+                        {skill.preconditions.map((pre, idx) => <li key={idx}>{pre}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  {skill.steps.length > 0 && (
+                    <div className={css.skillSection}>
+                      <span className={css.reviewColLabel}>{t('memory.review.skillSteps')}</span>
+                      <ol className={css.skillOrderedList}>
+                        {skill.steps.map((step, idx) => <li key={idx}>{step}</li>)}
+                      </ol>
+                    </div>
+                  )}
+                  {skill.postconditions.length > 0 && (
+                    <div className={css.skillSection}>
+                      <span className={css.reviewColLabel}>{t('memory.review.skillPostconditions')}</span>
+                      <ul className={css.skillOrderedList}>
+                        {skill.postconditions.map((post, idx) => <li key={idx}>{post}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  {skill.failureSignals.length > 0 && (
+                    <div className={css.skillSection}>
+                      <span className={css.reviewColLabel}>{t('memory.procedures.failureSignals')}</span>
+                      <ul className={css.skillOrderedList}>
+                        {skill.failureSignals.map((sig, idx) => <li key={idx}>{sig}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  {skill.recovery.length > 0 && (
+                    <div className={css.skillSection}>
+                      <span className={css.reviewColLabel}>{t('memory.procedures.recovery')}</span>
+                      <ul className={css.skillOrderedList}>
+                        {skill.recovery.map((step, idx) => <li key={idx}>{step}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {skill.sourceCitations !== undefined && skill.sourceCitations.length > 0 && (
+                  <div className={css.citationList}>
+                    <span className={css.reviewColLabel}>{t('memory.review.citationsHeading')}</span>
+                    {skill.sourceCitations.slice(0, 3).map((cite, idx) => (
+                      <div key={`${cite.ref}:${idx}`} className={css.citationCard}>
+                        {cite.ref.length > 0 && <span className={css.inspSub}>{cite.ref}</span>}
+                        <p className={css.citationExcerpt}>{cite.excerpt}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {onReviewProcedure !== undefined && (
+                  <div className={css.reviewActions}>
+                    {skill.validationStatus !== 'in_use' && (
+                      <button
+                        type="button"
+                        className={`${css.actionBtn} ${css.actionBtnAccent}`}
+                        onClick={() => { onReviewProcedure(skill.procedureId, 'approve') }}
+                      >
+                        {t('memory.procedures.approve')}
+                      </button>
+                    )}
+                    {(skill.validationStatus === 'candidate' || skill.validationStatus === 'sandbox_validated') && (
+                      <button
+                        type="button"
+                        className={css.actionBtn}
+                        onClick={() => { onReviewProcedure(skill.procedureId, 'reject') }}
+                      >
+                        {t('memory.procedures.reject')}
+                      </button>
+                    )}
+                    {skill.validationStatus === 'in_use' && (
+                      <>
+                        <button
+                          type="button"
+                          className={css.actionBtn}
+                          onClick={() => { onReviewProcedure(skill.procedureId, 'supersede') }}
+                        >
+                          {t('memory.procedures.supersede')}
+                        </button>
+                        <button
+                          type="button"
+                          className={css.actionBtn}
+                          onClick={() => { onReviewProcedure(skill.procedureId, 'deprecate') }}
+                        >
+                          {t('memory.procedures.deprecate')}
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                      onClick={() => { onReviewProcedure(skill.procedureId, 'delete') }}
+                    >
+                      {t('memory.procedures.delete')}
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
           </div>
         </div>
       </div>
@@ -547,6 +745,7 @@ export function MemoryList({
                     key={fact.id}
                     data-memory-card={fact.id}
                     data-selected={isSelected || undefined}
+                    data-recalled={recalledFactIds?.has(fact.id) || undefined}
                     data-muted={fact.paused === true || isArchived || undefined}
                     role="button"
                     tabIndex={0}
@@ -566,6 +765,11 @@ export function MemoryList({
                     <div className={css.rowBody}>
                       <div className={css.rowTitleLine}>
                         <span className={css.rowTitle}>{fact.statement}</span>
+                        {recalledFactIds?.has(fact.id) === true && (
+                          <span className={css.statusBadge} data-recalled-chip="">
+                            {t('memory.focus.recalledBadge')}
+                          </span>
+                        )}
                         {fact.pinned && (
                           <span className={css.rowPin} aria-label={t('memory.fact.pinned')}>
                             <MemoryIcon name="pin" size={12} />
@@ -676,3 +880,6 @@ export function MemoryList({
     </>
   )
 }
+
+/** Memoized production Memory list surface avoiding unnecessary 150-row re-renders on auxiliary state updates. */
+export const MemoryList = memo(MemoryListImpl)

@@ -12,6 +12,7 @@ import type {
   MemoryExplorerBackupResult,
   MemoryExplorerBatchAction,
   MemoryExplorerCreateRequest,
+  MemoryExplorerDeletionReceipt,
   MemoryExplorerDoctorRemediationAction,
   MemoryExplorerDoctorReport,
   MemoryExplorerEngineStatus,
@@ -22,8 +23,10 @@ import type {
   MemoryExplorerListRequest,
   MemoryExplorerLocalModelActionRequest,
   MemoryExplorerMentalModel,
+  MemoryExplorerProcedureReviewDecision,
   MemoryExplorerRestoreResult,
   MemoryExplorerSnapshot,
+  MemoryExplorerTestPostgresRequest,
   MemoryExplorerTestPostgresResult,
   MemoryExplorerTraceResult,
   MemoryExplorerUpdateEngineSettingsRequest,
@@ -66,6 +69,70 @@ export type MemoryExplorerView = MemoryViewMode
 /** Legacy scope alias retained for public type stability. */
 export type MemoryScopeFilter = 'all' | 'personal' | 'workspace' | 'agent'
 
+/** Browser CustomEvent name dispatched by chat memory chips to focus a fact inside Memory Explorer. */
+export const MEMORY_FOCUS_EVENT = 'orsus:memory-focus' as const
+
+/** Alternate CustomEvent alias accepted for chat-to-Memory deep-link focus. */
+export const MEMORY_FOCUS_FACT_EVENT = 'memory:focus-fact' as const
+
+/** Deep-link focus payload carrying a target fact id and optional recalled fact ids to highlight. */
+export interface MemoryFocusPayload {
+  readonly factId?: string | undefined
+  readonly recalledFactIds?: readonly string[] | undefined
+}
+
+/**
+ * Parse a deep-link focus payload from browser search/hash parameters (`factId`, `recalledFactIds`).
+ * @param locationLike - browser location search and hash strings.
+ * @returns parsed focus payload, or `null` when no memory focus parameter is present.
+ */
+export function parseMemoryFocusFromLocation(
+  locationLike: { readonly search: string; readonly hash: string },
+): MemoryFocusPayload | null {
+  const candidates: URLSearchParams[] = []
+  if (locationLike.search.length > 1) {
+    candidates.push(new URLSearchParams(locationLike.search))
+  }
+  const hashQ = locationLike.hash.indexOf('?')
+  if (hashQ >= 0) {
+    candidates.push(new URLSearchParams(locationLike.hash.slice(hashQ + 1)))
+  }
+  let factId: string | undefined
+  let recalled: string[] | undefined
+  for (const params of candidates) {
+    const rawFact = params.get('factId')?.trim()
+    if (rawFact !== undefined && rawFact.length > 0 && factId === undefined) {
+      factId = rawFact
+    }
+    const rawRecalled = params.get('recalledFactIds')?.trim()
+    if (rawRecalled !== undefined && rawRecalled.length > 0 && recalled === undefined) {
+      recalled = rawRecalled.split(',').map(item => item.trim()).filter(item => item.length > 0)
+    }
+  }
+  if (factId === undefined && (recalled === undefined || recalled.length === 0)) return null
+  return {
+    ...(factId === undefined ? {} : { factId }),
+    ...(recalled === undefined || recalled.length === 0 ? {} : { recalledFactIds: recalled }),
+  }
+}
+
+function parseFocusEventDetail(detail: unknown): MemoryFocusPayload | null {
+  if (typeof detail !== 'object' || detail === null) return null
+  const rawFact = 'factId' in detail && typeof detail.factId === 'string' && detail.factId.trim().length > 0
+    ? detail.factId.trim()
+    : undefined
+  const rawRecalled = 'recalledFactIds' in detail && Array.isArray(detail.recalledFactIds)
+    ? detail.recalledFactIds
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .map(item => item.trim())
+    : undefined
+  if (rawFact === undefined && (rawRecalled === undefined || rawRecalled.length === 0)) return null
+  return {
+    ...(rawFact === undefined ? {} : { factId: rawFact }),
+    ...(rawRecalled === undefined || rawRecalled.length === 0 ? {} : { recalledFactIds: rawRecalled }),
+  }
+}
+
 /** Props for {@link MemoryExplorer}. */
 export interface MemoryExplorerProps {
   /** Authenticated Remote port to `knowledgePage`. */
@@ -76,6 +143,10 @@ export interface MemoryExplorerProps {
   readonly t: KnowledgeTranslate
   /** Optional initial search string (for example from the command palette input). */
   readonly initialSearch?: string | undefined
+  /** Optional deep-link fact id to open directly in the Inspector. */
+  readonly focusFactId?: string | undefined
+  /** Optional recalled fact ids to highlight in the list (e.g. from chat memory chips). */
+  readonly recalledFactIds?: readonly string[] | undefined
   /** Optional handler to jump from a session source card into its source session. */
   readonly onOpenSession?: ((sessionId: string, seq: number, signal: AbortSignal) => Promise<void>) | undefined
   /** Optional handler navigating directly to Orsus's global Settings -> Models section. */
@@ -109,6 +180,8 @@ export function MemoryExplorer({
   lease,
   t,
   initialSearch,
+  focusFactId,
+  recalledFactIds,
   onOpenSession,
   onOpenOrsusModelSettings,
   onClose,
@@ -163,6 +236,13 @@ export function MemoryExplorer({
   const [engineStatus, setEngineStatus] = useState<MemoryExplorerEngineStatus | null>(null)
   const [mentalModels, setMentalModels] = useState<readonly MemoryExplorerMentalModel[]>([])
   const [refreshingModels, setRefreshingModels] = useState(false)
+  const [reflectError, setReflectError] = useState<string | null>(null)
+  const [flushingSession, setFlushingSession] = useState(false)
+  const [lastDeletionReceipt, setLastDeletionReceipt] = useState<MemoryExplorerDeletionReceipt | null>(null)
+  const [highlightedRecalledIds, setHighlightedRecalledIds] = useState<ReadonlySet<string>>(
+    () => new Set(recalledFactIds ?? []),
+  )
+  const [pendingFocusFactId, setPendingFocusFactId] = useState<string | null>(focusFactId ?? null)
   const [inspectAsOf, setInspectAsOf] = useState<string | undefined>(undefined)
   const [askResult, setAskResult] = useState<MemoryExplorerTraceResult | null>(null)
   const [asking, setAsking] = useState(false)
@@ -174,6 +254,8 @@ export function MemoryExplorer({
   const toastSeqRef = useRef(0)
   const loadMoreAbortRef = useRef<AbortController | null>(null)
   const fetchAbortRef = useRef<AbortController | null>(null)
+  const engineStatusLoadedPortRef = useRef<KnowledgePort | null>(null)
+  const mentalModelsLoadedPortRef = useRef<KnowledgePort | null>(null)
 
   const showToast = useCallback((text: string, tone?: 'success'): void => {
     toastSeqRef.current += 1
@@ -325,7 +407,7 @@ export function MemoryExplorer({
   }, [inspectedFactId])
 
   useEffect(() => {
-    if (inspectedFactId === null || typeof port.getFactHistory !== 'function') {
+    if (inspectedFactId === null) {
       setFactHistory(null)
       setFactHistoryLoading(false)
       return
@@ -348,50 +430,132 @@ export function MemoryExplorer({
     return () => { controller.abort() }
   }, [inspectedFactId, inspectAsOf, port, lease])
 
-  // Load Orsus engine status on demand when Settings opens (and once on mount when supported)
+  // Apply deep-link focus payloads from props, URL query/hash, and chat memory chip CustomEvents
+  const applyFocusPayload = useCallback((payload: MemoryFocusPayload): void => {
+    if (payload.recalledFactIds !== undefined && payload.recalledFactIds.length > 0) {
+      setHighlightedRecalledIds(new Set(payload.recalledFactIds))
+    }
+    if (payload.factId !== undefined && payload.factId.length > 0) {
+      setPendingFocusFactId(payload.factId)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (focusFactId !== undefined && focusFactId.length > 0) {
+      setPendingFocusFactId(focusFactId)
+    }
+  }, [focusFactId])
+
+  useEffect(() => {
+    if (recalledFactIds !== undefined) {
+      setHighlightedRecalledIds(new Set(recalledFactIds))
+    }
+  }, [recalledFactIds])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const syncFromLocation = (): void => {
+      const fromLoc = parseMemoryFocusFromLocation(window.location)
+      if (fromLoc !== null) applyFocusPayload(fromLoc)
+    }
+    syncFromLocation()
+    const onFocusEvent = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) return
+      const payload = parseFocusEventDetail(event.detail)
+      if (payload !== null) applyFocusPayload(payload)
+    }
+    window.addEventListener(MEMORY_FOCUS_EVENT, onFocusEvent)
+    window.addEventListener(MEMORY_FOCUS_FACT_EVENT, onFocusEvent)
+    window.addEventListener('hashchange', syncFromLocation)
+    return () => {
+      window.removeEventListener(MEMORY_FOCUS_EVENT, onFocusEvent)
+      window.removeEventListener(MEMORY_FOCUS_FACT_EVENT, onFocusEvent)
+      window.removeEventListener('hashchange', syncFromLocation)
+    }
+  }, [applyFocusPayload])
+
+  useEffect(() => {
+    if (pendingFocusFactId === null) return
+    const targetId = pendingFocusFactId
+    setView('list')
+    setFilters(prev => (prev.section === 'all' ? prev : { ...prev, section: 'all' }))
+    setSelection({ kind: 'fact', id: targetId })
+    setInspectorOpen(true)
+    if (snapshot !== null && snapshot.facts.some(item => item.id === targetId)) {
+      setPendingFocusFactId(null)
+      return
+    }
+    const controller = new AbortController()
+    const signal = AbortSignal.any([lease, controller.signal])
+    void port.getFactHistory({ factId: targetId }, signal).then((res) => {
+      if (signal.aborted) return
+      if (res.ok && res.value.versions.length > 0) {
+        const match = res.value.versions.find(v => v.id === targetId)
+          ?? res.value.versions.find(v => v.recordedTo === undefined && v.archivedAt === undefined)
+          ?? res.value.versions[0]
+        if (match !== undefined) {
+          setSearchSelection({ port, fact: match })
+          setSelection({ kind: 'fact', id: match.id })
+        }
+      }
+      setPendingFocusFactId(null)
+    }).catch(() => {
+      if (!signal.aborted) setPendingFocusFactId(null)
+    })
+    return () => { controller.abort() }
+  }, [pendingFocusFactId, snapshot, port, lease])
+
+  // Load Orsus engine status on demand when Settings opens or Summaries view activates
   const fetchEngineStatus = useCallback(async (signal: AbortSignal): Promise<void> => {
-    if (typeof port.getEngineStatus !== 'function') return
     try {
       const res = await port.getEngineStatus({}, signal)
       if (!signal.aborted && res.ok) setEngineStatus(res.value)
     } catch (_statusErr: unknown) {
-      // Optional engine status probe degrades cleanly on mock or legacy providers.
+      // Transient engine status probe error does not block the workspace list.
     }
   }, [port])
 
   useEffect(() => {
-    if (!settingsOpen && engineStatus !== null) return
+    if (!settingsOpen && filters.section !== 'models') return
+    if (!settingsOpen && engineStatusLoadedPortRef.current === port) return
+    engineStatusLoadedPortRef.current = port
     const controller = new AbortController()
     const signal = AbortSignal.any([lease, controller.signal])
     void fetchEngineStatus(signal)
     return () => { controller.abort() }
-  }, [settingsOpen, engineStatus, lease, fetchEngineStatus])
+  }, [settingsOpen, filters.section, port, lease, fetchEngineStatus])
 
   const fetchMentalModels = useCallback(async (signal: AbortSignal): Promise<void> => {
-    if (typeof port.listMentalModels !== 'function') return
     try {
       const res = await port.listMentalModels({}, signal)
-      if (!signal.aborted && res.ok) setMentalModels(res.value.models)
+      if (!signal.aborted && res.ok) {
+        setMentalModels(prev => (prev.length === 0 && res.value.models.length === 0 ? prev : res.value.models))
+      }
     } catch (_modelsErr: unknown) {
-      // Optional Mental Models probe degrades cleanly on legacy providers.
+      // Transient summaries read error is surfaced on explicit refresh.
     }
   }, [port])
 
   useEffect(() => {
+    if (filters.section !== 'models' && mentalModelsLoadedPortRef.current === port) return
+    mentalModelsLoadedPortRef.current = port
     const controller = new AbortController()
     const signal = AbortSignal.any([lease, controller.signal])
     void fetchMentalModels(signal)
     return () => { controller.abort() }
-  }, [filters.section, lease, fetchMentalModels])
+  }, [filters.section, port, lease, fetchMentalModels])
 
   const handleTriggerReflect = useCallback(async (): Promise<void> => {
     const signal = lease
-    if (signal.aborted || refreshingModels || typeof port.triggerReflect !== 'function') return
+    if (signal.aborted || refreshingModels) return
     setRefreshingModels(true)
+    setReflectError(null)
     try {
       const res = await port.triggerReflect({ force: true }, signal)
       if (!res.ok) {
-        showToast(res.error.message)
+        const msg = res.error.message.length > 0 ? res.error.message : t(failureKey(res.error))
+        setReflectError(msg)
+        showToast(msg)
         return
       }
       if (res.value.llmNotConfigured === true) {
@@ -405,6 +569,10 @@ export function MemoryExplorer({
       } else {
         showToast(t('memory.models.skippedToast'))
       }
+    } catch (_reflectErr: unknown) {
+      const msg = t('error.generic')
+      setReflectError(msg)
+      showToast(msg)
     } finally {
       setRefreshingModels(false)
     }
@@ -427,7 +595,7 @@ export function MemoryExplorer({
       return
     }
     const asOf = timeTravelTimestamps[idx]
-    if (asOf === undefined || typeof port.queryGraph !== 'function') return
+    if (asOf === undefined) return
     void port.queryGraph({ asOf, includeInvalidated: true, limit: 300 }, lease).then((res) => {
       if (res.ok) setGraphOverride(res.value)
     })
@@ -532,6 +700,7 @@ export function MemoryExplorer({
       (val) => {
         if (selection.kind === 'fact' && selection.id === factId) setSelection({ kind: 'none' })
         if (val.deletionReceipt !== undefined) {
+          setLastDeletionReceipt(val.deletionReceipt)
           showToast(t('memory.toast.deletedClosure', {
             facts: val.deletionReceipt.purgedFactsCount,
             edges: val.deletionReceipt.purgedEdgesCount,
@@ -546,12 +715,11 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, selection, showToast, t])
 
   const handleForgetSource = useCallback((episodeId: string): void => {
-    const fn = port.forgetSource
-    if (typeof fn !== 'function') return
     void runMutation(
-      () => fn({ episodeId }, lease),
+      () => port.forgetSource({ episodeId }, lease),
       (val) => {
         if (val.deletionReceipt !== undefined) {
+          setLastDeletionReceipt(val.deletionReceipt)
           showToast(t('memory.toast.deletedClosure', {
             facts: val.deletionReceipt.purgedFactsCount,
             edges: val.deletionReceipt.purgedEdgesCount,
@@ -566,10 +734,8 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, showToast, t])
 
   const handleUpdateEngineSettings = useCallback(async (patch: MemoryExplorerUpdateEngineSettingsRequest): Promise<void> => {
-    const fn = port.updateEngineSettings
-    if (typeof fn !== 'function') return
     await runMutation(
-      () => fn(patch, lease),
+      () => port.updateEngineSettings(patch, lease),
       (next) => {
         setEngineStatus(next)
         showToast(t('memory.toast.engineSaved'), 'success')
@@ -578,11 +744,11 @@ export function MemoryExplorer({
     )
   }, [port, lease, runMutation, showToast, t])
 
-  const handleTestPostgresConnection = useCallback(async (connectionString: string): Promise<MemoryExplorerTestPostgresResult | null> => {
-    const fn = port.testPostgresConnection
-    if (typeof fn !== 'function') return null
+  const handleTestPostgresConnection = useCallback(async (
+    request: MemoryExplorerTestPostgresRequest,
+  ): Promise<MemoryExplorerTestPostgresResult | null> => {
     try {
-      const res = await fn({ connectionString }, lease)
+      const res = await port.testPostgresConnection(request, lease)
       if (!res.ok) {
         showToast(t(failureKey(res.error)))
         return null
@@ -595,10 +761,8 @@ export function MemoryExplorer({
   }, [port, lease, showToast, t])
 
   const handleManageLocalModel = useCallback(async (action: MemoryExplorerLocalModelActionRequest): Promise<void> => {
-    const fn = port.manageLocalModel
-    if (typeof fn !== 'function') return
     await runMutation(
-      () => fn(action, lease),
+      () => port.manageLocalModel(action, lease),
       (next) => {
         setEngineStatus(next)
         showToast(t('memory.toast.localModelUpdated'), 'success')
@@ -608,10 +772,8 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, showToast, t])
 
   const handleRunEngineDoctor = useCallback(async (): Promise<MemoryExplorerDoctorReport | null> => {
-    const fn = port.runEngineDoctor
-    if (typeof fn !== 'function') return null
     try {
-      const res = await fn({}, lease)
+      const res = await port.runEngineDoctor({}, lease)
       if (!res.ok) {
         showToast(t(failureKey(res.error)))
         return null
@@ -626,10 +788,8 @@ export function MemoryExplorer({
   }, [port, lease, showToast, t])
 
   const handleRepairEngine = useCallback(async (action: MemoryExplorerDoctorRemediationAction): Promise<void> => {
-    const fn = port.repairEngine
-    if (typeof fn !== 'function') return
     await runMutation(
-      () => fn({ action }, lease),
+      () => port.repairEngine({ action }, lease),
       (next) => {
         setEngineStatus(next)
         showToast(t('memory.toast.engineRepaired'), 'success')
@@ -639,10 +799,8 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, showToast, t])
 
   const handleCreateBackup = useCallback(async (): Promise<MemoryExplorerBackupResult | null> => {
-    const fn = port.createBackup
-    if (typeof fn !== 'function') return null
     try {
-      const res = await fn({}, lease)
+      const res = await port.createBackup({}, lease)
       if (!res.ok) {
         showToast(t(failureKey(res.error)))
         return null
@@ -662,10 +820,8 @@ export function MemoryExplorer({
   }, [port, lease, showToast, t])
 
   const handleRestoreBackup = useCallback(async (backupPath: string): Promise<MemoryExplorerRestoreResult | null> => {
-    const fn = port.restoreBackup
-    if (typeof fn !== 'function') return null
     try {
-      const res = await fn({ backupPath, replayTombstones: true }, lease)
+      const res = await port.restoreBackup({ backupPath, replayTombstones: true }, lease)
       if (!res.ok) {
         showToast(t(failureKey(res.error)))
         return null
@@ -693,10 +849,9 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, showToast, t])
 
   const handleBatchAction = useCallback((factIds: readonly string[], action: MemoryExplorerBatchAction): void => {
-    const fn = port.batchMutateMemories
-    if (factIds.length === 0 || typeof fn !== 'function') return
+    if (factIds.length === 0) return
     void runMutation(
-      () => fn({ factIds, action }, lease),
+      () => port.batchMutateMemories({ factIds, action }, lease),
       (res) => {
         setSelection({ kind: 'none' })
         showToast(t('memory.toast.batchDone', { count: res.succeeded.length }), 'success')
@@ -711,38 +866,75 @@ export function MemoryExplorer({
     )
   }, [port, lease, runMutation, showToast, t])
 
+  const handleReviewProcedure = useCallback((procedureId: string, decision: MemoryExplorerProcedureReviewDecision): void => {
+    void runMutation(
+      () => port.reviewProcedure({ procedureId, decision }, lease),
+      (val) => {
+        if (val.deletionReceipt !== undefined) {
+          setLastDeletionReceipt(val.deletionReceipt)
+          showToast(t('memory.toast.deletedClosure', {
+            facts: val.deletionReceipt.purgedFactsCount,
+            edges: val.deletionReceipt.purgedEdgesCount,
+            chunks: val.deletionReceipt.purgedChunksCount,
+            revalidated: val.deletionReceipt.revalidatedSurvivorsCount,
+          }), 'success')
+        } else {
+          showToast(t('memory.toast.procedureUpdated'), 'success')
+        }
+      },
+    )
+  }, [port, lease, runMutation, showToast, t])
+
+  const handleFlushSession = useCallback((): void => {
+    if (flushingSession) return
+    setFlushingSession(true)
+    void port.flushSession({}, lease).then(async (res) => {
+      if (!res.ok) {
+        showToast(t(failureKey(res.error)))
+        return
+      }
+      if (res.value.derivationFailure !== undefined) {
+        showToast(t('memory.toast.sessionFlushDegraded', { detail: res.value.derivationFailure }))
+      } else {
+        showToast(t('memory.toast.sessionFlushed', {
+          sessions: res.value.flushedSessions,
+          memcells: res.value.memcellsWritten,
+          facts: res.value.factsExtracted,
+        }), 'success')
+      }
+      await fetchSnapshot({ silent: true })
+      void fetchMentalModels(lease)
+    }).catch(() => {
+      showToast(t('error.generic'))
+    }).finally(() => {
+      setFlushingSession(false)
+    })
+  }, [flushingSession, port, lease, showToast, t, fetchSnapshot, fetchMentalModels])
+
   const handleUpdateEntityProfile = useCallback(async (entityName: string, summary: string, entityType: string): Promise<void> => {
-    const fn = port.updateEntityProfile
-    if (typeof fn !== 'function') return
     await runMutation(
-      () => fn({ entityName, summary, entityType }, lease),
+      () => port.updateEntityProfile({ entityName, summary, entityType }, lease),
       () => { showToast(t('memory.toast.entityUpdated'), 'success') },
     )
   }, [port, lease, runMutation, showToast, t])
 
   const handleMergeEntities = useCallback(async (canonicalName: string, aliasName: string): Promise<void> => {
-    const fn = port.mergeEntities
-    if (typeof fn !== 'function') return
     await runMutation(
-      () => fn({ canonicalName, aliasNames: [aliasName] }, lease),
+      () => port.mergeEntities({ canonicalName, aliasNames: [aliasName] }, lease),
       (res) => { showToast(t('memory.toast.entityMerged', { count: res.updatedReferences }), 'success') },
     )
   }, [port, lease, runMutation, showToast, t])
 
   const handleCreateEdge = useCallback(async (sourceEntity: string, relation: string, targetEntity: string): Promise<void> => {
-    const fn = port.createEdge
-    if (typeof fn !== 'function') return
     await runMutation(
-      () => fn({ sourceEntity, relation, targetEntity, layer: 'space' }, lease),
+      () => port.createEdge({ sourceEntity, relation, targetEntity, layer: 'space' }, lease),
       () => { showToast(t('memory.toast.edgeCreated'), 'success') },
     )
   }, [port, lease, runMutation, showToast, t])
 
   const handleInvalidateEdge = useCallback((edgeId: string): void => {
-    const fn = port.invalidateEdge
-    if (typeof fn !== 'function') return
     void runMutation(
-      () => fn({ edgeId }, lease),
+      () => port.invalidateEdge({ edgeId }, lease),
       () => {
         if (selection.kind === 'edge' && selection.id === edgeId) setSelection({ kind: 'none' })
         showToast(t('memory.toast.edgeInvalidated'), 'success')
@@ -751,10 +943,8 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, selection, showToast, t])
 
   const handleSyncWorkspace = useCallback((force = false): void => {
-    const fn = port.triggerBackfill
-    if (typeof fn !== 'function') return
     void runMutation(
-      () => fn({ force }, lease),
+      () => port.triggerBackfill({ force }, lease),
       (res) => {
         showToast(t('memory.toast.synced', { facts: res.ingestedFacts, edges: res.ingestedEdges }), 'success')
       },
@@ -769,10 +959,8 @@ export function MemoryExplorer({
   }, [port, lease, runMutation, showToast, t])
 
   const handleExport = useCallback((format: 'json' | 'markdown'): void => {
-    const fn = port.exportMemories
-    if (typeof fn !== 'function') return
     void runMutation(
-      () => fn({ format, includeArchived: filters.includeArchived }, lease),
+      () => port.exportMemories({ format, includeArchived: filters.includeArchived }, lease),
       (res) => {
         try {
           const mime = res.format === 'json' ? 'application/json' : 'text/markdown'
@@ -793,10 +981,8 @@ export function MemoryExplorer({
   }, [port, lease, filters.includeArchived, runMutation, showToast, t])
 
   const handleSetClientAcl = useCallback((clientId: string, patch: { paused?: boolean; canRead?: boolean; canWrite?: boolean }): void => {
-    const fn = port.setClientAcl
-    if (typeof fn !== 'function') return
     void runMutation(
-      () => fn({ clientId, ...patch }, lease),
+      () => port.setClientAcl({ clientId, ...patch }, lease),
       () => { showToast(t('memory.toast.aclUpdated'), 'success') },
     )
   }, [port, lease, runMutation, showToast, t])
@@ -866,6 +1052,28 @@ export function MemoryExplorer({
     setInspectorOpen(true)
   }, [])
 
+  const handleEditFact = useCallback((id: string): void => {
+    setSelection({ kind: 'fact', id })
+    setEditingFactId(id)
+    setInspectorOpen(true)
+  }, [])
+
+  const handleSelectSingleNode = useCallback((id: string): void => {
+    handleSelectNode(id, false)
+  }, [handleSelectNode])
+
+  const handleClearSelection = useCallback((): void => {
+    setSelection({ kind: 'none' })
+  }, [])
+
+  const handleTriggerLoadMore = useCallback((): void => {
+    void handleLoadMore()
+  }, [handleLoadMore])
+
+  const handleOpenCreate = useCallback((): void => {
+    setCreateOpen(true)
+  }, [])
+
   const handleExploreNodeLocal = useCallback((nodeId: string): void => {
     const targetId = model.nodeById.has(nodeId)
       ? nodeId
@@ -922,6 +1130,7 @@ export function MemoryExplorer({
     if (sec === 'recent') return t('memory.nav.recent')
     if (sec === 'pinned') return t('memory.nav.pinned')
     if (sec === 'review') return t('memory.nav.review')
+    if (sec === 'procedures') return t('memory.nav.procedures')
     if (sec === 'entities') return t('memory.nav.entities')
     if (sec === 'sources') return t('memory.nav.sources')
     if (sectionLayer !== undefined) {
@@ -937,11 +1146,13 @@ export function MemoryExplorer({
     ? mentalModels.length
     : filters.section === 'review'
       ? pendingReviewCount
-      : filters.section === 'sources'
-        ? model.episodes.length
-        : filters.section === 'entities' || view === 'graph'
-          ? derived.graphNodes.length
-          : derived.listFacts.length
+      : filters.section === 'procedures'
+        ? model.proceduralSkills.length
+        : filters.section === 'sources'
+          ? model.episodes.length
+          : filters.section === 'entities' || view === 'graph'
+            ? derived.graphNodes.length
+            : derived.listFacts.length
 
   const selectedNodeIds = useMemo(() => {
     if (selection.kind === 'node') return new Set([selection.id])
@@ -950,7 +1161,10 @@ export function MemoryExplorer({
   }, [selection])
 
   const selectedEdgeId = selection.kind === 'edge' ? selection.id : null
-  const isSpecialListSection = filters.section === 'review' || filters.section === 'sources' || filters.section === 'models'
+  const isSpecialListSection = filters.section === 'review'
+    || filters.section === 'procedures'
+    || filters.section === 'sources'
+    || filters.section === 'models'
 
   const resetFilters = useCallback((): void => {
     setFilters(prev => ({
@@ -983,6 +1197,7 @@ export function MemoryExplorer({
         recentCount={derived.recentCount}
         pinnedCount={derived.pinnedCount}
         reviewCount={pendingReviewCount}
+        procedureCount={model.proceduralSkills.length}
         entityCount={model.nodes.length}
         sourceCount={model.episodes.length}
         layerCounts={derived.layerCounts}
@@ -990,7 +1205,9 @@ export function MemoryExplorer({
         onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
         onSelectSection={(nextSection: MemoryNavSection) => {
           setFilters(prev => ({ ...prev, section: nextSection }))
-          if (nextSection === 'review' || nextSection === 'sources' || nextSection === 'models') setView('list')
+          if (nextSection === 'review' || nextSection === 'procedures' || nextSection === 'sources' || nextSection === 'models') {
+            setView('list')
+          }
         }}
         onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
         onOpenSettings={() => { setSettingsOpen(true) }}
@@ -1014,11 +1231,74 @@ export function MemoryExplorer({
           onOpenPalette={() => { setPaletteInitialTab('ask'); setPaletteOpen(true) }}
           onOpenSettings={() => { setSettingsOpen(true) }}
           onSyncWorkspace={() => { handleSyncWorkspace(false) }}
+          onFlushSession={handleFlushSession}
+          flushingSession={flushingSession}
           onConsolidate={handleConsolidate}
           onExport={handleExport}
         />
 
         <div className={css.stage}>
+          {highlightedRecalledIds.size > 0 && (
+            <div className={css.asOfBanner} role="status" data-recalled-banner="">
+              <span className={css.asOfBannerLead}>
+                <MemoryIcon name="sparkles" size={14} />
+                <span>{t('memory.focus.recalledBanner', { count: highlightedRecalledIds.size })}</span>
+              </span>
+              <button
+                type="button"
+                className={css.popoverLinkBtn}
+                onClick={() => { setHighlightedRecalledIds(new Set()) }}
+              >
+                {t('memory.focus.clearRecalled')}
+              </button>
+            </div>
+          )}
+          {lastDeletionReceipt !== null && (
+            <div className={css.receiptBanner} role="status" data-deletion-receipt="">
+              <div className={css.receiptBannerHead}>
+                <div className={css.receiptBannerMeta}>
+                  <span className={css.inspSectionTitle}>{t('memory.receipt.heading')}</span>
+                  {lastDeletionReceipt.deletionReceiptId !== undefined && (
+                    <span className={`${css.statusBadge} ${css.propMono}`}>
+                      {t('memory.receipt.id', { id: lastDeletionReceipt.deletionReceiptId })}
+                    </span>
+                  )}
+                  {lastDeletionReceipt.deletionEpoch !== undefined && (
+                    <span className={`${css.statusBadge} ${css.propMono}`}>
+                      {t('memory.receipt.epoch', { epoch: lastDeletionReceipt.deletionEpoch })}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className={css.popoverLinkBtn}
+                  onClick={() => { setLastDeletionReceipt(null) }}
+                >
+                  {t('memory.receipt.dismiss')}
+                </button>
+              </div>
+              <span className={css.inspSub}>
+                {t('memory.receipt.counts', {
+                  facts: lastDeletionReceipt.purgedFactsCount,
+                  edges: lastDeletionReceipt.purgedEdgesCount,
+                  chunks: lastDeletionReceipt.purgedChunksCount,
+                  episodes: lastDeletionReceipt.purgedEpisodesCount,
+                  observations: lastDeletionReceipt.purgedObservationsCount,
+                  revalidated: lastDeletionReceipt.revalidatedSurvivorsCount,
+                })}
+              </span>
+              {lastDeletionReceipt.purgedProjections.length > 0 && (
+                <span className={css.inspSub}>
+                  {t('memory.receipt.projections', {
+                    projections: lastDeletionReceipt.purgedProjections.join(', '),
+                  })}
+                </span>
+              )}
+              {lastDeletionReceipt.backupRetentionNotice !== undefined && (
+                <span className={css.inspSub}>{lastDeletionReceipt.backupRetentionNotice}</span>
+              )}
+            </div>
+          )}
           {filters.asOf !== undefined && filters.asOf.length > 0 && (
             <div className={css.asOfBanner} role="status" data-asof-banner="">
               <span className={css.asOfBannerLead}>
@@ -1051,6 +1331,7 @@ export function MemoryExplorer({
               t={t}
               models={mentalModels}
               refreshing={refreshingModels}
+              refreshError={reflectError}
               llmConfigured={engineStatus?.llm.configured ?? true}
               onRefresh={() => { void handleTriggerReflect() }}
               onOpenOrsusModelSettings={onOpenOrsusModelSettings}
@@ -1063,6 +1344,8 @@ export function MemoryExplorer({
               nodes={derived.graphNodes}
               episodes={model.episodes}
               governanceQueue={model.governanceQueue}
+              proceduralSkills={model.proceduralSkills}
+              recalledFactIds={highlightedRecalledIds}
               groupBy={filters.groupBy}
               selection={selection}
               filtering={hasActiveWorkspaceFilters(filters)}
@@ -1070,14 +1353,10 @@ export function MemoryExplorer({
               loadingMore={loadingMore}
               loadMoreError={loadMoreError}
               onSelectFact={handleSelectFact}
-              onEditFact={(id) => {
-                setSelection({ kind: 'fact', id })
-                setEditingFactId(id)
-                setInspectorOpen(true)
-              }}
-              onSelectNode={(id) => { handleSelectNode(id, false) }}
+              onEditFact={handleEditFact}
+              onSelectNode={handleSelectSingleNode}
               onExploreNodeLocal={handleExploreNodeLocal}
-              onClearSelection={() => { setSelection({ kind: 'none' }) }}
+              onClearSelection={handleClearSelection}
               onPinFact={handlePinFact}
               onPauseFact={handlePauseFact}
               onVerifyFact={handleVerifyFact}
@@ -1085,10 +1364,11 @@ export function MemoryExplorer({
               onRestoreFact={handleRestoreFact}
               onBatchAction={handleBatchAction}
               onResolveGovernance={handleResolveGovernance}
-              onLoadMore={() => { void handleLoadMore() }}
+              onReviewProcedure={handleReviewProcedure}
+              onLoadMore={handleTriggerLoadMore}
               onClearFilters={resetFilters}
-              onOpenCreate={() => { setCreateOpen(true) }}
-              onForgetSource={typeof port.forgetSource === 'function' ? handleForgetSource : undefined}
+              onOpenCreate={handleOpenCreate}
+              onForgetSource={handleForgetSource}
               onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
             />
           ) : (

@@ -37,6 +37,8 @@ export interface MemoryToolbarProps {
   readonly onOpenPalette: () => void
   readonly onOpenSettings: () => void
   readonly onSyncWorkspace: () => void
+  readonly onFlushSession?: (() => void) | undefined
+  readonly flushingSession?: boolean | undefined
   readonly onConsolidate: () => void
   readonly onExport: (format: 'json' | 'markdown') => void
 }
@@ -78,11 +80,16 @@ export function MemoryToolbar({
   onOpenPalette,
   onOpenSettings,
   onSyncWorkspace,
+  onFlushSession,
+  flushingSession = false,
   onConsolidate,
   onExport,
 }: MemoryToolbarProps): ReactElement {
   const filtering = hasActiveWorkspaceFilters(filters)
-  const isSpecialSection = filters.section === 'review' || filters.section === 'sources'
+  const isSpecialSection = filters.section === 'review'
+    || filters.section === 'sources'
+    || filters.section === 'models'
+    || filters.section === 'procedures'
 
   const [filterOpen, setFilterOpen] = useState(false)
   const [displayOpen, setDisplayOpen] = useState(false)
@@ -153,6 +160,9 @@ export function MemoryToolbar({
 
   const overflowItems: readonly MenuEntry[] = [
     { id: 'search', label: t('memory.toolbar.searchPalette'), icon: <MemoryIcon name="search" size={14} /> },
+    ...(onFlushSession === undefined
+      ? []
+      : [{ id: 'flush', label: flushingSession ? t('memory.toolbar.flushingSession') : t('memory.toolbar.flushSession'), icon: <MemoryIcon name="layers" size={14} /> }]),
     { id: 'sync', label: t('memory.toolbar.syncNow'), icon: <MemoryIcon name="refresh-cw" size={14} /> },
     { id: 'consolidate', label: t('memory.toolbar.consolidate'), icon: <MemoryIcon name="sparkles" size={14} /> },
     { type: 'separator', id: 'sep-export' },
@@ -164,6 +174,7 @@ export function MemoryToolbar({
 
   const onSelectOverflow = (id: string): void => {
     if (id === 'search') onOpenPalette()
+    else if (id === 'flush') onFlushSession?.()
     else if (id === 'sync') onSyncWorkspace()
     else if (id === 'consolidate') onConsolidate()
     else if (id === 'export-json') onExport('json')
@@ -263,6 +274,24 @@ export function MemoryToolbar({
             <MemoryIcon name="panel-right" size={15} />
           </button>
         </Tooltip>
+
+        {onFlushSession !== undefined && (
+          <Tooltip label={t('memory.toolbar.flushSession')} side="bottom" portal>
+            <button
+              type="button"
+              className={css.toolBtn}
+              data-memory-flush-session=""
+              aria-label={t('memory.toolbar.flushSession')}
+              disabled={flushingSession}
+              onClick={onFlushSession}
+            >
+              <MemoryIcon name="layers" size={14} />
+              <span className={css.toolBtnLabel}>
+                {flushingSession ? t('memory.toolbar.flushingSession') : t('memory.toolbar.flushSession')}
+              </span>
+            </button>
+          </Tooltip>
+        )}
 
         <Tooltip label={t('memory.toolbar.new')} side="bottom" portal>
           <button

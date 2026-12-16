@@ -2041,7 +2041,7 @@
 
 .doctorGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 8px;
 }
 
@@ -2144,9 +2144,11 @@
     border-color var(--dsw-duration-fast) var(--dsw-ease-default);
 }
 
-.mentalModelFilterPill:hover {
-  background: var(--dsw-bg-hover);
-  color: var(--dsw-text-1);
+@media (hover: hover) {
+  .mentalModelFilterPill:hover {
+    background: var(--dsw-bg-hover);
+    color: var(--dsw-text-1);
+  }
 }
 
 .mentalModelFilterPill[data-active='true'] {
@@ -2226,6 +2228,69 @@
   gap: 10px;
   padding-top: 8px;
   border-top: var(--dsw-border-width) solid var(--dsw-border-subtle);
+}
+
+/* ================================================================ DELETION RECEIPT, DEEP-LINK FOCUS & SETTINGS SECTION */
+
+.receiptBanner {
+  flex: none;
+  padding: 10px 16px;
+  border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  background: var(--dsw-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.receiptBannerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.receiptBannerMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.listRow[data-recalled='true'] {
+  box-shadow: inset 2px 0 0 var(--dsw-accent);
+  background: color-mix(in srgb, var(--dsw-state-selected) 55%, transparent);
+}
+
+.settingsSectionRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.settingsSectionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.settingsSectionTitle {
+  margin: 0;
+  font-size: var(--dsw-font-size-16);
+  font-weight: var(--dsw-font-weight-medium);
+  color: var(--dsw-text-1);
+}
+
+.settingsSectionDesc {
+  margin: 4px 0 0;
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-2);
+  line-height: 1.5;
 }
 
 /* ================================================================ EMPTY & LOADING */

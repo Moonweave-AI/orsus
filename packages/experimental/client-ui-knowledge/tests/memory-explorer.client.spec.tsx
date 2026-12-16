@@ -26,6 +26,7 @@ import {
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
+import { makeStubKnowledgePort } from './support/make-knowledge-port.ts'
 
 afterEach(() => { cleanup() })
 
@@ -217,7 +218,7 @@ const sampleSnapshot: MemoryExplorerSnapshot = {
 }
 
 function makePort(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
-  return {
+  return makeStubKnowledgePort({
     ask: vi.fn(async () => ({ ok: true as const, value: { spaceId, threadId: 't1', question: '', answer: '', citations: [] } })),
     saveAsPage: vi.fn(async () => ({ ok: true as const, value: { pageId: 'p1' } })),
     makeTask: vi.fn(async () => ({ ok: true as const, value: { pageId: 'p2' } })),
@@ -317,7 +318,7 @@ function makePort(overrides: Partial<KnowledgePort> = {}): KnowledgePort {
       },
     })),
     ...overrides,
-  }
+  }, { snapshot: sampleSnapshot })
 }
 
 describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {

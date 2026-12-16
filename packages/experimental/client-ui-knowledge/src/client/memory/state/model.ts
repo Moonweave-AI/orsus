@@ -18,6 +18,7 @@ import type {
   MemoryExplorerKind,
   MemoryExplorerLayer,
   MemoryExplorerLifecycleEvent,
+  MemoryExplorerProceduralSkill,
   MemoryExplorerSnapshot,
   MemoryExplorerTrust,
   MemoryExplorerVault,
@@ -39,6 +40,7 @@ export type MemoryNavSection =
   | 'recent'
   | 'pinned'
   | 'review'
+  | 'procedures'
   | 'entities'
   | 'sources'
   | `layer:${MemoryExplorerLayer}`
@@ -155,6 +157,7 @@ export interface MemoryWorkspaceModel {
   readonly adjacency: ReadonlyMap<string, readonly GraphNeighborLink[]>
   readonly episodes: readonly MemoryExplorerEpisode[]
   readonly governanceQueue: readonly MemoryExplorerGovernanceItem[]
+  readonly proceduralSkills: readonly MemoryExplorerProceduralSkill[]
   readonly entityAliases: readonly MemoryExplorerEntityAlias[]
   readonly clientAcls: readonly MemoryExplorerClientAcl[]
   readonly clientAnalytics: readonly MemoryExplorerClientAnalytics[]
@@ -339,6 +342,7 @@ export function projectMemoryModel(
       adjacency: new Map(),
       episodes: [],
       governanceQueue: [],
+      proceduralSkills: [],
       entityAliases: [],
       clientAcls: [],
       clientAnalytics: [],
@@ -606,7 +610,30 @@ export function projectMemoryModel(
             preconditions: item.skillContract.preconditions.map(entry => formatCleanMemoryText(entry)),
             steps: item.skillContract.steps.map(entry => formatCleanMemoryText(entry)),
             postconditions: item.skillContract.postconditions.map(entry => formatCleanMemoryText(entry)),
+            ...(item.skillContract.failureSignals === undefined
+              ? {}
+              : { failureSignals: item.skillContract.failureSignals.map(entry => formatCleanMemoryText(entry)) }),
+            ...(item.skillContract.recovery === undefined
+              ? {}
+              : { recovery: item.skillContract.recovery.map(entry => formatCleanMemoryText(entry)) }),
           },
+        }),
+    })),
+    proceduralSkills: (snapshot.proceduralSkills ?? []).map(skill => ({
+      ...skill,
+      goalType: formatCleanMemoryText(skill.goalType),
+      preconditions: skill.preconditions.map(entry => formatCleanMemoryText(entry)),
+      steps: skill.steps.map(entry => formatCleanMemoryText(entry)),
+      postconditions: skill.postconditions.map(entry => formatCleanMemoryText(entry)),
+      failureSignals: skill.failureSignals.map(entry => formatCleanMemoryText(entry)),
+      recovery: skill.recovery.map(entry => formatCleanMemoryText(entry)),
+      ...(skill.sourceCitations === undefined
+        ? {}
+        : {
+          sourceCitations: skill.sourceCitations.map(cite => ({
+            ...cite,
+            excerpt: formatCleanMemoryText(cite.excerpt),
+          })),
         }),
     })),
     entityAliases: rawAliases,

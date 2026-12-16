@@ -367,6 +367,26 @@ A fact with both `entity` and `predicate` states one single-valued relationship;
 | `MEMORY_FORBIDDEN` | The actor may not change the fact |
 | `MEMORY_PROCEDURE_NOT_FOUND` | A procedure id is unknown or belongs to another resident |
 
+## Storage backends and self-hosting
+
+The memory engine runs on an embedded SQLite store by default at `<ORSUS_HOME>/memory/agent-memory.sqlite` with SQLite FTS5 BM25 lexical search and space-isolated dense vector indexes, requiring neither Docker nor Python. When an older SQLite store is detected, the engine migrates records automatically and retains a backup of the previous file before writing to the new schema.
+
+Teams and self-hosted deployments can switch to external PostgreSQL 17 with `pgvector`, ParadeDB `pg_search` BM25, and `btree_gist` using [`memory-system/infra/docker-compose.yml`](../../memory-system/infra/docker-compose.yml). The reference container runs `paradedb/paradedb:0.28.0-pg17` on host port `5439` and initializes three roles through [`01-extensions-and-roles.sql`](../../memory-system/infra/init/01-extensions-and-roles.sql): `memory_migrator` for DDL migrations, `memory_app` with `NOBYPASSRLS` and `FORCE ROW LEVEL SECURITY` for tenant-isolated runtime queries, and `memory_readonly` for diagnostics.
+
+Configure the external backend in **Settings → Memory** by selecting PostgreSQL, supplying the connection URL, choosing the TLS `sslmode` (`disable`, `prefer`, `require`, or `verify-full`) and maximum pool size, and running **Test connection** before applying. Connection passwords are redacted from diagnostic output and host logs, and switching backends leaves existing embedded SQLite files intact on disk. Consistent snapshots and tombstone-safe restores are available from **Settings → Memory** for embedded SQLite and via `backup.sh` and `restore_with_tombstones.sh` for PostgreSQL so forgotten items never resurrect after a restore.
+
+## Local retrieval model packs
+
+`packages/experimental/memory-models` provides three hardware-adaptive local retrieval packs managed through **Settings → Memory** without requiring Python or external model servers.
+
+| Quality tier | Hardware tier id | Included local models | Disk / RAM footprint | Retrieval behavior |
+|---|---|---|---|---|
+| `Off` | `tier0_zero_download` | None (built-in lexical) | 0 MB / ~0 MB | Instant offline FTS5 BM25 and subword retrieval |
+| `Eco` | `tier1_eco` | `Qwen3-Embedding-0.6B` Q4_K_M GGUF | ~395 MB / ~550 MB | Hybrid lexical + dense semantic retrieval for 8 GB hosts |
+| `Balanced` | `tier1_balanced` | `Qwen3-Embedding-0.6B` Q8_0 GGUF + `bge-reranker-v2-m3` Q4_0 GGUF | ~1.0 GB / ~1.1 GB | Full dense semantic retrieval + cross-encoder reranking for 16 GB+ hosts |
+
+Every downloaded runtime archive and GGUF weight file is verified by streaming SHA-256 against pinned digests in [`runtime-manifest.json`](../../packages/experimental/memory-models/runtime-manifest.json), and installed packs can be re-verified on disk or removed individually without touching other packs. If download mirrors are unreachable offline, existing local packs remain usable and retrieval degrades cleanly to `Off` mode. Because `Eco` and `Balanced` produce distinct `ManagedEmbeddingSpace` identifiers, switching between packs triggers a non-blocking, cancellable background reindex that reports live progress in **Settings → Memory** while keeping search available. Language-model extraction, reflection, and synthesis reuse the default provider configured in Orsus Settings rather than storing separate API keys.
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

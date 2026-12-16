@@ -104,6 +104,17 @@ export interface MemoryExplorerSourceObservation {
   readonly receivedAt: string
 }
 
+/** Structured host and desktop application environment fingerprint attached to a CUA procedure. */
+export interface MemoryExplorerEnvironmentFingerprint {
+  readonly os?: string | undefined
+  readonly arch?: string | undefined
+  readonly appBundleId?: string | undefined
+  readonly appName?: string | undefined
+  readonly appVersion?: string | undefined
+  readonly displayScale?: string | number | undefined
+  readonly raw: string
+}
+
 /** Structured procedural skill contract awaiting human or verifier review. */
 export interface MemoryExplorerSkillContract {
   readonly procedureId: string
@@ -111,8 +122,37 @@ export interface MemoryExplorerSkillContract {
   readonly preconditions: readonly string[]
   readonly steps: readonly string[]
   readonly postconditions: readonly string[]
+  readonly failureSignals?: readonly string[] | undefined
+  readonly recovery?: readonly string[] | undefined
   readonly validationStatus: MemoryExplorerProcedureValidationStatus
+  readonly validatedByPrincipalId?: string | undefined
+  readonly supportRunsCount?: number | undefined
+  readonly counterexamplesCount?: number | undefined
   readonly environmentFingerprint?: string | undefined
+  readonly parsedEnvironment?: MemoryExplorerEnvironmentFingerprint | undefined
+}
+
+/** Full CUA learned procedural skill returned in the Memory Explorer snapshot. */
+export interface MemoryExplorerProceduralSkill {
+  readonly procedureId: string
+  readonly scopeLayer: MemoryExplorerLayer
+  readonly scopeId: string
+  readonly goalType: string
+  readonly preconditions: readonly string[]
+  readonly steps: readonly string[]
+  readonly postconditions: readonly string[]
+  readonly failureSignals: readonly string[]
+  readonly recovery: readonly string[]
+  readonly environmentFingerprint?: string | undefined
+  readonly parsedEnvironment?: MemoryExplorerEnvironmentFingerprint | undefined
+  readonly validationStatus: MemoryExplorerProcedureValidationStatus
+  readonly validatedByPrincipalId?: string | undefined
+  readonly supportRunsCount: number
+  readonly counterexamplesCount: number
+  readonly revision: number
+  readonly sourceCitations?: readonly MemoryExplorerSourceCitation[] | undefined
+  readonly createdAt: string
+  readonly updatedAt: string
 }
 
 /** Summary receipt returned after recursive `D_closure` deletion and survivor revalidation. */
@@ -382,6 +422,8 @@ export interface MemoryExplorerSnapshot {
   readonly entityAliases?: readonly MemoryExplorerEntityAlias[] | undefined
   /** Configured per-client access policies. */
   readonly clientAcls?: readonly MemoryExplorerClientAcl[] | undefined
+  /** Full CUA learned procedural skills (candidate, sandbox validated, approved, and deprecated). */
+  readonly proceduralSkills?: readonly MemoryExplorerProceduralSkill[] | undefined
   /** Superseded / invalidated fact versions used to render bi-temporal history in the detail drawer. */
   readonly archivedHistory?: readonly MemoryExplorerFact[] | undefined
 }
@@ -434,6 +476,33 @@ export interface MemoryExplorerPauseRequest {
 export interface MemoryExplorerResolveGovernanceRequest {
   readonly itemId: string
   readonly action: 'approve' | 'keep-existing' | 'reject'
+}
+
+/** Decision supported when reviewing or managing one CUA learned procedural skill. */
+export type MemoryExplorerProcedureReviewDecision = 'approve' | 'reject' | 'deprecate' | 'supersede' | 'delete'
+
+/** Request to approve, reject, deprecate, supersede, or delete one CUA learned procedural skill. */
+export interface MemoryExplorerReviewProcedureRequest {
+  readonly procedureId: string
+  readonly decision: MemoryExplorerProcedureReviewDecision
+  readonly reason?: string | undefined
+  readonly replacementSteps?: readonly string[] | undefined
+}
+
+/** Request to flush active or named conversation buffers into durable memory. */
+export interface MemoryExplorerFlushSessionRequest {
+  /** Optional explicit session id; when omitted, flushes active authorized Space sessions. */
+  readonly sessionId?: string | undefined
+}
+
+/** Structured receipt returned after flushing one or more conversations into durable memory. */
+export interface MemoryExplorerFlushSessionResult {
+  readonly ok: boolean
+  readonly flushedSessions: number
+  readonly memcellsWritten: number
+  readonly factsExtracted: number
+  readonly projectionStatus: 'ready' | 'pending' | 'degraded'
+  readonly derivationFailure?: string | undefined
 }
 
 /** Request to forget / soft-archive a fact with an optional reason. */
@@ -666,6 +735,8 @@ export interface MemoryExplorerTraceResult {
   readonly degradedChannels?: readonly string[] | undefined
   /** Counter-evidence candidates surfaced alongside supporting facts. */
   readonly counterEvidence?: readonly { readonly objectId: string; readonly text: string }[] | undefined
+  /** Chronological causal/event chains assembled during multi-hop temporal retrieval. */
+  readonly chronologicalChains?: readonly { readonly entity: string; readonly steps: readonly string[] }[] | undefined
 }
 
 /** Empty object request accepted by parameterless Memory Studio Remote calls. */
@@ -765,24 +836,46 @@ export interface MemoryExplorerTokenUsageStats {
   readonly lastRunAt?: string | undefined
 }
 
+/** PostgreSQL TLS/SSL verification mode configurable in Memory Settings. */
+export type MemoryExplorerPostgresSslMode = 'disable' | 'prefer' | 'require' | 'verify-full'
+
+/** Non-blocking background reindex status reported after switching local embedding packs. */
+export interface MemoryExplorerReindexStatus {
+  readonly jobId: string | null
+  readonly phase: 'idle' | 'running' | 'completed' | 'cancelled' | 'error'
+  readonly fromTier: MemoryExplorerHardwareTierId | null
+  readonly toTier: MemoryExplorerHardwareTierId | null
+  readonly fromSpaceId: string | null
+  readonly toSpaceId: string | null
+  readonly processedItems: number
+  readonly totalItems: number
+  readonly percent: number
+  readonly startedAt: string | null
+  readonly completedAt: string | null
+  readonly error: string | null
+}
+
 /** One hardware-adaptive local retrieval tier option displayed in Memory Settings. */
 export interface MemoryExplorerLocalTierOption {
   readonly tier: MemoryExplorerHardwareTierId
   readonly diskMb: number
   readonly ramMb: number
   readonly installed: boolean
+  readonly verified?: boolean | undefined
+  readonly offlineReady?: boolean | undefined
   readonly recommended: boolean
   readonly eligible: boolean
   readonly ineligibleReason?: string | undefined
 }
 
-/** Structured readiness (`doctor`) report across database, models, and indexes. */
+/** Structured readiness (`doctor`) report across database, models, indexes, and durable retain flush. */
 export interface MemoryExplorerDoctorReport {
   readonly status: 'ready' | 'degraded' | 'not_ready'
   readonly checkedAt: string
   readonly database: MemoryExplorerDoctorComponent
   readonly models: MemoryExplorerDoctorComponent
   readonly indexes: MemoryExplorerDoctorComponent
+  readonly retainFlush?: MemoryExplorerDoctorComponent | undefined
   readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
 }
 
@@ -792,6 +885,8 @@ export interface MemoryExplorerEngineStatus {
   readonly embeddedPath?: string | undefined
   readonly postgresConfigured: boolean
   readonly postgresHostDisplay?: string | undefined
+  readonly postgresSslMode?: MemoryExplorerPostgresSslMode | undefined
+  readonly postgresMaxPoolSize?: number | undefined
   readonly tokenUsage?: MemoryExplorerTokenUsageStats | undefined
   readonly migration?: {
     readonly migratedFromLegacy: boolean
@@ -826,8 +921,10 @@ export interface MemoryExplorerEngineStatus {
     readonly runtimeInstalled?: boolean | undefined
     readonly runtimeReleaseTag?: string | undefined
     readonly rerankerActive?: boolean | undefined
+    readonly verified?: boolean | undefined
     readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined
     readonly tiers?: readonly MemoryExplorerLocalTierOption[] | undefined
+    readonly reindex?: MemoryExplorerReindexStatus | undefined
     readonly state: 'ready' | 'not_downloaded' | 'downloading' | 'loading' | 'error'
     readonly progressPercent?: number | undefined
     readonly downloadedMb?: number | undefined
@@ -841,24 +938,29 @@ export interface MemoryExplorerEngineStatus {
 export interface MemoryExplorerUpdateEngineSettingsRequest {
   readonly storageMode?: 'embedded' | 'postgres' | undefined
   readonly postgresUrl?: string | undefined
+  readonly sslMode?: MemoryExplorerPostgresSslMode | undefined
+  readonly maxPoolSize?: number | undefined
   readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined
 }
 
 /** Request to test connectivity to a PostgreSQL + ParadeDB instance. */
 export interface MemoryExplorerTestPostgresRequest {
   readonly connectionString: string
+  readonly sslMode?: MemoryExplorerPostgresSslMode | undefined
+  readonly maxPoolSize?: number | undefined
 }
 
-/** Result of probing a PostgreSQL + ParadeDB connection string. */
+/** Result of probing a PostgreSQL + ParadeDB connection string (credentials are always redacted). */
 export interface MemoryExplorerTestPostgresResult {
   readonly ok: boolean
   readonly latencyMs?: number | undefined
+  readonly sanitizedHostDisplay?: string | undefined
   readonly detail: string
 }
 
 /** Lifecycle action for the optional compact Tier 1 local retrieval model pack and managed runtime. */
 export interface MemoryExplorerLocalModelActionRequest {
-  readonly action: 'download' | 'cancel' | 'unload' | 'clear-cache'
+  readonly action: 'download' | 'cancel' | 'unload' | 'clear-cache' | 'verify' | 'remove-pack' | 'cancel-reindex'
   readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined
   readonly packId?: string | undefined
   readonly provisionRuntimeIfMissing?: boolean | undefined

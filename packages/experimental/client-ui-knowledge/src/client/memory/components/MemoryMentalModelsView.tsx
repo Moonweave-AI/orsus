@@ -18,6 +18,7 @@ export interface MemoryMentalModelsViewProps {
   readonly t: KnowledgeTranslate
   readonly models: readonly MemoryExplorerMentalModel[]
   readonly refreshing: boolean
+  readonly refreshError?: string | null | undefined
   readonly llmConfigured: boolean
   readonly onRefresh: () => void
   readonly onOpenOrsusModelSettings?: (() => void) | undefined
@@ -63,6 +64,7 @@ export function MemoryMentalModelsView({
   t,
   models,
   refreshing,
+  refreshError,
   llmConfigured,
   onRefresh,
   onOpenOrsusModelSettings,
@@ -106,6 +108,20 @@ export function MemoryMentalModelsView({
             <span>{refreshing ? t('memory.models.refreshing') : t('memory.models.refresh')}</span>
           </button>
         </div>
+
+        {refreshError !== undefined && refreshError !== null && refreshError.length > 0 && (
+          <div className={css.inlineNotice} role="alert" data-models-refresh-error="">
+            <span>{t('memory.models.refreshError', { detail: refreshError })}</span>
+            <button
+              type="button"
+              className={css.actionBtn}
+              disabled={refreshing}
+              onClick={onRefresh}
+            >
+              {t('retry')}
+            </button>
+          </div>
+        )}
 
         {!llmConfigured && (
           <div className={css.llmNoticeBanner} role="alert" data-models-llm-required="">
