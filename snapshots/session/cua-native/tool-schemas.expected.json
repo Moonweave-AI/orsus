@@ -337,6 +337,65 @@
                       "relative"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "relative": {
+                        "type": "boolean",
+                        "const": false,
+                        "description": "Omitted or false uses pixels in the latest display screenshot returned by this tool (requires fullDisplay)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "displayId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000
+                      },
+                      "relative": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Use integer thousandths of the display width and height, from 0 to 1000 (requires fullDisplay)."
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "relative"
+                    ],
+                    "additionalProperties": false
                   }
                 ]
               },
