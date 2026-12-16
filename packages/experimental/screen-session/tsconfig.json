@@ -45,6 +45,9 @@
       "path": "../environment"
     },
     {
+      "path": "../memory"
+    },
+    {
       "path": "../resident"
     }
   ]

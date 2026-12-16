@@ -1,4 +1,4 @@
-/** Per-display hidden click-through transparent overlay windows rendering cursor, bounds, teach marks, and edge glow. */
+/** Per-display hidden click-through transparent overlay windows rendering cursor, labels, teach marks, and edge glow. */
 
 import {
   BrowserWindow,
@@ -6,8 +6,10 @@ import {
   type BrowserWindowConstructorOptions,
 } from 'electron'
 import type {
+  ScreenMark,
   ScreenOverlayActivity,
   ScreenOverlayBounds,
+  ScreenOverlayPoint,
   ScreenState,
 } from './host-protocol.ts'
 import {
@@ -60,10 +62,808 @@ export interface ScreenOverlayWindowManagerOptions {
   readonly onDisplayChange?: (change: { readonly kind: 'added' | 'removed' | 'metrics-changed'; readonly displayId: number }) => void
 }
 
+/** Minimal linear gradient object returned by {@link ScreenOverlayCanvas2DContext.createLinearGradient}. */
+export interface ScreenOverlayCanvasGradientLike {
+  addColorStop(offset: number, color: string): void
+}
+
+/** Minimal 2D canvas drawing context required by {@link ScreenOverlayCanvasRenderer} (zero DOM lib dependency). */
+export interface ScreenOverlayCanvas2DContext {
+  fillStyle: string | ScreenOverlayCanvasGradientLike
+  strokeStyle: string | ScreenOverlayCanvasGradientLike
+  lineWidth: number
+  lineJoin: 'miter' | 'round' | 'bevel'
+  lineCap: 'butt' | 'round' | 'square'
+  globalAlpha: number
+  font: string
+  textAlign: 'left' | 'right' | 'center' | 'start' | 'end'
+  textBaseline: 'top' | 'hanging' | 'middle' | 'alphabetic' | 'ideographic' | 'bottom'
+  clearRect(x: number, y: number, w: number, h: number): void
+  save(): void
+  restore(): void
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void
+  beginPath(): void
+  closePath(): void
+  moveTo(x: number, y: number): void
+  lineTo(x: number, y: number): void
+  quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number): void
+  fill(): void
+  stroke(): void
+  fillRect(x: number, y: number, w: number, h: number): void
+  strokeRect(x: number, y: number, w: number, h: number): void
+  fillText(text: string, x: number, y: number): void
+  measureText(text: string): { readonly width: number }
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): ScreenOverlayCanvasGradientLike
+}
+
+/** Animation frame and viewport host driving {@link ScreenOverlayCanvasRenderer}. */
+export interface ScreenOverlayAnimationHost {
+  requestAnimationFrame(callback: (timestampMs: number) => void): number
+  cancelAnimationFrame(handle: number): void
+  now(): number
+  reducedMotion(): boolean
+  viewport(): { readonly width: number; readonly height: number; readonly scaleFactor: number }
+  hidden?(): boolean
+}
+
+/** Tuning parameters for the 60 fps single-canvas overlay renderer. */
+export interface ScreenOverlayRendererConfig {
+  /** Cubic-eased cursor glide duration in milliseconds. */
+  readonly glideDurationMs: number
+  /** Click ripple expansion and fade duration in milliseconds. */
+  readonly rippleDurationMs: number
+  /** Starting radius of a click ripple in logical display points. */
+  readonly rippleStartRadiusPx: number
+  /** Ending radius of a click ripple in logical display points. */
+  readonly rippleEndRadiusPx: number
+  /** Maximum simultaneous click ripples retained to bound frame work. */
+  readonly maxActiveRipples: number
+  /** Inward edge-glow gradient depth in logical display points. */
+  readonly glowDepthPx: number
+  /** Perimeter border width of the screen-edge glow in logical display points. */
+  readonly glowBorderWidthPx: number
+  /** Sinusoidal edge-glow pulse period in milliseconds when motion is enabled. */
+  readonly glowPulsePeriodMs: number
+}
+
+/** Default animation and visual parameters for {@link ScreenOverlayCanvasRenderer}. */
+export const DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG: Readonly<ScreenOverlayRendererConfig> = Object.freeze({
+  glideDurationMs: 180,
+  rippleDurationMs: 420,
+  rippleStartRadiusPx: 6,
+  rippleEndRadiusPx: 32,
+  maxActiveRipples: 6,
+  glowDepthPx: 18,
+  glowBorderWidthPx: 3,
+  glowPulsePeriodMs: 1800,
+})
+
+/** Edge-glow RGB palette keyed to a full-screen session state. */
+export interface ScreenOverlayEdgeGlowPalette {
+  /** Semantic tone name (`accent`, `amber`, or `blue`). */
+  readonly tone: 'accent' | 'amber' | 'blue'
+  /** Primary RGB triple string (`"r, g, b"`). */
+  readonly rgb: string
+  /** Perimeter stroke alpha at peak pulse. */
+  readonly borderAlpha: number
+  /** Inner edge gradient peak alpha. */
+  readonly glowAlpha: number
+  /** Whether this state gently pulses when reduced motion is disabled. */
+  readonly pulse: boolean
+}
+
+/** Runtime inspection metrics returned by {@link ScreenOverlayCanvasRenderer.stats}. */
+export interface ScreenOverlayRenderStats {
+  readonly frameCount: number
+  readonly activeRipples: number
+  readonly cursor: ScreenOverlayPoint | null
+  readonly isAnimating: boolean
+  readonly hasScheduledFrame: boolean
+  readonly edgeGlowTone: ScreenOverlayEdgeGlowPalette['tone'] | null
+  readonly reducedMotion: boolean
+}
+
+interface ActiveRipple {
+  readonly x: number
+  readonly y: number
+  readonly startedAt: number
+}
+
+interface CursorGlide {
+  readonly fromX: number
+  readonly fromY: number
+  readonly toX: number
+  readonly toY: number
+  readonly startedAt: number
+}
+
+interface CachedGlowGradients {
+  readonly width: number
+  readonly height: number
+  readonly key: string
+  readonly top: ScreenOverlayCanvasGradientLike
+  readonly bottom: ScreenOverlayCanvasGradientLike
+  readonly left: ScreenOverlayCanvasGradientLike
+  readonly right: ScreenOverlayCanvasGradientLike
+}
+
 interface OverlayEntry {
   display: ScreenDisplayInfo
   readonly window: ScreenOverlayBrowserWindowLike
   visible: boolean
+}
+
+const FONT_LABEL = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+const FONT_BADGE = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+
+/**
+ * Evaluate cubic ease-out (`1 - (1 - t)^3`) clamped to `[0, 1]`.
+ * @param t - Normalized progress in `[0, 1]`.
+ * @returns Smoothly decelerated interpolation factor in `[0, 1]`.
+ */
+export function cubicEaseOut(t: number): number {
+  const clamped = t <= 0 ? 0 : t >= 1 ? 1 : t
+  const inv = 1 - clamped
+  return 1 - inv * inv * inv
+}
+
+/**
+ * Map a full-screen session state kind to its screen-edge glow palette.
+ * Accent while `working`, amber while `paused` or `review`, blue while `teaching` (or subtle blue while `ready`),
+ * and `null` when idle or finished.
+ * @param kind - Active screen session state kind.
+ * @returns Edge-glow palette, or `null` when the border should remain clear.
+ */
+export function resolveOverlayEdgeGlowColor(kind: ScreenState['kind']): ScreenOverlayEdgeGlowPalette | null {
+  switch (kind) {
+    case 'working':
+      return { tone: 'accent', rgb: '99, 102, 241', borderAlpha: 0.86, glowAlpha: 0.24, pulse: true }
+    case 'paused':
+      return { tone: 'amber', rgb: '245, 158, 11', borderAlpha: 0.9, glowAlpha: 0.26, pulse: true }
+    case 'review':
+      return { tone: 'amber', rgb: '245, 158, 11', borderAlpha: 0.92, glowAlpha: 0.26, pulse: true }
+    case 'teaching':
+      return { tone: 'blue', rgb: '59, 130, 246', borderAlpha: 0.88, glowAlpha: 0.24, pulse: true }
+    case 'ready':
+      return { tone: 'blue', rgb: '59, 130, 246', borderAlpha: 0.42, glowAlpha: 0.1, pulse: false }
+    case 'idle':
+    case 'finished':
+      return null
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (max < min) return min
+  return value < min ? min : value > max ? max : value
+}
+
+function traceRoundedRect(
+  ctx: ScreenOverlayCanvas2DContext,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const r = Math.min(radius, width / 2, height / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + r, y)
+  ctx.lineTo(x + width - r, y)
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r)
+  ctx.lineTo(x + width, y + height - r)
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height)
+  ctx.lineTo(x + r, y + height)
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r)
+  ctx.lineTo(x, y + r)
+  ctx.quadraticCurveTo(x, y, x + r, y)
+  ctx.closePath()
+}
+
+function drawContrastPill(
+  ctx: ScreenOverlayCanvas2DContext,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+  fill: string,
+  innerStroke: string,
+): void {
+  traceRoundedRect(ctx, x, y, width, height, radius)
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.86)'
+  ctx.lineWidth = 3.5
+  ctx.stroke()
+  ctx.fillStyle = fill
+  ctx.fill()
+  ctx.strokeStyle = innerStroke
+  ctx.lineWidth = 1.15
+  ctx.stroke()
+}
+
+function drawLeaderArrow(
+  ctx: ScreenOverlayCanvas2DContext,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  color: string,
+): void {
+  const dx = toX - fromX
+  const dy = toY - fromY
+  const length = Math.hypot(dx, dy)
+  if (length < 4) return
+  const ux = dx / length
+  const uy = dy / length
+  const headLen = 7
+  const headWidth = 4
+  const baseX = toX - ux * headLen
+  const baseY = toY - uy * headLen
+  const px = -uy * headWidth
+  const py = ux * headWidth
+
+  // Dark contrast halo for legibility on light and dark wallpapers.
+  ctx.beginPath()
+  ctx.moveTo(fromX, fromY)
+  ctx.lineTo(baseX, baseY)
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.8)'
+  ctx.lineWidth = 4
+  ctx.lineCap = 'round'
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.moveTo(fromX, fromY)
+  ctx.lineTo(baseX, baseY)
+  ctx.strokeStyle = color
+  ctx.lineWidth = 2
+  ctx.lineCap = 'round'
+  ctx.stroke()
+
+  ctx.beginPath()
+  ctx.moveTo(toX, toY)
+  ctx.lineTo(baseX + px, baseY + py)
+  ctx.lineTo(baseX - px, baseY - py)
+  ctx.closePath()
+  ctx.strokeStyle = 'rgba(2, 6, 23, 0.8)'
+  ctx.lineWidth = 2
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  ctx.fillStyle = color
+  ctx.fill()
+}
+
+function normalizeMarkDimensions(mark: ScreenMark): { readonly width: number; readonly height: number } {
+  const record = mark as ScreenMark & { readonly w?: number; readonly h?: number }
+  const width = typeof mark.width === 'number' && Number.isFinite(mark.width)
+    ? Math.max(0, mark.width)
+    : typeof record.w === 'number' && Number.isFinite(record.w)
+      ? Math.max(0, record.w)
+      : 0
+  const height = typeof mark.height === 'number' && Number.isFinite(mark.height)
+    ? Math.max(0, mark.height)
+    : typeof record.h === 'number' && Number.isFinite(record.h)
+      ? Math.max(0, record.h)
+      : 0
+  return { width, height }
+}
+
+/**
+ * Single-canvas 60 fps overlay renderer driving cursor glide, click ripples, dark-outlined labels,
+ * numbered teach circles/arrows/callout badges, and state-keyed screen-edge glow.
+ * Stops its `requestAnimationFrame` loop completely when idle, hidden, or settled under `prefers-reduced-motion`.
+ */
+export class ScreenOverlayCanvasRenderer {
+  private readonly config: ScreenOverlayRendererConfig
+  private current: ScreenOverlayUpdatePayload = {
+    displayId: 0,
+    scaleFactor: 1,
+    state: { kind: 'idle' },
+    activity: { kind: 'idle' },
+  }
+  private cursor: ScreenOverlayPoint | null = null
+  private glide: CursorGlide | null = null
+  private readonly ripples: ActiveRipple[] = []
+  private cachedGlow: CachedGlowGradients | null = null
+  private rafId: number | null = null
+  private hidden = false
+  private reducedMotionOverride: boolean | undefined
+  private animating = false
+  private framesRendered = 0
+  private disposed = false
+
+  /**
+   * @param ctx - 2D canvas drawing context.
+   * @param host - Animation frame scheduler, clock, viewport, and reduced-motion host.
+   * @param config - Optional visual and animation timing overrides.
+   */
+  constructor(
+    private readonly ctx: ScreenOverlayCanvas2DContext,
+    private readonly host: ScreenOverlayAnimationHost,
+    config: Partial<ScreenOverlayRendererConfig> = {},
+  ) {
+    this.config = { ...DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG, ...config }
+    this.hidden = host.hidden?.() ?? false
+  }
+
+  /**
+   * Apply a new overlay state/activity payload and batch drawing into the single animation loop.
+   * @param payload - Compact state and activity update for this display.
+   */
+  applyUpdate(payload: ScreenOverlayUpdatePayload): void {
+    if (this.disposed) return
+    const now = this.host.now()
+    const reduced = this.isReducedMotion()
+    this.current = payload
+
+    const point = payload.activity.point
+    if (point === undefined) {
+      this.cursor = null
+      this.glide = null
+    } else if (reduced || this.cursor === null) {
+      this.cursor = { x: point.x, y: point.y }
+      this.glide = null
+    } else {
+      const currentPos = this.sampleCursorPosition(now)
+      const dist = Math.hypot(point.x - currentPos.x, point.y - currentPos.y)
+      if (dist < 0.75) {
+        this.cursor = { x: point.x, y: point.y }
+        this.glide = null
+      } else {
+        this.cursor = currentPos
+        this.glide = {
+          fromX: currentPos.x,
+          fromY: currentPos.y,
+          toX: point.x,
+          toY: point.y,
+          startedAt: now,
+        }
+      }
+    }
+
+    if (payload.activity.kind === 'click' && point !== undefined && !reduced) {
+      this.ripples.push({ x: point.x, y: point.y, startedAt: now })
+      while (this.ripples.length > this.config.maxActiveRipples) {
+        this.ripples.shift()
+      }
+    } else if (reduced || payload.state.kind === 'idle' || payload.state.kind === 'finished') {
+      this.ripples.length = 0
+    }
+
+    this.scheduleFrame()
+  }
+
+  /**
+   * Update `prefers-reduced-motion` dynamically; enabling reduced motion snaps the cursor,
+   * clears ripples, and paints a single static frame.
+   * @param reduced - `true` when reduced motion is active.
+   */
+  setReducedMotion(reduced: boolean): void {
+    if (this.disposed) return
+    this.reducedMotionOverride = reduced
+    if (reduced) {
+      if (this.glide !== null) {
+        this.cursor = { x: this.glide.toX, y: this.glide.toY }
+        this.glide = null
+      }
+      this.ripples.length = 0
+    }
+    this.scheduleFrame()
+  }
+
+  /**
+   * Toggle document visibility; hiding cancels any pending animation frame immediately (`0%` CPU).
+   * @param hidden - `true` when the overlay window or document is hidden.
+   */
+  setHidden(hidden: boolean): void {
+    if (this.disposed || this.hidden === hidden) return
+    this.hidden = hidden
+    if (hidden) {
+      this.cancelScheduledFrame()
+      this.animating = false
+    } else {
+      this.scheduleFrame()
+    }
+  }
+
+  /**
+   * Render one deterministic animation frame at `nowMs` and return whether another frame is required.
+   * @param nowMs - Frame timestamp in milliseconds.
+   * @returns `true` when continuous animation (glide, ripple, or pulsing glow) requires another frame.
+   */
+  renderFrame(nowMs: number): boolean {
+    if (this.disposed) return false
+    const { width, height, scaleFactor } = this.host.viewport()
+    const dpr = Math.max(1, scaleFactor || this.current.scaleFactor || 1)
+    const ctx = this.ctx
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+
+    const reduced = this.isReducedMotion()
+    const glow = resolveOverlayEdgeGlowColor(this.current.state.kind)
+    const activity = this.current.activity
+    const marks = this.resolveMarks()
+
+    const hasContent = glow !== null
+      || activity.bounds !== undefined
+      || marks.length > 0
+      || this.cursor !== null
+      || this.ripples.length > 0
+
+    if (!hasContent) {
+      this.framesRendered += 1
+      this.animating = false
+      return false
+    }
+
+    if (glow !== null) {
+      this.drawEdgeGlow(ctx, width, height, glow, nowMs, reduced)
+    }
+
+    if (activity.bounds !== undefined) {
+      this.drawTargetBounds(ctx, activity.bounds, glow)
+    }
+
+    if (marks.length > 0) {
+      this.drawTeachMarks(ctx, width, height, marks)
+    }
+
+    const activeRipples = reduced ? false : this.drawRipples(ctx, nowMs)
+
+    let moving = false
+    if (this.cursor !== null) {
+      if (this.glide !== null) {
+        if (reduced) {
+          this.cursor = { x: this.glide.toX, y: this.glide.toY }
+          this.glide = null
+        } else {
+          const t = (nowMs - this.glide.startedAt) / this.config.glideDurationMs
+          if (t >= 1) {
+            this.cursor = { x: this.glide.toX, y: this.glide.toY }
+            this.glide = null
+          } else {
+            const eased = cubicEaseOut(t)
+            this.cursor = {
+              x: this.glide.fromX + (this.glide.toX - this.glide.fromX) * eased,
+              y: this.glide.fromY + (this.glide.toY - this.glide.fromY) * eased,
+            }
+            moving = true
+          }
+        }
+      }
+      this.drawAgentCursor(ctx, this.cursor.x, this.cursor.y)
+    }
+
+    if (activity.label !== undefined && activity.label.length > 0) {
+      const anchor = this.cursor ?? (activity.bounds === undefined
+        ? null
+        : { x: activity.bounds.x + activity.bounds.width, y: activity.bounds.y })
+      if (anchor !== null) {
+        this.drawActionLabel(ctx, width, height, anchor.x, anchor.y, activity.label)
+      }
+    }
+
+    this.framesRendered += 1
+    const pulsingGlow = !reduced && glow !== null && glow.pulse
+    const needsNextFrame = !this.hidden && (moving || activeRipples || pulsingGlow)
+    this.animating = needsNextFrame
+    return needsNextFrame
+  }
+
+  /**
+   * Read a snapshot of renderer metrics for diagnostics and unit tests.
+   * @returns Immutable render statistics.
+   */
+  stats(): ScreenOverlayRenderStats {
+    const glow = resolveOverlayEdgeGlowColor(this.current.state.kind)
+    return {
+      frameCount: this.framesRendered,
+      activeRipples: this.ripples.length,
+      cursor: this.cursor === null ? null : { x: this.cursor.x, y: this.cursor.y },
+      isAnimating: this.animating,
+      hasScheduledFrame: this.rafId !== null,
+      edgeGlowTone: glow?.tone ?? null,
+      reducedMotion: this.isReducedMotion(),
+    }
+  }
+
+  /** Cancel any pending animation frame and release cached gradients; idempotent. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.cancelScheduledFrame()
+    this.ripples.length = 0
+    this.cachedGlow = null
+    this.animating = false
+  }
+
+  private isReducedMotion(): boolean {
+    return this.reducedMotionOverride ?? this.host.reducedMotion()
+  }
+
+  private sampleCursorPosition(nowMs: number): ScreenOverlayPoint {
+    if (this.glide === null) {
+      return this.cursor ?? { x: 0, y: 0 }
+    }
+    const eased = cubicEaseOut((nowMs - this.glide.startedAt) / this.config.glideDurationMs)
+    return {
+      x: this.glide.fromX + (this.glide.toX - this.glide.fromX) * eased,
+      y: this.glide.fromY + (this.glide.toY - this.glide.fromY) * eased,
+    }
+  }
+
+  private resolveMarks(): readonly ScreenMark[] {
+    if (this.current.activity.marks !== undefined && this.current.activity.marks.length > 0) {
+      return this.current.activity.marks
+    }
+    if (this.current.state.kind === 'teaching') {
+      return this.current.state.marks
+    }
+    return []
+  }
+
+  private scheduleFrame(): void {
+    if (this.disposed || this.hidden || this.rafId !== null) return
+    this.rafId = this.host.requestAnimationFrame((timestampMs) => {
+      this.rafId = null
+      if (this.disposed || this.hidden) return
+      const keepGoing = this.renderFrame(timestampMs)
+      if (keepGoing) {
+        this.scheduleFrame()
+      }
+    })
+  }
+
+  private cancelScheduledFrame(): void {
+    if (this.rafId !== null) {
+      this.host.cancelAnimationFrame(this.rafId)
+      this.rafId = null
+    }
+  }
+
+  private getGlowGradients(
+    ctx: ScreenOverlayCanvas2DContext,
+    width: number,
+    height: number,
+    glow: ScreenOverlayEdgeGlowPalette,
+  ): CachedGlowGradients {
+    const key = `${glow.rgb}:${String(glow.glowAlpha)}`
+    if (this.cachedGlow !== null
+      && this.cachedGlow.width === width
+      && this.cachedGlow.height === height
+      && this.cachedGlow.key === key) {
+      return this.cachedGlow
+    }
+    const depth = this.config.glowDepthPx
+    const peak = `rgba(${glow.rgb}, ${String(glow.glowAlpha)})`
+    const zero = `rgba(${glow.rgb}, 0)`
+
+    const top = ctx.createLinearGradient(0, 0, 0, depth)
+    top.addColorStop(0, peak)
+    top.addColorStop(1, zero)
+
+    const bottom = ctx.createLinearGradient(0, height, 0, Math.max(0, height - depth))
+    bottom.addColorStop(0, peak)
+    bottom.addColorStop(1, zero)
+
+    const left = ctx.createLinearGradient(0, 0, depth, 0)
+    left.addColorStop(0, peak)
+    left.addColorStop(1, zero)
+
+    const right = ctx.createLinearGradient(width, 0, Math.max(0, width - depth), 0)
+    right.addColorStop(0, peak)
+    right.addColorStop(1, zero)
+
+    this.cachedGlow = { width, height, key, top, bottom, left, right }
+    return this.cachedGlow
+  }
+
+  private drawEdgeGlow(
+    ctx: ScreenOverlayCanvas2DContext,
+    width: number,
+    height: number,
+    glow: ScreenOverlayEdgeGlowPalette,
+    nowMs: number,
+    reducedMotion: boolean,
+  ): void {
+    const pulse = reducedMotion || !glow.pulse
+      ? 1
+      : 0.76 + 0.24 * Math.sin((nowMs / this.config.glowPulsePeriodMs) * Math.PI * 2)
+    const gradients = this.getGlowGradients(ctx, width, height, glow)
+    const depth = this.config.glowDepthPx
+    const border = this.config.glowBorderWidthPx
+    const inset = border / 2
+
+    ctx.save()
+    ctx.globalAlpha = pulse
+    ctx.fillStyle = gradients.top
+    ctx.fillRect(0, 0, width, depth)
+    ctx.fillStyle = gradients.bottom
+    ctx.fillRect(0, Math.max(0, height - depth), width, depth)
+    ctx.fillStyle = gradients.left
+    ctx.fillRect(0, 0, depth, height)
+    ctx.fillStyle = gradients.right
+    ctx.fillRect(Math.max(0, width - depth), 0, depth, height)
+
+    ctx.strokeStyle = `rgba(${glow.rgb}, ${String(glow.borderAlpha)})`
+    ctx.lineWidth = border
+    ctx.strokeRect(inset, inset, Math.max(0, width - border), Math.max(0, height - border))
+    ctx.restore()
+  }
+
+  private drawTargetBounds(
+    ctx: ScreenOverlayCanvas2DContext,
+    bounds: ScreenOverlayBounds,
+    glow: ScreenOverlayEdgeGlowPalette | null,
+  ): void {
+    const rgb = glow?.rgb ?? '99, 102, 241'
+    ctx.save()
+    traceRoundedRect(ctx, bounds.x, bounds.y, bounds.width, bounds.height, 8)
+    ctx.fillStyle = `rgba(${rgb}, 0.14)`
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)'
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.strokeStyle = `rgba(${rgb}, 0.94)`
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  private drawTeachMarks(
+    ctx: ScreenOverlayCanvas2DContext,
+    width: number,
+    height: number,
+    marks: readonly ScreenMark[],
+  ): void {
+    ctx.save()
+    for (const mark of marks) {
+      const { width: mw, height: mh } = normalizeMarkDimensions(mark)
+      const radius = Math.min(12, Math.max(4, Math.min(mw, mh) / 2))
+
+      // Target circle or rounded highlight ring with dark contrast halo.
+      if (mw > 0 && mh > 0) {
+        traceRoundedRect(ctx, mark.x, mark.y, mw, mh, radius)
+        ctx.fillStyle = 'rgba(59, 130, 246, 0.14)'
+        ctx.fill()
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.78)'
+        ctx.lineWidth = 4.5
+        ctx.stroke()
+        ctx.strokeStyle = '#3b82f6'
+        ctx.lineWidth = 2.25
+        ctx.stroke()
+      }
+
+      // Numbered circular badge anchored cleanly to the target's top-left corner.
+      const badgeRadius = 13
+      const bx = clamp(mark.x + (mw > 0 ? 0 : badgeRadius), badgeRadius + 6, width - badgeRadius - 6)
+      const by = clamp(mark.y + (mh > 0 ? 0 : badgeRadius), badgeRadius + 6, height - badgeRadius - 6)
+
+      ctx.beginPath()
+      ctx.arc(bx, by, badgeRadius, 0, Math.PI * 2)
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)'
+      ctx.lineWidth = 4
+      ctx.stroke()
+      ctx.fillStyle = '#2563eb'
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 2
+      ctx.stroke()
+
+      ctx.fillStyle = '#ffffff'
+      ctx.font = FONT_BADGE
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(String(mark.n), bx, by)
+
+      // Crisp dark-outlined callout badge with directional arrow pointing to target.
+      if (mark.label.length > 0) {
+        ctx.font = FONT_LABEL
+        const labelWidth = ctx.measureText(mark.label).width
+        const pillW = Math.ceil(labelWidth) + 18
+        const pillH = 24
+        const gap = 12
+        const targetCenterX = mark.x + mw / 2
+        const preferBelow = mark.y + mh + gap + pillH <= height - 10
+        const pillX = clamp(targetCenterX - pillW / 2, 10, width - pillW - 10)
+        const pillY = preferBelow
+          ? clamp(mark.y + mh + gap, 10, height - pillH - 10)
+          : clamp(mark.y - gap - pillH, 10, height - pillH - 10)
+
+        const arrowFromX = clamp(targetCenterX, pillX + 10, pillX + pillW - 10)
+        const arrowFromY = preferBelow ? pillY : pillY + pillH
+        const arrowToX = clamp(targetCenterX, mark.x, mark.x + mw)
+        const arrowToY = preferBelow ? mark.y + mh : mark.y
+        drawLeaderArrow(ctx, arrowFromX, arrowFromY, arrowToX, arrowToY, '#3b82f6')
+
+        drawContrastPill(ctx, pillX, pillY, pillW, pillH, 12, 'rgba(15, 23, 42, 0.94)', 'rgba(147, 197, 253, 0.95)')
+        ctx.fillStyle = '#f8fafc'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(mark.label, pillX + 9, pillY + pillH / 2)
+      }
+    }
+    ctx.restore()
+  }
+
+  private drawRipples(ctx: ScreenOverlayCanvas2DContext, nowMs: number): boolean {
+    if (this.ripples.length === 0) return false
+    ctx.save()
+    let writeIndex = 0
+    for (let i = 0; i < this.ripples.length; i += 1) {
+      const ripple = this.ripples[i]
+      if (ripple === undefined) continue
+      const elapsed = nowMs - ripple.startedAt
+      const progress = elapsed / this.config.rippleDurationMs
+      if (progress >= 1) continue
+      const clampedProgress = progress < 0 ? 0 : progress
+      const eased = cubicEaseOut(clampedProgress)
+      const radius = this.config.rippleStartRadiusPx
+        + (this.config.rippleEndRadiusPx - this.config.rippleStartRadiusPx) * eased
+      const alpha = (1 - clampedProgress) * 0.9
+
+      ctx.globalAlpha = alpha
+      ctx.beginPath()
+      ctx.arc(ripple.x, ripple.y, radius, 0, Math.PI * 2)
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)'
+      ctx.lineWidth = 4
+      ctx.stroke()
+      ctx.strokeStyle = '#6366f1'
+      ctx.lineWidth = 2
+      ctx.stroke()
+
+      this.ripples[writeIndex] = ripple
+      writeIndex += 1
+    }
+    this.ripples.length = writeIndex
+    ctx.restore()
+    return this.ripples.length > 0
+  }
+
+  private drawAgentCursor(ctx: ScreenOverlayCanvas2DContext, x: number, y: number): void {
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + 15, y + 12)
+    ctx.lineTo(x + 8.5, y + 12.8)
+    ctx.lineTo(x + 11.8, y + 19.2)
+    ctx.lineTo(x + 9, y + 20.5)
+    ctx.lineTo(x + 5.7, y + 14.1)
+    ctx.lineTo(x + 0.8, y + 18.4)
+    ctx.closePath()
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.82)'
+    ctx.lineWidth = 4.2
+    ctx.stroke()
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2.2
+    ctx.stroke()
+    ctx.fillStyle = '#4f46e5'
+    ctx.fill()
+    ctx.restore()
+  }
+
+  private drawActionLabel(
+    ctx: ScreenOverlayCanvas2DContext,
+    width: number,
+    height: number,
+    anchorX: number,
+    anchorY: number,
+    label: string,
+  ): void {
+    ctx.save()
+    ctx.font = FONT_LABEL
+    const textWidth = ctx.measureText(label).width
+    const pillW = Math.ceil(textWidth) + 18
+    const pillH = 24
+    const px = clamp(anchorX + 18, 10, width - pillW - 10)
+    const py = clamp(anchorY - 12, 10, height - pillH - 10)
+    drawContrastPill(ctx, px, py, pillW, pillH, 12, 'rgba(15, 23, 42, 0.94)', 'rgba(255, 255, 255, 0.9)')
+    ctx.fillStyle = '#f8fafc'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, px + 9, py + pillH / 2)
+    ctx.restore()
+  }
 }
 
 function isAllowedOverlayUrl(candidate: string, expectedOrigin: string): boolean {
@@ -100,16 +900,48 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
   const bridge = window.orsusScreenOverlay
   if (!canvas || !ctx || !bridge) return
 
+  const CONFIG = {
+    glideDurationMs: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.glideDurationMs)},
+    rippleDurationMs: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.rippleDurationMs)},
+    rippleStartRadiusPx: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.rippleStartRadiusPx)},
+    rippleEndRadiusPx: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.rippleEndRadiusPx)},
+    maxActiveRipples: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.maxActiveRipples)},
+    glowDepthPx: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.glowDepthPx)},
+    glowBorderWidthPx: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.glowBorderWidthPx)},
+    glowPulsePeriodMs: ${String(DEFAULT_SCREEN_OVERLAY_RENDERER_CONFIG.glowPulsePeriodMs)},
+  }
+  const FONT_LABEL = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  const FONT_BADGE = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+
   const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
   let reducedMotion = motionQuery ? motionQuery.matches : false
-  if (motionQuery && motionQuery.addEventListener) {
-    motionQuery.addEventListener('change', (event) => { reducedMotion = event.matches; scheduleFrame() })
-  }
-
+  let hidden = Boolean(document.hidden)
   let current = { displayId: 0, scaleFactor: window.devicePixelRatio || 1, state: { kind: 'idle' }, activity: { kind: 'idle' } }
   let cursor = null
-  let targetCursor = null
+  let glide = null
+  const ripples = []
+  let cachedGlow = null
   let rafId = 0
+
+  function cubicEaseOut(t) {
+    const c = t <= 0 ? 0 : t >= 1 ? 1 : t
+    const inv = 1 - c
+    return 1 - inv * inv * inv
+  }
+
+  function clamp(v, min, max) {
+    if (max < min) return min
+    return v < min ? min : v > max ? max : v
+  }
+
+  function glowPalette(kind) {
+    if (kind === 'working') return { rgb: '99, 102, 241', borderAlpha: 0.86, glowAlpha: 0.24, pulse: true }
+    if (kind === 'paused') return { rgb: '245, 158, 11', borderAlpha: 0.9, glowAlpha: 0.26, pulse: true }
+    if (kind === 'review') return { rgb: '245, 158, 11', borderAlpha: 0.92, glowAlpha: 0.26, pulse: true }
+    if (kind === 'teaching') return { rgb: '59, 130, 246', borderAlpha: 0.88, glowAlpha: 0.24, pulse: true }
+    if (kind === 'ready') return { rgb: '59, 130, 246', borderAlpha: 0.42, glowAlpha: 0.1, pulse: false }
+    return null
+  }
 
   function resizeCanvas() {
     const dpr = Math.max(1, window.devicePixelRatio || current.scaleFactor || 1)
@@ -118,119 +950,364 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    cachedGlow = null
   }
 
-  function glowColor(kind) {
-    if (kind === 'working') return 'rgba(99, 102, 241, 0.72)'
-    if (kind === 'paused' || kind === 'review') return 'rgba(245, 158, 11, 0.78)'
-    if (kind === 'teaching' || kind === 'ready') return 'rgba(59, 130, 246, 0.68)'
-    return null
+  function traceRoundedRect(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2)
+    ctx.beginPath()
+    ctx.moveTo(x + rad, y)
+    ctx.lineTo(x + w - rad, y)
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad)
+    ctx.lineTo(x + w, y + h - rad)
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h)
+    ctx.lineTo(x + rad, y + h)
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad)
+    ctx.lineTo(x, y + rad)
+    ctx.quadraticCurveTo(x, y, x + rad, y)
+    ctx.closePath()
+  }
+
+  function drawContrastPill(x, y, w, h, r, fill, innerStroke) {
+    traceRoundedRect(x, y, w, h, r)
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.86)'
+    ctx.lineWidth = 3.5
+    ctx.stroke()
+    ctx.fillStyle = fill
+    ctx.fill()
+    ctx.strokeStyle = innerStroke
+    ctx.lineWidth = 1.15
+    ctx.stroke()
+  }
+
+  function drawLeaderArrow(fromX, fromY, toX, toY, color) {
+    const dx = toX - fromX
+    const dy = toY - fromY
+    const len = Math.hypot(dx, dy)
+    if (len < 4) return
+    const ux = dx / len
+    const uy = dy / len
+    const bx = toX - ux * 7
+    const by = toY - uy * 7
+    const px = -uy * 4
+    const py = ux * 4
+    ctx.beginPath()
+    ctx.moveTo(fromX, fromY)
+    ctx.lineTo(bx, by)
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.8)'
+    ctx.lineWidth = 4
+    ctx.lineCap = 'round'
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(fromX, fromY)
+    ctx.lineTo(bx, by)
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2
+    ctx.lineCap = 'round'
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(toX, toY)
+    ctx.lineTo(bx + px, by + py)
+    ctx.lineTo(bx - px, by - py)
+    ctx.closePath()
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.8)'
+    ctx.lineWidth = 2
+    ctx.lineJoin = 'round'
+    ctx.stroke()
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+
+  function getGlowGradients(width, height, glow) {
+    const key = glow.rgb + ':' + glow.glowAlpha
+    if (cachedGlow && cachedGlow.width === width && cachedGlow.height === height && cachedGlow.key === key) {
+      return cachedGlow
+    }
+    const d = CONFIG.glowDepthPx
+    const peak = 'rgba(' + glow.rgb + ', ' + glow.glowAlpha + ')'
+    const zero = 'rgba(' + glow.rgb + ', 0)'
+    const top = ctx.createLinearGradient(0, 0, 0, d)
+    top.addColorStop(0, peak); top.addColorStop(1, zero)
+    const bottom = ctx.createLinearGradient(0, height, 0, Math.max(0, height - d))
+    bottom.addColorStop(0, peak); bottom.addColorStop(1, zero)
+    const left = ctx.createLinearGradient(0, 0, d, 0)
+    left.addColorStop(0, peak); left.addColorStop(1, zero)
+    const right = ctx.createLinearGradient(width, 0, Math.max(0, width - d), 0)
+    right.addColorStop(0, peak); right.addColorStop(1, zero)
+    cachedGlow = { width, height, key, top, bottom, left, right }
+    return cachedGlow
+  }
+
+  function sampleCursor(now) {
+    if (!glide) return cursor || { x: 0, y: 0 }
+    const eased = cubicEaseOut((now - glide.startedAt) / CONFIG.glideDurationMs)
+    return {
+      x: glide.fromX + (glide.toX - glide.fromX) * eased,
+      y: glide.fromY + (glide.toY - glide.fromY) * eased,
+    }
   }
 
   function draw(now) {
     rafId = 0
-    const width = window.innerWidth
-    const height = window.innerHeight
+    if (hidden) return
+    const width = Math.max(1, window.innerWidth)
+    const height = Math.max(1, window.innerHeight)
+    const dpr = Math.max(1, window.devicePixelRatio || current.scaleFactor || 1)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
 
-    const color = glowColor(current.state.kind)
-    const pulse = reducedMotion ? 1 : 0.78 + 0.22 * Math.sin(now / 550)
-    if (color) {
-      ctx.save()
-      ctx.strokeStyle = color
-      ctx.lineWidth = 6
-      ctx.globalAlpha = pulse
-      ctx.strokeRect(3, 3, Math.max(0, width - 6), Math.max(0, height - 6))
-      ctx.restore()
-    }
-
+    const glow = glowPalette(current.state.kind)
     const activity = current.activity || { kind: 'idle' }
-    if (activity.bounds) {
-      ctx.save()
-      ctx.strokeStyle = 'rgba(99, 102, 241, 0.92)'
-      ctx.fillStyle = 'rgba(99, 102, 241, 0.14)'
-      ctx.lineWidth = 2
-      ctx.fillRect(activity.bounds.x, activity.bounds.y, activity.bounds.width, activity.bounds.height)
-      ctx.strokeRect(activity.bounds.x, activity.bounds.y, activity.bounds.width, activity.bounds.height)
-      ctx.restore()
-    }
-
     const marks = (activity.marks && activity.marks.length > 0)
       ? activity.marks
-      : (current.state.kind === 'teaching' ? current.state.marks : [])
-    for (const mark of marks || []) {
-      const cx = mark.x + mark.width / 2
-      const cy = mark.y + mark.height / 2
+      : (current.state.kind === 'teaching' ? (current.state.marks || []) : [])
+
+    if (!glow && !activity.bounds && marks.length === 0 && !cursor && ripples.length === 0) {
+      return
+    }
+
+    if (glow) {
+      const pulse = (reducedMotion || !glow.pulse) ? 1 : 0.76 + 0.24 * Math.sin((now / CONFIG.glowPulsePeriodMs) * Math.PI * 2)
+      const g = getGlowGradients(width, height, glow)
+      const d = CONFIG.glowDepthPx
+      const bw = CONFIG.glowBorderWidthPx
+      const inset = bw / 2
       ctx.save()
-      ctx.strokeStyle = 'rgba(59, 130, 246, 0.95)'
-      ctx.lineWidth = 2
-      ctx.strokeRect(mark.x, mark.y, mark.width, mark.height)
-      ctx.fillStyle = '#2563eb'
-      ctx.beginPath()
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#ffffff'
-      ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(String(mark.n), cx, cy)
+      ctx.globalAlpha = pulse
+      ctx.fillStyle = g.top; ctx.fillRect(0, 0, width, d)
+      ctx.fillStyle = g.bottom; ctx.fillRect(0, Math.max(0, height - d), width, d)
+      ctx.fillStyle = g.left; ctx.fillRect(0, 0, d, height)
+      ctx.fillStyle = g.right; ctx.fillRect(Math.max(0, width - d), 0, d, height)
+      ctx.strokeStyle = 'rgba(' + glow.rgb + ', ' + glow.borderAlpha + ')'
+      ctx.lineWidth = bw
+      ctx.strokeRect(inset, inset, Math.max(0, width - bw), Math.max(0, height - bw))
       ctx.restore()
+    }
+
+    if (activity.bounds) {
+      const rgb = glow ? glow.rgb : '99, 102, 241'
+      ctx.save()
+      traceRoundedRect(activity.bounds.x, activity.bounds.y, activity.bounds.width, activity.bounds.height, 8)
+      ctx.fillStyle = 'rgba(' + rgb + ', 0.14)'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)'
+      ctx.lineWidth = 4
+      ctx.stroke()
+      ctx.strokeStyle = 'rgba(' + rgb + ', 0.94)'
+      ctx.lineWidth = 2
+      ctx.stroke()
+      ctx.restore()
+    }
+
+    if (marks.length > 0) {
+      ctx.save()
+      for (const mark of marks) {
+        const mw = typeof mark.width === 'number' ? Math.max(0, mark.width) : (typeof mark.w === 'number' ? Math.max(0, mark.w) : 0)
+        const mh = typeof mark.height === 'number' ? Math.max(0, mark.height) : (typeof mark.h === 'number' ? Math.max(0, mark.h) : 0)
+        const radius = Math.min(12, Math.max(4, Math.min(mw, mh) / 2))
+        if (mw > 0 && mh > 0) {
+          traceRoundedRect(mark.x, mark.y, mw, mh, radius)
+          ctx.fillStyle = 'rgba(59, 130, 246, 0.14)'
+          ctx.fill()
+          ctx.strokeStyle = 'rgba(2, 6, 23, 0.78)'
+          ctx.lineWidth = 4.5
+          ctx.stroke()
+          ctx.strokeStyle = '#3b82f6'
+          ctx.lineWidth = 2.25
+          ctx.stroke()
+        }
+        const badgeR = 13
+        const bx = clamp(mark.x + (mw > 0 ? 0 : badgeR), badgeR + 6, width - badgeR - 6)
+        const by = clamp(mark.y + (mh > 0 ? 0 : badgeR), badgeR + 6, height - badgeR - 6)
+        ctx.beginPath()
+        ctx.arc(bx, by, badgeR, 0, Math.PI * 2)
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)'
+        ctx.lineWidth = 4
+        ctx.stroke()
+        ctx.fillStyle = '#2563eb'
+        ctx.fill()
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 2
+        ctx.stroke()
+        ctx.fillStyle = '#ffffff'
+        ctx.font = FONT_BADGE
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(String(mark.n), bx, by)
+
+        if (mark.label) {
+          ctx.font = FONT_LABEL
+          const pillW = Math.ceil(ctx.measureText(mark.label).width) + 18
+          const pillH = 24
+          const gap = 12
+          const tcx = mark.x + mw / 2
+          const preferBelow = mark.y + mh + gap + pillH <= height - 10
+          const pillX = clamp(tcx - pillW / 2, 10, width - pillW - 10)
+          const pillY = preferBelow
+            ? clamp(mark.y + mh + gap, 10, height - pillH - 10)
+            : clamp(mark.y - gap - pillH, 10, height - pillH - 10)
+          drawLeaderArrow(
+            clamp(tcx, pillX + 10, pillX + pillW - 10),
+            preferBelow ? pillY : pillY + pillH,
+            clamp(tcx, mark.x, mark.x + mw),
+            preferBelow ? mark.y + mh : mark.y,
+            '#3b82f6',
+          )
+          drawContrastPill(pillX, pillY, pillW, pillH, 12, 'rgba(15, 23, 42, 0.94)', 'rgba(147, 197, 253, 0.95)')
+          ctx.fillStyle = '#f8fafc'
+          ctx.textAlign = 'left'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(mark.label, pillX + 9, pillY + pillH / 2)
+        }
+      }
+      ctx.restore()
+    }
+
+    let activeRipples = false
+    if (!reducedMotion && ripples.length > 0) {
+      ctx.save()
+      let writeIdx = 0
+      for (let i = 0; i < ripples.length; i += 1) {
+        const rip = ripples[i]
+        const p = (now - rip.startedAt) / CONFIG.rippleDurationMs
+        if (p >= 1) continue
+        const cp = p < 0 ? 0 : p
+        const radius = CONFIG.rippleStartRadiusPx + (CONFIG.rippleEndRadiusPx - CONFIG.rippleStartRadiusPx) * cubicEaseOut(cp)
+        ctx.globalAlpha = (1 - cp) * 0.9
+        ctx.beginPath()
+        ctx.arc(rip.x, rip.y, radius, 0, Math.PI * 2)
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.72)'
+        ctx.lineWidth = 4
+        ctx.stroke()
+        ctx.strokeStyle = '#6366f1'
+        ctx.lineWidth = 2
+        ctx.stroke()
+        ripples[writeIdx++] = rip
+      }
+      ripples.length = writeIdx
+      ctx.restore()
+      activeRipples = ripples.length > 0
     }
 
     let moving = false
-    if (targetCursor) {
-      if (!cursor || reducedMotion) {
-        cursor = { x: targetCursor.x, y: targetCursor.y }
-      } else {
-        const dx = targetCursor.x - cursor.x
-        const dy = targetCursor.y - cursor.y
-        if (Math.hypot(dx, dy) < 0.75) {
-          cursor = { x: targetCursor.x, y: targetCursor.y }
+    if (cursor) {
+      if (glide) {
+        if (reducedMotion) {
+          cursor = { x: glide.toX, y: glide.toY }
+          glide = null
         } else {
-          cursor = { x: cursor.x + dx * 0.35, y: cursor.y + dy * 0.35 }
-          moving = true
+          const t = (now - glide.startedAt) / CONFIG.glideDurationMs
+          if (t >= 1) {
+            cursor = { x: glide.toX, y: glide.toY }
+            glide = null
+          } else {
+            const eased = cubicEaseOut(t)
+            cursor = {
+              x: glide.fromX + (glide.toX - glide.fromX) * eased,
+              y: glide.fromY + (glide.toY - glide.fromY) * eased,
+            }
+            moving = true
+          }
         }
       }
       ctx.save()
-      ctx.fillStyle = '#4f46e5'
-      ctx.strokeStyle = '#ffffff'
-      ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.arc(cursor.x, cursor.y, 7, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.moveTo(cursor.x, cursor.y)
+      ctx.lineTo(cursor.x + 15, cursor.y + 12)
+      ctx.lineTo(cursor.x + 8.5, cursor.y + 12.8)
+      ctx.lineTo(cursor.x + 11.8, cursor.y + 19.2)
+      ctx.lineTo(cursor.x + 9, cursor.y + 20.5)
+      ctx.lineTo(cursor.x + 5.7, cursor.y + 14.1)
+      ctx.lineTo(cursor.x + 0.8, cursor.y + 18.4)
+      ctx.closePath()
+      ctx.lineJoin = 'round'
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.82)'
+      ctx.lineWidth = 4.2
       ctx.stroke()
-      if (activity.label) {
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, sans-serif'
-        const textWidth = ctx.measureText(activity.label).width
-        const px = Math.min(width - textWidth - 24, cursor.x + 14)
-        const py = Math.max(12, cursor.y - 12)
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)'
-        ctx.fillRect(px, py, textWidth + 14, 22)
-        ctx.fillStyle = '#f8fafc'
-        ctx.textAlign = 'left'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(activity.label, px + 7, py + 11)
-      }
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 2.2
+      ctx.stroke()
+      ctx.fillStyle = '#4f46e5'
+      ctx.fill()
       ctx.restore()
     }
 
-    if ((!reducedMotion && color !== null) || moving) {
+    if (activity.label) {
+      const anchor = cursor || (activity.bounds ? { x: activity.bounds.x + activity.bounds.width, y: activity.bounds.y } : null)
+      if (anchor) {
+        ctx.save()
+        ctx.font = FONT_LABEL
+        const pillW = Math.ceil(ctx.measureText(activity.label).width) + 18
+        const pillH = 24
+        const px = clamp(anchor.x + 18, 10, width - pillW - 10)
+        const py = clamp(anchor.y - 12, 10, height - pillH - 10)
+        drawContrastPill(px, py, pillW, pillH, 12, 'rgba(15, 23, 42, 0.94)', 'rgba(255, 255, 255, 0.9)')
+        ctx.fillStyle = '#f8fafc'
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(activity.label, px + 9, py + pillH / 2)
+        ctx.restore()
+      }
+    }
+
+    if (!hidden && (moving || activeRipples || (!reducedMotion && glow !== null && glow.pulse))) {
       rafId = window.requestAnimationFrame(draw)
     }
   }
 
   function scheduleFrame() {
-    if (rafId !== 0) return
+    if (hidden || rafId !== 0) return
     rafId = window.requestAnimationFrame(draw)
   }
+
+  if (motionQuery && motionQuery.addEventListener) {
+    motionQuery.addEventListener('change', (event) => {
+      reducedMotion = Boolean(event.matches)
+      if (reducedMotion) {
+        if (glide) { cursor = { x: glide.toX, y: glide.toY }; glide = null }
+        ripples.length = 0
+      }
+      scheduleFrame()
+    })
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    hidden = Boolean(document.hidden)
+    if (hidden) {
+      if (rafId !== 0) { window.cancelAnimationFrame(rafId); rafId = 0 }
+    } else {
+      scheduleFrame()
+    }
+  })
 
   window.addEventListener('resize', () => { resizeCanvas(); scheduleFrame() })
   resizeCanvas()
   bridge.subscribe((payload) => {
+    const now = performance.now()
     current = payload
-    targetCursor = payload && payload.activity && payload.activity.point ? payload.activity.point : null
-    if (!targetCursor) cursor = null
-    if (rafId !== 0) { window.cancelAnimationFrame(rafId); rafId = 0 }
+    const point = payload && payload.activity && payload.activity.point ? payload.activity.point : null
+    if (!point) {
+      cursor = null
+      glide = null
+    } else if (reducedMotion || !cursor) {
+      cursor = { x: point.x, y: point.y }
+      glide = null
+    } else {
+      const pos = sampleCursor(now)
+      if (Math.hypot(point.x - pos.x, point.y - pos.y) < 0.75) {
+        cursor = { x: point.x, y: point.y }
+        glide = null
+      } else {
+        cursor = pos
+        glide = { fromX: pos.x, fromY: pos.y, toX: point.x, toY: point.y, startedAt: now }
+      }
+    }
+    if (payload && payload.activity && payload.activity.kind === 'click' && point && !reducedMotion) {
+      ripples.push({ x: point.x, y: point.y, startedAt: now })
+      while (ripples.length > CONFIG.maxActiveRipples) ripples.shift()
+    } else if (reducedMotion || !payload || !payload.state || payload.state.kind === 'idle' || payload.state.kind === 'finished') {
+      ripples.length = 0
+    }
     scheduleFrame()
   })
 })()
@@ -459,6 +1536,7 @@ export class ScreenOverlayWindowManager {
     for (const entry of this.entries.values()) {
       if (entry.window.isDestroyed()) continue
       const isTarget = visible && entry.display.id === targetDisplayId
+      if (!isTarget && !entry.visible) continue
       const payload: ScreenOverlayUpdatePayload = {
         displayId: entry.display.id,
         scaleFactor: entry.display.scaleFactor,

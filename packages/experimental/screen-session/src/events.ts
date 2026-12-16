@@ -57,6 +57,8 @@ export interface ScreenStateEvent {
   readonly stopHint: boolean
   /** Epoch milliseconds when the single-Escape hint window expires; absent when `stopHint` is false. */
   readonly stopHintExpiresAt?: number
+  /** Epoch milliseconds when active `teaching` marks expire automatically; absent outside `teaching`. */
+  readonly teachMarksExpiresAt?: number
 }
 
 declare module '@moonweaveai/orsus-session/types' {

@@ -92,6 +92,8 @@ describe('screen-session configuration', () => {
       },
       takeover: { thresholdPx: 40, resumeAfterMs: 2500 },
       stopChordMs: 1000,
+      teachMarkLifetimeMs: 20_000,
+      preferences: { scopeId: 'default', maxFacts: 32, includeProfileSummary: true },
       defaultAgent: 'default',
       computerUseProvider: 'computer-use-host-screen',
     })
