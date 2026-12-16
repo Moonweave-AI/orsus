@@ -300,6 +300,7 @@ class MacosHostScreenDriver implements HostScreenDriver {
   private readonly personListeners = new Set<PersonInputHandler>()
   private readonly displayChangeListeners = new Set<DisplayChangeHandler>()
   private opsClient: NativeClient | undefined
+  private opsQueue: Promise<void> = Promise.resolve()
   private monitorClient: NativeClient | undefined
   private monitorRunning = false
   private monitorPollTimer: TimerHandle | undefined
@@ -345,12 +346,18 @@ class MacosHostScreenDriver implements HostScreenDriver {
   private async requestOps(method: string, params: Record<string, JsonValue>, signal?: AbortSignal): Promise<JsonValue> {
     const combined = this.signalOf(signal)
     combined.throwIfAborted()
-    const client = this.ensureOpsClient()
-    try {
-      return await client.request(method, params, combined)
-    } catch (error) {
-      throw mapNativeError(error)
+    const run = async (): Promise<JsonValue> => {
+      combined.throwIfAborted()
+      const client = this.ensureOpsClient()
+      try {
+        return await client.request(method, params, combined)
+      } catch (error) {
+        throw mapNativeError(error)
+      }
     }
+    const next = this.opsQueue.then(run, run)
+    this.opsQueue = next.then(() => undefined, () => undefined)
+    return await next
   }
 
   async listDisplays(signal?: AbortSignal): Promise<readonly DisplayInfo[]> {
@@ -625,7 +632,7 @@ class MacosHostScreenDriver implements HostScreenDriver {
     }
     this.monitorPollTimer = this.clock.setTimeout(() => {
       this.monitorPollTimer = undefined
-      void this.pollMonitorOnce().finally(() => {
+      void this.pollMonitorOnce().catch(() => undefined).finally(() => {
         this.scheduleNextPoll()
       })
     }, this.config.monitorPollIntervalMs)

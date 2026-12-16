@@ -12095,6 +12095,182 @@
       }
     },
     {
+      "key": "event:environment/takeover",
+      "kind": "event",
+      "event": "environment/takeover",
+      "surface": false,
+      "digest": "9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef",
+      "schema": {
+        "root": 0,
+        "nodes": [
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "data",
+                "type": 1,
+                "optional": false
+              },
+              {
+                "name": "ignorable",
+                "type": 15,
+                "optional": true
+              },
+              {
+                "name": "seq",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "time",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "type",
+                "type": 16,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "union",
+            "types": [
+              2,
+              13
+            ]
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "durationMs",
+                "type": 3,
+                "optional": false
+              },
+              {
+                "name": "environmentId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 5,
+                "optional": false
+              },
+              {
+                "name": "reason",
+                "type": 6,
+                "optional": false
+              },
+              {
+                "name": "summary",
+                "type": 4,
+                "optional": true
+              },
+              {
+                "name": "surface",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "takeoverId",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "primitive",
+            "type": "number"
+          },
+          {
+            "kind": "primitive",
+            "type": "string"
+          },
+          {
+            "kind": "literal",
+            "value": "returned"
+          },
+          {
+            "kind": "union",
+            "types": [
+              7,
+              8,
+              9
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "human"
+          },
+          {
+            "kind": "literal",
+            "value": "released"
+          },
+          {
+            "kind": "literal",
+            "value": "timeout"
+          },
+          {
+            "kind": "union",
+            "types": [
+              11,
+              12
+            ]
+          },
+          {
+            "kind": "literal",
+            "value": "browser"
+          },
+          {
+            "kind": "literal",
+            "value": "desktop"
+          },
+          {
+            "kind": "object",
+            "properties": [
+              {
+                "name": "environmentId",
+                "type": 4,
+                "optional": false
+              },
+              {
+                "name": "phase",
+                "type": 14,
+                "optional": false
+              },
+              {
+                "name": "surface",
+                "type": 10,
+                "optional": false
+              },
+              {
+                "name": "takeoverId",
+                "type": 4,
+                "optional": false
+              }
+            ],
+            "indices": []
+          },
+          {
+            "kind": "literal",
+            "value": "started"
+          },
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": "environment/takeover"
+          }
+        ]
+      }
+    },
+    {
       "key": "event:feedback/message-delete",
       "kind": "event",
       "event": "feedback/message-delete",
@@ -29731,9 +29907,11 @@
     {
       "digest": "16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6",
       "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverReturnReason",
         "packages/experimental/environment/src/types.ts#ComputerTakeoverReturnReason"
       ],
       "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:18",
         "packages/experimental/environment/src/types.ts:554"
       ]
     },
@@ -29834,6 +30012,15 @@
       "digest": "19651672579668d63ce1e3d752616d345ebe90d85138088e7cfd05aad6a49037",
       "names": [],
       "sources": []
+    },
+    {
+      "digest": "197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverReturnedData"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:33"
+      ]
     },
     {
       "digest": "1986c2664009c99155e44795676c887fa67f7c55cd2d5e6b648ff763e0ab033a",
@@ -30028,7 +30215,7 @@
         "packages/experimental/client-ui-environment-view/src/session-events.ts#ComputerTakeoverStartedData"
       ],
       "sources": [
-        "packages/experimental/client-ui-environment-view/src/session-events.ts:18"
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:54"
       ]
     },
     {
@@ -32540,6 +32727,15 @@
       ]
     },
     {
+      "digest": "95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverData"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:51"
+      ]
+    },
+    {
       "digest": "95a3ffccbf3c8afcf9a2f3b355f724da8e07e98dc47ee741166dde7f9ea058bd",
       "names": [],
       "sources": []
@@ -32674,6 +32870,11 @@
       "sources": [
         "packages/web/web-search-orsus/src/provider.ts:61"
       ]
+    },
+    {
+      "digest": "9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef",
+      "names": [],
+      "sources": []
     },
     {
       "digest": "9d571fd5a3065c08e9b2caf3cc8ad145a7e6d245d10f639d7d27496a61c72300",
@@ -34041,7 +34242,7 @@
         "packages/experimental/client-ui-environment-view/src/session-events.ts#ComputerTakeoverData"
       ],
       "sources": [
-        "packages/experimental/client-ui-environment-view/src/session-events.ts:62"
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:98"
       ]
     },
     {
@@ -34285,7 +34486,7 @@
         "packages/experimental/client-ui-environment-view/src/session-events.ts#ComputerTakeoverReturnedData"
       ],
       "sources": [
-        "packages/experimental/client-ui-environment-view/src/session-events.ts:36"
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:72"
       ]
     },
     {
@@ -34465,6 +34666,11 @@
     },
     {
       "digest": "f35369370732d3517cae1d8ecb6a00cddd1c43788597bdb1358247affc4ba6f6",
+      "names": [],
+      "sources": []
+    },
+    {
+      "digest": "f4956f5f1380710c44ffd08408671195531da3ea0227f083de85d73eba754b51",
       "names": [],
       "sources": []
     },
@@ -34667,9 +34873,22 @@
       "sources": []
     },
     {
+      "digest": "fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f",
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts#EnvironmentTakeoverStartedData"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/session-events.ts:21"
+      ]
+    },
+    {
       "digest": "fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2",
-      "names": [],
-      "sources": []
+      "names": [
+        "packages/experimental/client-ui-environment-view/src/types.ts#ViewSurface"
+      ],
+      "sources": [
+        "packages/experimental/client-ui-environment-view/src/types.ts:13"
+      ]
     },
     {
       "digest": "fe1a7acdeed4d0f5ab483396eaa5b3dc97263b7c10eb4da2f0028cb01728bfc9",

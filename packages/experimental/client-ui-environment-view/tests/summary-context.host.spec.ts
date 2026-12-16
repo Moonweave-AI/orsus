@@ -97,6 +97,63 @@ describe('takeoverSummaryProjection', () => {
     expect(takeoverSummaryProjection.stateSchema.safeParse(tabState).success).toBe(true)
   })
 
+  it('folds historical V4 environment/takeover records and mixed environment/takeover + computer/takeover histories', () => {
+    const idle = takeoverSummaryProjection.init()
+    const legacyStarted = event('environment/takeover', {
+      phase: 'started',
+      takeoverId: brandString<TakeoverId>('legacy-1'),
+      surface: 'browser',
+      environmentId: 'env-a',
+    })
+    expect(takeoverSummaryProjection.apply(idle, legacyStarted)).toBe(idle)
+
+    const legacyReturned = event('environment/takeover', {
+      phase: 'returned',
+      takeoverId: brandString<TakeoverId>('legacy-1'),
+      surface: 'browser',
+      environmentId: 'env-a',
+      reason: 'timeout',
+      durationMs: 30_000,
+      summary: 'Pages visited: https://legacy.example.',
+    })
+    const legacyState = fold(legacyStarted, legacyReturned)
+    expect(legacyState.pending).toEqual({
+      takeoverId: 'legacy-1',
+      target: 'environment',
+      reason: 'manual',
+      returnReason: 'timeout',
+      durationMs: 30_000,
+      summary: 'Pages visited: https://legacy.example.',
+    })
+    expect(takeoverSummaryProjection.stateSchema.safeParse(legacyState).success).toBe(true)
+
+    const legacyCleared = fold(legacyReturned, event('environment/takeover', {
+      phase: 'returned',
+      takeoverId: brandString<TakeoverId>('legacy-2'),
+      surface: 'browser',
+      environmentId: 'env-a',
+      reason: 'human',
+      durationMs: 2_000,
+    }))
+    expect(legacyCleared.pending).toBeNull()
+
+    const mixedState = fold(legacyReturned, returned({
+      takeoverId: brandString<TakeoverId>('modern-1'),
+      target: 'host',
+      reason: 'mouse',
+      returnReason: 'human',
+      durationMs: 3_000,
+      summary: undefined,
+    }))
+    expect(mixedState.pending).toEqual({
+      takeoverId: 'modern-1',
+      target: 'host',
+      reason: 'mouse',
+      returnReason: 'human',
+      durationMs: 3_000,
+    })
+  })
+
   it('validates persisted state', () => {
     expect(takeoverSummaryProjection.stateSchema.safeParse(fold(returned())).success).toBe(true)
     expect(takeoverSummaryProjection.stateSchema.safeParse({ turnOpen: true }).success).toBe(false)

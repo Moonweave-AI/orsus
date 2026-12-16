@@ -127,28 +127,34 @@ export async function probeHostDesktopAvailability(
       message: 'Host screen capture provider is unavailable on this runtime.',
     }
   }
-  const permissions = await hostScreen.checkPermissions(signal)
-  if (signal.aborted) {
-    return {
-      code: 'HOST_SCREEN_UNAVAILABLE',
-      message: 'Host screen probe cancelled.',
-    }
-  }
-  if (!permissions.screenRecording) {
-    return {
-      code: 'HOST_SCREEN_PERMISSION_REQUIRED',
-      message: 'Screen Recording permission is required to preview this computer.',
-    }
-  }
-  const displays = await hostScreen.listDisplays(signal)
-  const primary = displays.find(display => display.primary) ?? displays[0]
-  if (primary === undefined) {
-    return {
-      code: 'HOST_SCREEN_UNAVAILABLE',
-      message: 'No active host display was reported by the host screen provider.',
-    }
-  }
   try {
+    const permissions = await hostScreen.checkPermissions(signal)
+    if (isSignalAborted(signal)) {
+      return {
+        code: 'HOST_SCREEN_UNAVAILABLE',
+        message: 'Host screen probe cancelled.',
+      }
+    }
+    if (!permissions.screenRecording) {
+      return {
+        code: 'HOST_SCREEN_PERMISSION_REQUIRED',
+        message: 'Screen Recording permission is required to preview this computer.',
+      }
+    }
+    const displays = await hostScreen.listDisplays(signal)
+    if (isSignalAborted(signal)) {
+      return {
+        code: 'HOST_SCREEN_UNAVAILABLE',
+        message: 'Host screen probe cancelled.',
+      }
+    }
+    const primary = displays.find(display => display.primary) ?? displays[0]
+    if (primary === undefined) {
+      return {
+        code: 'HOST_SCREEN_UNAVAILABLE',
+        message: 'No active host display was reported by the host screen provider.',
+      }
+    }
     const cropped = await hostScreen.cropLatestFrame(
       primary.id,
       {
@@ -171,20 +177,20 @@ export async function probeHostDesktopAvailability(
       },
     }
   } catch (error) {
-    if (isSignalAborted(signal)) {
+    const code = (error as { readonly code?: unknown } | null)?.code
+    if (isSignalAborted(signal) || code === 'NATIVE_CANCELLED') {
       return {
         code: 'HOST_SCREEN_UNAVAILABLE',
         message: 'Host screen probe cancelled.',
       }
     }
-    const code = (error as { readonly code?: unknown } | null)?.code
     if (code === 'PERMISSION_DENIED') {
       return {
         code: 'HOST_SCREEN_PERMISSION_REQUIRED',
         message: 'Screen Recording permission is required to preview this computer.',
       }
     }
-    if (code === 'FRAME_NOT_CACHED') {
+    if (code === 'FRAME_NOT_CACHED' || code === 'NATIVE_BUSY') {
       return {
         code: 'HOST_SCREEN_READY',
         message: 'Host screen provider is ready and awaiting the next capture frame.',
@@ -263,6 +269,8 @@ export async function connectHostDesktop(
           height: availability.frame.height,
         })
       }
+    } catch (_sampleError) {
+      // Cancellation or transient host-screen probe errors must not escape background polling.
     } finally {
       inflight = false
     }
@@ -272,16 +280,25 @@ export async function connectHostDesktop(
     if (signal.aborted) return
     timer = clock.setTimeout(() => {
       timer = undefined
-      void sampleHostScreen().finally(() => {
+      void sampleHostScreen().catch(() => undefined).finally(() => {
         scheduleNext()
       })
     }, options.captureIntervalMs)
   }
 
+  const onAbort = (): void => {
+    if (timer !== undefined) {
+      clock.clearTimeout(timer)
+      timer = undefined
+    }
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+
   await sampleHostScreen()
   scheduleNext()
 
   cleanups.push(() => {
+    signal.removeEventListener('abort', onAbort)
     if (timer !== undefined) {
       clock.clearTimeout(timer)
       timer = undefined

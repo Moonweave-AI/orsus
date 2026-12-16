@@ -161,14 +161,14 @@ export class ComputerUseSettingsCoordinator {
     const allowedOrigins = livePolicy === undefined ? [...this.state.allowedOrigins] : [...livePolicy.allow]
     const blockedOrigins = livePolicy === undefined ? [...this.state.blockedOrigins] : [...livePolicy.deny]
 
-    const residents = resolveResidentsService(this.ctx)?.list() ?? []
+    const residents = (resolveResidentsService(this.ctx)?.list() ?? []).filter(resident => resident.state !== 'archived')
     const envRecords = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
     const activeTab = browserTabs?.inspect(agent)
 
     const partitions = residents.length > 0
       ? residents.map(resident => ({
         residentId: resident.id,
-        name: resident.charter.name?.trim() || resident.id,
+        name: resident.name?.trim() || resident.charter.name?.trim() || resident.id,
         partitionKey: resident.id,
         activeTab: activeTab !== undefined && activeTab.tabId.includes(resident.id),
       }))
@@ -180,7 +180,7 @@ export class ComputerUseSettingsCoordinator {
       }]
 
     const agents = residents.map((resident) => {
-      const name = resident.charter.name?.trim() || resident.id
+      const name = resident.name?.trim() || resident.charter.name?.trim() || resident.id
       const record = envRecords.find(
         rec => rec.owner.kind === 'resident' && rec.owner.id === resident.id && rec.state !== 'destroyed',
       )

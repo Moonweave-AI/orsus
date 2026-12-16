@@ -127,4 +127,79 @@ describe('host-desktop cleanup and hostScreen delegation', () => {
     })
     await ctx.fiber.dispose()
   })
+
+  it('contains NATIVE_CANCELLED, PERMISSION_DENIED, and NATIVE_BUSY without unhandled rejections during background polling', async () => {
+    const ctx = new Context()
+    const makeError = (code: string): Error & { code: string } => Object.assign(new Error(code), { code })
+
+    let mode: 'cancelled' | 'denied' | 'busy' = 'cancelled'
+    type PermissionsResult = Awaited<ReturnType<HostScreenServiceLike['checkPermissions']>>
+    const checkPermissions = vi.fn<HostScreenServiceLike['checkPermissions']>((signal?: AbortSignal) => {
+      if (mode === 'cancelled') {
+        return new Promise<PermissionsResult>((_, reject) => {
+          const onAbort = (): void => { reject(makeError('NATIVE_CANCELLED')) }
+          if (signal?.aborted === true) onAbort()
+          else signal?.addEventListener('abort', onAbort, { once: true })
+        })
+      }
+      if (mode === 'denied') return Promise.reject(makeError('PERMISSION_DENIED'))
+      return Promise.reject(makeError('NATIVE_BUSY'))
+    })
+    const hostScreen: HostScreenServiceLike = {
+      checkPermissions,
+      listDisplays: vi.fn().mockResolvedValue([]),
+      cropLatestFrame: vi.fn(),
+    }
+    ctx.provide('hostScreen' as never, hostScreen as never)
+
+    mode = 'denied'
+    expect(await probeHostDesktopAvailability(ctx, 70, new AbortController().signal)).toEqual({
+      code: 'HOST_SCREEN_PERMISSION_REQUIRED',
+      message: 'Screen Recording permission is required to preview this computer.',
+    })
+    mode = 'busy'
+    expect(await probeHostDesktopAvailability(ctx, 70, new AbortController().signal)).toEqual({
+      code: 'HOST_SCREEN_READY',
+      message: 'Host screen provider is ready and awaiting the next capture frame.',
+    })
+
+    // Simulate a background timer tick aborted mid-checkPermissions with NATIVE_CANCELLED.
+    mode = 'cancelled'
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const controller = new AbortController()
+      const mailbox = new FrameMailbox(8, () => {})
+      const cleanups: Array<() => void | Promise<void>> = []
+      const agent = { id: 'session-abort' } as Agent
+      let firstCall = true
+      checkPermissions.mockImplementation((signal?: AbortSignal) => {
+        if (firstCall) {
+          firstCall = false
+          return Promise.resolve({ screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: false })
+        }
+        return new Promise<PermissionsResult>((_, reject) => {
+          const onAbort = (): void => { reject(makeError('NATIVE_CANCELLED')) }
+          if (signal?.aborted === true) onAbort()
+          else signal?.addEventListener('abort', onAbort, { once: true })
+        })
+      })
+
+      await connectHostDesktop(ctx, agent, mailbox, controller.signal, cleanups, {
+        captureIntervalMs: 10,
+        cuaGraceMs: 0,
+        quality: 70,
+        clock: systemClock,
+      })
+      await new Promise(resolve => setTimeout(resolve, 25))
+      controller.abort()
+      await new Promise(resolve => setTimeout(resolve, 25))
+      for (const fn of cleanups) await fn()
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      await ctx.fiber.dispose()
+    }
+  })
 })

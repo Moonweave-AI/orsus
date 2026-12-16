@@ -131,8 +131,8 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const desksSnapshot = state.desks
   const activeDeskId = state.activeDeskId ?? desksSnapshot?.activeDeskId ?? 'mine'
   const activeDesk = desksSnapshot?.desks.find(item => item.id === activeDeskId)
-  const viewingThisComputer = activeDesk?.place === 'mine'
-    || (activeDesk === undefined && environment?.provider === 'host' && state.surface === 'desktop')
+  const viewingThisComputer = state.surface === 'desktop'
+    && (activeDesk?.place === 'mine' || (activeDesk === undefined && environment?.provider === 'host'))
 
   const handleExpandClick = (): void => {
     if (viewingThisComputer) {

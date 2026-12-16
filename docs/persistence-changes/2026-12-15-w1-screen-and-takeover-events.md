@@ -9,7 +9,7 @@ English | [中文](2026-12-15-w1-screen-and-takeover-events.zh.md)
 
 ## Summary
 
-Adds screen/opened and screen/closed full-screen Session events, generalizes environment/takeover into computer/takeover across host, environment, and browser tab targets, and records the additive approval/decided, approval/policy, environment/bound, and environment/changed persistence fields on s2/integration.
+Adds screen/opened and screen/closed full-screen Session events, adds computer/takeover across host, environment, and browser tab targets while retaining historical V4 environment/takeover reader support, and records additive approval/decided, approval/policy, environment/bound, and environment/changed persistence fields on s2/integration.
 
 ## Table of Contents
 
@@ -46,10 +46,6 @@ changes:
     previous: "2026-12-04-environment-change-failed"
     after: "e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462"
     decision: same-version
-  - root: "event:environment/takeover"
-    previous: "2026-12-05-environment-takeover-event"
-    after: null
-    decision: same-version
   - root: "event:screen/closed"
     previous: null
     after: "77dc97f8d2592d36b62a805b86ad3eb3dc3a08bdff87f2809af20142d485ce1f"
@@ -63,12 +59,12 @@ changes:
 <a id="compatibility"></a>
 ## Compatibility
 
-All existing released V4 Session logs remain readable without migration because no published release wrote environment/takeover, screen/opened, screen/closed, or the new optional fields. The new events screen/opened, screen/closed, and computer/takeover are required on read and omit ignorable so older readers that lack them in KNOWN_SESSION_EVENT_TYPES refuse the log with SessionFormatUnsupportedError instead of misinterpreting or truncating screen or takeover state. Removing pre-release environment/takeover fails closed the same way if an older pre-release log is opened. Additive optional fields (scope, degradedReason) and extended approval policy/source variants preserve backwards reading of existing V4 records.
+All existing V4 Session logs remain readable without migration, including logs containing historical environment/takeover records, which stay in SessionEventMap, KNOWN_SESSION_EVENT_TYPES, and takeoverSummaryProjection alongside computer/takeover so mixed V4 histories fold accurately. The new events screen/opened, screen/closed, and computer/takeover are required on read and omit ignorable so older readers lacking them in KNOWN_SESSION_EVENT_TYPES refuse the log with SessionFormatUnsupportedError instead of misinterpreting or truncating screen or takeover state. Additive optional fields (scope, degradedReason) and extended approval policy/source variants preserve backwards reading of existing V4 records.
 
 <a id="verification"></a>
 ## Verification
 
-vitest run packages/experimental/screen-session packages/experimental/client-ui-environment-view/tests/takeover.host.spec.ts packages/sdk/client/tests/screen-session-projection.spec.ts packages/sdk/client/tests/takeover-projection.spec.ts and pytest python/sdk/tests/test_screen_session_projection.py python/sdk/tests/test_takeover_projection.py passed.
+vitest run packages/experimental/client-ui-environment-view packages/sdk/client/tests/takeover-projection.spec.ts and pytest python/sdk/tests/test_takeover_projection.py passed, including historical environment/takeover and mixed environment/takeover + computer/takeover Session folding.
 
 <a id="dev-note"></a>
 ## Dev Note

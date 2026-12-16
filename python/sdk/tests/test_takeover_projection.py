@@ -39,3 +39,19 @@ def test_environment_takeover_start_return_and_summary_survive_sdk_notifications
         "returned": returned,
         "finalResponse": final_response(events),
     } == expected
+
+    legacy_event = project({
+        "type": "environment/takeover",
+        "seq": 99,
+        "time": 1796730018578,
+        "data": {
+            "phase": "returned",
+            "takeoverId": "t-legacy",
+            "surface": "browser",
+            "environmentId": "env-1",
+            "reason": "timeout",
+            "durationMs": 2000,
+        },
+    })
+    assert legacy_event["type"] == "environment/takeover"
+    assert legacy_event["data"]["reason"] == "timeout"

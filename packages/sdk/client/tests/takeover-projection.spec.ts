@@ -20,4 +20,19 @@ it('retains computer takeover start, return with summary, and final response', a
     returned,
     finalResponse: finalResponse(events),
   }).toEqual(expected)
+
+  const legacyStarted = validatedSessionEvent({
+    type: 'environment/takeover',
+    seq: 99,
+    time: 1796730018578,
+    data: { phase: 'started', takeoverId: 't-legacy', surface: 'browser', environmentId: 'env-1' },
+  })
+  const legacyReturned = validatedSessionEvent({
+    type: 'environment/takeover',
+    seq: 100,
+    time: 1796730020578,
+    data: { phase: 'returned', takeoverId: 't-legacy', surface: 'browser', environmentId: 'env-1', reason: 'timeout', durationMs: 2000 },
+  })
+  expect(legacyStarted.type).toBe('environment/takeover')
+  expect(legacyReturned.type).toBe('environment/takeover')
 })

@@ -109,6 +109,22 @@ export const takeoverSummaryProjection = {
         }
         return { ...state, delivery: 'pending', pending }
       }
+      case 'environment/takeover': {
+        const { data } = event
+        if (data.phase !== 'returned') return state
+        if (data.summary === undefined) {
+          return { ...state, delivery: 'pending', pending: null }
+        }
+        const pending: PendingTakeoverSummary = {
+          takeoverId: data.takeoverId,
+          target: 'environment',
+          reason: 'manual',
+          returnReason: data.reason,
+          durationMs: data.durationMs,
+          summary: data.summary,
+        }
+        return { ...state, delivery: 'pending', pending }
+      }
       default:
         return state
     }

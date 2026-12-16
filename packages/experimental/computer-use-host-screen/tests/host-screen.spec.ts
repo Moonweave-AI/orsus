@@ -677,4 +677,42 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
       unsubDisplay()
     }
   })
+
+  it('serializes concurrent macOS opsClient RPCs without NATIVE_BUSY and skips aborted queued calls', async () => {
+    const rpcCalls: string[] = []
+    const createChannel: NativeChannelFactory = (): NativeChannel => createFakeJsonlChannel((msg) => {
+      if (msg.method === undefined) return undefined
+      rpcCalls.push(msg.method)
+      if (msg.method === 'checkScreenPermissions') {
+        return { screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: false }
+      }
+      if (msg.method === 'listDisplays') {
+        return [{ id: '1', name: 'Built-in', bounds: { x: 0, y: 0, width: 1440, height: 900 }, scaleFactor: 2, primary: true }]
+      }
+      return {}
+    })
+
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unused in channel test') } },
+      config: resolveConfig({ helperPath: '/fixture/dsh-cua-native' }),
+      createChannel,
+    })
+    onTestFinished(() => driver.dispose())
+
+    const aborted = new AbortController()
+    aborted.abort()
+
+    const [perms, displays, perms2] = await Promise.all([
+      driver.checkPermissions(),
+      driver.listDisplays(),
+      driver.checkPermissions(),
+    ])
+    expect(perms.screenRecording).toBe(true)
+    expect(displays).toHaveLength(1)
+    expect(perms2.accessibility).toBe(true)
+    expect(rpcCalls).toEqual(['checkScreenPermissions', 'listDisplays', 'checkScreenPermissions'])
+
+    await expect(driver.listDisplays(aborted.signal)).rejects.toThrow()
+    expect(rpcCalls).toEqual(['checkScreenPermissions', 'listDisplays', 'checkScreenPermissions'])
+  })
 })

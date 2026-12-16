@@ -18,7 +18,11 @@ interface FakeEnvRecord {
   owner?: { kind: 'resident' | 'session'; id: string }
 }
 
-function createHostHarness(options: { localRuntimeAvailable?: boolean } = {}) {
+function createHostHarness(options: {
+  localRuntimeAvailable?: boolean
+  containerRuntimeStatus?: unknown
+  residents?: readonly Record<string, unknown>[]
+} = {}) {
   const ctx = new Context()
   const records: FakeEnvRecord[] = [
     {
@@ -96,7 +100,7 @@ function createHostHarness(options: { localRuntimeAvailable?: boolean } = {}) {
     current: () => undefined,
   } as never)
 
-  const residents = [
+  const residents: readonly Record<string, unknown>[] = options.residents ?? [
     {
       id: 'res-scout',
       revision: 3,
@@ -130,7 +134,7 @@ function createHostHarness(options: { localRuntimeAvailable?: boolean } = {}) {
   const localAvailable = options.localRuntimeAvailable ?? true
   const reprobe = vi.fn().mockResolvedValue(undefined)
   ctx.provide('containerRuntime' as never, {
-    getStatus: vi.fn().mockResolvedValue({
+    getStatus: vi.fn().mockResolvedValue(options.containerRuntimeStatus ?? {
       localContainer: localAvailable
         ? { available: true, runtime: 'OrbStack', message: 'OrbStack is running.' }
         : { available: false, errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE', message: 'Docker is not installed.' },
@@ -343,6 +347,83 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     await settings.clearBrowserPartition('res-scout', signal)
     expect(h.clearPartition).toHaveBeenCalledWith('res-scout')
 
+    await h.ctx.fiber.dispose()
+  })
+
+  it('normalizes DK-4 ContainerRuntimeStatusSnapshot runtime objects, top-level resident names, and archived residents', async () => {
+    const h = createHostHarness({
+      containerRuntimeStatus: {
+        localContainer: {
+          status: 'available',
+          runtime: {
+            kind: 'colima',
+            displayName: 'Colima',
+            socketPath: '/tmp/colima.sock',
+            engineVersion: '29.5.2',
+            apiVersion: '1.54',
+            arch: 'arm64',
+            rootless: false,
+            securityOptions: [],
+            runtimes: ['runc'],
+          },
+          checked: [],
+          sizePresets: [],
+          defaultSizePreset: 'medium',
+          probedAt: 1_700_000_000_000,
+        },
+        canProvisionLocalContainer: true,
+        hasAlternativeIsolatedProvider: true,
+        otherProviders: [
+          { kind: 'host', category: 'host', isHost: true },
+          { kind: 'ssh', category: 'remote-ssh', isHost: false },
+        ],
+        defaultSizePreset: 'medium',
+      },
+      residents: [
+        {
+          id: '0cad5eda-cb72-42c4-be1f-6153db7726ec',
+          name: 'test role A',
+          state: 'active',
+          revision: 1,
+          charter: { environment: { mode: 'own' } },
+        },
+        {
+          id: 'archived-res-1',
+          name: 'Retired Agent',
+          state: 'archived',
+          revision: 1,
+          charter: { environment: { mode: 'own' } },
+        },
+      ],
+    })
+
+    const coordinator = new DeskCoordinator(h.ctx, Config({}), systemClock)
+    const settings = new ComputerUseSettingsCoordinator(h.ctx)
+    const signal = new AbortController().signal
+
+    const desks = await coordinator.listDesks(h.agent, signal)
+    expect(desks.containerRuntime.available).toBe(true)
+    expect(desks.containerRuntime.runtime).toBe('Colima')
+    expect(desks.containerRuntime.errorCode).toBeUndefined()
+    expect(desks.containerRuntime.otherProviders).toEqual(['ssh'])
+    expect(desks.containerRuntime.message).toBe('Colima is ready.')
+    expect(desks.desks.find(d => d.id === 'vm:0cad5eda-cb72-42c4-be1f-6153db7726ec')).toMatchObject({
+      agentName: 'test role A',
+      label: "test role A's computer",
+    })
+    expect(desks.desks.some(d => d.residentId === 'archived-res-1')).toBe(false)
+
+    const settingsSnap = await settings.snapshot(h.agent, signal)
+    expect(settingsSnap.agentsComputers.containerRuntime.available).toBe(true)
+    expect(settingsSnap.agentsComputers.containerRuntime.runtime).toBe('Colima')
+    expect(settingsSnap.agentsComputers.agents).toEqual([
+      expect.objectContaining({ residentId: '0cad5eda-cb72-42c4-be1f-6153db7726ec', name: 'test role A', hasComputer: true }),
+    ])
+    expect(settingsSnap.browser.partitions).toEqual([
+      expect.objectContaining({ residentId: '0cad5eda-cb72-42c4-be1f-6153db7726ec', name: 'test role A' }),
+    ])
+
+    coordinator.dispose()
     await h.ctx.fiber.dispose()
   })
 })

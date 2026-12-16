@@ -9,7 +9,7 @@ kind: persistence-change
 
 ## 概述
 
-新增全屏会话事件 screen/opened 与 screen/closed，将 environment/takeover 泛化为覆盖本机、独立环境与标签页目标的 computer/takeover，并同步登记 s2/integration 上 approval/decided、approval/policy、environment/bound 与 environment/changed 的增量持久化字段。
+新增全屏会话事件 screen/opened 与 screen/closed，新增覆盖本机、独立环境与标签页目标的 computer/takeover 并保留既有 V4 environment/takeover 的读取兼容，同时登记 s2/integration 上 approval/decided、approval/policy、environment/bound 与 environment/changed 的增量持久化字段。
 
 ## 目录
 
@@ -46,10 +46,6 @@ changes:
     previous: "2026-12-04-environment-change-failed"
     after: "e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462"
     decision: same-version
-  - root: "event:environment/takeover"
-    previous: "2026-12-05-environment-takeover-event"
-    after: null
-    decision: same-version
   - root: "event:screen/closed"
     previous: null
     after: "77dc97f8d2592d36b62a805b86ad3eb3dc3a08bdff87f2809af20142d485ce1f"
@@ -63,12 +59,12 @@ changes:
 <a id="compatibility"></a>
 ## 兼容性
 
-所有已发布的 V4 会话日志均可继续直接读取，因为已发布版本从未写入 environment/takeover、screen/opened、screen/closed 或新增可选字段。screen/opened、screen/closed 与 computer/takeover 均为读取必需事件且不带 ignorable 标记，旧版读取器因 KNOWN_SESSION_EVENT_TYPES 不包含这些事件而抛出 SessionFormatUnsupportedError 拒绝解析，不会误读或截断屏幕操作与接管状态；移除未发布阶段的 environment/takeover 同样按未知必需事件安全拒绝。增量可选字段（scope、degradedReason）及审批策略/来源联合扩展保持既有 V4 记录向后可读。
+所有既有 V4 会话日志均可继续直接读取且无需迁移，包括包含历史 environment/takeover 记录的日志；environment/takeover 保留在 SessionEventMap、KNOWN_SESSION_EVENT_TYPES 与 takeoverSummaryProjection 中，与 computer/takeover 共同确保混合 V4 日志准确折叠。新增的 screen/opened、screen/closed 与 computer/takeover 均为读取必需事件且不带 ignorable 标记，旧版读取器因 KNOWN_SESSION_EVENT_TYPES 不包含这些事件而抛出 SessionFormatUnsupportedError 拒绝解析，不会误读或截断屏幕操作与接管状态。增量可选字段（scope、degradedReason）及审批策略/来源联合扩展保持既有 V4 记录向后可读。
 
 <a id="verification"></a>
 ## 验证
 
-vitest run packages/experimental/screen-session packages/experimental/client-ui-environment-view/tests/takeover.host.spec.ts packages/sdk/client/tests/screen-session-projection.spec.ts packages/sdk/client/tests/takeover-projection.spec.ts 与 pytest python/sdk/tests/test_screen_session_projection.py python/sdk/tests/test_takeover_projection.py 全部通过。
+vitest run packages/experimental/client-ui-environment-view packages/sdk/client/tests/takeover-projection.spec.ts 与 pytest python/sdk/tests/test_takeover_projection.py 通过，覆盖历史 environment/takeover 与混合 environment/takeover + computer/takeover 会话折叠。
 
 <a id="dev-note"></a>
 ## 开发备注

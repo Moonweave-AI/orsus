@@ -14,6 +14,42 @@ import type { TakeoverId, ViewSurface } from './types.ts'
 
 export type { ComputerTakeoverReason, ComputerTakeoverReturnReason, ComputerTakeoverTarget }
 
+/** Why a historical V4 `environment/takeover` returned control to the Agent. */
+export type EnvironmentTakeoverReturnReason = 'human' | 'timeout' | 'released'
+
+/** Historical V4 payload of `environment/takeover` when a human took the environment over. */
+export interface EnvironmentTakeoverStartedData {
+  /** Discriminator. */
+  readonly phase: 'started'
+  /** Identity that pairs this record with its return. */
+  readonly takeoverId: TakeoverId
+  /** Surface the human took over. */
+  readonly surface: ViewSurface
+  /** Environment bound to the Session when the takeover started. */
+  readonly environmentId: EnvironmentId
+}
+
+/** Historical V4 payload of `environment/takeover` when control returned to the Agent. */
+export interface EnvironmentTakeoverReturnedData {
+  /** Discriminator. */
+  readonly phase: 'returned'
+  /** Identity of the takeover that ended. */
+  readonly takeoverId: TakeoverId
+  /** Surface the human had taken over. */
+  readonly surface: ViewSurface
+  /** Environment bound to the Session when the takeover started. */
+  readonly environmentId: EnvironmentId
+  /** Why control returned. */
+  readonly reason: EnvironmentTakeoverReturnReason
+  /** Milliseconds from start to return. */
+  readonly durationMs: number
+  /** Text of the takeover summary; absent when no summarizer is registered or none produced text. */
+  readonly summary?: string
+}
+
+/** Historical V4 payload of the `environment/takeover` Session event retained for reader compatibility. */
+export type EnvironmentTakeoverData = EnvironmentTakeoverStartedData | EnvironmentTakeoverReturnedData
+
 /** Payload of `computer/takeover` when a human acquired control of a computer target. */
 export interface ComputerTakeoverStartedData {
   /** Discriminator. */
@@ -70,6 +106,11 @@ declare module '@moonweaveai/orsus-session/types' {
      * know it must refuse the Session.
      */
     'computer/takeover': ComputerTakeoverData
+    /**
+     * Historical V4 record of a human taking over or returning an Agent environment. Current writers emit
+     * `computer/takeover`; V4 readers retain this entry so existing Session logs remain readable and foldable.
+     */
+    'environment/takeover': EnvironmentTakeoverData
   }
 }
 

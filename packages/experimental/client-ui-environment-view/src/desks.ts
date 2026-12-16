@@ -43,6 +43,8 @@ export const DESK_SIZE_RESOURCES: Readonly<Record<DeskSizePreset, {
 
 interface ResidentRecordLike {
   readonly id: string
+  readonly name?: string
+  readonly state?: string
   readonly revision: number
   readonly charter: {
     readonly name?: string
@@ -66,29 +68,45 @@ interface ResidentsServiceLike {
   amendCharter?(id: string, patch: Record<string, unknown>, expectedRevision: number): Promise<unknown>
 }
 
+interface DetectedContainerRuntimeLike {
+  readonly kind?: string
+  readonly displayName?: string
+}
+
+interface ContainerRuntimeInstallOptionLike {
+  readonly id?: string
+  readonly name?: string
+  readonly displayName?: string
+  readonly label?: string
+  readonly command?: string
+  readonly installCommands?: readonly string[]
+  readonly url?: string
+  readonly installUrl?: string
+  readonly recommended?: boolean
+}
+
+interface RegisteredProviderSummaryLike {
+  readonly kind: string
+  readonly isHost?: boolean
+}
+
 interface ContainerRuntimeServiceLike {
   getStatus(signal?: AbortSignal): Promise<{
     readonly localContainer: {
-      readonly available: boolean
-      readonly runtime?: string
+      readonly status?: 'available' | 'unavailable'
+      readonly available?: boolean
+      readonly runtime?: string | DetectedContainerRuntimeLike
       readonly errorCode?: string
       readonly message?: string
       readonly onboarding?: {
         readonly platform?: string
         readonly summary?: string
-        readonly options?: readonly {
-          readonly id?: string
-          readonly name?: string
-          readonly label?: string
-          readonly command?: string
-          readonly url?: string
-          readonly recommended?: boolean
-        }[]
+        readonly options?: readonly ContainerRuntimeInstallOptionLike[]
       }
     }
     readonly canProvisionLocalContainer: boolean
     readonly hasAlternativeIsolatedProvider: boolean
-    readonly otherProviders: readonly string[]
+    readonly otherProviders: readonly (string | RegisteredProviderSummaryLike)[]
     readonly defaultSizePreset?: string
   }>
   reprobe?(signal?: AbortSignal): Promise<unknown>
@@ -261,26 +279,48 @@ export async function readContainerRuntimeReadiness(
       await runtimeService.reprobe(signal)
     }
     const status = await runtimeService.getStatus(signal)
-    const options: ContainerRuntimeInstallOption[] = (status.localContainer.onboarding?.options ?? []).map((opt, idx) => ({
-      id: opt.id ?? `runtime-${idx}`,
-      label: opt.label ?? opt.name ?? 'Container Runtime',
-      ...(opt.command === undefined ? {} : { command: opt.command }),
-      ...(opt.url === undefined ? {} : { url: opt.url }),
-      ...(opt.recommended === undefined ? {} : { recommended: opt.recommended }),
-    }))
-    const available = status.localContainer.available
+    const local = status.localContainer
+    const available = local.status === 'available'
+      ? true
+      : local.status === 'unavailable'
+        ? false
+        : Boolean(local.available)
+    const runtimeName = typeof local.runtime === 'string'
+      ? local.runtime
+      : typeof local.runtime === 'object' && local.runtime !== null && typeof local.runtime.displayName === 'string'
+        ? local.runtime.displayName
+        : undefined
+    const options: ContainerRuntimeInstallOption[] = (local.onboarding?.options ?? []).map((opt, idx) => {
+      const command = opt.command ?? opt.installCommands?.[0]
+      const url = opt.url ?? opt.installUrl
+      return {
+        id: opt.id ?? `runtime-${idx}`,
+        label: opt.label ?? opt.displayName ?? opt.name ?? 'Container Runtime',
+        ...(command === undefined ? {} : { command }),
+        ...(url === undefined ? {} : { url }),
+        ...(opt.recommended === undefined ? {} : { recommended: opt.recommended }),
+      }
+    })
+    const otherProviders = status.otherProviders
+      .filter((entry): boolean => (typeof entry === 'string' ? entry !== 'host' : entry.isHost !== true && entry.kind !== 'host'))
+      .map(entry => (typeof entry === 'string' ? entry : entry.kind))
+    const message = typeof local.message === 'string' && local.message.trim() !== ''
+      ? local.message
+      : typeof local.onboarding?.summary === 'string' && local.onboarding.summary.trim() !== ''
+        ? local.onboarding.summary
+        : available
+          ? `${runtimeName ?? 'Local container runtime'} is ready.`
+          : 'No local container runtime was detected.'
     return {
       available,
-      ...(status.localContainer.runtime === undefined ? {} : { runtime: status.localContainer.runtime }),
+      ...(runtimeName === undefined ? {} : { runtime: runtimeName }),
       ...(!available ? { errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' as const } : {}),
       platform,
-      message: status.localContainer.message
-        ?? status.localContainer.onboarding?.summary
-        ?? (available ? 'Local container runtime is ready.' : 'No local container runtime was detected.'),
+      message,
       installOptions: options.length > 0 ? options : defaultInstallOptions(platform),
       canProvisionLocalContainer: status.canProvisionLocalContainer,
       hasAlternativeIsolatedProvider: status.hasAlternativeIsolatedProvider,
-      otherProviders: [...status.otherProviders],
+      otherProviders,
       defaultSizePreset: normalizePreset(status.defaultSizePreset),
     }
   }
@@ -419,7 +459,8 @@ export class DeskCoordinator {
     const agentsWithoutComputer: AgentWithoutComputer[] = []
 
     for (const resident of residents) {
-      const name = resident.charter.name?.trim() || resident.id
+      if (resident.state === 'archived') continue
+      const name = resident.name?.trim() || resident.charter.name?.trim() || resident.id
       const charterEnv = resident.charter.environment
       const matchedRecord = records.find(
         rec => rec.owner.kind === 'resident' && rec.owner.id === resident.id && rec.state !== 'destroyed',

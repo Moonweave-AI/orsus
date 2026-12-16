@@ -932,6 +932,9 @@ export class ScreenBarWindow {
     this.visible = false
     this.permissionsPoller.dispose()
     this.closeActiveAudioPort()
+    const window = this.window
+    this.window = undefined
+    if (window !== undefined && !window.isDestroyed()) window.destroy()
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.stateGet)
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.command)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.focusRequest)
@@ -947,9 +950,6 @@ export class ScreenBarWindow {
     this.ipcMainFacade.off(EXTENDED_BAR_IPC.orbMode, this.handleOrbModeIpc)
     this.screenFacade.off('display-metrics-changed', this.handleDisplayMetricsChanged)
     this.screenFacade.off('display-removed', this.handleDisplayRemoved)
-    const window = this.window
-    this.window = undefined
-    if (window !== undefined && !window.isDestroyed()) window.destroy()
   }
 
   private forwardRawAudioFrame(rawMetadata: unknown, rawBytes: unknown): void {

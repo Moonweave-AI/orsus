@@ -53,6 +53,10 @@ export type {
   ComputerTakeoverReturnReason,
   ComputerTakeoverStartedData,
   ComputerTakeoverTarget,
+  EnvironmentTakeoverData,
+  EnvironmentTakeoverReturnedData,
+  EnvironmentTakeoverReturnReason,
+  EnvironmentTakeoverStartedData,
 } from './session-events.ts'
 export type * from './types.ts'
 export type { VncChannel, VncOpener } from './vnc.ts'

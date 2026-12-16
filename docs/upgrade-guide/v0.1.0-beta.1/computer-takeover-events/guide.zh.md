@@ -9,13 +9,13 @@ description: "人类接管改为记录 `computer/takeover` 事件以替代 `envi
 
 ## 变更
 
-在 `SessionEventMap`、Cordis `Events`、`EnvironmentTakeover`、`takeoverSummaryProjection` 以及 TypeScript 和 Python SDK 的事件投影中，`environment/takeover` 会话事件和 Cordis 事件已替换为 `computer/takeover`。
+新增接管写入现统一通过 `computer/takeover` 会话事件与 Cordis 事件发出，覆盖 `EnvironmentTakeover`、`takeoverSummaryProjection` 以及 TypeScript 和 Python SDK 的事件投影。V4 会话读取器仍在 `SessionEventMap`、`KNOWN_SESSION_EVENT_TYPES` 与 `takeoverSummaryProjection` 中保留 `'environment/takeover'`，确保既有 V4 会话日志继续可读并正常折叠。
 
-每条 `computer/takeover` 载荷现在包含 `target`（`'host' | 'environment' | 'tab'`）、获取原因 `reason`（`'mouse' | 'keyboard' | 'manual' | 'signin'`）、`startedAt`、可选 `surface`（`'browser' | 'desktop'`）以及可选 `environmentId`（当 `target` 为 `'environment'` 时存在）。每条 `returned` 载荷还包含归还原因 `returnReason`（`'human' | 'timeout' | 'released'`）、`endedAt`、`durationMs` 以及可选 `summary`。此前 `returned.reason` 存放归还原因，且不包含 `target`、`startedAt` 和 `endedAt`。`@moonweaveai/orsus-experimental-client-ui-environment-view` 导出的 `EnvironmentTakeoverData`、`EnvironmentTakeoverStartedData`、`EnvironmentTakeoverReturnedData` 和 `EnvironmentTakeoverReturnReason` 已重命名为 `ComputerTakeoverData`、`ComputerTakeoverStartedData`、`ComputerTakeoverReturnedData` 和 `ComputerTakeoverReturnReason`，且 `takeoverSummaryProjection` 的 `stateVersion` 从 `2` 升级为 `3`。
+每条 `computer/takeover` 载荷现在包含 `target`（`'host' | 'environment' | 'tab'`）、获取原因 `reason`（`'mouse' | 'keyboard' | 'manual' | 'signin'`）、`startedAt`、可选 `surface`（`'browser' | 'desktop'`）以及可选 `environmentId`（当 `target` 为 `'environment'` 时存在）。每条 `returned` 载荷还包含归还原因 `returnReason`（`'human' | 'timeout' | 'released'`）、`endedAt`、`durationMs` 以及可选 `summary`。此前的 `environment/takeover` 在 `returned.reason` 中存放归还原因，不包含 `target`、`startedAt` 和 `endedAt`。`@moonweaveai/orsus-experimental-client-ui-environment-view` 新增 `ComputerTakeoverData`、`ComputerTakeoverStartedData`、`ComputerTakeoverReturnedData` 与 `ComputerTakeoverReturnReason`，同时保留历史 V4 所需的 `EnvironmentTakeover*` 类型导出，并将 `takeoverSummaryProjection` 的 `stateVersion` 从 `2` 升级为 `3`。
 
 `@moonweaveai/orsus-experimental-environment` 中的 `InputLeaseController` 和 `ctx.environments` 现已将独占输入租约泛化至 `{ kind: 'host', displayId? }`、`{ kind: 'environment', environmentId }` 和 `{ kind: 'tab', tabId }` 目标，并新增 `pin(pinned: boolean)`、`renew(autoReleaseAfterMs?)`、`release(returnReason?)`、`autoReleaseAfterMs`、`onRelease` 与 `waitForTargetInputAvailable`。原有的按 `EnvironmentId` 作用域辅助方法（`acquireInputLease`、`beginExclusiveInput`、`endExclusiveInput`、`isInputBlocked`、`activeInputCount`）仍保留可用。
 
-任何读取包含 `environment/takeover` 记录的已存会话日志、订阅 `ctx.on('environment/takeover', ...)`、导入 `EnvironmentTakeover*` 类型或消费 SDK `session.event` 接管通知的调用方均受影响。
+任何订阅 `ctx.on('environment/takeover', ...)`、过滤实时会话或 SDK `session.event` 新接管通知，或消费接管载荷的调用方均受影响；既有含 `environment/takeover` 的 V4 会话日志无需迁移即可继续读取。
 
 ## 迁移
 

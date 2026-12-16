@@ -43,6 +43,7 @@
 | `event:developer/message` | event | `b1df2fc94c7b7a4099c6107394fd9cbce0909d05aac23f94f9597e32081f37ed` | [`{ type: "developer/message" }`](#persistence-type-sha256-b1df2fc94c7b7a4099c6107394fd9cbce0909d05aac23f94f9597e32081f37ed) |
 | `event:environment/bound` | event | `c1c2dd806c33c63980ae4adcf945df24c23c1913c037ba28a0a9f9c8c8a68cac` | [`{ type: "environment/bound" }`](#persistence-type-sha256-c1c2dd806c33c63980ae4adcf945df24c23c1913c037ba28a0a9f9c8c8a68cac) |
 | `event:environment/changed` | event | `e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462` | [`{ type: "environment/changed" }`](#persistence-type-sha256-e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462) |
+| `event:environment/takeover` | event | `9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef` | [`{ type: "environment/takeover" }`](#persistence-type-sha256-9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef) |
 | `event:feedback/message-delete` | event | `3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796` | [`{ type: "feedback/message-delete" }`](#persistence-type-sha256-3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796) |
 | `event:feedback/message-put` | event | `b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf` | [`{ type: "feedback/message-put" }`](#persistence-type-sha256-b5086d249e8502e9ead1d39156bb8d559bde7951cac0f14ce150345b4e42a2bf) |
 | `event:feedback/record` | event | `b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8` | [`{ type: "feedback/record" }`](#persistence-type-sha256-b54940ff095c17e874c5be03815f4c2145a256cf3a1d34dae4ab2f7769dfffe8) |
@@ -539,7 +540,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 'computer/takeover': ComputerTakeoverData
 ```
 
-来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:72`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:108`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 ### `deliverables/*`
 
@@ -606,6 +607,20 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 ```
 
 来源：[`packages/experimental/environment/src/session-events.ts:22`](../packages/experimental/environment/src/session-events.ts)
+
+<a id="environmenttakeover--log-only"></a>
+
+#### `environment/takeover` — log-only
+
+```ts persistence-catalog
+/**
+ * Historical V4 record of a human taking over or returning an Agent environment. Current writers emit
+ * `computer/takeover`; V4 readers retain this entry so existing Session logs remain readable and foldable.
+ */
+'environment/takeover': EnvironmentTakeoverData
+```
+
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:113`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 ### `feedback/*`
 
@@ -2457,6 +2472,14 @@ SHA-256: `b051a13f34dc8253cfca7ebc4d040bfb97b1e4d0581241e70b35f9cbe78783fc`
 SHA-256: `c4f136ffd8465f0d4b68dfb6c5b660dadcbd9649e3831ed840871506bb7840b6`
 
 `"environment/changed"`
+
+<a id="persistence-type-sha256-f4956f5f1380710c44ffd08408671195531da3ea0227f083de85d73eba754b51"></a>
+
+### `"environment/takeover"`
+
+SHA-256: `f4956f5f1380710c44ffd08408671195531da3ea0227f083de85d73eba754b51`
+
+`"environment/takeover"`
 
 <a id="persistence-type-sha256-f76d439a598ab1eaa2f732b4b9c7dca415e6a6a69411c4b9e55908bf5afc8189"></a>
 
@@ -4839,7 +4862,7 @@ SHA-256: `31907de9563751822af6d9be02bafaf26faa098bbd1cb412524134d577cc1648`
 
 SHA-256: `dcec2ac3278390b1e5d74233693598d0a8aa3cbc11ecc4e2365758d33be7773b`
 
-来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:62`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:98`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 以下类型之一：
 
@@ -4865,24 +4888,6 @@ SHA-256: `bffb611616c295137752d52c37514bffde8ea194a5cab897b62cefeb2c391d84`
 - `"mouse"`
 - `"signin"`
 
-<a id="persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6"></a>
-
-<a id="persistence-type-computertakeoverreturnreason"></a>
-
-<a id="persistence-type-packagesexperimentalenvironmentsrctypestscomputertakeoverreturnreason"></a>
-
-### `ComputerTakeoverReturnReason`
-
-SHA-256: `16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6`
-
-来源：[`packages/experimental/environment/src/types.ts:554`](../packages/experimental/environment/src/types.ts)
-
-以下类型之一：
-
-- `"human"`
-- `"released"`
-- `"timeout"`
-
 <a id="persistence-type-sha256-ea3d6f74a492316d6e1e04264128c873a3a5f3aa21b6711d172395d55c6cf04d"></a>
 
 <a id="persistence-type-computertakeoverreturneddata"></a>
@@ -4893,7 +4898,7 @@ SHA-256: `16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6`
 
 SHA-256: `ea3d6f74a492316d6e1e04264128c873a3a5f3aa21b6711d172395d55c6cf04d`
 
-来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:36`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:72`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4902,10 +4907,10 @@ SHA-256: `ea3d6f74a492316d6e1e04264128c873a3a5f3aa21b6711d172395d55c6cf04d`
 | `environmentId` | 可选 | `string` |
 | `phase` | 必需 | `"returned"` |
 | `reason` | 必需 | [`ComputerTakeoverReason`](#persistence-type-sha256-bffb611616c295137752d52c37514bffde8ea194a5cab897b62cefeb2c391d84) |
-| `returnReason` | 必需 | [`ComputerTakeoverReturnReason`](#persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6) |
+| `returnReason` | 必需 | [`EnvironmentTakeoverReturnReason`](#persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6) |
 | `startedAt` | 必需 | `number` |
 | `summary` | 可选 | `string` |
-| `surface` | 可选 | [`union (2 variants)`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
+| `surface` | 可选 | [`ViewSurface`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
 | `takeoverId` | 必需 | `string` |
 | `target` | 必需 | [`ComputerTakeoverTarget`](#persistence-type-sha256-d6c433cb34d7eb7d369aca504f71d0d3f5a2c179aff484a7ff4b04d629347cae) |
 
@@ -4919,7 +4924,7 @@ SHA-256: `ea3d6f74a492316d6e1e04264128c873a3a5f3aa21b6711d172395d55c6cf04d`
 
 SHA-256: `1fd7aa6c1f437068abfdc12142a6b5bf3c8ff4ad4614bac8fe5e5a784b5f303b`
 
-来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:18`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:54`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4927,7 +4932,7 @@ SHA-256: `1fd7aa6c1f437068abfdc12142a6b5bf3c8ff4ad4614bac8fe5e5a784b5f303b`
 | `phase` | 必需 | `"started"` |
 | `reason` | 必需 | [`ComputerTakeoverReason`](#persistence-type-sha256-bffb611616c295137752d52c37514bffde8ea194a5cab897b62cefeb2c391d84) |
 | `startedAt` | 必需 | `number` |
-| `surface` | 可选 | [`union (2 variants)`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
+| `surface` | 可选 | [`ViewSurface`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
 | `takeoverId` | 必需 | `string` |
 | `target` | 必需 | [`ComputerTakeoverTarget`](#persistence-type-sha256-d6c433cb34d7eb7d369aca504f71d0d3f5a2c179aff484a7ff4b04d629347cae) |
 
@@ -5282,6 +5287,86 @@ SHA-256: `101be35751be53f382395301387f6e0997a81421ecc4f7949814bab6ebae6484`
 | `project` | 未声明 | `id`: `string` | [`{ kind: "project" }`](#persistence-type-sha256-486e217562973323dccfe06c0f84ffce496aa530578a4eb34d5521607da193f6) |
 | `resident` | 未声明 | `id`: `string` | [`{ kind: "resident" }`](#persistence-type-sha256-530b978f449e6551e90130f62e313d81d3957852afc4224a49c060cc25ed9664) |
 | `session` | 未声明 | `id`: `string` | [`{ kind: "session" }`](#persistence-type-sha256-473024fb92339c70c5a2364d32191503cddb1f08cf05f4c59984cf6bc5b5414d) |
+
+<a id="persistence-type-sha256-95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304"></a>
+
+<a id="persistence-type-environmenttakeoverdata"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverdata"></a>
+
+### `EnvironmentTakeoverData`
+
+SHA-256: `95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304`
+
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:51`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+以下类型之一：
+
+- [`EnvironmentTakeoverReturnedData`](#persistence-type-sha256-197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09)
+- [`EnvironmentTakeoverStartedData`](#persistence-type-sha256-fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f)
+
+<a id="persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6"></a>
+
+<a id="persistence-type-computertakeoverreturnreason"></a>
+
+<a id="persistence-type-environmenttakeoverreturnreason"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverreturnreason"></a>
+
+<a id="persistence-type-packagesexperimentalenvironmentsrctypestscomputertakeoverreturnreason"></a>
+
+### `EnvironmentTakeoverReturnReason`
+
+SHA-256: `16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6`
+
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:18`](../packages/experimental/client-ui-environment-view/src/session-events.ts) · [`packages/experimental/environment/src/types.ts:554`](../packages/experimental/environment/src/types.ts)
+
+以下类型之一：
+
+- `"human"`
+- `"released"`
+- `"timeout"`
+
+<a id="persistence-type-sha256-197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09"></a>
+
+<a id="persistence-type-environmenttakeoverreturneddata"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverreturneddata"></a>
+
+### `EnvironmentTakeoverReturnedData`
+
+SHA-256: `197e55ce2cb7bce4d0fc5108c416cd7b6e7f548bac4e04ada61a268785c60e09`
+
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:33`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `durationMs` | 必需 | `number` |
+| `environmentId` | 必需 | `string` |
+| `phase` | 必需 | `"returned"` |
+| `reason` | 必需 | [`EnvironmentTakeoverReturnReason`](#persistence-type-sha256-16061752267e357f802ebdb333fe6584d8a143262a44343082485070d488b3c6) |
+| `summary` | 可选 | `string` |
+| `surface` | 必需 | [`ViewSurface`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
+| `takeoverId` | 必需 | `string` |
+
+<a id="persistence-type-sha256-fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f"></a>
+
+<a id="persistence-type-environmenttakeoverstarteddata"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrcsession-eventstsenvironmenttakeoverstarteddata"></a>
+
+### `EnvironmentTakeoverStartedData`
+
+SHA-256: `fd2564d8f4d092c04ad9abda015b30e60d60ab5a5884d80f89438a05d38ac82f`
+
+来源：[`packages/experimental/client-ui-environment-view/src/session-events.ts:21`](../packages/experimental/client-ui-environment-view/src/session-events.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `environmentId` | 必需 | `string` |
+| `phase` | 必需 | `"started"` |
+| `surface` | 必需 | [`ViewSurface`](#persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2) |
+| `takeoverId` | 必需 | `string` |
 
 <a id="persistence-type-sha256-9a930283b91d493d6347146f2475bb107294b379415ca02162354f46a64164f7"></a>
 
@@ -7918,6 +8003,23 @@ SHA-256: `11ea411c7bb849ebee43236ec6c47985e6eb2c3f7c3301968acd5e07bd8b487d`
 - `"commit-and-every-third"`
 - `"every-step"`
 
+<a id="persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2"></a>
+
+<a id="persistence-type-packagesexperimentalclient-ui-environment-viewsrctypestsviewsurface"></a>
+
+<a id="persistence-type-viewsurface"></a>
+
+### `ViewSurface`
+
+SHA-256: `fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2`
+
+来源：[`packages/experimental/client-ui-environment-view/src/types.ts:13`](../packages/experimental/client-ui-environment-view/src/types.ts)
+
+以下类型之一：
+
+- `"browser"`
+- `"desktop"`
+
 <a id="persistence-type-sha256-c2deb7c9183735d4e0fffddf5c623f4e34daa1c8e96b111982e957dfcbbcf896"></a>
 
 <a id="persistence-type-packagesworkflowworkflowsrctypestsworkflowagentoutcome"></a>
@@ -8374,17 +8476,6 @@ SHA-256: `b874c949fabf9b916a7d9c2ce4360f648c8d1dd28379d1fcc93c0bb0700e2f4c`
 
 - [`{ end, start, unit }`](#persistence-type-sha256-ec5b02cbc2447373ec7a14755c871ddf05d3e051a5547cf8e6be2963c9996d19)
 - `null`
-
-<a id="persistence-type-sha256-fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2"></a>
-
-### `union (2 variants)`
-
-SHA-256: `fdb7712e7bfe0d9f8a004b969f158734f0138188b72a45fdc6a71367349896f2`
-
-以下类型之一：
-
-- `"browser"`
-- `"desktop"`
 
 <a id="persistence-type-sha256-21a6241a74fce63f083371a8ba272f0d0648616be0b14b1c7497523e39c60d7f"></a>
 
@@ -11668,6 +11759,22 @@ SHA-256: `e0a4abec1894800359068beeeac4275bbbf6a7f2f31ed649e0fee1abc4ecb462`
 | `seq` | 必需 | `number` |
 | `time` | 必需 | `number` |
 | `type` | 必需 | `"environment/changed"` |
+
+<a id="persistence-type-sha256-9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef"></a>
+
+<a id="persistence-type-eventenvironmenttakeover"></a>
+
+### `{ type: "environment/takeover" }`
+
+SHA-256: `9c03ece443724c6403844ef98fa16d1d580c3ad8af3828ea7a063febd973b9ef`
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `data` | 必需 | [`EnvironmentTakeoverData`](#persistence-type-sha256-95253e3c1866fa2158d19cd23a14eacb5545a18eb8c46ced1623e771ef7bc304) |
+| `ignorable` | 可选 | `true` |
+| `seq` | 必需 | `number` |
+| `time` | 必需 | `number` |
+| `type` | 必需 | `"environment/takeover"` |
 
 <a id="persistence-type-sha256-3ee93b06f3a125850337602bcdf155d2538c43a5c944ec55b1b3c365152d6796"></a>
 
