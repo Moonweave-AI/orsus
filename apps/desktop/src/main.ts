@@ -92,7 +92,8 @@ import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 import { DESKTOP_SEARXNG_ORIGIN, startDesktopSearxng, type DesktopSearxngProcess } from './searxng-service.ts'
-import type { DesktopToHostScreenMessage } from './host-protocol.ts'
+import type { DesktopToHostAgentTabMessage, DesktopToHostScreenMessage } from './host-protocol.ts'
+import { DesktopAgentTabViews, adaptElectronWindowForAgentTab } from './agent-tab-views.ts'
 import { SCREEN_BAR_HOST, SCREEN_OVERLAY_HOST } from './screen-ipc.ts'
 import { serveScreenBarDocument } from './screen-bar-window.ts'
 import { serveScreenOverlayDocument } from './screen-overlay-window.ts'
@@ -462,6 +463,8 @@ async function main(): Promise<void> {
   let policyAuth: DesktopPolicyTestAuth | undefined
   let tray: DesktopTray | undefined
   let screenShell: DesktopScreenShell | undefined
+  let agentTabViews: DesktopAgentTabViews | undefined
+  let activeAgentTabHost: DesktopHostProcess | undefined
   /**
    * The operating system is ending the session: the quit skips its confirmation. Windows sets it
    * on the definitive session-end message. macOS sets it on the power-off notification, which
@@ -506,6 +509,23 @@ async function main(): Promise<void> {
   let hostUrl: string | undefined
   let hostCookie: string | undefined
   const browserGuests = new DesktopBrowserGuests(() => hostUrl)
+  const ensureAgentTabViews = (): DesktopAgentTabViews => {
+    agentTabViews ??= new DesktopAgentTabViews({
+      hostUrl: () => hostUrl,
+      getDockWindow: () => {
+        const win = currentMainWindow()
+        return win === undefined ? undefined : adaptElectronWindowForAgentTab(win)
+      },
+      sendToHost: (message) => {
+        if (activeAgentTabHost !== undefined) {
+          activeAgentTabHost.sendAgentTabMessage(message)
+        } else {
+          backend.host?.sendAgentTabMessage(message)
+        }
+      },
+    })
+    return agentTabViews
+  }
   const doubanAuth = new DesktopDoubanNativeAuth(currentDialogWindow)
   const feedBrowser = new DesktopFeedBrowser(() => hostUrl, {
     timeoutMs: 30000, maxItems: 30, maxBytes: 16777216, maxReads: 4,
@@ -579,7 +599,12 @@ async function main(): Promise<void> {
           ? feedBrowser.readDetailForHost(source, flow, item, signal, expectedAccountKey) : Promise.resolve({ status: 'unavailable' }),
       }, (screenMessage) => {
         screenShell?.handleHostMessage(screenMessage)
+      }, (agentTabMessage) => {
+        void ensureAgentTabViews().handleHostMessage(agentTabMessage).catch((error: unknown) => {
+          console.error('desktop agent tab handler failed', error)
+        })
       })
+    activeAgentTabHost = host
     return {
       start: async () => {
         const ready = await host.start()
@@ -661,6 +686,8 @@ async function main(): Promise<void> {
       stop: async () => {
         acceptingHostFeeds = false
         feedAdmission = false
+        agentTabViews?.closeAll('host-stopped')
+        if (activeAgentTabHost === host) activeAgentTabHost = undefined
         await Promise.all([feedBrowser.releaseAll(), doubanAuth.releaseAll()])
         analyticsEnabled = false
         stopAccount?.()
@@ -674,6 +701,7 @@ async function main(): Promise<void> {
       updateTasks: (action: 'inspect' | 'lock' | 'unlock') => host.updateTasks(action),
       inspectQuit: () => host.inspectQuit(),
       sendScreenMessage: (message: DesktopToHostScreenMessage) => host.sendScreenMessage(message),
+      sendAgentTabMessage: (message: DesktopToHostAgentTabMessage) => host.sendAgentTabMessage(message),
     }
   }, (state) => {
     if (state.phase === 'error') reportFatal(state.failure, 'host')
@@ -1679,6 +1707,7 @@ async function main(): Promise<void> {
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
     screenShell?.dispose()
+    agentTabViews?.dispose()
     tray?.dispose()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
@@ -1702,6 +1731,7 @@ async function main(): Promise<void> {
       quitConfirmation.dispose()
       backgroundNotice?.dispose()
       screenShell?.dispose()
+      agentTabViews?.dispose()
       updateJournal?.action('quit-requested')
       tray?.dispose()
       updateDialog.dispose()

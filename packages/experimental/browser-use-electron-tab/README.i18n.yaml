@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/browser-use-electron-tab/README.md
+/:
+  en: 30c6a8521ca65beb
+  zh: 8448067fc9c5fa7f
+/moonweaveai-orsus-experimental-browser-use-electron-tab:
+  en: cd9dc82f6acdf7bf
+  zh: e7d57cd317cd1f39
+/moonweaveai-orsus-experimental-browser-use-electron-tab/summary:
+  en: ab0cdc1903bea642
+  zh: 6ace029f67a6c3a1
+/moonweaveai-orsus-experimental-browser-use-electron-tab/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 681d42329c5b9ef6
+/moonweaveai-orsus-experimental-browser-use-electron-tab/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-orsus-experimental-browser-use-electron-tab/use-this-package/when-to-choose-it:
+  en: b0688a6517eb01f8
+  zh: bc3a6c4a0f0e8da4
+/moonweaveai-orsus-experimental-browser-use-electron-tab/use-this-package/minimal-configuration:
+  en: b724432063afb767
+  zh: 192b465a51a4e498
+/moonweaveai-orsus-experimental-browser-use-electron-tab/understand-the-implementation:
+  en: 59847c8e494f785c
+  zh: da965876bdd3e236
+/moonweaveai-orsus-experimental-browser-use-electron-tab/further-exploration:
+  en: 57d58f28a1f4b3d8
+  zh: 428f06b8aceaee5d
+/moonweaveai-orsus-experimental-browser-use-electron-tab/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-browser-use-electron-tab/model-experience/electron-agent-browser-tab:
+  en: e8a5601ef4299c7c
+  zh: 422fdb77b87bb68d
+/moonweaveai-orsus-experimental-browser-use-electron-tab/model-experience/electron-agent-browser-tab/what-the-model-sees:
+  en: 913ca2641f4f8d55
+  zh: 977fedeebbe448d3
+/moonweaveai-orsus-experimental-browser-use-electron-tab/model-experience/electron-agent-browser-tab/token-effect:
+  en: 724b05c11011ada7
+  zh: 9faed0663cbe7a87
+/moonweaveai-orsus-experimental-browser-use-electron-tab/model-experience/electron-agent-browser-tab/kv-cache-effect:
+  en: 09b7ef8bc66a58e8
+  zh: 273e58609ec68474
+/moonweaveai-orsus-experimental-browser-use-electron-tab/known-limitations-and-deferred-work:
+  en: 69498b2c68fa8dec
+  zh: c2d148782d822d24
+/moonweaveai-orsus-experimental-browser-use-electron-tab/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

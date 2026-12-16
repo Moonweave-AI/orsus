@@ -1,0 +1,114 @@
+---
+description: "基于 Electron WebContentsView 的智能体专属浏览器标签页，通过 Bearer 鉴权的单目标回环 CDP 中继和按可见性门控的录屏提供隔离浏览。"
+kind: "package-reference"
+---
+
+# @moonweaveai/orsus-experimental-browser-use-electron-tab
+
+[English](README.md) | 中文
+
+## 概述
+
+提供 `ctx.agentBrowserTabs`，即在 Orsus 桌面壳内运行的智能体浏览器标签页运行时。每个智能体获得一个独立的 Electron `WebContentsView`，使用确定性的 `persist:agent-<hash>` 分区，在折叠时托管于隐藏离屏宿主窗口中，并通过 `127.0.0.1:0` 上带 Bearer 鉴权的单目标 CDP 中继暴露，全程不启用 Chromium 全局 `--remote-debugging-port`。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [延伸阅读](#further-exploration)
+- [模型体验](#model-experience)
+- [已知限制与延后工作](#known-limitations-and-deferred-work)
+- [开发笔记](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## 使用本包
+
+### 何时选择
+
+当桌面宿主机中的每个智能体需要独立的 Electron 浏览器标签页，并要求工作区隔离下载、默认拒绝浏览器权限、严格单目标 CDP 限定以及折叠态 0 fps 录屏门控时，选择本包。将其挂载在 `@moonweaveai/orsus-agent` 与 `@moonweaveai/orsus-browser-use` 之后。它会以 `browser-use-electron-tab` 占用独占的 `ctx.browserUse` 提供方槽位。
+
+### 最小配置
+
+```yaml
+- name: '@moonweaveai/orsus-experimental-browser-use-electron-tab'
+  config:
+    requireBearerAuth: true
+    screencastMaxFps: 8
+    sitePolicy:
+      mode: all
+      allow: []
+      deny: []
+```
+
+每个配置项都有经 `resolveConfig()` 校验的默认值。可配置字段包括 `listenPort`（`0` 表示临时回环端口）、`requireBearerAuth`（`true`）、`maxConnections`（`8`）、`maxMessageBytes`（`67108864`）、`commandTimeoutMs`（`30000`）、`screencastMaxFps`（`8`）、`screencastQuality`（`70`）、`screencastMaxWidth`（`1280`）、`screencastMaxHeight`（`800`）、`screencastFormat`（`jpeg`）以及 `sitePolicy`（`mode`、`allow`、`deny`）。
+
+调用方通过 `ctx.agentBrowserTabs` 打开并管理按智能体隔离的标签页：
+
+```ts
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { Context } from '@moonweaveai/cordis'
+
+declare const ctx: Context
+declare const agent: Agent
+
+const tab = await ctx.agentBrowserTabs.open(agent)
+await ctx.agentBrowserTabs.setScreencastVisibility(agent, true)
+await ctx.agentBrowserTabs.setScreencastVisibility(agent, false)
+await ctx.agentBrowserTabs.close(agent)
+```
+
+对于支持请求头的 CDP 客户端，传入 `tab.endpoint` 并附带 `Authorization: Bearer ${tab.bearerSecret}`；对于仅接受 URL 的附加客户端（例如 Playwright MCP），传入 `tab.tokenizedEndpoint`（`/cdp/<secret>`）。请避免将 Bearer 密钥写入日志或工具输出。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+**隔离的 Electron 标签页。** 桌面主进程在 `DesktopAgentTabViews` 中以 `persist:agent-${sha256(partitionKey).slice(0, 24)}` 分区管理每个标签页，与侧边栏 webview 访客（`dsh-sidebar-browser-*`）和 Electron 默认会话严格分离。不可见的标签页托管在隐藏离屏宿主 `BrowserWindow` 中，启用 `backgroundThrottling: false`、`sandbox: true`、`contextIsolation: true`、`nodeIntegration: false` 与 `webviewTag: false`，使页面在折叠期间持续渲染。分区会话一次性配置默认拒绝权限，禁用拼写检查/NTLM/支付/凭据提示，将下载限定到 `<workspaceDir>/downloads/` 并拒绝 `..` 路径穿越，同时拦截 `chrome://`、`devtools://`、`file://`、`javascript:` 与 Orsus 宿主机回环来源。
+
+**单目标 CDP 中继。** 桌面主进程为每个标签页附加 `webContents.debugger.attach('1.3')`，并通过带类型的桌面宿主机 IPC 协议中继 `agentTab.cdpCommand` 和 `agentTab.cdpEvent`，从不启用 `--remote-debugging-port`。宿主机侧的 `AgentTabCdpGateway` 监听 `127.0.0.1:listenPort`，校验回环 `Host` 头，对携带 `Origin` 头的请求返回 `403`，对缺失或错误 Bearer 令牌的请求返回 `401`，并仅针对该标签页提供 `/json/version`、`/json/list` 和 `/devtools/page/<targetId>`。`CdpTabScope` 拒绝 `Browser.close`、`Browser.crash`、`Target.createBrowserContext`、`Target.disposeBrowserContext`、`Target.createTarget`、跨目标的 `Target.attachToTarget` 和 `Target.closeTarget`、非当前源的 `Storage.getCookies` 以及违反站点策略的 `Page.navigate`。
+
+**按可见性门控的录屏。** `ScreencastController` 默认处于折叠状态（`visible: false`，`0 fps`）。展开停靠区时按配置的画质与尺寸调用 `Page.startScreencast`，并在内存中按 `screencastMaxFps` 限速分发帧。折叠时立即调用 `Page.stopScreencast`，对在途帧仅发送确认并丢弃，确保折叠时零帧输出且绝不向磁盘写入帧文件。
+
+**生命周期与重挂接。** 按智能体的标签页所有权由 `@moonweaveai/orsus-experimental-browser-use-runtime` 的 `SessionResources` 串行化管理。智能体退出、显式调用 `close(agent)` 或插件卸载时会停止录屏、关闭回环网关、销毁 Electron 标签页，并在所拥有的资源全部关闭后才释放 `ctx.browserUse`。`tab.reparent('dock' | 'hidden', bounds)` 为交互式登录停靠区预留了主进程重挂接接口。
+
+<a id="further-exploration"></a>
+## 延伸阅读
+
+- [浏览器使用子系统](../../../docs/subsystems/browser-use.zh.md)：独占提供方注册与浏览器运行时所有权。
+- [环境浏览器包](../browser-use-env/README.zh.md)：面向隔离环境的容器侧 Chromium 运行时。
+
+<a id="model-experience"></a>
+## 模型体验
+
+### Electron 智能体浏览器标签页
+
+#### 模型看到什么
+
+本包自身不注册面向模型的工具或系统提示文本。附加的 browser-use 客户端保持各自的工具名称与 schema，同时仅在该智能体的隔离 Electron 标签页内操作。
+
+#### Token 影响
+
+无。本包不会向模型提示或会话历史增加任何 token。
+
+#### KV 缓存影响
+
+无。本包不修改系统提示、请求上下文或工具 schema。
+
+## 已知限制与延后工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **默认桥接仅适用于桌面端。** `HostIpcElectronTabBridge` 依赖 Electron 桌面宿主机 IPC 通道（`process.send`）。无头模式或独立 Web 运行需提供替代 `ElectronTabBridge` 或选用其他 browser-use 提供方。
+- **交互式登录停靠区 UI 延后交付。** `agentTab.reparent`（`'dock'` 与 `'hidden'`）提供主进程重挂接钩子，而停靠区布局、控件与接管交互位于停靠区 UI 工作包中。
+- **每个标签页限定单一页面目标。** 设计上拒绝弹窗与 `Target.createTarget`，使每个智能体标签页始终限定在单一可审计的 `WebContentsView` 内。
+
+<a id="dev-note"></a>
+### 开发备注
+
+<details>
+<summary>维护者的工作上下文——点击展开</summary>
+
+无。
+
+</details>
