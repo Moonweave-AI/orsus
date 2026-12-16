@@ -6,10 +6,78 @@
  */
 
 import { brandString, type Branded } from '@moonweaveai/orsus-brand'
+import type {
+  ComputerInputLeaseSnapshot,
+  ComputerTakeoverReason,
+  ComputerTakeoverReturnReason,
+  EnvironmentInputOperation,
+  InputLeaseTarget,
+  TargetInputGuard,
+} from '@moonweaveai/orsus-experimental-environment/types'
 import type { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { ModelModality } from '@moonweaveai/orsus-llm/types'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ApprovalOutcome, ApprovalRequestId } from '@moonweaveai/orsus-user-approval/types'
+
+export type {
+  ComputerInputLeaseSnapshot,
+  ComputerTakeoverReason,
+  ComputerTakeoverReturnReason,
+  EnvironmentInputOperation,
+  InputLeaseTarget,
+  TargetInputGuard,
+}
+
+/** Identifies one host takeover span pairing `computer/takeover` `started` and `returned` records. */
+export type HostTakeoverId = Branded<'TakeoverId'>
+
+/**
+ * Brand a host takeover identifier matching the shared `TakeoverId` brand.
+ * @param value - opaque takeover id minted on pause or read from the log.
+ * @returns the same string carrying the `TakeoverId` brand.
+ */
+export function HostTakeoverId(value: string): HostTakeoverId {
+  return brandString<HostTakeoverId>(value)
+}
+
+/** Payload of `computer/takeover` logged when a person acquires control of the host computer. */
+export interface HostTakeoverStartedData {
+  /** Phase discriminator. */
+  readonly phase: 'started'
+  /** Identity pairing this record with its `returned` record. */
+  readonly takeoverId: HostTakeoverId
+  /** Computer target governed by this takeover (`'host'`). */
+  readonly target: 'host'
+  /** Why the person acquired control (`'mouse'`, `'keyboard'`, or `'manual'`). */
+  readonly reason: ComputerTakeoverReason
+  /** Epoch milliseconds when the person took control. */
+  readonly startedAt: number
+}
+
+/** Payload of `computer/takeover` logged when host control returns to the agent. */
+export interface HostTakeoverReturnedData {
+  /** Phase discriminator. */
+  readonly phase: 'returned'
+  /** Identity pairing this record with its `started` record. */
+  readonly takeoverId: HostTakeoverId
+  /** Computer target governed by this takeover (`'host'`). */
+  readonly target: 'host'
+  /** Why the person originally acquired control (`'mouse'`, `'keyboard'`, or `'manual'`). */
+  readonly reason: ComputerTakeoverReason
+  /** Why control returned to the agent (`'human'`, `'timeout'`, or `'released'`). */
+  readonly returnReason: ComputerTakeoverReturnReason
+  /** Epoch milliseconds when the person took control. */
+  readonly startedAt: number
+  /** Epoch milliseconds when control returned to the agent. */
+  readonly endedAt: number
+  /** Non-negative milliseconds from `startedAt` to `endedAt`. */
+  readonly durationMs: number
+  /** Model-visible notice stating control duration and instructing the model to look again before acting. */
+  readonly summary: string
+}
+
+/** Union of host-target `computer/takeover` Session event payloads written by `ctx.screenSession`. */
+export type HostTakeoverEventData = HostTakeoverStartedData | HostTakeoverReturnedData
 
 /** Identifies one full-screen session on this computer. */
 export type ScreenSessionId = Branded<'ScreenSessionId'>
@@ -485,6 +553,38 @@ export interface ScreenSessionService {
    * @returns read-only list of open session snapshots.
    */
   list(): readonly ScreenSessionSnapshot[]
+  /**
+   * Look up the currently open screen session bound to work Session `sessionId`.
+   * @param sessionId - bound work Session identifier.
+   * @returns immutable snapshot of the open screen session, or `undefined` when none is bound.
+   */
+  findBySession(sessionId: SessionId): ScreenSessionSnapshot | undefined
+  /**
+   * Resolve the shared `InputLease` target key (`{ kind: 'host', displayId }`) owned by this screen session.
+   * @param id - open screen session identifier.
+   * @returns host input lease target descriptor.
+   */
+  hostInputTarget(id: ScreenSessionId): InputLeaseTarget
+  /**
+   * Acquire a shared in-flight agent input guard on the screen session's host `InputLease`.
+   * Fails closed immediately with `ENVIRONMENT_INPUT_LEASED` when a person takeover lease is draining or active.
+   * @param id - open screen session identifier.
+   * @param operation - dispatching provider and optional caller identifier.
+   * @returns idempotent guard that MUST be released in `finally`.
+   */
+  acquireHostInputGuard(id: ScreenSessionId, operation: EnvironmentInputOperation): TargetInputGuard
+  /**
+   * Report whether agent input dispatches are currently blocked on this screen session's host `InputLease`.
+   * @param id - open screen session identifier.
+   * @returns `true` while an exclusive person input lease is draining or active.
+   */
+  isHostInputBlocked(id: ScreenSessionId): boolean
+  /**
+   * Inspect the active or draining exclusive host `InputLease` snapshot for this screen session.
+   * @param id - open screen session identifier.
+   * @returns lease snapshot when blocked, or `undefined` when unblocked.
+   */
+  activeHostInputLease(id: ScreenSessionId): ComputerInputLeaseSnapshot | undefined
   /**
    * Enter the `teaching` state with numbered overlay marks and no input dispatch.
    * @param id - open screen session identifier.

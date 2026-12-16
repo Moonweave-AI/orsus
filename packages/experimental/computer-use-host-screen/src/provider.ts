@@ -38,12 +38,18 @@ import {
   type ScreenDisplayProvider,
   type ScreenMark,
   type ScreenSessionService,
+  type ScreenSessionSnapshot,
+  type TargetInputGuard,
 } from '@moonweaveai/orsus-experimental-screen-session/types'
 import type {} from '@moonweaveai/orsus-system-prompt'
 import type {} from '@moonweaveai/orsus-tools'
 import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ResolvedConfig } from './config.ts'
 import { encodeImageBuffer, HostScreenFrameCache, mimeTypeForFormat, prepareModelScreenshotFrame } from './encode.ts'
+import {
+  HostScreenTakeoverCoordinator,
+  Tier3SequenceInterruptedError,
+} from './takeover-coordinator.ts'
 import {
   HostScreenDriverError,
   type CropFrameOptions,
@@ -156,6 +162,7 @@ export async function mountHostScreenProvider(
   let cachedDisplays: readonly DisplayInfo[] = []
   let cachedPointerDisplay: DisplayInfo | undefined
   let helperRestartCount = 0
+  let activeCoordinator: HostScreenTakeoverCoordinator | undefined
 
   const refreshDisplays = async (signal?: AbortSignal): Promise<readonly DisplayInfo[]> => {
     const displays = await driver.listDisplays(signal)
@@ -330,6 +337,156 @@ export async function mountHostScreenProvider(
   const emitActivity = (payload: Record<string, unknown>): void => {
     const emitter = ctx.root as Context & { emit(name: string, data: unknown): void }
     emitter.emit('cua/activity', payload)
+  }
+
+  const isTakeoverAbortError = (error: unknown, gateSignal: AbortSignal): boolean => {
+    if (error instanceof HostScreenDriverError) return false
+    if (error instanceof Tier3SequenceInterruptedError) return true
+    if (gateSignal.aborted && error === gateSignal.reason) return true
+    if (error instanceof Error && error.name === 'AbortError') return true
+    return false
+  }
+
+  const acquireFallbackGuard = async (
+    screenSession: ScreenSessionService,
+    bound: ScreenSessionSnapshot,
+    holderId: string,
+    signal: AbortSignal,
+  ): Promise<{ readonly screenSession: ScreenSessionSnapshot; readonly guard: TargetInputGuard } | undefined> => {
+    let current: ScreenSessionSnapshot | undefined = bound
+    for (;;) {
+      signal.throwIfAborted()
+      if (current === undefined) return undefined
+      if (current.state.kind === 'paused' || screenSession.isHostInputBlocked(current.id)) {
+        await screenSession.waitUntilNotPaused(current.id, signal)
+        current = screenSession.get(current.id)
+        continue
+      }
+      try {
+        const guard = screenSession.acquireHostInputGuard(current.id, {
+          provider: HOST_SCREEN_PROVIDER_NAME,
+          holderId,
+        })
+        return { screenSession: current, guard }
+      } catch (error: unknown) {
+        if (typeof error === 'object' && error !== null && 'code' in error && (error as { readonly code?: unknown }).code === 'ENVIRONMENT_INPUT_LEASED') {
+          await screenSession.waitUntilNotPaused(current.id, signal)
+          current = screenSession.get(current.id)
+          continue
+        }
+        throw error
+      }
+    }
+  }
+
+  const dispatchManagedInput = async (
+    targetDisplayId: DisplayId | undefined,
+    driverAction: DriverInputAction,
+    actionMethod: string,
+    targetLabel: string | undefined,
+    screenSession: ScreenSessionService | undefined,
+    sessionId: Agent['id'] | undefined,
+    signal: AbortSignal,
+  ): Promise<{ readonly receipt: DisplayInputReceipt; readonly interruptedByTakeover: boolean }> => {
+    let dispatchLease: { readonly screenSession: ScreenSessionSnapshot; readonly guard: TargetInputGuard } | undefined
+    if (screenSession !== undefined) {
+      if (sessionId !== undefined && activeCoordinator !== undefined) {
+        dispatchLease = await activeCoordinator.acquireDispatchGuard(sessionId, HOST_SCREEN_PROVIDER_NAME, signal)
+      } else {
+        const bound = sessionId !== undefined
+          ? screenSession.findBySession(sessionId)
+          : targetDisplayId === undefined
+            ? undefined
+            : screenSession.list().find(s => s.spec.display.id === targetDisplayId && s.state.kind !== 'finished')
+        if (bound !== undefined) {
+          dispatchLease = await acquireFallbackGuard(screenSession, bound, sessionId ?? String(targetDisplayId ?? 'host'), signal)
+        }
+      }
+    }
+
+    const boundScreenSession = dispatchLease?.screenSession
+    let receipt: DisplayInputReceipt = { dispatched: true, verified: false, tier: 3 }
+    let interruptedByTakeover = false
+    try {
+      if (boundScreenSession !== undefined && screenSession !== undefined) {
+        screenSession.markInputDispatched(boundScreenSession.id, {
+          action: actionMethod,
+          tier: 3,
+          ...(targetLabel === undefined ? {} : { label: targetLabel }),
+        })
+      }
+
+      if (boundScreenSession !== undefined && activeCoordinator !== undefined) {
+        if (driverAction.kind === 'typeText' && Array.from(driverAction.text).length > 1) {
+          const chars = Array.from(driverAction.text)
+          const stepResult = await activeCoordinator.runTier3Steps(
+            boundScreenSession.id,
+            'typeText',
+            chars.map(char => async (stepSignal: AbortSignal) => await runDriverOp(
+              () => driver.dispatchInput(targetDisplayId, {
+                kind: 'typeText',
+                text: char,
+                ...(driverAction.preferredTier === undefined ? {} : { preferredTier: driverAction.preferredTier }),
+              }, stepSignal),
+              { duringInput: true, signal },
+            )),
+            signal,
+          )
+          receipt = stepResult.completed.at(-1) ?? receipt
+          interruptedByTakeover = stepResult.interrupted
+        } else {
+          const gate = activeCoordinator.beginTier3Sequence(boundScreenSession.id, driverAction.kind, signal)
+          const stepSignal = AbortSignal.any([signal, gate.signal])
+          try {
+            gate.checkBetweenSteps()
+            receipt = await runDriverOp(
+              () => driver.dispatchInput(targetDisplayId, driverAction, stepSignal),
+              { duringInput: true, signal },
+            )
+            gate.recordStepCompleted()
+            if (gate.cancelled && !signal.aborted) {
+              await gate.ensureReleased()
+              interruptedByTakeover = true
+            }
+          } catch (error: unknown) {
+            if (gate.cancelled && !signal.aborted && isTakeoverAbortError(error, gate.signal)) {
+              await gate.ensureReleased()
+              interruptedByTakeover = true
+            } else {
+              throw error
+            }
+          } finally {
+            gate.finish()
+          }
+        }
+      } else {
+        receipt = await runDriverOp(
+          () => driver.dispatchInput(targetDisplayId, driverAction, signal),
+          { duringInput: true, signal },
+        )
+      }
+
+      if (boundScreenSession !== undefined && screenSession !== undefined) {
+        const latest = screenSession.get(boundScreenSession.id)
+        if (latest !== undefined && latest.state.kind !== 'finished') {
+          screenSession.markInputDispatched(boundScreenSession.id, {
+            action: actionMethod,
+            tier: receipt.tier,
+            ...(targetLabel === undefined ? {} : { label: targetLabel }),
+          })
+        }
+      }
+    } finally {
+      // Release the shared host guard BEFORE awaiting pause resume so InputLeaseController
+      // completes draining immediately and arms the stillness auto-resume timer.
+      dispatchLease?.guard.release()
+    }
+
+    if (interruptedByTakeover && boundScreenSession !== undefined && screenSession !== undefined) {
+      await screenSession.waitUntilNotPaused(boundScreenSession.id, signal)
+    }
+
+    return { receipt, interruptedByTakeover }
   }
 
   const executeHostScreen = async (
@@ -533,27 +690,16 @@ export async function mountHostScreenProvider(
 
     const driverAction = buildDriverInputAction(request, converted, config)
     const screenSession = screenSessionServiceOf(ctx)
-    const boundScreenSession = screenSession?.list().find(s => s.spec.session === agent.id)
-    if (boundScreenSession !== undefined && screenSession !== undefined) {
-      screenSession.markInputDispatched(boundScreenSession.id, {
-        action: request.method,
-        tier: 3,
-        ...(inspection.title === undefined ? {} : { label: inspection.title }),
-      })
-    }
-
-    const receipt = await runDriverOp(
-      () => driver.dispatchInput(targetDisplayId, driverAction, signal),
-      { duringInput: true, signal },
+    const dispatched = await dispatchManagedInput(
+      targetDisplayId,
+      driverAction,
+      request.method,
+      inspection.title,
+      screenSession,
+      agent.id,
+      signal,
     )
-
-    if (boundScreenSession !== undefined && screenSession !== undefined) {
-      screenSession.markInputDispatched(boundScreenSession.id, {
-        action: request.method,
-        tier: receipt.tier,
-        ...(inspection.title === undefined ? {} : { label: inspection.title }),
-      })
-    }
+    const { receipt, interruptedByTakeover } = dispatched
 
     emitActivity({
       sessionId: agent.id,
@@ -575,6 +721,7 @@ export async function mountHostScreenProvider(
       return {
         dispatched: receipt.dispatched,
         verified: receipt.verified,
+        ...(interruptedByTakeover ? { interruptedByTakeover: true } : {}),
         hoverRoute: 'system-pointer',
         systemPointerMoved: true,
         meta,
@@ -583,6 +730,7 @@ export async function mountHostScreenProvider(
     return {
       dispatched: receipt.dispatched,
       verified: receipt.verified,
+      ...(interruptedByTakeover ? { interruptedByTakeover: true } : {}),
       meta,
     }
   }
@@ -609,10 +757,18 @@ export async function mountHostScreenProvider(
     },
     dispatchInput: async (displayId: DisplayId, action: DisplayInputAction): Promise<DisplayInputReceipt> => {
       const driverAction = mapDisplayInputAction(action, config)
-      return await runDriverOp(
-        () => driver.dispatchInput(displayId, driverAction, lifetime.signal),
-        { duringInput: true, signal: lifetime.signal },
+      const screenSession = screenSessionServiceOf(ctx)
+      const bound = screenSession?.list().find(s => s.spec.display.id === displayId && s.state.kind !== 'finished')
+      const { receipt } = await dispatchManagedInput(
+        displayId,
+        driverAction,
+        action.kind,
+        action.label,
+        screenSession,
+        bound?.spec.session,
+        lifetime.signal,
       )
+      return receipt
     },
     annotate: (displayId: DisplayId, marks: readonly ScreenMark[]): Promise<readonly ScreenMark[]> => {
       emitActivity({
@@ -742,7 +898,23 @@ export async function mountHostScreenProvider(
   ctx.inject(['screenSession' as never], (scope: Context) => {
     const screenSession = screenSessionServiceOf(scope)
     if (screenSession === undefined) return
-    scope.effect(() => screenSession.registerDisplayProvider(displayProvider), 'computer-use-host-screen.screen-display-provider')
+    const coordinator = new HostScreenTakeoverCoordinator({
+      screenSession,
+      hostScreen: hostScreenService,
+      onReleaseError: (error: unknown) => {
+        scope.logger.warn('[host-screen] failed to release held inputs on takeover', { error })
+      },
+    })
+    activeCoordinator = coordinator
+    scope.effect(() => [
+      screenSession.registerDisplayProvider(displayProvider),
+      coordinator.mount(scope),
+      () => {
+        if (activeCoordinator === coordinator) {
+          activeCoordinator = undefined
+        }
+      },
+    ], 'computer-use-host-screen.screen-session-bridge')
   })
 }
 

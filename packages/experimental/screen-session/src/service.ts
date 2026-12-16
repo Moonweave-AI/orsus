@@ -7,9 +7,20 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
+import {
+  DEFAULT_INPUT_DRAIN_TIMEOUT_MS,
+  InputLeaseController,
+  type ComputerInputLeaseSnapshot,
+  type ComputerTakeoverReturnReason,
+  type EnvironmentInputLeaseToken,
+  type EnvironmentInputOperation,
+  type ExclusiveInputOptions,
+  type InputLeaseTarget,
+  type TargetInputGuard,
+} from '@moonweaveai/orsus-experimental-environment'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-llm'
-import { SessionId, type Session } from '@moonweaveai/orsus-session'
+import { SessionId, type Session, type SessionEvent } from '@moonweaveai/orsus-session'
 import type { ApprovalOutcome } from '@moonweaveai/orsus-user-approval/types'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
@@ -17,12 +28,15 @@ import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { ScreenSessionError } from './errors.ts'
 import type { ScreenClosedEventData, ScreenOpenedEventData, ScreenStateEvent } from './events.ts'
+import { formatHostTakeoverSummary } from './takeover-notice.ts'
 import {
+  HostTakeoverId,
   SPEED_PRESETS,
   ScreenSessionId,
   type ApprovalId,
   type DisplayInfo,
   type EscPressResult,
+  type HostTakeoverEventData,
   type InFlightInputInfo,
   type PauseCause,
   type PersonInput,
@@ -49,6 +63,48 @@ interface PauseWaiter {
   readonly cleanup: () => void
 }
 
+interface HostInputLeaseBackend {
+  acquireTargetInputLease(target: InputLeaseTarget, operation: EnvironmentInputOperation): TargetInputGuard
+  beginTargetExclusiveInput(
+    target: InputLeaseTarget,
+    owner: string,
+    options?: ExclusiveInputOptions,
+  ): Promise<{ readonly token: EnvironmentInputLeaseToken }>
+  endTargetExclusiveInput(
+    target: InputLeaseTarget,
+    token: EnvironmentInputLeaseToken,
+    returnReason?: ComputerTakeoverReturnReason,
+  ): boolean
+  pinTargetExclusiveInput(target: InputLeaseTarget, token: EnvironmentInputLeaseToken, pinned: boolean): boolean
+  renewTargetExclusiveInput(
+    target: InputLeaseTarget,
+    token: EnvironmentInputLeaseToken,
+    autoReleaseAfterMs?: number,
+  ): boolean
+  isTargetInputBlocked(target: InputLeaseTarget): boolean
+  activeTargetExclusiveInput(target: InputLeaseTarget): ComputerInputLeaseSnapshot | undefined
+  waitForTargetInputAvailable(target: InputLeaseTarget, signal?: AbortSignal): Promise<void>
+}
+
+interface ActiveHostTakeover {
+  readonly takeoverId: HostTakeoverId
+  readonly target: InputLeaseTarget
+  readonly reason: PauseCause
+  readonly startedAt: number
+  readonly leaseBackend: HostInputLeaseBackend
+  token: EnvironmentInputLeaseToken | undefined
+  transitionToWorking: boolean
+  finalized: boolean
+}
+
+type HostTakeoverSession = Session & {
+  append(type: 'computer/takeover', data: HostTakeoverEventData): SessionEvent
+}
+
+type HostTakeoverEmitter = Context & {
+  emit(name: 'computer/takeover', sessionId: SessionId, data: HostTakeoverEventData): void
+}
+
 interface ActiveScreenSession {
   readonly id: ScreenSessionId
   readonly spec: ScreenSessionSpec
@@ -59,7 +115,7 @@ interface ActiveScreenSession {
   hidden: boolean
   lastStep: StepCaption | undefined
   pointerTravelPx: number
-  resumeTimer: TimerHandle | undefined
+  activeTakeover: ActiveHostTakeover | undefined
   escTimer: TimerHandle | undefined
   stopHintExpiresAt: number | undefined
   inFlightInput: InFlightInputInfo | undefined
@@ -140,10 +196,11 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
   private readonly displayProviders: ScreenDisplayProvider[] = []
   private readonly entries = new Map<ScreenSessionId, ActiveScreenSession>()
   private readonly bySessionId = new Map<SessionId, ActiveScreenSession>()
+  private readonly localInputLeases: InputLeaseController
   private disposed = false
 
   /**
-   * @param ctx - Host Cordis context providing `sessions` and optional `llm`.
+   * @param ctx - Host Cordis context providing `sessions` and optional `llm` / `environments`.
    * @param config - validated screen-session configuration.
    * @param clock - clock owning stillness auto-resume and double-Escape chord timers.
    * @param checkModelImageInput - optional synchronous model image-input capability predicate.
@@ -153,7 +210,15 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     private readonly config: Config,
     private readonly clock: Clock,
     private readonly checkModelImageInput?: ModelImageInputChecker,
-  ) {}
+  ) {
+    this.localInputLeases = new InputLeaseController(
+      clock,
+      DEFAULT_INPUT_DRAIN_TIMEOUT_MS,
+      (error: unknown) => {
+        this.ctx.logger.warn('screen-session: host input lease observer threw.', error)
+      },
+    )
+  }
 
   registerDisplayProvider(provider: ScreenDisplayProvider): () => void {
     this.assertOpen()
@@ -378,7 +443,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       hidden: false,
       lastStep: undefined,
       pointerTravelPx: 0,
-      resumeTimer: undefined,
+      activeTakeover: undefined,
       escTimer: undefined,
       stopHintExpiresAt: undefined,
       inFlightInput: undefined,
@@ -419,6 +484,34 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
   list(): readonly ScreenSessionSnapshot[] {
     return [...this.entries.values()].map(entry => this.snapshotOf(entry))
+  }
+
+  findBySession(sessionId: SessionId): ScreenSessionSnapshot | undefined {
+    const entry = this.bySessionId.get(sessionId)
+    return entry === undefined ? undefined : this.snapshotOf(entry)
+  }
+
+  hostInputTarget(id: ScreenSessionId): InputLeaseTarget {
+    const entry = this.requireEntry(id)
+    return this.hostTargetOf(entry)
+  }
+
+  acquireHostInputGuard(id: ScreenSessionId, operation: EnvironmentInputOperation): TargetInputGuard {
+    const entry = this.requireEntry(id)
+    const target = this.hostTargetOf(entry)
+    return this.leaseBackendFor(entry).acquireTargetInputLease(target, operation)
+  }
+
+  isHostInputBlocked(id: ScreenSessionId): boolean {
+    const entry = this.requireEntry(id)
+    const target = this.hostTargetOf(entry)
+    return this.leaseBackendFor(entry).isTargetInputBlocked(target)
+  }
+
+  activeHostInputLease(id: ScreenSessionId): ComputerInputLeaseSnapshot | undefined {
+    const entry = this.requireEntry(id)
+    const target = this.hostTargetOf(entry)
+    return this.leaseBackendFor(entry).activeTargetExclusiveInput(target)
   }
 
   startTeaching(id: ScreenSessionId, marks: readonly ScreenMark[]): void {
@@ -534,7 +627,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
             this.enterPaused(entry, 'mouse', false)
           }
         } else if (entry.state.kind === 'paused' && !entry.state.pinned && distance > 0) {
-          this.armResumeTimer(entry)
+          this.renewActiveTakeover(entry)
         }
         return
       }
@@ -544,7 +637,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
           entry.pointerTravelPx = 0
           this.enterPaused(entry, 'mouse', false)
         } else if (entry.state.kind === 'paused' && !entry.state.pinned) {
-          this.armResumeTimer(entry)
+          this.renewActiveTakeover(entry)
         }
         return
       }
@@ -555,7 +648,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
           entry.pointerTravelPx = 0
           this.enterPaused(entry, 'keyboard', false)
         } else if (entry.state.kind === 'paused' && !entry.state.pinned) {
-          this.armResumeTimer(entry)
+          this.renewActiveTakeover(entry)
         }
         return
       }
@@ -574,7 +667,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
           this.enterPaused(entry, 'manual', true)
           return
         case 'paused':
-          this.clearResumeTimer(entry)
+          if (entry.activeTakeover?.token !== undefined) {
+            entry.activeTakeover.leaseBackend.pinTargetExclusiveInput(
+              entry.activeTakeover.target,
+              entry.activeTakeover.token,
+              true,
+            )
+          }
           if (!entry.state.pinned) {
             entry.state = {
               kind: 'paused',
@@ -602,7 +701,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
     switch (entry.state.kind) {
       case 'paused':
-        this.resumeFromPause(entry)
+        this.releaseActiveTakeover(entry, 'human', true)
         return
       case 'working':
         return
@@ -633,7 +732,14 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         { screenSessionId: id, state: entry.state.kind },
       )
     }
-    if (entry.state.kind !== 'paused') return
+    if (entry.state.kind !== 'paused') {
+      const target = this.hostTargetOf(entry)
+      const backend = this.leaseBackendFor(entry)
+      if (backend.isTargetInputBlocked(target)) {
+        await backend.waitForTargetInputAvailable(target, signal)
+      }
+      return
+    }
 
     await new Promise<void>((resolve, reject) => {
       const activeSignal = signal
@@ -718,7 +824,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       default:
         assertNever(entry.state, 'ScreenSessionService.enterReview state')
     }
-    this.clearResumeTimer(entry)
+    this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
     entry.state = { kind: 'review', approval }
     this.emitState(entry)
@@ -789,7 +895,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         { screenSessionId: id, state: entry.state.kind },
       )
     }
-    this.clearResumeTimer(entry)
+    this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
     this.rejectPauseWaiters(
       entry,
@@ -822,7 +928,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
     if (entry.state.kind === 'finished') return Promise.resolve()
 
-    this.clearResumeTimer(entry)
+    this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
 
     const unverifiedInputNotice = entry.inFlightInput === undefined
@@ -861,7 +967,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     const entry = this.entries.get(id)
     if (entry === undefined) return Promise.resolve()
 
-    this.clearResumeTimer(entry)
+    this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
 
     if (entry.state.kind !== 'finished') {
@@ -914,6 +1020,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     for (const id of ids) {
       await this.close(id)
     }
+    this.localInputLeases.dispose()
     this.displayProviders.length = 0
   }
 
@@ -936,52 +1043,146 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     return entry
   }
 
+  private hostTargetOf(entry: ActiveScreenSession): InputLeaseTarget {
+    return { kind: 'host', displayId: entry.spec.display.id }
+  }
+
+  private resolveLeaseBackend(): HostInputLeaseBackend {
+    const env = this.ctx.get('environments')
+    return env ?? this.localInputLeases
+  }
+
+  private leaseBackendFor(entry: ActiveScreenSession): HostInputLeaseBackend {
+    return entry.activeTakeover?.leaseBackend ?? this.resolveLeaseBackend()
+  }
+
   private enterPaused(entry: ActiveScreenSession, by: PauseCause, pinned: boolean): void {
     this.clearEscHint(entry)
-    this.clearResumeTimer(entry)
     const since = this.clock.now().getTime()
+    const takeoverId = HostTakeoverId(`takeover_${randomUUID()}`)
+    const target = this.hostTargetOf(entry)
+    const leaseBackend = this.resolveLeaseBackend()
+    const activeTakeover: ActiveHostTakeover = {
+      takeoverId,
+      target,
+      reason: by,
+      startedAt: since,
+      leaseBackend,
+      token: undefined,
+      transitionToWorking: true,
+      finalized: false,
+    }
+    entry.activeTakeover = activeTakeover
     entry.state = {
       kind: 'paused',
       by,
       pinned,
       since,
     }
-    if (!pinned) {
-      this.armResumeTimer(entry)
+
+    const leasePromise = leaseBackend.beginTargetExclusiveInput(target, takeoverId, {
+      reason: by,
+      autoReleaseAfterMs: entry.spec.takeover.resumeAfterMs,
+      pinned,
+      onRelease: (release) => {
+        this.finalizeHostTakeover(entry, activeTakeover, release.returnReason, release.endedAt)
+      },
+    })
+    const installed = leaseBackend.activeTargetExclusiveInput(target)
+    if (installed !== undefined && installed.owner === takeoverId) {
+      activeTakeover.token = installed.token
     }
+    void leasePromise.then(
+      (lease) => {
+        if (activeTakeover.token === undefined) activeTakeover.token = lease.token
+      },
+      (error: unknown) => {
+        if (activeTakeover.finalized || entry.closed) return
+        this.ctx.logger.warn(`screen-session: host input lease failed for "${entry.id}".`, error)
+      },
+    )
+
+    this.logTakeoverEvent(entry, {
+      phase: 'started',
+      takeoverId,
+      target: 'host',
+      reason: by,
+      startedAt: since,
+    })
     this.emitState(entry)
   }
 
-  private armResumeTimer(entry: ActiveScreenSession): void {
-    this.clearResumeTimer(entry)
-    const delayMs = entry.spec.takeover.resumeAfterMs
-    entry.resumeTimer = this.clock.setTimeout(() => {
-      entry.resumeTimer = undefined
-      if (entry.closed || entry.state.kind !== 'paused' || entry.state.pinned) return
-      this.resumeFromPause(entry)
-    }, delayMs)
+  private renewActiveTakeover(entry: ActiveScreenSession): void {
+    const active = entry.activeTakeover
+    if (active === undefined || active.token === undefined) return
+    active.leaseBackend.renewTargetExclusiveInput(active.target, active.token)
   }
 
-  private resumeFromPause(entry: ActiveScreenSession): void {
-    if (entry.state.kind !== 'paused') return
-    this.clearResumeTimer(entry)
-    const durationMs = Math.max(0, this.clock.now().getTime() - entry.state.since)
+  private releaseActiveTakeover(
+    entry: ActiveScreenSession,
+    returnReason: ComputerTakeoverReturnReason,
+    transitionToWorking: boolean,
+  ): void {
+    const active = entry.activeTakeover
+    if (active === undefined) return
+    active.transitionToWorking = transitionToWorking
+    if (active.token !== undefined) {
+      active.leaseBackend.endTargetExclusiveInput(active.target, active.token, returnReason)
+    }
+    if (!active.finalized) {
+      this.finalizeHostTakeover(entry, active, returnReason, this.clock.now().getTime())
+    }
+  }
+
+  private finalizeHostTakeover(
+    entry: ActiveScreenSession,
+    active: ActiveHostTakeover,
+    returnReason: ComputerTakeoverReturnReason,
+    endedAt: number,
+  ): void {
+    if (active.finalized) return
+    active.finalized = true
+    if (entry.activeTakeover === active) {
+      entry.activeTakeover = undefined
+    }
+    const durationMs = Math.max(0, endedAt - active.startedAt)
+    const summary = formatHostTakeoverSummary(active.reason, durationMs)
     entry.takeoverCount += 1
     entry.totalTakeoverMs += durationMs
     entry.pointerTravelPx = 0
-    entry.state = entry.lastStep === undefined
-      ? { kind: 'working' }
-      : { kind: 'working', step: entry.lastStep }
-    const waiters = [...entry.pauseWaiters]
-    entry.pauseWaiters.clear()
-    for (const waiter of waiters) waiter.resolve()
-    this.emitState(entry)
+
+    this.logTakeoverEvent(entry, {
+      phase: 'returned',
+      takeoverId: active.takeoverId,
+      target: 'host',
+      reason: active.reason,
+      returnReason,
+      startedAt: active.startedAt,
+      endedAt,
+      durationMs,
+      summary,
+    })
+
+    if (active.transitionToWorking && !entry.closed && entry.state.kind === 'paused') {
+      entry.state = entry.lastStep === undefined
+        ? { kind: 'working' }
+        : { kind: 'working', step: entry.lastStep }
+      const waiters = [...entry.pauseWaiters]
+      entry.pauseWaiters.clear()
+      for (const waiter of waiters) waiter.resolve()
+      this.emitState(entry)
+    }
   }
 
-  private clearResumeTimer(entry: ActiveScreenSession): void {
-    if (entry.resumeTimer !== undefined) {
-      this.clock.clearTimeout(entry.resumeTimer)
-      entry.resumeTimer = undefined
+  private logTakeoverEvent(entry: ActiveScreenSession, data: HostTakeoverEventData): void {
+    const session = entry.session as HostTakeoverSession
+    session.append('computer/takeover', data)
+    try {
+      const emitter = this.ctx as HostTakeoverEmitter
+      emitter.emit('computer/takeover', entry.spec.session, data)
+    } catch (error: unknown) {
+      // The durable Session event already committed; observer failures stay contained.
+      this.ctx.logger.warn(`screen-session: a computer/takeover listener threw for "${entry.id}".`, error)
     }
   }
 
