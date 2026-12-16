@@ -7,16 +7,20 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Maximize2, Monitor, MoreHorizontal,
+  ArrowLeft, ArrowRight, Camera, ChevronRight, FolderOpen, Globe, History, Maximize2, Minimize2, Monitor, MoreHorizontal,
   Plus, RotateCw, ShieldAlert, Sparkles, Terminal, X,
 } from 'lucide-react'
 import { Button, MenuSurface, SegmentedControl } from '@moonweaveai/orsus-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type { ExecutionTargetSummary, ViewSurface } from '../types.ts'
+import { DeskStrip } from './DeskStrip.tsx'
+import { DockChip } from './DockChip.tsx'
+import { MIN_CONVERSATION_COLUMN_PX } from './dock-layout.ts'
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
 import type { EnvironmentViewKey, NS } from './locales.ts'
 import { ScreencastSurface } from './ScreencastSurface.tsx'
+import { SignInHandoffBanner } from './SignInHandoffBanner.tsx'
 import { SshProfileModal, type EnvironmentTranslate } from './SshProfileModal.tsx'
 import type { SshProfilesRemote } from './ssh-profiles.ts'
 import type { VirtualCursorLabels } from './VirtualCursorOverlay.tsx'
@@ -119,6 +123,43 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   const activeTarget = controlPlane?.targets.find(target => target.active)
   const showContainerControls = activeTarget?.kind === 'container'
   const showDockerBanner = controlPlane !== undefined && !controlPlane.dockerRunning
+  const desksSnapshot = state.desks
+  const activeDeskId = state.activeDeskId ?? desksSnapshot?.activeDeskId ?? 'mine'
+  const activeDesk = desksSnapshot?.desks.find(item => item.id === activeDeskId)
+  const viewingThisComputer = activeDesk?.place === 'mine'
+    || (activeDesk === undefined && environment?.provider === 'host' && state.surface === 'desktop')
+
+  const handleExpandClick = (): void => {
+    if (viewingThisComputer) {
+      void model.openFullScreen()
+      return
+    }
+    if (state.dockSize === 'expanded') {
+      model.setDockSize('docked')
+    } else {
+      model.setDockSize('expanded')
+      onExpand?.()
+    }
+  }
+
+  if (state.dockSize === 'chip') {
+    return (
+      <div
+        className={css.chipContainer}
+        data-environment-view=""
+        data-dock-size="chip"
+        data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
+      >
+        <DockChip
+          activeDesk={activeDesk}
+          signIn={state.signIn}
+          thumbnail={activeDesk === undefined ? undefined : state.thumbnails[activeDesk.id] ?? activeDesk.thumbnail}
+          onOpenDock={() => { model.setDockSize('docked') }}
+          t={translate}
+        />
+      </div>
+    )
+  }
 
   if (state.phase === 'loading') return <Empty title={t('loading')} loading />
   if (state.phase === 'error') {
@@ -275,10 +316,29 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           </MenuSurface>
         )}
       </div>
-      {onExpand !== undefined && (
-        <Button size="sm" variant="ghost" aria-label={t('header.expand')} onClick={onExpand}>
-          <Maximize2 size={14} aria-hidden="true" />
-        </Button>
+      {(desksSnapshot !== undefined || onExpand !== undefined) && (
+        <>
+          {desksSnapshot !== undefined && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t('dockSize.collapse')}
+              data-dock-collapse-chip=""
+              onClick={() => { model.setDockSize('chip') }}
+            >
+              <Minimize2 size={14} aria-hidden="true" />
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={viewingThisComputer ? t('dockSize.openFullScreen') : t('header.expand')}
+            data-dock-expand=""
+            onClick={handleExpandClick}
+          >
+            <Maximize2 size={14} aria-hidden="true" />
+          </Button>
+        </>
       )}
       {onClose !== undefined && (
         <Button size="sm" variant="ghost" aria-label={t('header.close')} onClick={onClose}>
@@ -301,7 +361,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
   if (environment === null || surfaces.length === 0) {
     const emptyBody = environment === null ? t('empty.body') : t('noDisplay.body')
     const body = returnError ?? (state.notice === 'takeover-failed' ? t('error.takeover') : emptyBody)
-    if (controlPlane === undefined && sshProfiles === undefined) {
+    if (controlPlane === undefined && sshProfiles === undefined && desksSnapshot === undefined) {
       return (
         <Empty
           title={environment === null ? t('empty.title') : t('noDisplay.title')}
@@ -315,7 +375,12 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       )
     }
     return (
-      <section className={css.tab} data-environment-view="">
+      <section
+        className={css.tab}
+        data-environment-view=""
+        data-dock-size={state.dockSize}
+        data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
+      >
         <header className={css.toolbar}>
           <span className={css.headerTitle}>
             <Globe size={14} className={css.headerIcon} aria-hidden="true" />
@@ -323,6 +388,31 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           </span>
           {renderOverflowMenu()}
         </header>
+        {desksSnapshot !== undefined && (
+          <DeskStrip
+            snapshot={desksSnapshot}
+            activeDeskId={activeDeskId}
+            dockSize={state.dockSize}
+            visible
+            thumbnails={state.thumbnails}
+            busy={state.deskBusy}
+            error={state.deskError}
+            onSelectDesk={(deskId) => { model.selectDesk(deskId) }}
+            onPollThumbnails={ids => model.refreshVisibleThumbnails(ids)}
+            onLifecycleAction={req => model.runDeskLifecycle(req)}
+            onReprobeRuntime={() => model.reprobeContainerRuntime()}
+            t={translate}
+          />
+        )}
+        {state.signIn?.active === true && (
+          <SignInHandoffBanner
+            signIn={state.signIn}
+            busy={state.deskBusy}
+            onHandBack={() => model.handBackBrowserTabSignIn()}
+            onDockBoundsChange={(bounds) => { void model.updateBrowserTabSignInBounds(bounds) }}
+            t={translate}
+          />
+        )}
         {showDockerBanner && (
           <p className={css.dockerBanner} role="status" data-docker-banner="">
             {t('targets.dockerMissing')}
@@ -395,8 +485,20 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     model.navigate(target)
   }
 
+  const hostDesktopNotice = state.hostDesktopStatus?.code === 'HOST_SCREEN_PERMISSION_REQUIRED'
+    ? t('dockSize.hostPermissionRequired')
+    : state.hostDesktopStatus?.code === 'HOST_SCREEN_UNAVAILABLE'
+      ? t('dockSize.hostUnavailable')
+      : undefined
+
   return (
-    <section className={css.tab} data-environment-view="" data-controlling={controlling ? '' : undefined}>
+    <section
+      className={css.tab}
+      data-environment-view=""
+      data-dock-size={state.dockSize}
+      data-min-conversation-px={MIN_CONVERSATION_COLUMN_PX}
+      data-controlling={controlling ? '' : undefined}
+    >
       <header className={css.toolbar} data-environment-header="">
         <span className={css.headerTitle}>
           {state.surface === 'browser'
@@ -416,6 +518,36 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
         )}
         {renderOverflowMenu()}
       </header>
+      {desksSnapshot !== undefined && (
+        <DeskStrip
+          snapshot={desksSnapshot}
+          activeDeskId={activeDeskId}
+          dockSize={state.dockSize}
+          visible
+          thumbnails={state.thumbnails}
+          busy={state.deskBusy}
+          error={state.deskError}
+          onSelectDesk={(deskId) => { model.selectDesk(deskId) }}
+          onPollThumbnails={ids => model.refreshVisibleThumbnails(ids)}
+          onLifecycleAction={req => model.runDeskLifecycle(req)}
+          onReprobeRuntime={() => model.reprobeContainerRuntime()}
+          t={translate}
+        />
+      )}
+      {state.signIn?.active === true && (
+        <SignInHandoffBanner
+          signIn={state.signIn}
+          busy={state.deskBusy}
+          onHandBack={() => model.handBackBrowserTabSignIn()}
+          onDockBoundsChange={(bounds) => { void model.updateBrowserTabSignInBounds(bounds) }}
+          t={translate}
+        />
+      )}
+      {hostDesktopNotice !== undefined && (
+        <p className={css.notice} role="status" data-host-desktop-status={state.hostDesktopStatus?.code}>
+          {hostDesktopNotice}
+        </p>
+      )}
       <div className={css.workstationDock} role="toolbar" aria-label={t('dock.aria')} data-workstation-dock="">
         <div className={css.dockModes}>
           <button

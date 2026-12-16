@@ -87,6 +87,7 @@ class FakeWebContents extends EventEmitter implements AgentTabWebContentsLike {
   currentTitle = ''
   windowOpenHandler: ((details: { readonly url: string }) => { readonly action: 'deny' }) | undefined
   loadError: Error | undefined
+  focusCalls = 0
 
   constructor(readonly id: number) {
     super()
@@ -115,6 +116,10 @@ class FakeWebContents extends EventEmitter implements AgentTabWebContentsLike {
     if (this.destroyed) return
     this.destroyed = true
     this.emit('destroyed')
+  }
+
+  focus(): void {
+    this.focusCalls += 1
   }
 
   setBackgroundThrottling(allowed: boolean): void {
@@ -187,6 +192,7 @@ class FakeSession extends EventEmitter implements AgentTabSessionLike {
   spellCheckerEnabled: boolean | undefined
   ntlmDomains: string | undefined
   configureCount = 0
+  clearStorageCalls = 0
 
   readonly webRequest = {
     onBeforeRequest: (listener: FakeBeforeRequestListener) => {
@@ -213,6 +219,11 @@ class FakeSession extends EventEmitter implements AgentTabSessionLike {
 
   setSpellCheckerEnabled(enable: boolean): void {
     this.spellCheckerEnabled = enable
+  }
+
+  clearStorageData(): Promise<void> {
+    this.clearStorageCalls += 1
+    return Promise.resolve()
   }
 
   allowNTLMCredentialsForDomains(domains: string): void {
@@ -814,5 +825,112 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
     const ready = await host.start()
     expect(ready.url).toBe('http://127.0.0.1:44444/')
     expect(received.map(m => m.type)).toEqual(['agentTab.open', 'agentTab.close'])
+  })
+
+  it('locks agent CDP input and focuses webContents while reparented in dock, then restores offscreen bounds on handback', async () => {
+    const h = createHarness()
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 20,
+      tabId: 'tab-signin',
+      partitionKey: 'agent-signin',
+      workspaceDir: '/tmp/ws-signin',
+    })
+    const view = h.views[0]!
+    expect(view.bounds).toEqual({ x: 0, y: 0, width: 1280, height: 800 })
+    expect(view.webContents.focusCalls).toBe(0)
+
+    const dockRect: AgentTabBounds = { x: 420, y: 64, width: 520, height: 640 }
+    await h.manager.handleHostMessage({
+      type: 'agentTab.reparent',
+      requestId: 21,
+      tabId: 'tab-signin',
+      mode: 'dock',
+      bounds: dockRect,
+    })
+    expect(view.webContents.focusCalls).toBe(1)
+    expect(view.bounds).toEqual(dockRect)
+    expect(h.manager.inspect()[0]).toMatchObject({ parentMode: 'dock', visible: true, inputLocked: true })
+
+    // Agent CDP input and script evaluation are blocked while human sign-in is active.
+    await h.manager.handleHostMessage({
+      type: 'agentTab.cdpCommand',
+      requestId: 22,
+      tabId: 'tab-signin',
+      method: 'Input.insertText',
+      params: { text: 'should-not-run' },
+    })
+    const insertReply = h.sent.at(-1) as {
+      readonly type?: string
+      readonly requestId?: number
+      readonly tabId?: string
+      readonly error?: { readonly code?: number; readonly message?: string }
+    }
+    expect(insertReply.type).toBe('agentTab.cdpResponse')
+    expect(insertReply.requestId).toBe(22)
+    expect(insertReply.tabId).toBe('tab-signin')
+    expect(insertReply.error?.code).toBe(-32000)
+    expect(insertReply.error?.message).toContain('AGENT_TAB_TAKEOVER_ACTIVE')
+    await h.manager.handleHostMessage({
+      type: 'agentTab.cdpCommand',
+      requestId: 23,
+      tabId: 'tab-signin',
+      method: 'Runtime.evaluate',
+      params: { expression: 'document.querySelector("input[type=password]").value' },
+    })
+    const evalReply = h.sent.at(-1) as {
+      readonly type?: string
+      readonly requestId?: number
+      readonly tabId?: string
+      readonly error?: { readonly code?: number; readonly message?: string }
+    }
+    expect(evalReply.type).toBe('agentTab.cdpResponse')
+    expect(evalReply.requestId).toBe(23)
+    expect(evalReply.tabId).toBe('tab-signin')
+    expect(evalReply.error?.code).toBe(-32000)
+    expect(evalReply.error?.message).toContain('AGENT_TAB_TAKEOVER_ACTIVE')
+    // Non-input metadata command remains permitted.
+    await h.manager.handleHostMessage({
+      type: 'agentTab.cdpCommand',
+      requestId: 24,
+      tabId: 'tab-signin',
+      method: 'Page.stopScreencast',
+    })
+    expect(h.sent.at(-1)).toMatchObject({
+      type: 'agentTab.cdpResponse',
+      requestId: 24,
+      tabId: 'tab-signin',
+      result: {},
+    })
+
+    // Hand back to offscreen restores original offscreen viewport bounds and unlocks CDP input.
+    await h.manager.handleHostMessage({
+      type: 'agentTab.reparent',
+      requestId: 25,
+      tabId: 'tab-signin',
+      mode: 'hidden',
+    })
+    expect(view.bounds).toEqual({ x: 0, y: 0, width: 1280, height: 800 })
+    expect(h.manager.inspect()[0]).toMatchObject({ parentMode: 'hidden', visible: false, inputLocked: false })
+
+    await h.manager.handleHostMessage({
+      type: 'agentTab.cdpCommand',
+      requestId: 26,
+      tabId: 'tab-signin',
+      method: 'Input.insertText',
+      params: { text: 'hello' },
+    })
+    expect(h.sent.at(-1)).toMatchObject({
+      type: 'agentTab.cdpResponse',
+      requestId: 26,
+      tabId: 'tab-signin',
+      result: {},
+    })
+
+    // Clearing partition storage clears only the targeted agent partition.
+    const cleared = await h.manager.clearPartitionStorage('agent-signin')
+    expect(cleared).toBe(true)
+    const partition = agentTabPartitionName('agent-signin')
+    expect(h.sessions.get(partition)?.clearStorageCalls).toBe(1)
   })
 })

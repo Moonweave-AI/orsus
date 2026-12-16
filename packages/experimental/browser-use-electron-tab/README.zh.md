@@ -70,7 +70,7 @@ await ctx.agentBrowserTabs.close(agent)
 
 **按可见性门控的录屏。** `ScreencastController` 默认处于折叠状态（`visible: false`，`0 fps`）。展开停靠区时按配置的画质与尺寸调用 `Page.startScreencast`，并在内存中按 `screencastMaxFps` 限速分发帧。折叠时立即调用 `Page.stopScreencast`，对在途帧仅发送确认并丢弃，确保折叠时零帧输出且绝不向磁盘写入帧文件。
 
-**生命周期与重挂接。** 按智能体的标签页所有权由 `@moonweaveai/orsus-experimental-browser-use-runtime` 的 `SessionResources` 串行化管理。智能体退出、显式调用 `close(agent)` 或插件卸载时会停止录屏、关闭回环网关、销毁 Electron 标签页，并在所拥有的资源全部关闭后才释放 `ctx.browserUse`。`tab.reparent('dock' | 'hidden', bounds)` 为交互式登录停靠区预留了主进程重挂接接口。
+**生命周期、登录移交与重挂接。** 按智能体的标签页所有权由 `@moonweaveai/orsus-experimental-browser-use-runtime` 的 `SessionResources` 串行化管理。智能体退出、显式调用 `close(agent)` 或插件卸载时会停止录屏、关闭回环网关、销毁 Electron 标签页，并在所拥有的资源全部关闭后才释放 `ctx.browserUse`。`inspectAuthSurface()` 通过 DOM 元数据与 CDP 可访问性角色检测认证界面（`input[type=password]`、`autocomplete="current-password"`、`one-time-code`、WebAuthn 与 SSO 提示），绝不读取或记录用户输入的凭据值。`beginSignInHandoff(bounds)` 将实时 `WebContentsView` 重挂接到主窗口停靠区矩形（`'dock'`），在宿主机网关和桌面主进程双侧锁定智能体 CDP 输入（`Input.*`、`Runtime.evaluate`、`Runtime.callFunctionOn` 及 DOM 修改/聚焦命令均返回 `AGENT_TAB_TAKEOVER_ACTIVE`），并聚焦视图以支持原生输入法、通行密钥与密码管理器。`completeSignInHandoff()` 将视图恢复到离屏宿主（`'hidden'`）并重新放行智能体 CDP 输入。`getSitePolicy()`、`updateSitePolicy()` 与 `clearPartition()` 负责运行时站点规则与按智能体隔离的浏览器存储清理。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -100,7 +100,7 @@ await ctx.agentBrowserTabs.close(agent)
 <a id="known-limitations-and-deferred-work"></a>
 
 - **默认桥接仅适用于桌面端。** `HostIpcElectronTabBridge` 依赖 Electron 桌面宿主机 IPC 通道（`process.send`）。无头模式或独立 Web 运行需提供替代 `ElectronTabBridge` 或选用其他 browser-use 提供方。
-- **交互式登录停靠区 UI 延后交付。** `agentTab.reparent`（`'dock'` 与 `'hidden'`）提供主进程重挂接钩子，而停靠区布局、控件与接管交互位于停靠区 UI 工作包中。
+- **交互式登录停靠区控件位于停靠区 UI。** `beginSignInHandoff`、`completeSignInHandoff` 与 `agentTab.reparent`（`'dock'` 与 `'hidden'`）负责主进程重挂接与 CDP 输入锁定，而计算机停靠区横幅、边界同步与 `computer/takeover` 会话日志由 `@moonweaveai/orsus-experimental-client-ui-environment-view` 负责。
 - **每个标签页限定单一页面目标。** 设计上拒绝弹窗与 `Target.createTarget`，使每个智能体标签页始终限定在单一可审计的 `WebContentsView` 内。
 
 <a id="dev-note"></a>

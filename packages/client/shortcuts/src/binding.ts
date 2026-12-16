@@ -28,6 +28,7 @@ const keyNames: Readonly<Record<string, string>> = {
   Slash: '/', Comma: ',', Period: '.', Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=',
   BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Enter: 'Enter',
   Escape: 'Esc', Space: 'Space', Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete',
+  PageUp: 'PgUp', PageDown: 'PgDn',
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
 }
 const modifierOrder = ['control', 'alt', 'shift', 'meta'] as const
@@ -79,7 +80,8 @@ export function presentBinding(binding: NormalizedBinding | null, platform: Shor
     : { control: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
   const ariaNames = { control: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
   const ariaKey = binding.code === 'Space' ? 'Space' : binding.code === 'Escape' ? 'Escape'
-    : binding.code.startsWith('Arrow') ? binding.code : key
+    : binding.code === 'PageUp' || binding.code === 'PageDown' ? binding.code
+      : binding.code.startsWith('Arrow') ? binding.code : key
   const second = binding.secondCode === undefined ? []
     : [keyNames[binding.secondCode] ?? binding.secondCode.replace(/^(Key|Digit)/u, '')]
   const keys = [...binding.modifiers.map(value => symbols[value]), key]
@@ -103,10 +105,15 @@ export function isWebBindingAllowed(binding: NormalizedBinding, platform: Shortc
         || (binding.code === 'Backquote' && binding.modifiers[0] === 'control'))) return true
     if (binding.modifiers.length === 2 && binding.modifiers.includes(primary)
       && (binding.modifiers.includes('alt') || binding.modifiers.includes('shift'))) return true
+    if (binding.modifiers.length === 2 && binding.modifiers.includes('control') && binding.modifiers.includes('alt')
+      && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(binding.code)) return true
   }
   return [
     { code: 'Slash', modifiers: ['primary'] as const },
     { code: 'Comma', modifiers: ['primary', 'shift'] as const },
     { code: 'Period', modifiers: ['primary', 'shift'] as const },
+    { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+    { code: 'PageUp', modifiers: ['control', 'alt'] as const },
+    { code: 'PageDown', modifiers: ['control', 'alt'] as const },
   ].some(candidate => bindingKey(binding) === bindingKey(normalizeBinding(candidate, platform)))
 }

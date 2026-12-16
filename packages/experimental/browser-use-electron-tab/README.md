@@ -70,7 +70,7 @@ Pass `tab.endpoint` with `Authorization: Bearer ${tab.bearerSecret}` to header-c
 
 **Visibility-gated screencast.** `ScreencastController` defaults to collapsed (`visible: false`, `0 fps`). Expanding the dock invokes `Page.startScreencast` with configured quality and dimensions and paces delivered frames in memory up to `screencastMaxFps`. Collapsing immediately invokes `Page.stopScreencast` and drops any trailing frames after acknowledging them, guaranteeing zero frames emitted while collapsed and zero frame files written to disk.
 
-**Lifecycle and reparenting.** Per-Agent tab ownership is serialized by `SessionResources` from `@moonweaveai/orsus-experimental-browser-use-runtime`. Agent disposal, explicit `close(agent)`, or plugin teardown stops screencasts, closes the loopback gateway, closes the Electron tab, and releases `ctx.browserUse` only after owned resources finish closing. `tab.reparent('dock' | 'hidden', bounds)` provides the main-process handoff seam for interactive sign-in docks.
+**Lifecycle, sign-in handoff, and reparenting.** Per-Agent tab ownership is serialized by `SessionResources` from `@moonweaveai/orsus-experimental-browser-use-runtime`. Agent disposal, explicit `close(agent)`, or plugin teardown stops screencasts, closes the loopback gateway, closes the Electron tab, and releases `ctx.browserUse` only after owned resources finish closing. `inspectAuthSurface()` inspects DOM metadata and CDP accessibility roles (`input[type=password]`, `autocomplete="current-password"`, `one-time-code`, WebAuthn, and SSO cues) without reading or logging typed credential values. `beginSignInHandoff(bounds)` reparents the live `WebContentsView` into the primary window dock rect (`'dock'`), locks out agent CDP input (`Input.*`, `Runtime.evaluate`, `Runtime.callFunctionOn`, and DOM mutation/focus methods return `AGENT_TAB_TAKEOVER_ACTIVE`) in both the Host gateway and Desktop main process, and focuses the view for native IME, passkeys, and password managers. `completeSignInHandoff()` detaches the view back offscreen (`'hidden'`) and re-enables agent CDP input. `getSitePolicy()`, `updateSitePolicy()`, and `clearPartition()` manage live site rules and per-Agent browser storage resets.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -100,7 +100,7 @@ None. This package does not modify system prompts, request context, or tool sche
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Desktop-only default bridge.** `HostIpcElectronTabBridge` requires the Electron Desktop Host IPC channel (`process.send`). Headless or standalone Web runs must supply an alternate `ElectronTabBridge` or choose another browser-use provider.
-- **Interactive sign-in dock UI is deferred.** `agentTab.reparent` (`'dock'` and `'hidden'`) provides the main-process reparenting hook, while dock layout, controls, and takeover UX live in the dock UI work package.
+- **Interactive sign-in dock controls live in the dock UI.** `beginSignInHandoff`, `completeSignInHandoff`, and `agentTab.reparent` (`'dock'` and `'hidden'`) own main-process reparenting and CDP input lockout, while the Computer Dock banner, bounds sync, and `computer/takeover` session logging live in `@moonweaveai/orsus-experimental-client-ui-environment-view`.
 - **Single page target per tab.** Popups and `Target.createTarget` are denied by design so each Agent tab stays confined to one auditable `WebContentsView`.
 
 <a id="dev-note"></a>

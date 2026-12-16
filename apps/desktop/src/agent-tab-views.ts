@@ -43,6 +43,21 @@ const CDP_REFUSED_ERROR_CODE = -32000
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 const FORBIDDEN_FILENAME_CHARS = /[<>:"|?*\u0000-\u001f]/gu
 
+const LOCKED_DOCK_CDP_PREFIXES = ['Input.'] as const
+const LOCKED_DOCK_CDP_METHODS = new Set([
+  'Runtime.evaluate',
+  'Runtime.callFunctionOn',
+  'DOM.setAttributeValue',
+  'DOM.setAttributesAsText',
+  'DOM.setNodeValue',
+  'DOM.focus',
+])
+
+function isBlockedDuringDockTakeover(method: string): boolean {
+  return LOCKED_DOCK_CDP_PREFIXES.some(prefix => method.startsWith(prefix))
+    || LOCKED_DOCK_CDP_METHODS.has(method)
+}
+
 function assertNever(value: never): never {
   throw new Error(`desktop agent tabs: unexpected discriminant ${String(value)}`)
 }
@@ -203,6 +218,7 @@ export interface AgentTabWebContentsLike {
   getTitle(): string
   loadURL(url: string): Promise<void>
   close(opts?: { waitForBeforeUnload?: boolean }): void
+  focus?(): void
   setBackgroundThrottling?(allowed: boolean): void
   setWindowOpenHandler(handler: (details: { readonly url: string }) => { readonly action: 'deny' }): void
   on(event: 'will-navigate', listener: (event: { preventDefault(): void }, url: string) => void): void
@@ -251,6 +267,7 @@ export interface AgentTabSessionLike {
   setDisplayMediaRequestHandler?(handler: (request: unknown, callback: (streams: Record<string, never>) => void) => void): void
   setSpellCheckerEnabled?(enable: boolean): void
   allowNTLMCredentialsForDomains?(domains: string): void
+  clearStorageData?(): Promise<void>
   on(event: 'will-download', listener: (event: unknown, item: AgentTabDownloadItemLike, webContents: unknown) => void): void
   readonly webRequest: {
     onBeforeRequest(
@@ -323,6 +340,7 @@ function createRealElectronFactory(): AgentTabElectronFactory {
     allowNTLMCredentialsForDomains: (domains) => {
       browserSession.allowNTLMCredentialsForDomains(domains)
     },
+    clearStorageData: () => browserSession.clearStorageData(),
     on: (_event, listener) => {
       browserSession.on('will-download', (downloadEvent, item, webContents) => {
         listener(downloadEvent, item, webContents)
@@ -365,6 +383,7 @@ function createRealElectronFactory(): AgentTabElectronFactory {
         if (opts?.waitForBeforeUnload === undefined) wc.close()
         else wc.close({ waitForBeforeUnload: opts.waitForBeforeUnload })
       },
+      focus: () => { wc.focus() },
       setBackgroundThrottling: (allowed) => { wc.setBackgroundThrottling(allowed) },
       setWindowOpenHandler: (handler) => { wc.setWindowOpenHandler(details => handler(details)) },
       on: (event: string, listener: (...args: never[]) => void) => {
@@ -438,6 +457,8 @@ interface ManagedAgentTab {
   parentWindow: AgentTabBrowserWindowLike
   visible: boolean
   bounds: AgentTabBounds
+  offscreenBounds: AgentTabBounds
+  inputLocked: boolean
   closed: boolean
 }
 
@@ -449,6 +470,7 @@ export interface AgentTabViewSnapshot {
   readonly workspaceDir: string
   readonly parentMode: AgentTabReparentMode
   readonly visible: boolean
+  readonly inputLocked: boolean
   readonly bounds: AgentTabBounds
 }
 
@@ -539,12 +561,29 @@ export class DesktopAgentTabViews {
       workspaceDir: tab.workspaceDir,
       parentMode: tab.parentMode,
       visible: tab.visible,
+      inputLocked: tab.inputLocked,
       bounds: { ...tab.bounds },
     }))
   }
 
   /**
+   * Clear persistent cookies and storage for one isolated agent partition (BT-3 settings action).
+   * @param partitionKey - Agent or resident partition key hashed to `persist:agent-<24 hex>`.
+   * @returns `true` once cleared, or `false` when the session adapter does not expose `clearStorageData`.
+   */
+  async clearPartitionStorage(partitionKey: string): Promise<boolean> {
+    if (this.disposed) return false
+    const partition = agentTabPartitionName(partitionKey)
+    const session = this.electron.sessionFromPartition(partition)
+    if (typeof session.clearStorageData !== 'function') return false
+    await session.clearStorageData()
+    return true
+  }
+
+  /**
    * Reparent an existing agent tab between the hidden offscreen host window and the main dock window.
+   * Reparenting into `'dock'` locks agent CDP input and focuses the `WebContents` for human sign-in;
+   * returning to `'hidden'` unlocks agent CDP input and restores offscreen viewport bounds.
    * @param tabId - Identifier of the open agent tab.
    * @param mode - Destination container (`'dock'` or `'hidden'`).
    * @param bounds - Optional new bounds in logical DIPs.
@@ -555,6 +594,10 @@ export class DesktopAgentTabViews {
     if (tab === undefined || tab.closed || tab.view.webContents.isDestroyed()) return false
     const destination = mode === 'dock' ? this.getDockWindow?.() : this.ensureHiddenHostWindow()
     if (destination === undefined || destination.isDestroyed()) return false
+    const previousMode = tab.parentMode
+    if (previousMode === 'hidden' && mode === 'dock') {
+      tab.offscreenBounds = { ...tab.bounds }
+    }
     if (tab.parentWindow !== destination) {
       if (!tab.parentWindow.isDestroyed()) {
         tab.parentWindow.contentView.removeChildView(tab.view)
@@ -563,12 +606,22 @@ export class DesktopAgentTabViews {
       tab.parentWindow = destination
     }
     tab.parentMode = mode
-    if (bounds !== undefined) {
-      tab.bounds = { ...bounds }
+    if (mode === 'dock') {
+      tab.inputLocked = true
+      if (bounds !== undefined) {
+        tab.bounds = { ...bounds }
+        tab.view.setBounds(tab.bounds)
+      }
+      tab.visible = true
+      tab.view.setVisible(true)
+      tab.view.webContents.focus?.()
+    } else {
+      tab.inputLocked = false
+      tab.bounds = bounds === undefined ? { ...tab.offscreenBounds } : { ...bounds }
       tab.view.setBounds(tab.bounds)
+      tab.visible = false
+      tab.view.setVisible(false)
     }
-    tab.visible = mode === 'dock'
-    tab.view.setVisible(mode === 'dock')
     return true
   }
 
@@ -812,6 +865,8 @@ export class DesktopAgentTabViews {
       parentWindow: hiddenWindow,
       visible: false,
       bounds: initialBounds,
+      offscreenBounds: { ...initialBounds },
+      inputLocked: false,
       closed: false,
     }
     this.tabs.set(message.tabId, tab)
@@ -888,6 +943,18 @@ export class DesktopAgentTabViews {
         requestId: message.requestId,
         tabId: message.tabId,
         error: { code: CDP_REFUSED_ERROR_CODE, message: `Agent tab "${message.tabId}" is not open.` },
+      })
+      return
+    }
+    if (tab.inputLocked && isBlockedDuringDockTakeover(message.method)) {
+      this.sendToHost({
+        type: 'agentTab.cdpResponse',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        error: {
+          code: CDP_REFUSED_ERROR_CODE,
+          message: `AGENT_TAB_TAKEOVER_ACTIVE: ${message.method} is blocked while the tab is reparented in the dock for human sign-in.`,
+        },
       })
       return
     }

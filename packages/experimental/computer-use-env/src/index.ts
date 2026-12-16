@@ -44,6 +44,11 @@ import { DesktopPool, type OwnedDisplay, type SupervisedBrowserAccess } from './
 import { ComputerEnvironmentError } from './errors.ts'
 import { DESCRIPTION, GUIDANCE } from './guidance.ts'
 import { AgentDesktopSession, placementOf } from './session.ts'
+import {
+  captureDesktopThumbnail,
+  resolveDesktopThumbnailRequest,
+  type ComputerEnvironmentThumbnails,
+} from './thumbnail.ts'
 import type {} from '@moonweaveai/orsus-computer-use'
 import type {} from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-experimental-environment'
@@ -62,6 +67,14 @@ export type { SupervisedBrowserResolver } from './operations.ts'
 export { buildContainerDaemonScript, CONTAINER_DAEMON_SCRIPT, ContainerDaemonClient } from './container-daemon.ts'
 export type { ContainerDaemonMetrics, ContainerDaemonOptions, ContainerTreeDiff } from './container-daemon.ts'
 export type { DesktopPlacement } from './session.ts'
+export { buildThumbnailArgv, captureDesktopThumbnail, resolveDesktopThumbnailRequest } from './thumbnail.ts'
+export type {
+  ComputerEnvironmentThumbnails,
+  DesktopThumbnail,
+  DesktopThumbnailFormat,
+  DesktopThumbnailRequest,
+  DesktopThumbnailSpec,
+} from './thumbnail.ts'
 
 /** Cordis plugin name. */
 export const name = 'experimental-computer-use-env'
@@ -432,6 +445,17 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
         execution as Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
       ),
     })
+    const thumbnails: ComputerEnvironmentThumbnails = {
+      capture(environmentId, workspace, signal, request) {
+        const spec = resolveDesktopThumbnailRequest(request, config)
+        return pool.use(environmentId, workspace, signal, (desktop, opSignal) =>
+          captureDesktopThumbnail(desktop, config, spec, clock, opSignal))
+      },
+    }
+    ctx.provide('computerEnvironmentThumbnails', thumbnails)
+    yield () => {
+      ctx.set('computerEnvironmentThumbnails', undefined)
+    }
     yield ctx.on('environment/changed', (sessionId) => {
       for (const [agent, session] of sessions) if (agent.id === sessionId) session.reset()
     })

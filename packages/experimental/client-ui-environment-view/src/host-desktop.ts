@@ -1,27 +1,81 @@
 /**
- * Live Host-mode desktop (CUA) frame stream for the Environment view on macOS/desktop hosts without Docker VNC.
- * Streams real CUA screenshot frames (`cua/preview-frame`), periodic macOS screen captures when Screen Recording
- * permission is active, and a crisp live macOS app/CUA HUD frame when TCC Screen Recording is not yet enabled —
- * ensuring the Environment Desktop view never shows a blank black screen.
+ * Live Host-mode desktop (CUA) frame stream for the Computer Dock.
+ * Streams real CUA preview frames (`cua/preview-frame`) and delegates cached host-display sampling to
+ * `ctx.hostScreen`, reporting structured English status codes when the host-screen provider or OS Screen
+ * Recording permission is unavailable.
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/host-desktop
  */
 
-import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { readFile, unlink } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import { systemClock, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
 import type { FrameMailbox } from './mailbox.ts'
+import type { HostDesktopStatusCode } from './types.ts'
 
-const execFileAsync = promisify(execFile)
-
-const CAPTURE_INTERVAL_MS = 2000
-const CAPTURE_TIMEOUT_MS = 3500
 const DEFAULT_WIDTH = 1280
 const DEFAULT_HEIGHT = 800
+
+/** Structural contract for `ctx.hostScreen` (`HostScreenService`). */
+export interface HostScreenServiceLike {
+  /** Check OS capture and accessibility permissions without opening permission prompts. */
+  checkPermissions(signal?: AbortSignal): Promise<{
+    readonly screenRecording: boolean
+    readonly accessibility: boolean
+    readonly listenEvent: boolean
+    readonly sessionLocked: boolean | null
+  }>
+  /** Enumerate attached displays with logical bounds and scale factor. */
+  listDisplays(signal?: AbortSignal): Promise<readonly {
+    readonly id: string
+    readonly name: string
+    readonly bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+    readonly primary: boolean
+  }[]>
+  /** Crop a region from the latest cached host frame without recapturing. */
+  cropLatestFrame(
+    key: string,
+    rect: {
+      readonly x: number
+      readonly y: number
+      readonly width: number
+      readonly height: number
+      readonly coordinateSpace?: 'pixels' | 'display-points'
+    },
+    options?: { readonly format?: 'webp' | 'jpeg' | 'png'; readonly quality?: number; readonly signal?: AbortSignal },
+  ): Promise<{
+    readonly mimeType: string
+    readonly dataBase64: string
+    readonly pixelWidth: number
+    readonly pixelHeight: number
+  }>
+}
+
+/** Explicit options for {@link connectHostDesktop}; callers resolve timings from validated `Config`. */
+export interface HostDesktopStreamOptions {
+  /** Milliseconds between host-screen cached-frame polls while the stream is open. */
+  readonly captureIntervalMs: number
+  /** Milliseconds to yield to fresh `cua/preview-frame` pushes before sampling `ctx.hostScreen`. */
+  readonly cuaGraceMs: number
+  /** JPEG quality (1-100) requested from `ctx.hostScreen.cropLatestFrame`. */
+  readonly quality: number
+  /** Clock owning poll timers and timestamps; defaults to the system clock. */
+  readonly clock?: Clock | undefined
+}
+
+/** Structured result of probing Host desktop preview readiness. */
+export interface HostDesktopAvailability {
+  /** Machine-readable status code for localized UI copy. */
+  readonly code: HostDesktopStatusCode
+  /** Concise English diagnostic message without Host paths. */
+  readonly message: string
+  /** Latest cached frame captured during probing, when available. */
+  readonly frame?: {
+    readonly data: string
+    readonly mimeType: string
+    readonly width: number
+    readonly height: number
+  } | undefined
+}
 
 interface CuaPreviewFramePayload {
   readonly sessionId?: string
@@ -31,177 +85,128 @@ interface CuaPreviewFramePayload {
   readonly height?: number
 }
 
-interface CuaActivityPayload {
-  readonly sessionId?: string
-  readonly method?: string
-  readonly at?: number
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;')
+function isSignalAborted(signal: AbortSignal): boolean {
+  return signal.aborted
 }
 
 /**
- * Parse pixel dimensions from a JPEG SOF0/SOF2 marker; falls back to `1280x800`.
- * @param bytes - raw JPEG file bytes.
- * @returns pixel width and height.
+ * Look up the optional `ctx.hostScreen` service using a structural guard.
+ * @param ctx - Host Cordis context.
+ * @returns the mounted host-screen service, or `undefined` when unavailable.
  */
-function parseJpegDimensions(bytes: Buffer): { readonly width: number; readonly height: number } {
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
-    return { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }
-  }
-  let offset = 2
-  while (offset + 9 < bytes.length) {
-    if (bytes[offset] !== 0xff) break
-    const marker = bytes[offset + 1]
-    if (marker === undefined) break
-    if (marker === 0xc0 || marker === 0xc2) {
-      const height = bytes.readUInt16BE(offset + 5)
-      const width = bytes.readUInt16BE(offset + 7)
-      if (width > 0 && height > 0) return { width, height }
-      break
-    }
-    const segmentLen = bytes.readUInt16BE(offset + 2)
-    if (segmentLen < 2) break
-    offset += 2 + segmentLen
-  }
-  return { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }
-}
-
-async function captureMacOsScreen(): Promise<{ readonly data: string; readonly width: number; readonly height: number } | undefined> {
-  if (process.platform !== 'darwin') return undefined
-  const outPath = join(tmpdir(), `dsh-env-desktop-${randomUUID()}.jpg`)
-  try {
-    await execFileAsync('/usr/sbin/screencapture', ['-x', '-C', '-t', 'jpg', outPath], { timeout: CAPTURE_TIMEOUT_MS })
-    const raw = await readFile(outPath)
-    if (raw.length < 2048) return undefined
-    const dims = parseJpegDimensions(raw)
-    return { data: raw.toString('base64'), width: dims.width, height: dims.height }
-  } catch (_captureUnavailable) {
-    // Screen Recording permission may not yet be granted; fall back to the live macOS HUD.
-    return undefined
-  } finally {
-    await unlink(outPath).catch(() => undefined)
-  }
-}
-
-async function listForegroundApps(): Promise<readonly string[]> {
-  if (process.platform !== 'darwin') return ['Orsus']
-  try {
-    const { stdout } = await execFileAsync(
-      '/usr/bin/osascript',
-      ['-e', 'tell application "System Events" to get name of every application process whose background only is false'],
-      { timeout: 1500 },
-    )
-    const names = stdout.split(',').map(item => item.trim()).filter(Boolean)
-    return names.length > 0 ? names.slice(0, 10) : ['Orsus', 'Finder']
-  } catch (_osaUnavailable) {
-    // System Events automation permission may be restricted; return safe default list.
-    return ['Orsus', 'Finder']
-  }
-}
-
-interface ActiveWindowInfo {
-  readonly appName: string
-  readonly windowTitle?: string | undefined
-}
-
-async function getFrontmostAppWindow(): Promise<ActiveWindowInfo | undefined> {
-  if (process.platform !== 'darwin') return undefined
-  try {
-    const { stdout } = await execFileAsync(
-      '/usr/bin/osascript',
-      [
-        '-e',
-        'tell application "System Events" to set p to first application process whose frontmost is true',
-        '-e',
-        'set appName to name of p',
-        '-e',
-        'try',
-        '-e',
-        'set winName to name of front window of p',
-        '-e',
-        'on error',
-        '-e',
-        'set winName to ""',
-        '-e',
-        'end try',
-        '-e',
-        'return appName & "\t" & winName',
-      ],
-      { timeout: 1500 },
-    )
-    const [appRaw = '', winRaw = ''] = stdout.trim().split('\t')
-    const appName = appRaw.trim()
-    if (appName === '') return undefined
-    const windowTitle = winRaw.trim()
-    return { appName, ...(windowTitle === '' ? {} : { windowTitle }) }
-  } catch (_frontmostUnavailable) {
-    // System Events automation permission may be restricted; omit frontmost window detail.
+export function resolveHostScreenService(ctx: Context): HostScreenServiceLike | undefined {
+  const candidate: unknown = ctx.get('hostScreen' as string)
+  if (typeof candidate !== 'object' || candidate === null) return undefined
+  const record = candidate as Record<string, unknown>
+  if (
+    typeof record.checkPermissions !== 'function'
+    || typeof record.listDisplays !== 'function'
+    || typeof record.cropLatestFrame !== 'function'
+  ) {
     return undefined
   }
-}
-
-function buildHudSvgFrame(
-  apps: readonly string[],
-  activeWindow: ActiveWindowInfo | undefined,
-  lastActivity: { readonly method: string; readonly at: number } | undefined,
-): string {
-  const chips = apps.slice(0, 8).map((app, index) => {
-    const col = index % 4
-    const row = Math.floor(index / 4)
-    const x = 96 + col * 276
-    const y = 344 + row * 72
-    return [
-      `<rect x="${x}" y="${y}" width="256" height="52" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1"/>`,
-      `<circle cx="${x + 22}" cy="${y + 26}" r="5" fill="#38bdf8"/>`,
-      `<text x="${x + 38}" y="${y + 31}" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">${escapeXml(app.slice(0, 22))}</text>`,
-    ].join('')
-  }).join('')
-  const activeLine = activeWindow === undefined
-    ? ''
-    : activeWindow.windowTitle !== undefined
-      ? `当前聚焦窗口：${activeWindow.appName} — ${activeWindow.windowTitle.slice(0, 48)}`
-      : `当前聚焦应用：${activeWindow.appName}`
-  const activityLine = lastActivity === undefined
-    ? (activeLine || '原生 CUA 通道就绪 · 等待智能体执行桌面操作或截屏')
-    : `最近 CUA 动作：${lastActivity.method}（${new Date(lastActivity.at).toLocaleTimeString()}）${activeLine === '' ? '' : ` · ${activeLine}`}`
-  const svg = [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">',
-    '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">',
-    '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/>',
-    '</linearGradient></defs>',
-    '<rect width="1280" height="800" fill="url(#bg)"/>',
-    '<rect x="56" y="56" width="1168" height="688" rx="20" fill="#0b1220" stroke="#334155" stroke-width="1.5"/>',
-    '<rect x="96" y="102" width="276" height="34" rx="17" fill="#064e3b" stroke="#10b981" stroke-width="1"/>',
-    '<circle cx="118" cy="119" r="5" fill="#34d399"/>',
-    '<text x="134" y="124" fill="#a7f3d0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="600">macOS NATIVE CUA · LIVE READY</text>',
-    '<text x="96" y="186" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="34" font-weight="600">macOS 桌面操控视图（Host 模式）</text>',
-    `<text x="96" y="230" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18">${escapeXml(activityLine)}</text>`,
-    '<text x="96" y="314" fill="#cbd5e1" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="600">当前运行中的前景应用</text>',
-    chips,
-    '<rect x="96" y="536" width="1088" height="148" rx="14" fill="#172033" stroke="#475569" stroke-width="1"/>',
-    '<text x="124" y="578" fill="#fbbf24" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="600">如需在此处显示完整 macOS 屏幕像素画面：</text>',
-    '<text x="124" y="616" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">1. 打开 macOS「系统设置 → 隐私与安全性 → 录屏与系统录音」，开启 Orsus / 终端权限。</text>',
-    '<text x="124" y="650" fill="#cbd5e1" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16">2. 开启后无需重启页面，本视图会自动切换为实时全像素桌面画面；CUA 工具调用截屏时也会自动同步。</text>',
-    '</svg>',
-  ].join('')
-  return Buffer.from(svg, 'utf8').toString('base64')
+  return candidate as HostScreenServiceLike
 }
 
 /**
- * Connect the Host-mode desktop view stream (`cua-macos` + periodic macOS capture with live HUD fallback).
+ * Probe `ctx.hostScreen` availability and optionally read the latest cached host display frame.
+ * @param ctx - Host Cordis context.
+ * @param quality - JPEG encoding quality (1-100) for cached frame crops.
+ * @param signal - cancels the probe.
+ * @returns structured availability status and optional cached frame.
+ */
+export async function probeHostDesktopAvailability(
+  ctx: Context,
+  quality: number,
+  signal: AbortSignal,
+): Promise<HostDesktopAvailability> {
+  const hostScreen = resolveHostScreenService(ctx)
+  if (hostScreen === undefined) {
+    return {
+      code: 'HOST_SCREEN_UNAVAILABLE',
+      message: 'Host screen capture provider is unavailable on this runtime.',
+    }
+  }
+  const permissions = await hostScreen.checkPermissions(signal)
+  if (signal.aborted) {
+    return {
+      code: 'HOST_SCREEN_UNAVAILABLE',
+      message: 'Host screen probe cancelled.',
+    }
+  }
+  if (!permissions.screenRecording) {
+    return {
+      code: 'HOST_SCREEN_PERMISSION_REQUIRED',
+      message: 'Screen Recording permission is required to preview this computer.',
+    }
+  }
+  const displays = await hostScreen.listDisplays(signal)
+  const primary = displays.find(display => display.primary) ?? displays[0]
+  if (primary === undefined) {
+    return {
+      code: 'HOST_SCREEN_UNAVAILABLE',
+      message: 'No active host display was reported by the host screen provider.',
+    }
+  }
+  try {
+    const cropped = await hostScreen.cropLatestFrame(
+      primary.id,
+      {
+        x: 0,
+        y: 0,
+        width: primary.bounds.width,
+        height: primary.bounds.height,
+        coordinateSpace: 'display-points',
+      },
+      { format: 'jpeg', quality, signal },
+    )
+    return {
+      code: 'HOST_SCREEN_READY',
+      message: 'Host screen preview is active.',
+      frame: {
+        data: cropped.dataBase64,
+        mimeType: cropped.mimeType,
+        width: cropped.pixelWidth,
+        height: cropped.pixelHeight,
+      },
+    }
+  } catch (error) {
+    if (isSignalAborted(signal)) {
+      return {
+        code: 'HOST_SCREEN_UNAVAILABLE',
+        message: 'Host screen probe cancelled.',
+      }
+    }
+    const code = (error as { readonly code?: unknown } | null)?.code
+    if (code === 'PERMISSION_DENIED') {
+      return {
+        code: 'HOST_SCREEN_PERMISSION_REQUIRED',
+        message: 'Screen Recording permission is required to preview this computer.',
+      }
+    }
+    if (code === 'FRAME_NOT_CACHED') {
+      return {
+        code: 'HOST_SCREEN_READY',
+        message: 'Host screen provider is ready and awaiting the next capture frame.',
+      }
+    }
+    return {
+      code: 'HOST_SCREEN_UNAVAILABLE',
+      message: 'Host screen capture could not read a display frame.',
+    }
+  }
+}
+
+/**
+ * Connect the Host-mode desktop view stream over `cua/preview-frame` and `ctx.hostScreen`.
+ * Emits structured `host-status` frames when capture permission or provider access is absent.
  * @param ctx - Host Cordis context.
  * @param agent - Session owner being viewed.
  * @param mailbox - outgoing frame mailbox for this stream.
  * @param signal - aborts capture when the viewer closes.
  * @param cleanups - cleanup hooks owned by the stream.
- * @returns no-op input sink (native macOS desktop input happens directly on the host display).
+ * @param options - explicit capture interval, CUA grace window, quality, and clock.
+ * @returns no-op input sink (native host desktop input occurs directly on the host display).
  */
 export async function connectHostDesktop(
   ctx: Context,
@@ -209,12 +214,22 @@ export async function connectHostDesktop(
   mailbox: FrameMailbox,
   signal: AbortSignal,
   cleanups: Array<() => void | Promise<void>>,
+  options: HostDesktopStreamOptions,
 ): Promise<{ apply(): Promise<boolean> }> {
+  const clock = options.clock ?? systemClock
   let lastCuaFrameAt = 0
-  let lastActivity: { readonly method: string; readonly at: number } | undefined
+  let lastStatusCode: HostDesktopStatusCode | undefined
+  let inflight = false
+  let timer: TimerHandle | undefined
 
   const rootBus = ctx.root as Context & {
     on(name: string, listener: (payload: unknown) => void): () => void
+  }
+
+  const pushStatusIfChanged = (code: HostDesktopStatusCode, message: string): void => {
+    if (signal.aborted || lastStatusCode === code) return
+    lastStatusCode = code
+    mailbox.push({ type: 'host-status', code, message })
   }
 
   const offFrame = rootBus.on('cua/preview-frame', (raw) => {
@@ -222,7 +237,8 @@ export async function connectHostDesktop(
     const payload = raw as CuaPreviewFramePayload
     if (typeof payload.data !== 'string' || payload.data.length === 0) return
     if (payload.sessionId !== undefined && payload.sessionId !== agent.id) return
-    lastCuaFrameAt = Date.now()
+    lastCuaFrameAt = clock.now().getTime()
+    pushStatusIfChanged('HOST_SCREEN_READY', 'Host screen preview is active.')
     mailbox.push({
       type: 'frame',
       data: payload.data,
@@ -230,49 +246,47 @@ export async function connectHostDesktop(
       height: typeof payload.height === 'number' && payload.height > 0 ? payload.height : DEFAULT_HEIGHT,
     })
   })
-  const offActivity = rootBus.on('cua/activity', (raw) => {
-    if (signal.aborted || typeof raw !== 'object' || raw === null) return
-    const payload = raw as CuaActivityPayload
-    if (typeof payload.method === 'string') {
-      lastActivity = { method: payload.method, at: typeof payload.at === 'number' ? payload.at : Date.now() }
-    }
-  })
 
-  let inflight = false
-  const isAborted = (): boolean => signal.aborted
-  const pushLiveFrame = async (): Promise<void> => {
-    if (isAborted() || inflight) return
-    // Yield to a fresh CUA window screenshot pushed within the last 4 seconds.
-    if (Date.now() - lastCuaFrameAt < 4000) return
+  const sampleHostScreen = async (): Promise<void> => {
+    if (signal.aborted || inflight) return
+    if (lastCuaFrameAt > 0 && clock.now().getTime() - lastCuaFrameAt < options.cuaGraceMs) return
     inflight = true
     try {
-      const captured = await captureMacOsScreen()
-      if (isAborted()) return
-      if (captured !== undefined) {
-        mailbox.push({ type: 'frame', data: captured.data, width: captured.width, height: captured.height })
-        return
+      const availability = await probeHostDesktopAvailability(ctx, options.quality, signal)
+      if (isSignalAborted(signal)) return
+      pushStatusIfChanged(availability.code, availability.message)
+      if (availability.frame !== undefined) {
+        mailbox.push({
+          type: 'frame',
+          data: availability.frame.data,
+          width: availability.frame.width,
+          height: availability.frame.height,
+        })
       }
-      const [apps, activeWindow] = await Promise.all([listForegroundApps(), getFrontmostAppWindow()])
-      if (isAborted()) return
-      mailbox.push({
-        type: 'frame',
-        data: buildHudSvgFrame(apps, activeWindow, lastActivity),
-        width: DEFAULT_WIDTH,
-        height: DEFAULT_HEIGHT,
-      })
     } finally {
       inflight = false
     }
   }
 
-  await pushLiveFrame()
-  const timer = setInterval(() => { void pushLiveFrame() }, CAPTURE_INTERVAL_MS)
-  timer.unref()
+  const scheduleNext = (): void => {
+    if (signal.aborted) return
+    timer = clock.setTimeout(() => {
+      timer = undefined
+      void sampleHostScreen().finally(() => {
+        scheduleNext()
+      })
+    }, options.captureIntervalMs)
+  }
+
+  await sampleHostScreen()
+  scheduleNext()
 
   cleanups.push(() => {
-    clearInterval(timer)
+    if (timer !== undefined) {
+      clock.clearTimeout(timer)
+      timer = undefined
+    }
     offFrame()
-    offActivity()
   })
 
   return {

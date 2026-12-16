@@ -8,6 +8,7 @@
 
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { checkSiteNavigationPolicy, type SitePolicy } from './policy.ts'
+import { isTabTakeoverLockedMethod } from './signin-handoff.ts'
 
 /** One DevTools Protocol JSON message. */
 export interface CdpMessage {
@@ -209,6 +210,7 @@ export class CdpTabScope {
   private currentUrl: string
   private currentTitle: string
   private flatSessionAttached = false
+  private lockedReason: string | undefined
   private readonly childSessions = new Set<string>()
   private readonly pending = new Map<number, PendingRequest>()
 
@@ -231,6 +233,18 @@ export class CdpTabScope {
 
   /** Latest tracked document title of this tab. */
   get title(): string { return this.currentTitle }
+
+  /** Whether agent CDP input and script mutations are locked out for active human takeover. */
+  get inputLocked(): boolean { return this.lockedReason !== undefined }
+
+  /**
+   * Lock or unlock agent CDP input and DOM/script mutations during human sign-in takeover.
+   * @param locked - `true` to refuse all agent input and script execution, `false` to resume.
+   * @param reason - Optional non-sensitive reason (`'signin'`, `'manual'`).
+   */
+  setInputLocked(locked: boolean, reason = 'signin'): void {
+    this.lockedReason = locked ? reason : undefined
+  }
 
   /**
    * Build the sole `TargetInfo` record visible to this scoped connection.
@@ -373,6 +387,9 @@ export class CdpTabScope {
 
     if (BLOCKED_DOMAIN_PREFIXES.some(prefix => method.startsWith(prefix))) {
       return refuse(`${method} is blocked for a tab-scoped client`)
+    }
+    if (this.lockedReason !== undefined && isTabTakeoverLockedMethod(method)) {
+      return refuse(`AGENT_TAB_TAKEOVER_ACTIVE: ${method} is paused during human ${this.lockedReason} takeover`)
     }
 
     if (method === 'Storage.getCookies' || method === 'Network.getCookies') {

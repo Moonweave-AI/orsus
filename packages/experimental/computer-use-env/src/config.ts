@@ -73,6 +73,12 @@ export interface Config {
   pythonCommand: string
   /** Keep one persistent Python AT-SPI2 + window-metadata JSON-RPC daemon per container desktop session. */
   persistentDaemon: boolean
+  /** Default width in pixels for on-demand Desktop Strip thumbnails. */
+  thumbnailWidth: number
+  /** Default height in pixels for on-demand Desktop Strip thumbnails. */
+  thumbnailHeight: number
+  /** Default JPEG quality (1-100) for on-demand Desktop Strip thumbnails. */
+  thumbnailQuality: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -116,6 +122,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   launchCommand: command('gtk-launch'),
   pythonCommand: command('/usr/bin/python3'),
   persistentDaemon: z.boolean().default(true),
+  thumbnailWidth: positiveInt().max(1024).default(152),
+  thumbnailHeight: positiveInt().max(1024).default(95),
+  thumbnailQuality: positiveInt().max(100).default(70),
 })
 
 /** Settings after resolution: the input backend is always known. */

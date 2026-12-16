@@ -14,6 +14,7 @@ import type { HostObservable } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ExecutionTargetSummary } from '../types.ts'
 import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
+import { DockChip } from './DockChip.tsx'
 import { SshProfileModal, type EnvironmentTranslate } from './SshProfileModal.tsx'
 import type { SshProfilesRemote } from './ssh-profiles.ts'
 import css from './environment-view.module.css'
@@ -170,11 +171,11 @@ export function EnvironmentTargetPill(props: EnvironmentTargetPillProps): ReactN
   const sshTargets = useMemo(() => targets.filter(target => target.kind === 'ssh'), [targets])
 
   const query = searchQuery.trim()
-  const showLocalSection = matchesSearch(query, t('targetPill.host'), t('targetPill.hostDetail'), 'local', 'host', '本机')
-  const showAutoItem = matchesSearch(query, t('targetPill.auto'), t('targetPill.autoDetail'), 'auto', 'cloud', '自动', '云电脑')
+  const showLocalSection = matchesSearch(query, t('targetPill.host'), t('targetPill.hostDetail'), 'local', 'host')
+  const showAutoItem = matchesSearch(query, t('targetPill.auto'), t('targetPill.autoDetail'), 'auto', 'cloud')
   const filteredContainers = useMemo(() => {
     if (containerTargets.length === 0) {
-      return matchesSearch(query, t('targetPill.virtualDesktop'), t('targetPill.container'), 'docker', 'container', 'virtual desktop', '云电脑', '容器')
+      return matchesSearch(query, t('targetPill.virtualDesktop'), t('targetPill.container'), 'docker', 'container', 'virtual desktop')
         ? [{
           id: 'container:own',
           kind: 'container' as const,
@@ -190,7 +191,7 @@ export function EnvironmentTargetPill(props: EnvironmentTargetPillProps): ReactN
       matchesSearch(query, target.label, t('targetPill.virtualDesktop'), t('targetPill.container'), target.provider, 'docker', 'container'))
   }, [activeKind, containerTargets, query, state.controlPlane?.dockerRunning, t])
   const filteredSsh = useMemo(
-    () => sshTargets.filter(target => matchesSearch(query, target.label, target.os, 'ssh', 'remote', '远程')),
+    () => sshTargets.filter(target => matchesSearch(query, target.label, target.os, 'ssh', 'remote')),
     [query, sshTargets],
   )
   const showCloudSection = showAutoItem || filteredContainers.length > 0
@@ -390,8 +391,22 @@ export function EnvironmentTargetPill(props: EnvironmentTargetPillProps): ReactN
     )
     : null
 
+  const activeDesk = state.desks?.desks.find(item => item.id === (state.activeDeskId ?? state.desks?.activeDeskId))
+
   return (
     <div ref={rootRef} className={css.targetPillWrap} data-environment-target-pill-wrap="">
+      {placement === 'header' && state.dockSize === 'chip' && (
+        <DockChip
+          activeDesk={activeDesk}
+          signIn={state.signIn}
+          thumbnail={activeDesk === undefined ? undefined : state.thumbnails[activeDesk.id] ?? activeDesk.thumbnail}
+          onOpenDock={() => {
+            model.setDockSize('docked')
+            onOpenWorkstation()
+          }}
+          t={t}
+        />
+      )}
       <button
         ref={buttonRef}
         type="button"
