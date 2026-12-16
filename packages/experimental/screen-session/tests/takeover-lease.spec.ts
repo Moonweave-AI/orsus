@@ -173,7 +173,7 @@ describe('screen-session host InputLease & computer/takeover integration', () =>
       step: 1,
       message: createAssistantMessage({
         content: [{ type: 'text', text: 'Taking a fresh screenshot now.' }],
-        source: { kind: 'model', provider: 'fixture', model: 'vision' },
+        source: { provider: 'fixture', model: 'vision' },
       }),
       stream: [],
     }, { surfaceOp: 'append' })
@@ -295,7 +295,7 @@ describe('screen-session host InputLease & computer/takeover integration', () =>
     const handle = await ctx.screenSession.open(spec, HUMAN_ACTOR)
     ctx.screenSession.startWorking(handle.id)
 
-    const fakeAgent = { id: session.id, session } as NonNullable<Parameters<typeof ctx.systemPrompt.assemble>[0]>['agent']
+    const fakeAgent = { id: session.id, session } as NonNullable<NonNullable<Parameters<typeof ctx.systemPrompt.assemble>[0]>['agent']>
     const before = await ctx.systemPrompt.assemble({ agent: fakeAgent })
     expect(before.contexts.find(s => s.name === SCREEN_TAKEOVER_NOTICE_CONTEXT_NAME)?.text ?? '').toBe('')
 

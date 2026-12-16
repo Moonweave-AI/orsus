@@ -47,7 +47,7 @@ describe('computer-use-guard configuration and default app rules', () => {
   })
 
   it('rejects unknown keys, blank list items, empty locales, duplicate rule ids, and invalid PIDs', () => {
-    expect(() => resolveConfig(Object.assign({}, { extraKey: true }))).toThrow(/unknown config key "extraKey"/)
+    expect(() => resolveConfig(JSON.parse('{"extraKey":true}') as Partial<Config>)).toThrow(/unknown config key "extraKey"/)
     expect(() => resolveConfig({ passwordManagerIdentities: ['   '] })).toThrow(/passwordManagerIdentities\[0\]/)
     expect(() => resolveConfig({ commitVocabulary: { '': ['send'] } })).toThrow(/locale keys must be non-blank/)
     expect(() => resolveConfig({

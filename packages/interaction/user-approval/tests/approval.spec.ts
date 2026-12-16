@@ -933,7 +933,7 @@ describe('pending approval presentation and multi-level routing', () => {
       },
     }
 
-    const received: Array<{ readonly replayed?: boolean; readonly computerAct?: unknown }> = []
+    const received: Array<{ readonly replayed: boolean | undefined; readonly computerAct: unknown }> = []
     ctx.on('approval/request', (req) => {
       received.push({ replayed: req.replayed, computerAct: req.computerAct })
       return new Promise<ApprovalOutcome>(() => {})
