@@ -16,7 +16,7 @@ import {
 } from './types.ts'
 import { AUDIT_STREAM_KINDS } from './audit-stream-types.ts'
 import type { AuditStreamRecord } from './audit-stream-types.ts'
-import type { InboxActivationId, InboxAuditEntry, HumanInboxItem } from './types.ts'
+import type { ComputerActApprovalPayload, InboxActivationId, InboxAuditEntry, HumanInboxItem } from './types.ts'
 
 const epochMs = z.number().int().nonnegative()
 const itemId = z.string().min(1).transform(value => InboxItemId(value))
@@ -58,6 +58,52 @@ export const inboxRiskSchema = z.object({
   sandboxMode: z.enum(INBOX_RISK_MODES),
   note: z.string().min(1),
 })
+
+const computerActBoundsSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+})
+
+/** Schema of {@link ComputerActApprovalPayload} persisted on computer-use approval items. */
+export const computerActApprovalPayloadSchema: z.ZodType<ComputerActApprovalPayload> = z.object({
+  app: z.object({
+    name: z.string().min(1),
+    bundleId: z.string().min(1).optional(),
+    processName: z.string().min(1).optional(),
+  }),
+  targetLabel: z.string().min(1),
+  action: z.string().min(1),
+  declaredIntent: z.enum(['send', 'submit', 'delete', 'publish', 'pay', 'none']).optional(),
+  cropAttachmentId: z.string().min(1).optional(),
+  targetBounds: computerActBoundsSchema.optional(),
+  whatGoesOut: z.object({
+    summary: z.string().min(1),
+    recipients: z.array(z.string().min(1)).optional(),
+    fileName: z.string().min(1).optional(),
+    recipientFromUntrustedPage: z.boolean().optional(),
+  }),
+}).transform((raw): ComputerActApprovalPayload => ({
+  app: {
+    name: raw.app.name,
+    ...(raw.app.bundleId === undefined ? {} : { bundleId: raw.app.bundleId }),
+    ...(raw.app.processName === undefined ? {} : { processName: raw.app.processName }),
+  },
+  targetLabel: raw.targetLabel,
+  action: raw.action,
+  ...(raw.declaredIntent === undefined ? {} : { declaredIntent: raw.declaredIntent }),
+  ...(raw.cropAttachmentId === undefined ? {} : { cropAttachmentId: raw.cropAttachmentId }),
+  ...(raw.targetBounds === undefined ? {} : { targetBounds: raw.targetBounds }),
+  whatGoesOut: {
+    summary: raw.whatGoesOut.summary,
+    ...(raw.whatGoesOut.recipients === undefined ? {} : { recipients: raw.whatGoesOut.recipients }),
+    ...(raw.whatGoesOut.fileName === undefined ? {} : { fileName: raw.whatGoesOut.fileName }),
+    ...(raw.whatGoesOut.recipientFromUntrustedPage === undefined
+      ? {}
+      : { recipientFromUntrustedPage: raw.whatGoesOut.recipientFromUntrustedPage }),
+  },
+}))
 
 /** Schema of a stored {@link HumanInboxItem}. */
 export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
@@ -113,6 +159,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
     validUntil: epochMs.optional(),
     consumedAt: epochMs.optional(),
   }).optional(),
+  computerAct: computerActApprovalPayloadSchema.optional(),
 })
 
 /** Schema of a stored {@link InboxAuditEntry}. */

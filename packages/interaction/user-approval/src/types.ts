@@ -71,6 +71,49 @@ export interface ApprovalDecisionOrigin {
   readonly scope?: ApprovalDecisionScope | undefined
 }
 
+/** Wire-safe computer-action approval details shared between floating review cards and the Human Inbox. */
+export interface ComputerActApprovalPayload {
+  /** Target application identity displayed to the human approver. */
+  readonly app: {
+    /** Human-readable application name. */
+    readonly name: string
+    /** Platform bundle identifier when known. */
+    readonly bundleId?: string
+    /** Process name when known. */
+    readonly processName?: string
+  }
+  /** Accessible label, title, or control description targeted by the action. */
+  readonly targetLabel: string
+  /** Input action verb about to run (for example `'click'`, `'pressKey'`, `'typeText'`). */
+  readonly action: string
+  /** Model-declared committing intent when supplied. */
+  readonly declaredIntent?: 'send' | 'submit' | 'delete' | 'publish' | 'pay' | 'none'
+  /** Attachment id of a zoomed crop around the target from the latest captured frame, when available. */
+  readonly cropAttachmentId?: string
+  /** Target bounding rectangle in display or window coordinates, when resolved. */
+  readonly targetBounds?: {
+    /** Horizontal origin coordinate. */
+    readonly x: number
+    /** Vertical origin coordinate. */
+    readonly y: number
+    /** Bounding width. */
+    readonly width: number
+    /** Bounding height. */
+    readonly height: number
+  }
+  /** Agent-supplied summary of external or irreversible effects ("what goes out"), marked as agent summary in UI. */
+  readonly whatGoesOut: {
+    /** Concise summary of what leaves the machine or changes irreversibly. */
+    readonly summary: string
+    /** Target recipients or destinations when known. */
+    readonly recipients?: readonly string[]
+    /** File name being sent, uploaded, or removed when known. */
+    readonly fileName?: string
+    /** True when a recipient did not match the person's prompt or allowed contacts. */
+    readonly recipientFromUntrustedPage?: boolean
+  }
+}
+
 declare module '@moonweaveai/orsus-session/types' {
   interface SessionEventMap {
     /**
@@ -141,6 +184,8 @@ export interface PendingApprovalSnapshot {
   readonly matchedRule?: string
   /** Identifier of the requesting Resident or Agent, when supplied by the asker. */
   readonly agentId?: string
+  /** Computer-action crop and "what goes out" metadata shared by review cards and the Human Inbox. */
+  readonly computerAct?: ComputerActApprovalPayload
 }
 
 /** Client-safe payload declared for the approval answerer waterfall. */
@@ -184,6 +229,8 @@ export interface ApprovalRequestEvent {
   readonly matchedRule?: string
   /** Identifier of the requesting Resident or Agent; wire-ephemeral. */
   readonly agentId?: string
+  /** Computer-action crop and "what goes out" metadata shared by review cards and the Human Inbox; wire-ephemeral. */
+  readonly computerAct?: ComputerActApprovalPayload
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

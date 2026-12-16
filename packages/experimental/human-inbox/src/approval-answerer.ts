@@ -116,12 +116,14 @@ export function registerApprovalAnswerer(
         basis: req.callId === undefined ? {} : { trigger: `tool call ${req.callId}` },
         section: 'approvals',
         ...spaceId === undefined ? {} : { spaceId },
+        ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
         expiresAt: options.clock.now().getTime() + options.approvalTtlMinutes * 60_000,
       }, {
         sessionId: session.id,
         toolName: req.toolName,
         callId: req.callId,
         ...(req.freshApproval === true ? { freshApproval: true } : {}),
+        ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
       })
 
       if (req.signal?.aborted) {

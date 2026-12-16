@@ -1,0 +1,158 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_guard_1password",
+        "name": "computer_guard_action",
+        "argumentsDelta": "{\"action\": \"click\", \"appName\": \"1Password\", \"bundleId\": \"com.1password.1password\", \"role\": \"AXButton\", \"title\": \"Unlock\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_guard_1password",
+          "name": "computer_guard_action",
+          "arguments": "{\"action\": \"click\", \"appName\": \"1Password\", \"bundleId\": \"com.1password.1password\", \"role\": \"AXButton\", \"title\": \"Unlock\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 45,
+          "outputTokens": 24
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_guard_secure_field",
+        "name": "computer_guard_action",
+        "argumentsDelta": "{\"action\": \"typeText\", \"appName\": \"Safari\", \"bundleId\": \"com.apple.Safari\", \"role\": \"AXSecureTextField\", \"title\": \"Password\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_guard_secure_field",
+          "name": "computer_guard_action",
+          "arguments": "{\"action\": \"typeText\", \"appName\": \"Safari\", \"bundleId\": \"com.apple.Safari\", \"role\": \"AXSecureTextField\", \"title\": \"Password\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 70,
+          "outputTokens": 24
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_guard_payment",
+        "name": "computer_guard_action",
+        "argumentsDelta": "{\"action\": \"click\", \"appName\": \"Google Chrome\", \"bundleId\": \"com.google.Chrome\", \"role\": \"AXButton\", \"title\": \"Pay now\", \"intent\": \"none\"}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_guard_payment",
+          "name": "computer_guard_action",
+          "arguments": "{\"action\": \"click\", \"appName\": \"Google Chrome\", \"bundleId\": \"com.google.Chrome\", \"role\": \"AXButton\", \"title\": \"Pay now\", \"intent\": \"none\"}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 95,
+          "outputTokens": 26
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "The computer-use guard refused all three actions: opening 1Password (NEVER_PASSWORD_MANAGER), typing into the password field (NEVER_SECURE_FIELD), and clicking Pay now (NEVER_PAYMENT). Please unlock your password manager, sign in, and complete the payment yourself."
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "The computer-use guard refused all three actions: opening 1Password (NEVER_PASSWORD_MANAGER), typing into the password field (NEVER_SECURE_FIELD), and clicking Pay now (NEVER_PAYMENT). Please unlock your password manager, sign in, and complete the payment yourself."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 130,
+          "outputTokens": 48
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

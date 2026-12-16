@@ -275,8 +275,15 @@ export function registerSessionMirrors(
           basis: { trigger: `${SESSION_APPROVAL_TRIGGER}${req.callId ?? session.id}` },
           section: 'approvals',
           ...spaceId === undefined ? {} : { spaceId },
+          ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
           mirrored: true,
-        }, { sessionId: session.id, toolName: req.toolName, callId: req.callId, ...(fresh ? { freshApproval: true } : {}) })
+        }, {
+          sessionId: session.id,
+          toolName: req.toolName,
+          callId: req.callId,
+          ...(fresh ? { freshApproval: true } : {}),
+          ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
+        })
         itemId = item.id
       } catch (error) {
         if (!(error instanceof InboxUrgencyRejected)) ctx.logger.warn(`human-inbox: mirroring '${req.toolName}' failed: ${String(error)}`)

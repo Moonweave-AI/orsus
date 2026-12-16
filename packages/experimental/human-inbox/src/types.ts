@@ -10,6 +10,7 @@ import type { MemberRef, PrincipalId } from '@moonweaveai/orsus-experimental-res
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ToolCallId } from '@moonweaveai/orsus-llm/brand'
 import type { AskUserQuestionAnswer } from '@moonweaveai/orsus-user-questions/types'
+import type { ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
 import type { AuditStreamService } from './audit-stream-types.ts'
 
 /**
@@ -20,6 +21,7 @@ export type InboxActivationId = Branded<'AutonomyActivationId'>
 
 export type { MemberRef, PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
 export type { FactId } from '@moonweaveai/orsus-experimental-memory/types'
+export type { ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
 export * from './audit-stream-types.ts'
 
 /** Identifies one inbox item. */
@@ -353,6 +355,8 @@ export interface HumanInboxItem {
   readonly mirrored?: boolean | undefined
   /** Present on an `approval` item posted for a suspended unattended activation; see {@link InboxContinuation}. */
   readonly continuation?: InboxContinuation | undefined
+  /** Computer-action crop and "what goes out" metadata of a CUA `approval` item, shared with the floating review bar. */
+  readonly computerAct?: ComputerActApprovalPayload | undefined
 }
 
 /**
@@ -419,6 +423,8 @@ export interface NewInboxItem {
   readonly actions?: readonly InboxAction[] | undefined
   /** Marks a mirrored Session request; see {@link HumanInboxItem.mirrored}. */
   readonly mirrored?: boolean | undefined
+  /** Computer-action crop and "what goes out" metadata of a CUA `approval` item. */
+  readonly computerAct?: ComputerActApprovalPayload | undefined
 }
 
 /**

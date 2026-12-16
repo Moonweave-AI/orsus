@@ -913,4 +913,56 @@ describe('pending approval presentation and multi-level routing', () => {
     expect(ctx.approval.resolvePending(secondPending.requestId, 'allowed-once')).toBe(true)
     await expect(second).resolves.toEqual({ outcome: 'allowed-once', scope: 'once' })
   })
+
+  it('preserves computerAct payload across approval/request, listPending, and replayPending', async () => {
+    const ctx = new Context()
+    await ctx.plugin(ApprovalService)
+    const { agent } = fakeAgent()
+    const computerAct = {
+      app: { name: 'Mail', bundleId: 'com.apple.mail', processName: 'Mail' },
+      targetLabel: 'Send',
+      action: 'click',
+      declaredIntent: 'send' as const,
+      cropAttachmentId: 'att-crop-42',
+      targetBounds: { x: 640, y: 400, width: 88, height: 32 },
+      whatGoesOut: {
+        summary: 'Agent summary: Send Q4 deck to yuki@example.invalid',
+        recipients: ['yuki@example.invalid'],
+        fileName: 'q4-deck.pdf',
+        recipientFromUntrustedPage: false,
+      },
+    }
+
+    const received: Array<{ readonly replayed?: boolean; readonly computerAct?: unknown }> = []
+    ctx.on('approval/request', (req) => {
+      received.push({ replayed: req.replayed, computerAct: req.computerAct })
+      return new Promise<ApprovalOutcome>(() => {})
+    })
+
+    const pending = ctx.approval.request({
+      agent,
+      requestId: ApprovalRequestId('req-cua-1'),
+      toolName: 'cua',
+      reason: 'Send email with attachment',
+      freshApproval: true,
+      computerAct,
+    })
+    await Promise.resolve()
+
+    expect(received).toHaveLength(1)
+    expect(received[0]?.computerAct).toEqual(computerAct)
+    expect(ctx.approval.listPending(agent.session.id)).toMatchObject([{
+      requestId: ApprovalRequestId('req-cua-1'),
+      freshApproval: true,
+      computerAct,
+    }])
+
+    expect(ctx.approval.replayPending(agent.session.id)).toBe(1)
+    await Promise.resolve()
+    expect(received).toHaveLength(2)
+    expect(received[1]).toEqual({ replayed: true, computerAct })
+
+    expect(ctx.approval.resolvePending(ApprovalRequestId('req-cua-1'), 'allowed-once')).toBe(true)
+    await expect(pending).resolves.toBe('allowed-once')
+  })
 })

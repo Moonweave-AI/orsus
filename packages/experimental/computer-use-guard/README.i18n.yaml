@@ -1,0 +1,55 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/computer-use-guard/README.md
+/:
+  en: ad158465992b3cad
+  zh: c6ce070a7e5d341c
+/moonweaveai-orsus-experimental-computer-use-guard:
+  en: 7dba719dca663a35
+  zh: a0d0f57bebd0e6a8
+/moonweaveai-orsus-experimental-computer-use-guard/summary:
+  en: 0daf34ea347107ef
+  zh: d9f972ad33b3a3b8
+/moonweaveai-orsus-experimental-computer-use-guard/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 9f0336825ccdaacd
+/moonweaveai-orsus-experimental-computer-use-guard/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-orsus-experimental-computer-use-guard/use-this-package/when-to-choose-it:
+  en: 6989c32db66d615a
+  zh: 4825236e15e5b8ed
+/moonweaveai-orsus-experimental-computer-use-guard/use-this-package/minimal-configuration:
+  en: d08ee7484b1569a6
+  zh: 71300c3598980966
+/moonweaveai-orsus-experimental-computer-use-guard/use-this-package/using-the-plugin-and-exports:
+  en: 522eb513d39c4555
+  zh: d7b700ae4d9e22a2
+/moonweaveai-orsus-experimental-computer-use-guard/understand-the-implementation:
+  en: df7728be1b0e8dad
+  zh: 473f235833fbf666
+/moonweaveai-orsus-experimental-computer-use-guard/further-exploration:
+  en: 4254abb7474891fe
+  zh: 804f4185993a2168
+/moonweaveai-orsus-experimental-computer-use-guard/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-computer-use-guard/model-experience/refusals-and-approval-gating:
+  en: 308b0d6a25408e8e
+  zh: 65d3bc3d8df5150b
+/moonweaveai-orsus-experimental-computer-use-guard/model-experience/refusals-and-approval-gating/what-the-model-sees:
+  en: ac0f866a08cd7af6
+  zh: 89bb9e138a9a2c81
+/moonweaveai-orsus-experimental-computer-use-guard/model-experience/refusals-and-approval-gating/token-effect:
+  en: 527559498102d30b
+  zh: ab70fdefa22e8190
+/moonweaveai-orsus-experimental-computer-use-guard/model-experience/refusals-and-approval-gating/kv-cache-effect:
+  en: 17075a901466f132
+  zh: dcd61504ef700b72
+/moonweaveai-orsus-experimental-computer-use-guard/known-limitations-and-deferred-work:
+  en: 81afc3806b0fd861
+  zh: 8d186b9e756944ea
+/moonweaveai-orsus-experimental-computer-use-guard/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea
