@@ -37,11 +37,11 @@ kind: "package-reference"
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-`resolve()` 捕获 Provider 实例、录音和语言。`transcribe()` 拒绝已撤销或替换的注册。注册的清理函数先拒绝新请求，再取消已接收的请求并等待 Provider 完成；Provider 必须响应取消。服务不会回退到其他识别器或上传音频。
+`resolve()` 捕获 Provider 实例、录音和语言。`transcribe()` 拒绝已撤销或替换的注册。`resolveStream()` 应用组合配置默认值，校验单声道 PCM-16 采样率（`16000`、`24000` 或 `48000` Hz），检查 Provider 可用性与语言支持，并在 Provider 未实现 `openStream()` 时明确报错。`openStream()` 接受已解析的 `SpeechStreamSpec` 或原始 `SpeechStreamRequest`，将调用方取消信号与注册生命周期合并，并追踪所有活跃流，使卸载 Provider 或释放服务时会中止并等待每个活跃流完成清理。注册的清理函数先拒绝新请求，再取消已接收的请求与活跃流并等待清理完成；Provider 必须响应取消。服务不会回退到其他识别器或上传音频。
 
-`defaultProvider` 与 `language` 是 volatile Config 字段：`configure()` 通过 `settings` 服务把传入的字段写入本插件的 profile 条目，运行中的实例无需重挂载即可读到更新值；保存覆盖值之前使用组合配置默认值。Settings 使用条目配置中的 id（`entry.options.id`）定位条目，不包含 Loader 的 Include 路径。没有 `settings` 或 profile 条目时 `configure()` 失败，并在保存前拒绝所选 Provider 不支持的语言。Provider 通过 `languages` 公布支持的语言提示；`resolve()` 在转写前校验所选提示。观察者通过完整 `SpeechSnapshot` 接收 Provider 拥有的准备状态；关闭观察者不会取消准备。
+`defaultProvider` 与 `language` 是 volatile Config 字段：`configure()` 通过 `settings` 服务把传入的字段写入本插件的 profile 条目，运行中的实例无需重挂载即可读到更新值；保存覆盖值之前使用组合配置默认值。Settings 使用条目配置中的 id（`entry.options.id`）定位条目，不包含 Loader 的 Include 路径。没有 `settings` 或 profile 条目时 `configure()` 失败，并在保存前拒绝所选 Provider 不支持的语言。Provider 通过 `languages` 公布支持的语言提示，通过 `streaming` 公布实时流式支持；`resolve()` 与 `resolveStream()` 在识别前校验所选提示。观察者通过完整 `SpeechSnapshot` 接收 Provider 拥有的准备状态；关闭观察者不会取消准备。
 
-`./wave` 辅助函数为 Remote 消费者与原生识别进程校验规范的 16 kHz 单声道 PCM16 WAV。两者均在解码采样前拒绝不一致的头部和长度。
+`./wave` 辅助函数为 Remote 消费者与原生识别进程校验规范的 16 kHz 单声道 PCM16 WAV。`./fake-stream` 入口（同时由包根入口重导出）提供 `FakeSpeechStreamProvider`，用于无密钥测试中确定性地编排或交互控制流式语音事件。
 
 </details>
 
@@ -67,7 +67,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 仅支持完整录音转写。服务没有流式识别或语音合成方法。
+- 服务不包含语音合成方法。未实现 `openStream()` 的 Provider 仅支持完整录音转写。
 
 -----
 

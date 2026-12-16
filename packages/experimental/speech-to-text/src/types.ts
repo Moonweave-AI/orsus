@@ -19,6 +19,8 @@ export interface SpeechProviderInfo {
   readonly location: 'host-local' | 'cloud'
   /** Accepted language hints, including automatic detection when supported. */
   readonly languages: readonly string[]
+  /** True when the provider exposes real-time streaming recognition through {@link SpeechProvider.openStream}. */
+  readonly streaming?: boolean
   readonly setupEstimate?: SpeechSetupEstimate
   /** Origins offered for an explicit preparation download; omitted or empty when no choice applies. */
   readonly downloadSources?: readonly string[]
@@ -111,6 +113,47 @@ export interface Transcript {
   readonly inferenceSeconds: number
 }
 
+/** Supported mono PCM-16 input sample rates in Hz for real-time streaming recognition. */
+export type SpeechSampleRate = 16000 | 24000 | 48000
+
+/** Incremental recognition event emitted by a live {@link SpeechStream}. */
+export type SpeechStreamEvent =
+  | { readonly kind: 'speech-start' }
+  | { readonly kind: 'partial'; readonly text: string }
+  | { readonly kind: 'speech-end' }
+  | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
+
+/** Live real-time speech recognition stream accepting mono PCM-16 frames and emitting incremental events. */
+export interface SpeechStream extends AsyncDisposable {
+  /**
+   * Feed one mono signed 16-bit PCM frame (typically 20 ms) into the stream.
+   * @param frame - mono PCM-16 audio samples at the stream's resolved sample rate.
+   */
+  push(frame: Int16Array): void
+  /** Signal end of caller audio so pending speech flushes to a final event. */
+  finish(): void
+  /** Incremental recognition events produced until finish, disposal, or cancellation. */
+  readonly results: AsyncIterable<SpeechStreamEvent>
+}
+
+/** Caller streaming selection before composition defaults are resolved. */
+export interface SpeechStreamRequest {
+  readonly language?: string
+  readonly providerId?: SpeechProviderId
+  readonly sampleRate: SpeechSampleRate
+}
+
+/** Resolved streaming input passed to a provider's {@link SpeechProvider.openStream}. */
+export interface SpeechStreamInput {
+  readonly language: string
+  readonly sampleRate: SpeechSampleRate
+}
+
+/** Resolved streaming selection pins the exact registered provider, including its lifetime. */
+export interface SpeechStreamSpec extends SpeechStreamInput {
+  readonly provider: SpeechProvider
+}
+
 /** One replaceable recognizer. It owns preparation, execution, and cancellation. */
 export interface SpeechProvider {
   readonly info: SpeechProviderInfo
@@ -122,6 +165,13 @@ export interface SpeechProvider {
    * @returns final text and measured audio/inference durations.
    */
   transcribe(input: SpeechInput, signal: AbortSignal): Promise<Transcript>
+  /**
+   * Open one real-time streaming recognition session.
+   * @param input - resolved language hint and PCM-16 mono sample rate.
+   * @param signal - caller or registration cancellation; providers abort work and settle cleanup.
+   * @returns a disposable live speech stream.
+   */
+  openStream?(input: SpeechStreamInput, signal: AbortSignal): SpeechStream
 }
 
 /** Caller selection before composition defaults are resolved. */
