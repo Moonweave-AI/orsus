@@ -20,6 +20,8 @@ import {
   DESKTOP_HOST_RUNTIME_FILES,
   DESKTOP_PACKAGES_DIR,
   DESKTOP_PACKAGE_SET_FILE,
+  assertNoExcludedDesktopPackages,
+  isExcludedDesktopPackage,
   parseDesktopCorePackageSet,
   type DesktopCorePackageRecord,
 } from '../src/core-package-set.ts'
@@ -69,6 +71,9 @@ export function selectDesktopPackageClosure(
     selected.set(name, packed)
     for (const section of REQUIRED_DEPENDENCY_SECTIONS) {
       for (const dependency of dependencyNames(packed.manifest, section)) {
+        if (isExcludedDesktopPackage(dependency)) {
+          throw new Error(`desktop package set: ${name} requires excluded legacy package ${dependency}`)
+        }
         if (available.has(dependency)) visit(dependency)
         else if (workspaceNames.has(dependency)) {
           throw new Error(`desktop package set: ${name} requires unpacked package ${dependency}`)
@@ -76,6 +81,7 @@ export function selectDesktopPackageClosure(
       }
     }
     for (const dependency of dependencyNames(packed.manifest, OPTIONAL_DEPENDENCY_SECTION)) {
+      if (isExcludedDesktopPackage(dependency)) continue
       if (available.has(dependency)) visit(dependency)
     }
   }
@@ -83,6 +89,7 @@ export function selectDesktopPackageClosure(
     if (!available.has(name)) throw new Error(`desktop package set: packed inputs omit ${name}`)
     visit(name)
   }
+  assertNoExcludedDesktopPackages(selected.keys())
   return [...selected.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, packed]) => packed)
 }
 
