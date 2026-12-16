@@ -10,9 +10,8 @@ import type { ViewFrame } from '../src/types.ts'
 
 function createManualClock(nowMs: number): Clock {
   return {
+    ...systemClock,
     now: () => new Date(nowMs),
-    setTimeout: (cb, ms) => systemClock.setTimeout(cb, ms),
-    clearTimeout: (handle) => { systemClock.clearTimeout(handle) },
   }
 }
 

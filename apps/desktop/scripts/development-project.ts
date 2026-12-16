@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { assertNoExcludedDesktopPackages, isExcludedDesktopPackage } from '../src/core-package-set.ts'
 import { createDevelopmentProjectMetadata } from '../src/project-manager.ts'
 import type { DesktopRelease } from '../src/release.ts'
 import { DESKTOP_RUNTIME_FILE, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
@@ -78,12 +79,15 @@ function mirrorDependencyLinks(sourceRoot: string, destinationRoot: string): str
       mkdirSync(join(destinationRoot, entry.name), { recursive: true })
       for (const scoped of readdirSync(source, { withFileTypes: true })) {
         if (!scoped.isDirectory() && !scoped.isSymbolicLink()) continue
+        const packageName = `${entry.name}/${scoped.name}`
+        if (isExcludedDesktopPackage(packageName)) continue
         linkDirectory(join(source, scoped.name), join(destinationRoot, entry.name, scoped.name))
-        names.push(`${entry.name}/${scoped.name}`)
+        names.push(packageName)
       }
       continue
     }
     if (entry.isDirectory() || entry.isSymbolicLink()) {
+      if (isExcludedDesktopPackage(entry.name)) continue
       linkDirectory(source, join(destinationRoot, entry.name))
       names.push(entry.name)
     }
@@ -162,6 +166,7 @@ export function prepareDevelopmentProject(options: DevelopmentProjectOptions): s
     const manifest = readManifest(join(destinationModules, name, 'package.json'))
     return typeof manifest.version === 'string' ? [{ name, version: manifest.version, path: `node_modules/${name}` }] : []
   })
+  assertNoExcludedDesktopPackages(sharedPackages.map(pkg => pkg.name), 'desktop development')
   const runtime: DesktopRuntimeDescriptor = { schemaVersion: 1, release: options.release,
     ...desktopTargetPlatform(options.target), sharedPackages, files: [] }
   writeFileSync(join(options.projectDir, DESKTOP_RUNTIME_FILE), `${JSON.stringify(runtime, undefined, 2)}\n`)

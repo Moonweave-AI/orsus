@@ -6,7 +6,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
+import { DEFAULT_SCREEN_BAR_CONFIG, resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
 
 export { Config, DEFAULT_SCREEN_BAR_CONFIG, resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
 export {
@@ -38,6 +38,6 @@ export const name = 'experimental-client-ui-screen-bar'
  * @param _ctx - Host Cordis context.
  * @param rawConfig - Optional configuration overrides validated via {@link resolveScreenBarConfig}.
  */
-export function apply(_ctx: Context, rawConfig: Partial<ScreenBarPluginConfig> = {}): void {
+export function apply(_ctx: Context, rawConfig: ScreenBarPluginConfig = DEFAULT_SCREEN_BAR_CONFIG): void {
   resolveScreenBarConfig(rawConfig)
 }

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
+import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskListSnapshot, DeskThumbnailBatch } from '../src/types.ts'
 import { computeComputerDockLayout, MIN_CONVERSATION_COLUMN_PX, nextComputerDockSize } from '../src/client/dock-layout.ts'
-import { EnvironmentTab } from '../src/client/EnvironmentTab.tsx'
-import { en, NS, type EnvironmentViewKey } from '../src/client/locales.ts'
+import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
+import { en } from '../src/client/locales.ts'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from '../src/client/model.ts'
 import { FakeRemote, ok, SESSION } from './support/client-fakes.client.ts'
 
@@ -14,15 +15,16 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function t(key: EnvironmentViewKey, params?: Readonly<Record<string, string | number>>): string {
-  let text = en[key]
+const enTable: Record<string, string> = en
+const t = ((key: string, params?: Readonly<Record<string, string | number>>): string => {
+  let text = enTable[key] ?? key
   if (params !== undefined) {
     for (const [k, v] of Object.entries(params)) {
       text = text.replaceAll(`{${k}}`, String(v))
     }
   }
   return text
-}
+}) as TranslateNS<'environmentView'>
 
 function makeDeskSnapshot(overrides: Partial<DeskListSnapshot> = {}): DeskListSnapshot {
   return {
@@ -112,15 +114,13 @@ function renderDock(model: EnvironmentViewModel) {
         () => selector(model.state.getSnapshot()),
         () => selector(model.state.getSnapshot()),
       )
-    return (
-      <EnvironmentTab
-        sessionId={SESSION}
-        model={model}
-        useView={useView}
-        t={t}
-        locale={NS as never}
-      />
-    )
+    const props = {
+      sessionId: SESSION,
+      model,
+      useView,
+      t,
+    } as EnvironmentTabProps
+    return <EnvironmentTab {...props} />
   }
   return render(<Harness />)
 }

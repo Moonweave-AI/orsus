@@ -1984,6 +1984,18 @@ export interface Config {
    * When `true`, expose the supervised `desktop` (CUA) surface even when the Session runs in Host mode.
    */
   allowHostDesktop: boolean
+  /** Milliseconds between Host desktop preview refreshes while a Host desktop view stream is open. */
+  hostDesktopCaptureIntervalMs: number
+  /** Milliseconds to yield to a fresh `cua/preview-frame` event before sampling `ctx.hostScreen`. */
+  hostDesktopCuaGraceMs: number
+  /** Target width in pixels for on-demand Desktop Strip thumbnails. */
+  deskThumbnailWidth: number
+  /** Target height in pixels for on-demand Desktop Strip thumbnails. */
+  deskThumbnailHeight: number
+  /** Refresh interval in milliseconds advertised to visible Desktop Strip clients. */
+  deskThumbnailIntervalMs: number
+  /** JPEG quality (1-100) for Desktop Strip thumbnails. */
+  deskThumbnailQuality: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-environment-view -->
@@ -2091,6 +2103,45 @@ export interface KnowledgeConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-knowledge -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-screen-bar -->
+<a id="moonweaveaiorsus-experimental-client-ui-screen-bar"></a>
+
+## `@moonweaveai/orsus-experimental-client-ui-screen-bar`
+
+- `refs`: `SpeechSampleRate` (`@moonweaveai/orsus-experimental-speech-to-text/types`)
+- `source`: [`packages/experimental/client-ui-screen-bar/src/config.ts:12`](../packages/experimental/client-ui-screen-bar/src/config.ts)
+
+```ts config-catalog
+/** Validated configuration object accepted by Cordis loader entries for this package. */
+export interface ScreenBarPluginConfig {
+  /** Milliseconds an unchanged partial transcript must remain stable before speculative task start. */
+  readonly speculativeStableMs: number
+  /** Minimum character count required before speculative task start triggers. */
+  readonly speculativeMinChars: number
+  /** Maximum RMS audio energy level allowed during the stable partial window before speculative start. */
+  readonly speculativeEnergyCeiling: number
+  /** Target refresh rate in frames per second for the live voice waveform indicator. */
+  readonly waveformFps: number
+  /** Countdown duration in milliseconds before a human-takeover pause automatically resumes. */
+  readonly pauseResumeMs: number
+  /** Window in milliseconds for detecting a double-Escape stop or draft-clear chord. */
+  readonly stopChordMs: number
+  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on the dictation shortcut. */
+  readonly pushToTalkHoldMs: number
+  /** Duration in milliseconds that a mid-run voice steering echo remains visible in the bar. */
+  readonly heardEchoMs: number
+  /** Polling interval in milliseconds for refreshing OS permission statuses while the first-use sheet is visible. */
+  readonly permissionsPollMs: number
+  /** PCM input sample rate in Hertz encoded into `OAF1` voice frames. */
+  readonly audioSampleRate: SpeechSampleRate
+  /** Duration in milliseconds of each PCM frame sent over the voice channel. */
+  readonly audioFrameMs: number
+  /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
+  readonly defaultAgentName: string
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-screen-bar -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-space-views -->
 <a id="moonweaveaiorsus-experimental-client-ui-space-views"></a>
@@ -2224,6 +2275,12 @@ export interface Config {
   pythonCommand: string
   /** Keep one persistent Python AT-SPI2 + window-metadata JSON-RPC daemon per container desktop session. */
   persistentDaemon: boolean
+  /** Default width in pixels for on-demand Desktop Strip thumbnails. */
+  thumbnailWidth: number
+  /** Default height in pixels for on-demand Desktop Strip thumbnails. */
+  thumbnailHeight: number
+  /** Default JPEG quality (1-100) for on-demand Desktop Strip thumbnails. */
+  thumbnailQuality: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-env -->
@@ -5066,7 +5123,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-screen-session`
 
 - `inject`: `sessions`
-- `source`: [`packages/experimental/screen-session/src/config.ts:39`](../packages/experimental/screen-session/src/config.ts)
+- `source`: [`packages/experimental/screen-session/src/config.ts:50`](../packages/experimental/screen-session/src/config.ts)
 
 ```ts config-catalog
 /** Validated deployment configuration of `@moonweaveai/orsus-experimental-screen-session`. */
@@ -5079,6 +5136,10 @@ export interface Config {
   readonly takeover: TakeoverConfig
   /** Double-Escape stop chord window in milliseconds (default 1000). */
   readonly stopChordMs: number
+  /** Automatic lifetime in milliseconds for `cua.annotate` teach marks before clearing (default 20000). */
+  readonly teachMarkLifetimeMs: number
+  /** Global pinned preference storage and session-open recall configuration. */
+  readonly preferences: PreferencesConfig
   /** Default resident agent id filled by `resolve()` when a request omits `agent`. */
   readonly defaultAgent: string
   /** Computer-use provider name bound to opened full-screen sessions. */
@@ -5104,6 +5165,16 @@ export interface TakeoverConfig {
   readonly thresholdPx: number
   /** Milliseconds of person stillness before auto-resume unless pinned (default 2500). */
   readonly resumeAfterMs: number
+}
+
+/** Validated memory-backed "How you like things done" preference storage and recall configuration. */
+export interface PreferencesConfig {
+  /** Global memory scope identifier (`{ layer: 'global', id }`, default `'default'`). */
+  readonly scopeId: string
+  /** Maximum active global preference facts recalled per listing or session open (default `32`). */
+  readonly maxFacts: number
+  /** Include the global `profile` Mental Model summary alongside preferences at session open (default `true`). */
+  readonly includeProfileSummary: boolean
 }
 
 /** Per-preset pacing configuration validated by {@link Config}. */

@@ -66,6 +66,7 @@
     "@moonweaveai/orsus-experimental-client-ui-customize": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-environment-view": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-people": "workspace:*",
+    "@moonweaveai/orsus-experimental-client-ui-screen-bar": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-session-workbench": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-space-views": "workspace:*",
     "@moonweaveai/orsus-experimental-client-ui-work": "workspace:*",

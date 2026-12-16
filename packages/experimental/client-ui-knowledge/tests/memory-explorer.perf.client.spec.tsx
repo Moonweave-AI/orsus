@@ -17,7 +17,7 @@ import {
   projectMemoryModel,
   type MemoryWorkspaceFilters,
 } from '../src/client/memory/state/model.ts'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.ts'
+import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 
 afterEach(() => { cleanup() })
 

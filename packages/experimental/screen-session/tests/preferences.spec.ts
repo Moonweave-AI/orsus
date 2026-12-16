@@ -357,7 +357,7 @@ describe('MM-4 "How you like things done" global pinned preferences', () => {
     const unrelatedFactId = engine.addUnrelatedGlobalFact('User timezone is Asia/Tokyo')
 
     await ctx.plugin(SessionStore)
-    ctx.provide('memoryEngine', engine as OrsusMemoryEngineService)
+    ctx.provide('memoryEngine', engine as Partial<OrsusMemoryEngineService> as OrsusMemoryEngineService)
     await ctx.plugin(createScreenSessionPlugin({ clock }), Config({}))
 
     // Add two global pinned preferences.
@@ -466,7 +466,7 @@ describe('MM-4 "How you like things done" global pinned preferences', () => {
     const adapter = new CapturingLlmAdapter()
     await mountAgentLoopTestDependencies(ctx)
     ctx.llm.registerAdapter(['test-provider'], adapter)
-    ctx.provide('memoryEngine', engine as OrsusMemoryEngineService)
+    ctx.provide('memoryEngine', engine as Partial<OrsusMemoryEngineService> as OrsusMemoryEngineService)
     await ctx.plugin(createScreenSessionPlugin({ clock }), Config({}))
     const loop = await mountAgentLoopTestHarness(ctx)
     ctx.screenSession.registerDisplayProvider(new FakeDisplayProvider({ clock }))

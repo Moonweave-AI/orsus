@@ -633,22 +633,27 @@ function isErrnoCode(err: unknown, code: string): boolean {
 
 function isLikelyOfflineError(err: unknown): boolean {
   if (err instanceof ModelGatewayError && err.code === 'NETWORK_ERROR') return true
-  if (typeof err === 'object' && err !== null && 'code' in err) {
-    const code = String(err.code)
-    if (
-      code === 'ENOTFOUND' ||
-      code === 'EAI_AGAIN' ||
-      code === 'ECONNREFUSED' ||
-      code === 'ENETUNREACH' ||
-      code === 'EHOSTUNREACH' ||
-      code === 'ECONNRESET' ||
-      code === 'ETIMEDOUT'
-    ) {
-      return true
+  if (err instanceof TypeError) return true
+  if (typeof err === 'object' && err !== null) {
+    if ('code' in err) {
+      const code = String(err.code)
+      if (
+        code === 'ENOTFOUND' ||
+        code === 'EAI_AGAIN' ||
+        code === 'ECONNREFUSED' ||
+        code === 'ENETUNREACH' ||
+        code === 'EHOSTUNREACH' ||
+        code === 'ECONNRESET' ||
+        code === 'ETIMEDOUT'
+      ) {
+        return true
+      }
+    }
+    if ('cause' in err && err.cause !== undefined && err.cause !== err) {
+      return isLikelyOfflineError(err.cause)
     }
   }
-  const message = err instanceof Error ? err.message : String(err)
-  return /\b(?:fetch failed|enotfound|eai_again|econnrefused|enetunreach|ehostunreach|offline|network)\b/iu.test(message)
+  return false
 }
 
 function createIdleReindexStatus(): BackgroundReindexStatus {

@@ -289,6 +289,9 @@
       config:
         dataRoot: !!js dshHomePath('models', 'speech')
 
+    - id: client-ui-screen-bar
+      name: '@moonweaveai/orsus-experimental-client-ui-screen-bar'
+
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'
 

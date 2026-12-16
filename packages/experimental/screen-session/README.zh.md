@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`ctx.screenSession` 负责本机全屏计算机操作会话的状态机。它依据校验后的配置将调用方请求显式解析为冻结规格，将每次全屏运行绑定到现有或新建的工作 Session，记录读取必需的 `screen/opened` 与 `screen/closed` Session 事件，在根总线上发布驱动悬浮条与覆盖层窗口的 `screen/state` 更新，管理教学与执行引导及可配置的教学标注生命周期，将“帮我做了，并且……”追问从 `teaching` 过渡到 `working`，在 `ctx.memoryEngine` 中存储全局置顶用户偏好并在会话打开时召回至已记录的运行时上下文，通过可注入时钟管理鼠标与键盘接管计时器，执行双击 Escape 停止和弦，将敏感步骤路由到共享审批编号，并提供面向无密钥测试与快照的确定性 `FakeDisplayProvider`。
+`ctx.screenSession` 负责本机全屏计算机操作会话状态机。它将请求解析为冻结规格，把每次运行绑定到 Session，记录 `screen/opened` 与 `screen/closed` 事件，发布驱动悬浮条与覆盖层的 `screen/state` 更新，管理教学标注与“帮我做了，并且……”切换，经由 `ctx.memoryEngine` 存储并召回全局置顶偏好，驱动接管计时器与双击 Escape 停止和弦，通过共享审批编号路由敏感审查，并提供面向无密钥测试的 `FakeDisplayProvider`。
 
 ## 目录
 

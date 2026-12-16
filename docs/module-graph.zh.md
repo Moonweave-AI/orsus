@@ -286,6 +286,7 @@ flowchart TD
     pkg_experimental_client_ui_knowledge["experimental-client-ui-knowledge"]
     pkg_experimental_client_ui_messages["experimental-client-ui-messages"]
     pkg_experimental_client_ui_people["experimental-client-ui-people"]
+    pkg_experimental_client_ui_screen_bar["experimental-client-ui-screen-bar"]
     pkg_experimental_client_ui_session_workbench["experimental-client-ui-session-workbench"]
     pkg_experimental_client_ui_space_views["experimental-client-ui-space-views"]
     pkg_experimental_client_ui_voice_input["experimental-client-ui-voice-input"]
@@ -1441,6 +1442,7 @@ flowchart TD
   pkg_experimental_human_inbox --> pkg_storage_domain
   pkg_experimental_human_inbox --> pkg_user_approval
   pkg_experimental_human_inbox --> pkg_user_questions
+  pkg_experimental_screen_session --> pkg_experimental_memory
   pkg_experimental_screen_session --> pkg_experimental_resident
   pkg_experimental_screen_session --> pkg_llm
   pkg_experimental_screen_session --> pkg_session
@@ -2362,6 +2364,7 @@ flowchart TD
 | [`experimental-client-ui-files`](../packages/experimental/client-ui-files) | `experimental` | — |
 | [`experimental-client-ui-messages`](../packages/experimental/client-ui-messages) | `experimental` | — |
 | [`experimental-client-ui-people`](../packages/experimental/client-ui-people) | `experimental` | — |
+| [`experimental-client-ui-screen-bar`](../packages/experimental/client-ui-screen-bar) | `experimental` | — |
 | [`experimental-client-ui-voice-input`](../packages/experimental/client-ui-voice-input) | `experimental` | — |
 | [`experimental-client-ui-work`](../packages/experimental/client-ui-work) | `experimental` | — |
 | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | `experimental` | — |
@@ -2609,7 +2612,7 @@ flowchart TD
 | [`experimental-client-ui-environment-view`](../packages/experimental/client-ui-environment-view) | `experimental` | [`mcp-client`](../packages/mcp/mcp-client), [`subprocess-remote-helper`](../packages/ssh/subprocess-remote-helper), [`util-time`](../packages/util/time) |
 | [`experimental-client-ui-knowledge`](../packages/experimental/client-ui-knowledge) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain) |
 | [`experimental-human-inbox`](../packages/experimental/human-inbox) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`mcp-client`](../packages/mcp/mcp-client), [`sandbox-policy`](../packages/sandbox/sandbox-policy), [`session`](../packages/core/session), [`space`](../packages/workspace/space), [`storage-domain`](../packages/storage/storage-domain), [`user-approval`](../packages/interaction/user-approval), [`user-questions`](../packages/interaction/user-questions) |
-| [`experimental-screen-session`](../packages/experimental/screen-session) | `experimental` | [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`user-approval`](../packages/interaction/user-approval) |
+| [`experimental-screen-session`](../packages/experimental/screen-session) | `experimental` | [`experimental-memory`](../packages/experimental/memory), [`experimental-resident`](../packages/experimental/resident), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`system-prompt`](../packages/core/system-prompt), [`user-approval`](../packages/interaction/user-approval) |
 | [`tool-session-query`](../packages/experimental/tool-session-query) | `experimental` | [`agent`](../packages/core/agent), [`llm`](../packages/llm/llm), [`session`](../packages/core/session), [`session-projection`](../packages/session/session-projection), [`session-query`](../packages/session-query/session-query), [`system-prompt`](../packages/core/system-prompt), [`timeout`](../packages/util/timeout), [`tools`](../packages/core/tools) |
 | [`webhook-github`](../packages/experimental/webhook-github) | `experimental` | [`credentials`](../packages/credentials/credentials), [`host-webserver`](../packages/host/webserver), [`session`](../packages/core/session), [`webhook`](../packages/experimental/webhook) |
 | [`data-sources`](../packages/workspace/data-sources) | `workspace` | [`data-tree`](../packages/workspace/data-tree), [`session`](../packages/core/session), [`session-query`](../packages/session-query/session-query), [`space`](../packages/workspace/space) |

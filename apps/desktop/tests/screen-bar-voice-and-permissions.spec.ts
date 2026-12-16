@@ -248,7 +248,7 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
           askForMediaAccess: async () => true,
           isTrustedAccessibilityClient: () => true,
         },
-        probeInputMonitoring: async () => 'granted',
+        probeInputMonitoring: async () => 'granted' as const,
         openExternal: async (url) => { openedSettings.push(url) },
       },
       createBarWindow: (opts) => {

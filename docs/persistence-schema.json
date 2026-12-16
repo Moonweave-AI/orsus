@@ -29289,7 +29289,7 @@
       "digest": "01fde5b510f2901670ff7392fe9980555bf83cb507326a17cd661359c4c34c77",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:319"
+        "packages/experimental/screen-session/src/types.ts:327"
       ]
     },
     {
@@ -29458,7 +29458,7 @@
         "packages/experimental/screen-session/src/types.ts#ScreenSessionActor"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:110"
+        "packages/experimental/screen-session/src/types.ts:118"
       ]
     },
     {
@@ -29631,7 +29631,7 @@
         "packages/experimental/screen-session/src/types.ts#VerifyCadence"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:155"
+        "packages/experimental/screen-session/src/types.ts:163"
       ]
     },
     {
@@ -29765,7 +29765,7 @@
         "packages/experimental/screen-session/src/types.ts#DisplayBounds"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:116"
+        "packages/experimental/screen-session/src/types.ts:124"
       ]
     },
     {
@@ -30097,7 +30097,7 @@
       "digest": "22c3389762f5d36ddbb8bb4383348a6b686bfa81831b0c5cb841f33e4db3f040",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:321"
+        "packages/experimental/screen-session/src/types.ts:329"
       ]
     },
     {
@@ -30240,7 +30240,7 @@
         "packages/experimental/screen-session/src/types.ts#DisplayInfo"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:128"
+        "packages/experimental/screen-session/src/types.ts:136"
       ]
     },
     {
@@ -30753,7 +30753,7 @@
       "names": [],
       "sources": [
         "packages/experimental/environment/src/types.ts:23",
-        "packages/experimental/screen-session/src/types.ts:111"
+        "packages/experimental/screen-session/src/types.ts:119"
       ]
     },
     {
@@ -30786,7 +30786,7 @@
       "digest": "3ff878fd366d4a8fa5e046695dece4fe468fad8b8d85e1988142302acc6596f1",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:318"
+        "packages/experimental/screen-session/src/types.ts:326"
       ]
     },
     {
@@ -31096,8 +31096,8 @@
         "packages/experimental/research-loop/src/ids.ts:10",
         "packages/experimental/resident/src/types.ts:14",
         "packages/experimental/resident/src/types.ts:50",
-        "packages/experimental/screen-session/src/types.ts:83",
-        "packages/experimental/screen-session/src/types.ts:95",
+        "packages/experimental/screen-session/src/types.ts:103",
+        "packages/experimental/screen-session/src/types.ts:91",
         "packages/experimental/webhook/src/brand.ts:12",
         "packages/experimental/webhook/src/brand.ts:6",
         "packages/experimental/webhook/src/brand.ts:9",
@@ -31172,7 +31172,7 @@
       "digest": "4ff6e120c583a62d20e535bcd4cb90f31b40dacd3fa52354b96c2c787cb1db5c",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:322"
+        "packages/experimental/screen-session/src/types.ts:330"
       ]
     },
     {
@@ -31235,7 +31235,7 @@
       "names": [],
       "sources": [
         "packages/experimental/environment/src/types.ts:20",
-        "packages/experimental/screen-session/src/types.ts:112"
+        "packages/experimental/screen-session/src/types.ts:120"
       ]
     },
     {
@@ -31386,7 +31386,7 @@
         "packages/experimental/screen-session/src/types.ts#SpeedProfile"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:158"
+        "packages/experimental/screen-session/src/types.ts:166"
       ]
     },
     {
@@ -31923,7 +31923,7 @@
       "digest": "78aad3d16f1da7e5fc1ec2ff2f51129a71806af3b11e5a9865db020fcf5be8d9",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:317"
+        "packages/experimental/screen-session/src/types.ts:325"
       ]
     },
     {
@@ -32409,7 +32409,7 @@
         "packages/experimental/screen-session/src/types.ts#ScreenSessionSpec"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:256"
+        "packages/experimental/screen-session/src/types.ts:264"
       ]
     },
     {
@@ -32884,7 +32884,7 @@
       "digest": "a662a87d83c022036e1d0a41b75aa93c15ffbafbd4401452a7249c7810b22c44",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:320"
+        "packages/experimental/screen-session/src/types.ts:328"
       ]
     },
     {
@@ -33080,7 +33080,7 @@
         "packages/experimental/screen-session/src/types.ts#ScreenOutcome"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:207"
+        "packages/experimental/screen-session/src/types.ts:215"
       ]
     },
     {
@@ -33672,7 +33672,7 @@
       "digest": "c80c14b8dc60c483ffea4afef3042bca3c286e932ad271f8e877ee2e0e5e9b84",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:113"
+        "packages/experimental/screen-session/src/types.ts:121"
       ]
     },
     {
@@ -33857,14 +33857,14 @@
         "packages/experimental/screen-session/src/types.ts#TakeoverPolicy"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:168"
+        "packages/experimental/screen-session/src/types.ts:176"
       ]
     },
     {
       "digest": "d443db8d4a93e60a958b8857af0afbf70b442d0ee037210e992c193cb7219500",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:276"
+        "packages/experimental/screen-session/src/types.ts:284"
       ]
     },
     {
@@ -34511,7 +34511,7 @@
         "packages/experimental/screen-session/src/types.ts#SpeedPreset"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:145"
+        "packages/experimental/screen-session/src/types.ts:153"
       ]
     },
     {

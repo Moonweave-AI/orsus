@@ -15,8 +15,7 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
   interface SlotMap {
     /**
      * Keyed Tool call view dispatched by wire Tool name (`key: '<tool name>'`; unclaimed keys use the generic row).
-     * Registering an occupied key replaces its view. Explicit phase props supply call identity, running or settled
-     * node, `name`, and a lazy `args` view (preparing arguments may be incomplete).
+     * Later registrations replace occupied keys.
      */
     'tool.call.toolview': {
       kind: 'keyed'
@@ -64,7 +63,7 @@ export interface ToolCallCommonProps {
   home?: string | undefined
   /** Open an argument path at its optional requested line. */
   openFile: (path: string, options?: OpenFileOptions) => void
-  /** Chat-supplied, session-authorized loader for durable images; Tool views do not manage attachment URLs. */
+  /** Session-authorized loader for durable images; Tool views do not manage attachment URLs. */
   loadImage: MessageImageLoader
   /** Inspect this call in the trajectory view when available. */
   inspect?: (() => void) | undefined

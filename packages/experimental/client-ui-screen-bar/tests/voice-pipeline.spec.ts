@@ -17,17 +17,16 @@ import type { ScreenBarVoiceEvent } from '../src/types.ts'
 
 function createFakeVoiceClock(startMs = 1_000) {
   let nowMs = startMs
-  let nextId = 1
-  const timers = new Map<number, { fireAt: number; callback: () => void }>()
+  const timers = new Map<ReturnType<typeof setTimeout>, { fireAt: number; callback: () => void }>()
   const clock: VoiceClockFacade = {
     now: () => nowMs,
     setTimeout: (callback, ms) => {
-      const id = nextId++
-      timers.set(id, { fireAt: nowMs + ms, callback })
-      return id as ReturnType<typeof setTimeout>
+      const handle = {} as ReturnType<typeof setTimeout>
+      timers.set(handle, { fireAt: nowMs + ms, callback })
+      return handle
     },
     clearTimeout: (handle) => {
-      timers.delete(handle as number)
+      timers.delete(handle)
     },
   }
   return {
@@ -35,7 +34,7 @@ function createFakeVoiceClock(startMs = 1_000) {
     advance(ms: number) {
       const target = nowMs + ms
       while (true) {
-        let earliestId: number | undefined
+        let earliestId: ReturnType<typeof setTimeout> | undefined
         let earliestAt = Infinity
         for (const [id, entry] of timers) {
           if (entry.fireAt <= target && entry.fireAt < earliestAt) {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Tests for CU-16 composer screen controls, takeover bar, unverified-input stop notice, and DK-5 native browser/computer tool groups. */
 
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -181,7 +182,7 @@ describe('CU-16 composer components & slot wiring', () => {
           openScreen,
           useScreenComposer: (sel: (v: { available: boolean; active: boolean }) => unknown) => sel({ available: false, active: false }),
           t: tEn,
-        } as never)}
+        } as ComponentProps<typeof ScreenComposerAction>)}
       />,
     )
     expect(unavailable.container.querySelector('[data-composer-screen-action]')).toBeNull()
@@ -193,7 +194,7 @@ describe('CU-16 composer components & slot wiring', () => {
           openScreen,
           useScreenComposer: (sel: (v: { available: boolean; active: boolean }) => unknown) => sel({ available: true, active: false }),
           t: tEn,
-        } as never)}
+        } as ComponentProps<typeof ScreenComposerAction>)}
       />,
     )
     const btn = available.container.querySelector('[data-composer-screen-action]')!
@@ -208,7 +209,7 @@ describe('CU-16 composer components & slot wiring', () => {
           openScreen,
           useScreenComposer: (sel: (v: { available: boolean; active: boolean }) => unknown) => sel({ available: true, active: true }),
           t: tZh,
-        } as never)}
+        } as ComponentProps<typeof ScreenComposerAction>)}
       />,
     )
     expect(activeZh.container.querySelector('[data-composer-screen-action]')?.textContent).toContain('正在使用你的屏幕')
@@ -232,7 +233,7 @@ describe('CU-16 composer components & slot wiring', () => {
             pinned: false,
           }),
           t: tEn,
-        } as never)}
+        } as ComponentProps<typeof TakeoverComposerBar>)}
       />,
     )
 
@@ -256,7 +257,7 @@ describe('CU-16 composer components & slot wiring', () => {
             pinned: true,
           }),
           t: tZh,
-        } as never)}
+        } as ComponentProps<typeof TakeoverComposerBar>)}
       />,
     )
     expect(zhView.container.textContent).toContain('由你操作')
@@ -281,7 +282,7 @@ describe('CU-16 composer components & slot wiring', () => {
             time: 5_000,
           }),
           t: tEn,
-        } as never)}
+        } as ComponentProps<typeof UnverifiedInputStopNotice>)}
       />,
     )
 

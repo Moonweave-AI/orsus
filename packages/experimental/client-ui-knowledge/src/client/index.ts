@@ -112,11 +112,14 @@ function parseFocusEventDetail(detail: unknown): MemoryFocusPayload | null {
   const factId = 'factId' in detail && typeof detail.factId === 'string' && detail.factId.trim().length > 0
     ? detail.factId.trim()
     : undefined
-  const recalledFactIds = 'recalledFactIds' in detail && Array.isArray(detail.recalledFactIds)
+  const rawRecalled = 'recalledFactIds' in detail && Array.isArray(detail.recalledFactIds)
     ? detail.recalledFactIds
+    : ('factIds' in detail && Array.isArray(detail.factIds) ? detail.factIds : undefined)
+  const recalledFactIds = rawRecalled === undefined
+    ? undefined
+    : rawRecalled
       .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
       .map(item => item.trim())
-    : undefined
   if (factId === undefined && (recalledFactIds === undefined || recalledFactIds.length === 0)) return null
   return {
     ...(factId === undefined ? {} : { factId }),
@@ -287,9 +290,11 @@ export async function apply(ctx: Context): Promise<void> {
       }
       window.addEventListener(MEMORY_FOCUS_EVENT, onFocus)
       window.addEventListener(MEMORY_FOCUS_FACT_EVENT, onFocus)
+      window.addEventListener('orsus:memory:navigate', onFocus)
       return () => {
         window.removeEventListener(MEMORY_FOCUS_EVENT, onFocus)
         window.removeEventListener(MEMORY_FOCUS_FACT_EVENT, onFocus)
+        window.removeEventListener('orsus:memory:navigate', onFocus)
         focusListeners.clear()
         pendingFocus = null
       }

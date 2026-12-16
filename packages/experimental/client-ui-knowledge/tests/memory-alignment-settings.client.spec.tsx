@@ -30,7 +30,7 @@ import {
 } from '../src/client/index.ts'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.ts'
+import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 
 vi.mock('@moonweaveai/orsus-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
 

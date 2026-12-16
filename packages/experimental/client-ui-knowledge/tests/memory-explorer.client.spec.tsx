@@ -26,7 +26,7 @@ import {
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.ts'
+import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 
 afterEach(() => { cleanup() })
 

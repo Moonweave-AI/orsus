@@ -7,11 +7,25 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { DEFAULT_SCREEN_BAR_CONFIG } from '../src/config.ts'
 import { createScreenBarTranslator } from '../src/client/locales.ts'
 import { ScreenBar, type ScreenBarProps } from '../src/client/ScreenBar.tsx'
 import { VoiceWaveform } from '../src/client/VoiceWaveform.tsx'
-import type { ScreenBarState } from '../src/types.ts'
+import type { ResolvedScreenBarConfig, ScreenBarState } from '../src/types.ts'
+
+const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
+  speculativeStableMs: 600,
+  speculativeMinChars: 6,
+  speculativeEnergyCeiling: 0.045,
+  waveformFps: 30,
+  pauseResumeMs: 2500,
+  stopChordMs: 1000,
+  pushToTalkHoldMs: 280,
+  heardEchoMs: 2000,
+  permissionsPollMs: 1000,
+  audioSampleRate: 16000,
+  audioFrameMs: 20,
+  defaultAgentName: 'Orsus',
+}
 
 afterEach(() => {
   cleanup()

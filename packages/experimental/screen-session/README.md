@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`ctx.screenSession` owns the full-screen computer-use session state machine on the local computer. It resolves caller requests into frozen specifications from validated configuration, binds each full-screen run to an existing or newly created work Session, logs required `screen/opened` and `screen/closed` Session events, emits root-bus `screen/state` updates for bar and overlay windows, manages teach-vs-do guidance and configurable teaching-mark lifetimes, transitions `"Do it, and …"` follow-ups from `teaching` to `working`, stores global pinned user preferences in `ctx.memoryEngine` and recalls them into logged session context on open, manages pointer and keyboard takeover timers on an injectable clock, enforces the double-Escape stop chord, routes sensitive steps through shared approval ids, and ships a deterministic `FakeDisplayProvider` for keyless tests and snapshots.
+`ctx.screenSession` owns the local full-screen computer-use session state machine. It resolves requests into frozen specifications, binds each run to a Session, logs `screen/opened` and `screen/closed` events, emits `screen/state` updates for bar and overlay windows, manages teach-vs-do marks and `"Do it, and …"` handoffs, stores and recalls global pinned preferences via `ctx.memoryEngine`, drives takeover timers and the double-Escape stop chord, routes sensitive reviews through shared approval ids, and ships `FakeDisplayProvider` for keyless tests.
 
 ## Table of Contents
 

@@ -16,7 +16,7 @@ import { registerKnowledgeEntityAdapters } from '../src/client/entity-adapters.t
 import { apply } from '../src/client/index.ts'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.ts'
+import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
 import { QuestionThread } from '../src/client/question-thread.ts'
 

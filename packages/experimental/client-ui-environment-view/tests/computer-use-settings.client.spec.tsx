@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Context, Service } from '@moonweaveai/cordis'
-import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
+import { LocaleRuntime, type TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { SlotRegistry } from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { SidebarRightTabDefinition } from '@moonweaveai/orsus-client-ui-sidebar-right/client'
@@ -18,16 +18,17 @@ afterEach(() => {
   cleanup()
 })
 
-function makeTranslator(dict: Record<EnvironmentViewKey, string>) {
-  return (key: EnvironmentViewKey, params?: Readonly<Record<string, string | number>>): string => {
-    let text = dict[key]
+function makeTranslator(dict: Record<EnvironmentViewKey, string>): TranslateNS<'environmentView'> {
+  const table: Record<string, string> = dict
+  return ((key: string, params?: Readonly<Record<string, string | number>>): string => {
+    let text = table[key] ?? key
     if (params !== undefined) {
       for (const [k, v] of Object.entries(params)) {
         text = text.replaceAll(`{${k}}`, String(v))
       }
     }
     return text
-  }
+  }) as TranslateNS<'environmentView'>
 }
 
 function makeSettingsSnapshot(): ComputerUseSettingsSnapshot {
@@ -209,7 +210,6 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
         resolveSessionId={() => Promise.resolve(SESSION)}
         onOpenSystemSettings={onOpenSystemSettings}
         t={makeTranslator(en)}
-        locale={NS as never}
       />,
     )
 

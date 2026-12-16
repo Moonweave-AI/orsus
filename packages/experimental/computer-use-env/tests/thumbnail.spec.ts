@@ -62,9 +62,8 @@ describe('computer-use-env on-demand framebuffer thumbnails', () => {
   it('captures and validates JPEG and PNG thumbnails on demand without scheduling timers', async () => {
     const config = resolveConfig(Config({ display: 'x11' }))
     const clock: Clock = {
+      ...systemClock,
       now: () => new Date(1_700_000_000_000),
-      setTimeout: (cb, ms) => systemClock.setTimeout(cb, ms),
-      clearTimeout: (handle) => { systemClock.clearTimeout(handle) },
     }
     const execChecked = vi.fn<EnvironmentDesktop['execChecked']>()
       .mockResolvedValueOnce({ exitCode: 0, stdout: fakeJpeg(152, 95), stderr: '' })

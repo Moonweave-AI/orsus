@@ -141,7 +141,7 @@ describe('DK-6 computerAct review card in ApprovalPanel', () => {
   })
 
   it('falls back gracefully when crop attachment is absent, fails to load, or triggers img onError', async () => {
-    const withoutCrop = makePayload({ cropAttachmentId: undefined })
+    const { cropAttachmentId: _omitted, ...withoutCrop } = makePayload()
     const v1 = render(
       <ApprovalPanel {...makePanelProps(new PendingApproval(SID, { toolName: 'cua', computerAct: withoutCrop }))} />,
     )

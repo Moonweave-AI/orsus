@@ -10426,6 +10426,40 @@ importers:
         specifier: ^18.2.0
         version: 18.3.1(react@18.3.1)
 
+  packages/experimental/client-ui-screen-bar:
+    dependencies:
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@moonweaveai/orsus-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@moonweaveai/orsus-experimental-speech-to-text':
+        specifier: workspace:*
+        version: link:../speech-to-text
+      '@moonweaveai/orsus-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      lucide-react:
+        specifier: 1.76.0
+        version: 1.76.0(@types/react@18.3.31)(react@18.3.1)
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
+
   packages/experimental/client-ui-session-workbench:
     dependencies:
       zod:
@@ -13295,6 +13329,9 @@ importers:
       '@moonweaveai/orsus-experimental-client-ui-people':
         specifier: workspace:*
         version: link:../client-ui-people
+      '@moonweaveai/orsus-experimental-client-ui-screen-bar':
+        specifier: workspace:*
+        version: link:../client-ui-screen-bar
       '@moonweaveai/orsus-experimental-client-ui-session-workbench':
         specifier: workspace:*
         version: link:../client-ui-session-workbench
@@ -14738,6 +14775,9 @@ importers:
       '@moonweaveai/orsus-agent-loop-testkit':
         specifier: workspace:*
         version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-experimental-memory':
+        specifier: workspace:*
+        version: link:../memory
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../resident
