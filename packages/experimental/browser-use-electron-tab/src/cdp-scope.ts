@@ -194,9 +194,13 @@ interface PendingRequest {
 
 /** Per-connection scoping state confining one DevTools WebSocket exclusively to one agent browser tab. */
 export class CdpTabScope {
+  /** Owning Electron tab identifier. */
   readonly tabId: string
+  /** Single CDP page target identifier exposed to attached clients. */
   readonly targetId: string
+  /** Synthetic browser context identifier reported for this tab's isolated partition. */
   readonly browserContextId: string
+  /** Flat CDP session identifier bound to the tab target. */
   readonly tabSessionId: string
   private readonly sitePolicy: SitePolicy
   private readonly hostLoopbackUrl: string | undefined

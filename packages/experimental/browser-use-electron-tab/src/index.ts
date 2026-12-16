@@ -402,7 +402,7 @@ export function createAgentBrowserTabsPlugin(
  * @param ctx - Host Cordis context.
  * @param config - Validated plugin configuration.
  */
-export function apply(ctx: Context, config: ConfigInput | Config = {}): void {
+export function apply(ctx: Context, config: ConfigInput = {}): void {
   start(ctx, config, {})
 }
 

@@ -255,7 +255,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 
 类型：[ToolCallId](subsystems/core.zh.md)
 
-来源：[`packages/interaction/user-approval/src/types.ts:84`](../packages/interaction/user-approval/src/types.ts)
+来源：[`packages/interaction/user-approval/src/types.ts:127`](../packages/interaction/user-approval/src/types.ts)
 
 <a id="approvaldecided--log-only"></a>
 
@@ -279,7 +279,7 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 }
 ```
 
-来源：[`packages/interaction/user-approval/src/types.ts:98`](../packages/interaction/user-approval/src/types.ts)
+来源：[`packages/interaction/user-approval/src/types.ts:141`](../packages/interaction/user-approval/src/types.ts)
 
 <a id="approvalpolicy--log-only"></a>
 
@@ -5053,7 +5053,7 @@ SHA-256: `8a97225d9a23af1fda757bdf2214b661a7653a85297488f5c4ca8f15928d871c`
 
 SHA-256: `184dcba8ed7396b280e2d29c55f01fb651aa4728af21e084a476c80f197c9284`
 
-来源：[`packages/experimental/screen-session/src/types.ts:48`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:116`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5072,7 +5072,7 @@ SHA-256: `184dcba8ed7396b280e2d29c55f01fb651aa4728af21e084a476c80f197c9284`
 
 SHA-256: `2a4aee0b4e087c00300d0e69ffeb533fcfb6e8fadda0594b397bfb90f2762631`
 
-来源：[`packages/experimental/screen-session/src/types.ts:60`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:128`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -6760,7 +6760,7 @@ SHA-256: `3ffef8fda9823c56fd603cad4c6d001fde944cb41b9fec8ed17792129a8ecb15`
 
 SHA-256: `ae6ef65df73ee8d271b51609d64c853cea8beb0860c1ae1391657fedb4dc4549`
 
-来源：[`packages/experimental/screen-session/src/types.ts:139`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:207`](../packages/experimental/screen-session/src/types.ts)
 
 以下类型之一：
 
@@ -6778,7 +6778,7 @@ SHA-256: `ae6ef65df73ee8d271b51609d64c853cea8beb0860c1ae1391657fedb4dc4549`
 
 SHA-256: `0b1bf60ac1866145e460dbdba6d2f859ec573106b8c11e5aa761faa0d0e2069e`
 
-来源：[`packages/experimental/screen-session/src/types.ts:42`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:110`](../packages/experimental/screen-session/src/types.ts)
 
 | kind | form 属性 | 其他必需字段 | 完整定义 |
 |---|---|---|---|
@@ -6796,7 +6796,7 @@ SHA-256: `0b1bf60ac1866145e460dbdba6d2f859ec573106b8c11e5aa761faa0d0e2069e`
 
 SHA-256: `8ef341595630a298009622ba25af279177d4236257a0e114710f2930e7442944`
 
-来源：[`packages/experimental/screen-session/src/types.ts:188`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:256`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -6990,7 +6990,7 @@ SHA-256: `5d9206d30f3250425fa8a1983c1b8033bc78dc6b488a1eb755175cba4746d268`
 
 SHA-256: `f587285666bbac798acfadacc6ca5891dcfc5b6c604bc955ef0931f9da1a6cc2`
 
-来源：[`packages/experimental/screen-session/src/types.ts:77`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:145`](../packages/experimental/screen-session/src/types.ts)
 
 以下类型之一：
 
@@ -7008,7 +7008,7 @@ SHA-256: `f587285666bbac798acfadacc6ca5891dcfc5b6c604bc955ef0931f9da1a6cc2`
 
 SHA-256: `5c6fd0dbd6d1b869fc27ad4609c82e692410e30ff3b19181cc49e1822b74f395`
 
-来源：[`packages/experimental/screen-session/src/types.ts:90`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:158`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7397,7 +7397,7 @@ SHA-256: `65a8400e451e667e5b6e34df72ceb81fca8c12330330fa72083ad40279b189ad`
 
 SHA-256: `d340e1d8a80a20dbedc677d7e02e34b227e9d83378622501c200a64ca6f01c69`
 
-来源：[`packages/experimental/screen-session/src/types.ts:100`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:168`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -7910,7 +7910,7 @@ SHA-256: `b000a2d666295b047fd5c7de1f85c4d99a6923875326ca2d241dc590a0af98e4`
 
 SHA-256: `11ea411c7bb849ebee43236ec6c47985e6eb2c3f7c3301968acd5e07bd8b487d`
 
-来源：[`packages/experimental/screen-session/src/types.ts:87`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:155`](../packages/experimental/screen-session/src/types.ts)
 
 以下类型之一：
 
@@ -8185,7 +8185,7 @@ SHA-256: `5d03ba38734809bcbd2a55221bd938b3b3fc34b49bb686c6113e9e4931e3aa78`
 
 SHA-256: `4cd48f3e5108bd6ebedf7301c3638839b8b2b9db8dbd493974177fbdeb91a01b`
 
-来源：[`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/capability-catalog/src/ids.ts:9`](../packages/experimental/capability-catalog/src/ids.ts) · [`packages/experimental/client-ui-environment-view/src/types.ts:16`](../packages/experimental/client-ui-environment-view/src/types.ts) · [`packages/experimental/environment/src/ids.ts:11`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:49`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:26`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/memory/src/ids.ts:6`](../packages/experimental/memory/src/ids.ts) · [`packages/experimental/research-loop/src/ids.ts:10`](../packages/experimental/research-loop/src/ids.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:15`](../packages/experimental/screen-session/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:27`](../packages/experimental/screen-session/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
+来源：[`packages/api/session-controller/src/types.ts:525`](../packages/api/session-controller/src/types.ts) · [`packages/attachment/attachment/src/brand.ts:6`](../packages/attachment/attachment/src/brand.ts) · [`packages/compaction/compaction/src/brand.ts:4`](../packages/compaction/compaction/src/brand.ts) · [`packages/core/session/src/types.ts:21`](../packages/core/session/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:21`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:33`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:45`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:57`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:69`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:81`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/agent-team/src/types.ts:9`](../packages/experimental/agent-team/src/types.ts) · [`packages/experimental/capability-catalog/src/ids.ts:9`](../packages/experimental/capability-catalog/src/ids.ts) · [`packages/experimental/client-ui-environment-view/src/types.ts:16`](../packages/experimental/client-ui-environment-view/src/types.ts) · [`packages/experimental/environment/src/ids.ts:11`](../packages/experimental/environment/src/ids.ts) · [`packages/experimental/heartbeat/src/ids.ts:49`](../packages/experimental/heartbeat/src/ids.ts) · [`packages/experimental/human-inbox/src/types.ts:28`](../packages/experimental/human-inbox/src/types.ts) · [`packages/experimental/memory/src/ids.ts:6`](../packages/experimental/memory/src/ids.ts) · [`packages/experimental/research-loop/src/ids.ts:10`](../packages/experimental/research-loop/src/ids.ts) · [`packages/experimental/resident/src/types.ts:14`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/resident/src/types.ts:50`](../packages/experimental/resident/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:83`](../packages/experimental/screen-session/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:95`](../packages/experimental/screen-session/src/types.ts) · [`packages/experimental/webhook/src/brand.ts:12`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:6`](../packages/experimental/webhook/src/brand.ts) · [`packages/experimental/webhook/src/brand.ts:9`](../packages/experimental/webhook/src/brand.ts) · [`packages/feedback/message-feedback/src/types.ts:14`](../packages/feedback/message-feedback/src/types.ts) · [`packages/goal/goal/src/types.ts:17`](../packages/goal/goal/src/types.ts) · [`packages/interaction/commands/src/brand.ts:31`](../packages/interaction/commands/src/brand.ts) · [`packages/interaction/user-approval/src/types.ts:18`](../packages/interaction/user-approval/src/types.ts) · [`packages/jobs/jobs/src/brand.ts:19`](../packages/jobs/jobs/src/brand.ts) · [`packages/llm/llm-retry/src/brand.ts:4`](../packages/llm/llm-retry/src/brand.ts) · [`packages/llm/llm/src/brand.ts:16`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:31`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:43`](../packages/llm/llm/src/brand.ts) · [`packages/llm/llm/src/brand.ts:67`](../packages/llm/llm/src/brand.ts) · [`packages/schedule/schedule/src/types.ts:15`](../packages/schedule/schedule/src/types.ts) · [`packages/session/session-title/src/index.ts:42`](../packages/session/session-title/src/index.ts) · [`packages/session/session-title/src/types.ts:17`](../packages/session/session-title/src/types.ts) · [`packages/workflow/workflow/src/types.ts:13`](../packages/workflow/workflow/src/types.ts)
 
 `string`
 
@@ -8680,7 +8680,7 @@ SHA-256: `e4c18e294232c3ba6c9f1999f168263cc55956147cfe4121720899be8e52edd1`
 
 SHA-256: `42bbd205ecbbee9ac0614011b36f9ea496b11a0d15e9ec3fc3eb2e864b11d4bd`
 
-来源：[`packages/interaction/user-approval/src/types.ts:98`](../packages/interaction/user-approval/src/types.ts)
+来源：[`packages/interaction/user-approval/src/types.ts:141`](../packages/interaction/user-approval/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -8710,7 +8710,7 @@ SHA-256: `1528539c63db8b23506f0209a99ce77d8ad138adfbfcee3d4769b7382d93756c`
 
 SHA-256: `45f2a07ea94573123b6ae14db787a40062dec3834f36d8be92c523d40ba28448`
 
-来源：[`packages/interaction/user-approval/src/types.ts:84`](../packages/interaction/user-approval/src/types.ts)
+来源：[`packages/interaction/user-approval/src/types.ts:127`](../packages/interaction/user-approval/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9232,7 +9232,7 @@ SHA-256: `0f46153645c297846a3fad3911636659ca4717a5e7d71c9f50bffacd312115ef`
 
 SHA-256: `3ee2328a63b296871390b47996820c1fbced124066ab1657912f18521e62ea7c`
 
-来源：[`packages/experimental/environment/src/types.ts:23`](../packages/experimental/environment/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:43`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/environment/src/types.ts:23`](../packages/experimental/environment/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:111`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9287,7 +9287,7 @@ SHA-256: `e3e77b26f0148755a505f5b8ea843a3be117827d4703bb5754d9dc8ddbef521f`
 
 SHA-256: `d443db8d4a93e60a958b8857af0afbf70b442d0ee037210e992c193cb7219500`
 
-来源：[`packages/experimental/screen-session/src/types.ts:208`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:276`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9407,7 +9407,7 @@ SHA-256: `1b5d481480da69ba2cfdef67292d4536c813804e0a1d32d26387badeb1f662d0`
 
 SHA-256: `3ff878fd366d4a8fa5e046695dece4fe468fad8b8d85e1988142302acc6596f1`
 
-来源：[`packages/experimental/screen-session/src/types.ts:250`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:318`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9611,7 +9611,7 @@ SHA-256: `c5702cf56fb3e9d4e961f69be6962d738af2c0d01a80f83a6d4fbfc0d770d0c6`
 
 SHA-256: `78aad3d16f1da7e5fc1ec2ff2f51129a71806af3b11e5a9865db020fcf5be8d9`
 
-来源：[`packages/experimental/screen-session/src/types.ts:249`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:317`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9623,7 +9623,7 @@ SHA-256: `78aad3d16f1da7e5fc1ec2ff2f51129a71806af3b11e5a9865db020fcf5be8d9`
 
 SHA-256: `4ff6e120c583a62d20e535bcd4cb90f31b40dacd3fa52354b96c2c787cb1db5c`
 
-来源：[`packages/experimental/screen-session/src/types.ts:254`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:322`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9660,7 +9660,7 @@ SHA-256: `ec8b5ff7c77ca6893ac7ba5a0c5b2aefeb52f12c64450b7359660c2a7e8a53d7`
 
 SHA-256: `22c3389762f5d36ddbb8bb4383348a6b686bfa81831b0c5cb841f33e4db3f040`
 
-来源：[`packages/experimental/screen-session/src/types.ts:253`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:321`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -9918,7 +9918,7 @@ SHA-256: `8a50faa3d170360c06b5ca7bfbcfa30d9c9032b45e188494a906a76d26daa9ee`
 
 SHA-256: `01fde5b510f2901670ff7392fe9980555bf83cb507326a17cd661359c4c34c77`
 
-来源：[`packages/experimental/screen-session/src/types.ts:251`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:319`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10059,7 +10059,7 @@ SHA-256: `6c03546143cdf6ae88f1745ac98c5139efa1588d1415249bbc5f3104d32ab800`
 
 SHA-256: `a662a87d83c022036e1d0a41b75aa93c15ffbafbd4401452a7249c7810b22c44`
 
-来源：[`packages/experimental/screen-session/src/types.ts:252`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:320`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10281,7 +10281,7 @@ SHA-256: `6aa5dd21714b304bd1dd6d0f5f81f2d4b4b88e5ef5305dcb7e435ae5a59a974e`
 
 SHA-256: `530b978f449e6551e90130f62e313d81d3957852afc4224a49c060cc25ed9664`
 
-来源：[`packages/experimental/environment/src/types.ts:20`](../packages/experimental/environment/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:44`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/environment/src/types.ts:20`](../packages/experimental/environment/src/types.ts) · [`packages/experimental/screen-session/src/types.ts:112`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -10512,7 +10512,7 @@ SHA-256: `1d76406cbb2ddadb0dbbb51e9d8bc6cf678fed455cf8eb512f36f7c86d37a62f`
 
 SHA-256: `c80c14b8dc60c483ffea4afef3042bca3c286e932ad271f8e877ee2e0e5e9b84`
 
-来源：[`packages/experimental/screen-session/src/types.ts:45`](../packages/experimental/screen-session/src/types.ts)
+来源：[`packages/experimental/screen-session/src/types.ts:113`](../packages/experimental/screen-session/src/types.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

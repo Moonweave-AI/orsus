@@ -466,7 +466,9 @@ export interface FakeElectronTabBridgeOptions {
 
 /** Deterministic in-memory {@link ElectronTabBridge} for unit and integration tests. */
 export class FakeElectronTabBridge implements ElectronTabBridge {
+  /** Active simulated tabs indexed by tab identifier. */
   readonly tabs = new Map<string, FakeElectronTabState>()
+  /** Ordered record of CDP commands observed by this test double. */
   readonly commands: RecordedCdpCommand[] = []
   private readonly listeners = new Map<string, Set<(event: ElectronTabCdpEvent) => void>>()
   private readonly onCommand: FakeElectronTabBridgeOptions['onCommand']

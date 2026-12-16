@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package gives an Agent's model memory tools over `ctx.memory` and, when mounted, `ctx.memoryEngine` (`OrsusMemoryEngineService`): `memory_recall` searches facts and composed source evidence with optional bitemporal `asOf` (`ISO` string or `{ validAt?, recordedAt? }`) and `withGaps` evidence-gap reporting; `memory_remember` stores one fact (returning `retainReceipt` on the engine) at the least trusted of the turn's input, citations, and taint, never above `internal`; `memory_request_forget` asks for fresh human approval before executing `forgetWithClosure` on the engine (or records a pending resident forget request when no approval service is mounted). Every call stays within the calling Session's authorized scopes. The Session log keeps the model-visible result and persisted metadata used for UI cards and conversation chips. The package is experimental and has no stability guarantee.
+This package provides Agent memory tools over `ctx.memory` and `ctx.memoryEngine` (`OrsusMemoryEngineService`): `memory_recall` searches facts and evidence with optional `asOf` and `withGaps` reporting; `memory_remember` stores facts (returning `retainReceipt`) at the turn's lowest trust, never above `internal`; `memory_request_forget` obtains fresh human approval before executing `forgetWithClosure` (or queues a resident forget request). Calls remain within authorized Session scopes, and Session logs preserve model-visible results plus chip metadata. Experimental; no stability guarantee.
 
 ## Table of Contents
 

@@ -194,6 +194,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-automations` | yes | Space automation engine: triggers, conditions, and data, agent, and external actions with the authorizer rechecked at dispatch |
 | `@moonweaveai/orsus-experimental-bench` | yes | Benchmark runner: suites run each task in a fresh ephemeral environment, results are stored per run, task, model and pack version, and a regression gate and cost cap guard nightly runs |
 | `@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp` | yes | Experimental per-Session Chromium browser tools through chrome-devtools-mcp |
+| `@moonweaveai/orsus-experimental-browser-use-electron-tab` | yes | Agent-owned Electron WebContentsView browser tab behind a bearer-authenticated, single-target loopback CDP relay |
 | `@moonweaveai/orsus-experimental-browser-use-env` | yes | Chromium runtime inside the environment bound to an Agent, with one browser context per Agent behind a Host loopback CDP endpoint |
 | `@moonweaveai/orsus-experimental-browser-use-playwright-mcp` | yes | Experimental per-Session Chromium browser tools through @playwright/mcp |
 | `@moonweaveai/orsus-experimental-browser-use-stagehand-native` | yes | Experimental Stagehand browser tools with separately configured native models |
@@ -223,6 +224,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-computer-use-cua-driver-mcp` | yes | Experimental computer use through an installed Cua Driver MCP executable |
 | `@moonweaveai/orsus-experimental-computer-use-cua-driver-native` | no | Experimental computer-use provider embedding the Cua Driver native npm SDK |
 | `@moonweaveai/orsus-experimental-computer-use-env` | yes | Desktop display and computer use inside the environment bound to an Agent, registered as the computer-use provider |
+| `@moonweaveai/orsus-experimental-computer-use-guard` | yes | Computer-use action guard on cua/before-action enforcing never-operate rules, sensitive-step classification, taint and recipient escalation, and computerAct approvals |
+| `@moonweaveai/orsus-experimental-computer-use-host-screen` | yes | Host full-screen computer-use provider (ctx.hostScreen, fullDisplay CUA, ScreenDisplayProvider) with OS-neutral driver seam and macOS ScreenCaptureKit + CGEventTap driver |
 | `@moonweaveai/orsus-experimental-connectors` | yes | Mail and calendar connectors for resident agents: Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV as duty sources and model tools |
 | `@moonweaveai/orsus-experimental-cua-macos` | yes | macOS native provider for shared Computer Use application and window objects |
 | `@moonweaveai/orsus-experimental-deep-research` | yes | Deep research workflow engine and citation verifier: sub-question planning, breadth-first web and scholar search, source reading, evidence-backed claim extraction, multi-source verification, contradiction marking, and cited report generation |
@@ -271,6 +274,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-space-peer-auth` | yes | Space-authenticated Connection peers for resident profile RPCs |
 | `@moonweaveai/orsus-experimental-speech-to-text` | yes | Experimental speech recognition with independently selectable providers |
 | `@moonweaveai/orsus-experimental-speech-to-text-sensevoice` | yes | Local SenseVoice ONNX transcription with a managed sherpa-onnx process |
+| `@moonweaveai/orsus-experimental-speech-to-text-stream` | yes | Experimental ultra-lightweight local and opt-in cloud streaming speech recognition |
 | `@moonweaveai/orsus-experimental-taint` | yes | Per-Session taint state and sink gating: the lowest trust that influenced the model since the last human-verified input, and an allow, approve, or refuse decision for sensitive operations |
 | `@moonweaveai/orsus-experimental-tool-agent-bus` | no | Model tools that send, read, and list agent-bus threads for the calling resident |
 | `@moonweaveai/orsus-experimental-tool-agent-team` | yes | Scoped model-facing Agent Teams tools over ctx.agentTeams |

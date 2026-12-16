@@ -84,10 +84,15 @@ interface AuthResult {
 
 /** Loopback HTTP and WebSocket CDP relay bound exclusively to one agent browser tab. */
 export class AgentTabCdpGateway {
+  /** Bound loopback TCP port serving HTTP discovery and DevTools WebSockets. */
   readonly port: number
+  /** Owning Electron tab identifier. */
   readonly tabId: string
+  /** Single CDP page target identifier served by this gateway. */
   readonly targetId: string
+  /** Isolated Electron session partition backing this tab. */
   readonly partition: string
+  /** Per-session bearer secret required for HTTP and WebSocket connections, when enabled. */
   readonly bearerSecret: string | undefined
   private readonly connections = new Set<ClientSocket>()
   private readonly cleanups = new Set<() => void>()

@@ -29289,7 +29289,7 @@
       "digest": "01fde5b510f2901670ff7392fe9980555bf83cb507326a17cd661359c4c34c77",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:251"
+        "packages/experimental/screen-session/src/types.ts:319"
       ]
     },
     {
@@ -29458,7 +29458,7 @@
         "packages/experimental/screen-session/src/types.ts#ScreenSessionActor"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:42"
+        "packages/experimental/screen-session/src/types.ts:110"
       ]
     },
     {
@@ -29631,7 +29631,7 @@
         "packages/experimental/screen-session/src/types.ts#VerifyCadence"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:87"
+        "packages/experimental/screen-session/src/types.ts:155"
       ]
     },
     {
@@ -29765,7 +29765,7 @@
         "packages/experimental/screen-session/src/types.ts#DisplayBounds"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:48"
+        "packages/experimental/screen-session/src/types.ts:116"
       ]
     },
     {
@@ -30097,7 +30097,7 @@
       "digest": "22c3389762f5d36ddbb8bb4383348a6b686bfa81831b0c5cb841f33e4db3f040",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:253"
+        "packages/experimental/screen-session/src/types.ts:321"
       ]
     },
     {
@@ -30240,7 +30240,7 @@
         "packages/experimental/screen-session/src/types.ts#DisplayInfo"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:60"
+        "packages/experimental/screen-session/src/types.ts:128"
       ]
     },
     {
@@ -30753,7 +30753,7 @@
       "names": [],
       "sources": [
         "packages/experimental/environment/src/types.ts:23",
-        "packages/experimental/screen-session/src/types.ts:43"
+        "packages/experimental/screen-session/src/types.ts:111"
       ]
     },
     {
@@ -30786,7 +30786,7 @@
       "digest": "3ff878fd366d4a8fa5e046695dece4fe468fad8b8d85e1988142302acc6596f1",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:250"
+        "packages/experimental/screen-session/src/types.ts:318"
       ]
     },
     {
@@ -30826,7 +30826,7 @@
       "digest": "42bbd205ecbbee9ac0614011b36f9ea496b11a0d15e9ec3fc3eb2e864b11d4bd",
       "names": [],
       "sources": [
-        "packages/interaction/user-approval/src/types.ts:98"
+        "packages/interaction/user-approval/src/types.ts:141"
       ]
     },
     {
@@ -30909,7 +30909,7 @@
       "digest": "45f2a07ea94573123b6ae14db787a40062dec3834f36d8be92c523d40ba28448",
       "names": [],
       "sources": [
-        "packages/interaction/user-approval/src/types.ts:84"
+        "packages/interaction/user-approval/src/types.ts:127"
       ]
     },
     {
@@ -31091,13 +31091,13 @@
         "packages/experimental/client-ui-environment-view/src/types.ts:16",
         "packages/experimental/environment/src/ids.ts:11",
         "packages/experimental/heartbeat/src/ids.ts:49",
-        "packages/experimental/human-inbox/src/types.ts:26",
+        "packages/experimental/human-inbox/src/types.ts:28",
         "packages/experimental/memory/src/ids.ts:6",
         "packages/experimental/research-loop/src/ids.ts:10",
         "packages/experimental/resident/src/types.ts:14",
         "packages/experimental/resident/src/types.ts:50",
-        "packages/experimental/screen-session/src/types.ts:15",
-        "packages/experimental/screen-session/src/types.ts:27",
+        "packages/experimental/screen-session/src/types.ts:83",
+        "packages/experimental/screen-session/src/types.ts:95",
         "packages/experimental/webhook/src/brand.ts:12",
         "packages/experimental/webhook/src/brand.ts:6",
         "packages/experimental/webhook/src/brand.ts:9",
@@ -31172,7 +31172,7 @@
       "digest": "4ff6e120c583a62d20e535bcd4cb90f31b40dacd3fa52354b96c2c787cb1db5c",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:254"
+        "packages/experimental/screen-session/src/types.ts:322"
       ]
     },
     {
@@ -31235,7 +31235,7 @@
       "names": [],
       "sources": [
         "packages/experimental/environment/src/types.ts:20",
-        "packages/experimental/screen-session/src/types.ts:44"
+        "packages/experimental/screen-session/src/types.ts:112"
       ]
     },
     {
@@ -31386,7 +31386,7 @@
         "packages/experimental/screen-session/src/types.ts#SpeedProfile"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:90"
+        "packages/experimental/screen-session/src/types.ts:158"
       ]
     },
     {
@@ -31923,7 +31923,7 @@
       "digest": "78aad3d16f1da7e5fc1ec2ff2f51129a71806af3b11e5a9865db020fcf5be8d9",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:249"
+        "packages/experimental/screen-session/src/types.ts:317"
       ]
     },
     {
@@ -32409,7 +32409,7 @@
         "packages/experimental/screen-session/src/types.ts#ScreenSessionSpec"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:188"
+        "packages/experimental/screen-session/src/types.ts:256"
       ]
     },
     {
@@ -32884,7 +32884,7 @@
       "digest": "a662a87d83c022036e1d0a41b75aa93c15ffbafbd4401452a7249c7810b22c44",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:252"
+        "packages/experimental/screen-session/src/types.ts:320"
       ]
     },
     {
@@ -33080,7 +33080,7 @@
         "packages/experimental/screen-session/src/types.ts#ScreenOutcome"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:139"
+        "packages/experimental/screen-session/src/types.ts:207"
       ]
     },
     {
@@ -33672,7 +33672,7 @@
       "digest": "c80c14b8dc60c483ffea4afef3042bca3c286e932ad271f8e877ee2e0e5e9b84",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:45"
+        "packages/experimental/screen-session/src/types.ts:113"
       ]
     },
     {
@@ -33857,14 +33857,14 @@
         "packages/experimental/screen-session/src/types.ts#TakeoverPolicy"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:100"
+        "packages/experimental/screen-session/src/types.ts:168"
       ]
     },
     {
       "digest": "d443db8d4a93e60a958b8857af0afbf70b442d0ee037210e992c193cb7219500",
       "names": [],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:208"
+        "packages/experimental/screen-session/src/types.ts:276"
       ]
     },
     {
@@ -34511,7 +34511,7 @@
         "packages/experimental/screen-session/src/types.ts#SpeedPreset"
       ],
       "sources": [
-        "packages/experimental/screen-session/src/types.ts:77"
+        "packages/experimental/screen-session/src/types.ts:145"
       ]
     },
     {

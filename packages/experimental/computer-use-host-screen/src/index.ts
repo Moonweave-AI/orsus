@@ -62,7 +62,7 @@ export * from './types.ts'
 export const name = 'experimental-computer-use-host-screen'
 
 /** Services required before `computer-use-host-screen` activates. */
-export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents'] as const
+export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents']
 
 /** Factory returning a {@link HostScreenDriver} for custom platforms or tests. */
 export type HostScreenDriverFactory = (

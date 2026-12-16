@@ -54,6 +54,7 @@ export interface Config {
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
 export type ConfigInput = Omit<Partial<Config>, 'sitePolicy'> & {
+  /** Site navigation allow/block rules enforced alongside immutable protocol and loopback guards. */
   sitePolicy?: SitePolicyConfigInput
 }
 

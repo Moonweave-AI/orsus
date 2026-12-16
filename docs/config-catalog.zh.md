@@ -1358,6 +1358,71 @@ export type Config = BrowserMcpConfig
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-chrome-devtools-mcp -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-electron-tab -->
+<a id="moonweaveaiorsus-experimental-browser-use-electron-tab"></a>
+
+## `@moonweaveai/orsus-experimental-browser-use-electron-tab`
+
+- `inject`: `agents` · `browserUse`
+- `source`: [`packages/experimental/browser-use-electron-tab/src/config.ts:56`](../packages/experimental/browser-use-electron-tab/src/config.ts)
+
+```ts config-catalog
+/** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
+export type ConfigInput = Omit<Partial<Config>, 'sitePolicy'> & {
+  /** Site navigation allow/block rules enforced alongside immutable protocol and loopback guards. */
+  sitePolicy?: SitePolicyConfigInput
+}
+
+/** Deployment configuration of `@moonweaveai/orsus-experimental-browser-use-electron-tab`. */
+export interface Config {
+  /** Host loopback port for each tab's scoped CDP gateway; `0` lets the OS pick an ephemeral port. */
+  listenPort: number
+  /**
+   * When `true`, require cryptographic bearer authentication (`Authorization: Bearer <secret>` or `/cdp/<secret>`)
+   * on every HTTP and WebSocket request.
+   */
+  requireBearerAuth: boolean
+  /** Maximum simultaneous DevTools WebSocket connections per agent tab gateway. */
+  maxConnections: number
+  /** Largest CDP frame accepted from a client, in bytes. */
+  maxMessageBytes: number
+  /** Milliseconds a single bridged CDP command or open/close/reparent IPC call may wait before timing out. */
+  commandTimeoutMs: number
+  /** Maximum screencast frames emitted per second while the dock preview is visible (collapsed tabs always emit 0 fps). */
+  screencastMaxFps: number
+  /** JPEG compression quality (`1`-`100`) passed to `Page.startScreencast`. */
+  screencastQuality: number
+  /** Maximum screencast frame width in pixels passed to `Page.startScreencast`. */
+  screencastMaxWidth: number
+  /** Maximum screencast frame height in pixels passed to `Page.startScreencast`. */
+  screencastMaxHeight: number
+  /** Image format passed to `Page.startScreencast`. */
+  screencastFormat: ScreencastFormat
+  /** Site navigation allow/block rules enforced alongside immutable protocol and loopback guards. */
+  sitePolicy: SitePolicyConfig
+}
+
+/** Partial site-policy input accepted from `cordis.yml`. */
+export type SitePolicyConfigInput = Partial<SitePolicyConfig>
+
+/** Screencast image encoding format. */
+export type ScreencastFormat = 'jpeg' | 'png'
+
+/** Site navigation allow/block policy configured for agent browser tabs. */
+export interface SitePolicyConfig {
+  /** Filtering strategy: allow all except `deny`, allow only `allow` minus `deny`, or block `deny`. */
+  mode: SitePolicyMode
+  /** Allowed host, wildcard subdomain, or origin patterns used when `mode` is `'allowlist'`. */
+  allow: string[]
+  /** Denied host, wildcard subdomain, or origin patterns enforced across every mode. */
+  deny: string[]
+}
+
+/** Site navigation filtering mode for an agent browser tab. */
+export type SitePolicyMode = 'all' | 'allowlist' | 'denylist'
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-electron-tab -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-browser-use-env -->
 <a id="moonweaveaiorsus-experimental-browser-use-env"></a>
 
@@ -2165,6 +2230,142 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-env -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-guard -->
+<a id="moonweaveaiorsus-experimental-computer-use-guard"></a>
+
+## `@moonweaveai/orsus-experimental-computer-use-guard`
+
+- `refs`: [`CuaBeforeActionKind`](../packages/experimental/cua/src/index.ts)
+- `source`: [`packages/experimental/computer-use-guard/src/config.ts:68`](../packages/experimental/computer-use-guard/src/config.ts)
+
+```ts config-catalog
+/** Partial configuration as written in `cordis.yml`; absent fields receive validated defaults. */
+export type ConfigInput = Partial<Config>
+
+/** Validated deployment configuration of `@moonweaveai/orsus-experimental-computer-use-guard`. */
+export interface Config {
+  /** Bundle ids, display names, or wildcard patterns identifying Orsus itself (`NEVER_OPERATE_ORSUS`). */
+  orsusAppIdentities: string[]
+  /** Bundle ids, display names, or wildcard patterns identifying password managers (`NEVER_PASSWORD_MANAGER`). */
+  passwordManagerIdentities: string[]
+  /** Direct identifiers or titles of OS privacy and security panes (`NEVER_OS_PRIVACY_SETTINGS`). */
+  osSecurityPaneIdentifiers: string[]
+  /** General OS Settings host apps whose privacy/security sub-panes are refused (`NEVER_OS_PRIVACY_SETTINGS`). */
+  osSettingsAppIdentities: string[]
+  /** Sub-pane keywords refused inside {@link osSettingsAppIdentities} (`NEVER_OS_PRIVACY_SETTINGS`). */
+  osSecurityPaneKeywords: string[]
+  /** Accessibility, UIA, AT-SPI, or DOM role/identifier tokens marking secure password fields (`NEVER_SECURE_FIELD`). */
+  secureFieldRoles: string[]
+  /** Localized payment verbs and labels refused unconditionally (`NEVER_PAYMENT`). */
+  paymentVocabulary: string[]
+  /** Localized CAPTCHA and anti-bot challenge labels refused unconditionally (`NEVER_CAPTCHA`). */
+  captchaVocabulary: string[]
+  /** Labels and keys identifying guard or approval settings refused unconditionally (`NEVER_GUARD_SETTINGS`). */
+  guardSettingsVocabulary: string[]
+  /** Per-locale committing verbs and button labels classified as sensitive. */
+  commitVocabulary: Record<string, string[]>
+  /** Install, permission, and trust pop-up verbs classified as sensitive. */
+  popupInstallVocabulary: string[]
+  /** Versioned app-specific committing-action rules keyed by app identity. */
+  appRules: GuardAppRule[]
+  /** Reason attached when a committing step's recipient did not come from the person's prompt or contacts. */
+  untrustedRecipientReason: string
+  /** When `true`, also refuse any target app matching the current Orsus process PID. */
+  matchCurrentProcessPid: boolean
+  /** Fallback autonomy stance when no resident charter or custom resolver is present (`false` = Ask). */
+  defaultFullAutonomy: boolean
+}
+
+/** Validated app-specific committing-action rule keyed by app identity. */
+export interface GuardAppRule {
+  /** Stable identifier recorded in `matchedRule` metadata and logs. */
+  id: string
+  /** Application names, bundle ids, or `*` wildcard patterns matched against the target app. */
+  apps: string[]
+  /** CUA input action kind matched by this rule. */
+  action: CuaBeforeActionKind
+  /** Optional normalized key name matched for `pressKey` rules. */
+  key?: string | undefined
+  /** Modifier names that must all be pressed when this rule fires. */
+  modifiers?: string[] | undefined
+  /** Modifier names that must not be pressed when this rule fires. */
+  forbiddenModifiers?: string[] | undefined
+  /** Accessibility or DOM roles matched (case-insensitive). */
+  rolePatterns?: string[] | undefined
+  /** Control titles or accessible labels matched (case-insensitive). */
+  titlePatterns?: string[] | undefined
+  /** Committing intent assigned when the rule matches. */
+  intent: GuardAppRuleIntent
+  /** Human-readable explanation of why this app interaction is sensitive. */
+  description: string
+}
+
+/** One committing intent assigned by a {@link GuardAppRule}. */
+export type GuardAppRuleIntent = (typeof GUARD_APP_RULE_INTENTS)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-guard -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-host-screen -->
+<a id="moonweaveaiorsus-experimental-computer-use-host-screen"></a>
+
+## `@moonweaveai/orsus-experimental-computer-use-host-screen`
+
+- `inject`: `computerUse` · `tools` · `systemPrompt` · `agents`
+- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:58`](../packages/experimental/computer-use-host-screen/src/config.ts)
+
+```ts config-catalog
+/** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
+export type ConfigInput = Partial<Config>
+
+/** Validated deployment configuration for `computer-use-host-screen`. */
+export interface Config {
+  /** Provider priority within `scope: 'host'` in `ctx.computerUse` (higher wins; default `10`). */
+  readonly priority: number
+  /** 64-bit hex tag stamped onto synthetic Tier-3 HID events and ignored by the person monitor. */
+  readonly syntheticEventTag: string
+  /** Encoded image format used for display frames and zoom crops (`'webp' | 'jpeg' | 'png'`). */
+  readonly captureFormat: HostScreenImageFormat
+  /** Lossy image quality (`1`..`100`) for WebP and JPEG encoding. */
+  readonly captureQuality: number
+  /** Maximum full-resolution display frames cached in memory for zero-recapture zoom crops. */
+  readonly maxCachedFrames: number
+  /** Maximum automatic restarts after helper crashes before stopping active screen sessions. */
+  readonly helperRestartLimit: number
+  /** Optional explicit list of Orsus Electron tree PIDs to exclude from display captures. */
+  readonly orsusProcessPids?: number[]
+  /** Per-request helper timeout in milliseconds. */
+  readonly requestTimeoutMs: number
+  /** Graceful shutdown and cancellation acknowledgement budget in milliseconds. */
+  readonly graceMs: number
+  /** Optional absolute override path to the native helper executable. */
+  readonly helperPath?: string
+  /** Polling cadence in milliseconds for draining non-synthetic person events from the native tap. */
+  readonly monitorPollIntervalMs: number
+  /** Maximum time in milliseconds to connect to or launch the shared native helper. */
+  readonly connectTimeoutMs: number
+  /** Maximum time in milliseconds for a single full-display screenshot request. */
+  readonly screenshotTimeoutMs: number
+  /** Per-call macOS Accessibility messaging timeout in milliseconds. */
+  readonly axTimeoutMs: number
+  /** Maximum time in milliseconds allowed for source native helper compilation. */
+  readonly buildTimeoutMs: number
+  /** Default drag duration in milliseconds for display-scoped drags. */
+  readonly dragDurationMs: number
+  /** Default drag interpolation steps for display-scoped drags. */
+  readonly dragSteps: number
+  /** Maximum UTF-8 bytes admitted for one helper request frame. */
+  readonly maxRequestBytes: number
+  /** Maximum bytes admitted for one helper response frame. */
+  readonly maxResponseBytes: number
+  /** Delay in milliseconds between Unicode keyboard events during `typeText`. */
+  readonly textEventIntervalMs: number
+}
+
+/** Output image encoding format supported by the host-screen pipeline. */
+export type HostScreenImageFormat = (typeof HOST_SCREEN_IMAGE_FORMATS)[number]
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-computer-use-host-screen -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-connectors -->
 <a id="moonweaveaiorsus-experimental-connectors"></a>
 
@@ -2213,7 +2414,7 @@ export interface ConfigInput {
 
 - `inject`: `computerUse` · `tools` · `systemPrompt` · `subprocess` · `agents`
 - `refs`: [`CuaConfig`](../packages/experimental/cua/src/index.ts)
-- `source`: [`packages/experimental/cua-macos/src/index.ts:16`](../packages/experimental/cua-macos/src/index.ts)
+- `source`: [`packages/experimental/cua-macos/src/index.ts:26`](../packages/experimental/cua-macos/src/index.ts)
 
 ```ts config-catalog
 /** Native preparation, operation bounds, and profile-local application grants. */
@@ -4997,7 +5198,7 @@ export interface SpaceSamlConfig {
 ## `@moonweaveai/orsus-experimental-speech-to-text`
 
 - `refs`: `Volatile` (`@moonweaveai/cordis`)
-- `source`: [`packages/experimental/speech-to-text/src/index.ts:20`](../packages/experimental/speech-to-text/src/index.ts)
+- `source`: [`packages/experimental/speech-to-text/src/index.ts:42`](../packages/experimental/speech-to-text/src/index.ts)
 
 ```ts config-catalog
 /** Live selection read before a transcription starts; `configure()` writes it through the profile. */
@@ -5070,6 +5271,77 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text-sensevoice -->
+
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text-stream -->
+<a id="moonweaveaiorsus-experimental-speech-to-text-stream"></a>
+
+## `@moonweaveai/orsus-experimental-speech-to-text-stream`
+
+- `inject`: `speechToText`
+- `source`: [`packages/experimental/speech-to-text-stream/src/config.ts:11`](../packages/experimental/speech-to-text-stream/src/config.ts)
+
+```ts config-catalog
+/** Configurable deployment settings for local streaming Zipformer+VAD and opt-in cloud realtime STT. */
+export interface Config {
+  /** Absolute root directory for downloaded and verified streaming model caches. */
+  dataRoot: string
+  /** Registered provider id for the local streaming recognizer. */
+  localProviderId: string
+  /** Registered provider id for the opt-in cloud realtime WebSocket recognizer. */
+  cloudProviderId: string
+  /** Whether to register the opt-in cloud realtime streaming provider. */
+  enableCloudProvider: boolean
+  /** Credential reference name resolved through `ctx.credentials` for cloud realtime authentication. */
+  cloudCredentialName: string
+  /** WebSocket URL for cloud realtime transcription sessions. */
+  cloudRealtimeUrl: string
+  /** Transcription model identifier sent in cloud realtime session updates. */
+  cloudModel: string
+  /** Continuous trailing silence window in milliseconds before endpointing a spoken utterance. */
+  endpointSilenceMs: number
+  /** Voice activity probability threshold in `[0, 1]`. */
+  vadThreshold: number
+  /** Minimum contiguous speech onset duration in milliseconds required before emitting `speech-start`. */
+  minSpeechDurationMs: number
+  /** Minimum audio interval in milliseconds between progressive `partial` updates. */
+  partialEmitIntervalMs: number
+  /** Intra-operation CPU threads allocated to local ONNX inference. */
+  threads: number
+  /** Candidate Hugging Face-compatible model download origins compared before each missing download. */
+  modelOrigins: string[]
+  /** Optional explicit download origin pinning downloads without probing or fallback. */
+  modelOrigin?: string | undefined
+  /** Maximum mono PCM-16 samples accepted in one `push()` frame. */
+  maxFrameSamples: number
+  /** Optional pre-installed absolute directory containing streaming encoder, decoder, joiner, and tokens files. */
+  modelDirectory?: string | undefined
+  /** Optional pre-installed absolute file path to `silero_vad.onnx`. */
+  vadModelPath?: string | undefined
+  /** Maximum duration in milliseconds for concurrent HEAD source probes. */
+  modelProbeTimeoutMs: number
+  /** Deadline in milliseconds for preparing and loading local models. */
+  prepareTimeoutMs: number
+  /** Minimum wall-clock interval in milliseconds between intermediate download progress snapshots. */
+  progressIntervalMs: number
+  /** Internal Silero VAD circular buffer capacity in seconds. */
+  vadBufferSeconds: number
+  /** Maximum single utterance length in milliseconds before forcing a final segment. */
+  maxSpeechDurationMs: number
+  /** WebSocket handshake timeout in milliseconds for cloud realtime streams. */
+  cloudConnectTimeoutMs: number
+  /** Idle deadline in milliseconds waiting for final cloud events after `finish()`. */
+  cloudIdleTimeoutMs: number
+  /** Grace period in milliseconds waiting for WebSocket close acknowledgement during disposal. */
+  cloudCloseGraceMs: number
+  /** Maximum WAV recording duration in seconds accepted by batch `transcribe()`. */
+  maxAudioSeconds: number
+  /** Maximum buffered recognition events queued per live stream before backpressure drops stale partials. */
+  maxEventQueueSize: number
+  /** Maximum concurrent live local streaming sessions. */
+  maxLocalStreams: number
+}
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-speech-to-text-stream -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-taint -->
 <a id="moonweaveaiorsus-experimental-taint"></a>
@@ -8826,7 +9098,7 @@ export interface Config {
 
 ## `@moonweaveai/orsus-user-approval`
 
-- `source`: [`packages/interaction/user-approval/src/index.ts:209`](../packages/interaction/user-approval/src/index.ts)
+- `source`: [`packages/interaction/user-approval/src/index.ts:210`](../packages/interaction/user-approval/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config. All optional — `static Config` supplies the defaults. */

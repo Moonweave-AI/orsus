@@ -268,6 +268,27 @@
     - id: screen-session
       name: '@moonweaveai/orsus-experimental-screen-session'
 
+    - id: computer-use-host-screen
+      name: '@moonweaveai/orsus-experimental-computer-use-host-screen'
+      disabled: !!js "!['darwin', 'win32', 'linux'].includes(process.platform)"
+
+    - id: computer-use-guard
+      name: '@moonweaveai/orsus-experimental-computer-use-guard'
+
+    - id: browser-use-electron-tab
+      name: '@moonweaveai/orsus-experimental-browser-use-electron-tab'
+      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' || typeof process.send !== 'function'"
+
+    - id: speech-to-text
+      name: '@moonweaveai/orsus-experimental-speech-to-text'
+      config:
+        defaultProvider: sherpa-streaming-local
+
+    - id: speech-to-text-stream
+      name: '@moonweaveai/orsus-experimental-speech-to-text-stream'
+      config:
+        dataRoot: !!js dshHomePath('models', 'speech')
+
     - id: mcp-environment
       name: '@moonweaveai/orsus-experimental-mcp-environment'
 

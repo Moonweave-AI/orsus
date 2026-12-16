@@ -85,7 +85,7 @@ await ctx.agentBrowserTabs.close(agent)
 
 #### 模型看到什么
 
-本包自身不注册面向模型的工具或系统提示文本。附加的 browser-use 客户端保持各自的工具名称与 schema，同时仅在该智能体的隔离 Electron 标签页内操作。
+本包注册 `ctx.agentBrowserTabs` 并占用 `ctx.browserUse`，自身不额外添加面向模型的工具或系统提示文本。附加的 browser-use 客户端保持各自的工具名称与 schema，同时仅在该智能体的隔离 `persist:agent-<hash>` Electron 标签页内操作。
 
 #### Token 影响
 

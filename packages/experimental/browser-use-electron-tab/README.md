@@ -85,7 +85,7 @@ Pass `tab.endpoint` with `Authorization: Bearer ${tab.bearerSecret}` to header-c
 
 #### What the model sees
 
-This package registers no model-facing tools or system prompt text by itself. Attached browser-use clients keep their own tool names and schemas while operating exclusively inside the Agent's isolated Electron tab.
+This package registers `ctx.agentBrowserTabs` and reserves `ctx.browserUse` without adding model-facing tools or system prompt text of its own. Attached browser-use clients keep their own tool names and schemas while operating exclusively inside the Agent's isolated `persist:agent-<hash>` Electron tab.
 
 #### Token effect
 

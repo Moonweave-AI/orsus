@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在 `ctx.memory` 及（挂载时的）`ctx.memoryEngine`（`OrsusMemoryEngineService`）之上为 Agent 模型提供记忆工具：`memory_recall` 支持可选双时态 `asOf`（ISO 字符串或 `{ validAt?, recordedAt? }`）与 `withGaps` 证据缺口报告来搜索事实与组合来源证据；`memory_remember` 以本轮输入、引用与污点中最低的可信等级（不高于 `internal`）存入一条事实并在引擎上返回 `retainReceipt`；`memory_request_forget` 在引擎上需经新的人工批准才执行 `forgetWithClosure`（未挂载审批服务时对 resident 记录待处理遗忘请求）。每次调用都保持在调用方 Session 的授权作用域内。Session 日志保存模型可见的结果以及用于界面卡片与对话标签的持久化元数据。本包为实验性，不提供稳定性保证。
+本包在 `ctx.memory` 与 `ctx.memoryEngine`（`OrsusMemoryEngineService`）之上提供 Agent 记忆工具：`memory_recall` 支持可选 `asOf` 与 `withGaps` 缺口报告检索事实与证据；`memory_remember` 以本轮最低可信度（不高于 `internal`）写入事实并返回 `retainReceipt`；`memory_request_forget` 经人工新审批后执行 `forgetWithClosure`（或记录待审批遗忘请求）。所有调用限于 Session 授权作用域，日志保留模型可见结果及对话标签元数据。实验性，无稳定性保证。
 
 ## 目录
 

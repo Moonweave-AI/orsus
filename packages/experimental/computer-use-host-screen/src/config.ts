@@ -55,9 +55,7 @@ export interface Config {
 }
 
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
-export type ConfigInput = {
-  readonly [K in keyof Config]?: Config[K]
-}
+export type ConfigInput = Partial<Config>
 
 /** Frozen resolved configuration produced by {@link resolveConfig}. */
 export type ResolvedConfig = Readonly<Config>

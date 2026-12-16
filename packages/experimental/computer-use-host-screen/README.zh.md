@@ -119,8 +119,8 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Windows 与 Linux 驱动在独立工作包中交付。** `src/drivers/windows/index.ts`（CU-4）与 `src/drivers/linux/index.ts`（CU-5）目前抛出结构化错误 `HOST_SCREEN_DRIVER_UNIMPLEMENTED`，待后续平台实现替换。
-- **接管编排位于 CU-10b。** 本包提供过滤后的 `subscribePersonInput` 事件流与 `releaseHeldInputs` 原语，供接管协调器消费。
+- **Windows 原生执行需要 Windows 10 2004（build 19041）或更高版本。** `src/drivers/windows/` 实现了 `WDA_EXCLUDEFROMCAPTURE`、每显示器 DPI 缩放、三层 UIA/`PostMessageW`/带标签 `SendInput`、`WH_MOUSE_LL`/`WH_KEYBOARD_LL` 过滤、`IsPassword` 拒绝与 UIPI 提权检测；旧版 Windows 会以 `DISPLAY_UNAVAILABLE` 显式报错。
+- **Linux Wayland 以显式降级模式运行。** `src/drivers/linux/` 在 X11 上提供完整截屏、XTest、AT-SPI 与 XInput2 人工输入监听，在 Wayland 上使用 XDG Desktop Portals（带 `restore_token` 的 ScreenCast + PipeWire、RemoteDesktop 与 AT-SPI），并将 `supportsPersonInputMonitor` 设为 `false` 且给出显式降级说明（暂停需通过悬浮条、Esc 与键盘触发）。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -1095,12 +1095,21 @@ importers:
       '@moonweaveai/orsus-experimental-agent-bus':
         specifier: workspace:*
         version: link:../packages/experimental/agent-bus
+      '@moonweaveai/orsus-experimental-computer-use-host-screen':
+        specifier: workspace:*
+        version: link:../packages/experimental/computer-use-host-screen
       '@moonweaveai/orsus-experimental-duty':
         specifier: workspace:*
         version: link:../packages/experimental/duty
+      '@moonweaveai/orsus-experimental-environment':
+        specifier: workspace:*
+        version: link:../packages/experimental/environment
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../packages/experimental/resident
+      '@moonweaveai/orsus-experimental-screen-session':
+        specifier: workspace:*
+        version: link:../packages/experimental/screen-session
       '@moonweaveai/orsus-lazy-require':
         specifier: workspace:*
         version: link:../packages/util/lazy-require
@@ -1179,6 +1188,9 @@ importers:
       '@moonweaveai/orsus-typert-protocol':
         specifier: workspace:*
         version: link:../packages/typert/protocol
+      '@moonweaveai/orsus-util-time':
+        specifier: workspace:*
+        version: link:../packages/util/time
       '@moonweaveai/orsus-util-values':
         specifier: workspace:*
         version: link:../packages/util/values
@@ -8708,6 +8720,49 @@ importers:
         specifier: workspace:*
         version: link:../../session/working-directory
 
+  packages/experimental/browser-use-electron-tab:
+    dependencies:
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      ws:
+        specifier: ^8.21.3
+        version: 8.21.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-browser-use':
+        specifier: workspace:*
+        version: link:../../browser-use/browser-use
+      '@moonweaveai/orsus-experimental-browser-use-runtime':
+        specifier: workspace:*
+        version: link:../browser-use-runtime
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
+      playwright-core:
+        specifier: 1.61.1
+        version: 1.61.1
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
   packages/experimental/browser-use-env:
     dependencies:
       '@moonweaveai/orsus-util-time':
@@ -10876,6 +10931,140 @@ importers:
       '@moonweaveai/orsus-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
+  packages/experimental/computer-use-guard:
+    dependencies:
+      '@moonweaveai/orsus-util-crypto':
+        specifier: workspace:*
+        version: link:../../util/crypto
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/orsus-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-cua':
+        specifier: workspace:*
+        version: link:../cua
+      '@moonweaveai/orsus-experimental-human-inbox':
+        specifier: workspace:*
+        version: link:../human-inbox
+      '@moonweaveai/orsus-experimental-resident':
+        specifier: workspace:*
+        version: link:../resident
+      '@moonweaveai/orsus-experimental-screen-session':
+        specifier: workspace:*
+        version: link:../screen-session
+      '@moonweaveai/orsus-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/orsus-storage':
+        specifier: workspace:*
+        version: link:../../storage/storage
+      '@moonweaveai/orsus-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
+      '@moonweaveai/orsus-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
+      '@moonweaveai/orsus-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      tsdown:
+        specifier: ^0.15.0
+        version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.2
+        version: 5.9.3
+
+  packages/experimental/computer-use-host-screen:
+    dependencies:
+      '@moonweaveai/orsus-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
+      '@moonweaveai/orsus-computer-use':
+        specifier: workspace:*
+        version: link:../../computer-use/computer-use
+      '@moonweaveai/orsus-cua':
+        specifier: workspace:*
+        version: link:../cua
+      '@moonweaveai/orsus-experimental-cua-macos':
+        specifier: workspace:*
+        version: link:../cua-macos
+      '@moonweaveai/orsus-experimental-screen-session':
+        specifier: workspace:*
+        version: link:../screen-session
+      '@moonweaveai/orsus-llm':
+        specifier: workspace:*
+        version: link:../../llm/llm
+      '@moonweaveai/orsus-util-time':
+        specifier: workspace:*
+        version: link:../../util/time
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      sharp:
+        specifier: ^0.35.3
+        version: 0.35.5(@types/node@22.20.1)
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-agent':
+        specifier: workspace:*
+        version: link:../../core/agent
+      '@moonweaveai/orsus-agent-loop-testkit':
+        specifier: workspace:*
+        version: link:../../test-support/agent-loop-testkit
+      '@moonweaveai/orsus-attachment-local':
+        specifier: workspace:*
+        version: link:../../attachment/attachment-local
+      '@moonweaveai/orsus-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@moonweaveai/orsus-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
+      '@moonweaveai/orsus-subprocess-local':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess-local
+      '@moonweaveai/orsus-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
+      '@moonweaveai/orsus-tools':
+        specifier: workspace:*
+        version: link:../../core/tools
+      '@moonweaveai/orsus-user-questions':
+        specifier: workspace:*
+        version: link:../../interaction/user-questions
       tsdown:
         specifier: ^0.15.0
         version: 0.15.12(@emnapi/core@1.11.0)(@emnapi/runtime@1.11.3)(oxc-resolver@11.20.0)(publint@0.3.24)(supports-color@9.4.0)(typescript@5.9.3)
@@ -13061,6 +13250,9 @@ importers:
       '@moonweaveai/orsus-experimental-autonomy':
         specifier: workspace:*
         version: link:../autonomy
+      '@moonweaveai/orsus-experimental-browser-use-electron-tab':
+        specifier: workspace:*
+        version: link:../browser-use-electron-tab
       '@moonweaveai/orsus-experimental-browser-use-env':
         specifier: workspace:*
         version: link:../browser-use-env
@@ -13118,6 +13310,12 @@ importers:
       '@moonweaveai/orsus-experimental-computer-use-env':
         specifier: workspace:*
         version: link:../computer-use-env
+      '@moonweaveai/orsus-experimental-computer-use-guard':
+        specifier: workspace:*
+        version: link:../computer-use-guard
+      '@moonweaveai/orsus-experimental-computer-use-host-screen':
+        specifier: workspace:*
+        version: link:../computer-use-host-screen
       '@moonweaveai/orsus-experimental-connectors':
         specifier: workspace:*
         version: link:../connectors
@@ -13202,6 +13400,12 @@ importers:
       '@moonweaveai/orsus-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/orsus-experimental-speech-to-text':
+        specifier: workspace:*
+        version: link:../speech-to-text
+      '@moonweaveai/orsus-experimental-speech-to-text-stream':
+        specifier: workspace:*
+        version: link:../speech-to-text-stream
       '@moonweaveai/orsus-experimental-taint':
         specifier: workspace:*
         version: link:../taint
@@ -14512,6 +14716,9 @@ importers:
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/orsus-experimental-environment':
+        specifier: workspace:*
+        version: link:../environment
       '@moonweaveai/orsus-util-crypto':
         specifier: workspace:*
         version: link:../../util/crypto
@@ -14540,6 +14747,9 @@ importers:
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/orsus-system-prompt':
+        specifier: workspace:*
+        version: link:../../core/system-prompt
       '@moonweaveai/orsus-user-approval':
         specifier: workspace:*
         version: link:../../interaction/user-approval
@@ -14877,6 +15087,40 @@ importers:
       tsx:
         specifier: ^4.23.13
         version: 4.23.13
+
+  packages/experimental/speech-to-text-stream:
+    dependencies:
+      '@moonweaveai/orsus-timeout':
+        specifier: workspace:*
+        version: link:../../util/timeout
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
+      '@moonweaveai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      sherpa-onnx-node:
+        specifier: 1.13.8
+        version: 1.13.8
+      ws:
+        specifier: ^8.21.3
+        version: 8.21.3
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@moonweaveai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@moonweaveai/orsus-experimental-speech-to-text':
+        specifier: workspace:*
+        version: link:../speech-to-text
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
 
   packages/experimental/taint:
     dependencies:

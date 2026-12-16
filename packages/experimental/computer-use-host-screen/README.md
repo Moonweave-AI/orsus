@@ -119,8 +119,8 @@ The `computer-use:host-screen` prompt section is static across turns and preserv
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Windows and Linux drivers ship in separate work packages.** `src/drivers/windows/index.ts` (CU-4) and `src/drivers/linux/index.ts` (CU-5) currently throw structured `HOST_SCREEN_DRIVER_UNIMPLEMENTED` errors until platform implementations replace those files.
-- **Takeover orchestration lives in CU-10b.** This package provides the filtered `subscribePersonInput` stream and `releaseHeldInputs` primitive consumed by the takeover coordinator.
+- **Windows native execution requires Windows 10 2004 (build 19041) or newer.** `src/drivers/windows/` implements `WDA_EXCLUDEFROMCAPTURE`, DPI scaling, 3-tier UIA/`PostMessageW`/tagged `SendInput`, `WH_MOUSE_LL`/`WH_KEYBOARD_LL` filtering, `IsPassword` refusal, and UIPI elevation detection; older Windows builds fail loudly with `DISPLAY_UNAVAILABLE`.
+- **Linux Wayland runs in explicit degraded mode.** `src/drivers/linux/` delivers full capture, XTest, AT-SPI, and XInput2 person monitoring on X11, while Wayland uses XDG Desktop Portals (ScreenCast + PipeWire with `restore_token`, RemoteDesktop, AT-SPI) with `supportsPersonInputMonitor: false` and explicit degraded-mode notices so pause uses the bar, Escape, and keys.
 
 <a id="dev-note"></a>
 ### Dev Note
