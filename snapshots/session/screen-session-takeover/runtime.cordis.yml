@@ -1,0 +1,3 @@
+- insert:
+    - id: screen-session-takeover-fixture
+      name: './screen-session-takeover.fixture.ts'

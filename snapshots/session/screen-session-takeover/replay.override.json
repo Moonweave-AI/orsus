@@ -1,0 +1,198 @@
+[
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_cua_look_initial",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"screenshot\", \"params\": {}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_cua_look_initial",
+          "name": "cua",
+          "arguments": "{\"method\": \"screenshot\", \"params\": {}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 40,
+          "outputTokens": 18
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_cua_drag_card",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"drag\", \"params\": {\"fromX\": 10, \"fromY\": 10, \"toX\": 120, \"toY\": 80, \"intent\": \"none\"}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_cua_drag_card",
+          "name": "cua",
+          "arguments": "{\"method\": \"drag\", \"params\": {\"fromX\": 10, \"fromY\": 10, \"toX\": 120, \"toY\": 80, \"intent\": \"none\"}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 65,
+          "outputTokens": 32
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_cua_look_after_takeover",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"screenshot\", \"params\": {}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_cua_look_after_takeover",
+          "name": "cua",
+          "arguments": "{\"method\": \"screenshot\", \"params\": {}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 110,
+          "outputTokens": 18
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "tool-call"
+      },
+      {
+        "type": "tool-call-delta",
+        "index": 0,
+        "id": "call_cua_click_apply",
+        "name": "cua",
+        "argumentsDelta": "{\"method\": \"click\", \"params\": {\"x\": 50, \"y\": 40, \"intent\": \"none\"}}"
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "tool-call",
+          "id": "call_cua_click_apply",
+          "name": "cua",
+          "arguments": "{\"method\": \"click\", \"params\": {\"x\": 50, \"y\": 40, \"intent\": \"none\"}}"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 140,
+          "outputTokens": 24
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "tool-calls"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "chunks",
+    "chunks": [
+      {
+        "type": "block-start",
+        "index": 0,
+        "blockType": "text"
+      },
+      {
+        "type": "text-delta",
+        "index": 0,
+        "text": "I saw that you took control of the mouse for 3 seconds mid-drag, captured a fresh screenshot to inspect the updated display, and clicked Apply."
+      },
+      {
+        "type": "block-end",
+        "index": 0,
+        "block": {
+          "type": "text",
+          "text": "I saw that you took control of the mouse for 3 seconds mid-drag, captured a fresh screenshot to inspect the updated display, and clicked Apply."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "inputTokens": 175,
+          "outputTokens": 28
+        }
+      },
+      {
+        "type": "finish",
+        "reason": {
+          "kind": "stop"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-16-screen-takeover-benchmark.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-12-16-screen-takeover-benchmark.md
+/agent-note-host-screen-takeover-latency-benchmark:
+  en: e68b9baba0885913
+  zh: f04be8005099ec3f
+/agent-note-host-screen-takeover-latency-benchmark/problem:
+  en: f8933c0ee5e556d2
+  zh: d85476f3c02e60e3
+/agent-note-host-screen-takeover-latency-benchmark/decision:
+  en: 35f135aa63c0a108
+  zh: 30c36e09641ab65f
+/agent-note-host-screen-takeover-latency-benchmark/decision/workload-and-timing-boundary:
+  en: 98d96aafce193ab3
+  zh: faa4dc618b113f18
+/agent-note-host-screen-takeover-latency-benchmark/decision/memory-endpoint-and-budgets:
+  en: 08a570e106696d29
+  zh: ca8b223b1d86df76
+/agent-note-host-screen-takeover-latency-benchmark/calibration-evidence:
+  en: ff70d3fb6a23f997
+  zh: 4b77e39f11dcb941
+/agent-note-host-screen-takeover-latency-benchmark/alternatives-considered:
+  en: 5605d61760192b2d
+  zh: 8e059184fdfff6a8
+/agent-note-host-screen-takeover-latency-benchmark/consequences:
+  en: 05fbf7a79bee6988
+  zh: 6f2eeabc4420c1fa

@@ -47,6 +47,15 @@ export {
 } from './drivers/macos/index.ts'
 export { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
 export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider } from './provider.ts'
+export {
+  HostScreenTakeoverCoordinator,
+  Tier3SequenceInterruptedError,
+  type HostScreenDispatchGuard,
+  type HostScreenTakeoverCoordinatorOptions,
+  type HostScreenTakeoverTriggerEvent,
+  type Tier3SequenceGate,
+  type Tier3StepRunResult,
+} from './takeover-coordinator.ts'
 export * from './types.ts'
 
 /** Cordis plugin name. */

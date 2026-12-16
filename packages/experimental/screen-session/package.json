@@ -33,6 +33,7 @@
   "license": "MIT",
   "dependencies": {
     "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
     "@moonweaveai/orsus-util-crypto": "workspace:*",
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
@@ -43,6 +44,7 @@
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
@@ -50,6 +52,9 @@
       "optional": true
     },
     "@moonweaveai/orsus-llm": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-system-prompt": {
       "optional": true
     },
     "@moonweaveai/orsus-user-approval": {
@@ -62,6 +67,7 @@
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-llm": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-user-approval": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

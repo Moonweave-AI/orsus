@@ -1,0 +1,10 @@
+version: 1
+scenario: screen-session-takeover
+profile: headless
+composition: screen-session-takeover
+recording: authored
+header:
+  class: screen-session-takeover
+  pin: true
+replay:
+  override: true

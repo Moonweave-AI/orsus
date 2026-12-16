@@ -45,11 +45,15 @@
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-token-meter": "workspace:*",
     "@moonweaveai/orsus-typert-protocol": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "zod": "^4.4.3",
     "@moonweaveai/orsus-experimental-agent-bus": "workspace:*",
+    "@moonweaveai/orsus-experimental-computer-use-host-screen": "workspace:*",
     "@moonweaveai/orsus-experimental-duty": "workspace:*",
-    "@moonweaveai/orsus-experimental-resident": "workspace:*"
+    "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
+    "@moonweaveai/orsus-experimental-screen-session": "workspace:*"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~"

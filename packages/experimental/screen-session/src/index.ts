@@ -11,6 +11,7 @@ import type {} from '@moonweaveai/orsus-session'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { Config, validateConfigAtLoad } from './config.ts'
 import { ScreenSessionServiceImpl, type ModelImageInputChecker } from './service.ts'
+import { registerScreenTakeoverNoticeContext } from './takeover-notice.ts'
 import type { ScreenSessionService } from './types.ts'
 import './events.ts'
 
@@ -26,6 +27,7 @@ export * from './errors.ts'
 export * from './events.ts'
 export * from './fake-display-provider.ts'
 export * from './service.ts'
+export * from './takeover-notice.ts'
 export * from './types.ts'
 
 declare module '@moonweaveai/cordis' {
@@ -94,6 +96,7 @@ export function apply(ctx: Context, config: Config): void {
 function start(ctx: Context, config: Config, options: ScreenSessionPluginOptions): void {
   validateConfigAtLoad(config)
   const service = new ScreenSessionServiceImpl(ctx, config, options.clock, options.checkModelImageInput)
+  registerScreenTakeoverNoticeContext(ctx)
   // Cordis runs yielded disposers in reverse order: `ctx.screenSession` withdraws from dependents
   // before open sessions close and release their timers.
   ctx.effect(function* () {

@@ -84,4 +84,11 @@ export default defineConfig([
     clean: true,
     tsconfig: 'tsconfig.host.json',
   },
+  {
+    ...shared,
+    entry: { 'screen-takeover.worker': 'screen-takeover/screen-takeover.worker.ts' },
+    outDir: '.orsus-build/screen-takeover',
+    clean: true,
+    tsconfig: 'tsconfig.host.json',
+  },
 ])
