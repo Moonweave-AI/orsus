@@ -5,9 +5,31 @@ import z from '@moonweaveai/schemastery'
 // entry and `loader/volatile-update` merges.
 import type {} from '@moonweaveai/orsus-settings'
 import type {} from '@moonweaveai/cordis-plugin-loader'
-import type { SpeechPreparationOptions, SpeechProvider, SpeechProviderId, SpeechProviderInfo, SpeechSnapshot, SpeechSelectionPatch, SpeechRequest, SpeechSpec, Transcript } from './types.ts'
+import type {
+  SpeechPreparationOptions,
+  SpeechProvider,
+  SpeechProviderId,
+  SpeechProviderInfo,
+  SpeechRequest,
+  SpeechSelectionPatch,
+  SpeechSnapshot,
+  SpeechSpec,
+  SpeechStream,
+  SpeechStreamEvent,
+  SpeechStreamRequest,
+  SpeechStreamSpec,
+  Transcript,
+} from './types.ts'
 
 export type * from './types.ts'
+export {
+  FakeSpeechStreamProvider,
+  type FakeSpeechStreamController,
+  type FakeSpeechStreamCue,
+  type FakeSpeechStreamOptions,
+} from './fake-stream.ts'
+
+const SUPPORTED_SAMPLE_RATES: ReadonlySet<number> = new Set([16000, 24000, 48000])
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -24,10 +46,15 @@ export interface Config {
   language: Volatile<string>
 }
 
+interface TrackedStream {
+  dispose(): Promise<void>
+}
+
 interface Registration {
   readonly provider: SpeechProvider
   readonly lifetime: AbortController
   readonly pending: Set<Promise<Transcript>>
+  readonly streams: Set<TrackedStream>
   readonly unsubscribe: () => void
 }
 
@@ -63,7 +90,7 @@ export default class SpeechToText extends Service {
   register(provider: SpeechProvider): () => Promise<void> {
     this.lifetime.signal.throwIfAborted()
     if (this.providers.has(provider.info.id)) throw new Error(`Speech provider already registered: ${provider.info.id}`)
-    const registration: Registration = { provider, lifetime: new AbortController(), pending: new Set(),
+    const registration: Registration = { provider, lifetime: new AbortController(), pending: new Set(), streams: new Set(),
       unsubscribe: provider.preparation?.subscribe(() => { this.changed() }) ?? (() => {}) }
     this.providers.set(provider.info.id, registration)
     this.changed()
@@ -76,7 +103,10 @@ export default class SpeechToText extends Service {
     registration.unsubscribe()
     this.changed()
     registration.lifetime.abort(new Error('Speech provider unloaded'))
-    await Promise.allSettled(registration.pending)
+    await Promise.allSettled([
+      ...registration.pending,
+      ...[...registration.streams].map(stream => stream.dispose()),
+    ])
   }
 
   /**
@@ -205,6 +235,112 @@ export default class SpeechToText extends Service {
       return result
     } finally {
       registration.pending.delete(pending)
+    }
+  }
+
+  /**
+   * Apply composition defaults and capture the selected provider for real-time streaming.
+   * Missing providers, unsupported languages, invalid sample rates, and non-streaming providers fail explicitly.
+   * @param request - stream sample rate and optional provider/language selection.
+   * @returns provider-pinned input for openStream().
+   */
+  resolveStream(request: SpeechStreamRequest): SpeechStreamSpec {
+    if (!SUPPORTED_SAMPLE_RATES.has(request.sampleRate)) {
+      throw new Error(`Unsupported speech stream sample rate: ${request.sampleRate}`)
+    }
+    const id = request.providerId ?? this.config.defaultProvider.get() as SpeechProviderId
+    const language = request.language ?? this.config.language.get()
+    const provider = this.selectedProvider(id, language)
+    if (provider.openStream === undefined) {
+      throw new Error(`Speech provider ${id} does not support streaming`)
+    }
+    return { provider, language, sampleRate: request.sampleRate }
+  }
+
+  /**
+   * Open a real-time speech recognition stream on the resolved provider without fallback.
+   * Provider removal or service disposal aborts and awaits clean teardown of every live stream.
+   * @param specOrRequest - pre-resolved stream spec or raw stream request resolved via resolveStream().
+   * @param signal - optional caller cancellation signal combined with the provider's lifetime.
+   * @returns disposable live speech stream.
+   */
+  openStream(specOrRequest: SpeechStreamSpec | SpeechStreamRequest, signal?: AbortSignal): SpeechStream {
+    signal?.throwIfAborted()
+    const spec = 'provider' in specOrRequest ? specOrRequest : this.resolveStream(specOrRequest)
+    if (!SUPPORTED_SAMPLE_RATES.has(spec.sampleRate)) {
+      throw new Error(`Unsupported speech stream sample rate: ${spec.sampleRate}`)
+    }
+    const registration = this.providers.get(spec.provider.info.id)
+    if (registration?.provider !== spec.provider) throw new Error('Resolved speech provider is no longer registered')
+    if (spec.provider.openStream === undefined) {
+      throw new Error(`Speech provider ${spec.provider.info.id} does not support streaming`)
+    }
+    const combined = signal === undefined
+      ? registration.lifetime.signal
+      : AbortSignal.any([signal, registration.lifetime.signal])
+    combined.throwIfAborted()
+    const raw = spec.provider.openStream({ language: spec.language, sampleRate: spec.sampleRate }, combined)
+    let disposal: Promise<void> | undefined
+    const dispose = (): Promise<void> => {
+      disposal ??= Promise.resolve()
+        .then(() => raw[Symbol.asyncDispose]())
+        .finally(() => { registration.streams.delete(tracked) })
+      return disposal
+    }
+    const tracked: TrackedStream = { dispose }
+    registration.streams.add(tracked)
+    const results: AsyncIterable<SpeechStreamEvent> = {
+      [Symbol.asyncIterator](): AsyncIterator<SpeechStreamEvent> {
+        const inner = raw.results[Symbol.asyncIterator]()
+        let closed = false
+        const close = async (): Promise<void> => {
+          if (closed) return
+          closed = true
+          await dispose()
+        }
+        return {
+          async next(): Promise<IteratorResult<SpeechStreamEvent>> {
+            try {
+              const step = await inner.next()
+              if (step.done === true) await close()
+              return step
+            } catch (error) {
+              await close()
+              throw error
+            }
+          },
+          async return(): Promise<IteratorResult<SpeechStreamEvent>> {
+            try {
+              if (inner.return !== undefined) await inner.return()
+            } finally {
+              await close()
+            }
+            return { done: true, value: undefined }
+          },
+          async throw(error?: unknown): Promise<IteratorResult<SpeechStreamEvent>> {
+            try {
+              if (inner.throw !== undefined) return await inner.throw(error)
+              throw error
+            } finally {
+              await close()
+            }
+          },
+        }
+      },
+    }
+    return {
+      push(frame: Int16Array): void {
+        combined.throwIfAborted()
+        raw.push(frame)
+      },
+      finish(): void {
+        combined.throwIfAborted()
+        raw.finish()
+      },
+      results,
+      [Symbol.asyncDispose](): Promise<void> {
+        return dispose()
+      },
     }
   }
 }

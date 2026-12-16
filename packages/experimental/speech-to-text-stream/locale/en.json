@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Streaming speech recognition",
+    "description": "Real-time bilingual local streaming transcription with Silero VAD and optional cloud realtime streaming."
+  }
+}

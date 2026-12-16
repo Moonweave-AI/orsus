@@ -37,11 +37,11 @@ Providers advertise preparation origins through `downloadSources`. `prepare(id, 
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-`resolve()` captures the provider instance, recording and language. `transcribe()` rejects a withdrawn or replaced registration. A registration disposer closes admission, aborts accepted requests and joins provider settlement; providers must honor cancellation. No fallback selects a different recognizer or uploads audio.
+`resolve()` captures the provider instance, recording and language. `transcribe()` rejects a withdrawn or replaced registration. `resolveStream()` applies composition defaults, validates the mono PCM-16 sample rate (`16000`, `24000`, or `48000` Hz), checks provider availability and language support, and fails loudly when the provider omits `openStream()`. `openStream()` accepts a resolved `SpeechStreamSpec` or raw `SpeechStreamRequest`, combines caller cancellation with the registration lifetime, and tracks live streams so provider removal or service disposal aborts and awaits clean teardown of every active stream. A registration disposer closes admission, aborts accepted requests and live streams, and joins settlement; providers must honor cancellation. No fallback selects a different recognizer or uploads audio.
 
-`defaultProvider` and `language` are volatile Config fields: `configure()` writes the supplied fields into this plugin's profile entry through the `settings` service, and the running instance reads the updated values without remounting; composition defaults apply until an override is saved. Settings addresses the entry by its configured id (`entry.options.id`), without the Loader's Include path. `configure()` fails without `settings` or a profile entry, and rejects a language unsupported by the selected provider before saving. Providers advertise accepted language hints through `languages`; `resolve()` validates the selected hint before transcription. Provider-owned preparation is observed through complete `SpeechSnapshot` values; closing an observer never cancels preparation.
+`defaultProvider` and `language` are volatile Config fields: `configure()` writes the supplied fields into this plugin's profile entry through the `settings` service, and the running instance reads the updated values without remounting; composition defaults apply until an override is saved. Settings addresses the entry by its configured id (`entry.options.id`), without the Loader's Include path. `configure()` fails without `settings` or a profile entry, and rejects a language unsupported by the selected provider before saving. Providers advertise accepted language hints through `languages` and real-time support through `streaming`; `resolve()` and `resolveStream()` validate the selected hint before recognition. Provider-owned preparation is observed through complete `SpeechSnapshot` values; closing an observer never cancels preparation.
 
-The `./wave` helper validates canonical 16 kHz mono PCM16 WAV for the Remote consumer and the native recognition process. Both reject inconsistent headers and lengths before decoding samples.
+The `./wave` helper validates canonical 16 kHz mono PCM16 WAV for the Remote consumer and native recognition processes. The `./fake-stream` entry (also re-exported from the package root) provides `FakeSpeechStreamProvider`, a deterministic scripted and interactively controlled streaming provider for keyless tests.
 
 </details>
 
@@ -67,7 +67,7 @@ No direct effect; ordinary submission owns the message content.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Only complete-recording transcription is supported. Streaming recognition and speech synthesis have no service methods.
+- Speech synthesis has no service methods. Providers that do not implement `openStream()` support complete-recording transcription only.
 
 -----
 

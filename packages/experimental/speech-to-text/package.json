@@ -28,6 +28,10 @@
     "./wave": {
       "types": "./lib/types/wave.d.ts",
       "default": "./lib/types/wave.js"
+    },
+    "./fake-stream": {
+      "types": "./lib/types/fake-stream.d.ts",
+      "default": "./lib/types/fake-stream.js"
     }
   },
   "files": [
