@@ -49,7 +49,7 @@
 .omniboxTabPill { display: inline-flex; align-items: center; max-width: 180px; padding: 2px 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-secondary); font-size: 11px; cursor: pointer; flex: none; }
 .omniboxTabPill[data-active] { border-color: var(--dsw-accent-fg); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-weight: 500; }
 .omniboxTabTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.controlBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-top: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
+.controlBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; border-top: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
 .controlBarActions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .surfaces { flex: 0 1 180px; min-width: 140px; }
 .control { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-inline-end: auto; font-size: 13px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
@@ -68,7 +68,7 @@
 .stepInLead { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1 1 200px; }
 .stepInIcon { color: var(--dsw-warning-fg); flex: none; margin-top: 2px; }
 .stepInCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.stepInTitle { font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.stepInTitle { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .stepInReason { margin: 0; font-size: 12px; line-height: 17px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
 .stepInActions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 @keyframes agentControlHalo {
@@ -121,7 +121,7 @@
 .sshFeedback { margin: 0; padding: 6px 10px; border-radius: 6px; background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-secondary); font-size: 13px; }
 .sshEmpty { margin: 0; font-size: 13px; color: var(--dsw-alias-label-tertiary); }
 .sshList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.sshRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
+.sshRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
 .sshRowInfo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .sshRowName { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .sshRowEndpoint { font-size: 12px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
@@ -164,7 +164,7 @@
 .targetPillSearchInput { width: 100%; height: 28px; padding-inline-start: 28px; padding-inline-end: 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; outline: none; }
 .targetPillSearchInput:focus { border-color: var(--dsw-accent-fg); background: var(--dsw-alias-bg-base); }
 .targetPillScroll { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; max-height: 280px; }
-.targetPillSection { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-tertiary); letter-spacing: 0.02em; }
+.targetPillSection { padding: 6px 8px 2px; font-size: 11px; font-weight: 500; color: var(--dsw-alias-label-tertiary); letter-spacing: 0.02em; }
 .targetPillMenuLead { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .targetPillMenuCopy { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .targetPillMenuTitle { font-size: 12.5px; line-height: 17px; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -211,7 +211,7 @@
 .deskMeta { font-size: 11px; color: var(--dsw-alias-label-tertiary); white-space: nowrap; }
 .deskMenuWrap { position: absolute; inset-block-end: 4px; inset-inline-end: 4px; z-index: 4; }
 .deskMenuTrigger { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
-.deskMenuPopover { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 40; min-width: 188px; }
+.deskMenuPopover { position: fixed; z-index: 1050; min-width: 188px; max-width: calc(100vw - 16px); }
 .deskMenuDivider { height: 1px; margin: 4px 0; background: var(--dsw-alias-border-l3); }
 .menuItemDanger { color: var(--dsw-danger-fg); }
 .deskAddBtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 96px; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
@@ -225,7 +225,7 @@
 .giveFieldLabel { font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .giveSelect { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 13px; }
 .runtimeOnboarding { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); }
-.runtimeOnboardingHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.runtimeOnboardingHead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .runtimeOnboardingTitle { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 .runtimeOnboardingBody { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
 .runtimeOptionList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -249,7 +249,7 @@
 .signInReparentNote { padding: 8px 12px; font-size: 12px; color: var(--dsw-alias-label-tertiary); text-align: center; }
 
 /* CU-11 / BT-3 / DK-7 Settings -> Computer use */
-.settingsRoot { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.settingsRoot { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding-bottom: 24px; }
 .settingsStatus { margin: 0; font-size: 13px; color: var(--dsw-alias-label-secondary); }
 .settingsError { margin: 0; font-size: 13px; color: var(--dsw-danger-fg); }
 .settingsSaved { margin: 0; font-size: 13px; color: var(--dsw-ok-fg); }
@@ -259,7 +259,7 @@
 .settingsHint { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .settingsPath { max-width: 260px; padding: 2px 6px; border-radius: 6px; background: var(--dsw-alias-bg-subtle); border: 0.5px solid var(--dsw-alias-border-l3); font-size: 11.5px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settingsPartitionList { display: flex; flex-direction: column; gap: 6px; }
-.settingsPartitionRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--dsw-alias-bg-subtle); }
+.settingsPartitionRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 10px; padding: 6px 8px; border-radius: 8px; background: var(--dsw-alias-bg-subtle); }
 .settingsPartitionName { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settingsShortcutRow { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .settingsShortcutKey { padding: 3px 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); font-size: 12px; color: var(--dsw-alias-label-primary); }

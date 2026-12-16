@@ -235,10 +235,15 @@
 .footer {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding: 24px 28px 24px;
+}
+
+.root:not([data-placement='end']) .content:last-child {
+  padding-bottom: 24px;
 }
 
 .content:not(:has(.body)) + .footer {

@@ -935,7 +935,9 @@ async function main(): Promise<void> {
     }
     // Shell-owned documents live in the application bundle and never pass through the Host.
     if (url.hostname === 'shell') return serveWebDocument(request, join(app.getAppPath(), 'renderer'))
-    if (url.hostname === SCREEN_BAR_HOST) return Promise.resolve(serveScreenBarDocument(request))
+    if (url.hostname === SCREEN_BAR_HOST) {
+      return Promise.resolve(serveScreenBarDocument(request, { bundleDir: join(app.getAppPath(), 'lib', 'screen-bar') }))
+    }
     if (url.hostname === SCREEN_OVERLAY_HOST) return Promise.resolve(serveScreenOverlayDocument(request))
     if (url.hostname === 'app') {
       if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')

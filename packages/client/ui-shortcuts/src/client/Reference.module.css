@@ -137,11 +137,13 @@
 .footer {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  box-sizing: border-box;
   min-height: 52px;
-  padding: 0 24px;
+  padding: 10px 24px;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
   font-size: 12px;
   line-height: 18px;

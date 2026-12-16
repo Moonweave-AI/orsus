@@ -376,7 +376,7 @@ export function serveScreenBarDocument(
         headers: {
           'content-type': asset.contentType,
           'cache-control': 'no-store',
-          'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'",
+          'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'",
         },
       })
     }

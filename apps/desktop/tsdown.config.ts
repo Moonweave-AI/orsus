@@ -2,7 +2,7 @@ import { defineConfig } from 'tsdown'
 import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { repositoryClientBuildEnvironment, resolveClientBuildEnvironment } from '../../scripts/client-build-environment.ts'
 import { packagedImportsPlugin } from './scripts/desktop-bundle-imports.mjs'
 
@@ -93,6 +93,41 @@ export default defineConfig([
           },
         },
       })
+      await build({
+        configFile: false,
+        root: fileURLToPath(new URL('.', import.meta.url)),
+        esbuild: { jsx: 'automatic' },
+        define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+        build: {
+          outDir: 'lib/screen-bar',
+          emptyOutDir: true,
+          lib: {
+            entry: 'src/client/screen-bar.tsx',
+            formats: ['iife'],
+            name: 'DesktopScreenBar',
+            fileName: () => 'bar.js',
+            cssFileName: 'bar',
+          },
+        },
+      })
+      await writeFile(
+        new URL('./lib/screen-bar/index.html', import.meta.url),
+        `<!doctype html>
+<html lang="en" style="background:transparent">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orsus Screen Bar</title>
+<link rel="stylesheet" href="./bar.css">
+<script src="./bar.js" defer></script>
+</head>
+<body style="margin:0;padding:0;background:transparent;overflow:hidden">
+<div id="root"></div>
+</body>
+</html>
+`,
+        'utf8',
+      )
     },
     deps: { neverBundle: ['electron'] },
   },

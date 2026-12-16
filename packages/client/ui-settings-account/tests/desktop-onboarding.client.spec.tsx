@@ -376,3 +376,11 @@ it('reports closing the skip-settings popup', () => {
   fireEvent.click(screen.getByRole('button', { name: zh.close }))
   expect(b.track).toHaveBeenCalledExactlyOnceWith('onboarding_popup_click', { popup_name: 'skip_setting', button_name: 'close' })
 })
+
+it('keeps symmetric bottom spacing and adaptive action wrapping on confirmation dialogs', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const cssText = fs.readFileSync(path.resolve(process.cwd(), 'packages/client/ui-settings-account/src/client/DesktopOnboarding.module.css'), 'utf8')
+  expect(cssText).toMatch(/\.confirmation\s*\{[^}]*padding:\s*22px\s+24px\s+24px/)
+  expect(cssText).toMatch(/\.confirmationActions\s*\{[^}]*flex-wrap:\s*wrap/)
+})

@@ -20,7 +20,7 @@
 .copy h1 { margin: 0; font-size: 28px; line-height: 36px; font-weight: 600; outline: none; }
 .brand { font-style: normal; }
 .subtitle, .heroDescription { margin: 8px 0 0; color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 22px; }
-.creditActions, .primaryAction { display: flex; align-items: center; gap: 8px; margin-top: 24px; }
+.creditActions, .primaryAction { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 24px; }
 .start, .content > .action { display: flex; width: fit-content; max-width: 100%; margin-inline-start: auto; }
 .start { margin-top: 24px; }
 .purposeCards, .processCards { display: flex; flex-direction: column; margin-top: 20px; }
@@ -74,7 +74,7 @@
 }
 .purposeAction { justify-content: flex-end; }
 .page .action { min-height: 36px; padding: 0 16px; border-radius: var(--dsw-radius-md); }
-.navigation { box-sizing: border-box; width: min(100%, 520px); margin-inline: auto; display: flex; justify-content: space-between; gap: 8px; padding: 12px 20px 20px; }
+.navigation { box-sizing: border-box; width: min(100%, 520px); margin-inline: auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 20px 20px; }
 .navigation button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; cursor: pointer; }
 .navigation button:hover { color: var(--dsw-alias-label-primary); }
 .backIcon { width: 14px; height: 14px; background: currentColor; mask: center / contain no-repeat; }
@@ -83,13 +83,13 @@
   .top { padding-inline: 16px; }
   .card, .page .action, .navigation button { min-height: 44px; }
 }
-.confirmation { padding: 22px 24px 0; color: var(--dsw-alias-label-primary); }
+.confirmation { box-sizing: border-box; padding: 22px 24px 24px; color: var(--dsw-alias-label-primary); }
 .confirmationHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .confirmation h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
 .confirmationClose { display: flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 28px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
 .confirmationClose:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .confirmation p { margin: 0; font-size: 14px; line-height: 22px; }
-.confirmationActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.confirmationActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .dialogButton { border-radius: 12px; font-family: var(--dsw-font-family); font-weight: 500; }
 .dialogButton:first-child { font-weight: 400; }
 

@@ -282,7 +282,8 @@ export function ScreenBar({
       return
     }
     const emitHeight = (): void => {
-      const measured = Math.min(360, Math.max(0, Math.ceil(host.getBoundingClientRect().height)))
+      const rawHeight = Math.ceil(host.getBoundingClientRect().height)
+      const measured = rawHeight > 0 ? Math.min(360, rawHeight + 16) : 0
       onSheetHeightChange(measured)
     }
     emitHeight()

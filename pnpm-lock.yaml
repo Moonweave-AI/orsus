@@ -769,6 +769,9 @@ importers:
       '@moonweaveai/orsus-client-ui-theme':
         specifier: workspace:*
         version: link:../../packages/client/ui-theme
+      '@moonweaveai/orsus-experimental-client-ui-screen-bar':
+        specifier: workspace:*
+        version: link:../../packages/experimental/client-ui-screen-bar
       '@moonweaveai/orsus-home-paths':
         specifier: workspace:*
         version: link:../../packages/util/home-paths

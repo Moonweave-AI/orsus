@@ -4,7 +4,7 @@
 .title { margin: 0; padding-top: 2px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; color: var(--dsx-text-1); }
 .close { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsx-text-2); cursor: pointer; }
 .close:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
-.actions { box-sizing: border-box; display: flex; justify-content: flex-end; align-items: center; width: 100%; padding: 12px 20px 16px; gap: 8px; }
+.actions { box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; width: 100%; padding: 12px 20px 16px; gap: 8px; }
 .primaryButton, .secondaryButton { box-sizing: border-box; min-width: 72px; height: 32px; border-radius: var(--dsw-radius-8); font-size: 13px; line-height: 20px; font-weight: 500; }
 .primaryButton { padding: 0 14px; }
 .actions .primaryButton.primaryButton { background: var(--dsx-accent-fill); color: #fff; box-shadow: var(--dsx-hl); }
@@ -105,6 +105,7 @@
 }
 .callbackRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -137,6 +138,7 @@
 }
 .deviceCodeRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -208,6 +210,7 @@
 }
 .setupProviderSwitch {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .waitingBox {

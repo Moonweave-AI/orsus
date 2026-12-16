@@ -5,8 +5,14 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { MoreHorizontal } from 'lucide-react'
-import { ConfirmDialog, MenuSurface, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import {
+  ConfirmDialog,
+  MenuSurface,
+  useAnchoredPosition,
+  useDismissOnOutsidePointer,
+} from '@moonweaveai/orsus-client-ui-primitives'
 import type { DeskItem, DeskLifecycleRequest } from '../types.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 import css from './environment-view.module.css'
@@ -34,9 +40,19 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
   const [open, setOpen] = useState(false)
   const [confirmAction, setConfirmAction] = useState<'reset' | 'remove' | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useDismissOnOutsidePointer(rootRef, open, setOpen, menuRef)
+  const menuPosition = useAnchoredPosition({
+    open,
+    anchorRef: triggerRef,
+    panelRef: menuRef,
+    side: 'bottom',
+    align: 'end',
+    gap: 4,
+    margin: 8,
+  })
 
   useEffect(() => {
     if (!open) return undefined
@@ -62,6 +78,7 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
   return (
     <div ref={rootRef} className={css.deskMenuWrap} data-desk-menu-wrap={desk.id}>
       <button
+        ref={triggerRef}
         type="button"
         className={css.deskMenuTrigger}
         aria-label={t('strip.deskActions', { label: desk.label })}
@@ -76,10 +93,11 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
       >
         <MoreHorizontal size={13} aria-hidden="true" />
       </button>
-      {open && (
+      {open && createPortal(
         <MenuSurface
           ref={menuRef}
           className={css.deskMenuPopover}
+          style={menuPosition ?? undefined}
           role="menu"
           compact
           data-desk-menu={desk.id}
@@ -146,7 +164,8 @@ export function DeskLifecycleMenu(props: DeskLifecycleMenuProps): ReactNode {
           >
             <span>{t('lifecycle.remove')}</span>
           </button>
-        </MenuSurface>
+        </MenuSurface>,
+        document.body,
       )}
       {confirmAction === 'reset' && (
         <ConfirmDialog
