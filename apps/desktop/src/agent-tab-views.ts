@@ -337,13 +337,74 @@ function createRealElectronFactory(): AgentTabElectronFactory {
     },
   })
 
+  const adaptView = (view: WebContentsView): AgentTabViewLike => {
+    const wc = view.webContents
+    const dbg = wc.debugger
+    const adaptedWebContents: AgentTabWebContentsLike = {
+      get id() { return wc.id },
+      debugger: {
+        attach: (protocolVersion) => { dbg.attach(protocolVersion) },
+        detach: () => { dbg.detach() },
+        isAttached: () => dbg.isAttached(),
+        sendCommand: (method, commandParams, sessionId) => dbg.sendCommand(method, commandParams, sessionId),
+        on: ((event: 'message' | 'detach', listener: (...args: never[]) => void) => {
+          if (event === 'message') {
+            const cb = listener as (event: unknown, method: string, params: unknown, sessionId: string) => void
+            dbg.on('message', (ev, method, params, sessionId) => { cb(ev, method, params, sessionId) })
+          } else {
+            const cb = listener as (event: unknown, reason: string) => void
+            dbg.on('detach', (ev, reason) => { cb(ev, reason) })
+          }
+        }) as AgentTabDebuggerLike['on'],
+      },
+      isDestroyed: () => wc.isDestroyed(),
+      getURL: () => wc.getURL(),
+      getTitle: () => wc.getTitle(),
+      loadURL: url => wc.loadURL(url),
+      close: (opts) => {
+        if (opts?.waitForBeforeUnload === undefined) wc.close()
+        else wc.close({ waitForBeforeUnload: opts.waitForBeforeUnload })
+      },
+      setBackgroundThrottling: (allowed) => { wc.setBackgroundThrottling(allowed) },
+      setWindowOpenHandler: (handler) => { wc.setWindowOpenHandler(details => handler(details)) },
+      on: ((event: string, listener: (...args: never[]) => void) => {
+        switch (event) {
+          case 'will-navigate':
+            wc.on('will-navigate', (ev, url) => { (listener as (e: { preventDefault(): void }, u: string) => void)(ev, url) })
+            break
+          case 'will-frame-navigate':
+            wc.on('will-frame-navigate', (ev) => { (listener as (e: { preventDefault(): void; readonly isMainFrame: boolean; readonly url: string }) => void)(ev) })
+            break
+          case 'will-redirect':
+            wc.on('will-redirect', (ev, url, isInPlace, isMainFrame) => { (listener as (e: { preventDefault(): void }, u: string, i: boolean, m: boolean) => void)(ev, url, isInPlace, isMainFrame) })
+            break
+          case 'will-attach-webview':
+            wc.on('will-attach-webview', (ev) => { (listener as (e: { preventDefault(): void }) => void)(ev) })
+            break
+          case 'login':
+            wc.on('login', (ev, details, authInfo, callback) => { (listener as (e: { preventDefault(): void }, d: unknown, a: unknown, c: () => void) => void)(ev, details, authInfo, () => { callback() }) })
+            break
+          case 'select-client-certificate':
+            wc.on('select-client-certificate', (ev, url, list, callback) => { (listener as (e: { preventDefault(): void }, u: string, l: unknown, c: () => void) => void)(ev, url, list, () => { (callback as () => void)() }) })
+            break
+          default:
+            break
+        }
+      }) as AgentTabWebContentsLike['on'],
+      once: (_event, listener) => { wc.once('destroyed', () => { listener() }) },
+    }
+    const adapted: AgentTabViewLike = {
+      webContents: adaptedWebContents,
+      setBounds: (bounds) => { view.setBounds(bounds) },
+      setVisible: (visible) => { view.setVisible(visible) },
+    }
+    realWebContentsViews.set(adapted, view)
+    return adapted
+  }
+
   return {
     createHostWindow: options => adaptElectronWindowForAgentTab(new electronModule.BrowserWindow(options)),
-    createWebContentsView: (options) => {
-      const view = new electronModule.WebContentsView(options)
-      realWebContentsViews.set(view, view)
-      return view
-    },
+    createWebContentsView: options => adaptView(new electronModule.WebContentsView(options)),
     sessionFromPartition: partition => adaptSession(electronModule.session.fromPartition(partition)),
   }
 }

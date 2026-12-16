@@ -567,6 +567,9 @@ export class AgentOperations {
   }
 
   private async hover(run: Run, params: Extract<CuaOperation, { method: 'hover' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
+    if (!('appHandle' in params)) {
+      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'hover without an appHandle requires fullDisplay: true')
+    }
     const [x, y] = await this.point(run, params, native)
     await this.sequenceOf(run, this.input.hover(x, y))
     return { dispatched: true, verified: false, hoverRoute: 'system-pointer', systemPointerMoved: true }
