@@ -125,6 +125,67 @@ export interface UserQuestionPanels {
   review(sessionId: SessionIdOf, callId: string, record: UserQuestionRecord): boolean
 }
 
+/** Surface kind distinguishing browser automation from desktop/computer automation. */
+export type CuaSurfaceKind = 'browser' | 'computer'
+
+/** One visual annotation mark recorded in persisted `CuaResultMeta`. */
+export interface CuaStepMark {
+  readonly kind: 'annotate' | 'target' | 'drag'
+  readonly bounds: {
+    readonly x: number
+    readonly y: number
+    readonly w: number
+    readonly h: number
+  }
+  readonly label: string
+  readonly n?: number | undefined
+}
+
+/** Detail payload sent to focus one step frame in the Computer Dock side panel. */
+export interface ComputerDockFocusFrameDetail {
+  readonly sessionId?: string | undefined
+  readonly callId: string
+  readonly surface: CuaSurfaceKind
+  readonly method: string
+  readonly frameAttachmentId?: string | undefined
+  readonly marks: readonly CuaStepMark[]
+  readonly targetApp?: string | undefined
+  readonly targetLabel?: string | undefined
+  readonly timestamp?: number | undefined
+}
+
+/** Detail payload sent to return the Computer Dock to the live surface stream. */
+export interface ComputerDockBackToLiveDetail {
+  readonly sessionId?: string | undefined
+  readonly callId?: string | undefined
+}
+
+/** Optional Computer Dock navigation service consumed by CUA step frame cards. */
+export interface ComputerDockService {
+  /** Focus one persisted step frame in the Computer Dock side panel. */
+  focusFrame?: (detail: ComputerDockFocusFrameDetail) => void
+  /** Return the Computer Dock from a historical step frame back to the live stream. */
+  backToLive?: (detail: ComputerDockBackToLiveDetail) => void
+}
+
+/** Deep-link navigation payload dispatched when a quiet Memory chip is clicked. */
+export interface MemoryChipNavigationTarget {
+  /** Which memory operation produced this chip. */
+  readonly kind: 'recall' | 'remember'
+  /** Focused fact id when a single primary fact can be selected directly. */
+  readonly factId?: string | undefined
+  /** All fact ids referenced by this tool result, in retrieval or write order. */
+  readonly factIds: readonly string[]
+  /** Short statement preview for remember chips when recorded. */
+  readonly statement?: string | undefined
+}
+
+/** Optional Memory Studio deep-link navigation service consumed by quiet Memory chips. */
+export interface MemoryNavigationService {
+  /** Open Memory Studio focused on the target fact or recalled fact list. */
+  openFact(target: MemoryChipNavigationTarget): void
+}
+
 declare module '@moonweaveai/cordis' {
   interface Context {
     /** Optional user-question answer-panel provider. */

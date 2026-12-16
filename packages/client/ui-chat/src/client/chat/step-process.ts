@@ -12,6 +12,19 @@ export function processTitle(
   summary: ProcessActivitySummary,
   t: ChatViewSlotProps['t'],
 ): string {
+  if (summary.counts.length === 1) {
+    const only = summary.counts[0]
+    if (only?.kind === 'browser') {
+      return only.count === 1
+        ? t('message.stepProcess.done.browserOne')
+        : t('message.stepProcess.done.browserSteps', { count: only.count })
+    }
+    if (only?.kind === 'computer') {
+      return only.count === 1
+        ? t('message.stepProcess.done.computerOne')
+        : t('message.stepProcess.done.computerSteps', { count: only.count })
+    }
+  }
   const labels = summary.counts.slice(0, 3).map(({ kind }) => t(`message.stepProcess.done.${kind}`))
   const first = labels[0]
   if (first === undefined) return t('message.stepProcess.done.thinking')

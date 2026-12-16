@@ -15,6 +15,25 @@ function activity(name: string): ProcessActivity {
   if (name === 'run_code') return 'code'
   if (name === 'web_search') return 'webSearch'
   if (name === 'web_fetch') return 'webFetch'
+  const lower = name.toLowerCase()
+  if (
+    lower === 'browser'
+    || lower.startsWith('browser_')
+    || lower.startsWith('browser.')
+    || lower.includes('__browser_')
+    || /^mcp__[^_]*playwright__/iu.test(lower)
+    || /^mcp__[^_]*browser__/iu.test(lower)
+  ) return 'browser'
+  if (
+    lower === 'cua'
+    || lower.startsWith('cua_')
+    || lower.startsWith('cua.')
+    || lower === 'computer'
+    || lower.startsWith('computer_')
+    || lower.startsWith('computer.')
+    || lower.startsWith('screen_')
+    || lower.startsWith('desktop_')
+  ) return 'computer'
   if (name === 'subagent' || name.startsWith('subagent_')) return 'subagents'
   if (['todo_write', 'create_goal', 'update_goal', 'get_goal'].includes(name)) return 'plan'
   if (name === 'ask_user_question' || name === 'request_user_input') return 'questions'

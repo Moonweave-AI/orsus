@@ -12,6 +12,7 @@ const SESSION_NEW = 'session.new' as ShortcutCommandId
 /** Maximum Session rows one query adds to the search section. */
 const SESSION_RESULT_LIMIT = 8
 const SIDEBAR_TOGGLE = 'sidebar.left.toggle' as ShortcutCommandId
+const SCREEN_USE = 'screen.use' as ShortcutCommandId
 
 /**
  * Build the navigate, create and command items the host can currently serve.
@@ -21,7 +22,7 @@ const SIDEBAR_TOGGLE = 'sidebar.left.toggle' as ShortcutCommandId
  */
 export function createBuiltinItems(host: PaletteHost, t: PaletteTranslate): readonly PaletteItem[] {
   const items: PaletteItem[] = []
-  const { selectPanel, startSession, toggleSidebar } = host
+  const { selectPanel, startSession, toggleSidebar, useScreen } = host
   if (selectPanel !== undefined) {
     for (const panel of host.panels?.() ?? []) {
       items.push({
@@ -63,6 +64,20 @@ export function createBuiltinItems(host: PaletteHost, t: PaletteTranslate): read
       keywords: ['sidebar', 'navigation panel'],
       shortcutId: SIDEBAR_TOGGLE,
       onSelect: () => { toggleSidebar() },
+    })
+  }
+  if (useScreen !== undefined) {
+    items.push({
+      id: 'command:use-screen',
+      title: t('item.command.useScreen'),
+      description: t('item.command.useScreen.desc'),
+      section: 'commands',
+      keywords: [
+        'screen', 'use my screen', 'full screen', 'computer use', 'desktop',
+        '屏幕', '使用我的屏幕', '全屏', '电脑操作',
+      ],
+      shortcutId: SCREEN_USE,
+      onSelect: () => useScreen(),
     })
   }
   return items

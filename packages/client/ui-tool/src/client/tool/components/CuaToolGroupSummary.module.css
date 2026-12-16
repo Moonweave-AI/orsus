@@ -1,0 +1,109 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.headerRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
+  color: var(--dsw-text-2);
+  font-family: inherit;
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
+  line-height: var(--dsw-leading-16);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+@media (hover: hover) {
+  .toggle:hover {
+    background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+    color: var(--dsw-text-1);
+  }
+}
+
+.toggle:focus-visible,
+.liveButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-info-fg, var(--dsw-text-1));
+  outline-offset: 2px;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--dsw-text-3);
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--dsw-text-3);
+  transition: transform 120ms ease;
+}
+
+.chevron[data-open='true'] {
+  transform: rotate(90deg);
+}
+
+.liveButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-l0, transparent);
+  color: var(--dsw-text-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+@media (hover: hover) {
+  .liveButton:hover {
+    background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+    color: var(--dsw-text-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle,
+  .chevron,
+  .liveButton {
+    transition: none;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 14px;
+  border-left: 1px solid var(--dsw-alias-border-l2);
+}

@@ -12,12 +12,14 @@ import type {} from '@moonweaveai/orsus-client-locale/client'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { ApprovalDecisionCard, ApprovalPanel } from './ApprovalPanel.tsx'
 import { ApprovalResolvedRow } from './ApprovalResolvedRow.tsx'
+import { ComputerActReviewCard, type ComputerActReviewCardProps } from './ComputerActReviewCard.tsx'
 import { ResolvedApprovals } from './resolved-approvals.ts'
 import {
   PendingApproval,
   type ApprovalDecision,
   type ApprovalGrantScope,
   type ApprovalPresentationRequest,
+  type ComputerActTakeControlDetail,
 } from './contract/slots.ts'
 import { en, zh } from './locales.ts'
 
@@ -27,12 +29,17 @@ export type {
   ApprovalDetailOwnerProps,
   ApprovalGrantScope,
   ApprovalPresentationRequest,
+  ComputerActApprovalPayload,
+  ComputerActDeclaredIntent,
+  ComputerActTakeControlDetail,
   PendingApproval,
   SettledApprovalDecision,
 } from './contract/slots.ts'
 export { ApprovalDecisionCard } from './ApprovalPanel.tsx'
 export { ApprovalCardView } from './ApprovalCardView.tsx'
 export type { ApprovalCardTranslate, ApprovalCardViewProps } from './ApprovalCardView.tsx'
+export { ComputerActReviewCard }
+export type { ComputerActReviewCardProps }
 export { approvalCardOf } from './approval-card.ts'
 export type {
   ApprovalCard, ApprovalCardKind, ApprovalCardLabel, ApprovalCardLine, ApprovalCardRow,
@@ -129,6 +136,76 @@ async function persistApprovalScopeGrant(
   }
 }
 
+interface OptionalUiConversationFace {
+  imageUrl?(
+    sessionId: SessionId,
+    attachment: {
+      readonly attachmentId: string
+      readonly mediaType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
+      readonly bytes: number
+      readonly width: number
+      readonly height: number
+    },
+  ): Promise<string>
+}
+
+interface OptionalScreenControlFace {
+  pauseForTakeover?(sessionId: SessionId): void | Promise<void>
+  setStayPaused?(sessionId: SessionId, pinned: boolean): void | Promise<void>
+}
+
+interface OptionalEnvironmentOpenerFace {
+  open?(options?: { readonly sessionId?: SessionId }): Promise<void>
+}
+
+function optionalServiceOf(ctx: ClientContext, name: string): object | undefined {
+  const candidate = (ctx as { get(service: string): unknown }).get(name)
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined
+}
+
+async function resolveComputerActCropUrl(
+  ctx: ClientContext,
+  sessionId: SessionId,
+  attachmentId: string,
+): Promise<string | undefined> {
+  const conversation: OptionalUiConversationFace | undefined = optionalServiceOf(ctx, 'uiConversation')
+  if (typeof conversation?.imageUrl !== 'function') return undefined
+  try {
+    return await conversation.imageUrl(sessionId, {
+      attachmentId,
+      mediaType: 'image/png',
+      bytes: 1,
+      width: 1,
+      height: 1,
+    })
+  } catch {
+    // Missing or expired crop attachments fall back to the text bounds card cleanly.
+    return undefined
+  }
+}
+
+async function dispatchTakeControl(ctx: ClientContext, pending: PendingApproval): Promise<void> {
+  const screenEntry: OptionalScreenControlFace | undefined = optionalServiceOf(ctx, 'screenSessionEntry')
+  if (typeof screenEntry?.pauseForTakeover === 'function') {
+    await Promise.resolve(screenEntry.pauseForTakeover(pending.sessionId)).catch(() => undefined)
+  } else if (typeof screenEntry?.setStayPaused === 'function') {
+    await Promise.resolve(screenEntry.setStayPaused(pending.sessionId, true)).catch(() => undefined)
+  }
+  const envOpener: OptionalEnvironmentOpenerFace | undefined = optionalServiceOf(ctx, 'environmentViewTab')
+  if (typeof envOpener?.open === 'function') {
+    await envOpener.open({ sessionId: pending.sessionId }).catch(() => undefined)
+  }
+  if (pending.computerAct !== undefined && typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    const detail: ComputerActTakeControlDetail = {
+      sessionId: pending.sessionId,
+      ...(pending.requestId === undefined ? {} : { requestId: pending.requestId }),
+      ...(pending.callId === undefined ? {} : { callId: pending.callId }),
+      computerAct: pending.computerAct,
+    }
+    window.dispatchEvent(new CustomEvent<ComputerActTakeControlDetail>('orsus:computer-act:take-control', { detail }))
+  }
+}
+
 interface PendingApprovalRemoteFace {
   pendingApprovals?(
     sessionId: SessionId,
@@ -201,6 +278,7 @@ async function answerApproval(
     ...(request.riskReason === undefined ? {} : { riskReason: request.riskReason }),
     ...(request.impactScope === undefined ? {} : { impactScope: request.impactScope }),
     ...(request.matchedRule === undefined ? {} : { matchedRule: request.matchedRule }),
+    ...(request.computerAct === undefined ? {} : { computerAct: request.computerAct }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
   const completed = Promise.withResolvers<void>()
@@ -292,6 +370,9 @@ function syncPendingApprovals(
           ...(item.riskReason === undefined ? {} : { riskReason: item.riskReason }),
           ...(item.impactScope === undefined ? {} : { impactScope: item.impactScope }),
           ...(item.matchedRule === undefined ? {} : { matchedRule: item.matchedRule }),
+          ...(item.computerAct === undefined ? {} : { computerAct: item.computerAct }),
+          ...(item.locked === undefined ? {} : { locked: item.locked }),
+          ...(item.lockReason === undefined ? {} : { lockReason: item.lockReason }),
         })
         const remove = registerPendingInteraction(pending, async () => {
           pending.abort(new Error('pending approval unloaded'))
@@ -413,6 +494,8 @@ export function apply(ctx: ClientContext): void {
     inject: () => ({
       resolveReason: (reason: NonNullable<PendingApproval['displayReason']>) => ctx.locale.resolveText(reason),
       applyScopeGrant: (pending: PendingApproval, scope: 'session' | 'always') => persistApprovalScopeGrant(ctx, pending, scope),
+      loadCropImage: (sessionId: SessionId, attachmentId: string) => resolveComputerActCropUrl(ctx, sessionId, attachmentId),
+      onTakeControl: (pending: PendingApproval) => dispatchTakeControl(ctx, pending),
       pendingCount: (sessionId: SessionId) => {
         let count = 0
         for (const card of activeCards.values()) {

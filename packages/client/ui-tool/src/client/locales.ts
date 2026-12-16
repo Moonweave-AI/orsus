@@ -1,11 +1,14 @@
-/** Typed English and Chinese copy for the Memory Process Trace tool card. */
+/** Typed English and Chinese copy for Memory and Computer Use tool cards. */
 
 import type {} from '@moonweaveai/orsus-client-ui-slots'
 
-/** Locale namespace owned by `ui-tool` for the Memory Process Trace card. */
+/** Locale namespace owned by `ui-tool` for the Memory Process Trace card and quiet memory chips. */
 export const MEMORY_TOOL_NS = 'toolMemory' as const
 
-/** Chinese dictionary and canonical key source. */
+/** Locale namespace owned by `ui-tool` for Computer Use step frames and tool-group summaries. */
+export const CUA_TOOL_NS = 'toolCua' as const
+
+/** Chinese dictionary and canonical key source for memory tool cards and chips. */
 export const memoryToolZh = {
   'title.recall': '检索记忆',
   'title.remember': '写入记忆',
@@ -58,6 +61,11 @@ export const memoryToolZh = {
   'contradiction.members': '{count} 条冲突事实',
   'empty.hits': '未命中记忆记录',
   'aria.traceCard': '记忆处理追踪卡片',
+  'chip.recalledOne': '召回了 1 条记忆',
+  'chip.recalled': '召回了 {count} 条记忆',
+  'chip.remembered': '已记住：{text}',
+  'chip.rememberedFallback': '已记住 1 条新记忆',
+  'chip.openMemoryAria': '在记忆视图中打开：{label}',
 } satisfies Record<string, string>
 
 /** Memory tool card locale keys. */
@@ -116,11 +124,109 @@ export const memoryToolEn = {
   'contradiction.members': '{count} conflicting facts',
   'empty.hits': 'No matching memories found',
   'aria.traceCard': 'Memory process trace card',
+  'chip.recalledOne': 'Recalled 1 fact',
+  'chip.recalled': 'Recalled {count} facts',
+  'chip.remembered': 'Remembered: {text}',
+  'chip.rememberedFallback': 'Remembered a new fact',
+  'chip.openMemoryAria': 'Open in Memory: {label}',
 } satisfies Record<MemoryToolKey, string>
+
+/** Chinese dictionary and canonical key source for Computer Use step frames and tool groups. */
+export const cuaToolZh = {
+  'title.computer': '电脑操作',
+  'title.browser': '浏览器',
+  'group.browserOne': '使用了浏览器 · 1 步',
+  'group.browser': '使用了浏览器 · {count} 步',
+  'group.computerOne': '使用了这台电脑 · 1 步',
+  'group.computer': '使用了这台电脑 · {count} 步',
+  'group.expandAria': '展开步骤：{label}',
+  'group.collapseAria': '收起步骤：{label}',
+  'step.aria': '电脑操作步骤帧',
+  'step.frameAlt': '{action} 的步骤截图',
+  'step.frameLoading': '正在加载步骤截图…',
+  'step.frameUnavailable': '步骤截图暂不可用',
+  'step.unverified': '已送达，下一次查看时确认',
+  'step.verified': '已验证',
+  'step.viewInSidePanel': '在侧栏中查看',
+  'step.viewingInPanel': '已在侧栏中显示',
+  'step.backToLive': '返回实时画面',
+  'step.marksLabel': '标注',
+  'step.tier.1': '原生通道',
+  'step.tier.2': '无障碍',
+  'step.tier.3': '视觉坐标',
+  'step.intent.send': '发送',
+  'step.intent.submit': '提交',
+  'step.intent.delete': '删除',
+  'step.intent.publish': '发布',
+  'step.intent.pay': '付款',
+  'step.action.click': '点击',
+  'step.action.double_click': '双击',
+  'step.action.right_click': '右键点击',
+  'step.action.type': '输入',
+  'step.action.key': '按键',
+  'step.action.press_key': '按键',
+  'step.action.scroll': '滚动',
+  'step.action.drag': '拖拽',
+  'step.action.screenshot': '查看画面',
+  'step.action.snapshot': '读取页面',
+  'step.action.navigate': '打开页面',
+  'step.action.wait': '等待',
+  'step.action.back': '返回',
+  'step.action.tabs': '切换标签页',
+} satisfies Record<string, string>
+
+/** Computer Use tool card locale keys. */
+export type CuaToolKey = keyof typeof cuaToolZh
+
+/** English dictionary checked against Chinese keys for Computer Use step frames and tool groups. */
+export const cuaToolEn = {
+  'title.computer': 'Computer',
+  'title.browser': 'Browser',
+  'group.browserOne': 'Used the browser · 1 step',
+  'group.browser': 'Used the browser · {count} steps',
+  'group.computerOne': 'Used this computer · 1 step',
+  'group.computer': 'Used this computer · {count} steps',
+  'group.expandAria': 'Expand steps: {label}',
+  'group.collapseAria': 'Collapse steps: {label}',
+  'step.aria': 'Computer step frame',
+  'step.frameAlt': 'Step frame for {action}',
+  'step.frameLoading': 'Loading step frame…',
+  'step.frameUnavailable': 'Step frame preview unavailable',
+  'step.unverified': 'delivered; confirmed at the next look',
+  'step.verified': 'verified',
+  'step.viewInSidePanel': 'View in the side panel',
+  'step.viewingInPanel': 'Viewing in side panel',
+  'step.backToLive': 'Back to live',
+  'step.marksLabel': 'Marks',
+  'step.tier.1': 'Native',
+  'step.tier.2': 'Accessibility',
+  'step.tier.3': 'Vision',
+  'step.intent.send': 'Send',
+  'step.intent.submit': 'Submit',
+  'step.intent.delete': 'Delete',
+  'step.intent.publish': 'Publish',
+  'step.intent.pay': 'Pay',
+  'step.action.click': 'Click',
+  'step.action.double_click': 'Double click',
+  'step.action.right_click': 'Right click',
+  'step.action.type': 'Type',
+  'step.action.key': 'Press key',
+  'step.action.press_key': 'Press key',
+  'step.action.scroll': 'Scroll',
+  'step.action.drag': 'Drag',
+  'step.action.screenshot': 'Look',
+  'step.action.snapshot': 'Read page',
+  'step.action.navigate': 'Navigate',
+  'step.action.wait': 'Wait',
+  'step.action.back': 'Back',
+  'step.action.tabs': 'Switch tabs',
+} satisfies Record<CuaToolKey, string>
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** Memory Process Trace card copy. */
+    /** Memory Process Trace card and chip copy. */
     toolMemory: MemoryToolKey
+    /** Computer Use step frames and tool-group summaries. */
+    toolCua: CuaToolKey
   }
 }

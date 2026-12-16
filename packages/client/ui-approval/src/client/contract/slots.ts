@@ -49,6 +49,73 @@ export interface ApprovalDetailOwnerProps {
   callId: ToolCallId
 }
 
+/** Committing intent values surfaced as badges on computer-action review cards. */
+export type ComputerActDeclaredIntent =
+  | 'send'
+  | 'delete'
+  | 'purchase'
+  | 'pay'
+  | 'publish'
+  | 'submit'
+  | 'install'
+  | 'permission'
+  | 'none'
+
+/** Wire-safe computer-action approval payload shared between end-of-turn review cards and the Human Inbox. */
+export interface ComputerActApprovalPayload {
+  /** Target application identity displayed to the human approver. */
+  readonly app: {
+    /** Human-readable application name. */
+    readonly name: string
+    /** Platform bundle identifier when known. */
+    readonly bundleId?: string
+    /** Process name when known. */
+    readonly processName?: string
+  }
+  /** Accessible label, title, or control description targeted by the action. */
+  readonly targetLabel: string
+  /** Input action verb about to run (for example `'click'`, `'pressKey'`, `'typeText'`). */
+  readonly action: string
+  /** Model-declared committing intent when supplied. */
+  readonly declaredIntent?: ComputerActDeclaredIntent
+  /** Attachment id of a zoomed crop around the target from the latest captured frame, when available. */
+  readonly cropAttachmentId?: string
+  /** Target bounding rectangle in display or window coordinates, when resolved. */
+  readonly targetBounds?: {
+    /** Horizontal origin coordinate. */
+    readonly x: number
+    /** Vertical origin coordinate. */
+    readonly y: number
+    /** Bounding width. */
+    readonly width: number
+    /** Bounding height. */
+    readonly height: number
+  }
+  /** Agent-supplied summary of external or irreversible effects ("what goes out"), marked as agent summary in UI. */
+  readonly whatGoesOut: {
+    /** Concise summary of what leaves the machine or changes irreversibly. */
+    readonly summary: string
+    /** Target recipients or destinations when known. */
+    readonly recipients?: readonly string[]
+    /** File name being sent, uploaded, or removed when known. */
+    readonly fileName?: string
+    /** True when a recipient did not match the person's prompt or allowed contacts. */
+    readonly recipientFromUntrustedPage?: boolean
+  }
+}
+
+/** Detail dispatched when a human chooses "I'll do it" to deny execution and take paused control. */
+export interface ComputerActTakeControlDetail {
+  /** Session whose agent execution was denied in favor of human control. */
+  readonly sessionId: SessionId
+  /** Service-issued approval request id when available. */
+  readonly requestId?: string | undefined
+  /** Correlated tool call id when available. */
+  readonly callId?: ToolCallId | undefined
+  /** Computer-action payload that triggered the handoff. */
+  readonly computerAct: ComputerActApprovalPayload
+}
+
 /** Client-visible fields of an approval request projected through Remote Events. */
 export interface ApprovalPresentationRequest {
   /** Service-issued request id, when supplied by the Host. */
@@ -81,6 +148,12 @@ export interface ApprovalPresentationRequest {
   readonly impactScope?: string
   /** Policy rule identifier supplied by the Host. */
   readonly matchedRule?: string
+  /** Computer-action crop and "what goes out" payload for end-of-turn review cards. */
+  readonly computerAct?: ComputerActApprovalPayload
+  /** True when the current viewer is not permitted to decide this approval (read-only lock). */
+  readonly locked?: boolean
+  /** Optional localized explanation displayed when the approval card is locked. */
+  readonly lockReason?: string
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }
@@ -140,6 +213,12 @@ export class PendingApproval {
   readonly impactScope: string | undefined
   /** Host-provided matched policy rule id, when supplied. */
   readonly matchedRule: string | undefined
+  /** Computer-action crop and "what goes out" payload when this approval gates a computer step. */
+  readonly computerAct: ComputerActApprovalPayload | undefined
+  /** True when the current viewer cannot approve or deny this request. */
+  readonly locked: boolean
+  /** Optional explanation displayed in the locked read-only notice. */
+  readonly lockReason: string | undefined
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -150,6 +229,7 @@ export class PendingApproval {
   readonly #delegated = Symbol('pending approval delegated')
   #settled = false
   #scope: ApprovalGrantScope = 'once'
+  #handedOffToPerson = false
 
   /**
    * @param sessionId - Agent/Session identity owning the scoped request.
@@ -174,6 +254,9 @@ export class PendingApproval {
     this.riskReason = request.riskReason
     this.impactScope = request.impactScope
     this.matchedRule = request.matchedRule
+    this.computerAct = request.computerAct
+    this.locked = request.locked === true
+    this.lockReason = request.lockReason
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -216,9 +299,18 @@ export class PendingApproval {
   }
 
   /**
+   * Whether the reviewer chose "I'll do it" to deny agent execution and hand control to the person.
+   * @returns true when settled via {@link handOffToPerson}.
+   */
+  get handedOffToPerson(): boolean {
+    return this.#handedOffToPerson
+  }
+
+  /**
    * Resolve the Host waterfall with the user's decision and optional grant scope.
    * @param outcome - supported interactive decision.
    * @param scope - optional remembered scope (`'once' | 'session' | 'always'`), defaulting to `'once'`.
+   * @returns settlement promise.
    */
   answer(outcome: ApprovalDecision, scope: ApprovalGrantScope = 'once'): Promise<void> {
     return settlePendingComposer(() => {
@@ -227,6 +319,20 @@ export class PendingApproval {
         this.#resolve(outcome)
       })
     }, 'pending approval settlement failed')
+  }
+
+  /**
+   * Deny agent execution and record that control should be handed to the person paused ("I'll do it").
+   * @returns settlement promise.
+   */
+  handOffToPerson(): Promise<void> {
+    return settlePendingComposer(() => {
+      this.finish(() => {
+        this.#scope = 'once'
+        this.#handedOffToPerson = true
+        this.#resolve('rejected')
+      })
+    }, 'pending approval handoff failed')
   }
 
   /** Delegate an unanswered request to the next waterfall listener. */
@@ -283,6 +389,25 @@ export interface ApprovalInjected {
    * @returns number of open approvals queued for that Session.
    */
   pendingCount?: (sessionId: SessionId) => number
+  /**
+   * Optional authorization check for whether the current viewer may decide this approval.
+   * Returning `false` renders the card in a locked read-only state.
+   * @param pending - pending approval being displayed.
+   * @returns true when the viewer may decide; false locks the card.
+   */
+  canApprove?: (pending: PendingApproval) => boolean
+  /**
+   * Resolve a session-authorized URL for a zoomed target crop attachment.
+   * @param sessionId - Session owning the crop attachment.
+   * @param attachmentId - opaque attachment identifier from `computerAct.cropAttachmentId`.
+   * @returns object or data URL for `<img>`, or undefined when unavailable.
+   */
+  loadCropImage?: (sessionId: SessionId, attachmentId: string) => Promise<string | undefined>
+  /**
+   * Optional callback invoked when the reviewer chooses "I'll do it" so the host or dock pauses in human control.
+   * @param pending - pending computer-action approval handed over to the person.
+   */
+  onTakeControl?: (pending: PendingApproval) => void | Promise<void>
 }
 
 /** Full props of the approval composer takeover. */

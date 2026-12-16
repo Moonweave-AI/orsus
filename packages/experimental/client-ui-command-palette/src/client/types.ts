@@ -171,6 +171,8 @@ export interface PaletteHost {
   captureTask?: UiHomeCaptureTask | undefined
   /** Toggle the sidebar. */
   toggleSidebar?: () => void
+  /** Open the desktop full-screen control bar ("Use my screen"), when desktop screen control is available. */
+  useScreen?: (() => void | Promise<void>) | undefined
   /** Sessions available to search, newest first. */
   sessions?: () => readonly { readonly id: string; readonly title: string }[]
   /** Open a Session in the main view. */

@@ -19,6 +19,24 @@ import { FavoritesSection } from './PlacesSection.tsx'
 import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
 import {
+  SidebarScreenButton,
+  type SidebarScreenButtonProps,
+  type SidebarScreenInjected,
+} from './SidebarScreenButton.tsx'
+import {
+  readDesktopScreenCarrier,
+  SCREEN_SESSION_OPEN_EVENT,
+  SCREEN_SESSION_STATE_EVENT,
+  SidebarScreenSource,
+  type DesktopScreenBridge,
+  type DesktopScreenCarrier,
+  type ScreenSessionEntryService,
+  type SidebarScreenOpenDetail,
+  type SidebarScreenSourceOptions,
+  type SidebarScreenStateDetail,
+  type SidebarScreenView,
+} from './screen-source.ts'
+import {
   SidebarUpdatePill,
   UpdateStatusCard,
   type SidebarUpdateInjected,
@@ -46,12 +64,26 @@ export type {
 } from './contract/slots.ts'
 export type { SidebarKey } from './locales.ts'
 export {
+  SidebarScreenButton,
+  SidebarScreenSource,
+  readDesktopScreenCarrier,
+  SCREEN_SESSION_OPEN_EVENT,
+  SCREEN_SESSION_STATE_EVENT,
   SidebarUpdatePill,
   UpdateStatusCard,
   ShellUpdateSource,
   readDesktopUpdateBridge,
 }
 export type {
+  SidebarScreenButtonProps,
+  SidebarScreenInjected,
+  DesktopScreenBridge,
+  DesktopScreenCarrier,
+  ScreenSessionEntryService,
+  SidebarScreenOpenDetail,
+  SidebarScreenSourceOptions,
+  SidebarScreenStateDetail,
+  SidebarScreenView,
   SidebarUpdateInjected,
   SidebarUpdatePillProps,
   SidebarUpdateTranslate,
@@ -210,6 +242,33 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action', id: 'shell-update', order: 0, locale: NS, inject: updateProps,
   }, SidebarUpdatePill))
+  const desktopScreen = readDesktopScreenCarrier()
+  const readScreenService = (scope: ClientContext): ScreenSessionEntryService | undefined => {
+    const candidate = (scope as { get(name: string): unknown }).get('screenSessionEntry')
+    if (typeof candidate !== 'object' || candidate === null) return undefined
+    if (typeof Reflect.get(candidate, 'open') !== 'function') return undefined
+    return candidate as ScreenSessionEntryService
+  }
+  const screenSource = new SidebarScreenSource({
+    service: readScreenService(ctx),
+    desktopPresent: desktopScreen.desktopPresent,
+    bridge: desktopScreen.bridge,
+  })
+  ctx.effect(() => () => { screenSource.dispose() }, 'ui-sidebar: screen entry source')
+  ;(ctx as {
+    inject(deps: readonly string[], callback: (scope: ClientContext) => void): unknown
+  }).inject(['screenSessionEntry'], (screenScope) => {
+    const service = readScreenService(screenScope)
+    if (service === undefined) return
+    screenScope.effect(() => screenSource.attachService(service), 'ui-sidebar: screen entry service')
+  })
+  const screenProps = (): SidebarScreenInjected => ({
+    openScreen: () => { screenSource.openScreen() },
+    hooks: { sidebarScreen: screenSource.store },
+  })
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action', id: 'use-my-screen', order: 10, locale: NS, inject: screenProps,
+  }, SidebarScreenButton))
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',
