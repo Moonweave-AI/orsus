@@ -12,8 +12,11 @@ import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/orsu
 import type { FeedFlow, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
 import { desktopNodeEnvironment } from './node-environment.ts'
 import {
+  parseHostToDesktopAgentTabMessage,
   parseHostToDesktopScreenMessage,
+  type DesktopToHostAgentTabMessage,
   type DesktopToHostScreenMessage,
+  type HostToDesktopAgentTabMessage,
   type HostToDesktopScreenMessage,
 } from './host-protocol.ts'
 
@@ -252,6 +255,7 @@ export class DesktopHostProcess {
    * @param onPlatformSession - Private credential updates for embedded Platform views.
    * @param feedHandlers - Shell operations on this child's IPC channel. Omission disables Host browser collection.
    * @param onScreenMessage - Receives validated Host-to-Main screen-session messages.
+   * @param onAgentTabMessage - Receives validated Host-to-Main agent browser tab messages.
    */
   constructor(
     private readonly node: string,
@@ -266,6 +270,7 @@ export class DesktopHostProcess {
     private readonly onPlatformSession?: (session: PlatformSession | null) => void,
     private readonly feedHandlers?: DesktopHostFeedHandlers,
     private readonly onScreenMessage?: (message: HostToDesktopScreenMessage) => void,
+    private readonly onAgentTabMessage?: (message: HostToDesktopAgentTabMessage) => void,
   ) {}
 
   /**
@@ -307,6 +312,15 @@ export class DesktopHostProcess {
           this.onScreenMessage?.(screenMessage)
         } catch (listenerError) {
           console.error('desktop host screen listener failed', listenerError)
+        }
+        return
+      }
+      const agentTabMessage = parseHostToDesktopAgentTabMessage(message)
+      if (agentTabMessage !== undefined) {
+        try {
+          this.onAgentTabMessage?.(agentTabMessage)
+        } catch (listenerError) {
+          console.error('desktop host agent-tab listener failed', listenerError)
         }
         return
       }
@@ -392,6 +406,18 @@ export class DesktopHostProcess {
     const child = this.child
     if (child === undefined || !child.connected || this.failureReported || this.stopping) return false
     child.send(message, (error) => { if (error !== null && child.connected) console.warn('desktop host: failed sending screen message', error) })
+    return true
+  }
+
+  /**
+   * Forward one typed agent browser tab message to the running Host over Node IPC.
+   * @param message - Validated Main-to-Host agent-tab message.
+   * @returns `true` if queued for delivery, `false` when the Host child is not connected.
+   */
+  sendAgentTabMessage(message: DesktopToHostAgentTabMessage): boolean {
+    const child = this.child
+    if (child === undefined || !child.connected || this.failureReported || this.stopping) return false
+    child.send(message, (error) => { if (error !== null && child.connected) console.warn('desktop host: failed sending agent-tab message', error) })
     return true
   }
 

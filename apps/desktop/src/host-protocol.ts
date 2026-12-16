@@ -1,4 +1,4 @@
-/** Release metadata, typed screen-session IPC messages, and binary PCM audio framing for the Desktop Host protocol. */
+/** Release metadata, typed screen-session and agent-tab IPC messages, and binary PCM audio framing for the Desktop Host protocol. */
 
 /** Lifecycle protocol generation recorded in Desktop release metadata. */
 export const DESKTOP_HOST_PROTOCOL_VERSION = 4 as const
@@ -227,6 +227,140 @@ export type HostToDesktopScreenMessage =
   | ScreenOverlayMessage
   | ScreenPermissionsQueryMessage
   | ScreenShortcutConfigureMessage
+
+/** Rectangle bounds in logical DIPs for an agent browser tab `WebContentsView`. */
+export interface AgentTabBounds {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+/** Reparent target container for an agent browser tab view. */
+export type AgentTabReparentMode = 'hidden' | 'dock'
+
+/** Structured CDP error payload relayed over the Desktop Host protocol. */
+export interface AgentTabCdpError {
+  readonly code: number
+  readonly message: string
+}
+
+/** Host-to-Main request to create one isolated agent browser tab `WebContentsView`. */
+export interface AgentTabOpenMessage {
+  readonly type: 'agentTab.open'
+  readonly requestId: number
+  readonly tabId: string
+  readonly partitionKey: string
+  readonly workspaceDir: string
+  readonly initialUrl?: string
+  readonly allowedSites?: readonly string[]
+  readonly blockedSites?: readonly string[]
+}
+
+/** Host-to-Main request to close and destroy one agent browser tab. */
+export interface AgentTabCloseMessage {
+  readonly type: 'agentTab.close'
+  readonly requestId: number
+  readonly tabId: string
+}
+
+/** Host-to-Main request to run one DevTools Protocol command on an agent browser tab. */
+export interface AgentTabCdpCommandMessage {
+  readonly type: 'agentTab.cdpCommand'
+  readonly requestId: number
+  readonly tabId: string
+  readonly method: string
+  readonly params?: Record<string, unknown>
+  readonly sessionId?: string
+}
+
+/** Host-to-Main notification updating an agent browser tab's visibility and optional bounds. */
+export interface AgentTabSetVisibilityMessage {
+  readonly type: 'agentTab.setVisibility'
+  readonly tabId: string
+  readonly visible: boolean
+  readonly bounds?: AgentTabBounds
+}
+
+/** Host-to-Main request to reparent an agent browser tab between hidden offscreen host and dock. */
+export interface AgentTabReparentMessage {
+  readonly type: 'agentTab.reparent'
+  readonly requestId: number
+  readonly tabId: string
+  readonly mode: AgentTabReparentMode
+  readonly bounds?: AgentTabBounds
+}
+
+/** Union of all agent browser tab messages sent from the Host to Electron main. */
+export type HostToDesktopAgentTabMessage =
+  | AgentTabOpenMessage
+  | AgentTabCloseMessage
+  | AgentTabCdpCommandMessage
+  | AgentTabSetVisibilityMessage
+  | AgentTabReparentMessage
+
+/** Main-to-Host response confirming an agent browser tab has been opened and attached. */
+export interface AgentTabOpenedMessage {
+  readonly type: 'agentTab.opened'
+  readonly requestId: number
+  readonly tabId: string
+  readonly targetId: string
+  readonly partition: string
+  readonly url: string
+  readonly title: string
+}
+
+/** Main-to-Host notification or response reporting an agent browser tab closure. */
+export interface AgentTabClosedMessage {
+  readonly type: 'agentTab.closed'
+  readonly requestId?: number
+  readonly tabId: string
+  readonly reason?: string
+}
+
+/** Main-to-Host response returning one relayed CDP command result or error. */
+export interface AgentTabCdpResponseMessage {
+  readonly type: 'agentTab.cdpResponse'
+  readonly requestId: number
+  readonly tabId: string
+  readonly result?: Record<string, unknown>
+  readonly error?: AgentTabCdpError
+}
+
+/** Main-to-Host event forwarding one CDP instrumentation event emitted by a tab's debugger. */
+export interface AgentTabCdpEventMessage {
+  readonly type: 'agentTab.cdpEvent'
+  readonly tabId: string
+  readonly method: string
+  readonly params?: Record<string, unknown>
+  readonly sessionId?: string
+}
+
+/** Main-to-Host confirmation that an agent browser tab was reparented. */
+export interface AgentTabReparentedMessage {
+  readonly type: 'agentTab.reparented'
+  readonly requestId: number
+  readonly tabId: string
+  readonly mode: AgentTabReparentMode
+}
+
+/** Main-to-Host structured error for a failed agent browser tab operation. */
+export interface AgentTabErrorMessage {
+  readonly type: 'agentTab.error'
+  readonly requestId?: number
+  readonly tabId: string
+  readonly code: string
+  readonly message: string
+}
+
+/** Union of all agent browser tab messages sent from Electron main to the Host. */
+export type DesktopToHostAgentTabMessage =
+  | AgentTabOpenedMessage
+  | AgentTabClosedMessage
+  | AgentTabCdpResponseMessage
+  | AgentTabCdpEventMessage
+  | AgentTabReparentedMessage
+  | AgentTabErrorMessage
 
 /** Supported streaming PCM sample rates in Hz. */
 export type ScreenAudioSampleRate = 16000 | 24000 | 48000
@@ -681,6 +815,190 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
         type: 'screen.shortcut.configure',
         ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
         accelerator: value.accelerator,
+      }
+    }
+    default:
+      return undefined
+  }
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+function parseStringArray(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const items: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || item.length === 0) return undefined
+    items.push(item)
+  }
+  return items
+}
+
+function parseAgentTabCdpError(value: unknown): AgentTabCdpError | undefined {
+  if (!isRecord(value) || !isFiniteNumber(value.code) || typeof value.message !== 'string') return undefined
+  return { code: value.code, message: value.message }
+}
+
+/**
+ * Validate an agent browser tab message sent from the Host to Electron main.
+ * @param value - Untrusted candidate IPC message.
+ * @returns Validated message, or `undefined` when not a valid host-to-main agent-tab message.
+ */
+export function parseHostToDesktopAgentTabMessage(value: unknown): HostToDesktopAgentTabMessage | undefined {
+  if (!isRecord(value) || typeof value.type !== 'string') return undefined
+  switch (value.type) {
+    case 'agentTab.open': {
+      if (!isSafeNonNegativeInt(value.requestId)
+        || !isNonEmptyString(value.tabId)
+        || !isNonEmptyString(value.partitionKey)
+        || !isNonEmptyString(value.workspaceDir)) return undefined
+      if (value.initialUrl !== undefined && typeof value.initialUrl !== 'string') return undefined
+      const allowedSites = value.allowedSites === undefined ? undefined : parseStringArray(value.allowedSites)
+      if (value.allowedSites !== undefined && allowedSites === undefined) return undefined
+      const blockedSites = value.blockedSites === undefined ? undefined : parseStringArray(value.blockedSites)
+      if (value.blockedSites !== undefined && blockedSites === undefined) return undefined
+      return {
+        type: 'agentTab.open',
+        requestId: value.requestId,
+        tabId: value.tabId,
+        partitionKey: value.partitionKey,
+        workspaceDir: value.workspaceDir,
+        ...(value.initialUrl === undefined ? {} : { initialUrl: value.initialUrl }),
+        ...(allowedSites === undefined ? {} : { allowedSites }),
+        ...(blockedSites === undefined ? {} : { blockedSites }),
+      }
+    }
+    case 'agentTab.close':
+      if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.tabId)) return undefined
+      return { type: 'agentTab.close', requestId: value.requestId, tabId: value.tabId }
+    case 'agentTab.cdpCommand': {
+      if (!isSafeNonNegativeInt(value.requestId)
+        || !isNonEmptyString(value.tabId)
+        || !isNonEmptyString(value.method)) return undefined
+      if (value.params !== undefined && !isRecord(value.params)) return undefined
+      if (value.sessionId !== undefined && !isNonEmptyString(value.sessionId)) return undefined
+      return {
+        type: 'agentTab.cdpCommand',
+        requestId: value.requestId,
+        tabId: value.tabId,
+        method: value.method,
+        ...(value.params === undefined ? {} : { params: value.params }),
+        ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
+      }
+    }
+    case 'agentTab.setVisibility': {
+      if (!isNonEmptyString(value.tabId) || typeof value.visible !== 'boolean') return undefined
+      const bounds = value.bounds === undefined ? undefined : parseBounds(value.bounds)
+      if (value.bounds !== undefined && bounds === undefined) return undefined
+      return {
+        type: 'agentTab.setVisibility',
+        tabId: value.tabId,
+        visible: value.visible,
+        ...(bounds === undefined ? {} : { bounds }),
+      }
+    }
+    case 'agentTab.reparent': {
+      if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.tabId)) return undefined
+      if (value.mode !== 'hidden' && value.mode !== 'dock') return undefined
+      const bounds = value.bounds === undefined ? undefined : parseBounds(value.bounds)
+      if (value.bounds !== undefined && bounds === undefined) return undefined
+      return {
+        type: 'agentTab.reparent',
+        requestId: value.requestId,
+        tabId: value.tabId,
+        mode: value.mode,
+        ...(bounds === undefined ? {} : { bounds }),
+      }
+    }
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Validate an agent browser tab message sent from Electron main to the Host.
+ * @param value - Untrusted candidate IPC message.
+ * @returns Validated message, or `undefined` when not a valid main-to-host agent-tab message.
+ */
+export function parseDesktopToHostAgentTabMessage(value: unknown): DesktopToHostAgentTabMessage | undefined {
+  if (!isRecord(value) || typeof value.type !== 'string') return undefined
+  switch (value.type) {
+    case 'agentTab.opened':
+      if (!isSafeNonNegativeInt(value.requestId)
+        || !isNonEmptyString(value.tabId)
+        || !isNonEmptyString(value.targetId)
+        || !isNonEmptyString(value.partition)
+        || typeof value.url !== 'string'
+        || typeof value.title !== 'string') return undefined
+      return {
+        type: 'agentTab.opened',
+        requestId: value.requestId,
+        tabId: value.tabId,
+        targetId: value.targetId,
+        partition: value.partition,
+        url: value.url,
+        title: value.title,
+      }
+    case 'agentTab.closed': {
+      const requestId = parseOptionalRequestId(value.requestId)
+      if (!requestId.ok || !isNonEmptyString(value.tabId)) return undefined
+      if (value.reason !== undefined && typeof value.reason !== 'string') return undefined
+      return {
+        type: 'agentTab.closed',
+        ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
+        tabId: value.tabId,
+        ...(value.reason === undefined ? {} : { reason: value.reason }),
+      }
+    }
+    case 'agentTab.cdpResponse': {
+      if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.tabId)) return undefined
+      if (value.result !== undefined && !isRecord(value.result)) return undefined
+      const error = value.error === undefined ? undefined : parseAgentTabCdpError(value.error)
+      if (value.error !== undefined && error === undefined) return undefined
+      if (value.result !== undefined && error !== undefined) return undefined
+      return {
+        type: 'agentTab.cdpResponse',
+        requestId: value.requestId,
+        tabId: value.tabId,
+        ...(value.result === undefined ? {} : { result: value.result }),
+        ...(error === undefined ? {} : { error }),
+      }
+    }
+    case 'agentTab.cdpEvent': {
+      if (!isNonEmptyString(value.tabId) || !isNonEmptyString(value.method)) return undefined
+      if (value.params !== undefined && !isRecord(value.params)) return undefined
+      if (value.sessionId !== undefined && !isNonEmptyString(value.sessionId)) return undefined
+      return {
+        type: 'agentTab.cdpEvent',
+        tabId: value.tabId,
+        method: value.method,
+        ...(value.params === undefined ? {} : { params: value.params }),
+        ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
+      }
+    }
+    case 'agentTab.reparented':
+      if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.tabId)) return undefined
+      if (value.mode !== 'hidden' && value.mode !== 'dock') return undefined
+      return {
+        type: 'agentTab.reparented',
+        requestId: value.requestId,
+        tabId: value.tabId,
+        mode: value.mode,
+      }
+    case 'agentTab.error': {
+      const requestId = parseOptionalRequestId(value.requestId)
+      if (!requestId.ok
+        || !isNonEmptyString(value.tabId)
+        || !isNonEmptyString(value.code)
+        || typeof value.message !== 'string') return undefined
+      return {
+        type: 'agentTab.error',
+        ...(requestId.value === undefined ? {} : { requestId: requestId.value }),
+        tabId: value.tabId,
+        code: value.code,
+        message: value.message,
       }
     }
     default:

@@ -1,0 +1,53 @@
+{
+  "name": "@moonweaveai/orsus-experimental-browser-use-electron-tab",
+  "description": "Agent-owned Electron WebContentsView browser tab behind a bearer-authenticated, single-target loopback CDP relay",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/browser-use-electron-tab"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "ws": "^8.21.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@types/ws": "^8.18.1",
+    "playwright-core": "1.61.1",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

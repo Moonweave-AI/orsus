@@ -1,0 +1,818 @@
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { BrowserWindowConstructorOptions, WebContentsViewConstructorOptions } from 'electron'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  AGENT_TAB_PARTITION_PREFIX,
+  DesktopAgentTabViews,
+  agentTabPartitionName,
+  isAgentTabNavigationAllowed,
+  isOrsusHostLoopbackUrl,
+  matchesAgentTabSitePattern,
+  resolveAgentTabDownloadPath,
+  type AgentTabBrowserWindowLike,
+  type AgentTabDebuggerLike,
+  type AgentTabDownloadItemLike,
+  type AgentTabElectronFactory,
+  type AgentTabSessionLike,
+  type AgentTabViewLike,
+  type AgentTabWebContentsLike,
+} from '../src/agent-tab-views.ts'
+import { DesktopHostProcess } from '../src/host-process.ts'
+import {
+  parseDesktopToHostAgentTabMessage,
+  parseHostToDesktopAgentTabMessage,
+  type AgentTabBounds,
+  type DesktopToHostAgentTabMessage,
+  type HostToDesktopAgentTabMessage,
+} from '../src/host-protocol.ts'
+
+vi.mock('electron', () => ({
+  BrowserWindow: vi.fn(),
+  WebContentsView: vi.fn(),
+  session: { fromPartition: vi.fn() },
+}))
+
+class FakeDebugger extends EventEmitter implements AgentTabDebuggerLike {
+  attached = false
+  attachVersion: string | undefined
+  readonly commands: Array<{ method: string; params?: Record<string, unknown>; sessionId?: string }> = []
+  sendHandler: ((method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown>) | undefined
+
+  attach(protocolVersion?: string): void {
+    this.attached = true
+    this.attachVersion = protocolVersion
+  }
+
+  detach(): void {
+    this.attached = false
+  }
+
+  isAttached(): boolean {
+    return this.attached
+  }
+
+  async sendCommand(method: string, commandParams?: Record<string, unknown>, sessionId?: string): Promise<unknown> {
+    this.commands.push({
+      method,
+      ...(commandParams === undefined ? {} : { params: commandParams }),
+      ...(sessionId === undefined ? {} : { sessionId }),
+    })
+    if (this.sendHandler !== undefined) {
+      return await this.sendHandler(method, commandParams, sessionId)
+    }
+    if (method === 'Target.getTargetInfo') {
+      return { targetInfo: { targetId: `cdp-target-${this.commands.length}` } }
+    }
+    return { ok: true }
+  }
+
+  emitCdpMessage(method: string, params: unknown, sessionId = ''): void {
+    this.emit('message', {}, method, params, sessionId)
+  }
+
+  emitDetach(reason: string): void {
+    this.attached = false
+    this.emit('detach', {}, reason)
+  }
+}
+
+class FakeWebContents extends EventEmitter implements AgentTabWebContentsLike {
+  readonly debugger = new FakeDebugger()
+  destroyed = false
+  backgroundThrottling = true
+  currentUrl = 'about:blank'
+  currentTitle = ''
+  windowOpenHandler: ((details: { readonly url: string }) => { readonly action: 'deny' }) | undefined
+  loadError: Error | undefined
+
+  constructor(readonly id: number) {
+    super()
+  }
+
+  isDestroyed(): boolean {
+    return this.destroyed
+  }
+
+  getURL(): string {
+    return this.currentUrl
+  }
+
+  getTitle(): string {
+    return this.currentTitle
+  }
+
+  loadURL(url: string): Promise<void> {
+    if (this.loadError !== undefined) return Promise.reject(this.loadError)
+    this.currentUrl = url
+    this.currentTitle = url === 'about:blank' ? '' : `Loaded ${url}`
+    return Promise.resolve()
+  }
+
+  close(): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.emit('destroyed')
+  }
+
+  setBackgroundThrottling(allowed: boolean): void {
+    this.backgroundThrottling = allowed
+  }
+
+  setWindowOpenHandler(handler: (details: { readonly url: string }) => { readonly action: 'deny' }): void {
+    this.windowOpenHandler = handler
+  }
+}
+
+class FakeView implements AgentTabViewLike {
+  readonly webContents: FakeWebContents
+  bounds: AgentTabBounds | undefined
+  visible = false
+
+  constructor(id: number, readonly options: WebContentsViewConstructorOptions) {
+    this.webContents = new FakeWebContents(id)
+  }
+
+  setBounds(bounds: AgentTabBounds): void {
+    this.bounds = { ...bounds }
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible
+  }
+}
+
+class FakeWindow implements AgentTabBrowserWindowLike {
+  destroyed = false
+  readonly children: AgentTabViewLike[] = []
+  readonly contentView = {
+    addChildView: (view: AgentTabViewLike) => {
+      if (!this.children.includes(view)) this.children.push(view)
+    },
+    removeChildView: (view: AgentTabViewLike) => {
+      const idx = this.children.indexOf(view)
+      if (idx >= 0) this.children.splice(idx, 1)
+    },
+  }
+
+  constructor(readonly options?: BrowserWindowConstructorOptions) {}
+
+  isDestroyed(): boolean {
+    return this.destroyed
+  }
+
+  destroy(): void {
+    this.destroyed = true
+  }
+}
+
+type FakeBeforeRequestDetails = {
+  readonly url: string
+  readonly webContentsId?: number
+  readonly resourceType?: string
+}
+type FakeBeforeRequestListener = (
+  details: FakeBeforeRequestDetails,
+  cb: (res: { readonly cancel: boolean }) => void,
+) => void
+
+class FakeSession extends EventEmitter implements AgentTabSessionLike {
+  permissionRequestHandler: ((wc: unknown, perm: string, cb: (granted: boolean) => void) => void) | undefined
+  permissionCheckHandler: (() => boolean) | undefined
+  devicePermissionHandler: (() => boolean) | undefined
+  displayMediaHandler: ((req: unknown, cb: (streams: Record<string, never>) => void) => void) | undefined
+  beforeRequestHandler: FakeBeforeRequestListener | undefined
+  spellCheckerEnabled: boolean | undefined
+  ntlmDomains: string | undefined
+  configureCount = 0
+
+  readonly webRequest = {
+    onBeforeRequest: (listener: FakeBeforeRequestListener) => {
+      this.beforeRequestHandler = listener
+    },
+  }
+
+  setPermissionRequestHandler(handler: (wc: unknown, perm: string, cb: (granted: boolean) => void) => void): void {
+    this.configureCount += 1
+    this.permissionRequestHandler = handler
+  }
+
+  setPermissionCheckHandler(handler: () => boolean): void {
+    this.permissionCheckHandler = handler
+  }
+
+  setDevicePermissionHandler(handler: () => boolean): void {
+    this.devicePermissionHandler = handler
+  }
+
+  setDisplayMediaRequestHandler(handler: (req: unknown, cb: (streams: Record<string, never>) => void) => void): void {
+    this.displayMediaHandler = handler
+  }
+
+  setSpellCheckerEnabled(enable: boolean): void {
+    this.spellCheckerEnabled = enable
+  }
+
+  allowNTLMCredentialsForDomains(domains: string): void {
+    this.ntlmDomains = domains
+  }
+}
+
+interface TestHarness {
+  readonly factory: AgentTabElectronFactory
+  readonly hostWindows: FakeWindow[]
+  readonly views: FakeView[]
+  readonly sessions: Map<string, FakeSession>
+  readonly createdDirs: string[]
+  readonly sent: DesktopToHostAgentTabMessage[]
+  readonly dockWindow: FakeWindow
+  hostUrl: string | undefined
+  dockAvailable: boolean
+  readonly manager: DesktopAgentTabViews
+}
+
+function createHarness(): TestHarness {
+  const hostWindows: FakeWindow[] = []
+  const views: FakeView[] = []
+  const sessions = new Map<string, FakeSession>()
+  const createdDirs: string[] = []
+  const sent: DesktopToHostAgentTabMessage[] = []
+  const dockWindow = new FakeWindow()
+  let nextWcId = 100
+
+  let hostUrl: string | undefined = 'http://127.0.0.1:43210/?token=secret'
+  let dockAvailable = true
+  const factory: AgentTabElectronFactory = {
+    createHostWindow: (options) => {
+      const win = new FakeWindow(options)
+      hostWindows.push(win)
+      return win
+    },
+    createWebContentsView: (options) => {
+      const view = new FakeView(nextWcId++, options)
+      views.push(view)
+      return view
+    },
+    sessionFromPartition: (partition) => {
+      let sess = sessions.get(partition)
+      if (sess === undefined) {
+        sess = new FakeSession()
+        sessions.set(partition, sess)
+      }
+      return sess
+    },
+  }
+
+  const manager = new DesktopAgentTabViews({
+    hostUrl: () => hostUrl,
+    getDockWindow: () => dockAvailable ? dockWindow : undefined,
+    sendToHost: (msg) => { sent.push(msg) },
+    electron: factory,
+    ensureDirectory: (dirPath) => { createdDirs.push(dirPath) },
+  })
+  return {
+    factory,
+    hostWindows,
+    views,
+    sessions,
+    createdDirs,
+    sent,
+    dockWindow,
+    get hostUrl() { return hostUrl },
+    set hostUrl(value) { hostUrl = value },
+    get dockAvailable() { return dockAvailable },
+    set dockAvailable(value) { dockAvailable = value },
+    manager,
+  }
+}
+
+const tempRoots: string[] = []
+const runningHosts: DesktopHostProcess[] = []
+
+afterEach(async () => {
+  await Promise.all(runningHosts.splice(0).map(host => host.stop()))
+  for (const dir of tempRoots.splice(0)) rmSync(dir, { recursive: true, force: true })
+  vi.clearAllMocks()
+})
+
+describe('DesktopAgentTabViews', () => {
+  it('derives deterministic persist:agent-<24 hex> partitions disjoint from sidebar guests and configures sessions once', async () => {
+    const p1 = agentTabPartitionName('resident-alpha')
+    const p2 = agentTabPartitionName('resident-beta')
+    expect(p1).toMatch(/^persist:agent-[0-9a-f]{24}$/u)
+    expect(p1).toBe(agentTabPartitionName('resident-alpha'))
+    expect(p1).not.toBe(p2)
+    expect(p1.startsWith(AGENT_TAB_PARTITION_PREFIX)).toBe(true)
+    expect(p1.startsWith('dsh-sidebar-browser-')).toBe(false)
+    expect(() => agentTabPartitionName('   ')).toThrow('partitionKey must be non-empty')
+
+    const h = createHarness()
+    expect(h.hostWindows).toHaveLength(0)
+
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 1,
+      tabId: 'tab-1',
+      partitionKey: 'resident-alpha',
+      workspaceDir: '/tmp/ws-alpha',
+    })
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 2,
+      tabId: 'tab-2',
+      partitionKey: 'resident-alpha',
+      workspaceDir: '/tmp/ws-alpha',
+    })
+
+    // Lazy hidden host window created once with non-throttled sandboxed preferences.
+    expect(h.hostWindows).toHaveLength(1)
+    expect(h.hostWindows[0]!.options).toMatchObject({
+      show: false,
+      focusable: false,
+      skipTaskbar: true,
+      webPreferences: {
+        backgroundThrottling: false,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webviewTag: false,
+      },
+    })
+
+    // Session configured strictly once for the shared partition.
+    const sess = h.sessions.get(p1)!
+    expect(sess.configureCount).toBe(1)
+    expect(sess.spellCheckerEnabled).toBe(false)
+    expect(sess.ntlmDomains).toBe('')
+
+    // WebContentsView carries hardened webPreferences + isolated partition.
+    expect(h.views[0]!.options.webPreferences).toMatchObject({
+      partition: p1,
+      backgroundThrottling: false,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      nodeIntegrationInSubFrames: false,
+      webviewTag: false,
+      webSecurity: true,
+      disableDialogs: true,
+      disableBlinkFeatures: 'PaymentRequest,CredentialManagement',
+    })
+    expect(h.views[0]!.webContents.backgroundThrottling).toBe(false)
+    expect(h.hostWindows[0]!.children).toEqual([h.views[0], h.views[1]])
+    expect(h.sent[0]).toMatchObject({
+      type: 'agentTab.opened',
+      requestId: 1,
+      tabId: 'tab-1',
+      partition: p1,
+      url: 'about:blank',
+    })
+  })
+
+  it('enforces default-deny permissions, login suppression, and certificate suppression', async () => {
+    const h = createHarness()
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 1,
+      tabId: 'tab-perm',
+      partitionKey: 'agent-perm',
+      workspaceDir: '/tmp/ws-perm',
+    })
+    const sess = h.sessions.get(agentTabPartitionName('agent-perm'))!
+    for (const permission of ['media', 'geolocation', 'notifications', 'midi', 'pointerLock', 'openExternal', 'payment-handler']) {
+      let granted: boolean | undefined
+      sess.permissionRequestHandler!(h.views[0]!.webContents, permission, (ok) => { granted = ok })
+      expect(granted).toBe(false)
+    }
+    expect(sess.permissionCheckHandler!()).toBe(false)
+    expect(sess.devicePermissionHandler!()).toBe(false)
+    let streams: Record<string, never> | undefined
+    sess.displayMediaHandler!({}, (result) => { streams = result })
+    expect(streams).toEqual({})
+
+    const loginEvent = { preventDefault: vi.fn() }
+    const loginCb = vi.fn()
+    h.views[0]!.webContents.emit('login', loginEvent, {}, {}, loginCb)
+    expect(loginEvent.preventDefault).toHaveBeenCalledOnce()
+    expect(loginCb).toHaveBeenCalledOnce()
+
+    const certEvent = { preventDefault: vi.fn() }
+    const certCb = vi.fn()
+    h.views[0]!.webContents.emit('select-client-certificate', certEvent, 'https://example.com', [], certCb)
+    expect(certEvent.preventDefault).toHaveBeenCalledOnce()
+    expect(certCb).toHaveBeenCalledOnce()
+
+    const webviewEvent = { preventDefault: vi.fn() }
+    h.views[0]!.webContents.emit('will-attach-webview', webviewEvent)
+    expect(webviewEvent.preventDefault).toHaveBeenCalledOnce()
+  })
+
+  it('routes will-download exclusively into workspaceDir/downloads and rejects path traversal', async () => {
+    const workspaceDir = resolve('/tmp/orsus-agent-workspace')
+    expect(resolveAgentTabDownloadPath(workspaceDir, 'report.pdf')).toBe(resolve(workspaceDir, 'downloads', 'report.pdf'))
+    expect(resolveAgentTabDownloadPath(workspaceDir, 'a:b?c.txt')).toBe(resolve(workspaceDir, 'downloads', 'a_b_c.txt'))
+    for (const unsafe of ['', '..', '.', '../secret.txt', '../../etc/passwd', '..\\evil.exe', 'sub/file.txt', 'a\u0000b.txt']) {
+      expect(resolveAgentTabDownloadPath(workspaceDir, unsafe)).toBeUndefined()
+    }
+
+    const h = createHarness()
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 1,
+      tabId: 'tab-dl',
+      partitionKey: 'agent-dl',
+      workspaceDir,
+    })
+    const sess = h.sessions.get(agentTabPartitionName('agent-dl'))!
+    const wc = h.views[0]!.webContents
+
+    const goodSavePath = vi.fn()
+    const goodCancel = vi.fn()
+    const goodItem: AgentTabDownloadItemLike = {
+      getFilename: () => 'invoice.pdf',
+      setSavePath: goodSavePath,
+      cancel: goodCancel,
+    }
+    sess.emit('will-download', {}, goodItem, wc)
+    expect(h.createdDirs).toContain(resolve(workspaceDir, 'downloads'))
+    expect(goodSavePath).toHaveBeenCalledWith(resolve(workspaceDir, 'downloads', 'invoice.pdf'))
+    expect(goodCancel).not.toHaveBeenCalled()
+
+    const traversalSavePath = vi.fn()
+    const traversalCancel = vi.fn()
+    const traversalItem: AgentTabDownloadItemLike = {
+      getFilename: () => '../../etc/passwd',
+      setSavePath: traversalSavePath,
+      cancel: traversalCancel,
+    }
+    sess.emit('will-download', {}, traversalItem, wc)
+    expect(traversalSavePath).not.toHaveBeenCalled()
+    expect(traversalCancel).toHaveBeenCalledOnce()
+
+    // Unowned WebContents download is canceled.
+    const orphanCancel = vi.fn()
+    const orphanItem: AgentTabDownloadItemLike = {
+      getFilename: () => 'ok.txt',
+      setSavePath: vi.fn(),
+      cancel: orphanCancel,
+    }
+    sess.emit('will-download', {}, orphanItem, {})
+    expect(orphanCancel).toHaveBeenCalledOnce()
+  })
+
+  it('blocks Host loopback, forbidden schemes, credentials, and disallowed sites across navigation and requests', async () => {
+    const hostUrl = 'http://127.0.0.1:43210/?token=secret'
+    expect(matchesAgentTabSitePattern(new URL('https://sub.docs.example/a'), '*.docs.example')).toBe(true)
+    expect(matchesAgentTabSitePattern(new URL('https://notdocs.example/a'), '*.docs.example')).toBe(false)
+    expect(matchesAgentTabSitePattern(new URL('https://api.example:8443/v1'), 'https://api.example:8443')).toBe(true)
+    expect(isOrsusHostLoopbackUrl(new URL('http://localhost:43210/api/sessions'), hostUrl)).toBe(true)
+    expect(isOrsusHostLoopbackUrl(new URL('http://127.0.0.1:9999/ok'), hostUrl)).toBe(false)
+
+    const policy = { allowedSites: ['*.allowed.example'], blockedSites: ['secret.allowed.example'] }
+    expect(isAgentTabNavigationAllowed('https://app.allowed.example/home', policy, hostUrl)).toBe(true)
+    expect(isAgentTabNavigationAllowed('https://secret.allowed.example/home', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('https://other.example/', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('chrome://settings', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('devtools://devtools/bundled/inspector.html', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('file:///etc/passwd', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('javascript:alert(1)', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('http://127.0.0.1:43210/api', policy, hostUrl)).toBe(false)
+    expect(isAgentTabNavigationAllowed('https://user:pass@app.allowed.example/', policy, hostUrl)).toBe(false)
+
+    const h = createHarness()
+    // Disallowed initialUrl fails fast without opening a view.
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 1,
+      tabId: 'tab-blocked-init',
+      partitionKey: 'agent-nav',
+      workspaceDir: '/tmp/ws-nav',
+      initialUrl: 'file:///etc/passwd',
+    })
+    expect(h.sent.at(-1)).toMatchObject({
+      type: 'agentTab.error',
+      requestId: 1,
+      tabId: 'tab-blocked-init',
+      code: 'NAVIGATION_BLOCKED',
+    })
+    expect(h.views).toHaveLength(0)
+
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 2,
+      tabId: 'tab-nav',
+      partitionKey: 'agent-nav',
+      workspaceDir: '/tmp/ws-nav',
+      initialUrl: 'https://app.allowed.example/',
+      allowedSites: ['*.allowed.example'],
+      blockedSites: ['secret.allowed.example'],
+    })
+    const wc = h.views[0]!.webContents
+    const sess = h.sessions.get(agentTabPartitionName('agent-nav'))!
+
+    // will-navigate blocks forbidden and out-of-policy URLs, allows in-policy URLs.
+    const blockedNav = { preventDefault: vi.fn() }
+    wc.emit('will-navigate', blockedNav, 'chrome://settings')
+    expect(blockedNav.preventDefault).toHaveBeenCalledOnce()
+
+    const blockedSiteNav = { preventDefault: vi.fn() }
+    wc.emit('will-navigate', blockedSiteNav, 'https://secret.allowed.example/')
+    expect(blockedSiteNav.preventDefault).toHaveBeenCalledOnce()
+
+    const allowedNav = { preventDefault: vi.fn() }
+    wc.emit('will-navigate', allowedNav, 'https://app.allowed.example/next')
+    expect(allowedNav.preventDefault).not.toHaveBeenCalled()
+
+    // will-frame-navigate & will-redirect enforce policy on mainFrame only.
+    const mainFrameNav = { preventDefault: vi.fn(), isMainFrame: true, url: 'http://localhost:43210/api' }
+    wc.emit('will-frame-navigate', mainFrameNav)
+    expect(mainFrameNav.preventDefault).toHaveBeenCalledOnce()
+
+    const redirectEvent = { preventDefault: vi.fn() }
+    wc.emit('will-redirect', redirectEvent, 'https://other.example/', false, true)
+    expect(redirectEvent.preventDefault).toHaveBeenCalledOnce()
+
+    // setWindowOpenHandler always denies popups.
+    expect(wc.windowOpenHandler!({ url: 'https://app.allowed.example/popup' })).toEqual({ action: 'deny' })
+
+    // webRequest.onBeforeRequest blocks Host loopback, credentials, file://, chrome://, and blocked mainFrame.
+    const checkRequest = (url: string, resourceType?: string): boolean => {
+      let canceled = false
+      sess.beforeRequestHandler!({ url, webContentsId: wc.id, ...(resourceType === undefined ? {} : { resourceType }) }, (res) => {
+        canceled = res.cancel
+      })
+      return canceled
+    }
+    expect(checkRequest('http://127.0.0.1:43210/api')).toBe(true)
+    expect(checkRequest('http://localhost:43210/api')).toBe(true)
+    expect(checkRequest('file:///etc/passwd')).toBe(true)
+    expect(checkRequest('chrome://version')).toBe(true)
+    expect(checkRequest('devtools://devtools')).toBe(true)
+    expect(checkRequest('https://user:pass@app.allowed.example/')).toBe(true)
+    expect(checkRequest('https://secret.allowed.example/', 'mainFrame')).toBe(true)
+    expect(checkRequest('https://app.allowed.example/', 'mainFrame')).toBe(false)
+    expect(checkRequest('data:text/plain;base64,QQ==')).toBe(false)
+
+    // CDP Page.navigate also rejects disallowed URLs before reaching debugger.sendCommand.
+    await h.manager.handleHostMessage({
+      type: 'agentTab.cdpCommand',
+      requestId: 3,
+      tabId: 'tab-nav',
+      method: 'Page.navigate',
+      params: { url: 'http://127.0.0.1:43210/admin' },
+    })
+    expect(h.sent.at(-1)).toMatchObject({
+      type: 'agentTab.cdpResponse',
+      requestId: 3,
+      tabId: 'tab-nav',
+      error: { code: -32000 },
+    })
+  })
+
+  it('relays CDP commands and debugger events, supports dock reparenting, and disposes cleanly', async () => {
+    const h = createHarness()
+    await h.manager.handleHostMessage({
+      type: 'agentTab.open',
+      requestId: 10,
+      tabId: 'tab-cdp',
+      partitionKey: 'agent-cdp',
+      workspaceDir: '/tmp/ws-cdp',
+    })
+    const view = h.views[0]!
+    const wc = view.webContents
+    expect(wc.debugger.attached).toBe(true)
+    expect(wc.debugger.attachVersion).toBe('1.3')
+
+    // Forward CDP command + sessionId and receive cdpResponse.
+    wc.debugger.sendHandler = async (method, params, sessionId) => ({ echoMethod: method, params, sessionId })
+    await h.manager.handleHostMessage({
+      type: 'agentTab.cdpCommand',
+      requestId: 11,
+      tabId: 'tab-cdp',
+      method: 'Runtime.evaluate',
+      params: { expression: '1+1' },
+      sessionId: 'child-1',
+    })
+    expect(h.sent.at(-1)).toEqual({
+      type: 'agentTab.cdpResponse',
+      requestId: 11,
+      tabId: 'tab-cdp',
+      result: { echoMethod: 'Runtime.evaluate', params: { expression: '1+1' }, sessionId: 'child-1' },
+    })
+
+    // Debugger message events forward as agentTab.cdpEvent.
+    wc.debugger.emitCdpMessage('Page.frameNavigated', { frame: { url: 'https://example.com/' } }, 'child-1')
+    expect(h.sent.at(-1)).toEqual({
+      type: 'agentTab.cdpEvent',
+      tabId: 'tab-cdp',
+      method: 'Page.frameNavigated',
+      params: { frame: { url: 'https://example.com/' } },
+      sessionId: 'child-1',
+    })
+
+    // Reparent to dock and back to hidden.
+    const dockBounds: AgentTabBounds = { x: 40, y: 80, width: 640, height: 480 }
+    await h.manager.handleHostMessage({
+      type: 'agentTab.reparent',
+      requestId: 12,
+      tabId: 'tab-cdp',
+      mode: 'dock',
+      bounds: dockBounds,
+    })
+    expect(h.sent.at(-1)).toEqual({
+      type: 'agentTab.reparented',
+      requestId: 12,
+      tabId: 'tab-cdp',
+      mode: 'dock',
+    })
+    expect(h.hostWindows[0]!.children).toHaveLength(0)
+    expect(h.dockWindow.children).toEqual([view])
+    expect(view.bounds).toEqual(dockBounds)
+    expect(view.visible).toBe(true)
+
+    await h.manager.handleHostMessage({
+      type: 'agentTab.setVisibility',
+      tabId: 'tab-cdp',
+      visible: false,
+    })
+    expect(view.visible).toBe(false)
+
+    await h.manager.handleHostMessage({
+      type: 'agentTab.reparent',
+      requestId: 13,
+      tabId: 'tab-cdp',
+      mode: 'hidden',
+    })
+    expect(h.dockWindow.children).toHaveLength(0)
+    expect(h.hostWindows[0]!.children).toEqual([view])
+    expect(h.manager.inspect()[0]).toMatchObject({ tabId: 'tab-cdp', parentMode: 'hidden', visible: false })
+
+    // Dock unavailable reports DOCK_UNAVAILABLE.
+    h.dockAvailable = false
+    await h.manager.handleHostMessage({
+      type: 'agentTab.reparent',
+      requestId: 14,
+      tabId: 'tab-cdp',
+      mode: 'dock',
+    })
+    expect(h.sent.at(-1)).toMatchObject({
+      type: 'agentTab.error',
+      requestId: 14,
+      tabId: 'tab-cdp',
+      code: 'DOCK_UNAVAILABLE',
+    })
+
+    // Dispose detaches debuggers, closes views, destroys hidden host window, and is idempotent.
+    h.manager.dispose()
+    h.manager.dispose()
+    expect(wc.debugger.attached).toBe(false)
+    expect(wc.destroyed).toBe(true)
+    expect(h.hostWindows[0]!.destroyed).toBe(true)
+    expect(h.manager.inspect()).toEqual([])
+
+    await h.manager.handleHostMessage({
+      type: 'agentTab.close',
+      requestId: 15,
+      tabId: 'tab-cdp',
+    })
+    expect(h.sent.at(-1)).toMatchObject({
+      type: 'agentTab.error',
+      requestId: 15,
+      tabId: 'tab-cdp',
+      code: 'DISPOSED',
+    })
+  })
+})
+
+describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
+  it('validates all Host-to-Main and Main-to-Host agentTab messages and rejects malformed payloads', () => {
+    const validHostMessages: HostToDesktopAgentTabMessage[] = [
+      {
+        type: 'agentTab.open',
+        requestId: 1,
+        tabId: 't1',
+        partitionKey: 'res-1',
+        workspaceDir: '/ws',
+        initialUrl: 'https://example.com',
+        allowedSites: ['example.com'],
+        blockedSites: ['bad.example.com'],
+      },
+      { type: 'agentTab.close', requestId: 2, tabId: 't1' },
+      { type: 'agentTab.cdpCommand', requestId: 3, tabId: 't1', method: 'Page.navigate', params: { url: 'https://example.com' }, sessionId: 's1' },
+      { type: 'agentTab.setVisibility', tabId: 't1', visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } },
+      { type: 'agentTab.reparent', requestId: 4, tabId: 't1', mode: 'dock', bounds: { x: 10, y: 20, width: 500, height: 400 } },
+    ]
+    for (const msg of validHostMessages) {
+      expect(parseHostToDesktopAgentTabMessage(msg)).toEqual(msg)
+    }
+
+    const invalidHostPayloads: unknown[] = [
+      null,
+      { type: 'agentTab.open', requestId: -1, tabId: 't1', partitionKey: 'p', workspaceDir: '/ws' },
+      { type: 'agentTab.open', requestId: 1, tabId: '', partitionKey: 'p', workspaceDir: '/ws' },
+      { type: 'agentTab.open', requestId: 1, tabId: 't1', partitionKey: 'p', workspaceDir: '/ws', allowedSites: [''] },
+      { type: 'agentTab.cdpCommand', requestId: 1, tabId: 't1', method: 'Page.enable', params: ['not-record'] },
+      { type: 'agentTab.setVisibility', tabId: 't1', visible: true, bounds: { x: 0, y: 0, width: -1, height: 10 } },
+      { type: 'agentTab.reparent', requestId: 1, tabId: 't1', mode: 'popup' },
+      { type: 'screen.state', state: { kind: 'idle' } },
+    ]
+    for (const bad of invalidHostPayloads) {
+      expect(parseHostToDesktopAgentTabMessage(bad)).toBeUndefined()
+    }
+
+    const validDesktopMessages: DesktopToHostAgentTabMessage[] = [
+      { type: 'agentTab.opened', requestId: 1, tabId: 't1', targetId: 'tgt-1', partition: 'persist:agent-0123456789abcdef01234567', url: 'about:blank', title: '' },
+      { type: 'agentTab.closed', requestId: 2, tabId: 't1', reason: 'closed' },
+      { type: 'agentTab.cdpResponse', requestId: 3, tabId: 't1', result: { value: 42 } },
+      { type: 'agentTab.cdpResponse', requestId: 4, tabId: 't1', error: { code: -32000, message: 'blocked' } },
+      { type: 'agentTab.cdpEvent', tabId: 't1', method: 'Page.frameNavigated', params: { frame: { url: 'https://example.com' } } },
+      { type: 'agentTab.reparented', requestId: 5, tabId: 't1', mode: 'hidden' },
+      { type: 'agentTab.error', requestId: 6, tabId: 't1', code: 'NAVIGATION_BLOCKED', message: 'denied' },
+    ]
+    for (const msg of validDesktopMessages) {
+      expect(parseDesktopToHostAgentTabMessage(msg)).toEqual(msg)
+    }
+
+    const invalidDesktopPayloads: unknown[] = [
+      undefined,
+      { type: 'agentTab.opened', requestId: 1, tabId: 't1', targetId: '', partition: 'p', url: '', title: '' },
+      { type: 'agentTab.cdpResponse', requestId: 1, tabId: 't1', result: {}, error: { code: -1, message: 'both' } },
+      { type: 'agentTab.cdpEvent', tabId: 't1', method: '', params: {} },
+      { type: 'agentTab.reparented', requestId: 1, tabId: 't1', mode: 'floating' },
+      { type: 'agentTab.error', tabId: 't1', code: '', message: 'x' },
+    ]
+    for (const bad of invalidDesktopPayloads) {
+      expect(parseDesktopToHostAgentTabMessage(bad)).toBeUndefined()
+    }
+  })
+
+  it('forwards agentTab.* IPC messages bidirectionally through DesktopHostProcess', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'orsus-desktop-agent-tab-ipc-'))
+    tempRoots.push(project)
+    const packageRoot = join(project, 'node_modules', '@moonweaveai', 'orsus-desktop-host')
+    mkdirSync(join(packageRoot, 'lib'), { recursive: true })
+    writeFileSync(join(packageRoot, 'package.json'), '{"name":"@moonweaveai/orsus-desktop-host","type":"module"}\n')
+    writeFileSync(join(packageRoot, 'lib', 'index.js'), `
+      process.on('message', (msg) => {
+        if (msg.type === 'agentTab.opened' && msg.requestId === 1) {
+          process.send({ type: 'agentTab.close', requestId: 2, tabId: msg.tabId })
+        } else if (msg.type === 'agentTab.closed' && msg.requestId === 2) {
+          process.send({ type: 'ready', url: 'http://127.0.0.1:44444/' })
+        } else if (msg.type === 'shutdown') {
+          process.send({ type: 'shutdown-complete' }, () => process.disconnect())
+        }
+      })
+      process.send({
+        type: 'agentTab.open',
+        requestId: 1,
+        tabId: 'ipc-tab-1',
+        partitionKey: 'resident-ipc',
+        workspaceDir: '/tmp/ws-ipc',
+      })
+    `)
+
+    const received: HostToDesktopAgentTabMessage[] = []
+    const host = new DesktopHostProcess(
+      process.execPath,
+      project,
+      project,
+      undefined,
+      process.env,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (message) => {
+        received.push(message)
+        if (message.type === 'agentTab.open') {
+          host.sendAgentTabMessage({
+            type: 'agentTab.opened',
+            requestId: message.requestId,
+            tabId: message.tabId,
+            targetId: 'ipc-target-1',
+            partition: agentTabPartitionName(message.partitionKey),
+            url: 'about:blank',
+            title: '',
+          })
+        } else if (message.type === 'agentTab.close') {
+          host.sendAgentTabMessage({
+            type: 'agentTab.closed',
+            requestId: message.requestId,
+            tabId: message.tabId,
+            reason: 'closed',
+          })
+        }
+      },
+    )
+    runningHosts.push(host)
+
+    const ready = await host.start()
+    expect(ready.url).toBe('http://127.0.0.1:44444/')
+    expect(received.map(m => m.type)).toEqual(['agentTab.open', 'agentTab.close'])
+  })
+})

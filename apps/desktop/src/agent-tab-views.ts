@@ -1,0 +1,955 @@
+/**
+ * Main-process lifecycle and isolation policy for agent-owned `WebContentsView` browser tabs.
+ * Each tab runs in a deterministic `persist:agent-<hash>` partition disjoint from Sidebar guests
+ * and the primary application session, renders inside a hidden offscreen host window while collapsed,
+ * attaches `webContents.debugger` for scoped CDP relay, and supports reparenting into the dock window.
+ * @module
+ */
+
+import { createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import * as electronModule from 'electron'
+import type {
+  BrowserWindow,
+  BrowserWindowConstructorOptions,
+  Session,
+  WebContentsView,
+  WebContentsViewConstructorOptions,
+} from 'electron'
+import type {
+  AgentTabBounds,
+  AgentTabCdpCommandMessage,
+  AgentTabCloseMessage,
+  AgentTabOpenMessage,
+  AgentTabReparentMessage,
+  AgentTabReparentMode,
+  AgentTabSetVisibilityMessage,
+  DesktopToHostAgentTabMessage,
+  HostToDesktopAgentTabMessage,
+} from './host-protocol.ts'
+
+/** Partition prefix reserved exclusively for agent-owned browser tabs. */
+export const AGENT_TAB_PARTITION_PREFIX = 'persist:agent-'
+
+/** Default offscreen viewport width in logical DIPs when callers omit initial bounds. */
+export const DEFAULT_AGENT_TAB_WIDTH = 1280
+
+/** Default offscreen viewport height in logical DIPs when callers omit initial bounds. */
+export const DEFAULT_AGENT_TAB_HEIGHT = 800
+
+const CDP_PROTOCOL_VERSION = '1.3'
+const CDP_REFUSED_ERROR_CODE = -32000
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+const FORBIDDEN_FILENAME_CHARS = /[<>:"|?*\u0000-\u001f]/gu
+
+function assertNever(value: never): never {
+  throw new Error(`desktop agent tabs: unexpected discriminant ${String(value)}`)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function defaultPortForProtocol(protocol: string): string {
+  if (protocol === 'http:' || protocol === 'ws:') return '80'
+  if (protocol === 'https:' || protocol === 'wss:') return '443'
+  return ''
+}
+
+function effectivePort(url: URL): string {
+  return url.port !== '' ? url.port : defaultPortForProtocol(url.protocol)
+}
+
+/**
+ * Derive the isolated persistent Electron session partition name for one agent partition key.
+ * Strictly disjoint from Sidebar guest partitions (`dsh-sidebar-browser-*`) and the default session.
+ * @param partitionKey - Non-empty stable agent or resident isolation key.
+ * @returns Partition string beginning with {@link AGENT_TAB_PARTITION_PREFIX}.
+ */
+export function agentTabPartitionName(partitionKey: string): string {
+  const trimmed = partitionKey.trim()
+  if (trimmed.length === 0) {
+    throw new Error('desktop agent tabs: partitionKey must be non-empty')
+  }
+  const digest = createHash('sha256').update(trimmed).digest('hex').slice(0, 24)
+  return `${AGENT_TAB_PARTITION_PREFIX}${digest}`
+}
+
+/** Per-tab site navigation allow/block lists enforced on main-frame navigation and popups. */
+export interface AgentTabNavigationPolicy {
+  /** When defined, only URLs matching at least one entry may navigate; an empty array denies all external sites. */
+  readonly allowedSites?: readonly string[]
+  /** URLs matching any entry are always denied, taking precedence over `allowedSites`. */
+  readonly blockedSites?: readonly string[]
+}
+
+/**
+ * Check whether an `http:`/`https:` URL matches a host, `host:port`, wildcard subdomain, or origin rule.
+ * @param url - Parsed candidate URL.
+ * @param pattern - Site rule such as `example.com`, `*.example.com`, `127.0.0.1:8080`, or `https://example.com`.
+ * @returns `true` when the URL matches the pattern.
+ */
+export function matchesAgentTabSitePattern(url: URL, pattern: string): boolean {
+  const rule = pattern.trim().toLowerCase()
+  if (rule.length === 0) return false
+  if (rule.includes('://')) {
+    if (!URL.canParse(rule)) return false
+    const parsedRule = new URL(rule)
+    return parsedRule.protocol === url.protocol
+      && parsedRule.hostname.toLowerCase() === url.hostname.toLowerCase()
+      && effectivePort(parsedRule) === effectivePort(url)
+  }
+  if (rule.startsWith('*.')) {
+    const suffix = rule.slice(2)
+    if (suffix.length === 0) return false
+    const host = url.hostname.toLowerCase()
+    return host === suffix || host.endsWith(`.${suffix}`)
+  }
+  if (rule.includes(':') && !rule.startsWith('[')) {
+    const idx = rule.lastIndexOf(':')
+    const ruleHost = rule.slice(0, idx)
+    const rulePort = rule.slice(idx + 1)
+    return url.hostname.toLowerCase() === ruleHost && effectivePort(url) === rulePort
+  }
+  return url.hostname.toLowerCase() === rule
+}
+
+/**
+ * Determine whether a candidate URL points to the authenticated Orsus Host loopback endpoint.
+ * @param url - Candidate URL.
+ * @param hostUrl - Current authenticated Host URL, if running.
+ * @returns `true` when the URL targets the Host's loopback port.
+ */
+export function isOrsusHostLoopbackUrl(url: URL, hostUrl: string | undefined): boolean {
+  if (hostUrl === undefined || !URL.canParse(hostUrl)) return false
+  const host = new URL(hostUrl)
+  if (effectivePort(url) !== effectivePort(host)) return false
+  const hostname = url.hostname.toLowerCase()
+  const hostHostname = host.hostname.toLowerCase()
+  return hostname === hostHostname || LOOPBACK_HOSTS.has(hostname)
+}
+
+/**
+ * Check whether an agent browser tab may navigate to `rawUrl` under fixed security invariants and site rules.
+ * Always blocks `chrome:`, `devtools:`, `file:`, `javascript:`, credentials-in-URL, and the Host loopback URL.
+ * @param rawUrl - Candidate top-level URL.
+ * @param policy - Per-tab allow/block site policy.
+ * @param hostUrl - Current authenticated Orsus Host URL, if running.
+ * @returns `true` when navigation is permitted.
+ */
+export function isAgentTabNavigationAllowed(
+  rawUrl: string,
+  policy: AgentTabNavigationPolicy,
+  hostUrl?: string,
+): boolean {
+  if (rawUrl === 'about:blank') return true
+  if (!URL.canParse(rawUrl)) return false
+  const url = new URL(rawUrl)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  if (url.username !== '' || url.password !== '') return false
+  if (isOrsusHostLoopbackUrl(url, hostUrl)) return false
+  if (policy.blockedSites !== undefined) {
+    for (const pattern of policy.blockedSites) {
+      if (matchesAgentTabSitePattern(url, pattern)) return false
+    }
+  }
+  if (policy.allowedSites !== undefined) {
+    return policy.allowedSites.some(pattern => matchesAgentTabSitePattern(url, pattern))
+  }
+  return true
+}
+
+/**
+ * Resolve a safe download destination exclusively inside `<workspaceDir>/downloads/`.
+ * Rejects empty names, null bytes, path separators, and any `..` traversal sequence.
+ * @param workspaceDir - Absolute workspace directory bound to the agent tab.
+ * @param suggestedFilename - Untrusted filename reported by Chromium `DownloadItem.getFilename()`.
+ * @returns Absolute target path strictly inside `<workspaceDir>/downloads/`, or `undefined` when rejected.
+ */
+export function resolveAgentTabDownloadPath(workspaceDir: string, suggestedFilename: string): string | undefined {
+  if (workspaceDir.trim().length === 0) return undefined
+  if (suggestedFilename.length === 0 || suggestedFilename.includes('\u0000')) return undefined
+  if (suggestedFilename.includes('..') || suggestedFilename.includes('/') || suggestedFilename.includes('\\')) {
+    return undefined
+  }
+  const cleaned = suggestedFilename.replace(FORBIDDEN_FILENAME_CHARS, '_').trim().replace(/^\.+/u, '')
+  if (cleaned.length === 0 || cleaned === '.' || cleaned === '..') return undefined
+  const downloadsDir = resolve(workspaceDir, 'downloads')
+  const candidate = resolve(downloadsDir, cleaned)
+  const rel = relative(downloadsDir, candidate)
+  if (rel.length === 0 || rel.startsWith('..') || isAbsolute(rel) || !candidate.startsWith(`${downloadsDir}${sep}`)) {
+    return undefined
+  }
+  return candidate
+}
+
+/** Minimal debugger contract required by {@link DesktopAgentTabViews} for CDP relay. */
+export interface AgentTabDebuggerLike {
+  attach(protocolVersion?: string): void
+  detach(): void
+  isAttached(): boolean
+  sendCommand(method: string, commandParams?: Record<string, unknown>, sessionId?: string): Promise<unknown>
+  on(event: 'message', listener: (event: unknown, method: string, params: unknown, sessionId: string) => void): void
+  on(event: 'detach', listener: (event: unknown, reason: string) => void): void
+}
+
+/** Minimal `WebContents` contract required by {@link DesktopAgentTabViews}. */
+export interface AgentTabWebContentsLike {
+  readonly id: number
+  readonly debugger: AgentTabDebuggerLike
+  isDestroyed(): boolean
+  getURL(): string
+  getTitle(): string
+  loadURL(url: string): Promise<void>
+  close(opts?: { waitForBeforeUnload?: boolean }): void
+  setBackgroundThrottling?(allowed: boolean): void
+  setWindowOpenHandler(handler: (details: { readonly url: string }) => { readonly action: 'deny' }): void
+  on(event: 'will-navigate', listener: (event: { preventDefault(): void }, url: string) => void): void
+  on(event: 'will-frame-navigate', listener: (event: { preventDefault(): void; readonly isMainFrame: boolean; readonly url: string }) => void): void
+  on(event: 'will-redirect', listener: (event: { preventDefault(): void }, url: string, isInPlace: boolean, isMainFrame: boolean) => void): void
+  on(event: 'will-attach-webview', listener: (event: { preventDefault(): void }) => void): void
+  on(event: 'login', listener: (event: { preventDefault(): void }, details: unknown, authInfo: unknown, callback: () => void) => void): void
+  on(event: 'select-client-certificate', listener: (event: { preventDefault(): void }, url: string, list: unknown, callback: () => void) => void): void
+  once(event: 'destroyed', listener: () => void): void
+}
+
+/** Minimal `WebContentsView` contract required by {@link DesktopAgentTabViews}. */
+export interface AgentTabViewLike {
+  readonly webContents: AgentTabWebContentsLike
+  setBounds(bounds: AgentTabBounds): void
+  setVisible(visible: boolean): void
+}
+
+/** Minimal `View` container contract (`BrowserWindow.contentView`). */
+export interface AgentTabContentViewLike {
+  addChildView(view: AgentTabViewLike): void
+  removeChildView(view: AgentTabViewLike): void
+}
+
+/** Minimal `BrowserWindow` contract for the hidden offscreen host and optional dock window. */
+export interface AgentTabBrowserWindowLike {
+  readonly contentView: AgentTabContentViewLike
+  isDestroyed(): boolean
+  destroy(): void
+}
+
+/** Minimal `DownloadItem` contract for workspace-confined download routing. */
+export interface AgentTabDownloadItemLike {
+  getFilename(): string
+  setSavePath(path: string): void
+  cancel(): void
+}
+
+/** Minimal `Session` contract configured once per isolated agent partition. */
+export interface AgentTabSessionLike {
+  setPermissionRequestHandler(
+    handler: (webContents: unknown, permission: string, callback: (granted: boolean) => void) => void,
+  ): void
+  setPermissionCheckHandler(handler: () => boolean): void
+  setDevicePermissionHandler?(handler: () => boolean): void
+  setDisplayMediaRequestHandler?(handler: (request: unknown, callback: (streams: Record<string, never>) => void) => void): void
+  setSpellCheckerEnabled?(enable: boolean): void
+  allowNTLMCredentialsForDomains?(domains: string): void
+  on(event: 'will-download', listener: (event: unknown, item: AgentTabDownloadItemLike, webContents: unknown) => void): void
+  readonly webRequest: {
+    onBeforeRequest(
+      listener: (
+        details: { readonly url: string; readonly webContentsId?: number; readonly resourceType?: string },
+        callback: (response: { readonly cancel: boolean }) => void,
+      ) => void,
+    ): void
+  }
+}
+
+/** Injectable Electron factory seam for deterministic Node testing without launching Electron. */
+export interface AgentTabElectronFactory {
+  createHostWindow(options: BrowserWindowConstructorOptions): AgentTabBrowserWindowLike
+  createWebContentsView(options: WebContentsViewConstructorOptions): AgentTabViewLike
+  sessionFromPartition(partition: string): AgentTabSessionLike
+}
+
+const realWebContentsViews = new WeakMap<AgentTabViewLike, WebContentsView>()
+const adaptedElectronWindows = new WeakMap<BrowserWindow, AgentTabBrowserWindowLike>()
+
+/**
+ * Wrap a live Electron `BrowserWindow` in the minimal {@link AgentTabBrowserWindowLike} adapter
+ * so views created by the default Electron factory can be mounted and reparented safely.
+ * @param window - Live Electron `BrowserWindow`.
+ * @returns Cached minimal window adapter.
+ */
+export function adaptElectronWindowForAgentTab(window: BrowserWindow): AgentTabBrowserWindowLike {
+  const existing = adaptedElectronWindows.get(window)
+  if (existing !== undefined) return existing
+  const adapted: AgentTabBrowserWindowLike = {
+    contentView: {
+      addChildView: (view) => {
+        const real = realWebContentsViews.get(view)
+        if (real !== undefined) window.contentView.addChildView(real)
+      },
+      removeChildView: (view) => {
+        const real = realWebContentsViews.get(view)
+        if (real !== undefined) window.contentView.removeChildView(real)
+      },
+    },
+    isDestroyed: () => window.isDestroyed(),
+    destroy: () => { window.destroy() },
+  }
+  adaptedElectronWindows.set(window, adapted)
+  return adapted
+}
+
+function createRealElectronFactory(): AgentTabElectronFactory {
+  const adaptSession = (browserSession: Session): AgentTabSessionLike => ({
+    setPermissionRequestHandler: (handler) => {
+      browserSession.setPermissionRequestHandler((webContents, permission, callback) => {
+        handler(webContents, permission, callback)
+      })
+    },
+    setPermissionCheckHandler: (handler) => {
+      browserSession.setPermissionCheckHandler(() => handler())
+    },
+    setDevicePermissionHandler: (handler) => {
+      browserSession.setDevicePermissionHandler(() => handler())
+    },
+    setDisplayMediaRequestHandler: (handler) => {
+      browserSession.setDisplayMediaRequestHandler((request, callback) => {
+        handler(request, callback)
+      })
+    },
+    setSpellCheckerEnabled: (enable) => {
+      browserSession.setSpellCheckerEnabled(enable)
+    },
+    allowNTLMCredentialsForDomains: (domains) => {
+      browserSession.allowNTLMCredentialsForDomains(domains)
+    },
+    on: (_event, listener) => {
+      browserSession.on('will-download', (downloadEvent, item, webContents) => {
+        listener(downloadEvent, item, webContents)
+      })
+    },
+    webRequest: {
+      onBeforeRequest: (listener) => {
+        browserSession.webRequest.onBeforeRequest((details, callback) => {
+          listener(details, (response) => { callback(response) })
+        })
+      },
+    },
+  })
+
+  return {
+    createHostWindow: options => adaptElectronWindowForAgentTab(new electronModule.BrowserWindow(options)),
+    createWebContentsView: (options) => {
+      const view = new electronModule.WebContentsView(options)
+      realWebContentsViews.set(view, view)
+      return view
+    },
+    sessionFromPartition: partition => adaptSession(electronModule.session.fromPartition(partition)),
+  }
+}
+
+/** Configuration and collaborators for {@link DesktopAgentTabViews}. */
+export interface DesktopAgentTabViewsOptions {
+  /** Returns the current authenticated Orsus Host URL, which agent tabs cannot request. */
+  readonly hostUrl: () => string | undefined
+  /** Returns the primary application window used as the dock parent when reparenting into `'dock'` mode. */
+  readonly getDockWindow?: () => AgentTabBrowserWindowLike | undefined
+  /** Forward one validated Main-to-Host agent-tab message to the Desktop Host child process. */
+  readonly sendToHost: (message: DesktopToHostAgentTabMessage) => void
+  /** Default viewport width in logical DIPs for newly created views; defaults to {@link DEFAULT_AGENT_TAB_WIDTH}. */
+  readonly defaultWidth?: number
+  /** Default viewport height in logical DIPs for newly created views; defaults to {@link DEFAULT_AGENT_TAB_HEIGHT}. */
+  readonly defaultHeight?: number
+  /** Optional injectable Electron factory for unit tests; defaults to Electron's live classes. */
+  readonly electron?: AgentTabElectronFactory
+  /** Optional directory-creation hook for downloads; defaults to `mkdirSync(dir, { recursive: true })`. */
+  readonly ensureDirectory?: (dirPath: string) => void
+}
+
+interface ManagedAgentTab {
+  readonly tabId: string
+  readonly partition: string
+  readonly workspaceDir: string
+  readonly policy: AgentTabNavigationPolicy
+  readonly view: AgentTabViewLike
+  readonly targetId: string
+  parentMode: AgentTabReparentMode
+  parentWindow: AgentTabBrowserWindowLike
+  visible: boolean
+  bounds: AgentTabBounds
+  closed: boolean
+}
+
+/** Read-only diagnostic snapshot of one active agent tab managed by {@link DesktopAgentTabViews}. */
+export interface AgentTabViewSnapshot {
+  readonly tabId: string
+  readonly targetId: string
+  readonly partition: string
+  readonly workspaceDir: string
+  readonly parentMode: AgentTabReparentMode
+  readonly visible: boolean
+  readonly bounds: AgentTabBounds
+}
+
+/**
+ * Owns isolated `WebContentsView` agent browser tabs, their hidden offscreen host window,
+ * one-time per-partition security policies, workspace-confined downloads, and `webContents.debugger` CDP relay.
+ */
+export class DesktopAgentTabViews {
+  private readonly hostUrl: () => string | undefined
+  private readonly getDockWindow: (() => AgentTabBrowserWindowLike | undefined) | undefined
+  private readonly sendToHost: (message: DesktopToHostAgentTabMessage) => void
+  private readonly defaultWidth: number
+  private readonly defaultHeight: number
+  private readonly electron: AgentTabElectronFactory
+  private readonly ensureDirectory: (dirPath: string) => void
+  private readonly configuredPartitions = new Set<string>()
+  private readonly tabs = new Map<string, ManagedAgentTab>()
+  private readonly tabsByWebContents = new Map<unknown, ManagedAgentTab>()
+  private readonly tabsByWebContentsId = new Map<number, ManagedAgentTab>()
+  private hiddenHostWindow: AgentTabBrowserWindowLike | undefined
+  private disposed = false
+
+  /** @param options - Host URL resolver, dock window provider, IPC sender, and optional Electron factory. */
+  constructor(options: DesktopAgentTabViewsOptions) {
+    this.hostUrl = options.hostUrl
+    this.getDockWindow = options.getDockWindow
+    this.sendToHost = options.sendToHost
+    this.defaultWidth = options.defaultWidth ?? DEFAULT_AGENT_TAB_WIDTH
+    this.defaultHeight = options.defaultHeight ?? DEFAULT_AGENT_TAB_HEIGHT
+    if (!Number.isSafeInteger(this.defaultWidth) || this.defaultWidth < 1
+      || !Number.isSafeInteger(this.defaultHeight) || this.defaultHeight < 1) {
+      throw new Error('desktop agent tabs: default viewport dimensions must be positive integers')
+    }
+    this.electron = options.electron ?? createRealElectronFactory()
+    this.ensureDirectory = options.ensureDirectory ?? ((dirPath: string) => {
+      mkdirSync(dirPath, { recursive: true })
+    })
+  }
+
+  /**
+   * Dispatch one validated Host-to-Main agent-tab protocol message.
+   * @param message - Validated command from the Desktop Host.
+   * @returns Completion once the message has been handled and any reply sent.
+   */
+  async handleHostMessage(message: HostToDesktopAgentTabMessage): Promise<void> {
+    if (this.disposed) {
+      if ('requestId' in message) {
+        this.sendToHost({
+          type: 'agentTab.error',
+          requestId: message.requestId,
+          tabId: message.tabId,
+          code: 'DISPOSED',
+          message: 'Agent tab view manager is disposed.',
+        })
+      }
+      return
+    }
+    switch (message.type) {
+      case 'agentTab.open':
+        await this.openTab(message)
+        return
+      case 'agentTab.close':
+        this.closeTab(message)
+        return
+      case 'agentTab.cdpCommand':
+        await this.runCdpCommand(message)
+        return
+      case 'agentTab.setVisibility':
+        this.setVisibility(message)
+        return
+      case 'agentTab.reparent':
+        this.reparentTab(message)
+        return
+      default:
+        assertNever(message)
+    }
+  }
+
+  /**
+   * Inspect currently open agent tabs without exposing internal Electron objects.
+   * @returns Immutable snapshots of all active tabs.
+   */
+  inspect(): readonly AgentTabViewSnapshot[] {
+    return [...this.tabs.values()].map(tab => ({
+      tabId: tab.tabId,
+      targetId: tab.targetId,
+      partition: tab.partition,
+      workspaceDir: tab.workspaceDir,
+      parentMode: tab.parentMode,
+      visible: tab.visible,
+      bounds: { ...tab.bounds },
+    }))
+  }
+
+  /**
+   * Reparent an existing agent tab between the hidden offscreen host window and the main dock window.
+   * @param tabId - Identifier of the open agent tab.
+   * @param mode - Destination container (`'dock'` or `'hidden'`).
+   * @param bounds - Optional new bounds in logical DIPs.
+   * @returns `true` when reparenting succeeded, or `false` when the tab or dock window was unavailable.
+   */
+  reparent(tabId: string, mode: AgentTabReparentMode, bounds?: AgentTabBounds): boolean {
+    const tab = this.tabs.get(tabId)
+    if (tab === undefined || tab.closed || tab.view.webContents.isDestroyed()) return false
+    const destination = mode === 'dock' ? this.getDockWindow?.() : this.ensureHiddenHostWindow()
+    if (destination === undefined || destination.isDestroyed()) return false
+    if (tab.parentWindow !== destination) {
+      if (!tab.parentWindow.isDestroyed()) {
+        tab.parentWindow.contentView.removeChildView(tab.view)
+      }
+      destination.contentView.addChildView(tab.view)
+      tab.parentWindow = destination
+    }
+    tab.parentMode = mode
+    if (bounds !== undefined) {
+      tab.bounds = { ...bounds }
+      tab.view.setBounds(tab.bounds)
+    }
+    tab.visible = mode === 'dock'
+    tab.view.setVisible(mode === 'dock')
+    return true
+  }
+
+  /**
+   * Close every currently open agent tab while keeping the manager reusable for a restarted Host.
+   * @param reason - Machine-readable closure reason emitted to the Host if connected.
+   */
+  closeAll(reason = 'reset'): void {
+    for (const tab of [...this.tabs.values()]) {
+      this.teardownTab(tab, undefined, reason)
+    }
+  }
+
+  /** Detach all debuggers, close every agent tab view, and destroy the hidden offscreen host window. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    for (const tab of [...this.tabs.values()]) {
+      this.teardownTab(tab, undefined, 'disposed', false)
+    }
+    if (this.hiddenHostWindow !== undefined) {
+      const host = this.hiddenHostWindow
+      this.hiddenHostWindow = undefined
+      if (!host.isDestroyed()) host.destroy()
+    }
+  }
+
+  private ensureHiddenHostWindow(): AgentTabBrowserWindowLike {
+    if (this.hiddenHostWindow !== undefined && !this.hiddenHostWindow.isDestroyed()) {
+      return this.hiddenHostWindow
+    }
+    const window = this.electron.createHostWindow({
+      show: false,
+      width: this.defaultWidth,
+      height: this.defaultHeight,
+      focusable: false,
+      skipTaskbar: true,
+      webPreferences: {
+        backgroundThrottling: false,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webviewTag: false,
+      },
+    })
+    this.hiddenHostWindow = window
+    return window
+  }
+
+  private configurePartitionSessionOnce(partition: string): void {
+    if (this.configuredPartitions.has(partition)) return
+    const browserSession = this.electron.sessionFromPartition(partition)
+    this.configuredPartitions.add(partition)
+
+    // Default-deny all browser capabilities (camera, mic, geolocation, notifications, midi, pointerLock, openExternal, etc.).
+    browserSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+      callback(false)
+    })
+    browserSession.setPermissionCheckHandler(() => false)
+    browserSession.setDevicePermissionHandler?.(() => false)
+    browserSession.setDisplayMediaRequestHandler?.((_request, callback) => {
+      callback({})
+    })
+    browserSession.setSpellCheckerEnabled?.(false)
+    browserSession.allowNTLMCredentialsForDomains?.('')
+
+    browserSession.on('will-download', (_event, item, webContents) => {
+      const tab = this.tabsByWebContents.get(webContents)
+      if (tab === undefined || tab.closed) {
+        item.cancel()
+        return
+      }
+      const savePath = resolveAgentTabDownloadPath(tab.workspaceDir, item.getFilename())
+      if (savePath === undefined) {
+        item.cancel()
+        return
+      }
+      try {
+        this.ensureDirectory(resolve(tab.workspaceDir, 'downloads'))
+        item.setSavePath(savePath)
+      } catch (_dirError) {
+        // Failing to prepare the workspace downloads directory cancels the download rather than falling back.
+        item.cancel()
+      }
+    })
+
+    browserSession.webRequest.onBeforeRequest((details, callback) => {
+      if (!URL.canParse(details.url)) {
+        callback({ cancel: true })
+        return
+      }
+      const url = new URL(details.url)
+      const isNetwork = url.protocol === 'http:' || url.protocol === 'https:'
+        || url.protocol === 'ws:' || url.protocol === 'wss:'
+      if (isNetwork) {
+        const tab = details.webContentsId === undefined ? undefined : this.tabsByWebContentsId.get(details.webContentsId)
+        const blockedMainFrame = details.resourceType === 'mainFrame' && tab !== undefined
+          && !isAgentTabNavigationAllowed(details.url, tab.policy, this.hostUrl())
+        const forbidden = url.username !== '' || url.password !== ''
+          || isOrsusHostLoopbackUrl(url, this.hostUrl())
+          || blockedMainFrame
+        callback({ cancel: forbidden })
+        return
+      }
+      const allowedNonNetwork = url.protocol === 'about:' || url.protocol === 'data:' || url.protocol === 'blob:'
+      callback({ cancel: !allowedNonNetwork })
+    })
+  }
+
+  private async openTab(message: AgentTabOpenMessage): Promise<void> {
+    if (this.tabs.has(message.tabId)) {
+      this.sendToHost({
+        type: 'agentTab.error',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        code: 'TAB_ALREADY_EXISTS',
+        message: `Agent tab "${message.tabId}" is already open.`,
+      })
+      return
+    }
+    const policy: AgentTabNavigationPolicy = {
+      ...(message.allowedSites === undefined ? {} : { allowedSites: message.allowedSites }),
+      ...(message.blockedSites === undefined ? {} : { blockedSites: message.blockedSites }),
+    }
+    const initialUrl = message.initialUrl ?? 'about:blank'
+    if (!isAgentTabNavigationAllowed(initialUrl, policy, this.hostUrl())) {
+      this.sendToHost({
+        type: 'agentTab.error',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        code: 'NAVIGATION_BLOCKED',
+        message: `Initial URL is blocked by agent tab navigation policy: ${initialUrl}`,
+      })
+      return
+    }
+
+    let partition: string
+    try {
+      partition = agentTabPartitionName(message.partitionKey)
+    } catch (error) {
+      this.sendToHost({
+        type: 'agentTab.error',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        code: 'INVALID_PARTITION',
+        message: error instanceof Error ? error.message : String(error),
+      })
+      return
+    }
+
+    this.configurePartitionSessionOnce(partition)
+    const hiddenWindow = this.ensureHiddenHostWindow()
+    const view = this.electron.createWebContentsView({
+      webPreferences: {
+        partition,
+        backgroundThrottling: false,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        webviewTag: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        plugins: false,
+        navigateOnDragDrop: false,
+        disableDialogs: true,
+        spellcheck: false,
+        disableBlinkFeatures: 'PaymentRequest,CredentialManagement',
+        autoplayPolicy: 'user-gesture-required',
+      },
+    })
+    const initialBounds: AgentTabBounds = { x: 0, y: 0, width: this.defaultWidth, height: this.defaultHeight }
+    hiddenWindow.contentView.addChildView(view)
+    view.setBounds(initialBounds)
+    view.webContents.setBackgroundThrottling?.(false)
+
+    const wc = view.webContents
+    const allowNav = (url: string): boolean => isAgentTabNavigationAllowed(url, policy, this.hostUrl())
+    wc.setWindowOpenHandler(({ url }) => {
+      // Popups never open native Electron windows; check policy for completeness and always deny.
+      void allowNav(url)
+      return { action: 'deny' }
+    })
+    wc.on('will-navigate', (event, url) => {
+      if (!allowNav(url)) event.preventDefault()
+    })
+    wc.on('will-frame-navigate', (event) => {
+      if (event.isMainFrame && !allowNav(event.url)) event.preventDefault()
+    })
+    wc.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+      if (isMainFrame && !allowNav(url)) event.preventDefault()
+    })
+    wc.on('will-attach-webview', (event) => {
+      event.preventDefault()
+    })
+    wc.on('login', (event, _details, _authInfo, callback) => {
+      event.preventDefault()
+      callback()
+    })
+    wc.on('select-client-certificate', (event, _url, _list, callback) => {
+      event.preventDefault()
+      callback()
+    })
+
+    try {
+      wc.debugger.attach(CDP_PROTOCOL_VERSION)
+    } catch (error) {
+      if (!hiddenWindow.isDestroyed()) hiddenWindow.contentView.removeChildView(view)
+      if (!wc.isDestroyed()) wc.close({ waitForBeforeUnload: false })
+      this.sendToHost({
+        type: 'agentTab.error',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        code: 'DEBUGGER_ATTACH_FAILED',
+        message: error instanceof Error ? error.message : String(error),
+      })
+      return
+    }
+
+    let targetId = `agent-tab-${message.tabId}`
+    try {
+      const targetInfoReply: unknown = await wc.debugger.sendCommand('Target.getTargetInfo')
+      if (isRecord(targetInfoReply) && isRecord(targetInfoReply.targetInfo)
+        && typeof targetInfoReply.targetInfo.targetId === 'string'
+        && targetInfoReply.targetInfo.targetId.length > 0) {
+        targetId = targetInfoReply.targetInfo.targetId
+      }
+    } catch (_probeError) {
+      // Keep deterministic fallback targetId when Target.getTargetInfo is unavailable before first navigation.
+    }
+
+    const tab: ManagedAgentTab = {
+      tabId: message.tabId,
+      partition,
+      workspaceDir: message.workspaceDir,
+      policy,
+      view,
+      targetId,
+      parentMode: 'hidden',
+      parentWindow: hiddenWindow,
+      visible: false,
+      bounds: initialBounds,
+      closed: false,
+    }
+    this.tabs.set(message.tabId, tab)
+    this.tabsByWebContents.set(wc, tab)
+    this.tabsByWebContentsId.set(wc.id, tab)
+
+    wc.debugger.on('message', (_event, method, params, sessionId) => {
+      if (tab.closed || this.disposed) return
+      const normalizedParams = isRecord(params) ? params : undefined
+      this.sendToHost({
+        type: 'agentTab.cdpEvent',
+        tabId: tab.tabId,
+        method,
+        ...(normalizedParams === undefined ? {} : { params: normalizedParams }),
+        ...(sessionId.length > 0 ? { sessionId } : {}),
+      })
+    })
+    wc.debugger.on('detach', (_event, reason) => {
+      if (tab.closed || this.disposed) return
+      this.teardownTab(tab, undefined, `debugger-detached:${reason}`)
+    })
+    wc.once('destroyed', () => {
+      if (tab.closed || this.disposed) return
+      this.teardownTab(tab, undefined, 'webcontents-destroyed')
+    })
+
+    try {
+      await wc.loadURL(initialUrl)
+    } catch (loadError) {
+      if (!tab.closed && !this.disposed) {
+        this.teardownTab(tab, undefined, 'initial-load-failed', false)
+        this.sendToHost({
+          type: 'agentTab.error',
+          requestId: message.requestId,
+          tabId: message.tabId,
+          code: 'INITIAL_LOAD_FAILED',
+          message: loadError instanceof Error ? loadError.message : String(loadError),
+        })
+      }
+      return
+    }
+
+    if (tab.closed || this.disposed) return
+    this.sendToHost({
+      type: 'agentTab.opened',
+      requestId: message.requestId,
+      tabId: tab.tabId,
+      targetId: tab.targetId,
+      partition: tab.partition,
+      url: wc.getURL(),
+      title: wc.getTitle(),
+    })
+  }
+
+  private closeTab(message: AgentTabCloseMessage): void {
+    const tab = this.tabs.get(message.tabId)
+    if (tab === undefined) {
+      this.sendToHost({
+        type: 'agentTab.closed',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        reason: 'not-found',
+      })
+      return
+    }
+    this.teardownTab(tab, message.requestId, 'closed')
+  }
+
+  private async runCdpCommand(message: AgentTabCdpCommandMessage): Promise<void> {
+    const tab = this.tabs.get(message.tabId)
+    if (tab === undefined || tab.closed || tab.view.webContents.isDestroyed()) {
+      this.sendToHost({
+        type: 'agentTab.cdpResponse',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        error: { code: CDP_REFUSED_ERROR_CODE, message: `Agent tab "${message.tabId}" is not open.` },
+      })
+      return
+    }
+    if (message.method === 'Page.navigate' && typeof message.params?.url === 'string'
+      && !isAgentTabNavigationAllowed(message.params.url, tab.policy, this.hostUrl())) {
+      this.sendToHost({
+        type: 'agentTab.cdpResponse',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        error: { code: CDP_REFUSED_ERROR_CODE, message: `Navigation blocked by agent tab policy: ${message.params.url}` },
+      })
+      return
+    }
+    try {
+      const raw: unknown = await tab.view.webContents.debugger.sendCommand(
+        message.method,
+        message.params,
+        message.sessionId,
+      )
+      if (this.disposed) return
+      this.sendToHost({
+        type: 'agentTab.cdpResponse',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        result: isRecord(raw) ? raw : {},
+      })
+    } catch (error) {
+      if (this.disposed) return
+      this.sendToHost({
+        type: 'agentTab.cdpResponse',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        error: {
+          code: CDP_REFUSED_ERROR_CODE,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      })
+    }
+  }
+
+  private setVisibility(message: AgentTabSetVisibilityMessage): void {
+    const tab = this.tabs.get(message.tabId)
+    if (tab === undefined || tab.closed || tab.view.webContents.isDestroyed()) return
+    tab.visible = message.visible
+    if (message.bounds !== undefined) {
+      tab.bounds = { ...message.bounds }
+      tab.view.setBounds(tab.bounds)
+    }
+    if (tab.parentMode === 'dock') {
+      tab.view.setVisible(message.visible)
+    }
+  }
+
+  private reparentTab(message: AgentTabReparentMessage): void {
+    const tab = this.tabs.get(message.tabId)
+    if (tab === undefined || tab.closed || tab.view.webContents.isDestroyed()) {
+      this.sendToHost({
+        type: 'agentTab.error',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        code: 'TAB_NOT_FOUND',
+        message: `Agent tab "${message.tabId}" is not open.`,
+      })
+      return
+    }
+    const ok = this.reparent(message.tabId, message.mode, message.bounds)
+    if (!ok) {
+      this.sendToHost({
+        type: 'agentTab.error',
+        requestId: message.requestId,
+        tabId: message.tabId,
+        code: 'DOCK_UNAVAILABLE',
+        message: 'Dock window is unavailable for reparenting.',
+      })
+      return
+    }
+    this.sendToHost({
+      type: 'agentTab.reparented',
+      requestId: message.requestId,
+      tabId: message.tabId,
+      mode: message.mode,
+    })
+  }
+
+  private teardownTab(
+    tab: ManagedAgentTab,
+    requestId: number | undefined,
+    reason: string,
+    notifyHost = true,
+  ): void {
+    if (tab.closed) return
+    tab.closed = true
+    this.tabs.delete(tab.tabId)
+    this.tabsByWebContents.delete(tab.view.webContents)
+    this.tabsByWebContentsId.delete(tab.view.webContents.id)
+    try {
+      if (!tab.parentWindow.isDestroyed()) {
+        tab.parentWindow.contentView.removeChildView(tab.view)
+      }
+    } catch (_removeError) {
+      // Parent window may already be closing during quit.
+    }
+    try {
+      if (!tab.view.webContents.isDestroyed() && tab.view.webContents.debugger.isAttached()) {
+        tab.view.webContents.debugger.detach()
+      }
+    } catch (_detachError) {
+      // Debugger may already be detached when webContents is destroyed.
+    }
+    try {
+      if (!tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.close({ waitForBeforeUnload: false })
+      }
+    } catch (_closeError) {
+      // Closing an already-closing WebContents is a no-op during teardown.
+    }
+    if (notifyHost && !this.disposed) {
+      this.sendToHost({
+        type: 'agentTab.closed',
+        ...(requestId === undefined ? {} : { requestId }),
+        tabId: tab.tabId,
+        reason,
+      })
+    }
+  }
+}
