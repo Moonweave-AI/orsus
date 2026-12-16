@@ -14,8 +14,10 @@ final class PIDEventPoster {
     private let postToPID: PostToPID?
     private let setWindowLocation: SetWindowLocation?
     private let setIntegerField: SetIntegerField?
+    private let syntheticTag: Int64?
 
-    init() {
+    init(syntheticTag: Int64? = nil) {
+        self.syntheticTag = syntheticTag
         let library = dlopen(
             "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight",
             RTLD_LAZY | RTLD_LOCAL
@@ -46,6 +48,9 @@ final class PIDEventPoster {
     func post(_ event: CGEvent, to pid: Int32) {
         event.timestamp = DispatchTime.now().uptimeNanoseconds
         event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(pid))
+        if let syntheticTag {
+            event.setIntegerValueField(.eventSourceUserData, value: syntheticTag)
+        }
         if let postToPID {
             postToPID(pid, event)
         } else {

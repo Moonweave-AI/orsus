@@ -109,6 +109,8 @@ export const Request = z.discriminatedUnion('method', [
     z.object(shortTarget).strict(),
     z.object(absoluteCoordinate).strict(),
     z.object(relativeCoordinate).strict(),
+    z.object(displayAbsoluteCoordinate).strict(),
+    z.object(displayRelativeCoordinate).strict(),
   ]) }).strict(),
   z.object({ method: z.literal('click'), params: z.union([
     z.object({ ...snapshot, ...pointer, ...intentField, clickCount: z.union([z.literal(1), z.literal(2)]).optional() }).strict(),
@@ -185,8 +187,71 @@ export const NativeResourceParameters = {
   }).strict(),
   findApps: z.object({ maxAppMatches: z.number().int().min(1).max(1000) }).strict(),
 }
-/** Executor-only continuation after application consent; absent from the model Request union. */
-export const NativeOnlyOperations = [operation('launchApp', app)] as const
+const syntheticEventTag = z.string().regex(/^0x[0-9a-fA-F]{1,16}$/)
+const captureFormat = z.enum(['png', 'jpeg', 'webp'])
+
+/** Executor-only continuations and host-screen driver RPCs; absent from the model Request union. */
+export const NativeOnlyOperations = [
+  operation('launchApp', app),
+  operation('listDisplays', {}),
+  operation('displayUnderPointer', {}),
+  operation('captureDisplay', {
+    displayId: displayId.optional(),
+    excludedPids: z.array(pid).optional(),
+    format: captureFormat.optional(),
+    quality: z.number().min(1).max(100).optional(),
+    maxCachedFrames: z.number().int().min(1).max(32).optional(),
+  }),
+  operation('cropLastFrame', {
+    displayId: displayId.optional(),
+    x: point,
+    y: point,
+    width: z.number().positive(),
+    height: z.number().positive(),
+    coordinateSpace: z.enum(['pixels', 'display-points']).optional(),
+    format: captureFormat.optional(),
+    quality: z.number().min(1).max(100).optional(),
+  }),
+  operation('getDisplayReconfigurationCount', {}),
+  operation('inspectDisplayTarget', {
+    x: point,
+    y: point,
+    displayId: displayId.optional(),
+  }),
+  operation('dispatchDisplayInput', {
+    displayId: displayId.optional(),
+    action: z.enum(['click', 'drag', 'scroll', 'hover', 'typeText', 'pressKey', 'setValue']),
+    x: point.optional(),
+    y: point.optional(),
+    fromX: point.optional(),
+    fromY: point.optional(),
+    toX: point.optional(),
+    toY: point.optional(),
+    ...pointer,
+    clickCount: z.union([z.literal(1), z.literal(2)]).optional(),
+    deltaLinesX: z.number().int().min(-10).max(10).optional(),
+    deltaLinesY: z.number().int().min(-10).max(10).optional(),
+    text: z.string().optional(),
+    value: z.string().optional(),
+    key: z.string().min(1).optional(),
+    durationMs: z.number().int().min(1).max(5000).optional(),
+    steps: z.number().int().min(1).max(240).optional(),
+    preferredTier: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+    syntheticEventTag: syntheticEventTag.optional(),
+  }),
+  operation('releaseHeldInputs', {
+    syntheticEventTag: syntheticEventTag.optional(),
+  }),
+  operation('startPersonMonitor', {
+    syntheticEventTag: syntheticEventTag.optional(),
+    maxQueuedEvents: z.number().int().min(1).max(4096).optional(),
+  }),
+  operation('stopPersonMonitor', {}),
+  operation('pollPersonEvents', {
+    maxEvents: z.number().int().min(1).max(4096).optional(),
+  }),
+  operation('checkScreenPermissions', {}),
+] as const
 
 /** Process identity returned only after a successful app selection. */
 export const AppResult = z.object({

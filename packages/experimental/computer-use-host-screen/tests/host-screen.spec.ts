@@ -1,0 +1,680 @@
+/**
+ * Unit tests for `@moonweaveai/orsus-experimental-computer-use-host-screen`:
+ * Orsus 0-pixel capture exclusion, synthetic vs person monitor filtering, pre-dispatch
+ * AXSecureTextField refusal, 3-tier routing, `cua/before-action` waterfall with target
+ * inspection, zero-recapture zoom crops, helper crash restart-once + no-replay, display
+ * reconfiguration pause, host-scope priority delegation, macOS IPC driver, and placeholders.
+ */
+
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { Context } from '@moonweaveai/cordis'
+import { createFakeClock, mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
+import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
+import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import {
+  CuaConfig,
+  installCua,
+  type CuaBeforeAction,
+  type CuaResultMeta,
+} from '@moonweaveai/orsus-cua'
+import type { NativeChannel, NativeChannelFactory } from '@moonweaveai/orsus-cua/native-client'
+import * as ScreenSessionPlugin from '@moonweaveai/orsus-experimental-screen-session'
+import { DisplayId, type PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
+import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
+import { SessionId } from '@moonweaveai/orsus-session'
+import Subprocess from '@moonweaveai/orsus-subprocess'
+import UserQuestions from '@moonweaveai/orsus-user-questions'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import sharp from 'sharp'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  createHostScreenPlugin,
+  createLinuxHostScreenDriver,
+  createMacosHostScreenDriver,
+  createWindowsHostScreenDriver,
+  FakeHostScreenDriver,
+  HostScreenDriverError,
+  resolveConfig,
+  type ConfigInput,
+  type DisplayChangeEvent,
+} from '../src/index.ts'
+
+class VisionAdapter extends LlmAdapter {
+  stream(): AsyncIterable<StreamChunk> { return (async function* () {})() }
+  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return Promise.resolve({ provider, id: model, name: model, inputModalities: ['text', 'image'] })
+  }
+}
+
+function createFakeJsonlChannel(
+  onMessage: (msg: { id?: string; method?: string; params?: Record<string, unknown> }) => JsonValue | undefined,
+): NativeChannel {
+  const stdin = new PassThrough()
+  const stdout = new PassThrough()
+  let closed = false
+  let resolveDone!: () => void
+  const done = new Promise<void>((resolve) => { resolveDone = resolve })
+  let buffer = ''
+  stdin.setEncoding('utf8')
+  stdin.on('data', (chunk: string) => {
+    buffer += chunk
+    for (;;) {
+      const idx = buffer.indexOf('\n')
+      if (idx === -1) break
+      const line = buffer.slice(0, idx).trim()
+      buffer = buffer.slice(idx + 1)
+      if (!line) continue
+      const msg = JSON.parse(line) as { id?: string; method?: string; params?: Record<string, unknown> }
+      const result = onMessage(msg)
+      if (result !== undefined) {
+        stdout.write(`${JSON.stringify({ id: msg.id, result })}\n`)
+      }
+    }
+  })
+  const close = () => {
+    if (closed) return
+    closed = true
+    stdin.end()
+    stdout.end()
+    resolveDone()
+  }
+  return { stdin, stdout, done, close, waitForClose: () => done }
+}
+
+async function setupHarness(options: {
+  driver?: FakeHostScreenDriver
+  config?: ConfigInput
+  withAttachments?: boolean
+  withScreenSession?: boolean
+  residentId?: string
+  mountDshCuaFirst?: boolean
+} = {}) {
+  const ctx = new Context()
+  const clock = createFakeClock(new Date(1_700_000_000_000))
+  const attachmentRoot = options.withAttachments ? await mkdtemp(join(tmpdir(), 'orsus-host-screen-')) : undefined
+  onTestFinished(async () => {
+    await ctx.fiber.dispose()
+    if (attachmentRoot !== undefined) await rm(attachmentRoot, { recursive: true, force: true })
+  })
+
+  await mountAgentLoopTestDependencies(ctx)
+  await mountAgentLoopTestHarness(ctx)
+  await ctx.plugin(ComputerUseRegistry)
+  await ctx.plugin(Subprocess, [])
+  await ctx.plugin(UserQuestions)
+  if (attachmentRoot !== undefined) {
+    ctx.llm.registerAdapter(['fixture'], new VisionAdapter())
+    await ctx.plugin(LocalAttachmentStore, { dshHome: attachmentRoot })
+  }
+  if (options.residentId !== undefined) {
+    ctx.provide('residentBindings' as never, { boundResidentId: () => options.residentId } as never)
+  }
+  if (options.withScreenSession) {
+    await ctx.plugin(ScreenSessionPlugin.createScreenSessionPlugin({ clock }), {})
+  }
+
+  const dshCuaCalls: Array<{ method: string; params: Record<string, unknown> }> = []
+  if (options.mountDshCuaFirst) {
+    const fakeChannel: NativeChannelFactory = () => createFakeJsonlChannel((msg) => {
+      if (msg.method === undefined) return undefined
+      dshCuaCalls.push({ method: msg.method, params: msg.params ?? {} })
+      return msg.method === 'listApps'
+        ? [{ pid: 99, name: 'Notes', bundleId: 'com.apple.Notes' }]
+        : { dispatched: true, verified: false }
+    })
+    installCua(ctx, CuaConfig({}), {
+      helperPath: '/fixture/dsh-cua-native',
+      createChannel: fakeChannel,
+      guidance: 'dsh-cua',
+      description: 'dsh-cua',
+      scope: 'host',
+      fullDisplay: false,
+    })
+  }
+
+  const driver = options.driver ?? new FakeHostScreenDriver({ now: () => clock.now().getTime() })
+  await ctx.plugin(createHostScreenPlugin({ driver, clock }), options.config ?? {})
+
+  const handle = await ctx.agents.create({
+    sessionId: SessionId('host-screen-session'),
+    agentOptions: { provider: 'fixture', model: 'vision' },
+  })
+  let callIndex = 0
+  const execute = (method: string, params: Record<string, unknown> = {}) => ctx.tools.execute({
+    agent: handle.agent,
+    signal: new AbortController().signal,
+    callId: ToolCallId(`hs-call-${++callIndex}`),
+    name: 'cua',
+    arguments: { method, params },
+  })
+  return { ctx, clock, driver, agent: handle.agent, execute, dshCuaCalls }
+}
+
+describe('CU-3 host-screen capture exclusion', () => {
+  it('excludes Orsus Electron PID tree windows so 0 Orsus pixels appear in captured frames', async () => {
+    const displayId = DisplayId('display-1')
+    const driver = new FakeHostScreenDriver({
+      displays: [{ id: displayId, name: 'Main', bounds: { x: 0, y: 0, width: 64, height: 64 }, scaleFactor: 1, primary: true }],
+      layers: [
+        // User app window (green #20A040)
+        { windowId: 1, ownerPid: 1001, displayId, rect: { x: 8, y: 8, width: 20, height: 20 }, color: { r: 32, g: 160, b: 64 } },
+        // Orsus Electron main bar (magenta #FF00FF)
+        { windowId: 2, ownerPid: 5000, displayId, rect: { x: 0, y: 0, width: 64, height: 10 }, color: { r: 255, g: 0, b: 255 } },
+        // Orsus renderer overlay (yellow #FFFF00)
+        { windowId: 3, ownerPid: 5002, displayId, rect: { x: 32, y: 20, width: 24, height: 24 }, color: { r: 255, g: 255, b: 0 } },
+      ],
+    })
+
+    // Sanity check: without exclusion, Orsus pixels ARE present.
+    const unexcluded = await driver.captureDisplay({ displayId, excludedPids: [], format: 'png' })
+    const rawWithOrsus = await sharp(unexcluded.bytes).ensureAlpha().raw().toBuffer()
+    let orsusBefore = 0
+    for (let i = 0; i < rawWithOrsus.length; i += 4) {
+      if ((rawWithOrsus[i] === 255 && rawWithOrsus[i + 1] === 0 && rawWithOrsus[i + 2] === 255)
+        || (rawWithOrsus[i] === 255 && rawWithOrsus[i + 1] === 255 && rawWithOrsus[i + 2] === 0)) {
+        orsusBefore += 1
+      }
+    }
+    expect(orsusBefore).toBeGreaterThan(0)
+
+    // With configured orsusProcessPids, 0 Orsus pixels appear through ScreenDisplayProvider.capture.
+    const h = await setupHarness({
+      driver,
+      withScreenSession: true,
+      config: { orsusProcessPids: [5000, 5001, 5002], captureFormat: 'png' },
+    })
+    const displayProvider = h.ctx.screenSession.displayProvider()
+    expect(displayProvider).toBeDefined()
+    const frame = await displayProvider!.capture(displayId)
+    expect(frame.mimeType).toBe('image/png')
+    const rawExcluded = await sharp(Buffer.from(frame.dataBase64, 'base64')).ensureAlpha().raw().toBuffer()
+
+    let orsusPixels = 0
+    let userAppPixels = 0
+    for (let i = 0; i < rawExcluded.length; i += 4) {
+      const r = rawExcluded[i]
+      const g = rawExcluded[i + 1]
+      const b = rawExcluded[i + 2]
+      if ((r === 255 && g === 0 && b === 255) || (r === 255 && g === 255 && b === 0)) orsusPixels += 1
+      if (r === 32 && g === 160 && b === 64) userAppPixels += 1
+    }
+    expect(orsusPixels).toBe(0)
+    expect(userAppPixels).toBe(20 * 20)
+  })
+})
+
+describe('CU-3 person-input monitor filtering', () => {
+  it('ignores synthetic-tagged events and delivers genuine untagged person events', async () => {
+    const tag = '0x4f525355535f4355'
+    const driver = new FakeHostScreenDriver({ syntheticEventTag: tag })
+    const h = await setupHarness({ driver, config: { syntheticEventTag: tag } })
+
+    const received: PersonInput[] = []
+    const unsub = h.ctx.hostScreen.subscribePersonInput((event) => { received.push(event) })
+    try {
+      // Synthetic agent events carrying syntheticEventTag are ignored.
+      expect(driver.emitRawMonitorEvent({ kind: 'pointer-move', dx: 80, dy: 40, x: 200, y: 150 }, tag)).toBe(false)
+      expect(driver.emitRawMonitorEvent({ kind: 'pointer-button', button: 'left', pressed: true }, tag)).toBe(false)
+      expect(driver.emitRawMonitorEvent({ kind: 'key', key: 'Return', pressed: true }, tag)).toBe(false)
+      expect(received).toHaveLength(0)
+      expect(driver.ignoredSyntheticEventCount).toBe(3)
+
+      // Genuine untagged person events are delivered intact.
+      expect(driver.emitRawMonitorEvent({ kind: 'pointer-move', dx: 12, dy: -8, x: 300, y: 200 }, '0x0')).toBe(true)
+      expect(driver.emitRawMonitorEvent({ kind: 'pointer-button', button: 'left', pressed: true, x: 300, y: 200 }, '0x0')).toBe(true)
+      expect(driver.emitRawMonitorEvent({ kind: 'key', key: 'Escape', pressed: true }, '0x0')).toBe(true)
+      expect(received).toEqual([
+        { kind: 'pointer-move', dx: 12, dy: -8, x: 300, y: 200 },
+        { kind: 'pointer-button', button: 'left', pressed: true, x: 300, y: 200 },
+        { kind: 'key', key: 'Escape', pressed: true },
+      ])
+    } finally {
+      unsub()
+    }
+  })
+})
+
+describe('CU-3 secure-field refusal, 3-tier routing, and cua/before-action waterfall', () => {
+  it('refuses typeText into AXSecureTextField before dispatch and passes isSecureField to cua/before-action', async () => {
+    const displayId = DisplayId('display-1')
+    const driver = new FakeHostScreenDriver({
+      displays: [{ id: displayId, name: 'Main', bounds: { x: 0, y: 0, width: 200, height: 100 }, scaleFactor: 1, primary: true }],
+      targets: [
+        {
+          displayId,
+          bounds: { x: 20, y: 20, width: 100, height: 30 },
+          inspection: {
+            app: { pid: 404, name: 'Keychain', bundleId: 'com.apple.keychainaccess', executablePath: '/System/Applications/Keychain.app' },
+            role: 'AXSecureTextField',
+            title: 'Password',
+            bounds: { x: 20, y: 20, width: 100, height: 30 },
+            isSecureField: true,
+          },
+          supportsTier1AX: true,
+        },
+      ],
+      focusedTarget: {
+        app: { pid: 404, name: 'Keychain', bundleId: 'com.apple.keychainaccess' },
+        role: 'AXSecureTextField',
+        title: 'Password',
+        isSecureField: true,
+      },
+    })
+    const h = await setupHarness({ driver, withAttachments: true, residentId: 'resident-1' })
+
+    const seenActions: CuaBeforeAction[] = []
+    h.ctx.on('cua/before-action', async (action, next) => {
+      seenActions.push(action)
+      return next()
+    })
+
+    // First capture display to establish coordinate space.
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+
+    // Clicking the secure field passes target.isSecureField === true to cua/before-action.
+    const clickRes = await h.execute('click', { x: 40, y: 30, intent: 'none' })
+    expect(clickRes.isError).toBe(false)
+    expect(seenActions).toHaveLength(1)
+    expect(seenActions[0]).toMatchObject({
+      residentId: 'resident-1',
+      action: 'click',
+      target: {
+        app: { pid: 404, name: 'Keychain', bundleId: 'com.apple.keychainaccess' },
+        role: 'AXSecureTextField',
+        title: 'Password',
+        isSecureField: true,
+      },
+    })
+
+    // Typing into the focused secure field is refused with SECURE_FIELD_REFUSED and NEVER dispatched.
+    const beforeCount = driver.dispatchedInputs.length
+    const typeRes = await h.execute('typeText', { text: 'super-secret', intent: 'none' })
+    expect(typeRes.isError).toBe(true)
+    expect(JSON.stringify(typeRes.content)).toContain('SECURE_FIELD_REFUSED')
+    expect(driver.dispatchedInputs).toHaveLength(beforeCount)
+  })
+
+  it('routes across Tier 1 AX, Tier 2 PID, and Tier 3 tagged HID, persists CuaResultMeta, and enforces cua/before-action', async () => {
+    const displayId = DisplayId('display-1')
+    const driver = new FakeHostScreenDriver({
+      displays: [{ id: displayId, name: 'Main', bounds: { x: 0, y: 0, width: 300, height: 100 }, scaleFactor: 1, primary: true }],
+      targets: [
+        {
+          displayId,
+          bounds: { x: 0, y: 0, width: 100, height: 100 },
+          inspection: { app: { pid: 10, name: 'Mail' }, role: 'AXButton', title: 'Send', bounds: { x: 10, y: 10, width: 80, height: 30 }, isSecureField: false },
+          supportsTier1AX: true,
+        },
+        {
+          displayId,
+          bounds: { x: 100, y: 0, width: 100, height: 100 },
+          inspection: { app: { pid: 20, name: 'Canvas' }, role: 'AXGroup', title: 'Drawing', bounds: { x: 100, y: 0, width: 100, height: 100 }, isSecureField: false },
+          supportsTier2PID: true,
+        },
+      ],
+    })
+    const h = await setupHarness({ driver, withAttachments: true })
+    const activities: Array<Record<string, unknown>> = []
+    h.ctx.root.on('cua/activity' as never, ((ev: Record<string, unknown>) => { activities.push(ev) }) as never)
+
+    h.ctx.on('cua/before-action', async (action, next) => {
+      if (action.declaredIntent === 'pay') {
+        return { kind: 'refuse', code: 'NEVER_OPERATE_PAYMENT', message: 'Complete payment directly.' }
+      }
+      if (action.declaredIntent === 'delete') {
+        return { kind: 'ask', approval: { reason: 'Confirm delete', riskLevel: 'high', freshApproval: true } }
+      }
+      return next()
+    })
+
+    const cap = await h.execute('getCapabilities')
+    expect(cap.isError).toBe(false)
+    expect(cap.value).toMatchObject({ fullDisplay: true, coordinateSpace: 'screenshot-pixels', browser: false })
+
+    const shot = await h.execute('screenshot', {})
+    expect(shot.isError).toBe(false)
+    const frameAttachmentId = (shot.meta as CuaResultMeta).frameAttachmentId
+    expect(frameAttachmentId).toBeTruthy()
+
+    // Tier 1 AX click
+    const t1 = await h.execute('click', { x: 50, y: 50, intent: 'send' })
+    expect(t1.isError).toBe(false)
+    expect(t1.meta).toMatchObject({ method: 'click', tier: 1, intent: 'send', frameAttachmentId })
+    // Model text strips meta.
+    expect(t1.content).toEqual([{ type: 'text', text: JSON.stringify({ dispatched: true, verified: false }) }])
+
+    // Tier 2 PID click
+    const t2 = await h.execute('click', { x: 150, y: 50 })
+    expect(t2.isError).toBe(false)
+    expect(t2.meta).toMatchObject({ method: 'click', tier: 2, frameAttachmentId })
+
+    // Tier 3 tagged HID click + hover + drag + scroll + pressKey + annotate
+    const t3 = await h.execute('click', { x: 250, y: 50 })
+    expect(t3.isError).toBe(false)
+    expect(t3.meta).toMatchObject({ method: 'click', tier: 3, frameAttachmentId })
+    expect(driver.ignoredSyntheticEventCount).toBeGreaterThan(0)
+
+    const hoverRes = await h.execute('hover', { x: 240, y: 40 })
+    expect(hoverRes.isError).toBe(false)
+    expect(hoverRes.meta).toMatchObject({ method: 'hover', tier: 3, frameAttachmentId })
+
+    const dragRes = await h.execute('drag', { fromX: 220, fromY: 10, toX: 280, toY: 80 })
+    expect(dragRes.isError).toBe(false)
+    expect(dragRes.meta).toMatchObject({ method: 'drag', tier: 3, frameAttachmentId })
+
+    const scrollRes = await h.execute('scroll', { x: 250, y: 50, deltaLinesX: 0, deltaLinesY: -3 })
+    expect(scrollRes.isError).toBe(false)
+
+    const annotateRes = await h.execute('annotate', { marks: [{ x: 10, y: 10, w: 50, h: 20, label: 'Send', n: 1 }] })
+    expect(annotateRes.isError).toBe(false)
+    expect(annotateRes.meta).toMatchObject({ method: 'annotate', frameAttachmentId })
+    expect(activities.some(a => a.method === 'annotate')).toBe(true)
+
+    // Refuse via cua/before-action blocks dispatch.
+    const countBeforeRefuse = driver.dispatchedInputs.length
+    const refused = await h.execute('pressKey', { key: 'Return', intent: 'pay' })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('NEVER_OPERATE_PAYMENT')
+    expect(driver.dispatchedInputs).toHaveLength(countBeforeRefuse)
+
+    // Ask routes through ctx.approval.
+    const requestMock = vi.fn(async () => 'allowed-once')
+    h.ctx.provide('approval' as never, { request: requestMock } as never)
+    const approved = await h.execute('pressKey', { key: 'Delete', intent: 'delete' })
+    expect(approved.isError).toBe(false)
+    expect(requestMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CU-3 zero-recapture zoom crop from cached frame', () => {
+  it('crops cached full-resolution frame by displayId and session key without triggering a new capture', async () => {
+    const displayId = DisplayId('display-1')
+    const driver = new FakeHostScreenDriver({
+      displays: [{ id: displayId, name: 'Main', bounds: { x: 0, y: 0, width: 100, height: 80 }, scaleFactor: 2, primary: true }],
+      layers: [
+        // Right half in logical points (x: 50..100 -> pixels 100..200) is bright red (#E02020)
+        { windowId: 1, ownerPid: 100, displayId, rect: { x: 50, y: 0, width: 50, height: 80 }, color: { r: 224, g: 32, b: 32 } },
+      ],
+    })
+    const h = await setupHarness({ driver, withAttachments: true, config: { captureFormat: 'png' } })
+
+    const shot = await h.execute('screenshot', {})
+    expect(shot.isError).toBe(false)
+    expect(driver.captureCount).toBe(1)
+
+    // Crop by displayId in display-points (x: 60, y: 10, w: 20, h: 20) -> 40x40 pixels inside red half.
+    const cropByDisplay = await h.ctx.hostScreen.cropLatestFrame(
+      String(displayId),
+      { x: 60, y: 10, width: 20, height: 20, coordinateSpace: 'display-points' },
+      { format: 'png' },
+    )
+    expect(driver.captureCount).toBe(1)
+    expect(cropByDisplay.pixelWidth).toBe(40)
+    expect(cropByDisplay.pixelHeight).toBe(40)
+    const raw = await sharp(cropByDisplay.bytes).ensureAlpha().raw().toBuffer()
+    expect(raw[0]).toBe(224)
+    expect(raw[1]).toBe(32)
+    expect(raw[2]).toBe(32)
+
+    // Crop by agent/session key in pixel coordinates encoded as WebP without recapturing!
+    const cropBySession = await h.ctx.hostScreen.cropLatestFrame(
+      h.agent.id,
+      { x: 0, y: 0, width: 40, height: 30, coordinateSpace: 'pixels' },
+      { format: 'webp', quality: 80 },
+    )
+    expect(driver.captureCount).toBe(1)
+    expect(cropBySession.mimeType).toBe('image/webp')
+    expect(cropBySession.pixelWidth).toBe(40)
+    expect(cropBySession.pixelHeight).toBe(30)
+  })
+})
+
+describe('CU-3 helper crash recovery and display reconfiguration pause', () => {
+  it('restarts helper once on crash, pauses active screen session, NEVER replays unverified input, and stops on exhausted restarts', async () => {
+    const driver = new FakeHostScreenDriver()
+    const h = await setupHarness({
+      driver,
+      withAttachments: true,
+      withScreenSession: true,
+      config: { helperRestartLimit: 1 },
+    })
+
+    // Open a live working screen session bound to the agent's Session.
+    const spec = h.ctx.screenSession.resolve({ session: h.agent.id })
+    const screenHandle = await h.ctx.screenSession.open(spec, { kind: 'human', id: 'tester' })
+    h.ctx.screenSession.startWorking(screenHandle.id, { label: 'Clicking button' })
+
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+
+    // Schedule helper crash on next input dispatch.
+    driver.scheduleHelperCrash(1, true)
+    const inputsBefore = driver.dispatchedInputs.length
+    const crashed = await h.execute('click', { x: 20, y: 20, intent: 'submit' })
+    expect(crashed.isError).toBe(true)
+    expect(JSON.stringify(crashed.content)).toContain('HELPER_CRASHED')
+    expect(JSON.stringify(crashed.content)).toContain('nothing is retried')
+    expect(driver.restartCount).toBe(1)
+    // Unverified input MUST NOT be replayed!
+    expect(driver.dispatchedInputs).toHaveLength(inputsBefore)
+    // Active screen session MUST be paused (pinned).
+    expect(screenHandle.snapshot()?.state).toMatchObject({ kind: 'paused', by: 'manual', pinned: true })
+
+    // Resume after person review; after the single restart, fresh operations work again.
+    h.ctx.screenSession.pin(screenHandle.id, false)
+    expect(screenHandle.snapshot()?.state.kind).toBe('working')
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+
+    // Second crash exceeds helperRestartLimit (1) -> no second restart, active session stops with helper-crashed.
+    driver.scheduleHelperCrash(1, true)
+    const exhausted = await h.execute('click', { x: 20, y: 20 })
+    expect(exhausted.isError).toBe(true)
+    expect(JSON.stringify(exhausted.content)).toContain('HELPER_RESTART_EXHAUSTED')
+    expect(driver.restartCount).toBe(1)
+    expect(screenHandle.snapshot()?.state).toMatchObject({ kind: 'finished', outcome: 'stopped' })
+  })
+
+  it('pauses active screen session and invalidates geometry on display hotplug/resolution change', async () => {
+    const driver = new FakeHostScreenDriver()
+    const h = await setupHarness({ driver, withAttachments: true, withScreenSession: true })
+
+    const spec = h.ctx.screenSession.resolve({ session: h.agent.id })
+    const screenHandle = await h.ctx.screenSession.open(spec, { kind: 'human', id: 'tester' })
+    h.ctx.screenSession.startWorking(screenHandle.id, { label: 'Working' })
+
+    expect((await h.execute('screenshot', {})).isError).toBe(false)
+
+    const changeEvents: DisplayChangeEvent[] = []
+    const unsub = h.ctx.hostScreen.subscribeDisplayChanges((ev) => { changeEvents.push(ev) })
+    try {
+      driver.triggerDisplayChange([
+        { id: DisplayId('display-1'), name: 'Main Resized', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 2, primary: true },
+        { id: DisplayId('display-2'), name: 'External 4K', bounds: { x: 1920, y: 0, width: 2560, height: 1440 }, scaleFactor: 2, primary: false },
+      ])
+
+      expect(changeEvents).toHaveLength(1)
+      expect(h.ctx.screenSession.displayProvider()?.listDisplays()).toHaveLength(2)
+      expect(screenHandle.snapshot()?.state).toMatchObject({ kind: 'paused', by: 'manual', pinned: true })
+
+      // Cached display coordinates were invalidated so clicking before fresh screenshot fails loudly.
+      const staleClick = await h.execute('click', { x: 10, y: 10 })
+      expect(staleClick.isError).toBe(true)
+      expect(JSON.stringify(staleClick.content)).toContain('SCREENSHOT_REQUIRED')
+    } finally {
+      unsub()
+    }
+  })
+})
+
+describe('CU-3 host-scope priority coexistence and app delegation', () => {
+  it('wins host-scope cua dispatch over dsh-cua even when dsh-cua mounted first, and delegates app-scoped calls back cleanly', async () => {
+    const h = await setupHarness({ mountDshCuaFirst: true, withAttachments: true })
+
+    expect(h.ctx.computerUse.resolveFor('same-world')?.name).toBe(ComputerUseProviderName('computer-use-host-screen'))
+
+    // Display-scoped getCapabilities & screenshot go to computer-use-host-screen (fullDisplay: true).
+    const cap = await h.execute('getCapabilities')
+    expect(cap.isError).toBe(false)
+    expect(cap.value).toMatchObject({ fullDisplay: true })
+    expect(h.dshCuaCalls).toHaveLength(0)
+
+    const shot = await h.execute('screenshot', {})
+    expect(shot.isError).toBe(false)
+    expect(h.dshCuaCalls).toHaveLength(0)
+
+    // App-scoped listApps delegates cleanly to dsh-cua with zero recursion.
+    const apps = await h.execute('listApps', {})
+    expect(apps.isError, JSON.stringify(apps.content)).toBe(false)
+    expect(apps.value).toEqual([{ pid: 99, name: 'Notes', bundleId: 'com.apple.Notes' }])
+    expect(h.dshCuaCalls).toHaveLength(1)
+  })
+})
+
+describe('CU-3 config validation, macOS IPC driver, and platform placeholders', () => {
+  it('validates config explicitly and rejects invalid keys, hex tags, and relative helperPath', () => {
+    const defaults = resolveConfig({})
+    expect(defaults.priority).toBe(10)
+    expect(defaults.syntheticEventTag).toBe('0x4f525355535f4355')
+    expect(defaults.captureFormat).toBe('webp')
+    expect(defaults.captureQuality).toBe(82)
+    expect(defaults.maxCachedFrames).toBe(2)
+    expect(defaults.helperRestartLimit).toBe(1)
+
+    expect(() => resolveConfig({ unknownKey: 1 } as ConfigInput)).toThrow('unknown config key')
+    expect(() => resolveConfig({ syntheticEventTag: 'not-hex' })).toThrow()
+    expect(() => resolveConfig({ helperPath: 'relative/path' })).toThrow('absolute path')
+    expect(() => resolveConfig({ orsusProcessPids: [-1] })).toThrow()
+  })
+
+  it('throws structured HOST_SCREEN_DRIVER_UNIMPLEMENTED for Windows and Linux placeholders', () => {
+    const cfg = resolveConfig({})
+    expect(() => createWindowsHostScreenDriver(cfg)).toThrow(HostScreenDriverError)
+    expect(() => createLinuxHostScreenDriver(cfg)).toThrow(HostScreenDriverError)
+    try {
+      createWindowsHostScreenDriver(cfg)
+    } catch (error) {
+      expect((error as HostScreenDriverError).code).toBe('HOST_SCREEN_DRIVER_UNIMPLEMENTED')
+    }
+    try {
+      createLinuxHostScreenDriver(cfg)
+    } catch (error) {
+      expect((error as HostScreenDriverError).code).toBe('HOST_SCREEN_DRIVER_UNIMPLEMENTED')
+    }
+  })
+
+  it('drives macOS Swift helper RPCs over NativeChannel including excludedPids, syntheticEventTag, and monitor polling', async () => {
+    const png = await sharp({
+      create: { width: 20, height: 10, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 1 } },
+    }).png().toBuffer()
+
+    const rpcCalls: Array<{ method: string; params: Record<string, unknown> }> = []
+    let pollCalls = 0
+    const createChannel: NativeChannelFactory = (): NativeChannel => createFakeJsonlChannel((msg) => {
+      if (msg.method === undefined) return undefined
+      rpcCalls.push({ method: msg.method, params: msg.params ?? {} })
+      switch (msg.method) {
+        case 'listDisplays':
+          return [{ id: '1', name: 'Built-in', bounds: { x: 0, y: 0, width: 1440, height: 900 }, scaleFactor: 2, primary: true }]
+        case 'displayUnderPointer':
+          return { display: { id: '1', name: 'Built-in', bounds: { x: 0, y: 0, width: 1440, height: 900 }, scaleFactor: 2, primary: true }, pointer: { x: 10, y: 10 }, reconfigurationCount: 0 }
+        case 'captureDisplay':
+          return {
+            displayId: '1', mimeType: 'image/png', data: png.toString('base64'),
+            pixelWidth: 20, pixelHeight: 10, scaleFactor: 2,
+            bounds: { x: 0, y: 0, width: 1440, height: 900 },
+            excludedWindowCount: 2, capturedAt: 1234,
+          }
+        case 'inspectDisplayTarget':
+          return {
+            app: { pid: 88, bundleId: 'com.apple.Safari', name: 'Safari' },
+            role: 'AXButton', subrole: null, title: 'Go', identifier: null,
+            bounds: { x: 5, y: 5, width: 40, height: 20 }, isSecureField: false,
+          }
+        case 'dispatchDisplayInput':
+          return { dispatched: true, verified: false, tier: 3 }
+        case 'releaseHeldInputs':
+          return { releasedButtons: ['left'], releasedModifiers: [55] }
+        case 'checkScreenPermissions':
+          return { screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: false }
+        case 'startPersonMonitor':
+          return { started: true, alreadyRunning: false, syntheticEventTag: '0x4f525355535f4355' }
+        case 'pollPersonEvents':
+          pollCalls += 1
+          return {
+            events: pollCalls === 1 ? [{ kind: 'key', key: 'Escape', pressed: true }] : [],
+            droppedCount: 0,
+            running: true,
+            reconfigurationCount: pollCalls >= 2 ? 1 : 0,
+            lastReconfiguredAt: 2000,
+          }
+        case 'getDisplayReconfigurationCount':
+          return {
+            count: 1, lastChangedAt: 2000,
+            displays: [{ id: '1', name: 'Built-in', bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 2, primary: true }],
+          }
+        case 'stopPersonMonitor':
+          return { stopped: true }
+        default:
+          return {}
+      }
+    })
+
+    const clock = createFakeClock(new Date(1000))
+    const config = resolveConfig({
+      helperPath: '/fixture/dsh-cua-native',
+      orsusProcessPids: [4001, 4002],
+      monitorPollIntervalMs: 20,
+    })
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unused in channel test') } },
+      config,
+      createChannel,
+      clock,
+    })
+    onTestFinished(() => driver.dispose())
+
+    const displays = await driver.listDisplays()
+    expect(displays).toHaveLength(1)
+    expect((await driver.displayUnderPointer())?.id).toBe(DisplayId('1'))
+
+    const cap = await driver.captureDisplay({ displayId: DisplayId('1') })
+    expect(cap.excludedWindowCount).toBe(2)
+    expect(rpcCalls.find(c => c.method === 'captureDisplay')?.params).toMatchObject({ excludedPids: [4001, 4002] })
+
+    const target = await driver.inspectTarget(10, 10, DisplayId('1'))
+    expect(target.app.bundleId).toBe('com.apple.Safari')
+    expect(target.isSecureField).toBe(false)
+
+    const receipt = await driver.dispatchInput(DisplayId('1'), { kind: 'click', x: 10, y: 10 })
+    expect(receipt).toEqual({ dispatched: true, verified: false, tier: 3 })
+    expect(rpcCalls.find(c => c.method === 'dispatchDisplayInput')?.params).toMatchObject({
+      syntheticEventTag: '0x4f525355535f4355',
+    })
+
+    expect(await driver.releaseHeldInputs()).toEqual({ releasedButtons: ['left'], releasedModifiers: [55] })
+    expect(await driver.checkPermissions()).toEqual({
+      screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: false,
+    })
+
+    // Monitor polling delivers person input and display reconfiguration events.
+    const seenPerson: PersonInput[] = []
+    const seenDisplayChanges: DisplayChangeEvent[] = []
+    const unsubPerson = driver.subscribePersonInput((ev) => { seenPerson.push(ev) })
+    const unsubDisplay = driver.subscribeDisplayChanges((ev) => { seenDisplayChanges.push(ev) })
+    try {
+      await clock.advance(20)
+      await new Promise(resolve => setTimeout(resolve, 25))
+      await clock.advance(20)
+      await new Promise(resolve => setTimeout(resolve, 25))
+      expect(seenPerson).toEqual([{ kind: 'key', key: 'Escape', pressed: true }])
+      expect(seenDisplayChanges).toHaveLength(1)
+      expect(seenDisplayChanges[0]?.count).toBe(1)
+    } finally {
+      unsubPerson()
+      unsubDisplay()
+    }
+  })
+})

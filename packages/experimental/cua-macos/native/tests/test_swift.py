@@ -19,6 +19,9 @@ def main():
         runtime = framework_root.parent / "usr/lib"
         if (runtime / "lib_TestingInterop.dylib").is_file():
             command += ["-Xlinker", "-rpath", "-Xlinker", str(runtime)]
+    testing_plugins = compiler.parents[2] / "usr/lib/swift/host/plugins/testing"
+    if testing_plugins.is_dir():
+        command += ["-Xswiftc", "-plugin-path", "-Xswiftc", str(testing_plugins)]
     command += sys.argv[1:]
     raise SystemExit(subprocess.call(command))
 

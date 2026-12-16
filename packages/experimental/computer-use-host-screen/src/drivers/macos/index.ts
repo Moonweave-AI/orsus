@@ -1,0 +1,695 @@
+/**
+ * macOS `HostScreenDriver` backed by the extended `@moonweaveai/orsus-experimental-cua-macos`
+ * Swift native helper (`DisplayCapture.swift` + `TaggedInputAndMonitor.swift`):
+ * `SCContentFilter(display:excludingWindows:)` Orsus PID exclusion, 3-tier input with
+ * `kCGEventSourceUserData` synthetic tagging, pre-dispatch `AXSecureTextField` refusal,
+ * listen-only `CGEventTap` person-input monitoring, and zero-recapture zoom crops.
+ * @module @moonweaveai/orsus-experimental-computer-use-host-screen/drivers/macos
+ */
+
+import { Buffer } from 'node:buffer'
+import { NativeClient, NativeError, type NativeChannelFactory, type NativeClientConfig } from '@moonweaveai/orsus-cua/native-client'
+import {
+  createSharedNativeChannel,
+  macosNativePackageRoot,
+  nativeHostArchitecture,
+  prepareNativeExecutable,
+} from '@moonweaveai/orsus-experimental-cua-macos'
+import { DisplayId, type DisplayInfo, type PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
+import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
+import { systemClock, type Clock, type TimerHandle } from '@moonweaveai/orsus-util-time'
+import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import { z } from 'zod'
+import type { ResolvedConfig } from '../../config.ts'
+import {
+  HostScreenDriverError,
+  type CropFrameOptions,
+  type CropRect,
+  type DisplayChangeEvent,
+  type DisplayChangeHandler,
+  type DriverCaptureOptions,
+  type DriverCaptureResult,
+  type DriverInputAction,
+  type DriverInputReceipt,
+  type EncodedCrop,
+  type HostScreenCapabilities,
+  type HostScreenDriver,
+  type HostScreenPermissions,
+  type HostScreenTargetInspection,
+  type PersonInputHandler,
+  type ReleasedHeldInputs,
+} from '../../types.ts'
+
+const DisplaySchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  bounds: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }),
+  scaleFactor: z.number().positive(),
+  primary: z.boolean(),
+})
+
+const DisplaysSchema = z.array(DisplaySchema)
+
+const DisplayUnderPointerSchema = z.object({
+  display: DisplaySchema.nullable(),
+  pointer: z.object({ x: z.number(), y: z.number() }).nullable().optional(),
+  reconfigurationCount: z.number().nonnegative().optional(),
+})
+
+const CaptureDisplaySchema = z.object({
+  displayId: z.string().min(1),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+  data: z.string().min(1),
+  pixelWidth: z.number().int().positive(),
+  pixelHeight: z.number().int().positive(),
+  scaleFactor: z.number().positive(),
+  bounds: z.object({ x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive() }),
+  excludedWindowCount: z.number().int().nonnegative(),
+  capturedAt: z.number(),
+})
+
+const CropLastFrameSchema = z.object({
+  displayId: z.string().min(1),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
+  data: z.string().min(1),
+  pixelWidth: z.number().int().positive(),
+  pixelHeight: z.number().int().positive(),
+  scaleFactor: z.number().positive(),
+  cropRect: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+})
+
+const InspectTargetSchema = z.object({
+  app: z.object({
+    pid: z.number().int().positive().optional(),
+    bundleId: z.string().optional(),
+    name: z.string().optional(),
+    executablePath: z.string().optional(),
+  }),
+  role: z.string().nullable(),
+  subrole: z.string().nullable(),
+  title: z.string().nullable(),
+  identifier: z.string().nullable(),
+  bounds: z.object({ x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative() }).nullable(),
+  isSecureField: z.boolean(),
+})
+
+const DispatchReceiptSchema = z.object({
+  dispatched: z.literal(true),
+  verified: z.boolean(),
+  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+})
+
+const ReleaseHeldSchema = z.object({
+  releasedButtons: z.array(z.string()),
+  releasedModifiers: z.array(z.number()),
+})
+
+const PermissionsSchema = z.object({
+  screenRecording: z.boolean(),
+  accessibility: z.boolean(),
+  listenEvent: z.boolean(),
+  sessionLocked: z.boolean().nullable(),
+})
+
+const PersonEventSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('pointer-move'),
+    dx: z.number(),
+    dy: z.number(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+  }),
+  z.object({
+    kind: z.literal('pointer-button'),
+    button: z.enum(['left', 'right', 'middle']),
+    pressed: z.boolean(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+  }),
+  z.object({
+    kind: z.literal('key'),
+    key: z.string().min(1),
+    pressed: z.boolean(),
+  }),
+])
+
+const PollPersonEventsSchema = z.object({
+  events: z.array(PersonEventSchema),
+  droppedCount: z.number().int().nonnegative(),
+  running: z.boolean(),
+  reconfigurationCount: z.number().int().nonnegative(),
+  lastReconfiguredAt: z.number().nullable().optional(),
+})
+
+const ReconfigurationSchema = z.object({
+  count: z.number().int().nonnegative(),
+  lastChangedAt: z.number().nullable(),
+  displays: DisplaysSchema,
+})
+
+const CRASH_NATIVE_CODES = new Set(['NATIVE_EOF', 'NATIVE_EXITED', 'NATIVE_IO', 'NATIVE_CLOSED', 'NATIVE_CLEANUP'])
+
+function toDisplayInfo(raw: z.output<typeof DisplaySchema>): DisplayInfo {
+  return {
+    id: DisplayId(raw.id),
+    name: raw.name,
+    bounds: { x: raw.bounds.x, y: raw.bounds.y, width: raw.bounds.width, height: raw.bounds.height },
+    scaleFactor: raw.scaleFactor,
+    primary: raw.primary,
+  }
+}
+
+function toPersonInput(raw: z.output<typeof PersonEventSchema>): PersonInput {
+  switch (raw.kind) {
+    case 'pointer-move':
+      return {
+        kind: 'pointer-move',
+        dx: raw.dx,
+        dy: raw.dy,
+        ...(raw.x === undefined ? {} : { x: raw.x }),
+        ...(raw.y === undefined ? {} : { y: raw.y }),
+      }
+    case 'pointer-button':
+      return {
+        kind: 'pointer-button',
+        button: raw.button,
+        pressed: raw.pressed,
+        ...(raw.x === undefined ? {} : { x: raw.x }),
+        ...(raw.y === undefined ? {} : { y: raw.y }),
+      }
+    case 'key':
+      return {
+        kind: 'key',
+        key: raw.key,
+        pressed: raw.pressed,
+      }
+  }
+}
+
+function mapNativeError(error: unknown): Error {
+  if (error instanceof HostScreenDriverError) return error
+  if (error instanceof NativeError) {
+    if (error.code === 'SECURE_FIELD_REFUSED') {
+      return new HostScreenDriverError('SECURE_FIELD_REFUSED', error.message, { cause: error })
+    }
+    if (error.code === 'FRAME_NOT_CACHED') {
+      return new HostScreenDriverError('FRAME_NOT_CACHED', error.message, { cause: error })
+    }
+    if (error.code === 'DISPLAY_NOT_FOUND') {
+      return new HostScreenDriverError('DISPLAY_NOT_FOUND', error.message, { cause: error })
+    }
+    if (error.code === 'DISPLAY_UNAVAILABLE') {
+      return new HostScreenDriverError('DISPLAY_UNAVAILABLE', error.message, { cause: error })
+    }
+    if (error.code === 'PERMISSION_DENIED') {
+      return new HostScreenDriverError('PERMISSION_DENIED', error.message, { cause: error })
+    }
+    if (CRASH_NATIVE_CODES.has(error.code)) {
+      return new HostScreenDriverError('HELPER_CRASHED', error.message, { cause: error })
+    }
+  }
+  return error instanceof Error ? error : new Error(String(error))
+}
+
+function resolveDefaultOrsusPids(config: ResolvedConfig): readonly number[] {
+  if (config.orsusProcessPids !== undefined) {
+    return config.orsusProcessPids
+  }
+  const pids = new Set<number>([process.pid])
+  const fromEnv = process.env.ORSUS_EXCLUDED_PIDS
+  if (typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
+    for (const part of fromEnv.split(',')) {
+      const parsed = Number.parseInt(part.trim(), 10)
+      if (Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2 ** 31 - 1) {
+        pids.add(parsed)
+      }
+    }
+  }
+  return [...pids]
+}
+
+/** Static capabilities supported by the macOS native host-screen driver. */
+export const MACOS_HOST_SCREEN_CAPABILITIES: HostScreenCapabilities = Object.freeze({
+  platform: 'macos',
+  fullDisplay: true,
+  supportsCaptureExclusion: true,
+  supportsSyntheticEventTagging: true,
+  supportsPersonInputMonitor: true,
+  supportsSecureFieldDetection: true,
+  supportsNativeCrop: true,
+  supportedTiers: [1, 2, 3] as const,
+})
+
+/** Explicit dependencies accepted by {@link createMacosHostScreenDriver}. */
+export interface MacosHostScreenDriverOptions {
+  /** Managed subprocess provider used to launch and clean up the shared Swift helper. */
+  readonly subprocess: Pick<SubprocessRuntime, 'spawn'>
+  /** Resolved plugin configuration. */
+  readonly config: ResolvedConfig
+  /** Optional prepared native helper executable path override (defaults to `config.helperPath` or prepared binary). */
+  readonly helperPath?: string | undefined
+  /** Optional native channel factory override (defaults to `createSharedNativeChannel`). */
+  readonly createChannel?: NativeChannelFactory | undefined
+  /** Optional clock owning monitor poll timers (defaults to `systemClock`). */
+  readonly clock?: Clock | undefined
+  /** Optional dynamic provider returning the current Orsus Electron process tree PIDs to exclude from capture. */
+  readonly resolveExcludedPids?: (() => readonly number[]) | undefined
+  /** Optional diagnostic log sink (never receives captured frame bytes). */
+  readonly log?: ((message: string) => void) | undefined
+}
+
+/**
+ * Prepare (if needed) and create the macOS {@link HostScreenDriver} connected to the extended
+ * `dsh-cua-native` Swift helper.
+ * @param options - subprocess runtime, resolved config, and optional overrides.
+ * @param signal - optional cancellation signal for native binary preparation.
+ * @returns ready macOS {@link HostScreenDriver}.
+ */
+export async function createMacosHostScreenDriver(
+  options: MacosHostScreenDriverOptions,
+  signal?: AbortSignal,
+): Promise<HostScreenDriver> {
+  const { config, subprocess } = options
+  let helperPath = options.helperPath ?? config.helperPath
+  if (helperPath === undefined) {
+    const architecture = nativeHostArchitecture(process.platform, process.arch)
+    helperPath = await prepareNativeExecutable({
+      packageRoot: macosNativePackageRoot(),
+      architecture,
+      subprocess,
+      timeoutMs: config.buildTimeoutMs,
+      graceMs: config.graceMs,
+      signal: signal ?? new AbortController().signal,
+    })
+  }
+  return new MacosHostScreenDriver(helperPath, options)
+}
+
+class MacosHostScreenDriver implements HostScreenDriver {
+  readonly platform = 'macos' as const
+  readonly capabilities = MACOS_HOST_SCREEN_CAPABILITIES
+
+  private readonly nativeConfig: NativeClientConfig
+  private readonly createChannel: NativeChannelFactory
+  private readonly clock: Clock
+  private readonly resolveExcludedPids: () => readonly number[]
+  private readonly log: ((message: string) => void) | undefined
+  private readonly owner: { subprocess: Pick<SubprocessRuntime, 'spawn'> }
+  private readonly config: ResolvedConfig
+  private readonly lifetime = new AbortController()
+  private readonly personListeners = new Set<PersonInputHandler>()
+  private readonly displayChangeListeners = new Set<DisplayChangeHandler>()
+  private opsClient: NativeClient | undefined
+  private monitorClient: NativeClient | undefined
+  private monitorRunning = false
+  private monitorPollTimer: TimerHandle | undefined
+  private monitorPollingInFlight = false
+  private lastReconfigurationCount: number | undefined
+  private disposed = false
+
+  constructor(helperPath: string, options: MacosHostScreenDriverOptions) {
+    this.config = options.config
+    this.owner = { subprocess: options.subprocess }
+    this.createChannel = options.createChannel ?? createSharedNativeChannel
+    this.clock = options.clock ?? systemClock
+    this.resolveExcludedPids = options.resolveExcludedPids ?? (() => resolveDefaultOrsusPids(options.config))
+    this.log = options.log
+    this.nativeConfig = {
+      helperPath,
+      cwd: process.cwd(),
+      timeoutMs: options.config.requestTimeoutMs,
+      connectTimeoutMs: options.config.connectTimeoutMs,
+      screenshotTimeoutMs: options.config.screenshotTimeoutMs,
+      axTimeoutMs: options.config.axTimeoutMs,
+      maxRequestBytes: options.config.maxRequestBytes,
+      maxResponseBytes: options.config.maxResponseBytes,
+      graceMs: options.config.graceMs,
+      textEventIntervalMs: options.config.textEventIntervalMs,
+    }
+  }
+
+  private ensureOpsClient(): NativeClient {
+    if (this.disposed) {
+      throw new HostScreenDriverError('HELPER_CRASHED', 'macOS host-screen driver has been disposed.')
+    }
+    if (this.opsClient === undefined || this.opsClient.disposed) {
+      this.opsClient = new NativeClient(this.owner, this.nativeConfig, this.createChannel, this.log)
+    }
+    return this.opsClient
+  }
+
+  private signalOf(signal?: AbortSignal): AbortSignal {
+    return signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
+  }
+
+  private async requestOps(method: string, params: Record<string, JsonValue>, signal?: AbortSignal): Promise<JsonValue> {
+    const combined = this.signalOf(signal)
+    combined.throwIfAborted()
+    const client = this.ensureOpsClient()
+    try {
+      return await client.request(method, params, combined)
+    } catch (error) {
+      throw mapNativeError(error)
+    }
+  }
+
+  async listDisplays(signal?: AbortSignal): Promise<readonly DisplayInfo[]> {
+    const raw = await this.requestOps('listDisplays', {}, signal)
+    return DisplaysSchema.parse(raw).map(toDisplayInfo)
+  }
+
+  async displayUnderPointer(signal?: AbortSignal): Promise<DisplayInfo | undefined> {
+    const raw = await this.requestOps('displayUnderPointer', {}, signal)
+    const parsed = DisplayUnderPointerSchema.parse(raw)
+    if (parsed.reconfigurationCount !== undefined && this.lastReconfigurationCount === undefined) {
+      this.lastReconfigurationCount = parsed.reconfigurationCount
+    }
+    return parsed.display === null ? undefined : toDisplayInfo(parsed.display)
+  }
+
+  async captureDisplay(options: DriverCaptureOptions = {}): Promise<DriverCaptureResult> {
+    const excludedPids = options.excludedPids ?? this.resolveExcludedPids()
+    const params: Record<string, JsonValue> = {
+      ...(options.displayId === undefined ? {} : { displayId: String(options.displayId) }),
+      ...(excludedPids.length === 0 ? {} : { excludedPids: [...excludedPids] }),
+      format: options.format ?? this.config.captureFormat,
+      quality: options.quality ?? this.config.captureQuality,
+      maxCachedFrames: options.maxCachedFrames ?? this.config.maxCachedFrames,
+    }
+    const raw = await this.requestOps('captureDisplay', params, options.signal)
+    const parsed = CaptureDisplaySchema.parse(raw)
+    const buffer = Buffer.from(parsed.data, 'base64')
+    return {
+      displayId: DisplayId(parsed.displayId),
+      mimeType: parsed.mimeType,
+      bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+      pixelWidth: parsed.pixelWidth,
+      pixelHeight: parsed.pixelHeight,
+      scaleFactor: parsed.scaleFactor,
+      bounds: { x: parsed.bounds.x, y: parsed.bounds.y, width: parsed.bounds.width, height: parsed.bounds.height },
+      excludedWindowCount: parsed.excludedWindowCount,
+      capturedAt: parsed.capturedAt,
+    }
+  }
+
+  async cropLastFrame(
+    displayId: DisplayId | undefined,
+    rect: CropRect,
+    options: CropFrameOptions = {},
+  ): Promise<EncodedCrop> {
+    const params: Record<string, JsonValue> = {
+      ...(displayId === undefined ? {} : { displayId: String(displayId) }),
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      coordinateSpace: rect.coordinateSpace ?? 'pixels',
+      format: options.format ?? this.config.captureFormat,
+      quality: options.quality ?? this.config.captureQuality,
+    }
+    const raw = await this.requestOps('cropLastFrame', params, options.signal)
+    const parsed = CropLastFrameSchema.parse(raw)
+    const buffer = Buffer.from(parsed.data, 'base64')
+    return {
+      displayId: DisplayId(parsed.displayId),
+      mimeType: parsed.mimeType,
+      dataBase64: parsed.data,
+      bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+      pixelWidth: parsed.pixelWidth,
+      pixelHeight: parsed.pixelHeight,
+      scaleFactor: parsed.scaleFactor,
+      cropRect: parsed.cropRect,
+    }
+  }
+
+  async inspectTarget(
+    x: number,
+    y: number,
+    displayId?: DisplayId,
+    signal?: AbortSignal,
+  ): Promise<HostScreenTargetInspection> {
+    const params: Record<string, JsonValue> = {
+      x,
+      y,
+      ...(displayId === undefined ? {} : { displayId: String(displayId) }),
+    }
+    const raw = await this.requestOps('inspectDisplayTarget', params, signal)
+    const parsed = InspectTargetSchema.parse(raw)
+    return {
+      app: {
+        ...(parsed.app.pid === undefined ? {} : { pid: parsed.app.pid }),
+        ...(parsed.app.bundleId === undefined ? {} : { bundleId: parsed.app.bundleId }),
+        ...(parsed.app.name === undefined ? {} : { name: parsed.app.name }),
+        ...(parsed.app.executablePath === undefined ? {} : { executablePath: parsed.app.executablePath }),
+        ...(displayId === undefined ? {} : { displayId: String(displayId) }),
+      },
+      ...(parsed.role === null ? {} : { role: parsed.role }),
+      ...(parsed.subrole === null ? {} : { subrole: parsed.subrole }),
+      ...(parsed.title === null ? {} : { title: parsed.title }),
+      ...(parsed.identifier === null ? {} : { identifier: parsed.identifier }),
+      ...(parsed.bounds === null ? {} : { bounds: parsed.bounds }),
+      isSecureField: parsed.isSecureField,
+    }
+  }
+
+  async dispatchInput(
+    displayId: DisplayId | undefined,
+    action: DriverInputAction,
+    signal?: AbortSignal,
+  ): Promise<DriverInputReceipt> {
+    const base: Record<string, JsonValue> = {
+      ...(displayId === undefined ? {} : { displayId: String(displayId) }),
+      action: action.kind,
+      syntheticEventTag: this.config.syntheticEventTag,
+      ...(action.preferredTier === undefined ? {} : { preferredTier: action.preferredTier }),
+    }
+    let params: Record<string, JsonValue>
+    switch (action.kind) {
+      case 'click':
+        params = {
+          ...base,
+          x: action.x,
+          y: action.y,
+          ...(action.mouseButton === undefined ? {} : { mouseButton: action.mouseButton }),
+          ...(action.clickCount === undefined ? {} : { clickCount: action.clickCount }),
+          ...(action.modifiers === undefined ? {} : { modifiers: [...action.modifiers] }),
+        }
+        break
+      case 'drag':
+        params = {
+          ...base,
+          fromX: action.fromX,
+          fromY: action.fromY,
+          toX: action.toX,
+          toY: action.toY,
+          durationMs: action.durationMs ?? this.config.dragDurationMs,
+          steps: action.steps ?? this.config.dragSteps,
+          ...(action.mouseButton === undefined ? {} : { mouseButton: action.mouseButton }),
+          ...(action.modifiers === undefined ? {} : { modifiers: [...action.modifiers] }),
+        }
+        break
+      case 'scroll':
+        params = {
+          ...base,
+          x: action.x,
+          y: action.y,
+          deltaLinesX: action.deltaLinesX,
+          deltaLinesY: action.deltaLinesY,
+        }
+        break
+      case 'hover':
+        params = { ...base, x: action.x, y: action.y }
+        break
+      case 'typeText':
+        params = { ...base, text: action.text }
+        break
+      case 'pressKey':
+        params = {
+          ...base,
+          key: action.key,
+          ...(action.modifiers === undefined ? {} : { modifiers: [...action.modifiers] }),
+        }
+        break
+      case 'setValue':
+        params = {
+          ...base,
+          value: action.value,
+          ...(action.x === undefined ? {} : { x: action.x }),
+          ...(action.y === undefined ? {} : { y: action.y }),
+        }
+        break
+    }
+    const raw = await this.requestOps('dispatchDisplayInput', params, signal)
+    return DispatchReceiptSchema.parse(raw)
+  }
+
+  async releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs> {
+    const raw = await this.requestOps('releaseHeldInputs', {
+      syntheticEventTag: this.config.syntheticEventTag,
+    }, signal)
+    return ReleaseHeldSchema.parse(raw)
+  }
+
+  async checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions> {
+    const raw = await this.requestOps('checkScreenPermissions', {}, signal)
+    return PermissionsSchema.parse(raw)
+  }
+
+  subscribePersonInput(handler: PersonInputHandler): () => void {
+    this.personListeners.add(handler)
+    this.ensureMonitorLoop()
+    return () => {
+      this.personListeners.delete(handler)
+      this.maybeStopMonitorLoop()
+    }
+  }
+
+  subscribeDisplayChanges(handler: DisplayChangeHandler): () => void {
+    this.displayChangeListeners.add(handler)
+    this.ensureMonitorLoop()
+    return () => {
+      this.displayChangeListeners.delete(handler)
+      this.maybeStopMonitorLoop()
+    }
+  }
+
+  async restart(signal?: AbortSignal): Promise<void> {
+    const previousOps = this.opsClient
+    this.opsClient = undefined
+    if (previousOps !== undefined) {
+      await previousOps.dispose().catch(() => {})
+    }
+    const previousMonitor = this.monitorClient
+    this.monitorClient = undefined
+    this.monitorRunning = false
+    if (previousMonitor !== undefined) {
+      await previousMonitor.dispose().catch(() => {})
+    }
+    await this.checkPermissions(signal)
+    if (this.personListeners.size > 0 || this.displayChangeListeners.size > 0) {
+      this.ensureMonitorLoop()
+    }
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return
+    this.disposed = true
+    this.lifetime.abort()
+    this.stopMonitorTimer()
+    this.personListeners.clear()
+    this.displayChangeListeners.clear()
+    const ops = this.opsClient
+    const monitor = this.monitorClient
+    this.opsClient = undefined
+    this.monitorClient = undefined
+    this.monitorRunning = false
+    if (monitor !== undefined && !monitor.disposed) {
+      await monitor.request('stopPersonMonitor', {}, AbortSignal.timeout(this.config.graceMs)).catch(() => {})
+    }
+    await Promise.allSettled([ops?.dispose(), monitor?.dispose()])
+  }
+
+  private ensureMonitorLoop(): void {
+    if (this.disposed || this.monitorPollTimer !== undefined) return
+    this.scheduleNextPoll()
+  }
+
+  private maybeStopMonitorLoop(): void {
+    if (this.personListeners.size > 0 || this.displayChangeListeners.size > 0) return
+    this.stopMonitorTimer()
+    const monitor = this.monitorClient
+    this.monitorClient = undefined
+    const wasRunning = this.monitorRunning
+    this.monitorRunning = false
+    if (monitor !== undefined) {
+      void (async () => {
+        if (wasRunning && !monitor.disposed) {
+          await monitor.request('stopPersonMonitor', {}, AbortSignal.timeout(this.config.graceMs)).catch(() => {})
+        }
+        await monitor.dispose().catch(() => {})
+      })()
+    }
+  }
+
+  private stopMonitorTimer(): void {
+    if (this.monitorPollTimer !== undefined) {
+      this.clock.clearTimeout(this.monitorPollTimer)
+      this.monitorPollTimer = undefined
+    }
+  }
+
+  private scheduleNextPoll(): void {
+    if (this.disposed || (this.personListeners.size === 0 && this.displayChangeListeners.size === 0)) {
+      this.monitorPollTimer = undefined
+      return
+    }
+    this.monitorPollTimer = this.clock.setTimeout(() => {
+      this.monitorPollTimer = undefined
+      void this.pollMonitorOnce().finally(() => {
+        this.scheduleNextPoll()
+      })
+    }, this.config.monitorPollIntervalMs)
+  }
+
+  private async pollMonitorOnce(): Promise<void> {
+    if (this.disposed || this.monitorPollingInFlight) return
+    this.monitorPollingInFlight = true
+    try {
+      if (this.monitorClient === undefined || this.monitorClient.disposed) {
+        this.monitorClient = new NativeClient(this.owner, this.nativeConfig, this.createChannel, this.log)
+        this.monitorRunning = false
+      }
+      if (this.personListeners.size > 0 && !this.monitorRunning) {
+        await this.monitorClient.request(
+          'startPersonMonitor',
+          { syntheticEventTag: this.config.syntheticEventTag },
+          this.lifetime.signal,
+        )
+        this.monitorRunning = true
+      }
+      const raw = await this.monitorClient.request('pollPersonEvents', { maxEvents: 256 }, this.lifetime.signal)
+      const polled = PollPersonEventsSchema.parse(raw)
+      for (const event of polled.events) {
+        this.emitPersonInput(toPersonInput(event))
+      }
+      if (this.lastReconfigurationCount === undefined) {
+        this.lastReconfigurationCount = polled.reconfigurationCount
+      } else if (polled.reconfigurationCount !== this.lastReconfigurationCount) {
+        this.lastReconfigurationCount = polled.reconfigurationCount
+        const reconfigRaw = await this.monitorClient.request('getDisplayReconfigurationCount', {}, this.lifetime.signal)
+        const reconfig = ReconfigurationSchema.parse(reconfigRaw)
+        const changeEvent: DisplayChangeEvent = {
+          count: reconfig.count,
+          displays: reconfig.displays.map(toDisplayInfo),
+          changedAt: reconfig.lastChangedAt ?? this.clock.now().getTime(),
+        }
+        this.emitDisplayChange(changeEvent)
+      }
+    } catch (error) {
+      // Monitor polling errors must not crash the Host process; log and retry on the next tick.
+      this.log?.(`[host-screen.monitor] poll error: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      this.monitorPollingInFlight = false
+    }
+  }
+
+  private emitPersonInput(event: PersonInput): void {
+    for (const listener of [...this.personListeners]) {
+      try {
+        listener(event)
+      } catch (error) {
+        this.log?.(`[host-screen.monitor] person listener error: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  private emitDisplayChange(event: DisplayChangeEvent): void {
+    for (const listener of [...this.displayChangeListeners]) {
+      try {
+        listener(event)
+      } catch (error) {
+        this.log?.(`[host-screen.monitor] display change listener error: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+}

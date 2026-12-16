@@ -19,7 +19,7 @@ function variants(schema: Schema): Schema[] { return schema.anyOf ?? schema.oneO
 export function renderNativeProtocol(): { json: string; swift: string } {
   const resources = new Map(Object.entries(NativeResourceParameters))
   const hostOnlyMethods = new Set(['annotate'])
-  const displayCapableMethods = new Set(['screenshot', 'click', 'drag', 'scroll', 'typeText', 'pressKey'])
+  const displayCapableMethods = new Set(['screenshot', 'click', 'drag', 'scroll', 'hover', 'typeText', 'pressKey'])
   const modelMethods = Request.options.map(schema => schema.shape.method.value).sort()
   const schemas = [
     ...Request.options.filter(schema => !hostOnlyMethods.has(schema.shape.method.value)),

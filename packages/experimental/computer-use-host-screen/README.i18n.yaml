@@ -1,0 +1,58 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/experimental/computer-use-host-screen/README.md
+/:
+  en: f58da0eaf9687fc0
+  zh: 6c05d70e8a053fb9
+/moonweaveai-orsus-experimental-computer-use-host-screen:
+  en: 67e9874862320354
+  zh: 54f47040e8f8b590
+/moonweaveai-orsus-experimental-computer-use-host-screen/summary:
+  en: efab88dab17ca865
+  zh: 56e9d3d0b9c3ce48
+/moonweaveai-orsus-experimental-computer-use-host-screen/table-of-contents:
+  en: 0c98e4a9593a892c
+  zh: a911a1d20514848e
+/moonweaveai-orsus-experimental-computer-use-host-screen/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/moonweaveai-orsus-experimental-computer-use-host-screen/use-this-package/when-to-choose-it:
+  en: 164fb6a26b5a6f89
+  zh: fb6f6601d0a11660
+/moonweaveai-orsus-experimental-computer-use-host-screen/use-this-package/minimal-configuration:
+  en: c907d0e7d78253d6
+  zh: 8858ccf1fc06178f
+/moonweaveai-orsus-experimental-computer-use-host-screen/use-this-package/using-the-service:
+  en: 014596395bc279fd
+  zh: 4ed8af3c0cbfa3ab
+/moonweaveai-orsus-experimental-computer-use-host-screen/architecture-decision:
+  en: df79450f1c1a36ee
+  zh: 169010d67618e068
+/moonweaveai-orsus-experimental-computer-use-host-screen/understand-the-implementation:
+  en: dc7e34c9dfdd9288
+  zh: 2a6f3d51c569ba8a
+/moonweaveai-orsus-experimental-computer-use-host-screen/further-exploration:
+  en: 435be66a2f63a498
+  zh: c8b3beb5ba4e965e
+/moonweaveai-orsus-experimental-computer-use-host-screen/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance:
+  en: 0de661c244e45e83
+  zh: 053f12279d67ce9f
+/moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance/what-the-model-sees:
+  en: 5aaf67dab23f6a58
+  zh: 8344831ea9c079d7
+/moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance/token-effect:
+  en: ebd38ba975ee0a20
+  zh: d51722fc6a1a6e41
+/moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance/kv-cache-effect:
+  en: 95ece8321b83b968
+  zh: 0be8ccf18403165f
+/moonweaveai-orsus-experimental-computer-use-host-screen/known-limitations-and-deferred-work:
+  en: 0971ce89cb9e19bb
+  zh: 07dfdb447b5a4722
+/moonweaveai-orsus-experimental-computer-use-host-screen/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: e88aeb617ffb74ea

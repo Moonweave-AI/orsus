@@ -1,0 +1,78 @@
+{
+  "name": "@moonweaveai/orsus-experimental-computer-use-host-screen",
+  "description": "Host full-screen computer-use provider (ctx.hostScreen, fullDisplay CUA, ScreenDisplayProvider) with OS-neutral driver seam and macOS ScreenCaptureKit + CGEventTap driver",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/computer-use-host-screen"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts",
+      "default": "./lib/types/types.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@moonweaveai/orsus-attachment": "workspace:*",
+    "@moonweaveai/orsus-computer-use": "workspace:*",
+    "@moonweaveai/orsus-cua": "workspace:*",
+    "@moonweaveai/orsus-experimental-cua-macos": "workspace:*",
+    "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
+    "@moonweaveai/orsus-llm": "workspace:*",
+    "@moonweaveai/orsus-util-time": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
+    "@moonweaveai/schemastery": "workspace:~",
+    "sharp": "^0.35.3",
+    "zod": "^4.4.3"
+  },
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-computer-use": "workspace:*",
+    "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@moonweaveai/orsus-experimental-screen-session": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-subprocess": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
+    "@moonweaveai/orsus-attachment-local": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-subprocess": "workspace:*",
+    "@moonweaveai/orsus-subprocess-local": "workspace:*",
+    "@moonweaveai/orsus-system-prompt": "workspace:*",
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-questions": "workspace:*",
+    "tsdown": "^0.15.0",
+    "typescript": "^5.8.2"
+  }
+}

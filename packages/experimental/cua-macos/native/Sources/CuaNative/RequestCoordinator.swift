@@ -5,10 +5,22 @@ import Dispatch
 import Darwin
 
 @MainActor final class RequestCoordinator {
+    private static let nonBlockingHostScreenMethods: Set<String> = [
+        "listDisplays", "displayUnderPointer", "getDisplayReconfigurationCount",
+        "checkScreenPermissions", "startPersonMonitor", "stopPersonMonitor",
+        "pollPersonEvents", "releaseHeldInputs", "cropLastFrame",
+    ]
+    private static let scheduledHostScreenMethods: Set<String> = [
+        "captureDisplay", "inspectDisplayTarget", "dispatchDisplayInput",
+    ]
+
     private let configuration: HelperConfiguration
     private let cancellation: CancellationLatch
     private let worker: AXWorker
     private let capture: WindowCapture
+    private let displayCapture: DisplayCapture
+    private let taggedInput: TaggedDisplayInput
+    private let personMonitor: PersonInputMonitor
     private let clipboard = ClipboardPaste()
     private let input: JSONLInput
     private let writer: JSONLWriter
@@ -26,12 +38,19 @@ import Darwin
     private var nextFrame: Data?
     private var nextCancelled = false
 
-    init(configuration: HelperConfiguration, capture: WindowCapture, channel: SharedSocket,
+    init(configuration: HelperConfiguration, capture: WindowCapture,
+         displayCapture: DisplayCapture = DisplayCapture(registerReconfigurationCallback: false),
+         taggedInput: TaggedDisplayInput = TaggedDisplayInput(),
+         personMonitor: PersonInputMonitor = PersonInputMonitor(),
+         channel: SharedSocket,
          cancellation: CancellationLatch, scheduler: RequestScheduler, writer: JSONLWriter,
          onClose: @escaping @MainActor @Sendable () -> Void,
          onFatal: @escaping @Sendable (NativeFailure, Double) -> Void) {
         self.configuration = configuration
         self.capture = capture
+        self.displayCapture = displayCapture
+        self.taggedInput = taggedInput
+        self.personMonitor = personMonitor
         self.cancellation = cancellation
         self.channel = channel
         self.scheduler = scheduler
@@ -76,7 +95,7 @@ import Darwin
             trace = ScreenshotTrace(requestID: parsed.id, report: { writer.diagnostic($0) })
             trace?.mark("helper.received")
         } else { trace = nil }
-        let seconds = parsed?.method == "screenshot"
+        let seconds = (parsed?.method == "screenshot" || parsed?.method == "captureDisplay")
             ? min(configuration.timeoutSeconds, configuration.screenshotTimeoutSeconds) : configuration.timeoutSeconds
         let grace = configuration.shutdownGraceSeconds
         let axTimeout = Double(configuration.axTimeoutSeconds)
@@ -98,9 +117,18 @@ import Darwin
                 let request = try NativeRequest(data: data)
                 requestID = .string(request.id)
                 if request.method == "screenshot" { try self.capture.requireAvailable() }
-                let result = try await self.scheduler.perform(cancellation: self.cancellation) {
+                let result: JSONValue
+                if Self.nonBlockingHostScreenMethods.contains(request.method) {
                     control.startOperation()
-                    return try await self.execute(request, trace: trace)
+                    result = try await self.executeHostScreen(request)
+                } else {
+                    result = try await self.scheduler.perform(cancellation: self.cancellation) {
+                        control.startOperation()
+                        if Self.scheduledHostScreenMethods.contains(request.method) {
+                            return try await self.executeHostScreen(request)
+                        }
+                        return try await self.execute(request, trace: trace)
+                    }
                 }
                 if let failure = control.failure { throw failure }
                 response = .object(["id": requestID, "result": result])
@@ -157,6 +185,117 @@ import Darwin
             onFatal(NativeFailure(code: "NATIVE_UNRESPONSIVE", message: "Native operation did not stop after cancellation"), grace)
         }, blockedReply: { channel.shutdown() })
     }
+    private func executeHostScreen(_ request: NativeRequest) async throws -> JSONValue {
+        let params = try RequestParameters(request)
+        switch request.method {
+        case "listDisplays":
+            let meta = DisplayCapture.screenMetadata()
+            return .array(displayCapture.listDisplays(screenMeta: meta).map(\.json))
+        case "displayUnderPointer":
+            let meta = DisplayCapture.screenMetadata()
+            return displayCapture.displayUnderPointer(screenMeta: meta)
+        case "getDisplayReconfigurationCount":
+            let meta = DisplayCapture.screenMetadata()
+            let state = displayCapture.reconfigurationState()
+            let displays = displayCapture.listDisplays(screenMeta: meta)
+            return .object([
+                "count": .number(Double(state.count)),
+                "lastChangedAt": state.lastChangedAtMs.map(JSONValue.number) ?? .null,
+                "displays": .array(displays.map(\.json)),
+            ])
+        case "checkScreenPermissions":
+            return TaggedDisplayInput.checkPermissions()
+        case "captureDisplay":
+            let meta = DisplayCapture.screenMetadata()
+            let displayId = try params.optionalString("displayId")
+            let excludedPids = try params.optionalInt32Set("excludedPids")
+            let format = try params.optionalString("format") ?? "png"
+            let quality = params.contains("quality") ? try params.number("quality") : 82.0
+            let maxCachedFrames = params.contains("maxCachedFrames") ? try params.integer("maxCachedFrames", in: 1...32) : 2
+            return try await displayCapture.captureDisplay(
+                requestedDisplayId: displayId,
+                excludedPids: excludedPids,
+                format: format,
+                quality: quality,
+                maxCachedFrames: maxCachedFrames,
+                screenMeta: meta,
+                cancellation: cancellation
+            )
+        case "cropLastFrame":
+            let displayId = try params.optionalString("displayId")
+            let x = try params.number("x")
+            let y = try params.number("y")
+            let width = try params.number("width")
+            let height = try params.number("height")
+            guard width > 0, height > 0 else {
+                throw RequestParameters.invalid("cropLastFrame width and height must be positive")
+            }
+            let coordinateSpace = try params.optionalString("coordinateSpace") ?? "pixels"
+            let format = try params.optionalString("format") ?? "png"
+            let quality = params.contains("quality") ? try params.number("quality") : 82.0
+            return try displayCapture.cropLastFrame(
+                displayId: displayId,
+                x: x,
+                y: y,
+                width: width,
+                height: height,
+                coordinateSpace: coordinateSpace,
+                format: format,
+                quality: quality
+            )
+        case "inspectDisplayTarget":
+            let meta = DisplayCapture.screenMetadata()
+            let displays = displayCapture.listDisplays(screenMeta: meta)
+            let x = try params.number("x")
+            let y = try params.number("y")
+            let displayId = try params.optionalString("displayId")
+            let inspection = try taggedInput.inspectTarget(x: x, y: y, displayId: displayId, displays: displays)
+            return inspection.json
+        case "dispatchDisplayInput":
+            let meta = DisplayCapture.screenMetadata()
+            let displays = displayCapture.listDisplays(screenMeta: meta)
+            let input = taggedInput
+            let latch = cancellation
+            let interval = configuration.textEventIntervalSeconds
+            return try await Task.detached(priority: .userInitiated) {
+                try input.dispatchDisplayInput(
+                    params: params,
+                    displays: displays,
+                    textEventInterval: interval,
+                    cancellation: latch
+                )
+            }.value
+        case "releaseHeldInputs":
+            let tag = try parseSyntheticEventTag(try params.optionalString("syntheticEventTag"))
+            return try taggedInput.releaseHeldInputs(tag: tag)
+        case "startPersonMonitor":
+            let tag = try parseSyntheticEventTag(try params.optionalString("syntheticEventTag"))
+            let maxQueued = params.contains("maxQueuedEvents") ? try params.integer("maxQueuedEvents", in: 1...4096) : 512
+            let outcome = try personMonitor.start(syntheticTag: tag, maxQueuedEvents: maxQueued)
+            return .object([
+                "started": .bool(outcome.started),
+                "alreadyRunning": .bool(outcome.alreadyRunning),
+                "syntheticEventTag": .string(formatSyntheticEventTag(tag)),
+            ])
+        case "stopPersonMonitor":
+            personMonitor.stop()
+            return .object(["stopped": .bool(true)])
+        case "pollPersonEvents":
+            let maxEvents = params.contains("maxEvents") ? try params.integer("maxEvents", in: 1...4096) : 256
+            let polled = personMonitor.poll(maxEvents: maxEvents)
+            let reconfig = displayCapture.reconfigurationState()
+            return .object([
+                "events": .array(polled.events.map(\.json)),
+                "droppedCount": .number(Double(polled.droppedCount)),
+                "running": .bool(polled.running),
+                "reconfigurationCount": .number(Double(reconfig.count)),
+                "lastReconfiguredAt": reconfig.lastChangedAtMs.map(JSONValue.number) ?? .null,
+            ])
+        default:
+            throw NativeFailure(code: "UNSUPPORTED", message: "Unsupported native operation: \(request.method)")
+        }
+    }
+
     private func execute(_ request: NativeRequest, trace: ScreenshotTrace?) async throws -> JSONValue {
         VirtualCursorBridge.shared.setAgentIdentity(request.agentIdentity)
         let params = try RequestParameters(request)

@@ -7,6 +7,16 @@ import { nativeHostArchitecture, prepareNativeExecutable } from './native-build.
 import { createSharedNativeChannel } from './shared-native.ts'
 import { GUIDANCE } from './guidance.ts'
 export { GUIDANCE } from './guidance.ts'
+export { nativeHostArchitecture, prepareNativeExecutable, type NativeArchitecture, type NativeBuildSpec } from './native-build.ts'
+export { createSharedNativeChannel, type NativeChannel } from './shared-native.ts'
+
+/**
+ * Resolve the absolute root directory of `@moonweaveai/orsus-experimental-cua-macos` containing its native Swift helper.
+ * @returns absolute package root path.
+ */
+export function macosNativePackageRoot(): string {
+  return resolve(fileURLToPath(new URL('..', import.meta.url)))
+}
 
 /** Loader plugin identity. */
 export const name = 'experimental-cua-macos'

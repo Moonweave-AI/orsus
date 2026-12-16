@@ -230,6 +230,7 @@ const DISPLAY_SCOPED_CAPABLE_METHODS: ReadonlySet<CuaOperation['method']> = new 
   'click',
   'drag',
   'scroll',
+  'hover',
   'typeText',
   'pressKey',
 ])
@@ -1104,14 +1105,10 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       output: { schema: {}, render: renderResult, presentationMeta: projectCuaPresentationMeta },
       async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
         const agent = execution.agent
-        if (agent !== undefined) {
-          const isolation = isolationOfAgent(ctx, agent)
-          if (isolation !== undefined && isolation !== 'same-world') {
-            const target = ctx.computerUse.resolveFor(isolation)
-            if (target !== undefined && target.name !== providerName && target.execute !== undefined) {
-              return await target.execute(args, execution) as JsonValue
-            }
-          }
+        const isolation = agent === undefined ? undefined : isolationOfAgent(ctx, agent)
+        const target = ctx.computerUse.resolveFor(isolation)
+        if (target !== undefined && target.name !== providerName && target.execute !== undefined) {
+          return await target.execute(args, execution) as JsonValue
         }
         return await executeNative(args, execution)
       },

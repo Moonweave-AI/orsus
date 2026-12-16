@@ -1,0 +1,134 @@
+// Deterministic tests for synthetic kCGEventSourceUserData tagging, person-input monitor filtering,
+// AXSecureTextField classification, held-input release cleanup, and permissions reporting.
+import CoreGraphics
+import Foundation
+import Testing
+@testable import CuaNative
+
+private final class RecordedEvents: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [(type: CGEventType, userData: Int64, keyCode: Int64)] = []
+
+    func append(_ event: CGEvent) {
+        lock.withLock {
+            entries.append((
+                type: event.type,
+                userData: event.getIntegerValueField(.eventSourceUserData),
+                keyCode: event.getIntegerValueField(.keyboardEventKeycode)
+            ))
+        }
+    }
+
+    func snapshot() -> [(type: CGEventType, userData: Int64, keyCode: Int64)] {
+        lock.withLock { entries }
+    }
+}
+
+@Test func parsesAndFormats64BitSyntheticEventTags() throws {
+    #expect(try parseSyntheticEventTag(nil) == defaultSyntheticEventTag)
+    #expect(formatSyntheticEventTag(defaultSyntheticEventTag) == "0x4f525355535f4355")
+    #expect(try parseSyntheticEventTag("0x4f525355535f4355") == defaultSyntheticEventTag)
+    // High bit set (unsigned 64-bit > Int64.max) round-trips cleanly via bitPattern.
+    let highBit = try parseSyntheticEventTag("0xf000000000000001")
+    #expect(formatSyntheticEventTag(highBit) == "0xf000000000000001")
+
+    for invalid in ["", "4f52", "0x", "0xZZZZ", "0x1234567890abcdef0"] {
+        #expect(throws: NativeFailure.self) {
+            try parseSyntheticEventTag(invalid)
+        }
+    }
+}
+
+@Test func stampsSyntheticTagIntoCGEventUserData() throws {
+    let source = CGEventSource(stateID: .hidSystemState)
+    let event = try #require(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: 10, y: 20), mouseButton: .left))
+    TaggedDisplayInput.stampTag(event, tag: defaultSyntheticEventTag)
+    #expect(event.getIntegerValueField(.eventSourceUserData) == defaultSyntheticEventTag)
+}
+
+@Test func detectsAXSecureTextFieldByRoleOrSubrole() {
+    #expect(TaggedDisplayInput.isSecureElement(role: "AXSecureTextField", subrole: nil) == true)
+    #expect(TaggedDisplayInput.isSecureElement(role: "AXTextField", subrole: "AXSecureTextField") == true)
+    #expect(TaggedDisplayInput.isSecureElement(role: "AXTextField", subrole: "AXSearchField") == false)
+    #expect(TaggedDisplayInput.isSecureElement(role: "AXButton", subrole: nil) == false)
+    #expect(TaggedDisplayInput.isSecureElement(role: nil, subrole: nil) == false)
+}
+
+@Test func personMonitorIgnoresSyntheticEventsAndQueuesGenuinePersonInput() {
+    let monitor = PersonInputMonitor()
+    let tag: Int64 = defaultSyntheticEventTag
+    monitor.configure(syntheticTag: tag, maxQueuedEvents: 16)
+
+    // Synthetic Tier-3 pointer move, click, and keypress MUST be ignored.
+    #expect(monitor.ingest(.mouseMoved(x: 100, y: 200, userData: tag, timestampMs: 1)) == false)
+    #expect(monitor.ingest(.mouseButton(button: "left", pressed: true, x: 100, y: 200, userData: tag, timestampMs: 2)) == false)
+    #expect(monitor.ingest(.key(key: "a", pressed: true, userData: tag, timestampMs: 3)) == false)
+
+    // Genuine untagged person events MUST be queued with accurate deltas.
+    #expect(monitor.ingest(.mouseMoved(x: 300, y: 400, userData: 0, timestampMs: 10)) == true)
+    #expect(monitor.ingest(.mouseMoved(x: 330, y: 440, userData: 0, timestampMs: 11)) == true)
+    #expect(monitor.ingest(.mouseButton(button: "left", pressed: true, x: 330, y: 440, userData: 0, timestampMs: 12)) == true)
+    #expect(monitor.ingest(.key(key: "Escape", pressed: true, userData: 0, timestampMs: 13)) == true)
+
+    let polled = monitor.poll(maxEvents: 64)
+    #expect(polled.droppedCount == 0)
+    #expect(polled.events == [
+        .pointerMove(dx: 0, dy: 0, x: 300, y: 400, timestampMs: 10),
+        .pointerMove(dx: 30, dy: 40, x: 330, y: 440, timestampMs: 11),
+        .pointerButton(button: "left", pressed: true, x: 330, y: 440, timestampMs: 12),
+        .key(key: "Escape", pressed: true, timestampMs: 13),
+    ])
+
+    // Subsequent poll is empty.
+    #expect(monitor.poll().events.isEmpty)
+
+    // Bounded ring buffer tracks dropped events cleanly.
+    monitor.configure(syntheticTag: tag, maxQueuedEvents: 2)
+    monitor.ingest(.key(key: "a", pressed: true, userData: 0, timestampMs: 20))
+    monitor.ingest(.key(key: "b", pressed: true, userData: 0, timestampMs: 21))
+    monitor.ingest(.key(key: "c", pressed: true, userData: 0, timestampMs: 22))
+    let bounded = monitor.poll(maxEvents: 10)
+    #expect(bounded.droppedCount == 1)
+    #expect(bounded.events == [
+        .key(key: "b", pressed: true, timestampMs: 21),
+        .key(key: "c", pressed: true, timestampMs: 22),
+    ])
+}
+
+@Test func releaseHeldInputsEmitsTaggedUpEventsAndClearsState() throws {
+    let recorded = RecordedEvents()
+    let driver = TaggedDisplayInput(postHIDEvent: { event in recorded.append(event) })
+    driver.heldInputs.recordButtonDown("left", at: CGPoint(x: 50, y: 60))
+    driver.heldInputs.recordButtonDown("right", at: CGPoint(x: 50, y: 60))
+    driver.heldInputs.recordModifierDown(55) // Command
+    driver.heldInputs.recordModifierDown(56) // Shift
+
+    let result = try driver.releaseHeldInputs(tag: defaultSyntheticEventTag)
+    #expect(result["releasedButtons"] == .array([.string("left"), .string("right")]))
+    #expect(result["releasedModifiers"] == .array([.number(55), .number(56)]))
+    #expect(driver.heldInputs.snapshot().buttons.isEmpty)
+    #expect(driver.heldInputs.snapshot().modifiers.isEmpty)
+
+    let events = recorded.snapshot()
+    #expect(events.count == 4)
+    #expect(events.allSatisfy { $0.userData == defaultSyntheticEventTag })
+    #expect(events.contains(where: { $0.type == .leftMouseUp }))
+    #expect(events.contains(where: { $0.type == .rightMouseUp }))
+    #expect(events.filter({ $0.keyCode == 55 || $0.keyCode == 56 }).count == 2)
+}
+
+@Test func checkScreenPermissionsReturnsStructuredFlags() {
+    let permissions = TaggedDisplayInput.checkPermissions()
+    guard case .bool = permissions["screenRecording"],
+          case .bool = permissions["accessibility"],
+          case .bool = permissions["listenEvent"] else {
+        Issue.record("checkScreenPermissions returned non-boolean permission flags: \(permissions)")
+        return
+    }
+    switch permissions["sessionLocked"] {
+    case .bool, .null:
+        break
+    default:
+        Issue.record("sessionLocked must be boolean or null: \(permissions)")
+    }
+}

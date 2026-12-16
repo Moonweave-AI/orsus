@@ -1,0 +1,860 @@
+/**
+ * Host full-screen computer-use provider mounting:
+ * - `ctx.computerUse` (`scope: 'host'`, configurable `priority`, default `10`)
+ * - shared `cua` tool slot (`fullDisplay: true`, app-scoped fallback delegation)
+ * - `ScreenDisplayProvider` on `ctx.screenSession` when mounted
+ * - `ctx.hostScreen` (`HostScreenService`)
+ * @module @moonweaveai/orsus-experimental-computer-use-host-screen/provider
+ */
+
+import { Buffer } from 'node:buffer'
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ComputerUseIsolation } from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
+import {
+  buildCuaResultMeta,
+  CuaActionIntentSchema,
+  CuaCoordinates,
+  enforceCuaBeforeAction,
+  isCuaInputAction,
+  isDisplayScopedOperation,
+  projectCuaPresentationMeta,
+  renderResult,
+  serializeCuaResultMeta,
+  type CuaAnnotateMark,
+  type CuaBeforeActionTarget,
+  type CuaPointerModifier,
+} from '@moonweaveai/orsus-cua'
+import type { CuaOperation } from '@moonweaveai/orsus-cua/api'
+import { NativeError } from '@moonweaveai/orsus-cua/native-client'
+import { cuaToolParameters, Request } from '@moonweaveai/orsus-cua/protocol'
+import {
+  DisplayId,
+  type DisplayFrame,
+  type DisplayInfo,
+  type DisplayInputAction,
+  type DisplayInputReceipt,
+  type ScreenDisplayProvider,
+  type ScreenMark,
+  type ScreenSessionService,
+} from '@moonweaveai/orsus-experimental-screen-session/types'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-tools'
+import { assertNever, type JsonValue } from '@moonweaveai/orsus-util-values'
+import type { ResolvedConfig } from './config.ts'
+import { encodeImageBuffer, HostScreenFrameCache, mimeTypeForFormat, prepareModelScreenshotFrame } from './encode.ts'
+import {
+  HostScreenDriverError,
+  type CropFrameOptions,
+  type CropRect,
+  type DisplayChangeEvent,
+  type DisplayChangeHandler,
+  type DriverCaptureResult,
+  type DriverInputAction,
+  type EncodedCrop,
+  type HostScreenDriver,
+  type HostScreenService,
+  type HostScreenTargetInspection,
+  type PersonInputHandler,
+} from './types.ts'
+
+/** Branded provider name registered in `ctx.computerUse`. */
+export const HOST_SCREEN_PROVIDER_NAME = ComputerUseProviderName('computer-use-host-screen')
+
+const CUA_READ_METHODS: ReadonlySet<string> = new Set([
+  'getCapabilities',
+  'listApps',
+  'findApps',
+  'getState',
+  'listWindows',
+  'screenshot',
+  'getApp',
+  'annotate',
+])
+
+const HOST_SCREEN_TOOL_DESCRIPTION = 'Observe and operate the local Host computer desktop directly (`fullDisplay: true`): capture full-display screenshots excluding Orsus windows, click, drag, scroll, hover, type text, press keys, draw non-acting overlay marks with `annotate`, or operate individual applications via `getApp`. Declare `intent` ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.'
+
+const HOST_SCREEN_GUIDANCE = `Host full-screen computer use (\`cua\`) is active with \`fullDisplay: true\`.
+- Call \`screenshot\` without \`appHandle\` to capture the full display (Orsus windows are excluded automatically) and establish \`screenshot-pixels\` coordinates.
+- Display-scoped \`click\`, \`drag\`, \`scroll\`, \`hover\`, \`typeText\`, and \`pressKey\` operate directly on the display without \`appHandle\`; pass \`intent\` ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.
+- Use \`annotate\` to draw numbered overlay callouts without dispatching OS input.
+- Never attempt to type into password or secure fields; secure fields are refused before dispatch.`
+
+const CRASH_NATIVE_CODES: ReadonlySet<string> = new Set([
+  'NATIVE_EOF',
+  'NATIVE_EXITED',
+  'NATIVE_IO',
+  'NATIVE_CLOSED',
+  'NATIVE_CLEANUP',
+])
+
+function isHelperCrashError(error: unknown): boolean {
+  if (error instanceof HostScreenDriverError && error.code === 'HELPER_CRASHED') return true
+  if (error instanceof NativeError && CRASH_NATIVE_CODES.has(error.code)) return true
+  return false
+}
+
+function isolationOfAgent(ctx: Context, agent: Agent): ComputerUseIsolation {
+  const bindings: unknown = ctx.get('environmentBindings' as string)
+  if (typeof bindings !== 'object' || bindings === null || !('current' in bindings) || typeof bindings.current !== 'function') {
+    return undefined
+  }
+  const current = (bindings.current as (target: Agent) => unknown)(agent)
+  if (typeof current !== 'object' || current === null || !('data' in current)) return undefined
+  const data = current.data
+  if (typeof data !== 'object' || data === null || !('isolation' in data)) return undefined
+  const isolation = data.isolation
+  if (isolation === 'same-world' || isolation === 'isolated' || isolation === 'container' || isolation === 'vm' || isolation === 'remote') {
+    return isolation
+  }
+  return undefined
+}
+
+function residentIdOfAgent(ctx: Context, agent: Agent): string | undefined {
+  const bindings: unknown = ctx.get('residentBindings' as string)
+  if (typeof bindings !== 'object' || bindings === null || !('boundResidentId' in bindings) || typeof bindings.boundResidentId !== 'function') {
+    return undefined
+  }
+  const bound = (bindings.boundResidentId as (sessionId: Agent['id']) => unknown)(agent.id)
+  return typeof bound === 'string' && bound.length > 0 ? bound : undefined
+}
+
+function screenSessionServiceOf(ctx: Context): ScreenSessionService | undefined {
+  const raw: unknown = ctx.get('screenSession' as string)
+  if (typeof raw !== 'object' || raw === null || !('list' in raw) || typeof raw.list !== 'function') {
+    return undefined
+  }
+  return raw as ScreenSessionService
+}
+
+function agentDisplayName(agent: Agent): string {
+  const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
+  return maybeOptions?.name ?? 'Orsus'
+}
+
+/**
+ * Mount `computer-use-host-screen` on `ctx` using `driver` and `config`.
+ * Registers `ctx.computerUse`, claims the `cua` tool slot, attaches `ScreenDisplayProvider`
+ * to `ctx.screenSession` when present, and provides `ctx.hostScreen`.
+ * @param ctx - Host Cordis context.
+ * @param config - validated frozen plugin configuration.
+ * @param driver - OS-specific or fake {@link HostScreenDriver}.
+ */
+export async function mountHostScreenProvider(
+  ctx: Context,
+  config: ResolvedConfig,
+  driver: HostScreenDriver,
+): Promise<void> {
+  const lifetime = new AbortController()
+  const frameCache = new HostScreenFrameCache(config.maxCachedFrames, config.captureFormat, config.captureQuality)
+  const agentCoordinates = new Map<Agent, CuaCoordinates>()
+  const agentLastDisplayId = new WeakMap<Agent, DisplayId>()
+  const lastFrameAttachmentId = new WeakMap<Agent, string>()
+  const agentEffectCleanups = new Map<Agent, () => Promise<void>>()
+
+  let cachedDisplays: readonly DisplayInfo[] = []
+  let cachedPointerDisplay: DisplayInfo | undefined
+  let helperRestartCount = 0
+
+  const refreshDisplays = async (signal?: AbortSignal): Promise<readonly DisplayInfo[]> => {
+    const displays = await driver.listDisplays(signal)
+    cachedDisplays = [...displays]
+    cachedPointerDisplay = await driver.displayUnderPointer(signal)
+      ?? cachedDisplays.find(d => d.primary)
+      ?? cachedDisplays[0]
+    return cachedDisplays
+  }
+
+  // Prime display cache at startup (best-effort if headless / display list empty).
+  try {
+    await refreshDisplays(lifetime.signal)
+  } catch (error) {
+    ctx.logger.debug(`[host-screen] initial display refresh deferred: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  const pauseActiveScreenSessions = (): void => {
+    const screenSession = screenSessionServiceOf(ctx)
+    if (screenSession === undefined) return
+    for (const snapshot of screenSession.list()) {
+      if (snapshot.state.kind === 'working') {
+        try {
+          screenSession.pin(snapshot.id, true)
+        } catch (pinError) {
+          ctx.logger.warn(`[host-screen] failed to pause screen session ${snapshot.id}`, { error: pinError })
+        }
+      }
+    }
+  }
+
+  const stopActiveScreenSessions = async (detail: string): Promise<void> => {
+    const screenSession = screenSessionServiceOf(ctx)
+    if (screenSession === undefined) return
+    for (const snapshot of screenSession.list()) {
+      if (snapshot.state.kind !== 'finished') {
+        try {
+          await screenSession.stop(
+            snapshot.id,
+            { kind: 'system', id: 'computer-use-host-screen' },
+            { kind: 'helper-crashed', detail },
+          )
+        } catch (stopError) {
+          ctx.logger.warn(`[host-screen] failed to stop screen session ${snapshot.id}`, { error: stopError })
+        }
+      }
+    }
+  }
+
+  const invalidateDisplayGeometry = (): void => {
+    frameCache.clear()
+    for (const agent of agentCoordinates.keys()) {
+      agentCoordinates.set(agent, new CuaCoordinates())
+    }
+  }
+
+  const handleHelperCrash = async (
+    error: unknown,
+    options: { readonly duringInput: boolean; readonly signal?: AbortSignal | undefined },
+  ): Promise<never> => {
+    const detail = error instanceof Error ? error.message : String(error)
+    invalidateDisplayGeometry()
+
+    if (helperRestartCount >= config.helperRestartLimit) {
+      await stopActiveScreenSessions(detail)
+      throw new HostScreenDriverError(
+        'HELPER_RESTART_EXHAUSTED',
+        `Host screen helper crashed and exceeded helperRestartLimit (${config.helperRestartLimit}); active screen session stopped and nothing is retried.`,
+        { cause: error },
+      )
+    }
+
+    helperRestartCount += 1
+    pauseActiveScreenSessions()
+
+    if (driver.restart !== undefined) {
+      try {
+        await driver.restart(options.signal)
+        try {
+          await refreshDisplays(options.signal)
+        } catch (refreshError) {
+          ctx.logger.debug(`[host-screen] display refresh after restart failed: ${refreshError instanceof Error ? refreshError.message : String(refreshError)}`)
+        }
+      } catch (restartError) {
+        await stopActiveScreenSessions(`Helper restart failed: ${restartError instanceof Error ? restartError.message : String(restartError)}`)
+        throw new HostScreenDriverError(
+          'HELPER_RESTART_EXHAUSTED',
+          'Host screen helper restart failed after crash; active screen session stopped and nothing is retried.',
+          { cause: restartError },
+        )
+      }
+    }
+
+    throw new HostScreenDriverError(
+      'HELPER_CRASHED',
+      options.duringInput
+        ? 'Host screen helper crashed during unverified input; helper restarted once and active screen session paused; nothing is retried.'
+        : 'Host screen helper crashed; helper restarted once and active screen session paused.',
+      { cause: error },
+    )
+  }
+
+  const runDriverOp = async <T>(
+    operation: () => Promise<T>,
+    options: { readonly duringInput: boolean; readonly signal?: AbortSignal | undefined },
+  ): Promise<T> => {
+    try {
+      return await operation()
+    } catch (error) {
+      if (isHelperCrashError(error)) {
+        return await handleHelperCrash(error, options)
+      }
+      throw error
+    }
+  }
+
+  const coordinatesFor = (agent: Agent): CuaCoordinates => {
+    let coords = agentCoordinates.get(agent)
+    if (coords === undefined) {
+      coords = new CuaCoordinates()
+      agentCoordinates.set(agent, coords)
+      const release = agent.ctx.effect(() => () => {
+        agentCoordinates.delete(agent)
+        agentLastDisplayId.delete(agent)
+        lastFrameAttachmentId.delete(agent)
+        agentEffectCleanups.delete(agent)
+      }, 'host-screen.agent')
+      agentEffectCleanups.set(agent, release)
+    }
+    return coords
+  }
+
+  const captureAndCache = async (
+    displayId: DisplayId | undefined,
+    aliasKeys: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<DriverCaptureResult> => {
+    const capture = await runDriverOp(
+      () => driver.captureDisplay({
+        displayId,
+        ...(config.orsusProcessPids === undefined ? {} : { excludedPids: config.orsusProcessPids }),
+        format: config.captureFormat,
+        quality: config.captureQuality,
+        maxCachedFrames: config.maxCachedFrames,
+        signal,
+      }),
+      { duringInput: false, signal },
+    )
+    frameCache.put(
+      {
+        displayId: capture.displayId,
+        bytes: capture.bytes,
+        mimeType: capture.mimeType,
+        pixelWidth: capture.pixelWidth,
+        pixelHeight: capture.pixelHeight,
+        scaleFactor: capture.scaleFactor,
+        bounds: capture.bounds,
+        capturedAt: capture.capturedAt,
+      },
+      aliasKeys,
+    )
+    return capture
+  }
+
+  const findFallbackAppHostProvider = () => {
+    return ctx.computerUse
+      .providers()
+      .filter(candidate => candidate.scope === 'host' && candidate.name !== HOST_SCREEN_PROVIDER_NAME && candidate.execute !== undefined)
+      .sort((a, b) => b.priority - a.priority)[0]
+  }
+
+  const emitActivity = (payload: Record<string, unknown>): void => {
+    const emitter = ctx.root as Context & { emit(name: string, data: unknown): void }
+    emitter.emit('cua/activity', payload)
+  }
+
+  const executeHostScreen = async (
+    args: Record<string, unknown>,
+    execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+  ): Promise<JsonValue> => {
+    const request: CuaOperation = Request.parse(args)
+    const agent = execution.agent
+    if (agent === undefined) {
+      throw new Error('computer-use-host-screen requires an agent-owned execution')
+    }
+    const signal = AbortSignal.any([execution.signal, lifetime.signal])
+    signal.throwIfAborted()
+
+    if (request.method === 'annotate') {
+      const marks: readonly CuaAnnotateMark[] = request.params.marks
+      emitActivity({
+        sessionId: agent.id,
+        agentName: agentDisplayName(agent),
+        method: 'annotate',
+        marks,
+        at: Date.now(),
+      })
+      const meta = serializeCuaResultMeta(buildCuaResultMeta({
+        request,
+        frameAttachmentId: lastFrameAttachmentId.get(agent),
+      }))
+      return { marks: marks.map(mark => ({ ...mark })), meta }
+    }
+
+    if (request.method === 'getCapabilities') {
+      const perms = await runDriverOp(() => driver.checkPermissions(signal), { duringInput: false, signal })
+      return {
+        platform: driver.platform,
+        permissions: {
+          accessibility: perms.accessibility,
+          screenRecording: perms.screenRecording,
+        },
+        listenEvent: perms.listenEvent,
+        sessionLocked: perms.sessionLocked,
+        methods: [
+          'getCapabilities',
+          'screenshot',
+          'click',
+          'drag',
+          'scroll',
+          'hover',
+          'typeText',
+          'pressKey',
+          'annotate',
+        ],
+        coordinateSpace: 'screenshot-pixels',
+        browser: false,
+        fullDisplay: driver.capabilities.fullDisplay,
+      }
+    }
+
+    if (!isDisplayScopedOperation(request)) {
+      const fallback = findFallbackAppHostProvider()
+      if (fallback !== undefined && fallback.execute !== undefined) {
+        return await fallback.execute(args, execution) as JsonValue
+      }
+      throw new HostScreenDriverError(
+        'APP_PROVIDER_UNAVAILABLE',
+        `Operation "${request.method}" requires an app-scoped Host provider, but none is registered alongside computer-use-host-screen.`,
+      )
+    }
+
+    const coords = coordinatesFor(agent)
+    const rawParams = request.params as Record<string, unknown>
+    const requestedDisplayId = typeof rawParams.displayId === 'string' && rawParams.displayId.length > 0
+      ? DisplayId(rawParams.displayId)
+      : undefined
+
+    if (request.method === 'screenshot') {
+      const capture = await captureAndCache(requestedDisplayId, [agent.id], signal)
+      const prepared = await prepareModelScreenshotFrame(ctx, agent, capture, config, signal)
+      coords.screenshotDisplay(
+        requestedDisplayId === undefined ? undefined : String(requestedDisplayId),
+        capture.bounds,
+        { width: prepared.pixelWidth, height: prepared.pixelHeight },
+      )
+      coords.screenshotDisplay(
+        String(capture.displayId),
+        capture.bounds,
+        { width: prepared.pixelWidth, height: prepared.pixelHeight },
+      )
+      agentLastDisplayId.set(agent, capture.displayId)
+      lastFrameAttachmentId.set(agent, prepared.attachment.attachmentId)
+
+      const previewEmitter = ctx.root as Context & { emit(name: string, data: unknown): void }
+      previewEmitter.emit('cua/preview-frame', {
+        sessionId: agent.id,
+        mimeType: prepared.mimeType,
+        data: prepared.dataBase64,
+        width: prepared.pixelWidth,
+        height: prepared.pixelHeight,
+      })
+
+      const screenSession = screenSessionServiceOf(ctx)
+      if (screenSession !== undefined) {
+        const bound = screenSession.list().find(s => s.spec.session === agent.id)
+        if (bound !== undefined) {
+          screenSession.markInputVerified(bound.id)
+        }
+      }
+
+      return {
+        mimeType: prepared.mimeType,
+        data: prepared.dataBase64,
+        pixelWidth: prepared.pixelWidth,
+        pixelHeight: prepared.pixelHeight,
+        displayId: String(capture.displayId),
+        scaleFactor: capture.scaleFactor,
+        bounds: {
+          x: capture.bounds.x,
+          y: capture.bounds.y,
+          width: capture.bounds.width,
+          height: capture.bounds.height,
+        },
+        coordinateSpace: 'screenshot-pixels',
+        attachment: { ...prepared.attachment },
+      }
+    }
+
+    // Display-scoped input action: click, drag, scroll, hover, typeText, pressKey.
+    const converted = coords.parameters(request)
+    const targetDisplayId = requestedDisplayId ?? agentLastDisplayId.get(agent) ?? cachedPointerDisplay?.id
+    const inspectX = typeof converted.x === 'number'
+      ? converted.x
+      : typeof converted.fromX === 'number'
+        ? converted.fromX
+        : undefined
+    const inspectY = typeof converted.y === 'number'
+      ? converted.y
+      : typeof converted.fromY === 'number'
+        ? converted.fromY
+        : undefined
+
+    let inspection: HostScreenTargetInspection
+    if (inspectX !== undefined && inspectY !== undefined) {
+      inspection = await runDriverOp(
+        () => driver.inspectTarget(inspectX, inspectY, targetDisplayId, signal),
+        { duringInput: false, signal },
+      )
+    } else {
+      inspection = {
+        app: targetDisplayId === undefined ? {} : { displayId: String(targetDisplayId) },
+        isSecureField: false,
+      }
+    }
+
+    if (isCuaInputAction(request)) {
+      const targetBounds = inspection.bounds
+        ?? (typeof converted.fromX === 'number' && typeof converted.fromY === 'number'
+          && typeof converted.toX === 'number' && typeof converted.toY === 'number'
+          ? {
+            x: Math.min(converted.fromX, converted.toX),
+            y: Math.min(converted.fromY, converted.toY),
+            width: Math.abs(converted.toX - converted.fromX),
+            height: Math.abs(converted.toY - converted.fromY),
+          }
+          : inspectX !== undefined && inspectY !== undefined
+            ? { x: inspectX, y: inspectY, width: 0, height: 0 }
+            : undefined)
+      const beforeTarget: CuaBeforeActionTarget = {
+        app: inspection.app,
+        ...(inspection.role === undefined ? {} : { role: inspection.role }),
+        ...(inspection.title === undefined ? {} : { title: inspection.title }),
+        ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
+        isSecureField: inspection.isSecureField,
+      }
+      const parsedIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
+      const residentId = residentIdOfAgent(ctx, agent)
+      const frameAttachmentId = lastFrameAttachmentId.get(agent)
+      const modifiers = Array.isArray(rawParams.modifiers)
+        ? rawParams.modifiers as readonly CuaPointerModifier[]
+        : undefined
+      await enforceCuaBeforeAction(ctx, {
+        session: agent.id,
+        agent,
+        ...(residentId === undefined ? {} : { residentId }),
+        target: beforeTarget,
+        action: request.method,
+        ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
+        ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
+        ...(modifiers === undefined ? {} : { modifiers }),
+        ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+        callId: execution.callId,
+        signal,
+      })
+      signal.throwIfAborted()
+    }
+
+    if (request.method === 'typeText' && inspection.isSecureField) {
+      throw new HostScreenDriverError(
+        'SECURE_FIELD_REFUSED',
+        'Refused text input into a secure password/credential field (AXSecureTextField).',
+      )
+    }
+
+    const driverAction = buildDriverInputAction(request, converted, config)
+    const screenSession = screenSessionServiceOf(ctx)
+    const boundScreenSession = screenSession?.list().find(s => s.spec.session === agent.id)
+    if (boundScreenSession !== undefined && screenSession !== undefined) {
+      screenSession.markInputDispatched(boundScreenSession.id, {
+        action: request.method,
+        tier: 3,
+        ...(inspection.title === undefined ? {} : { label: inspection.title }),
+      })
+    }
+
+    const receipt = await runDriverOp(
+      () => driver.dispatchInput(targetDisplayId, driverAction, signal),
+      { duringInput: true, signal },
+    )
+
+    if (boundScreenSession !== undefined && screenSession !== undefined) {
+      screenSession.markInputDispatched(boundScreenSession.id, {
+        action: request.method,
+        tier: receipt.tier,
+        ...(inspection.title === undefined ? {} : { label: inspection.title }),
+      })
+    }
+
+    emitActivity({
+      sessionId: agent.id,
+      agentName: agentDisplayName(agent),
+      method: request.method,
+      ...(inspectX === undefined ? {} : { x: inspectX }),
+      ...(inspectY === undefined ? {} : { y: inspectY }),
+      ...(inspection.bounds === undefined ? {} : { targetBounds: inspection.bounds }),
+      tier: receipt.tier,
+      at: Date.now(),
+    })
+
+    const meta = serializeCuaResultMeta(buildCuaResultMeta({
+      request,
+      tier: receipt.tier,
+      frameAttachmentId: lastFrameAttachmentId.get(agent),
+    }))
+    if (request.method === 'hover') {
+      return {
+        dispatched: receipt.dispatched,
+        verified: receipt.verified,
+        hoverRoute: 'system-pointer',
+        systemPointerMoved: true,
+        meta,
+      }
+    }
+    return {
+      dispatched: receipt.dispatched,
+      verified: receipt.verified,
+      meta,
+    }
+  }
+
+  const displayProvider: ScreenDisplayProvider = {
+    name: HOST_SCREEN_PROVIDER_NAME,
+    listDisplays: () => cachedDisplays,
+    displayUnderPointer: () => cachedPointerDisplay ?? cachedDisplays.find(d => d.primary) ?? cachedDisplays[0],
+    capture: async (displayId: DisplayId): Promise<DisplayFrame> => {
+      const capture = await captureAndCache(displayId, [], lifetime.signal)
+      const desiredMime = mimeTypeForFormat(config.captureFormat)
+      const encoded = capture.mimeType === desiredMime
+        ? { bytes: capture.bytes, mimeType: capture.mimeType, width: capture.pixelWidth, height: capture.pixelHeight }
+        : await encodeImageBuffer(capture.bytes, config.captureFormat, config.captureQuality)
+      return {
+        displayId: capture.displayId,
+        mimeType: encoded.mimeType,
+        dataBase64: Buffer.from(encoded.bytes).toString('base64'),
+        width: encoded.width,
+        height: encoded.height,
+        scaleFactor: capture.scaleFactor,
+        capturedAt: capture.capturedAt,
+      }
+    },
+    dispatchInput: async (displayId: DisplayId, action: DisplayInputAction): Promise<DisplayInputReceipt> => {
+      const driverAction = mapDisplayInputAction(action, config)
+      return await runDriverOp(
+        () => driver.dispatchInput(displayId, driverAction, lifetime.signal),
+        { duringInput: true, signal: lifetime.signal },
+      )
+    },
+    annotate: (displayId: DisplayId, marks: readonly ScreenMark[]): Promise<readonly ScreenMark[]> => {
+      emitActivity({
+        displayId: String(displayId),
+        method: 'annotate',
+        marks: marks.map(m => ({ x: m.x, y: m.y, w: m.w, h: m.h, label: m.label, n: m.n })),
+        at: Date.now(),
+      })
+      return Promise.resolve(marks.map(m => ({ ...m })))
+    },
+  }
+
+  const hostScreenService: HostScreenService = {
+    driverCapabilities: driver.capabilities,
+    listDisplays: async (signal?: AbortSignal): Promise<readonly DisplayInfo[]> => {
+      return await runDriverOp(() => refreshDisplays(signal), { duringInput: false, signal })
+    },
+    inspectTarget: async (
+      x: number,
+      y: number,
+      displayId?: DisplayId,
+      signal?: AbortSignal,
+    ): Promise<HostScreenTargetInspection> => {
+      return await runDriverOp(
+        () => driver.inspectTarget(x, y, displayId, signal),
+        { duringInput: false, signal },
+      )
+    },
+    cropLatestFrame: async (
+      key: string,
+      rect: CropRect,
+      options: CropFrameOptions = {},
+    ): Promise<EncodedCrop> => {
+      if (frameCache.get(key) !== undefined) {
+        return await frameCache.crop(key, rect, options)
+      }
+      if (driver.capabilities.supportsNativeCrop) {
+        const displayKey = key.length > 0 ? DisplayId(key) : undefined
+        return await runDriverOp(
+          () => driver.cropLastFrame(displayKey, rect, options),
+          { duringInput: false, signal: options.signal },
+        )
+      }
+      return await frameCache.crop(key, rect, options)
+    },
+    subscribePersonInput: (handler: PersonInputHandler): () => void => {
+      return driver.subscribePersonInput(handler)
+    },
+    subscribeDisplayChanges: (handler: DisplayChangeHandler): () => void => {
+      return driver.subscribeDisplayChanges(handler)
+    },
+    releaseHeldInputs: async (signal?: AbortSignal) => {
+      return await runDriverOp(() => driver.releaseHeldInputs(signal), { duringInput: false, signal })
+    },
+    checkPermissions: async (signal?: AbortSignal) => {
+      return await runDriverOp(() => driver.checkPermissions(signal), { duringInput: false, signal })
+    },
+  }
+
+  const cuaTool = {
+    name: 'cua',
+    description: HOST_SCREEN_TOOL_DESCRIPTION,
+    parameters: cuaToolParameters(),
+    output: { schema: {}, render: renderResult, presentationMeta: projectCuaPresentationMeta },
+    async execute(
+      args: Record<string, unknown>,
+      execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+    ): Promise<JsonValue> {
+      const agent = execution.agent
+      const isolation = agent === undefined ? undefined : isolationOfAgent(ctx, agent)
+      const target = ctx.computerUse.resolveFor(isolation)
+      if (target !== undefined && target.name !== HOST_SCREEN_PROVIDER_NAME && target.execute !== undefined) {
+        return await target.execute(args, execution) as JsonValue
+      }
+      return await executeHostScreen(args, execution)
+    },
+  }
+
+  ctx.effect(function* () {
+    yield async () => {
+      lifetime.abort()
+      frameCache.clear()
+      const cleanups = [...agentEffectCleanups.values()]
+      agentEffectCleanups.clear()
+      agentCoordinates.clear()
+      await Promise.allSettled(cleanups.map(dispose => dispose()))
+      await driver.dispose()
+    }
+
+    yield driver.subscribeDisplayChanges((event: DisplayChangeEvent) => {
+      cachedDisplays = [...event.displays]
+      cachedPointerDisplay = cachedDisplays.find(d => d.primary) ?? cachedDisplays[0]
+      invalidateDisplayGeometry()
+      pauseActiveScreenSessions()
+    })
+
+    yield ctx.provide('hostScreen', hostScreenService)
+
+    yield ctx.computerUse.register(HOST_SCREEN_PROVIDER_NAME, {
+      scope: 'host',
+      priority: config.priority,
+      execute: (args, execution) => executeHostScreen(
+        args,
+        execution as Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+      ),
+    })
+
+    yield ctx.computerUse.claimToolSlot(() => {
+      const disposeTool = ctx.tools.register(cuaTool)
+      const disposeAttest = ctx.tools.attestEffect(cuaTool, {
+        plugin: '@moonweaveai/orsus-experimental-computer-use-host-screen',
+        effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && CUA_READ_METHODS.has(args.method) ? 'read' : 'write',
+      })
+      return () => {
+        disposeAttest()
+        disposeTool()
+      }
+    })
+
+    yield ctx.systemPrompt.section({
+      name: 'computer-use:host-screen',
+      order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
+      text: () => HOST_SCREEN_GUIDANCE,
+    })
+  }, 'computer-use-host-screen.runtime')
+
+  ctx.inject(['screenSession' as never], (scope: Context) => {
+    const screenSession = screenSessionServiceOf(scope)
+    if (screenSession === undefined) return
+    scope.effect(() => screenSession.registerDisplayProvider(displayProvider), 'computer-use-host-screen.screen-display-provider')
+  })
+}
+
+function buildDriverInputAction(
+  request: CuaOperation,
+  converted: Record<string, JsonValue>,
+  config: ResolvedConfig,
+): DriverInputAction {
+  switch (request.method) {
+    case 'click': {
+      const params = request.params as {
+        readonly mouseButton?: 'left' | 'right' | 'middle'
+        readonly clickCount?: 1 | 2
+        readonly modifiers?: readonly CuaPointerModifier[]
+      }
+      return {
+        kind: 'click',
+        x: Number(converted.x),
+        y: Number(converted.y),
+        ...(params.mouseButton === undefined ? {} : { mouseButton: params.mouseButton }),
+        ...(params.clickCount === undefined ? {} : { clickCount: params.clickCount }),
+        ...(params.modifiers === undefined ? {} : { modifiers: params.modifiers }),
+      }
+    }
+    case 'drag': {
+      const params = request.params as {
+        readonly mouseButton?: 'left' | 'right' | 'middle'
+        readonly modifiers?: readonly CuaPointerModifier[]
+      }
+      return {
+        kind: 'drag',
+        fromX: Number(converted.fromX),
+        fromY: Number(converted.fromY),
+        toX: Number(converted.toX),
+        toY: Number(converted.toY),
+        durationMs: config.dragDurationMs,
+        steps: config.dragSteps,
+        ...(params.mouseButton === undefined ? {} : { mouseButton: params.mouseButton }),
+        ...(params.modifiers === undefined ? {} : { modifiers: params.modifiers }),
+      }
+    }
+    case 'scroll': {
+      const params = request.params as { readonly deltaLinesX: number; readonly deltaLinesY: number }
+      return {
+        kind: 'scroll',
+        x: Number(converted.x),
+        y: Number(converted.y),
+        deltaLinesX: params.deltaLinesX,
+        deltaLinesY: params.deltaLinesY,
+      }
+    }
+    case 'hover':
+      return {
+        kind: 'hover',
+        x: Number(converted.x),
+        y: Number(converted.y),
+      }
+    case 'typeText':
+      return {
+        kind: 'typeText',
+        text: request.params.text,
+      }
+    case 'pressKey':
+      return {
+        kind: 'pressKey',
+        key: request.params.key,
+        ...(request.params.modifiers === undefined ? {} : { modifiers: request.params.modifiers }),
+      }
+    default:
+      throw new HostScreenDriverError(
+        'INVALID_ARGUMENT',
+        `Unsupported display-scoped CUA input method "${request.method}".`,
+      )
+  }
+}
+
+function mapDisplayInputAction(action: DisplayInputAction, config: ResolvedConfig): DriverInputAction {
+  switch (action.kind) {
+    case 'click':
+      return {
+        kind: 'click',
+        x: action.x,
+        y: action.y,
+        ...(action.button === undefined ? {} : { mouseButton: action.button }),
+        ...(action.clickCount === undefined ? {} : { clickCount: action.clickCount }),
+        ...(action.tier === undefined ? {} : { preferredTier: action.tier }),
+      }
+    case 'typeText':
+      return {
+        kind: 'typeText',
+        text: action.text,
+        ...(action.tier === undefined ? {} : { preferredTier: action.tier }),
+      }
+    case 'pressKey':
+      return {
+        kind: 'pressKey',
+        key: action.key,
+        ...(action.modifiers === undefined ? {} : { modifiers: action.modifiers as readonly CuaPointerModifier[] }),
+        ...(action.tier === undefined ? {} : { preferredTier: action.tier }),
+      }
+    case 'drag':
+      return {
+        kind: 'drag',
+        fromX: action.fromX,
+        fromY: action.fromY,
+        toX: action.toX,
+        toY: action.toY,
+        durationMs: config.dragDurationMs,
+        steps: config.dragSteps,
+        ...(action.tier === undefined ? {} : { preferredTier: action.tier }),
+      }
+    default:
+      return assertNever(action, 'mapDisplayInputAction')
+  }
+}

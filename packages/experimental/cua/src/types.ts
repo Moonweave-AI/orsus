@@ -67,6 +67,8 @@ export interface CuaBeforeActionTarget {
   readonly title?: string | undefined
   /** Target bounding rectangle in coordinates when resolved. */
   readonly bounds?: CuaBounds | undefined
+  /** Whether accessibility inspection identified the target or focused control as a secure password/credential field. */
+  readonly isSecureField?: boolean | undefined
 }
 /** Input operation names gated by the `cua/before-action` waterfall before OS dispatch. */
 export type CuaBeforeActionKind =

@@ -517,3 +517,47 @@ describe('CU-6 cua/before-action Cordis waterfall', () => {
     expect(h.fake.calls.at(-1)).toMatchObject({ method: 'typeText', params: { appHandle: 'app-mail', text: 'drop' } })
   })
 })
+
+describe('CU-3 host-scope priority delegation', () => {
+  it('delegates host-scope calls to a higher-priority host provider even when dsh-cua owns the tool slot', async () => {
+    const h = await setupHarness({ fullDisplay: false })
+    const { ComputerUseProviderName } = await import('@moonweaveai/orsus-computer-use/brand')
+    const delegatedCalls: Array<Record<string, unknown>> = []
+    const disposeHostScreen = h.ctx.computerUse.register(ComputerUseProviderName('computer-use-host-screen'), {
+      scope: 'host',
+      priority: 10,
+      execute: async (args) => {
+        delegatedCalls.push(args)
+        return {
+          platform: 'macos',
+          permissions: { accessibility: true, screenRecording: true },
+          sessionLocked: false,
+          methods: ['getCapabilities', 'screenshot', 'click', 'drag', 'scroll', 'hover', 'typeText', 'pressKey', 'annotate'],
+          coordinateSpace: 'screenshot-pixels',
+          browser: false,
+          fullDisplay: true,
+        }
+      },
+    })
+    try {
+      // Undefined isolation (no environmentBindings) resolves to 'host' -> delegates to priority 10 provider.
+      const resUndefined = await h.execute('getCapabilities', {})
+      expect(resUndefined.isError, JSON.stringify(resUndefined.content)).toBe(false)
+      expect(resUndefined.value).toMatchObject({ fullDisplay: true })
+      expect(delegatedCalls).toHaveLength(1)
+      expect(h.fake.calls).toHaveLength(0)
+
+      // Explicit 'same-world' isolation also delegates to priority 10 host provider.
+      h.ctx.provide('environmentBindings' as never, {
+        current: () => ({ data: { isolation: 'same-world' } }),
+      } as never)
+      const resSameWorld = await h.execute('getCapabilities', {})
+      expect(resSameWorld.isError, JSON.stringify(resSameWorld.content)).toBe(false)
+      expect(resSameWorld.value).toMatchObject({ fullDisplay: true })
+      expect(delegatedCalls).toHaveLength(2)
+      expect(h.fake.calls).toHaveLength(0)
+    } finally {
+      await disposeHostScreen()
+    }
+  })
+})

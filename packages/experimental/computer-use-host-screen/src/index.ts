@@ -1,0 +1,173 @@
+/**
+ * Host full-screen computer-use provider Cordis plugin (`@moonweaveai/orsus-experimental-computer-use-host-screen`).
+ * Selects the OS-native {@link HostScreenDriver} (macOS ScreenCaptureKit + CGEventTap in CU-3;
+ * Windows in CU-4; Linux in CU-5), registers in `ctx.computerUse` with `scope: 'host'`, mounts
+ * `ScreenDisplayProvider` on `ctx.screenSession`, and provides `ctx.hostScreen`.
+ * @module @moonweaveai/orsus-experimental-computer-use-host-screen
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type {} from '@moonweaveai/orsus-agent'
+import type {} from '@moonweaveai/orsus-computer-use'
+import type {} from '@moonweaveai/orsus-subprocess'
+import type {} from '@moonweaveai/orsus-system-prompt'
+import type {} from '@moonweaveai/orsus-tools'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import { Config, resolveConfig, type ConfigInput, type ResolvedConfig } from './config.ts'
+import { createLinuxHostScreenDriver } from './drivers/linux/index.ts'
+import { createMacosHostScreenDriver } from './drivers/macos/index.ts'
+import { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
+import { mountHostScreenProvider } from './provider.ts'
+import { HostScreenDriverError, type HostScreenDriver } from './types.ts'
+
+export { Config, resolveConfig } from './config.ts'
+export type { ConfigInput, ResolvedConfig } from './config.ts'
+export {
+  encodeImageBuffer,
+  HostScreenFrameCache,
+  mimeTypeForFormat,
+  prepareModelScreenshotFrame,
+  type CachedFullFrame,
+  type EncodedBufferResult,
+  type PreparedModelFrame,
+} from './encode.ts'
+export {
+  FAKE_HOST_SCREEN_CAPABILITIES,
+  FakeHostScreenDriver,
+  type FakeHostScreenDriverOptions,
+  type FakeInspectTarget,
+  type FakeWindowLayer,
+  type RecordedFakeInput,
+} from './fake-driver.ts'
+export { createLinuxHostScreenDriver } from './drivers/linux/index.ts'
+export {
+  createMacosHostScreenDriver,
+  MACOS_HOST_SCREEN_CAPABILITIES,
+  type MacosHostScreenDriverOptions,
+} from './drivers/macos/index.ts'
+export { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
+export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider } from './provider.ts'
+export * from './types.ts'
+
+/** Cordis plugin name. */
+export const name = 'experimental-computer-use-host-screen'
+
+/** Services required before `computer-use-host-screen` activates. */
+export const inject = ['computerUse', 'tools', 'systemPrompt', 'agents'] as const
+
+/** Factory returning a {@link HostScreenDriver} for custom platforms or tests. */
+export type HostScreenDriverFactory = (
+  ctx: Context,
+  config: ResolvedConfig,
+  signal: AbortSignal,
+) => Promise<HostScreenDriver> | HostScreenDriver
+
+/** Optional same-process dependencies accepted by {@link createHostScreenPlugin}. */
+export interface HostScreenPluginOptions {
+  /** Explicit driver instance or factory (used in tests and custom platform integration). */
+  readonly driver?: HostScreenDriver | HostScreenDriverFactory | undefined
+  /** Optional clock passed to the macOS monitor polling loop. */
+  readonly clock?: Clock | undefined
+  /** Optional platform override (`process.platform` by default). */
+  readonly platform?: NodeJS.Platform | undefined
+  /** Optional dynamic provider returning live Orsus Electron process PIDs to exclude from capture. */
+  readonly resolveExcludedPids?: (() => readonly number[]) | undefined
+}
+
+/** Cordis plugin object providing `ctx.hostScreen`, `fullDisplay: true` CUA, and `ScreenDisplayProvider`. */
+export interface HostScreenPlugin {
+  /** Cordis plugin name. */
+  readonly name: typeof name
+  /** Required Cordis services. */
+  readonly inject: typeof inject
+  /** Validated configuration schema. */
+  readonly Config: typeof Config
+  /**
+   * Prepare the selected host-screen driver and register the provider on `ctx`.
+   * @param ctx - Host Cordis context.
+   * @param config - validated plugin configuration.
+   * @returns completion once the driver is prepared and mounted.
+   */
+  apply(ctx: Context, config: ConfigInput): Promise<void>
+}
+
+async function resolveDefaultDriver(
+  ctx: Context,
+  config: ResolvedConfig,
+  options: HostScreenPluginOptions,
+  signal: AbortSignal,
+): Promise<HostScreenDriver> {
+  if (options.driver !== undefined) {
+    return typeof options.driver === 'function'
+      ? await options.driver(ctx, config, signal)
+      : options.driver
+  }
+  const platform = options.platform ?? process.platform
+  if (platform === 'darwin') {
+    const subprocess = ctx.get('subprocess')
+    if (subprocess === undefined) {
+      throw new HostScreenDriverError(
+        'HELPER_CRASHED',
+        'macOS host-screen driver requires the subprocess service (`ctx.subprocess`).',
+      )
+    }
+    return await createMacosHostScreenDriver({
+      subprocess,
+      config,
+      clock: options.clock,
+      resolveExcludedPids: options.resolveExcludedPids,
+      log: (message) => { ctx.logger.debug(message) },
+    }, signal)
+  }
+  if (platform === 'win32') {
+    return createWindowsHostScreenDriver(config)
+  }
+  if (platform === 'linux') {
+    return createLinuxHostScreenDriver(config)
+  }
+  throw new HostScreenDriverError(
+    'HOST_SCREEN_DRIVER_UNIMPLEMENTED',
+    `Unsupported host-screen platform "${platform}".`,
+  )
+}
+
+/**
+ * Build the host-screen Cordis plugin over explicit test or platform dependencies;
+ * the module itself is the default plugin selecting the live OS driver.
+ * @param options - driver override, clock, platform override, or excluded PID resolver.
+ * @returns Cordis plugin object.
+ */
+export function createHostScreenPlugin(options: HostScreenPluginOptions = {}): HostScreenPlugin {
+  return {
+    name,
+    inject,
+    Config,
+    apply: async (ctx, configInput) => {
+      await start(ctx, configInput, options)
+    },
+  }
+}
+
+/**
+ * Validate configuration, prepare the platform host-screen driver, and register
+ * `ctx.hostScreen`, `fullDisplay: true` CUA, and `ScreenDisplayProvider`.
+ * @param ctx - Host Cordis context.
+ * @param config - plugin configuration.
+ * @returns completion after driver preparation and registration.
+ */
+export async function apply(ctx: Context, config: ConfigInput = {}): Promise<void> {
+  await start(ctx, config, {})
+}
+
+async function start(ctx: Context, configInput: ConfigInput, options: HostScreenPluginOptions): Promise<void> {
+  const resolved = resolveConfig(configInput)
+  const controller = new AbortController()
+  const preparing = resolveDefaultDriver(ctx, resolved, options, controller.signal)
+  ctx.effect(() => async () => {
+    controller.abort()
+    await preparing.catch(() => {})
+  }, 'computer-use-host-screen.preparation')
+  const driver = await preparing
+  controller.signal.throwIfAborted()
+  await mountHostScreenProvider(ctx, resolved, driver)
+}

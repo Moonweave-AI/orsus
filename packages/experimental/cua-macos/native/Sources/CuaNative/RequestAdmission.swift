@@ -55,4 +55,17 @@ struct RequestParameters: Sendable {
         }
     }
     func point(_ x: String = "x", _ y: String = "y") throws -> WindowPoint { WindowPoint(x: try number(x), y: try number(y)) }
+    func optionalInt32Set(_ key: String) throws -> Set<Int32> {
+        guard let value = values[key] else { return [] }
+        guard case .array(let items) = value else { throw Self.invalid("\(key) must be an array of positive integers") }
+        var result: Set<Int32> = []
+        for item in items {
+            guard let num = item.number, num.isFinite, num.rounded(.towardZero) == num,
+                  num >= 1, num <= Double(Int32.max), let pid = Int32(exactly: num) else {
+                throw Self.invalid("\(key) must contain positive 32-bit integers")
+            }
+            result.insert(pid)
+        }
+        return result
+    }
 }
