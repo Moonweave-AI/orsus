@@ -112,6 +112,7 @@ async function setupTakeoverHarness(options: {
   readonly driver?: SteppedDragFakeDriver
   readonly thresholdPx?: number
   readonly resumeAfterMs?: number
+  readonly personInputPolicy?: 'takeover-on-input' | 'coexist'
 } = {}) {
   const ctx = new Context()
   const clock: FakeClock = createFakeClock(new Date('2026-12-16T12:00:00Z'))
@@ -136,7 +137,11 @@ async function setupTakeoverHarness(options: {
   })
 
   const driver = options.driver ?? new SteppedDragFakeDriver({ now: () => clock.now().getTime() })
-  await ctx.plugin(createHostScreenPlugin({ driver, clock }), { captureFormat: 'png', dragSteps: 6 })
+  await ctx.plugin(createHostScreenPlugin({ driver, clock }), {
+    captureFormat: 'png',
+    dragSteps: 6,
+    ...(options.personInputPolicy === undefined ? {} : { personInputPolicy: options.personInputPolicy }),
+  })
 
   const handle = await ctx.agents.create({
     sessionId: SessionId('host-takeover-session'),
@@ -471,5 +476,29 @@ describe('CU-10b HostScreenTakeoverCoordinator & provider takeover integration',
     coordinator.dispose()
     coordinator.dispose()
     expect(coordinator.activeGateCount()).toBe(0)
+  })
+
+  it('keeps working undisturbed under personInputPolicy="coexist" when the person uses their own mouse and keyboard while explicit pause/stop still act immediately', async () => {
+    const h = await setupTakeoverHarness({ personInputPolicy: 'coexist' })
+    const { driver, ctx, screenHandle, execute } = h
+
+    // Large user mouse movement, clicks, and typing in their own window must NOT pause the agent.
+    driver.emitRawMonitorEvent({ kind: 'pointer-move', dx: 120, dy: 90 }, '0x0')
+    driver.emitRawMonitorEvent({ kind: 'pointer-button', button: 'left', pressed: true }, '0x0')
+    driver.emitRawMonitorEvent({ kind: 'key', key: 'a', pressed: true }, '0x0')
+    expect(ctx.screenSession.get(screenHandle.id)?.state.kind).toBe('working')
+    expect(ctx.screenSession.isHostInputBlocked(screenHandle.id)).toBe(false)
+
+    // Agent can still execute background CUA calls smoothly without being blocked by user input.
+    await execute('screenshot', {})
+    const clickResult = await execute('click', { x: 100, y: 120 })
+    expect(clickResult).toMatchObject({ isError: false, value: { dispatched: true } })
+    expect(ctx.screenSession.get(screenHandle.id)?.state.kind).toBe('working')
+
+    // Explicit manual pause (bar Hand button) and stop still pause/stop immediately.
+    ctx.screenSession.pin(screenHandle.id, true)
+    expect(ctx.screenSession.get(screenHandle.id)?.state).toMatchObject({ kind: 'paused', by: 'manual', pinned: true })
+    await ctx.screenSession.stop(screenHandle.id, { kind: 'human', id: 'person-1' }, { kind: 'bar-button' })
+    expect(ctx.screenSession.get(screenHandle.id)?.state).toMatchObject({ kind: 'finished', outcome: 'stopped' })
   })
 })

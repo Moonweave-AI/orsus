@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { Toast } from '@moonweaveai/orsus-client-ui-primitives/src/Toast.tsx'
 import { StateDot } from '@moonweaveai/orsus-client-ui-primitives/src/StateDot.tsx'
 import { ProviderMark } from '@moonweaveai/orsus-client-ui-primitives/src/ProviderMark.tsx'
+import { OrsusMark } from '@moonweaveai/orsus-client-ui-primitives/src/OrsusMark.tsx'
 import { IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconLinkOutlineRegular, IconPlusOutlineRegular, IconShieldOutlineRegular, IconSparkleRegular, IconUserOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives/src/icons/index.tsx'
 import { PasswordRecovery } from '@moonweaveai/orsus-client-ui-settings-account/src/client/PasswordRecovery.tsx'
 import { en, zh } from '@moonweaveai/orsus-client-ui-settings-account/src/client/locales.ts'
@@ -430,7 +431,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     <div className="titlebar" aria-hidden="true" />
     <aside className="welcome-brand">
       <img className="brand" src="assets/welcome-brand.svg" alt={m.welcomeBrand} width="261" height="72" />
-      <div className="brand-logo" aria-hidden="true"><span>C</span>{m.welcomeBrand}</div>
+      <div className="brand-logo" aria-hidden="true"><span><OrsusMark size={20} /></span>{m.welcomeBrand}</div>
       <div className="brand-showcase" aria-hidden="true">
         <div className="brand-inbox">
           <strong><IconShieldOutlineRegular size={14} />{m.welcomePreviewInbox}</strong>

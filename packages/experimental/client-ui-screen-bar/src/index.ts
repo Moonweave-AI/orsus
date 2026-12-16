@@ -7,8 +7,14 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { DEFAULT_SCREEN_BAR_CONFIG, resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
+import { DesktopScreenHostBridge } from './host-ipc-bridge.ts'
 
 export { Config, DEFAULT_SCREEN_BAR_CONFIG, resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
+export {
+  DesktopScreenHostBridge,
+  type DesktopScreenHostBridgeOptions,
+  type HostScreenIpcChannel,
+} from './host-ipc-bridge.ts'
 export {
   decodeOaf1Frame,
   encodeOaf1Frame,
@@ -33,11 +39,18 @@ export type * from './types.ts'
 export const name = 'experimental-client-ui-screen-bar'
 
 /**
- * Validate Host-side configuration for the floating screen bar package.
+ * Validate Host-side configuration and mount the Electron Main <-> Host screen IPC bridge
+ * when running inside the forked Desktop Host process.
  * Browser presentation and standalone bar mounting live in `./client`.
- * @param _ctx - Host Cordis context.
+ * @param ctx - Host Cordis context.
  * @param rawConfig - Optional configuration overrides validated via {@link resolveScreenBarConfig}.
  */
-export function apply(_ctx: Context, rawConfig: ScreenBarPluginConfig = DEFAULT_SCREEN_BAR_CONFIG): void {
-  resolveScreenBarConfig(rawConfig)
+export function apply(ctx: Context, rawConfig: ScreenBarPluginConfig = DEFAULT_SCREEN_BAR_CONFIG): void {
+  const resolved = resolveScreenBarConfig(rawConfig)
+  ctx.effect(() => {
+    const bridge = new DesktopScreenHostBridge(ctx, {
+      defaultAgentName: resolved.defaultAgentName,
+    })
+    return () => bridge.dispose()
+  }, 'screen-bar: desktop host ipc bridge')
 }

@@ -6,7 +6,10 @@
 
 import type { ReactNode } from 'react'
 import { Monitor } from 'lucide-react'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { DeskItem, DeskSignInState, DeskThumbnailFrame } from '../types.ts'
+import type { EnvironmentViewModel, EnvironmentViewState } from './model.ts'
+import type { EnvironmentViewKey, NS } from './locales.ts'
 import type { EnvironmentTranslate } from './SshProfileModal.tsx'
 import css from './environment-view.module.css'
 
@@ -69,5 +72,47 @@ export function DockChip(props: DockChipProps): ReactNode {
         {t(statusKey)}
       </span>
     </button>
+  )
+}
+
+/** Values injected per Session into {@link ComputerDockHeaderChip}. */
+export interface ComputerDockHeaderChipInjected {
+  /** Per-session Environment view model. */
+  readonly model: EnvironmentViewModel
+  /** Opens and restores the docked Computer Dock in the right sidebar. */
+  readonly onOpenDock: () => void
+  /** Reactive view state hook. */
+  readonly hooks: { readonly view: HostObservable<EnvironmentViewState> }
+}
+
+/** Props of {@link ComputerDockHeaderChip}. */
+export type ComputerDockHeaderChipProps =
+  & PropsRuntime<'conversation.session.header.actions'>
+  & PropsLocale<typeof NS>
+  & InjectFace<ComputerDockHeaderChipInjected>
+
+/**
+ * Conversation header chip rendered when the Computer Dock is collapsed (`'chip'`) and has desks or an active sign-in handoff.
+ * @param props - Slot runtime props, locale translator, per-session model, and dock opener.
+ * @returns Compact {@link DockChip} in the header bar, or `null` while expanded/docked or inactive.
+ */
+export function ComputerDockHeaderChip(props: ComputerDockHeaderChipProps): ReactNode {
+  const { onOpenDock, t } = props
+  const state = props.useView(value => value)
+  if (state.dockSize !== 'chip') return null
+  if (state.desks === undefined && state.signIn?.active !== true) return null
+  const activeDeskId = state.activeDeskId ?? state.desks?.activeDeskId
+  const activeDesk = activeDeskId === undefined
+    ? state.desks?.desks[0]
+    : state.desks?.desks.find(item => item.id === activeDeskId)
+  const translate: EnvironmentTranslate = (key: EnvironmentViewKey, params) => t(key, params)
+  return (
+    <DockChip
+      activeDesk={activeDesk}
+      signIn={state.signIn}
+      thumbnail={activeDesk === undefined ? undefined : state.thumbnails[activeDesk.id] ?? activeDesk.thumbnail}
+      onOpenDock={onOpenDock}
+      t={translate}
+    />
   )
 }

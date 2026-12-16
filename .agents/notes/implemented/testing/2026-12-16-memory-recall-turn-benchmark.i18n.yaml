@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for 2026-12-16-memory-recall-turn-benchmark.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/testing/2026-12-16-memory-recall-turn-benchmark.md
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark:
+  en: 0695cba629b430b4
+  zh: 1a1e2dffb926e6f7
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/problem:
+  en: 8c3ddb6a198d4543
+  zh: f440169eef454fbb
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/decision:
+  en: 638bc93dbdb5d4cc
+  zh: b67fd9832e4ac9a4
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/decision/workload-and-timing-boundary:
+  en: 89722d1a9b4bd513
+  zh: 4a20eacc4f01c6dc
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/decision/memory-endpoint-and-budgets:
+  en: 89cdafe45aee44f3
+  zh: f385a87136cbbceb
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/decision/desktop-pre-created-window-startup-measurement-pf-4:
+  en: 8ce4779db816469e
+  zh: 954acc2410cd54f1
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/calibration-evidence:
+  en: f1cb7a21d04dde41
+  zh: 7b64f57f0801bcf5
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/alternatives-considered:
+  en: 58acfa59d48e5008
+  zh: 4e4a722d1eec9097
+/agent-note-tier-0-embedded-memory-recall-and-reply-path-retain-benchmark/consequences:
+  en: 53f88c93b0de8d1f
+  zh: 18f6359cabcc858b

@@ -346,13 +346,38 @@ export class ScreenBarVoiceCapture {
       this.workletNode = worklet
 
       if (typeof MessageChannel !== 'undefined' && this.sink.attachPort !== undefined) {
-        const channel = new MessageChannel()
-        this.relayPort = channel.port1
-        this.sink.attachPort(channel.port2, {
+        const portConfig: ScreenBarAudioPortConfig = {
           streamId: this.streamId,
           sampleRate: this.sampleRate,
           channels: 1,
-        })
+        }
+        const channel = new MessageChannel()
+        const isElectronAppOrigin = typeof window !== 'undefined'
+          && typeof window.postMessage === 'function'
+          && window.location?.protocol === 'orsus-app:'
+        if (isElectronAppOrigin) {
+          try {
+            window.postMessage(
+              { type: 'orsus-screen-bar:attach-audio-port', config: portConfig },
+              window.location.origin,
+              [channel.port2],
+            )
+            this.relayPort = channel.port1
+          } catch (_error) {
+            channel.port1.close()
+            channel.port2.close()
+            this.relayPort = undefined
+          }
+        } else {
+          try {
+            this.sink.attachPort(channel.port2, portConfig)
+            this.relayPort = channel.port1
+          } catch (_error) {
+            channel.port1.close()
+            channel.port2.close()
+            this.relayPort = undefined
+          }
+        }
       }
 
       worklet.port.onmessage = (event: MessageEvent<unknown>) => {

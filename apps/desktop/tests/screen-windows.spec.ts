@@ -29,6 +29,10 @@ import {
 } from '../src/screen-ipc.ts'
 import { createScreenOverlayPreloadApi } from '../src/screen-overlay-preload.ts'
 import {
+  DesktopScreenShell,
+  type DesktopScreenTimingEntry,
+} from '../src/screen-shell.ts'
+import {
   ScreenOverlayWindowManager,
   serveScreenOverlayDocument,
   type ScreenOverlayBrowserWindowLike,
@@ -382,6 +386,49 @@ describe('ScreenBarWindow', () => {
 
     bar.dispose()
   })
+
+  it('keeps top-rail drag magnetized to workArea top, snaps across full display width, and shrinks to compact 56x56 orb bounds', async () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY, DISPLAY_SECONDARY])
+    const ipc = createFakeIpcMain()
+    const commands: ScreenCommandMessage[] = []
+    let win!: FakeBrowserWindow
+    const bar = new ScreenBarWindow({
+      preloadPath: '/app/lib/screen-bar-preload.cjs',
+      layout: { topMargin: 8 },
+      firstUseCompleted: true,
+      screenFacade: screen,
+      ipcMainFacade: ipc.facade,
+      now: () => 555,
+      onCommand: (message) => { commands.push(message) },
+      createWindow: (options) => {
+        win = new FakeBrowserWindow(options)
+        return win
+      },
+    })
+
+    // Top-docked at y = workArea.y (24) + topMargin (8) = 32.
+    expect(bar.bounds).toEqual({ x: 680, y: 32, width: 560, height: 56 })
+
+    // Drag along the top rail on display 1 -> y stays locked at 32, x clamps inside display 1.
+    expect(bar.dragAlongTopRail(150, 20)).toEqual({ x: 130, y: 32, width: 560, height: 56 })
+    // Release on the left third -> snaps to left slot (x = 16, y = 32).
+    expect(bar.finishTopRailDrag(150, 20)).toBe('left')
+    expect(bar.bounds).toEqual({ x: 16, y: 32, width: 560, height: 56 })
+    expect(commands.at(-1)?.command).toEqual({ action: 'snapPosition', position: 'left', displayId: 1 })
+
+    // Drag across onto secondary display (workArea x = 1920..4480) right third -> snaps to right of display 2 at y = 0 + 8 = 8.
+    expect(bar.finishTopRailDrag(4100, 20)).toBe('right')
+    expect(bar.currentDisplayId).toBe(2)
+    expect(bar.bounds).toEqual({ x: 3904, y: 8, width: 560, height: 56 })
+
+    // Collapsing to orb mode shrinks window to 56x56 snapped to top-right so rest of top edge is click-through.
+    bar.setState({ kind: 'working' })
+    expect(bar.setOrbMode(true)).toEqual({ x: 4408, y: 8, width: 56, height: 56 })
+    // Expanding restores full 560px width.
+    expect(bar.setOrbMode(false)).toEqual({ x: 3904, y: 8, width: 560, height: 56 })
+
+    bar.dispose()
+  })
 })
 
 describe('ScreenOverlayWindowManager', () => {
@@ -505,5 +552,71 @@ describe('ScreenOverlayWindowManager', () => {
     expect(screen.listenerCount('display-added')).toBe(0)
     expect(screen.listenerCount('display-removed')).toBe(0)
     expect(screen.listenerCount('display-metrics-changed')).toBe(0)
+  })
+
+  it('emits [orsus-timing] marks only when timingsEnabled is true', () => {
+    const callbacks = new Map<string, () => void>()
+    const shortcutBackend = {
+      register: vi.fn((accelerator: string, callback: () => void) => {
+        callbacks.set(accelerator, callback)
+        return true
+      }),
+      unregister: vi.fn((accelerator: string) => { callbacks.delete(accelerator) }),
+      isRegistered: vi.fn((accelerator: string) => callbacks.has(accelerator)),
+    }
+    const timings: DesktopScreenTimingEntry[] = []
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    try {
+      const enabledShell = new DesktopScreenShell({
+        barPreloadPath: '/tmp/bar-preload.cjs',
+        overlayPreloadPath: '/tmp/overlay-preload.cjs',
+        platform: 'darwin',
+        shortcutBackend,
+        screenFacade: new FakeScreenFacade([DISPLAY_PRIMARY]),
+        ipcMainFacade: createFakeIpcMain().facade,
+        createBarWindow: options => new FakeBrowserWindow(options),
+        createOverlayWindow: options => new FakeBrowserWindow(options),
+        sendToHost: vi.fn(),
+        timingsEnabled: true,
+        onTiming: (entry) => { timings.push(entry) },
+      })
+      enabledShell.start()
+      callbacks.get('Control+Alt+Space')?.()
+      enabledShell.dispose()
+
+      expect(timings.map(entry => entry.label)).toEqual([
+        'screen.shell-start',
+        'screen.shortcut-to-bar-show',
+      ])
+      expect(timings.every(entry => Number.isFinite(entry.durationMs) && entry.durationMs >= 0)).toBe(true)
+      expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining('[orsus-timing] screen.shell-start'))
+      expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining('[orsus-timing] screen.shortcut-to-bar-show'))
+
+      timings.length = 0
+      infoSpy.mockClear()
+      callbacks.clear()
+
+      const quietShell = new DesktopScreenShell({
+        barPreloadPath: '/tmp/bar-preload.cjs',
+        overlayPreloadPath: '/tmp/overlay-preload.cjs',
+        platform: 'darwin',
+        shortcutBackend,
+        screenFacade: new FakeScreenFacade([DISPLAY_PRIMARY]),
+        ipcMainFacade: createFakeIpcMain().facade,
+        createBarWindow: options => new FakeBrowserWindow(options),
+        createOverlayWindow: options => new FakeBrowserWindow(options),
+        sendToHost: vi.fn(),
+        timingsEnabled: false,
+        onTiming: (entry) => { timings.push(entry) },
+      })
+      quietShell.start()
+      callbacks.get('Control+Alt+Space')?.()
+      quietShell.dispose()
+
+      expect(timings).toEqual([])
+      expect(infoSpy).not.toHaveBeenCalled()
+    } finally {
+      infoSpy.mockRestore()
+    }
   })
 })

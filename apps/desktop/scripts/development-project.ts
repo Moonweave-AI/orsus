@@ -7,6 +7,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -148,27 +149,60 @@ export function prepareDevelopmentProject(options: DevelopmentProjectOptions): s
     throw new Error('desktop development: apps/desktop-host/lib/index.js is missing; run pnpm run build')
   }
 
-  removeOwnedPath(options.projectDir)
-  createDevelopmentProjectMetadata(options.projectDir, options.release)
-  const destinationModules = join(options.projectDir, 'node_modules')
-  mkdirSync(destinationModules, { recursive: true })
-  const names = [
-    ...mirrorDependencyLinks(options.dependencyDir, destinationModules),
-    ...mirrorWorkspaceDependencies([options.cliDir, options.hostDir], destinationModules),
-  ]
-  const dshLink = join(destinationModules, '@moonweaveai', 'orsus')
-  removeOwnedPath(dshLink)
-  linkDirectory(options.cliDir, dshLink)
-  const hostLink = join(destinationModules, '@moonweaveai', 'orsus-desktop-host')
-  removeOwnedPath(hostLink)
-  linkDirectory(options.hostDir, hostLink)
-  const sharedPackages = [...new Set([...names, '@moonweaveai/orsus', '@moonweaveai/orsus-desktop-host'])].flatMap((name) => {
-    const manifest = readManifest(join(destinationModules, name, 'package.json'))
-    return typeof manifest.version === 'string' ? [{ name, version: manifest.version, path: `node_modules/${name}` }] : []
-  })
-  assertNoExcludedDesktopPackages(sharedPackages.map(pkg => pkg.name), 'desktop development')
-  const runtime: DesktopRuntimeDescriptor = { schemaVersion: 1, release: options.release,
-    ...desktopTargetPlatform(options.target), sharedPackages, files: [] }
-  writeFileSync(join(options.projectDir, DESKTOP_RUNTIME_FILE), `${JSON.stringify(runtime, undefined, 2)}\n`)
-  return options.projectDir
+  const parentDir = dirname(options.projectDir)
+  mkdirSync(parentDir, { recursive: true })
+  const stamp = `${String(process.pid)}-${String(Date.now())}-${Math.random().toString(36).slice(2, 8)}`
+  const stagingDir = `${options.projectDir}.staging-${stamp}`
+  const previousDir = `${options.projectDir}.prev-${stamp}`
+  try {
+    createDevelopmentProjectMetadata(stagingDir, options.release)
+    const destinationModules = join(stagingDir, 'node_modules')
+    mkdirSync(destinationModules, { recursive: true })
+    const names = [
+      ...mirrorDependencyLinks(options.dependencyDir, destinationModules),
+      ...mirrorWorkspaceDependencies([options.cliDir, options.hostDir], destinationModules),
+    ]
+    const dshLink = join(destinationModules, '@moonweaveai', 'orsus')
+    removeOwnedPath(dshLink)
+    linkDirectory(options.cliDir, dshLink)
+    const hostLink = join(destinationModules, '@moonweaveai', 'orsus-desktop-host')
+    removeOwnedPath(hostLink)
+    linkDirectory(options.hostDir, hostLink)
+    const sharedPackages = [...new Set([...names, '@moonweaveai/orsus', '@moonweaveai/orsus-desktop-host'])].flatMap((name) => {
+      const manifest = readManifest(join(destinationModules, name, 'package.json'))
+      return typeof manifest.version === 'string' ? [{ name, version: manifest.version, path: `node_modules/${name}` }] : []
+    })
+    assertNoExcludedDesktopPackages(sharedPackages.map(pkg => pkg.name), 'desktop development')
+    const runtime: DesktopRuntimeDescriptor = { schemaVersion: 1, release: options.release,
+      ...desktopTargetPlatform(options.target), sharedPackages, files: [] }
+    writeFileSync(join(stagingDir, DESKTOP_RUNTIME_FILE), `${JSON.stringify(runtime, undefined, 2)}\n`)
+
+    let hadPrevious = false
+    try {
+      lstatSync(options.projectDir)
+      hadPrevious = true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    if (hadPrevious) {
+      renameSync(options.projectDir, previousDir)
+    }
+    try {
+      renameSync(stagingDir, options.projectDir)
+    } catch (swapError) {
+      if (hadPrevious) {
+        try { renameSync(previousDir, options.projectDir) } catch (_restoreError) {
+          // Preserve the original swap failure if rollback also fails.
+        }
+      }
+      throw swapError
+    }
+    if (hadPrevious) {
+      removeOwnedPath(previousDir)
+    }
+    return options.projectDir
+  } catch (error) {
+    removeOwnedPath(stagingDir)
+    throw error
+  }
 }

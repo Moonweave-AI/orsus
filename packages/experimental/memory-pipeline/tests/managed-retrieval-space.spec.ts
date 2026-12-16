@@ -1,4 +1,4 @@
-/** Managed space provenance across authorized source indexing, writes, and retrieval. */
+/** Managed space identity across authorized source indexing, writes, and retrieval. */
 
 import type { ManagedEmbeddingSpace } from '@moonweaveai/orsus-experimental-memory-models'
 import { expect, it, onTestFinished, vi } from 'vitest'

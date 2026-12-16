@@ -84,6 +84,7 @@ const HOST_SCREEN_TOOL_DESCRIPTION = 'Observe and operate the local Host compute
 const HOST_SCREEN_GUIDANCE = `Host full-screen computer use (\`cua\`) is active with \`fullDisplay: true\`.
 - Call \`screenshot\` without \`appHandle\` to capture the full display (Orsus windows are excluded automatically) and establish \`screenshot-pixels\` coordinates.
 - Display-scoped \`click\`, \`drag\`, \`scroll\`, \`hover\`, \`typeText\`, and \`pressKey\` operate directly on the display without \`appHandle\`; pass \`intent\` ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.
+- Display input dispatches use the agent's own virtual cursor and background window routing without hijacking the person's physical cursor or active foreground window.
 - Use \`annotate\` to draw numbered overlay callouts without dispatching OS input.
 - Never attempt to type into password or secure fields; secure fields are refused before dispatch.`
 
@@ -416,7 +417,11 @@ export async function mountHostScreenProvider(
         })
       }
 
-      if (boundScreenSession !== undefined && activeCoordinator !== undefined) {
+      if (
+        boundScreenSession !== undefined
+        && activeCoordinator !== undefined
+        && (config.personInputPolicy !== 'coexist' || driverAction.preferredTier === 3)
+      ) {
         if (driverAction.kind === 'typeText' && Array.from(driverAction.text).length > 1) {
           const chars = Array.from(driverAction.text)
           const stepResult = await activeCoordinator.runTier3Steps(
@@ -701,12 +706,21 @@ export async function mountHostScreenProvider(
     )
     const { receipt, interruptedByTakeover } = dispatched
 
+    const activityX = request.method === 'drag' && typeof converted.toX === 'number'
+      ? Number(converted.toX)
+      : inspectX
+    const activityY = request.method === 'drag' && typeof converted.toY === 'number'
+      ? Number(converted.toY)
+      : inspectY
+    const resolvedLabel = inspection.title ?? inspection.app.name
+
     emitActivity({
       sessionId: agent.id,
       agentName: agentDisplayName(agent),
       method: request.method,
-      ...(inspectX === undefined ? {} : { x: inspectX }),
-      ...(inspectY === undefined ? {} : { y: inspectY }),
+      ...(activityX === undefined ? {} : { x: activityX }),
+      ...(activityY === undefined ? {} : { y: activityY }),
+      ...(resolvedLabel === undefined ? {} : { targetLabel: resolvedLabel }),
       ...(inspection.bounds === undefined ? {} : { targetBounds: inspection.bounds }),
       tier: receipt.tier,
       at: Date.now(),
@@ -901,6 +915,7 @@ export async function mountHostScreenProvider(
     const coordinator = new HostScreenTakeoverCoordinator({
       screenSession,
       hostScreen: hostScreenService,
+      personInputPolicy: config.personInputPolicy,
       onReleaseError: (error: unknown) => {
         scope.logger.warn('[host-screen] failed to release held inputs on takeover', { error })
       },

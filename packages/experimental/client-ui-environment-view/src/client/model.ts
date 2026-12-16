@@ -118,6 +118,28 @@ export type ViewNotice =
   | 'container-failed'
   | 'pause-failed'
 
+/** Historical CUA step frame focused from the conversation transcript inside the Computer Dock. */
+export interface FocusedStepFrame {
+  /** Originating tool call identifier. */
+  readonly callId: string
+  /** Surface kind recorded on the step (`'browser'` or `'computer'`). */
+  readonly surface: 'browser' | 'computer'
+  /** Action method recorded on the step (e.g. `click`, `type`, `navigate`). */
+  readonly method: string
+  /** Compact human-readable caption summarizing the step. */
+  readonly caption: string
+  /** Optional durable frame attachment identifier. */
+  readonly frameAttachmentId?: string | undefined
+  /** Resolved blob/data image URL when the frame attachment loaded. */
+  readonly imageSrc?: string | undefined
+  /** Optional target application name. */
+  readonly targetApp?: string | undefined
+  /** Optional target element label. */
+  readonly targetLabel?: string | undefined
+  /** Optional capture timestamp in epoch milliseconds. */
+  readonly timestamp?: number | undefined
+}
+
 /** Observable state of the Environment tab. */
 export interface EnvironmentViewState {
   /** Whether the status read is pending, done, or failed. */
@@ -170,6 +192,8 @@ export interface EnvironmentViewState {
   readonly deskBusy: boolean
   /** Latest desk or full-screen error message, if any. */
   readonly deskError: string | undefined
+  /** Historical CUA step frame currently inspected inside the Computer Dock, or `null` when showing live view. */
+  readonly focusedStepFrame: FocusedStepFrame | null
 }
 
 /** Byte channel to the desktop's VNC server, for the VNC surface. */
@@ -250,7 +274,7 @@ export class EnvironmentViewModel {
       screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined, routineResult: undefined,
       paused: false, controlPlane: undefined, controlBusy: false, busy: false, notice: undefined,
       hostDesktopStatus: undefined, dockSize: 'docked', desks: undefined, activeDeskId: undefined,
-      thumbnails: {}, signIn: undefined, deskBusy: false, deskError: undefined,
+      thumbnails: {}, signIn: undefined, deskBusy: false, deskError: undefined, focusedStepFrame: null,
     })
   }
 
@@ -319,6 +343,39 @@ export class EnvironmentViewModel {
   /** Cycle the Computer Dock through `'chip' -> 'docked' -> 'expanded' -> 'chip'` (`⇧⌘\`). */
   cycleDockSize(): void {
     this.setDockSize(nextComputerDockSize(this.state.getSnapshot().dockSize))
+  }
+
+  /**
+   * Focus a recorded CUA step frame inside the Computer Dock replay bar.
+   * @param frame - step metadata and optional resolved screenshot URL.
+   */
+  focusStepFrame(frame: FocusedStepFrame): void {
+    const current = this.state.getSnapshot().focusedStepFrame
+    if (
+      current !== null
+      && current.callId === frame.callId
+      && (frame.imageSrc === undefined || current.imageSrc === frame.imageSrc)
+    ) {
+      return
+    }
+    this.patch({ focusedStepFrame: frame })
+  }
+
+  /**
+   * Attach a lazily resolved screenshot URL to the currently focused step frame when its `callId` still matches.
+   * @param callId - tool call identifier owning the resolved image.
+   * @param imageSrc - object or data URL for the recorded screenshot.
+   */
+  setFocusedStepFrameImage(callId: string, imageSrc: string): void {
+    const current = this.state.getSnapshot().focusedStepFrame
+    if (current === null || current.callId !== callId) return
+    this.patch({ focusedStepFrame: { ...current, imageSrc } })
+  }
+
+  /** Clear the recorded step frame inspection and return the Computer Dock to its live surface. */
+  clearFocusedStepFrame(): void {
+    if (this.state.getSnapshot().focusedStepFrame === null) return
+    this.patch({ focusedStepFrame: null })
   }
 
   /** Refresh Desktop Strip desks, agents without computers, and `DK-4` runtime readiness. */

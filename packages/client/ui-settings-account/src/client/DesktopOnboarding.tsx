@@ -1,7 +1,7 @@
 /** Coordinates onboarding navigation, transitions and the shared native recharge page. */
 import type { ProductEventMap } from '@moonweaveai/orsus-client-product-analytics/client'
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconCheckOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconCheckOutlineRegular, OrsusMark } from '@moonweaveai/orsus-client-ui-primitives'
 import { hasOnboardingCredit } from './onboarding-balance.ts'
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import type { DesktopOnboardingProps } from './onboarding-contract.ts'
@@ -111,7 +111,7 @@ export function DesktopOnboarding({
       <section className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={review ? 'review' : step} lang={locale}
         aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
         <aside className={css.stepRail}>
-          <div className={css.mark}><span aria-hidden="true">{t('onboardingBrand').slice(0, 1)}</span><strong>{t('onboardingBrand')}</strong></div>
+          <div className={css.mark}><span aria-hidden="true"><OrsusMark size={20} className={css.markIcon} /></span><strong>{t('onboardingBrand')}</strong></div>
           <ol className={css.steps}>
             {stepLabels.map((label, index) => <li key={label} aria-current={index + 1 === stepNumber ? 'step' : undefined}>
               <span aria-hidden="true">{index + 1 < stepNumber ? <IconCheckOutlineRegular size={13} /> : index + 1}</span>{label}

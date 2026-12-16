@@ -68,6 +68,16 @@ function createProductApi(): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.updatesPresentation, handle) }
       },
     },
+    screen: {
+      open: detail => ipcRenderer.invoke(DESKTOP_IPC.screenOpen, detail) as Promise<void>,
+      isActive: () => ipcRenderer.invoke(DESKTOP_IPC.screenIsActive) as Promise<boolean>,
+      subscribe(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, state: { readonly active: boolean }): void => { listener(state) }
+        ipcRenderer.on(DESKTOP_IPC.screenStateChanged, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.screenStateChanged, handle) }
+      },
+      openPermissionSettings: kind => ipcRenderer.invoke(DESKTOP_IPC.screenOpenPermissionSettings, kind) as Promise<boolean>,
+    },
   }
 }
 

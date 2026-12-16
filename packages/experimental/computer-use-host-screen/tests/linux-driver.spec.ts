@@ -561,11 +561,11 @@ describe('CU-5 Linux X11 3-tier routing, releaseHeldInputs, XInput2 XTEST filter
     expect(state.xSendCalls[0]!.windowId).toBe(0x2400001)
     expect(state.xtestLog).toHaveLength(0)
 
-    // Tier 3: both AT-SPI and XSendEvent decline -> XTest synthesizes global pointer/button.
+    // Tier 3: both AT-SPI and XSendEvent decline -> XTest synthesizes global pointer/button and restores user pointer.
     state.xSendAccepts = false
     const r3 = await driver.dispatchInput(DisplayId('DP-1'), { kind: 'click', x: 12, y: 15, mouseButton: 'right' })
     expect(r3).toEqual({ dispatched: true, verified: false, tier: 3 })
-    expect(state.xtestLog).toEqual(['motion:12,15', 'button:right:down', 'button:right:up'])
+    expect(state.xtestLog).toEqual(['motion:12,15', 'button:right:down', 'button:right:up', 'motion:10,10'])
 
     // Interrupted Tier-3 drag with Shift modifier leaves button & modifier tracked until releaseHeldInputs().
     state.xtestLog.length = 0
@@ -961,5 +961,45 @@ describe('CU-5 Linux native-adapter pure parsers and scrubbed child env', () => 
     await wlDriver.dispose()
     expect(wlState.disposed).toBe(true)
     await expect(wlDriver.listDisplays()).rejects.toMatchObject({ code: 'HELPER_CRASHED' })
+  })
+
+  it('routes Linux X11 typeText and pressKey to the remembered background windowId even when another window has focus', async () => {
+    const png = await makeQuadrantPng()
+    const { backend, state } = createMockX11Backend(png)
+    const agentWindowId = 0x7777
+    const userWindowId = 0x9999
+    state.atSpiAccepts = false
+    state.xSendAccepts = true
+    state.targetsByCoord.set('50,50', {
+      app: { pid: 7700, name: 'AgentEditor', displayId: 'DP-1' },
+      role: 'text',
+      title: 'Draft',
+      windowId: agentWindowId,
+      acceptsXSendEvent: true,
+      isSecureField: false,
+    })
+    state.focusedTarget = {
+      app: { pid: 9900, name: 'UserBrowser', displayId: 'DP-1' },
+      role: 'entry',
+      title: 'User Tab',
+      windowId: userWindowId,
+      acceptsXSendEvent: true,
+      isSecureField: false,
+    }
+
+    const driver = createLinuxHostScreenDriver(resolveConfig({ personInputPolicy: 'coexist', preserveUserFocus: true }), {
+      x11Backend: backend,
+    }) as LinuxX11HostScreenDriver
+
+    const clickReceipt = await driver.dispatchInput(DisplayId('DP-1'), { kind: 'click', x: 50, y: 50 })
+    const typeReceipt = await driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'hello' })
+    const keyReceipt = await driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return' })
+    expect(clickReceipt.tier).toBe(2)
+    expect(typeReceipt.tier).toBe(2)
+    expect(keyReceipt.tier).toBe(2)
+    expect(state.xSendCalls.map(call => call.windowId)).toEqual([agentWindowId, agentWindowId, agentWindowId])
+    expect(state.xtestLog).toHaveLength(0)
+
+    await driver.dispose()
   })
 })

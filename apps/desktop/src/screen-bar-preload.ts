@@ -27,7 +27,13 @@ export const SCREEN_BAR_EXTENDED_IPC = {
   voiceEvent: 'orsus-screen-bar:voice-event',
   audioPort: 'orsus-screen-bar:audio-port',
   focusRequest: 'orsus-screen-bar:focus-request',
+  dragMove: 'orsus-screen-bar:drag-move',
+  dragEnd: 'orsus-screen-bar:drag-end',
+  orbMode: 'orsus-screen-bar:orb-mode',
 } as const
+
+/** Same-origin `window.postMessage` tag used to transfer a live `MessagePort` across `contextIsolation`. */
+export const SCREEN_BAR_AUDIO_PORT_WINDOW_MESSAGE = 'orsus-screen-bar:attach-audio-port'
 
 /** First-use onboarding visibility state synchronized between main process, Settings, and bar. */
 export interface ScreenBarFirstUseState {
@@ -79,6 +85,7 @@ export interface ScreenBarExtendedPreloadApi extends ScreenBarPreloadApi {
       getFirstUse(): Promise<ScreenBarFirstUseState>
       subscribeFirstUse(listener: (state: ScreenBarFirstUseState) => void): () => void
       subscribeVoice(listener: (event: ScreenBarVoiceEvent) => void): () => void
+      setOrbMode(orbMode: boolean): void
     }
     readonly command: ScreenBarPreloadApi['screen']['command'] & {
       openPermissionSettings(kind: ScreenPermissionKind): Promise<ScreenPermissionsReport>
@@ -86,6 +93,8 @@ export interface ScreenBarExtendedPreloadApi extends ScreenBarPreloadApi {
       refreshPermissions(): Promise<ScreenPermissionsReport>
       completeFirstUse(): Promise<void>
       showFirstUseAgain(): Promise<void>
+      dragMove(screenX: number, grabOffsetX: number): void
+      dragEnd(screenX: number, grabOffsetX: number): Promise<ScreenBarSnapPosition>
     }
   }
   readonly audio: {
@@ -167,6 +176,9 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
           ipc.on(SCREEN_BAR_EXTENDED_IPC.voiceEvent, handle)
           return () => { ipc.off(SCREEN_BAR_EXTENDED_IPC.voiceEvent, handle) }
         },
+        setOrbMode: (orbMode: boolean) => {
+          ipc.send(SCREEN_BAR_EXTENDED_IPC.orbMode, orbMode)
+        },
       },
       command: {
         send: text => sendCommand({ action: 'send', text }),
@@ -193,6 +205,11 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
         showFirstUseAgain: async () => {
           await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.firstUse, { action: 'reset' })
         },
+        dragMove: (screenX: number, grabOffsetX: number) => {
+          ipc.send(SCREEN_BAR_EXTENDED_IPC.dragMove, { screenX, grabOffsetX })
+        },
+        dragEnd: (screenX: number, grabOffsetX: number) =>
+          ipc.invoke(SCREEN_BAR_EXTENDED_IPC.dragEnd, { screenX, grabOffsetX }) as Promise<ScreenBarSnapPosition>,
       },
     },
     audio: {
@@ -202,8 +219,16 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
         },
         attachPort: (port: MessagePort, config?: ScreenBarAudioPortConfig) => {
           if (typeof ipc.postMessage === 'function') {
-            ipc.postMessage(SCREEN_BAR_EXTENDED_IPC.audioPort, config ?? {}, [port])
-            return
+            try {
+              ipc.postMessage(SCREEN_BAR_EXTENDED_IPC.audioPort, config ?? {}, [port])
+              return
+            } catch (error) {
+              // Under contextIsolation, MessagePort crossing contextBridge loses its MessagePort prototype;
+              // re-throw so the renderer falls back to same-origin window.postMessage or binary IPC.
+              if (typeof (port as Partial<MessagePort>).addEventListener !== 'function') {
+                throw error
+              }
+            }
           }
           port.onmessage = (event: MessageEvent<unknown>) => {
             if (!isPortFramePayload(event.data)) return
@@ -221,4 +246,14 @@ if (typeof location !== 'undefined'
   && location.hostname === SCREEN_BAR_HOST
   && process.isMainFrame) {
   contextBridge.exposeInMainWorld('orsusScreenBar', createScreenBarPreloadApi())
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.ports.length === 0) return
+      const payload = event.data as { readonly type?: unknown; readonly config?: unknown } | null
+      if (payload === null || typeof payload !== 'object' || payload.type !== SCREEN_BAR_AUDIO_PORT_WINDOW_MESSAGE) return
+      const port = event.ports[0]
+      if (port === undefined) return
+      ipcRenderer.postMessage(SCREEN_BAR_EXTENDED_IPC.audioPort, payload.config ?? {}, [port])
+    })
+  }
 }

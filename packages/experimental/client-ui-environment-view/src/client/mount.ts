@@ -2,15 +2,16 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-api-remotes/client'
 import type {} from '@moonweaveai/orsus-client-locale/client'
-import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
+import { createSnapshotStore, type ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { PluginArtworkTerminal } from '@moonweaveai/orsus-client-ui-primitives'
-import type { ViewSurface } from '../types.ts'
+import type { ScreenPermissionItem, ViewSurface } from '../types.ts'
 import { ComputerUseSettingsSection, type ComputerUseSettingsInjected } from './ComputerUseSettings.tsx'
+import { ComputerDockHeaderChip, type ComputerDockHeaderChipInjected } from './DockChip.tsx'
 import { EnvironmentTab, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
@@ -70,6 +71,142 @@ interface CommandPaletteLike {
   registerProvider(provider: () => readonly CommandPaletteEntry[]): () => void
 }
 
+interface DesktopScreenPreloadBridge {
+  open?(detail?: { readonly source?: string; readonly sessionId?: string }): void | Promise<void>
+  isActive?(): boolean | Promise<boolean>
+  subscribe?(listener: (state: { readonly active: boolean }) => void): () => void
+  openPermissionSettings?(permission: ScreenPermissionItem['id']): void | Promise<void>
+}
+
+interface OptionalLayoutService {
+  setRightbarWidth?(px: number | null): void
+}
+
+interface OptionalConversationImageService {
+  imageUrl?(
+    sessionId: SessionId,
+    ref: {
+      readonly attachmentId: string
+      readonly mediaType: 'image/png'
+      readonly bytes: number
+      readonly width: number
+      readonly height: number
+    },
+  ): Promise<string>
+}
+
+const SCREEN_SESSION_STATE_EVENT = 'orsus:screen-session:state' as const
+const COMPUTER_DOCK_FOCUS_FRAME_EVENT = 'orsus:computer-dock:focus-frame' as const
+const COMPUTER_DOCK_BACK_TO_LIVE_EVENT = 'orsus:computer-dock:back-to-live' as const
+
+function readDesktopScreenCarrier(): {
+  readonly desktopPresent: boolean
+  readonly bridge?: DesktopScreenPreloadBridge | undefined
+} {
+  const carrier = (
+    globalThis as typeof globalThis & {
+      orsusDesktop?: { readonly screen?: DesktopScreenPreloadBridge }
+    }
+  ).orsusDesktop
+  if (carrier === undefined) return { desktopPresent: false }
+  return {
+    desktopPresent: true,
+    ...(carrier.screen === undefined ? {} : { bridge: carrier.screen }),
+  }
+}
+
+function optionalService<T extends object>(scope: Context, name: string): T | undefined {
+  const candidate: unknown = (scope as { get(service: string): unknown }).get(name)
+  return typeof candidate === 'object' && candidate !== null ? (candidate as T) : undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readOptionalString(record: Record<string, unknown>, key: string): string | undefined {
+  const value = record[key]
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+/** Step frame focus payload delivered by CUA tool rows into the Computer Dock. */
+export interface ComputerDockFocusFramePayload {
+  /** Optional owning Session identifier. */
+  readonly sessionId?: string | undefined
+  /** Originating tool call identifier. */
+  readonly callId: string
+  /** Surface kind recorded on the step (`'browser'` or `'computer'`). */
+  readonly surface: 'browser' | 'computer'
+  /** Action method recorded on the step. */
+  readonly method: string
+  /** Optional durable frame attachment identifier. */
+  readonly frameAttachmentId?: string | undefined
+  /** Optional target application name. */
+  readonly targetApp?: string | undefined
+  /** Optional target element label. */
+  readonly targetLabel?: string | undefined
+  /** Optional capture timestamp in epoch milliseconds. */
+  readonly timestamp?: number | undefined
+}
+
+/** Return-to-live payload delivered by CUA tool rows into the Computer Dock. */
+export interface ComputerDockBackToLivePayload {
+  /** Optional owning Session identifier. */
+  readonly sessionId?: string | undefined
+  /** Optional originating tool call identifier. */
+  readonly callId?: string | undefined
+}
+
+/** Client service bridging all full-screen entry points (`Use my screen`, composer, palette, approval takeover, settings). */
+export interface ScreenSessionEntryService {
+  /** Whether full-screen desktop control is available in this runtime. */
+  readonly available: boolean
+  /** Reactive indicator of whether a full-screen session is currently active. */
+  readonly active: ObservableSnapshot<boolean>
+  /**
+   * Open the full-screen bar or focus an active screen session.
+   * @param options - entry source and optional Session id.
+   * @returns resolves once the launch request is dispatched.
+   */
+  open(options?: { readonly source?: string; readonly sessionId?: string }): Promise<void>
+  /**
+   * Pause the agent for human takeover from either an approval card or chat notice.
+   * @param arg - Session id string or structured options object.
+   * @returns resolves once the pause or takeover request settles.
+   */
+  pauseForTakeover(arg?: string | { readonly source?: string; readonly sessionId?: string }): Promise<void>
+  /**
+   * Hand control back to the agent after a takeover.
+   * @param arg - Session id string or structured options object.
+   * @returns resolves once the hand-back request settles.
+   */
+  handBack(arg?: string | { readonly sessionId?: string; readonly takeoverId?: string }): Promise<void>
+  /**
+   * Pin or clear paused state for a Session.
+   * @param arg - Session id string or structured options object containing `pinned`.
+   * @param pinnedArg - pinned flag when `arg` is a Session id string.
+   * @returns resolves once the pause state update settles.
+   */
+  setStayPaused(
+    arg: string | { readonly sessionId?: string; readonly takeoverId?: string; readonly pinned: boolean },
+    pinnedArg?: boolean,
+  ): Promise<void>
+}
+
+/** Client service allowing CUA conversation step cards to focus recorded frames inside the Computer Dock. */
+export interface ComputerDockNavigationService {
+  /**
+   * Focus one recorded step frame inside the Computer Dock.
+   * @param detail - step metadata and optional durable frame attachment id.
+   */
+  focusFrame(detail: ComputerDockFocusFramePayload): void
+  /**
+   * Clear step frame inspection and return the Computer Dock to its live surface.
+   * @param detail - optional Session and call identifiers.
+   */
+  backToLive(detail?: ComputerDockBackToLivePayload): void
+}
+
 /** Tab kind opened by the Overview popover and by approval cards. */
 export const ENVIRONMENT_KIND = 'environment'
 
@@ -94,6 +231,10 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Opens the Environment tab. */
     environmentViewTab: EnvironmentViewOpener
+    /** Bridges all full-screen entry points (`Use my screen`, composer, palette, approval takeover, settings). */
+    screenSessionEntry: ScreenSessionEntryService
+    /** Lets CUA conversation step cards inspect recorded frames inside the Computer Dock. */
+    computerDock: ComputerDockNavigationService
   }
 }
 
@@ -140,6 +281,195 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         scope.sidebarRight.openSessionTab(sessionId, ENVIRONMENT_KIND)
       },
     }
+
+    const desktopCarrier = readDesktopScreenCarrier()
+    const screenActiveStore = createSnapshotStore(false)
+    scope.effect(() => {
+      let live = true
+      const cleanups: Array<() => void> = []
+      if (desktopCarrier.bridge?.subscribe !== undefined) {
+        cleanups.push(desktopCarrier.bridge.subscribe((next) => {
+          if (live) screenActiveStore.set(next.active)
+        }))
+      }
+      if (desktopCarrier.bridge?.isActive !== undefined) {
+        void Promise.resolve(desktopCarrier.bridge.isActive()).then((active) => {
+          if (live) screenActiveStore.set(active)
+        }).catch(() => undefined)
+      }
+      if (typeof globalThis.addEventListener === 'function') {
+        const onState = (event: Event): void => {
+          if (!live) return
+          const detail: unknown = Reflect.get(event, 'detail')
+          if (!isRecord(detail)) return
+          if (typeof detail['active'] === 'boolean') screenActiveStore.set(detail['active'])
+        }
+        globalThis.addEventListener(SCREEN_SESSION_STATE_EVENT, onState)
+        cleanups.push(() => { globalThis.removeEventListener(SCREEN_SESSION_STATE_EVENT, onState) })
+      }
+      return () => {
+        live = false
+        for (const dispose of cleanups.reverse()) dispose()
+      }
+    }, 'environment-view: screen active sync')
+
+    const resolveTargetSessionId = async (explicit?: string): Promise<SessionId> => {
+      if (explicit !== undefined && explicit !== '') return explicit as SessionId
+      return scope.sidebarRight.mounted.getSnapshot() ?? await scope.sidebarRight.resolveOrCreateSession()
+    }
+
+    const screenSessionEntry: ScreenSessionEntryService = {
+      available: desktopCarrier.desktopPresent || desktopCarrier.bridge !== undefined || remote.openFullScreen !== undefined,
+      active: screenActiveStore,
+      open: async (options) => {
+        if (desktopCarrier.bridge?.open !== undefined) {
+          await Promise.resolve(desktopCarrier.bridge.open({
+            ...(options?.source === undefined ? {} : { source: options.source }),
+            ...(options?.sessionId === undefined ? {} : { sessionId: options.sessionId }),
+          }))
+          return
+        }
+        if (remote.openFullScreen !== undefined) {
+          const sessionId = await resolveTargetSessionId(options?.sessionId)
+          await remote.openFullScreen(sessionId, new AbortController().signal)
+        }
+      },
+      pauseForTakeover: async (arg) => {
+        const explicitSession = typeof arg === 'string' ? arg : arg?.sessionId
+        const sessionId = await resolveTargetSessionId(explicitSession)
+        const existing = models.get(sessionId)
+        if (existing !== undefined && existing.state.getSnapshot().connection === 'live') {
+          await existing.takeOver()
+          return
+        }
+        if (remote.setPaused !== undefined) {
+          await remote.setPaused(sessionId, true, new AbortController().signal).catch(() => undefined)
+        }
+      },
+      handBack: async (arg) => {
+        const explicitSession = typeof arg === 'string' ? arg : arg?.sessionId
+        const sessionId = await resolveTargetSessionId(explicitSession)
+        const existing = models.get(sessionId)
+        if (existing !== undefined && existing.state.getSnapshot().takeover !== null) {
+          await existing.giveBack()
+        }
+        if (remote.setPaused !== undefined) {
+          await remote.setPaused(sessionId, false, new AbortController().signal).catch(() => undefined)
+        }
+      },
+      setStayPaused: async (arg, pinnedArg) => {
+        const explicitSession = typeof arg === 'string' ? arg : arg.sessionId
+        const pinned = typeof arg === 'string' ? (pinnedArg ?? true) : arg.pinned
+        const sessionId = await resolveTargetSessionId(explicitSession)
+        if (remote.setPaused !== undefined) {
+          await remote.setPaused(sessionId, pinned, new AbortController().signal).catch(() => undefined)
+        }
+      },
+    }
+
+    const applyDockWidth = (expanded: boolean): void => {
+      const layout = optionalService<OptionalLayoutService>(scope, 'layout')
+      if (typeof layout?.setRightbarWidth !== 'function') return
+      const width = expanded && typeof window !== 'undefined' ? Math.round(window.innerWidth * 0.7) : null
+      layout.setRightbarWidth(width)
+    }
+
+    const computerDock: ComputerDockNavigationService = {
+      focusFrame: (detail) => {
+        void (async () => {
+          const sessionId = await resolveTargetSessionId(detail.sessionId)
+          const model = getOrCreateModel(sessionId)
+          if (model.state.getSnapshot().dockSize === 'chip') {
+            model.setDockSize('docked')
+            applyDockWidth(false)
+          }
+          const captionParts = [detail.method, detail.targetApp, detail.targetLabel].filter(
+            (part): part is string => part !== undefined && part !== '',
+          )
+          model.focusStepFrame({
+            callId: detail.callId,
+            surface: detail.surface,
+            method: detail.method,
+            caption: captionParts.length > 0 ? captionParts.join(' · ') : detail.method,
+            ...(detail.frameAttachmentId === undefined ? {} : { frameAttachmentId: detail.frameAttachmentId }),
+            ...(detail.targetApp === undefined ? {} : { targetApp: detail.targetApp }),
+            ...(detail.targetLabel === undefined ? {} : { targetLabel: detail.targetLabel }),
+            ...(detail.timestamp === undefined ? {} : { timestamp: detail.timestamp }),
+          })
+          await opener.open({
+            sessionId,
+            surface: detail.surface === 'browser' ? 'browser' : 'desktop',
+          })
+          if (detail.frameAttachmentId !== undefined) {
+            const conversation = optionalService<OptionalConversationImageService>(scope, 'uiConversation')
+            if (typeof conversation?.imageUrl === 'function') {
+              const url = await conversation.imageUrl(sessionId, {
+                attachmentId: detail.frameAttachmentId,
+                mediaType: 'image/png',
+                bytes: 1,
+                width: 1,
+                height: 1,
+              }).catch(() => undefined)
+              if (url !== undefined) model.setFocusedStepFrameImage(detail.callId, url)
+            }
+          }
+        })()
+      },
+      backToLive: (detail) => {
+        const mounted = scope.sidebarRight.mounted.getSnapshot()
+        const sessionId = (detail?.sessionId !== undefined && detail.sessionId !== ''
+          ? detail.sessionId as SessionId
+          : mounted)
+        if (sessionId === undefined) return
+        models.get(sessionId)?.clearFocusedStepFrame()
+      },
+    }
+
+    scope.effect(() => {
+      if (typeof globalThis.addEventListener !== 'function') return () => {}
+      const onFocus = (event: Event): void => {
+        const detail: unknown = Reflect.get(event, 'detail')
+        if (!isRecord(detail)) return
+        const callId = readOptionalString(detail, 'callId')
+        const method = readOptionalString(detail, 'method')
+        const rawSurface = detail['surface']
+        if (callId === undefined || method === undefined || (rawSurface !== 'browser' && rawSurface !== 'computer')) return
+        const sessionId = readOptionalString(detail, 'sessionId')
+        const frameAttachmentId = readOptionalString(detail, 'frameAttachmentId')
+        const targetApp = readOptionalString(detail, 'targetApp')
+        const targetLabel = readOptionalString(detail, 'targetLabel')
+        const timestamp = typeof detail['timestamp'] === 'number' ? detail['timestamp'] : undefined
+        computerDock.focusFrame({
+          callId,
+          surface: rawSurface,
+          method,
+          ...(sessionId === undefined ? {} : { sessionId }),
+          ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+          ...(targetApp === undefined ? {} : { targetApp }),
+          ...(targetLabel === undefined ? {} : { targetLabel }),
+          ...(timestamp === undefined ? {} : { timestamp }),
+        })
+      }
+      const onBackToLive = (event: Event): void => {
+        const detail: unknown = Reflect.get(event, 'detail')
+        if (!isRecord(detail)) {
+          computerDock.backToLive()
+          return
+        }
+        const sessionId = readOptionalString(detail, 'sessionId')
+        const callId = readOptionalString(detail, 'callId')
+        computerDock.backToLive({
+          ...(sessionId === undefined ? {} : { sessionId }),
+          ...(callId === undefined ? {} : { callId }),
+        })
+      }
+      globalThis.addEventListener(COMPUTER_DOCK_FOCUS_FRAME_EVENT, onFocus)
+      globalThis.addEventListener(COMPUTER_DOCK_BACK_TO_LIVE_EVENT, onBackToLive)
+      return () => {
+        globalThis.removeEventListener(COMPUTER_DOCK_FOCUS_FRAME_EVENT, onFocus)
+        globalThis.removeEventListener(COMPUTER_DOCK_BACK_TO_LIVE_EVENT, onBackToLive)
+      }
+    }, 'environment-view: computer-dock dom bridge')
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
       name: 'sidebar.right.pane.tab', key: ENVIRONMENT_ID, locale: NS,
       inject: (sessionId): EnvironmentTabInjected => {
@@ -148,7 +478,9 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           model,
           hooks: { view: model.state },
           sshProfiles: resolveSshProfilesRemote(scope),
+          onSetDockExpanded: applyDockWidth,
           onClose: () => {
+            applyDockWidth(false)
             const sr = scope.sidebarRight as {
               tabsIn?: (id: SessionId) => readonly { readonly id: string; readonly kind: string }[]
               closeIn?: (id: SessionId, tabId: never) => void
@@ -198,6 +530,24 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         locale: NS,
         inject: (sessionId: SessionId): EnvironmentTargetPillInjected => injectTargetPill(sessionId, 'header', true),
       } as never, EnvironmentTargetPill))
+      const offHeaderChip = dynamicSlots.inject('conversation.session.header.actions' as never, () => dynamicSlots.register({
+        name: 'conversation.session.header.actions',
+        id: 'computer-dock-header-chip',
+        order: -8,
+        locale: NS,
+        inject: (sessionId: SessionId): ComputerDockHeaderChipInjected => {
+          const model = getOrCreateModel(sessionId)
+          return {
+            model,
+            onOpenDock: () => {
+              model.setDockSize('docked')
+              applyDockWidth(false)
+              void opener.open({ sessionId })
+            },
+            hooks: { view: model.state },
+          }
+        },
+      } as never, ComputerDockHeaderChip as never))
       const offComposer = dynamicSlots.inject('conversation.input.left' as never, () => dynamicSlots.register({
         name: 'conversation.input.left',
         id: 'environment-target-pill-composer',
@@ -214,9 +564,15 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         inject: (): ComputerUseSettingsInjected => ({
           remote,
           resolveSessionId: async () => scope.sidebarRight.mounted.getSnapshot() ?? await scope.sidebarRight.resolveOrCreateSession(),
+          onOpenSystemSettings: (permission) => {
+            void desktopCarrier.bridge?.openPermissionSettings?.(permission)
+          },
+          onTryFullScreen: () => {
+            void screenSessionEntry.open({ source: 'settings-try-it' })
+          },
         }),
       } as never, ComputerUseSettingsSection as never))
-      return () => { offSettings(); offComposer(); offHeader() }
+      return () => { offSettings(); offComposer(); offHeaderChip(); offHeader() }
     }, 'environment-view: header, composer, and computer-use settings')
     scope.inject(['shortcuts' as never], (shortcutScope) => {
       const raw: unknown = shortcutScope.get('shortcuts' as string)
@@ -241,9 +597,11 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
               void opener.open()
               return
             }
-            const next = current.state.getSnapshot().dockSize
+            const before = current.state.getSnapshot().dockSize
             current.cycleDockSize()
-            if (next === 'chip') void opener.open()
+            const after = current.state.getSnapshot().dockSize
+            applyDockWidth(after === 'expanded')
+            if (before === 'chip') void opener.open()
           },
         }),
       }
@@ -314,6 +672,8 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
       ]), 'environment-view: command palette')
     })
     scope.effect(() => scope.reflect.provide('environmentViewTab', opener), 'environment-view: opener')
+    scope.effect(() => scope.reflect.provide('screenSessionEntry', screenSessionEntry), 'environment-view: screen-session-entry')
+    scope.effect(() => scope.reflect.provide('computerDock', computerDock), 'environment-view: computer-dock')
   })
   try { await ui } catch (error) { await ui.dispose(); await unmountRemote(); throw error }
   return async () => { await ui.dispose(); await unmountRemote() }

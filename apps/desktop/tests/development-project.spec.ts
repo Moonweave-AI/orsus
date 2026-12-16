@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -121,5 +121,58 @@ describe('desktop development project', () => {
       release: release(),
       target: 'mac-x64',
     })).toThrow(/must be @moonweaveai\/orsus@1\.2\.3/u)
+  })
+
+  it('replaces an existing project atomically and preserves desktop-runtime.json if staging fails', () => {
+    const root = temporaryRoot()
+    const cli = join(root, 'apps', 'cli')
+    const host = join(root, 'apps', 'desktop-host')
+    const dependencies = join(root, 'workspace-dependencies')
+    const projectDir = join(root, 'instance', 'project')
+    mkdirSync(join(cli, 'lib'), { recursive: true })
+    mkdirSync(join(host, 'lib'), { recursive: true })
+    mkdirSync(dependencies, { recursive: true })
+    writeFileSync(join(cli, 'package.json'), '{"name":"@moonweaveai/orsus","version":"1.2.3"}\n')
+    writeFileSync(join(host, 'package.json'), '{"name":"@moonweaveai/orsus-desktop-host","version":"1.2.3"}\n')
+    writeFileSync(join(host, 'lib', 'index.js'), '')
+
+    prepareDevelopmentProject({
+      projectDir,
+      cliDir: cli,
+      hostDir: host,
+      dependencyDir: dependencies,
+      release: release('1.2.3'),
+      target: 'mac-arm64',
+    })
+    const initialDescriptor = readFileSync(join(projectDir, 'desktop-runtime.json'), 'utf8')
+
+    // Re-running over an existing project leaves zero staging/prev sibling residue.
+    prepareDevelopmentProject({
+      projectDir,
+      cliDir: cli,
+      hostDir: host,
+      dependencyDir: dependencies,
+      release: release('1.2.3'),
+      target: 'mac-arm64',
+    })
+    expect(readdirSync(join(root, 'instance'))).toEqual(['project'])
+    expect(existsSync(join(projectDir, 'desktop-runtime.json'))).toBe(true)
+
+    // Mid-staging failure (missing declared workspace dependency) leaves the existing project intact.
+    writeFileSync(
+      join(cli, 'package.json'),
+      JSON.stringify({ name: '@moonweaveai/orsus', version: '1.2.3', dependencies: { 'missing-pkg': 'workspace:*' } }),
+    )
+    expect(() => prepareDevelopmentProject({
+      projectDir,
+      cliDir: cli,
+      hostDir: host,
+      dependencyDir: dependencies,
+      release: release('1.2.3'),
+      target: 'mac-arm64',
+    })).toThrow(/missing-pkg is missing/u)
+
+    expect(readdirSync(join(root, 'instance'))).toEqual(['project'])
+    expect(readFileSync(join(projectDir, 'desktop-runtime.json'), 'utf8')).toBe(initialDescriptor)
   })
 })

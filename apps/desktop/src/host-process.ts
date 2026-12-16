@@ -292,7 +292,13 @@ export class DesktopHostProcess {
       ...this.feedHandlers === undefined ? [] : [DESKTOP_FEED_IPC_ARGUMENT],
     ], {
       cwd,
-      env: desktopNodeEnvironment(this.node, undefined, this.environment),
+      env: desktopNodeEnvironment(
+        this.node,
+        undefined,
+        this.onScreenMessage === undefined
+          ? this.environment
+          : { ORSUS_CUA_DISABLE_OVERLAY: '1', ...this.environment },
+      ),
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     this.child = child

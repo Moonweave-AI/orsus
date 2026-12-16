@@ -5,6 +5,7 @@ import type {
   ScreenBarSnapPosition,
   ScreenOverlayActivity,
   ScreenState,
+  ScreenVoiceProviderWire,
 } from './host-protocol.ts'
 
 /** Origin hostname serving the screen bar document over `orsus-app://`. */
@@ -40,6 +41,11 @@ export interface ScreenBarStateSnapshot {
   readonly visible: boolean
   readonly snapPosition: ScreenBarSnapPosition
   readonly state: ScreenState
+  readonly orbMode?: boolean
+  readonly agentName?: string
+  readonly stopHint?: boolean
+  readonly shortcutLabel?: string
+  readonly voiceProvider?: ScreenVoiceProviderWire
 }
 
 /** Narrow sandboxed API exposed by `screen-bar-preload.ts` to the bar renderer. */

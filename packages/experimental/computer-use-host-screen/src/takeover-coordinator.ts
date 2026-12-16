@@ -18,6 +18,7 @@ import type {
 } from '@moonweaveai/orsus-experimental-screen-session/types'
 import { HarnessError } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
+import type { HostScreenPersonInputPolicy } from './config.ts'
 import type { HostScreenService, ReleasedHeldInputs } from './types.ts'
 
 /** Diagnostic event reported whenever the coordinator cancels Tier-3 work for a pause or stop. */
@@ -42,6 +43,8 @@ export interface HostScreenTakeoverCoordinatorOptions {
   readonly onReleaseError?: ((error: unknown) => void) | undefined
   /** Optional observer invoked synchronously when a pause or stop cancels active Tier-3 work. */
   readonly onTakeoverTriggered?: ((event: HostScreenTakeoverTriggerEvent) => void) | undefined
+  /** Policy governing whether routine person input pauses background work (`'takeover-on-input'` vs `'coexist'`). */
+  readonly personInputPolicy?: HostScreenPersonInputPolicy | undefined
 }
 
 /** Structured error raised by {@link Tier3SequenceGate.checkBetweenSteps} when takeover cancels remaining steps. */
@@ -158,6 +161,7 @@ export class HostScreenTakeoverCoordinator {
   private readonly hostScreen: Pick<HostScreenService, 'subscribePersonInput' | 'releaseHeldInputs'>
   private readonly onReleaseError: ((error: unknown) => void) | undefined
   private readonly onTakeoverTriggered: ((event: HostScreenTakeoverTriggerEvent) => void) | undefined
+  private readonly personInputPolicy: HostScreenPersonInputPolicy
   private readonly activeGates = new Map<ScreenSessionId, Set<InternalGate>>()
   private readonly lastRelease = new Map<ScreenSessionId, Promise<ReleasedHeldInputs>>()
   private readonly releasedInCurrentPause = new Set<ScreenSessionId>()
@@ -171,6 +175,7 @@ export class HostScreenTakeoverCoordinator {
     this.hostScreen = options.hostScreen
     this.onReleaseError = options.onReleaseError
     this.onTakeoverTriggered = options.onTakeoverTriggered
+    this.personInputPolicy = options.personInputPolicy ?? 'takeover-on-input'
   }
 
   /**
@@ -213,6 +218,11 @@ export class HostScreenTakeoverCoordinator {
     for (const snapshot of sessions) {
       if (snapshot.state.kind !== 'working' && snapshot.state.kind !== 'paused') continue
       const wasWorking = snapshot.state.kind === 'working'
+      // Under 'coexist', routine person activity never interrupts background Tier 1/2 work or idle thinking;
+      // only an in-flight physical Tier-3 sequence yields, while explicit bar Pause and Esc Stop act immediately.
+      if (wasWorking && this.personInputPolicy === 'coexist' && this.activeGateCount(snapshot.id) === 0) {
+        continue
+      }
       this.screenSession.personInput(snapshot.id, event)
       if (wasWorking) {
         const after = this.screenSession.get(snapshot.id)

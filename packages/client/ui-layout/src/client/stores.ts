@@ -62,7 +62,7 @@ type LayoutActions = {
   toggleSidebar: (draft: LayoutState) => void
   setNarrowExpanded: (draft: LayoutState, expanded: boolean) => void
   setViewportWidth: (draft: LayoutState, width: number) => void
-  setRightbar: (draft: LayoutState, px: number) => void
+  setRightbar: (draft: LayoutState, px: number | null) => void
   openRightbar: (draft: LayoutState, track: boolean, fullscreen: boolean) => void
   closeRightbar: (draft: LayoutState) => void
 }
@@ -134,9 +134,11 @@ export function createLayoutStore(options?: LayoutStoreOptions): EngineStoreHand
         }
         d.layoutInfo.viewportWidth = width
       },
-      setRightbar: (d, px: number) => {
+      setRightbar: (d, px: number | null) => {
         d.layoutInfo.rightbarInstant = false
-        d.layoutInfo.rightbar = clampWidth(px, RIGHTBAR_MIN, Math.max(RIGHTBAR_MIN, d.layoutInfo.viewportWidth * RIGHTBAR_MAX_RATIO))
+        d.layoutInfo.rightbar = px === null
+          ? null
+          : clampWidth(px, RIGHTBAR_MIN, Math.max(RIGHTBAR_MIN, d.layoutInfo.viewportWidth * RIGHTBAR_MAX_RATIO))
       },
       openRightbar: (d, track: boolean, fullscreen: boolean) => {
         if (!d.layoutInfo.rightbarShown || d.layoutInfo.rightbarTrack !== track || d.layoutInfo.rightbarFullscreen !== fullscreen) {

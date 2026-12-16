@@ -10,12 +10,25 @@ import { isAbsolute } from 'node:path'
 import z from '@moonweaveai/schemastery'
 import { HOST_SCREEN_IMAGE_FORMATS, type HostScreenImageFormat } from './types.ts'
 
+/** Policy deciding how routine person input interacts with active background full-screen CUA. */
+export const HOST_SCREEN_PERSON_INPUT_POLICIES = ['takeover-on-input', 'coexist'] as const
+
+/**
+ * Configured person-input policy (`'takeover-on-input'` pauses on movement/keys;
+ * `'coexist'` lets person and agent work side by side during background dispatches).
+ */
+export type HostScreenPersonInputPolicy = (typeof HOST_SCREEN_PERSON_INPUT_POLICIES)[number]
+
 /** Validated deployment configuration for `computer-use-host-screen`. */
 export interface Config {
   /** Provider priority within `scope: 'host'` in `ctx.computerUse` (higher wins; default `10`). */
   readonly priority: number
   /** 64-bit hex tag stamped onto synthetic Tier-3 HID events and ignored by the person monitor. */
   readonly syntheticEventTag: string
+  /** Person-input handling during full-screen work (`'takeover-on-input'` or `'coexist'`). */
+  readonly personInputPolicy: HostScreenPersonInputPolicy
+  /** Preserve the person's foreground window and restore their physical cursor if a Tier-3 fallback moves it. */
+  readonly preserveUserFocus: boolean
   /** Encoded image format used for display frames and zoom crops (`'webp' | 'jpeg' | 'png'`). */
   readonly captureFormat: HostScreenImageFormat
   /** Lossy image quality (`1`..`100`) for WebP and JPEG encoding. */
@@ -66,10 +79,16 @@ const captureFormatSchema: z<HostScreenImageFormat, HostScreenImageFormat> = z.u
   HOST_SCREEN_IMAGE_FORMATS.map(format => z.const(format)),
 )
 
+const personInputPolicySchema: z<HostScreenPersonInputPolicy, HostScreenPersonInputPolicy> = z.union(
+  HOST_SCREEN_PERSON_INPUT_POLICIES.map(policy => z.const(policy)),
+)
+
 /** Validated Schemastery configuration schema for `computer-use-host-screen`. */
 export const Config = z.object({
   priority: z.number().step(1).min(0).max(1000).default(10),
   syntheticEventTag: z.string().pattern(SYNTHETIC_TAG_PATTERN).default('0x4f525355535f4355'),
+  personInputPolicy: personInputPolicySchema.default('takeover-on-input'),
+  preserveUserFocus: z.boolean().default(true),
   captureFormat: captureFormatSchema.default('webp'),
   captureQuality: z.number().step(1).min(1).max(100).default(82),
   maxCachedFrames: z.number().step(1).min(1).max(32).default(2),
@@ -93,6 +112,8 @@ export const Config = z.object({
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'priority',
   'syntheticEventTag',
+  'personInputPolicy',
+  'preserveUserFocus',
   'captureFormat',
   'captureQuality',
   'maxCachedFrames',
@@ -137,6 +158,12 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
   if (!SYNTHETIC_TAG_PATTERN.test(parsed.syntheticEventTag)) {
     throw new Error('computer-use-host-screen: "syntheticEventTag" must match /^0x[0-9a-fA-F]{1,16}$/')
   }
+  if (!(HOST_SCREEN_PERSON_INPUT_POLICIES as readonly string[]).includes(parsed.personInputPolicy)) {
+    throw new Error(`computer-use-host-screen: unsupported personInputPolicy "${parsed.personInputPolicy}"`)
+  }
+  if (typeof parsed.preserveUserFocus !== 'boolean') {
+    throw new Error('computer-use-host-screen: "preserveUserFocus" must be a boolean')
+  }
   if (!(HOST_SCREEN_IMAGE_FORMATS as readonly string[]).includes(parsed.captureFormat)) {
     throw new Error(`computer-use-host-screen: unsupported captureFormat "${parsed.captureFormat}"`)
   }
@@ -172,6 +199,8 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
   return Object.freeze({
     priority: parsed.priority,
     syntheticEventTag: parsed.syntheticEventTag.toLowerCase(),
+    personInputPolicy: parsed.personInputPolicy,
+    preserveUserFocus: parsed.preserveUserFocus,
     captureFormat: parsed.captureFormat,
     captureQuality: parsed.captureQuality,
     maxCachedFrames: parsed.maxCachedFrames,

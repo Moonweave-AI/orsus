@@ -369,6 +369,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
 
   private cachedMonitors: WindowsMonitorInfo[] = []
   private lastCapturedDisplayId: DisplayId | undefined
+  private lastTargetHwnd: WindowsHwnd | undefined
+  private lastTargetElement: WindowsUiaElementInfo | undefined
   private lastHookPointer: { readonly x: number; readonly y: number } | undefined
   private hookUnsubscribe: (() => void) | undefined
   private displayNotificationUnsubscribe: (() => void) | undefined
@@ -565,6 +567,10 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const monitor = await this.resolveMonitor(displayId, combined)
     const { physX, physY, scaleFactor, scaleY } = this.logicalToPhysicalPoint(monitor, x, y)
     const element = await this.backend.inspectElementAtPoint(physX, physY, combined)
+    if (element !== undefined) {
+      this.lastTargetElement = element
+      if (element.hwnd !== undefined) this.lastTargetHwnd = element.hwnd
+    }
     return this.buildTargetInspection(monitor, element, scaleFactor, scaleY)
   }
 
@@ -579,15 +585,26 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
 
     const monitor = await this.resolveMonitor(displayId, combined)
     const targetPoint = this.resolveActionPhysicalPoint(monitor, action)
-    const targetElement = targetPoint === undefined
-      ? await this.backend.getFocusedElement(combined)
-      : await this.backend.inspectElementAtPoint(targetPoint.x, targetPoint.y, combined)
+    let focusedElement: WindowsUiaElementInfo | undefined
+    let focusedQueried = false
+    const readFocusedElement = async (): Promise<WindowsUiaElementInfo | undefined> => {
+      if (!focusedQueried) {
+        focusedQueried = true
+        focusedElement = await this.backend.getFocusedElement(combined)
+      }
+      return focusedElement
+    }
+
+    let targetElement: WindowsUiaElementInfo | undefined
+    if (targetPoint !== undefined) {
+      targetElement = await this.backend.inspectElementAtPoint(targetPoint.x, targetPoint.y, combined)
+    } else {
+      targetElement = (this.config.preserveUserFocus ? this.lastTargetElement : undefined) ?? await readFocusedElement()
+    }
 
     // Pre-dispatch secure-field check: refuse password/credential fields before any Tier 1/2/3 delivery.
     if (action.kind === 'typeText' || action.kind === 'setValue') {
-      const secureCandidate = targetElement ?? (targetPoint !== undefined
-        ? await this.backend.getFocusedElement(combined)
-        : undefined)
+      const secureCandidate = targetElement ?? await readFocusedElement()
       if (isWindowsSecureField(secureCandidate)) {
         throw new HostScreenDriverError(
           'SECURE_FIELD_REFUSED',
@@ -596,18 +613,31 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
       }
     }
 
-    // Pre-dispatch UIPI elevation check against target window (falling back to foreground HWND).
-    const targetHwnd = targetElement?.hwnd
-      ?? (targetPoint === undefined
-        ? await this.backend.getForegroundWindow(combined)
-        : await this.backend.windowFromPoint(targetPoint.x, targetPoint.y, combined)
-          ?? await this.backend.getForegroundWindow(combined))
+    // Resolve target HWND without stealing the person's active foreground window when the agent has a remembered background window.
+    let targetHwnd: WindowsHwnd | undefined
+    if (targetPoint !== undefined) {
+      targetHwnd = targetElement?.hwnd ?? await this.backend.windowFromPoint(targetPoint.x, targetPoint.y, combined)
+      if (targetHwnd === undefined) {
+        targetHwnd = await this.backend.getForegroundWindow(combined)
+      }
+    } else {
+      const rememberedHwnd = this.config.preserveUserFocus ? this.lastTargetHwnd : undefined
+      targetHwnd = targetElement?.hwnd ?? rememberedHwnd ?? await this.backend.getForegroundWindow(combined)
+    }
     const elevation = await this.assessTargetElevation(targetHwnd, combined)
     if (elevation.blockedByUipi) {
       throw new HostScreenDriverError(
         'PERMISSION_DENIED',
         `UIPI_ELEVATED_TARGET: ${elevation.reason ?? 'Target window is elevated; please take over this step directly.'}`,
       )
+    }
+    if (targetPoint !== undefined && this.config.preserveUserFocus) {
+      if (targetElement !== undefined) {
+        this.lastTargetElement = targetElement
+      }
+      if (targetHwnd !== undefined) {
+        this.lastTargetHwnd = targetHwnd
+      }
     }
 
     const preferredTier = action.preferredTier
@@ -625,6 +655,16 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
       const handledTier2 = await this.tryDispatchTier2(monitor, action, targetHwnd, targetPoint, combined)
       if (handledTier2) {
         return { dispatched: true, verified: false, tier: 2 }
+      }
+    }
+
+    // Before Tier-3 global SendInput fallback, also guard against typing into a focused secure field.
+    if (action.kind === 'typeText' || action.kind === 'setValue') {
+      if (isWindowsSecureField(await readFocusedElement())) {
+        throw new HostScreenDriverError(
+          'SECURE_FIELD_REFUSED',
+          'Refused input into a Windows password/secure field (UIA IsPassword / PasswordBox). Enter credentials directly.',
+        )
       }
     }
 
@@ -677,6 +717,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     combined.throwIfAborted()
     this.frameCache.clear()
     this.lastCapturedDisplayId = undefined
+    this.lastTargetHwnd = undefined
+    this.lastTargetElement = undefined
     this.excludedWindows.clear()
     await this.backend.reset?.(combined)
     await this.refreshMonitors(combined)
@@ -737,6 +779,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
 
     this.frameCache.clear()
     this.lastCapturedDisplayId = undefined
+    this.lastTargetHwnd = undefined
+    this.lastTargetElement = undefined
     this.lastHookPointer = undefined
     await this.backend.dispose?.()
   }
@@ -940,16 +984,22 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
   ): Promise<boolean> {
     switch (action.kind) {
       case 'click': {
-        if ((action.modifiers?.length ?? 0) > 0 || targetPoint === undefined) return false
+        if (targetPoint === undefined) return false
+        let modFlags = 0
+        for (const mod of action.modifiers ?? []) {
+          if (mod === 'control') modFlags |= 0x0008 // MK_CONTROL
+          else if (mod === 'shift') modFlags |= 0x0004 // MK_SHIFT
+          else return false
+        }
         const client = await this.backend.screenToClient(hwnd, targetPoint.x, targetPoint.y, signal)
         if (client === undefined) return false
         const lParam = packWin32ClientPoint(client.x, client.y)
         const button = mouseButtonFlags(action.mouseButton ?? 'left')
         const clicks = action.clickCount ?? 1
-        const packets: Win32PostMessage[] = [{ msg: WIN32_MESSAGES.WM_MOUSEMOVE, wParam: 0, lParam }]
+        const packets: Win32PostMessage[] = [{ msg: WIN32_MESSAGES.WM_MOUSEMOVE, wParam: modFlags, lParam }]
         for (let i = 0; i < clicks; i += 1) {
-          packets.push({ msg: button.wmDown, wParam: button.wParamDown, lParam })
-          packets.push({ msg: button.wmUp, wParam: 0, lParam })
+          packets.push({ msg: button.wmDown, wParam: button.wParamDown | modFlags, lParam })
+          packets.push({ msg: button.wmUp, wParam: modFlags, lParam })
         }
         return await this.backend.postWindowMessages(hwnd, packets, signal)
       }
@@ -1136,6 +1186,15 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     targetPoint: { readonly x: number; readonly y: number } | undefined,
     signal: AbortSignal,
   ): Promise<void> {
+    const shouldRestoreCursor = this.config.preserveUserFocus
+      && (action.kind === 'click' || action.kind === 'drag' || action.kind === 'scroll')
+    const savedCursor = shouldRestoreCursor ? await this.backend.getCursorPosition(signal) : undefined
+    const restoreCursorIfNeeded = async (movedTo: { readonly x: number; readonly y: number }): Promise<void> => {
+      if (savedCursor === undefined || signal.aborted) return
+      if (savedCursor.x === movedTo.x && savedCursor.y === movedTo.y) return
+      await this.backend.sendInputs([this.makeAbsoluteMouseRecord(savedCursor.x, savedCursor.y, 0)], signal)
+    }
+
     switch (action.kind) {
       case 'click': {
         const pt = targetPoint ?? (() => {
@@ -1156,6 +1215,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
           this.heldButtons.delete(button)
         }
         await this.releaseModifierVks(modVks, signal)
+        await restoreCursorIfNeeded(pt)
         return
       }
       case 'drag': {
@@ -1190,6 +1250,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         await this.backend.sendInputs([this.makeAbsoluteMouseRecord(toPt.x, toPt.y, flags.up)], signal)
         this.heldButtons.delete(button)
         await this.releaseModifierVks(modVks, signal)
+        await restoreCursorIfNeeded(toPt)
         return
       }
       case 'scroll': {
@@ -1225,6 +1286,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
           })
         }
         await this.backend.sendInputs(records, signal)
+        await restoreCursorIfNeeded(pt)
         return
       }
       case 'hover': {

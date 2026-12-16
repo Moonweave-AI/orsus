@@ -39,6 +39,8 @@ export interface EnvironmentTabInjected {
   readonly agentName?: string | undefined
   /** Optional callback to expand/maximize the split pane. */
   readonly onExpand?: (() => void) | undefined
+  /** Optional callback notifying the layout controller when the Computer Dock toggles expanded width (`~70%` / reset). */
+  readonly onSetDockExpanded?: ((expanded: boolean) => void) | undefined
   /** Optional callback to close the split pane tab. */
   readonly onClose?: (() => void) | undefined
   /** Optional callback opening another right-sidebar tab (`terminal` or `files`) from the workstation dock. */
@@ -74,7 +76,10 @@ function targetMetaText(target: ExecutionTargetSummary): string | undefined {
  * @returns the live browser/desktop view or the empty, loading, or error state.
  */
 export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
-  const { model, createViewer, sshProfiles, agentName: injectedAgentName, onExpand, onClose, onOpenSidebarTab, t } = props
+  const {
+    model, createViewer, sshProfiles, agentName: injectedAgentName,
+    onExpand, onSetDockExpanded, onClose, onOpenSidebarTab, t,
+  } = props
   const translate = useCallback<EnvironmentTranslate>((key: EnvironmentViewKey, params) => t(key, params), [t])
   const state = props.useView(value => value)
   const [sshOpen, setSshOpen] = useState(false)
@@ -136,11 +141,78 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
     }
     if (state.dockSize === 'expanded') {
       model.setDockSize('docked')
+      onSetDockExpanded?.(false)
     } else {
       model.setDockSize('expanded')
+      onSetDockExpanded?.(true)
       onExpand?.()
     }
   }
+
+  const handleCollapseChipClick = (): void => {
+    model.setDockSize('chip')
+    onSetDockExpanded?.(false)
+    onClose?.()
+  }
+
+  const trustFooterText = activeDesk?.place === 'mine' || viewingThisComputer
+    ? t('dock.foot.mine')
+    : activeDesk?.place === 'own'
+      ? t('dock.foot.own', { agent: activeDesk.agentName ?? displayAgentName })
+      : activeDesk?.place === 'tab' || state.surface === 'browser'
+        ? t('dock.foot.tab')
+        : t('dock.foot.own', { agent: displayAgentName })
+
+  const renderRecordedStepBanner = (): ReactNode => {
+    const step = state.focusedStepFrame
+    if (step === null) return null
+    return (
+      <div className={css.recordedStepShell} role="region" aria-label={t('dock.recordedStep.label')} data-recorded-step-banner="">
+        <div className={css.recordedStepHead}>
+          <div className={css.recordedStepMeta}>
+            <span className={css.recordedStepTag}>{t('dock.recordedStep.label')}</span>
+            <span className={css.recordedStepCaption}>{step.caption}</span>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-recorded-step-back=""
+            onClick={() => { model.clearFocusedStepFrame() }}
+          >
+            {t('dock.recordedStep.backToLive')}
+          </Button>
+        </div>
+        {step.imageSrc !== undefined && (
+          <div className={css.recordedStepPreview}>
+            <img className={css.recordedStepImage} src={step.imageSrc} alt={step.caption} />
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const renderThisComputerCard = (): ReactNode => (
+    <div className={css.thisComputerCard} role="region" aria-label={t('dock.thisComputer.emptyTitle')} data-this-computer-card="">
+      <Monitor size={24} className={css.thisComputerIcon} aria-hidden="true" />
+      <p className={css.emptyTitle}>{t('dock.thisComputer.emptyTitle')}</p>
+      <p className={css.emptyBody}>{t('dock.thisComputer.emptyBody')}</p>
+      <Button
+        size="sm"
+        variant="primary"
+        disabled={state.deskBusy}
+        data-this-computer-open=""
+        onClick={() => { void model.openFullScreen() }}
+      >
+        {t('dock.thisComputer.openCta')}
+      </Button>
+    </div>
+  )
+
+  const renderTrustFooter = (): ReactNode => (
+    <div className={css.dockTrustFoot} data-dock-trust-foot="">
+      {trustFooterText}
+    </div>
+  )
 
   if (state.dockSize === 'chip') {
     return (
@@ -324,7 +396,7 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
               variant="ghost"
               aria-label={t('dockSize.collapse')}
               data-dock-collapse-chip=""
-              onClick={() => { model.setDockSize('chip') }}
+              onClick={handleCollapseChipClick}
             >
               <Minimize2 size={14} aria-hidden="true" />
             </Button>
@@ -332,11 +404,19 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
           <Button
             size="sm"
             variant="ghost"
-            aria-label={viewingThisComputer ? t('dockSize.openFullScreen') : t('header.expand')}
+            aria-label={
+              viewingThisComputer
+                ? t('dockSize.openFullScreen')
+                : state.dockSize === 'expanded'
+                  ? t('dockSize.backToSidePanel')
+                  : t('header.expand')
+            }
             data-dock-expand=""
             onClick={handleExpandClick}
           >
-            <Maximize2 size={14} aria-hidden="true" />
+            {state.dockSize === 'expanded' && !viewingThisComputer
+              ? <Minimize2 size={14} aria-hidden="true" />
+              : <Maximize2 size={14} aria-hidden="true" />}
           </Button>
         </>
       )}
@@ -418,15 +498,21 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             {t('targets.dockerMissing')}
           </p>
         )}
-        <Empty
-          title={environment === null ? t('empty.title') : t('noDisplay.title')}
-          body={body}
-          action={takenOver ? (
-            <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => { void model.giveBack() }}>
-              {t('action.return')}
-            </Button>
-          ) : undefined}
-        />
+        {renderRecordedStepBanner()}
+        {viewingThisComputer ? (
+          renderThisComputerCard()
+        ) : (
+          <Empty
+            title={environment === null ? t('empty.title') : t('noDisplay.title')}
+            body={body}
+            action={takenOver ? (
+              <Button size="sm" variant="ghost" disabled={state.busy} onClick={() => { void model.giveBack() }}>
+                {t('action.return')}
+              </Button>
+            ) : undefined}
+          />
+        )}
+        {desksSnapshot !== undefined && renderTrustFooter()}
         <SshProfileModal
           open={sshOpen}
           onClose={() => { setSshOpen(false) }}
@@ -723,23 +809,26 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
       )}
       {routineNotice !== undefined && <p className={css.notice} role="status" data-routine-status="">{routineNotice}</p>}
       {notice !== undefined && <p className={css.notice} role="status">{notice}</p>}
+      {renderRecordedStepBanner()}
       <div className={css.stage} data-control-glow={controlGlow}>
-        {state.surface === 'browser' || state.vnc === undefined
-          ? (
-            <ScreencastSurface
-              screen={state.screen} label={label} controlling={controlling}
-              autoStepIn={connected && (state.takeover === null || state.takeover.claimable === true)}
-              cursor={state.cursor} cursorLabels={cursorLabels}
-              send={(input) => { model.send(input) }} blocked={() => { model.blocked() }}
-            />
-          )
-          : (
-            <VncSurface
-              pipe={state.vnc} label={label} controlling={controlling} createViewer={createViewer}
-              cursor={state.cursor} cursorLabels={cursorLabels}
-              onReady={() => { model.desktopReady() }} onFailed={() => { model.desktopFailed() }}
-            />
-          )}
+        {viewingThisComputer && state.screen === undefined && state.connection !== 'live'
+          ? renderThisComputerCard()
+          : state.surface === 'browser' || state.vnc === undefined
+            ? (
+              <ScreencastSurface
+                screen={state.screen} label={label} controlling={controlling}
+                autoStepIn={connected && (state.takeover === null || state.takeover.claimable === true)}
+                cursor={state.cursor} cursorLabels={cursorLabels}
+                send={(input) => { model.send(input) }} blocked={() => { model.blocked() }}
+              />
+            )
+            : (
+              <VncSurface
+                pipe={state.vnc} label={label} controlling={controlling} createViewer={createViewer}
+                cursor={state.cursor} cursorLabels={cursorLabels}
+                onReady={() => { model.desktopReady() }} onFailed={() => { model.desktopFailed() }}
+              />
+            )}
         {activeStepIn !== undefined && (
           <div className={css.stepInBanner} role="region" aria-label={t('stepIn.aria')} data-step-in-banner="">
             <div className={css.stepInLead}>
@@ -774,13 +863,15 @@ export function EnvironmentTab(props: EnvironmentTabProps): ReactNode {
             </div>
           </div>
         )}
-        {(connection !== undefined && !(state.connection === 'waiting' && state.screen !== undefined)) && (
+        {(connection !== undefined && !(state.connection === 'waiting' && state.screen !== undefined)
+          && !(viewingThisComputer && state.screen === undefined && state.connection !== 'live')) && (
           <div className={css.overlay}>
             <p>{connection}</p>
             {failed && <Button size="sm" variant="ghost" onClick={() => { model.reconnect() }}>{t('action.reconnect')}</Button>}
           </div>
         )}
       </div>
+      {desksSnapshot !== undefined && renderTrustFooter()}
       <footer className={css.controlBar} data-environment-control-bar="">
         <span className={css.control} role="status" data-state={takenOver || state.paused ? 'human' : 'agent'}>
           <span className={css.dot} aria-hidden="true" />

@@ -43,6 +43,8 @@ export interface ComputerUseSettingsInjected {
   readonly remote: EnvironmentViewRemote
   /** Optional OS System Settings opener (Electron desktop bridge or test hook). */
   readonly onOpenSystemSettings?: ((permission: ScreenPermissionItem['id']) => void) | undefined
+  /** Optional callback launching a live full-screen session (`"Try it"` / `"Show again"`). */
+  readonly onTryFullScreen?: (() => void) | undefined
 }
 
 /** Props of {@link ComputerUseSettingsSection}. */
@@ -88,7 +90,7 @@ function permissionLabelKey(id: ScreenPermissionItem['id']): EnvironmentViewKey 
  * @returns Complete Computer Use settings section.
  */
 export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): ReactNode {
-  const { resolveSessionId, remote, onOpenSystemSettings, t } = props
+  const { resolveSessionId, remote, onOpenSystemSettings, onTryFullScreen, t } = props
   const [snapshot, setSnapshot] = useState<ComputerUseSettingsSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -210,8 +212,12 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
     try {
       const sessionId = await resolveSessionId()
       const res = await remote.resetFirstUseSheet(sessionId, new AbortController().signal)
-      if (res.ok) setSavedNotice(t('settings.fullScreen.showAgainDone'))
-      else setErrorNotice(t('settings.saveFailed'))
+      if (res.ok) {
+        setSavedNotice(t('settings.fullScreen.showAgainDone'))
+        onTryFullScreen?.()
+      } else {
+        setErrorNotice(t('settings.saveFailed'))
+      }
     } catch {
       setErrorNotice(t('settings.saveFailed'))
     }
@@ -277,6 +283,7 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
 
   const { browser, fullScreen, agentsComputers } = snapshot
   const runtime = agentsComputers.containerRuntime
+  const missingScreenRecording = fullScreen.permissions.some(perm => perm.id === 'screen-recording' && !perm.granted)
   const voiceStatusKey: EnvironmentViewKey = fullScreen.voiceModelStatus === 'ready'
     ? 'settings.fullScreen.voiceModelReady'
     : fullScreen.voiceModelStatus === 'downloading'
@@ -290,6 +297,19 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
       aria-busy={saving}
       data-testid="settings-computer-use-section"
     >
+      {missingScreenRecording && (
+        <div className={css.settingsPermBanner} role="status" data-cu-perm-banner="">
+          <span className={css.settingsPermBannerCopy}>{t('settings.fullScreen.permBannerMissing')}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-cu-perm-banner-open=""
+            onClick={() => { onOpenSystemSettings?.('screen-recording') }}
+          >
+            {t('settings.fullScreen.openSystemSettings')}
+          </Button>
+        </div>
+      )}
       {/* 1. Browser (BT-3) */}
       <SettingSection title={t('settings.browser.title')} description={t('settings.browser.desc')}>
         <SettingCard>
@@ -413,7 +433,21 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
       </SettingSection>
 
       {/* 2. Full screen (CU-11) */}
-      <SettingSection title={t('settings.fullScreen.title')} description={t('settings.fullScreen.desc')}>
+      <SettingSection
+        title={t('settings.fullScreen.title')}
+        description={t('settings.fullScreen.desc')}
+        action={(
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={saving || !fullScreen.enabled}
+            data-cu-try-it=""
+            onClick={() => { onTryFullScreen?.() }}
+          >
+            {t('settings.fullScreen.tryIt')}
+          </Button>
+        )}
+      >
         <SettingCard>
           <SettingItem
             label={t('settings.fullScreen.enableLabel')}
@@ -525,28 +559,6 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
                 <option value="deliberate">{t('settings.fullScreen.speed.deliberate')}</option>
                 <option value="balanced">{t('settings.fullScreen.speed.balanced')}</option>
                 <option value="fast">{t('settings.fullScreen.speed.fast')}</option>
-              </select>
-            )}
-          />
-          <SettingItem
-            label={t('settings.fullScreen.confirmPostureLabel')}
-            description={t('settings.fullScreen.confirmPostureDesc')}
-            control={(
-              <select
-                className={css.settingsSelect}
-                aria-label={t('settings.fullScreen.confirmPostureLabel')}
-                value={fullScreen.confirmationPosture}
-                disabled={saving}
-                onChange={(event) => {
-                  void patchSettings({
-                    fullScreen: {
-                      confirmationPosture: event.target.value as ComputerUseSettingsSnapshot['fullScreen']['confirmationPosture'],
-                    },
-                  })
-                }}
-              >
-                <option value="always-confirm-sensitive">{t('settings.fullScreen.confirmPosture.sensitive')}</option>
-                <option value="confirm-all">{t('settings.fullScreen.confirmPosture.all')}</option>
               </select>
             )}
           />

@@ -31,14 +31,19 @@ export interface NativeBuildSpec {
   graceMs: number
 }
 
+function unpackAsarPath(targetPath: string): string {
+  return targetPath.replace(/([/\\])app\.asar(?=[/\\]|$)/u, '$1app.asar.unpacked')
+}
+
 /**
  * Locate the platform-specific executable owned by the CUA package.
+ * Maps packaged `app.asar` paths to `app.asar.unpacked` so the OS can execute the Mach-O binary.
  * @param packageRoot - Directory containing the CUA package manifest.
  * @param architecture - Architecture of the process that will execute the helper.
  * @returns Absolute executable path.
  */
 export function nativeExecutablePath(packageRoot: string, architecture: NativeArchitecture): string {
-  return join(packageRoot, 'native', 'bin', `darwin-${architecture}`, 'dsh-cua-native')
+  return join(unpackAsarPath(packageRoot), 'native', 'bin', `darwin-${architecture}`, 'dsh-cua-native')
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 import { createScreenOverlayPreloadApi } from '../src/screen-overlay-preload.ts'
 import {
   cubicEaseOut,
+  resolveAgentCursorAccent,
   resolveOverlayEdgeGlowColor,
   ScreenOverlayCanvasRenderer,
   serveScreenOverlayDocument,
@@ -462,5 +463,48 @@ describe('ScreenOverlayCanvasRenderer', () => {
     })
     flush(16)
     expect(scheduled.size).toBe(0)
+  })
+
+  it('draws a dedicated agent name badge beside the cursor in both the TS renderer and inline overlay canvas without overlapping action labels', async () => {
+    expect(resolveAgentCursorAccent('Orsus')).toBe('#4f46e5')
+    expect(resolveAgentCursorAccent('Atlas', '#10b981')).toBe('#10b981')
+    expect(resolveAgentCursorAccent('Atlas')).toMatch(/^#[0-9a-fA-F]{6}$/u)
+
+    const { ctx, calls } = createRecordingCanvasContext()
+    const raf = createFakeRafHost({ width: 1440, height: 900 })
+    const renderer = new ScreenOverlayCanvasRenderer(ctx, raf.host)
+
+    renderer.applyUpdate({
+      displayId: 1,
+      scaleFactor: 2,
+      state: { kind: 'working' },
+      activity: {
+        kind: 'click',
+        point: { x: 300, y: 240 },
+        label: 'Export PDF',
+        agentName: 'Atlas',
+        agentColor: '#0ea5e9',
+      },
+    })
+    raf.flushFrame(0)
+
+    const nameCall = calls.find(c => c.op === 'fillText' && c.args[0] === 'Atlas')
+    const actionCall = calls.find(c => c.op === 'fillText' && c.args[0] === 'Export PDF')
+    expect(nameCall).toBeDefined()
+    expect(actionCall).toBeDefined()
+    // Agent name badge sits below-right of the cursor tail while action label sits above-right of tip.
+    expect((nameCall!.args[2] as number) - (actionCall!.args[2] as number)).toBeGreaterThanOrEqual(24)
+
+    // Default agent name falls back cleanly to 'Orsus' when omitted.
+    calls.length = 0
+    renderer.applyUpdate({
+      displayId: 1,
+      scaleFactor: 2,
+      state: { kind: 'working' },
+      activity: { kind: 'move', point: { x: 320, y: 260 } },
+    })
+    raf.flushFrame(200)
+    expect(calls.some(c => c.op === 'fillText' && c.args[0] === 'Orsus')).toBe(true)
+    renderer.dispose()
   })
 })

@@ -31,8 +31,13 @@ describe('LayoutController', () => {
     expect(panels.openRightbar).toHaveBeenNthCalledWith(2, true, true)
     expect(panels.openRightbar).toHaveBeenNthCalledWith(3, false, true)
     expect(panels.closeRightbar).toHaveBeenCalledTimes(1)
-    // The drag width stays the frame's own business, never the caller's.
+    // The drag width stays the frame's own business unless a right-sidebar consumer requests a width explicitly.
     expect(panels.setRightbar).not.toHaveBeenCalled()
+
+    service.setRightbarWidth(840)
+    service.setRightbarWidth(null)
+    expect(panels.setRightbar).toHaveBeenNthCalledWith(1, 840)
+    expect(panels.setRightbar).toHaveBeenNthCalledWith(2, null)
   })
 
   it('can toggle the sidebar immediately after construction', () => {

@@ -4,6 +4,7 @@ import Foundation
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Darwin
 import Dispatch
 
 /// Default 64-bit `kCGEventSourceUserData` tag ("ORSUS_CU") stamped onto synthetic Tier-3 HID events.
@@ -430,16 +431,76 @@ private final class StartupOutcomeBox: @unchecked Sendable {
     func failure() -> NativeFailure? { lock.withLock { error } }
 }
 
+/// Remembered background window targeted by the agent so subsequent keyboard actions stay out of the person's active window.
+struct RememberedDisplayTarget: Sendable, Equatable {
+    let pid: Int32
+    let windowID: UInt32
+    let bounds: WindowBounds
+}
+
 /// Coordinates target AX inspection, `AXSecureTextField` refusal, 3-tier display input,
 /// synthetic `kCGEventSourceUserData` event tagging, and held-input cleanup.
 final class TaggedDisplayInput: @unchecked Sendable {
     typealias HIDPoster = @Sendable (CGEvent) -> Void
+    typealias TopWindowResolver = @Sendable (CGPoint) -> WindowInfo?
+    typealias FrontPIDResolver = @Sendable () -> Int32?
+    typealias ProcessAliveCheck = @Sendable (Int32) -> Bool
 
     let heldInputs = HeldInputState()
     private let postHIDEvent: HIDPoster
+    private let resolveTopWindow: TopWindowResolver
+    private let resolveFrontPID: FrontPIDResolver
+    private let isProcessAlive: ProcessAliveCheck
+    private let targetLock = NSLock()
+    private var lastTarget: RememberedDisplayTarget?
 
-    init(postHIDEvent: @escaping HIDPoster = { event in event.post(tap: .cghidEventTap) }) {
+    init(
+        postHIDEvent: @escaping HIDPoster = { event in event.post(tap: .cghidEventTap) },
+        resolveTopWindow: @escaping TopWindowResolver = { point in TaggedDisplayInput.topWindow(at: point) },
+        resolveFrontPID: @escaping FrontPIDResolver = { NativePlatform.frontPID() },
+        isProcessAlive: @escaping ProcessAliveCheck = { pid in pid > 0 && (kill(pid, 0) == 0 || errno == EPERM) }
+    ) {
         self.postHIDEvent = postHIDEvent
+        self.resolveTopWindow = resolveTopWindow
+        self.resolveFrontPID = resolveFrontPID
+        self.isProcessAlive = isProcessAlive
+    }
+
+    /// Record the background window most recently inspected or clicked by the agent (excluding this helper process).
+    func recordTargetWindow(pid: Int32, windowID: UInt32, bounds: WindowBounds) {
+        guard pid > 0, pid != getpid() else { return }
+        targetLock.withLock {
+            lastTarget = RememberedDisplayTarget(pid: pid, windowID: windowID, bounds: bounds)
+        }
+    }
+
+    /// Return the remembered agent-targeted window if its owning process is still running.
+    func rememberedTarget() -> RememberedDisplayTarget? {
+        targetLock.withLock {
+            guard let target = lastTarget else { return nil }
+            if !isProcessAlive(target.pid) {
+                lastTarget = nil
+                return nil
+            }
+            return target
+        }
+    }
+
+    /// Return the PID of the remembered agent-targeted window when alive.
+    func rememberedTargetPID() -> Int32? {
+        rememberedTarget()?.pid
+    }
+
+    /// Resolve which PID should receive background keyboard input without disturbing the user's active window.
+    func resolveKeyboardTargetPID(at point: CGPoint?) -> Int32? {
+        if let point, let window = resolveTopWindow(point) {
+            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
+            return window.pid
+        }
+        if let rememberedPID = rememberedTargetPID() {
+            return rememberedPID
+        }
+        return resolveFrontPID()
     }
 
     // MARK: - Pure Testable Helpers
@@ -616,8 +677,9 @@ final class TaggedDisplayInput: @unchecked Sendable {
             }
         }
 
-        if pid == nil {
-            if let window = Self.topWindow(at: global) {
+        if let window = resolveTopWindow(global) {
+            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
+            if pid == nil {
                 pid = window.pid
                 if title == nil && !window.title.isEmpty { title = window.title }
                 if bounds == nil { bounds = window.bounds }
@@ -803,6 +865,9 @@ final class TaggedDisplayInput: @unchecked Sendable {
                 return nil
             }
             guard AXUIElementPerformAction(hit, "AXPress" as CFString) == .success else { return nil }
+            if let window = resolveTopWindow(point) {
+                recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
+            }
             return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(1)])
 
         case "setValue":
@@ -848,9 +913,28 @@ final class TaggedDisplayInput: @unchecked Sendable {
         let keyboard = KeyboardInput(poster: poster, textEventInterval: textEventInterval, checkCancellation: { try latch.check() })
 
         switch action {
-        case "click":
-            guard let point, let window = Self.topWindow(at: point),
+        case "hover":
+            guard let point, let window = resolveTopWindow(point),
                   let owner = try? NativePlatform.identity(window.pid) else { return nil }
+            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
+            let local = WindowPoint(x: Double(point.x) - window.bounds.x, y: Double(point.y) - window.bounds.y)
+            guard let source = CGEventSource(stateID: .hidSystemState),
+                  let move = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left) else {
+                return nil
+            }
+            move.flags = []
+            try poster.stampWindow(move, pid: owner.pid, windowID: window.windowID, point: local)
+            try poster.stamp(move, field: 1, value: 0)
+            try poster.stamp(move, field: 7, value: 3)
+            try poster.stamp(move, field: 58, value: Int64(bitPattern: DispatchTime.now().uptimeNanoseconds))
+            try latch.check()
+            poster.post(move, to: owner.pid)
+            return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(2)])
+
+        case "click":
+            guard let point, let window = resolveTopWindow(point),
+                  let owner = try? NativePlatform.identity(window.pid) else { return nil }
+            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
             let local = WindowPoint(x: Double(point.x) - window.bounds.x, y: Double(point.y) - window.bounds.y)
             let route = WindowRoute(owner: owner, windowID: window.windowID, bounds: window.bounds)
             let button = try params.optionalString("mouseButton") ?? "left"
@@ -860,8 +944,9 @@ final class TaggedDisplayInput: @unchecked Sendable {
             return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(2)])
 
         case "scroll":
-            guard let point, let window = Self.topWindow(at: point),
+            guard let point, let window = resolveTopWindow(point),
                   let owner = try? NativePlatform.identity(window.pid) else { return nil }
+            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
             let local = WindowPoint(x: Double(point.x) - window.bounds.x, y: Double(point.y) - window.bounds.y)
             let route = WindowRoute(owner: owner, windowID: window.windowID, bounds: window.bounds)
             let dx = params.contains("deltaLinesX") ? try params.integer("deltaLinesX", in: -10...10) : 0
@@ -872,10 +957,11 @@ final class TaggedDisplayInput: @unchecked Sendable {
         case "drag":
             let fromGlobal = try Self.globalPoint(x: params.number("fromX"), y: params.number("fromY"), displayId: displayId, displays: displays)
             let toGlobal = try Self.globalPoint(x: params.number("toX"), y: params.number("toY"), displayId: displayId, displays: displays)
-            guard let window = Self.topWindow(at: fromGlobal),
+            guard let window = resolveTopWindow(fromGlobal),
                   toGlobal.x >= window.bounds.x && toGlobal.x < window.bounds.x + window.bounds.width,
                   toGlobal.y >= window.bounds.y && toGlobal.y < window.bounds.y + window.bounds.height,
                   let owner = try? NativePlatform.identity(window.pid) else { return nil }
+            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
             let start = WindowPoint(x: Double(fromGlobal.x) - window.bounds.x, y: Double(fromGlobal.y) - window.bounds.y)
             let end = WindowPoint(x: Double(toGlobal.x) - window.bounds.x, y: Double(toGlobal.y) - window.bounds.y)
             let route = WindowRoute(owner: owner, windowID: window.windowID, bounds: window.bounds)
@@ -887,13 +973,13 @@ final class TaggedDisplayInput: @unchecked Sendable {
             return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(2)])
 
         case "typeText":
-            guard let frontPID = NativePlatform.frontPID() else { return nil }
-            try keyboard.typeText(params.string("text"), to: frontPID)
+            guard let targetPID = resolveKeyboardTargetPID(at: point) else { return nil }
+            try keyboard.typeText(params.string("text"), to: targetPID)
             return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(2)])
 
         case "pressKey":
-            guard let frontPID = NativePlatform.frontPID() else { return nil }
-            try keyboard.pressKey(params.string("key"), modifiers: params.modifiers(), to: frontPID)
+            guard let targetPID = resolveKeyboardTargetPID(at: point) else { return nil }
+            try keyboard.pressKey(params.string("key"), modifiers: params.modifiers(), to: targetPID)
             return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(2)])
 
         default:
@@ -918,6 +1004,16 @@ final class TaggedDisplayInput: @unchecked Sendable {
         func emit(_ event: CGEvent) {
             Self.stampTag(event, tag: tag)
             postHIDEvent(event)
+        }
+
+        let restoresPhysicalCursor = (action == "click" || action == "drag" || action == "scroll")
+        let savedCursor = restoresPhysicalCursor ? CGEvent(source: nil)?.location : nil
+        defer {
+            if let savedCursor,
+               (try? cancellation.check()) != nil,
+               let restore = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: savedCursor, mouseButton: .left) {
+                emit(restore)
+            }
         }
 
         switch action {

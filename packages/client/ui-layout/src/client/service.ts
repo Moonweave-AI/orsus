@@ -53,6 +53,8 @@ export interface ILayout {
   openRightbar(track: boolean, fullscreen: boolean): void
   /** Report the right panel as hidden: no track, no handle. */
   closeRightbar(): void
+  /** Set an explicit right-panel width in px (clamped by `computeColumns` to keep `>= 400 px` center) or `null` to restore default. */
+  setRightbarWidth?(px: number | null): void
 }
 
 /** Cross-plugin panel-action face (ctx.layout). */
@@ -108,5 +110,10 @@ export class LayoutController implements ILayout {
   /** Report the right panel as hidden: no track, no handle. */
   closeRightbar(): void {
     this.panels.closeRightbar()
+  }
+
+  /** Set an explicit right-panel width in px, or `null` to restore the responsive default width. */
+  setRightbarWidth(px: number | null): void {
+    this.panels.setRightbar(px)
   }
 }

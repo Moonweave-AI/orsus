@@ -132,3 +132,49 @@ private final class RecordedEvents: @unchecked Sendable {
         Issue.record("sessionLocked must be boolean or null: \(permissions)")
     }
 }
+
+private final class AlivePIDSet: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pids: Set<Int32>
+    init(_ initial: Set<Int32>) { self.pids = initial }
+    func contains(_ pid: Int32) -> Bool { lock.withLock { pids.contains(pid) } }
+    func remove(_ pid: Int32) { lock.withLock { _ = pids.remove(pid) } }
+}
+
+@Test func keyboardTargetingRemembersBackgroundWindowAcrossUserForegroundSwitches() {
+    let userFrontPID: Int32 = 9999
+    let agentWindowPID: Int32 = 4100
+    let alivePIDs = AlivePIDSet([agentWindowPID, userFrontPID])
+
+    let driver = TaggedDisplayInput(
+        resolveTopWindow: { point in
+            if point.x >= 100 && point.x <= 500 && point.y >= 100 && point.y <= 400 {
+                return WindowInfo(
+                    windowID: 77,
+                    pid: agentWindowPID,
+                    appName: "AgentApp",
+                    title: "Agent Workspace",
+                    bounds: WindowBounds(x: 100, y: 100, width: 400, height: 300),
+                    isOnScreen: true,
+                    onCurrentSpace: true
+                )
+            }
+            return nil
+        },
+        resolveFrontPID: { userFrontPID },
+        isProcessAlive: { pid in alivePIDs.contains(pid) }
+    )
+
+    // Before targeting any window, falls back to frontmost PID.
+    #expect(driver.resolveKeyboardTargetPID(at: nil) == userFrontPID)
+
+    // Once the agent targets a background window, keyboard routing stays on that window even while user focuses another app.
+    driver.recordTargetWindow(pid: agentWindowPID, windowID: 77, bounds: WindowBounds(x: 100, y: 100, width: 400, height: 300))
+    #expect(driver.rememberedTargetPID() == agentWindowPID)
+    #expect(driver.resolveKeyboardTargetPID(at: nil) == agentWindowPID)
+
+    // If the remembered background process exits, target memory clears and falls back cleanly.
+    alivePIDs.remove(agentWindowPID)
+    #expect(driver.rememberedTargetPID() == nil)
+    #expect(driver.resolveKeyboardTargetPID(at: nil) == userFrontPID)
+}

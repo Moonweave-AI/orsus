@@ -52,6 +52,10 @@
     "@moonweaveai/orsus-experimental-computer-use-host-screen": "workspace:*",
     "@moonweaveai/orsus-experimental-duty": "workspace:*",
     "@moonweaveai/orsus-experimental-environment": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-embedded": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-math": "workspace:*",
+    "@moonweaveai/orsus-experimental-memory-pipeline": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-screen-session": "workspace:*"
   },

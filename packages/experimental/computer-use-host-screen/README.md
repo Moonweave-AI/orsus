@@ -49,6 +49,8 @@ Choose this package when a Host composition needs full-display computer use (`sc
 |---|---|---|
 | `priority` | `10` | Selection priority within `scope: 'host'` in `ctx.computerUse` (wins over `dsh-cua` priority `0`). |
 | `syntheticEventTag` | `'0x4f525355535f4355'` | 64-bit hex tag stamped into `kCGEventSourceUserData` on Tier-3 HID events and ignored by the person monitor. |
+| `personInputPolicy` | `'takeover-on-input'` | Routine person input handling (`'takeover-on-input'` pauses on movement/keys; `'coexist'` lets person and agent operate simultaneously during background dispatches). |
+| `preserveUserFocus` | `true` | Keep the person's foreground window active and restore their physical cursor after any Tier-3 fallback movement. |
 | `captureFormat` | `'webp'` | Encoded image format (`'webp'`, `'jpeg'`, or `'png'`) for display captures and zoom crops. |
 | `captureQuality` | `82` | Lossy quality (`1`..`100`) applied to WebP and JPEG output. |
 | `maxCachedFrames` | `2` | Maximum full-resolution frames retained in memory for zero-recapture zoom crops. |

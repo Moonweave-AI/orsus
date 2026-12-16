@@ -317,6 +317,10 @@ vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
   start() { return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const } }
   barWebContents() { return undefined }
   handleHostMessage() {}
+  dismissBarForPrimaryWindow() {}
+  openFromEntry() {}
+  showFirstUseAgain() { return { completed: false, show: true } }
+  openPermissionSettings() { return Promise.resolve(true) }
   toggleBarFromTray() {}
   stopFromTray() {}
   probePermissions() { return Promise.resolve({ platform: 'win32' as const, status: 'not-required' as const, message: 'nothing to grant' as const, permissions: [] }) }
@@ -2442,6 +2446,27 @@ describe('desktop main startup', () => {
     await harness.dialogShown.promise
     expect(harness.dialog.showMessageBox.mock.lastCall?.[0]).toHaveProperty('detail', expect.stringContaining(detail))
     expect(harness.hosts).toHaveLength(0)
+  })
+
+  it('recovers primary runtime and project directory from dsh-development.json when launched directly from a dev .app bundle', async () => {
+    const bundleResources = mkdtempSync(join(tmpdir(), 'desktop-dev-stamp-'))
+    onTestFinished(() => { rmSync(bundleResources, { recursive: true, force: true }) })
+    writeFileSync(join(bundleResources, 'dsh-development.json'), JSON.stringify({
+      home: join(bundleResources, 'home'),
+      runtimeDir: join(bundleResources, 'project'),
+      primaryRuntime: join(bundleResources, 'primary-runtime'),
+    }))
+    harness.app.isPackaged = false
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: bundleResources })
+    vi.stubEnv('ORSUS_DESKTOP_DEV_APP', undefined)
+    vi.stubEnv('ORSUS_DESKTOP_ORSUS_DIR', undefined)
+    vi.stubEnv('ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR', undefined)
+    await readyForUpdate()
+    expect(harness.hosts[0]).toMatchObject({
+      runtime: join(bundleResources, 'project'),
+      primaryRuntime: join(bundleResources, 'primary-runtime'),
+      profile: 'desktop-test-profile',
+    })
   })
 
   it('rejects an explicitly empty runtime path from a canonical macOS launcher', async () => {

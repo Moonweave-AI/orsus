@@ -152,8 +152,35 @@ describe('mountEnvironmentView', () => {
     } as never)
 
     const dispose = await mountEnvironmentView(b.ctx, contribution)
-    expect(b.ctx.slots.entries('conversation.session.header.actions')).toHaveLength(1)
+    const headerEntries = b.ctx.slots.entries('conversation.session.header.actions')
+    expect(headerEntries).toHaveLength(2)
+    expect(headerEntries.map(entry => (entry.options as { readonly id?: string }).id)).toEqual([
+      'environment-target-pill',
+      'computer-dock-header-chip',
+    ])
     expect(b.ctx.slots.entries('conversation.input.left')).toHaveLength(1)
+    expect(b.ctx.get('screenSessionEntry')).toBeDefined()
+    expect(b.ctx.get('computerDock')).toBeDefined()
+
+    // Focus a recorded step frame via computerDock service -> opens Environment tab and sets focusedStepFrame.
+    b.ctx.computerDock.focusFrame({
+      sessionId: SESSION,
+      callId: 'call-step-1',
+      surface: 'browser',
+      method: 'click',
+      targetApp: 'Chrome',
+      targetLabel: 'Sign in',
+    })
+    await vi.waitFor(() => { expect(b.sidebar.openSessionTab).toHaveBeenCalledWith(SESSION, ENVIRONMENT_KIND) })
+    const envTabEntry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
+    assert(typeof envTabEntry?.inject === 'function')
+    const focusedInjected = Reflect.apply(envTabEntry.inject, undefined, [SESSION]) as EnvironmentTabInjected
+    expect(focusedInjected.model.state.getSnapshot().focusedStepFrame).toMatchObject({
+      callId: 'call-step-1',
+      caption: 'click · Chrome · Sign in',
+    })
+    b.ctx.computerDock.backToLive({ sessionId: SESSION, callId: 'call-step-1' })
+    expect(focusedInjected.model.state.getSnapshot().focusedStepFrame).toBeNull()
 
     const tabEntry = b.ctx.slots.entries('sidebar.right.pane.tab')[0]
     assert(typeof tabEntry?.inject === 'function')

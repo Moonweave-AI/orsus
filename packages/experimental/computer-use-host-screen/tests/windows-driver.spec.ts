@@ -1298,4 +1298,54 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     await driver.dispose()
     await expect(driver.listDisplays()).rejects.toMatchObject({ code: 'HELPER_CRASHED' })
   })
+
+  it('routes subsequent typeText and pressKey to the agent-targeted background HWND even when the person switches foreground windows', async () => {
+    const agentHwnd = 0x5001n
+    const userHwnd = 0x9009n
+    const mock = createMockWin32Backend({
+      foregroundHwnd: userHwnd,
+      pointHwnd: agentHwnd,
+      uiaInvokeReturns: false,
+      uiaSetValueReturns: false,
+      windowClientOrigins: new Map([
+        [hwndKey(agentHwnd), { x: 0, y: 0 }],
+        [hwndKey(userHwnd), { x: 0, y: 0 }],
+      ]),
+      windowTokens: new Map([
+        [hwndKey(agentHwnd), { pid: 5001, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+        [hwndKey(userHwnd), { pid: 9009, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }],
+      ]),
+      pointElements: [
+        {
+          rect: { x: 10, y: 10, width: 200, height: 200 },
+          element: {
+            hwnd: agentHwnd,
+            pid: 5001,
+            processName: 'AgentApp.exe',
+            controlType: 'Edit',
+            name: 'Agent Notes',
+          },
+        },
+      ],
+    })
+    const driver = new WindowsHostScreenDriver(
+      resolveConfig({ personInputPolicy: 'coexist', preserveUserFocus: true }),
+      mock.backend,
+      { sleep: async () => {} },
+    )
+    onTestFinished(() => driver.dispose())
+
+    // Agent clicks into its target window (Tier 2 PostMessageW); user keeps another foreground window active.
+    const clickReceipt = await driver.dispatchInput(undefined, { kind: 'click', x: 40, y: 40 })
+    expect(clickReceipt.tier).toBe(2)
+
+    // Subsequent typeText & pressKey target agentHwnd (0x5001n), NOT userHwnd (0x9009n).
+    const typeReceipt = await driver.dispatchInput(undefined, { kind: 'typeText', text: 'OK' })
+    const keyReceipt = await driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })
+    expect(typeReceipt.tier).toBe(2)
+    expect(keyReceipt.tier).toBe(2)
+    expect(mock.state.postMessageCalls.length).toBeGreaterThanOrEqual(3)
+    expect(mock.state.postMessageCalls.every(c => c.hwnd === agentHwnd)).toBe(true)
+    expect(mock.state.sendInputBatches).toHaveLength(0)
+  })
 })

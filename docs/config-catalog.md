@@ -2366,7 +2366,7 @@ export type GuardAppRuleIntent = (typeof GUARD_APP_RULE_INTENTS)[number]
 ## `@moonweaveai/orsus-experimental-computer-use-host-screen`
 
 - `inject`: `computerUse` · `tools` · `systemPrompt` · `agents`
-- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:58`](../packages/experimental/computer-use-host-screen/src/config.ts)
+- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:68`](../packages/experimental/computer-use-host-screen/src/config.ts)
 
 ```ts config-catalog
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
@@ -2378,6 +2378,10 @@ export interface Config {
   readonly priority: number
   /** 64-bit hex tag stamped onto synthetic Tier-3 HID events and ignored by the person monitor. */
   readonly syntheticEventTag: string
+  /** Person-input handling during full-screen work (`'takeover-on-input'` or `'coexist'`). */
+  readonly personInputPolicy: HostScreenPersonInputPolicy
+  /** Preserve the person's foreground window and restore their physical cursor if a Tier-3 fallback moves it. */
+  readonly preserveUserFocus: boolean
   /** Encoded image format used for display frames and zoom crops (`'webp' | 'jpeg' | 'png'`). */
   readonly captureFormat: HostScreenImageFormat
   /** Lossy image quality (`1`..`100`) for WebP and JPEG encoding. */
@@ -2415,6 +2419,9 @@ export interface Config {
   /** Delay in milliseconds between Unicode keyboard events during `typeText`. */
   readonly textEventIntervalMs: number
 }
+
+/** Configured person-input policy (`'takeover-on-input'` pauses on movement/keys; `'coexist'` lets person and agent work side by side during background dispatches). */
+export type HostScreenPersonInputPolicy = (typeof HOST_SCREEN_PERSON_INPUT_POLICIES)[number]
 
 /** Output image encoding format supported by the host-screen pipeline. */
 export type HostScreenImageFormat = (typeof HOST_SCREEN_IMAGE_FORMATS)[number]

@@ -20,8 +20,8 @@ import { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
 import { mountHostScreenProvider } from './provider.ts'
 import { HostScreenDriverError, type HostScreenDriver } from './types.ts'
 
-export { Config, resolveConfig } from './config.ts'
-export type { ConfigInput, ResolvedConfig } from './config.ts'
+export { Config, HOST_SCREEN_PERSON_INPUT_POLICIES, resolveConfig } from './config.ts'
+export type { ConfigInput, HostScreenPersonInputPolicy, ResolvedConfig } from './config.ts'
 export {
   encodeImageBuffer,
   HostScreenFrameCache,

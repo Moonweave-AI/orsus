@@ -503,8 +503,25 @@ function debugPort(name: string, fallback: number): number {
 async function run(command: string, args: readonly string[], cwd: string, environment = process.env): Promise<void> {
   await new Promise<void>((resolvePromise, reject) => {
     const child = spawn(command, args, { cwd, env: environment, stdio: 'inherit' })
-    child.once('error', reject)
+    const forward = (signal: NodeJS.Signals): void => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill(signal)
+      }
+    }
+    const onSigint = (): void => { forward('SIGINT') }
+    const onSigterm = (): void => { forward('SIGTERM') }
+    const detach = (): void => {
+      process.off('SIGINT', onSigint)
+      process.off('SIGTERM', onSigterm)
+    }
+    process.on('SIGINT', onSigint)
+    process.on('SIGTERM', onSigterm)
+    child.once('error', (error) => {
+      detach()
+      reject(error)
+    })
     child.once('exit', (code, signal) => {
+      detach()
       if (code === 0) resolvePromise()
       else reject(new Error(`desktop development: ${args.join(' ')} exited with ${String(code ?? signal)}`))
     })

@@ -62,6 +62,34 @@ function menuLabels(menu: MenuItemConstructorOptions[]): (string | undefined)[] 
   return menu.map(item => item.type === 'separator' ? 'separator' : item.label)
 }
 
+function createFakeScreenWindow(
+  _options: BrowserWindowConstructorOptions,
+): ScreenBarBrowserWindowLike & ScreenOverlayBrowserWindowLike {
+  let destroyed = false
+  let visible = false
+  return {
+    webContents: {
+      mainFrame: { url: 'orsus-app://screen-bar/index.html' },
+      send: vi.fn(),
+      setWindowOpenHandler: vi.fn(),
+      on: vi.fn(),
+    },
+    show: vi.fn(() => { visible = true }),
+    showInactive: vi.fn(() => { visible = true }),
+    hide: vi.fn(() => { visible = false }),
+    focus: vi.fn(),
+    destroy: vi.fn(() => { destroyed = true; visible = false }),
+    isDestroyed: () => destroyed,
+    isVisible: () => visible,
+    setBounds: vi.fn(),
+    setIgnoreMouseEvents: vi.fn(),
+    setAlwaysOnTop: vi.fn(),
+    setVisibleOnAllWorkspaces: vi.fn(),
+    setContentProtection: vi.fn(),
+    loadURL: vi.fn(async () => {}),
+  }
+}
+
 describe('DesktopTray screen-session entries', () => {
   it('shows Show/Hide the bar and Stop ONLY while an active screen session exists', () => {
     let locale = resolveDesktopLocale('en')
@@ -306,32 +334,6 @@ describe('DesktopScreenShell coordination', () => {
       off: vi.fn(),
     }
 
-    const makeWindow = (_options: BrowserWindowConstructorOptions): ScreenBarBrowserWindowLike & ScreenOverlayBrowserWindowLike => {
-      let destroyed = false
-      let visible = false
-      return {
-        webContents: {
-          mainFrame: { url: 'orsus-app://screen-bar/index.html' },
-          send: vi.fn(),
-          setWindowOpenHandler: vi.fn(),
-          on: vi.fn(),
-        },
-        show: vi.fn(() => { visible = true }),
-        showInactive: vi.fn(() => { visible = true }),
-        hide: vi.fn(() => { visible = false }),
-        focus: vi.fn(),
-        destroy: vi.fn(() => { destroyed = true; visible = false }),
-        isDestroyed: () => destroyed,
-        isVisible: () => visible,
-        setBounds: vi.fn(),
-        setIgnoreMouseEvents: vi.fn(),
-        setAlwaysOnTop: vi.fn(),
-        setVisibleOnAllWorkspaces: vi.fn(),
-        setContentProtection: vi.fn(),
-        loadURL: vi.fn(async () => {}),
-      }
-    }
-
     const sent: DesktopToHostScreenMessage[] = []
     const trayUpdates: { active: boolean; barVisible: boolean }[] = []
     const shell = new DesktopScreenShell({
@@ -341,8 +343,8 @@ describe('DesktopScreenShell coordination', () => {
       shortcutBackend,
       screenFacade: screen,
       ipcMainFacade,
-      createBarWindow: makeWindow,
-      createOverlayWindow: makeWindow,
+      createBarWindow: createFakeScreenWindow,
+      createOverlayWindow: createFakeScreenWindow,
       now: () => 999,
       sendToHost: (message) => { sent.push(message) },
       onTraySessionChange: (next) => { trayUpdates.push(next) },
@@ -375,5 +377,211 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.inspect().bar.created).toBe(false)
     expect(shell.inspect().overlays).toEqual([])
     expect(shortcutCallbacks.size).toBe(0)
+  })
+
+  it('steps aside the main window to tray when full-screen CUA opens and restores it when closing ready/finished bar', () => {
+    const display: ScreenDisplayInfo = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 24, width: 1440, height: 876 },
+      scaleFactor: 2,
+    }
+    class InlineScreenFacade extends EventEmitter implements ScreenDisplayFacade {
+      getPrimaryDisplay(): ScreenDisplayInfo { return display }
+      getAllDisplays(): readonly ScreenDisplayInfo[] { return [display] }
+    }
+    const ipcHandlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    const ipcMainFacade: ScreenBarIpcMainFacade = {
+      handle: (channel, listener) => { ipcHandlers.set(channel, listener as (event: unknown, ...args: unknown[]) => unknown) },
+      removeHandler: (channel) => { ipcHandlers.delete(channel) },
+      on: vi.fn(),
+      off: vi.fn(),
+    }
+    let barWin!: ScreenBarBrowserWindowLike
+    const makeWindow = (_options: BrowserWindowConstructorOptions): ScreenBarBrowserWindowLike & ScreenOverlayBrowserWindowLike => {
+      let destroyed = false
+      let visible = false
+      const win: ScreenBarBrowserWindowLike & ScreenOverlayBrowserWindowLike = {
+        webContents: {
+          mainFrame: { url: 'orsus-app://screen-bar/index.html' },
+          send: vi.fn(),
+          setWindowOpenHandler: vi.fn(),
+          on: vi.fn(),
+        },
+        show: vi.fn(() => { visible = true }),
+        showInactive: vi.fn(() => { visible = true }),
+        hide: vi.fn(() => { visible = false }),
+        focus: vi.fn(),
+        destroy: vi.fn(() => { destroyed = true; visible = false }),
+        isDestroyed: () => destroyed,
+        isVisible: () => visible,
+        setBounds: vi.fn(),
+        setIgnoreMouseEvents: vi.fn(),
+        setAlwaysOnTop: vi.fn(),
+        setVisibleOnAllWorkspaces: vi.fn(),
+        setContentProtection: vi.fn(),
+        loadURL: vi.fn(async () => {}),
+      }
+      return win
+    }
+
+    const onStepAsideMainWindow = vi.fn()
+    const onRestoreMainWindow = vi.fn()
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'darwin',
+      shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => false },
+      screenFacade: new InlineScreenFacade(),
+      ipcMainFacade,
+      createBarWindow: (opts) => { barWin = makeWindow(opts); return barWin },
+      createOverlayWindow: makeWindow,
+      sendToHost: vi.fn(),
+      onStepAsideMainWindow,
+      onRestoreMainWindow,
+    })
+
+    // Opening from entry point steps aside main window immediately and reveals top bar.
+    shell.openFromEntry({ source: 'sidebar' })
+    expect(onStepAsideMainWindow).toHaveBeenCalledTimes(1)
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().state).toEqual({ kind: 'ready' })
+
+    // Closing the ready bar via renderer hide command transitions back to idle and restores main window.
+    const ownedEvent = { sender: barWin.webContents, senderFrame: barWin.webContents.mainFrame }
+    ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'hide' })
+    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+    expect(onRestoreMainWindow).toHaveBeenCalledTimes(1)
+
+    // While working, hiding the bar keeps the session active in tray WITHOUT popping main window back up.
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true })
+    expect(onStepAsideMainWindow).toHaveBeenCalledTimes(2)
+    ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'hide' })
+    expect(shell.inspect().state).toEqual({ kind: 'working' })
+    expect(onRestoreMainWindow).toHaveBeenCalledTimes(1)
+
+    shell.dispose()
+  })
+
+  it('applies local-first stop and hides the top bar immediately when returning to Orsus without late re-popping', () => {
+    const display: ScreenDisplayInfo = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 24, width: 1440, height: 876 },
+      scaleFactor: 2,
+    }
+    class InlineScreenFacade extends EventEmitter implements ScreenDisplayFacade {
+      getPrimaryDisplay(): ScreenDisplayInfo { return display }
+      getAllDisplays(): readonly ScreenDisplayInfo[] { return [display] }
+    }
+    const ipcHandlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+    const ipcMainFacade: ScreenBarIpcMainFacade = {
+      handle: (channel, listener) => { ipcHandlers.set(channel, listener as (event: unknown, ...args: unknown[]) => unknown) },
+      removeHandler: (channel) => { ipcHandlers.delete(channel) },
+      on: vi.fn(),
+      off: vi.fn(),
+    }
+    let barWin!: ScreenBarBrowserWindowLike
+    let primaryVisible = true
+    const sent: DesktopToHostScreenMessage[] = []
+    const onOpenConversation = vi.fn(() => { primaryVisible = true })
+    const onStepAsideMainWindow = vi.fn(() => { primaryVisible = false })
+    const onRestoreMainWindow = vi.fn(() => { primaryVisible = true })
+
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'darwin',
+      shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => false },
+      screenFacade: new InlineScreenFacade(),
+      ipcMainFacade,
+      createBarWindow: (opts) => { barWin = createFakeScreenWindow(opts); return barWin },
+      createOverlayWindow: createFakeScreenWindow,
+      now: () => 500,
+      sendToHost: (msg) => { sent.push(msg) },
+      onOpenConversation,
+      onStepAsideMainWindow,
+      onRestoreMainWindow,
+      isPrimaryWindowVisible: () => primaryVisible,
+    })
+
+    const ownedEvent = { sender: barWin.webContents, senderFrame: barWin.webContents.mainFrame }
+
+    // 1. Open -> working -> renderer Stop immediately transitions to finished/stopped locally.
+    shell.openFromEntry({ source: 'sidebar' })
+    expect(primaryVisible).toBe(false)
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working', step: { label: 'Clicking' } }, barVisible: true })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(true)
+
+    ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'stop' })
+    expect(shell.inspect().state).toEqual({ kind: 'finished', outcome: 'stopped' })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 500 })
+
+    // 2. Clicking "Open conversation" hides top bar immediately, resets to idle, focuses Orsus, and ignores stale finished echoes.
+    ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'openConversation', sessionId: 's1' })
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+    expect(onOpenConversation).toHaveBeenCalledWith('s1')
+    expect(primaryVisible).toBe(true)
+
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'finished', outcome: 'stopped' }, barVisible: true })
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+
+    // 3. Returning to Orsus via Dock/app activate while working dismisses bar & overlays and suppresses in-flight working re-show.
+    shell.openFromEntry({ source: 'sidebar' })
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working', step: { label: 'Typing' } }, barVisible: true })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(true)
+
+    primaryVisible = true
+    shell.dismissBarForPrimaryWindow()
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'hide' }, timestamp: 500 })
+
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working', step: { label: 'Still typing' } }, barVisible: true })
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+
+    // 4. Tray stop transitions directly to idle, hides bar/overlays, and restores main window.
+    primaryVisible = false
+    shell.stopFromTray()
+    expect(shell.inspect().state).toEqual({ kind: 'idle' })
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(onRestoreMainWindow).toHaveBeenCalled()
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 500 })
+
+    shell.dispose()
+  })
+
+  it('preserves agentName and agentColor in screen.overlay host messages while rejecting malformed values', () => {
+    const parsed = parseHostToDesktopScreenMessage({
+      type: 'screen.overlay',
+      activity: {
+        kind: 'click',
+        point: { x: 120, y: 240 },
+        label: 'Export',
+        agentName: 'Atlas',
+        agentColor: '#0ea5e9',
+      },
+    })
+    expect(parsed).toEqual({
+      type: 'screen.overlay',
+      activity: {
+        kind: 'click',
+        point: { x: 120, y: 240 },
+        label: 'Export',
+        agentName: 'Atlas',
+        agentColor: '#0ea5e9',
+      },
+    })
+    expect(parseHostToDesktopScreenMessage({
+      type: 'screen.overlay',
+      activity: { kind: 'click', agentName: 123 },
+    })).toBeUndefined()
   })
 })

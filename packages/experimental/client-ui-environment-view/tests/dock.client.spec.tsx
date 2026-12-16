@@ -184,10 +184,25 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(captureDeskThumbnails).toHaveBeenCalledTimes(3)
 
-    // Clicking Expand while viewing "This computer" invokes openFullScreen cleanly.
+    // Clicking Expand while viewing "This computer" invokes openFullScreen cleanly, and trust footer + card are rendered.
+    expect(view.container.querySelector('[data-dock-trust-foot]')?.textContent).toBe(en['dock.foot.mine'])
+    expect(view.container.querySelector('[data-this-computer-card]')).not.toBeNull()
     fireEvent.click(view.getByLabelText(en['dockSize.openFullScreen']))
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
     expect(openFullScreen).toHaveBeenCalledTimes(1)
+
+    // Focusing a recorded step frame renders the replay bar and clears cleanly on "Back to live".
+    act(() => {
+      model.focusStepFrame({
+        callId: 'call-replay-1',
+        surface: 'computer',
+        method: 'click',
+        caption: 'click · Notes · Save',
+      })
+    })
+    expect(view.container.querySelector('[data-recorded-step-banner]')?.textContent).toContain('click · Notes · Save')
+    fireEvent.click(view.container.querySelector('[data-recorded-step-back]')!)
+    expect(view.container.querySelector('[data-recorded-step-banner]')).toBeNull()
 
     // Collapsing to 'chip' immediately detaches live stream and stops ALL thumbnail polling (0% background CPU).
     const handlesBeforeCollapse = base.handles.length

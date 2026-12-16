@@ -384,3 +384,13 @@ it('keeps symmetric bottom spacing and adaptive action wrapping on confirmation 
   expect(cssText).toMatch(/\.confirmation\s*\{[^}]*padding:\s*22px\s+24px\s+24px/)
   expect(cssText).toMatch(/\.confirmationActions\s*\{[^}]*flex-wrap:\s*wrap/)
 })
+
+it('renders the official Orsus SVG mark in the onboarding rail instead of a single letter', () => {
+  mount('welcome')
+  const rail = document.querySelector('aside')
+  expect(rail).not.toBeNull()
+  const svg = rail?.querySelector('svg')
+  expect(svg).not.toBeNull()
+  const brandBadge = svg?.parentElement
+  expect(brandBadge?.textContent).toBe('')
+})

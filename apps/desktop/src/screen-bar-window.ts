@@ -21,6 +21,7 @@ import {
   type ScreenPermissionKind,
   type ScreenPermissionsReport,
   type ScreenState,
+  type ScreenVoiceProviderWire,
 } from './host-protocol.ts'
 import type { ScreenBarFirstUseState, ScreenBarVoiceEvent } from './screen-bar-preload.ts'
 import {
@@ -47,7 +48,12 @@ const EXTENDED_BAR_IPC = {
   voiceEvent: 'orsus-screen-bar:voice-event',
   audioPort: 'orsus-screen-bar:audio-port',
   focusRequest: 'orsus-screen-bar:focus-request',
+  dragMove: 'orsus-screen-bar:drag-move',
+  dragEnd: 'orsus-screen-bar:drag-end',
+  orbMode: 'orsus-screen-bar:orb-mode',
 } as const
+
+const SCREEN_BAR_ORB_SIZE = 56
 
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 
@@ -293,6 +299,14 @@ function parseFirstUseAction(value: unknown): 'get' | 'complete' | 'reset' | und
   return action === 'get' || action === 'complete' || action === 'reset' ? action : undefined
 }
 
+function parseDragPayload(value: unknown): { readonly screenX: number; readonly grabOffsetX: number } | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (typeof record.screenX !== 'number' || !Number.isFinite(record.screenX)) return undefined
+  if (typeof record.grabOffsetX !== 'number' || !Number.isFinite(record.grabOffsetX)) return undefined
+  return { screenX: record.screenX, grabOffsetX: record.grabOffsetX }
+}
+
 function extractTransferredPort(event: IpcMainEvent): ScreenBarAudioPortLike | undefined {
   const ports = (event as { readonly ports?: readonly unknown[] }).ports
   if (!Array.isArray(ports) || ports.length === 0) return undefined
@@ -376,7 +390,7 @@ export function serveScreenBarDocument(
         headers: {
           'content-type': asset.contentType,
           'cache-control': 'no-store',
-          'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'",
+          'content-security-policy': "default-src 'none'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'",
         },
       })
     }
@@ -419,6 +433,8 @@ export class ScreenBarWindow {
   private readonly handleAudioPortIpc: (event: IpcMainEvent) => void
   private readonly handleContentHeightIpc: (event: IpcMainEvent, sheetHeight: unknown) => void
   private readonly handlePermissionsPollIpc: (event: IpcMainEvent, active: unknown) => void
+  private readonly handleDragMoveIpc: (event: IpcMainEvent, payload: unknown) => void
+  private readonly handleOrbModeIpc: (event: IpcMainEvent, orbMode: unknown) => void
   private readonly handleDisplayMetricsChanged: (...args: unknown[]) => void
   private readonly handleDisplayRemoved: (...args: unknown[]) => void
   private activeAudioPort: ScreenBarAudioPortLike | undefined
@@ -426,6 +442,11 @@ export class ScreenBarWindow {
   private state: ScreenState = { kind: 'idle' }
   private firstUse: ScreenBarFirstUseState
   private sessionId: string | undefined
+  private orbMode: boolean | undefined
+  private agentName: string | undefined
+  private stopHint: boolean | undefined
+  private shortcutLabel: string | undefined
+  private voiceProvider: ScreenVoiceProviderWire | undefined
   private displayId: number
   private sheetHeight = 0
   private visible = false
@@ -532,6 +553,12 @@ export class ScreenBarWindow {
       if (action === 'reset') return this.showFirstUseAgain()
       return this.firstUse
     })
+    this.ipcMainFacade.handle(EXTENDED_BAR_IPC.dragEnd, (event, rawPayload: unknown) => {
+      this.assertOwnedSender(event.sender, event.senderFrame)
+      const parsed = parseDragPayload(rawPayload)
+      if (parsed === undefined) throw new Error('screen bar: invalid drag payload')
+      return this.finishTopRailDrag(parsed.screenX, parsed.grabOffsetX)
+    })
 
     this.handleAudioFrameIpc = (event, rawMetadata: unknown, rawBytes: unknown) => {
       if (!this.isOwnedSender(event.sender, event.senderFrame)) return
@@ -565,10 +592,23 @@ export class ScreenBarWindow {
         this.permissionsPoller.stop()
       }
     }
+    this.handleDragMoveIpc = (event, rawPayload: unknown) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      const parsed = parseDragPayload(rawPayload)
+      if (parsed === undefined) return
+      this.dragAlongTopRail(parsed.screenX, parsed.grabOffsetX)
+    }
+    this.handleOrbModeIpc = (event, rawOrbMode: unknown) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      if (typeof rawOrbMode !== 'boolean') return
+      this.setOrbMode(rawOrbMode)
+    }
     this.ipcMainFacade.on(SCREEN_BAR_IPC.audioFrame, this.handleAudioFrameIpc)
     this.ipcMainFacade.on(EXTENDED_BAR_IPC.audioPort, this.handleAudioPortIpc)
     this.ipcMainFacade.on(SCREEN_BAR_IPC.contentHeight, this.handleContentHeightIpc)
     this.ipcMainFacade.on(EXTENDED_BAR_IPC.permissionsPoll, this.handlePermissionsPollIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.dragMove, this.handleDragMoveIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.orbMode, this.handleOrbModeIpc)
 
     this.handleDisplayMetricsChanged = (...args: unknown[]) => {
       const display = args[1] as ScreenDisplayInfo | undefined
@@ -633,6 +673,11 @@ export class ScreenBarWindow {
       visible: this.visible,
       snapPosition: this.snapPositionForDisplay(this.displayId),
       state: this.state,
+      ...(this.orbMode === undefined ? {} : { orbMode: this.orbMode }),
+      ...(this.agentName === undefined ? {} : { agentName: this.agentName }),
+      ...(this.stopHint === undefined ? {} : { stopHint: this.stopHint }),
+      ...(this.shortcutLabel === undefined ? {} : { shortcutLabel: this.shortcutLabel }),
+      ...(this.voiceProvider === undefined ? {} : { voiceProvider: this.voiceProvider }),
     }
   }
 
@@ -681,12 +726,27 @@ export class ScreenBarWindow {
       readonly displayId?: number
       readonly barVisible?: boolean
       readonly focusInput?: boolean
+      readonly orbMode?: boolean
+      readonly agentName?: string
+      readonly stopHint?: boolean
+      readonly shortcutLabel?: string
+      readonly voiceProvider?: ScreenVoiceProviderWire
     } = {},
   ): void {
     this.state = nextState
     if (options.sessionId !== undefined) this.sessionId = options.sessionId
     else if (nextState.kind === 'idle') this.sessionId = undefined
+    const prevOrbMode = this.orbMode === true
+    if (options.orbMode !== undefined) this.orbMode = options.orbMode
+    else if (nextState.kind !== 'working') this.orbMode = undefined
+    const nextOrbMode = this.orbMode === true
+    if (options.agentName !== undefined) this.agentName = options.agentName
+    if (options.stopHint !== undefined) this.stopHint = options.stopHint
+    else if (nextState.kind === 'idle' || nextState.kind === 'finished') this.stopHint = undefined
+    if (options.shortcutLabel !== undefined) this.shortcutLabel = options.shortcutLabel
+    if (options.voiceProvider !== undefined) this.voiceProvider = options.voiceProvider
     if (options.displayId !== undefined) this.moveToDisplay(options.displayId)
+    else if (prevOrbMode !== nextOrbMode) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
 
     if (options.barVisible === true && !this.visible) {
       this.show(options.focusInput === undefined ? {} : { focusInput: options.focusInput })
@@ -788,6 +848,71 @@ export class ScreenBarWindow {
   }
 
   /**
+   * Toggle compact top-orb window sizing (`56×56`) vs full top pill (`pillWidth` + sheet), keeping the window
+   * docked at the active display's top snap slot so collapsed orb mode leaves the rest of the top edge click-through.
+   * @param enabled - `true` to collapse to compact orb bounds, `false` to restore full bar bounds.
+   * @returns Updated window bounds.
+   */
+  setOrbMode(enabled: boolean): ScreenOverlayBounds {
+    const effective = enabled && this.state.kind !== 'review' && !this.firstUse.show
+    if ((this.orbMode === true) === effective) return this.currentBounds
+    this.orbMode = effective ? true : false
+    this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    this.pushState()
+    return this.currentBounds
+  }
+
+  /**
+   * Move the floating bar horizontally along the top edge of the display under `screenX`, keeping `y`
+   * magnetically locked to `workArea.y + topMargin`.
+   * @param screenX - Pointer X coordinate in virtual screen space.
+   * @param grabOffsetX - Offset from the bar window's left edge to the pointer grab point.
+   * @returns Updated window bounds clamped to the active display work area.
+   */
+  dragAlongTopRail(screenX: number, grabOffsetX: number): ScreenOverlayBounds {
+    const display = this.resolveDisplayForScreenX(screenX)
+    this.displayId = display.id
+    const width = this.activeLayout().pillWidth
+    const effectiveWidth = Math.min(width, Math.max(1, Math.round(display.workArea.width)))
+    const height = this.activeLayout().pillHeight + (this.orbMode === true ? 0 : this.sheetHeight)
+    const minX = Math.round(display.workArea.x)
+    const maxX = Math.max(minX, Math.round(display.workArea.x + display.workArea.width - effectiveWidth))
+    const x = Math.max(minX, Math.min(maxX, Math.round(screenX - grabOffsetX)))
+    const y = Math.round(display.workArea.y + this.layout.topMargin)
+    this.currentBounds = { x, y, width: effectiveWidth, height }
+    const window = this.liveWindow()
+    if (window !== undefined) window.setBounds(this.currentBounds)
+    return this.currentBounds
+  }
+
+  /**
+   * Finish a top-rail drag and magnetically snap the bar to the top-left, top-center, or top-right slot
+   * of the display containing `screenX`.
+   * @param screenX - Release pointer X coordinate in virtual screen space.
+   * @param grabOffsetX - Offset from the bar window's left edge to the pointer grab point.
+   * @returns Chosen horizontal snap position.
+   */
+  finishTopRailDrag(screenX: number, grabOffsetX: number): ScreenBarSnapPosition {
+    const display = this.resolveDisplayForScreenX(screenX)
+    const width = Math.min(this.activeLayout().pillWidth, Math.max(1, Math.round(display.workArea.width)))
+    const centerX = (screenX - grabOffsetX) + width / 2
+    const ratio = (centerX - display.workArea.x) / Math.max(1, display.workArea.width)
+    const snap: ScreenBarSnapPosition = ratio < 1 / 3 ? 'left' : ratio > 2 / 3 ? 'right' : 'center'
+    this.displayId = display.id
+    this.setSnapPosition(snap, display.id)
+    try {
+      this.onCommand?.({
+        type: 'screen.command',
+        command: { action: 'snapPosition', position: snap, displayId: display.id },
+        timestamp: this.now(),
+      })
+    } catch (error) {
+      console.error('screen bar: drag snap listener failed', error)
+    }
+    return snap
+  }
+
+  /**
    * Move the bar window to another display, applying that display's remembered snap position.
    * @param displayId - Destination display id; falls back to the primary display if unknown.
    * @returns Updated window bounds on the destination display.
@@ -813,10 +938,13 @@ export class ScreenBarWindow {
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.permissionsGet)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.permissionsAction)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.firstUse)
+    this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.dragEnd)
     this.ipcMainFacade.off(SCREEN_BAR_IPC.audioFrame, this.handleAudioFrameIpc)
     this.ipcMainFacade.off(EXTENDED_BAR_IPC.audioPort, this.handleAudioPortIpc)
     this.ipcMainFacade.off(SCREEN_BAR_IPC.contentHeight, this.handleContentHeightIpc)
     this.ipcMainFacade.off(EXTENDED_BAR_IPC.permissionsPoll, this.handlePermissionsPollIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.dragMove, this.handleDragMoveIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.orbMode, this.handleOrbModeIpc)
     this.screenFacade.off('display-metrics-changed', this.handleDisplayMetricsChanged)
     this.screenFacade.off('display-removed', this.handleDisplayRemoved)
     const window = this.window
@@ -862,9 +990,31 @@ export class ScreenBarWindow {
     return match ?? this.screenFacade.getPrimaryDisplay()
   }
 
+  private resolveDisplayForScreenX(screenX: number): ScreenDisplayInfo {
+    const displays = this.screenFacade.getAllDisplays()
+    const match = displays.find(
+      display => screenX >= display.workArea.x && screenX < display.workArea.x + display.workArea.width,
+    )
+    return match ?? this.resolveDisplay(this.displayId)
+  }
+
+  private activeLayout(): ScreenBarLayoutConfig {
+    if (this.orbMode === true && this.state.kind !== 'review' && !this.firstUse.show) {
+      return {
+        ...this.layout,
+        pillWidth: SCREEN_BAR_ORB_SIZE,
+        pillHeight: SCREEN_BAR_ORB_SIZE,
+        maxSheetHeight: 0,
+      }
+    }
+    return this.layout
+  }
+
   private repositionOnDisplay(display: ScreenDisplayInfo): void {
     const snap = this.snapPositionForDisplay(display.id)
-    this.currentBounds = computeScreenBarBounds(display, snap, this.sheetHeight, this.layout)
+    const effectiveLayout = this.activeLayout()
+    const effectiveSheet = effectiveLayout.maxSheetHeight === 0 ? 0 : this.sheetHeight
+    this.currentBounds = computeScreenBarBounds(display, snap, effectiveSheet, effectiveLayout)
     const window = this.liveWindow()
     if (window !== undefined) window.setBounds(this.currentBounds)
   }
@@ -892,7 +1042,7 @@ export class ScreenBarWindow {
   private applyRendererCommand(command: ScreenBarCommand): void {
     if (command.action === 'snapPosition') {
       this.setSnapPosition(command.position, command.displayId ?? this.displayId)
-    } else if (command.action === 'hide') {
+    } else if (command.action === 'hide' || command.action === 'openConversation') {
       this.hide()
     } else if (command.action === 'show') {
       this.show()

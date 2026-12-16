@@ -370,6 +370,17 @@ export const en = {
   'settings.computers.removeAgentTitle': 'Remove {name}’s computer?',
   'settings.computers.removeAgentBody': 'This removes the agent’s dedicated virtual computer and destroys its container.',
   'settings.computers.removeAgentConfirm': 'Remove computer',
+  'settings.fullScreen.tryIt': 'Try it',
+  'settings.fullScreen.permBannerMissing': 'Screen Recording is off: agents can’t see your screen, so tasks on this computer wait.',
+  'dock.foot.tab': 'Separate browser profile · your cookies and sign-ins are not shared',
+  'dock.foot.mine': 'Your screen · move the mouse to take over',
+  'dock.foot.own': 'Only {agent} uses this computer · it can’t see your files or accounts',
+  'dock.thisComputer.emptyTitle': 'Use your screen',
+  'dock.thisComputer.emptyBody': 'Agents use your screen in full screen when you ask. Move the mouse to take over; Esc twice stops.',
+  'dock.thisComputer.openCta': 'Use my screen',
+  'dock.recordedStep.label': 'Recorded step',
+  'dock.recordedStep.backToLive': 'Back to live',
+  'dockSize.backToSidePanel': 'Back to the side panel',
 }
 
 /** Locale dictionary key union. */
@@ -742,4 +753,15 @@ export const zh: Record<EnvironmentViewKey, string> = {
   'settings.computers.removeAgentTitle': '移除 {name} 的电脑？',
   'settings.computers.removeAgentBody': '这会移除该智能体的专属虚拟电脑并销毁对应容器。',
   'settings.computers.removeAgentConfirm': '确认移除',
+  'settings.fullScreen.tryIt': '试一试',
+  'settings.fullScreen.permBannerMissing': '系统尚未授予屏幕录制权限：智能体看不到你的屏幕，用到本机的任务会等待。',
+  'dock.foot.tab': '独立的浏览器配置 · 不共享你的 Cookie 和登录',
+  'dock.foot.mine': '你的屏幕 · 动一下鼠标即可接管',
+  'dock.foot.own': '只有 {agent} 使用这台电脑 · 看不到你的文件和账号',
+  'dock.thisComputer.emptyTitle': '使用你的屏幕',
+  'dock.thisComputer.emptyBody': '智能体在你要求时全屏使用你的屏幕。动一下鼠标即可接管，连按两次 Esc 停止。',
+  'dock.thisComputer.openCta': '使用我的屏幕',
+  'dock.recordedStep.label': '已记录步骤',
+  'dock.recordedStep.backToLive': '回到实时',
+  'dockSize.backToSidePanel': '收回到侧栏',
 }

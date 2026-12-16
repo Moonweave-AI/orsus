@@ -203,12 +203,14 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
       deskLifecycle,
     })
     const onOpenSystemSettings = vi.fn()
+    const onTryFullScreen = vi.fn()
 
     const view = render(
       <ComputerUseSettingsSection
         remote={remote}
         resolveSessionId={() => Promise.resolve(SESSION)}
         onOpenSystemSettings={onOpenSystemSettings}
+        onTryFullScreen={onTryFullScreen}
         t={makeTranslator(en)}
       />,
     )
@@ -240,10 +242,17 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     fireEvent.click(view.container.querySelector('[data-open-system-settings="accessibility"]')!)
     expect(onOpenSystemSettings).toHaveBeenCalledWith('accessibility')
 
+    fireEvent.click(view.container.querySelector('[data-cu-try-it]')!)
+    expect(onTryFullScreen).toHaveBeenCalledTimes(1)
+
     fireEvent.click(view.container.querySelector('[data-cu-show-again]')!)
     await vi.waitFor(() => {
       expect(resetFirstUseSheet).toHaveBeenCalledWith(SESSION, expect.any(AbortSignal))
+      expect(onTryFullScreen).toHaveBeenCalledTimes(2)
     })
+
+    // Per Chapter 01, confirmation posture is fixed by autonomy/product and not a Settings control here.
+    expect(view.queryByLabelText(en['settings.fullScreen.confirmPostureLabel'])).toBeNull()
 
     const prefsArea = view.container.querySelector<HTMLTextAreaElement>('[data-cu-preferences-editor] textarea')!
     fireEvent.change(prefsArea, { target: { value: 'Ask before sending email.' } })
@@ -279,5 +288,38 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
         expect.any(AbortSignal),
       )
     })
+  })
+
+  it('shows a calm Screen Recording warning banner when Screen Recording permission is missing', async () => {
+    const baseSnapshot = makeSettingsSnapshot()
+    const missing = {
+      ...baseSnapshot,
+      fullScreen: {
+        ...baseSnapshot.fullScreen,
+        permissions: baseSnapshot.fullScreen.permissions.map(p =>
+          p.id === 'screen-recording' ? { ...p, granted: false } : p),
+      },
+    }
+    const base = new FakeRemote()
+    const remote: EnvironmentViewRemote = Object.assign(base, {
+      getComputerUseSettings: vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>(() => Promise.resolve(ok(missing))),
+    })
+    const onOpenSystemSettings = vi.fn()
+    const view = render(
+      <ComputerUseSettingsSection
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        onOpenSystemSettings={onOpenSystemSettings}
+        t={makeTranslator(en)}
+      />,
+    )
+    const banner = await vi.waitFor(() => {
+      const node = view.container.querySelector('[data-cu-perm-banner]')
+      expect(node).not.toBeNull()
+      return node!
+    })
+    expect(banner.textContent).toContain(en['settings.fullScreen.permBannerMissing'])
+    fireEvent.click(view.container.querySelector('[data-cu-perm-banner-open]')!)
+    expect(onOpenSystemSettings).toHaveBeenCalledWith('screen-recording')
   })
 })

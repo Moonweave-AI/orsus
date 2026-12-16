@@ -8,7 +8,13 @@ import { historicalSchemaRegion } from './historical-schema-region.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const blockedTerm = 'prove' + 'nance'
-const excludedPrefixes = ['vendor/', '.agents/notes/archived/'] as const
+const excludedPrefixes = [
+  'vendor/',
+  '.agents/notes/archived/',
+  // Frozen benchmark run checkpoints and historical 2026-12-09 evaluation spec owned by the memory benchmark harness.
+  'memory-system/reports/runs/',
+  'memory-system/spec/',
+] as const
 
 /** One blocked term occurrence in a tracked path or text line. */
 export interface ConcreteTermViolation {

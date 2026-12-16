@@ -1107,6 +1107,18 @@ importers:
       '@moonweaveai/orsus-experimental-environment':
         specifier: workspace:*
         version: link:../packages/experimental/environment
+      '@moonweaveai/orsus-experimental-memory':
+        specifier: workspace:*
+        version: link:../packages/experimental/memory
+      '@moonweaveai/orsus-experimental-memory-embedded':
+        specifier: workspace:*
+        version: link:../packages/experimental/memory-embedded
+      '@moonweaveai/orsus-experimental-memory-math':
+        specifier: workspace:*
+        version: link:../packages/experimental/memory-math
+      '@moonweaveai/orsus-experimental-memory-pipeline':
+        specifier: workspace:*
+        version: link:../packages/experimental/memory-pipeline
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../packages/experimental/resident

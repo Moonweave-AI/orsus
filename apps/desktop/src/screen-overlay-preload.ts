@@ -53,6 +53,8 @@ function isValidOverlayPayload(payload: unknown): payload is ScreenOverlayUpdate
   if (!isRecord(activity) || typeof activity['kind'] !== 'string' || !VALID_ACTIVITY_KINDS.has(activity['kind'])) {
     return false
   }
+  if (activity['agentName'] !== undefined && typeof activity['agentName'] !== 'string') return false
+  if (activity['agentColor'] !== undefined && typeof activity['agentColor'] !== 'string') return false
   return true
 }
 

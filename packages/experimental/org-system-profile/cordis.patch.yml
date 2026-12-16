@@ -271,6 +271,9 @@
     - id: computer-use-host-screen
       name: '@moonweaveai/orsus-experimental-computer-use-host-screen'
       disabled: !!js "!['darwin', 'win32', 'linux'].includes(process.platform)"
+      config:
+        personInputPolicy: coexist
+        preserveUserFocus: true
 
     - id: computer-use-guard
       name: '@moonweaveai/orsus-experimental-computer-use-guard'

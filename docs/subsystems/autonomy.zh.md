@@ -51,6 +51,8 @@
 
 状态为 `untrusted` 期间，出口规则与工作区/技能路径闸门先于任何只读捷径执行；工具调用仅在未命中出口规则且已声明只读或列入精确 `routineTools`（拒绝通配符）时免审批运行。其余调用——包括对外抓取/搜索/信息流/MCP 资源工具、`plugin_manager` 的 `review_update`、工作区外文件写入/`working_directory`、技能定义写入以及 `write`/`edit` 放宽 `sandbox_permissions`——归入九类出口之一（`external-send`、`external-write`、`egress-widen`、`credential-use`、`capability-install`、`environment-widen`、要求 `verified` 信任的 `memory-write`、`space-write-shared` 或 `unclassified-tool`），并执行所配置的策略：允许、询问审批服务，或以带类型的拒绝终止。分类器的 `routine` 回答不能放行出口规则或路径规则点名的调用，其他 `tools/pre-execute` 监听器（例如 PreToolUse 钩子）返回的 `ask` 会被污点询问取代，因此已存储的授权无法应答被污染的出口调用。出口询问通过 `ctx.approval.requireFreshApproval` 注册 `freshApproval: true` 并持久化在收件箱条目上：`ui-approval`、`workspace-comms` 与 `InlineApprovalBar` 省略 `pluginId` 与多轮范围，`human-inbox.decide` 拒绝非 `once` 范围，`approveOpenMatching` 与 `autonomy` 的 `disposeAsyncCredits` 跳过 `freshApproval` 条目，且 `ApprovalService.unblockForSession` 绝不会在 `danger-full-access` 或 `setPolicy('never')` 时自动放行。已执行的被污染 shell 与 `run_code` 调用会在 `taint_file` 中按单个文件系统或租用环境 id 污染 `cwd`、`workdir`、工作区根目录、包含它的宿主机 `trustedFileRoots` 根目录及工作目录外的路径标记。决定在执行器中作出，因此模式或提示词无法绕过。同一状态还会把该会话所租用环境的出站切换为 `strict`。非前台轮次的批准保存为收件箱延续（见下文“收件箱延续”一节）。
 
+在计算机使用场景中，`computer-use-guard` 在 `cua/before-action` 上执行同样的不可信输入边界：被污染会话中的敏感步骤即使执行智能体处于 Full 自治模式，也会升级为全新人工询问（`freshApproval: true`）；提交步骤若包含未出现在用户请求中的收件人，则无论自治级别如何都会附带 `recipientFromUntrustedPage: true`（“This recipient came from the page”）升级询问；而永不操作类别（操作 Orsus 自身、密码管理器、系统隐私与安全面板、安全密码输入框、支付、守卫设置以及 CAPTCHA）在任何级别都始终拒绝。
+
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
 <a id="cordis-surface"></a>

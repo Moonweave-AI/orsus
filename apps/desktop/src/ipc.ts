@@ -43,6 +43,10 @@ export const DESKTOP_IPC = {
   windowsMenu: 'orsus-desktop:windows-menu',
   systemIdleTime: 'orsus-desktop:system-idle-time',
   foregroundWindowState: 'orsus-desktop:foreground-window-state',
+  screenOpen: 'orsus-desktop:screen-open',
+  screenIsActive: 'orsus-desktop:screen-is-active',
+  screenStateChanged: 'orsus-desktop:screen-state-changed',
+  screenOpenPermissionSettings: 'orsus-desktop:screen-open-permission-settings',
 } as const
 
 /** Foreground application fullscreen presence reported to the Interrupt Gate. */
@@ -137,6 +141,12 @@ export interface DshDesktopProductApi {
     check(): Promise<DesktopUpdatePresentation>
     updateAndRestart(): Promise<DesktopUpdatePresentation>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
+  }
+  readonly screen: {
+    open(detail?: { readonly source?: string; readonly sessionId?: string }): Promise<void>
+    isActive(): Promise<boolean>
+    subscribe(listener: (state: { readonly active: boolean }) => void): () => void
+    openPermissionSettings(kind: 'screen-recording' | 'accessibility' | 'input-monitoring' | 'microphone'): Promise<boolean>
   }
 }
 

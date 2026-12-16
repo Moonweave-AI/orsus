@@ -71,9 +71,13 @@ body {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: #fff;
-  color: var(--dsx-accent-fill);
-  font-size: 17px;
+  background: #1c1b20;
+  color: #fff;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.22);
+}
+.brand-logo span svg path {
+  fill: #ffffff;
 }
 .brand-showcase { position: relative; flex: 1; min-height: 190px; margin-top: 4px; }
 .brand-inbox, .brand-progress, .brand-chip {

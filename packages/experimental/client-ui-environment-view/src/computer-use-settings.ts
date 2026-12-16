@@ -126,7 +126,21 @@ export class ComputerUseSettingsCoordinator {
   }
 
   /** @param ctx - Host Cordis context bridging browser tabs, host screen, screen session, container runtime, and residents. */
-  constructor(private readonly ctx: Context) {}
+  constructor(private readonly ctx: Context) {
+    const rootBus = ctx.root as Context & { on(name: string, listener: (payload: unknown) => void): () => void }
+    ctx.effect(() => rootBus.on('screen/shortcut-status', (raw) => {
+      if (typeof raw !== 'object' || raw === null) return
+      const record = raw as Record<string, unknown>
+      if (typeof record.accelerator === 'string' && record.accelerator.length > 0) {
+        this.state.shortcut = record.accelerator
+      }
+      if (record.conflict === true && typeof record.reason === 'string') {
+        this.state.shortcutConflict = record.reason
+      } else if (record.registered === true) {
+        this.state.shortcutConflict = undefined
+      }
+    }), 'computer-use-settings: shortcut status')
+  }
 
   /**
    * Read the unified Settings › Computer use snapshot (`Browser`, `Full screen`, `Agents' computers`).
@@ -279,6 +293,8 @@ export class ComputerUseSettingsCoordinator {
         if (trimmed.length > 0) {
           this.state.shortcut = trimmed
           this.state.shortcutConflict = undefined
+          const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
+          emitter.emit('screen/shortcut-configure', { accelerator: trimmed })
         }
       }
       if (patch.fullScreen.speed !== undefined) this.state.speed = patch.fullScreen.speed

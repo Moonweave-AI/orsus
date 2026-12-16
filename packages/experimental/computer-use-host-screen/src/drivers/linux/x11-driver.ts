@@ -391,6 +391,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
   private reconfigurationCount = 0
   private _ignoredXTestEventCount = 0
   private _lastOverlayHideTiming: OverlayHideTiming | undefined
+  private lastTarget: X11TargetInfo | undefined
   private disposed = false
 
   /**
@@ -539,6 +540,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     const display = await this.resolveDisplayAsync(displayId, combined)
     const raw = await this.backend.inspectTargetAt(x, y, display, combined)
     combined.throwIfAborted()
+    this.lastTarget = raw
     return normalizeTargetInspection(raw, display.id)
   }
 
@@ -557,22 +559,37 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       combined.throwIfAborted()
     }
 
+    const remembered = point === undefined && this.config.preserveUserFocus ? this.lastTarget : undefined
     let focused: X11TargetInfo | undefined
-    if (action.kind === 'typeText' || action.kind === 'setValue') {
-      if (target !== undefined) {
-        assertNotSecureField(normalizeTargetInspection(target, display.id), action.kind)
+    let focusedQueried = false
+    const readFocused = async (): Promise<X11TargetInfo | undefined> => {
+      if (!focusedQueried) {
+        focusedQueried = true
+        focused = await this.backend.inspectFocusedTarget(combined)
+        combined.throwIfAborted()
       }
-      focused = await this.backend.inspectFocusedTarget(combined)
-      combined.throwIfAborted()
-      if (focused !== undefined) {
-        assertNotSecureField(normalizeTargetInspection(focused, display.id), action.kind)
-      }
-    } else if (target === undefined && action.kind === 'pressKey') {
-      focused = await this.backend.inspectFocusedTarget(combined)
-      combined.throwIfAborted()
+      return focused
     }
 
-    const effectiveTarget = target ?? focused
+    if (action.kind === 'typeText' || action.kind === 'setValue') {
+      const candidate = target ?? remembered
+      if (candidate !== undefined) {
+        assertNotSecureField(normalizeTargetInspection(candidate, display.id), action.kind)
+      } else {
+        const focusTarget = await readFocused()
+        if (focusTarget !== undefined) {
+          assertNotSecureField(normalizeTargetInspection(focusTarget, display.id), action.kind)
+        }
+      }
+    } else if (target === undefined && remembered === undefined && action.kind === 'pressKey') {
+      await readFocused()
+    }
+
+    if (target !== undefined && this.config.preserveUserFocus) {
+      this.lastTarget = target
+    }
+
+    const effectiveTarget = target ?? remembered ?? focused
     const preferredTier = action.preferredTier
 
     // Tier 1: AT-SPI2 semantic action without moving the global pointer.
@@ -594,6 +611,14 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       combined.throwIfAborted()
       if (handledByXSend) {
         return { dispatched: true, verified: false, tier: 2 }
+      }
+    }
+
+    // Before Tier-3 XTest synthesis on global focus, verify the currently focused X11 element is not a secure field.
+    if (action.kind === 'typeText' || action.kind === 'setValue') {
+      const focusTarget = await readFocused()
+      if (focusTarget !== undefined) {
+        assertNotSecureField(normalizeTargetInspection(focusTarget, display.id), action.kind)
       }
     }
 
@@ -690,6 +715,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     this.personListeners.clear()
     this.displayChangeListeners.clear()
     this.frameCache.clear()
+    this.lastTarget = undefined
 
     if (this.heldButtons.size > 0 || this.heldModifiers.size > 0) {
       try {
@@ -798,6 +824,15 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     action: DriverInputAction,
     signal: AbortSignal,
   ): Promise<void> {
+    const restoresPointer = this.config.preserveUserFocus
+      && (action.kind === 'click' || action.kind === 'drag' || action.kind === 'scroll')
+    const savedPointer = restoresPointer ? await this.backend.getPointerPosition(signal) : undefined
+    const restorePointerIfNeeded = async (movedX: number, movedY: number): Promise<void> => {
+      if (savedPointer === undefined || signal.aborted) return
+      if (savedPointer.x === movedX && savedPointer.y === movedY) return
+      await this.backend.xtestMotion(savedPointer.x, savedPointer.y, signal)
+    }
+
     switch (action.kind) {
       case 'click': {
         const button: CuaMouseButton = action.mouseButton ?? 'left'
@@ -815,6 +850,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
           this.heldButtons.delete(button)
         }
         await this.releaseModifiers(pressedMods, signal)
+        await restorePointerIfNeeded(screenX, screenY)
         return
       }
       case 'drag': {
@@ -839,12 +875,14 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
         await this.backend.xtestButton(button, false, signal)
         this.heldButtons.delete(button)
         await this.releaseModifiers(pressedMods, signal)
+        await restorePointerIfNeeded(Math.round(toX), Math.round(toY))
         return
       }
       case 'scroll': {
         const screenX = Math.round(display.bounds.x + action.x)
         const screenY = Math.round(display.bounds.y + action.y)
         await this.backend.xtestScroll(screenX, screenY, action.deltaLinesX, action.deltaLinesY, signal)
+        await restorePointerIfNeeded(screenX, screenY)
         return
       }
       case 'hover': {

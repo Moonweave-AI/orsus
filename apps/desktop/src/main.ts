@@ -6,8 +6,8 @@ import { serveBeRealWidget } from './bereal-widget.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import {
@@ -189,27 +189,59 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+interface DevelopmentBundleStamp {
+  readonly home?: string
+  readonly runtimeDir?: string
+  readonly primaryRuntime?: string
+}
+
+function readDevelopmentBundleStamp(): DevelopmentBundleStamp | undefined {
+  if (app.isPackaged) return undefined
+  const resourcesPath = (process as NodeJS.Process & { readonly resourcesPath?: string }).resourcesPath
+  if (typeof resourcesPath !== 'string' || resourcesPath === '') return undefined
+  const stampPath = join(resourcesPath, 'dsh-development.json')
+  if (!existsSync(stampPath)) return undefined
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(stampPath, 'utf8'))
+    if (typeof parsed !== 'object' || parsed === null) return undefined
+    const record = parsed as Record<string, unknown>
+    return {
+      ...(typeof record.home === 'string' && record.home !== '' ? { home: record.home } : {}),
+      ...(typeof record.runtimeDir === 'string' && record.runtimeDir !== '' ? { runtimeDir: record.runtimeDir } : {}),
+      ...(typeof record.primaryRuntime === 'string' && record.primaryRuntime !== '' ? { primaryRuntime: record.primaryRuntime } : {}),
+    }
+  } catch (_stampReadError) {
+    // Unreadable or malformed development stamp falls back to explicit environment configuration.
+    return undefined
+  }
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
+  const stamp = development ? readDevelopmentBundleStamp() : undefined
   const node = process.execPath
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.ORSUS_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
       : join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))
   const dsh = (development ? process.env.ORSUS_DESKTOP_ORSUS_DIR : undefined)
-    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
+    ?? (development ? (stamp?.runtimeDir ?? join(app.getAppPath(), '.desktop-build', 'development', 'project')) : join(app.getAppPath(), 'dsh'))
   return { node, nodeBin, pnpm, dsh }
 }
 
 async function resolveDevelopmentPrimaryRuntime(appRoot: string, dsh: string): Promise<string> {
   const configured = process.env.ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR
   if (configured !== undefined && configured !== '') return configured
-  if (configured === '' || process.platform !== 'darwin' || process.env.ORSUS_DESKTOP_DEV_APP !== '1') {
+  if (configured === '') {
+    throw new Error('dsh desktop: ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
+  }
+  const stampPrimaryRuntime = readDevelopmentBundleStamp()?.primaryRuntime
+  if (stampPrimaryRuntime !== undefined && stampPrimaryRuntime !== '') return stampPrimaryRuntime
+  if (process.platform !== 'darwin' || process.env.ORSUS_DESKTOP_DEV_APP !== '1') {
     throw new Error('dsh desktop: ORSUS_DESKTOP_PRIMARY_RUNTIME_DIR is required for an unpackaged launch')
   }
   // Older canonical macOS launchers identify the development app without recording its runtime path.
   const { schemaVersion, platform, arch, release } = readDesktopRuntime(dsh)
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The development descriptor comes from disk.
   if (schemaVersion !== 1 || platform !== 'darwin' || arch !== process.arch || (arch !== 'arm64' && arch !== 'x64')) {
     throw new Error('dsh desktop: incompatible development runtime descriptor. Run pnpm run start:desktop to prepare it.')
   }
@@ -396,6 +428,13 @@ async function main(): Promise<void> {
   const resources = runtimeResources()
   const hasExplicitHomeOverride = Boolean(process.env[ORSUS_HOME_ENV]?.trim() || process.env[LEGACY_ORSUS_HOME_ENV]?.trim())
   if (!hasExplicitHomeOverride) {
+    const stampHome = readDevelopmentBundleStamp()?.home
+    if (stampHome !== undefined && stampHome !== '') {
+      process.env[ORSUS_HOME_ENV] = stampHome
+    }
+  }
+  const effectiveExplicitHomeOverride = Boolean(process.env[ORSUS_HOME_ENV]?.trim() || process.env[LEGACY_ORSUS_HOME_ENV]?.trim())
+  if (!effectiveExplicitHomeOverride) {
     const primaryOrsusHome = defaultOrsusHome()
     if (existsSync(primaryOrsusHome)) {
       for (const legacyHome of [legacyDshHome(), legacyCantiluneHome()]) {
@@ -462,6 +501,8 @@ async function main(): Promise<void> {
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
   let policyAuth: DesktopPolicyTestAuth | undefined
   let tray: DesktopTray | undefined
+  let screenTray: DesktopTray | undefined
+  let mainWindowSteppedAsideForScreen = false
   let screenShell: DesktopScreenShell | undefined
   let agentTabViews: DesktopAgentTabViews | undefined
   let activeAgentTabHost: DesktopHostProcess | undefined
@@ -1068,6 +1109,28 @@ async function main(): Promise<void> {
       appName: app.name,
     })
   })
+  ipcMain.handle(DESKTOP_IPC.screenOpen, (event, rawDetail: unknown) => {
+    assertProductSender(event)
+    const detail = typeof rawDetail === 'object' && rawDetail !== null ? rawDetail as Record<string, unknown> : undefined
+    const source = typeof detail?.source === 'string' ? detail.source : undefined
+    const sessionId = typeof detail?.sessionId === 'string' ? detail.sessionId : undefined
+    screenShell?.openFromEntry({
+      ...(source === undefined ? {} : { source }),
+      ...(sessionId === undefined ? {} : { sessionId }),
+    })
+  })
+  ipcMain.handle(DESKTOP_IPC.screenIsActive, (event) => {
+    assertProductSender(event)
+    return screenShell?.isActive ?? false
+  })
+  ipcMain.handle(DESKTOP_IPC.screenOpenPermissionSettings, (event, rawKind: unknown) => {
+    assertProductSender(event)
+    if (rawKind !== 'screen-recording' && rawKind !== 'accessibility'
+      && rawKind !== 'input-monitoring' && rawKind !== 'microphone') {
+      throw new Error('dsh desktop: invalid screen permission kind')
+    }
+    return screenShell === undefined ? Promise.resolve(false) : screenShell.openPermissionSettings(rawKind)
+  })
   ipcMain.handle(DESKTOP_IPC.onboardingApiKey, async (event) => {
     assertProductSender(event)
     return (await readWelcomeState()).hasApiKey
@@ -1272,7 +1335,12 @@ async function main(): Promise<void> {
       { label: currentDesktopLocale().messages.reloadPageMenu, role: 'reload' as const },
       { label: currentDesktopLocale().messages.restartAppHostMenu, click: () => {
         if (isQuitting()) return
-        app.relaunch()
+        const launcherPath = process.platform === 'darwin' ? join(dirname(process.execPath), 'HarnessDev') : undefined
+        if (launcherPath !== undefined && existsSync(launcherPath)) {
+          app.relaunch({ execPath: launcherPath })
+        } else {
+          app.relaunch()
+        }
         quitWithoutConfirmation()
       } },
     ] : [],
@@ -1291,9 +1359,48 @@ async function main(): Promise<void> {
       submenu: [...applicationItems(), ...devToolsItems],
     }, ...platformMenus()]))
     tray?.relabel()
+    screenTray?.relabel()
   }
   refreshApplicationMenu()
   const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
+  const resolveScreenTrayIconPath = (): string => {
+    const candidates: readonly [string, ...string[]] = process.platform === 'darwin'
+      ? [
+        join(app.getAppPath(), 'resources', 'icon-macos.png'),
+        join(process.resourcesPath, 'icon-macos.png'),
+        join(app.getAppPath(), 'resources', 'icon.png'),
+        join(process.resourcesPath, 'icon.png'),
+      ]
+      : [
+        join(app.getAppPath(), 'resources', 'icon.png'),
+        join(process.resourcesPath, 'icon.png'),
+      ]
+    return candidates.find(candidate => existsSync(candidate)) ?? candidates[0]
+  }
+  const ensureScreenTray = (): DesktopTray | undefined => {
+    if (tray !== undefined) return tray
+    if (screenTray !== undefined) return screenTray
+    try {
+      screenTray = new DesktopTray({
+        iconPath: resolveScreenTrayIconPath(),
+        locale: currentDesktopLocale,
+        open: () => { focusPrimaryWindow() },
+        quit: () => { app.quit() },
+        screen: {
+          toggleBar: () => { screenShell?.toggleBarFromTray() },
+          stop: () => { screenShell?.stopFromTray() },
+        },
+        ...(process.platform === 'darwin' ? { templateImage: true, macTitle: currentDesktopLocale().messages.aboutProduct } : {}),
+      })
+    } catch (error) {
+      console.warn('desktop screen tray: unavailable', error)
+    }
+    return screenTray
+  }
+  const disposeScreenTray = (): void => {
+    screenTray?.dispose()
+    screenTray = undefined
+  }
   if (process.platform === 'win32') {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
@@ -1436,6 +1543,9 @@ async function main(): Promise<void> {
       }
       if (backgroundNotice === undefined) hide()
       else backgroundNotice.close(hide)
+    })
+    window.on('show', () => {
+      if (enteredWorkspace) screenShell?.dismissBarForPrimaryWindow()
     })
     if (process.platform === 'win32') {
       // Shutdown, restart, and log-off must not wait on a confirmation. query-session-end is only a
@@ -1652,6 +1762,8 @@ async function main(): Promise<void> {
   }
   focusPrimaryWindow = () => {
     if (isQuitting()) return
+    mainWindowSteppedAsideForScreen = false
+    if (enteredWorkspace) screenShell?.dismissBarForPrimaryWindow()
     if (isMandatory()) { mandatoryUI?.focus(); return }
     const window = welcomeWindow ?? mainWindow
     if (window === undefined || window.isDestroyed()) {
@@ -1696,7 +1808,7 @@ async function main(): Promise<void> {
   })
 
   app.on('activate', (_event, hasVisibleWindows) => {
-    if (!hasVisibleWindows) focusPrimaryWindow()
+    if (!hasVisibleWindows || mainWindowSteppedAsideForScreen) focusPrimaryWindow()
   })
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
@@ -1711,6 +1823,7 @@ async function main(): Promise<void> {
     screenShell?.dispose()
     agentTabViews?.dispose()
     tray?.dispose()
+    disposeScreenTray()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
@@ -1736,6 +1849,7 @@ async function main(): Promise<void> {
       agentTabViews?.dispose()
       updateJournal?.action('quit-requested')
       tray?.dispose()
+      disposeScreenTray()
       updateDialog.dispose()
       mandatoryUI?.dispose()
       // Installation preparation already awaited Platform storage cleanup.
@@ -1756,17 +1870,77 @@ async function main(): Promise<void> {
     }).catch((error: unknown) => { console.error('desktop quit: confirmation unavailable', error) })
   })
 
+  const desktopTimingsEnabled = process.env.ORSUS_DESKTOP_TIMINGS === '1'
+  const mainWindowStartNs = desktopTimingsEnabled ? process.hrtime.bigint() : undefined
   mainWindow = createMainWindow()
+  if (mainWindowStartNs !== undefined) {
+    const durationMs = Number(process.hrtime.bigint() - mainWindowStartNs) / 1_000_000
+    console.info(`[orsus-timing] desktop.main-window-create ${durationMs.toFixed(3)}ms`)
+  }
   if (process.env.ORSUS_DESKTOP_MINIMAL !== '1') {
+    const screenShellStartNs = desktopTimingsEnabled ? process.hrtime.bigint() : undefined
+    const screenFirstUseMarker = join(app.getPath('userData'), 'screen-first-use-completed')
     try {
       screenShell = new DesktopScreenShell({
         barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
         overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
+        barLayout: { topMargin: 8 },
+        firstUseCompleted: existsSync(screenFirstUseMarker),
+        onFirstUseChange: (next) => {
+          void (next.completed
+            ? writeFile(screenFirstUseMarker, 'completed\n')
+            : unlink(screenFirstUseMarker)
+          ).catch(() => undefined)
+        },
         sendToHost: (message) => { backend.host?.sendScreenMessage(message) },
-        onOpenConversation: () => { focusPrimaryWindow() },
-        onTraySessionChange: (next) => { tray?.setScreenSession(next) },
+        sendAudioFrame: (packet) => {
+          backend.host?.sendScreenMessage({
+            type: 'screen.audio',
+            dataBase64: Buffer.from(packet).toString('base64'),
+          })
+        },
+        onOpenConversation: () => {
+          mainWindowSteppedAsideForScreen = false
+          focusPrimaryWindow()
+        },
+        onStepAsideMainWindow: () => {
+          const activeTray = ensureScreenTray()
+          const win = mainWindow
+          if (win !== undefined && !win.isDestroyed() && win.isVisible()) {
+            mainWindowSteppedAsideForScreen = true
+            if (activeTray !== undefined || process.platform === 'darwin') hideMainWindow(win)
+            else win.minimize()
+          }
+        },
+        onRestoreMainWindow: () => {
+          if (!mainWindowSteppedAsideForScreen) return
+          mainWindowSteppedAsideForScreen = false
+          focusPrimaryWindow()
+        },
+        isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
+        onActiveChange: (active) => {
+          if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, { active })
+          }
+        },
+        onTraySessionChange: (next) => {
+          if (tray !== undefined) {
+            tray.setScreenSession(next)
+            return
+          }
+          if (next.active || next.barVisible) {
+            ensureScreenTray()?.setScreenSession(next)
+          } else {
+            disposeScreenTray()
+          }
+        },
+        timingsEnabled: desktopTimingsEnabled,
       })
       const status = screenShell.start()
+      if (screenShellStartNs !== undefined) {
+        const durationMs = Number(process.hrtime.bigint() - screenShellStartNs) / 1_000_000
+        console.info(`[orsus-timing] desktop.screen-shell-init ${durationMs.toFixed(3)}ms`)
+      }
       if (status.conflict) {
         console.warn(`desktop screen shortcut: could not register ${status.accelerator}: ${status.reason}`)
       }

@@ -273,6 +273,20 @@
 .settingsRuntimeRight { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .settingsMirrorRow { min-width: 200px; max-width: 260px; }
 .settingsPrivacyNotice { margin: 0; padding: 10px 14px; border-top: 1px solid var(--dsw-alias-border-l3); font-size: 12px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
+.settingsPermBanner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--dsw-warning-fg) 42%, transparent); background: color-mix(in srgb, var(--dsw-warning-fg) 10%, var(--dsw-alias-bg-base)); }
+.settingsPermBannerCopy { font-size: 12.5px; line-height: 1.45; color: var(--dsw-alias-label-primary); flex: 1 1 220px; }
+
+/* Design Lab calm "This computer" stage card, recorded step inspection, and trust footer */
+.thisComputerCard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: 1; padding: 28px 20px; text-align: center; }
+.thisComputerIcon { color: var(--dsw-alias-label-secondary); }
+.dockTrustFoot { padding: 7px 12px; border-top: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 1.4; }
+.recordedStepShell { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
+.recordedStepHead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.recordedStepMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; flex: 1; }
+.recordedStepTag { padding: 2px 7px; border-radius: 999px; border: 0.5px solid var(--dsw-accent-fg); color: var(--dsw-accent-fg); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.recordedStepCaption { font-size: 12px; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recordedStepPreview { display: flex; align-items: center; justify-content: center; max-height: 220px; overflow: hidden; border-radius: 8px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
+.recordedStepImage { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
 
 @media (hover: hover) {
   .dockChip:hover { border-color: var(--dsw-accent-fg); }

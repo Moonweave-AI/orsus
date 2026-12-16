@@ -106,7 +106,8 @@
 
 :global(html[data-platform='darwin']) .stepRail { padding-top: 62px; }
 .mark { display: flex; align-items: center; gap: 10px; font-size: 18px; }
-.mark span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--dsw-radius-md); background: #fff; color: #4449a8; }
+.mark span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--dsw-radius-md); background: #1c1b20; color: #fff; border: 1px solid rgb(255 255 255 / 0.14); box-shadow: 0 2px 6px rgb(0 0 0 / 0.22); }
+.mark span .markIcon path { fill: #ffffff; }
 .steps { list-style: none; display: grid; gap: 5px; margin: 0; padding: 12px; border-radius: var(--dsw-radius-xl); background: var(--dsx-surface); color: var(--dsx-text-2); box-shadow: var(--dsx-sh-md); }
 .steps li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 8px; font-size: 14px; border-radius: var(--dsw-radius-sm); }
 .steps li[aria-current='step'] { color: var(--dsx-accent-text); background: var(--dsx-accent-soft); font-weight: 600; }

@@ -11,7 +11,7 @@ export interface DesktopTrayScreenSession {
 
 /** Main-process actions the tray triggers; all run the same paths as the window, bar, and application menu. */
 export interface DesktopTrayOptions {
-  /** Multi-size ICO rendered by `scripts/render-tray-icon.ts`; Windows picks the bitmap for the display scale. */
+  /** Icon asset path (Windows multi-size `.ico`, macOS template PNG, or Linux PNG). */
   readonly iconPath: string
   readonly locale: () => DesktopLocale
   /** Show and focus the primary window. */
@@ -23,16 +23,29 @@ export interface DesktopTrayOptions {
     readonly toggleBar: () => void
     readonly stop: () => void
   }
+  /** Resize the loaded image to 18×18 and mark it as a macOS menu-bar template icon when supported. */
+  readonly templateImage?: boolean
+  /** Optional compact macOS menu-bar label rendered beside the icon (e.g. `" Orsus"`). */
+  readonly macTitle?: string
 }
 
-/** Tray icon present for the whole run, not only while the window is hidden. */
+/** Tray icon present for the whole run on Windows and dynamically during full-screen sessions on macOS/Linux. */
 export class DesktopTray {
   private tray: Tray | undefined
   private screenSession: DesktopTrayScreenSession = { active: false, barVisible: false }
 
   /** @param options - Icon path, locale reader, and the open, quit, and optional screen-session actions. */
   constructor(private readonly options: DesktopTrayOptions) {
-    const tray = new Tray(nativeImage.createFromPath(options.iconPath))
+    let image = nativeImage.createFromPath(options.iconPath)
+    if (options.templateImage === true) {
+      if (typeof image.resize === 'function') {
+        image = image.resize({ width: 18, height: 18 })
+      }
+      if (typeof image.setTemplateImage === 'function') {
+        image.setTemplateImage(true)
+      }
+    }
+    const tray = new Tray(image)
     this.tray = tray
     tray.on('click', () => { options.open() })
     this.relabel()
@@ -55,6 +68,10 @@ export class DesktopTray {
     if (tray === undefined) return
     const { messages } = this.options.locale()
     tray.setToolTip(messages.aboutProduct)
+    if (this.options.macTitle !== undefined && typeof tray.setTitle === 'function') {
+      const label = this.options.macTitle.trim()
+      tray.setTitle(this.screenSession.active ? ` • ${label}` : ` ${label}`)
+    }
     const items: MenuItemConstructorOptions[] = [
       { label: messages.openApplication, click: () => { this.options.open() } },
     ]

@@ -49,6 +49,8 @@ kind: "package-reference"
 |---|---|---|
 | `priority` | `10` | 在 `ctx.computerUse` 的 `scope: 'host'` 中的选择优先级（高于 `dsh-cua` 默认优先级 `0`）。 |
 | `syntheticEventTag` | `'0x4f525355535f4355'` | 写入第 3 层 HID 事件 `kCGEventSourceUserData` 并由人类输入监听器忽略的 64 位十六进制标签。 |
+| `personInputPolicy` | `'takeover-on-input'` | 常规人工输入策略（`'takeover-on-input'` 在移动鼠标或按键时暂停；`'coexist'` 允许人类与智能体在后台派发期间并行工作而不互相干扰）。 |
+| `preserveUserFocus` | `true` | 保持用户当前前台窗口焦点，并在极少数第 3 层回退移动后恢复物理光标位置。 |
 | `captureFormat` | `'webp'` | 截屏与局部裁剪使用的图像编码格式（`'webp'`、`'jpeg'` 或 `'png'`）。 |
 | `captureQuality` | `82` | 应用于 WebP 与 JPEG 输出的有损压缩质量（`1`..`100`）。 |
 | `maxCachedFrames` | `2` | 内存中保留用于免重新截屏局部裁剪的全分辨率帧上限。 |

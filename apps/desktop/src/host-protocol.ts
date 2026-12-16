@@ -62,6 +62,8 @@ export interface ScreenOverlayActivity {
   readonly point?: ScreenOverlayPoint
   readonly bounds?: ScreenOverlayBounds
   readonly label?: string
+  readonly agentName?: string
+  readonly agentColor?: string
   readonly marks?: readonly ScreenMark[]
 }
 
@@ -143,6 +145,7 @@ export type ScreenPermissionsReport =
 
 /** Commands emitted by the screen bar renderer or tray and forwarded to the Host. */
 export type ScreenBarCommand =
+  | { readonly action: 'open'; readonly source?: string; readonly sessionId?: string }
   | { readonly action: 'send'; readonly text: string }
   | { readonly action: 'stop' }
   | { readonly action: 'pin'; readonly pinned: boolean }
@@ -183,12 +186,35 @@ export interface ScreenShortcutStatusMessage {
   readonly status: ScreenShortcutRegistrationStatus
 }
 
+/** Main-to-Host message forwarding one binary-framed `OAF1` PCM audio packet encoded as base64. */
+export interface ScreenAudioMessage {
+  readonly type: 'screen.audio'
+  readonly dataBase64: string
+}
+
 /** Union of all screen-session control messages sent from Electron main to the Host. */
 export type DesktopToHostScreenMessage =
   | ScreenShortcutMessage
   | ScreenCommandMessage
+  | ScreenAudioMessage
   | ScreenPermissionsStatusMessage
   | ScreenShortcutStatusMessage
+
+/** Speech provider metadata forwarded from Host to the bar renderer. */
+export interface ScreenVoiceProviderWire {
+  readonly id: string
+  readonly name: string
+  readonly location: 'host-local' | 'cloud'
+}
+
+/** Live streaming voice transcript or provider event forwarded from Host to the bar renderer. */
+export type ScreenVoiceEventWire =
+  | { readonly kind: 'provider'; readonly provider: ScreenVoiceProviderWire }
+  | { readonly kind: 'speech-start' }
+  | { readonly kind: 'partial'; readonly text: string }
+  | { readonly kind: 'speech-end' }
+  | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
+  | { readonly kind: 'error'; readonly code: string; readonly message: string }
 
 /** Host-to-Main message publishing the latest full-screen session state. */
 export interface ScreenStateMessage {
@@ -197,6 +223,28 @@ export interface ScreenStateMessage {
   readonly displayId?: number
   readonly state: ScreenState
   readonly barVisible?: boolean
+  readonly orbMode?: boolean
+  readonly agentName?: string
+  readonly stopHint?: boolean
+  readonly shortcutLabel?: string
+  readonly voiceProvider?: ScreenVoiceProviderWire
+}
+
+/** Host-to-Main message publishing a live streaming voice transcript or provider event. */
+export interface ScreenVoiceHostMessage {
+  readonly type: 'screen.voice'
+  readonly event: ScreenVoiceEventWire
+}
+
+/** Host-to-Main message requesting the first-use sheet to be shown again (`Settings › Computer use`). */
+export interface ScreenFirstUseResetMessage {
+  readonly type: 'screen.first-use.reset'
+}
+
+/** Host-to-Main message asking Electron main to focus the primary Orsus window on a conversation. */
+export interface ScreenOpenConversationHostMessage {
+  readonly type: 'screen.open-conversation'
+  readonly sessionId?: string
 }
 
 /** Host-to-Main message publishing an overlay cursor/bounds/marks update. */
@@ -224,6 +272,9 @@ export interface ScreenShortcutConfigureMessage {
 /** Union of all screen-session control messages sent from the Host to Electron main. */
 export type HostToDesktopScreenMessage =
   | ScreenStateMessage
+  | ScreenVoiceHostMessage
+  | ScreenFirstUseResetMessage
+  | ScreenOpenConversationHostMessage
   | ScreenOverlayMessage
   | ScreenPermissionsQueryMessage
   | ScreenShortcutConfigureMessage
@@ -561,6 +612,14 @@ export function parseScreenState(value: unknown): ScreenState | undefined {
 export function parseScreenBarCommand(value: unknown): ScreenBarCommand | undefined {
   if (!isRecord(value) || typeof value.action !== 'string') return undefined
   switch (value.action) {
+    case 'open':
+      if ((value.source !== undefined && typeof value.source !== 'string')
+        || (value.sessionId !== undefined && typeof value.sessionId !== 'string')) return undefined
+      return {
+        action: 'open',
+        ...(value.source === undefined ? {} : { source: value.source }),
+        ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
+      }
     case 'send':
       return typeof value.text === 'string' ? { action: 'send', text: value.text } : undefined
     case 'stop':
@@ -603,6 +662,8 @@ function parseOverlayActivity(value: unknown): ScreenOverlayActivity | undefined
   if (!isRecord(value) || typeof value.kind !== 'string' || !VALID_OVERLAY_KINDS.has(value.kind)) return undefined
   if (value.displayId !== undefined && !isFiniteNumber(value.displayId)) return undefined
   if (value.label !== undefined && typeof value.label !== 'string') return undefined
+  if (value.agentName !== undefined && typeof value.agentName !== 'string') return undefined
+  if (value.agentColor !== undefined && typeof value.agentColor !== 'string') return undefined
   const point = value.point === undefined ? undefined : parsePoint(value.point)
   if (value.point !== undefined && point === undefined) return undefined
   const bounds = value.bounds === undefined ? undefined : parseBounds(value.bounds)
@@ -615,6 +676,8 @@ function parseOverlayActivity(value: unknown): ScreenOverlayActivity | undefined
     ...(point === undefined ? {} : { point }),
     ...(bounds === undefined ? {} : { bounds }),
     ...(value.label === undefined ? {} : { label: value.label }),
+    ...(value.agentName === undefined ? {} : { agentName: value.agentName }),
+    ...(value.agentColor === undefined ? {} : { agentColor: value.agentColor }),
     ...(marks === undefined ? {} : { marks }),
   }
 }
@@ -736,6 +799,10 @@ export function parseDesktopToHostScreenMessage(value: unknown): DesktopToHostSc
       if (command === undefined || !isFiniteNumber(value.timestamp)) return undefined
       return { type: 'screen.command', command, timestamp: value.timestamp }
     }
+    case 'screen.audio':
+      return typeof value.dataBase64 === 'string' && value.dataBase64.length > 0
+        ? { type: 'screen.audio', dataBase64: value.dataBase64 }
+        : undefined
     case 'screen.permissions.status': {
       const requestId = parseOptionalRequestId(value.requestId)
       const report = parsePermissionsReport(value.report)
@@ -761,6 +828,38 @@ export function parseDesktopToHostScreenMessage(value: unknown): DesktopToHostSc
   }
 }
 
+function parseVoiceProviderWire(value: unknown): ScreenVoiceProviderWire | undefined {
+  if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') return undefined
+  if (value.location !== 'host-local' && value.location !== 'cloud') return undefined
+  return { id: value.id, name: value.name, location: value.location }
+}
+
+function parseVoiceEventWire(value: unknown): ScreenVoiceEventWire | undefined {
+  if (!isRecord(value) || typeof value.kind !== 'string') return undefined
+  switch (value.kind) {
+    case 'provider': {
+      const provider = parseVoiceProviderWire(value.provider)
+      return provider === undefined ? undefined : { kind: 'provider', provider }
+    }
+    case 'speech-start':
+      return { kind: 'speech-start' }
+    case 'partial':
+      return typeof value.text === 'string' ? { kind: 'partial', text: value.text } : undefined
+    case 'speech-end':
+      return { kind: 'speech-end' }
+    case 'final':
+      return typeof value.text === 'string' && isFiniteNumber(value.startMs) && isFiniteNumber(value.endMs)
+        ? { kind: 'final', text: value.text, startMs: value.startMs, endMs: value.endMs }
+        : undefined
+    case 'error':
+      return typeof value.code === 'string' && typeof value.message === 'string'
+        ? { kind: 'error', code: value.code, message: value.message }
+        : undefined
+    default:
+      return undefined
+  }
+}
+
 /**
  * Validate a screen-session message sent from the Host to Electron main.
  * @param value - Untrusted candidate IPC message.
@@ -775,14 +874,36 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
       if (value.sessionId !== undefined && typeof value.sessionId !== 'string') return undefined
       if (value.displayId !== undefined && !isFiniteNumber(value.displayId)) return undefined
       if (value.barVisible !== undefined && typeof value.barVisible !== 'boolean') return undefined
+      if (value.orbMode !== undefined && typeof value.orbMode !== 'boolean') return undefined
+      if (value.agentName !== undefined && typeof value.agentName !== 'string') return undefined
+      if (value.stopHint !== undefined && typeof value.stopHint !== 'boolean') return undefined
+      if (value.shortcutLabel !== undefined && typeof value.shortcutLabel !== 'string') return undefined
+      const voiceProvider = value.voiceProvider === undefined ? undefined : parseVoiceProviderWire(value.voiceProvider)
+      if (value.voiceProvider !== undefined && voiceProvider === undefined) return undefined
       return {
         type: 'screen.state',
         ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
         ...(value.displayId === undefined ? {} : { displayId: value.displayId }),
         state,
         ...(value.barVisible === undefined ? {} : { barVisible: value.barVisible }),
+        ...(value.orbMode === undefined ? {} : { orbMode: value.orbMode }),
+        ...(value.agentName === undefined ? {} : { agentName: value.agentName }),
+        ...(value.stopHint === undefined ? {} : { stopHint: value.stopHint }),
+        ...(value.shortcutLabel === undefined ? {} : { shortcutLabel: value.shortcutLabel }),
+        ...(voiceProvider === undefined ? {} : { voiceProvider }),
       }
     }
+    case 'screen.voice': {
+      const event = parseVoiceEventWire(value.event)
+      return event === undefined ? undefined : { type: 'screen.voice', event }
+    }
+    case 'screen.first-use.reset':
+      return { type: 'screen.first-use.reset' }
+    case 'screen.open-conversation':
+      if (value.sessionId !== undefined && typeof value.sessionId !== 'string') return undefined
+      return value.sessionId === undefined
+        ? { type: 'screen.open-conversation' }
+        : { type: 'screen.open-conversation', sessionId: value.sessionId }
     case 'screen.overlay': {
       const activity = parseOverlayActivity(value.activity)
       if (activity === undefined) return undefined

@@ -91,4 +91,11 @@ export default defineConfig([
     clean: true,
     tsconfig: 'tsconfig.host.json',
   },
+  {
+    ...shared,
+    entry: { 'memory-recall-turn.worker': 'memory-recall-turn/memory-recall-turn.worker.ts' },
+    outDir: '.orsus-build/memory-recall-turn',
+    clean: true,
+    tsconfig: 'tsconfig.host.json',
+  },
 ])

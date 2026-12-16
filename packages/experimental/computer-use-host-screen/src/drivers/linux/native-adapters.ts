@@ -630,16 +630,57 @@ export function createLiveX11NativeBackend(
 
     async inspectTargetAt(x: number, y: number, display: DisplayInfo, signal?: AbortSignal): Promise<X11TargetInfo> {
       const inspected = await atspi.inspectPoint(x, y, display, signal)
+      const screenX = Math.round(display.bounds.x + x)
+      const screenY = Math.round(display.bounds.y + y)
       let windowId: number | undefined
-      try {
-        const loc = await runTextCommand('xdotool', ['getmouselocation', '--shell'], env, config.requestTimeoutMs, signal)
-        const winLine = loc.split('\n').find(line => line.startsWith('WINDOW='))
-        if (winLine !== undefined) {
-          const parsed = Number.parseInt(winLine.slice('WINDOW='.length), 10)
-          if (Number.isSafeInteger(parsed) && parsed > 0) windowId = parsed
+      if (inspected.app.pid !== undefined) {
+        try {
+          const searchOut = await runTextCommand('xdotool', ['search', '--pid', String(inspected.app.pid)], env, config.requestTimeoutMs, signal)
+          const candidateIds = searchOut.split('\n')
+            .map(line => Number.parseInt(line.trim(), 10))
+            .filter(id => Number.isSafeInteger(id) && id > 0)
+          for (const candidateId of candidateIds) {
+            try {
+              const geom = await runTextCommand('xdotool', ['getwindowgeometry', '--shell', String(candidateId)], env, config.requestTimeoutMs, signal)
+              let wx: number | undefined
+              let wy: number | undefined
+              let ww: number | undefined
+              let wh: number | undefined
+              for (const line of geom.split('\n')) {
+                if (line.startsWith('X=')) wx = Number.parseInt(line.slice(2), 10)
+                if (line.startsWith('Y=')) wy = Number.parseInt(line.slice(2), 10)
+                if (line.startsWith('WIDTH=')) ww = Number.parseInt(line.slice(6), 10)
+                if (line.startsWith('HEIGHT=')) wh = Number.parseInt(line.slice(7), 10)
+              }
+              if (wx !== undefined && wy !== undefined && ww !== undefined && wh !== undefined
+                && screenX >= wx && screenX < wx + ww && screenY >= wy && screenY < wy + wh) {
+                windowId = candidateId
+                break
+              }
+            } catch (_error) {
+              // Window closed or unmapped before geometry read; continue checking sibling windows.
+            }
+          }
+          if (windowId === undefined && candidateIds.length > 0) {
+            windowId = candidateIds[0]
+          }
+        } catch (_error) {
+          // PID search failed; fall back to pointer location lookup below.
+          windowId = undefined
         }
-      } catch {
-        windowId = undefined
+      }
+      if (windowId === undefined) {
+        try {
+          const loc = await runTextCommand('xdotool', ['getmouselocation', '--shell'], env, config.requestTimeoutMs, signal)
+          const winLine = loc.split('\n').find(line => line.startsWith('WINDOW='))
+          if (winLine !== undefined) {
+            const parsed = Number.parseInt(winLine.slice('WINDOW='.length), 10)
+            if (Number.isSafeInteger(parsed) && parsed > 0) windowId = parsed
+          }
+        } catch (_error) {
+          // X11 pointer query unavailable; omit windowId and allow Tier 1 / Tier 3 routing.
+          windowId = undefined
+        }
       }
       return {
         ...inspected,

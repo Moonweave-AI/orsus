@@ -196,6 +196,25 @@ interface OverlayEntry {
 
 const FONT_LABEL = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 const FONT_BADGE = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+const AGENT_CURSOR_PALETTE = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899'] as const
+const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/u
+
+/**
+ * Resolve a deterministic `#RRGGBB` accent color for an agent's virtual cursor and name badge.
+ * @param agentName - Display name of the operating agent (defaults to `'Orsus'`).
+ * @param agentColor - Optional explicit `#RRGGBB` color override.
+ * @returns Six-digit hex accent color string.
+ */
+export function resolveAgentCursorAccent(agentName?: string, agentColor?: string): string {
+  if (agentColor !== undefined && HEX_COLOR_PATTERN.test(agentColor)) return agentColor
+  const trimmed = agentName?.trim()
+  if (trimmed === undefined || trimmed.length === 0 || trimmed === 'Orsus') return AGENT_CURSOR_PALETTE[0]
+  let hash = 0
+  for (let i = 0; i < trimmed.length; i += 1) {
+    hash = ((hash * 31) + trimmed.charCodeAt(i)) >>> 0
+  }
+  return AGENT_CURSOR_PALETTE[hash % AGENT_CURSOR_PALETTE.length] ?? AGENT_CURSOR_PALETTE[0]
+}
 
 /**
  * Evaluate cubic ease-out (`1 - (1 - t)^3`) clamped to `[0, 1]`.
@@ -530,7 +549,12 @@ export class ScreenOverlayCanvasRenderer {
           }
         }
       }
-      this.drawAgentCursor(ctx, this.cursor.x, this.cursor.y)
+      const accent = resolveAgentCursorAccent(activity.agentName, activity.agentColor)
+      const badgeName = activity.agentName !== undefined && activity.agentName.trim().length > 0
+        ? activity.agentName.trim()
+        : 'Orsus'
+      this.drawAgentCursor(ctx, this.cursor.x, this.cursor.y, accent)
+      this.drawAgentNameBadge(ctx, width, height, this.cursor.x, this.cursor.y, badgeName, accent)
     }
 
     if (activity.label !== undefined && activity.label.length > 0) {
@@ -819,7 +843,7 @@ export class ScreenOverlayCanvasRenderer {
     return this.ripples.length > 0
   }
 
-  private drawAgentCursor(ctx: ScreenOverlayCanvas2DContext, x: number, y: number): void {
+  private drawAgentCursor(ctx: ScreenOverlayCanvas2DContext, x: number, y: number, accent: string): void {
     ctx.save()
     ctx.beginPath()
     ctx.moveTo(x, y)
@@ -837,8 +861,32 @@ export class ScreenOverlayCanvasRenderer {
     ctx.strokeStyle = '#ffffff'
     ctx.lineWidth = 2.2
     ctx.stroke()
-    ctx.fillStyle = '#4f46e5'
+    ctx.fillStyle = accent
     ctx.fill()
+    ctx.restore()
+  }
+
+  private drawAgentNameBadge(
+    ctx: ScreenOverlayCanvas2DContext,
+    width: number,
+    height: number,
+    cursorX: number,
+    cursorY: number,
+    agentName: string,
+    accent: string,
+  ): void {
+    ctx.save()
+    ctx.font = FONT_BADGE
+    const textWidth = ctx.measureText(agentName).width
+    const pillW = Math.ceil(textWidth) + 18
+    const pillH = 22
+    const px = clamp(cursorX + 14, 10, width - pillW - 10)
+    const py = clamp(cursorY + 18, 10, height - pillH - 10)
+    drawContrastPill(ctx, px, py, pillW, pillH, 11, accent, 'rgba(255, 255, 255, 0.92)')
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(agentName, px + 9, py + pillH / 2)
     ctx.restore()
   }
 
@@ -912,6 +960,18 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
   }
   const FONT_LABEL = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   const FONT_BADGE = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+  const AGENT_PALETTE = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899']
+
+  function resolveAccent(agentName, agentColor) {
+    if (typeof agentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(agentColor)) return agentColor
+    const trimmed = typeof agentName === 'string' ? agentName.trim() : ''
+    if (!trimmed || trimmed === 'Orsus') return AGENT_PALETTE[0]
+    let hash = 0
+    for (let i = 0; i < trimmed.length; i += 1) {
+      hash = ((hash * 31) + trimmed.charCodeAt(i)) >>> 0
+    }
+    return AGENT_PALETTE[hash % AGENT_PALETTE.length] || AGENT_PALETTE[0]
+  }
 
   const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
   let reducedMotion = motionQuery ? motionQuery.matches : false
@@ -1210,6 +1270,10 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
           }
         }
       }
+      const accent = resolveAccent(activity.agentName, activity.agentColor)
+      const badgeName = (typeof activity.agentName === 'string' && activity.agentName.trim().length > 0)
+        ? activity.agentName.trim()
+        : 'Orsus'
       ctx.save()
       ctx.beginPath()
       ctx.moveTo(cursor.x, cursor.y)
@@ -1227,8 +1291,18 @@ const OVERLAY_CANVAS_HTML = `<!doctype html>
       ctx.strokeStyle = '#ffffff'
       ctx.lineWidth = 2.2
       ctx.stroke()
-      ctx.fillStyle = '#4f46e5'
+      ctx.fillStyle = accent
       ctx.fill()
+      ctx.font = FONT_BADGE
+      const badgeW = Math.ceil(ctx.measureText(badgeName).width) + 18
+      const badgeH = 22
+      const bx = clamp(cursor.x + 14, 10, width - badgeW - 10)
+      const by = clamp(cursor.y + 18, 10, height - badgeH - 10)
+      drawContrastPill(bx, by, badgeW, badgeH, 11, accent, 'rgba(255, 255, 255, 0.92)')
+      ctx.fillStyle = '#ffffff'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(badgeName, bx + 9, by + badgeH / 2)
       ctx.restore()
     }
 
@@ -1357,6 +1431,7 @@ export class ScreenOverlayWindowManager {
   private state: ScreenState = { kind: 'idle' }
   private activity: ScreenOverlayActivity = { kind: 'idle' }
   private activeDisplayId: number | undefined
+  private agentName = 'Orsus'
   private disposed = false
 
   /** @param options - Preload path, platform, and display/window factories. */
@@ -1439,13 +1514,30 @@ export class ScreenOverlayWindowManager {
    * Update the mirrored `screen/state` driving edge glow and overlay visibility.
    * @param state - Latest full-screen session state.
    * @param displayId - Optional active display id for the session.
+   * @param agentName - Optional display name rendered beside the agent's virtual cursor.
    */
-  updateState(state: ScreenState, displayId?: number): void {
+  updateState(state: ScreenState, displayId?: number, agentName?: string): void {
     if (this.disposed) return
     this.state = state
     if (displayId !== undefined) this.activeDisplayId = displayId
+    if (agentName !== undefined && agentName.trim().length > 0) {
+      this.agentName = agentName.trim()
+    }
     if (state.kind === 'idle' || state.kind === 'finished') {
       this.activity = { kind: 'idle' }
+    } else if (state.kind === 'working' && this.activity.point === undefined && (this.activity.marks?.length ?? 0) === 0) {
+      const targetDisplayId = this.activeDisplayId ?? this.screenFacade.getPrimaryDisplay().id
+      const targetEntry = this.entries.get(targetDisplayId)
+      if (targetEntry !== undefined) {
+        this.activity = {
+          kind: 'idle',
+          point: {
+            x: Math.round(targetEntry.display.bounds.width * 0.5),
+            y: Math.round(Math.min(targetEntry.display.bounds.height * 0.26, 220)),
+          },
+          agentName: this.agentName,
+        }
+      }
     }
     this.syncOverlays()
   }
@@ -1457,7 +1549,12 @@ export class ScreenOverlayWindowManager {
    */
   updateActivity(activity: ScreenOverlayActivity, state?: ScreenState): void {
     if (this.disposed) return
-    this.activity = activity
+    if (activity.agentName !== undefined && activity.agentName.trim().length > 0) {
+      this.agentName = activity.agentName.trim()
+    }
+    this.activity = activity.point !== undefined && activity.agentName === undefined
+      ? { ...activity, agentName: this.agentName }
+      : activity
     if (state !== undefined) this.state = state
     if (activity.displayId !== undefined) this.activeDisplayId = activity.displayId
     this.syncOverlays()
@@ -1497,6 +1594,7 @@ export class ScreenOverlayWindowManager {
       hasShadow: false,
       resizable: false,
       movable: false,
+      ...(this.platform === 'darwin' ? { enableLargerThanScreen: true } : {}),
       webPreferences: {
         preload: this.preloadPath,
         contextIsolation: true,
@@ -1547,6 +1645,7 @@ export class ScreenOverlayWindowManager {
       if (isTarget) {
         if (!entry.visible) {
           entry.window.showInactive()
+          entry.window.setBounds(entry.display.bounds)
           entry.visible = true
         }
       } else if (entry.visible) {

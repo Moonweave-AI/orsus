@@ -271,6 +271,11 @@ export function ScreenBarApp({
     }
   }, [bridge.audio.frames, config.audioFrameMs, config.audioSampleRate, config.waveformFps, shouldListen, voiceController])
 
+  // Synchronize compact orb window sizing with Electron main process whenever orbMode toggles.
+  useEffect(() => {
+    bridge.screen.state.setOrbMode?.(orbMode)
+  }, [bridge, orbMode])
+
   // Global keyboard shortcuts inside the bar window: ⌘D push-to-talk / toggle and ⌃⌥Space orb toggle.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -347,6 +352,27 @@ export function ScreenBarApp({
     bridge.screen.state.setContentHeight?.(height)
   }, [bridge])
 
+  const handleDragMoveScreen = useMemo(
+    () => bridge.screen.command.dragMove === undefined
+      ? undefined
+      : (screenX: number, grabOffsetX: number): void => {
+        bridge.screen.command.dragMove?.(screenX, grabOffsetX)
+      },
+    [bridge],
+  )
+
+  const handleDragEndScreen = useMemo(
+    () => bridge.screen.command.dragEnd === undefined
+      ? undefined
+      : (screenX: number, grabOffsetX: number): void => {
+        void bridge.screen.command.dragEnd?.(screenX, grabOffsetX).then((position) => {
+          internalStore.setSnapPosition(position)
+          setSnapshot(prev => ({ ...prev, snapPosition: position }))
+        }).catch(() => undefined)
+      },
+    [bridge, internalStore],
+  )
+
   const activeProvider = voiceSnapshot.provider ?? snapshot.voiceProvider
 
   return (
@@ -411,6 +437,8 @@ export function ScreenBarApp({
         setSnapshot(prev => ({ ...prev, snapPosition: position }))
         void bridge.screen.command.snapPosition(position)
       }}
+      {...(handleDragMoveScreen === undefined ? {} : { onDragMoveScreen: handleDragMoveScreen })}
+      {...(handleDragEndScreen === undefined ? {} : { onDragEndScreen: handleDragEndScreen })}
       onApprove={(approvalId) => {
         void bridge.screen.command.approve(approvalId)
       }}

@@ -76,6 +76,8 @@ export interface ScreenBarReviewCardData {
   readonly canDecide: boolean
   /** Optional display name of the non-approving viewer shown in the locked notice. */
   readonly viewerName?: string
+  /** Optional normalized horizontal target center `[0, 1]` used to dodge the review bar away from the marked control. */
+  readonly targetCenterRatioX?: number
 }
 
 /** One verification check row displayed in the `finished` sheet. */
@@ -257,6 +259,7 @@ export interface ScreenBarPreloadBridge {
       getFirstUse?(): Promise<ScreenBarFirstUseState>
       subscribeFirstUse?(listener: (state: ScreenBarFirstUseState) => void): () => void
       subscribeVoice?(listener: (event: ScreenBarVoiceEvent) => void): () => void
+      setOrbMode?(orbMode: boolean): void
     }
     readonly command: {
       send(text: string): Promise<void>
@@ -269,6 +272,8 @@ export interface ScreenBarPreloadBridge {
       approve(approvalId: string): Promise<void>
       deny(approvalId: string): Promise<void>
       snapPosition(position: ScreenBarSnapPosition): Promise<void>
+      dragMove?(screenX: number, grabOffsetX: number): void
+      dragEnd?(screenX: number, grabOffsetX: number): Promise<ScreenBarSnapPosition>
       openPermissionSettings?(kind: ScreenBarPermissionKind): Promise<ScreenBarPermissionsReport>
       promptPermission?(kind: ScreenBarPermissionKind): Promise<ScreenBarPermissionsReport>
       refreshPermissions?(): Promise<ScreenBarPermissionsReport>
