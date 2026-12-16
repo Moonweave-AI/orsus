@@ -12,6 +12,10 @@ export type EnvironmentViewErrorCode =
   | 'VIEW_INVALID_INPUT'
   | 'VIEW_INPUT_RELEASE_FAILED'
   | 'VIEW_LOG_FAILED'
+  | 'HOST_SCREEN_UNAVAILABLE'
+  | 'HOST_SCREEN_PERMISSION_REQUIRED'
+  | 'ENVIRONMENT_PROVIDER_UNAVAILABLE'
+  | 'AGENT_TAB_UNAVAILABLE'
 
 /** A view or takeover request that cannot be served. */
 export class EnvironmentViewError extends Error {

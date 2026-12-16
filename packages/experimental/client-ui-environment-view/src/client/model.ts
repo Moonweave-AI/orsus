@@ -5,9 +5,13 @@ import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { RemoteResult, RemoteStreamHandle } from '@moonweaveai/orsus-typert-protocol'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
-  BrowserMetaState, CompileRoutineResult, ContainerActionKind, EnvironmentControlPlane, EnvironmentViewStatus,
-  StepInState, TakeoverView, ViewFrame, ViewId, ViewInput, ViewSurface, VirtualCursorState,
+  BrowserMetaState, CompileRoutineResult, ComputerDockSize, ComputerUseSettingsPatch, ComputerUseSettingsSnapshot,
+  ContainerActionKind, ContainerRuntimeReadiness, DeskLifecycleRequest, DeskListSnapshot, DeskSignInState,
+  DeskThumbnailBatch, DeskThumbnailFrame, DockBoundsRect, EnvironmentControlPlane, EnvironmentViewStatus,
+  HostDesktopStatusCode, OpenFullScreenResult, StepInState, TakeoverView, ViewFrame, ViewId, ViewInput,
+  ViewSurface, VirtualCursorState,
 } from '../types.ts'
+import { nextComputerDockSize } from './dock-layout.ts'
 
 /** The generated Client namespace of the Host's `environmentView` service, as the model uses it. */
 export interface EnvironmentViewRemote {
@@ -39,6 +43,45 @@ export interface EnvironmentViewRemote {
     name: string | null,
     signal: AbortSignal,
   ): Promise<RemoteResult<CompileRoutineResult>>
+  /** Optional Desktop Strip desk enumeration and `DK-4` runtime readiness (`DK-2` / `DK-3`). */
+  listDesks?(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<DeskListSnapshot>>
+  /** Optional on-demand `152×95` Desktop Strip thumbnail sampler (`DK-2`). */
+  captureDeskThumbnails?(
+    sessionId: SessionId,
+    deskIds: readonly string[],
+    signal: AbortSignal,
+  ): Promise<RemoteResult<DeskThumbnailBatch>>
+  /** Optional agent computer lifecycle command (`DK-3`: `give`, `wake`, `sleep`, `restart`, `reset`, `remove`). */
+  deskLifecycle?(
+    sessionId: SessionId,
+    request: DeskLifecycleRequest,
+    signal: AbortSignal,
+  ): Promise<RemoteResult<DeskListSnapshot>>
+  /** Optional full-screen mode launcher triggered by `"Expand"` on `This computer` (`DK-1`). */
+  openFullScreen?(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<OpenFullScreenResult>>
+  /** Optional BT-2 browser-tab sign-in handoff bridge (`begin`, `bounds`, `handback`). */
+  browserTabSignIn?(
+    sessionId: SessionId,
+    action: 'begin' | 'bounds' | 'handback',
+    bounds: DockBoundsRect | null,
+    signal: AbortSignal,
+  ): Promise<RemoteResult<DeskSignInState>>
+  /** Optional unified Settings › Computer use snapshot (`CU-11` / `BT-3` / `DK-7`). */
+  getComputerUseSettings?(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<ComputerUseSettingsSnapshot>>
+  /** Optional Settings › Computer use updater (`CU-11` / `BT-3` / `DK-7`). */
+  updateComputerUseSettings?(
+    sessionId: SessionId,
+    patch: ComputerUseSettingsPatch,
+    signal: AbortSignal,
+  ): Promise<RemoteResult<ComputerUseSettingsSnapshot>>
+  /** Optional `DK-4` live container runtime re-probe. */
+  reprobeContainerRuntime?(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<ContainerRuntimeReadiness>>
+  /** Optional `BT-3` agent browser partition clear action. */
+  clearAgentBrowserPartition?(sessionId: SessionId, partitionKey: string, signal: AbortSignal): Promise<RemoteResult<void>>
+  /** Optional `CU-11` full-screen preferences saver. */
+  saveScreenPreferences?(sessionId: SessionId, preferencesText: string, signal: AbortSignal): Promise<RemoteResult<string>>
+  /** Optional `CU-11` first-use sheet reset action (`"Show again"`). */
+  resetFirstUseSheet?(sessionId: SessionId, signal: AbortSignal): Promise<RemoteResult<void>>
 }
 
 /** Feedback state from the last routine solidification request. */
@@ -111,6 +154,22 @@ export interface EnvironmentViewState {
   readonly busy: boolean
   /** Why the last action did not go through. */
   readonly notice: ViewNotice | undefined
+  /** Structured availability status of the Host desktop stream when viewing `This computer`. */
+  readonly hostDesktopStatus: { readonly code: HostDesktopStatusCode; readonly message: string } | undefined
+  /** Active three-size Computer Dock posture (`'chip'`, `'docked'`, or `'expanded'`). */
+  readonly dockSize: ComputerDockSize
+  /** Latest Desktop Strip snapshot (`This computer`, active browser tab, agent computers, runtime readiness). */
+  readonly desks: DeskListSnapshot | undefined
+  /** Currently selected desk id in the Desktop Strip (`'mine'`, `'tab'`, or `'vm:<id>'`). */
+  readonly activeDeskId: string | undefined
+  /** Latest `152×95` thumbnails keyed by desk id. */
+  readonly thumbnails: Readonly<Record<string, DeskThumbnailFrame>>
+  /** Live BT-2 browser-tab sign-in handoff state when active. */
+  readonly signIn: DeskSignInState | undefined
+  /** Whether a desk lifecycle, sign-in handoff, or full-screen action is currently in flight. */
+  readonly deskBusy: boolean
+  /** Latest desk or full-screen error message, if any. */
+  readonly deskError: string | undefined
 }
 
 /** Byte channel to the desktop's VNC server, for the VNC surface. */
@@ -190,6 +249,8 @@ export class EnvironmentViewModel {
       phase: 'loading', status: undefined, surface, connection: 'idle', takeover: null, controlling: false, vnc: undefined,
       screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined, routineResult: undefined,
       paused: false, controlPlane: undefined, controlBusy: false, busy: false, notice: undefined,
+      hostDesktopStatus: undefined, dockSize: 'docked', desks: undefined, activeDeskId: undefined,
+      thumbnails: {}, signIn: undefined, deskBusy: false, deskError: undefined,
     })
   }
 
@@ -233,6 +294,291 @@ export class EnvironmentViewModel {
   reload(): void {
     this.dispose()
     this.start()
+  }
+
+  /**
+   * Switch the three-size Computer Dock posture (`chip`, `docked`, `expanded`).
+   * Entering `'chip'` detaches any live screencast/VNC stream immediately (`0%` background traffic);
+   * leaving `'chip'` re-attaches cleanly when the environment exposes a surface.
+   * @param size - target dock posture.
+   */
+  setDockSize(size: ComputerDockSize): void {
+    const current = this.state.getSnapshot()
+    if (current.dockSize === size) return
+    this.patch({ dockSize: size })
+    if (size === 'chip') {
+      this.detach()
+      this.patch({ connection: 'idle' })
+      return
+    }
+    if (current.dockSize === 'chip' && this.lifetime !== undefined && (current.status?.environment?.surfaces.length ?? 0) > 0) {
+      this.attach(this.lifetime)
+    }
+  }
+
+  /** Cycle the Computer Dock through `'chip' -> 'docked' -> 'expanded' -> 'chip'` (`⇧⌘\`). */
+  cycleDockSize(): void {
+    this.setDockSize(nextComputerDockSize(this.state.getSnapshot().dockSize))
+  }
+
+  /** Refresh Desktop Strip desks, agents without computers, and `DK-4` runtime readiness. */
+  async refreshDesks(): Promise<void> {
+    if (this.remote.listDesks === undefined) return
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    try {
+      const result = await this.remote.listDesks(this.sessionId, signal)
+      if (!result.ok || signal.aborted) return
+      const snapshot = result.value
+      const current = this.state.getSnapshot()
+      const nextThumbnails: Record<string, DeskThumbnailFrame> = { ...current.thumbnails }
+      for (const desk of snapshot.desks) {
+        if (desk.thumbnail !== undefined) nextThumbnails[desk.id] = desk.thumbnail
+      }
+      const tabDesk = snapshot.desks.find(item => item.place === 'tab')
+      const nextActiveDesk = current.activeDeskId !== undefined && snapshot.desks.some(item => item.id === current.activeDeskId)
+        ? current.activeDeskId
+        : snapshot.activeDeskId
+      this.patch({
+        desks: snapshot,
+        activeDeskId: nextActiveDesk,
+        thumbnails: nextThumbnails,
+        signIn: tabDesk?.signIn?.active === true ? tabDesk.signIn : current.signIn?.active === true ? current.signIn : undefined,
+      })
+    } catch {
+      // Desk listing is advisory when an older host omits the endpoint.
+    }
+  }
+
+  /**
+   * Sample `152×95` thumbnails for visible Desktop Strip items.
+   * Strict no-op when the dock is collapsed (`'chip'`) or the document is hidden (`0%` background CPU).
+   * @param deskIds - currently visible desk identifiers.
+   */
+  async refreshVisibleThumbnails(deskIds: readonly string[]): Promise<void> {
+    if (this.remote.captureDeskThumbnails === undefined || deskIds.length === 0) return
+    if (this.state.getSnapshot().dockSize === 'chip') return
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    try {
+      const result = await this.remote.captureDeskThumbnails(this.sessionId, deskIds, signal)
+      if (!result.ok || signal.aborted) return
+      this.patch({
+        thumbnails: { ...this.state.getSnapshot().thumbnails, ...result.value.frames },
+      })
+    } catch {
+      // Transient thumbnail capture failures retain the last known preview frame.
+    }
+  }
+
+  /**
+   * Select one desk in the Desktop Strip (`This computer`, active browser tab, or agent computer).
+   * @param deskId - target desk identifier.
+   */
+  selectDesk(deskId: string): void {
+    const snap = this.state.getSnapshot()
+    const desk = snap.desks?.desks.find(item => item.id === deskId)
+    this.patch({ activeDeskId: deskId, deskError: undefined })
+    if (desk === undefined) return
+    if (desk.place === 'tab') {
+      if (snap.status?.environment?.surfaces.includes('browser') === true) this.select('browser')
+      return
+    }
+    if (desk.place === 'mine') {
+      if (snap.status?.environment?.surfaces.includes('desktop') === true) this.select('desktop')
+      return
+    }
+    if (desk.environmentId !== undefined && this.remote.switchTarget !== undefined) {
+      const currentTarget = snap.controlPlane?.targets.find(target => target.active)
+      if (currentTarget?.id !== desk.environmentId) {
+        void this.switchTarget(desk.environmentId)
+      }
+    }
+  }
+
+  /**
+   * Step across Desktop Strip desks (`⌃⌥←` / `⌃⌥→` or Linux `Ctrl+Alt+PageUp` / `PageDown`).
+   * @param delta - `-1` for previous desk, `1` for next desk.
+   * @returns `true` when another desk was selected, `false` when fewer than two desks exist.
+   */
+  stepDesk(delta: -1 | 1): boolean {
+    const snap = this.state.getSnapshot()
+    const desks = snap.desks?.desks ?? []
+    if (desks.length < 2) return false
+    const currentIndex = Math.max(0, desks.findIndex(item => item.id === snap.activeDeskId))
+    const nextIndex = (currentIndex + delta + desks.length) % desks.length
+    const next = desks[nextIndex]
+    if (next === undefined) return false
+    this.selectDesk(next.id)
+    return true
+  }
+
+  /**
+   * Execute one DK-3 agent computer lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
+   * @param request - validated lifecycle command.
+   * @returns `true` on success, `false` on refusal or failure.
+   */
+  async runDeskLifecycle(request: DeskLifecycleRequest): Promise<boolean> {
+    if (this.remote.deskLifecycle === undefined) return false
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    this.patch({ deskBusy: true, deskError: undefined })
+    try {
+      const result = await this.remote.deskLifecycle(this.sessionId, request, signal)
+      if (signal.aborted) return false
+      if (!result.ok) {
+        this.patch({ deskBusy: false, deskError: result.error.message })
+        return false
+      }
+      this.patch({
+        deskBusy: false,
+        desks: result.value,
+        activeDeskId: result.value.desks.some(d => d.id === this.state.getSnapshot().activeDeskId)
+          ? this.state.getSnapshot().activeDeskId
+          : result.value.activeDeskId,
+      })
+      void this.refreshControlPlane(true)
+      return true
+    } catch (error) {
+      this.patch({
+        deskBusy: false,
+        deskError: error instanceof Error ? error.message : undefined,
+      })
+      return false
+    }
+  }
+
+  /**
+   * Re-probe the local container runtime (`DK-4`) and refresh the Desktop Strip snapshot.
+   */
+  async reprobeContainerRuntime(): Promise<void> {
+    if (this.remote.reprobeContainerRuntime === undefined) return
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    this.patch({ deskBusy: true, deskError: undefined })
+    try {
+      const result = await this.remote.reprobeContainerRuntime(this.sessionId, signal)
+      if (result.ok && !signal.aborted) {
+        const currentDesks = this.state.getSnapshot().desks
+        if (currentDesks !== undefined) {
+          this.patch({ desks: { ...currentDesks, containerRuntime: result.value } })
+        }
+      }
+    } finally {
+      this.patch({ deskBusy: false })
+    }
+  }
+
+  /**
+   * Open full-screen mode cleanly when clicking `"Expand"` on `This computer` (`DK-1`).
+   * @returns result indicating whether a full-screen session opened or why it was unavailable.
+   */
+  async openFullScreen(): Promise<OpenFullScreenResult> {
+    if (this.remote.openFullScreen === undefined) {
+      return { opened: false, errorCode: 'SCREEN_SESSION_UNAVAILABLE' }
+    }
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    this.patch({ deskBusy: true, deskError: undefined })
+    try {
+      const result = await this.remote.openFullScreen(this.sessionId, signal)
+      if (!result.ok) {
+        this.patch({ deskBusy: false, deskError: result.error.message })
+        return { opened: false, errorCode: result.error.code, message: result.error.message }
+      }
+      this.patch({ deskBusy: false, ...(result.value.opened ? {} : { deskError: result.value.message }) })
+      return result.value
+    } catch (error) {
+      const errorDetail = error instanceof Error ? error.message : undefined
+      this.patch({ deskBusy: false, ...(errorDetail === undefined ? {} : { deskError: errorDetail }) })
+      return { opened: false, errorCode: 'SCREEN_SESSION_OPEN_FAILED', ...(errorDetail === undefined ? {} : { message: errorDetail }) }
+    }
+  }
+
+  /**
+   * Begin BT-2 browser-tab sign-in handoff and reparent the live `WebContentsView` into `bounds`.
+   * @param bounds - Dock viewport rect in logical DIPs, or `null`.
+   */
+  async beginBrowserTabSignIn(bounds: DockBoundsRect | null): Promise<void> {
+    if (this.remote.browserTabSignIn === undefined) return
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    this.patch({ deskBusy: true, deskError: undefined })
+    try {
+      const result = await this.remote.browserTabSignIn(this.sessionId, 'begin', bounds, signal)
+      if (result.ok && !signal.aborted) {
+        this.patch({ deskBusy: false, signIn: result.value, activeDeskId: 'tab' })
+      } else {
+        this.patch({ deskBusy: false, deskError: result.ok ? undefined : result.error.message })
+      }
+    } catch (error) {
+      this.patch({ deskBusy: false, deskError: error instanceof Error ? error.message : undefined })
+    }
+  }
+
+  /**
+   * Forward updated primary-window dock bounds while a browser tab is reparented for sign-in.
+   * @param bounds - Updated dock rect in logical DIPs.
+   */
+  async updateBrowserTabSignInBounds(bounds: DockBoundsRect): Promise<void> {
+    if (this.remote.browserTabSignIn === undefined || this.state.getSnapshot().signIn?.active !== true) return
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    await this.remote.browserTabSignIn(this.sessionId, 'bounds', bounds, signal).catch(() => undefined)
+  }
+
+  /**
+   * Complete BT-2 browser-tab sign-in handoff (`"Hand back"`), detaching the view back offscreen and resuming the agent.
+   */
+  async handBackBrowserTabSignIn(): Promise<void> {
+    if (this.remote.browserTabSignIn === undefined) return
+    const controller = new AbortController()
+    const signal = this.lifetime === undefined
+      ? controller.signal
+      : AbortSignal.any([this.lifetime.signal, controller.signal])
+    this.patch({ deskBusy: true, deskError: undefined })
+    try {
+      const result = await this.remote.browserTabSignIn(this.sessionId, 'handback', null, signal)
+      if (result.ok && !signal.aborted) {
+        this.patch({ deskBusy: false, signIn: undefined })
+        void this.refreshDesks()
+      } else {
+        this.patch({ deskBusy: false, deskError: result.ok ? undefined : result.error.message })
+      }
+    } catch (error) {
+      this.patch({ deskBusy: false, deskError: error instanceof Error ? error.message : undefined })
+    }
+  }
+
+  /**
+   * Read the bound Session's remote client for Settings › Computer use.
+   * @returns Remote client facade bound to this view model.
+   */
+  getRemote(): EnvironmentViewRemote {
+    return this.remote
+  }
+
+  /**
+   * Read the owning Session id.
+   * @returns Branded Session identifier owned by this view model.
+   */
+  getSessionId(): SessionId {
+    return this.sessionId
   }
 
   /** Tell the human that input needs a takeover first. */
@@ -596,8 +942,9 @@ export class EnvironmentViewModel {
     const surfaces = status.environment?.surfaces ?? []
     const wanted = status.takeover?.surface ?? this.state.getSnapshot().surface
     this.patch({ phase: 'ready', status, takeover: status.takeover, surface: surfaces.includes(wanted) ? wanted : (surfaces[0] ?? wanted) })
-    if (surfaces.length > 0) this.attach(lifetime)
+    if (surfaces.length > 0 && this.state.getSnapshot().dockSize !== 'chip') this.attach(lifetime)
     if (this.remote.controlPlane !== undefined) void this.refreshControlPlane()
+    if (this.remote.listDesks !== undefined) void this.refreshDesks()
   }
 
   private attach(lifetime: AbortController): void {
@@ -715,6 +1062,9 @@ export class EnvironmentViewModel {
             ...(frame.reason === undefined ? {} : { reason: frame.reason }),
           },
         })
+        return
+      case 'host-status':
+        this.patch({ hostDesktopStatus: { code: frame.code, message: frame.message } })
         return
       case 'closed':
         if (frame.reason === 'unbound') this.bindingChanged = true

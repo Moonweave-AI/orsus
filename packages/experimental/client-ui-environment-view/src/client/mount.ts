@@ -10,11 +10,53 @@ import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
 import { PluginArtworkTerminal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ViewSurface } from '../types.ts'
+import { ComputerUseSettingsSection, type ComputerUseSettingsInjected } from './ComputerUseSettings.tsx'
 import { EnvironmentTab, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
 import { resolveSshProfilesRemote } from './ssh-profiles.ts'
 import { en, NS, zh } from './locales.ts'
+
+interface ShortcutCommandRegistrationLike {
+  readonly id: string
+  readonly label: () => string
+  readonly aliases: readonly string[]
+  readonly defaults: Readonly<Record<string, { readonly code: string; readonly modifiers: readonly ('primary' | 'control' | 'alt' | 'shift' | 'meta')[] }>>
+  readonly regions: readonly ('page' | 'editable' | 'terminal')[]
+  readonly modals: readonly string[]
+  readonly resolve: () => { readonly status: 'handled'; readonly run: () => void } | { readonly status: 'pass' }
+}
+
+interface ShortcutsServiceLike {
+  register(command: ShortcutCommandRegistrationLike): () => void
+}
+
+const COMPUTER_DOCK_SHORTCUT_DEFAULTS = {
+  toggle: {
+    'desktop:macos': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+    'desktop:windows': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+    'desktop:linux': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+    'web:macos': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+    'web:windows': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+    'web:linux': { code: 'Backslash', modifiers: ['primary', 'shift'] as const },
+  },
+  previousDesk: {
+    'desktop:macos': { code: 'ArrowLeft', modifiers: ['control', 'alt'] as const },
+    'desktop:windows': { code: 'ArrowLeft', modifiers: ['control', 'alt'] as const },
+    'desktop:linux': { code: 'PageUp', modifiers: ['control', 'alt'] as const },
+    'web:macos': { code: 'ArrowLeft', modifiers: ['control', 'alt'] as const },
+    'web:windows': { code: 'ArrowLeft', modifiers: ['control', 'alt'] as const },
+    'web:linux': { code: 'PageUp', modifiers: ['control', 'alt'] as const },
+  },
+  nextDesk: {
+    'desktop:macos': { code: 'ArrowRight', modifiers: ['control', 'alt'] as const },
+    'desktop:windows': { code: 'ArrowRight', modifiers: ['control', 'alt'] as const },
+    'desktop:linux': { code: 'PageDown', modifiers: ['control', 'alt'] as const },
+    'web:macos': { code: 'ArrowRight', modifiers: ['control', 'alt'] as const },
+    'web:windows': { code: 'ArrowRight', modifiers: ['control', 'alt'] as const },
+    'web:linux': { code: 'PageDown', modifiers: ['control', 'alt'] as const },
+  },
+} as const
 
 interface CommandPaletteEntry {
   readonly id: string
@@ -163,8 +205,93 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         locale: NS,
         inject: (sessionId: SessionId): EnvironmentTargetPillInjected => injectTargetPill(sessionId, 'composer', false),
       } as never, EnvironmentTargetPill))
-      return () => { offComposer(); offHeader() }
-    }, 'environment-view: header and composer target pill')
+      const offSettings = dynamicSlots.inject('settings.section' as never, () => dynamicSlots.register({
+        name: 'settings.section',
+        id: 'computer-use',
+        order: 25,
+        label: () => t('settings.sectionTitle'),
+        locale: NS,
+        inject: (): ComputerUseSettingsInjected => ({
+          remote,
+          resolveSessionId: async () => scope.sidebarRight.mounted.getSnapshot() ?? await scope.sidebarRight.resolveOrCreateSession(),
+        }),
+      } as never, ComputerUseSettingsSection as never))
+      return () => { offSettings(); offComposer(); offHeader() }
+    }, 'environment-view: header, composer, and computer-use settings')
+    scope.inject(['shortcuts' as never], (shortcutScope) => {
+      const raw: unknown = shortcutScope.get('shortcuts' as string)
+      if (typeof raw !== 'object' || raw === null || !('register' in raw) || typeof raw.register !== 'function') return
+      const shortcuts = raw as ShortcutsServiceLike
+      const activeModel = (): EnvironmentViewModel | undefined => {
+        const mounted = scope.sidebarRight.mounted.getSnapshot()
+        return mounted === undefined ? undefined : getOrCreateModel(mounted)
+      }
+      const toggleCommand: ShortcutCommandRegistrationLike = {
+        id: 'computer.dock.toggle',
+        label: () => t('dockSize.shortcutToggle'),
+        aliases: ['computer', 'dock', 'workstation'],
+        defaults: COMPUTER_DOCK_SHORTCUT_DEFAULTS.toggle,
+        regions: ['page', 'editable'],
+        modals: [],
+        resolve: () => ({
+          status: 'handled',
+          run: () => {
+            const current = activeModel()
+            if (current === undefined) {
+              void opener.open()
+              return
+            }
+            const next = current.state.getSnapshot().dockSize
+            current.cycleDockSize()
+            if (next === 'chip') void opener.open()
+          },
+        }),
+      }
+      shortcutScope.effect(() => {
+        const disposers: Array<() => void> = []
+        try {
+          disposers.push(shortcuts.register(toggleCommand))
+        } catch (conflictError) {
+          // If pane.split already holds Mod+Shift+\ in ui-sidebar-right, register unbound until pane.split releases it.
+          if (conflictError instanceof Error && conflictError.message.includes('Conflicting shortcut defaults')) {
+            disposers.push(shortcuts.register({ ...toggleCommand, defaults: {} }))
+          } else {
+            throw conflictError
+          }
+        }
+        disposers.push(shortcuts.register({
+          id: 'computer.desk.previous',
+          label: () => t('dockSize.shortcutPrevDesk'),
+          aliases: ['desk', 'computer', 'previous'],
+          defaults: COMPUTER_DOCK_SHORTCUT_DEFAULTS.previousDesk,
+          regions: ['page'],
+          modals: [],
+          resolve: () => {
+            const current = activeModel()
+            if (current === undefined || (current.state.getSnapshot().desks?.desks.length ?? 0) < 2) {
+              return { status: 'pass' }
+            }
+            return { status: 'handled', run: () => { current.stepDesk(-1) } }
+          },
+        }))
+        disposers.push(shortcuts.register({
+          id: 'computer.desk.next',
+          label: () => t('dockSize.shortcutNextDesk'),
+          aliases: ['desk', 'computer', 'next'],
+          defaults: COMPUTER_DOCK_SHORTCUT_DEFAULTS.nextDesk,
+          regions: ['page'],
+          modals: [],
+          resolve: () => {
+            const current = activeModel()
+            if (current === undefined || (current.state.getSnapshot().desks?.desks.length ?? 0) < 2) {
+              return { status: 'pass' }
+            }
+            return { status: 'handled', run: () => { current.stepDesk(1) } }
+          },
+        }))
+        return () => { for (const dispose of disposers.reverse()) dispose() }
+      }, 'environment-view: dock shortcuts')
+    })
     scope.inject(['commandPalette' as never], (paletteScope) => {
       const raw: unknown = paletteScope.get('commandPalette' as string)
       if (typeof raw !== 'object' || raw === null || !('registerProvider' in raw) || typeof raw.registerProvider !== 'function') return
@@ -174,14 +301,14 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           id: 'command:connect-ssh',
           title: t('palette.connectSsh'),
           section: 'commands',
-          keywords: ['ssh', 'remote', 'host', 'connect', 'server', '远程'],
+          keywords: ['ssh', 'remote', 'host', 'connect', 'server'],
           onSelect: () => { sshModalOpen.set(true) },
         },
         {
           id: 'command:open-workstation',
           title: t('palette.openWorkstation'),
           section: 'commands',
-          keywords: ['workstation', 'environment', 'browser', 'desktop', 'cua', '工作站', '环境'],
+          keywords: ['workstation', 'environment', 'browser', 'desktop', 'cua'],
           onSelect: () => { void opener.open() },
         },
       ]), 'environment-view: command palette')

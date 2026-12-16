@@ -179,3 +179,112 @@
   .surfaces { flex: 1 1 100%; }
   .toggle { min-height: 36px; }
 }
+
+/* DK-1 3-size Computer Dock & collapsed chip */
+.tab[data-dock-size='expanded'] { max-width: calc(100vw - 400px); min-width: 0; }
+.chipContainer { display: flex; align-items: center; padding: 8px 10px; }
+.dockChip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; margin-inline-end: 6px; border-radius: 999px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; -webkit-app-region: no-drag; }
+.dockChip[data-signin] { border-color: var(--dsw-warning-fg); }
+.dockChipThumb { width: 28px; height: 18px; border-radius: 4px; object-fit: cover; border: 0.5px solid var(--dsw-alias-border-l3); flex-shrink: 0; }
+.dockChipLabel { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dockChipStatus { font-size: 11px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.dockChipStatus[data-status='signin'] { color: var(--dsw-warning-fg); }
+.dockChipStatus[data-status='working'] { color: var(--dsw-ok-fg); }
+
+/* DK-2 Accessible Desktop Strip */
+.deskStripShell { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
+.deskStripList { display: flex; align-items: stretch; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.deskTileWrap { position: relative; display: flex; flex-direction: column; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-base); transition: border-color 140ms ease; }
+.deskTileWrap[data-selected] { border-color: var(--dsw-accent-fg); }
+.deskTileWrap[data-asleep] { opacity: 0.72; }
+.deskTile { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; border: none; border-radius: 9px; background: transparent; color: var(--dsw-alias-label-primary); text-align: start; cursor: pointer; }
+.deskTile:focus-visible { outline: 2px solid var(--dsw-accent-fg); outline-offset: -2px; }
+.deskThumb { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 6px; overflow: hidden; background: var(--dsw-alias-bg-subtle); border: 0.5px solid var(--dsw-alias-border-l3); }
+.deskThumbImg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.deskThumbEmpty { display: flex; align-items: center; justify-content: center; color: var(--dsw-alias-label-tertiary); }
+.deskStateDot { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; width: 7px; height: 7px; border-radius: 999px; background: var(--dsw-alias-label-tertiary); border: 1px solid var(--dsw-alias-bg-base); }
+.deskStateDot[data-run-state='working'] { background: var(--dsw-ok-fg); }
+.deskStateDot[data-run-state='asking'], .deskStateDot[data-run-state='signin'], .deskStateDot[data-run-state='paused'] { background: var(--dsw-warning-fg); }
+.deskStateDot[data-run-state='unavailable'] { background: var(--dsw-danger-fg); }
+.deskCaption { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; max-width: 152px; padding-inline-end: 20px; }
+.deskLabel { font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deskMeta { font-size: 11px; color: var(--dsw-alias-label-tertiary); white-space: nowrap; }
+.deskMenuWrap { position: absolute; inset-block-end: 4px; inset-inline-end: 4px; z-index: 4; }
+.deskMenuTrigger { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.deskMenuPopover { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-end: 0; z-index: 40; min-width: 188px; }
+.deskMenuDivider { height: 1px; margin: 4px 0; background: var(--dsw-alias-border-l3); }
+.menuItemDanger { color: var(--dsw-danger-fg); }
+.deskAddBtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 96px; padding: 8px 10px; border-radius: 10px; border: 1px dashed var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 500; cursor: pointer; flex-shrink: 0; }
+.deskAddLabel { white-space: nowrap; }
+.deskErrorNotice { margin: 0; font-size: 12px; color: var(--dsw-danger-fg); }
+
+/* DK-3 Give a computer dialog + DK-4 runtime onboarding */
+.giveForm { display: flex; flex-direction: column; gap: 12px; }
+.giveEmpty { margin: 0; font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.giveField { display: flex; flex-direction: column; gap: 4px; }
+.giveFieldLabel { font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.giveSelect { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 13px; }
+.runtimeOnboarding { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); }
+.runtimeOnboardingHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.runtimeOnboardingTitle { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.runtimeOnboardingBody { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
+.runtimeOptionList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.runtimeOptionRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+.runtimeOptionName { font-weight: 500; color: var(--dsw-alias-label-primary); }
+.runtimeOptionCmd { padding: 2px 6px; border-radius: 5px; background: var(--dsw-alias-bg-base); border: 0.5px solid var(--dsw-alias-border-l3); color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.runtimeReadyNote { margin: 0; font-size: 12px; color: var(--dsw-ok-fg); }
+
+/* BT-2 Browser tab sign-in handoff banner */
+.signInShell { display: flex; flex-direction: column; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
+.signInBanner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 12px; }
+.signInHead { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1; }
+.signInIcon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 999px; background: var(--dsw-alias-bg-base); border: 0.5px solid var(--dsw-alias-border-l2); color: var(--dsw-warning-fg); flex-shrink: 0; }
+.signInCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.signInTitleRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.signInTitle { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.signInKindBadge { padding: 1px 6px; border-radius: 999px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); font-size: 11px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.signInElapsed { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
+.signInBody { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); line-height: 1.4; }
+.signInReparentSlot { display: flex; align-items: center; justify-content: center; min-height: 180px; margin: 0 10px 10px; border-radius: 8px; border: 1px dashed var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
+.signInReparentNote { padding: 8px 12px; font-size: 12px; color: var(--dsw-alias-label-tertiary); text-align: center; }
+
+/* CU-11 / BT-3 / DK-7 Settings -> Computer use */
+.settingsRoot { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.settingsStatus { margin: 0; font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.settingsError { margin: 0; font-size: 13px; color: var(--dsw-danger-fg); }
+.settingsSaved { margin: 0; font-size: 13px; color: var(--dsw-ok-fg); }
+.settingsSelect { height: 30px; max-width: 240px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12.5px; }
+.settingsStackedRow { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--dsw-alias-border-l3); }
+.settingsInlineActions { display: flex; justify-content: flex-end; }
+.settingsHint { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.settingsPath { max-width: 260px; padding: 2px 6px; border-radius: 6px; background: var(--dsw-alias-bg-subtle); border: 0.5px solid var(--dsw-alias-border-l3); font-size: 11.5px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settingsPartitionList { display: flex; flex-direction: column; gap: 6px; }
+.settingsPartitionRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; background: var(--dsw-alias-bg-subtle); }
+.settingsPartitionName { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settingsShortcutRow { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.settingsShortcutKey { padding: 3px 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); font-size: 12px; color: var(--dsw-alias-label-primary); }
+.settingsShortcutBtn { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; cursor: pointer; }
+.settingsPermList { display: flex; flex-direction: column; gap: 6px; }
+.settingsPermRow { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--dsw-alias-bg-subtle); }
+.settingsPermName { font-size: 12.5px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.settingsPermRight { display: inline-flex; align-items: center; gap: 8px; }
+.settingsPermBadge { font-size: 11.5px; font-weight: 500; color: var(--dsw-warning-fg); }
+.settingsPermBadge[data-granted] { color: var(--dsw-ok-fg); }
+.settingsRuntimeRight { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.settingsMirrorRow { min-width: 200px; max-width: 260px; }
+.settingsPrivacyNotice { margin: 0; padding: 10px 14px; border-top: 1px solid var(--dsw-alias-border-l3); font-size: 12px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
+
+@media (hover: hover) {
+  .dockChip:hover { border-color: var(--dsw-accent-fg); }
+  .deskMenuTrigger:hover { background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); }
+  .deskAddBtn:hover { border-color: var(--dsw-accent-fg); color: var(--dsw-alias-label-primary); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deskTileWrap { transition: none; }
+}
+
+@media (max-width: 480px) {
+  .settingsSelect { max-width: 100%; width: 100%; }
+  .settingsMirrorRow { max-width: 100%; width: 100%; }
+}

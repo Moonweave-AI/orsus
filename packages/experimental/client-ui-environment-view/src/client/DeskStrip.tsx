@@ -1,0 +1,434 @@
+/**
+ * Accessible ARIA `role="tablist"` Desktop Strip (`DK-2`) with `152×95` thumbnails polled every 2 s
+ * ONLY while visible and uncollapsed (`0%` hidden/collapsed CPU), desk `⋯` lifecycle menu,
+ * and `"+"` Give-a-computer dialog (`DK-3` with `DK-4` runtime check and Q3 multi-source selector).
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/DeskStrip
+ */
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Globe, Laptop, Monitor, Plus, RefreshCw } from 'lucide-react'
+import { Button, Dialog, Input } from '@moonweaveai/orsus-client-ui-primitives'
+import type {
+  ComputerDockSize,
+  DeskItem,
+  DeskLifecycleRequest,
+  DeskListSnapshot,
+  DeskProviderSource,
+  DeskSizePreset,
+  DeskThumbnailFrame,
+} from '../types.ts'
+import { DeskLifecycleMenu } from './DeskLifecycleMenu.tsx'
+import type { EnvironmentViewKey } from './locales.ts'
+import type { EnvironmentTranslate } from './SshProfileModal.tsx'
+import css from './environment-view.module.css'
+
+/** Props of {@link DeskStrip}. */
+export interface DeskStripProps {
+  /** Current Desktop Strip snapshot from the Host. */
+  readonly snapshot: DeskListSnapshot
+  /** Currently selected desk identifier. */
+  readonly activeDeskId: string
+  /** Current dock posture (`'chip'` halts all thumbnail polling immediately). */
+  readonly dockSize: ComputerDockSize
+  /** Whether the strip itself is visible in the layout. */
+  readonly visible: boolean
+  /** Encoded `152×95` thumbnails keyed by desk id. */
+  readonly thumbnails: Readonly<Record<string, DeskThumbnailFrame>>
+  /** Whether a lifecycle or probe request is currently running. */
+  readonly busy: boolean
+  /** Optional lifecycle error message to display inline. */
+  readonly error?: string | undefined
+  /** Selects a desk tab. */
+  readonly onSelectDesk: (deskId: string) => void
+  /** Polls thumbnails for the visible desk ids. */
+  readonly onPollThumbnails: (deskIds: readonly string[]) => Promise<void>
+  /** Dispatches a DK-3 lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`). */
+  readonly onLifecycleAction: (request: DeskLifecycleRequest) => Promise<boolean>
+  /** Forces a live `DK-4` container runtime re-probe. */
+  readonly onReprobeRuntime: () => Promise<void>
+  /** Localized translator bound to the `environmentView` namespace. */
+  readonly t: EnvironmentTranslate
+}
+
+function deskStateKey(runState: DeskItem['runState']): EnvironmentViewKey {
+  switch (runState) {
+    case 'working': return 'strip.state.working'
+    case 'asking': return 'strip.state.asking'
+    case 'paused': return 'strip.state.paused'
+    case 'signin': return 'strip.state.signin'
+    case 'asleep': return 'strip.state.asleep'
+    case 'unavailable': return 'strip.state.unavailable'
+    default: return 'strip.state.idle'
+  }
+}
+
+function deskTitle(desk: DeskItem, t: EnvironmentTranslate): string {
+  if (desk.place === 'mine') return t('strip.thisComputer')
+  if (desk.place === 'tab') return desk.label || t('strip.browserTab')
+  if (desk.agentName !== undefined && desk.agentName !== '') {
+    return t('strip.agentComputer', { agent: desk.agentName })
+  }
+  return desk.label
+}
+
+function DeskPlaceIcon({ place }: { readonly place: DeskItem['place'] }): ReactNode {
+  if (place === 'mine') return <Laptop size={12} aria-hidden="true" />
+  if (place === 'tab') return <Globe size={12} aria-hidden="true" />
+  return <Monitor size={12} aria-hidden="true" />
+}
+
+/**
+ * Render the accessible `role="tablist"` Desktop Strip with visible-only `152×95` thumbnail polling
+ * (`2000 ms` default, `0%` background polling when hidden or collapsed to `'chip'`).
+ * @param props - Strip snapshot, active desk, visibility/size posture, thumbnails, callbacks, and translator.
+ * @returns Desktop Strip tablist and `"Give a computer"` creation dialog.
+ */
+export function DeskStrip(props: DeskStripProps): ReactNode {
+  const {
+    snapshot,
+    activeDeskId,
+    dockSize,
+    visible,
+    thumbnails,
+    busy,
+    error,
+    onSelectDesk,
+    onPollThumbnails,
+    onLifecycleAction,
+    onReprobeRuntime,
+    t,
+  } = props
+
+  const [giveOpen, setGiveOpen] = useState(false)
+  const [selectedResidentId, setSelectedResidentId] = useState('')
+  const [sizePreset, setSizePreset] = useState<DeskSizePreset>(snapshot.containerRuntime.defaultSizePreset)
+  const [source, setSource] = useState<DeskProviderSource>(
+    snapshot.containerRuntime.canProvisionLocalContainer ? 'local-docker' : 'remote-ssh',
+  )
+  const [sshProfileId, setSshProfileId] = useState('')
+  const [registryMirror, setRegistryMirror] = useState('')
+  const tabRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const pollRef = useRef(onPollThumbnails)
+  pollRef.current = onPollThumbnails
+
+  const deskIdsKey = useMemo(() => snapshot.desks.map(d => d.id).join('\u0000'), [snapshot.desks])
+  const deskIds = useMemo(() => snapshot.desks.map(d => d.id), [deskIdsKey])
+
+  useEffect(() => {
+    const first = snapshot.agentsWithoutComputer[0]
+    if (first !== undefined && !snapshot.agentsWithoutComputer.some(a => a.residentId === selectedResidentId)) {
+      setSelectedResidentId(first.residentId)
+    }
+  }, [snapshot.agentsWithoutComputer, selectedResidentId])
+
+  // Strict visible-only thumbnail polling: 0% CPU and zero timers when collapsed ('chip'), hidden, or document hidden.
+  useEffect(() => {
+    if (!visible || dockSize === 'chip' || deskIds.length === 0) return undefined
+    let timer: ReturnType<typeof setInterval> | undefined
+    const intervalMs = Math.max(250, snapshot.thumbnailIntervalMs)
+
+    const isDocumentVisible = (): boolean =>
+      typeof document === 'undefined' || document.visibilityState !== 'hidden'
+
+    const stopPolling = (): void => {
+      if (timer !== undefined) {
+        clearInterval(timer)
+        timer = undefined
+      }
+    }
+
+    const startPolling = (): void => {
+      if (!isDocumentVisible() || timer !== undefined) return
+      void pollRef.current(deskIds)
+      timer = setInterval(() => {
+        if (!isDocumentVisible()) {
+          stopPolling()
+          return
+        }
+        void pollRef.current(deskIds)
+      }, intervalMs)
+    }
+
+    const onVisibilityChange = (): void => {
+      if (isDocumentVisible()) startPolling()
+      else stopPolling()
+    }
+
+    if (isDocumentVisible()) startPolling()
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
+    return () => {
+      stopPolling()
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    }
+  }, [visible, dockSize, deskIds, snapshot.thumbnailIntervalMs])
+
+  if (!visible || dockSize === 'chip') return null
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const count = snapshot.desks.length
+    if (count < 2) return
+    let targetIndex: number | undefined
+    if (event.key === 'ArrowRight') targetIndex = (index + 1) % count
+    else if (event.key === 'ArrowLeft') targetIndex = (index - 1 + count) % count
+    else if (event.key === 'Home') targetIndex = 0
+    else if (event.key === 'End') targetIndex = count - 1
+    if (targetIndex === undefined) return
+    event.preventDefault()
+    const target = snapshot.desks[targetIndex]
+    if (target === undefined) return
+    onSelectDesk(target.id)
+    tabRefs.current.get(target.id)?.focus()
+  }
+
+  const runtime = snapshot.containerRuntime
+  const localDockerBlocked = source === 'local-docker' && !runtime.canProvisionLocalContainer
+  const canSubmitGive = !busy
+    && snapshot.agentsWithoutComputer.length > 0
+    && selectedResidentId !== ''
+    && !localDockerBlocked
+
+  const handleGiveSubmit = async (): Promise<void> => {
+    if (!canSubmitGive) return
+    const ok = await onLifecycleAction({
+      action: 'give',
+      residentId: selectedResidentId,
+      sizePreset,
+      source,
+      ...(source === 'remote-ssh' && sshProfileId.trim() !== '' ? { sshProfileId: sshProfileId.trim() } : {}),
+      ...(registryMirror.trim() !== '' ? { registryMirror: registryMirror.trim() } : {}),
+    })
+    if (ok) setGiveOpen(false)
+  }
+
+  return (
+    <div className={css.deskStripShell} data-desk-strip="">
+      <div
+        className={css.deskStripList}
+        role="tablist"
+        aria-label={t('strip.aria')}
+        aria-orientation="horizontal"
+      >
+        {snapshot.desks.map((desk, index) => {
+          const selected = desk.id === activeDeskId
+          const thumb = thumbnails[desk.id] ?? desk.thumbnail
+          const title = deskTitle(desk, t)
+          const asleep = desk.status === 'suspended' || desk.runState === 'asleep'
+          return (
+            <div
+              key={desk.id}
+              className={css.deskTileWrap}
+              data-desk-id={desk.id}
+              data-desk-place={desk.place}
+              data-selected={selected ? '' : undefined}
+              data-asleep={asleep ? '' : undefined}
+            >
+              <button
+                ref={(node) => {
+                  if (node === null) tabRefs.current.delete(desk.id)
+                  else tabRefs.current.set(desk.id, node)
+                }}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                className={css.deskTile}
+                onClick={() => { onSelectDesk(desk.id) }}
+                onKeyDown={(event) => { handleTabKeyDown(event, index) }}
+              >
+                <span
+                  className={css.deskThumb}
+                  style={{ width: `${snapshot.thumbnailWidth}px`, height: `${snapshot.thumbnailHeight}px` }}
+                  data-desk-thumb={desk.id}
+                >
+                  {thumb !== undefined ? (
+                    <img
+                      className={css.deskThumbImg}
+                      src={`data:${thumb.mimeType};base64,${thumb.data}`}
+                      width={snapshot.thumbnailWidth}
+                      height={snapshot.thumbnailHeight}
+                      alt={title}
+                      draggable={false}
+                    />
+                  ) : (
+                    <span className={css.deskThumbEmpty} aria-hidden="true">
+                      <DeskPlaceIcon place={desk.place} />
+                    </span>
+                  )}
+                  <span
+                    className={css.deskStateDot}
+                    data-run-state={desk.runState}
+                    aria-hidden="true"
+                  />
+                </span>
+                <span className={css.deskCaption}>
+                  <span className={css.deskLabel}>{title}</span>
+                  <span className={css.deskMeta}>{t(deskStateKey(desk.runState))}</span>
+                </span>
+              </button>
+              {desk.place === 'own' && (
+                <DeskLifecycleMenu
+                  desk={desk}
+                  busy={busy}
+                  onAction={onLifecycleAction}
+                  t={t}
+                />
+              )}
+            </div>
+          )
+        })}
+        <button
+          type="button"
+          className={css.deskAddBtn}
+          aria-label={t('strip.addComputer')}
+          title={t('strip.addComputer')}
+          data-give-computer-trigger=""
+          onClick={() => { setGiveOpen(true) }}
+        >
+          <Plus size={16} aria-hidden="true" />
+          <span className={css.deskAddLabel}>{t('strip.addComputer')}</span>
+        </button>
+      </div>
+      {error !== undefined && (
+        <p className={css.deskErrorNotice} role="alert" data-desk-error="">
+          {error}
+        </p>
+      )}
+      {giveOpen && (
+        <Dialog
+          title={t('lifecycle.giveTitle')}
+          description={t('lifecycle.giveDesc')}
+          size="md"
+          closeLabel={t('lifecycle.close')}
+          onClose={() => { setGiveOpen(false) }}
+          onSubmit={() => { void handleGiveSubmit() }}
+          footer={(
+            <>
+              <Button size="sm" variant="ghost" onClick={() => { setGiveOpen(false) }}>
+                {t('lifecycle.cancel')}
+              </Button>
+              <Button
+                size="sm"
+                disabled={!canSubmitGive}
+                data-give-computer-submit=""
+                onClick={() => { void handleGiveSubmit() }}
+              >
+                {t(busy ? 'lifecycle.giving' : 'lifecycle.giveAction')}
+              </Button>
+            </>
+          )}
+        >
+          <div className={css.giveForm} data-give-computer-dialog="">
+            {snapshot.agentsWithoutComputer.length === 0 ? (
+              <p className={css.giveEmpty}>{t('lifecycle.noAgentsAvailable')}</p>
+            ) : (
+              <label className={css.giveField}>
+                <span className={css.giveFieldLabel}>{t('lifecycle.selectAgent')}</span>
+                <select
+                  className={css.giveSelect}
+                  value={selectedResidentId}
+                  data-give-agent-select=""
+                  onChange={(event) => { setSelectedResidentId(event.target.value) }}
+                >
+                  {snapshot.agentsWithoutComputer.map(agent => (
+                    <option key={agent.residentId} value={agent.residentId}>
+                      {agent.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <label className={css.giveField}>
+              <span className={css.giveFieldLabel}>{t('lifecycle.sizeLabel')}</span>
+              <select
+                className={css.giveSelect}
+                value={sizePreset}
+                data-give-size-select=""
+                onChange={(event) => { setSizePreset(event.target.value as DeskSizePreset) }}
+              >
+                <option value="small">{t('lifecycle.size.small')}</option>
+                <option value="medium">{t('lifecycle.size.medium')}</option>
+                <option value="large">{t('lifecycle.size.large')}</option>
+              </select>
+            </label>
+
+            <label className={css.giveField}>
+              <span className={css.giveFieldLabel}>{t('lifecycle.sourceLabel')}</span>
+              <select
+                className={css.giveSelect}
+                value={source}
+                data-give-source-select=""
+                onChange={(event) => { setSource(event.target.value as DeskProviderSource) }}
+              >
+                <option value="local-docker">{t('lifecycle.source.localDocker')}</option>
+                <option value="remote-ssh">{t('lifecycle.source.remoteSsh')}</option>
+                <option value="cloud">{t('lifecycle.source.cloud')}</option>
+              </select>
+            </label>
+
+            {source === 'local-docker' && !runtime.canProvisionLocalContainer && (
+              <div className={css.runtimeOnboarding} role="status" data-runtime-onboarding="">
+                <div className={css.runtimeOnboardingHead}>
+                  <span className={css.runtimeOnboardingTitle}>{t('lifecycle.runtimeMissingTitle')}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    data-runtime-reprobe=""
+                    onClick={() => { void onReprobeRuntime() }}
+                  >
+                    <RefreshCw size={12} aria-hidden="true" />
+                    <span>{t('lifecycle.runtimeReprobe')}</span>
+                  </Button>
+                </div>
+                <p className={css.runtimeOnboardingBody}>{t('lifecycle.runtimeMissingBody')}</p>
+                <ul className={css.runtimeOptionList}>
+                  {runtime.installOptions.map(option => (
+                    <li key={option.id} className={css.runtimeOptionRow}>
+                      <span className={css.runtimeOptionName}>{option.label}</span>
+                      {option.command !== undefined && (
+                        <code className={css.runtimeOptionCmd}>{option.command}</code>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {source === 'local-docker' && runtime.canProvisionLocalContainer && (
+              <p className={css.runtimeReadyNote} data-runtime-ready="">
+                {t('lifecycle.runtimeReady', { runtime: runtime.runtime ?? 'Docker' })}
+              </p>
+            )}
+
+            {source === 'remote-ssh' && (
+              <label className={css.giveField}>
+                <span className={css.giveFieldLabel}>{t('lifecycle.sshProfileLabel')}</span>
+                <Input
+                  value={sshProfileId}
+                  placeholder={t('lifecycle.sshProfilePlaceholder')}
+                  onChange={(event) => { setSshProfileId(event.target.value) }}
+                />
+              </label>
+            )}
+
+            {source === 'local-docker' && (
+              <label className={css.giveField}>
+                <span className={css.giveFieldLabel}>{t('lifecycle.registryMirrorLabel')}</span>
+                <Input
+                  value={registryMirror}
+                  placeholder={t('lifecycle.registryMirrorPlaceholder')}
+                  onChange={(event) => { setRegistryMirror(event.target.value) }}
+                />
+              </label>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </div>
+  )
+}

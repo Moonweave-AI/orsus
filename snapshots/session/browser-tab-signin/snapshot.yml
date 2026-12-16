@@ -1,0 +1,10 @@
+version: 1
+scenario: browser-tab-signin
+profile: headless
+composition: browser-tab-signin
+recording: authored
+header:
+  class: browser-tab-signin
+  pin: true
+replay:
+  override: true

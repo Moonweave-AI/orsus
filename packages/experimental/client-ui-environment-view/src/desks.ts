@@ -1,0 +1,808 @@
+/**
+ * Host-side Desktop Strip enumeration (`DK-2`), on-demand `152×95` thumbnail capture (`DK-2`),
+ * agent computer lifecycle charter & provisioning (`DK-3`), full-screen trigger (`DK-1`),
+ * and browser-tab sign-in handoff bridge (`BT-2`).
+ * @module @moonweaveai/orsus-experimental-client-ui-environment-view/desks
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import type { Agent } from '@moonweaveai/orsus-agent'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
+import type { Clock } from '@moonweaveai/orsus-util-time'
+import { assertNever } from '@moonweaveai/orsus-util-values'
+import type { Config } from './config.ts'
+import { EnvironmentViewError } from './errors.ts'
+import { probeHostDesktopAvailability } from './host-desktop.ts'
+import type {
+  AgentWithoutComputer,
+  ContainerRuntimeInstallOption,
+  ContainerRuntimeReadiness,
+  DeskItem,
+  DeskLifecycleRequest,
+  DeskListSnapshot,
+  DeskProviderSource,
+  DeskSignInState,
+  DeskSizePreset,
+  DeskThumbnailBatch,
+  DeskThumbnailFrame,
+  DockBoundsRect,
+  OpenFullScreenResult,
+} from './types.ts'
+
+/** Preset resource map for Small / Medium / Large agent computers (`DK-3` / `DK-4`). */
+export const DESK_SIZE_RESOURCES: Readonly<Record<DeskSizePreset, {
+  readonly cpus: number
+  readonly memoryMiB: number
+  readonly summary: string
+}>> = {
+  small: { cpus: 2, memoryMiB: 4096, summary: '2 vCPU · 4 GiB' },
+  medium: { cpus: 4, memoryMiB: 8192, summary: '4 vCPU · 8 GiB' },
+  large: { cpus: 8, memoryMiB: 16384, summary: '8 vCPU · 16 GiB' },
+}
+
+interface ResidentRecordLike {
+  readonly id: string
+  readonly revision: number
+  readonly charter: {
+    readonly name?: string
+    readonly role?: string
+    readonly environment?: {
+      readonly mode?: string
+      readonly profile?: string
+      readonly persistentVolumes?: boolean
+      readonly request?: {
+        readonly provider?: string
+        readonly resources?: { readonly cpus?: number; readonly memoryMiB?: number }
+        readonly idleSuspendMinutes?: number
+      }
+    }
+  }
+}
+
+interface ResidentsServiceLike {
+  list(): readonly ResidentRecordLike[]
+  get(id: string): ResidentRecordLike | undefined
+  amendCharter?(id: string, patch: Record<string, unknown>, expectedRevision: number): Promise<unknown>
+}
+
+interface ContainerRuntimeServiceLike {
+  getStatus(signal?: AbortSignal): Promise<{
+    readonly localContainer: {
+      readonly available: boolean
+      readonly runtime?: string
+      readonly errorCode?: string
+      readonly message?: string
+      readonly onboarding?: {
+        readonly platform?: string
+        readonly summary?: string
+        readonly options?: readonly {
+          readonly id?: string
+          readonly name?: string
+          readonly label?: string
+          readonly command?: string
+          readonly url?: string
+          readonly recommended?: boolean
+        }[]
+      }
+    }
+    readonly canProvisionLocalContainer: boolean
+    readonly hasAlternativeIsolatedProvider: boolean
+    readonly otherProviders: readonly string[]
+    readonly defaultSizePreset?: string
+  }>
+  reprobe?(signal?: AbortSignal): Promise<unknown>
+}
+
+interface ScreenSessionServiceLike {
+  findBySession(sessionId: string): { readonly id: string; readonly state: { readonly kind: string } } | undefined
+  list(): readonly { readonly id: string; readonly state: { readonly kind: string } }[]
+  resolve(request: Record<string, unknown>): Record<string, unknown>
+  open(spec: Record<string, unknown>, actor: { readonly kind: 'human'; readonly id: string }): Promise<{ readonly id: string }>
+}
+
+/** Structural contract for `ctx.agentBrowserTabs`. */
+export interface AgentBrowserTabsServiceLike {
+  inspect(agent: Agent): AgentBrowserTabHandleLike | undefined
+  open(agent: Agent, signal?: AbortSignal): Promise<AgentBrowserTabHandleLike>
+  beginSignInHandoff(
+    agent: Agent,
+    options?: { readonly bounds?: DockBoundsRect; readonly signal?: AbortSignal },
+  ): Promise<DeskSignInState>
+  completeSignInHandoff(
+    agent: Agent,
+    options?: { readonly returnReason?: 'human' | 'timeout' | 'released'; readonly signal?: AbortSignal },
+  ): Promise<{ readonly state: DeskSignInState }>
+  getSitePolicy?(): { readonly mode: 'all' | 'allowlist' | 'denylist'; readonly allow: readonly string[]; readonly deny: readonly string[] }
+  updateSitePolicy?(policy: { readonly mode?: 'all' | 'allowlist' | 'denylist'; readonly allow?: string[]; readonly deny?: string[] }): unknown
+  clearPartition?(partitionKey: string): Promise<void>
+}
+
+/** Structural contract for one open handle returned by `ctx.agentBrowserTabs`. */
+export interface AgentBrowserTabHandleLike {
+  readonly tabId: string
+  readonly url: string
+  readonly title: string
+  readonly inputLocked: boolean
+  readonly signInState: DeskSignInState
+  updateDockBounds?(bounds: DockBoundsRect, signal?: AbortSignal): Promise<void>
+  subscribeScreencast?(listener: (frame: { readonly data: string; readonly width: number; readonly height: number }) => void): () => void
+}
+
+interface ComputerThumbnailsServiceLike {
+  capture(
+    environmentId: EnvironmentId,
+    workspace: string,
+    signal: AbortSignal,
+    request?: { readonly width?: number; readonly height?: number; readonly format?: 'jpeg' | 'png'; readonly quality?: number },
+  ): Promise<{
+    readonly mimeType: string
+    readonly data: string
+    readonly width: number
+    readonly height: number
+    readonly capturedAt: number
+  }>
+}
+
+function hostPlatform(): 'macos' | 'windows' | 'linux' {
+  if (process.platform === 'darwin') return 'macos'
+  if (process.platform === 'win32') return 'windows'
+  return 'linux'
+}
+
+function defaultInstallOptions(platform: 'macos' | 'windows' | 'linux'): readonly ContainerRuntimeInstallOption[] {
+  switch (platform) {
+    case 'macos':
+      return [
+        { id: 'orbstack', label: 'OrbStack', command: 'brew install --cask orbstack', url: 'https://orbstack.dev', recommended: true },
+        { id: 'docker-desktop', label: 'Docker Desktop', command: 'brew install --cask docker', url: 'https://www.docker.com/products/docker-desktop/' },
+        { id: 'colima', label: 'Colima', command: 'brew install colima docker && colima start', url: 'https://github.com/abiosoft/colima' },
+      ]
+    case 'windows':
+      return [
+        { id: 'docker-desktop', label: 'Docker Desktop (WSL2)', command: 'winget install Docker.DockerDesktop', url: 'https://www.docker.com/products/docker-desktop/', recommended: true },
+        { id: 'podman', label: 'Podman Desktop', command: 'winget install RedHat.Podman-Desktop', url: 'https://podman-desktop.io/' },
+      ]
+    case 'linux':
+      return [
+        { id: 'docker-engine', label: 'Docker Engine', command: 'sudo apt-get install -y docker.io && sudo systemctl enable --now docker', url: 'https://docs.docker.com/engine/install/', recommended: true },
+        { id: 'podman', label: 'Podman', command: 'sudo apt-get install -y podman', url: 'https://podman.io/docs/installation' },
+      ]
+    /* v8 ignore next 2 -- closed union exhaustiveness guard */
+    default:
+      return assertNever(platform, 'hostPlatform')
+  }
+}
+
+/**
+ * Look up the optional `ctx.residents` service structurally.
+ * @param ctx - Host Cordis context.
+ * @returns Resident service, or `undefined`.
+ */
+export function resolveResidentsService(ctx: Context): ResidentsServiceLike | undefined {
+  const raw: unknown = ctx.get('residents' as string)
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const rec = raw as Record<string, unknown>
+  if (typeof rec.list !== 'function' || typeof rec.get !== 'function') return undefined
+  return raw as ResidentsServiceLike
+}
+
+/**
+ * Look up the optional `ctx.agentBrowserTabs` service structurally.
+ * @param ctx - Host Cordis context.
+ * @returns Agent browser tabs service, or `undefined`.
+ */
+export function resolveAgentBrowserTabs(ctx: Context): AgentBrowserTabsServiceLike | undefined {
+  const raw: unknown = ctx.get('agentBrowserTabs' as string)
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const rec = raw as Record<string, unknown>
+  if (typeof rec.inspect !== 'function' || typeof rec.open !== 'function') return undefined
+  return raw as AgentBrowserTabsServiceLike
+}
+
+/**
+ * Look up the optional `ctx.screenSession` service structurally.
+ * @param ctx - Host Cordis context.
+ * @returns Screen session service, or `undefined`.
+ */
+export function resolveScreenSessionService(ctx: Context): ScreenSessionServiceLike | undefined {
+  const raw: unknown = ctx.get('screenSession' as string)
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const rec = raw as Record<string, unknown>
+  if (typeof rec.resolve !== 'function' || typeof rec.open !== 'function') return undefined
+  return raw as ScreenSessionServiceLike
+}
+
+function resolveContainerRuntimeService(ctx: Context): ContainerRuntimeServiceLike | undefined {
+  const raw: unknown = ctx.get('containerRuntime' as string)
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const rec = raw as Record<string, unknown>
+  if (typeof rec.getStatus !== 'function') return undefined
+  return raw as ContainerRuntimeServiceLike
+}
+
+function resolveThumbnailsService(ctx: Context): ComputerThumbnailsServiceLike | undefined {
+  const raw: unknown = ctx.get('computerEnvironmentThumbnails' as string)
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const rec = raw as Record<string, unknown>
+  if (typeof rec.capture !== 'function') return undefined
+  return raw as ComputerThumbnailsServiceLike
+}
+
+function normalizePreset(raw: string | undefined): DeskSizePreset {
+  if (raw === 'small' || raw === 'large') return raw
+  return 'medium'
+}
+
+function inferPresetFromResources(resources?: { readonly cpus?: number; readonly memoryMiB?: number }): DeskSizePreset {
+  if (resources?.cpus !== undefined) {
+    if (resources.cpus <= 2) return 'small'
+    if (resources.cpus >= 8) return 'large'
+  }
+  return 'medium'
+}
+
+/**
+ * Probe local container runtime readiness from `DK-4` `ctx.containerRuntime` (or fallback provider list).
+ * @param ctx - Host Cordis context.
+ * @param signal - Cancels the probe.
+ * @param forceReprobe - When `true`, forces a live re-probe before reading status.
+ * @returns Structured readiness and per-OS installation guidance.
+ */
+export async function readContainerRuntimeReadiness(
+  ctx: Context,
+  signal: AbortSignal,
+  forceReprobe = false,
+): Promise<ContainerRuntimeReadiness> {
+  const platform = hostPlatform()
+  const runtimeService = resolveContainerRuntimeService(ctx)
+  if (runtimeService !== undefined) {
+    if (forceReprobe && typeof runtimeService.reprobe === 'function') {
+      await runtimeService.reprobe(signal)
+    }
+    const status = await runtimeService.getStatus(signal)
+    const options: ContainerRuntimeInstallOption[] = (status.localContainer.onboarding?.options ?? []).map((opt, idx) => ({
+      id: opt.id ?? `runtime-${idx}`,
+      label: opt.label ?? opt.name ?? 'Container Runtime',
+      ...(opt.command === undefined ? {} : { command: opt.command }),
+      ...(opt.url === undefined ? {} : { url: opt.url }),
+      ...(opt.recommended === undefined ? {} : { recommended: opt.recommended }),
+    }))
+    const available = status.localContainer.available
+    return {
+      available,
+      ...(status.localContainer.runtime === undefined ? {} : { runtime: status.localContainer.runtime }),
+      ...(!available ? { errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' as const } : {}),
+      platform,
+      message: status.localContainer.message
+        ?? status.localContainer.onboarding?.summary
+        ?? (available ? 'Local container runtime is ready.' : 'No local container runtime was detected.'),
+      installOptions: options.length > 0 ? options : defaultInstallOptions(platform),
+      canProvisionLocalContainer: status.canProvisionLocalContainer,
+      hasAlternativeIsolatedProvider: status.hasAlternativeIsolatedProvider,
+      otherProviders: [...status.otherProviders],
+      defaultSizePreset: normalizePreset(status.defaultSizePreset),
+    }
+  }
+
+  const providers = typeof ctx.environments.listProviders === 'function' ? ctx.environments.listProviders() : []
+  const hasLocal = providers.includes('docker') || providers.includes('apple-container')
+  const otherProviders = providers.filter(kind => kind !== 'host' && kind !== 'docker' && kind !== 'apple-container')
+  return {
+    available: hasLocal,
+    ...(hasLocal ? { runtime: providers.includes('apple-container') ? 'Apple Container' : 'Docker' } : { errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' as const }),
+    platform,
+    message: hasLocal
+      ? 'Local container runtime is available.'
+      : 'Install Docker Desktop, OrbStack, Colima, or Podman to give agents their own local virtual computer.',
+    installOptions: defaultInstallOptions(platform),
+    canProvisionLocalContainer: hasLocal,
+    hasAlternativeIsolatedProvider: otherProviders.length > 0,
+    otherProviders,
+    defaultSizePreset: 'medium',
+  }
+}
+
+/**
+ * Stateful host coordinator for Desktop Strip enumeration, cached thumbnails, and DK-3 agent computer lifecycle.
+ */
+export class DeskCoordinator {
+  private readonly thumbnailCache = new Map<string, DeskThumbnailFrame>()
+  private readonly latestHostFrames = new Map<string, DeskThumbnailFrame>()
+  private readonly hostFrameDisposer: () => void
+
+  /**
+   * @param ctx - Host Cordis context.
+   * @param config - Validated plugin configuration.
+   * @param clock - Clock stamping cached frames.
+   */
+  constructor(
+    private readonly ctx: Context,
+    private readonly config: Config,
+    private readonly clock: Clock,
+  ) {
+    const rootBus = ctx.root as Context & {
+      on(name: string, listener: (payload: unknown) => void): () => void
+    }
+    this.hostFrameDisposer = rootBus.on('cua/preview-frame', (raw) => {
+      if (typeof raw !== 'object' || raw === null) return
+      const payload = raw as {
+        readonly sessionId?: string
+        readonly data?: string
+        readonly mimeType?: string
+        readonly width?: number
+        readonly height?: number
+      }
+      if (typeof payload.data !== 'string' || payload.data.length === 0) return
+      const key = payload.sessionId ?? 'mine'
+      const frame: DeskThumbnailFrame = {
+        deskId: 'mine',
+        mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'image/jpeg',
+        data: payload.data,
+        width: typeof payload.width === 'number' && payload.width > 0 ? payload.width : this.config.deskThumbnailWidth,
+        height: typeof payload.height === 'number' && payload.height > 0 ? payload.height : this.config.deskThumbnailHeight,
+        capturedAt: this.clock.now().getTime(),
+      }
+      this.latestHostFrames.set(key, frame)
+      this.thumbnailCache.set('mine', frame)
+    })
+  }
+
+  /** Dispose passive event listeners. */
+  dispose(): void {
+    this.hostFrameDisposer()
+    this.thumbnailCache.clear()
+    this.latestHostFrames.clear()
+  }
+
+  /**
+   * Build the ordered Desktop Strip snapshot (`This computer`, active agent browser tab, and agent computers).
+   * @param agent - Active Session owner.
+   * @param signal - Cancels runtime probing.
+   * @returns Unified Desktop Strip snapshot including `DK-4` runtime readiness.
+   */
+  async listDesks(agent: Agent, signal: AbortSignal): Promise<DeskListSnapshot> {
+    signal.throwIfAborted()
+    const [containerRuntime, hostAvailability] = await Promise.all([
+      readContainerRuntimeReadiness(this.ctx, signal, false),
+      probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal),
+    ])
+
+    const desks: DeskItem[] = []
+    const browserTabs = resolveAgentBrowserTabs(this.ctx)
+    const openTab = browserTabs?.inspect(agent)
+    if (openTab !== undefined) {
+      const signIn = openTab.signInState
+      desks.push({
+        id: 'tab',
+        place: 'tab',
+        label: openTab.title.trim() !== '' ? openTab.title : 'Agent browser tab',
+        provider: 'electron-tab',
+        status: 'running',
+        runState: signIn.active ? 'signin' : 'working',
+        url: openTab.url,
+        title: openTab.title,
+        signIn,
+        ...(this.thumbnailCache.get('tab') === undefined ? {} : { thumbnail: this.thumbnailCache.get('tab') }),
+      })
+    }
+
+    const screenService = resolveScreenSessionService(this.ctx)
+    const activeScreen = screenService?.findBySession(agent.id) ?? screenService?.list()[0]
+    const hostRunState = activeScreen === undefined
+      ? (hostAvailability.code === 'HOST_SCREEN_UNAVAILABLE' ? 'unavailable' : 'idle')
+      : activeScreen.state.kind === 'working'
+        ? 'working'
+        : activeScreen.state.kind === 'review'
+          ? 'asking'
+          : activeScreen.state.kind === 'paused'
+            ? 'paused'
+            : 'idle'
+
+    const cachedHostThumb = this.latestHostFrames.get(agent.id) ?? this.thumbnailCache.get('mine')
+    desks.push({
+      id: 'mine',
+      place: 'mine',
+      label: 'This computer',
+      provider: 'host',
+      status: hostAvailability.code === 'HOST_SCREEN_UNAVAILABLE' ? 'unavailable' : 'running',
+      runState: hostRunState,
+      statusLine: hostAvailability.message,
+      ...(cachedHostThumb === undefined ? {} : { thumbnail: cachedHostThumb }),
+    })
+
+    const records = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
+    const binding = this.ctx.environmentBindings.current(agent)
+    const residentsService = resolveResidentsService(this.ctx)
+    const residents = residentsService?.list() ?? []
+    const seenEnvIds = new Set<string>()
+    const agentsWithoutComputer: AgentWithoutComputer[] = []
+
+    for (const resident of residents) {
+      const name = resident.charter.name?.trim() || resident.id
+      const charterEnv = resident.charter.environment
+      const matchedRecord = records.find(
+        rec => rec.owner.kind === 'resident' && rec.owner.id === resident.id && rec.state !== 'destroyed',
+      )
+      if (charterEnv?.mode === 'own' || matchedRecord !== undefined) {
+        if (matchedRecord !== undefined) seenEnvIds.add(matchedRecord.id)
+        const preset = inferPresetFromResources(charterEnv?.request?.resources)
+        const envStatus = matchedRecord === undefined
+          ? 'suspended'
+          : matchedRecord.state === 'running'
+            ? 'running'
+            : matchedRecord.state === 'provisioning'
+              ? 'provisioning'
+              : matchedRecord.state === 'failed' || matchedRecord.state === 'destroyed'
+                ? 'unavailable'
+                : 'suspended'
+        const deskId = `vm:${resident.id}`
+        const cachedThumb = this.thumbnailCache.get(deskId)
+        desks.push({
+          id: deskId,
+          place: 'own',
+          label: `${name}'s computer`,
+          agentName: name,
+          residentId: resident.id,
+          ...(matchedRecord === undefined ? {} : { environmentId: matchedRecord.id }),
+          ...(binding?.data.environmentId === matchedRecord?.id ? { activeSessionId: agent.id } : {}),
+          provider: matchedRecord?.provider ?? charterEnv?.request?.provider ?? 'docker',
+          sizePreset: preset,
+          specSummary: DESK_SIZE_RESOURCES[preset].summary,
+          status: envStatus,
+          runState: envStatus === 'running' ? 'idle' : envStatus === 'unavailable' ? 'unavailable' : 'asleep',
+          ...(cachedThumb === undefined ? {} : { thumbnail: envStatus === 'running' ? cachedThumb : { ...cachedThumb, stale: true } }),
+        })
+      } else {
+        agentsWithoutComputer.push({
+          residentId: resident.id,
+          name,
+          ...(resident.charter.role === undefined ? {} : { role: resident.charter.role }),
+        })
+      }
+    }
+
+    // Also include isolated container/remote environments not bound to a resident record.
+    for (const rec of records) {
+      if (seenEnvIds.has(rec.id) || rec.provider === 'host' || rec.isolation === 'same-world' || rec.state === 'destroyed') continue
+      const deskId = `vm:${rec.id}`
+      const envStatus = rec.state === 'running' ? 'running' : rec.state === 'provisioning' ? 'provisioning' : 'suspended'
+      const cachedThumb = this.thumbnailCache.get(deskId)
+      desks.push({
+        id: deskId,
+        place: 'own',
+        label: `${rec.provider} (${rec.id.slice(0, 8)})`,
+        environmentId: rec.id,
+        ...(binding?.data.environmentId === rec.id ? { activeSessionId: agent.id } : {}),
+        provider: rec.provider,
+        sizePreset: 'medium',
+        specSummary: DESK_SIZE_RESOURCES.medium.summary,
+        status: envStatus,
+        runState: envStatus === 'running' ? 'idle' : 'asleep',
+        ...(cachedThumb === undefined ? {} : { thumbnail: envStatus === 'running' ? cachedThumb : { ...cachedThumb, stale: true } }),
+      })
+    }
+
+    const activeDeskId = openTab?.signInState.active === true
+      ? 'tab'
+      : binding !== undefined && binding.data.isolation !== 'same-world'
+        ? (desks.find(item => item.environmentId === binding.data.environmentId)?.id ?? 'mine')
+        : openTab !== undefined
+          ? 'tab'
+          : 'mine'
+
+    return {
+      desks,
+      activeDeskId,
+      agentsWithoutComputer,
+      containerRuntime,
+      thumbnailIntervalMs: this.config.deskThumbnailIntervalMs,
+      thumbnailWidth: this.config.deskThumbnailWidth,
+      thumbnailHeight: this.config.deskThumbnailHeight,
+    }
+  }
+
+  /**
+   * Capture `152×95` thumbnails strictly on demand for the requested desk ids.
+   * Never wakes sleeping/suspended agent computers; returns their cached last thumbnail marked `stale: true`.
+   * @param agent - Active Session owner.
+   * @param deskIds - Visible desk identifiers to sample.
+   * @param signal - Cancels sampling.
+   * @returns Encoded thumbnail map keyed by desk id.
+   */
+  async captureDeskThumbnails(
+    agent: Agent,
+    deskIds: readonly string[],
+    signal: AbortSignal,
+  ): Promise<DeskThumbnailBatch> {
+    signal.throwIfAborted()
+    const frames: Record<string, DeskThumbnailFrame> = {}
+    const records = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
+    const thumbnailsService = resolveThumbnailsService(this.ctx)
+    const snapshot = await this.listDesks(agent, signal)
+    const byId = new Map(snapshot.desks.map(desk => [desk.id, desk]))
+
+    for (const deskId of deskIds) {
+      signal.throwIfAborted()
+      const desk = byId.get(deskId)
+      if (desk === undefined) continue
+      if (desk.place === 'mine') {
+        const latestCua = this.latestHostFrames.get(agent.id)
+        if (latestCua !== undefined && this.clock.now().getTime() - latestCua.capturedAt < this.config.hostDesktopCuaGraceMs) {
+          frames[deskId] = latestCua
+          continue
+        }
+        const availability = await probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal)
+        if (availability.frame !== undefined) {
+          const thumb: DeskThumbnailFrame = {
+            deskId,
+            mimeType: availability.frame.mimeType,
+            data: availability.frame.data,
+            width: availability.frame.width,
+            height: availability.frame.height,
+            capturedAt: this.clock.now().getTime(),
+          }
+          this.thumbnailCache.set(deskId, thumb)
+          frames[deskId] = thumb
+        } else {
+          const cached = this.thumbnailCache.get(deskId)
+          if (cached !== undefined) frames[deskId] = { ...cached, stale: true }
+        }
+        continue
+      }
+      if (desk.place === 'tab') {
+        const cached = this.thumbnailCache.get('tab')
+        if (cached !== undefined) frames[deskId] = cached
+        continue
+      }
+      // Agent virtual computer: capture ONLY while running + GUI active; never wake a sleeping VM.
+      if (desk.status !== 'running' || desk.environmentId === undefined) {
+        const cached = this.thumbnailCache.get(deskId)
+        if (cached !== undefined) frames[deskId] = { ...cached, stale: true }
+        continue
+      }
+      const envId = brandString<EnvironmentId>(desk.environmentId)
+      const record = records.find(rec => rec.id === envId)
+      const guiRunning = typeof this.ctx.environments.guiStatus === 'function'
+        && this.ctx.environments.guiStatus(envId).running
+      const binding = this.ctx.environmentBindings.current(agent)
+      const workspacePath = binding?.data.environmentId === envId ? binding.data.workspacePath : '/workspace'
+      if (record !== undefined && guiRunning && thumbnailsService !== undefined) {
+        try {
+          const captured = await thumbnailsService.capture(envId, workspacePath, signal, {
+            width: this.config.deskThumbnailWidth,
+            height: this.config.deskThumbnailHeight,
+            format: 'jpeg',
+            quality: this.config.deskThumbnailQuality,
+          })
+          const thumb: DeskThumbnailFrame = { deskId, ...captured }
+          this.thumbnailCache.set(deskId, thumb)
+          frames[deskId] = thumb
+          continue
+        } catch (_captureErr) {
+          // Return cached thumbnail if capture fails transiently while the VM is busy.
+        }
+      }
+      const cached = this.thumbnailCache.get(deskId)
+      if (cached !== undefined) frames[deskId] = cached
+    }
+
+    return { frames }
+  }
+
+  /**
+   * Execute one DK-3 agent computer lifecycle command (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
+   * Never silently falls back to the Host when `local-docker` is requested and unavailable.
+   * @param agent - Active Session owner.
+   * @param request - Validated lifecycle operation.
+   * @param signal - Cancels the operation.
+   * @returns Refreshed Desktop Strip snapshot.
+   */
+  async executeLifecycle(
+    agent: Agent,
+    request: DeskLifecycleRequest,
+    signal: AbortSignal,
+  ): Promise<DeskListSnapshot> {
+    signal.throwIfAborted()
+    const envService = this.ctx.environments
+    const actor = { kind: 'human' as const, id: agent.id }
+
+    switch (request.action) {
+      case 'give': {
+        const readiness = await readContainerRuntimeReadiness(this.ctx, signal, false)
+        if (request.source === 'local-docker' && !readiness.canProvisionLocalContainer) {
+          throw new EnvironmentViewError(
+            readiness.message || 'No local container runtime is available. Install Docker, OrbStack, Colima, or Podman, or select Remote SSH / Cloud.',
+            'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+          )
+        }
+        const preset = DESK_SIZE_RESOURCES[request.sizePreset]
+        const provider = resolveProviderForSource(request.source, readiness)
+        const residents = resolveResidentsService(this.ctx)
+        const resident = residents?.get(request.residentId)
+        if (resident !== undefined && typeof residents?.amendCharter === 'function') {
+          await residents.amendCharter(
+            resident.id,
+            {
+              environment: {
+                mode: 'own',
+                profile: 'gui',
+                persistentVolumes: true,
+                autoFallbackToHost: false,
+                request: {
+                  provider,
+                  resources: { cpus: preset.cpus, memoryMiB: preset.memoryMiB },
+                },
+              },
+            },
+            resident.revision,
+          )
+        }
+        const spec = await envService.resolve({
+          provider,
+          desktopProfile: 'gui',
+          resources: { cpus: preset.cpus, memoryMiB: preset.memoryMiB },
+        }, signal)
+        const provisioned = await envService.provision(spec, { kind: 'resident', id: request.residentId }, actor, signal)
+        await envService.ensureGui(provisioned.id, signal).catch(() => undefined)
+        return await this.listDesks(agent, signal)
+      }
+      case 'wake': {
+        const envId = brandString<EnvironmentId>(request.environmentId)
+        const lease = await envService.lease(envId, {
+          id: `desk-wake:${agent.id}`,
+          kind: 'human',
+          priority: 'work',
+          ttlMs: 30_000,
+        }, signal)
+        try {
+          await envService.ensureGui(envId, signal).catch(() => undefined)
+        } finally {
+          await lease.release().catch(() => undefined)
+        }
+        return await this.listDesks(agent, signal)
+      }
+      case 'sleep': {
+        const envId = brandString<EnvironmentId>(request.environmentId)
+        await envService.stopGui(envId).catch(() => undefined)
+        await envService.suspend(envId, { signal })
+        return await this.listDesks(agent, signal)
+      }
+      case 'restart': {
+        const envId = brandString<EnvironmentId>(request.environmentId)
+        await envService.stopGui(envId).catch(() => undefined)
+        await envService.ensureGui(envId, signal)
+        return await this.listDesks(agent, signal)
+      }
+      case 'reset': {
+        const envId = brandString<EnvironmentId>(request.environmentId)
+        const existing = envService.get(envId)
+        await envService.destroy(envId, actor, { keepVolumes: false }, signal)
+        if (existing !== undefined) {
+          const spec = await envService.resolve({
+            provider: existing.provider,
+            desktopProfile: 'gui',
+          }, signal)
+          const owner = existing.owner
+          const recreated = await envService.provision(spec, owner, actor, signal)
+          await envService.ensureGui(recreated.id, signal).catch(() => undefined)
+        }
+        return await this.listDesks(agent, signal)
+      }
+      case 'remove': {
+        const envId = brandString<EnvironmentId>(request.environmentId)
+        const residents = resolveResidentsService(this.ctx)
+        if (request.residentId !== undefined) {
+          const resident = residents?.get(request.residentId)
+          if (resident !== undefined && typeof residents?.amendCharter === 'function') {
+            await residents.amendCharter(
+              resident.id,
+              { environment: { mode: 'host' } },
+              resident.revision,
+            )
+          }
+          this.thumbnailCache.delete(`vm:${request.residentId}`)
+        }
+        this.thumbnailCache.delete(`vm:${request.environmentId}`)
+        await envService.destroy(envId, actor, { keepVolumes: request.keepVolumes ?? false }, signal)
+        return await this.listDesks(agent, signal)
+      }
+      /* v8 ignore next 2 -- closed union exhaustiveness guard */
+      default:
+        return assertNever(request, 'DeskLifecycleRequest')
+    }
+  }
+
+  /**
+   * Open or reveal full-screen mode on `This computer` (`DK-1` `"Expand"` action).
+   * @param agent - Active Session owner.
+   * @param signal - Cancels opening.
+   * @returns Result reporting opened screen session id or structured unavailability.
+   */
+  async openFullScreen(agent: Agent, signal: AbortSignal): Promise<OpenFullScreenResult> {
+    signal.throwIfAborted()
+    const screenSession = resolveScreenSessionService(this.ctx)
+    if (screenSession === undefined) {
+      return {
+        opened: false,
+        errorCode: 'SCREEN_SESSION_UNAVAILABLE',
+        message: 'Full-screen computer use service is not mounted on this runtime.',
+      }
+    }
+    const existing = screenSession.findBySession(agent.id)
+    if (existing !== undefined) {
+      return { opened: true, screenSessionId: existing.id, state: existing.state.kind }
+    }
+    try {
+      const spec = screenSession.resolve({ session: agent.id })
+      const handle = await screenSession.open(spec, { kind: 'human', id: agent.id })
+      return { opened: true, screenSessionId: handle.id, state: 'ready' }
+    } catch (error) {
+      const code = (error as { readonly code?: unknown } | null)?.code
+      return {
+        opened: false,
+        errorCode: typeof code === 'string' ? code : 'SCREEN_SESSION_OPEN_FAILED',
+        message: error instanceof Error ? error.message : 'Unable to open full-screen mode.',
+      }
+    }
+  }
+
+  /**
+   * Coordinate BT-2 browser-tab sign-in handoff (`begin`, `bounds`, or `handback`) from the Computer Dock.
+   * @param agent - Active Session owner.
+   * @param action - `'begin'`, `'bounds'`, or `'handback'`.
+   * @param bounds - Dock viewport rect in logical DIPs, when reparenting or resizing.
+   * @param signal - Cancels the IPC/takeover transition.
+   * @returns Current sign-in handoff state.
+   */
+  async browserTabSignIn(
+    agent: Agent,
+    action: 'begin' | 'bounds' | 'handback',
+    bounds: DockBoundsRect | null,
+    signal: AbortSignal,
+  ): Promise<DeskSignInState> {
+    signal.throwIfAborted()
+    const browserTabs = resolveAgentBrowserTabs(this.ctx)
+    if (browserTabs === undefined) {
+      throw new EnvironmentViewError('Agent browser tab service is unavailable.', 'AGENT_TAB_UNAVAILABLE')
+    }
+    switch (action) {
+      case 'begin':
+        return await browserTabs.beginSignInHandoff(agent, {
+          ...(bounds === null ? {} : { bounds }),
+          signal,
+        })
+      case 'bounds': {
+        const openTab = browserTabs.inspect(agent)
+        if (openTab === undefined) {
+          return { active: false, reparentedToDock: false }
+        }
+        if (bounds !== null && typeof openTab.updateDockBounds === 'function') {
+          await openTab.updateDockBounds(bounds, signal)
+        }
+        return openTab.signInState
+      }
+      case 'handback': {
+        const result = await browserTabs.completeSignInHandoff(agent, { returnReason: 'human', signal })
+        return result.state
+      }
+      /* v8 ignore next 2 -- closed union exhaustiveness guard */
+      default:
+        return assertNever(action, 'browserTabSignIn action')
+    }
+  }
+}
+
+function resolveProviderForSource(source: DeskProviderSource, readiness: ContainerRuntimeReadiness): string {
+  switch (source) {
+    case 'local-docker':
+      return readiness.runtime?.toLowerCase().includes('apple') === true ? 'apple-container' : 'docker'
+    case 'remote-ssh':
+      return 'ssh'
+    case 'cloud':
+      return readiness.otherProviders.find(p => p.includes('cloud')) ?? 'cloud'
+    /* v8 ignore next 2 -- closed union exhaustiveness guard */
+    default:
+      return assertNever(source, 'DeskProviderSource')
+  }
+}

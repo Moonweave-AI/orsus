@@ -37,9 +37,9 @@ Choose this package when an Agent is bound to a container, VM, or remote environ
     idleStopMs: 600000
 ```
 
-Every field has a default that matches the `env-gui` layout. Display: `display` (`x11` or `wayland`), `displayName`, `width`, `height`, `vncPort`, `runtimeDir`, and `inputBackend` (absent selects `xdotool` for `x11` and `ydotool` for `wayland`). Timing: `idleStopMs`, `startTimeoutMs`, `pollIntervalMs`, `stopGraceMs`, `commandTimeoutMs`, and `launchTimeoutMs`. Bounds: `maxElements`, `maxDepth`, `maxOutputBytes`, and `typeDelayMs`. Executables: `xvfbCommand`, `dbusCommand`, `sessionCommand`, `vncCommand`, `captureCommand`, `xdotoolCommand`, `xwininfoCommand`, `xpropCommand`, `compositorCommand`, `waylandVncCommand`, `grimCommand`, `ydotoolCommand`, `ydotooldCommand`, `launchCommand`, and `pythonCommand`. The display name, the runtime directory, and the input backend are checked at load.
+Every field has a default that matches the `env-gui` layout. Display: `display` (`x11` or `wayland`), `displayName`, `width`, `height`, `vncPort`, `runtimeDir`, and `inputBackend` (absent selects `xdotool` for `x11` and `ydotool` for `wayland`). Thumbnails: `thumbnailWidth` (`152`), `thumbnailHeight` (`95`), and `thumbnailQuality` (`70`). Timing: `idleStopMs`, `startTimeoutMs`, `pollIntervalMs`, `stopGraceMs`, `commandTimeoutMs`, and `launchTimeoutMs`. Bounds: `maxElements`, `maxDepth`, `maxOutputBytes`, and `typeDelayMs`. Executables: `xvfbCommand`, `dbusCommand`, `sessionCommand`, `vncCommand`, `captureCommand`, `xdotoolCommand`, `xwininfoCommand`, `xpropCommand`, `compositorCommand`, `waylandVncCommand`, `grimCommand`, `ydotoolCommand`, `ydotooldCommand`, `launchCommand`, and `pythonCommand`. The display name, the runtime directory, and the input backend are checked at load.
 
-The package has no consumer API. Its tool is `cua`, and its provider name is `dsh-computer-use-env`.
+The package provides `ctx.computerEnvironmentThumbnails` for on-demand scaled JPEG desktop thumbnails (`152×95` by default, zero background polling when no caller requests a frame). Its model tool is `cua`, and its provider name is `dsh-computer-use-env`.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

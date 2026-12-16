@@ -15,6 +15,7 @@ import { Config } from '../config.ts'
 export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, Shortcuts } from './types.ts'
 export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
 export type { ShortcutBinding, ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
+export { COMPUTER_DOCK_SHORTCUT_DEFAULTS, COMPUTER_DOCK_SHORTCUT_IDS } from '../protocol.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {

@@ -8,9 +8,11 @@ import { Service, type Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type {
+  ComputerInputLease,
   EnvironmentExclusiveInputLease,
   EnvironmentId,
   EnvironmentInputLeaseToken,
+  InputLeaseTarget,
 } from '@moonweaveai/orsus-experimental-environment'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
@@ -48,6 +50,8 @@ export interface StartTakeoverOptions {
   readonly target?: ComputerTakeoverTarget | undefined
   /** Why the human took control; when omitted, resolves to `'manual'`. */
   readonly reason?: ComputerTakeoverReason | undefined
+  /** Agent browser tab identifier when `target === 'tab'`. */
+  readonly tabId?: string | undefined
 }
 
 /** One takeover as Host code sees it. */
@@ -60,8 +64,10 @@ export interface TakeoverRecord {
   readonly target: ComputerTakeoverTarget
   /** Why the human took control (`'mouse'`, `'keyboard'`, `'manual'`, or `'signin'`). */
   readonly reason: ComputerTakeoverReason
-  /** Environment bound to the Session when the takeover started. */
+  /** Environment bound to the Session when the takeover started (or synthetic tab id when unbound). */
   readonly environmentId: EnvironmentId
+  /** Agent browser tab identifier when `target === 'tab'`. */
+  readonly tabId?: string | undefined
   /** Surface the human took over. */
   readonly surface: ViewSurface
   /** Epoch milliseconds when the takeover started. */
@@ -106,7 +112,8 @@ interface ActiveTakeover {
   readonly agent: Agent
   readonly timer: TimerHandle
   readonly drainAbort: AbortController
-  inputLease: Promise<EnvironmentExclusiveInputLease | undefined>
+  readonly leaseTarget: InputLeaseTarget | undefined
+  inputLease: Promise<ComputerInputLease | EnvironmentExclusiveInputLease | undefined>
   inputLeaseToken: EnvironmentInputLeaseToken | undefined
   viewId: ViewId | undefined
   ready: boolean
@@ -292,32 +299,45 @@ export class EnvironmentTakeover extends Service {
   start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord {
     if (this.disposing) throw new EnvironmentViewError('The takeover service is stopping.', 'VIEW_CLOSED')
     const binding = this.ctx.environmentBindings.current(agent)
-    if (binding === undefined) throw new EnvironmentViewError('The Session is not bound to an environment.', 'VIEW_NOT_BOUND')
-    const hostBrowserOk = binding.data.isolation === 'same-world' && surface === 'browser' && this.config.allowHostBrowser
-    if (binding.data.isolation === 'same-world' && !hostBrowserOk) {
-      throw new EnvironmentViewError('The Session runs in the Host world; only an isolated environment can be taken over.', 'VIEW_UNSUPPORTED')
+    const isTabTarget = options?.target === 'tab'
+    if (!isTabTarget) {
+      if (binding === undefined) throw new EnvironmentViewError('The Session is not bound to an environment.', 'VIEW_NOT_BOUND')
+      const hostBrowserOk = binding.data.isolation === 'same-world' && surface === 'browser' && this.config.allowHostBrowser
+      if (binding.data.isolation === 'same-world' && !hostBrowserOk) {
+        throw new EnvironmentViewError('The Session runs in the Host world; only an isolated environment can be taken over.', 'VIEW_UNSUPPORTED')
+      }
+      if (!hostBrowserOk && binding.data.display !== 'available') {
+        throw new EnvironmentViewError('The environment image has no virtual display.', 'VIEW_SURFACE_UNAVAILABLE')
+      }
     }
-    if (!hostBrowserOk && binding.data.display !== 'available') {
-      throw new EnvironmentViewError('The environment image has no virtual display.', 'VIEW_SURFACE_UNAVAILABLE')
-    }
+    const environmentId = binding?.data.environmentId
+      ?? brandString<EnvironmentId>(`tab:${options?.tabId ?? agent.id}`)
+    const leaseTarget: InputLeaseTarget | undefined = options?.target === 'tab' && options.tabId !== undefined
+      ? { kind: 'tab', tabId: options.tabId }
+      : undefined
     const active = this.active.get(agent.id)
-    if (active !== undefined && active.agent === agent && active.record.environmentId === binding.data.environmentId
+    if (active !== undefined && active.agent === agent && active.record.environmentId === environmentId
       && active.record.surface === surface && !active.revoked && active.viewId === undefined && viewId !== undefined) {
       active.viewId = viewId
       if (active.ready) this.notifyInput(agent.id, 'environment/takeover-input-ready')
       return active.record
     }
     if (active !== undefined || this.starting.has(agent.id)) throw new EnvironmentViewError('A takeover is already in progress for this Session.', 'VIEW_TAKEOVER_ACTIVE')
-    if (this.ctx.environments.isInputBlocked(binding.data.environmentId)) {
+    if (leaseTarget !== undefined && typeof this.ctx.environments.isTargetInputBlocked === 'function') {
+      if (this.ctx.environments.isTargetInputBlocked(leaseTarget)) {
+        throw new EnvironmentViewError('A takeover is already in progress for this browser tab.', 'VIEW_TAKEOVER_ACTIVE')
+      }
+    } else if (!isTabTarget && this.ctx.environments.isInputBlocked(environmentId)) {
       throw new EnvironmentViewError('A takeover is already in progress for this environment.', 'VIEW_TAKEOVER_ACTIVE')
     }
-    const resolved = resolveStartTakeover(binding.data.isolation, options)
+    const resolved = resolveStartTakeover(binding?.data.isolation ?? 'same-world', options)
     const record: TakeoverRecord = {
       id: brandString<TakeoverId>(randomUUID()),
       sessionId: agent.id,
       target: resolved.target,
       reason: resolved.reason,
-      environmentId: binding.data.environmentId,
+      environmentId,
+      ...(options?.tabId === undefined ? {} : { tabId: options.tabId }),
       surface,
       startedAt: this.clock.now().getTime(),
     }
@@ -336,25 +356,39 @@ export class EnvironmentTakeover extends Service {
     } finally {
       this.starting.delete(agent.id)
     }
-    const needsDrain = this.ctx.environments.activeInputCount(record.environmentId) > 0
+    const needsDrain = leaseTarget !== undefined
+      ? (typeof this.ctx.environments.activeTargetInputCount === 'function'
+        && this.ctx.environments.activeTargetInputCount(leaseTarget) > 0)
+      : (!isTabTarget && this.ctx.environments.activeInputCount(record.environmentId) > 0)
     const drainAbort = new AbortController()
     const timer = this.clock.setTimeout(() => { this.returnQuietly(agent.id, 'timeout') }, this.config.maxTakeoverMinutes * 60_000)
     const entry: ActiveTakeover = {
-      record, agent, timer, drainAbort,
+      record, agent, timer, drainAbort, leaseTarget,
       inputLease: Promise.resolve(undefined),
       inputLeaseToken: undefined,
       viewId, done: Promise.withResolvers<void>(), returning: undefined,
       ready: !needsDrain && this.startListeners.size === 0, preparation: undefined,
       input: undefined, revoked: false, returnData: undefined, shutdownFailure: undefined,
     }
-    entry.inputLease = this.ctx.environments.beginExclusiveInput(record.environmentId, record.id, {
-      drainTimeoutMs: this.config.inputDrainTimeoutMs,
-      reason: record.reason,
-      signal: drainAbort.signal,
-    }).then((lease) => {
-      entry.inputLeaseToken = lease.token
-      return lease
-    })
+    if (leaseTarget !== undefined && typeof this.ctx.environments.beginTargetExclusiveInput === 'function') {
+      entry.inputLease = this.ctx.environments.beginTargetExclusiveInput(leaseTarget, record.id, {
+        drainTimeoutMs: this.config.inputDrainTimeoutMs,
+        reason: record.reason,
+        signal: drainAbort.signal,
+      }).then((lease) => {
+        entry.inputLeaseToken = lease.token
+        return lease
+      })
+    } else if (!isTabTarget) {
+      entry.inputLease = this.ctx.environments.beginExclusiveInput(record.environmentId, record.id, {
+        drainTimeoutMs: this.config.inputDrainTimeoutMs,
+        reason: record.reason,
+        signal: drainAbort.signal,
+      }).then((lease) => {
+        entry.inputLeaseToken = lease.token
+        return lease
+      })
+    }
     this.active.set(agent.id, entry)
     void this.enqueueAudit(record, data)
     if (!entry.ready) entry.preparation = this.prepare(entry, needsDrain)
@@ -546,7 +580,11 @@ export class EnvironmentTakeover extends Service {
     const token = entry.inputLeaseToken ?? lease?.token
     entry.inputLeaseToken = undefined
     if (token !== undefined) {
-      this.ctx.environments.endExclusiveInput(entry.record.environmentId, token, returnReason)
+      if (entry.leaseTarget !== undefined && typeof this.ctx.environments.endTargetExclusiveInput === 'function') {
+        this.ctx.environments.endTargetExclusiveInput(entry.leaseTarget, token, returnReason)
+      } else {
+        this.ctx.environments.endExclusiveInput(entry.record.environmentId, token, returnReason)
+      }
     }
   }
 

@@ -13,6 +13,7 @@ import type { ElectronTabBridge } from './bridge.ts'
 import { CdpTabScope, parseCdpMessage, type CdpMessage } from './cdp-scope.ts'
 import { AgentBrowserTabError } from './errors.ts'
 import type { SitePolicy } from './policy.ts'
+import { isTabAuthSensitiveInputCommand, type AuthSurfaceDetection } from './signin-handoff.ts'
 
 const LOOPBACK = '127.0.0.1'
 const CDP_TOKEN_PREFIX = '/cdp/'
@@ -72,6 +73,11 @@ export interface AgentTabGatewayOptions {
   readonly hostLoopbackUrl?: string | undefined
   /** Bridge relaying permitted CDP commands and events to Electron main. */
   readonly bridge: ElectronTabBridge
+  /**
+   * Optional pre-input hook invoked before forwarding `Input.*` typing or value-setting commands.
+   * When it returns a positive detection, the CDP command is refused without logging typed text.
+   */
+  readonly beforeAuthSensitiveInput?: ((method: string, signal: AbortSignal) => Promise<AuthSurfaceDetection | undefined>) | undefined
   /** Optional diagnostic logger. */
   readonly warn?: ((message: string, error?: unknown) => void) | undefined
 }
@@ -95,11 +101,13 @@ export class AgentTabCdpGateway {
   /** Per-session bearer secret required for HTTP and WebSocket connections, when enabled. */
   readonly bearerSecret: string | undefined
   private readonly connections = new Set<ClientSocket>()
+  private readonly scopes = new Set<CdpTabScope>()
   private readonly cleanups = new Set<() => void>()
   private readonly sockets: WebSocketServer
   private readonly abortAll = new AbortController()
   private latestUrl: string
   private latestTitle: string
+  private lockedReason: string | undefined
   private closed = false
 
   private constructor(
@@ -182,6 +190,33 @@ export class AgentTabCdpGateway {
     return this.connections.size
   }
 
+  /** Latest tracked page URL of this tab. */
+  get url(): string {
+    return this.latestUrl
+  }
+
+  /** Latest tracked document title of this tab. */
+  get title(): string {
+    return this.latestTitle
+  }
+
+  /** Whether agent CDP input and script mutations are locked out for human takeover. */
+  get inputLocked(): boolean {
+    return this.lockedReason !== undefined
+  }
+
+  /**
+   * Lock or unlock agent CDP input across all active and future connections on this tab.
+   * @param locked - `true` during human sign-in takeover, `false` once control returns.
+   * @param reason - Optional non-sensitive reason label (`'signin'` or `'manual'`).
+   */
+  setInputLocked(locked: boolean, reason = 'signin'): void {
+    this.lockedReason = locked ? reason : undefined
+    for (const scope of this.scopes) {
+      scope.setInputLocked(locked, reason)
+    }
+  }
+
   /**
    * Stop listening, abort in-flight bridged CDP commands, and terminate all WebSocket connections. Idempotent.
    * @returns Resolution once the loopback listener has closed.
@@ -190,10 +225,10 @@ export class AgentTabCdpGateway {
     if (this.closed) return
     this.closed = true
     this.abortAll.abort(new AgentBrowserTabError('Agent browser tab CDP gateway is closing.', 'AGENT_TAB_CLOSED'))
-    for (const cleanup of [...this.cleanups]) cleanup()
-    this.cleanups.clear()
     for (const connection of [...this.connections]) connection.terminate()
     this.connections.clear()
+    for (const cleanup of [...this.cleanups]) cleanup()
+    this.cleanups.clear()
     this.sockets.close()
     const closed = new Promise<void>((resolve) => { this.server.close(() => { resolve() }) })
     this.server.closeAllConnections()
@@ -320,6 +355,10 @@ export class AgentTabCdpGateway {
       sitePolicy: this.options.sitePolicy,
       hostLoopbackUrl: this.options.hostLoopbackUrl,
     })
+    if (this.lockedReason !== undefined) {
+      scope.setInputLocked(true, this.lockedReason)
+    }
+    this.scopes.add(scope)
 
     const send = (message: CdpMessage): void => {
       if (client.readyState === client.OPEN) {
@@ -337,6 +376,7 @@ export class AgentTabCdpGateway {
     const cleanup = (): void => {
       this.cleanups.delete(cleanup)
       this.connections.delete(client)
+      this.scopes.delete(scope)
       connectionAbort.abort(new AgentBrowserTabError('CDP client disconnected.', 'AGENT_TAB_CLOSED'))
       unsubscribeEvents()
     }
@@ -363,8 +403,28 @@ export class AgentTabCdpGateway {
         connectionAbort.signal,
         AbortSignal.timeout(this.options.commandTimeoutMs),
       ])
-      void this.options.bridge
-        .sendCdpCommand(this.tabId, decision.method, decision.params, decision.sessionId, signal)
+      const forward = async (): Promise<Record<string, unknown>> => {
+        if (this.options.beforeAuthSensitiveInput !== undefined
+          && isTabAuthSensitiveInputCommand(decision.method, decision.params)) {
+          const detected = await this.options.beforeAuthSensitiveInput(decision.method, signal)
+          if (detected?.detected === true) {
+            const origin = detected.siteOrigin ?? 'this site'
+            const kind = detected.kind ?? 'password'
+            throw new AgentBrowserTabError(
+              `AGENT_TAB_SIGNIN_REQUIRED: Sign-in (${kind}) detected on ${origin}; agent input paused for human handoff.`,
+              'AGENT_TAB_SIGNIN_REQUIRED',
+            )
+          }
+        }
+        return await this.options.bridge.sendCdpCommand(
+          this.tabId,
+          decision.method,
+          decision.params,
+          decision.sessionId,
+          signal,
+        )
+      }
+      void forward()
         .then(
           (result) => {
             const response = scope.fromBridgeResponse(decision.id, { ok: true, result })

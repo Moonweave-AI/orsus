@@ -17,7 +17,9 @@ import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStrea
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import { CdpScreencast } from './cdp.ts'
+import { ComputerUseSettingsCoordinator } from './computer-use-settings.ts'
 import { Config } from './config.ts'
+import { DeskCoordinator, readContainerRuntimeReadiness } from './desks.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { connectHostDesktop } from './host-desktop.ts'
 import { isAcceptableInput } from './input.ts'
@@ -25,8 +27,10 @@ import { FrameMailbox } from './mailbox.ts'
 import { RfbInput } from './rfb-input.ts'
 import { EnvironmentTakeover, takeoverView, type TakeoverRecord } from './takeover.ts'
 import type {
-  CompileRoutineResult, ContainerActionKind, ContainerSnapshotSummary, CuaTelemetrySummary, EnvironmentControlPlane,
-  EnvironmentViewStatus, ExecutionTargetKind, ExecutionTargetSummary, TakeoverId, TakeoverView, ViewFrame, ViewId,
+  CompileRoutineResult, ComputerUseSettingsPatch, ComputerUseSettingsSnapshot, ContainerActionKind,
+  ContainerRuntimeReadiness, ContainerSnapshotSummary, CuaTelemetrySummary, DeskLifecycleRequest, DeskListSnapshot,
+  DeskSignInState, DeskThumbnailBatch, DockBoundsRect, EnvironmentControlPlane, EnvironmentViewStatus,
+  ExecutionTargetKind, ExecutionTargetSummary, OpenFullScreenResult, TakeoverId, TakeoverView, ViewFrame, ViewId,
   ViewInput, ViewSurface, VirtualCursorActionStatus, VirtualCursorBounds, VirtualCursorState,
 } from './types.ts'
 import { VIEW_SURFACES } from './types.ts'
@@ -292,6 +296,10 @@ function remoteOf(error: unknown): unknown {
     case 'VIEW_LOG_FAILED': return new RemoteError('environmentView/log-failed', error.message, {})
     case 'VIEW_INPUT_RELEASE_FAILED': return new RemoteError('environmentView/input-release-failed', error.message, {})
     case 'VIEW_NO_TAKEOVER': return new RemoteError('environmentView/no-takeover', error.message, {})
+    case 'ENVIRONMENT_PROVIDER_UNAVAILABLE': return new RemoteError('environmentView/provider-unavailable', error.message, {})
+    case 'HOST_SCREEN_UNAVAILABLE':
+    case 'HOST_SCREEN_PERMISSION_REQUIRED':
+    case 'AGENT_TAB_UNAVAILABLE':
     case 'VIEW_SURFACE_UNAVAILABLE':
     case 'VIEW_CONNECT':
     case 'VIEW_CLOSED': return new RemoteError('environmentView/unavailable', error.message, {})
@@ -307,6 +315,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
   readonly takeover: EnvironmentTakeover
   private readonly clock: Clock
   private readonly vnc: VncOpener
+  private readonly desks: DeskCoordinator
+  private readonly computerUseSettings: ComputerUseSettingsCoordinator
   private readonly attached = new Map<ViewId, AttachedView>()
   private readonly hostBindings = new WeakMap<Agent, Promise<void>>()
   private readonly pointerReleases = new WeakMap<TakeoverRecord, () => Promise<void>>()
@@ -323,6 +333,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
     this.takeover = new EnvironmentTakeover(ctx, config, this.clock, async (takeover) => {
       await this.pointerReleases.get(takeover)?.()
     })
+    this.desks = new DeskCoordinator(ctx, config, this.clock)
+    this.computerUseSettings = new ComputerUseSettingsCoordinator(ctx)
+    ctx.effect(() => () => { this.desks.dispose() }, 'environmentView.desks')
     this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
       relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
     })
@@ -417,6 +430,186 @@ export default class EnvironmentViewController extends TypertRemoteService {
   setPaused(agent: Agent, paused: boolean, signal: AbortSignal): boolean {
     signal.throwIfAborted()
     return this.takeover.setPaused(agent.id, paused)
+  }
+
+  /**
+   * List desks for the Computer Dock Desktop Strip (`This computer`, active browser tab, and agent computers).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the read.
+   * @returns Ordered desk list, agents without computers, and `DK-4` container runtime readiness.
+   */
+  @Remote
+  async listDesks(agent: Agent, signal: AbortSignal): Promise<DeskListSnapshot> {
+    try {
+      return await this.desks.listDesks(agent, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Capture `152×95` thumbnails strictly on demand for currently visible Desktop Strip items.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param deskIds - Visible desk ids to sample.
+   * @param signal - cancels capture.
+   * @returns Encoded thumbnails keyed by desk id.
+   */
+  @Remote
+  async captureDeskThumbnails(agent: Agent, deskIds: readonly string[], signal: AbortSignal): Promise<DeskThumbnailBatch> {
+    try {
+      return await this.desks.captureDeskThumbnails(agent, deskIds, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Execute one DK-3 agent computer lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param request - Lifecycle command.
+   * @param signal - cancels execution.
+   * @returns Refreshed Desktop Strip snapshot.
+   */
+  @Remote
+  async deskLifecycle(agent: Agent, request: DeskLifecycleRequest, signal: AbortSignal): Promise<DeskListSnapshot> {
+    try {
+      return await this.desks.executeLifecycle(agent, request, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Open or reveal full-screen mode when clicking `"Expand"` on `This computer` (`DK-1`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the request.
+   * @returns Opened screen session outcome or structured unavailability.
+   */
+  @Remote
+  async openFullScreen(agent: Agent, signal: AbortSignal): Promise<OpenFullScreenResult> {
+    try {
+      return await this.desks.openFullScreen(agent, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Coordinate BT-2 browser-tab sign-in handoff (`begin`, `bounds`, or `handback`) from the Computer Dock.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param action - `'begin'`, `'bounds'`, or `'handback'`.
+   * @param bounds - Dock viewport rect in logical DIPs, or `null`.
+   * @param signal - cancels the transition.
+   * @returns Current sign-in handoff state.
+   */
+  @Remote
+  async browserTabSignIn(
+    agent: Agent,
+    action: 'begin' | 'bounds' | 'handback',
+    bounds: DockBoundsRect | null,
+    signal: AbortSignal,
+  ): Promise<DeskSignInState> {
+    try {
+      return await this.desks.browserTabSignIn(agent, action, bounds, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Read the unified Settings › Computer use snapshot (`Browser`, `Full screen`, `Agents' computers`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels live probes.
+   * @returns Complete settings snapshot.
+   */
+  @Remote
+  async getComputerUseSettings(agent: Agent, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot> {
+    try {
+      return await this.computerUseSettings.snapshot(agent, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Apply partial updates to Settings › Computer use (`BT-3`, `CU-11`, `DK-7`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param patch - Nested settings changes.
+   * @param signal - cancels persistence or probes.
+   * @returns Refreshed settings snapshot.
+   */
+  @Remote
+  async updateComputerUseSettings(
+    agent: Agent,
+    patch: ComputerUseSettingsPatch,
+    signal: AbortSignal,
+  ): Promise<ComputerUseSettingsSnapshot> {
+    try {
+      return await this.computerUseSettings.update(agent, patch, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Force a live re-probe of the local container runtime (`DK-4` / `DK-7`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels probing.
+   * @returns Updated local container runtime readiness and onboarding options.
+   */
+  @Remote
+  async reprobeContainerRuntime(agent: Agent, signal: AbortSignal): Promise<ContainerRuntimeReadiness> {
+    void agent
+    try {
+      return await readContainerRuntimeReadiness(this.ctx, signal, true)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Clear persistent cookies and storage for one agent's isolated browser partition (`BT-3`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param partitionKey - Agent or resident partition identifier.
+   * @param signal - cancels cleanup.
+   */
+  @Remote
+  async clearAgentBrowserPartition(agent: Agent, partitionKey: string, signal: AbortSignal): Promise<void> {
+    void agent
+    try {
+      await this.computerUseSettings.clearBrowserPartition(partitionKey, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Save `"How you like things done"` natural-language full-screen preferences (`CU-11`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param preferencesText - Preference text edited by the user.
+   * @param signal - cancels persistence.
+   * @returns Stored preference text.
+   */
+  @Remote
+  async saveScreenPreferences(agent: Agent, preferencesText: string, signal: AbortSignal): Promise<string> {
+    void agent
+    try {
+      return await this.computerUseSettings.savePreferences(preferencesText, signal)
+    } catch (error) {
+      throw remoteOf(error)
+    }
+  }
+
+  /**
+   * Reset the full-screen first-use introduction sheet flag so `"Show again"` displays it (`CU-11`).
+   * @param agent - Session owner supplied by the Gateway.
+   * @param signal - cancels the request.
+   */
+  @Remote
+  resetFirstUseSheet(agent: Agent, signal: AbortSignal): void {
+    void agent
+    signal.throwIfAborted()
+    this.computerUseSettings.resetFirstUseSheet()
   }
 
   /**
@@ -1110,7 +1303,14 @@ export default class EnvironmentViewController extends TypertRemoteService {
     }
     try {
       if (surface === 'browser') return await this.connectBrowser(agent, binding, authority, mailbox, signal, cleanups, close)
-      if (this.hostDesktopAllowed(binding, surface)) return await connectHostDesktop(this.ctx, agent, mailbox, signal, cleanups)
+      if (this.hostDesktopAllowed(binding, surface)) {
+        return await connectHostDesktop(this.ctx, agent, mailbox, signal, cleanups, {
+          captureIntervalMs: this.config.hostDesktopCaptureIntervalMs,
+          cuaGraceMs: this.config.hostDesktopCuaGraceMs,
+          quality: this.config.screencastQuality,
+          clock: this.clock,
+        })
+      }
       return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume)
     } catch (error) {
       if (signal.aborted) throw error

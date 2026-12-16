@@ -147,11 +147,11 @@ export function buildStartPageHtml(searchOrigin: string = DEFAULT_SEARCH_ENGINE_
     '.links a:hover{border-color:#38bdf8;color:#38bdf8}',
     '</style></head><body><div class="card">',
     '<div class="badge"><span class="dot"></span>ORSUS BROWSER · READY</div>',
-    '<h1>受管浏览器已就绪</h1>',
-    '<p>直接输入搜索词或网址即可开始浏览；点击或输入任意内容会自动接管交互，随时可归还给智能体。</p>',
+    '<h1>Managed browser ready</h1>',
+    '<p>Enter a search query or URL to start browsing. Clicking or typing takes control and can be handed back to the agent at any time.</p>',
     `<form method="GET" action="${safeAction}">`,
-    '<input type="text" name="q" placeholder="搜索网页或输入关键词…" autofocus />',
-    '<button type="submit">搜索</button>',
+    '<input type="text" name="q" placeholder="Search the web or enter a URL..." autofocus />',
+    '<button type="submit">Search</button>',
     '</form>',
     '<div class="links">',
     '<a href="https://github.com">GitHub</a>',
@@ -528,6 +528,13 @@ export class CdpScreencast {
         if (navigated.data.frame.parentId === undefined) {
           this.targetUrls.set(this.page.targetId, navigated.data.frame.url)
           this.emitBrowserMeta()
+          void this.refreshBrowserMeta(sessionId)
+        }
+        return
+      }
+      case 'Page.domContentEventFired':
+      case 'Page.loadEventFired': {
+        if (sessionId !== undefined && sessionId === this.page?.sessionId) {
           void this.refreshBrowserMeta(sessionId)
         }
         return

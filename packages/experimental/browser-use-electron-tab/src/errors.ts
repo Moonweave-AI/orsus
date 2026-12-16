@@ -10,6 +10,8 @@ export type AgentBrowserTabErrorCode =
   | 'AGENT_TAB_COMMAND_TIMEOUT'
   | 'AGENT_TAB_NAVIGATION_BLOCKED'
   | 'AGENT_TAB_CDP_REFUSED'
+  | 'AGENT_TAB_TAKEOVER_ACTIVE'
+  | 'AGENT_TAB_SIGNIN_REQUIRED'
 
 /** Typed error raised when an agent browser tab or its scoped CDP relay cannot complete a request. */
 export class AgentBrowserTabError extends Error {

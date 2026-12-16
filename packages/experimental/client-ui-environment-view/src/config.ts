@@ -42,6 +42,18 @@ export interface Config {
    * When `true`, expose the supervised `desktop` (CUA) surface even when the Session runs in Host mode.
    */
   allowHostDesktop: boolean
+  /** Milliseconds between Host desktop preview refreshes while a Host desktop view stream is open. */
+  hostDesktopCaptureIntervalMs: number
+  /** Milliseconds to yield to a fresh `cua/preview-frame` event before sampling `ctx.hostScreen`. */
+  hostDesktopCuaGraceMs: number
+  /** Target width in pixels for on-demand Desktop Strip thumbnails. */
+  deskThumbnailWidth: number
+  /** Target height in pixels for on-demand Desktop Strip thumbnails. */
+  deskThumbnailHeight: number
+  /** Refresh interval in milliseconds advertised to visible Desktop Strip clients. */
+  deskThumbnailIntervalMs: number
+  /** JPEG quality (1-100) for Desktop Strip thumbnails. */
+  deskThumbnailQuality: number
 }
 
 /** Config as written in `cordis.yml`; absent fields receive the defaults of {@link Config}. */
@@ -68,4 +80,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxVncChunkBytes: positiveInt().default(64 * 1024),
   allowHostBrowser: z.boolean().default(false),
   allowHostDesktop: z.boolean().default(false),
+  hostDesktopCaptureIntervalMs: positiveInt().default(2000),
+  hostDesktopCuaGraceMs: positiveInt().default(4000),
+  deskThumbnailWidth: positiveInt().max(1024).default(152),
+  deskThumbnailHeight: positiveInt().max(1024).default(95),
+  deskThumbnailIntervalMs: positiveInt().default(2000),
+  deskThumbnailQuality: positiveInt().max(100).default(70),
 })

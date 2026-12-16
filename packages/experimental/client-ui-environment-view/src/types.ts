@@ -221,6 +221,367 @@ export interface EnvironmentControlPlane {
 /** Why a view stream ended or could not start. */
 export type ViewClosedReason = 'unbound' | 'unavailable' | 'ended' | 'failed'
 
+/** Structured availability codes emitted by the Host desktop preview stream. */
+export type HostDesktopStatusCode =
+  | 'HOST_SCREEN_READY'
+  | 'HOST_SCREEN_UNAVAILABLE'
+  | 'HOST_SCREEN_PERMISSION_REQUIRED'
+
+/** Three-size Computer Dock posture (`chip` collapsed, `docked` side panel, `expanded` wide view). */
+export type ComputerDockSize = 'chip' | 'docked' | 'expanded'
+
+/** Category of desk listed in the Desktop Strip (`This computer`, active browser tab, or agent VM). */
+export type DeskPlace = 'mine' | 'tab' | 'own'
+
+/** Visual status badge for a desk in the Desktop Strip. */
+export type DeskRunState = 'working' | 'asking' | 'paused' | 'signin' | 'idle' | 'asleep' | 'unavailable'
+
+/** Provisioning size preset for an agent's virtual computer (`DK-3` / `DK-4`). */
+export type DeskSizePreset = 'small' | 'medium' | 'large'
+
+/** Compute source selectable when giving an agent a virtual computer (Q3). */
+export type DeskProviderSource = 'local-docker' | 'remote-ssh' | 'cloud'
+
+/** Logical viewport bounds rectangle passed when reparenting an Electron agent tab into the dock. */
+export interface DockBoundsRect {
+  /** Left offset in logical DIPs. */
+  readonly x: number
+  /** Top offset in logical DIPs. */
+  readonly y: number
+  /** Positive width in logical DIPs. */
+  readonly width: number
+  /** Positive height in logical DIPs. */
+  readonly height: number
+}
+
+/** Authentication surface category reported during BT-2 sign-in handoff. */
+export type BrowserSignInKind = 'password' | 'otp' | 'webauthn' | 'sso'
+
+/** Live BT-2 browser-tab sign-in handoff state rendered by the Computer Dock. */
+export interface DeskSignInState {
+  /** Whether human sign-in handoff is active and agent CDP input is locked out. */
+  readonly active: boolean
+  /** Logical Electron tab identifier when known. */
+  readonly tabId?: string | undefined
+  /** Detected authentication kind when known. */
+  readonly kind?: BrowserSignInKind | undefined
+  /** Origin prompting sign-in (never includes credentials or query tokens). */
+  readonly siteOrigin?: string | undefined
+  /** Non-sensitive structural cue (`input[type=password]`, `webauthn`, etc.). */
+  readonly cue?: string | undefined
+  /** Epoch milliseconds when sign-in pause started. */
+  readonly startedAt?: number | undefined
+  /** Whether the live Electron `WebContentsView` is currently reparented into the primary dock window. */
+  readonly reparentedToDock: boolean
+}
+
+/** One encoded `152×95` Desktop Strip preview thumbnail. */
+export interface DeskThumbnailFrame {
+  /** Desk id this frame belongs to. */
+  readonly deskId: string
+  /** Image MIME type (`image/jpeg` or `image/png`). */
+  readonly mimeType: string
+  /** Base64-encoded image bytes. */
+  readonly data: string
+  /** Pixel width of the thumbnail. */
+  readonly width: number
+  /** Pixel height of the thumbnail. */
+  readonly height: number
+  /** Epoch milliseconds when the thumbnail was captured. */
+  readonly capturedAt: number
+  /** `true` when showing the last cached frame of a sleeping/suspended computer. */
+  readonly stale?: boolean | undefined
+}
+
+/** One desk tile rendered in the Desktop Strip (`This computer`, active browser tab, or agent computer). */
+export interface DeskItem {
+  /** Stable desk identifier (`'mine'`, `'tab'`, or `'vm:<id>'`). */
+  readonly id: string
+  /** Desk category. */
+  readonly place: DeskPlace
+  /** Display title for the desk tile. */
+  readonly label: string
+  /** Owning agent display name when `place` is `'tab'` or `'own'`. */
+  readonly agentName?: string | undefined
+  /** Owning resident id when backed by a resident charter. */
+  readonly residentId?: string | undefined
+  /** Backing environment id when `place === 'own'`. */
+  readonly environmentId?: string | undefined
+  /** Active Session id currently working on this desk, if any. */
+  readonly activeSessionId?: string | undefined
+  /** Backing compute provider (`host`, `electron-tab`, `docker`, `apple-container`, `ssh`, `cloud`). */
+  readonly provider?: string | undefined
+  /** Provisioned size preset for agent computers. */
+  readonly sizePreset?: DeskSizePreset | undefined
+  /** Compact human-readable spec string (for example `'4 vCPU · 8 GiB'`). */
+  readonly specSummary?: string | undefined
+  /** Lifecycle status of the backing computer. */
+  readonly status: 'running' | 'suspended' | 'provisioning' | 'unavailable'
+  /** Live run state badge. */
+  readonly runState: DeskRunState
+  /** Short status subtitle shown on the desk header. */
+  readonly statusLine?: string | undefined
+  /** Active URL when `place === 'tab'`. */
+  readonly url?: string | undefined
+  /** Active page title when `place === 'tab'`. */
+  readonly title?: string | undefined
+  /** Live BT-2 sign-in handoff state when `place === 'tab'`. */
+  readonly signIn?: DeskSignInState | undefined
+  /** Most recent cached `152×95` thumbnail, if available. */
+  readonly thumbnail?: DeskThumbnailFrame | undefined
+}
+
+/** Agent resident that does not yet have its own virtual computer. */
+export interface AgentWithoutComputer {
+  /** Resident identifier. */
+  readonly residentId: string
+  /** Resident display name. */
+  readonly name: string
+  /** Optional short role label. */
+  readonly role?: string | undefined
+}
+
+/** One recommended local container runtime install option shown in DK-3/DK-7 onboarding. */
+export interface ContainerRuntimeInstallOption {
+  /** Stable runtime id (`docker-desktop`, `orbstack`, `colima`, `podman`, `docker-engine`). */
+  readonly id: string
+  /** Display name of the container runtime. */
+  readonly label: string
+  /** Optional CLI install command for developers. */
+  readonly command?: string | undefined
+  /** Optional official install documentation URL. */
+  readonly url?: string | undefined
+  /** Whether this option is recommended for the current platform. */
+  readonly recommended?: boolean | undefined
+}
+
+/** Container runtime readiness snapshot surfaced from `DK-4` `ctx.containerRuntime`. */
+export interface ContainerRuntimeReadiness {
+  /** Whether a local container runtime is reachable and ready. */
+  readonly available: boolean
+  /** Detected runtime name when available (`Docker Desktop`, `Colima`, `OrbStack`, `Podman`, etc.). */
+  readonly runtime?: string | undefined
+  /** Stable error code when no local container runtime is installed/running. */
+  readonly errorCode?: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' | undefined
+  /** Host operating system platform. */
+  readonly platform: 'macos' | 'windows' | 'linux'
+  /** Concise English status message. */
+  readonly message: string
+  /** Ordered platform install options shown when unavailable. */
+  readonly installOptions: readonly ContainerRuntimeInstallOption[]
+  /** Whether local container provisioning can proceed right now. */
+  readonly canProvisionLocalContainer: boolean
+  /** Whether an alternative isolated provider (SSH / Cloud) is configured. */
+  readonly hasAlternativeIsolatedProvider: boolean
+  /** Names of other available providers (`ssh`, `cloud`, etc.). */
+  readonly otherProviders: readonly string[]
+  /** Default size preset recommended by the runtime service. */
+  readonly defaultSizePreset: DeskSizePreset
+}
+
+/** Snapshot returned by `environmentView.listDesks`. */
+export interface DeskListSnapshot {
+  /** Ordered desks for the Desktop Strip. */
+  readonly desks: readonly DeskItem[]
+  /** Suggested active desk id for the current Session. */
+  readonly activeDeskId: string
+  /** Agents without a virtual computer that can be given one via `"+"`. */
+  readonly agentsWithoutComputer: readonly AgentWithoutComputer[]
+  /** Live `DK-4` local container runtime readiness and onboarding metadata. */
+  readonly containerRuntime: ContainerRuntimeReadiness
+  /** Configured Desktop Strip visible-only thumbnail refresh interval in milliseconds. */
+  readonly thumbnailIntervalMs: number
+  /** Configured thumbnail width in pixels (`152`). */
+  readonly thumbnailWidth: number
+  /** Configured thumbnail height in pixels (`95`). */
+  readonly thumbnailHeight: number
+}
+
+/** On-demand batch of `152×95` Desktop Strip thumbnails. */
+export interface DeskThumbnailBatch {
+  /** Map from desk id to latest encoded thumbnail frame. */
+  readonly frames: Readonly<Record<string, DeskThumbnailFrame>>
+}
+
+/** Closed union of DK-3 agent computer lifecycle operations. */
+export type DeskLifecycleRequest =
+  | {
+    readonly action: 'give'
+    readonly residentId: string
+    readonly sizePreset: DeskSizePreset
+    readonly source: DeskProviderSource
+    readonly sshProfileId?: string | undefined
+    readonly registryMirror?: string | undefined
+  }
+  | {
+    readonly action: 'wake'
+    readonly environmentId: string
+  }
+  | {
+    readonly action: 'sleep'
+    readonly environmentId: string
+  }
+  | {
+    readonly action: 'restart'
+    readonly environmentId: string
+  }
+  | {
+    readonly action: 'reset'
+    readonly environmentId: string
+    readonly confirmed: true
+  }
+  | {
+    readonly action: 'remove'
+    readonly residentId?: string | undefined
+    readonly environmentId: string
+    readonly confirmed: true
+    readonly keepVolumes?: boolean | undefined
+  }
+
+/** Outcome of opening full-screen mode from `"Expand"` on `This computer`. */
+export interface OpenFullScreenResult {
+  /** Whether full-screen mode opened or focused an active screen session. */
+  readonly opened: boolean
+  /** Opened or reused screen session id when available. */
+  readonly screenSessionId?: string | undefined
+  /** Current screen session state kind when available. */
+  readonly state?: string | undefined
+  /** Structured failure code when full-screen mode could not open. */
+  readonly errorCode?: string | undefined
+  /** Concise English diagnostic message when `opened === false`. */
+  readonly message?: string | undefined
+}
+
+/** Default agent browser launch mode (`BT-3`). */
+export type BrowserModeSetting = 'builtin-tab' | 'external-browser'
+
+/** Site navigation confirmation posture (`BT-3`). */
+export type BrowserSitePolicyModeSetting = 'any' | 'ask-new' | 'listed-only'
+
+/** Full-screen computer use action speed preset (`CU-11`). */
+export type FullScreenSpeedSetting = 'deliberate' | 'balanced' | 'fast'
+
+/** Voice streaming privacy mode (`CU-11`). */
+export type VoiceStreamingModeSetting = 'local' | 'cloud'
+
+/** Idle sleep timeout for agent virtual computers (`DK-7`). */
+export type IdleSleepTimeoutSetting = '5m' | '15m' | '1h' | 'never'
+
+/** Live OS permission status row in Settings › Computer use › Full screen. */
+export interface ScreenPermissionItem {
+  /** OS permission identifier. */
+  readonly id: 'screen-recording' | 'accessibility' | 'microphone'
+  /** Whether the OS permission is currently granted. */
+  readonly granted: boolean
+  /** Whether this permission is required for core full-screen control. */
+  readonly required: boolean
+}
+
+/** Browser subsection state (`BT-3`) in Settings › Computer use. */
+export interface ComputerUseBrowserSettings {
+  /** Default browser mode for agents (`builtin-tab` or `external-browser`). */
+  readonly mode: BrowserModeSetting
+  /** Whether agents use an isolated persistent browser profile partition. */
+  readonly separateProfile: boolean
+  /** Site navigation access policy (`any`, `ask-new`, `listed-only`). */
+  readonly sitePolicyMode: BrowserSitePolicyModeSetting
+  /** Allowed host/origin patterns when `sitePolicyMode === 'listed-only'`. */
+  readonly allowedOrigins: readonly string[]
+  /** Blocked host/origin patterns across all modes. */
+  readonly blockedOrigins: readonly string[]
+  /** Display path of the workspace-confined downloads folder. */
+  readonly downloadFolder: string
+  /** Per-agent persistent browser partitions that can be cleared. */
+  readonly partitions: readonly {
+    readonly residentId: string
+    readonly name: string
+    readonly partitionKey: string
+    readonly activeTab: boolean
+  }[]
+}
+
+/** Full-screen subsection state (`CU-11`) in Settings › Computer use. */
+export interface ComputerUseFullScreenSettings {
+  /** Whether full-screen computer use on this machine is enabled. */
+  readonly enabled: boolean
+  /** Global accelerator string (default `'Control+Alt+Space'`). */
+  readonly shortcut: string
+  /** Optional conflict description if the shortcut could not be registered. */
+  readonly shortcutConflict?: string | undefined
+  /** Live OS permission rows (`screen-recording`, `accessibility`, `microphone`). */
+  readonly permissions: readonly ScreenPermissionItem[]
+  /** Action speed preset (`deliberate`, `balanced`, `fast`). */
+  readonly speed: FullScreenSpeedSetting
+  /** Confirmation posture for sensitive actions on the person's desktop. */
+  readonly confirmationPosture: 'always-confirm-sensitive' | 'confirm-all'
+  /** Natural-language preferences ("How you like things done") persisted for full-screen work. */
+  readonly preferencesText: string
+  /** Voice input streaming mode (`local` by default, `cloud` strictly opt-in). */
+  readonly voiceMode: VoiceStreamingModeSetting
+  /** Status of the local streaming speech model. */
+  readonly voiceModelStatus: 'ready' | 'downloading' | 'not-installed'
+  /** Display name of the local speech model (`Whisper Small`, etc.). */
+  readonly voiceModelLabel: string
+  /** Whether the person has already dismissed the first-use sheet. */
+  readonly firstUseSheetSeen: boolean
+}
+
+/** Agents' computers subsection state (`DK-7`) in Settings › Computer use. */
+export interface ComputerUseAgentsComputersSettings {
+  /** Live `DK-4` local container runtime probe & install guidance. */
+  readonly containerRuntime: ContainerRuntimeReadiness
+  /** Default size preset for newly provisioned agent computers. */
+  readonly defaultSizePreset: DeskSizePreset
+  /** Default compute source (`local-docker`, `remote-ssh`, `cloud`). */
+  readonly defaultSource: DeskProviderSource
+  /** Optional saved SSH profile id when using `remote-ssh`. */
+  readonly sshProfileId?: string | undefined
+  /** Optional cloud provider endpoint when using `cloud`. */
+  readonly cloudEndpoint?: string | undefined
+  /** Optional container registry mirror URL (Q3). */
+  readonly registryMirror?: string | undefined
+  /** Idle sleep timeout for running agent computers. */
+  readonly idleSleep: IdleSleepTimeoutSetting
+  /** Whether agent computers keep persistent workspace volumes & sign-ins across sleep/wake. */
+  readonly keepFilesAndSignIns: boolean
+  /** Per-agent virtual computer toggle rows. */
+  readonly agents: readonly {
+    readonly residentId: string
+    readonly name: string
+    readonly hasComputer: boolean
+    readonly environmentId?: string | undefined
+    readonly status?: 'running' | 'suspended' | 'provisioning' | 'unavailable' | undefined
+    readonly sizePreset?: DeskSizePreset | undefined
+    readonly source?: DeskProviderSource | undefined
+  }[]
+}
+
+/** Complete Settings › Computer use snapshot (`CU-11` + `BT-3` + `DK-7`). */
+export interface ComputerUseSettingsSnapshot {
+  /** Browser subsection (`BT-3`). */
+  readonly browser: ComputerUseBrowserSettings
+  /** Full-screen subsection (`CU-11`). */
+  readonly fullScreen: ComputerUseFullScreenSettings
+  /** Agents' computers subsection (`DK-7`). */
+  readonly agentsComputers: ComputerUseAgentsComputersSettings
+}
+
+/** Partial update accepted by `environmentView.updateComputerUseSettings`. */
+export interface ComputerUseSettingsPatch {
+  readonly browser?: Partial<Pick<
+    ComputerUseBrowserSettings,
+    'mode' | 'separateProfile' | 'sitePolicyMode' | 'allowedOrigins' | 'blockedOrigins'
+  >> | undefined
+  readonly fullScreen?: Partial<Pick<
+    ComputerUseFullScreenSettings,
+    'enabled' | 'shortcut' | 'speed' | 'confirmationPosture' | 'preferencesText' | 'voiceMode' | 'firstUseSheetSeen'
+  >> | undefined
+  readonly agentsComputers?: Partial<Pick<
+    ComputerUseAgentsComputersSettings,
+    'defaultSizePreset' | 'defaultSource' | 'sshProfileId' | 'cloudEndpoint' | 'registryMirror' | 'idleSleep' | 'keepFilesAndSignIns'
+  >> | undefined
+}
+
 /** One item of the downlink of an attached view. */
 export type ViewFrame =
   | {
@@ -300,6 +661,14 @@ export type ViewFrame =
     readonly active: boolean
     /** Optional explanation shown in the step-in verification card. */
     readonly reason?: string | undefined
+  }
+  | {
+    /** Structured status of the Host desktop screen provider (ready, unavailable, or missing OS permission). */
+    readonly type: 'host-status'
+    /** Stable machine-readable status code localized by the Client UI. */
+    readonly code: HostDesktopStatusCode
+    /** Concise diagnostic message without Host filesystem paths. */
+    readonly message: string
   }
   | {
     /** The stream ends after this frame. */
@@ -408,5 +777,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
     'environmentView/input-release-failed': Record<string, never>
     /** The Client sent input outside the accepted ranges. */
     'environmentView/invalid-input': Record<string, never>
+    /** A requested container/computer provider is unavailable on this machine. */
+    'environmentView/provider-unavailable': Record<string, never>
   }
 }
