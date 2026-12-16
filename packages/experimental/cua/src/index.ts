@@ -16,6 +16,7 @@ import { NativeClient, NativeError, type NativeClientConfig, type NativeChannelF
 import { ApplicationAuthorizationResult, ApplicationAccess } from './application-access.ts'
 import type { CuaApplicationGrant, CuaApplicationId } from './application-types.ts'
 import type {
+  CuaActionIntent,
   CuaAnnotateMark,
   CuaAppHandle,
   CuaAppIdentity,
@@ -70,6 +71,17 @@ import {
   type ReplayObservedState,
   type SkillReplayRuntime,
 } from './skill-compiler.ts'
+import {
+  buildCuaEnvironmentFingerprint,
+  CuaBeforeActionError,
+  evaluateCuaSkillEnvironmentCompatibility,
+  ingestCompiledSkillCandidate,
+  isCuaBeforeActionError,
+  recallCuaSkillsFromMemory,
+  reconstructCompiledSkillFromProcedure,
+  recordCompiledSkillReplayOutcome,
+  type CuaEnvironmentFingerprint,
+} from './procedure-memory.ts'
 export { CuaCoordinates } from './coordinates.ts'
 export {
   AnnotateResult,
@@ -98,6 +110,7 @@ export type {
 export * from './tree-diff.ts'
 export * from './router.ts'
 export * from './skill-compiler.ts'
+export * from './procedure-memory.ts'
 export * from './mcp-server.ts'
 export * from './drivers/windows-driver.ts'
 export * from './drivers/linux-driver.ts'
@@ -283,7 +296,7 @@ export async function enforceCuaBeforeAction(ctx: Context, action: CuaBeforeActi
     case 'allow':
       return
     case 'refuse':
-      throw new NativeError(decision.code, decision.message)
+      throw new CuaBeforeActionError(decision.code, decision.message)
     case 'ask': {
       const rawApproval: unknown = ctx.get('approval' as string)
       if (
@@ -292,7 +305,7 @@ export async function enforceCuaBeforeAction(ctx: Context, action: CuaBeforeActi
         || !('request' in rawApproval)
         || typeof rawApproval.request !== 'function'
       ) {
-        throw new NativeError(
+        throw new CuaBeforeActionError(
           'APPROVAL_UNAVAILABLE',
           decision.approval.reason ?? 'CUA action requires approval, but no approval service is available',
         )
@@ -313,14 +326,14 @@ export async function enforceCuaBeforeAction(ctx: Context, action: CuaBeforeActi
         case 'allowed-once':
           return
         case 'rejected':
-          throw new NativeError(
+          throw new CuaBeforeActionError(
             'APPROVAL_DENIED',
             decision.approval.reason ?? 'CUA action was rejected by the user',
           )
         case 'cancelled':
-          throw new NativeError('APPROVAL_CANCELLED', 'CUA action approval was cancelled')
+          throw new CuaBeforeActionError('APPROVAL_CANCELLED', 'CUA action approval was cancelled')
         case 'unavailable':
-          throw new NativeError(
+          throw new CuaBeforeActionError(
             'APPROVAL_UNAVAILABLE',
             decision.approval.reason ?? 'CUA action approval is unavailable',
           )
@@ -569,15 +582,28 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     readonly nodes: readonly CompressedUiNode[]
     readonly stateHash: string
   }
+  interface CompiledSkillProcedureLink {
+    readonly procedureId: string
+    readonly residentId: string
+    readonly environmentFingerprint: CuaEnvironmentFingerprint
+  }
+  interface ReplayGuardHint {
+    readonly role?: string | undefined
+    readonly title?: string | undefined
+    readonly declaredIntent?: CuaActionIntent | undefined
+    readonly bounds?: CuaBounds | undefined
+  }
   const clients = new Map<Agent, NativeClient>()
   const lastTrees = new WeakMap<Agent, Map<string, CachedAppTree>>()
   const lastWindows = new WeakMap<Agent, Map<string, readonly CuaWindowInfo[]>>()
   const appIdentities = new WeakMap<Agent, Map<string, CuaAppIdentity>>()
   const lastFrameAttachmentId = new WeakMap<Agent, string>()
+  const lastDisplayScale = new WeakMap<Agent, number>()
   const lastAppHandles = new WeakMap<Agent, string>()
   const traceRecorder = new CuaTraceRecorder()
   const activeTraces = new WeakMap<Agent, string>()
   const compiledSkills = new Map<string, CompiledCuaSkill>()
+  const compiledSkillProcedures = new Map<string, CompiledSkillProcedureLink>()
   const compiledSkillDisposers = new Map<string, () => void>()
   const lifetime = new AbortController()
   const router = ensureCuaRouter(ctx)
@@ -608,7 +634,9 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           lastWindows.delete(agent)
           appIdentities.delete(agent)
           lastFrameAttachmentId.delete(agent)
+          lastDisplayScale.delete(agent)
           lastAppHandles.delete(agent)
+          activeTraces.delete(agent)
           access.forget(agent)
           ownerCleanups.delete(agent)
         }
@@ -647,7 +675,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         targetNode: matched,
       }
     }
-    const callNative = async (rawRequest: CuaOperation, execution: Readonly<CuaExecution>) => {
+    const callNative = async (
+      rawRequest: CuaOperation,
+      execution: Readonly<CuaExecution>,
+      replayGuardHint?: ReplayGuardHint,
+    ) => {
       const agent = execution.agent
       const signal = execution.signal
       signal.throwIfAborted()
@@ -693,6 +725,9 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           }
         }
         lastFrameAttachmentId.set(agent, attachment.attachmentId)
+        if (typeof screenshot.scaleFactor === 'number' && Number.isFinite(screenshot.scaleFactor) && screenshot.scaleFactor > 0) {
+          lastDisplayScale.set(agent, screenshot.scaleFactor)
+        }
         const base64Data = Buffer.from(image.data).toString('base64')
         const previewEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
         previewEmitter.emit('cua/preview-frame', {
@@ -735,15 +770,17 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
             }
             : typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
               ? { x: rawParams.x, y: rawParams.y, width: 0, height: 0 }
-              : windowRecord?.bounds)
-        const targetTitle = matchedNode?.name || windowRecord?.title || storedApp?.name
+              : windowRecord?.bounds ?? replayGuardHint?.bounds)
+        const targetRole = matchedNode?.role ?? replayGuardHint?.role
+        const targetTitle = matchedNode?.name || replayGuardHint?.title || windowRecord?.title || storedApp?.name
         const beforeTarget: CuaBeforeActionTarget = {
           app: appIdentity,
-          ...(matchedNode?.role === undefined ? {} : { role: matchedNode.role }),
+          ...(targetRole === undefined ? {} : { role: targetRole }),
           ...(targetTitle === undefined || targetTitle.length === 0 ? {} : { title: targetTitle }),
           ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
         }
         const parsedIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
+        const effectiveIntent = parsedIntent.success ? parsedIntent.data : replayGuardHint?.declaredIntent
         const residentId = residentIdOfAgent(ctx, agent)
         const frameAttachmentId = lastFrameAttachmentId.get(agent)
         const modifiers = Array.isArray(rawParams.modifiers)
@@ -755,7 +792,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ...(residentId === undefined ? {} : { residentId }),
           target: beforeTarget,
           action: request.method,
-          ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
+          ...(effectiveIntent === undefined ? {} : { declaredIntent: effectiveIntent }),
           ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
           ...(modifiers === undefined ? {} : { modifiers }),
           ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
@@ -865,6 +902,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const postHash = typeof result === 'object' && !Array.isArray(result) && typeof result.stateHash === 'string'
           ? result.stateHash
           : preStateHash
+        const parsedStepIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
         traceRecorder.recordStep(traceId, {
           preStateHash,
           postStateHash: postHash,
@@ -883,6 +921,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ...(typeof rawParams.value === 'string' ? { inputValue: rawParams.value } : {}),
           ...(typeof rawParams.text === 'string' ? { inputValue: rawParams.text } : {}),
           ...(typeof rawParams.key === 'string' ? { key: rawParams.key } : {}),
+          ...(parsedStepIntent.success ? { declaredIntent: parsedStepIntent.data } : {}),
           postAssertion: { requireStateChange: false },
           latencyMs: actionLatencyMs,
           verified: true,
@@ -1011,9 +1050,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       return result
     }
     const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp', 'annotate'])
+    type CuaToolExecution = Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]
     const executeNative = async (
       args: Record<string, unknown>,
-      execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1],
+      execution: CuaToolExecution,
+      replayGuardHint?: ReplayGuardHint,
     ) => {
       const request = Request.parse(args)
       const agent = executionAgent(execution)
@@ -1061,7 +1102,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const nativeClient = client
         const dispatch = async (signal: AbortSignal) => {
           const scoped = { ...execution, agent, signal, nativeClient, coordinates: owner.coordinates }
-          const result = await callNative(request, scoped)
+          const result = await callNative(request, scoped, replayGuardHint)
           signal.throwIfAborted()
           return result
         }
@@ -1090,6 +1131,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       }
       compiledSkillDisposers.clear()
       compiledSkills.clear()
+      compiledSkillProcedures.clear()
       const permissions = Promise.allSettled([access.dispose()])
       await Promise.allSettled(pending.keys())
       const owners = [...ownerCleanups.values()]
@@ -1113,6 +1155,10 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         return await executeNative(args, execution)
       },
     }
+    const jsonTextOutput = {
+      schema: {},
+      render: (_args: unknown, value: JsonValue): ContentBlock[] => [{ type: 'text', text: JSON.stringify(value) }],
+    }
     const compileSkillTool = {
       name: 'cua_compile_skill',
       description: 'Compile the Agent’s recorded verified CUA GUI trajectory into a parameterized zero-token deterministic verify_and_retry skill persisted to ~/.orsus/skills and registered in ctx.skills.',
@@ -1127,8 +1173,8 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         },
         additionalProperties: false,
       } satisfies Record<string, JsonValue>,
-      output: { schema: {}, render: (_args: unknown, value: JsonValue): ContentBlock[] => [{ type: 'text', text: JSON.stringify(value) }] },
-      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]): Promise<JsonValue> {
+      output: jsonTextOutput,
+      async execute(args: Record<string, unknown>, execution: CuaToolExecution): Promise<JsonValue> {
         const agent = executionAgent(execution)
         const requestedTraceId = typeof args.traceId === 'string' && args.traceId.length > 0
           ? args.traceId
@@ -1150,6 +1196,27 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const registered = await registerCompiledSkill(ctx, skill, { persistDir })
         compiledSkills.set(skill.name, skill)
         compiledSkillDisposers.set(skill.name, registered.dispose)
+        const residentId = residentIdOfAgent(ctx, agent) ?? String(agent.id)
+        const appHandleForTrace = trace.appSelector ?? lastAppHandles.get(agent)
+        const appIdentity = appHandleForTrace === undefined ? undefined : appIdentities.get(agent)?.get(appHandleForTrace)
+        const environmentFingerprint = buildCuaEnvironmentFingerprint({
+          app: appIdentity,
+          displayScale: lastDisplayScale.get(agent),
+        })
+        const memoryIngest = await ingestCompiledSkillCandidate(ctx, {
+          residentId,
+          skill,
+          trace,
+          environmentFingerprint,
+          sessionId: String(agent.id),
+        })
+        if (memoryIngest.ingested) {
+          compiledSkillProcedures.set(skill.name, {
+            procedureId: memoryIngest.record.procedureId,
+            residentId,
+            environmentFingerprint: memoryIngest.record.environmentFingerprint,
+          })
+        }
         return {
           name: skill.name,
           description: skill.description,
@@ -1164,6 +1231,22 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           registeredInCatalog: registered.registeredInCatalog,
           ...(registered.persistedSkillPath === undefined ? {} : { persistedSkillPath: registered.persistedSkillPath }),
           ...(registered.persistedSourcePath === undefined ? {} : { persistedSourcePath: registered.persistedSourcePath }),
+          environmentFingerprint: {
+            os: environmentFingerprint.os,
+            arch: environmentFingerprint.arch,
+            ...(environmentFingerprint.appBundleId === undefined ? {} : { appBundleId: environmentFingerprint.appBundleId }),
+            ...(environmentFingerprint.appName === undefined ? {} : { appName: environmentFingerprint.appName }),
+            ...(environmentFingerprint.appVersion === undefined ? {} : { appVersion: environmentFingerprint.appVersion }),
+            ...(environmentFingerprint.displayScale === undefined ? {} : { displayScale: environmentFingerprint.displayScale }),
+          },
+          ingestedInMemory: memoryIngest.ingested,
+          ...(memoryIngest.ingested
+            ? {
+              procedureId: memoryIngest.record.procedureId,
+              factId: memoryIngest.record.factId,
+              reviewState: memoryIngest.record.reviewState,
+            }
+            : {}),
         }
       },
     }
@@ -1184,17 +1267,67 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         required: ['skillName'],
         additionalProperties: false,
       } satisfies Record<string, JsonValue>,
-      output: { schema: {}, render: (_args: unknown, value: JsonValue): ContentBlock[] => [{ type: 'text', text: JSON.stringify(value) }] },
-      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]): Promise<JsonValue> {
+      output: jsonTextOutput,
+      async execute(args: Record<string, unknown>, execution: CuaToolExecution): Promise<JsonValue> {
         const agent = executionAgent(execution)
         const skillName = typeof args.skillName === 'string' ? args.skillName : ''
-        const skill = compiledSkills.get(skillName)
-        if (skill === undefined) {
-          throw new Error(`Unknown compiled CUA skill "${skillName}"`)
-        }
+        const residentId = residentIdOfAgent(ctx, agent) ?? String(agent.id)
         const appHandle = typeof args.appHandle === 'string' && args.appHandle.length > 0
           ? args.appHandle
           : lastAppHandles.get(agent)
+        const appIdentity = appHandle === undefined ? undefined : appIdentities.get(agent)?.get(appHandle)
+        const currentFingerprint = buildCuaEnvironmentFingerprint({
+          app: appIdentity,
+          displayScale: lastDisplayScale.get(agent),
+        })
+        let skill = compiledSkills.get(skillName)
+        let procedureLink = compiledSkillProcedures.get(skillName)
+        if (skill === undefined) {
+          const recalled = await recallCuaSkillsFromMemory(ctx, {
+            residentId,
+            query: skillName,
+            currentFingerprint,
+            onlyCompatible: false,
+            limit: 20,
+          })
+          const exact = recalled.find(match =>
+            match.procedure.skillName === skillName || match.procedure.procedureId === skillName,
+          )
+          if (exact === undefined) {
+            throw new Error(`Unknown compiled CUA skill "${skillName}"`)
+          }
+          if (!exact.compatibility.compatible) {
+            const reasons = exact.compatibility.differences
+              .filter(diff => diff.severity === 'incompatible')
+              .map(diff => diff.reason)
+              .join('; ')
+            throw new NativeError(
+              'ENVIRONMENT_FINGERPRINT_MISMATCH',
+              `Cannot replay CUA procedure "${exact.procedure.skillName}": ${reasons}`,
+            )
+          }
+          skill = reconstructCompiledSkillFromProcedure(exact.procedure)
+          procedureLink = {
+            procedureId: exact.procedure.procedureId,
+            residentId,
+            environmentFingerprint: exact.procedure.environmentFingerprint,
+          }
+        } else if (procedureLink !== undefined) {
+          const compatibility = evaluateCuaSkillEnvironmentCompatibility(
+            procedureLink.environmentFingerprint,
+            currentFingerprint,
+          )
+          if (!compatibility.compatible) {
+            const reasons = compatibility.differences
+              .filter(diff => diff.severity === 'incompatible')
+              .map(diff => diff.reason)
+              .join('; ')
+            throw new NativeError(
+              'ENVIRONMENT_FINGERPRINT_MISMATCH',
+              `Cannot replay CUA skill "${skill.name}": ${reasons}`,
+            )
+          }
+        }
         if (appHandle === undefined) {
           throw new NativeError('APP_ACCESS_REQUIRED', 'Select an application with getApp or pass appHandle before replaying a CUA skill')
         }
@@ -1203,6 +1336,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           : {}
         let latestWindowId: number | undefined
         const runtime: SkillReplayRuntime = {
+          isFatalStepError: isCuaBeforeActionError,
           async observeState(signal): Promise<ReplayObservedState> {
             const stateResult = await executeNative(
               { method: 'getState', params: { appHandle } },
@@ -1220,12 +1354,21 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           },
           async executeStep(step: CuaTraceStep, tier: ActionTier, resolvedValue: string | undefined, signal): Promise<void> {
             const scopedExec = { ...execution, signal: signal ?? execution.signal }
+            const guardHint: ReplayGuardHint = {
+              ...(step.semanticAnchor.role === undefined ? {} : { role: step.semanticAnchor.role }),
+              title: step.semanticAnchor.name || step.intent,
+              ...(step.declaredIntent === undefined ? {} : { declaredIntent: step.declaredIntent }),
+              ...(step.fallbackCoords === undefined
+                ? {}
+                : { bounds: { x: step.fallbackCoords[0], y: step.fallbackCoords[1], width: 0, height: 0 } }),
+            }
+            const intentParam = step.declaredIntent === undefined ? {} : { intent: step.declaredIntent }
             if (step.action === 'pressKey' && step.key !== undefined) {
-              await executeNative({ method: 'pressKey', params: { appHandle, key: step.key } }, scopedExec)
+              await executeNative({ method: 'pressKey', params: { appHandle, key: step.key, ...intentParam } }, scopedExec, guardHint)
               return
             }
             if (step.action === 'typeText' && resolvedValue !== undefined) {
-              await executeNative({ method: 'typeText', params: { appHandle, text: resolvedValue } }, scopedExec)
+              await executeNative({ method: 'typeText', params: { appHandle, text: resolvedValue, ...intentParam } }, scopedExec, guardHint)
               return
             }
             if (step.action === 'waitForNode') {
@@ -1234,30 +1377,54 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
             }
             if (tier !== 'L2' && step.semanticAnchor.shortId !== undefined) {
               if (step.action === 'click') {
-                await executeNative({ method: 'click', params: { appHandle, targetId: step.semanticAnchor.shortId } }, scopedExec)
+                await executeNative(
+                  { method: 'click', params: { appHandle, targetId: step.semanticAnchor.shortId, ...intentParam } },
+                  scopedExec,
+                  guardHint,
+                )
                 return
               }
               if (step.action === 'setValue' && resolvedValue !== undefined) {
-                await executeNative({ method: 'setValue', params: { appHandle, targetId: step.semanticAnchor.shortId, value: resolvedValue } }, scopedExec)
+                await executeNative(
+                  { method: 'setValue', params: { appHandle, targetId: step.semanticAnchor.shortId, value: resolvedValue, ...intentParam } },
+                  scopedExec,
+                  guardHint,
+                )
                 return
               }
               if (step.action === 'hover') {
-                await executeNative({ method: 'hover', params: { appHandle, targetId: step.semanticAnchor.shortId } }, scopedExec)
+                await executeNative(
+                  { method: 'hover', params: { appHandle, targetId: step.semanticAnchor.shortId } },
+                  scopedExec,
+                  guardHint,
+                )
                 return
               }
             }
             if (step.fallbackCoords !== undefined && latestWindowId !== undefined) {
               const [x, y] = step.fallbackCoords
               if (step.action === 'click') {
-                await executeNative({ method: 'click', params: { appHandle, windowId: latestWindowId, x, y } }, scopedExec)
+                await executeNative(
+                  { method: 'click', params: { appHandle, windowId: latestWindowId, x, y, ...intentParam } },
+                  scopedExec,
+                  guardHint,
+                )
                 return
               }
               if (step.action === 'hover') {
-                await executeNative({ method: 'hover', params: { appHandle, windowId: latestWindowId, x, y } }, scopedExec)
+                await executeNative(
+                  { method: 'hover', params: { appHandle, windowId: latestWindowId, x, y } },
+                  scopedExec,
+                  guardHint,
+                )
                 return
               }
               if (step.action === 'scroll') {
-                await executeNative({ method: 'scroll', params: { appHandle, windowId: latestWindowId, x, y, deltaLinesX: 0, deltaLinesY: -3 } }, scopedExec)
+                await executeNative(
+                  { method: 'scroll', params: { appHandle, windowId: latestWindowId, x, y, deltaLinesX: 0, deltaLinesY: -3 } },
+                  scopedExec,
+                  guardHint,
+                )
                 return
               }
             }
@@ -1265,7 +1432,41 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           },
         }
         const replay = await replayCompiledSkill(skill, runtime, rawParams, { signal: execution.signal })
-        return JSON.parse(JSON.stringify(replay)) as JsonValue
+        const failedStep = replay.stepOutcomes.find(outcome => !outcome.ok)
+        const recordedOutcome = procedureLink === undefined
+          ? { recorded: false as const }
+          : await recordCompiledSkillReplayOutcome(ctx, {
+            residentId: procedureLink.residentId,
+            procedureId: procedureLink.procedureId,
+            outcome: {
+              succeeded: replay.ok,
+              ...(failedStep === undefined ? {} : { failedStepIndex: failedStep.stepIndex }),
+              ...(replay.failure === undefined ? {} : { reason: replay.failure }),
+              environmentFingerprint: currentFingerprint,
+              sessionId: String(agent.id),
+              ...(replay.haltedByGuard === true ? { haltedByGuard: true } : {}),
+              ...(replay.guardCode === undefined ? {} : { guardCode: replay.guardCode }),
+            },
+          })
+        if (replay.haltedByGuard === true) {
+          throw new CuaBeforeActionError(
+            replay.guardCode ?? 'GUARD_REFUSED',
+            replay.failure ?? `CUA skill "${skill.name}" halted by before-action guard`,
+          )
+        }
+        const serializedReplay = JSON.parse(JSON.stringify(replay)) as Record<string, JsonValue>
+        if (recordedOutcome.recorded) {
+          return {
+            ...serializedReplay,
+            procedureId: recordedOutcome.procedure.procedureId,
+            outcomeRecorded: true,
+            supportCount: recordedOutcome.procedure.supportCount,
+            counterexampleCount: recordedOutcome.procedure.counterexampleCount,
+            driftDetected: recordedOutcome.driftDetected,
+            demotionEligible: recordedOutcome.demotionEligible,
+          }
+        }
+        return serializedReplay
       },
     }
     yield ctx.computerUse.claimToolSlot(() => {

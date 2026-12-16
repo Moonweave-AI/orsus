@@ -12,6 +12,7 @@ import type { Context } from '@moonweaveai/cordis'
 import { writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import type { ActionTier } from './router.ts'
 import type { CompressedUiNode } from './tree-diff.ts'
+import type { CuaActionIntent } from './types.ts'
 
 /** Semantic anchor captured during trajectory recording for deterministic L0 -> L1 -> L2 replay. */
 export interface TraceSemanticAnchor {
@@ -74,6 +75,8 @@ export interface CuaTraceStep {
   readonly parameterName?: string | undefined
   /** Key chord when `action === 'pressKey'`. */
   readonly key?: string | undefined
+  /** Optional model-declared committing intent preserved for guard checks on replay. */
+  readonly declaredIntent?: CuaActionIntent | undefined
   /** State assertion verified immediately after replay dispatch. */
   readonly postAssertion: TracePostAssertion
   /** Recorded step latency in milliseconds. */
@@ -181,6 +184,20 @@ export interface ReplayObservedState {
 /** Execution runtime supplied to {@link replayCompiledSkill}. */
 export interface SkillReplayRuntime {
   /**
+   * Optional pre-dispatch guard check executed before every step attempt.
+   * Any error thrown by `beforeStep` halts replay immediately without retrying or calling `executeStep`.
+   * @param step - compiled trajectory step.
+   * @param tier - current escalation tier (`L0`, `L1`, or `L2`).
+   * @param resolvedValue - parameterized input value when applicable.
+   * @param signal - optional cancellation signal.
+   */
+  beforeStep?(
+    step: CuaTraceStep,
+    tier: ActionTier,
+    resolvedValue: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void>
+  /**
    * Dispatch a single compiled step using the specified tier.
    * @param step - compiled trajectory step.
    * @param tier - current escalation tier (`L0`, `L1`, or `L2`).
@@ -199,6 +216,13 @@ export interface SkillReplayRuntime {
    * @returns observed nodes, hash, URL, and window title.
    */
   observeState(signal?: AbortSignal): Promise<ReplayObservedState>
+  /**
+   * Classify errors (such as `cua/before-action` refusals or approval denials) that must halt replay
+   * immediately without retrying or escalating to fallback tiers.
+   * @param error - thrown error from `executeStep`.
+   * @returns `true` when replay must stop immediately with zero further attempts.
+   */
+  isFatalStepError?(error: unknown): boolean
 }
 
 /** Verification outcome for one step of a deterministic skill replay. */
@@ -217,6 +241,10 @@ export interface SkillReplayStepOutcome {
   readonly latencyMs: number
   /** Diagnostic message when verification failed. */
   readonly failureReason?: string | undefined
+  /** `true` when this step was halted immediately by a guard or approval check. */
+  readonly haltedByGuard?: boolean | undefined
+  /** Structured guard or approval error code when `haltedByGuard` is `true`. */
+  readonly guardCode?: string | undefined
 }
 
 /** Aggregate result returned by {@link replayCompiledSkill}. */
@@ -239,6 +267,10 @@ export interface SkillReplayResult {
   readonly stepOutcomes: readonly SkillReplayStepOutcome[]
   /** Failure summary when `ok` is `false`. */
   readonly failure?: string | undefined
+  /** `true` when replay stopped immediately because `cua/before-action` refused or denied a step. */
+  readonly haltedByGuard?: boolean | undefined
+  /** Structured guard or approval error code when `haltedByGuard` is `true`. */
+  readonly guardCode?: string | undefined
 }
 
 /** Registration options for {@link registerCompiledSkill}. */
@@ -592,6 +624,8 @@ export async function replayCompiledSkill(
     const ladder = tierLadderFrom(step.tier)
     let matchedTier: ActionTier = step.tier
     let stepOk = false
+    let haltedByGuard = false
+    let guardCode: string | undefined
     let retries = 0
     let lastReason = 'Step verification failed'
 
@@ -605,6 +639,19 @@ export async function replayCompiledSkill(
         retries += 1
         totalRetries += 1
       }
+      if (runtime.beforeStep !== undefined) {
+        try {
+          await runtime.beforeStep(step, tier, resolvedValue, options.signal)
+        } catch (error) {
+          options.signal?.throwIfAborted()
+          haltedByGuard = true
+          guardCode = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : undefined
+          lastReason = error instanceof Error ? error.message : String(error)
+          break
+        }
+      }
       try {
         await runtime.executeStep(step, tier, resolvedValue, options.signal)
         const postState = await runtime.observeState(options.signal)
@@ -615,7 +662,15 @@ export async function replayCompiledSkill(
         }
         lastReason = checked.reason
       } catch (error) {
+        options.signal?.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
+        if (runtime.isFatalStepError?.(error) === true) {
+          haltedByGuard = true
+          guardCode = typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : undefined
+          break
+        }
       }
     }
 
@@ -629,6 +684,8 @@ export async function replayCompiledSkill(
       retries,
       latencyMs,
       ...(stepOk ? {} : { failureReason: lastReason }),
+      ...(haltedByGuard ? { haltedByGuard: true } : {}),
+      ...(guardCode === undefined ? {} : { guardCode }),
     })
 
     if (!stepOk) {
@@ -641,7 +698,11 @@ export async function replayCompiledSkill(
         totalLatencyMs: Math.max(0, now() - startedAt),
         tokensUsed: 0,
         stepOutcomes,
-        failure: `Step ${step.index} (${step.intent}) failed after ${retries} retries: ${lastReason}`,
+        ...(haltedByGuard ? { haltedByGuard: true } : {}),
+        ...(guardCode === undefined ? {} : { guardCode }),
+        failure: haltedByGuard
+          ? `Step ${step.index} (${step.intent}) halted by guard${guardCode === undefined ? '' : ` (${guardCode})`}: ${lastReason}`
+          : `Step ${step.index} (${step.intent}) failed after ${retries} retries: ${lastReason}`,
       }
     }
   }

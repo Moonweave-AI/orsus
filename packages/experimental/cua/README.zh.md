@@ -39,6 +39,8 @@ kind: "package-library"
 
 `getCapabilities` 返回 `fullDisplay: boolean`。当 `fullDisplay` 为 `true` 时，`screenshot`、`click`、`drag`、`scroll`、`typeText` 和 `pressKey` 接受不含 `appHandle` 的显示器级参数，并保留 `relative: true` 的千分比整数坐标；当 `fullDisplay` 为 `false` 时，显示器级调用返回 `FULL_DISPLAY_UNSUPPORTED`。输入方法（`click`、`typeText`、`pressKey`、`setValue`、`paste`、`drag`、`performSecondaryAction`）接受可选的 `intent`（`send`、`submit`、`delete`、`publish`、`pay`、`none`），在原生分派前由 Host 移除。`annotate` 通过 `cua/activity` 绘制带编号和标签的覆盖标记，不发送操作系统输入并原样返回 `marks`。每个输入动作和 `annotate` 通过 `output.presentationMeta` 在持久化的 `tool/result` 和 `tool/ptc-dispatch` 事件上附加可重放的步骤元数据（`marks`、`tier`、`intent`、`frameAttachmentId`），同时保持模型可见文本简洁。每次操作系统输入分派前，执行器调用 `cua/before-action` Cordis 瀑布流（`CuaBeforeAction` → `CuaBeforeActionResult`），默认返回 `{ kind: 'allow' }`，`refuse` 抛出 `NativeError`，`ask` 经由 `ctx.approval` 处理并在不可用或被拒时失败关闭。
 
+当挂载 `ctx.memoryEngine` 时，`cua_compile_skill` 会将每次编译通过的轨迹作为待审核的 `cua_procedure.v1` 候选（`reviewState: 'candidate'`、`trust: 'internal'`）写入记忆引擎，记录规范化的 `environmentFingerprint`（`os`、`arch` 及可选的 `appBundleId`、`appName`、`appVersion`、`displayScale`）、规范步骤列表、前置条件摘要与会话引用；未挂载 `ctx.memoryEngine` 时，记忆写入与召回自动平滑空操作。`recallCuaSkillsFromMemory` 与跨会话的 `cua_replay_skill` 仅发现已批准且已验证的流程，并在操作系统、架构或应用不匹配时显式报告不兼容而拒绝跨平台静默执行（`ENVIRONMENT_FINGERPRINT_MISMATCH`）。`cua_replay_skill` 执行的每一步输入动作在分派至驱动前都必须经过 `enforceCuaBeforeAction`，在策略拒绝或审批未通过时零重试立即中止（`CuaBeforeActionError`），并在回放结束后将结构化的支持或反例结果写回 `ctx.memoryEngine`。
+
 -----
 
 <a id="understand-the-implementation"></a>
