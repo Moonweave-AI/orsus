@@ -89,7 +89,12 @@ export function createElectronBuilderConfig(
   const unpack = ['renderer/auth-return.html', '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
     '**/@moonweaveai/node-addon-system-*/bin/landlock-run',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
-    ...(packagesMacOS ? ['**/node_modules/@moonweaveai/orsus-experimental-messages/native/qq/{entry.cjs,prepare_macos.py}'] : [])]
+    ...(packagesMacOS
+      ? [
+        '**/node_modules/@moonweaveai/orsus-experimental-messages/native/qq/{entry.cjs,prepare_macos.py}',
+        '**/node_modules/@moonweaveai/orsus-experimental-cua-macos/native/bin/**/*',
+      ]
+      : [])]
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.ORSUS_DESKTOP_WINDOWS_CER_FILE,
@@ -166,11 +171,14 @@ export function createElectronBuilderConfig(
       'lib/main.js',
       'lib/feed-worker.js',
       'lib/welcome/**/*',
+      'lib/screen-bar/**/*',
       'lib/preload-app.cjs',
       'lib/preload-mandatory.cjs',
       'lib/preload-platform-account.cjs',
       'lib/preload-update-dialog.cjs',
       'lib/preload-welcome.cjs',
+      'lib/screen-bar-preload.cjs',
+      'lib/screen-overlay-preload.cjs',
       'renderer/**/*',
       'package.json',
       '!node_modules/**/*.{js,cjs,mjs,ts,cts,mts,css}.map',
@@ -195,6 +203,7 @@ export function createElectronBuilderConfig(
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN'],
         NSMicrophoneUsageDescription: 'Orsus uses your microphone to transcribe speech into message drafts.',
+        NSScreenCaptureUsageDescription: 'Orsus sees your screen only while you use full screen.',
       },
       // Ad-hoc signing keeps the modified Electron executable runnable without a Developer ID.
       identity: unsigned ? '-' : macOSSigning?.signingIdentity,
@@ -290,6 +299,7 @@ export function createElectronBuilderConfig(
     },
     deb: {
       packageName: 'orsus',
+      depends: ['libxtst6', 'libxi6', 'at-spi2-core'],
     },
     nsis: {
       installerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),

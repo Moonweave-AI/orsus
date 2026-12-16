@@ -676,6 +676,23 @@ jobs:
           trap report_failure EXIT
           pnpm run "${PACKAGE_SCRIPT}:unsigned" -- --prebuilt-core --fast-smoke 2>&1 | tee package-run.log
 
+      - name: Run CUA release smoke (POSIX)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET_DIR: ${{ matrix.target_dir }}
+        run: node apps/desktop/scripts/cua-release-smoke.mjs --target-dir "$TARGET_DIR"
+
+      - name: Run CUA release smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET_DIR: ${{ matrix.target_dir }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node apps/desktop/scripts/cua-release-smoke.mjs --target-dir "$env:TARGET_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Normalize release artifacts (POSIX)
         if: runner.os != 'Windows'
         shell: bash

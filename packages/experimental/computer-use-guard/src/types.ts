@@ -63,7 +63,7 @@ export interface GuardAppRule {
   description: string
 }
 
-/** Shipped versioned app-rules document loaded from `src/default-app-rules.json`. */
+/** Shipped versioned app-rules document loaded from `runtime/default-app-rules.json`. */
 export interface DefaultAppRulesDocument {
   /** Monotonic rules schema version. */
   version: number

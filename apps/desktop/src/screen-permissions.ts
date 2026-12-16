@@ -188,6 +188,18 @@ export async function resolveMacOSNativeHelperPath(
     candidates.push(join(
       resourcesPath,
       'app.asar.unpacked',
+      'dsh',
+      'node_modules',
+      '@moonweaveai',
+      'orsus-experimental-cua-macos',
+      'native',
+      'bin',
+      `darwin-${arch}`,
+      'dsh-cua-native',
+    ))
+    candidates.push(join(
+      resourcesPath,
+      'app.asar.unpacked',
       'node_modules',
       '@moonweaveai',
       'orsus-experimental-cua-macos',

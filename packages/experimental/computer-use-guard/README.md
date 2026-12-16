@@ -52,7 +52,7 @@ Choose this package whenever a Host composition runs computer-use actions throug
 | `guardSettingsVocabulary` | `computer-use-guard`, `never-operate`, `approval policy`, `guard settings` | Guard and approval configuration identifiers refused unconditionally (`NEVER_GUARD_SETTINGS`). |
 | `commitVocabulary` | Per-locale `en` and `zh` committing verbs | Localized committing button and control terms classified as sensitive. |
 | `popupInstallVocabulary` | `install`, `allow`, `grant`, `trust`, `enable extension`, `安装`, `允许`, `授权` | Unexpected install and permission pop-up verbs classified as sensitive. |
-| `appRules` | Loaded from shipped `src/default-app-rules.json` | Versioned app-specific committing rules (Mail send chords, chat Enter, Finder delete, browser submit). |
+| `appRules` | Loaded from shipped `runtime/default-app-rules.json` | Versioned app-specific committing rules (Mail send chords, chat Enter, Finder delete, browser submit). |
 | `untrustedRecipientReason` | `'This recipient came from the page'` | Escalation reason attached when a committing step recipient does not match the prompt or allowed contacts. |
 | `matchCurrentProcessPid` | `true` | Refuses targets matching the current Host process PID under `NEVER_OPERATE_ORSUS`. |
 | `defaultFullAutonomy` | `false` | Fallback autonomy mode when no resident charter or custom resolver applies (`false` requires Ask). |
@@ -65,7 +65,7 @@ Mount the plugin in Cordis (`apply` or `createComputerUseGuardPlugin(options)`) 
 
 | Export | Purpose |
 |---|---|
-| `Config` / `resolveConfig(input, runtime?)` / `validateConfigAtLoad(config)` | Validates and freezes deployment configuration and the shipped versioned `src/default-app-rules.json` bundle. |
+| `Config` / `resolveConfig(input, runtime?)` / `validateConfigAtLoad(config)` | Validates and freezes deployment configuration and the shipped versioned `runtime/default-app-rules.json` bundle. |
 | `classifyCuaAction(input, resolvedConfig)` | Pure deterministic classifier returning `{ kind: 'never' }`, `{ kind: 'sensitive' }`, or `{ kind: 'routine' }`. |
 | `registerComputerUseGuard(ctx, resolvedConfig, options?)` | Registers the prepended `cua/before-action` waterfall listener and human-prompt observer, returning a disposer. |
 | `createComputerUseGuardPlugin(options?)` / `apply(ctx, config)` | Cordis plugin factory and default entrypoint registering listeners inside `ctx.effect()`. |

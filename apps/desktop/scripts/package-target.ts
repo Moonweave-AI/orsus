@@ -543,8 +543,27 @@ export async function packageTarget(
     if (!readdirSync(prebuiltOrsus).some(name => name.startsWith('moonweaveai-orsus-desktop-host-') && name.endsWith('.tgz'))) {
       throw new Error(`desktop package: --prebuilt-core requires packed @moonweaveai/orsus-desktop-host in ${prebuiltOrsus}`)
     }
+    if (target.platform === 'darwin') {
+      await execute(
+        ['--dir', 'packages/experimental/cua-macos', 'run', 'build:native'],
+        { ...buildEnv, ORSUS_CUA_TARGET_ARCH: target.arch },
+        REPOSITORY_ROOT,
+      )
+      await execute(
+        ['--dir', 'packages/experimental/cua-macos', 'pack', '--pack-destination', prebuiltOrsus],
+        buildEnv,
+        REPOSITORY_ROOT,
+      )
+    }
   } else {
     await execute(['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
+    if (target.platform === 'darwin') {
+      await execute(
+        ['--dir', 'packages/experimental/cua-macos', 'run', 'build:native'],
+        { ...buildEnv, ORSUS_CUA_TARGET_ARCH: target.arch },
+        REPOSITORY_ROOT,
+      )
+    }
     await execute(['run', 'release:pack', '--family', 'orsus', '--out', buildPaths.packedOrsus, ...packArguments], buildEnv, REPOSITORY_ROOT)
     await execute([
       '--dir',

@@ -52,7 +52,7 @@ kind: "package-reference"
 | `guardSettingsVocabulary` | `computer-use-guard`、`never-operate`、`approval policy`、`guard settings` | 无条件拒绝修改的护栏与审批策略设置标识（`NEVER_GUARD_SETTINGS`）。 |
 | `commitVocabulary` | 按语言分组的 `en` 与 `zh` 提交动作词表 | 归类为敏感操作的本地化提交按钮与控件词表。 |
 | `popupInstallVocabulary` | `install`、`allow`、`grant`、`trust`、`enable extension`、`安装`、`允许`、`授权` | 归类为敏感操作的意外安装与权限弹窗词表。 |
-| `appRules` | 从随包附带的 `src/default-app-rules.json` 加载 | 按应用标识索引的版本化应用规则（邮件发送快捷键、聊天回车、Finder 删除、浏览器提交按钮）。 |
+| `appRules` | 从随包附带的 `runtime/default-app-rules.json` 加载 | 按应用标识索引的版本化应用规则（邮件发送快捷键、聊天回车、Finder 删除、浏览器提交按钮）。 |
 | `untrustedRecipientReason` | `'This recipient came from the page'` | 当提交步骤的收件人未出现在用户提示或允许联系人中时附带的升级原因。 |
 | `matchCurrentProcessPid` | `true` | 同时按当前宿主进程 PID 拒绝操作 Orsus 自身（`NEVER_OPERATE_ORSUS`）。 |
 | `defaultFullAutonomy` | `false` | 无常驻智能体章程或自定义解析器时的回退自主模式（`false` 表示必须询问）。 |
@@ -65,7 +65,7 @@ kind: "package-reference"
 
 | 导出 | 用途 |
 |---|---|
-| `Config` / `resolveConfig(input, runtime?)` / `validateConfigAtLoad(config)` | 校验并冻结部署配置以及随包附带的版本化 `src/default-app-rules.json` 规则集。 |
+| `Config` / `resolveConfig(input, runtime?)` / `validateConfigAtLoad(config)` | 校验并冻结部署配置以及随包附带的版本化 `runtime/default-app-rules.json` 规则集。 |
 | `classifyCuaAction(input, resolvedConfig)` | 纯确定性分类器，返回 `{ kind: 'never' }`、`{ kind: 'sensitive' }` 或 `{ kind: 'routine' }`。 |
 | `registerComputerUseGuard(ctx, resolvedConfig, options?)` | 注册前置的 `cua/before-action` 瀑布流监听器与人类提示观察器，并返回注销函数。 |
 | `createComputerUseGuardPlugin(options?)` / `apply(ctx, config)` | Cordis 插件工厂与默认入口，在 `ctx.effect()` 中管理全部注册生命周期。 |

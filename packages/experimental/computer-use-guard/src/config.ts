@@ -317,9 +317,8 @@ let cachedDefaultRules: DefaultAppRulesDocument | undefined
 
 function locateDefaultAppRulesUrl(): URL {
   const candidates = [
-    new URL('./default-app-rules.json', import.meta.url),
-    new URL('../src/default-app-rules.json', import.meta.url),
-    new URL('../../src/default-app-rules.json', import.meta.url),
+    new URL('../runtime/default-app-rules.json', import.meta.url),
+    new URL('../../runtime/default-app-rules.json', import.meta.url),
   ]
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate
@@ -379,7 +378,7 @@ function validateAppRules(rules: readonly GuardAppRule[], field: string): void {
 }
 
 /**
- * Load and validate the shipped versioned default app-rules bundle (`src/default-app-rules.json`).
+ * Load and validate the shipped versioned default app-rules bundle (`runtime/default-app-rules.json`).
  * @returns validated immutable {@link DefaultAppRulesDocument}.
  */
 export function loadDefaultAppRules(): DefaultAppRulesDocument {
