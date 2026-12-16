@@ -1,7 +1,14 @@
-/** Sandboxed preload bridge exposing only screen state, bar commands, and binary audio frames. */
+/** Sandboxed preload bridge for screen state, commands, permissions, first-use, voice events, and binary/port audio. */
 
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ScreenAudioFrameMetadata, ScreenBarCommand, ScreenBarSnapPosition } from './host-protocol.ts'
+import type {
+  ScreenAudioFrameMetadata,
+  ScreenAudioSampleRate,
+  ScreenBarCommand,
+  ScreenBarSnapPosition,
+  ScreenPermissionKind,
+  ScreenPermissionsReport,
+} from './host-protocol.ts'
 import {
   SCREEN_BAR_HOST,
   SCREEN_BAR_IPC,
@@ -9,12 +16,83 @@ import {
   type ScreenBarStateSnapshot,
 } from './screen-ipc.ts'
 
+/** Extended private IPC channels shared between `screen-bar-preload.ts` and `screen-bar-window.ts`. */
+export const SCREEN_BAR_EXTENDED_IPC = {
+  permissionsGet: 'orsus-screen-bar:permissions-get',
+  permissionsChanged: 'orsus-screen-bar:permissions-changed',
+  permissionsAction: 'orsus-screen-bar:permissions-action',
+  permissionsPoll: 'orsus-screen-bar:permissions-poll',
+  firstUse: 'orsus-screen-bar:first-use',
+  firstUseChanged: 'orsus-screen-bar:first-use-changed',
+  voiceEvent: 'orsus-screen-bar:voice-event',
+  audioPort: 'orsus-screen-bar:audio-port',
+  focusRequest: 'orsus-screen-bar:focus-request',
+} as const
+
+/** First-use onboarding visibility state synchronized between main process, Settings, and bar. */
+export interface ScreenBarFirstUseState {
+  readonly completed: boolean
+  readonly show: boolean
+}
+
+/** Public speech provider metadata pushed to the bar for cloud-speech badge display. */
+export interface ScreenBarVoiceProviderInfo {
+  readonly id: string
+  readonly name: string
+  readonly location: 'host-local' | 'cloud'
+}
+
+/** Live streaming voice transcript or provider event pushed from Host to the bar renderer. */
+export type ScreenBarVoiceEvent =
+  | { readonly kind: 'provider'; readonly provider: ScreenBarVoiceProviderInfo }
+  | { readonly kind: 'speech-start' }
+  | { readonly kind: 'partial'; readonly text: string }
+  | { readonly kind: 'speech-end' }
+  | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
+  | { readonly kind: 'error'; readonly code: string; readonly message: string }
+
+/** Stream defaults transferred alongside an `AudioWorklet` `MessagePort`. */
+export interface ScreenBarAudioPortConfig {
+  readonly streamId: number
+  readonly sampleRate: ScreenAudioSampleRate
+  readonly channels: number
+}
+
 /** Minimal `ipcRenderer` surface used by {@link createScreenBarPreloadApi}. */
 export interface ScreenBarIpcRenderer {
   invoke(channel: string, ...args: unknown[]): Promise<unknown>
   send(channel: string, ...args: unknown[]): void
   on(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void
   off(channel: string, listener: (event: unknown, ...args: unknown[]) => void): void
+  postMessage?(channel: string, message: unknown, transfer?: MessagePort[]): void
+}
+
+/** Extended sandboxed bridge preserving the exact `{ screen: { state, command }, audio: { frames } }` top-level structure. */
+export interface ScreenBarExtendedPreloadApi extends ScreenBarPreloadApi {
+  readonly screen: {
+    readonly state: ScreenBarPreloadApi['screen']['state'] & {
+      setContentHeight(sheetHeight: number): void
+      requestFocus(): Promise<boolean>
+      getPermissions(): Promise<ScreenPermissionsReport>
+      subscribePermissions(listener: (report: ScreenPermissionsReport) => void): () => void
+      setPermissionsSheetVisible(visible: boolean): void
+      getFirstUse(): Promise<ScreenBarFirstUseState>
+      subscribeFirstUse(listener: (state: ScreenBarFirstUseState) => void): () => void
+      subscribeVoice(listener: (event: ScreenBarVoiceEvent) => void): () => void
+    }
+    readonly command: ScreenBarPreloadApi['screen']['command'] & {
+      openPermissionSettings(kind: ScreenPermissionKind): Promise<ScreenPermissionsReport>
+      promptPermission(kind: ScreenPermissionKind): Promise<ScreenPermissionsReport>
+      refreshPermissions(): Promise<ScreenPermissionsReport>
+      completeFirstUse(): Promise<void>
+      showFirstUseAgain(): Promise<void>
+    }
+  }
+  readonly audio: {
+    readonly frames: ScreenBarPreloadApi['audio']['frames'] & {
+      attachPort(port: MessagePort, config?: ScreenBarAudioPortConfig): void
+    }
+  }
 }
 
 function toBinaryAudioBytes(frame: ArrayBuffer | Int16Array): Uint8Array {
@@ -24,12 +102,27 @@ function toBinaryAudioBytes(frame: ArrayBuffer | Int16Array): Uint8Array {
   return new Uint8Array(frame)
 }
 
+interface PortFramePayload {
+  readonly metadata: ScreenAudioFrameMetadata
+  readonly pcm: ArrayBuffer | Int16Array
+}
+
+function isPortFramePayload(value: unknown): value is PortFramePayload {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Record<string, unknown>
+  return typeof record.metadata === 'object'
+    && record.metadata !== null
+    && (record.pcm instanceof Int16Array || record.pcm instanceof ArrayBuffer)
+}
+
 /**
  * Construct the narrow screen-bar renderer API over an IPC transport.
+ * Preserves `{ screen: { state, command }, audio: { frames } }` keys while exposing permissions,
+ * first-use onboarding, streaming voice events, and zero-copy `MessagePort` audio transfer.
  * @param ipc - Electron `ipcRenderer` implementation.
- * @returns Strictly scoped `{ screen: { state, command }, audio: { frames } }` bridge.
+ * @returns Strictly scoped {@link ScreenBarExtendedPreloadApi}.
  */
-export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRenderer): ScreenBarPreloadApi {
+export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRenderer): ScreenBarExtendedPreloadApi {
   const sendCommand = (command: ScreenBarCommand): Promise<void> =>
     ipc.invoke(SCREEN_BAR_IPC.command, command) as Promise<void>
 
@@ -43,6 +136,36 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
           }
           ipc.on(SCREEN_BAR_IPC.stateChanged, handle)
           return () => { ipc.off(SCREEN_BAR_IPC.stateChanged, handle) }
+        },
+        setContentHeight: (sheetHeight: number) => {
+          ipc.send(SCREEN_BAR_IPC.contentHeight, sheetHeight)
+        },
+        requestFocus: () => ipc.invoke(SCREEN_BAR_EXTENDED_IPC.focusRequest) as Promise<boolean>,
+        getPermissions: () => ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsGet) as Promise<ScreenPermissionsReport>,
+        subscribePermissions: (listener) => {
+          const handle = (_event: unknown, report: unknown): void => {
+            listener(report as ScreenPermissionsReport)
+          }
+          ipc.on(SCREEN_BAR_EXTENDED_IPC.permissionsChanged, handle)
+          return () => { ipc.off(SCREEN_BAR_EXTENDED_IPC.permissionsChanged, handle) }
+        },
+        setPermissionsSheetVisible: (visible: boolean) => {
+          ipc.send(SCREEN_BAR_EXTENDED_IPC.permissionsPoll, visible)
+        },
+        getFirstUse: () => ipc.invoke(SCREEN_BAR_EXTENDED_IPC.firstUse, { action: 'get' }) as Promise<ScreenBarFirstUseState>,
+        subscribeFirstUse: (listener) => {
+          const handle = (_event: unknown, state: unknown): void => {
+            listener(state as ScreenBarFirstUseState)
+          }
+          ipc.on(SCREEN_BAR_EXTENDED_IPC.firstUseChanged, handle)
+          return () => { ipc.off(SCREEN_BAR_EXTENDED_IPC.firstUseChanged, handle) }
+        },
+        subscribeVoice: (listener) => {
+          const handle = (_event: unknown, voiceEvent: unknown): void => {
+            listener(voiceEvent as ScreenBarVoiceEvent)
+          }
+          ipc.on(SCREEN_BAR_EXTENDED_IPC.voiceEvent, handle)
+          return () => { ipc.off(SCREEN_BAR_EXTENDED_IPC.voiceEvent, handle) }
         },
       },
       command: {
@@ -58,12 +181,35 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
         approve: approvalId => sendCommand({ action: 'approve', approvalId }),
         deny: approvalId => sendCommand({ action: 'deny', approvalId }),
         snapPosition: (position: ScreenBarSnapPosition) => sendCommand({ action: 'snapPosition', position }),
+        openPermissionSettings: kind =>
+          ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'open-settings', kind }) as Promise<ScreenPermissionsReport>,
+        promptPermission: kind =>
+          ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'prompt', kind }) as Promise<ScreenPermissionsReport>,
+        refreshPermissions: () =>
+          ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'refresh' }) as Promise<ScreenPermissionsReport>,
+        completeFirstUse: async () => {
+          await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.firstUse, { action: 'complete' })
+        },
+        showFirstUseAgain: async () => {
+          await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.firstUse, { action: 'reset' })
+        },
       },
     },
     audio: {
       frames: {
         send: (frame: ArrayBuffer | Int16Array, metadata: ScreenAudioFrameMetadata) => {
           ipc.send(SCREEN_BAR_IPC.audioFrame, metadata, toBinaryAudioBytes(frame))
+        },
+        attachPort: (port: MessagePort, config?: ScreenBarAudioPortConfig) => {
+          if (typeof ipc.postMessage === 'function') {
+            ipc.postMessage(SCREEN_BAR_EXTENDED_IPC.audioPort, config ?? {}, [port])
+            return
+          }
+          port.onmessage = (event: MessageEvent<unknown>) => {
+            if (!isPortFramePayload(event.data)) return
+            ipc.send(SCREEN_BAR_IPC.audioFrame, event.data.metadata, toBinaryAudioBytes(event.data.pcm))
+          }
+          if (typeof port.start === 'function') port.start()
         },
       },
     },

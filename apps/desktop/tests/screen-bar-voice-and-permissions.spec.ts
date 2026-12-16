@@ -1,0 +1,336 @@
+/**
+ * Desktop shell tests for CU-14 (live permissions IPC, polling lifecycle, first-use & "Show again")
+ * and CU-15 (MessagePort zero-copy PCM transfer -> binary OAF1 packets, voice event forwarding,
+ * and prebuilt screen bar document serving).
+ */
+
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { BrowserWindowConstructorOptions, IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  decodeScreenAudioFrame,
+  type DesktopToHostScreenMessage,
+  type ScreenPermissionsReport,
+} from '../src/host-protocol.ts'
+import type { GlobalShortcutBackend } from '../src/global-shortcuts.ts'
+import {
+  SCREEN_BAR_EXTENDED_IPC,
+  createScreenBarPreloadApi,
+  type ScreenBarIpcRenderer,
+  type ScreenBarVoiceEvent,
+} from '../src/screen-bar-preload.ts'
+import {
+  ScreenBarWindow,
+  serveScreenBarDocument,
+  type ScreenBarAudioPortLike,
+  type ScreenBarBrowserWindowLike,
+  type ScreenBarIpcMainFacade,
+  type ScreenDisplayFacade,
+  type ScreenDisplayInfo,
+} from '../src/screen-bar-window.ts'
+import { SCREEN_BAR_URL } from '../src/screen-ipc.ts'
+import type { ScreenOverlayBrowserWindowLike } from '../src/screen-overlay-window.ts'
+import { DesktopScreenShell } from '../src/screen-shell.ts'
+
+vi.mock('electron', () => ({
+  BrowserWindow: vi.fn(),
+  contextBridge: { exposeInMainWorld: vi.fn() },
+  globalShortcut: {},
+  ipcMain: {},
+  ipcRenderer: {},
+  screen: {},
+  shell: {},
+  systemPreferences: {},
+}))
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+const DISPLAY: ScreenDisplayInfo = {
+  id: 1,
+  bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+  workArea: { x: 0, y: 24, width: 1920, height: 1056 },
+  scaleFactor: 2,
+}
+
+class FakeScreen extends EventEmitter implements ScreenDisplayFacade {
+  getPrimaryDisplay(): ScreenDisplayInfo { return DISPLAY }
+  getAllDisplays(): readonly ScreenDisplayInfo[] { return [DISPLAY] }
+}
+
+type InvokeListener = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+type EventListener = (event: IpcMainEvent, ...args: unknown[]) => void
+
+function createFakeIpcMain() {
+  const handlers = new Map<string, InvokeListener>()
+  const listeners = new Map<string, Set<EventListener>>()
+  const facade: ScreenBarIpcMainFacade = {
+    handle: vi.fn((channel: string, listener: InvokeListener) => { handlers.set(channel, listener) }),
+    removeHandler: vi.fn((channel: string) => { handlers.delete(channel) }),
+    on: vi.fn((channel: string, listener: EventListener) => {
+      let set = listeners.get(channel)
+      if (set === undefined) { set = new Set(); listeners.set(channel, set) }
+      set.add(listener)
+    }),
+    off: vi.fn((channel: string, listener: EventListener) => {
+      listeners.get(channel)?.delete(listener)
+    }),
+  }
+  return {
+    facade,
+    handlers,
+    listeners,
+    invoke(channel: string, event: { sender: unknown; senderFrame: { url: string } | null }, ...args: unknown[]) {
+      const handler = handlers.get(channel)
+      if (handler === undefined) throw new Error(`missing IPC handler ${channel}`)
+      return handler(event as IpcMainInvokeEvent, ...args)
+    },
+    emit(channel: string, event: { sender: unknown; senderFrame: { url: string } | null; ports?: unknown[] }, ...args: unknown[]) {
+      for (const listener of listeners.get(channel) ?? []) {
+        listener(event as IpcMainEvent, ...args)
+      }
+    },
+  }
+}
+
+class FakeWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrowserWindowLike {
+  destroyed = false
+  visible = false
+  readonly sentMessages: { channel: string; args: unknown[] }[] = []
+  readonly webContents = {
+    mainFrame: { url: SCREEN_BAR_URL },
+    send: vi.fn((channel: string, ...args: unknown[]) => {
+      this.sentMessages.push({ channel, args })
+    }),
+    setWindowOpenHandler: vi.fn(),
+    on: vi.fn(),
+    isDestroyed: () => this.destroyed,
+  }
+  readonly show = vi.fn(() => { this.visible = true })
+  readonly showInactive = vi.fn(() => { this.visible = true })
+  readonly hide = vi.fn(() => { this.visible = false })
+  readonly focus = vi.fn()
+  readonly destroy = vi.fn(() => { this.destroyed = true; this.visible = false })
+  readonly setBounds = vi.fn()
+  readonly setIgnoreMouseEvents = vi.fn()
+  readonly setAlwaysOnTop = vi.fn()
+  readonly setVisibleOnAllWorkspaces = vi.fn()
+  readonly setContentProtection = vi.fn()
+  readonly loadURL = vi.fn(async () => {})
+
+  constructor(readonly options: BrowserWindowConstructorOptions) {}
+  isDestroyed(): boolean { return this.destroyed }
+  isVisible(): boolean { return this.visible }
+}
+
+describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 audio', () => {
+  it('transfers AudioWorklet MessagePort frames into binary OAF1 packets and cleans up port on hide/dispose', () => {
+    const screen = new FakeScreen()
+    const ipc = createFakeIpcMain()
+    const packets: Uint8Array[] = []
+    let win!: FakeWindow
+
+    const bar = new ScreenBarWindow({
+      preloadPath: '/app/lib/screen-bar-preload.cjs',
+      screenFacade: screen,
+      ipcMainFacade: ipc.facade,
+      onAudioFrame: (packet) => { packets.push(packet) },
+      createWindow: (opts) => {
+        win = new FakeWindow(opts)
+        return win
+      },
+    })
+
+    const ownedEvent = { sender: win.webContents, senderFrame: win.webContents.mainFrame }
+    const portEmitter = new EventEmitter()
+    const startSpy = vi.fn()
+    const closeSpy = vi.fn()
+    const mainPort: ScreenBarAudioPortLike = {
+      on: (event, listener) => portEmitter.on(event, listener),
+      start: startSpy,
+      close: closeSpy,
+    }
+
+    // Transfer MessagePort through preload -> main IPC channel.
+    const channelPair = new MessageChannel()
+    const postMessage = vi.fn((channel: string, _msg: unknown, _transfer?: MessagePort[]) => {
+      ipc.emit(channel, { ...ownedEvent, ports: [mainPort] })
+    })
+    const rendererIpc: ScreenBarIpcRenderer = {
+      invoke: async (channel, ...args) => ipc.invoke(channel, ownedEvent, ...args),
+      send: (channel, ...args) => { ipc.emit(channel, ownedEvent, ...args) },
+      on: vi.fn(),
+      off: vi.fn(),
+      postMessage,
+    }
+    const api = createScreenBarPreloadApi(rendererIpc)
+    api.audio.frames.attachPort(channelPair.port2, { streamId: 3, sampleRate: 16000, channels: 1 })
+    expect(postMessage).toHaveBeenCalledWith(
+      SCREEN_BAR_EXTENDED_IPC.audioPort,
+      { streamId: 3, sampleRate: 16000, channels: 1 },
+      [channelPair.port2],
+    )
+    expect(startSpy).toHaveBeenCalledOnce()
+    channelPair.port1.close()
+    channelPair.port2.close()
+
+    // Emit a 20 ms 16 kHz PCM frame (320 Int16 samples) over the transferred MessagePort.
+    const pcm = new Int16Array(320)
+    pcm[0] = 1200
+    pcm[319] = -1200
+    portEmitter.emit('message', {
+      data: {
+        metadata: { streamId: 3, sequence: 0, sampleRate: 16000, channels: 1 },
+        pcm,
+      },
+    })
+
+    expect(packets).toHaveLength(1)
+    const decoded = decodeScreenAudioFrame(packets[0]!)
+    expect(decoded.streamId).toBe(3)
+    expect(decoded.sampleRate).toBe(16000)
+    expect(decoded.pcm.length).toBe(320)
+    expect(decoded.pcm[0]).toBe(1200)
+    expect(decoded.pcm[319]).toBe(-1200)
+
+    bar.hide()
+    expect(closeSpy).toHaveBeenCalledOnce()
+
+    bar.dispose()
+    expect(ipc.handlers.size).toBe(0)
+  })
+
+  it('handles live permissions IPC, sheet-scoped polling, first-use completion, Show again, and voice event relay', async () => {
+    vi.useFakeTimers()
+    const screen = new FakeScreen()
+    const ipc = createFakeIpcMain()
+    const sentToHost: DesktopToHostScreenMessage[] = []
+    const openedSettings: string[] = []
+    const firstUseChanges: { completed: boolean; show: boolean }[] = []
+    let barWin!: FakeWindow
+
+    let granted = false
+    const makeReport = (): ScreenPermissionsReport => ({
+      platform: 'darwin',
+      status: granted ? 'ready' : 'missing-permissions',
+      permissions: [
+        { kind: 'screen-recording', status: granted ? 'granted' : 'denied', required: true },
+        { kind: 'accessibility', status: 'granted', required: true },
+        { kind: 'input-monitoring', status: 'granted', required: false },
+        { kind: 'microphone', status: 'granted', required: false },
+      ],
+    })
+
+    const shortcutBackend: GlobalShortcutBackend = {
+      register: vi.fn(() => true),
+      unregister: vi.fn(),
+      isRegistered: vi.fn(() => true),
+    }
+
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'darwin',
+      shortcutBackend,
+      screenFacade: screen,
+      ipcMainFacade: ipc.facade,
+      permissionsPollIntervalMs: 300,
+      firstUseCompleted: false,
+      onFirstUseChange: (next) => { firstUseChanges.push(next) },
+      permissions: {
+        systemPreferences: {
+          getMediaAccessStatus: media => (media === 'screen' ? (granted ? 'granted' : 'denied') : 'granted'),
+          askForMediaAccess: async () => true,
+          isTrustedAccessibilityClient: () => true,
+        },
+        probeInputMonitoring: async () => 'granted',
+        openExternal: async (url) => { openedSettings.push(url) },
+      },
+      createBarWindow: (opts) => {
+        barWin = new FakeWindow(opts)
+        return barWin
+      },
+      createOverlayWindow: opts => new FakeWindow(opts),
+      sendToHost: (msg) => { sentToHost.push(msg) },
+    })
+
+    const ownedEvent = { sender: barWin.webContents, senderFrame: barWin.webContents.mainFrame }
+    const rendererIpc: ScreenBarIpcRenderer = {
+      invoke: async (channel, ...args) => ipc.invoke(channel, ownedEvent, ...args),
+      send: (channel, ...args) => { ipc.emit(channel, ownedEvent, ...args) },
+      on: vi.fn(),
+      off: vi.fn(),
+    }
+    const api = createScreenBarPreloadApi(rendererIpc)
+
+    // Preserve exact top-level preload API structure required by CU-2.
+    expect(Object.keys(api)).toEqual(['screen', 'audio'])
+    expect(Object.keys(api.screen)).toEqual(['state', 'command'])
+    expect(Object.keys(api.audio)).toEqual(['frames'])
+
+    // Initial permissions query reflects missing Screen Recording.
+    expect(await api.screen.state.getPermissions()).toMatchObject({
+      platform: 'darwin',
+      status: 'missing-permissions',
+    })
+
+    // Opening Settings deep link routes to Privacy_ScreenCapture via openExternal.
+    await api.screen.command.openPermissionSettings('screen-recording')
+    expect(openedSettings).toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'])
+
+    // Enabling polling while sheet is visible detects live permission grant and pushes update to renderer.
+    api.screen.state.setPermissionsSheetVisible(true)
+    await vi.advanceTimersByTimeAsync(10)
+    granted = true
+    await vi.advanceTimersByTimeAsync(300)
+    expect(barWin.sentMessages.some(
+      m => m.channel === SCREEN_BAR_EXTENDED_IPC.permissionsChanged
+        && (m.args[0] as ScreenPermissionsReport).status === 'ready',
+    )).toBe(true)
+
+    // Completing first-use stops polling and updates state; Settings "Show again" re-opens onboarding + reveals bar.
+    await api.screen.command.completeFirstUse()
+    expect(firstUseChanges.at(-1)).toEqual({ completed: true, show: false })
+    expect(shell.showFirstUseAgain()).toEqual({ completed: true, show: true })
+    expect(barWin.isVisible()).toBe(true)
+
+    // Voice transcript events relay cleanly to the bar window.
+    const voiceEvent: ScreenBarVoiceEvent = { kind: 'partial', text: 'Send deck to Yuki' }
+    shell.pushVoiceEvent(voiceEvent)
+    expect(barWin.sentMessages.at(-1)).toEqual({
+      channel: SCREEN_BAR_EXTENDED_IPC.voiceEvent,
+      args: [voiceEvent],
+    })
+
+    // Ensure makeReport reference matches expected shape.
+    expect(makeReport().status).toBe('ready')
+
+    shell.dispose()
+    expect(ipc.handlers.size).toBe(0)
+  })
+
+  it('serves prebuilt bar assets with strict CSP when bundleDir is provided and falls back cleanly otherwise', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orsus-bar-bundle-'))
+    try {
+      writeFileSync(join(dir, 'index.html'), '<!doctype html><script src="/bar.js"></script>')
+      writeFileSync(join(dir, 'bar.js'), 'console.log("bar")')
+      const htmlRes = serveScreenBarDocument(new Request(SCREEN_BAR_URL), { bundleDir: dir })
+      expect(htmlRes.status).toBe(200)
+      expect(await htmlRes.text()).toContain('/bar.js')
+      expect(htmlRes.headers.get('content-security-policy')).toContain("worker-src 'self' blob:")
+
+      const jsRes = serveScreenBarDocument(new Request('orsus-app://screen-bar/bar.js'), { bundleDir: dir })
+      expect(jsRes.status).toBe(200)
+      expect(jsRes.headers.get('content-type')).toContain('text/javascript')
+
+      expect(serveScreenBarDocument(new Request('orsus-app://screen-bar/bar.js')).status).toBe(404)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

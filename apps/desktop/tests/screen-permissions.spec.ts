@@ -1,13 +1,24 @@
-import { describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MACOS_PERMISSION_SETTINGS_URLS,
+  ScreenPermissionsPoller,
+  createMacOSNativeHelperPermissionProbe,
+  invokeMacOSNativePermissionCheck,
   openScreenPermissionSettings,
   probeScreenPermissions,
   promptScreenPermission,
   resolveLinuxSessionType,
+  resolveMacOSNativeHelperPath,
   screenPermissionSettingsUrl,
   type MacOSScreenSystemPreferences,
+  type NativePermissionHelperProcess,
 } from '../src/screen-permissions.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 vi.mock('electron', () => ({ shell: {}, systemPreferences: {} }))
 
@@ -228,5 +239,127 @@ describe('screen permissions', () => {
       status: 'unavailable',
       sessionType: 'unknown',
     })
+  })
+
+  it('resolves and invokes the macOS native helper checkScreenPermissions RPC and falls back cleanly when absent', async () => {
+    const resolved = await resolveMacOSNativeHelperPath({
+      arch: 'arm64',
+      env: { ORSUS_CUA_NATIVE_HELPER_PATH: '/custom/dsh-cua-native' },
+      checkExecutable: async candidate => candidate === '/custom/dsh-cua-native',
+    })
+    expect(resolved).toBe('/custom/dsh-cua-native')
+
+    const missing = await resolveMacOSNativeHelperPath({
+      arch: 'arm64',
+      env: {},
+      checkExecutable: async () => false,
+    })
+    expect(missing).toBeUndefined()
+
+    // Mocked JSONL native helper responds to checkScreenPermissions with live boolean flags.
+    const written: string[] = []
+    const kill = vi.fn(() => true)
+    const snapshot = await invokeMacOSNativePermissionCheck('/custom/dsh-cua-native', {
+      timeoutMs: 500,
+      spawnProcess: (): NativePermissionHelperProcess => {
+        const stdin = new PassThrough()
+        const stdout = new PassThrough()
+        const emitter = new EventEmitter()
+        stdin.on('data', (chunk: Buffer) => {
+          written.push(chunk.toString('utf8'))
+          stdout.write(`${JSON.stringify({
+            id: 'screen-permissions-check',
+            result: {
+              screenRecording: true,
+              accessibility: true,
+              listenEvent: true,
+              sessionLocked: false,
+            },
+          })}\n`)
+        })
+        return Object.assign(emitter, {
+          stdin,
+          stdout,
+          kill,
+        })
+      },
+    })
+
+    expect(JSON.parse(written.join(''))).toEqual({
+      id: 'screen-permissions-check',
+      method: 'checkScreenPermissions',
+      params: {},
+    })
+    expect(snapshot).toEqual({
+      screenRecording: true,
+      accessibility: true,
+      listenEvent: true,
+      sessionLocked: false,
+    })
+    expect(kill).toHaveBeenCalled()
+
+    // Wiring live probeNativeHelper reflects real Input Monitoring and elevates Screen Recording/Accessibility status.
+    const mac = createMacPreferences({
+      getMediaAccessStatus: mediaType => mediaType === 'screen' ? 'unknown' : 'granted',
+      isTrustedAccessibilityClient: () => false,
+    })
+    const liveReport = await probeScreenPermissions({
+      platform: 'darwin',
+      systemPreferences: mac.preferences,
+      probeNativeHelper: async () => snapshot,
+    })
+    expect(liveReport).toMatchObject({
+      platform: 'darwin',
+      status: 'ready',
+      permissions: [
+        { kind: 'screen-recording', status: 'granted', required: true },
+        { kind: 'accessibility', status: 'granted', required: true },
+        { kind: 'input-monitoring', status: 'granted', required: false },
+        { kind: 'microphone', status: 'granted', required: false },
+      ],
+    })
+
+    // Missing helper binary degrades cleanly without throwing.
+    const absentProbe = createMacOSNativeHelperPermissionProbe({
+      arch: 'arm64',
+      env: {},
+      checkExecutable: async () => false,
+    })
+    expect(await absentProbe()).toBeUndefined()
+  })
+
+  it('polls live permission changes while visible, deduplicates identical reports, and stops cleanly', async () => {
+    vi.useFakeTimers()
+    let granted = false
+    const reports: string[] = []
+    const poller = new ScreenPermissionsPoller({
+      intervalMs: 250,
+      probe: async () => ({
+        platform: 'darwin',
+        status: granted ? 'ready' : 'missing-permissions',
+        permissions: [
+          { kind: 'screen-recording', status: granted ? 'granted' : 'denied', required: true },
+        ],
+      }),
+      onChange: (report) => { reports.push(report.status) },
+    })
+
+    poller.start()
+    await vi.waitFor(() => { expect(reports).toEqual(['missing-permissions']) })
+
+    // Identical tick is deduplicated.
+    await vi.advanceTimersByTimeAsync(250)
+    expect(reports).toEqual(['missing-permissions'])
+
+    // Transition emits immediately on next poll tick.
+    granted = true
+    await vi.advanceTimersByTimeAsync(250)
+    expect(reports).toEqual(['missing-permissions', 'ready'])
+
+    poller.dispose()
+    expect(poller.isRunning).toBe(false)
+    granted = false
+    await vi.advanceTimersByTimeAsync(500)
+    expect(reports).toEqual(['missing-permissions', 'ready'])
   })
 })

@@ -1,0 +1,69 @@
+{
+  "name": "@moonweaveai/orsus-experimental-client-ui-screen-bar",
+  "description": "Floating full-screen control bar, review card, first-use permissions sheet, and streaming voice UI for computer use on this computer",
+  "version": "0.1.0-beta.1",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moonweave-AI/orsus.git",
+    "directory": "packages/experimental/client-ui-screen-bar"
+  },
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./types": {
+      "types": "./lib/types/types.d.ts"
+    },
+    "./client": {
+      "types": "./lib/types/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "locale/*.json",
+    "lib/index.js",
+    "lib/client.js",
+    "lib/client.*.js",
+    "lib/types/**/*.d.ts"
+  ],
+  "orsus": {
+    "client": {
+      "inject": [
+        "@moonweaveai/orsus-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "license": "MIT",
+  "peerDependencies": {
+    "@moonweaveai/cordis": "workspace:~"
+  },
+  "dependencies": {
+    "@moonweaveai/schemastery": "workspace:~"
+  },
+  "devDependencies": {
+    "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-client-locale": "workspace:*",
+    "@moonweaveai/orsus-client-ui-slots": "workspace:*",
+    "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
+    "@testing-library/react": "^16.3.3",
+    "lucide-react": "1.76.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  }
+}

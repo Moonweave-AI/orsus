@@ -1,0 +1,415 @@
+// @vitest-environment jsdom
+/**
+ * GUI tests for {@link ScreenBar}, {@link ReviewCard}, and {@link VoiceWaveform}:
+ * every bar state, EN/ZH localization, focus discipline, Esc-never-decides-review,
+ * grip drag + 3-position transform snap, 30 Hz waveform, reduced motion, and orb mode.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { DEFAULT_SCREEN_BAR_CONFIG } from '../src/config.ts'
+import { createScreenBarTranslator } from '../src/client/locales.ts'
+import { ScreenBar, type ScreenBarProps } from '../src/client/ScreenBar.tsx'
+import { VoiceWaveform } from '../src/client/VoiceWaveform.tsx'
+import type { ScreenBarState } from '../src/types.ts'
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+function buildProps(overrides: Partial<ScreenBarProps> = {}): ScreenBarProps {
+  return {
+    state: { kind: 'ready', inputMode: 'voice' },
+    snapPosition: 'center',
+    agentName: 'Ledger',
+    t: createScreenBarTranslator('en'),
+    config: DEFAULT_SCREEN_BAR_CONFIG,
+    inputMode: 'voice',
+    voice: {
+      listening: true,
+      level: 0.25,
+      interimText: '',
+    },
+    showFirstUse: false,
+    onSubmit: vi.fn(),
+    onDismissTeaching: vi.fn(),
+    onToggleInputMode: vi.fn(),
+    onPin: vi.fn(),
+    onStop: vi.fn(),
+    onClose: vi.fn(),
+    onCollapseOrb: vi.fn(),
+    onExpandOrb: vi.fn(),
+    onOpenConversation: vi.fn(),
+    onNewTask: vi.fn(),
+    onSnapPosition: vi.fn(),
+    onApprove: vi.fn(),
+    onDeny: vi.fn(),
+    onIllDoIt: vi.fn(),
+    onOpenPermissionSettings: vi.fn(),
+    onPromptPermission: vi.fn(),
+    onRefreshPermissions: vi.fn(),
+    onCompleteFirstUse: vi.fn(),
+    onDismissFirstUse: vi.fn(),
+    onShowFirstUseAgain: vi.fn(),
+    ...overrides,
+  }
+}
+
+describe('ScreenBar states and accessibility', () => {
+  it('renders ready state with prompt input, mic toggle, suggestions, cloud badge, and double-Esc clearing draft first', () => {
+    vi.useFakeTimers()
+    const onSubmit = vi.fn()
+    const onClose = vi.fn()
+    const onToggleInputMode = vi.fn()
+    const props = buildProps({
+      focusInput: true,
+      voice: {
+        listening: true,
+        level: 0.3,
+        interimText: '',
+        provider: { id: 'cloud-1' as never, name: 'OpenAI Realtime', location: 'cloud' },
+      },
+      onSubmit,
+      onClose,
+      onToggleInputMode,
+    })
+
+    render(<ScreenBar {...props} />)
+    const input = screen.getByRole('textbox')
+    expect(document.activeElement).toBe(input)
+    expect(screen.getByText('Cloud speech')).toBeTruthy()
+    expect(screen.getByText('Or just talk · ⌘D to type · Esc twice to close')).toBeTruthy()
+
+    // Clicking mic toggles to text mode.
+    fireEvent.click(screen.getByRole('button', { name: /Listening/i }))
+    expect(onToggleInputMode).toHaveBeenCalledWith('text')
+
+    // Typing swaps mic button to Send button; Esc once clears non-empty text instead of closing.
+    fireEvent.change(input, { target: { value: 'Export deck' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect((input as HTMLInputElement).value).toBe('')
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Submitting with Enter sends trimmed prompt.
+    fireEvent.change(input, { target: { value: '  Export Q4 deck  ' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onSubmit).toHaveBeenCalledWith('Export Q4 deck')
+
+    // Double Escape on empty ready field closes the bar.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByText('Press Esc again to stop')).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('renders teaching state with live annotated step list, Do it CTA, Got it dismiss, and pause/stop controls', () => {
+    const onSubmit = vi.fn()
+    const onDismissTeaching = vi.fn()
+    const onPin = vi.fn()
+    const onStop = vi.fn()
+    const state: ScreenBarState = {
+      kind: 'teaching',
+      question: 'Show me how to export this deck as a PDF',
+      answer: 'Choose Export To then PDF…',
+      followUpPrompt: 'Do it, and email it to Yuki',
+      marks: [
+        { n: 1, x: 64, y: 284, width: 292, height: 48, label: 'Export To' },
+        { n: 2, x: 364, y: 284, width: 252, height: 48, label: 'PDF…' },
+      ],
+    }
+
+    render(<ScreenBar {...buildProps({ state, onSubmit, onDismissTeaching, onPin, onStop })} />)
+    expect(screen.getByText('Show me how to export this deck as a PDF')).toBeTruthy()
+    expect(screen.getByText('Choose Export To then PDF…')).toBeTruthy()
+    expect(screen.getByText('Export To')).toBeTruthy()
+    expect(screen.getByText('PDF…')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Do it, and email it to Yuki' }))
+    expect(onSubmit).toHaveBeenCalledWith('Do it, and email it to Yuki')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    expect(onDismissTeaching).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause and take over' }))
+    expect(onPin).toHaveBeenCalledWith(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop (Esc twice)' }))
+    expect(onStop).toHaveBeenCalledOnce()
+  })
+
+  it('renders working state with step caption, step count, activity pulse, and strict non-stealing focus', () => {
+    const externalButton = document.createElement('button')
+    document.body.appendChild(externalButton)
+    externalButton.focus()
+    expect(document.activeElement).toBe(externalButton)
+
+    const onStop = vi.fn()
+    const onCollapseOrb = vi.fn()
+    const onOpenConversation = vi.fn()
+    const state: ScreenBarState = {
+      kind: 'working',
+      step: { label: 'Click File › Export To › PDF…', stepIndex: 2 },
+      stepCount: 2,
+    }
+
+    const { container } = render(
+      <ScreenBar {...buildProps({ state, focusInput: true, onStop, onCollapseOrb, onOpenConversation })} />,
+    )
+
+    // Focus must remain on the external element (bar never steals focus while working).
+    expect(document.activeElement).toBe(externalButton)
+    expect(screen.getByRole('region')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('Click File › Export To › PDF…')).toBeTruthy()
+    expect(screen.getByText('Step 2')).toBeTruthy()
+    expect(container.querySelector('[data-working="true"]')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide (⌃⌥Space)' }))
+    expect(onCollapseOrb).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Show in Orsus' }))
+    expect(onOpenConversation).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Stop (Esc twice)' }))
+    expect(onStop).toHaveBeenCalledOnce()
+
+    externalButton.remove()
+  })
+
+  it('renders paused state with 2.5 s countdown ring, Stay paused / Resume controls, reduced-motion text, and non-stealing focus', () => {
+    vi.useFakeTimers()
+    let clock = 10_000
+    const externalButton = document.createElement('button')
+    document.body.appendChild(externalButton)
+    externalButton.focus()
+
+    const onPin = vi.fn()
+    const pausedUnpinned: ScreenBarState = {
+      kind: 'paused',
+      by: 'mouse',
+      pinned: false,
+      since: 10_000,
+      resumeAfterMs: 2500,
+    }
+
+    const view = render(
+      <ScreenBar {...buildProps({ state: pausedUnpinned, now: () => clock, onPin })} />,
+    )
+    expect(document.activeElement).toBe(externalButton)
+    expect(screen.getByText("You're in control · Ledger continues when the mouse stops")).toBeTruthy()
+    const progress = screen.getByRole('progressbar')
+    expect(progress.getAttribute('aria-valuenow')).toBe('0')
+
+    act(() => {
+      clock = 11_250
+      vi.advanceTimersByTime(100)
+    })
+    expect(Number(progress.getAttribute('aria-valuenow'))).toBe(50)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stay paused' }))
+    expect(onPin).toHaveBeenCalledWith(true)
+
+    // Pinned mode exposes Resume button and pauses the countdown.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: { kind: 'paused', by: 'manual', pinned: true, since: 10_000, resumeAfterMs: 2500 },
+          now: () => clock,
+          onPin,
+        })}
+      />,
+    )
+    expect(screen.getByText("You're in control · Ledger paused")).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    expect(onPin).toHaveBeenCalledWith(false)
+
+    // Reduced-motion mode replaces animated ring with explicit text countdown.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: pausedUnpinned,
+          now: () => 11_000,
+          reducedMotion: true,
+          onPin,
+        })}
+      />,
+    )
+    expect(screen.getByText('Continues in 2 s')).toBeTruthy()
+
+    externalButton.remove()
+  })
+
+  it('renders review card with crop, What goes out, Allow (⌘↵), Deny (D), Ill do it, and strictly enforces Esc NEVER decides', () => {
+    const onApprove = vi.fn()
+    const onDeny = vi.fn()
+    const onIllDoIt = vi.fn()
+    const onStop = vi.fn()
+    const onClose = vi.fn()
+    const reviewState: ScreenBarState = {
+      kind: 'review',
+      approval: 'appr-42',
+      review: {
+        approvalId: 'appr-42',
+        question: 'Send to Yuki, cc Sam?',
+        appName: 'Mail',
+        targetLabel: 'Send',
+        cropImageUrl: 'data:image/png;base64,AAAA',
+        whatGoesOut: {
+          summary: 'Revenue grew 18% in Q4, led by APAC.',
+          recipients: ['yuki@acme.co', 'sam@acme.co'],
+          fileName: 'Q4 Review.pdf',
+          recipientFromUntrustedPage: true,
+        },
+        canDecide: true,
+      },
+    }
+
+    render(
+      <ScreenBar
+        {...buildProps({
+          state: reviewState,
+          onApprove,
+          onDeny,
+          onIllDoIt,
+          onStop,
+          onClose,
+        })}
+      />,
+    )
+
+    expect(screen.getByText('Review before sending')).toBeTruthy()
+    expect(screen.getByText('Send to Yuki, cc Sam?')).toBeTruthy()
+    expect(screen.getByAltText('Zoomed preview of Send')).toBeTruthy()
+    expect(screen.getByText('Revenue grew 18% in Q4, led by APAC.')).toBeTruthy()
+    expect(screen.getByText(/yuki@acme\.co, sam@acme\.co/)).toBeTruthy()
+    expect(screen.getByText(/Q4 Review\.pdf/)).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('This recipient came from the page')
+
+    // Safety invariant: single Escape and rapid double Escape MUST NEVER approve, deny, stop, or close.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onApprove).not.toHaveBeenCalled()
+    expect(onDeny).not.toHaveBeenCalled()
+    expect(onStop).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+
+    // ⌘↵ approves; D denies; "I'll do it" hands back paused.
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    expect(onApprove).toHaveBeenCalledWith('appr-42')
+
+    fireEvent.keyDown(window, { key: 'd' })
+    expect(onDeny).toHaveBeenCalledWith('appr-42')
+
+    fireEvent.click(screen.getByRole('button', { name: "I'll do it" }))
+    expect(onIllDoIt).toHaveBeenCalledWith('appr-42')
+  })
+
+  it('renders finished state, collapsed orb mode, Chinese locale, and grip drag 3-position snapping', () => {
+    const onSnapPosition = vi.fn()
+    const onExpandOrb = vi.fn()
+    const onOpenConversation = vi.fn()
+    const onNewTask = vi.fn()
+
+    const finishedState: ScreenBarState = {
+      kind: 'finished',
+      outcome: 'done',
+      summary: '已发给 Yuki，抄送 Sam',
+      checks: [
+        { id: 'c1', text: '“文稿”中有 Q4 Review.pdf · 412 KB' },
+      ],
+    }
+
+    const view = render(
+      <ScreenBar
+        {...buildProps({
+          state: finishedState,
+          t: createScreenBarTranslator('zh'),
+          snapPosition: 'center',
+          onSnapPosition,
+          onExpandOrb,
+          onOpenConversation,
+          onNewTask,
+        })}
+      />,
+    )
+
+    expect(screen.getByText('已发给 Yuki，抄送 Sam')).toBeTruthy()
+    expect(screen.getByText('“文稿”中有 Q4 Review.pdf · 412 KB')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '打开对话' }))
+    expect(onOpenConversation).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: '新任务' }))
+    expect(onNewTask).toHaveBeenCalledOnce()
+
+    // Grip drag snaps to left / right via pointer coordinates without layout thrash.
+    Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true })
+    const grip = screen.getByRole('button', { name: /拖动控制栏/ })
+    fireEvent.pointerDown(grip, { clientX: 600, pointerId: 1 })
+    fireEvent.pointerMove(grip, { clientX: 120, pointerId: 1 })
+    fireEvent.pointerUp(grip, { clientX: 120, pointerId: 1 })
+    expect(onSnapPosition).toHaveBeenLastCalledWith('left')
+
+    fireEvent.pointerDown(grip, { clientX: 120, pointerId: 2 })
+    fireEvent.pointerUp(grip, { clientX: 1100, pointerId: 2 })
+    expect(onSnapPosition).toHaveBeenLastCalledWith('right')
+
+    // Keyboard snapping via ArrowLeft / ArrowRight.
+    fireEvent.keyDown(grip, { key: 'ArrowLeft' })
+    expect(onSnapPosition).toHaveBeenLastCalledWith('left')
+
+    // Collapsed orb mode renders compact orb and expands on click.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: finishedState,
+          t: createScreenBarTranslator('zh'),
+          orbMode: true,
+          onExpandOrb,
+        })}
+      />,
+    )
+    const orb = screen.getByRole('button', { name: /显示控制栏/ })
+    fireEvent.click(orb)
+    expect(onExpandOrb).toHaveBeenCalledOnce()
+  })
+})
+
+describe('VoiceWaveform 30 Hz rendering', () => {
+  it('throttles SVG bar updates to 30 Hz, honors reduced motion, and cancels RAF on unmount', () => {
+    let callback: FrameRequestCallback = () => {}
+    const raf = vi.fn((cb: FrameRequestCallback) => {
+      callback = cb
+      return 19
+    })
+    const cancel = vi.fn()
+    vi.stubGlobal('requestAnimationFrame', raf)
+    vi.stubGlobal('cancelAnimationFrame', cancel)
+
+    const view = render(<VoiceWaveform level={0.25} active fps={30} reducedMotion={false} ariaLabel="Mic level" />)
+    const rects = view.container.querySelectorAll('rect')
+    expect(rects).toHaveLength(5)
+
+    // First frame draws at t = 0.
+    act(() => { callback(0) })
+    expect(Number(rects[4]!.getAttribute('height'))).toBeGreaterThan(2)
+
+    // Frame at 10 ms (< 33.3 ms for 30 Hz) does not advance history yet.
+    const heightAt0 = rects[3]!.getAttribute('height')
+    act(() => { callback(10) })
+    expect(rects[3]!.getAttribute('height')).toBe(heightAt0)
+
+    // Frame at 35 ms (>= 33.3 ms) shifts sample into bar 3.
+    act(() => { callback(35) })
+    expect(Number(rects[3]!.getAttribute('height'))).toBeGreaterThan(2)
+
+    view.unmount()
+    expect(cancel).toHaveBeenCalledWith(19)
+
+    // Reduced-motion mode avoids scheduling requestAnimationFrame loops completely.
+    raf.mockClear()
+    const reduced = render(<VoiceWaveform level={0.3} active fps={30} reducedMotion ariaLabel="Mic level" />)
+    expect(raf).not.toHaveBeenCalled()
+    expect(reduced.container.querySelector('svg')?.getAttribute('data-reduced-motion')).toBe('true')
+  })
+})

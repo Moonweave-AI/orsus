@@ -1,0 +1,316 @@
+/**
+ * Browser-safe vocabulary for `@moonweaveai/orsus-experimental-client-ui-screen-bar`:
+ * floating bar states, review card evidence, live OS permissions, streaming voice events,
+ * preload bridge interfaces, and validated timing configuration types.
+ * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/types
+ */
+
+import type { SpeechProviderInfo, SpeechSampleRate } from '@moonweaveai/orsus-experimental-speech-to-text/types'
+import type { ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
+
+/** Horizontal snap positions remembered per display for the floating 560 px pill. */
+export type ScreenBarSnapPosition = 'left' | 'center' | 'right'
+
+/** Active interaction input mode in `ready`, `teaching`, or mid-run steering. */
+export type ScreenBarInputMode = 'voice' | 'text'
+
+/** One numbered visual annotation target reported during `teaching`. */
+export interface ScreenBarMark {
+  /** 1-based display index matching the numbered circle drawn on screen. */
+  readonly n: number
+  /** Left coordinate in display points. */
+  readonly x: number
+  /** Top coordinate in display points. */
+  readonly y: number
+  /** Width in display points. */
+  readonly width: number
+  /** Height in display points. */
+  readonly height: number
+  /** Concise label naming the targeted control or step. */
+  readonly label: string
+}
+
+/** Concise active-step caption shown in the pill while the agent works. */
+export interface ScreenBarStepCaption {
+  /** Short action description shown in the bar. */
+  readonly label: string
+  /** Optional secondary detail such as the target application. */
+  readonly detail?: string
+  /** Optional 1-based index of the current step in this run. */
+  readonly stepIndex?: number
+}
+
+/** One clickable starter suggestion shown in the `ready` sheet below the pill. */
+export interface ScreenBarSuggestion {
+  /** Stable identifier for React keys and selection callbacks. */
+  readonly id: string
+  /** Whether this suggestion demonstrates teaching or starts acting immediately. */
+  readonly kind: 'teach' | 'do'
+  /** Prompt text submitted when the person clicks this suggestion. */
+  readonly prompt: string
+}
+
+/** One spoken or steered utterance echoed briefly inside the `working` bar. */
+export interface ScreenBarHeardEcho {
+  /** Who spoke or replied (`'user'` or `'agent'`). */
+  readonly speaker: 'user' | 'agent'
+  /** Concise utterance text echoed in the pill. */
+  readonly text: string
+}
+
+/** Review evidence presented in the attached review card beneath the floating pill. */
+export interface ScreenBarReviewCardData {
+  /** Approval request identifier shared with the Human Inbox. */
+  readonly approvalId: string
+  /** One-line confirmation question (for example `"Send to Yuki, cc Sam?"`). */
+  readonly question: string
+  /** Optional target application name (for example `"Mail"`). */
+  readonly appName?: string
+  /** Optional accessible label of the targeted button or control. */
+  readonly targetLabel?: string
+  /** Optional data URL or attachment URL for the zoomed crop around the target. */
+  readonly cropImageUrl?: string
+  /** Agent-supplied summary of external effects (`"What goes out"`). */
+  readonly whatGoesOut: ComputerActApprovalPayload['whatGoesOut']
+  /** True when the current human actor may decide this approval; false shows the locked notice. */
+  readonly canDecide: boolean
+  /** Optional display name of the non-approving viewer shown in the locked notice. */
+  readonly viewerName?: string
+}
+
+/** One verification check row displayed in the `finished` sheet. */
+export interface ScreenBarFinishedCheck {
+  /** Stable identifier for the check row. */
+  readonly id: string
+  /** Verified outcome line reported by the agent. */
+  readonly text: string
+}
+
+/** Discriminated state rendered by the floating full-screen control bar. */
+export type ScreenBarState =
+  | { readonly kind: 'idle' }
+  | {
+    readonly kind: 'ready'
+    readonly inputMode?: ScreenBarInputMode
+    readonly suggestions?: readonly ScreenBarSuggestion[]
+  }
+  | {
+    readonly kind: 'teaching'
+    readonly marks: readonly ScreenBarMark[]
+    readonly question?: string
+    readonly answer?: string
+    readonly followUpPrompt?: string
+    readonly inputMode?: ScreenBarInputMode
+  }
+  | {
+    readonly kind: 'working'
+    readonly step?: ScreenBarStepCaption
+    readonly stepCount?: number
+    readonly heardEcho?: ScreenBarHeardEcho
+  }
+  | {
+    readonly kind: 'paused'
+    readonly by: 'mouse' | 'keyboard' | 'manual'
+    readonly pinned: boolean
+    readonly since: number
+    readonly resumeAfterMs?: number
+  }
+  | {
+    readonly kind: 'review'
+    readonly approval: string
+    readonly review?: ScreenBarReviewCardData
+  }
+  | {
+    readonly kind: 'finished'
+    readonly outcome: 'done' | 'stopped' | 'failed'
+    readonly summary?: string
+    readonly unverifiedInputNotice?: string
+    readonly checks?: readonly ScreenBarFinishedCheck[]
+  }
+
+/** Cross-platform OS permission identifiers displayed in the first-use sheet. */
+export type ScreenBarPermissionKind = 'screen-recording' | 'accessibility' | 'input-monitoring' | 'microphone'
+
+/** Normalized OS authorization state for one permission row. */
+export type ScreenBarPermissionStatus =
+  | 'granted'
+  | 'denied'
+  | 'not-determined'
+  | 'restricted'
+  | 'not-required'
+  | 'unknown'
+
+/** Single permission row returned by the desktop permission probe. */
+export interface ScreenBarPermissionEntry {
+  readonly kind: ScreenBarPermissionKind
+  readonly status: ScreenBarPermissionStatus
+  readonly required: boolean
+  readonly settingsUrl?: string
+  readonly detail?: string
+}
+
+/** Windows UIPI target-elevation status when an elevated window blocks input. */
+export interface ScreenBarWindowsElevationStatus {
+  readonly processElevated: boolean
+  readonly targetElevated: boolean
+  readonly uipiBlocked: boolean
+  readonly notice?: string
+}
+
+/** Availability of Linux XDG Desktop Portal interfaces. */
+export interface ScreenBarLinuxPortalAvailability {
+  readonly globalShortcuts: boolean
+  readonly screenCast: boolean
+  readonly remoteDesktop: boolean
+}
+
+/** Platform-specific OS permissions report pushed by `apps/desktop/src/screen-permissions.ts`. */
+export type ScreenBarPermissionsReport =
+  | {
+    readonly platform: 'darwin'
+    readonly status: 'ready' | 'missing-permissions'
+    readonly permissions: readonly ScreenBarPermissionEntry[]
+  }
+  | {
+    readonly platform: 'win32'
+    readonly status: 'not-required'
+    readonly message: 'nothing to grant'
+    readonly permissions: readonly ScreenBarPermissionEntry[]
+    readonly elevation?: ScreenBarWindowsElevationStatus
+  }
+  | {
+    readonly platform: 'linux'
+    readonly status: 'ready' | 'degraded' | 'unavailable'
+    readonly sessionType: 'x11' | 'wayland' | 'unknown'
+    readonly portals: ScreenBarLinuxPortalAvailability
+    readonly permissions: readonly ScreenBarPermissionEntry[]
+    readonly notice?: string
+  }
+  | {
+    readonly platform: 'unsupported'
+    readonly status: 'unavailable'
+    readonly message: string
+    readonly permissions: readonly ScreenBarPermissionEntry[]
+  }
+
+/** Public speech provider facts surfaced to the bar so cloud speech shows its indicator badge. */
+export type ScreenBarSpeechProviderMeta = Pick<SpeechProviderInfo, 'id' | 'name' | 'location'>
+
+/** Live voice recognition event delivered from Host `ctx.speechToText.openStream` to the bar. */
+export type ScreenBarVoiceEvent =
+  | { readonly kind: 'provider'; readonly provider: ScreenBarSpeechProviderMeta }
+  | { readonly kind: 'speech-start' }
+  | { readonly kind: 'partial'; readonly text: string }
+  | { readonly kind: 'speech-end' }
+  | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
+  | { readonly kind: 'error'; readonly code: string; readonly message: string }
+
+/** Metadata attached to each binary PCM-S16LE audio frame sent to the desktop preload. */
+export interface ScreenBarAudioFrameMetadata {
+  readonly streamId: number
+  readonly sequence: number
+  readonly sampleRate: SpeechSampleRate
+  readonly channels: number
+  readonly endOfStream?: boolean
+}
+
+/** Optional stream defaults supplied when transferring an `AudioWorklet` `MessagePort`. */
+export interface ScreenBarAudioPortConfig {
+  readonly streamId: number
+  readonly sampleRate: SpeechSampleRate
+  readonly channels: number
+}
+
+/** First-use onboarding visibility state synchronized between main process, Settings, and bar. */
+export interface ScreenBarFirstUseState {
+  readonly completed: boolean
+  readonly show: boolean
+}
+
+/** State snapshot mirrored from the Electron bar window preload into the bar UI. */
+export interface ScreenBarStateSnapshot {
+  readonly sessionId?: string
+  readonly displayId?: number
+  readonly visible: boolean
+  readonly snapPosition: ScreenBarSnapPosition
+  readonly state: ScreenBarState
+  readonly orbMode?: boolean
+  readonly stopHint?: boolean
+  readonly stopHintExpiresAt?: number
+  readonly agentName?: string
+  readonly agentId?: string
+  readonly shortcutLabel?: string
+  readonly voiceProvider?: ScreenBarSpeechProviderMeta
+}
+
+/** Sandboxed preload bridge exposed on `window.orsusScreenBar` or injected in tests. */
+export interface ScreenBarPreloadBridge {
+  readonly screen: {
+    readonly state: {
+      get(): Promise<ScreenBarStateSnapshot>
+      subscribe(listener: (snapshot: ScreenBarStateSnapshot) => void): () => void
+      setContentHeight?(sheetHeight: number): void
+      requestFocus?(): Promise<boolean>
+      getPermissions?(): Promise<ScreenBarPermissionsReport>
+      subscribePermissions?(listener: (report: ScreenBarPermissionsReport) => void): () => void
+      setPermissionsSheetVisible?(visible: boolean): void
+      getFirstUse?(): Promise<ScreenBarFirstUseState>
+      subscribeFirstUse?(listener: (state: ScreenBarFirstUseState) => void): () => void
+      subscribeVoice?(listener: (event: ScreenBarVoiceEvent) => void): () => void
+    }
+    readonly command: {
+      send(text: string): Promise<void>
+      stop(): Promise<void>
+      pin(pinned: boolean): Promise<void>
+      hide(): Promise<void>
+      show(): Promise<void>
+      openConversation(sessionId?: string): Promise<void>
+      newTask(): Promise<void>
+      approve(approvalId: string): Promise<void>
+      deny(approvalId: string): Promise<void>
+      snapPosition(position: ScreenBarSnapPosition): Promise<void>
+      openPermissionSettings?(kind: ScreenBarPermissionKind): Promise<ScreenBarPermissionsReport>
+      promptPermission?(kind: ScreenBarPermissionKind): Promise<ScreenBarPermissionsReport>
+      refreshPermissions?(): Promise<ScreenBarPermissionsReport>
+      completeFirstUse?(): Promise<void>
+      showFirstUseAgain?(): Promise<void>
+    }
+  }
+  readonly audio: {
+    readonly frames: {
+      send(frame: ArrayBuffer | Int16Array, metadata: ScreenBarAudioFrameMetadata): void
+      attachPort?(port: MessagePort, config?: ScreenBarAudioPortConfig): void
+    }
+  }
+}
+
+/** Validated timing and audio parameters resolved from package configuration. */
+export interface ResolvedScreenBarConfig {
+  /** Milliseconds an interim partial must stay unchanged before speculative start fires (default 600). */
+  readonly speculativeStableMs: number
+  /** Minimum trimmed characters required before a stable partial starts speculatively (default 6). */
+  readonly speculativeMinChars: number
+  /** RMS ceiling below which voice energy is considered settled for speculative start (default 0.045). */
+  readonly speculativeEnergyCeiling: number
+  /** Waveform redraw frequency in frames per second during active voice capture (default 30). */
+  readonly waveformFps: number
+  /** Stillness auto-resume countdown duration in milliseconds during `paused` (default 2500). */
+  readonly pauseResumeMs: number
+  /** Double-Escape stop chord window in milliseconds (default 1000). */
+  readonly stopChordMs: number
+  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on `⌘D` (default 280). */
+  readonly pushToTalkHoldMs: number
+  /** Duration in milliseconds that `"You: …"` echo stays visible after voice/steering input (default 2000). */
+  readonly heardEchoMs: number
+  /** Live permission re-check interval in milliseconds while the onboarding sheet is visible (default 1000). */
+  readonly permissionsPollMs: number
+  /** Target streaming audio sample rate in Hz (default 16000). */
+  readonly audioSampleRate: SpeechSampleRate
+  /** Target streaming audio frame duration in milliseconds (default 20). */
+  readonly audioFrameMs: number
+  /** Default agent display name when a snapshot omits `agentName`. */
+  readonly defaultAgentName: string
+}
+
+/** Optional overrides supplied to `resolveScreenBarConfig`. */
+export type ScreenBarConfigInput = Partial<ResolvedScreenBarConfig>

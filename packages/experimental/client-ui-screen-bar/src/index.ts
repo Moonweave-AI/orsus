@@ -1,0 +1,43 @@
+/**
+ * Host facade for `@moonweaveai/orsus-experimental-client-ui-screen-bar`: validated configuration,
+ * `OAF1` binary audio frame codec, and `ScreenVoiceStreamBridge` connecting bar audio packets to
+ * `ctx.speechToText.openStream`. Browser UI lives under the `./client` entrypoint.
+ * @module @moonweaveai/orsus-experimental-client-ui-screen-bar
+ */
+
+import type { Context } from '@moonweaveai/cordis'
+import { resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
+
+export { Config, DEFAULT_SCREEN_BAR_CONFIG, resolveScreenBarConfig, type ScreenBarPluginConfig } from './config.ts'
+export {
+  decodeOaf1Frame,
+  encodeOaf1Frame,
+  OAF1_HEADER_BYTES,
+  OAF1_MAGIC,
+  OAF1_MAX_PAYLOAD_BYTES,
+  OAF1_VERSION,
+  Oaf1FrameError,
+  Oaf1StreamDecoder,
+  type Oaf1ErrorCode,
+  type Oaf1Frame,
+  type Oaf1FrameInput,
+} from './oaf1.ts'
+export {
+  ScreenVoiceStreamBridge,
+  type ScreenBarSpeechServiceFacade,
+  type ScreenVoiceStreamBridgeOptions,
+} from './voice-bridge.ts'
+export type * from './types.ts'
+
+/** Cordis plugin name for the floating screen bar Host marker. */
+export const name = 'experimental-client-ui-screen-bar'
+
+/**
+ * Validate Host-side configuration for the floating screen bar package.
+ * Browser presentation and standalone bar mounting live in `./client`.
+ * @param _ctx - Host Cordis context.
+ * @param rawConfig - Optional configuration overrides validated via {@link resolveScreenBarConfig}.
+ */
+export function apply(_ctx: Context, rawConfig: Partial<ScreenBarPluginConfig> = {}): void {
+  resolveScreenBarConfig(rawConfig)
+}

@@ -1,5 +1,7 @@
-/** Pre-created hidden frameless screen bar window with focus discipline, per-display snapping, and binary audio IPC. */
+/** Pre-created hidden frameless screen bar window with focus discipline, snapping, permissions, and binary audio IPC. */
 
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import {
   BrowserWindow,
   ipcMain,
@@ -16,14 +18,38 @@ import {
   type ScreenBarSnapPosition,
   type ScreenCommandMessage,
   type ScreenOverlayBounds,
+  type ScreenPermissionKind,
+  type ScreenPermissionsReport,
   type ScreenState,
 } from './host-protocol.ts'
+import type { ScreenBarFirstUseState, ScreenBarVoiceEvent } from './screen-bar-preload.ts'
 import {
   SCREEN_BAR_HOST,
   SCREEN_BAR_IPC,
   SCREEN_BAR_URL,
   type ScreenBarStateSnapshot,
 } from './screen-ipc.ts'
+import {
+  DEFAULT_PERMISSIONS_POLL_INTERVAL_MS,
+  openScreenPermissionSettings,
+  probeScreenPermissions,
+  promptScreenPermission,
+  ScreenPermissionsPoller,
+} from './screen-permissions.ts'
+
+const EXTENDED_BAR_IPC = {
+  permissionsGet: 'orsus-screen-bar:permissions-get',
+  permissionsChanged: 'orsus-screen-bar:permissions-changed',
+  permissionsAction: 'orsus-screen-bar:permissions-action',
+  permissionsPoll: 'orsus-screen-bar:permissions-poll',
+  firstUse: 'orsus-screen-bar:first-use',
+  firstUseChanged: 'orsus-screen-bar:first-use-changed',
+  voiceEvent: 'orsus-screen-bar:voice-event',
+  audioPort: 'orsus-screen-bar:audio-port',
+  focusRequest: 'orsus-screen-bar:focus-request',
+} as const
+
+const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 
 /** Validated layout geometry defaults for the floating screen bar window. */
 export interface ScreenBarLayoutConfig {
@@ -105,6 +131,19 @@ export interface ScreenBarIpcMainFacade {
   off(channel: string, listener: (event: IpcMainEvent, ...args: unknown[]) => void): unknown
 }
 
+/** Minimal transferred `MessagePortMain` interface accepted from renderer audio worklets. */
+export interface ScreenBarAudioPortLike {
+  on(event: 'message', listener: (event: { readonly data: unknown }) => void): unknown
+  start(): void
+  close(): void
+}
+
+/** Optional bundle directory served by {@link serveScreenBarDocument}. */
+export interface ServeScreenBarDocumentOptions {
+  /** Absolute directory containing optional prebuilt `index.html`, `bar.js`, and `bar.css` assets. */
+  readonly bundleDir?: string
+}
+
 /** Options for constructing {@link ScreenBarWindow}. */
 export interface ScreenBarWindowOptions {
   /** Absolute path to the compiled `screen-bar-preload.cjs` bundle. */
@@ -129,6 +168,18 @@ export interface ScreenBarWindowOptions {
   readonly onAudioFrame?: (packet: Uint8Array) => void
   /** Receives bar visibility changes so tray labels stay synchronized. */
   readonly onVisibilityChange?: (visible: boolean) => void
+  /** Live permission probe called for the onboarding sheet and polling ticks. */
+  readonly probePermissions?: () => Promise<ScreenPermissionsReport>
+  /** Open OS Settings pane for one permission kind. */
+  readonly openPermissionSettings?: (kind: ScreenPermissionKind) => Promise<boolean>
+  /** Trigger native OS permission prompt for Accessibility or Microphone. */
+  readonly promptPermission?: (kind: ScreenPermissionKind) => Promise<unknown>
+  /** Polling interval in milliseconds while the permissions/first-use sheet is visible (default 1000). */
+  readonly permissionsPollIntervalMs?: number
+  /** Initial persisted first-use completion flag; defaults to `false`. */
+  readonly firstUseCompleted?: boolean
+  /** Receives first-use onboarding completion or `"Show again"` transitions. */
+  readonly onFirstUseChange?: (state: ScreenBarFirstUseState) => void
 }
 
 function assertPositiveFinite(value: number, name: string): number {
@@ -220,6 +271,40 @@ function isAllowedBarDocumentUrl(candidate: string, expectedOrigin: string): boo
   }
 }
 
+function isPermissionKind(value: unknown): value is ScreenPermissionKind {
+  return typeof value === 'string' && VALID_PERMISSION_KINDS.has(value)
+}
+
+function parsePermissionAction(value: unknown): { readonly action: 'refresh' }
+  | { readonly action: 'open-settings' | 'prompt'; readonly kind: ScreenPermissionKind }
+  | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  if (record.action === 'refresh') return { action: 'refresh' }
+  if ((record.action === 'open-settings' || record.action === 'prompt') && isPermissionKind(record.kind)) {
+    return { action: record.action, kind: record.kind }
+  }
+  return undefined
+}
+
+function parseFirstUseAction(value: unknown): 'get' | 'complete' | 'reset' | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const action = (value as Record<string, unknown>).action
+  return action === 'get' || action === 'complete' || action === 'reset' ? action : undefined
+}
+
+function extractTransferredPort(event: IpcMainEvent): ScreenBarAudioPortLike | undefined {
+  const ports = (event as { readonly ports?: readonly unknown[] }).ports
+  if (!Array.isArray(ports) || ports.length === 0) return undefined
+  const first: unknown = ports[0]
+  if (typeof first !== 'object' || first === null) return undefined
+  const candidate = first as Partial<ScreenBarAudioPortLike>
+  if (typeof candidate.on === 'function' && typeof candidate.start === 'function' && typeof candidate.close === 'function') {
+    return candidate as ScreenBarAudioPortLike
+  }
+  return undefined
+}
+
 const FALLBACK_BAR_HTML = `<!doctype html>
 <html lang="en">
 <head>
@@ -252,18 +337,51 @@ const FALLBACK_BAR_HTML = `<!doctype html>
 </html>
 `
 
+const BUNDLED_ASSETS: Readonly<Record<string, { readonly file: string; readonly contentType: string }>> = {
+  '/': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
+  '/index.html': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
+  '/bar.js': { file: 'bar.js', contentType: 'text/javascript; charset=utf-8' },
+  '/bar.css': { file: 'bar.css', contentType: 'text/css; charset=utf-8' },
+}
+
 /**
- * Serve the minimal fallback screen-bar shell document for `orsus-app://screen-bar/`.
- * Ready for `client-ui-screen-bar` to replace while booting cleanly with zero console errors.
+ * Serve the screen-bar document (and optional prebuilt `client-ui-screen-bar` assets) for `orsus-app://screen-bar/`.
+ * Falls back cleanly to the minimal built-in HTML shell when no prebuilt asset directory is present.
  * @param request - Incoming custom-protocol request targeting the `screen-bar` host.
+ * @param options - Optional prebuilt asset directory for `client-ui-screen-bar`.
  * @returns HTTP response with strict CSP headers.
  */
-export function serveScreenBarDocument(request: Request): Response {
+export function serveScreenBarDocument(
+  request: Request,
+  options: ServeScreenBarDocumentOptions = {},
+): Response {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response(null, { status: 405 })
   }
   const url = new URL(request.url)
-  if (url.hostname !== SCREEN_BAR_HOST || (url.pathname !== '/' && url.pathname !== '/index.html')) {
+  if (url.hostname !== SCREEN_BAR_HOST) {
+    return new Response(null, { status: 404 })
+  }
+  const asset = BUNDLED_ASSETS[url.pathname]
+  if (asset === undefined) {
+    return new Response(null, { status: 404 })
+  }
+  if (options.bundleDir !== undefined) {
+    const resolvedDir = resolve(options.bundleDir)
+    const filePath = join(resolvedDir, asset.file)
+    if (existsSync(filePath)) {
+      const body = request.method === 'HEAD' ? null : readFileSync(filePath)
+      return new Response(body, {
+        status: 200,
+        headers: {
+          'content-type': asset.contentType,
+          'cache-control': 'no-store',
+          'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'",
+        },
+      })
+    }
+  }
+  if (url.pathname !== '/' && url.pathname !== '/index.html') {
     return new Response(null, { status: 404 })
   }
   return new Response(request.method === 'HEAD' ? null : FALLBACK_BAR_HTML, {
@@ -271,14 +389,14 @@ export function serveScreenBarDocument(request: Request): Response {
     headers: {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'",
+      'content-security-policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'none'",
     },
   })
 }
 
 /**
  * Owns the pre-created hidden frameless screen bar `BrowserWindow`, per-display snap memory,
- * strict focus discipline, and sandboxed IPC handlers.
+ * strict focus discipline, live permissions polling, first-use state, and sandboxed binary/MessagePort IPC.
  */
 export class ScreenBarWindow {
   private readonly layout: ScreenBarLayoutConfig
@@ -289,15 +407,24 @@ export class ScreenBarWindow {
   private readonly onCommand: ((message: ScreenCommandMessage) => void) | undefined
   private readonly onAudioFrame: ((packet: Uint8Array) => void) | undefined
   private readonly onVisibilityChange: ((visible: boolean) => void) | undefined
+  private readonly probePermissionsFn: () => Promise<ScreenPermissionsReport>
+  private readonly openPermissionSettingsFn: (kind: ScreenPermissionKind) => Promise<boolean>
+  private readonly promptPermissionFn: (kind: ScreenPermissionKind) => Promise<unknown>
+  private readonly onFirstUseChange: ((state: ScreenBarFirstUseState) => void) | undefined
+  private readonly permissionsPoller: ScreenPermissionsPoller
   private readonly documentUrl: string
   private readonly documentOrigin: string
   private readonly snapByDisplay = new Map<number, ScreenBarSnapPosition>()
   private readonly handleAudioFrameIpc: (event: IpcMainEvent, metadata: unknown, bytes: unknown) => void
+  private readonly handleAudioPortIpc: (event: IpcMainEvent) => void
   private readonly handleContentHeightIpc: (event: IpcMainEvent, sheetHeight: unknown) => void
+  private readonly handlePermissionsPollIpc: (event: IpcMainEvent, active: unknown) => void
   private readonly handleDisplayMetricsChanged: (...args: unknown[]) => void
   private readonly handleDisplayRemoved: (...args: unknown[]) => void
+  private activeAudioPort: ScreenBarAudioPortLike | undefined
   private window: ScreenBarBrowserWindowLike | undefined
   private state: ScreenState = { kind: 'idle' }
+  private firstUse: ScreenBarFirstUseState
   private sessionId: string | undefined
   private displayId: number
   private sheetHeight = 0
@@ -305,7 +432,7 @@ export class ScreenBarWindow {
   private currentBounds: ScreenOverlayBounds
   private disposed = false
 
-  /** @param options - Preload path, layout config, platform/window facades, and host callbacks. */
+  /** @param options - Preload path, layout config, platform/window facades, permissions probes, and host callbacks. */
   constructor(options: ScreenBarWindowOptions) {
     this.layout = resolveScreenBarLayoutConfig(options.layout)
     this.platform = options.platform ?? process.platform
@@ -315,6 +442,18 @@ export class ScreenBarWindow {
     this.onCommand = options.onCommand
     this.onAudioFrame = options.onAudioFrame
     this.onVisibilityChange = options.onVisibilityChange
+    this.probePermissionsFn = options.probePermissions ?? (() => probeScreenPermissions({ platform: this.platform }))
+    this.openPermissionSettingsFn = options.openPermissionSettings
+      ?? (kind => openScreenPermissionSettings(kind, { platform: this.platform }))
+    this.promptPermissionFn = options.promptPermission ?? (kind => promptScreenPermission(kind, { platform: this.platform }))
+    this.onFirstUseChange = options.onFirstUseChange
+    const completed = options.firstUseCompleted === true
+    this.firstUse = { completed, show: !completed }
+    this.permissionsPoller = new ScreenPermissionsPoller({
+      intervalMs: options.permissionsPollIntervalMs ?? DEFAULT_PERMISSIONS_POLL_INTERVAL_MS,
+      probe: () => this.probePermissionsFn(),
+      onChange: (report) => { this.pushPermissionsReport(report) },
+    })
     this.documentUrl = options.documentUrl ?? SCREEN_BAR_URL
     this.documentOrigin = new URL(this.documentUrl).origin
 
@@ -364,31 +503,72 @@ export class ScreenBarWindow {
       if (command === undefined) throw new Error('screen bar: invalid command payload')
       this.applyRendererCommand(command)
     })
+    this.ipcMainFacade.handle(EXTENDED_BAR_IPC.focusRequest, (event) => {
+      this.assertOwnedSender(event.sender, event.senderFrame)
+      return this.requestInputFocus()
+    })
+    this.ipcMainFacade.handle(EXTENDED_BAR_IPC.permissionsGet, async (event) => {
+      this.assertOwnedSender(event.sender, event.senderFrame)
+      return await this.probePermissionsFn()
+    })
+    this.ipcMainFacade.handle(EXTENDED_BAR_IPC.permissionsAction, async (event, rawAction: unknown) => {
+      this.assertOwnedSender(event.sender, event.senderFrame)
+      const parsed = parsePermissionAction(rawAction)
+      if (parsed === undefined) throw new Error('screen bar: invalid permissions action payload')
+      if (parsed.action === 'open-settings') {
+        await this.openPermissionSettingsFn(parsed.kind)
+      } else if (parsed.action === 'prompt') {
+        await this.promptPermissionFn(parsed.kind)
+      }
+      const report = await this.probePermissionsFn()
+      this.pushPermissionsReport(report)
+      return report
+    })
+    this.ipcMainFacade.handle(EXTENDED_BAR_IPC.firstUse, (event, rawPayload: unknown) => {
+      this.assertOwnedSender(event.sender, event.senderFrame)
+      const action = parseFirstUseAction(rawPayload)
+      if (action === undefined) throw new Error('screen bar: invalid first-use payload')
+      if (action === 'complete') return this.completeFirstUse()
+      if (action === 'reset') return this.showFirstUseAgain()
+      return this.firstUse
+    })
 
     this.handleAudioFrameIpc = (event, rawMetadata: unknown, rawBytes: unknown) => {
       if (!this.isOwnedSender(event.sender, event.senderFrame)) return
-      const metadata = parseScreenAudioFrameMetadata(rawMetadata)
-      if (metadata === undefined) return
-      const pcmBytes = rawBytes instanceof Uint8Array
-        ? rawBytes
-        : rawBytes instanceof ArrayBuffer
-          ? new Uint8Array(rawBytes)
-          : undefined
-      if (pcmBytes === undefined) return
-      try {
-        const packet = encodeScreenAudioFrame({ ...metadata, pcm: pcmBytes })
-        this.onAudioFrame?.(packet)
-      } catch (error) {
-        console.warn('screen bar: dropped invalid binary audio frame', error)
-      }
+      this.forwardRawAudioFrame(rawMetadata, rawBytes)
+    }
+    this.handleAudioPortIpc = (event) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      const port = extractTransferredPort(event)
+      if (port === undefined) return
+      this.closeActiveAudioPort()
+      this.activeAudioPort = port
+      port.on('message', (messageEvent) => {
+        if (this.disposed || this.activeAudioPort !== port) return
+        const data = messageEvent.data
+        if (typeof data !== 'object' || data === null) return
+        const record = data as Record<string, unknown>
+        this.forwardRawAudioFrame(record.metadata, record.pcm)
+      })
+      port.start()
     }
     this.handleContentHeightIpc = (event, rawHeight: unknown) => {
       if (!this.isOwnedSender(event.sender, event.senderFrame)) return
       if (typeof rawHeight !== 'number' || !Number.isFinite(rawHeight) || rawHeight < 0) return
       this.setSheetHeight(rawHeight)
     }
+    this.handlePermissionsPollIpc = (event, rawVisible: unknown) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      if (rawVisible === true) {
+        this.permissionsPoller.start()
+      } else if (rawVisible === false) {
+        this.permissionsPoller.stop()
+      }
+    }
     this.ipcMainFacade.on(SCREEN_BAR_IPC.audioFrame, this.handleAudioFrameIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.audioPort, this.handleAudioPortIpc)
     this.ipcMainFacade.on(SCREEN_BAR_IPC.contentHeight, this.handleContentHeightIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.permissionsPoll, this.handlePermissionsPollIpc)
 
     this.handleDisplayMetricsChanged = (...args: unknown[]) => {
       const display = args[1] as ScreenDisplayInfo | undefined
@@ -423,6 +603,12 @@ export class ScreenBarWindow {
 
   /** Latest session state mirrored to the bar window. */
   get currentState(): ScreenState { return this.state }
+
+  /** Current first-use onboarding completion and visibility state. */
+  get firstUseState(): ScreenBarFirstUseState { return this.firstUse }
+
+  /** Whether live permission re-check polling is currently active. */
+  get isPollingPermissions(): boolean { return this.permissionsPoller.isRunning }
 
   /** Underlying pre-created window, or `undefined` after disposal. */
   get browserWindow(): ScreenBarBrowserWindowLike | undefined { return this.window }
@@ -469,10 +655,12 @@ export class ScreenBarWindow {
     if (changed) this.notifyVisibility(true)
   }
 
-  /** Hide the pre-created bar window without destroying it. */
+  /** Hide the pre-created bar window without destroying it, stopping active permission polling and audio port. */
   hide(): void {
     const window = this.liveWindow()
     if (window === undefined) return
+    this.permissionsPoller.stop()
+    this.closeActiveAudioPort()
     window.hide()
     const changed = this.visible
     this.visible = false
@@ -529,6 +717,49 @@ export class ScreenBarWindow {
   }
 
   /**
+   * Push one updated OS permissions report to the bar renderer.
+   * @param report - Cross-platform permissions report.
+   */
+  pushPermissionsReport(report: ScreenPermissionsReport): void {
+    const window = this.liveWindow()
+    if (window === undefined) return
+    window.webContents.send(EXTENDED_BAR_IPC.permissionsChanged, report)
+  }
+
+  /**
+   * Push one streaming speech transcript or provider metadata event to the bar renderer.
+   * @param event - Live voice event from Host `ctx.speechToText.openStream`.
+   */
+  pushVoiceEvent(event: ScreenBarVoiceEvent): void {
+    const window = this.liveWindow()
+    if (window === undefined) return
+    window.webContents.send(EXTENDED_BAR_IPC.voiceEvent, event)
+  }
+
+  /**
+   * Mark first-use onboarding completed and notify the bar renderer.
+   * @returns Updated first-use state (`{ completed: true, show: false }`).
+   */
+  completeFirstUse(): ScreenBarFirstUseState {
+    this.firstUse = { completed: true, show: false }
+    this.permissionsPoller.stop()
+    this.pushFirstUse()
+    this.notifyFirstUse(this.firstUse)
+    return this.firstUse
+  }
+
+  /**
+   * Re-open the first-use onboarding and permissions sheet (`"Show again"` hook for Settings `CU-11` / bar menu).
+   * @returns Updated first-use state with `show: true`.
+   */
+  showFirstUseAgain(): ScreenBarFirstUseState {
+    this.firstUse = { completed: this.firstUse.completed, show: true }
+    this.pushFirstUse()
+    this.notifyFirstUse(this.firstUse)
+    return this.firstUse
+  }
+
+  /**
    * Resize the bar window to accommodate the expandable sheet below the 560 px pill.
    * Sheet height is clamped to `[0, layout.maxSheetHeight]` (360 px by default).
    * @param sheetHeight - Requested sheet height in display points.
@@ -569,20 +800,56 @@ export class ScreenBarWindow {
     return this.currentBounds
   }
 
-  /** Destroy the pre-created bar window and remove all IPC and display listeners; idempotent. */
+  /** Destroy the pre-created bar window and remove all IPC, polling, audio port, and display listeners; idempotent. */
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
     this.visible = false
+    this.permissionsPoller.dispose()
+    this.closeActiveAudioPort()
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.stateGet)
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.command)
+    this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.focusRequest)
+    this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.permissionsGet)
+    this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.permissionsAction)
+    this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.firstUse)
     this.ipcMainFacade.off(SCREEN_BAR_IPC.audioFrame, this.handleAudioFrameIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.audioPort, this.handleAudioPortIpc)
     this.ipcMainFacade.off(SCREEN_BAR_IPC.contentHeight, this.handleContentHeightIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.permissionsPoll, this.handlePermissionsPollIpc)
     this.screenFacade.off('display-metrics-changed', this.handleDisplayMetricsChanged)
     this.screenFacade.off('display-removed', this.handleDisplayRemoved)
     const window = this.window
     this.window = undefined
     if (window !== undefined && !window.isDestroyed()) window.destroy()
+  }
+
+  private forwardRawAudioFrame(rawMetadata: unknown, rawBytes: unknown): void {
+    const metadata = parseScreenAudioFrameMetadata(rawMetadata)
+    if (metadata === undefined) return
+    const pcmBytes = rawBytes instanceof Uint8Array
+      ? rawBytes
+      : rawBytes instanceof Int16Array
+        ? new Uint8Array(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength)
+        : rawBytes instanceof ArrayBuffer
+          ? new Uint8Array(rawBytes)
+          : undefined
+    if (pcmBytes === undefined) return
+    try {
+      const packet = encodeScreenAudioFrame({ ...metadata, pcm: pcmBytes })
+      this.onAudioFrame?.(packet)
+    } catch (error) {
+      console.warn('screen bar: dropped invalid binary audio frame', error)
+    }
+  }
+
+  private closeActiveAudioPort(): void {
+    const port = this.activeAudioPort
+    this.activeAudioPort = undefined
+    if (port === undefined) return
+    try { port.close() } catch (_error) {
+      // Closing an already closed MessagePort during hide or dispose is safe to ignore.
+    }
   }
 
   private liveWindow(): ScreenBarBrowserWindowLike | undefined {
@@ -606,6 +873,20 @@ export class ScreenBarWindow {
     const window = this.liveWindow()
     if (window === undefined) return
     window.webContents.send(SCREEN_BAR_IPC.stateChanged, this.snapshot())
+  }
+
+  private pushFirstUse(): void {
+    const window = this.liveWindow()
+    if (window === undefined) return
+    window.webContents.send(EXTENDED_BAR_IPC.firstUseChanged, this.firstUse)
+  }
+
+  private notifyFirstUse(state: ScreenBarFirstUseState): void {
+    try {
+      this.onFirstUseChange?.(state)
+    } catch (error) {
+      console.error('screen bar: first-use listener failed', error)
+    }
   }
 
   private applyRendererCommand(command: ScreenBarCommand): void {
