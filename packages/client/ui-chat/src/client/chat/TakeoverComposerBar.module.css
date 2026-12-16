@@ -1,0 +1,114 @@
+/* Calm inline composer dock bar rendered while the person holds control during takeover. */
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: var(--dsw-radius-lg);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  color: var(--dsw-text-1);
+}
+
+.copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 500;
+  color: var(--dsw-text-1);
+}
+
+.hint {
+  color: var(--dsw-text-2);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+}
+
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  color: var(--dsw-text-1);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.secondaryButton {
+  composes: primaryButton;
+  background: transparent;
+  color: var(--dsw-text-2);
+  font-weight: 400;
+}
+
+.secondaryButton[aria-pressed='true'] {
+  color: var(--dsw-text-1);
+  font-weight: 500;
+  border-color: var(--dsw-alias-state-info-fg, var(--dsw-alias-border-l3));
+}
+
+@media (hover: hover) {
+  .primaryButton:hover,
+  .secondaryButton:hover {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
+}
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-info-fg, var(--dsw-text-1)));
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primaryButton,
+  .secondaryButton {
+    transition: none;
+  }
+}

@@ -7,12 +7,17 @@ import type {} from '@moonweaveai/orsus-client-locale/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { MEMORY_TOOL_NS, memoryToolEn, memoryToolZh, type MemoryToolKey } from '../../locales.ts'
+import { MemoryChip } from '../components/MemoryChip.tsx'
 import { ToolRow } from '../components/ToolRow.tsx'
+import {
+  MEMORY_NAVIGATE_EVENT, MEMORY_PANEL_ID, memoryChipModel, type MemoryChipNavigationTarget,
+} from '../models/memory-chip-model.ts'
 import { memoryProcessCardModel, type MemoryProcessCardModel } from '../models/memory-process-model.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 
 type MemoryRowInjected = {
   readonly tm: TranslateNS<'toolMemory'>
+  readonly openMemory?: ((target: MemoryChipNavigationTarget) => void) | undefined
 }
 
 type MemoryRowProps = ToolCallViewProps & PropsLocale<'conversation'> & InjectFace<MemoryRowInjected>
@@ -85,14 +90,52 @@ function memoryRowSummarySuffix(
   ].join(' · ')
 }
 
+function dispatchMemoryNavigateEvent(target: MemoryChipNavigationTarget): void {
+  if (typeof globalThis.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return
+  globalThis.dispatchEvent(new CustomEvent(MEMORY_NAVIGATE_EVENT, { detail: target }))
+}
+
+function trySelectMemoryPanel(ctx: Context): void {
+  const layout: unknown = (ctx as { get(name: string): unknown }).get('layout')
+  if (typeof layout !== 'object' || layout === null) return
+  const selectPanel: unknown = Reflect.get(layout, 'selectPanel')
+  if (typeof selectPanel !== 'function') return
+  try {
+    Reflect.apply(selectPanel, layout, [MEMORY_PANEL_ID])
+  } catch (error) {
+    // Compositions without Memory Studio mounted still receive the navigation event.
+    void error
+  }
+}
+
+interface OptionalMemoryNavigation {
+  openFact?: (target: MemoryChipNavigationTarget) => void
+}
+
+function createMemoryNavigator(ctx: Context): (target: MemoryChipNavigationTarget) => void {
+  return (target) => {
+    const candidate = (ctx as { get(name: string): unknown }).get('memoryNavigation')
+    const navigation: OptionalMemoryNavigation | undefined = typeof candidate === 'object' && candidate !== null
+      ? candidate
+      : undefined
+    if (typeof navigation?.openFact === 'function') {
+      navigation.openFact(target)
+    } else {
+      trySelectMemoryPanel(ctx)
+    }
+    dispatchMemoryNavigateEvent(target)
+  }
+}
+
 /**
- * Conversation tool row rendering the live collapsible Memory Process Trace Card.
+ * Conversation tool row rendering the live collapsible Memory Process Trace Card plus quiet inline Memory chips.
  * @param props - tool call block, disclosure hook, conversation translator, and memory trace translator.
- * @returns the collapsible tool row with embedded MemoryProcessCard.
+ * @returns the collapsible tool row with embedded MemoryProcessCard and optional MemoryChip.
  */
-export function MemoryRow({ toolName, block, inspect, useDisclosure, t, tm }: MemoryRowProps) {
+export function MemoryRow({ toolName, block, inspect, useDisclosure, t, tm, openMemory }: MemoryRowProps) {
   const model = toolRowModel(toolName, block)
   const memoryCard = memoryProcessCardModel(toolName, block)
+  const chip = memoryChipModel(toolName, block)
   const suffix = memoryRowSummarySuffix(memoryCard, tm)
   const summary = model.summary !== ''
     ? model.summary
@@ -105,24 +148,28 @@ export function MemoryRow({ toolName, block, inspect, useDisclosure, t, tm }: Me
           : memoryCard?.operation === 'consolidate'
             ? memoryCard.summary
             : ''
+  const handleOpenMemory = openMemory ?? dispatchMemoryNavigateEvent
   return (
-    <ToolRow
-      useDisclosure={useDisclosure}
-      t={t}
-      variant={model.variant}
-      toolName={toolName}
-      icon={memoryRowIcon(toolName)}
-      title={memoryRowTitle(toolName, tm)}
-      summary={summary}
-      summarySuffix={suffix}
-      bodyRaw={model.bodyRaw}
-      output={model.output}
-      errorSummary={model.errorSummary}
-      memoryTrace={memoryCard === null ? null : { model: memoryCard, tm }}
-      state={model.state}
-      timing={toolTiming(block)}
-      inspect={inspect}
-    />
+    <>
+      <ToolRow
+        useDisclosure={useDisclosure}
+        t={t}
+        variant={model.variant}
+        toolName={toolName}
+        icon={memoryRowIcon(toolName)}
+        title={memoryRowTitle(toolName, tm)}
+        summary={summary}
+        summarySuffix={suffix}
+        bodyRaw={model.bodyRaw}
+        output={model.output}
+        errorSummary={model.errorSummary}
+        memoryTrace={memoryCard === null ? null : { model: memoryCard, tm }}
+        state={model.state}
+        timing={toolTiming(block)}
+        inspect={inspect}
+      />
+      {chip !== null && <MemoryChip model={chip} tm={tm} onOpen={handleOpenMemory} />}
+    </>
   )
 }
 
@@ -144,7 +191,8 @@ export const memoryToolview = {
         'ui-tool: memory process trace locale',
       )
     })
-    const injectTranslator = (): MemoryRowInjected => ({ tm: bindMemoryTranslator(ctx) })
+    const openMemory = createMemoryNavigator(ctx)
+    const injectTranslator = (): MemoryRowInjected => ({ tm: bindMemoryTranslator(ctx), openMemory })
     ctx.slots.inject('tool.call.toolview', function* () {
       for (const key of MEMORY_TOOL_KEYS) {
         yield ctx.slots.register({ name: 'tool.call.toolview', key, locale: NS, inject: injectTranslator }, MemoryRow)

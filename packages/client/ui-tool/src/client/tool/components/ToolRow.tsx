@@ -24,6 +24,7 @@ import {
 } from '../models/tool-call-model.ts'
 import type { WebCardModelProps } from '../models/web-card-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
+import { CuaStepFrameCard, type CuaStepFrameCardProps } from './CuaStepFrameCard.tsx'
 import { MemoryProcessCard, type MemoryProcessCardProps } from './MemoryProcessCard.tsx'
 import { ToolDetails, type ToolDetailsModel } from './ToolDetails.tsx'
 import { ExitCodeBadge } from './ExitCodeBadge.tsx'
@@ -86,6 +87,8 @@ export interface ToolRowProps {
   details?: ToolDetailsModel | null | undefined
   /** Live Memory Process Trace card for memory_recall/remember/forget/consolidate calls. */
   memoryTrace?: MemoryProcessCardProps | null | undefined
+  /** Compact Computer Use step frame card derived from persisted `CuaResultMeta`. */
+  cuaStep?: CuaStepFrameCardProps | null | undefined
   state: ToolRowState
   /** Recorded call times for the live timer and settled duration; null/absent hides the status. */
   timing?: ToolTiming | null | undefined
@@ -151,6 +154,7 @@ export const ToolRow = memo(function ToolRow({
   web,
   details,
   memoryTrace,
+  cuaStep,
   state,
   timing,
   filePath,
@@ -179,10 +183,11 @@ export const ToolRow = memo(function ToolRow({
   const askQuestionBody = askQuestion ?? null
   const detailsBody = details ?? null
   const memoryTraceBody = memoryTrace ?? null
+  const cuaStepBody = cuaStep ?? null
   const inputRaw = bodyRaw ?? null
   const outputText = output ?? null
   const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody
-    ?? imageBody ?? searchBody ?? webBody ?? detailsBody ?? memoryTraceBody
+    ?? imageBody ?? searchBody ?? webBody ?? detailsBody ?? memoryTraceBody ?? cuaStepBody
   const expandable = state !== 'preparing' && (inputRaw !== null || outputText !== null || card !== null)
   // A failed call opens by itself until the reader toggles it.
   const { open: effectiveOpen, toggle: toggleExpand } = useErrorAutoOpen(expanded, toggleDisclosure, state === 'error')
@@ -345,29 +350,31 @@ export const ToolRow = memo(function ToolRow({
                       ? <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
                       : memoryTraceBody !== null
                         ? <MemoryProcessCard {...memoryTraceBody} />
-                        : (
-                          <>
-                            {variant === 'code' && bodyText !== null && (
-                              <div className={css.bodyScroll}>
-                                <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
-                                  toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
-                              </div>
-                            )}
-                            {(cardBody !== null || outputText !== null) && (
-                              <div className={css.ioCard}>
-                                {cardBody !== null && (
-                                  <ToolOutputSection label={t('row.input')} text={cardBody} t={t} />
-                                )}
-                                {cardBody !== null && outputText !== null && (
-                                  <span className={css.ioDivider} aria-hidden />
-                                )}
-                                {outputText !== null && (
-                                  <ToolOutputSection label={t('row.output')} text={outputText} error={state === 'error'} t={t} />
-                                )}
-                              </div>
-                            )}
-                          </>
-                        )}
+                        : cuaStepBody !== null
+                          ? <CuaStepFrameCard {...cuaStepBody} />
+                          : (
+                            <>
+                              {variant === 'code' && bodyText !== null && (
+                                <div className={css.bodyScroll}>
+                                  <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
+                                    toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
+                                </div>
+                              )}
+                              {(cardBody !== null || outputText !== null) && (
+                                <div className={css.ioCard}>
+                                  {cardBody !== null && (
+                                    <ToolOutputSection label={t('row.input')} text={cardBody} t={t} />
+                                  )}
+                                  {cardBody !== null && outputText !== null && (
+                                    <span className={css.ioDivider} aria-hidden />
+                                  )}
+                                  {outputText !== null && (
+                                    <ToolOutputSection label={t('row.output')} text={outputText} error={state === 'error'} t={t} />
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          )}
       {inspect !== undefined && (
         <button
           type="button"
@@ -380,9 +387,10 @@ export const ToolRow = memo(function ToolRow({
       )}
     </div>
   ) : undefined, [
-    open, detailsBody, memoryTraceBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
-    imageBody, renderSlot, loadImage, searchBody, searchLabels, webBody, webLabels, inspect, t, onOpenFile,
-    variant, bodyText, cardBody, outputText, state,
+    open, detailsBody, memoryTraceBody, cuaStepBody, askQuestionBody, terminalBody, terminalLabels,
+    diffBody, diffLabels, readBody, readLabels, imageBody, renderSlot, loadImage, searchBody,
+    searchLabels, webBody, webLabels, inspect, t, onOpenFile, variant, bodyText, cardBody,
+    outputText, state,
   ])
   return (
     <div className={css.root} data-variant={variant} data-tool={toolName} data-state={state}>

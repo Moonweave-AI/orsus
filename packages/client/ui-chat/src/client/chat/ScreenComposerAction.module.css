@@ -1,0 +1,63 @@
+/* Subtle composer toolbar affordance for desktop screen control. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-text-2);
+  font: inherit;
+  font-size: var(--dsw-font-size-12);
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.button[data-screen-active='true'] {
+  color: var(--dsw-text-1);
+  font-weight: 500;
+  background: var(--dsw-alias-surface-container-low, var(--dsw-state-hover));
+  border-color: var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+}
+
+@media (hover: hover) {
+  .button:hover {
+    background: var(--dsw-state-hover);
+    color: var(--dsw-text-1);
+  }
+}
+
+.button:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-info-fg, var(--dsw-text-1)));
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-success-fg, var(--dsw-alias-state-info-fg, var(--dsw-text-1)));
+  flex: none;
+}
+
+@media (max-width: 480px) {
+  .label {
+    display: none;
+  }
+
+  .button {
+    padding: 0 7px;
+  }
+}

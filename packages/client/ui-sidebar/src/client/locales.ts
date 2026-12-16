@@ -47,6 +47,10 @@ export const zh = {
   'update.error.stop-failed': '未能安全停止后台任务，请稍后重试',
   'update.error.tasks-changed': '检测到新任务启动，请再次确认更新',
   'update.error.tasks-unavailable': '工作区尚未就绪，请稍后重试',
+  'screen.useMyScreen': '使用我的屏幕',
+  'screen.useMyScreen.active': '屏幕控制进行中',
+  'screen.useMyScreen.aria': '使用我的屏幕，打开全屏控制栏',
+  'screen.useMyScreen.activeAria': '屏幕会话进行中，打开全屏控制栏',
 } satisfies Record<string, string>
 
 /** The sidebar namespace key union. */
@@ -99,4 +103,8 @@ export const en = {
   'update.error.stop-failed': 'Could not stop active tasks safely; try again later',
   'update.error.tasks-changed': 'New tasks started; confirm update again',
   'update.error.tasks-unavailable': 'Workspace is not ready; try again shortly',
+  'screen.useMyScreen': 'Use my screen',
+  'screen.useMyScreen.active': 'Using my screen',
+  'screen.useMyScreen.aria': 'Use my screen, open the full-screen bar',
+  'screen.useMyScreen.activeAria': 'Screen session active, open the full-screen bar',
 } satisfies Record<SidebarKey, string>

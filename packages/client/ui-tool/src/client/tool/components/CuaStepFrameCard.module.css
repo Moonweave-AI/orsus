@@ -1,0 +1,195 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-lg);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
+  color: var(--dsw-text-1);
+  font-size: var(--dsw-font-size-12);
+  line-height: var(--dsw-leading-16);
+}
+
+.card[data-focused='true'] {
+  border-color: var(--dsw-alias-state-info-fg, var(--dsw-alias-border-l3));
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.actionBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  color: var(--dsw-text-1);
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.appBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-text-2);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.metaPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  color: var(--dsw-text-3);
+  font-family: var(--dsw-font-family-code);
+  font-size: 11px;
+}
+
+.intentPill {
+  composes: metaPill;
+  color: var(--dsw-alias-state-warn-fg, var(--dsw-text-1));
+  background: var(--dsw-alias-state-warn-bg, var(--dsw-alias-surface-l2));
+}
+
+.targetLabel {
+  flex: 1 1 120px;
+  min-width: 0;
+  color: var(--dsw-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timestamp {
+  margin-left: auto;
+  color: var(--dsw-text-3);
+  font-family: var(--dsw-font-family-code);
+  font-size: 11px;
+  flex: none;
+}
+
+.preview {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.previewImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.previewFallback {
+  padding: 12px;
+  color: var(--dsw-text-3);
+  font-size: 11px;
+  text-align: center;
+}
+
+.marksRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.markPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-l0, transparent);
+  color: var(--dsw-text-2);
+  font-size: 11px;
+}
+
+.unverifiedCue {
+  margin: 0;
+  color: var(--dsw-text-3);
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--dsw-radius-md);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-surface-l0, transparent);
+  color: var(--dsw-text-1);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.actionButton[data-active='true'] {
+  border-color: var(--dsw-alias-state-info-fg, var(--dsw-alias-border-l3));
+  background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+}
+
+.secondaryButton {
+  composes: actionButton;
+  color: var(--dsw-text-2);
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  .actionButton:hover,
+  .secondaryButton:hover {
+    background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
+    color: var(--dsw-text-1);
+  }
+}
+
+.actionButton:focus-visible,
+.secondaryButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-info-fg, var(--dsw-text-1));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionButton,
+  .secondaryButton {
+    transition: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .preview {
+    max-width: 100%;
+  }
+}

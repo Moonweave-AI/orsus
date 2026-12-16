@@ -2,9 +2,9 @@
 import { memo, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   IconAgentPresetOutlineRegular, IconApiOutlineRegular, IconBrowseOutlineRegular, IconChevronDownOutlineRegular,
-  IconChevronUpOutlineRegular, IconCodeOutlineRegular, IconEditOutlineRegular, IconGlobeOutlineRegular,
-  IconPlanOutlineRegular, IconQuestionOutlineRegular, IconSearchOutlineRegular, IconSparkleRegular,
-  IconThinkOutlineRegular, TextShimmer,
+  IconChevronUpOutlineRegular, IconCodeOutlineRegular, IconEditOutlineRegular, IconFollowsystemOutlineRegular,
+  IconGlobeOutlineRegular, IconPlanOutlineRegular, IconQuestionOutlineRegular, IconSearchOutlineRegular,
+  IconSparkleRegular, IconThinkOutlineRegular, TextShimmer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { GroupKey, NodeReference } from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { ProcessActivity } from '../contract/process-groups.ts'
@@ -47,6 +47,8 @@ const PROCESS_ICONS: Record<ProcessTitleActivity, ReactNode> = {
   code: <IconCodeOutlineRegular size={14} />,
   webSearch: <IconGlobeOutlineRegular />,
   webFetch: <IconBrowseOutlineRegular size={14} />,
+  browser: <IconGlobeOutlineRegular size={14} />,
+  computer: <IconFollowsystemOutlineRegular size={14} />,
   subagents: <IconAgentPresetOutlineRegular size={14} />,
   plan: <IconPlanOutlineRegular />,
   questions: <IconQuestionOutlineRegular />,

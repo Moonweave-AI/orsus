@@ -47,6 +47,34 @@ const SESSION_CONTENT_RESULT_LIMIT = 8
 /** Whether a query fits the Host content-search limits shared by Session and Space body search. */
 const searchable = (query: string): boolean => query.length <= SESSION_SEARCH_QUERY_LIMIT && !query.includes('\0')
 
+/** DOM event dispatched when "Use my screen" is invoked from the command palette. */
+export const PALETTE_SCREEN_OPEN_EVENT = 'orsus:screen-session:open' as const
+
+interface OptionalPaletteScreenService {
+  readonly available?: boolean | undefined
+  open?: (options?: { readonly source?: string }) => void | Promise<void>
+}
+
+interface OptionalPaletteDesktopCarrier {
+  readonly screen?: {
+    open?: (detail?: { readonly source?: string }) => void | Promise<void>
+  }
+}
+
+function readOptionalScreenService(ctx: ClientContext): OptionalPaletteScreenService | undefined {
+  const candidate = (ctx as { get(name: string): unknown }).get('screenSessionEntry')
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined
+}
+
+function readDesktopCarrier(): OptionalPaletteDesktopCarrier | undefined {
+  return (globalThis as typeof globalThis & { orsusDesktop?: OptionalPaletteDesktopCarrier }).orsusDesktop
+}
+
+function dispatchPaletteScreenOpen(): void {
+  if (typeof globalThis.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return
+  globalThis.dispatchEvent(new CustomEvent(PALETTE_SCREEN_OPEN_EVENT, { detail: { source: 'palette' } }))
+}
+
 type CreationCapability = 'uiSpaceNewTask' | 'uiSpaceNewProject' | 'uiNewAutomation' | 'uiHireAgent' | 'uiNewMessage'
 type OpenCreation = () => boolean | Promise<boolean>
 
@@ -91,6 +119,20 @@ export function apply(ctx: ClientContext): void {
     startSession: () => { ctx.uiWorkspace.startSession() },
     get captureTask() { return ctx.get('uiHomeCaptureTask') },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
+    get useScreen() {
+      const screenService = readOptionalScreenService(ctx)
+      const desktop = readDesktopCarrier()
+      const serviceAvailable = screenService !== undefined && screenService.available !== false
+      if (!serviceAvailable && desktop === undefined) return undefined
+      return async () => {
+        if (serviceAvailable && screenService.open !== undefined) {
+          await screenService.open({ source: 'palette' })
+        } else if (desktop?.screen?.open !== undefined) {
+          await desktop.screen.open({ source: 'palette' })
+        }
+        dispatchPaletteScreenOpen()
+      }
+    },
     sessions: () => {
       const { byId, ids } = list.getSnapshot()
       const { hidden } = hierarchy.getSnapshot()
@@ -123,6 +165,14 @@ export function apply(ctx: ClientContext): void {
       refresh()
       return () => { refresh() }
     }, 'command-palette: Inbox task capture')
+  })
+  ;(ctx as {
+    inject(deps: readonly string[], callback: (scope: ClientContext) => void): unknown
+  }).inject(['screenSessionEntry'], (scope) => {
+    scope.effect(() => {
+      refresh()
+      return () => { refresh() }
+    }, 'command-palette: use my screen')
   })
   ctx.on('connection/reset', () => { service.close() })
 

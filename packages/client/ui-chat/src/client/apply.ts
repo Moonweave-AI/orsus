@@ -36,6 +36,17 @@ import { UserContent } from './chat/UserContent.tsx'
 import { ActivityPill, UsagePill } from './chat/StatsPills.tsx'
 import { registerConversationNodes } from './conversation-nodes/register.ts'
 import { QuotaNoticeHost } from './chat/QuotaNoticeHost.tsx'
+import { ScreenComposerAction, type ScreenComposerActionInjected } from './chat/ScreenComposerAction.tsx'
+import { TakeoverComposerBar, type TakeoverComposerBarInjected } from './chat/TakeoverComposerBar.tsx'
+import {
+  UnverifiedInputStopNotice, type UnverifiedInputStopNoticeInjected,
+} from './chat/UnverifiedInputStopNotice.tsx'
+import {
+  CHAT_SCREEN_OPEN_EVENT, CHAT_SCREEN_STATE_EVENT, COMPUTER_TAKEOVER_HAND_BACK_EVENT,
+  COMPUTER_TAKEOVER_STAY_PAUSED_EVENT, createComputerControlTracker,
+  type ComputerControlSessionTracker, type ComputerTakeoverState, type ScreenComposerView,
+  type UnverifiedInputStopNoticeState,
+} from './chat/computer-control-state.ts'
 import { en, NS, zh } from './locale.ts'
 import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/TranscriptViewRow.tsx'
 import { createChatStore } from './stores.ts'
@@ -52,6 +63,57 @@ import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
 const ABSENT_DEEP_LINK: ObservableSnapshot<SessionDeepLinkAnchor | null> = {
   getSnapshot: () => null,
   subscribe: () => () => {},
+}
+
+const ABSENT_TAKEOVER: ObservableSnapshot<ComputerTakeoverState | null> = {
+  getSnapshot: () => null,
+  subscribe: () => () => {},
+}
+
+const ABSENT_UNVERIFIED_NOTICE: ObservableSnapshot<UnverifiedInputStopNoticeState | null> = {
+  getSnapshot: () => null,
+  subscribe: () => () => {},
+}
+
+interface OptionalScreenSessionService {
+  readonly available?: boolean | undefined
+  readonly active?: ObservableSnapshot<boolean> | undefined
+  open?: (options?: { readonly source?: string; readonly sessionId?: string }) => void | Promise<void>
+  pauseForTakeover?: (options?: { readonly source?: string; readonly sessionId?: string }) => void | Promise<void>
+  handBack?: (options?: { readonly sessionId?: string; readonly takeoverId?: string }) => void | Promise<void>
+  setStayPaused?: (options: {
+    readonly sessionId?: string
+    readonly takeoverId?: string
+    readonly pinned: boolean
+  }) => void | Promise<void>
+}
+
+interface OptionalDesktopScreenBridge {
+  open?: (detail?: { readonly source?: string; readonly sessionId?: string }) => void | Promise<void>
+  subscribe?: (listener: (state: { readonly active: boolean }) => void) => () => void
+}
+
+function readOptionalScreenService(scope: Context): OptionalScreenSessionService | undefined {
+  const candidate = (scope as { get(name: string): unknown }).get('screenSessionEntry')
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined
+}
+
+function readDesktopScreenBridge(): { readonly desktopPresent: boolean; readonly bridge?: OptionalDesktopScreenBridge } {
+  const carrier = (
+    globalThis as typeof globalThis & {
+      orsusDesktop?: { readonly screen?: OptionalDesktopScreenBridge }
+    }
+  ).orsusDesktop
+  if (carrier === undefined) return { desktopPresent: false }
+  return {
+    desktopPresent: true,
+    ...(carrier.screen === undefined ? {} : { bridge: carrier.screen }),
+  }
+}
+
+function dispatchWindowEvent(name: string, detail: unknown): void {
+  if (typeof globalThis.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return
+  globalThis.dispatchEvent(new CustomEvent(name, { detail }))
 }
 
 /** Bind group and header visibility to the viewport of one flow render. */
@@ -362,5 +424,214 @@ export function apply(ctx: Context): void {
 
   ctx.slots.inject('conversation.approval.detail', () =>
     ctx.slots.register({ name: 'conversation.approval.detail' }, ApprovalCommand))
+
+  // CU-16 desktop screen affordance, human takeover bar, and unverified-input stop notice.
+  const desktopCarrier = readDesktopScreenBridge()
+  const screenView = createSnapshotStore<ScreenComposerView>({
+    available: desktopCarrier.desktopPresent || desktopCarrier.bridge !== undefined,
+    active: false,
+  })
+  let activeScreenService: OptionalScreenSessionService | undefined
+  const syncScreenView = (next: ScreenComposerView): void => {
+    const current = screenView.getSnapshot()
+    if (current.available === next.available && current.active === next.active) return
+    screenView.set(next)
+  }
+  const attachScreenService = (service: OptionalScreenSessionService): (() => void) => {
+    activeScreenService = service
+    const updateFromService = (): void => {
+      const available = service.available !== false || desktopCarrier.desktopPresent || desktopCarrier.bridge !== undefined
+      const active = service.active === undefined ? screenView.getSnapshot().active : service.active.getSnapshot()
+      syncScreenView({ available, active })
+    }
+    updateFromService()
+    const unsubActive = service.active?.subscribe(updateFromService)
+    return () => {
+      unsubActive?.()
+      if (activeScreenService === service) {
+        activeScreenService = undefined
+        syncScreenView({
+          available: desktopCarrier.desktopPresent || desktopCarrier.bridge !== undefined,
+          active: false,
+        })
+      }
+    }
+  }
+  const initialScreenService = readOptionalScreenService(ctx)
+  if (initialScreenService !== undefined) {
+    ctx.effect(() => attachScreenService(initialScreenService), 'ui-chat: initial screen service')
+  }
+  ;(ctx as {
+    inject(deps: readonly string[], callback: (scope: Context) => void): unknown
+  }).inject(['screenSessionEntry'], (screenScope) => {
+    const service = readOptionalScreenService(screenScope)
+    if (service === undefined) return
+    screenScope.effect(() => attachScreenService(service), 'ui-chat: screen service')
+  })
+  if (desktopCarrier.bridge?.subscribe !== undefined) {
+    const subscribeBridge = desktopCarrier.bridge.subscribe
+    ctx.effect(() => subscribeBridge((state) => {
+      syncScreenView({ available: screenView.getSnapshot().available, active: state.active })
+    }), 'ui-chat: desktop screen bridge')
+  }
+  if (typeof globalThis.addEventListener === 'function') {
+    const onScreenState = (event: Event): void => {
+      const detail: unknown = Reflect.get(event, 'detail')
+      if (typeof detail !== 'object' || detail === null) return
+      const active: unknown = Reflect.get(detail, 'active')
+      if (typeof active === 'boolean') {
+        syncScreenView({ available: screenView.getSnapshot().available, active })
+      }
+    }
+    ctx.effect(() => {
+      globalThis.addEventListener(CHAT_SCREEN_STATE_EVENT, onScreenState)
+      return () => { globalThis.removeEventListener(CHAT_SCREEN_STATE_EVENT, onScreenState) }
+    }, 'ui-chat: screen state events')
+  }
+
+  const controlTrackers = new WeakMap<SessionBinding, ComputerControlSessionTracker>()
+  const controlDisposers = new Set<() => Promise<void>>()
+  ctx.effect(() => async () => {
+    await Promise.all([...controlDisposers].map(dispose => dispose()))
+  }, 'ui-chat: computer control trackers')
+  const trackerFor = (binding: SessionBinding): ComputerControlSessionTracker => {
+    let tracker = controlTrackers.get(binding)
+    if (tracker === undefined) {
+      tracker = createComputerControlTracker(binding)
+      const created = tracker
+      const dispose = binding.ctx.effect(() => () => {
+        created.dispose()
+        controlTrackers.delete(binding)
+        controlDisposers.delete(dispose)
+      }, 'ui-chat: session computer control tracker')
+      controlDisposers.add(dispose)
+      controlTrackers.set(binding, created)
+    }
+    return tracker
+  }
+
+  const openScreenForSession = (sessionId: SessionId, source: 'composer' | 'notice'): void => {
+    const service = activeScreenService ?? readOptionalScreenService(ctx)
+    if (source === 'notice' && service?.pauseForTakeover !== undefined) {
+      void Promise.resolve(service.pauseForTakeover({ source, sessionId })).catch(() => {
+        // Screen-bar controller owns surfacing takeover errors.
+      })
+    } else if (service?.open !== undefined) {
+      void Promise.resolve(service.open({ source, sessionId })).catch(() => {
+        // Screen-bar controller owns surfacing open errors.
+      })
+    } else if (desktopCarrier.bridge?.open !== undefined) {
+      void Promise.resolve(desktopCarrier.bridge.open({ source, sessionId })).catch(() => {
+        // Desktop shell owns surfacing bridge errors.
+      })
+    }
+    dispatchWindowEvent(CHAT_SCREEN_OPEN_EVENT, { source, sessionId })
+  }
+
+  ctx.slots.inject('conversation.input.right', () => ctx.slots.register({
+    name: 'conversation.input.right',
+    id: 'do-on-my-screen',
+    order: -10,
+    locale: NS,
+    inject: (sessionId: SessionId): ScreenComposerActionInjected => ({
+      openScreen: () => { openScreenForSession(sessionId, 'composer') },
+      hooks: { screenComposer: screenView },
+    }),
+  }, ScreenComposerAction))
+
+  ctx.slots.inject('conversation.input.dock', function* () {
+    yield ctx.slots.register({
+      name: 'conversation.input.dock',
+      id: 'computer-takeover',
+      order: -20,
+      locale: NS,
+      inject: (sessionId: SessionId): TakeoverComposerBarInjected => {
+        const binding = ctx.sessions.binding(sessionId)
+        if (binding === undefined) {
+          return {
+            handBack: () => {},
+            setStayPaused: () => {},
+            hooks: { takeover: ABSENT_TAKEOVER },
+          }
+        }
+        const tracker = trackerFor(binding)
+        return {
+          handBack: () => {
+            const current = tracker.takeover.getSnapshot()
+            tracker.clearTakeover()
+            const detail = {
+              sessionId,
+              ...(current?.takeoverId === undefined ? {} : { takeoverId: current.takeoverId }),
+            }
+            const service = activeScreenService ?? readOptionalScreenService(ctx)
+            if (service?.handBack !== undefined) {
+              void Promise.resolve(service.handBack(detail)).catch(() => {
+                // Screen-bar controller surfaces hand-back errors.
+              })
+            }
+            dispatchWindowEvent(COMPUTER_TAKEOVER_HAND_BACK_EVENT, detail)
+          },
+          setStayPaused: (pinned) => {
+            const current = tracker.takeover.getSnapshot()
+            tracker.setPinned(pinned)
+            const detail = {
+              sessionId,
+              ...(current?.takeoverId === undefined ? {} : { takeoverId: current.takeoverId }),
+              pinned,
+            }
+            const service = activeScreenService ?? readOptionalScreenService(ctx)
+            if (service?.setStayPaused !== undefined) {
+              void Promise.resolve(service.setStayPaused(detail)).catch(() => {
+                // Screen-bar controller surfaces stay-paused errors.
+              })
+            }
+            dispatchWindowEvent(COMPUTER_TAKEOVER_STAY_PAUSED_EVENT, detail)
+          },
+          hooks: { takeover: tracker.takeover },
+        }
+      },
+    }, TakeoverComposerBar)
+
+    yield ctx.slots.register({
+      name: 'conversation.input.dock',
+      id: 'unverified-input-stop',
+      order: -15,
+      locale: NS,
+      inject: (sessionId: SessionId): UnverifiedInputStopNoticeInjected => {
+        const binding = ctx.sessions.binding(sessionId)
+        if (binding === undefined) {
+          return {
+            takeOver: () => {},
+            retry: () => {},
+            dismiss: () => {},
+            hooks: { unverifiedNotice: ABSENT_UNVERIFIED_NOTICE },
+          }
+        }
+        const tracker = trackerFor(binding)
+        return {
+          takeOver: () => {
+            tracker.dismissNotice()
+            openScreenForSession(sessionId, 'notice')
+          },
+          retry: () => {
+            tracker.dismissNotice()
+            const promptText = t('unverifiedStop.retryPrompt')
+            const conversation = ctx.get('conversation')
+            if (conversation !== undefined) {
+              const input = conversation.input.for(binding.ctx)
+              input.setDraft(promptText)
+              input.focus()
+              return
+            }
+            void binding.session.prompt([{ type: 'text', text: promptText }], 'queue').catch(() => {
+              // Submission errors surface through session promptError state.
+            })
+          },
+          dismiss: () => { tracker.dismissNotice() },
+          hooks: { unverifiedNotice: tracker.unverifiedNotice },
+        }
+      },
+    }, UnverifiedInputStopNotice)
+  })
 
 }
