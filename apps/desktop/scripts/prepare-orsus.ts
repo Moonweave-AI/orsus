@@ -11,10 +11,12 @@ import { createRuntimeProjectMetadata } from '../src/project-manager.ts'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import { parseDesktopRelease, type DesktopRelease } from '../src/release.ts'
 import {
+  DESKTOP_EXCLUDED_PACKAGES,
   DESKTOP_HOST_PACKAGE,
   DESKTOP_HOST_RUNTIME_FILES,
   DESKTOP_PACKAGES_DIR,
   DESKTOP_PACKAGE_SET_FILE,
+  assertNoExcludedDesktopPackages,
   readDesktopCorePackageSet,
   verifyDesktopCoreLockfile,
 } from '../src/core-package-set.ts'
@@ -150,6 +152,12 @@ async function main(): Promise<void> {
       name: '@moonweaveai/orsus-desktop-runtime', private: true, version: release.version, type: 'module',
       dependencies: Object.fromEntries(packageSet.packages.map(entry => [entry.name, entry.version])),
     }, undefined, 2)}\n`)
+    assertNoExcludedDesktopPackages(packageSet.packages.map(entry => entry.name), 'desktop runtime')
+    for (const excluded of DESKTOP_EXCLUDED_PACKAGES) {
+      if (existsSync(join(ORSUS_OUTPUT_ROOT, 'node_modules', ...excluded.split('/')))) {
+        throw new Error(`desktop runtime: excluded legacy package ${excluded} must not be materialized`)
+      }
+    }
     for (const file of DESKTOP_HOST_RUNTIME_FILES) {
       if (!existsSync(join(ORSUS_OUTPUT_ROOT, 'node_modules', DESKTOP_HOST_PACKAGE, file))) {
         throw new Error(`desktop runtime: missing private Host file ${file}`)

@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.1.0-beta.1/memory-legacy-store-removed/guide.md
+/:
+  en: 97e670fe3a1e09bd
+  zh: 7201206cb7badbf1
+/desktop-runtime-removes-legacy-memory-sqlite:
+  en: 45583b434e9edf5f
+  zh: d609d4c47d9e733c
+/desktop-runtime-removes-legacy-memory-sqlite/change:
+  en: c227a98e6685bb75
+  zh: 6cbb73dd6cbcb8e4
+/desktop-runtime-removes-legacy-memory-sqlite/migration:
+  en: 8a98c3c95041f40f
+  zh: 640c506b2cf9b28e

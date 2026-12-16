@@ -19,6 +19,39 @@ export const DESKTOP_HOST_RUNTIME_FILES = [
   'lib/cli.js',
 ] as const
 
+/** Retired legacy packages excluded from the shipped Desktop runtime closure. */
+export const DESKTOP_EXCLUDED_PACKAGES = [
+  '@moonweaveai/orsus-experimental-memory-sqlite',
+] as const
+
+const DESKTOP_EXCLUDED_PACKAGE_SET = new Set<string>(DESKTOP_EXCLUDED_PACKAGES)
+
+/**
+ * Determine whether a package name is retired from the shipped Desktop runtime closure.
+ * @param name - npm package name.
+ * @returns True when the package must never ship in the Desktop core runtime.
+ */
+export function isExcludedDesktopPackage(name: string): boolean {
+  return DESKTOP_EXCLUDED_PACKAGE_SET.has(name)
+}
+
+/**
+ * Reject any Desktop package collection that includes a retired legacy package.
+ * @param packageNames - Package names to check.
+ * @param subject - Diagnostic prefix identifying the caller surface.
+ */
+export function assertNoExcludedDesktopPackages(
+  packageNames: Iterable<string>,
+  subject = 'desktop package set',
+): void {
+  const forbidden = [...new Set(packageNames)]
+    .filter(name => DESKTOP_EXCLUDED_PACKAGE_SET.has(name))
+    .sort((left, right) => left.localeCompare(right))
+  if (forbidden.length > 0) {
+    throw new Error(`${subject}: excluded legacy package(s) must not ship in the Desktop runtime: ${forbidden.join(', ')}`)
+  }
+}
+
 /** One immutable npm tarball in the Desktop core package set. */
 export interface DesktopCorePackageRecord {
   readonly name: string
@@ -79,6 +112,7 @@ export function parseDesktopCorePackageSet(
   if (names.size !== packages.length || files.size !== packages.length) {
     throw new Error('desktop package set: duplicate package name or filename')
   }
+  assertNoExcludedDesktopPackages(names)
   const sorted = [...packages].sort((left, right) => left.name.localeCompare(right.name))
   if (JSON.stringify(sorted) !== JSON.stringify(packages)) {
     throw new Error('desktop package set: packages must be sorted by name')
@@ -178,6 +212,15 @@ export function verifyDesktopCoreLockfile(
     )
     if (registryResolution.test(lockfile)) {
       throw new Error(`desktop package set: lockfile resolved ${record.name}@${record.version} outside the local package set`)
+    }
+  }
+  for (const excluded of DESKTOP_EXCLUDED_PACKAGES) {
+    const excludedResolution = new RegExp(
+      `^  ['"]?${escapeRegExp(excluded)}@[^\\r\\n]+['"]?:`,
+      'mu',
+    )
+    if (excludedResolution.test(lockfile)) {
+      throw new Error(`desktop package set: lockfile resolved excluded legacy package ${excluded}`)
     }
   }
 }

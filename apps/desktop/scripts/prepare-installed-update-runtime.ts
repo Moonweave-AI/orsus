@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { assertNoExcludedDesktopPackages } from '../src/core-package-set.ts'
 import { runtimePath, verifyDesktopRuntime, writeDesktopRuntime } from '../src/runtime-tree.ts'
 import { readInstalledUpdateRun } from './installed-update-qualification.ts'
 
@@ -29,6 +30,7 @@ export async function prepareInstalledUpdateRuntime(manifest: string, sourceRoot
   const results: object[] = []
   try {
     const source = await verifyDesktopRuntime(sourceRoot, run.source.version)
+    assertNoExcludedDesktopPackages(source.sharedPackages.map(entry => entry.name), 'installed update runtime')
     const sourceHash = createHash('sha256').update(await readFile(join(sourceRoot, 'desktop-runtime.json'))).digest('hex')
     await writeFile(join(receipt, 'source.json'), `${JSON.stringify({ sourceHash, version: run.source.version })}\n`,
       { flag: 'wx', mode: 0o600, flush: true })
