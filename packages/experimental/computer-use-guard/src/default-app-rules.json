@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "mail-send-command-shift-d",
+      "apps": ["com.apple.mail", "Mail"],
+      "action": "pressKey",
+      "key": "d",
+      "modifiers": ["command", "shift"],
+      "intent": "send",
+      "description": "Send email in Mail (Command+Shift+D)"
+    },
+    {
+      "id": "mail-send-control-enter",
+      "apps": [
+        "com.apple.mail",
+        "Mail",
+        "com.microsoft.Outlook",
+        "Outlook",
+        "org.mozilla.thunderbird",
+        "Thunderbird",
+        "com.google.Chrome",
+        "Google Chrome",
+        "com.apple.Safari",
+        "Safari"
+      ],
+      "action": "pressKey",
+      "key": "enter",
+      "modifiers": ["control"],
+      "intent": "send",
+      "description": "Send message or email with Control+Enter"
+    },
+    {
+      "id": "mail-send-command-enter",
+      "apps": [
+        "com.apple.mail",
+        "Mail",
+        "com.microsoft.Outlook",
+        "Outlook",
+        "org.mozilla.thunderbird",
+        "Thunderbird",
+        "com.superhuman.Superhuman",
+        "Superhuman",
+        "com.readdle.smartemail-Mac",
+        "Spark"
+      ],
+      "action": "pressKey",
+      "key": "enter",
+      "modifiers": ["command"],
+      "intent": "send",
+      "description": "Send email with Command+Enter"
+    },
+    {
+      "id": "chat-send-enter",
+      "apps": [
+        "com.tinyspeck.slackmacgap",
+        "Slack",
+        "com.hnc.Discord",
+        "Discord",
+        "com.apple.MobileSMS",
+        "Messages",
+        "com.tencent.xinWeChat",
+        "WeChat",
+        "微信",
+        "ru.keepcoder.Telegram",
+        "Telegram",
+        "net.whatsapp.WhatsApp",
+        "WhatsApp",
+        "com.larksuite.Lark",
+        "Lark",
+        "Feishu",
+        "飞书"
+      ],
+      "action": "pressKey",
+      "key": "enter",
+      "forbiddenModifiers": ["shift", "option", "control", "command"],
+      "intent": "send",
+      "description": "Send chat message with unmodified Enter"
+    },
+    {
+      "id": "finder-delete-command-backspace",
+      "apps": ["com.apple.finder", "Finder"],
+      "action": "pressKey",
+      "key": "backspace",
+      "modifiers": ["command"],
+      "intent": "delete",
+      "description": "Move selected Finder item to Trash (Command+Backspace)"
+    },
+    {
+      "id": "finder-empty-trash-command-shift-backspace",
+      "apps": ["com.apple.finder", "Finder"],
+      "action": "pressKey",
+      "key": "backspace",
+      "modifiers": ["command", "shift"],
+      "intent": "delete",
+      "description": "Empty Trash in Finder (Command+Shift+Backspace)"
+    },
+    {
+      "id": "browser-submit-button",
+      "apps": [
+        "com.google.Chrome",
+        "Google Chrome",
+        "com.apple.Safari",
+        "Safari",
+        "org.mozilla.firefox",
+        "Firefox",
+        "company.thebrowser.Browser",
+        "Arc",
+        "com.microsoft.edgemac",
+        "Microsoft Edge",
+        "com.brave.Browser",
+        "Brave Browser",
+        "Chromium"
+      ],
+      "action": "click",
+      "rolePatterns": ["button", "AXButton", "submit"],
+      "titlePatterns": [
+        "submit",
+        "send",
+        "publish",
+        "post",
+        "delete",
+        "confirm",
+        "place order",
+        "提交",
+        "发送",
+        "发布",
+        "删除",
+        "确认",
+        "下单"
+      ],
+      "intent": "submit",
+      "description": "Click committing submit button in browser"
+    }
+  ]
+}

@@ -54,7 +54,7 @@ import type {
 export { ApprovalRequestId, APPROVAL_DECISION_SCOPES, APPROVAL_DECISION_SOURCES } from './types.ts'
 export type {
   ApprovalDecisionOrigin, ApprovalDecisionReply, ApprovalDecisionScope, ApprovalDecisionSource, ApprovalOutcome,
-  ApprovalRiskLevel, ApprovalRiskTier, PendingApprovalSnapshot,
+  ApprovalRiskLevel, ApprovalRiskTier, ComputerActApprovalPayload, PendingApprovalSnapshot,
 } from './types.ts'
 
 /** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
@@ -127,7 +127,7 @@ function presentedFields(
 ): Pick<
   ApprovalRequest,
   'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'
-  | 'riskTier' | 'riskLevel' | 'riskReason' | 'impactScope' | 'matchedRule' | 'agentId'
+  | 'riskTier' | 'riskLevel' | 'riskReason' | 'impactScope' | 'matchedRule' | 'agentId' | 'computerAct'
 > {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
@@ -143,6 +143,7 @@ function presentedFields(
     ...(req.impactScope === undefined ? {} : { impactScope: req.impactScope }),
     ...(req.matchedRule === undefined ? {} : { matchedRule: req.matchedRule }),
     ...(req.agentId === undefined ? {} : { agentId: req.agentId }),
+    ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
   }
 }
 

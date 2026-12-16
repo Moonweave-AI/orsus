@@ -22,7 +22,7 @@ import { auditKey, inboxItemSchema } from './schema.ts'
 import type { inboxItemDomainSpec } from './schema.ts'
 import { DECISION_KINDS, InboxItemId, continuationStateOf, isGovernedApproval, isPersonalAcknowledgement } from './types.ts'
 import type {
-  AuditAppendOptions, AuditStreamQuery, AuditStreamRecord, AuditStreamService, NewAuditStreamRecord,
+  AuditAppendOptions, AuditStreamQuery, AuditStreamRecord, AuditStreamService, ComputerActApprovalPayload, NewAuditStreamRecord,
   ContinuationQuery, HumanInboxService, InboxAction, InboxApproverPolicy, InboxAuditAction, InboxAuditActor, InboxAuditEntry,
   InboxChange, InboxChangeListener, InboxDecision, InboxDecisionScope, InboxItemKind, InboxRisk, HumanInboxItem,
   InboxItemState, InboxPage, InboxPageResult, InboxRecipientRouter,
@@ -84,7 +84,9 @@ function normalizedSpaceId(spaceId: string | undefined): string | undefined {
 }
 
 /** The optional structured payload fields of a new item, without the absent ones. */
-function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored'>> {
+function payloadOf(
+  item: NewInboxItem,
+): Partial<Pick<HumanInboxItem, 'risk' | 'draft' | 'question' | 'review' | 'actions' | 'mirrored' | 'computerAct'>> {
   return {
     ...item.risk === undefined ? {} : { risk: item.risk },
     ...item.draft === undefined ? {} : { draft: item.draft },
@@ -92,6 +94,7 @@ function payloadOf(item: NewInboxItem): Partial<Pick<HumanInboxItem, 'risk' | 'd
     ...item.review === undefined ? {} : { review: item.review },
     ...item.actions === undefined ? {} : { actions: item.actions },
     ...item.mirrored === undefined ? {} : { mirrored: item.mirrored },
+    ...item.computerAct === undefined ? {} : { computerAct: item.computerAct },
   }
 }
 
@@ -279,6 +282,7 @@ export class HumanInboxProvider implements HumanInboxService {
     call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName'> & {
       readonly callId?: ToolApprovalDetail['callId'] | undefined
       readonly freshApproval?: boolean | undefined
+      readonly computerAct?: ComputerActApprovalPayload | undefined
     },
   ): Promise<HumanInboxItem> {
     const entry = call.callId === undefined ? undefined : this.described.get(callKey(call.sessionId, call.callId))
@@ -287,9 +291,11 @@ export class HumanInboxProvider implements HumanInboxService {
     if (detail !== undefined) detail.posting = true
     const risk = item.risk ?? this.options.riskOf(call.sessionId)
     const freshApproval = call.freshApproval === true || detail?.detail.freshApproval === true
+    const computerAct = item.computerAct ?? call.computerAct
     const stored = await this.post({
       ...item,
       ...risk === undefined ? {} : { risk },
+      ...computerAct === undefined ? {} : { computerAct },
       toolCall: {
         sessionId: call.sessionId,
         toolName: call.toolName,
@@ -351,6 +357,7 @@ export class HumanInboxProvider implements HumanInboxService {
         },
         ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
         ...risk === undefined ? {} : { risk },
+        ...input.computerAct === undefined ? {} : { computerAct: input.computerAct },
         continuation: { activationId, argumentsHash },
       })
       if (!parsed.success) {
@@ -1048,6 +1055,7 @@ export class HumanInboxProvider implements HumanInboxService {
       if (present && !kinds.includes(item.kind)) throw new InboxItemInvalid(`${name} belongs to ${kinds.join(' or ')} items`)
     }
     only(item.risk !== undefined, ['approval'], 'its risk note')
+    only(item.computerAct !== undefined, ['approval'], 'its computer action payload')
     only(item.draft !== undefined, ['draft'], 'its draft payload')
     only(item.review !== undefined, ['proposal'], 'its review bridge')
     only(item.actions !== undefined, ['alert'], 'its actions')

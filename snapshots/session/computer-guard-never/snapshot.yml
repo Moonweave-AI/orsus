@@ -1,0 +1,10 @@
+version: 1
+scenario: computer-guard-never
+profile: headless
+composition: computer-guard-never
+recording: authored
+header:
+  class: computer-guard-never
+  pin: true
+replay:
+  override: true

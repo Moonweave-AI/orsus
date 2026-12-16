@@ -174,3 +174,48 @@ it('preserves ACP machine policy origin without attributing a resident approval 
   expect(decided?.data).toMatchObject({ outcome: 'allowed-once', source: 'policy' })
   expect(decided?.data).not.toHaveProperty('by')
 })
+
+it('forwards computerAct payload into persisted approval items while keeping existing items compatible', async () => {
+  const { ctx, agent } = await bootApprovalHost()
+  const computerAct = {
+    app: { name: 'Mail', bundleId: 'com.apple.mail', processName: 'Mail' },
+    targetLabel: 'Send',
+    action: 'click',
+    declaredIntent: 'send' as const,
+    cropAttachmentId: 'att-crop-mail-1',
+    targetBounds: { x: 648, y: 404, width: 72, height: 30 },
+    whatGoesOut: {
+      summary: 'Agent summary: Send quarterly report to yuki@example.invalid',
+      recipients: ['yuki@example.invalid'],
+      fileName: 'q4-report.pdf',
+      recipientFromUntrustedPage: true,
+    },
+  }
+
+  agent.session.append('turn/start', { turn: 1 })
+  const posted = nextApproval(ctx.humanInbox)
+  const pending = ctx.approval.request({
+    agent,
+    toolName: 'cua',
+    reason: 'This recipient came from the page',
+    freshApproval: true,
+    computerAct,
+  })
+  const item = await posted
+  expect(item.computerAct).toEqual(computerAct)
+  expect(ctx.humanInbox.get(item.id)?.computerAct).toEqual(computerAct)
+
+  await ctx.humanInbox.decide(item.id, 'approved', approval)
+  await expect(pending).resolves.toBe('allowed-once')
+  agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+
+  // Existing approval requests without computerAct continue to store and resolve cleanly.
+  agent.session.append('turn/start', { turn: 2 })
+  const plainPosted = nextApproval(ctx.humanInbox)
+  const plainPending = ctx.approval.request({ agent, toolName: 'send_email' })
+  const plainItem = await plainPosted
+  expect(plainItem.computerAct).toBeUndefined()
+  await ctx.humanInbox.decide(plainItem.id, 'rejected', approval)
+  await expect(plainPending).resolves.toBe('rejected')
+  agent.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+})
