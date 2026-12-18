@@ -47,7 +47,7 @@
   },
   "dependencies": {
     "@moonweaveai/schemastery": "workspace:~",
-    "@modelcontextprotocol/client": "2.2.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/orsus-brand": "workspace:*",
     "zod": "4.4.3",
