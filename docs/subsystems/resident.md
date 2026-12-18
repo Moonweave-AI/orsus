@@ -4,6 +4,8 @@ English | [中文](resident.zh.md)
 
 The resident subsystem keeps agent identities that outlive Sessions. `ctx.residents` owns the resident records and their charter revisions in the `resident` storage domain. `openThread` creates or resumes Agents without adding resident identity to model requests. The [resident Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.md) records the design, and the [package contract](../../packages/experimental/resident/README.md) records configuration and limits.
 
+The `knowledgePage` remote serves [Memory Explorer](../../packages/experimental/client-ui-knowledge/README.md#memory-explorer). Each `MemoryExplorerListRequest` uses the current Space membership. A lightweight `MemoryExplorerSnapshot` contains a page of facts and source labels. The client requests graph and review details on demand. Actions and settings reuse the same membership lease.
+
 ## Shared values
 
 `ResidentId`, `DutyId`, and `TopicKey` are string [brands](core.md#branded-ids). `ResidentState` is `probation`, `active`, `dormant`, or `archived`. `ResidentView` is the resident record joined with its current `Charter`; it holds plain JSON data and is exported from the browser-safe `./types` entry.

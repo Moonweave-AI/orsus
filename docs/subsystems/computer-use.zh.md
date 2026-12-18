@@ -2,28 +2,29 @@
 
 [English](computer-use.md) | 中文
 
-计算机操作让模型通过配置的提供方观察并操作本地桌面。DSH 的共享能力称为 **computer use（计算机操作）**；**Cua Driver** 是上游实现的名称。
+Orsus 将电脑操作发送到调用智能体绑定的桌面。Cua Driver 指可选的上游集成。
 
 
 [macOS CUA 提供方](../../packages/experimental/cua-macos/README.zh.md)使用[共享 CUA 对象与执行器](../../packages/experimental/cua/README.zh.md)，通过 User Questions 和配置档设置执行应用授权。
 
 ## 选择提供方
 
-在同一组合中挂载 [`dsh-computer-use`](../../packages/computer-use/computer-use/README.zh.md) 和一个提供方。两个 Cua Driver 提供方都是公开发布到 npm 的实验性包，均需显式启用。
+挂载[电脑操作注册表](../../packages/computer-use/computer-use/README.zh.md)和目标环境对应的提供方。两种上游 Cua Driver 集成都须显式启用。
 
 | 提供方 | 运行时 |
 |---|---|
 | [Cua Driver MCP](../../packages/experimental/computer-use-cua-driver-mcp/README.zh.md) | 通过 MCP 连接已安装的 `cua-driver` 可执行文件 |
 | [Cua Driver 原生](../../packages/experimental/computer-use-cua-driver-native/README.zh.md) | 随 npm 依赖安装的平台原生运行时 |
 | [环境桌面](../../packages/experimental/computer-use-env/README.zh.md) | 在绑定给智能体的环境内运行的虚拟 Linux 桌面 |
+| [本机屏幕](../../packages/experimental/computer-use-host-screen/README.zh.md) | 操作系统授权且支持用户接管的本机显示器 |
 
-各提供方提供上游工具目录。共享服务只注册名称，并拒绝任何第二个提供方，包括使用相同名称的另一个实例。服务不包含通用桌面操作方法或模型控制的选择器。
+`ctx.computerUse.resolveFor` 根据智能体的隔离模式选择优先级最高的适用提供方。本机和隔离环境提供方可以共存，`any` 注册独占。重名或同范围同优先级的注册会被拒绝。同时只能有一个提供方发布共享的 `cua` 工具。缺少执行器时，隔离目标无法向本机发送操作。
 
 ## 生命周期和桌面共享
 
 提供方在关闭工具和自有资源期间保留注册。启动失败会释放此次尝试的注册。MCP 提供方在重连期间保留注册。
 
-一个已注册的提供方不会为某个 Session 预留桌面。调用方负责协调跨 Session 和独立 DSH 进程的完整观察、操作和验证流程。取消调用无法撤销桌面已收到的输入。
+[屏幕会话](../../packages/experimental/screen-session/README.zh.md)在用户接管和等待审批时暂停派发操作。停止会取消待执行的工作，无法撤销操作系统已收到的输入。[智能体浏览器标签页](../../packages/experimental/browser-use-electron-tab/README.zh.md)使用独立分区，人工登录时锁定智能体输入。
 
 ## 结果和平台要求
 
@@ -32,8 +33,6 @@
 ## 环境桌面
 
 [`computer-use-env`](../../packages/experimental/computer-use-env/README.zh.md)为绑定到隔离环境的智能体提供该环境内的虚拟桌面，而不是宿主机屏幕。首次 `cua` 调用会在环境回环地址上启动 Xvfb 与 XFCE（或无头 Wayland 合成器）和一个 VNC 服务器；桌面在配置的空闲时间后停止，下一次调用时再次启动。截图、AT-SPI 可访问性树以及 `xdotool` 或 `ydotool` 输入通过远程辅助程序运行，截图与 macOS 提供方使用相同的图像缩放和卸载规则。它注册为唯一的 `ctx.computerUse` 提供方，并复用共享的 `cua` 请求模式和对象 API。没有环境绑定或绑定到宿主机自身世界的智能体会被拒绝。
-
-[决策记录](../../.agents/notes/implemented/architecture/2026-09-12-computer-use-provider-registration.zh.md)解释只负责注册的服务和两个 Cua Driver 集成。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

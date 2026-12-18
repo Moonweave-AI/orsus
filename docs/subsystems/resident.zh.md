@@ -4,6 +4,8 @@
 
 常驻子系统保存超出 Session 寿命的 agent（智能体）身份。`ctx.residents` 在 `resident` 存储领域中拥有常驻 agent 记录及其章程修订。`openThread` 创建或恢复 Agent，且不向模型请求添加常驻 agent 的身份。[常驻 agent Agent Note](../../.agents/notes/proposed/architecture/2026-11-08-resident-agents-and-duty-admission.zh.md)记录设计，[包契约](../../packages/experimental/resident/README.zh.md)记录配置与限制。
 
+`knowledgePage` 为[记忆浏览器](../../packages/experimental/client-ui-knowledge/README.zh.md#memory-explorer)提供远程调用。每次 `MemoryExplorerListRequest` 都使用当前空间的成员身份。轻量 `MemoryExplorerSnapshot` 包含一页事实和来源标签。客户端按需请求图谱和审核详情。操作和设置共用同一成员授权。
+
 ## 共享值
 
 `ResidentId`、`DutyId` 与 `TopicKey` 是字符串 [brand](core.zh.md#branded-ids)。`ResidentState` 为 `probation`、`active`、`dormant` 或 `archived`。`ResidentView` 是常驻 agent 记录与其当前 `Charter` 的组合；它只含纯 JSON 数据，并从浏览器安全的 `./types` 入口导出。

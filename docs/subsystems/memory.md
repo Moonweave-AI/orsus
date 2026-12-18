@@ -232,6 +232,8 @@ type MemorySystemJob = 'consolidation' | 'supersession'
 
 ## Listing, episodes, and consolidation
 
+`MemoryListQuery` limits the visible revisions by scope, time, literal text, trust, kind and controls before pagination. The cursor follows descending validity time and ascending fact ID. A paused memory remains inspectable but is excluded from recall. `MemoryFactHistory` follows visible revisions in the same scope and stops at withdrawn evidence. [Workspace sync](../../packages/experimental/client-ui-knowledge/README.md#memory-explorer) records authorized sources separately from model extraction.
+
 `listCurrent` returns facts that hold now, ordered by later `validFrom` then smaller `FactId`. Its page request names the last item of the previous page in `after`; the order does not depend on the listing instant, so the cursor stays valid when a listed fact is invalidated between pages.
 
 ```ts type-equiv
@@ -348,6 +350,8 @@ A fact with both `entity` and `predicate` states one single-valued relationship;
 
 `recordProcedure` links a per-resident unique `name` to a learned skill by the skill's `skill` name and stores no skill body. `recordProcedureOutcome` counts a `success` or `failure` with the time it ended, and `listProcedures` returns procedures with their statistics, most recently used first. A `MemoryProcedure` carries its source event and trust like a fact.
 
+With `ctx.memoryEngine`, [CUA recordings](../../packages/experimental/cua/README.md) belong to the bound agent or the current Session. Replay checks approval, scope and the recorded environment. Replacing a procedure with text creates a candidate for review. Executable steps require a recorded trajectory.
+
 `snapshotNotes` stores the text of the agent's notes file (`/home/agent/NOTES.md`) with the instant it was read and a trust level. A snapshot with the same content and trust as the resident's latest adds no row. `latestNotes(resident, asOf)` returns the snapshot taken at or before `asOf`. Notes and procedures are read through these methods, not through `compile`.
 
 ## Maintenance
@@ -369,11 +373,11 @@ A fact with both `entity` and `predicate` states one single-valued relationship;
 
 ## Storage backends and self-hosting
 
-The memory engine runs on an embedded SQLite store by default at `<ORSUS_HOME>/memory/agent-memory.sqlite` with SQLite FTS5 BM25 lexical search and space-isolated dense vector indexes, requiring neither Docker nor Python. When an older SQLite store is detected, the engine migrates records automatically and retains a backup of the previous file before writing to the new schema.
+The Orsus profile runs [orsusMem v9](../../packages/experimental/memory-pipeline/README.md) on embedded SQLite at `<ORSUS_HOME>/memory/agent-memory.sqlite`. Startup checks `memory/memory.sqlite` and then `memory.sqlite` in that home. It imports one legacy database (versions 1–8) after backing it up. Use `legacySqlitePath` to choose another source.
 
 Teams and self-hosted deployments can switch to external PostgreSQL 17 with `pgvector`, ParadeDB `pg_search` BM25, and `btree_gist` using [`memory-system/infra/docker-compose.yml`](../../memory-system/infra/docker-compose.yml). The reference container runs `paradedb/paradedb:0.28.0-pg17` on host port `5439` and initializes three roles through [`01-extensions-and-roles.sql`](../../memory-system/infra/init/01-extensions-and-roles.sql): `memory_migrator` for DDL migrations, `memory_app` with `NOBYPASSRLS` and `FORCE ROW LEVEL SECURITY` for tenant-isolated runtime queries, and `memory_readonly` for diagnostics.
 
-Configure the external backend in **Settings → Memory** by selecting PostgreSQL, supplying the connection URL, choosing the TLS `sslmode` (`disable`, `prefer`, `require`, or `verify-full`) and maximum pool size, and running **Test connection** before applying. Connection passwords are redacted from diagnostic output and host logs, and switching backends leaves existing embedded SQLite files intact on disk. Consistent snapshots and tombstone-safe restores are available from **Settings → Memory** for embedded SQLite and via `backup.sh` and `restore_with_tombstones.sh` for PostgreSQL so forgotten items never resurrect after a restore.
+In **Settings → Memory**, test the PostgreSQL URL before switching. [TLS and pool settings](../../packages/experimental/memory-pg/README.md) apply to both the probe and the active connection. Switching leaves each store’s data in place. Storage and model selections apply to the current process. A restart reads the startup profile and keeps downloaded packs. Embedded restore replays deletion records before reads resume.
 
 ## Local retrieval model packs
 
@@ -385,7 +389,7 @@ Configure the external backend in **Settings → Memory** by selecting PostgreSQ
 | `Eco` | `tier1_eco` | `Qwen3-Embedding-0.6B` Q4_K_M GGUF | ~395 MB / ~550 MB | Hybrid lexical + dense semantic retrieval for 8 GB hosts |
 | `Balanced` | `tier1_balanced` | `Qwen3-Embedding-0.6B` Q8_0 GGUF + `bge-reranker-v2-m3` Q4_0 GGUF | ~1.0 GB / ~1.1 GB | Full dense semantic retrieval + cross-encoder reranking for 16 GB+ hosts |
 
-Every downloaded runtime archive and GGUF weight file is verified by streaming SHA-256 against pinned digests in [`runtime-manifest.json`](../../packages/experimental/memory-models/runtime-manifest.json), and installed packs can be re-verified on disk or removed individually without touching other packs. If download mirrors are unreachable offline, existing local packs remain usable and retrieval degrades cleanly to `Off` mode. Because `Eco` and `Balanced` produce distinct `ManagedEmbeddingSpace` identifiers, switching between packs triggers a non-blocking, cancellable background reindex that reports live progress in **Settings → Memory** while keeping search available. Language-model extraction, reflection, and synthesis reuse the default provider configured in Orsus Settings rather than storing separate API keys.
+The [local model manager](../../packages/experimental/memory-models/README.md) verifies downloaded archives and weights against the pinned manifest. Settings distinguishes installed files, active retrieval mode and reindex progress. Built-in lexical retrieval requires no pack. Language-model extraction, reflection and synthesis use the configured Orsus provider.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

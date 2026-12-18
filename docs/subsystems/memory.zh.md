@@ -232,6 +232,8 @@ type MemorySystemJob = 'consolidation' | 'supersession'
 
 ## 列表、episode 与整合
 
+`MemoryListQuery` 在分页前按访问范围、时间、字面文本、可信等级、类型和控制状态筛选可见修订。游标按生效时间降序、事实 ID 升序推进。暂停的记忆仍可查看，召回时将其排除。`MemoryFactHistory` 沿同一范围内可见的修订追溯，遇到已撤回的证据时停止。[工作区同步](../../packages/experimental/client-ui-knowledge/README.zh.md#memory-explorer)先记录授权来源，模型提取单独执行。
+
 `listCurrent` 返回当前成立的事实，按 `validFrom` 较晚者优先、再按 `FactId` 较小者优先排序。分页请求在 `after` 中给出上一页的最后一项；排序不依赖列表时刻，因此翻页期间已列出的事实被失效时，游标仍然有效。
 
 ```ts type-equiv
@@ -348,6 +350,8 @@ interface ConsolidationReport {
 
 `recordProcedure` 把每个 resident 内唯一的 `name` 通过技能名 `skill` 链接到某个已学会的技能，不存储技能正文。`recordProcedureOutcome` 记录一次 `success` 或 `failure` 及其结束时间，`listProcedures` 返回带统计数据的 procedure，最近使用者优先。`MemoryProcedure` 与事实一样带有来源事件和可信等级。
 
+启用 `ctx.memoryEngine` 时，[CUA 录制的流程](../../packages/experimental/cua/README.zh.md)归属绑定的智能体或当前会话。回放时检查审批状态、访问范围和录制环境。用文字替换流程会生成待审候选项。可执行步骤必须来自录制轨迹。
+
 `snapshotNotes` 存储 agent 笔记文件（`/home/agent/NOTES.md`）的文本、读取时刻和可信等级。内容与可信等级都和该 resident 最新快照相同的快照不会新增行。`latestNotes(resident, asOf)` 返回在 `asOf` 当时或之前生成的快照。笔记和 procedure 通过这些方法读取，不经由 `compile`。
 
 ## 维护
@@ -369,11 +373,11 @@ interface ConsolidationReport {
 
 ## 存储后端与自托管
 
-记忆引擎默认使用位于 `<ORSUS_HOME>/memory/agent-memory.sqlite` 的嵌入式 SQLite 存储，内置 SQLite FTS5 BM25 词法检索与按空间隔离的稠密向量索引，无需安装 Docker 或 Python。检测到旧版 SQLite 数据库时，引擎会自动迁移历史记忆，并在写入新表结构前保留原文件备份。
+Orsus 配置默认在嵌入式 SQLite 上运行 [orsusMem v9](../../packages/experimental/memory-pipeline/README.zh.md)，数据库位于 `<ORSUS_HOME>/memory/agent-memory.sqlite`。启动时依次查找 `<ORSUS_HOME>` 下的 `memory/memory.sqlite` 和 `memory.sqlite`，先备份，再导入找到的第一个旧库（版本 1–8）。也可用 `legacySqlitePath` 指定其他来源。
 
 团队与自托管环境可通过 [`memory-system/infra/docker-compose.yml`](../../memory-system/infra/docker-compose.yml) 切换到外部 PostgreSQL 17（搭配 `pgvector`、ParadeDB `pg_search` BM25 与 `btree_gist`）。参考容器运行 `paradedb/paradedb:0.28.0-pg17`（默认宿主机端口 `5439`），并通过 [`01-extensions-and-roles.sql`](../../memory-system/infra/init/01-extensions-and-roles.sql) 初始化三个角色：负责架构迁移的 `memory_migrator`、启用 `NOBYPASSRLS` 与 `FORCE ROW LEVEL SECURITY` 以保证租户隔离的运行时角色 `memory_app`，以及用于只读诊断的 `memory_readonly`。
 
-在 **设置 → 记忆** 中选择 PostgreSQL，填写连接 URL，按需配置 TLS `sslmode`（`disable`、`prefer`、`require` 或 `verify-full`）与最大连接池大小，并在应用前点击 **测试连接** 验证连通性。诊断结果与宿主日志会自动脱敏连接密码，切换后端时本地嵌入式 SQLite 文件保持原样不受影响。嵌入式 SQLite 可在 **设置 → 记忆** 中直接执行一致快照备份与防复活恢复，PostgreSQL 部署可通过 `backup.sh` 与 `restore_with_tombstones.sh` 重放删除墓碑，确保已遗忘记忆在恢复后永不复活。
+在**设置 → 记忆**中先测试 PostgreSQL 连接地址，再切换存储。测试和实际连接采用同一套 [TLS 和连接池设置](../../packages/experimental/memory-pg/README.zh.md)。切换时数据保留在各自的库中。存储与模型选择仅在当前进程生效，重启后重新读取启动配置，保留已下载的模型包。嵌入式数据库恢复时先重放删除记录，再开放读取。
 
 ## 本地检索模型包
 
@@ -385,7 +389,7 @@ interface ConsolidationReport {
 | `Eco`（节能） | `tier1_eco` | `Qwen3-Embedding-0.6B` Q4_K_M GGUF | ~395 MB / ~550 MB | 词法 + 轻量稠密语义混合检索，适配 8 GB 内存主机 |
 | `Balanced`（均衡） | `tier1_balanced` | `Qwen3-Embedding-0.6B` Q8_0 GGUF + `bge-reranker-v2-m3` Q4_0 GGUF | ~1.0 GB / ~1.1 GB | 完整稠密语义检索 + 交叉编码器快速精排，适配 16 GB+ 主机 |
 
-每个下载的运行时压缩包与 GGUF 权重文件都会对照 [`runtime-manifest.json`](../../packages/experimental/memory-models/runtime-manifest.json) 中固定的 SHA-256 摘要执行流式校验，已安装的模型包可在本地离线复核或按档位单独移除，不影响其他模型包。离线或镜像不可达时，现有已安装模型包仍可正常使用，检索可平滑回退至 `Off` 档位。由于 `Eco` 与 `Balanced` 对应相互隔离的 `ManagedEmbeddingSpace` 标识，切换模型包会触发非阻塞、可取消的后台重建索引任务，并在 **设置 → 记忆** 中实时展示进度，期间检索保持可用。提取、反思与摘要合成直接复用 Orsus 设置中已配置的默认语言模型，无需单独保存 API 密钥。
+[本地模型管理器](../../packages/experimental/memory-models/README.zh.md)根据固定清单校验下载的运行时压缩包和权重。设置分别显示已安装文件、实际检索模式和重建索引进度。内置词法检索无需模型包。提取、反思和综合使用 Orsus 配置的语言模型。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
