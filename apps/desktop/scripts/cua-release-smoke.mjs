@@ -390,6 +390,24 @@ export function verifyNoSecretsOrPlaceholderDigests(options) {
 }
 
 /**
+ * Read one entry from a packaged app.asar archive.
+ * The archive reader resolves entries by splitting on the platform separator, so the
+ * `/`-separated entry path is rebuilt with `join` before lookup.
+ * @param {{ readFile: (path: string) => Promise<Buffer> }} archive - Archive opened by `readAsar`.
+ * @param {string} entryPath - Entry path inside the archive, with `/` separators.
+ * @returns {Promise<Buffer | undefined>} The entry bytes, or `undefined` when the archive has no such entry.
+ */
+export async function readArchiveEntry(archive, entryPath) {
+  try {
+    return await archive.readFile(join(...entryPath.split('/')))
+  } catch (error) {
+    // A missing entry throws; each caller asserts presence with its own diagnostic.
+    void error
+    return undefined
+  }
+}
+
+/**
  * Execute all 6 CUA release smoke checks against a packaged Desktop build.
  * @param {{ targetDir?: string, appPath?: string, unsigned?: boolean, skipNotarization?: boolean }} cliOptions
  * @returns {Promise<Record<string, unknown>>}
@@ -398,13 +416,7 @@ export async function runCuaReleaseSmoke(cliOptions) {
   const layout = resolvePackagedTargetLayout(cliOptions)
   assert.ok(existsSync(layout.asarPath), `cua-release-smoke: missing app.asar at ${layout.asarPath}`)
   const archive = await readAsar(layout.asarPath)
-  const readEntry = async (entryPath) => {
-    try {
-      return await archive.readFile(entryPath)
-    } catch {
-      return undefined
-    }
-  }
+  const readEntry = entryPath => readArchiveEntry(archive, entryPath)
 
   // Check 1: Native helper (macOS binary + codesign + JSONL handshake) or cross-platform host-screen package.
   let helperSummary

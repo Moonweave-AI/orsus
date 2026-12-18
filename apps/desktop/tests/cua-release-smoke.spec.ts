@@ -1,9 +1,10 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   isPlaceholderDigest,
+  readArchiveEntry,
   verifyGlobalShortcutContract,
   verifyMacOSNativeHelper,
   verifyNoSecretsOrPlaceholderDigests,
@@ -56,6 +57,25 @@ describe('cua-release-smoke (DP-5)', () => {
       verifyCodeSign: () => {},
       invokeHelper: async () => ({ id: 'wrong-id', result: {} }),
     })).rejects.toThrow(/reply id mismatch/i)
+  })
+
+  it('reads nested archive entries through platform-separator lookup and reports a missing entry as undefined', async () => {
+    // The app-builder archive reader walks directories by splitting on the platform separator.
+    const tree: Record<string, unknown> = { dsh: { node_modules: { pkg: { 'index.js': 'packaged' } } } }
+    const archive = {
+      readFile: async (path: string) => {
+        let node: unknown = tree
+        for (const segment of dirname(path).split(sep)) {
+          if (segment !== '.') node = (node as Record<string, unknown>)[segment]
+        }
+        const file = (node as Record<string, unknown> | undefined)?.[basename(path)]
+        if (typeof file !== 'string') throw new Error(`file not found: ${path}`)
+        return Buffer.from(file)
+      },
+    }
+
+    expect((await readArchiveEntry(archive, 'dsh/node_modules/pkg/index.js'))?.toString('utf8')).toBe('packaged')
+    expect(await readArchiveEntry(archive, 'dsh/node_modules/pkg/missing.js')).toBeUndefined()
   })
 
   it('verifies packaged bar and overlay assets and rejects missing assets or non-hidden startup', async () => {

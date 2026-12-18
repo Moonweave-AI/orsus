@@ -271,19 +271,18 @@ final class PersonInputMonitor: @unchecked Sendable {
         let monitor = self
 
         let worker = Thread {
-            let mask: CGEventMask =
-                (1 << CGEventType.mouseMoved.rawValue)
-                | (1 << CGEventType.leftMouseDown.rawValue)
-                | (1 << CGEventType.leftMouseUp.rawValue)
-                | (1 << CGEventType.rightMouseDown.rawValue)
-                | (1 << CGEventType.rightMouseUp.rawValue)
-                | (1 << CGEventType.otherMouseDown.rawValue)
-                | (1 << CGEventType.otherMouseUp.rawValue)
-                | (1 << CGEventType.leftMouseDragged.rawValue)
-                | (1 << CGEventType.rightMouseDragged.rawValue)
-                | (1 << CGEventType.otherMouseDragged.rawValue)
-                | (1 << CGEventType.keyDown.rawValue)
-                | (1 << CGEventType.keyUp.rawValue)
+            let monitoredTypes: [CGEventType] = [
+                .mouseMoved,
+                .leftMouseDown, .leftMouseUp,
+                .rightMouseDown, .rightMouseUp,
+                .otherMouseDown, .otherMouseUp,
+                .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+                .keyDown, .keyUp,
+            ]
+            var mask: CGEventMask = 0
+            for type in monitoredTypes {
+                mask |= CGEventMask(1) << CGEventMask(type.rawValue)
+            }
 
             guard let tap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
