@@ -43,6 +43,7 @@ describe('egressRecord', () => {
     expect(egressRecord(event(), false)).toBeUndefined()
     expect(egressRecord(event({ action: 'policy-update' }), false)).toMatchObject({ summary: 'egress allow policy-update' })
     expect(egressRecord(event({ action: 'taint-change' }), false)).toBeDefined()
+    expect(egressRecord(event({ action: 'browsing-change' }), false)).toBeDefined()
     expect(egressRecord(event({ action: 'tunnel-revoke' }), false)).toBeDefined()
     expect(egressRecord(event(), true)).toMatchObject({ summary: 'egress allow http-forward' })
   })

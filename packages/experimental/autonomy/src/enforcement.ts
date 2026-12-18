@@ -877,12 +877,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         `Not allowed: '${exec.name}' was blocked by the safety floor (${safetyHit.label}). This command is never executed automatically at any permission level.`,
       )
     }
-    const stage2 = service.declaredClassOf(exec.name) ?? stage2ClassOf(exec.name, exec.arguments)
-    const stage2Policy = stage2 === undefined ? undefined : service.actionClassPolicy(stage2)
-    if (stage2 !== undefined && stage2Policy?.kind === 'never') {
-      return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${stage2}) is never done by an agent; the owner completes it.`)
-    }
-
     const approvalService = ctx.get('approval')
     const mode: PermissionMode = presetModeOf(agent.session)
       ?? (sandboxModeOf(agent.session) === 'danger-full-access'
@@ -898,6 +892,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const writeRoots = [...roots]
     const scopeKey = workSessionScopeKey(agent.id, writeRoots)
     const definition: Readonly<ToolDefinition> | undefined = ctx.tools.get(exec.name, agent)
+    // Without a declared or Stage-2 class, the plugin that owns a tool rules on each call through its registered classifier.
+    const stage2 = service.declaredClassOf(exec.name) ?? stage2ClassOf(exec.name, exec.arguments)
+      ?? service.registeredClassOf({ toolName: exec.name, input: exec.arguments, writeRoots, tool: definition })
+    const stage2Policy = stage2 === undefined ? undefined : service.actionClassPolicy(stage2)
+    if (stage2 !== undefined && stage2Policy?.kind === 'never') {
+      return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${stage2}) is never done by an agent; the owner completes it.`)
+    }
     const isMcp = definition?.mcpServer !== undefined || exec.name.startsWith('mcp__') || exec.name.startsWith('connector_')
     const readOnlyUnattested = isMcp
       && definition !== undefined

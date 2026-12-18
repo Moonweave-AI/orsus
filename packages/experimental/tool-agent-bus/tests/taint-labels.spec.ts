@@ -5,16 +5,16 @@ import type { ResultCall } from '@moonweaveai/orsus-experimental-taint'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { classifyBusSink, labelBusResult } from '../src/classify.ts'
 
-const call = (toolName: string, value: JsonValue | undefined, isError = false): ResultCall => (
-  { toolName, input: {}, tool: undefined, effect: undefined, isError, value }
+const call = (toolName: string, value: JsonValue | undefined, isError = false): Pick<ResultCall, 'toolName' | 'isError' | 'value'> => (
+  { toolName, isError, value }
 )
 
 describe('bus taint labels', () => {
   it('classifies a send as a sink, bus reads as routine, and other tools as undefined', () => {
-    expect(classifyBusSink({ toolName: 'bus_send', input: {}, tool: undefined, effect: undefined })).toBe('external-send')
-    expect(classifyBusSink({ toolName: 'bus_thread_read', input: {}, tool: undefined, effect: undefined })).toBe('routine')
-    expect(classifyBusSink({ toolName: 'bus_list_threads', input: {}, tool: undefined, effect: undefined })).toBe('routine')
-    expect(classifyBusSink({ toolName: 'other_tool', input: {}, tool: undefined, effect: undefined })).toBeUndefined()
+    expect(classifyBusSink({ toolName: 'bus_send' })).toBe('external-send')
+    expect(classifyBusSink({ toolName: 'bus_thread_read' })).toBe('routine')
+    expect(classifyBusSink({ toolName: 'bus_list_threads' })).toBe('routine')
+    expect(classifyBusSink({ toolName: 'other_tool' })).toBeUndefined()
   })
 
   it('labels a thread read by its least trusted envelope and a thread list untrusted', () => {

@@ -74,8 +74,8 @@ export interface ClassifierCall {
   readonly input: unknown
   /** Absolute directories used to classify proposed file and shell actions. */
   readonly writeRoots: readonly string[]
-  /** Resident whose charter governs the call. */
-  readonly residentId: ResidentId
+  /** Resident whose charter governs the call; absent for a call of an ordinary Work Session. */
+  readonly residentId?: ResidentId | undefined
   /**
    * The definition the calling Agent resolves for `toolName`, when the caller looked it up.
    * Classifiers read fields such as `mcpServer` from it instead of parsing the name.

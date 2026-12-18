@@ -26,6 +26,7 @@ import {
 import {
   AutonomyActivationId,
   type ActionClass, type ActionClassification, type AutonomyActionClass, type AutonomyActivation, type AutonomyEvaluation,
+  type ClassifierCall,
   type AutonomyInboxPort, type AutonomyLevel, type AutonomyService, type AutonomyTurnToken,
   type ContextualRiskReviewer, type ExternalAutonomyDecision, type ExternalAutonomyInput, type InboxItemId,
   type InputTrust, type MemoryConfirmation, type MemoryConfirmationHandler, type MemoryConfirmationRequest,
@@ -183,6 +184,15 @@ export class AutonomyServiceImpl implements AutonomyService {
    */
   declaredClassOf(toolName: string): AutonomyActionClass | undefined {
     return this.classifier.declaredClassOf(toolName)
+  }
+
+  /**
+   * The class a plugin's registered classifier gives one call, without built-in, declared, or default classes.
+   * @param call - the call; an ordinary Work Session passes no `residentId`.
+   * @returns the class, or undefined when no registered classifier classifies the call.
+   */
+  registeredClassOf(call: ClassifierCall): AutonomyActionClass | undefined {
+    return this.classifier.registeredClassOf(call)
   }
 
   /** @inheritdoc */

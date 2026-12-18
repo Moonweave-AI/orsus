@@ -132,7 +132,7 @@ describe('AutonomyServiceImpl', () => {
   it('hands classifiers the calling resident and the resolved definition', () => {
     const service = make()
     const agent = agentOf('s1')
-    const seen: { residentId: string; tool: unknown }[] = []
+    const seen: { residentId: string | undefined; tool: unknown }[] = []
     service.registerClassifier((call) => {
       seen.push({ residentId: call.residentId, tool: call.tool })
       return undefined

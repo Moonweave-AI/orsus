@@ -74,6 +74,7 @@ const EGRESS_TRAFFIC: Readonly<Record<EgressAuditEvent['action'], boolean>> = {
   'git-credential': true,
   'policy-update': false,
   'taint-change': false,
+  'browsing-change': false,
   'tunnel-revoke': false,
 }
 

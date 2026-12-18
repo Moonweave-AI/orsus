@@ -34,7 +34,7 @@ export function classifyBusCall(call: ClassifierCall): ActionClassification | un
  * @param call - tool name and arguments.
  * @returns `external-send` for `bus_send`, `routine` for bus read tools, otherwise undefined.
  */
-export function classifyBusSink(call: SinkCall): SinkClass | 'routine' | undefined {
+export function classifyBusSink(call: Pick<SinkCall, 'toolName'>): SinkClass | 'routine' | undefined {
   if (call.toolName === 'bus_send') return 'external-send'
   if (call.toolName === 'bus_thread_read' || call.toolName === 'bus_list_threads') return 'routine'
   return undefined
@@ -46,7 +46,7 @@ export function classifyBusSink(call: SinkCall): SinkClass | 'routine' | undefin
  * @param call - the finished call.
  * @returns the label, or undefined for another tool or a failed call.
  */
-export function labelBusResult(call: ResultCall): TaintLevel | undefined {
+export function labelBusResult(call: Pick<ResultCall, 'toolName' | 'isError' | 'value'>): TaintLevel | undefined {
   if (call.isError) return undefined
   if (call.toolName === 'bus_list_threads') return 'untrusted'
   if (call.toolName !== 'bus_thread_read') return undefined

@@ -63,6 +63,28 @@ describe('sink rules', () => {
     expect(executed).toEqual(['web_fetch', 'vault_read'])
   })
 
+  it('words the approval with a registered description and gives classifiers and labelers the calling Agent', async () => {
+    const executed: string[] = []
+    const host = await bootHost({
+      script: [toolCallResponse('c1', 'web_fetch', {}), toolCallResponse('c2', 'vault_read', {}), textResponse('Done.')],
+    })
+    fetchTool(host, executed)
+    host.ctx.tools.register(recordingTool('vault_read', 'secret', executed))
+    const seen: string[] = []
+    host.ctx.taint.registerSinkClassifier((call) => {
+      if (call.toolName !== 'vault_read') return undefined
+      seen.push(`${call.agent.session.id}:${call.callId}`)
+      return 'credential-use'
+    })
+    host.ctx.taint.registerSinkDescriber((call, sink) => call.toolName === 'vault_read'
+      ? { en: `Opening the vault (${sink})`, zh: '打开保险库' }
+      : undefined)
+    const agent = await host.agent('describer')
+    await prompt(agent, 'Look at the page.')
+    expect(host.asked[0]?.reason).toContain('Opening the vault (credential-use) was requested while this turn carries untrusted input')
+    expect(seen).toContain('describer:c2')
+  })
+
   it('does not gate an attested read-only tool or a routine tool, and asks before a tool no rule names', async () => {
     const executed: string[] = []
     const host = await bootHost({

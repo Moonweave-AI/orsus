@@ -24,18 +24,19 @@ interface McpServerPolicy {
 }
 
 function classifyMcpTool(
-  call: { readonly residentId: string; readonly tool?: { readonly mcpServer?: string | undefined } | undefined },
+  call: { readonly residentId?: string | undefined; readonly tool?: { readonly mcpServer?: string | undefined } | undefined },
   servers: readonly McpServerPolicy[],
 ): Autonomy.ActionClassification | undefined {
   const serverName = call.tool?.mcpServer
   if (serverName === undefined) return undefined
   const declared = servers.find(server => server.serverName === serverName)
   const actionClass = declared?.actionClass ?? 'external-send'
-  if (declared !== undefined && declared.allowedResidents.length > 0 && !declared.allowedResidents.includes(call.residentId)) {
+  if (declared !== undefined && declared.allowedResidents.length > 0
+    && (call.residentId === undefined || !declared.allowedResidents.includes(call.residentId))) {
     return {
       kind: 'scope-violation',
       actionClass,
-      reason: `MCP server '${serverName}' is not open to resident '${call.residentId}'.`,
+      reason: `MCP server '${serverName}' is not open to resident '${call.residentId ?? 'none'}'.`,
     }
   }
   return { kind: 'class', actionClass }

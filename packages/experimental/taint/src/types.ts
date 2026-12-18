@@ -4,6 +4,7 @@
  * @module @moonweaveai/orsus-experimental-taint/types
  */
 
+import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Session } from '@moonweaveai/orsus-session'
 import type { ToolDefinition, ToolEffect, ToolExecution } from '@moonweaveai/orsus-tools'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -73,6 +74,10 @@ declare module '@moonweaveai/orsus-session-projection/types' {
 
 /** What a sink classifier sees of one call. */
 export interface SinkCall {
+  /** Agent making the call; its Session carries the state a classifier or labeler may scope to. */
+  readonly agent: Agent
+  /** Model-requested call id. */
+  readonly callId: ToolExecution['callId']
   /** Registered tool name. */
   readonly toolName: string
   /** Parsed model arguments. */
@@ -90,6 +95,24 @@ export interface SinkCall {
  * @returns the sink class, `routine` for a call that needs no decision under taint, or undefined to defer to the next classifier.
  */
 export type SinkClassifier = (call: SinkCall) => SinkClass | 'routine' | undefined
+
+/** What a sink describer produces: the action as it reads in an approval question, in each shipped locale. */
+export interface SinkDescription {
+  /** English noun phrase, such as `Clicking in the agent's desktop`. */
+  readonly en: string
+  /** Chinese noun phrase for the same action. */
+  readonly zh: string
+  /** Sentence, in each shipped locale, appended to the approval question: what approving this call also permits. */
+  readonly approvalScope?: { readonly en: string; readonly zh: string } | undefined
+}
+
+/**
+ * Describe a sink call for the approval question.
+ * @param call - the call that is a sink.
+ * @param sink - the sink class the call was classified as.
+ * @returns the action description, or undefined to defer to the next describer and then to the tool name with its sink class.
+ */
+export type SinkDescriber = (call: SinkCall, sink: SinkClass) => SinkDescription | undefined
 
 /** What a result labeler sees of one finished call. */
 export interface ResultCall extends SinkCall {
@@ -168,6 +191,12 @@ export interface TaintService {
    * @returns a disposer that removes it.
    */
   registerSinkClassifier(classifier: SinkClassifier): () => void
+  /**
+   * Add a describer that names a sink call's action in the approval question.
+   * @param describer - the describer.
+   * @returns a disposer that removes it.
+   */
+  registerSinkDescriber(describer: SinkDescriber): () => void
   /**
    * Add a result labeler, asked before configured rules.
    * @param labeler - the labeler.

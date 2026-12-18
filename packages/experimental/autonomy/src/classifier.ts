@@ -209,6 +209,19 @@ export class ActionClassifier {
   }
 
   /**
+   * Ask only the registered classifiers about a call.
+   * @param call - the call to classify.
+   * @returns the first class a registered classifier gives, or undefined when none classifies it or the first answer is a scope violation.
+   */
+  registeredClassOf(call: ClassifierCall): AutonomyActionClass | undefined {
+    for (const { classify } of this.classifiers) {
+      const found = classify(call)
+      if (found !== undefined) return found.kind === 'class' ? found.actionClass : undefined
+    }
+    return undefined
+  }
+
+  /**
    * Add a dynamic classifier, asked before declarations and built-ins.
    * @param classifier - the classifier.
    * @returns a disposer that removes it.

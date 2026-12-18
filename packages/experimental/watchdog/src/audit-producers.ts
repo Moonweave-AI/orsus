@@ -53,7 +53,7 @@ export function lifecycleRecord(event: EnvironmentLifecycleEvent): NewAuditStrea
  * @returns the record to append, or undefined for an allowed request that the configuration leaves out.
  */
 export function egressRecord(event: EgressAuditEvent, includeAllows: boolean): NewAuditStreamRecord | undefined {
-  const traffic = event.action !== 'policy-update' && event.action !== 'taint-change' && event.action !== 'tunnel-revoke'
+  const traffic = event.action !== 'policy-update' && event.action !== 'taint-change' && event.action !== 'browsing-change' && event.action !== 'tunnel-revoke'
   if (traffic && event.decision === 'allow' && !includeAllows) return undefined
   return {
     kind: 'egress-decision',

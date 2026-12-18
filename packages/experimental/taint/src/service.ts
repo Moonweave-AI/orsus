@@ -25,7 +25,8 @@ import { TAINT_DENIAL_NAME, TAINT_SINK_REFUSED, TaintSinkUngated } from './error
 import { canonicalPath, FileLabels, foldSegment, HOST_SCOPE, isInsideExistingRoot, resolveHostPath } from './files.ts'
 import { isLower, messageTrust } from './projection.ts'
 import type {
-  ResultCall, ResultLabeler, SinkCall, SinkClass, SinkClassifier, SinkPolicy, SinkVerdict, TaintCause, TaintLevel, TaintObservation,
+  ResultCall, ResultLabeler, SinkCall, SinkClass, SinkClassifier, SinkDescriber, SinkDescription, SinkPolicy, SinkVerdict, TaintCause,
+  TaintLevel, TaintObservation,
   TaintService, TaintState,
 } from './types.ts'
 import { TAINT_OBSERVED_TYPE } from './vocabulary.ts'
@@ -141,6 +142,7 @@ export class TaintServiceImpl extends Service implements TaintService {
   private readonly dispatched = new WeakSet<ToolExecution>()
   private readonly unrecorded = new WeakMap<Session, TaintCause>()
   private readonly sinkClassifiers: { readonly classify: SinkClassifier }[] = []
+  private readonly sinkDescribers: { readonly describe: SinkDescriber }[] = []
   private readonly resultLabelers: { readonly label: ResultLabeler }[] = []
   private readonly claims = new WeakMap<ToolExecution, ToolApprovalClaim>()
   private readonly freshApprovals = new Map<ToolExecution, () => void>()
@@ -214,6 +216,18 @@ export class TaintServiceImpl extends Service implements TaintService {
         this.sinkClassifiers.splice(this.sinkClassifiers.indexOf(entry), 1)
       }
     }, 'taint.sinkClassifier')
+    return () => { void dispose() }
+  }
+
+  /** @inheritdoc */
+  registerSinkDescriber(describer: SinkDescriber): () => void {
+    const dispose = this.ctx.effect(() => {
+      const entry = { describe: describer }
+      this.sinkDescribers.unshift(entry)
+      return () => {
+        this.sinkDescribers.splice(this.sinkDescribers.indexOf(entry), 1)
+      }
+    }, 'taint.sinkDescriber')
     return () => { void dispose() }
   }
 
@@ -341,6 +355,19 @@ export class TaintServiceImpl extends Service implements TaintService {
 
   private askText(exec: ToolExecution, decision: SinkDecision): Required<Pick<SinkAsk, 'reason' | 'displayReason'>> {
     const { cause, sink } = decision
+    const action = this.describeSink(exec, sink)
+    if (action !== undefined) {
+      const scope = action.approvalScope
+      return {
+        reason: `${action.en} was requested while this turn carries untrusted input from ${causeText(cause)}; `
+          + `its arguments may come from that content.${scope === undefined ? '' : ` ${scope.en}`}`,
+        displayReason: {
+          en: `${action.en} was requested after untrusted input from ${causeText(cause)}. Its arguments may come from that content.`
+            + (scope === undefined ? '' : ` ${scope.en}`),
+          zh: `在收到来自${causeTextZh(cause)}的不可信输入后，请求${action.zh}，其参数可能来源于该内容。${scope?.zh ?? ''}`,
+        },
+      }
+    }
     return {
       reason: `'${exec.name}' (${sink}) was requested while this turn carries untrusted input from ${causeText(cause)}; `
         + 'its arguments may come from that content.',
@@ -349,6 +376,17 @@ export class TaintServiceImpl extends Service implements TaintService {
         zh: `在收到来自${causeTextZh(cause)}的不可信输入后，请求了工具「${exec.name}」（${sink}），其参数可能来源于该内容。`,
       },
     }
+  }
+
+  private describeSink(exec: ToolExecution, sink: SinkClass): SinkDescription | undefined {
+    const agent = exec.agent
+    if (agent === undefined) return undefined
+    const call = this.callOf(exec, agent)
+    for (const { describe } of this.sinkDescribers) {
+      const description = describe(call, sink)
+      if (description !== undefined) return description
+    }
+    return undefined
   }
 
   /**
@@ -456,12 +494,8 @@ export class TaintServiceImpl extends Service implements TaintService {
     this.dispatched.delete(exec)
     const agent = exec.agent
     if (agent === undefined) return
-    const tool = this.hostCtx.tools.get(exec.name, agent)
     const call: ResultCall = {
-      toolName: exec.name,
-      input: exec.arguments,
-      tool,
-      effect: tool === undefined ? undefined : this.hostCtx.tools.effectLease(tool, exec.arguments)?.effect,
+      ...this.callOf(exec, agent),
       isError: result.isError,
       value: result.isError ? undefined : result.value,
     }
@@ -617,12 +651,7 @@ export class TaintServiceImpl extends Service implements TaintService {
    */
   private sinkOf(exec: ToolExecution, agent: Agent): SinkClass | undefined {
     const tool = this.hostCtx.tools.get(exec.name, agent)
-    const call: SinkCall = {
-      toolName: exec.name,
-      input: exec.arguments,
-      tool,
-      effect: tool === undefined ? undefined : this.hostCtx.tools.effectLease(tool, exec.arguments)?.effect,
-    }
+    const call = this.callOf(exec, agent)
     let classifiedRoutine = false
     for (const { classify } of this.sinkClassifiers) {
       const sink = classify(call)
@@ -649,6 +678,18 @@ export class TaintServiceImpl extends Service implements TaintService {
     if (tool.mcpServer !== undefined) return call.effect === 'read' ? undefined : this.spec.mcpSink
     if (call.effect === 'read' || this.spec.routineTools.has(exec.name)) return undefined
     return 'unclassified-tool'
+  }
+
+  private callOf(exec: ToolExecution, agent: Agent): SinkCall {
+    const tool = this.hostCtx.tools.get(exec.name, agent)
+    return {
+      agent,
+      callId: exec.callId,
+      toolName: exec.name,
+      input: exec.arguments,
+      tool,
+      effect: tool === undefined ? undefined : this.hostCtx.tools.effectLease(tool, exec.arguments)?.effect,
+    }
   }
 
   /** Sink class for file writes/edits or directory changes that target skill definitions or escape the Session workspace. */
