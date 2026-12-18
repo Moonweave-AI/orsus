@@ -1,4 +1,5 @@
 /** OAuth exchange and authenticated feed reads for the bundled Orsus Feed clients. */
+import { authorizationPage } from './authorization-page.mjs'
 import { DurableObject } from 'cloudflare:workers'
 import { readNativeWorkProjects, readWorkProjects } from './work-projects.mjs'
 import { readNativeWorkspace, readWorkspaceFeed, resolveWorkspaceRead } from './workspace-feeds.mjs'
@@ -893,7 +894,7 @@ export class FeedSession extends DurableObject {
       const retry = error instanceof Response && error.headers.get('retry-after')
       if (retry) headers.set('retry-after', retry)
       if (new URL(request.url).pathname.endsWith('/callback')) {
-        return page('Authorization could not be completed. Return to Orsus to try again.', status)
+        return authorizationPage(request, 'failed', status)
       }
       return new Response(null, { status, headers })
     } finally {
@@ -1005,30 +1006,30 @@ export class FeedSession extends DurableObject {
       }
     }
     if (operation === 'callback') {
-      if (provider.id === 'feishu') return page('Return to Orsus on the device that started authorization.', 400)
-      if (session?.kind !== 'pending' && session?.kind !== 'pending-relay') return page('This authorization attempt expired. Start again in Orsus.', 410)
-      if (provider.id === 'pleroma' && !matchesPleromaCallback(url, session)) return page('Unexpected authorization issuer.', 400)
+      if (provider.id === 'feishu') return authorizationPage(request, 'invalid', 400)
+      if (session?.kind !== 'pending' && session?.kind !== 'pending-relay') return authorizationPage(request, 'expired', 410)
+      if (provider.id === 'pleroma' && !matchesPleromaCallback(url, session)) return authorizationPage(request, 'invalid', 400)
       const issuers = url.searchParams.getAll('iss')
       if ((provider.id === 'discord' && (issuers.length !== 1 || issuers[0] !== 'https://discord.com'))
         || (provider.id !== 'discord' && issuers.includes('https://discord.com'))) {
-        return page('Unexpected authorization issuer.', 400)
+        return authorizationPage(request, 'invalid', 400)
       }
       const code = url.searchParams.get(provider.id === 'plurk' ? 'oauth_verifier' : 'code')
       if (url.searchParams.has('error')) {
         await this.save({ kind: 'denied', proof: session.proof }, PENDING_TTL)
-        return page('Authorization was declined. Return to Orsus.', 403)
+        return authorizationPage(request, 'denied', 403)
       }
-      if (!code || code.length > 4_096) return page('The authorization code is missing.', 400)
+      if (!code || code.length > 4_096) return authorizationPage(request, 'invalid', 400)
       if (session.kind === 'pending-relay') {
         await this.save({ kind: 'callback-code', proof: session.proof, code }, 120)
-        return page('Return to Orsus to complete the authorization.')
+        return authorizationPage(request, 'pending')
       }
-      if (provider.id === 'bluesky' && url.searchParams.get('iss') !== session.issuer) return page('Unexpected authorization issuer.', 400)
+      if (provider.id === 'bluesky' && url.searchParams.get('iss') !== session.issuer) return authorizationPage(request, 'invalid', 400)
       const callbackIssuer = url.searchParams.get('iss')
       if ((provider.id === 'roboflow' && callbackIssuer !== 'https://app.roboflow.com')
         || (provider.id === 'blockworks' && (issuers.length > 1 || (callbackIssuer !== null && callbackIssuer !== 'https://mcp.blockworks.com')))
         || (provider.id === 'clickup' && callbackIssuer !== null && callbackIssuer !== 'https://mcp.clickup.com')) {
-        return page('Unexpected authorization issuer.', 400)
+        return authorizationPage(request, 'invalid', 400)
       }
       try {
         let connected
@@ -1053,7 +1054,7 @@ export class FeedSession extends DurableObject {
         await this.save({ kind: 'failed', proof: session.proof, status }, PENDING_TTL)
         throw new Response(null, { status })
       }
-      return page('Orsus Feeds connected. Return to the app to finish.')
+      return authorizationPage(request, 'connected')
     }
     if (operation === 'claim') {
       if (provider.id !== 'mastodon') return json({ error: 'invalid-request' }, 400)
@@ -1203,8 +1204,11 @@ export default {
       }
     }
     const state = body?.state ?? url.searchParams.get('state')
-    if (typeof state !== 'string' || !providerOf(state)) return json({ error: 'invalid-state' }, 400)
-    if (pleromaCallback && providerOf(state).id !== 'pleroma') return json({ error: 'invalid-state' }, 400)
+    const provider = typeof state === 'string' && providerOf(state)
+    if (!provider || (pleromaCallback && provider.id !== 'pleroma')) {
+      if (pleromaCallback || url.pathname === '/oauth/feeds/callback') return authorizationPage(request, 'invalid', 400)
+      return json({ error: 'invalid-state' }, 400)
+    }
     const target = env.FEED_SESSIONS.get(env.FEED_SESSIONS.idFromName(state))
     return target.fetch(new Request(url, {
       method: request.method,

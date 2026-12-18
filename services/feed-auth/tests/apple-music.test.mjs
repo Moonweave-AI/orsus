@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { load } from './desktop-template.mjs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
@@ -75,6 +76,7 @@ test('hosted page loads official MusicKit and exposes only a short-lived origin-
 
 test('Worker serves the fixed device page before accessing broker session storage', async () => {
   const hooks = registerHooks({
+    load,
     resolve(specifier, context, next) {
       if (specifier !== 'cloudflare:workers') return next(specifier, context)
       return { url: 'data:text/javascript,export class DurableObject {}', shortCircuit: true }

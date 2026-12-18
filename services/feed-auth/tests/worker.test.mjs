@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash, timingSafeEqual } from 'node:crypto'
+import { load } from './desktop-template.mjs'
 import { registerHooks } from 'node:module'
 import { test } from 'node:test'
 
 const hooks = registerHooks({
+  load,
   resolve(specifier, context, nextResolve) {
     if (specifier !== 'cloudflare:workers') return nextResolve(specifier, context)
     return {
@@ -88,7 +90,13 @@ test('exchanges the registered GitHub client and checks proof independently of t
   assert.equal((await callback()).status, 410)
   assert.deepEqual(await (await start()).json(), { ok: true, proofRequired: true, clientId: 'public-github-app' })
   assert.equal((await app.request(state, 'status')).status, 202)
-  assert.equal((await callback()).status, 200)
+  const connected = await callback()
+  assert.equal(connected.status, 200)
+  assert.match(connected.headers.get('content-type'), /^text\/html/)
+  const html = await connected.text()
+  assert.match(html, /<h1>Feeds connected<\/h1>/)
+  assert.match(html, /href="orsus:\/\/open"/)
+  assert.ok(!html.includes('github-code') && !html.includes(state))
   assert.equal((await app.request(state, 'status', { proof: '' })).status, 404)
   assert.equal((await app.request(state, 'read', { proof: 'N'.repeat(43), fields: { flow: 'F2' } })).status, 404)
   assert.deepEqual(await (await app.request(state, 'status')).json(), { account: 'octocat' })
@@ -140,7 +148,9 @@ test('persists consent denial and refuses unconfigured issuer applications', asy
   const state = 'github.' + 'G'.repeat(43)
   assert.equal((await app.request('codeberg.' + 'C'.repeat(43), 'prepare', { fields: { verifier: VERIFIER } })).status, 503)
   assert.equal((await app.request(state, 'prepare', { fields: { verifier: VERIFIER } })).status, 200)
-  assert.equal((await app.request(state, 'callback', { proof: '', query: { error: 'access_denied' } })).status, 403)
+  const denied = await app.request(state, 'callback', { proof: '', query: { error: 'access_denied' } })
+  assert.equal(denied.status, 403)
+  assert.match(await denied.text(), /data-outcome="denied"/)
   assert.equal((await app.request(state, 'status')).status, 403)
 })
 
@@ -336,7 +346,9 @@ test('relays a Mastodon callback once to the original Host proof', async (t) => 
   assert.equal((await app.request(state, 'claim')).status, 202)
   const callback = await app.request(state, 'callback', { proof: '', query: { code: 'single-use-code' } })
   assert.equal(callback.status, 200)
-  assert.equal((await callback.text()).includes('single-use-code'), false)
+  const html = await callback.text()
+  assert.match(html, /data-outcome="pending"/)
+  assert.equal(html.includes('single-use-code'), false)
   assert.equal((await app.request(state, 'claim', { proof: 'B'.repeat(43) })).status, 404)
   app.restart()
   assert.deepEqual(await (await app.request(state, 'claim')).json(), { code: 'single-use-code' })
@@ -2290,4 +2302,25 @@ test('routes only scoped Confluence search through the matching authorized cloud
   assert.deepEqual(await (await app.request(state, 'search', { fields })).json(),
     { items: [{ id: '101', title: 'Release plan', summary: 'Release schedule.' }] })
   assert.deepEqual(calls, ['initialize', 'notifications/initialized', 'tools/list', 'tools/call'])
+})
+
+test('callback errors are localized and never echo browser input or grant access to other origins', async () => {
+  const url = 'https://auth.moonweaveai.org/oauth/feeds/callback?state=untrusted-input&code=private-code'
+  const page = await worker.fetch(new Request(url, { headers: { 'accept-language': 'en;q=0.3,zh-Hans-CN;q=0.9' } }), {})
+  assert.equal(page.status, 400)
+  assert.equal(page.headers.get('content-language'), 'zh-CN')
+  assert.equal(page.headers.get('cache-control'), 'no-store')
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer')
+  const html = await page.text()
+  assert.match(html, /<h1>无法验证此链接<\/h1>/)
+  assert.doesNotMatch(html, /untrusted-input|private-code|{{|<form| src=/)
+  const csp = page.headers.get('content-security-policy')
+  assert.match(csp, /default-src 'none'/)
+  const nonce = /<style nonce="([a-f0-9]{32})">/.exec(html)[1]
+  assert.ok(csp.includes("style-src 'nonce-" + nonce + "'"))
+  assert.ok(csp.includes("script-src 'nonce-" + nonce + "'"))
+  assert.ok(html.includes('<script nonce="' + nonce + '">'))
+  const again = await worker.fetch(new Request(url), {})
+  assert.equal(again.headers.get('content-language'), 'en')
+  assert.ok(!(await again.text()).includes(nonce))
 })
