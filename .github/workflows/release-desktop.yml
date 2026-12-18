@@ -32,8 +32,6 @@ concurrency:
 env:
   ORSUS_TELEMETRY_DISABLED: '1'
   NODE_OPTIONS: '--max-old-space-size=8192'
-  # The CUA native helper needs Swift 6.2 or later; the runner image's default Xcode 16.4 ships Swift 6.1.
-  MACOS_DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 
 jobs:
   preflight:
@@ -591,25 +589,10 @@ jobs:
           node apps/desktop/scripts/memory-release-smoke.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Check macOS Xcode toolchain
-        if: matrix.platform == 'darwin'
-        shell: bash
-        env:
-          DEVELOPER_DIR: ${{ env.MACOS_DEVELOPER_DIR }}
-        run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "::error title=Check macOS Xcode toolchain::${DEVELOPER_DIR} is not on this runner image; update MACOS_DEVELOPER_DIR to an installed Xcode with Swift 6.2 or later."
-            exit 1
-          fi
-          xcodebuild -version
-          swift --version
-
       - name: Package macOS Desktop
         if: matrix.platform == 'darwin'
         shell: bash
         env:
-          DEVELOPER_DIR: ${{ env.MACOS_DEVELOPER_DIR }}
           PACKAGE_SCRIPT: ${{ matrix.script }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}

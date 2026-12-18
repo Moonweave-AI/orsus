@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-组织系统配置在 macOS、Windows 和 Linux 上加载应用级 CUA 提供方。macOS 14 及以上使用 Swift 辅助程序，Windows 和 Linux 分别使用各自的驱动。源码环境在首次原生操作时检查并按需构建辅助程序。构建需要 Swift 6.2 或更高版本；Xcode 16.4 自带的 Swift 6.1 无法编译该辅助程序。应用和全屏操作可以共用同一项准备任务。安装包启动时必须已有可执行文件。手动指定已构建的程序时，可按下面的步骤加载独立配置。
+组织系统配置在 macOS、Windows 和 Linux 上加载应用级 CUA 提供方。macOS 14 及以上使用 Swift 辅助程序，Windows 和 Linux 分别使用各自的驱动。源码环境在首次原生操作时检查并按需构建辅助程序。应用和全屏操作可以共用同一项准备任务。安装包启动时必须已有可执行文件。手动指定已构建的程序时，可按下面的步骤加载独立配置。
 
 ```sh
 swift build --package-path packages/experimental/cua-macos/native --configuration release

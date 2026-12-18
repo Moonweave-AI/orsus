@@ -27,7 +27,7 @@ Inspect macOS permissions, select running applications and windows, read accessi
 <a id="use-this-package"></a>
 ## Use this package
 
-The organization system profile loads application CUA on macOS, Windows and Linux. macOS 14 or later uses the Swift helper. Windows and Linux use their respective drivers. In a source checkout the first native operation checks the helper and builds it if needed. Building it needs Swift 6.2 or later; Xcode 16.4 ships Swift 6.1, which rejects the helper. Application and full-screen calls share pending preparation. Installed packages validate the executable at activation. The following standalone example selects a prebuilt helper.
+The organization system profile loads application CUA on macOS, Windows and Linux. macOS 14 or later uses the Swift helper. Windows and Linux use their respective drivers. In a source checkout the first native operation checks the helper and builds it if needed. Application and full-screen calls share pending preparation. Installed packages validate the executable at activation. The following standalone example selects a prebuilt helper.
 
 ```sh
 swift build --package-path packages/experimental/cua-macos/native --configuration release

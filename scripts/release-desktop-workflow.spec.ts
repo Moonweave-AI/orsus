@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 interface WorkflowStep {
   id?: string
   name?: string
-  env?: Record<string, string>
   if?: string
   uses?: string
   run?: string
@@ -54,20 +53,6 @@ const workflow = yaml.load(
 }
 
 describe('release-desktop workflow', () => {
-  it('compiles the macOS native helper with the pinned Xcode after checking that it is installed', () => {
-    expect(workflow.env.MACOS_DEVELOPER_DIR).toMatch(/^\/Applications\/Xcode_\d+\.\d+\.app\/Contents\/Developer$/)
-    const steps = Object.values(workflow.jobs).flatMap(job => job.steps)
-    const names = steps.map(step => step.name)
-    const check = steps.find(step => step.name === 'Check macOS Xcode toolchain')
-    const packaging = steps.find(step => step.name === 'Package macOS Desktop')
-    for (const step of [check, packaging]) {
-      expect(step?.if).toBe("matrix.platform == 'darwin'")
-      expect(step?.env?.['DEVELOPER_DIR']).toBe('${{ env.MACOS_DEVELOPER_DIR }}')
-    }
-    expect(check?.run).toContain('swift --version')
-    expect(names.indexOf('Check macOS Xcode toolchain')).toBeLessThan(names.indexOf('Package macOS Desktop'))
-  })
-
   it('triggers on SemVer tags and manual dispatch with least-privilege default permissions', () => {
     expect(workflow.on.push?.tags).toEqual(['v[0-9]*'])
     expect(workflow.on.workflow_dispatch?.inputs).toMatchObject({
