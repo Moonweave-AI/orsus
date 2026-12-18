@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-subagent",
   "description": "Abstract subagent seam (ctx.subagents): named-provider registry for delegating to child agents",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

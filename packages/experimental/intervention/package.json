@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-intervention",
   "description": "Intervention policy and the notify tool: deliver, digest or drop a resident's proactive message by value, urgency, confidence, interruption cost and a daily budget, with per-resident learning from feedback",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

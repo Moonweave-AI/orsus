@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-pack-systems",
   "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

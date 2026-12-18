@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-claude-code-mods",
   "description": "Experimental bridge: load Claude Code mods (hooks modules) and run their hook chains on Orsus extension points",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

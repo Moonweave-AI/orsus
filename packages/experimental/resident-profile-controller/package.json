@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-resident-profile-controller",
   "description": "Host controller for resident profiles, memory corrections, and charter drafts",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

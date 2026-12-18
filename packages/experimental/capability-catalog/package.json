@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-capability-catalog",
   "description": "Capability catalog index (ctx.capabilities): plugin market, MCP registry, skills, environment images, and packs with ranking and scheduled refresh",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

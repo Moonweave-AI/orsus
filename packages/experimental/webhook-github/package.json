@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-webhook-github",
   "description": "Signed GitHub HTTP webhook adapter for the Orsus webhook runtime",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

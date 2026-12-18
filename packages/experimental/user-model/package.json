@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-user-model",
   "description": "Owner profile in resident memory: stated preferences, routines inferred untrusted until confirmed, interruption boundaries, and logged personalization context",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

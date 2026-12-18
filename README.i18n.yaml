@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /orsus:
-  en: c96475a448f0a20b
-  zh: 39f498c77ccd7955
+  en: e197d6a9dd8daa1c
+  zh: b1c6286df129b84b
 /orsus/what-orsus-does:
   en: 83d3552a8ac7f7e9
   zh: efda9836efd84129
 /orsus/download:
-  en: 7131b9ae8a09b557
-  zh: 67e9b005c1af530d
+  en: 613b2d9e10b0b811
+  zh: 4223fa4505cecc98
 /orsus/how-orsus-works:
   en: 8cc0bbb94a42ad68
   zh: cc8ffc03eab7af2f

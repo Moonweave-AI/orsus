@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-pack-algorithms",
   "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

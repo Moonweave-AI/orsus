@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-subprocess",
   "description": "Subprocess seam (ctx.subprocess) for the Orsus — managed process groups, bounded spill-backed output, and escalated kills behind one abstract service",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

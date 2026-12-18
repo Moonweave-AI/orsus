@@ -12,7 +12,7 @@
   </a>
 
   <p>
-    <a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.2"><img src="https://img.shields.io/badge/Pre--release-v0.2.0--beta.2-7c6ae6?style=flat-square&logo=github" alt="Pre-release v0.2.0-beta.2" /></a>
+    <a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.3"><img src="https://img.shields.io/badge/Pre--release-v0.2.0--beta.3-7c6ae6?style=flat-square&logo=github" alt="Pre-release v0.2.0-beta.3" /></a>
     <a href="https://github.com/Moonweave-AI/orsus/releases"><img src="https://img.shields.io/badge/Platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-1c1b20?style=flat-square" alt="Supported Platforms" /></a>
     <a href="docs/architecture.zh.md"><img src="https://img.shields.io/badge/Architecture-Cordis%20All--Plugin-3f3f46?style=flat-square" alt="Cordis All-Plugin Architecture" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT License" /></a>
@@ -29,7 +29,7 @@
   <h3><a href="#download">下载 Orsus</a> · <a href="#what-orsus-does">看看它能做什么</a> · <a href="#build-on-orsus">基于 Orsus 开发</a></h3>
 </div>
 
-> **预发布版：** Orsus `v0.2.0-beta.2` 是开发者预览版，`1.0` 之前可能出现不兼容的变更。让智能体操作你的电脑或工作区之前，请先阅读[安全说明](SAFETY.zh.md)。
+> **预发布版：** Orsus `v0.2.0-beta.3` 是开发者预览版，`1.0` 之前可能出现不兼容的变更。让智能体操作你的电脑或工作区之前，请先阅读[安全说明](SAFETY.zh.md)。
 
 ## Orsus 能做什么 <a id="what-orsus-does"></a>
 
@@ -80,16 +80,16 @@
 
 ## 下载 <a id="download"></a>
 
-六个目标平台的安装包与便携压缩包随 [`v0.2.0-beta.2`](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.2) 一同发布。请用 [`SHA256SUMS.txt`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/SHA256SUMS.txt) 校验每个文件。
+六个目标平台的安装包与便携压缩包随 [`v0.2.0-beta.3`](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.3) 一同发布。请用 [`SHA256SUMS.txt`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/SHA256SUMS.txt) 校验每个文件。
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
-| **macOS** | Apple Silicon（`arm64`） | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-macos-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-macos-arm64.zip) |
-| **macOS** | Intel（`x64`） | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-macos-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-macos-x64.zip) |
-| **Windows** | `x64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-windows-x64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-windows-x64.zip) |
-| **Windows** | `arm64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-windows-arm64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-windows-arm64.zip) |
-| **Linux** | `x64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-linux-x64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-linux-x64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-linux-x64.tar.gz) |
-| **Linux** | `arm64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-linux-arm64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-linux-arm64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.2/orsus-0.2.0-beta.2-linux-arm64.tar.gz) |
+| **macOS** | Apple Silicon（`arm64`） | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-arm64.zip) |
+| **macOS** | Intel（`x64`） | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-x64.zip) |
+| **Windows** | `x64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-x64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-x64.zip) |
+| **Windows** | `arm64` | [`.exe` 安装程序](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-arm64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-arm64.zip) |
+| **Linux** | `x64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-x64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-x64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-x64.tar.gz) |
+| **Linux** | `arm64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-arm64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-arm64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-arm64.tar.gz) |
 
 > **注意：**预发布版本可能没有代码签名。在 macOS 上首次打开时，按住 Control 点按 Orsus 并选择**打开**。在 Windows 上，在 SmartScreen 中选择**更多信息 → 仍要运行**。电脑操作需要操作系统的屏幕录制与辅助功能权限，请你自己在系统设置中授予。
 

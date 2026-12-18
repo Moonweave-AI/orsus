@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-taint",
   "description": "Per-Session taint state and sink gating: the lowest trust that influenced the model since the last human-verified input, and an allow, approve, or refuse decision for sensitive operations",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

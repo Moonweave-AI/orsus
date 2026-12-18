@@ -2,7 +2,7 @@
   "name": "@moonweaveai/orsus-experimental-messages-profile",
   "description": "Optional message storage and configuration bundle for Web and Desktop",
   "icon": "./icon.svg",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

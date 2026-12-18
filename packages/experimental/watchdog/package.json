@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-watchdog",
   "description": "Watchdog: independent monitor process and restricted Host control interface for liveness, stuck turns, repeated calls, and spend",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

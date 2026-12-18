@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-scholar",
   "description": "Polite-pool scholarly metadata client with per-source rate limits and a durable response cache, exposed as ctx.scholar and as an MCP stdio server, plus an approval-gated Zotero Web API connector and a literature funnel that watches feeds, scores papers, and indexes them into a Space database and the evidence ledger",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

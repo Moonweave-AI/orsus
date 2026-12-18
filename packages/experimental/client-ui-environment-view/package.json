@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-environment-view",
   "description": "Environment tab of the right sidebar: live desktop and browser view of the Session's bound environment, with human takeover and return",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-harness-dev-context",
   "description": "Model context naming the Orsus checkout and Web GUI URL without letting either change the system prompt",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

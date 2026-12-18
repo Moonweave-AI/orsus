@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-workspace-store",
   "description": "Client entity cache of the workspace domain: queries, change stream, actions with undo, and selector sources for containers",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

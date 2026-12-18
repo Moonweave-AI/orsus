@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-acp",
   "description": "Automation-only Agent Client Protocol server for driving Orsus agents over JSON-RPC stdio",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

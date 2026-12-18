@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-mcp-environment",
   "description": "Placement provider that starts MCP servers inside the environment bound to an Agent",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

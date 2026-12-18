@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-skill-badge",
   "description": "Bundled dsh badge skill provider for Orsus",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

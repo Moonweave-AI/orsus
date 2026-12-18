@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-goal",
   "description": "Event-sourced same-session goal state and lifecycle service for the Orsus",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },

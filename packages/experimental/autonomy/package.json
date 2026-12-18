@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-autonomy",
   "description": "Resident tool authorization, invocation checks, and inbox drafts",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "publishConfig": {
     "access": "public"
   },
