@@ -172,7 +172,7 @@ jobs:
           fi
 
       - name: Upload native build outputs
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: env-images-${{ matrix.slug }}
           path: ${{ runner.temp }}/stage-${{ matrix.slug }}
@@ -352,7 +352,7 @@ jobs:
           ./node_modules/.bin/vitest run packages/experimental/computer-use-env/tests/real-container-workstation-e2e.spec.ts --maxWorkers=1
 
       - name: Upload verified multi-arch catalog, reports, and Syft SBOMs
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: environment-images-multiarch-catalog
           path: |

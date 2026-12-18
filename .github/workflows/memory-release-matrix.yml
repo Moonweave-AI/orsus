@@ -124,7 +124,7 @@ jobs:
           "
           node apps/desktop/scripts/core-build-archive.mjs pack orsus-memory-core.tar.gz
 
-      - uses: actions/upload-artifact@v7.0.1
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: orsus-memory-core
           path: orsus-memory-core.tar.gz
