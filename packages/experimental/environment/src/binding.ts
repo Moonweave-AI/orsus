@@ -220,10 +220,10 @@ export function loggedBinding(projections: Pick<Context['sessionProjections'], '
  */
 export function formatEnvironment(data: EnvironmentBoundData | undefined): string {
   if (data === undefined) return ''
-  const egressLine = data.egress.posture === 'disabled'
-    ? data.isolation === 'same-world'
-      ? 'Network egress: unrestricted (direct host network; egress proxy filter disabled).'
-      : 'Network egress: unrestricted (no egress proxy filter).'
+  // A same-world environment shares the Host network, which no egress proxy filters. Elsewhere `disabled` means no
+  // outbound network: Docker attaches an internal network and Apple containers run offline.
+  const egressLine = data.egress.posture === 'disabled' && data.isolation === 'same-world'
+    ? 'Network egress: unrestricted (direct host network; egress proxy filter disabled).'
     : `Network egress: ${data.egress.posture} (${data.egress.allow} allowed, ${data.egress.deny} denied domains).`
   const lines = [
     `Your tools run in environment ${data.environmentId} (provider ${data.provider}, ${data.isolation}).`,

@@ -135,6 +135,19 @@ describe('environment binding', () => {
     expect(bindings.filesystemOf(fakeAgent('s1').agent)).toBeUndefined()
   })
 
+  it('tells the model that a disabled posture is an open Host network but no network in an isolated environment', async () => {
+    await mount()
+    const { agent, events } = fakeAgent('s1')
+    await created(agent)
+    const host = events[0]?.data as EnvironmentBoundData
+    const disabled = { ...host, egress: { ...host.egress, posture: 'disabled' as const, allow: 0, deny: 0 } }
+    expect(formatEnvironment({ ...disabled, isolation: 'same-world' }))
+      .toContain('Network egress: unrestricted (direct host network; egress proxy filter disabled).')
+    const container = formatEnvironment({ ...disabled, isolation: 'container' })
+    expect(container).toContain('Network egress: disabled (0 allowed, 0 denied domains).')
+    expect(container).not.toContain('unrestricted')
+  })
+
   it('names the four modes', () => {
     expect(['own', 'project', 'host', 'ephemeral', 'x'].map(isEnvironmentBindingMode)).toEqual([true, true, true, true, false])
   })
