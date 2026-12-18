@@ -326,6 +326,15 @@ final class AXAccess {
         return AXNodeObservation(role: role, attribute: observed)
     }
 
+    /// File browsers can expose every offscreen entry ahead of the active sheet.
+    /// Prefer the visible subset when the list supplies one, including an empty subset.
+    static func projectedChildren(
+        role: String, visible: (String) throws -> CFTypeRef?, all: () throws -> CFTypeRef?
+    ) throws -> CFTypeRef? {
+        if role == "AXList", let children = try visible("AXVisibleChildren") { return children }
+        return try all()
+    }
+
     private func enableAX(_ app: AXUIElement, identity: ProcessIdentity) throws {
         let key = ProcessIdentityKey(identity)
         if enabledProcesses.contains(key) { return }
@@ -432,8 +441,14 @@ final class AXAccess {
                                   selectedText: selectedText, subrole: subrole, placeholder: placeholder, help: help,
                                   identifier: identifier, url: url, focused: focused, expanded: expanded)
             node.validateSelection()
+            func projectedChildren() throws -> [AXUIElement] {
+                let children = try Self.projectedChildren(
+                    role: role, visible: { try self.attribute(element, $0) }, all: { try observed("AXChildren") }
+                )
+                return try childValues(children, attribute: "AXChildren")
+            }
             if node.transparent || (!addressable && !node.hasMeaning && role != "AXWindow" && role != "AXSheet") {
-                for child in try childValues(observed("AXChildren"), attribute: "AXChildren") { try walk(child, level: level, depth: depth + 1) }
+                for child in try projectedChildren() { try walk(child, level: level, depth: depth + 1) }
                 return
             }
             let index: Int? = addressable ? indexed.count : nil
@@ -458,7 +473,7 @@ final class AXAccess {
                 ]))
             }
             if role == "AXMenuBarItem" && !includeMenus { menusCollapsed = true; return }
-            for child in try childValues(observed("AXChildren"), attribute: "AXChildren") { try walk(child, level: level + 1, depth: depth + 1) }
+            for child in try projectedChildren() { try walk(child, level: level + 1, depth: depth + 1) }
         }
         for root in roots { try walk(root, level: 0, depth: 0) }
         if menusCollapsed { lines.append("Menu contents omitted; request includeMenus=true to expand.") }

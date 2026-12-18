@@ -70,7 +70,7 @@ Choose this package when a Host composition needs a single owner for full-screen
 | `teachMarkLifetimeMs` | `20000` | Milliseconds before active `cua.annotate` teaching marks automatically expire and clear from the overlay. |
 | `preferences.scopeId` | `'default'` | Global memory scope id queried and written by the screen-session preferences CRUD API. |
 | `preferences.maxFacts` | `32` | Maximum active global preference facts recalled into logged session context when a screen session opens. |
-| `preferences.includeProfileSummary` | `true` | Whether `listPreferences()` and session-open recall include the compact preference list in model-visible runtime context. |
+| `preferences.includeProfileSummary` | `true` | Include a global profile summary in screen-session context when available. If it fails to load, the session retains its active preferences and reports degraded recall. |
 | `defaultAgent` | `'default'` | Resident identifier filled by `resolve()` when the request omits `agent`. |
 | `computerUseProvider` | `'computer-use-host-screen'` | Computer-use provider name bound in resolved full-screen specifications. |
 
@@ -83,7 +83,7 @@ The plugin requires `sessions` and integrates optionally with `systemPrompt` and
 | Method | Purpose |
 |---|---|
 | `registerDisplayProvider(provider)` / `displayProvider()` | Registers a `ScreenDisplayProvider` until its disposer runs, or reads the active display provider. |
-| `resolve(request)` / `resolveWithModelCheck(request, signal?)` | Resolves defaults explicitly into a frozen `ScreenSessionSpec`; fails loudly on missing display, unknown Session, or a model route lacking image input. |
+| `resolve(request)` / `resolveWithModelCheck(request, signal?)` | Desktop uses the asynchronous method to refresh displays and pointer location. Synchronous resolution reads the current snapshot. Cancellation or a provider change invalidates pending resolution. Resolves defaults explicitly into a frozen `ScreenSessionSpec`; fails loudly on missing display, unknown Session, or a model route lacking image input. |
 | `open(spec, actor)` | Binds to an existing Session or creates a new work Session, recalls global preferences from `ctx.memoryEngine`, logs `screen/opened`, emits `screen/state`, and returns a `ScreenSessionHandle` carrying an `AbortSignal`. |
 | `get(id)` / `list()` | Reads immutable snapshots of open full-screen sessions, including active teaching marks, expiry timestamp, and recalled preferences. |
 | `startTeaching(id, marks)` / `refreshTeachingMarks(id, marks)` / `clearTeachingMarks(id)` | Enters or refreshes `teaching` marks on the overlay with an automatic `teachMarkLifetimeMs` expiry timer, or clears active marks immediately. |
@@ -95,7 +95,7 @@ The plugin requires `sessions` and integrates optionally with `systemPrompt` and
 | `enterReview(id, approval)` / `resolveReview(id, approval, outcome, options?)` | Binds the `review` state to one shared `ApprovalId` resolved by both the screen bar card and Inbox. |
 | `setHidden(id, hidden)` | Toggles orb collapse without changing state or cancelling timers. |
 | `finish(id, outcome, summary?)` / `stop(id, actor, reason)` / `close(id)` | Terminates the screen session, aborts its `AbortController` on stop, clears active overlay marks, logs `screen/closed` once, and releases timers and listeners. |
-| `listPreferences(options?)` / `addPreference(options)` / `updatePreference(options)` / `removePreference(options)` / `clearPreferences(options?)` | Lists, adds, supersedes, deletes, or clears global pinned preferences ("How you like things done") in `ctx.memoryEngine`; edits supersede the prior fact without in-place mutation, and removals run `forgetWithClosure` returning deletion receipts. |
+| `listPreferences(options?)` / `addPreference(statement, options?)` / `updatePreference(factId, statement, options?)` / `removePreference(factId, options?)` / `clearPreferences(options?)` | Lists, adds, supersedes, removes or clears pinned preferences. Pass `options.key` to address one slot. |
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -104,7 +104,9 @@ The plugin requires `sessions` and integrates optionally with `systemPrompt` and
 
 **State machine, teach-vs-do, and timers.** All pause stillness timers, double-Escape chord timers, and `teachMarkLifetimeMs` mark-expiry timers run on one injectable `Clock` (`systemClock` in production, `createFakeClock` via `createScreenSessionPlugin()` in tests). Teaching marks drawn via `startTeaching()`, `refreshTeachingMarks()`, or `cua/activity` `annotate` events sync to `displayProvider().annotate()` and automatically clear after `teachMarkLifetimeMs`, on `clearTeachingMarks()`, on step updates, on `continueFromTeaching()` (`teaching` -> `working`), or on session exit. While `working`, pointer deltas accumulate via Euclidean distance until reaching `takeover.thresholdPx`, while pointer button presses and key presses pause immediately. Further input while unpinned resets `takeover.resumeAfterMs`. Pinning cancels the timer until unpinned. On stop during an unverified input, `screen/closed` and the `finished` state record an explicit notice stating that input may have arrived and nothing is retried.
 
-**Global pinned preferences.** Preferences CRUD (`listPreferences`, `addPreference`, `updatePreference`, `removePreference`, `clearPreferences`) stores each preference in `ctx.memoryEngine` as a global pinned fact (`layer: 'global'`, `pinned: true`, tagged `screen-session:preference`) and fails with typed `SCREEN_MEMORY_UNAVAILABLE` if `ctx.memoryEngine` is not mounted. `updatePreference()` calls `resolveConflict(..., { resolution: 'supersede_with_statement' })` so prior versions stay in temporal history rather than mutating in place, and fails with `SCREEN_PREFERENCE_NOT_FOUND` for unknown ids. `removePreference()` and `clearPreferences()` call `forgetWithClosure()` targeting only the selected preference fact ids (leaving unrelated global memories intact) and return structured deletion receipts. Whenever a screen session opens, active preferences are recalled into the session snapshot and exposed through `screen-session:preferences` runtime context; mutations refresh open sessions automatically.
+**Agent input and review.** Dispatch waits through both a display takeover and a pending review. Each wake checks the live Session and its display lease again. Approval preserves the person’s pinned pause. An unavailable approval requires manual hand-back. Sessions interrupted on the same display wait on its existing lease. A pinned Session retains control when the earlier lease ends. Stop, close and completion reject pending dispatches. A failed input drain ends the run with a failed outcome.
+
+**Global pinned preferences.** The store selects verified, supported, active global preferences by subject and optional slot before applying `preferences.maxFacts`. Paused and unpinned facts stay out of `screen-session:preferences`. Edits supersede the prior version through `resolveConflict` and verify the new text. Unknown IDs fail with `SCREEN_PREFERENCE_NOT_FOUND`. An unavailable engine or unverifiable edit fails with `SCREEN_MEMORY_UNAVAILABLE`. Removal and clearing call `forgetWithClosure` for the selected preference IDs. The session logs the recalled context, and changes refresh open sessions.
 
 **Events and disposal.** `screen/opened` and `screen/closed` augment `SessionEventMap` as required-on-read events so readers never silently drop full-screen boundaries. `screen/state` is emitted on the root Cordis bus with listener exception containment and is never written to the Session log. On plugin disposal, `ctx.screenSession` withdraws before `dispose()` closes every active session, logs `screen/closed` for any still-open span, rejects pending pause waiters, and clears every timer.
 
@@ -126,11 +128,11 @@ The plugin requires `sessions` and integrates optionally with `systemPrompt` and
 
 #### Token effect
 
-When a bound screen session opens in `ready` or `teaching`, `screen-session:teach-or-do` adds approximately 180 tokens to the system prompt. Active global preferences recalled into `screen-session:preferences` add roughly 10–25 tokens per preference (capped by `preferences.maxFacts`, zero tokens when no preferences exist). Conversations without an active screen session incur zero prompt or context tokens.
+While a full-screen session is active, `screen-session:teach-or-do` adds approximately 180 tokens to the system prompt. Active global preferences recalled into `screen-session:preferences` add roughly 10–25 tokens per preference (capped by `preferences.maxFacts`, zero tokens when no preferences exist). Conversations without an active screen session incur zero prompt or context tokens.
 
 #### KV Cache effect
 
-`screen-session:teach-or-do` latches on the first prompt assembly for an eligible screen session so the system prompt prefix stays byte-identical across `ready`, `teaching`, and `"Do it, and …"` `working` turns with zero KV-cache invalidation. Preferences and takeover notices flow through logged runtime-context snapshots rather than mutating the system prompt.
+`screen-session:teach-or-do` stays stable across active phases, including a first request assembled after the bar starts work. Completion removes the section and the current preferences from subsequent assemblies. Preferences and takeover notices use logged runtime context.
 
 ## Known Limitations and Deferred Work
 

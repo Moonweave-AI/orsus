@@ -399,7 +399,8 @@ export function notifyListenersSafely<T>(
 export function canAttemptAtSpiTier1(action: DriverInputAction): boolean {
   switch (action.kind) {
     case 'click':
-      return (action.modifiers === undefined || action.modifiers.length === 0)
+      return (action.mouseButton === undefined || action.mouseButton === 'left')
+        && (action.modifiers === undefined || action.modifiers.length === 0)
         && (action.clickCount === undefined || action.clickCount === 1)
     case 'setValue':
     case 'typeText':

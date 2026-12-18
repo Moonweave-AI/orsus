@@ -178,6 +178,153 @@ export const Request = z.discriminatedUnion('method', [
   }),
 ])
 
+/** Method name of every model-submittable `cua` operation. */
+export type CuaRequestMethod = z.infer<typeof Request>['method']
+
+/**
+ * What a model-submittable `cua` method does to the desktop.
+ * `metadata` returns driver facts or draws overlay marks; `observe` returns desktop or page content; `launch` may start an
+ * application; `focus` raises an application or window; `pointer-move` moves the pointer or scrolls without activating a control;
+ * `input` clicks, drags, types, pastes, or sets values.
+ */
+export type CuaMethodEffect = 'metadata' | 'observe' | 'launch' | 'focus' | 'pointer-move' | 'input'
+
+/**
+ * Effect of every {@link Request} method. The `satisfies` clause makes a method without an entry, or an entry without a
+ * method, a compile error. Trust labeling, effect attestation, and approval classification all derive from this map.
+ */
+export const CUA_METHOD_EFFECTS = Object.freeze({
+  getCapabilities: 'metadata',
+  annotate: 'metadata',
+  listApps: 'observe',
+  findApps: 'observe',
+  getState: 'observe',
+  listWindows: 'observe',
+  screenshot: 'observe',
+  getApp: 'launch',
+  activate: 'focus',
+  show: 'focus',
+  hover: 'pointer-move',
+  scroll: 'pointer-move',
+  click: 'input',
+  drag: 'input',
+  typeText: 'input',
+  pressKey: 'input',
+  paste: 'input',
+  setValue: 'input',
+  performSecondaryAction: 'input',
+  selectText: 'input',
+} as const satisfies Record<CuaRequestMethod, CuaMethodEffect>)
+
+/** Every model-submittable `cua` method, in declaration order of {@link CUA_METHOD_EFFECTS}. */
+export const CUA_METHODS: readonly CuaRequestMethod[] = Object.freeze(Object.keys(CUA_METHOD_EFFECTS) as CuaRequestMethod[])
+
+/**
+ * Look up the effect of a `cua` method name.
+ * @param method - candidate method name from untrusted tool arguments.
+ * @returns the effect, or undefined when the name is not a `cua` method.
+ */
+export function cuaMethodEffect(method: unknown): CuaMethodEffect | undefined {
+  return typeof method === 'string' && Object.hasOwn(CUA_METHOD_EFFECTS, method)
+    ? CUA_METHOD_EFFECTS[method as CuaRequestMethod]
+    : undefined
+}
+
+/**
+ * Whether results of a method carry desktop or page content a model may be steered by.
+ * @param effect - the method effect.
+ * @returns false only for `metadata`, whose results are driver facts and overlay echoes.
+ */
+export function cuaEffectCarriesContent(effect: CuaMethodEffect): boolean {
+  return effect !== 'metadata'
+}
+
+/**
+ * Effect attestation of a `cua` call for `ctx.tools.attestEffect`.
+ * @param args - model tool arguments.
+ * @returns `read` for `metadata` and `observe` methods; `write` for every other effect and for any unrecognized method.
+ */
+export function cuaAttestedEffect(args: unknown): 'read' | 'write' {
+  const method = typeof args === 'object' && args !== null && 'method' in args ? args.method : undefined
+  const effect = cuaMethodEffect(method)
+  return effect === 'metadata' || effect === 'observe' ? 'read' : 'write'
+}
+
+const CUA_METHOD_HINTS: Readonly<Record<string, CuaRequestMethod>> = {
+  getaxstate: 'getState', getaxtree: 'getState', axstate: 'getState', gettree: 'getState', getwindowstate: 'getState', snapshot: 'getState',
+  type: 'typeText', input: 'typeText', keypress: 'pressKey', key: 'pressKey', press: 'pressKey', pressKeys: 'pressKey',
+  doubleclick: 'click', rightclick: 'click', tap: 'click', mouseclick: 'click', move: 'hover', mousemove: 'hover', open: 'getApp',
+  launch: 'getApp', launchapp: 'getApp', listdisplays: 'screenshot', capture: 'screenshot', takescreenshot: 'screenshot',
+  focus: 'activate', setvalues: 'setValue', fill: 'setValue', listapplications: 'listApps', getwindows: 'listWindows',
+}
+
+function methodHint(method: string): CuaRequestMethod | undefined {
+  const key = method.toLowerCase()
+  const exact = CUA_METHODS.find(candidate => candidate.toLowerCase() === key)
+  return exact ?? CUA_METHOD_HINTS[key]
+}
+
+/** Parameter names the method accepts, collected across its parameter variants. */
+function acceptedParameters(method: CuaRequestMethod): readonly string[] {
+  const names = new Set<string>()
+  for (const option of Request.options) {
+    if (option.shape.method.value !== method) continue
+    const params = option.shape.params
+    const variants = params instanceof z.ZodUnion ? params.options : [params]
+    for (const variant of variants) {
+      if (variant instanceof z.ZodObject) for (const name of Object.keys(variant.shape)) names.add(name)
+    }
+  }
+  return [...names]
+}
+
+/** Closest parameter variant's problems: a union reports the variant with the fewest. */
+function issueLines(issues: readonly z.core.$ZodIssue[], prefix: readonly PropertyKey[] = []): readonly string[] {
+  return issues.flatMap((issue): readonly string[] => {
+    const path = [...prefix, ...issue.path].map(String).join('.') || 'arguments'
+    if (issue.code === 'invalid_union') {
+      const branches = issue.errors.map(branch => issueLines(branch, [...prefix, ...issue.path]))
+      const closest = branches.reduce<readonly string[] | undefined>(
+        (best, branch) => best === undefined || branch.length < best.length ? branch : best,
+        undefined,
+      )
+      return closest ?? [`${path}: ${issue.message}`]
+    }
+    if (issue.code === 'unrecognized_keys') return [`${issue.keys.join(', ')} ${issue.keys.length === 1 ? 'is' : 'are'} not accepted in ${path}`]
+    return [`${path}: ${issue.message}`]
+  })
+}
+
+/** Outcome of {@link validateCuaArguments}. */
+export type CuaArgumentValidation =
+  | { readonly ok: true; readonly request: z.infer<typeof Request> }
+  | { readonly ok: false; readonly message: string }
+
+/**
+ * Validate model `cua` arguments with the {@link Request} schema before any approval is requested.
+ * @param args - model tool arguments.
+ * @returns the parsed request, or a message naming the problem and the valid methods or parameters.
+ */
+export function validateCuaArguments(args: unknown): CuaArgumentValidation {
+  const method = typeof args === 'object' && args !== null && 'method' in args ? args.method : undefined
+  if (cuaMethodEffect(method) === undefined) {
+    const hint = typeof method === 'string' ? methodHint(method) : undefined
+    const given = typeof method === 'string' ? `"${method}"` : 'a missing method'
+    return {
+      ok: false,
+      message: `${given} is not a cua method.${hint === undefined ? '' : ` Use ${hint}.`} Valid methods: ${CUA_METHODS.join(', ')}.`,
+    }
+  }
+  const parsed = Request.safeParse(args)
+  if (parsed.success) return { ok: true, request: parsed.data }
+  const checked = method as CuaRequestMethod
+  const accepted = acceptedParameters(checked)
+  return {
+    ok: false,
+    message: `Invalid arguments for cua ${checked}: ${issueLines(parsed.error.issues).join('; ')}. ${checked} takes ${accepted.length === 0 ? 'no parameters' : accepted.join(', ')} under params.`,
+  }
+}
+
 /** Resource parameters supplied by the Host, never accepted from model tool arguments. */
 export const NativeResourceParameters = {
   getState: z.object({ maxElements: z.number().int().min(1).max(10000), maxDepth: z.number().int().min(1).max(100) }).strict(),
@@ -214,8 +361,8 @@ export const NativeOnlyOperations = [
   }),
   operation('getDisplayReconfigurationCount', {}),
   operation('inspectDisplayTarget', {
-    x: point,
-    y: point,
+    x: point.optional(),
+    y: point.optional(),
     displayId: displayId.optional(),
   }),
   operation('dispatchDisplayInput', {

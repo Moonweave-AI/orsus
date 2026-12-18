@@ -12,9 +12,10 @@
  * - `WM_DISPLAYCHANGE` and `WM_DPICHANGED` display topology notifications and cache invalidation
  */
 
+import { Buffer } from 'node:buffer'
 import { DisplayId, type PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
 import sharp from 'sharp'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { resolveConfig } from '../src/config.ts'
 import {
   assessWindowsElevation,
@@ -238,7 +239,10 @@ function createMockWin32Backend(overrides: Partial<MockWin32BackendState> = {}):
     },
     async getFocusedElement(signal) {
       signal?.throwIfAborted()
-      return state.focusedElement
+      if (state.focusedElement || 'focusedElement' in overrides) return state.focusedElement
+      const hwnd = state.foregroundHwnd
+      if (!hwnd) return undefined
+      return { hwnd, pid: state.windowTokens.get(hwndKey(hwnd))?.pid, isPassword: false }
     },
     async windowFromPoint(_x, _y, signal) {
       signal?.throwIfAborted()
@@ -1021,6 +1025,9 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
       func(sig: string) {
         return (...args: readonly unknown[]) => {
           boundCalls.push({ dll, sig, args })
+          if (sig.includes('SetThreadDpiAwarenessContext')) return -2
+          if (sig.includes('GetTopWindow')) return 0x4001
+          if (sig.includes('IsWindow(')) return 1
           if (sig.includes('SetWindowDisplayAffinity')) return true
           if (sig.includes('GetWindowDisplayAffinity')) {
             const out = args[1] as number[]
@@ -1068,8 +1075,11 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
               return true
             }
             if (infoClass === 25) {
-              new DataView(buf.buffer, buf.byteOffset, 24).setUint32(20, WIN32_INTEGRITY_LEVELS.HIGH, true)
-              lenOut[0] = 24
+              const sid = new DataView(buf.buffer, buf.byteOffset)
+              sid.setBigUint64(0, 0x4010n, true)
+              buf.set([1, 1, 0, 0, 0, 0, 0, 16], 16)
+              sid.setUint32(24, WIN32_INTEGRITY_LEVELS.HIGH, true)
+              lenOut[0] = 32
               return true
             }
             return false
@@ -1080,6 +1090,10 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     })
 
     const fakeKoffi: KoffiModule = {
+      proto: (_, result, args) => ({ result, args }),
+      address: () => 0x4000n,
+      decode: () => null,
+      call: () => 0,
       load(dllName: string) {
         return makeLib(dllName)
       },
@@ -1260,6 +1274,10 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     expect((await driver.dispatchInput(undefined, { kind: 'typeText', text: '' })).tier).toBe(2)
     expect((await driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Tab' })).tier).toBe(2)
 
+    mock.state.pointElements = [{
+      rect: { x: 0, y: 0, width: 60, height: 60 },
+      element: { hwnd: 0x2001n, pid: 9001, isPassword: false },
+    }]
     // Tier 3 scroll, hover, middle click, setValue (with coords, empty value), pressKey (unicode fallback), paced typeText.
     mock.state.postMessageReturns = false
     expect((await driver.dispatchInput(undefined, { kind: 'scroll', x: 20, y: 20, deltaLinesX: 1, deltaLinesY: -1, preferredTier: 3 })).tier).toBe(3)
@@ -1347,5 +1365,308 @@ describe('CU-4 live Win32 koffi backend bindings and edge cases', () => {
     expect(mock.state.postMessageCalls.length).toBeGreaterThanOrEqual(3)
     expect(mock.state.postMessageCalls.every(c => c.hwnd === agentHwnd)).toBe(true)
     expect(mock.state.sendInputBatches).toHaveLength(0)
+  })
+})
+
+function nativeFixture(width: 4 | 8 = 8) {
+  const calls: string[] = []
+  const released: number[] = []
+  const invoked: unknown[][] = []
+  const status = {
+    dpi: 144, activity: 11, fail: '', password: false, unavailable: false, partialMessage: false, layoutLoop: false,
+    owner: 5000, previousAffinity: WDA_EXCLUDEFROMCAPTURE, inputOpen: true,
+  }
+  const putPointer = (out: unknown, value: number) => {
+    if (!Buffer.isBuffer(out)) throw new TypeError('Expected a pointer output slot.')
+    expect(out.length).toBe(width)
+    if (width === 8) out.writeBigUInt64LE(BigInt(value))
+    else out.writeUInt32LE(value)
+    return 0
+  }
+  const ffi: KoffiModule = {
+    proto(convention, result, args) {
+      expect(convention).toBe('__stdcall')
+      return { result, args }
+    },
+    address: () => 0x4000n,
+    decode(ptr, offset) {
+      return Number(ptr) + offset
+    },
+    call(method, _type, self, ...args) {
+      const slot = (Number(method) - Number(self)) / width
+      if (slot === 2) {
+        released.push(Number(self))
+        return 1
+      }
+      if (self === 100n && slot === 7) {
+        expect(args[0]).toBe((1n << 32n) | 0xfffffffen)
+        return putPointer(args[1], 200)
+      }
+      if (self === 100n && slot === 8) return putPointer(args[0], 200)
+      if (self === 200n) {
+        if (slot === 14) return putPointer(args[2], Number(args[0]))
+        const output = args[0] as Buffer
+        if (slot === 20) output.writeUInt32LE(status.owner)
+        else if (slot === 35) {
+          if (status.fail === 'IsPassword') return -1
+          output.writeInt32LE(status.password ? 1 : 0)
+        } else if (slot === 36) return putPointer(output, 777)
+        else if (slot === 43) {
+          output.writeInt32LE(-2, 0)
+          output.writeInt32LE(2, 12)
+        } else return -1
+        return 0
+      }
+      if (slot !== 3) throw new Error('Unexpected UI Automation vtable slot')
+      invoked.push([self, ...args])
+      return status.fail === 'Invoke' ? -1 : 0
+    },
+    load() {
+      return {
+        func(sig) {
+          const name = sig.match(/__stdcall (\w+)\(/)?.[1] ?? ''
+          return (...args) => {
+            calls.push(name)
+            if (status.fail === name) return 0
+            switch (name) {
+              case 'SetThreadDpiAwarenessContext': return -3
+              case 'EnumDisplayDevicesW': {
+                if (args[1] !== 0) return 0
+                const device = args[2] as Buffer
+                expect(device.readUInt32LE()).toBe(840)
+                device.write('DISPLAY2', 4, 'utf16le')
+                device.writeUInt32LE(1, 324)
+                return 1
+              }
+              case 'EnumDisplaySettingsW': {
+                expect(args[0]).toBe('DISPLAY2')
+                const mode = args[2] as Buffer
+                expect(mode.readUInt16LE(68)).toBe(220)
+                mode.writeInt32LE(-2, 76)
+                return 1
+              }
+              case 'MonitorFromPoint':
+                expect(args[0]).toBe(0xfffffffen)
+                return 42
+              case 'GetMonitorInfoW': {
+                const info = args[1] as Buffer
+                expect(info.readUInt32LE()).toBe(104)
+                info.writeInt32LE(-2, 4)
+                info.writeInt32LE(2, 16)
+                info.writeUInt32LE(1, 36)
+                info.write('DISPLAY2', 40, 'utf16le')
+                return 1
+              }
+              case 'GetDpiForMonitor': {
+                const dx = args[2] as number[]
+                const dy = args[3] as number[]
+                dx[0] = status.dpi
+                dy[0] = status.dpi
+                return 0
+              }
+              case 'GetDC': return 10
+              case 'CreateCompatibleDC': return 11
+              case 'CreateCompatibleBitmap': return 12
+              case 'SelectObject': return args[1] === 12 ? 13 : 12
+              case 'BitBlt':
+                expect(args).toEqual([11, 0, 0, 2, 2, 10, -2, 0, 0x40cc0020])
+                return 1
+              case 'GetDIBits': {
+                const header = args[5] as Buffer
+                expect(header.readInt32LE(8)).toBe(-2)
+                expect(header.readUInt16LE(14)).toBe(32)
+                const pixels = args[4] as Buffer
+                pixels.set([3, 2, 1, 0])
+                return 2
+              }
+              case 'WindowFromPoint': return 777
+              case 'GetTopWindow': return 777
+              case 'GetWindow': return status.layoutLoop ? 777 : 0
+              case 'GetWindowThreadProcessId': {
+                const pid = args[1] as number[]
+                pid[0] = status.owner
+                return 7
+              }
+              case 'GetWindowDisplayAffinity': {
+                const affinity = args[1] as number[]
+                affinity[0] = status.previousAffinity
+                return 1
+              }
+              case 'QueryFullProcessImageNameW': {
+                const path = args[2] as Buffer
+                const chars = args[3] as number[]
+                chars[0] = path.write('C:\\Test\\Notes.exe', 0, 'utf16le') / 2
+                return 1
+              }
+              case 'OpenInputDesktop': return status.inputOpen ? 8 : 0
+              case 'CoInitializeEx': return 0
+              case 'CoCreateInstance': return status.unavailable ? -1 : putPointer(args[4], 100)
+              case 'GetLastInputInfo': {
+                const info = args[0] as Uint32Array
+                expect(info[0]).toBe(8)
+                info[1] = status.activity
+                return 1
+              }
+              case 'SendInput':
+                status.activity++
+                return args[0]
+              case 'PostMessageW': return status.partialMessage && args[2] === 2 ? 0 : 1
+              default: return 1
+            }
+          }
+        },
+      }
+    },
+  }
+  const live = createLiveWin32Backend({
+    platform: 'win32', osRelease: '10.0.22631', pointerSize: width,
+    loadKoffi: async () => ffi, pollIntervalMs: 20, displayPollIntervalMs: 100,
+  })
+  onTestFinished(() => live.dispose?.())
+  return { live, status, calls, released, invoked }
+}
+
+describe('Win32 desktop integration with simulated DLL exports', () => {
+  it('enumerates a scaled monitor to the left of the primary and captures opaque top-down pixels', async () => {
+    const { live, calls, status } = nativeFixture()
+    expect(live.fullDisplayAvailable).toBe(true)
+    expect(await live.enumerateMonitors()).toMatchObject([{
+      id: 'DISPLAY2', hmonitor: 42, pixelBounds: { x: -2, y: 0, width: 2, height: 2 }, dpiX: 144, dpiY: 144,
+    }])
+    expect(await live.windowFromPoint(-2, 1)).toBe(777)
+    expect(await live.listWindowsForPids([5000])).toEqual([{ pid: 5000, hwnd: 777 }])
+    expect(await live.listWindowsForPids([123])).toEqual([])
+    const driver = createWindowsHostScreenDriver(resolveConfig({ captureFormat: 'png', orsusProcessPids: [5000] }), { backend: live })
+    onTestFinished(() => driver.dispose())
+    const frame = await driver.captureDisplay({ excludedPids: [] })
+    expect(frame.excludedWindowCount).toBe(1)
+    expect(calls).not.toContain('SetWindowDisplayAffinity')
+    expect([...(await sharp(frame.bytes).raw().toBuffer()).subarray(0, 4)]).toEqual([1, 2, 3, 255])
+    expect(calls.slice(-4)).toEqual(['DeleteDC', 'DeleteObject', 'ReleaseDC', 'SetThreadDpiAwarenessContext'])
+    status.fail = 'GetWindowDisplayAffinity'
+    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    status.layoutLoop = true
+    await expect(live.listWindowsForPids([5000])).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+    expect(calls.filter(name => name === 'BitBlt')).toHaveLength(1)
+  })
+
+  it.each(['GetDC', 'CreateCompatibleDC', 'CreateCompatibleBitmap', 'SelectObject', 'BitBlt', 'GetDIBits'])(
+    'releases acquired handles and restores DPI awareness when %s fails',
+    async (failure) => {
+      const { live, status, calls } = nativeFixture()
+      status.fail = failure
+      await expect(live.captureMonitorFrame(42)).rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
+      expect(calls.at(-1)).toBe('SetThreadDpiAwarenessContext')
+      expect(calls.includes('ReleaseDC')).toBe(failure !== 'GetDC')
+      expect(calls.includes('DeleteDC')).toBe(!['GetDC', 'CreateCompatibleDC'].includes(failure))
+      expect(calls.includes('DeleteObject')).toBe(['SelectObject', 'BitBlt', 'GetDIBits'].includes(failure))
+      if (failure === 'BitBlt') expect(calls.filter(name => name === 'SelectObject')).toHaveLength(2)
+    },
+  )
+
+  it.each([4, 8] as const)('checks UI Automation slots and releases all %i-byte COM references', async (width) => {
+    const { live, status, calls, released, invoked } = nativeFixture(width)
+    const info = await live.inspectElementAtPoint(-2, 1)
+    expect(info).toMatchObject({
+      pid: 5000, processName: 'Notes.exe', hwnd: 777n, isPassword: false, supportsInvokePattern: true, supportsValuePattern: true,
+      pixelBounds: { x: -2, y: 0, width: 2, height: 2 },
+    })
+    expect(released).toEqual([10000, 10015, 10002, 200, 100])
+    expect(await live.uiaInvokeAtPoint(-2, 1)).toBe(true)
+    expect(await live.uiaSetValue(undefined, 'Notes')).toBe(true)
+    expect(invoked).toEqual([[10000n], [10002n, 'Notes']])
+    status.password = true
+    expect(await live.getFocusedElement()).toMatchObject({ isPassword: true, supportsValuePattern: false })
+    await expect(live.uiaSetValue(undefined, 'Notes')).rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
+    status.password = false
+    status.fail = 'IsPassword'
+    await expect(live.uiaSetValue(undefined, 'Notes')).rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
+    expect(invoked).toHaveLength(2)
+    status.fail = 'Invoke'
+    await expect(live.uiaInvokeAtPoint(-2, 1)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    expect(released.slice(-3)).toEqual([10000, 200, 100])
+    expect(calls.filter(x => x === 'CoInitializeEx').length).toBe(calls.filter(x => x === 'CoUninitialize').length)
+    status.unavailable = true
+    expect(await live.probeAccess?.()).toEqual({ screenRecording: true, accessibility: false, listenEvent: true })
+  })
+
+  it('observes only the session activity tick and topology, suppresses own events and stops both timers', async () => {
+    vi.useFakeTimers()
+    try {
+      const { live, status, calls } = nativeFixture()
+      const inputs: WindowsLowLevelHookEvent[] = []
+      const displays: WindowsDisplayNotification[] = []
+      const stopInput = live.subscribeLowLevelInputHooks(event => inputs.push(event))
+      const stopDisplay = live.subscribeDisplayNotifications(event => displays.push(event))
+      await vi.advanceTimersByTimeAsync(20)
+      status.activity++
+      await vi.advanceTimersByTimeAsync(20)
+      expect(inputs).toEqual([{ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, flags: 0, dwExtraInfo: 0n, vkCode: 0 }])
+      await live.sendInputs([{ type: 1, wVk: 13, wScan: 0, dwFlags: 0, time: 0, dwExtraInfo: 123n }])
+      status.dpi = 192
+      await vi.advanceTimersByTimeAsync(80)
+      expect(inputs).toHaveLength(1)
+      expect(displays).toHaveLength(1)
+      expect(displays[0]?.monitors?.[0]?.dpiX).toBe(192)
+      stopInput()
+      stopDisplay()
+      const count = calls.length
+      await vi.advanceTimersByTimeAsync(120)
+      expect(calls).toHaveLength(count)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports partial native deliveries and never retries a queued prefix', async () => {
+    const { live, status } = nativeFixture()
+    status.partialMessage = true
+    await expect(live.postWindowMessages(777, [
+      { msg: WIN32_MESSAGES.WM_CHAR, wParam: 1, lParam: 0 },
+      { msg: WIN32_MESSAGES.WM_CHAR, wParam: 2, lParam: 0 },
+    ])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    const { backend } = createMockWin32Backend()
+    backend.sendInputs = async records => records.length - 1
+    const driver = createWindowsHostScreenDriver(resolveConfig(), { backend })
+    onTestFinished(() => driver.dispose())
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return', preferredTier: 3 }))
+      .rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+  })
+
+  it('stops capture and input while the interactive desktop is locked and reports missing display or activity access', async () => {
+    const { live, status, calls } = nativeFixture()
+    const driver = createWindowsHostScreenDriver(resolveConfig(), { backend: live })
+    onTestFinished(() => driver.dispose())
+    status.inputOpen = false
+    expect(await driver.checkPermissions()).toEqual({
+      screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: true,
+    })
+    await expect(driver.captureDisplay()).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Enter' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    expect(calls).not.toContain('BitBlt')
+    expect(calls).not.toContain('SendInput')
+    status.inputOpen = true
+    status.fail = 'GetLastInputInfo'
+    expect(await driver.checkPermissions()).toMatchObject({ screenRecording: true, listenEvent: false })
+    status.fail = 'GetMonitorInfoW'
+    expect(await driver.checkPermissions()).toMatchObject({ screenRecording: false, listenEvent: true })
+  })
+
+  it('declines unknown or changed keyboard focus before delivering input', async () => {
+    const { backend, state } = createMockWin32Backend({ focusedElement: undefined })
+    const driver = createWindowsHostScreenDriver(resolveConfig(), { backend })
+    onTestFinished(() => driver.dispose())
+    expect(await driver.inspectFocusedTarget()).toBeUndefined()
+    await expect(driver.dispatchInput(undefined, { kind: 'typeText', text: 'test' })).rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
+    state.focusedElement = { pid: 9001, hwnd: 0x2001n, isPassword: false }
+    expect(await driver.inspectFocusedTarget()).toMatchObject({ app: { pid: 9001 }, isSecureField: false })
+    state.pointHwnd = undefined
+    await expect(driver.dispatchInput(undefined, { kind: 'click', x: 10, y: 12 })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    state.focusedElement = { pid: 9002, hwnd: 0x2001n, isPassword: false }
+    await expect(driver.dispatchInput(undefined, { kind: 'typeText', text: 'test' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    state.windowTokens.clear()
+    await expect(driver.dispatchInput(undefined, { kind: 'pressKey', key: 'Return' })).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    expect(state.postMessageCalls).toHaveLength(0)
+    expect(state.sendInputBatches).toHaveLength(0)
   })
 })

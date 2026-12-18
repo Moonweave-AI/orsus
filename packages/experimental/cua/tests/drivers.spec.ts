@@ -31,8 +31,10 @@ describe('Windows non-intrusive Host CUA driver', () => {
     expect(WINDOWS_UIA_HELPER_SCRIPT).not.toContain('SendInput')
 
     expect(buildWindowsHelperArgv()).toEqual([
-      'powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-',
+      'powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_UIA_HELPER_SCRIPT,
     ])
+    expect(WINDOWS_UIA_HELPER_SCRIPT).toContain('persistable = $false')
+    expect(WINDOWS_UIA_HELPER_SCRIPT).toContain('UNSUPPORTED_METHOD')
     expect(packWin32Point(120, 45)).toBe((45 << 16) | 120)
 
     const coordClick = Request.parse({
@@ -90,6 +92,8 @@ describe('Windows non-intrusive Host CUA driver', () => {
 describe('Linux Host non-intrusive CUA driver', () => {
   it('detects Wayland wlroots virtual pointer vs X11 targeted window delivery', () => {
     expect(LINUX_HOST_HELPER_SCRIPT).toContain('Atspi')
+    expect(LINUX_HOST_HELPER_SCRIPT).toContain("'persistable': False")
+    expect(LINUX_HOST_HELPER_SCRIPT).toContain('UNSUPPORTED_METHOD')
 
     const wayland = detectLinuxDisplayBackend({ WAYLAND_DISPLAY: 'wayland-1', SWAYSOCK: '/run/sway.sock' })
     expect(wayland).toMatchObject({

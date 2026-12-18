@@ -1,20 +1,17 @@
 /**
- * Typed Win32, UI Automation, and Windows.Graphics.Capture / DXGI native backend seam
- * for the Windows host-screen driver (CU-4).
- *
- * Isolates all Win32 FFI / OS interactions behind {@link WindowsNativeBackend} so:
- * - On `win32`, {@link createLiveWin32Backend} lazily loads optional `koffi` bindings with
- *   actionable diagnostics and zero import-time side effects on macOS/Linux.
- * - On every OS in CI and unit tests, callers inject a deterministic mock backend exercising
- *   build verification, `WDA_EXCLUDEFROMCAPTURE`, 3-tier input, low-level hooks, `IsPassword`,
- *   UIPI elevation checks, and display/DPI change notifications.
+ * Native Windows display capture, UI Automation, input delivery and takeover signals.
  * @module @moonweaveai/orsus-experimental-computer-use-host-screen/drivers/windows/win32-backend
  */
 
+import { Buffer } from 'node:buffer'
 import { release } from 'node:os'
+import { win32 } from 'node:path'
 import type { CuaPointerModifier } from '@moonweaveai/orsus-cua'
 import type { DisplayBounds, DisplayId, DisplayInfo } from '@moonweaveai/orsus-experimental-screen-session/types'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import { resolveConfig } from '../../config.ts'
+import { bindWin32Display } from './win32-display.ts'
+import { bindWin32Automation, packWindowsPoint } from './win32-uia.ts'
 import { HostScreenDriverError, type HostScreenImageMimeType } from '../../types.ts'
 
 /** Minimum Windows 10 build (version 2004) required for `WDA_EXCLUDEFROMCAPTURE`. */
@@ -190,7 +187,7 @@ export interface WindowsWindowRecord {
   readonly displayAffinity?: number | undefined
 }
 
-/** Full-resolution monitor frame returned by DXGI Desktop Duplication / Windows.Graphics.Capture. */
+/** Full-resolution monitor frame returned by the capture device. */
 export type WindowsCapturedFrame =
   | {
     readonly encoding: 'encoded'
@@ -388,10 +385,18 @@ export interface WindowsDisplayNotification {
 }
 
 /**
- * Typed native Win32 / UIA / WGC backend seam implemented by {@link createLiveWin32Backend}
+ * Typed native Win32 / UIA / GDI backend seam implemented by {@link createLiveWin32Backend}
  * on `win32` and injected with deterministic fakes in cross-platform unit tests.
  */
 export interface WindowsNativeBackend {
+  /**
+   * Probe display enumeration, the activity API and UI Automation without reading the screen.
+   * @param signal - Optional cancellation signal.
+   * @returns Available native access paths.
+   */
+  probeAccess?(signal?: AbortSignal): Promise<{ screenRecording: boolean; accessibility: boolean; listenEvent: boolean }>
+  /** False for an incomplete adapter without the display, inspection and input-monitor bridges. */
+  readonly fullDisplayAvailable?: boolean
   /**
    * Read the host Windows version and build number.
    * @returns parsed {@link WindowsBuildInfo}.
@@ -432,7 +437,7 @@ export interface WindowsNativeBackend {
    */
   setWindowDisplayAffinity(hwnd: WindowsHwnd, affinity: number, signal?: AbortSignal): Promise<boolean>
   /**
-   * Capture a full-resolution frame for `hmonitor` via DXGI Desktop Duplication / WGC.
+   * Capture a full-resolution frame for `hmonitor` via the capture device.
    * @param hmonitor - target native monitor handle.
    * @param signal - optional cancellation signal.
    * @returns captured full-resolution bytes and pixel dimensions.
@@ -539,13 +544,13 @@ export interface WindowsNativeBackend {
    */
   isSessionLocked(signal?: AbortSignal): Promise<boolean | null>
   /**
-   * Install `WH_MOUSE_LL` and `WH_KEYBOARD_LL` hooks forwarding raw hook records to `listener`.
-   * @param listener - callback receiving every mouse and keyboard hook record.
+   * Observe activity while the person can take over. The live adapter reads only the activity tick.
+   * @param listener - callback receiving activity without key contents.
    * @returns idempotent unsubscribe function removing the hook subscription.
    */
   subscribeLowLevelInputHooks(listener: (event: WindowsLowLevelHookEvent) => void): () => void
   /**
-   * Listen for `WM_DISPLAYCHANGE` and `WM_DPICHANGED` top-level notifications.
+   * Report changes to the monitor geometry or effective DPI.
    * @param listener - callback receiving display and DPI change notifications.
    * @returns idempotent unsubscribe function removing the listener.
    */
@@ -559,7 +564,7 @@ export interface WindowsNativeBackend {
   dispose?(): Promise<void>
 }
 
-/** Minimal typed surface of a DLL loaded via optional `koffi`. */
+/** Minimal typed surface of a DLL loaded via `koffi`. */
 export interface KoffiLibrary {
   /**
    * Bind one exported Win32 function by C prototype signature.
@@ -569,7 +574,7 @@ export interface KoffiLibrary {
   func(signature: string): (...args: readonly unknown[]) => unknown
 }
 
-/** Minimal typed surface of the optional `koffi` FFI module loaded lazily on `win32`. */
+/** Minimal typed surface of the `koffi` FFI module loaded lazily on `win32`. */
 export interface KoffiModule {
   /**
    * Load a native Windows DLL by name (for example `'user32.dll'`).
@@ -577,9 +582,39 @@ export interface KoffiModule {
    * @returns loaded library handle.
    */
   load(dllName: string): KoffiLibrary
+  /**
+   * Declare an anonymous COM method type.
+   * @param convention - ABI of the native function.
+   * @param result - Native return type.
+   * @param args - Native parameter types.
+   * @returns Opaque method prototype.
+   */
+  proto(convention: string, result: string, args: string[]): unknown
+  /**
+   * Get an in-process byte buffer address for validating returned SID offsets.
+   * @param buffer - Storage supplied to GetTokenInformation.
+   * @returns Address of the first byte.
+   */
+  address(buffer: Uint8Array): bigint
+  /**
+   * Read a native pointer from a COM interface.
+   * @param ptr - Interface or vtable pointer.
+   * @param offset - Byte offset of the requested pointer.
+   * @param type - Native pointer type.
+   * @returns Decoded pointer.
+   */
+  decode(ptr: unknown, offset: number, type: string): unknown
+  /**
+   * Invoke a native vtable entry.
+   * @param ptr - Native method address.
+   * @param type - Method prototype.
+   * @param args - Interface pointer followed by method arguments.
+   * @returns HRESULT or reference count.
+   */
+  call(ptr: unknown, type: unknown, ...args: readonly unknown[]): unknown
 }
 
-/** Async loader returning the optional `koffi` runtime on `win32`. */
+/** Async loader returning the `koffi` runtime on `win32`. */
 export type KoffiLoader = () => Promise<KoffiModule>
 
 /** Options configuring {@link createLiveWin32Backend}. */
@@ -592,6 +627,10 @@ export interface LiveWin32BackendOptions {
   readonly loadKoffi?: KoffiLoader | undefined
   /** Pointer width override (`8` on x64/arm64, `4` on ia32; defaults from `process.arch`). */
   readonly pointerSize?: 4 | 8 | undefined
+  /** Session-scoped polling cadence for input activity. */
+  readonly pollIntervalMs?: number | undefined
+  /** Polling cadence for display topology and DPI. */
+  readonly displayPollIntervalMs?: number | undefined
 }
 
 /**
@@ -661,7 +700,7 @@ export function assessWindowsElevation(
 ): WindowsElevationAssessment {
   const blockedByElevation = targetToken.elevated && !processToken.elevated
   const blockedByIntegrity = targetToken.integrityLevel > processToken.integrityLevel
-  const blockedByAccess = targetToken.accessDenied === true
+  const blockedByAccess = targetToken.accessDenied === true || processToken.accessDenied === true
   const blockedByUipi = blockedByElevation || blockedByIntegrity || blockedByAccess
   const hwndLabel = targetHwnd === undefined ? '' : ` (HWND ${hwndKey(targetHwnd)})`
   const reason = blockedByUipi
@@ -967,6 +1006,10 @@ function isKoffiLibrary(value: unknown): value is KoffiLibrary {
 
 function isKoffiModule(value: unknown): value is KoffiModule {
   return typeof value === 'object' && value !== null && 'load' in value && typeof value.load === 'function'
+    && 'proto' in value && typeof value.proto === 'function'
+    && 'address' in value && typeof value.address === 'function'
+    && 'decode' in value && typeof value.decode === 'function'
+    && 'call' in value && typeof value.call === 'function'
 }
 
 async function defaultLoadKoffi(): Promise<KoffiModule> {
@@ -977,7 +1020,7 @@ async function defaultLoadKoffi(): Promise<KoffiModule> {
   } catch (error) {
     throw new HostScreenDriverError(
       'HELPER_CRASHED',
-      'Windows live Win32 backend requires the optional "koffi" FFI package on win32; install "koffi" or supply a WindowsNativeBackend.',
+      'Windows could not load the native "koffi" package. Check the installed runtime and processor architecture.',
       { cause: error },
     )
   }
@@ -987,7 +1030,7 @@ async function defaultLoadKoffi(): Promise<KoffiModule> {
   if (!isKoffiModule(candidate)) {
     throw new HostScreenDriverError(
       'HELPER_CRASHED',
-      'Loaded "koffi" module did not expose expected load() export.',
+      'The installed "koffi" module is missing native function or pointer operations.',
     )
   }
   return candidate
@@ -999,6 +1042,13 @@ const TOKEN_ELEVATION_CLASS = 20
 const TOKEN_INTEGRITY_LEVEL_CLASS = 25
 
 interface BoundWin32Functions {
+  readonly pointerSize: 4 | 8
+  readonly address: (buffer: Uint8Array) => bigint
+  readonly processImage: (...args: readonly unknown[]) => unknown
+  readonly display: ReturnType<typeof bindWin32Display>
+  readonly automation: ReturnType<typeof bindWin32Automation>
+  readonly windowAt: (...args: readonly unknown[]) => unknown
+  readonly lastInput: (...args: readonly unknown[]) => unknown
   readonly setWindowDisplayAffinity: (...args: readonly unknown[]) => unknown
   readonly getWindowDisplayAffinity: (...args: readonly unknown[]) => unknown
   readonly postMessageW: (...args: readonly unknown[]) => unknown
@@ -1016,7 +1066,7 @@ interface BoundWin32Functions {
   readonly getTokenInformation: (...args: readonly unknown[]) => unknown
 }
 
-function bindWin32Functions(koffi: KoffiModule): BoundWin32Functions {
+function bindWin32Functions(koffi: KoffiModule, pointerSize: 4 | 8): BoundWin32Functions {
   const user32 = koffi.load('user32.dll')
   const kernel32 = koffi.load('kernel32.dll')
   const advapi32 = koffi.load('advapi32.dll')
@@ -1024,21 +1074,28 @@ function bindWin32Functions(koffi: KoffiModule): BoundWin32Functions {
     throw new HostScreenDriverError('HELPER_CRASHED', 'Failed to bind Win32 system DLLs via koffi.')
   }
   return {
-    setWindowDisplayAffinity: user32.func('bool __stdcall SetWindowDisplayAffinity(uintptr_t hWnd, uint32_t dwAffinity)'),
-    getWindowDisplayAffinity: user32.func('bool __stdcall GetWindowDisplayAffinity(uintptr_t hWnd, _Out_ uint32_t *pdwAffinity)'),
-    postMessageW: user32.func('bool __stdcall PostMessageW(uintptr_t hWnd, uint32_t Msg, uintptr_t wParam, intptr_t lParam)'),
-    sendInput: user32.func('uint32_t __stdcall SendInput(uint32_t cInputs, uint8_t *pInputs, int32_t cbSize)'),
+    pointerSize,
+    address: buffer => koffi.address(buffer),
+    processImage: kernel32.func('int32_t __stdcall QueryFullProcessImageNameW(uintptr_t, uint32_t, void *, _Inout_ uint32_t *)'),
+    display: bindWin32Display(koffi),
+    automation: bindWin32Automation(koffi, pointerSize),
+    windowAt: user32.func('uintptr_t __stdcall WindowFromPoint(int64_t)'),
+    lastInput: user32.func('int32_t __stdcall GetLastInputInfo(void *)'),
+    setWindowDisplayAffinity: user32.func('int32_t __stdcall SetWindowDisplayAffinity(uintptr_t hWnd, uint32_t dwAffinity)'),
+    getWindowDisplayAffinity: user32.func('int32_t __stdcall GetWindowDisplayAffinity(uintptr_t hWnd, _Out_ uint32_t *pdwAffinity)'),
+    postMessageW: user32.func('int32_t __stdcall PostMessageW(uintptr_t hWnd, uint32_t Msg, uintptr_t wParam, intptr_t lParam)'),
+    sendInput: user32.func('uint32_t __stdcall SendInput(uint32_t cInputs, void *pInputs, int32_t cbSize)'),
     getForegroundWindow: user32.func('uintptr_t __stdcall GetForegroundWindow()'),
-    getCursorPos: user32.func('bool __stdcall GetCursorPos(_Out_ int32_t *lpPoint)'),
-    screenToClient: user32.func('bool __stdcall ScreenToClient(uintptr_t hWnd, _Inout_ int32_t *lpPoint)'),
+    getCursorPos: user32.func('int32_t __stdcall GetCursorPos(void *lpPoint)'),
+    screenToClient: user32.func('int32_t __stdcall ScreenToClient(uintptr_t hWnd, void *lpPoint)'),
     getWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *lpdwProcessId)'),
-    openInputDesktop: user32.func('uintptr_t __stdcall OpenInputDesktop(uint32_t dwFlags, bool fInherit, uint32_t dwDesiredAccess)'),
-    closeDesktop: user32.func('bool __stdcall CloseDesktop(uintptr_t hDesktop)'),
+    openInputDesktop: user32.func('uintptr_t __stdcall OpenInputDesktop(uint32_t dwFlags, int32_t fInherit, uint32_t dwDesiredAccess)'),
+    closeDesktop: user32.func('int32_t __stdcall CloseDesktop(uintptr_t hDesktop)'),
     getCurrentProcess: kernel32.func('uintptr_t __stdcall GetCurrentProcess()'),
-    openProcess: kernel32.func('uintptr_t __stdcall OpenProcess(uint32_t dwDesiredAccess, bool fInheritHandle, uint32_t dwProcessId)'),
-    closeHandle: kernel32.func('bool __stdcall CloseHandle(uintptr_t hObject)'),
-    openProcessToken: advapi32.func('bool __stdcall OpenProcessToken(uintptr_t ProcessHandle, uint32_t DesiredAccess, _Out_ uintptr_t *TokenHandle)'),
-    getTokenInformation: advapi32.func('bool __stdcall GetTokenInformation(uintptr_t TokenHandle, uint32_t TokenInformationClass, _Out_ uint8_t *TokenInformation, uint32_t TokenInformationLength, _Out_ uint32_t *ReturnLength)'),
+    openProcess: kernel32.func('uintptr_t __stdcall OpenProcess(uint32_t dwDesiredAccess, int32_t fInheritHandle, uint32_t dwProcessId)'),
+    closeHandle: kernel32.func('int32_t __stdcall CloseHandle(uintptr_t hObject)'),
+    openProcessToken: advapi32.func('int32_t __stdcall OpenProcessToken(uintptr_t ProcessHandle, uint32_t DesiredAccess, _Out_ uintptr_t *TokenHandle)'),
+    getTokenInformation: advapi32.func('int32_t __stdcall GetTokenInformation(uintptr_t TokenHandle, uint32_t TokenInformationClass, void *TokenInformation, uint32_t TokenInformationLength, _Out_ uint32_t *ReturnLength)'),
   }
 }
 
@@ -1055,8 +1112,8 @@ function readTokenElevationFromHandle(
 ): WindowsTokenElevation {
   const tokenOut = [0]
   const opened = Boolean(fns.openProcessToken(processHandle, TOKEN_QUERY, tokenOut))
-  const tokenHandle = tokenOut[0] ?? 0
-  if (!opened || tokenHandle === 0) {
+  const tokenHandle = asHandleNumber(tokenOut[0])
+  if (!opened || tokenHandle === undefined) {
     return {
       pid,
       elevated: true,
@@ -1072,25 +1129,42 @@ function readTokenElevationFromHandle(
     )
     const elevated = gotElevation && new DataView(elevationBuf.buffer).getUint32(0, true) !== 0
 
-    // Query mandatory integrity level buffer size, then read SID_AND_ATTRIBUTES + SID.
-    const ilBuf = new Uint8Array(128)
+    const ilBuf = Buffer.alloc(128)
     const ilLen = [0]
-    const gotIl = Boolean(
-      fns.getTokenInformation(tokenHandle, TOKEN_INTEGRITY_LEVEL_CLASS, ilBuf, ilBuf.byteLength, ilLen),
-    )
-    let integrityLevel: number = elevated ? WIN32_INTEGRITY_LEVELS.HIGH : WIN32_INTEGRITY_LEVELS.MEDIUM
-    if (gotIl && (ilLen[0] ?? 0) >= 20) {
-      const length = Math.min(ilBuf.byteLength, ilLen[0] ?? 0)
-      if (length >= 4) {
-        const tail = new DataView(ilBuf.buffer, ilBuf.byteOffset, length).getUint32(length - 4, true)
-        if (tail >= WIN32_INTEGRITY_LEVELS.UNTRUSTED && tail <= WIN32_INTEGRITY_LEVELS.SYSTEM) {
-          integrityLevel = tail
-        }
-      }
+    const gotIl = Boolean(fns.getTokenInformation(tokenHandle, TOKEN_INTEGRITY_LEVEL_CLASS, ilBuf, ilBuf.length, ilLen))
+    // TOKEN_MANDATORY_LABEL points to the S-1-16-RID SID inside the returned buffer. Padding can follow the RID.
+    const sid = fns.pointerSize === 8 ? ilBuf.readBigUInt64LE() : BigInt(ilBuf.readUInt32LE())
+    const offset = Number(sid - fns.address(ilBuf))
+    const length = ilLen[0] ?? 0
+    if (!gotElevation || elevationLen[0] !== 4 || !gotIl || length > ilBuf.length
+      || offset < fns.pointerSize * 2 || offset + 12 > length
+      || ilBuf[offset] !== 1 || ilBuf[offset + 1] !== 1 || ilBuf.readUIntBE(offset + 2, 6) !== 16) {
+      return { pid, elevated, integrityLevel: WIN32_INTEGRITY_LEVELS.HIGH, accessDenied: true }
     }
-    return { pid, elevated, integrityLevel }
+    return { pid, elevated, integrityLevel: ilBuf.readUInt32LE(offset + 8) }
   } finally {
     fns.closeHandle(tokenHandle)
+  }
+}
+
+function withProcessName(
+  fns: BoundWin32Functions,
+  element: WindowsUiaElementInfo | undefined,
+): WindowsUiaElementInfo | undefined {
+  if (!element?.pid) return element
+  const handle = asHandleNumber(fns.openProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, element.pid))
+  if (!handle) return element
+  try {
+    const capacity = 32768 // maximum Win32 extended path in WCHARs
+    const chars = [capacity]
+    const path = Buffer.alloc(capacity * 2)
+    if (!fns.processImage(handle, 0, path, chars)) return element
+    const length = chars[0] ?? 0
+    if (length < 1 || length >= capacity) return element
+    const executablePath = path.toString('utf16le', 0, length * 2)
+    return { ...element, executablePath, processName: win32.basename(executablePath) }
+  } finally {
+    fns.closeHandle(handle)
   }
 }
 
@@ -1118,36 +1192,116 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
 
   let boundPromise: Promise<BoundWin32Functions> | undefined
   const ensureBound = (): Promise<BoundWin32Functions> => {
-    boundPromise ??= loadKoffi().then(bindWin32Functions)
+    boundPromise ??= loadKoffi().then(koffi => bindWin32Functions(koffi, pointerSize)).catch((error: unknown) => {
+      boundPromise = undefined
+      if (error instanceof HostScreenDriverError) throw error
+      throw new HostScreenDriverError('HELPER_CRASHED', 'Windows native bindings could not be initialized.', { cause: error })
+    })
     return boundPromise
   }
 
+  const interval = options.pollIntervalMs ?? resolveConfig().monitorPollIntervalMs
+  const displayInterval = options.displayPollIntervalMs ?? resolveConfig().displayPollIntervalMs
+  const inputListeners = new Set<(event: WindowsLowLevelHookEvent) => void>()
+  const displayListeners = new Set<(event: WindowsDisplayNotification) => void>()
+  let lastActivity: number | undefined
+  let lastLayout: string | undefined
+  let inputTimer: ReturnType<typeof setInterval> | undefined
+  let displayTimer: ReturnType<typeof setInterval> | undefined
+
+  function activityTick(fns: BoundWin32Functions): number | undefined {
+    const info = new Uint32Array([8, 0])
+    return fns.lastInput(info) ? info[1] : undefined
+  }
+
+  function pollInput(fns: BoundWin32Functions): void {
+    if (inputListeners.size) {
+      const tick = activityTick(fns)
+      const changed = tick === undefined || (lastActivity !== undefined && tick !== lastActivity)
+      lastActivity = tick
+      if (changed) {
+        for (const notify of inputListeners) {
+          notify({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+        }
+      }
+    }
+  }
+
+  function pollDisplay(fns: BoundWin32Functions): void {
+    if (displayListeners.size) {
+      let monitors: WindowsMonitorInfo[]
+      try {
+        monitors = fns.display.enumerateMonitors()
+      } catch (error) {
+        if (!(error instanceof HostScreenDriverError)) throw error
+        monitors = []
+      }
+      const layout = JSON.stringify(monitors, (_, value: unknown) => typeof value === 'bigint' ? String(value) : value)
+      if (lastLayout !== undefined && layout !== lastLayout) {
+        for (const notify of displayListeners) notify({ message: WIN32_MESSAGES.WM_DISPLAYCHANGE, monitors })
+      }
+      lastLayout = layout
+    }
+  }
+
+  function subscribe<T>(listeners: Set<T>, listener: T): () => void {
+    listeners.add(listener)
+    void ensureBound().then((fns) => {
+      if (!listeners.has(listener)) return
+      if (inputListeners.size && !inputTimer) {
+        pollInput(fns)
+        if (inputListeners.size) inputTimer = setInterval(() => { pollInput(fns) }, interval).unref()
+      }
+      if (displayListeners.size && !displayTimer) {
+        pollDisplay(fns)
+        if (displayListeners.size) displayTimer = setInterval(() => { pollDisplay(fns) }, displayInterval).unref()
+      }
+    }, () => {
+      for (const notify of inputListeners) {
+        notify({ kind: 'keyboard', message: WIN32_MESSAGES.WM_KEYDOWN, vkCode: 0, flags: 0, dwExtraInfo: 0n })
+      }
+    })
+    return () => {
+      listeners.delete(listener)
+      if (!inputListeners.size) {
+        clearInterval(inputTimer)
+        inputTimer = undefined
+        lastActivity = undefined
+      }
+      if (!displayListeners.size) {
+        clearInterval(displayTimer)
+        displayTimer = undefined
+        lastLayout = undefined
+      }
+    }
+  }
+
   return {
+    fullDisplayAvailable: isWindowsCaptureExclusionSupported(buildInfo),
     getWindowsBuildInfo(): WindowsBuildInfo {
       return buildInfo
     },
 
     async enumerateMonitors(signal?: AbortSignal): Promise<readonly WindowsMonitorInfo[]> {
       signal?.throwIfAborted()
-      await ensureBound()
-      throw new HostScreenDriverError(
-        'DISPLAY_UNAVAILABLE',
-        'Live Windows monitor enumeration requires the Windows DXGI/WGC display bridge alongside koffi.',
-      )
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return fns.display.enumerateMonitors()
     },
 
     async getCursorPosition(signal?: AbortSignal): Promise<{ readonly x: number; readonly y: number } | undefined> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
       const point = new Int32Array(2)
-      const ok = Boolean(fns.getCursorPos(point))
+      const ok = fns.display.physical(() => Boolean(fns.getCursorPos(point)))
       return ok ? { x: point[0] ?? 0, y: point[1] ?? 0 } : undefined
     },
 
-    async listWindowsForPids(_pids: readonly number[], signal?: AbortSignal): Promise<readonly WindowsWindowRecord[]> {
+    async listWindowsForPids(pids: readonly number[], signal?: AbortSignal): Promise<readonly WindowsWindowRecord[]> {
       signal?.throwIfAborted()
-      await ensureBound()
-      return []
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return fns.display.listWindowsForPids(pids)
     },
 
     async getWindowDisplayAffinity(hwnd: WindowsHwnd, signal?: AbortSignal): Promise<number> {
@@ -1155,42 +1309,45 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       const fns = await ensureBound()
       const out = [0]
       const ok = Boolean(fns.getWindowDisplayAffinity(hwnd, out))
-      return ok ? (out[0] ?? WDA_NONE) : WDA_NONE
+      if (!ok) throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Windows cannot verify capture exclusion for the host window.')
+      return out[0] ?? WDA_NONE
     },
 
     async setWindowDisplayAffinity(hwnd: WindowsHwnd, affinity: number, signal?: AbortSignal): Promise<boolean> {
       signal?.throwIfAborted()
       assertWindowsCaptureExclusionSupported(buildInfo)
       const fns = await ensureBound()
+      signal?.throwIfAborted()
       return Boolean(fns.setWindowDisplayAffinity(hwnd, affinity))
     },
 
-    async captureMonitorFrame(_hmonitor: WindowsHwnd, signal?: AbortSignal): Promise<WindowsCapturedFrame> {
+    async captureMonitorFrame(hmonitor: WindowsHwnd, signal?: AbortSignal): Promise<WindowsCapturedFrame> {
+      signal?.throwIfAborted()
+      const fns = await ensureBound()
       signal?.throwIfAborted()
       assertWindowsCaptureExclusionSupported(buildInfo)
-      await ensureBound()
-      throw new HostScreenDriverError(
-        'DISPLAY_UNAVAILABLE',
-        'Live DXGI Desktop Duplication / Windows.Graphics.Capture frame capture requires the Windows WGC capture helper.',
-      )
+      return fns.display.capture(hmonitor)
     },
 
-    async inspectElementAtPoint(_x: number, _y: number, signal?: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
+    async inspectElementAtPoint(x: number, y: number, signal?: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
       signal?.throwIfAborted()
-      await ensureBound()
-      return undefined
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return withProcessName(fns, fns.automation.inspect({ x, y }))
     },
 
     async getFocusedElement(signal?: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
       signal?.throwIfAborted()
-      await ensureBound()
-      return undefined
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return withProcessName(fns, fns.automation.inspect())
     },
 
-    async windowFromPoint(_x: number, _y: number, signal?: AbortSignal): Promise<WindowsHwnd | undefined> {
+    async windowFromPoint(x: number, y: number, signal?: AbortSignal): Promise<WindowsHwnd | undefined> {
       signal?.throwIfAborted()
-      await ensureBound()
-      return undefined
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return fns.display.physical(() => asHandleNumber(fns.windowAt(packWindowsPoint({ x, y }))))
     },
 
     async getForegroundWindow(signal?: AbortSignal): Promise<WindowsHwnd | undefined> {
@@ -1208,7 +1365,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       signal?.throwIfAborted()
       const fns = await ensureBound()
       const point = new Int32Array([Math.round(x), Math.round(y)])
-      const ok = Boolean(fns.screenToClient(hwnd, point))
+      const ok = fns.display.physical(() => Boolean(fns.screenToClient(hwnd, point)))
       return ok ? { x: point[0] ?? 0, y: point[1] ?? 0 } : undefined
     },
 
@@ -1217,7 +1374,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       const fns = await ensureBound()
       const handle = asHandleNumber(fns.getCurrentProcess())
       if (handle === undefined) {
-        return { pid: process.pid, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM }
+        return { pid: process.pid, elevated: false, integrityLevel: WIN32_INTEGRITY_LEVELS.MEDIUM, accessDenied: true }
       }
       return readTokenElevationFromHandle(fns, handle, process.pid)
     },
@@ -1229,7 +1386,7 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       fns.getWindowThreadProcessId(hwnd, pidOut)
       const pid = pidOut[0] ?? 0
       if (pid <= 0) return undefined
-      const procHandle = asHandleNumber(fns.openProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid))
+      const procHandle = asHandleNumber(fns.openProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid))
       if (procHandle === undefined) {
         return {
           pid,
@@ -1245,20 +1402,22 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       }
     },
 
-    async uiaInvokeAtPoint(_x: number, _y: number, signal?: AbortSignal): Promise<boolean> {
+    async uiaInvokeAtPoint(x: number, y: number, signal?: AbortSignal): Promise<boolean> {
       signal?.throwIfAborted()
-      await ensureBound()
-      return false
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return fns.automation.dispatch({ x, y })
     },
 
     async uiaSetValue(
-      _point: { readonly x: number; readonly y: number } | undefined,
-      _value: string,
+      point: { readonly x: number; readonly y: number } | undefined,
+      value: string,
       signal?: AbortSignal,
     ): Promise<boolean> {
       signal?.throwIfAborted()
-      await ensureBound()
-      return false
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      return fns.automation.dispatch(point, value)
     },
 
     async postWindowMessages(
@@ -1268,12 +1427,15 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
     ): Promise<boolean> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
+      let delivered = false
       for (const packet of messages) {
         signal?.throwIfAborted()
         const ok = Boolean(fns.postMessageW(hwnd, packet.msg, packet.wParam, packet.lParam))
+        if (!ok && delivered) throw new HostScreenDriverError('PERMISSION_DENIED', 'Windows accepted only part of the input sequence.')
         if (!ok) return false
+        delivered = true
       }
-      return messages.length > 0
+      return delivered
     },
 
     async sendInputs(records: readonly Win32SendInputRecord[], signal?: AbortSignal): Promise<number> {
@@ -1281,28 +1443,50 @@ export function createLiveWin32Backend(options: LiveWin32BackendOptions = {}): W
       if (records.length === 0) return 0
       const fns = await ensureBound()
       const { buffer, structSize } = encodeWin32SendInputBuffer(records, pointerSize)
+      if (inputListeners.size) pollInput(fns)
+      signal?.throwIfAborted()
       const sent = fns.sendInput(records.length, buffer, structSize)
+      if (sent && inputListeners.size) lastActivity = activityTick(fns)
       return typeof sent === 'number' ? sent : 0
+    },
+
+    async probeAccess(signal) {
+      const fns = await ensureBound()
+      signal?.throwIfAborted()
+      let screenRecording: boolean
+      try {
+        screenRecording = isWindowsCaptureExclusionSupported(buildInfo) && fns.display.enumerateMonitors().length > 0
+      } catch (error) {
+        if (!(error instanceof HostScreenDriverError)) throw error
+        screenRecording = false
+      }
+      return { screenRecording, accessibility: fns.automation.available(), listenEvent: activityTick(fns) !== undefined }
     },
 
     async isSessionLocked(signal?: AbortSignal): Promise<boolean | null> {
       signal?.throwIfAborted()
       const fns = await ensureBound()
-      const desktop = asHandleNumber(fns.openInputDesktop(0, false, 0x0100))
+      const desktop = asHandleNumber(fns.openInputDesktop(0, 0, 0x0100))
       if (desktop === undefined) return true
       fns.closeDesktop(desktop)
       return false
     },
 
-    subscribeLowLevelInputHooks(): () => void {
-      return () => {}
+    subscribeLowLevelInputHooks(listener): () => void {
+      return subscribe(inputListeners, listener)
     },
 
-    subscribeDisplayNotifications(): () => void {
-      return () => {}
+    subscribeDisplayNotifications(listener): () => void {
+      return subscribe(displayListeners, listener)
     },
 
     dispose(): Promise<void> {
+      clearInterval(inputTimer)
+      clearInterval(displayTimer)
+      inputTimer = undefined
+      displayTimer = undefined
+      inputListeners.clear()
+      displayListeners.clear()
       boundPromise = undefined
       return Promise.resolve()
     },

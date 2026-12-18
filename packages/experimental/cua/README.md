@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+During a live turn, the user can allow all apps for that turn and helper. Ending the turn or revoking access invalidates the grant. OS access, protected actions and other tools keep their own checks.
+
 Inspect applications, retain window objects across PTC calls, and send actions through the normal tool pipeline. Platform providers supply native execution; this library owns the object API, request validation, application consent, and image admission. The external PTC runtime owns variable persistence.
 
 ## Table of Contents
@@ -25,7 +27,11 @@ Inspect applications, retain window objects across PTC calls, and send actions t
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the [macOS provider](../cua-macos/README.md) to enable native operations. External PTC hosts import `connectCua` from `@moonweaveai/orsus-cua/bridge` and supply the current `tools.cua` binding. Source compositions and native preparation belong to the provider.
+Mount the [macOS provider](../cua-macos/README.md) or register the Windows or Linux Host driver for the local platform. External PTC hosts import `connectCua` from `@moonweaveai/orsus-cua/bridge` and supply the current `tools.cua` binding. Windows and Linux helper identities allow task-scoped consent. Inspect `getCapabilities` for the active driver’s methods.
+
+The shared `cua` tool resolves an executable provider for the Agent’s current environment. When an isolated desktop lacks one, the call fails with `COMPUTER_ENV_UNSUPPORTED`. The native backend checks the binding again after approval and on replay. Its routine tools stay available when another provider owns the shared tool.
+
+`waitForNode` bounds the initial tree read and every poll under one deadline. A timeout ends observation. Replay retries a stale target before dispatch, stops on an unknown input outcome or a failed post-action read, and preserves both scroll deltas. Re-record older scroll steps that lack direction and distance.
 
 Use App methods for a single-window task. `getApp` reads initial accessibility state; `getWindows` and `getWindow` select an explicit window when needed. Re-reading one app/window scope replaces its element indices without invalidating another window's snapshot. Keyboard input follows the application's focus. Invalid request arguments reject before dispatch with a readable method, parameter and requirement.
 
@@ -37,9 +43,13 @@ Application consent precedes launch, observation, capture, and input. Task acces
 
 Actions return `dispatched:true, verified:false`; read fresh state to verify the result. Coordinate actions default to pixels in the latest returned screenshot; `relative: true` accepts integers from 0 to 1000 after a successful window or display observation. The Host resolves attachment normalization and the selected model route’s image projection before returning the screenshot, then converts input to native window or display points. Resizing invalidates the screenshot mapping; `SCREENSHOT_REQUIRED` requires a new screenshot for absolute coordinates. Resizing rejects old coordinates with `WINDOW_CHANGED`; movement alone preserves window-local coordinates.
 
+The calls of one model reply run in order before the model sees any result. After a call of any method except `metadata` methods fails, `CuaLookAgainGate` refuses the `pointer-move` and `input` calls after it with `LOOK_AGAIN_REQUIRED`, without dispatching them, until the Agent's next model reply starts. It gates only model-direct calls inside a reply it saw start: `run_code` sub-dispatches, whose program reads each result before its next call, and calls made outside a model reply are never refused. The `cua` tools of this package, the environment desktop, and the Host screen run every call through the gate, and their guidance includes `CUA_BURST_GUIDANCE`: send predictable steps as several calls in one reply and end with a screenshot.
+
 `getCapabilities` reports `fullDisplay: boolean`. When `fullDisplay` is `true`, `screenshot`, `click`, `drag`, `scroll`, `typeText`, and `pressKey` accept display-scoped parameters without an `appHandle`, keeping `relative: true` integer thousandths; when `fullDisplay` is `false`, display-scoped calls reject with `FULL_DISPLAY_UNSUPPORTED`. Input methods (`click`, `typeText`, `pressKey`, `setValue`, `paste`, `drag`, `performSecondaryAction`) accept an optional `intent` (`send`, `submit`, `delete`, `publish`, `pay`, `none`) stripped before native wire dispatch. `annotate` draws numbered overlay marks with labels via `cua/activity`, dispatches no OS input, and echoes `marks`. Every input action and `annotate` attaches replayable step-frame metadata (`marks`, `tier`, `intent`, `frameAttachmentId`) via `output.presentationMeta` onto persisted `tool/result` and `tool/ptc-dispatch` events while keeping model-visible text clean. Before every OS input dispatch, the executor runs the `cua/before-action` Cordis waterfall (`CuaBeforeAction` → `CuaBeforeActionResult`), defaulting to `{ kind: 'allow' }`, throwing `NativeError` on `refuse`, and routing `ask` through `ctx.approval` (failing closed when unavailable or rejected).
 
-When `ctx.memoryEngine` is mounted, `cua_compile_skill` ingests each compiled trajectory as an unapproved `cua_procedure.v1` candidate (`reviewState: 'candidate'`, `trust: 'internal'`) carrying its normalized `environmentFingerprint` (`os`, `arch`, optional `appBundleId`, `appName`, `appVersion`, and `displayScale`), canonical steps, precondition summary, and session reference; when `ctx.memoryEngine` is absent, compilation and recall gracefully no-op on the memory side. `recallCuaSkillsFromMemory` and cross-session `cua_replay_skill` discovery admit only approved, verified procedures and surface OS, architecture, or application mismatches explicitly rather than executing across incompatible platforms (`ENVIRONMENT_FINGERPRINT_MISMATCH`). Every input step executed during `cua_replay_skill` passes through `enforceCuaBeforeAction` before driver dispatch, halting immediately with zero retries on guard refusal or approval denial (`CuaBeforeActionError`), and records structured support or counterexample outcomes back into `ctx.memoryEngine`.
+With `ctx.memoryEngine` enabled, `cua_compile_skill` and `ctx.cuaSkillStore.compileRoutine` save the current Agent’s verified steps, session reference and environment fingerprint as a `cua_procedure.v1` candidate. It belongs to the bound Agent or the unbound Session. It stays out of the local skill catalog and `persistDir`. Approve the routine in Memory before replay. Without Memory, compilation registers local skills and uses `~/.orsus/skills` by default.
+
+`cua_replay_skill` looks up a name or procedure ID directly, checks the active revision is approved and verified, and refuses incompatible OS, architecture or application identities with `ENVIRONMENT_FINGERPRINT_MISMATCH`. A paused or retired procedure cannot replay. Each input runs through `enforceCuaBeforeAction` and stops immediately on refusal or denied approval. Replay records support or counterexamples against the active procedure in its original scope.
 
 -----
 
@@ -51,7 +61,9 @@ When `ctx.memoryEngine` is mounted, `cua_compile_skill` ingests each compiled tr
 
 The provider calls [installCua](src/index.ts) with its prepared helper, connection factory, and guidance. [NativeClient](src/native-client.ts) owns request correlation, byte limits, cancellation acknowledgement, and failure settlement. The platform connector owns startup and connection cleanup. The shared executor retains one connection per Agent and joins in-flight image writes during disposal.
 
-[The operation schema](src/protocol.ts) is the authority for model parameters and separately declared Host-only fields. Native implementations enforce target identity, window geometry, resource limits, and operating-system access at execution. No invariant companion is published because this library has no separately projected registry or durable state.
+[The operation schema](src/protocol.ts) is the authority for model parameters and separately declared Host-only fields.
+
+`CUA_METHOD_EFFECTS` in `protocol.ts` assigns every model-submittable method one effect: `metadata` (`getCapabilities`, `annotate`), `observe` (`listApps`, `findApps`, `getState`, `listWindows`, `screenshot`), `launch` (`getApp`), `focus` (`activate`, `show`), `pointer-move` (`hover`, `scroll`), or `input` (`click`, `drag`, `typeText`, `pressKey`, `paste`, `setValue`, `performSecondaryAction`, `selectText`). A method without an effect fails to compile. `cuaAttestedEffect` derives the `read`/`write` effect attestation from it (`metadata` and `observe` read, every other method and any unknown method write), and `validateCuaArguments` checks tool arguments against the operation schema and answers a message that names the valid methods, a likely intended method, or the parameters a method takes. Native implementations enforce target identity, window geometry, resource limits, and operating-system access at execution. No invariant companion is published because this library has no separately projected registry or durable state.
 
 </details>
 
@@ -86,7 +98,7 @@ Results append to history. Retaining objects does not rewrite previous messages;
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Native execution currently uses the macOS provider. Windows support is planned as a separate provider package with a C# helper, retaining the shared app/window API, authorization, snapshot validity, and action-result semantics. Its implementation must document system-specific limitations and distinguish cross-compilation evidence from Windows desktop validation.
+- Windows uses UI Automation, window messages and PrintWindow. Linux uses AT-SPI and X11 or Wayland. X11 coordinate operations can move the system pointer. Wayland requires an active application window and accessibility targets for clicks. Its screen-region capture can include overlapping windows. Driver tests use fixtures. Native behavior requires validation on each target desktop.
 - Persistent variables do not reserve an application across a sequence of operations. Other Agents and the user can change its state. Hover and observations do not restore the previous pointer position; [continuous interaction](../../../.agents/notes/implemented/architecture/2026-10-13-cua-continuous-hover.md) uses no cross-call ownership.
 - The package stays in `experimental` until Windows support and platform validation permit promotion to the `computer-use` group.
 

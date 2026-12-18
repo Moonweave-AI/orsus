@@ -55,15 +55,15 @@ export interface LinuxDriverOptions {
 
 /** Platform guidance appended to the model prompt when running the Linux Host CUA driver. */
 export const LINUX_DRIVER_GUIDANCE = [
-  'Linux Host CUA driver (non-intrusive):',
+  'Linux Host CUA driver:',
   '- Uses AT-SPI2 accessibility trees and actions directly without moving the physical cursor.',
-  '- On X11, captures per-window via XComposite/import and dispatches targeted XSendEvent / xdotool --window input.',
-  '- On Wayland, detects compositor virtual pointer seat (zwlr_virtual_pointer) and captures via grim.',
+  '- On X11, capture uses import. Coordinate operations with xdotool can move the system pointer.',
+  '- On Wayland, focus the selected application and use AT-SPI element targets. The grim capture covers its visible screen region including overlapping content.',
 ].join('\n')
 
 /** Persistent Python JSONL host helper combining AT-SPI2 with X11/Wayland targeted operations and click-through overlay support. */
 export const LINUX_HOST_HELPER_SCRIPT = String.raw`
-import base64, json, os, re, struct, subprocess, sys
+import base64, hashlib, json, os, re, struct, subprocess, sys
 try:
     import gi
     gi.require_version('Atspi', '2.0')
@@ -108,6 +108,24 @@ def find_atspi_app(pid):
         if app is not None and safe(lambda: app.get_process_id(), 0) == pid:
             return app
     return None
+
+def active_wayland_window(app):
+    root = find_atspi_app(app['pid'])
+    if root is not None:
+        for index in range(root.get_child_count()):
+            window = root.get_child_at_index(index)
+            if window is None or not window.get_state_set().contains(Atspi.StateType.ACTIVE):
+                continue
+            box = Atspi.Component.get_extents(window, Atspi.CoordType.SCREEN)
+            if box is None or box.width <= 0 or box.height <= 0:
+                continue
+            return {
+                'windowId': index + 1, 'pid': app['pid'], 'appName': app['name'],
+                'title': window.get_name() or app['name'],
+                'bounds': {'x': box.x, 'y': box.y, 'width': box.width, 'height': box.height},
+                'isOnScreen': True, 'onCurrentSpace': True,
+            }
+    raise RuntimeError('WINDOW_UNAVAILABLE: Focus the selected Wayland application before continuing')
 
 def list_windows_x11(pid, app_name):
     proc = subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(pid)], capture_output=True, text=True)
@@ -185,13 +203,35 @@ for raw in sys.stdin:
     method = req.get('method', '')
     params = req.get('params', {})
     try:
+        if 'appHandle' in params:
+            app = apps_by_handle.get(params['appHandle'])
+            if app is None:
+                raise RuntimeError('STALE_APP')
+            if 'elementIndex' in params and (app.get('snapshotId') != params.get('snapshotId') or params.get('snapshotId') not in snapshots):
+                raise RuntimeError('STALE_SNAPSHOT')
+            if 'windowId' in params and not IS_WAYLAND:
+                owner = subprocess.check_output(['xdotool', 'getwindowpid', str(params['windowId'])])
+                if int(owner) != app['pid']:
+                    raise RuntimeError('WINDOW_UNAVAILABLE')
+            if IS_WAYLAND and ('windowId' in params or method in ('pressKey', 'typeText', 'listWindows', 'getState')):
+                active = active_wayland_window(app)
+                if 'windowId' in params and params['windowId'] != active['windowId']:
+                    raise RuntimeError('WINDOW_UNAVAILABLE')
+            if not IS_WAYLAND and method in ('pressKey', 'typeText'):
+                windows = list_windows_x11(app['pid'], app['name'])
+                if not windows:
+                    raise RuntimeError('WINDOW_UNAVAILABLE')
+                keyboard_window = str(app.get('windowId') or windows[0]['windowId'])
+                if not any(str(window['windowId']) == keyboard_window for window in windows):
+                    raise RuntimeError('WINDOW_UNAVAILABLE')
         if method == 'getCapabilities':
             reply({'id': req_id, 'result': {
                 'platform': 'linux',
                 'permissions': {'accessibility': HAS_ATSPI, 'screenRecording': True},
                 'sessionLocked': False,
                 'methods': ['getCapabilities', 'listApps', 'findApps', 'getApp', 'listWindows', 'getState',
-                            'hover', 'click', 'setValue', 'performSecondaryAction', 'typeText', 'pressKey', 'scroll', 'drag', 'screenshot'],
+                            'click', 'setValue', 'performSecondaryAction', 'typeText', 'pressKey', 'screenshot']
+                           + ([] if IS_WAYLAND else ['hover', 'scroll', 'drag']),
                 'coordinateSpace': 'window-points',
                 'browser': False,
                 'fullDisplay': False,
@@ -209,33 +249,40 @@ for raw in sys.stdin:
         elif method == 'getApp':
             sel = str(params.get('selector', ''))
             apps = list_apps()
-            match = next((a for a in apps if str(a['pid']) == sel or a['name'].lower() == sel.lower() or sel.lower() in a['name'].lower()), None)
+            match = next((a for a in apps if sel in (str(a['pid']), f'linux-{a["pid"]}') or a['name'].lower() == sel.lower()), None)
+            if match is None and not sel.startswith('linux-'):
+                match = next((a for a in apps if sel.lower() in a['name'].lower()), None)
             if match is None:
                 raise RuntimeError(f'APP_UNAVAILABLE: No running Linux application matched {sel!r}')
             seq += 1
             handle = f'linux-app-{seq}'
             apps_by_handle[handle] = match
+            path = os.path.realpath(f'/proc/{match["pid"]}/exe')
+            identity = hashlib.sha256(f'{match["pid"]}:{path}'.encode()).hexdigest()
             reply({'id': req_id, 'result': {
                 'appHandle': handle, 'pid': match['pid'], 'name': match['name'],
-                'authorization': {'kind': 'approved', 'id': f'linux-{match["pid"]}', 'name': match['name'], 'executablePath': f'/proc/{match["pid"]}/exe'},
+                'authorization': {'id': identity, 'name': match['name'], 'executablePath': path, 'persistable': False},
             }})
         elif method == 'listWindows':
             app = apps_by_handle.get(params.get('appHandle'))
             if app is None:
                 raise RuntimeError('STALE_APP')
-            wins = [{'windowId': 1, 'pid': app['pid'], 'appName': app['name'], 'title': app['name'], 'bounds': {'x': 0, 'y': 0, 'width': 1280, 'height': 800}, 'isOnScreen': True, 'onCurrentSpace': True}] if IS_WAYLAND else list_windows_x11(app['pid'], app['name'])
+            wins = [active] if IS_WAYLAND else list_windows_x11(app['pid'], app['name'])
             reply({'id': req_id, 'result': wins})
         elif method == 'getState':
             app = apps_by_handle.get(params.get('appHandle'))
             if app is None:
                 raise RuntimeError('STALE_APP')
-            wins = [{'windowId': 1, 'pid': app['pid'], 'appName': app['name'], 'title': app['name'], 'bounds': {'x': 0, 'y': 0, 'width': 1280, 'height': 800}, 'isOnScreen': True, 'onCurrentSpace': True}] if IS_WAYLAND else list_windows_x11(app['pid'], app['name'])
+            wins = [active] if IS_WAYLAND else list_windows_x11(app['pid'], app['name'])
             atspi_app = find_atspi_app(app['pid'])
             nodes, tree, truncated = walk_atspi(atspi_app, int(params.get('maxElements', 2000)), int(params.get('maxDepth', 25))) if atspi_app is not None else ([], '', False)
             seq += 1
             snap_id = f'linux-snap-{seq}'
+            snapshots.pop(app.get('snapshotId'), None)
+            app['snapshotId'] = snap_id
             snapshots[snap_id] = nodes
             win_id = params.get('windowId') or (wins[0]['windowId'] if wins else None)
+            app['windowId'] = win_id
             reply({'id': req_id, 'result': {
                 'appHandle': params['appHandle'], 'pid': app['pid'], 'windowId': win_id, 'snapshotId': snap_id,
                 'tree': tree, 'windows': wins, 'truncated': truncated,
@@ -243,11 +290,10 @@ for raw in sys.stdin:
         elif method == 'click':
             if 'elementIndex' in params and params.get('snapshotId') in snapshots:
                 node = snapshots[params['snapshotId']][int(params['elementIndex'])]
-                if HAS_ATSPI:
-                    Atspi.Action.do_action(node, 0)
+                if not HAS_ATSPI or not Atspi.Action.do_action(node, 0):
+                    raise RuntimeError('Element does not support click')
             elif IS_WAYLAND:
-                subprocess.check_call(['wlrctl', 'pointer', 'move', str(int(round(params['x']))), str(int(round(params['y'])))])
-                subprocess.check_call(['wlrctl', 'pointer', 'click', btn_code(params.get('mouseButton'))])
+                raise RuntimeError('Use an accessibility element for targeted Wayland clicks')
             else:
                 win = str(params['windowId'])
                 subprocess.check_call(['xdotool', 'mousemove', '--window', win, str(int(round(params['x']))), str(int(round(params['y'])))])
@@ -255,40 +301,58 @@ for raw in sys.stdin:
             reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
         elif method == 'setValue':
             node = snapshots[params['snapshotId']][int(params['elementIndex'])]
-            if HAS_ATSPI:
-                Atspi.EditableText.set_text_contents(node, str(params.get('value', '')))
+            if not HAS_ATSPI or not Atspi.EditableText.set_text_contents(node, str(params.get('value', ''))):
+                raise RuntimeError('Element does not support setValue')
             reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
         elif method == 'performSecondaryAction':
             node = snapshots[params['snapshotId']][int(params['elementIndex'])]
             action = str(params.get('action', ''))
-            if HAS_ATSPI:
-                names = [Atspi.Action.get_action_name(node, i) for i in range(Atspi.Action.get_n_actions(node))]
-                if action in names:
-                    Atspi.Action.do_action(node, names.index(action))
+            names = [Atspi.Action.get_action_name(node, i) for i in range(Atspi.Action.get_n_actions(node))]
+            if action not in names or not Atspi.Action.do_action(node, names.index(action)):
+                raise RuntimeError('Element does not support the requested action')
             reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
-        elif method == 'scroll':
-            if not IS_WAYLAND and 'windowId' in params:
-                win = str(params['windowId'])
-                subprocess.check_call(['xdotool', 'mousemove', '--window', win, str(int(round(params['x']))), str(int(round(params['y'])))])
-                dy = int(params.get('deltaLinesY', 0))
-                if dy != 0:
-                    subprocess.check_call(['xdotool', 'click', '--window', win, '--repeat', str(abs(dy)), '4' if dy > 0 else '5'])
-            reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
+        elif method in ('scroll', 'hover', 'drag') and not IS_WAYLAND and 'windowId' in params:
+            win = str(params['windowId'])
+            def move(x, y):
+                subprocess.check_call(['xdotool', 'mousemove', '--window', win, str(int(round(x))), str(int(round(y)))])
+            if method == 'drag':
+                button = btn_code(params.get('mouseButton'))
+                move(params['fromX'], params['fromY'])
+                subprocess.check_call(['xdotool', 'mousedown', '--window', win, button])
+                try:
+                    move(params['toX'], params['toY'])
+                finally:
+                    subprocess.check_call(['xdotool', 'mouseup', '--window', win, button])
+            else:
+                move(params['x'], params['y'])
+            result = {'dispatched': True, 'verified': False}
+            if method == 'hover':
+                result.update(hoverRoute='system-pointer', systemPointerMoved=True)
+            elif method == 'scroll':
+                for delta, pos, neg in [(params['deltaLinesY'], '4', '5'), (params['deltaLinesX'], '7', '6')]:
+                    if delta != 0:
+                        subprocess.check_call(['xdotool', 'click', '--window', win, '--repeat', str(abs(delta)), pos if delta > 0 else neg])
+            reply({'id': req_id, 'result': result})
         elif method == 'typeText':
             if IS_WAYLAND:
                 subprocess.check_call(['wtype', '--', str(params.get('text', ''))])
             else:
-                subprocess.check_call(['xdotool', 'type', '--clearmodifiers', '--', str(params.get('text', ''))])
+                subprocess.check_call(['xdotool', 'type', '--window', keyboard_window, '--clearmodifiers', '--', str(params.get('text', ''))])
             reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
         elif method == 'pressKey':
             key = str(params.get('key', ''))
             if IS_WAYLAND:
                 subprocess.check_call(['wtype', '-k', key])
             else:
-                subprocess.check_call(['xdotool', 'key', '--clearmodifiers', key])
+                subprocess.check_call(['xdotool', 'key', '--window', keyboard_window, '--clearmodifiers', key])
             reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
         elif method == 'screenshot':
-            png = subprocess.check_output(['grim', '-t', 'png', '-']) if IS_WAYLAND else subprocess.check_output(['import', '-window', str(params['windowId']), 'png:-'])
+            if IS_WAYLAND:
+                box = active['bounds']
+                geometry = f'{box["x"]},{box["y"]} {box["width"]}x{box["height"]}'
+                png = subprocess.check_output(['grim', '-g', geometry, '-t', 'png', '-'])
+            else:
+                png = subprocess.check_output(['import', '-window', str(params['windowId']), 'png:-'])
             w, h = png_dims(png)
             reply({'id': req_id, 'result': {
                 'mimeType': 'image/png',
@@ -300,7 +364,7 @@ for raw in sys.stdin:
                 'coordinateSpace': 'window-points',
             }})
         else:
-            reply({'id': req_id, 'result': {'dispatched': True, 'verified': False}})
+            reply({'id': req_id, 'error': {'code': 'UNSUPPORTED_METHOD', 'message': f'{method} unavailable for this Linux desktop or target'}})
     except Exception as exc:
         reply({'id': req_id, 'error': {'code': 'NATIVE_ERROR', 'message': str(exc)}})
 `
@@ -479,6 +543,7 @@ export function createLinuxNativeChannelFactory(
     })
     const stdin = child.stdin ?? new PassThrough()
     const stdout = child.stdout ?? new PassThrough()
+    child.stderr?.resume()
     const done = child.done.then(() => undefined)
     return {
       stdin,

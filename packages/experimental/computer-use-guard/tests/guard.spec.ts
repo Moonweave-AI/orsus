@@ -80,6 +80,7 @@ function fakeTaint(taintedSessions: ReadonlySet<SessionId>): TaintService {
     stateOf,
     isTainted: session => taintedSessions.has(session.id),
     observe: () => false,
+    registerSinkDescriber: () => () => {},
     labelOf: () => undefined,
     envelopeTrust: session => (taintedSessions.has(session.id) ? 'untrusted' : 'internal'),
     verdictOf: () => ({ kind: 'pass' }),

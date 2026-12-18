@@ -10,6 +10,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import {
   DEFAULT_INPUT_DRAIN_TIMEOUT_MS,
+  EnvironmentError,
   InputLeaseController,
   type ComputerInputLeaseSnapshot,
   type ComputerTakeoverReturnReason,
@@ -30,7 +31,7 @@ import { assertNever, deepFreeze } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { ScreenSessionError } from './errors.ts'
 import type { ScreenClosedEventData, ScreenOpenedEventData, ScreenStateEvent } from './events.ts'
-import { ScreenPreferencesStore } from './preferences.ts'
+import { ScreenPreferencesStore, type RecalledScreenPreferences } from './preferences.ts'
 import { formatHostTakeoverSummary } from './takeover-notice.ts'
 import {
   HostTakeoverId,
@@ -69,12 +70,6 @@ import {
 /** Optional synchronous model image-input predicate injected into {@link ScreenSessionServiceImpl}. */
 export type ModelImageInputChecker = (provider: string, model: string) => boolean | undefined
 
-interface PauseWaiter {
-  readonly resolve: () => void
-  readonly reject: (error: Error) => void
-  readonly cleanup: () => void
-}
-
 interface HostInputLeaseBackend {
   acquireTargetInputLease(target: InputLeaseTarget, operation: EnvironmentInputOperation): TargetInputGuard
   beginTargetExclusiveInput(
@@ -101,8 +96,8 @@ interface HostInputLeaseBackend {
 interface ActiveHostTakeover {
   readonly takeoverId: HostTakeoverId
   readonly target: InputLeaseTarget
-  readonly reason: PauseCause
-  readonly startedAt: number
+  pause: Extract<ScreenState, { kind: 'paused' }>
+  following?: AbortController
   readonly leaseBackend: HostInputLeaseBackend
   token: EnvironmentInputLeaseToken | undefined
   transitionToWorking: boolean
@@ -137,7 +132,6 @@ interface ActiveScreenSession {
   teachMarkTimer: TimerHandle | undefined
   teachMarksExpiresAt: number | undefined
   lastTeachMarks: readonly ScreenMark[]
-  teachPromptIncluded: boolean
   recalledPreferences: readonly ScreenPreference[]
   preferencesContextText: string
   preferencesContextDegraded: boolean
@@ -147,7 +141,7 @@ interface ActiveScreenSession {
   closed: boolean
   takeoverCount: number
   totalTakeoverMs: number
-  readonly pauseWaiters: Set<PauseWaiter>
+  readonly pauseWaiters: Set<PromiseWithResolvers<void>>
 }
 
 const MODELS_SETTING_HINT = 'Settings › Models'
@@ -284,6 +278,8 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
   private readonly bySessionId = new Map<SessionId, ActiveScreenSession>()
   private readonly localInputLeases: InputLeaseController
   private readonly preferencesStore: ScreenPreferencesStore
+  private readonly preferenceReads = new Map<ResidentId, Promise<RecalledScreenPreferences>>()
+  private preferenceRevision = 0
   private syncingOverlayMarks = false
   private disposed = false
 
@@ -352,20 +348,13 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
   /**
    * Decide whether the full-screen `teach` vs `do` system-prompt section applies to `sessionId`.
-   * Latches `true` on the first prompt assembly while the bound screen session is in `ready` or
-   * `teaching`, keeping the system prompt stable across subsequent `working` steps and turns.
+   * The bar may have started work before the first model request. Guidance covers every active phase.
    * @param sessionId - work Session identifier being assembled.
    * @returns `true` when `screen-session:teach-or-do` should be included.
    */
   shouldIncludeTeachOrDoPrompt(sessionId: SessionId): boolean {
     const entry = this.bySessionId.get(sessionId)
-    if (entry === undefined || entry.closed) return false
-    if (entry.teachPromptIncluded) return true
-    if (entry.state.kind === 'ready' || entry.state.kind === 'teaching') {
-      entry.teachPromptIncluded = true
-      return true
-    }
-    return false
+    return entry !== undefined && !entry.closed && entry.state.kind !== 'finished'
   }
 
   /**
@@ -375,7 +364,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
    */
   preferencesContextForSession(sessionId: SessionId): string {
     const entry = this.bySessionId.get(sessionId)
-    if (entry === undefined || entry.closed) return ''
+    if (entry === undefined || entry.closed || entry.state.kind === 'finished') return ''
     return entry.preferencesContextText
   }
 
@@ -523,6 +512,9 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
   async resolveWithModelCheck(request: ScreenSessionRequest, signal?: AbortSignal): Promise<ScreenSessionSpec> {
     this.assertOpen()
+    signal?.throwIfAborted()
+    const provider = this.displayProvider()
+    let resolvedRequest = request
     if (request.modelRoute !== undefined && request.modelRoute.inputModalities === undefined) {
       validateNonBlank(request.modelRoute.provider, 'request.modelRoute.provider')
       validateNonBlank(request.modelRoute.model, 'request.modelRoute.model')
@@ -532,10 +524,16 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
         const nextRoute = info.inputModalities === undefined
           ? request.modelRoute
           : { ...request.modelRoute, inputModalities: info.inputModalities }
-        return this.resolve({ ...request, modelRoute: nextRoute })
+        resolvedRequest = { ...request, modelRoute: nextRoute }
       }
     }
-    return this.resolve(request)
+    signal?.throwIfAborted()
+    await provider?.prepareDisplays?.(signal)
+    signal?.throwIfAborted()
+    if (provider !== this.displayProvider()) {
+      throw new ScreenSessionError('The display provider changed while opening. Try again.', 'SCREEN_DISPLAY_UNAVAILABLE')
+    }
+    return this.resolve(resolvedRequest)
   }
 
   async open(spec: ScreenSessionSpec, actor: ScreenSessionActor): Promise<ScreenSessionHandle> {
@@ -559,7 +557,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       }
     }
 
-    const recalled = await this.preferencesStore.recallForSessionOpen(spec.agent)
+    const recalled = await this.readCurrentPreferences(spec.agent)
     this.assertOpen()
     if (this.bySessionId.has(spec.session)) {
       throw new ScreenSessionError(
@@ -618,7 +616,6 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       teachMarkTimer: undefined,
       teachMarksExpiresAt: undefined,
       lastTeachMarks: [],
-      teachPromptIncluded: false,
       recalledPreferences: recalled.preferences,
       preferencesContextText: recalled.contextText,
       preferencesContextDegraded: recalled.degraded,
@@ -631,15 +628,14 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       pauseWaiters: new Set(),
     }
 
-    this.entries.set(id, entry)
-    this.bySessionId.set(spec.session, entry)
-
     const openedPayload: ScreenOpenedEventData = {
       screenSessionId: id,
       spec,
       actor,
     }
     boundSession.append('screen/opened', openedPayload)
+    this.entries.set(id, entry)
+    this.bySessionId.set(spec.session, entry)
     this.emitState(entry)
 
     return {
@@ -674,6 +670,14 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
 
   acquireHostInputGuard(id: ScreenSessionId, operation: EnvironmentInputOperation): TargetInputGuard {
     const entry = this.requireEntry(id)
+    if (entry.state.kind === 'finished') throw this.finishedInputError(entry)
+    if (entry.state.kind === 'paused' || entry.state.kind === 'review') {
+      throw new EnvironmentError(
+        `Host input for screen session "${id}" is blocked during ${entry.state.kind}.`,
+        'ENVIRONMENT_INPUT_LEASED',
+        { inputLeaseOwner: entry.state.kind === 'review' ? entry.state.approval : entry.activeTakeover?.takeoverId },
+      )
+    }
     const target = this.hostTargetOf(entry)
     return this.leaseBackendFor(entry).acquireTargetInputLease(target, operation)
   }
@@ -681,7 +685,8 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
   isHostInputBlocked(id: ScreenSessionId): boolean {
     const entry = this.requireEntry(id)
     const target = this.hostTargetOf(entry)
-    return this.leaseBackendFor(entry).isTargetInputBlocked(target)
+    return entry.state.kind === 'finished' || entry.state.kind === 'review' || entry.state.kind === 'paused'
+      || this.leaseBackendFor(entry).isTargetInputBlocked(target)
   }
 
   activeHostInputLease(id: ScreenSessionId): ComputerInputLeaseSnapshot | undefined {
@@ -1007,6 +1012,7 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
               pinned: true,
               since: entry.state.since,
             }
+            if (entry.activeTakeover !== undefined) entry.activeTakeover.pause = entry.state
             this.emitState(entry)
           }
           return
@@ -1046,52 +1052,40 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
   }
 
+  private finishedInputError(entry: ActiveScreenSession): ScreenSessionError {
+    return new ScreenSessionError(
+      `Screen session "${entry.id}" has finished.`,
+      'SCREEN_SESSION_INVALID_STATE',
+      { screenSessionId: entry.id, state: 'finished' },
+    )
+  }
+
   async waitUntilNotPaused(id: ScreenSessionId, signal?: AbortSignal): Promise<void> {
     const entry = this.requireEntry(id)
-    if (signal?.aborted === true) {
-      throw abortErrorFromSignal(signal)
-    }
-    if (entry.state.kind === 'finished') {
-      throw new ScreenSessionError(
-        `Screen session "${id}" has already finished with outcome "${entry.state.outcome}".`,
-        'SCREEN_SESSION_INVALID_STATE',
-        { screenSessionId: id, state: entry.state.kind },
-      )
-    }
-    if (entry.state.kind !== 'paused') {
-      const target = this.hostTargetOf(entry)
+    const target = this.hostTargetOf(entry)
+    for (;;) {
+      if (signal?.aborted === true) throw abortErrorFromSignal(signal)
+      if (entry.state.kind === 'finished') throw this.finishedInputError(entry)
+      const local = entry.state.kind === 'paused' || entry.state.kind === 'review'
       const backend = this.leaseBackendFor(entry)
-      if (backend.isTargetInputBlocked(target)) {
-        await backend.waitForTargetInputAvailable(target, signal)
-      }
-      return
-    }
+      if (!local && !backend.isTargetInputBlocked(target)) return
 
-    await new Promise<void>((resolve, reject) => {
-      const activeSignal = signal
-      const onSignalAbort = (): void => {
-        waiter.cleanup()
-        entry.pauseWaiters.delete(waiter)
-        reject(activeSignal === undefined ? new Error('The screen session wait was aborted.') : abortErrorFromSignal(activeSignal))
-      }
-      const waiter: PauseWaiter = {
-        resolve: () => {
-          waiter.cleanup()
-          resolve()
-        },
-        reject: (error: Error) => {
-          waiter.cleanup()
-          reject(error)
-        },
-        cleanup: () => {
-          if (activeSignal !== undefined) activeSignal.removeEventListener('abort', onSignalAbort)
-        },
-      }
-      if (activeSignal !== undefined) {
-        activeSignal.addEventListener('abort', onSignalAbort, { once: true })
-      }
+      const waiter = Promise.withResolvers<void>()
+      const abort = (): void => { if (signal !== undefined) waiter.reject(abortErrorFromSignal(signal)) }
       entry.pauseWaiters.add(waiter)
-    })
+      signal?.addEventListener('abort', abort, { once: true })
+      const external = local ? undefined : new AbortController()
+      try {
+        if (external !== undefined) {
+          void backend.waitForTargetInputAvailable(target, external.signal).then(waiter.resolve, waiter.reject)
+        }
+        await waiter.promise
+      } finally {
+        external?.abort()
+        signal?.removeEventListener('abort', abort)
+        entry.pauseWaiters.delete(waiter)
+      }
+    }
   }
 
   async escPress(id: ScreenSessionId, actor?: ScreenSessionActor): Promise<EscPressResult> {
@@ -1150,7 +1144,6 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       default:
         assertNever(entry.state, 'ScreenSessionService.enterReview state')
     }
-    this.releaseActiveTakeover(entry, 'released', false)
     this.clearEscHint(entry)
     this.clearTeachMarkTimer(entry)
     entry.state = { kind: 'review', approval }
@@ -1182,27 +1175,22 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       case 'allowed-once':
       case 'rejected':
       case 'unavailable':
-        entry.pointerTravelPx = 0
-        entry.state = entry.lastStep === undefined
-          ? { kind: 'working' }
-          : { kind: 'working', step: entry.lastStep }
-        this.emitState(entry)
-        return
       case 'cancelled':
-        if (options?.handControlToPerson === true) {
-          entry.pointerTravelPx = 0
-          this.enterPaused(entry, 'manual', true)
-          return
-        }
-        entry.pointerTravelPx = 0
-        entry.state = entry.lastStep === undefined
-          ? { kind: 'working' }
-          : { kind: 'working', step: entry.lastStep }
-        this.emitState(entry)
-        return
+        break
       /* v8 ignore next -- closed-union exhaustiveness guard */
       default:
         assertNever(outcome, 'ScreenSessionService.resolveReview outcome')
+    }
+    const hold = outcome === 'unavailable' || (outcome === 'cancelled' && options?.handControlToPerson === true)
+    const paused = entry.activeTakeover?.pause
+    if (paused !== undefined) {
+      entry.state = paused
+      if (hold && !paused.pinned) this.pin(id, true)
+      else this.emitState(entry)
+    } else if (hold) {
+      this.enterPaused(entry, 'manual', true)
+    } else {
+      this.resumeWorking(entry)
     }
   }
 
@@ -1447,15 +1435,33 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     }
   }
 
+  private async readCurrentPreferences(agent: ResidentId): Promise<RecalledScreenPreferences> {
+    // Share in-flight reads only. A write during session startup invalidates the older read.
+    for (;;) {
+      this.assertOpen()
+      const revision = this.preferenceRevision
+      const read = this.preferenceReads.get(agent) ?? this.preferencesStore.recallForSessionOpen(agent)
+      this.preferenceReads.set(agent, read)
+      try {
+        const recalled = await read
+        if (revision === this.preferenceRevision) return recalled
+      } finally {
+        if (this.preferenceReads.get(agent) === read) this.preferenceReads.delete(agent)
+      }
+    }
+  }
+
   private async refreshOpenSessionPreferences(): Promise<void> {
-    for (const entry of this.entries.values()) {
-      if (entry.closed || entry.state.kind === 'finished') continue
-      const recalled = await this.preferencesStore.recallForSessionOpen(entry.spec.agent)
-      if (!this.entries.has(entry.id)) continue
+    this.preferenceRevision += 1
+    this.preferenceReads.clear()
+    const open = [...this.entries.values()].filter(entry => !entry.closed && entry.state.kind !== 'finished')
+    await Promise.all(open.map(async (entry) => {
+      const recalled = await this.readCurrentPreferences(entry.spec.agent)
+      if (entry.closed || entry.state.kind === 'finished' || this.entries.get(entry.id) !== entry) return
       entry.recalledPreferences = recalled.preferences
       entry.preferencesContextText = recalled.contextText
       entry.preferencesContextDegraded = recalled.degraded
-    }
+    }))
   }
 
   private hostTargetOf(entry: ActiveScreenSession): InputLeaseTarget {
@@ -1481,43 +1487,16 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
     const activeTakeover: ActiveHostTakeover = {
       takeoverId,
       target,
-      reason: by,
-      startedAt: since,
+      pause: { kind: 'paused', by, pinned, since },
       leaseBackend,
       token: undefined,
       transitionToWorking: true,
       finalized: false,
     }
     entry.activeTakeover = activeTakeover
-    entry.state = {
-      kind: 'paused',
-      by,
-      pinned,
-      since,
-    }
+    entry.state = activeTakeover.pause
 
-    const leasePromise = leaseBackend.beginTargetExclusiveInput(target, takeoverId, {
-      reason: by,
-      autoReleaseAfterMs: entry.spec.takeover.resumeAfterMs,
-      pinned,
-      onRelease: (release) => {
-        this.finalizeHostTakeover(entry, activeTakeover, release.returnReason, release.endedAt)
-      },
-    })
-    const installed = leaseBackend.activeTargetExclusiveInput(target)
-    if (installed !== undefined && installed.owner === takeoverId) {
-      activeTakeover.token = installed.token
-    }
-    void leasePromise.then(
-      (lease) => {
-        if (activeTakeover.token === undefined) activeTakeover.token = lease.token
-      },
-      (error: unknown) => {
-        if (activeTakeover.finalized || entry.closed) return
-        this.ctx.logger.warn(`screen-session: host input lease failed for "${entry.id}".`, error)
-      },
-    )
-
+    this.bindTakeoverLease(entry, activeTakeover)
     this.logTakeoverEvent(entry, {
       phase: 'started',
       takeoverId,
@@ -1526,6 +1505,45 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       startedAt: since,
     })
     this.emitState(entry)
+  }
+
+  private bindTakeoverLease(entry: ActiveScreenSession, activeTakeover: ActiveHostTakeover): void {
+    const { leaseBackend, target, takeoverId } = activeTakeover
+    const failed = (error: unknown): void => {
+      if (activeTakeover.finalized || entry.closed || this.disposed) return
+      this.ctx.logger.warn(`screen-session: host input lease failed for "${entry.id}".`, error)
+      this.finish(entry.id, 'failed')
+    }
+    if (leaseBackend.isTargetInputBlocked(target)) {
+      // One monitor event can interrupt several sessions attached to this display.
+      const following = new AbortController()
+      activeTakeover.following = following
+      void leaseBackend.waitForTargetInputAvailable(target, following.signal).then(() => {
+        if (activeTakeover.finalized || entry.closed || this.disposed) return
+        if (activeTakeover.pause.pinned || leaseBackend.isTargetInputBlocked(target)) {
+          this.bindTakeoverLease(entry, activeTakeover)
+          return
+        }
+        this.finalizeHostTakeover(entry, activeTakeover, 'released', this.clock.now().getTime())
+      }, failed)
+    } else {
+      const leasePromise = leaseBackend.beginTargetExclusiveInput(target, takeoverId, {
+        reason: activeTakeover.pause.by,
+        autoReleaseAfterMs: entry.spec.takeover.resumeAfterMs,
+        pinned: activeTakeover.pause.pinned,
+        onRelease: (release) => {
+          this.finalizeHostTakeover(entry, activeTakeover, release.returnReason, release.endedAt)
+        },
+      })
+      const installed = leaseBackend.activeTargetExclusiveInput(target)
+      if (installed !== undefined && installed.owner === takeoverId) {
+        activeTakeover.token = installed.token
+      }
+      void leasePromise.then(
+        (lease) => { activeTakeover.token ??= lease.token },
+        failed,
+      )
+    }
   }
 
   private renewActiveTakeover(entry: ActiveScreenSession): void {
@@ -1558,11 +1576,12 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
   ): void {
     if (active.finalized) return
     active.finalized = true
+    active.following?.abort()
     if (entry.activeTakeover === active) {
       entry.activeTakeover = undefined
     }
-    const durationMs = Math.max(0, endedAt - active.startedAt)
-    const summary = formatHostTakeoverSummary(active.reason, durationMs)
+    const durationMs = Math.max(0, endedAt - active.pause.since)
+    const summary = formatHostTakeoverSummary(active.pause.by, durationMs)
     entry.takeoverCount += 1
     entry.totalTakeoverMs += durationMs
     entry.pointerTravelPx = 0
@@ -1571,23 +1590,27 @@ export class ScreenSessionServiceImpl implements ScreenSessionService {
       phase: 'returned',
       takeoverId: active.takeoverId,
       target: 'host',
-      reason: active.reason,
+      reason: active.pause.by,
       returnReason,
-      startedAt: active.startedAt,
+      startedAt: active.pause.since,
       endedAt,
       durationMs,
       summary,
     })
 
     if (active.transitionToWorking && !entry.closed && entry.state.kind === 'paused') {
-      entry.state = entry.lastStep === undefined
-        ? { kind: 'working' }
-        : { kind: 'working', step: entry.lastStep }
-      const waiters = [...entry.pauseWaiters]
-      entry.pauseWaiters.clear()
-      for (const waiter of waiters) waiter.resolve()
-      this.emitState(entry)
+      this.resumeWorking(entry)
     }
+  }
+
+  private resumeWorking(entry: ActiveScreenSession): void {
+    entry.pointerTravelPx = 0
+    entry.state = entry.lastStep === undefined
+      ? { kind: 'working' }
+      : { kind: 'working', step: entry.lastStep }
+    for (const waiter of entry.pauseWaiters) waiter.resolve()
+    entry.pauseWaiters.clear()
+    this.emitState(entry)
   }
 
   private logTakeoverEvent(entry: ActiveScreenSession, data: HostTakeoverEventData): void {

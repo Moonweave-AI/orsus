@@ -6,7 +6,7 @@
  * support/counterexample feedback recording.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -39,6 +39,8 @@ interface RecordedNativeCall {
 
 interface StoredFactRow {
   readonly factId: string
+  readonly subjectId: string
+  readonly paused?: boolean
   readonly revision: number
   readonly statement: string
   readonly predicate: string
@@ -55,6 +57,7 @@ interface StoredFactRow {
 /** In-memory stub implementing the exact `ctx.memoryEngine` contract used by CUA procedural helpers. */
 class FakeMemoryEngine {
   readonly rows: StoredFactRow[] = []
+  readonly searchWithEvidenceGaps = vi.fn(async () => ({ candidates: [] }))
   private seq = 0
 
   async retainFact(write: Record<string, unknown>): Promise<{
@@ -91,6 +94,7 @@ class FakeMemoryEngine {
     const predicate = typeof write['predicate'] === 'string' ? write['predicate'] : 'statement'
     this.rows.push({
       factId,
+      subjectId: String(write['entity']),
       revision: 1,
       statement,
       predicate,
@@ -108,14 +112,20 @@ class FakeMemoryEngine {
 
   async queryFactsAsOf(
     _resident: string,
-    _options: {
+    options: {
       readonly validAt: string
+      readonly subjectId?: string
+      readonly predicate?: string
       readonly scopes?: readonly { readonly layer: string; readonly id: string }[] | undefined
       readonly limit?: number | undefined
     },
   ): Promise<{ readonly facts: readonly StoredFactRow[] }> {
     return {
-      facts: this.rows.filter(row => row.validTo === null && row.retentionStatus === 'active'),
+      facts: this.rows.filter(row => row.validTo === null && row.retentionStatus === 'active'
+        && (options.subjectId === undefined || row.subjectId === options.subjectId)
+        && (options.predicate === undefined || row.predicate === options.predicate)
+        && (options.scopes === undefined || options.scopes.some(s => s.layer === row.scope.layer && s.id === row.scope.id)))
+        .slice(0, options.limit),
     }
   }
 
@@ -139,6 +149,7 @@ class FakeMemoryEngine {
     await this.retainFact({
       resident: current.scope.id,
       scope: current.scope,
+      entity: current.subjectId,
       kind: 'procedure',
       statement: `${prefix}${marker}${JSON.stringify(nextPayload)}`,
       predicate: current.predicate,
@@ -323,6 +334,47 @@ async function setupCuaHarness(options: {
 }
 
 describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feedback', () => {
+  it('compiles an unbound Agent’s active routine for review in its session only', async () => {
+    const engine = new FakeMemoryEngine()
+    const h = await setupCuaHarness({ memoryEngine: engine })
+    const other = (await h.ctx.agents.create({
+      sessionId: SessionId('other-session'),
+      agentOptions: { provider: 'fixture', model: 'vision' },
+    })).agent
+    const signal = new AbortController().signal
+    await h.execTool('cua', { method: 'getApp', params: { selector: 'Mail' } })
+    await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })
+    await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'hello' } })
+    expect(await h.ctx.cuaSkillStore.compileRoutine(other, null, signal)).toMatchObject({ stepCount: 0 })
+    expect(engine.rows).toHaveLength(0)
+    expect(await h.ctx.cuaSkillStore.compileRoutine(h.agent, 'Draft Mail', signal)).toEqual({
+      skillName: 'draft-mail', stepCount: 1, pendingReview: true,
+    })
+    expect(engine.rows[0]?.scope).toEqual({ layer: 'session', id: h.agent.id })
+    expect(await h.ctx.cuaSkillStore.compileRoutine(h.agent, null, signal)).toMatchObject({ stepCount: 0 })
+    expect(engine.rows).toHaveLength(1)
+  })
+
+  it('replays both recorded scroll deltas after memory approval', async () => {
+    const engine = new FakeMemoryEngine()
+    const h = await setupCuaHarness({ memoryEngine: engine, withAttachments: true })
+    await h.execTool('cua', { method: 'getApp', params: { selector: 'Mail' } })
+    const target = { appHandle: 'app-mail', windowId: 10 }
+    await h.execTool('cua', { method: 'getState', params: target })
+    await h.execTool('cua', { method: 'screenshot', params: target })
+    const params = { ...target, x: 8, y: 8, deltaLinesX: -2, deltaLinesY: 5 }
+    const scroll = await h.execTool('cua', { method: 'scroll', params })
+    expect(scroll.isError, JSON.stringify(scroll.content)).toBe(false)
+    const saved = await h.execTool('cua_compile_skill', { skillName: 'scroll-message', persistDir: h.persistDir })
+    const procedureId = (saved.value as { procedureId: string }).procedureId
+    await engine.approveProcedureInEngine(procedureId)
+    const replay = await h.execTool('cua_replay_skill', { skillName: procedureId })
+    expect(replay.value).toMatchObject({ ok: true, outcomeRecorded: true })
+    const calls = h.fake.calls.filter(call => call.method === 'scroll')
+    expect(calls).toHaveLength(2)
+    expect(calls[1]?.params).toEqual(calls[0]?.params)
+  })
+
   it('gracefully no-ops memory ingestion and recall when ctx.memoryEngine is absent', async () => {
     const h = await setupCuaHarness()
     expect((await h.execTool('cua', { method: 'getApp', params: { selector: 'Mail' } })).isError).toBe(false)
@@ -354,6 +406,12 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
 
     const replayed = await h.execTool('cua_replay_skill', { skillName: 'mail-draft-local' })
     expect(replayed.isError, JSON.stringify(replayed.content)).toBe(false)
+    h.ctx.provide('environmentBindings' as never, { current: () => ({ data: { isolation: 'container' } }) } as never)
+    const callsBefore = h.fake.calls.length
+    const blocked = await h.execTool('cua_replay_skill', { skillName: 'mail-draft-local' })
+    expect(blocked.isError).toBe(true)
+    expect(JSON.stringify(blocked.content)).toContain('COMPUTER_ENV_UNSUPPORTED')
+    expect(h.fake.calls).toHaveLength(callsBefore)
     expect(replayed.value).toMatchObject({ ok: true, skillName: 'mail-draft-local', tokensUsed: 0 })
   })
 
@@ -384,6 +442,8 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
       readonly environmentFingerprint: Record<string, unknown>
     }
     expect(compiledVal.ingestedInMemory).toBe(true)
+    expect(compiled.value).toMatchObject({ registeredInCatalog: false })
+    expect(await readdir(h.persistDir)).toEqual([])
     expect(compiledVal.reviewState).toBe('candidate')
     expect(compiledVal.environmentFingerprint).toEqual({
       os: process.platform,
@@ -409,6 +469,9 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
       query: 'send-mail-note',
       currentFingerprint: matchingEnv,
     })).toEqual([])
+    const callsAtCompile = h.fake.calls.length
+    expect((await h.execTool('cua_replay_skill', { skillName: 'send-mail-note' })).isError).toBe(true)
+    expect(h.fake.calls).toHaveLength(callsAtCompile)
 
     // Fresh CUA runtime cannot discover or replay an unapproved candidate from memoryEngine.
     const freshBeforeApprove = await setupCuaHarness({ memoryEngine: engine, residentId })
@@ -456,6 +519,7 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
     expect(freshMismatch.fake.calls.length).toBe(callsBeforeMismatch)
 
     // Replaying in a fresh runtime against matching Mail discovers the approved procedure, runs it, and records support!
+    engine.searchWithEvidenceGaps.mockClear()
     const freshMatching = await setupCuaHarness({ memoryEngine: engine, residentId })
     expect((await freshMatching.execTool('cua', { method: 'getApp', params: { selector: 'Mail' } })).isError).toBe(false)
     const okReplay = await freshMatching.execTool('cua_replay_skill', { skillName: 'send-mail-note' })
@@ -471,6 +535,12 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
       driftDetected: false,
     })
     expect(engine.readLatestProcedurePayload(compiledVal.procedureId)?.['supportCount']).toBe(1)
+    expect(engine.searchWithEvidenceGaps).not.toHaveBeenCalled()
+    const last = engine.rows.length - 1
+    engine.rows[last] = { ...engine.rows[last]!, paused: true }
+    const callsBeforePause = freshMatching.fake.calls.length
+    expect((await freshMatching.execTool('cua_replay_skill', { skillName: compiledVal.procedureId })).isError).toBe(true)
+    expect(freshMatching.fake.calls).toHaveLength(callsBeforePause)
   }, 20_000)
 
   it('enforces cua/before-action on every replayed step (refusal halts immediately with 0 retries and 0 driver dispatches, approval gates ask, and L2 fallback keeps target metadata)', async () => {
@@ -641,6 +711,7 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
       persistDir: h.persistDir,
     })
     expect(compiled.isError).toBe(false)
+    await engine.approveProcedureInEngine((compiled.value as { readonly procedureId: string }).procedureId)
 
     // Remove the AX button from subsequent snapshots so L1 throws STALE_SNAPSHOT and escalates to L2 coords!
     omitSendButton = true

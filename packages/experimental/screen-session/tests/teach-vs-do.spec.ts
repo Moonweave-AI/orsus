@@ -116,6 +116,15 @@ describe('CU-13 teach-vs-do prompt, mark lifetime, and handoff', () => {
     ctx.screenSession.continueFromTeaching(handle.id, { followUp: 'Do it, and email it to Yuki' })
     const workingAssembly = await ctx.systemPrompt.assemble({ agent: screenAgent })
     expect(renderPrompt(workingAssembly)).toBe(readyPrompt)
+    await handle.close()
+
+    const next = await ctx.screenSession.open(ctx.screenSession.resolve({ session: screenSession.id }), HUMAN_ACTOR)
+    ctx.screenSession.startWorking(next.id)
+    const firstWorking = await ctx.systemPrompt.assemble({ agent: screenAgent })
+    expect(firstWorking.sections.find(s => s.name === SCREEN_TEACH_OR_DO_SECTION_NAME)?.text).toBe(SCREEN_TEACH_OR_DO_GUIDANCE)
+    ctx.screenSession.finish(next.id, 'done')
+    const finished = await ctx.systemPrompt.assemble({ agent: screenAgent })
+    expect(finished.sections.find(s => s.name === SCREEN_TEACH_OR_DO_SECTION_NAME)?.text).toBe('')
   })
 
   it('automatically expires cua.annotate teach marks after configurable 20 s lifetime and clears overlay marks', async () => {

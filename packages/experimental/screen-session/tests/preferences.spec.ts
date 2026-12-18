@@ -3,7 +3,7 @@
  * preference CRUD + session-open logged runtime-context recall) in `@moonweaveai/orsus-experimental-screen-session`.
  */
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import {
   createFakeClock,
@@ -68,6 +68,7 @@ class InMemoryBitemporalEngine implements Partial<OrsusMemoryEngineService> {
   readonly resolveCalls: Array<{ readonly resident: ResidentId; readonly request: EngineConflictResolutionRequest }> = []
   readonly retainCalls: MemoryWrite[] = []
   failQueries = false
+  failProfile = false
 
   private factSeq = 0
   private deletionEpoch = 0
@@ -145,6 +146,8 @@ class InMemoryBitemporalEngine implements Partial<OrsusMemoryEngineService> {
       readonly validAt: string
       readonly recordedAt?: string | undefined
       readonly query?: string | undefined
+      readonly subjectId?: string | undefined
+      readonly predicate?: string | undefined
       readonly scopes?: readonly MemoryScope[] | undefined
       readonly limit?: number | undefined
     },
@@ -155,6 +158,8 @@ class InMemoryBitemporalEngine implements Partial<OrsusMemoryEngineService> {
     const recordedAt = options.recordedAt ?? this.clock.now().toISOString()
     const matching = this.versions.filter((row) => {
       if (row.retentionStatus !== 'active') return false
+      if (options.subjectId !== undefined && options.subjectId !== row.subjectId) return false
+      if (options.predicate !== undefined && options.predicate !== row.predicate) return false
       if (row.validTo !== null && row.validTo <= options.validAt) return false
       if (row.recordedTo !== null && row.recordedTo <= recordedAt) return false
       if (options.scopes !== undefined && options.scopes.length > 0) {
@@ -257,6 +262,7 @@ class InMemoryBitemporalEngine implements Partial<OrsusMemoryEngineService> {
       readonly limit?: number | undefined
     },
   ): Promise<readonly EngineMentalModelItem[]> {
+    if (this.failProfile) return Promise.reject(new Error('Profile unavailable'))
     const filtered = this.profileModels.filter((model) => {
       if (options?.kind !== undefined && model.modelKind !== options.kind) return false
       if (options?.scopes !== undefined && options.scopes.length > 0) {
@@ -347,6 +353,56 @@ describe('MM-4 "How you like things done" global pinned preferences', () => {
     await expect(ctx.screenSession.clearPreferences()).rejects.toMatchObject({
       code: 'SCREEN_MEMORY_UNAVAILABLE',
     })
+  })
+
+  it('shares concurrent reads per resident and refreshes a stale session startup after a preference change', async () => {
+    const ctx = new Context()
+    disposables.push(ctx)
+    const clock = createFakeClock(new Date('2026-12-16T12:00:00Z'))
+    const engine = new InMemoryBitemporalEngine(clock)
+    const reads = vi.spyOn(engine, 'queryFactsAsOf')
+    const profiles = vi.spyOn(engine, 'listMentalModels')
+    await ctx.plugin(SessionStore)
+    ctx.provide('memoryEngine', engine as Partial<OrsusMemoryEngineService> as OrsusMemoryEngineService)
+    await ctx.plugin(createScreenSessionPlugin({ clock }), Config({}))
+    ctx.screenSession.registerDisplayProvider(new FakeDisplayProvider({ clock }))
+    const open = () => ctx.screenSession.open(ctx.screenSession.resolve({}), HUMAN_ACTOR)
+    const handles = await Promise.all([open(), open(), open()])
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(profiles).toHaveBeenCalledTimes(1)
+    const deferred = Promise.withResolvers<EngineFactsAsOfResult>()
+    reads.mockReturnValueOnce(deferred.promise)
+    const pending = open()
+    expect(reads).toHaveBeenCalledTimes(2)
+    const pref = await ctx.screenSession.addPreference('Use the left display')
+    expect(reads).toHaveBeenCalledTimes(3)
+    const now = clock.now().toISOString()
+    deferred.resolve({ validAt: now, recordedAt: now, facts: [] })
+    for (const handle of [...handles, await pending]) {
+      expect(handle.snapshot()?.recalledPreferences).toMatchObject([{ factId: pref.factId }])
+    }
+  })
+
+  it('reads one slot independently of the recall limit, explicit unpins and unrelated global facts', async () => {
+    const ctx = new Context()
+    disposables.push(ctx)
+    const clock = createFakeClock(new Date('2026-12-16T12:00:00Z'))
+    const engine = new InMemoryBitemporalEngine(clock)
+    engine.addUnrelatedGlobalFact('First unrelated fact')
+    await ctx.plugin(SessionStore)
+    ctx.provide('memoryEngine', engine as Partial<OrsusMemoryEngineService> as OrsusMemoryEngineService)
+    await ctx.plugin(createScreenSessionPlugin({ clock }), Config({ preferences: { maxFacts: 1 } }))
+    const first = await ctx.screenSession.addPreference('Mail rule', { key: 'mail' })
+    const slot = { key: 'computer-use-settings' }
+    const second = await ctx.screenSession.addPreference('Browser rule', slot)
+    expect((await ctx.screenSession.listPreferences()).map(p => p.factId)).toEqual([first.factId])
+    expect((await ctx.screenSession.listPreferences(slot)).map(p => p.factId)).toEqual([second.factId])
+    const edited = await ctx.screenSession.updatePreference(second.factId, 'Updated browser rule', slot)
+    const index = engine.versions.findIndex(v => v.factId === edited.preference.factId)
+    engine.versions[index] = { ...engine.versions[index]!, pinned: false }
+    expect(await ctx.screenSession.listPreferences(slot)).toEqual([])
+    engine.versions[index] = { ...engine.versions[index], pinned: true, trust: 'untrusted' }
+    expect(await ctx.screenSession.listPreferences(slot)).toEqual([])
   })
 
   it('stores global pinned preferences, supersedes on edit without in-place mutation, and runs forgetWithClosure on remove/clear', async () => {
@@ -512,8 +568,9 @@ describe('MM-4 "How you like things done" global pinned preferences', () => {
     expect(requestText).toContain('Always save exported PDFs to ~/Documents')
     expect(requestText).toContain('Prefers concise confirmation messages and Apple Mail')
 
-    // Live preference edit refreshes the open screen session context immediately.
+    engine.failProfile = true
     await ctx.screenSession.updatePreference(pref.factId, 'Save PDFs to ~/Desktop/Review')
+    expect(handle.snapshot()?.preferencesContextDegraded).toBe(true)
     expect(handle.snapshot()?.recalledPreferences?.map(p => p.statement)).toEqual([
       'Save PDFs to ~/Desktop/Review',
     ])

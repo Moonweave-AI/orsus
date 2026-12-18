@@ -1248,10 +1248,6 @@
               "description": "Optional display identifier for fullDisplay operations; omit to use the active display."
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
           "additionalProperties": false
         }
       },

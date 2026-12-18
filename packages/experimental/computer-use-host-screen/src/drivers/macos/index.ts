@@ -13,7 +13,7 @@ import {
   createSharedNativeChannel,
   macosNativePackageRoot,
   nativeHostArchitecture,
-  prepareNativeExecutable,
+  resolveNativeExecutable,
 } from '@moonweaveai/orsus-experimental-cua-macos'
 import { DisplayId, type DisplayInfo, type PersonInput } from '@moonweaveai/orsus-experimental-screen-session/types'
 import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
@@ -248,6 +248,8 @@ export interface MacosHostScreenDriverOptions {
   readonly config: ResolvedConfig
   /** Optional prepared native helper executable path override (defaults to `config.helperPath` or prepared binary). */
   readonly helperPath?: string | undefined
+  /** Optional native executable resolver for embedded runtimes and isolated tests. */
+  readonly resolveExecutable?: ((signal: AbortSignal) => Promise<string>) | undefined
   /** Optional native channel factory override (defaults to `createSharedNativeChannel`). */
   readonly createChannel?: NativeChannelFactory | undefined
   /** Optional clock owning monitor poll timers (defaults to `systemClock`). */
@@ -259,37 +261,29 @@ export interface MacosHostScreenDriverOptions {
 }
 
 /**
- * Prepare (if needed) and create the macOS {@link HostScreenDriver} connected to the extended
- * `dsh-cua-native` Swift helper.
+ * Register the macOS driver without building or launching the Swift helper.
  * @param options - subprocess runtime, resolved config, and optional overrides.
- * @param signal - optional cancellation signal for native binary preparation.
- * @returns ready macOS {@link HostScreenDriver}.
+ * @param signal - cancellation signal for driver creation.
+ * @returns driver that prepares its executable on the first operation.
  */
-export async function createMacosHostScreenDriver(
+export function createMacosHostScreenDriver(
   options: MacosHostScreenDriverOptions,
   signal?: AbortSignal,
 ): Promise<HostScreenDriver> {
-  const { config, subprocess } = options
-  let helperPath = options.helperPath ?? config.helperPath
-  if (helperPath === undefined) {
-    const architecture = nativeHostArchitecture(process.platform, process.arch)
-    helperPath = await prepareNativeExecutable({
-      packageRoot: macosNativePackageRoot(),
-      architecture,
-      subprocess,
-      timeoutMs: config.buildTimeoutMs,
-      graceMs: config.graceMs,
-      signal: signal ?? new AbortController().signal,
-    })
+  if (signal?.aborted) {
+    const reason: unknown = signal.reason
+    return Promise.reject(reason instanceof Error ? reason : new DOMException('Cancelled', 'AbortError'))
   }
-  return new MacosHostScreenDriver(helperPath, options)
+  return Promise.resolve(new MacosHostScreenDriver(options))
 }
 
 class MacosHostScreenDriver implements HostScreenDriver {
   readonly platform = 'macos' as const
   readonly capabilities = MACOS_HOST_SCREEN_CAPABILITIES
 
-  private readonly nativeConfig: NativeClientConfig
+  private readonly nativeConfig: Omit<NativeClientConfig, 'helperPath'>
+  private readonly resolveExecutable: (signal: AbortSignal) => Promise<string>
+  private helperPath: string | undefined
   private readonly createChannel: NativeChannelFactory
   private readonly clock: Clock
   private readonly resolveExcludedPids: () => readonly number[]
@@ -304,19 +298,28 @@ class MacosHostScreenDriver implements HostScreenDriver {
   private monitorClient: NativeClient | undefined
   private monitorRunning = false
   private monitorPollTimer: TimerHandle | undefined
-  private monitorPollingInFlight = false
+  private monitorPollingInFlight: Promise<void> | undefined
+  private monitorDenied = false
   private lastReconfigurationCount: number | undefined
   private disposed = false
 
-  constructor(helperPath: string, options: MacosHostScreenDriverOptions) {
+  constructor(options: MacosHostScreenDriverOptions) {
     this.config = options.config
     this.owner = { subprocess: options.subprocess }
     this.createChannel = options.createChannel ?? createSharedNativeChannel
     this.clock = options.clock ?? systemClock
     this.resolveExcludedPids = options.resolveExcludedPids ?? (() => resolveDefaultOrsusPids(options.config))
     this.log = options.log
+    this.helperPath = options.helperPath ?? options.config.helperPath
+    this.resolveExecutable = options.resolveExecutable ?? (signal => resolveNativeExecutable({
+      packageRoot: macosNativePackageRoot(),
+      architecture: nativeHostArchitecture(process.platform, process.arch),
+      subprocess: options.subprocess,
+      timeoutMs: options.config.buildTimeoutMs,
+      graceMs: options.config.graceMs,
+      signal,
+    }))
     this.nativeConfig = {
-      helperPath,
       cwd: process.cwd(),
       timeoutMs: options.config.requestTimeoutMs,
       connectTimeoutMs: options.config.connectTimeoutMs,
@@ -329,12 +332,19 @@ class MacosHostScreenDriver implements HostScreenDriver {
     }
   }
 
-  private ensureOpsClient(): NativeClient {
+  private async openClient(signal: AbortSignal): Promise<NativeClient> {
+    const helperPath = this.helperPath ?? await this.resolveExecutable(signal)
+    signal.throwIfAborted()
+    this.helperPath = helperPath
+    return new NativeClient(this.owner, { ...this.nativeConfig, helperPath }, this.createChannel, this.log)
+  }
+
+  private async ensureOpsClient(signal: AbortSignal): Promise<NativeClient> {
     if (this.disposed) {
       throw new HostScreenDriverError('HELPER_CRASHED', 'macOS host-screen driver has been disposed.')
     }
     if (this.opsClient === undefined || this.opsClient.disposed) {
-      this.opsClient = new NativeClient(this.owner, this.nativeConfig, this.createChannel, this.log)
+      this.opsClient = await this.openClient(signal)
     }
     return this.opsClient
   }
@@ -348,7 +358,7 @@ class MacosHostScreenDriver implements HostScreenDriver {
     combined.throwIfAborted()
     const run = async (): Promise<JsonValue> => {
       combined.throwIfAborted()
-      const client = this.ensureOpsClient()
+      const client = await this.ensureOpsClient(combined)
       try {
         return await client.request(method, params, combined)
       } catch (error) {
@@ -435,11 +445,19 @@ class MacosHostScreenDriver implements HostScreenDriver {
     displayId?: DisplayId,
     signal?: AbortSignal,
   ): Promise<HostScreenTargetInspection> {
-    const params: Record<string, JsonValue> = {
-      x,
-      y,
-      ...(displayId === undefined ? {} : { displayId: String(displayId) }),
-    }
+    return await this.readTarget({ x, y }, displayId, signal)
+  }
+
+  async inspectFocusedTarget(displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection> {
+    return await this.readTarget({}, displayId, signal)
+  }
+
+  private async readTarget(
+    point: Record<string, JsonValue>,
+    displayId?: DisplayId,
+    signal?: AbortSignal,
+  ): Promise<HostScreenTargetInspection> {
+    const params = { ...point, ...(displayId === undefined ? {} : { displayId: String(displayId) }) }
     const raw = await this.requestOps('inspectDisplayTarget', params, signal)
     const parsed = InspectTargetSchema.parse(raw)
     return {
@@ -543,17 +561,21 @@ class MacosHostScreenDriver implements HostScreenDriver {
   }
 
   subscribePersonInput(handler: PersonInputHandler): () => void {
+    const first = this.personListeners.size === 0
     this.personListeners.add(handler)
-    this.ensureMonitorLoop()
+    if (first) {
+      this.monitorDenied = false
+      this.stopMonitorTimer()
+      this.ensureMonitorLoop()
+    }
     return () => {
-      this.personListeners.delete(handler)
+      if (!this.personListeners.delete(handler) || this.personListeners.size !== 0) return
       this.maybeStopMonitorLoop()
     }
   }
 
   subscribeDisplayChanges(handler: DisplayChangeHandler): () => void {
     this.displayChangeListeners.add(handler)
-    this.ensureMonitorLoop()
     return () => {
       this.displayChangeListeners.delete(handler)
       this.maybeStopMonitorLoop()
@@ -583,6 +605,7 @@ class MacosHostScreenDriver implements HostScreenDriver {
     this.disposed = true
     this.lifetime.abort()
     this.stopMonitorTimer()
+    await Promise.allSettled([this.monitorPollingInFlight, this.opsQueue])
     this.personListeners.clear()
     this.displayChangeListeners.clear()
     const ops = this.opsClient
@@ -597,24 +620,22 @@ class MacosHostScreenDriver implements HostScreenDriver {
   }
 
   private ensureMonitorLoop(): void {
-    if (this.disposed || this.monitorPollTimer !== undefined) return
-    this.scheduleNextPoll()
+    if (this.disposed || this.monitorPollTimer !== undefined || this.monitorPollingInFlight !== undefined) return
+    const active = this.personListeners.size > 0 && !this.monitorDenied
+    if (this.personListeners.size === 0 && !this.monitorRunning) return
+    this.monitorPollTimer = this.clock.setTimeout(() => {
+      this.monitorPollTimer = undefined
+      this.pollMonitor()
+    }, active || this.monitorRunning ? this.config.monitorPollIntervalMs : this.config.displayPollIntervalMs)
   }
 
   private maybeStopMonitorLoop(): void {
-    if (this.personListeners.size > 0 || this.displayChangeListeners.size > 0) return
+    if (this.personListeners.size > 0) return
     this.stopMonitorTimer()
-    const monitor = this.monitorClient
-    this.monitorClient = undefined
-    const wasRunning = this.monitorRunning
-    this.monitorRunning = false
-    if (monitor !== undefined) {
-      void (async () => {
-        if (wasRunning && !monitor.disposed) {
-          await monitor.request('stopPersonMonitor', {}, AbortSignal.timeout(this.config.graceMs)).catch(() => {})
-        }
-        await monitor.dispose().catch(() => {})
-      })()
+    if (this.monitorRunning && !this.disposed && this.monitorPollingInFlight === undefined) {
+      this.pollMonitor()
+    } else {
+      this.ensureMonitorLoop()
     }
   }
 
@@ -625,58 +646,51 @@ class MacosHostScreenDriver implements HostScreenDriver {
     }
   }
 
-  private scheduleNextPoll(): void {
-    if (this.disposed || (this.personListeners.size === 0 && this.displayChangeListeners.size === 0)) {
-      this.monitorPollTimer = undefined
-      return
-    }
-    this.monitorPollTimer = this.clock.setTimeout(() => {
-      this.monitorPollTimer = undefined
-      void this.pollMonitorOnce().catch(() => undefined).finally(() => {
-        this.scheduleNextPoll()
-      })
-    }, this.config.monitorPollIntervalMs)
+  private pollMonitor(): void {
+    this.monitorPollingInFlight = this.pollMonitorOnce().catch((error: unknown) => {
+      if (this.disposed) return
+      if (error instanceof NativeError && error.code === 'PERMISSION_DENIED') this.monitorDenied = true
+      this.log?.('[host-screen.monitor] poll error: ' + (error instanceof Error ? error.message : String(error)))
+    }).finally(() => {
+      this.monitorPollingInFlight = undefined
+      this.ensureMonitorLoop()
+    })
   }
 
   private async pollMonitorOnce(): Promise<void> {
-    if (this.disposed || this.monitorPollingInFlight) return
-    this.monitorPollingInFlight = true
-    try {
-      if (this.monitorClient === undefined || this.monitorClient.disposed) {
-        this.monitorClient = new NativeClient(this.owner, this.nativeConfig, this.createChannel, this.log)
-        this.monitorRunning = false
-      }
-      if (this.personListeners.size > 0 && !this.monitorRunning) {
-        await this.monitorClient.request(
-          'startPersonMonitor',
-          { syntheticEventTag: this.config.syntheticEventTag },
-          this.lifetime.signal,
-        )
-        this.monitorRunning = true
-      }
-      const raw = await this.monitorClient.request('pollPersonEvents', { maxEvents: 256 }, this.lifetime.signal)
-      const polled = PollPersonEventsSchema.parse(raw)
-      for (const event of polled.events) {
-        this.emitPersonInput(toPersonInput(event))
-      }
-      if (this.lastReconfigurationCount === undefined) {
-        this.lastReconfigurationCount = polled.reconfigurationCount
-      } else if (polled.reconfigurationCount !== this.lastReconfigurationCount) {
-        this.lastReconfigurationCount = polled.reconfigurationCount
-        const reconfigRaw = await this.monitorClient.request('getDisplayReconfigurationCount', {}, this.lifetime.signal)
-        const reconfig = ReconfigurationSchema.parse(reconfigRaw)
-        const changeEvent: DisplayChangeEvent = {
-          count: reconfig.count,
-          displays: reconfig.displays.map(toDisplayInfo),
-          changedAt: reconfig.lastChangedAt ?? this.clock.now().getTime(),
-        }
-        this.emitDisplayChange(changeEvent)
-      }
-    } catch (error) {
-      // Monitor polling errors must not crash the Host process; log and retry on the next tick.
-      this.log?.(`[host-screen.monitor] poll error: ${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      this.monitorPollingInFlight = false
+    if (this.monitorClient === undefined || this.monitorClient.disposed) {
+      this.monitorClient = await this.openClient(this.lifetime.signal)
+      this.monitorRunning = false
+    }
+    const client = this.monitorClient
+    if (this.personListeners.size === 0 && !this.monitorRunning) return
+    if (this.personListeners.size === 0) {
+      await client.request('stopPersonMonitor', {}, this.lifetime.signal)
+      this.monitorRunning = false
+      return
+    }
+    if (this.personListeners.size > 0 && !this.monitorRunning && !this.monitorDenied) {
+      await client.request('startPersonMonitor', { syntheticEventTag: this.config.syntheticEventTag }, this.lifetime.signal)
+      if (this.monitorClient !== client) return
+      this.monitorRunning = true
+    }
+    const raw = await client.request('pollPersonEvents', { maxEvents: 256 }, this.lifetime.signal)
+    if (this.monitorClient !== client) return
+    const polled = PollPersonEventsSchema.parse(raw)
+    this.monitorRunning = polled.running
+    for (const event of polled.events) this.emitPersonInput(toPersonInput(event))
+    if (this.lastReconfigurationCount === undefined) {
+      this.lastReconfigurationCount = polled.reconfigurationCount
+    } else if (polled.reconfigurationCount !== this.lastReconfigurationCount) {
+      const reconfigRaw = await client.request('getDisplayReconfigurationCount', {}, this.lifetime.signal)
+      if (this.monitorClient !== client) return
+      const reconfig = ReconfigurationSchema.parse(reconfigRaw)
+      this.lastReconfigurationCount = reconfig.count
+      this.emitDisplayChange({
+        count: reconfig.count,
+        displays: reconfig.displays.map(toDisplayInfo),
+        changedAt: reconfig.lastChangedAt ?? this.clock.now().getTime(),
+      })
     }
   }
 

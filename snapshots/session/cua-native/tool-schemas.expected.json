@@ -355,9 +355,9 @@
                         "minimum": 0
                       },
                       "relative": {
+                        "description": "Omitted or false uses pixels in the latest display screenshot returned by this tool (requires fullDisplay).",
                         "type": "boolean",
-                        "const": false,
-                        "description": "Omitted or false uses pixels in the latest display screenshot returned by this tool (requires fullDisplay)."
+                        "const": false
                       }
                     },
                     "required": [
@@ -1904,7 +1904,7 @@
     },
     {
       "name": "cua_compile_skill",
-      "description": "Compile the Agent’s recorded verified CUA GUI trajectory into a parameterized zero-token deterministic verify_and_retry skill persisted to ~/.orsus/skills and registered in ctx.skills.",
+      "description": "Compile this Agent’s recorded CUA steps into a deterministic verify_and_retry skill. With Memory enabled, a person must approve it before replay. Otherwise, save it locally and register it in the skill catalog.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1928,7 +1928,7 @@
           },
           "persistDir": {
             "type": "string",
-            "description": "Optional persistence directory; defaults to ~/.orsus/skills."
+            "description": "Local skill directory when Memory is disabled. Defaults to ~/.orsus/skills."
           }
         },
         "additionalProperties": false
@@ -1936,13 +1936,13 @@
     },
     {
       "name": "cua_replay_skill",
-      "description": "Deterministically replay a compiled CUA skill at 0 reasoning tokens with L0 -> L1 -> L2 anchor fallback and verify_and_retry assertions.",
+      "description": "Replay a local or Memory-approved CUA skill with L0 -> L1 -> L2 anchor fallback and verify_and_retry assertions. A mismatch with the recorded environment blocks replay.",
       "parameters": {
         "type": "object",
         "properties": {
           "skillName": {
             "type": "string",
-            "description": "Name of the compiled CUA skill."
+            "description": "Compiled CUA skill name or approved procedure ID."
           },
           "appHandle": {
             "type": "string",

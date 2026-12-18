@@ -113,6 +113,32 @@ describe('L5 CuaTraceRecorder & deterministic skill compiler', () => {
     ])
   })
 
+  it('does not repeat input after an unknown driver outcome or a failed post-action observation', async () => {
+    const recorder = new CuaTraceRecorder()
+    const id = recorder.startTrace({ name: 'open-dashboard', description: 'Open dashboard' })
+    recorder.recordStep(id, {
+      preStateHash: 'before', postStateHash: 'after', intent: 'Open dashboard', action: 'click', tier: 'L1',
+      semanticAnchor: { role: 'button', name: 'Dashboard' }, postAssertion: { requireStateChange: true },
+      latencyMs: 1, verified: true,
+    })
+    const skill = compileTraceToSkill(recorder.finishTrace(id))
+    for (const failAfterDispatch of [false, true]) {
+      let attempts = 0
+      const result = await replayCompiledSkill(skill, {
+        executeStep: async () => {
+          attempts += 1
+          if (!failAfterDispatch) throw new Error('Timed out')
+        },
+        observeState: async () => {
+          if (attempts > 0) throw new Error('Observation failed')
+          return { stateHash: 'before', nodes: [] }
+        },
+      })
+      expect(result).toMatchObject({ ok: false, retries: 0 })
+      expect(attempts).toBe(1)
+    }
+  })
+
   it('registers compiled skills into ctx.skills, updates ctx.cuaRouter count, and persists atomically', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'cua-skill-'))
     const ctx = new Context()

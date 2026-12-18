@@ -32,6 +32,7 @@ export type HostScreenErrorCode =
   | 'DISPLAY_NOT_FOUND'
   | 'DISPLAY_UNAVAILABLE'
   | 'APP_PROVIDER_UNAVAILABLE'
+  | 'COMPUTER_ENV_UNSUPPORTED'
   | 'PERMISSION_DENIED'
   | 'INVALID_ARGUMENT'
 
@@ -327,6 +328,13 @@ export interface HostScreenDriver {
     displayId?: DisplayId,
     signal?: AbortSignal,
   ): Promise<HostScreenTargetInspection>
+  /**
+   * Inspect the destination for keyboard input without pointer coordinates before user review.
+   * @param displayId - display associated with the last capture.
+   * @param signal - cancels inspection before dispatch.
+   * @returns focused target metadata when available.
+   */
+  inspectFocusedTarget?(displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection | undefined>
   /**
    * Dispatch one display-level input action through the 3-tier routing stack.
    * @param displayId - optional target display id.

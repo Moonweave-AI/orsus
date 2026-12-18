@@ -185,19 +185,29 @@ export class HostScreenTakeoverCoordinator {
    */
   mount(ctx: Context): () => void {
     let active = true
+    let unsubscribe: (() => void) | undefined
+    const syncMonitor = (): void => {
+      const needed = this.screenSession.list().some(({ state }) => state.kind === 'working' || state.kind === 'paused')
+      if (needed) {
+        unsubscribe ??= this.hostScreen.subscribePersonInput((event) => { this.handlePersonInput(event) })
+      } else {
+        unsubscribe?.()
+        unsubscribe = undefined
+      }
+    }
     const disposeEffect = ctx.effect(() => [
-      this.hostScreen.subscribePersonInput((event) => {
-        this.handlePersonInput(event)
-      }),
       ctx.on('screen/state', (event) => {
         this.handleScreenState(event)
+        syncMonitor()
       }),
+      () => { unsubscribe?.() },
       () => {
         if (!active) return
         active = false
         this.dispose()
       },
     ], 'computer-use-host-screen.takeover-coordinator')
+    syncMonitor()
     return () => {
       if (!active) return
       active = false

@@ -11,7 +11,7 @@ import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/orsus-
 import type { DisplayBounds, DisplayId } from '@moonweaveai/orsus-experimental-screen-session/types'
 import type {} from '@moonweaveai/orsus-llm'
 import { assertNever } from '@moonweaveai/orsus-util-values'
-import sharp, { type OutputInfo } from 'sharp'
+import sharp, { type OutputInfo, type Sharp } from 'sharp'
 import type { ResolvedConfig } from './config.ts'
 import {
   HostScreenDriverError,
@@ -99,7 +99,14 @@ export async function encodeImageBuffer(
   format: HostScreenImageFormat,
   quality: number,
 ): Promise<EncodedBufferResult> {
-  const pipeline = sharp(input)
+  return await encodePipeline(sharp(input), format, quality)
+}
+
+async function encodePipeline(
+  pipeline: Sharp,
+  format: HostScreenImageFormat,
+  quality: number,
+): Promise<EncodedBufferResult> {
   let output: { data: Buffer; info: OutputInfo }
   switch (format) {
     case 'webp':
@@ -162,7 +169,7 @@ export async function prepareModelScreenshotFrame(
   signal.throwIfAborted()
 
   const refs = await admitEncodedImages(attachments, [{
-    data: Buffer.from(encoded.bytes).toString('base64'),
+    data: Buffer.from(encoded.bytes.buffer, encoded.bytes.byteOffset, encoded.bytes.byteLength).toString('base64'),
     mediaType: encoded.mimeType,
   }])
   signal.throwIfAborted()
@@ -190,13 +197,12 @@ export async function prepareModelScreenshotFrame(
 }
 
 /**
- * Bounded in-memory LRU cache of full-resolution display frames supporting zero-recapture zoom crops
+ * Bounded in-memory cache of full-resolution display frames supporting zero-recapture zoom crops
  * keyed by either display id or session/agent alias.
  */
 export class HostScreenFrameCache {
   private readonly frames = new Map<string, CachedFullFrame>()
-  private readonly order: string[] = []
-  private readonly aliases = new Map<string, string>()
+  private order: CachedFullFrame[] = []
 
   /**
    * @param maxCachedFrames - maximum distinct full-resolution frames retained in memory.
@@ -215,23 +221,18 @@ export class HostScreenFrameCache {
    * @param aliasKeys - optional secondary lookup keys (such as session or agent ids).
    */
   put(frame: CachedFullFrame, aliasKeys: readonly string[] = []): void {
-    const primaryKey = String(frame.displayId)
-    this.frames.set(primaryKey, frame)
-    const existingIdx = this.order.indexOf(primaryKey)
-    if (existingIdx >= 0) this.order.splice(existingIdx, 1)
-    this.order.push(primaryKey)
+    this.frames.set(String(frame.displayId), frame)
     for (const alias of aliasKeys) {
-      if (alias.length > 0 && alias !== primaryKey) {
-        this.aliases.set(alias, primaryKey)
-      }
+      if (alias.length > 0) this.frames.set(alias, frame)
     }
+    // Session aliases retain their exact capture even when a preview or another agent recaptures the same display.
+    const retained = new Set(this.frames.values())
+    this.order = this.order.filter(previous => previous !== frame && retained.has(previous))
+    this.order.push(frame)
     while (this.order.length > this.maxCachedFrames) {
       const evicted = this.order.shift()
-      if (evicted !== undefined) {
-        this.frames.delete(evicted)
-        for (const [alias, target] of this.aliases) {
-          if (target === evicted) this.aliases.delete(alias)
-        }
+      for (const [key, previous] of this.frames) {
+        if (previous === evicted) this.frames.delete(key)
       }
     }
   }
@@ -242,26 +243,18 @@ export class HostScreenFrameCache {
    * @returns cached frame or `undefined`.
    */
   get(key: string): CachedFullFrame | undefined {
-    const resolvedKey = this.aliases.get(key) ?? key
-    const direct = this.frames.get(resolvedKey)
-    if (direct !== undefined) return direct
-    if (key.length === 0) {
-      const latest = this.order.at(-1)
-      return latest === undefined ? undefined : this.frames.get(latest)
-    }
-    return undefined
+    return key.length === 0 ? this.order.at(-1) : this.frames.get(key)
   }
 
   /** Number of distinct full-resolution frames currently retained in memory. */
   get size(): number {
-    return this.frames.size
+    return this.order.length
   }
 
   /** Discard all cached frames and aliases (for example after display reconfiguration or disposal). */
   clear(): void {
     this.frames.clear()
     this.order.length = 0
-    this.aliases.clear()
   }
 
   /**
@@ -306,16 +299,13 @@ export class HostScreenFrameCache {
     }
     const format = options.format ?? this.defaultFormat
     const quality = options.quality ?? this.defaultQuality
-    const extracted = await sharp(cached.bytes)
-      .extract({ left, top, width, height })
-      .toBuffer()
-    options.signal?.throwIfAborted()
-    const encoded = await encodeImageBuffer(extracted, format, quality)
+    const extracted = sharp(cached.bytes).extract({ left, top, width, height })
+    const encoded = await encodePipeline(extracted, format, quality)
     options.signal?.throwIfAborted()
     return {
       displayId: cached.displayId,
       mimeType: encoded.mimeType,
-      dataBase64: Buffer.from(encoded.bytes).toString('base64'),
+      dataBase64: Buffer.from(encoded.bytes.buffer, encoded.bytes.byteOffset, encoded.bytes.byteLength).toString('base64'),
       bytes: encoded.bytes,
       pixelWidth: encoded.width,
       pixelHeight: encoded.height,

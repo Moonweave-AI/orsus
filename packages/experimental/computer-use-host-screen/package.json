@@ -41,6 +41,7 @@
     "@moonweaveai/orsus-util-time": "workspace:*",
     "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
+    "koffi": "3.1.1",
     "sharp": "^0.35.3",
     "zod": "^4.4.3"
   },
@@ -49,12 +50,21 @@
     "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-computer-use": "workspace:*",
     "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
+    "@moonweaveai/orsus-experimental-taint": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*",
-    "@moonweaveai/orsus-tools": "workspace:*"
+    "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
     "@moonweaveai/orsus-experimental-screen-session": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-experimental-taint": {
+      "optional": true
+    },
+    "@moonweaveai/orsus-user-approval": {
       "optional": true
     },
     "@moonweaveai/orsus-subprocess": {
@@ -66,11 +76,13 @@
     "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
     "@moonweaveai/orsus-attachment-local": "workspace:*",
+    "@moonweaveai/orsus-experimental-taint": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-subprocess": "workspace:*",
     "@moonweaveai/orsus-subprocess-local": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*",
     "@moonweaveai/orsus-tools": "workspace:*",
+    "@moonweaveai/orsus-user-approval": "workspace:*",
     "@moonweaveai/orsus-user-questions": "workspace:*",
     "tsdown": "^0.15.0",
     "typescript": "^5.8.2"

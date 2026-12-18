@@ -6,7 +6,7 @@
  * Wayland portal restore-token persistence, degraded limitations notice, and missing-portal errors.
  */
 
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CuaMouseButton } from '@moonweaveai/orsus-cua/api'
@@ -16,6 +16,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { resolveConfig } from '../src/config.ts'
 import {
   createLinuxHostScreenDriver,
+  createLiveX11NativeBackend,
   describeLinuxSessionNotice,
   detectLinuxSessionType,
   FileRestoreTokenStore,
@@ -919,6 +920,10 @@ describe('CU-5 Linux native-adapter pure parsers and scrubbed child env', () => 
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'scroll', x: 10, y: 10, deltaLinesX: 1, deltaLinesY: -2 })
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'hover', x: 5, y: 6 })
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'pressKey', key: 'Return', modifiers: ['control'] })
+    await expect(x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'unverified' }))
+      .rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    expect(x11State.xtestLog).not.toContain('type:unverified')
+    x11State.focusedTarget = { app: { name: 'Editor' }, role: 'text', isSecureField: false }
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'hello' })
     await x11Driver.dispatchInput(DisplayId('DP-1'), { kind: 'setValue', x: 4, y: 4, value: 'world' })
     expect(x11State.xinputQueryCalls).toBe(1)
@@ -934,6 +939,7 @@ describe('CU-5 Linux native-adapter pure parsers and scrubbed child env', () => 
 
     // Wayland remaining actions (scroll, pressKey, typeText, setValue, displayUnderPointer, displayChanges, dispose).
     const { backend: wlBackend, state: wlState } = createMockWaylandBackend(png)
+    wlState.focusedTarget = { app: { name: 'Editor' }, role: 'text', isSecureField: false }
     const store = new InMemoryRestoreTokenStore({ screencast: 'tok-a' })
     store.clear('screencast')
     expect(store.load('screencast')).toBeUndefined()
@@ -998,8 +1004,130 @@ describe('CU-5 Linux native-adapter pure parsers and scrubbed child env', () => 
     expect(typeReceipt.tier).toBe(2)
     expect(keyReceipt.tier).toBe(2)
     expect(state.xSendCalls.map(call => call.windowId)).toEqual([agentWindowId, agentWindowId, agentWindowId])
+    state.xSendAccepts = false
+    await expect(driver.dispatchInput(DisplayId('DP-1'), { kind: 'typeText', text: 'wrong destination' }))
+      .rejects.toMatchObject({ code: 'DISPLAY_UNAVAILABLE' })
     expect(state.xtestLog).toHaveLength(0)
 
     await driver.dispose()
+  })
+})
+
+describe('X11 child process monitors', () => {
+  it.skipIf(process.platform === 'win32')('resolves nested GTK controls below window roots and replaces selections in character offsets', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-x11-atspi-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const pythonExecutable = join(root, 'atspi')
+    await writeFile(pythonExecutable, String.raw`#!/usr/bin/env python3
+import sys
+from types import SimpleNamespace as NS
+class Node:
+    def __init__(self, role, *children):
+        self.role = role
+        self.children = children
+    def get_child_at_index(self, i): return self.children[i]
+    def get_child_count(self): return len(self.children)
+    def get_role_name(self): return self.role
+    def get_role(self): return self.role
+    def get_name(self): return self.role
+    def get_application(self): return app
+    def get_process_id(self): return 101
+    def get_state_set(self):
+        return NS(contains=lambda key: key != 'focus' or self is field)
+    def get_interfaces(self): return ['Component', 'Text', 'EditableText']
+field, protected = Node('text'), Node('protected')
+panel = Node('panel', field, protected)
+window = Node('frame', panel)
+app = Node('app', window)
+def at(node, x, y, space):
+    assert node is not app
+    if node is panel: return protected if x > 150 else field
+    if node is window: return panel
+def insert(node, pos, value, size):
+    assert node is field and pos == 3 and value == '你好' and size == 6
+    return True
+atspi = NS(
+    get_desktop=lambda _: Node('desktop', app),
+    Component=NS(get_accessible_at_point=at), CoordType=NS(SCREEN=1),
+    StateType=NS(SHOWING=1, ACTIVE=2, FOCUSED='focus', EDITABLE=3), Role=NS(PASSWORD_TEXT='protected'),
+    Text=NS(get_caret_offset=lambda _: 9, get_n_selections=lambda _: 1,
+            get_selection=lambda n,i: NS(start_offset=3, end_offset=9), set_caret_offset=lambda n,p: p == 5),
+    EditableText=NS(delete_text=lambda n,a,b: a == 3 and b == 9, insert_text=insert))
+sys.modules['gi'] = NS(require_version=lambda *args: None)
+sys.modules['gi.repository'] = NS(Atspi=atspi)
+code, sys.argv = sys.argv[2], sys.argv[2:]
+exec(code)
+`, { mode: 0o700 })
+    const backend = createLiveX11NativeBackend(resolveConfig({}), { pythonExecutable, env: { PATH: process.env.PATH } })
+    onTestFinished(() => backend.dispose())
+    const display: DisplayInfo = {
+      id: DisplayId('x11'), name: 'X11', bounds: { x: 100, y: 0, width: 100, height: 80 }, scaleFactor: 1, primary: true,
+    }
+    await expect(backend.tryAtSpiAction(undefined, { kind: 'setValue', x: 75, y: 10, value: 'test' }, display))
+      .rejects.toMatchObject({ code: 'SECURE_FIELD_REFUSED' })
+    const target = { app: { pid: 101 }, isSecureField: false }
+    const action = { kind: 'typeText', text: '你好' } as const
+    await expect(backend.tryAtSpiAction(target, action, display)).resolves.toBe(true)
+    await expect(backend.tryAtSpiAction({ ...target, app: { pid: 102 } }, action, display)).resolves.toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('passes X11 text over stdin and avoids unverified window-relative clicks', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-x11-input-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    await writeFile(join(root, 'xdotool'), [
+      '#!/bin/sh',
+      '[ "$1" = "getwindowfocus" ] && { echo 8; exit 0; }',
+      'case "$*" in *"private fixture"*) exit 1 ;; *"--file -"*) ;; *) exit 2 ;; esac',
+      'IFS= read -r message || [ -n "$message" ]',
+      '[ "$message" = "private fixture" ]',
+    ].join('\n'), { mode: 0o700 })
+    const backend = createLiveX11NativeBackend(resolveConfig({}), { env: { PATH: root } })
+    const display: DisplayInfo = {
+      id: DisplayId('x11'), name: 'X11', bounds: { x: 100, y: 0, width: 100, height: 80 }, scaleFactor: 1, primary: true,
+    }
+    try {
+      await backend.xtestTypeText('private fixture')
+      await expect(backend.tryXSendEvent(8, { kind: 'pressKey', key: 'Return' }, display)).resolves.toBe(false)
+      await expect(backend.tryXSendEvent(8, { kind: 'typeText', text: 'private fixture' }, display)).resolves.toBe(false)
+      await expect(backend.tryAtSpiAction(
+        { app: { pid: 1 }, windowId: 5, isSecureField: false },
+        { kind: 'typeText', text: 'private fixture' }, display,
+      )).resolves.toBe(false)
+      expect(await backend.tryXSendEvent(5, { kind: 'typeText', text: 'private fixture' }, display)).toBe(true)
+      expect(await backend.tryXSendEvent(5, { kind: 'click', x: 2, y: 3 }, display)).toBe(false)
+      await expect(backend.tryXSendEvent(5, { kind: 'typeText', text: 'failed' }, display)).rejects.toMatchObject({ code: 'HELPER_CRASHED' })
+    } finally {
+      await backend.dispose?.()
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('reads physical motion and immediate key presses from the source device and handles missing monitors', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-xi-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    await writeFile(join(root, 'xinput'), [
+      '#!/bin/sh',
+      "printf '%s\\n' 'EVENT type 17 (RawMotion)' 'device: 2 (9)' '0: 49.00 (0.10)' '1: -2.25 (-1)' '' 'EVENT type 13 (RawKeyPress)' 'device: 3 (8)' 'detail: 13'",
+    ].join('\n'), { mode: 0o700 })
+    const logged = Promise.withResolvers<string>()
+    const backend = createLiveX11NativeBackend(resolveConfig({}), { env: { PATH: root }, log: logged.resolve })
+    const events: XInput2RawEvent[] = []
+    const press = Promise.withResolvers<undefined>()
+    const unsubscribe = backend.subscribeXInput2RawEvents((event) => {
+      events.push(event)
+      if (event.type === 'XI_RawKeyPress') press.resolve(undefined)
+    })
+    const unsubscribeDisplay = backend.subscribeRandRScreenChanges(() => {})
+    try {
+      await press.promise
+      expect(events).toEqual([
+        { type: 'XI_RawMotion', deviceId: 9, dx: 49, dy: -2.25 },
+        { type: 'XI_RawKeyPress', deviceId: 8, keycode: 13, key: 'keycode:13' },
+      ])
+      expect(await logged.promise).toContain('xev monitor failed')
+    } finally {
+      unsubscribe()
+      unsubscribeDisplay()
+      await backend.dispose?.()
+    }
   })
 })

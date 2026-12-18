@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { Config, resolveConfig } from '../src/config.ts'
 import { InputCommands } from '../src/input.ts'
 
-const x = new InputCommands(resolveConfig(Config({})))
+const x = new InputCommands(resolveConfig(Config({ pointerGlideMs: 0 })))
+const gliding = new InputCommands(resolveConfig(Config({ pointerGlideMs: 64, pointerGlideStepMs: 16 })))
 const y = new InputCommands(resolveConfig(Config({ display: 'wayland', displayName: 'wayland-1' })))
 
 describe('xdotool input', () => {
@@ -35,6 +36,33 @@ describe('xdotool input', () => {
   })
 })
 
+describe('xdotool pointer glide', () => {
+  it('moves through eased intermediate points with a pause after each before the final move', () => {
+    expect(gliding.hover(100, 50, [0, 50])).toEqual([[
+      'xdotool', 'mousemove', '15', '50', 'sleep', '0.016', 'mousemove', '50', '50', 'sleep', '0.016',
+      'mousemove', '85', '50', 'sleep', '0.016', 'mousemove', '100', '50',
+    ]])
+  })
+
+  it('glides before holding modifiers for a click and between the drag points with the button held', () => {
+    expect(gliding.click(100, 50, 'left', 1, ['shift'], [0, 50])[0]?.slice(0, 22)).toEqual([
+      'xdotool', 'mousemove', '15', '50', 'sleep', '0.016', 'mousemove', '50', '50', 'sleep', '0.016',
+      'mousemove', '85', '50', 'sleep', '0.016', 'keydown', 'shift', 'mousemove', '100', '50', 'click',
+    ])
+    const drag = gliding.drag([0, 0], [0, 100], 'left', [])[0] ?? []
+    expect(drag.slice(0, 5)).toEqual(['xdotool', 'mousemove', '0', '0', 'mousedown'])
+    expect(drag.slice(6, 11)).toEqual(['mousemove', '0', '15', 'sleep', '0.016'])
+    expect(drag.slice(-5)).toEqual(['mousemove', '0', '100', 'mouseup', '1'])
+  })
+
+  it('uses fewer points over short distances and jumps when the start is unknown, near, or gliding is off', () => {
+    expect(gliding.hover(6, 0, [0, 0])).toEqual([['xdotool', 'mousemove', '1', '0', 'sleep', '0.016', 'mousemove', '4', '0', 'sleep', '0.016', 'mousemove', '6', '0']])
+    expect(gliding.hover(6, 0)).toEqual([['xdotool', 'mousemove', '6', '0']])
+    expect(gliding.hover(6, 0, [5, 1])).toEqual([['xdotool', 'mousemove', '6', '0']])
+    expect(x.hover(600, 0, [0, 0])).toEqual([['xdotool', 'mousemove', '600', '0']])
+  })
+})
+
 describe('ydotool input', () => {
   it('clicks with key-code modifiers around the click', () => {
     expect(y.click(3, 4, 'left', 1, ['shift'])).toEqual([
@@ -50,6 +78,11 @@ describe('ydotool input', () => {
 
   it('refuses keys without a code', () => {
     expect(() => y.key('XF86Foo', [])).toThrow('not supported by the ydotool backend')
+  })
+
+  it('jumps without gliding', () => {
+    expect(new InputCommands(resolveConfig(Config({ display: 'wayland', displayName: 'wayland-1', pointerGlideMs: 200 }))).hover(1, 2, [400, 400]))
+      .toEqual([['ydotool', 'mousemove', '--absolute', '-x', '1', '-y', '2']])
   })
 
   it('scrolls with the wheel and drags with button down and up', () => {

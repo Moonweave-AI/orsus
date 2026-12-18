@@ -47,6 +47,8 @@ export interface Config {
   readonly helperPath?: string
   /** Polling cadence in milliseconds for draining non-synthetic person events from the native tap. */
   readonly monitorPollIntervalMs: number
+  /** Display change polling cadence on Windows and during an active macOS session without input permission. */
+  readonly displayPollIntervalMs: number
   /** Maximum time in milliseconds to connect to or launch the shared native helper. */
   readonly connectTimeoutMs: number
   /** Maximum time in milliseconds for a single full-display screenshot request. */
@@ -98,6 +100,7 @@ export const Config = z.object({
   graceMs: z.number().step(1).min(100).max(60_000).default(3000),
   helperPath: z.string().min(1),
   monitorPollIntervalMs: z.number().step(1).min(5).max(500).default(20),
+  displayPollIntervalMs: z.number().step(1).min(100).max(5000).default(500),
   connectTimeoutMs: z.number().step(1).min(100).max(60_000).default(5000),
   screenshotTimeoutMs: z.number().step(1).min(100).max(60_000).default(5000),
   axTimeoutMs: z.number().step(1).min(100).max(60_000).default(3000),
@@ -123,6 +126,7 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'graceMs',
   'helperPath',
   'monitorPollIntervalMs',
+  'displayPollIntervalMs',
   'connectTimeoutMs',
   'screenshotTimeoutMs',
   'axTimeoutMs',
@@ -173,6 +177,7 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
   requireIntInRange(parsed.requestTimeoutMs, 'requestTimeoutMs', 100, 600_000)
   requireIntInRange(parsed.graceMs, 'graceMs', 100, 60_000)
   requireIntInRange(parsed.monitorPollIntervalMs, 'monitorPollIntervalMs', 5, 500)
+  requireIntInRange(parsed.displayPollIntervalMs, 'displayPollIntervalMs', 100, 5000)
   requireIntInRange(parsed.connectTimeoutMs, 'connectTimeoutMs', 100, 60_000)
   requireIntInRange(parsed.screenshotTimeoutMs, 'screenshotTimeoutMs', 100, 60_000)
   requireIntInRange(parsed.axTimeoutMs, 'axTimeoutMs', 100, 60_000)
@@ -208,6 +213,7 @@ export function resolveConfig(input: ConfigInput = {}): ResolvedConfig {
     requestTimeoutMs: parsed.requestTimeoutMs,
     graceMs: parsed.graceMs,
     monitorPollIntervalMs: parsed.monitorPollIntervalMs,
+    displayPollIntervalMs: parsed.displayPollIntervalMs,
     connectTimeoutMs: parsed.connectTimeoutMs,
     screenshotTimeoutMs: parsed.screenshotTimeoutMs,
     axTimeoutMs: parsed.axTimeoutMs,

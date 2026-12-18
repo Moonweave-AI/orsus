@@ -31,6 +31,9 @@ interface Script {
   geometry: string
   frameExtents: string
   active: string
+  /** Pointer position the fake X server reports; `mousemove` updates it unless `pointerStuck`. */
+  pointer: { x: number; y: number }
+  pointerStuck: boolean
 }
 
 function script(): Script {
@@ -38,6 +41,7 @@ function script(): Script {
     apps: [{ pid: 42, name: 'Writer' }], tree: TREE, ok: true, windows: '100\n',
     geometry: 'WINDOW=100\nX=10\nY=20\nWIDTH=800\nHEIGHT=600\n',
     frameExtents: '_NET_FRAME_EXTENTS:  not found.\n', active: '100\n',
+    pointer: { x: 0, y: 0 }, pointerStuck: false,
   }
 }
 
@@ -69,6 +73,11 @@ function replyFor(state: Script): (argv: readonly string[]) => Reply {
     }
     if (program === 'xwininfo') return { stdout: X_WINDOW_INFO }
     if (program === 'xprop') return { stdout: state.frameExtents }
+    if (program === 'xdotool' && !state.pointerStuck) {
+      const move = rest.lastIndexOf('mousemove')
+      if (move >= 0) state.pointer = { x: Number(rest[move + 1]), y: Number(rest[move + 2]) }
+    }
+    if (program === 'xdotool' && rest[0] === 'getmouselocation') return { stdout: `X=${state.pointer.x}\nY=${state.pointer.y}\nSCREEN=0\nWINDOW=100\n` }
     if (program === 'xdotool' || program === 'grim') {
       if (rest[0] === 'search') return { exitCode: state.windows === '' ? 1 : 0, stdout: state.windows }
       if (rest[0] === 'getwindowgeometry') return { stdout: state.geometry }
@@ -117,25 +126,78 @@ describe('observation', () => {
   it('reports capabilities with X-only methods on an X display', async () => {
     const x = harness()
     const capabilities = await x.run(request('getCapabilities', {})) as { methods: string[] }
-    expect(capabilities).toMatchObject({ platform: 'linux', coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: false })
+    expect(capabilities).toMatchObject({ platform: 'linux', coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: true })
     expect(capabilities.methods).toEqual(expect.arrayContaining(['activate', 'show', 'annotate']) as string[])
     const wayland = harness({ display: 'wayland', displayName: 'wayland-1' })
     const waylandCapabilities = await wayland.run(request('getCapabilities', {})) as { methods: string[] }
     expect(waylandCapabilities.methods).not.toContain('activate')
     expect(waylandCapabilities.methods).toContain('annotate')
+    expect(waylandCapabilities).toMatchObject({ fullDisplay: false })
     await x.rig.pool.dispose()
     await wayland.rig.pool.dispose()
   })
 
-  it('echoes annotate marks without running desktop commands and rejects display-scoped operations', async () => {
+  it('echoes annotate marks without running desktop commands', async () => {
     const h = harness()
     await h.run(request('getCapabilities', {}))
     const before = h.commands().length
     const marks = [{ x: 10, y: 20, w: 80, h: 30, label: 'Save', n: 1 }]
     expect(await h.run(request('annotate', { marks }))).toEqual({ marks })
     expect(h.commands().slice(before)).toEqual([])
-    await expect(h.run(request('screenshot', {}))).rejects.toMatchObject({ code: 'FULL_DISPLAY_UNSUPPORTED' })
-    await expect(h.run(request('click', { x: 10, y: 20 }))).rejects.toMatchObject({ code: 'FULL_DISPLAY_UNSUPPORTED' })
+    await h.rig.pool.dispose()
+  })
+
+  it('captures the whole X display and moves the pointer to display coordinates without an application', async () => {
+    const h = harness()
+    expect(await h.run(request('screenshot', {}))).toMatchObject({
+      pixelWidth: 800, pixelHeight: 600, bounds: { x: 0, y: 0, width: 800, height: 600 }, coordinateSpace: 'display-points',
+    })
+    expect(h.commands().at(-1)).toBe('import -window root png:-')
+    expect(await h.run(request('click', { x: 10, y: 20 }), { x: 10, y: 20 })).toEqual({ dispatched: true, verified: false, pointerAtTarget: true })
+    expect(h.commands().slice(-2)).toEqual(['xdotool mousemove 10 20 click --repeat 1 --delay 80 1', 'xdotool getmouselocation --shell'])
+    expect(h.ops.lastPointer()).toEqual({ x: 10, y: 20 })
+    await h.run(request('pressKey', { key: 'Return' }))
+    expect(h.commands().at(-1)).toBe('xdotool key -- Return')
+    await h.rig.pool.dispose()
+  })
+
+  it('glides the pointer from the read-back position of the previous pointer input', async () => {
+    const h = harness({ pointerGlideMs: 32, pointerGlideStepMs: 16 })
+    await h.run(request('click', { x: 10, y: 20 }), { x: 10, y: 20 })
+    expect(h.commands().at(-2)).toBe('xdotool mousemove 10 20 click --repeat 1 --delay 80 1')
+    expect(await h.run(request('hover', { x: 110, y: 20 }), { x: 110, y: 20 })).toMatchObject({ pointerAtTarget: true })
+    expect(h.commands().at(-2)).toBe('xdotool mousemove 60 20 sleep 0.016 mousemove 110 20')
+    await h.rig.pool.dispose()
+  })
+
+  it('reports a pointer that did not reach the target', async () => {
+    const h = harness()
+    h.state.pointerStuck = true
+    expect(await h.run(request('hover', { x: 50, y: 60 }), { x: 50, y: 60 })).toMatchObject({ pointerAtTarget: false, systemPointerMoved: false })
+    await h.rig.pool.dispose()
+  })
+
+  it('refuses display-scoped operations on a Wayland desktop with the corrective call', async () => {
+    const h = harness({ display: 'wayland', displayName: 'wayland-1' })
+    await expect(h.run(request('screenshot', {}))).rejects.toMatchObject({ code: 'FULL_DISPLAY_UNSUPPORTED', message: expect.stringContaining('getApp') as string })
+    await expect(h.run(request('click', { x: 10, y: 20 }), { x: 10, y: 20 })).rejects.toMatchObject({ code: 'FULL_DISPLAY_UNSUPPORTED' })
+    await h.rig.pool.dispose()
+  })
+
+  it('never launches a pid or window id that matches no running application', async () => {
+    const h = harness()
+    await expect(h.run(request('getApp', { selector: '283' }))).rejects.toMatchObject({ code: 'APP_NOT_FOUND', message: expect.stringContaining('listApps') as string })
+    expect(h.commands().filter(command => command.startsWith('gtk-launch'))).toEqual([])
+    await h.rig.pool.dispose()
+  })
+
+  it('reports an unknown desktop entry as a missing application instead of a command failure', async () => {
+    const h = harness()
+    h.rig.hooks.onWorld = (world) => {
+      const base = replyFor(h.state)
+      world.respond = argv => argv[0] === 'gtk-launch' ? { exitCode: 2, stderr: 'gtk-launch: no such application chromium-browser' } : base(argv)
+    }
+    await expect(h.run(request('getApp', { selector: 'chromium-browser' }))).rejects.toMatchObject({ code: 'APP_NOT_FOUND' })
     await h.rig.pool.dispose()
   })
 
@@ -270,8 +332,8 @@ describe('input', () => {
   it('clicks the center of an element', async () => {
     const h = harness()
     const target = await snapshotted(h)
-    expect(await h.run(request('click', { ...target, elementIndex: 1, mouseButton: 'right', clickCount: 2 }))).toEqual({ dispatched: true, verified: false })
-    expect(h.commands().at(-1)).toBe('xdotool mousemove 120 210 click --repeat 2 --delay 80 3')
+    expect(await h.run(request('click', { ...target, elementIndex: 1, mouseButton: 'right', clickCount: 2 }))).toEqual({ dispatched: true, verified: false, pointerAtTarget: true })
+    expect(h.commands().at(-2)).toBe('xdotool mousemove 120 210 click --repeat 2 --delay 80 3')
     await h.rig.pool.dispose()
   })
 
@@ -285,12 +347,12 @@ describe('input', () => {
   })
 
   it('offsets window coordinates by the window origin', async () => {
-    const h = harness()
+    const h = harness({ pointerGlideMs: 0 })
     const appHandle = await select(h)
     await h.run(request('click', { appHandle, windowId: 100, x: 30, y: 40 }), { windowId: 100, x: 30, y: 40 })
-    expect(h.commands().at(-1)).toBe('xdotool mousemove 40 60 click --repeat 1 --delay 80 1')
+    expect(h.commands().at(-2)).toBe('xdotool mousemove 40 60 click --repeat 1 --delay 80 1')
     await h.run(request('hover', { appHandle, windowId: 100, x: 1, y: 2 }), { windowId: 100, x: 1, y: 2 })
-    expect(h.commands().at(-1)).toBe('xdotool mousemove 11 22')
+    expect(h.commands().at(-2)).toBe('xdotool mousemove 11 22')
     await h.rig.pool.dispose()
   })
 
@@ -302,12 +364,12 @@ describe('input', () => {
   })
 
   it('scrolls at a window point and drags between two', async () => {
-    const h = harness()
+    const h = harness({ pointerGlideMs: 0 })
     const appHandle = await select(h)
     await h.run(request('scroll', { appHandle, windowId: 100, x: 5, y: 6, deltaLinesX: 0, deltaLinesY: 2 }), { windowId: 100, x: 5, y: 6 })
-    expect(h.commands().slice(-2)).toEqual(['xdotool mousemove 15 26', 'xdotool click --repeat 2 5'])
+    expect(h.commands().slice(-3, -1)).toEqual(['xdotool mousemove 15 26', 'xdotool click --repeat 2 5'])
     await h.run(request('drag', { appHandle, windowId: 100, fromX: 1, fromY: 2, toX: 3, toY: 4 }), { fromX: 1, fromY: 2, toX: 3, toY: 4 })
-    expect(h.commands().at(-1)).toBe('xdotool mousemove 11 22 mousedown 1 mousemove 13 24 mouseup 1')
+    expect(h.commands().at(-2)).toBe('xdotool mousemove 11 22 mousedown 1 mousemove 13 24 mouseup 1')
     await h.rig.pool.dispose()
   })
 

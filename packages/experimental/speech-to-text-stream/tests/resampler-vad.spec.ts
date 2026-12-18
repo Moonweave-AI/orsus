@@ -20,6 +20,12 @@ afterEach(async () => {
   }
 })
 
+async function drainEvents(stream: VadSpeechStream): Promise<SpeechStreamEvent[]> {
+  const events: SpeechStreamEvent[] = []
+  for await (const event of stream.results) events.push(event)
+  return events
+}
+
 function tonePcm(sampleRate: SpeechSampleRate, durationMs: number, amplitude: number, frequencyHz = 440): Int16Array {
   const count = Math.round((sampleRate * durationMs) / 1000)
   const samples = new Int16Array(count)
@@ -119,6 +125,47 @@ describe('PcmResampler', () => {
 })
 
 describe('VadSpeechStream', () => {
+  function openTwoPass(signal: AbortSignal, recognize: () => Promise<string>): VadSpeechStream {
+    const config = resolveConfig({ dataRoot: tmpdir(), minSpeechDurationMs: 80, endpointSilenceMs: 200 })
+    const input = { sampleRate: 16000, language: 'auto' } as const
+    const { vad, decoder } = createScriptedTranscriptBackend(['partial']).createSession(input)
+    return new VadSpeechStream(input, config, {
+      createSession: () => ({ vad, decoder: { ...decoder, finalPass: () => recognize } }),
+    }, signal)
+  }
+
+  it('keeps final utterances in order and preserves streaming text when the second pass is empty', async () => {
+    const outputs = [' updated ', ' ']
+    const stream = openTwoPass(new AbortController().signal, () => Promise.resolve(outputs.shift() ?? ''))
+    for (let i = 0; i < 2; i++) {
+      for (let frame = 0; frame < 12; frame++) stream.push(tonePcm(16000, 20, 10000))
+      for (let frame = 0; frame < 14; frame++) stream.push(silencePcm(16000, 20))
+    }
+    stream.finish()
+    const events = await drainEvents(stream)
+    expect(events.filter(e => e.kind === 'final').map(e => e.text)).toEqual(['updated', 'partial'])
+    expect(events.some(e => 'refine' in e)).toBe(false)
+    await stream[Symbol.asyncDispose]()
+  })
+
+  it('discards a second pass completed after cancellation', async () => {
+    const abort = new AbortController()
+    const completion = Promise.withResolvers<string>()
+    const started = Promise.withResolvers<undefined>()
+    const stream = openTwoPass(abort.signal, () => {
+      started.resolve(undefined)
+      return completion.promise
+    })
+    for (let frame = 0; frame < 12; frame++) stream.push(tonePcm(16000, 20, 10000))
+    stream.finish()
+    const result = drainEvents(stream)
+    await started.promise
+    abort.abort(new Error('cancel recognition'))
+    completion.resolve('discarded')
+    await expect(result).rejects.toThrow('cancel recognition')
+    await stream[Symbol.asyncDispose]()
+  })
+
   it.each([16000, 24000, 48000] as const)(
     'emits speech-start, progressive partials, speech-end, and final after 600ms silence at %d Hz without writing disk files',
     async (sampleRate) => {
@@ -206,6 +253,32 @@ describe('VadSpeechStream', () => {
     expect(events.filter(event => event.kind === 'speech-end')).toHaveLength(1)
     const finals = events.filter((event): event is Extract<SpeechStreamEvent, { kind: 'final' }> => event.kind === 'final')
     expect(finals).toEqual([{ kind: 'final', text: 'quick test utterance', startMs: 160, endMs: 760 }])
+  })
+
+  it('keeps the local stream slot available after a native session fails to open', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orsus-stt-stream-session-'))
+    tempDirs.push(root)
+    const backend = createScriptedTranscriptBackend(['retry'])
+    let fail = true
+    const provider = new LocalStreamingSpeechProvider(resolveConfig({ dataRoot: root, maxLocalStreams: 1 }), {
+      prebuiltBackend: {
+        createSession(input) {
+          if (fail) throw new Error('session allocation failed')
+          return backend.createSession(input)
+        },
+      },
+    })
+    const open = () => provider.openStream({ language: 'auto', sampleRate: 16000 }, new AbortController().signal)
+    try {
+      expect(open).toThrow('session allocation failed')
+      fail = false
+      const stream = open()
+      expect(open).toThrow('concurrency limit')
+      await stream[Symbol.asyncDispose]()
+      await open()[Symbol.asyncDispose]()
+    } finally {
+      await provider.dispose()
+    }
   })
 
   it('rejects oversized frames and supports batch transcribe() over canonical 16 kHz WAV with zero disk writes', async () => {

@@ -230,7 +230,7 @@ describe('screen-session host InputLease & computer/takeover integration', () =>
     })
   })
 
-  it('releases active host InputLease and logs returned with returnReason "released" on enterReview, stop, and close', async () => {
+  it('holds a manual takeover across review and releases it on hand-back or stop', async () => {
     const { ctx, clock } = await mountWithEnvironments()
     const spec = ctx.screenSession.resolve({})
     const handle = await ctx.screenSession.open(spec, HUMAN_ACTOR)
@@ -243,8 +243,11 @@ describe('screen-session host InputLease & computer/takeover integration', () =>
     await clock.advance(1000)
     const approval = ApprovalRequestId('appr-review-1')
     ctx.screenSession.enterReview(handle.id, approval)
-    expect(ctx.environments.isTargetInputBlocked(hostTarget)).toBe(false)
+    expect(ctx.environments.isTargetInputBlocked(hostTarget)).toBe(true)
     expect(ctx.screenSession.get(handle.id)?.state).toEqual({ kind: 'review', approval })
+    ctx.screenSession.resolveReview(handle.id, approval, 'allowed-once')
+    expect(handle.snapshot()?.state).toMatchObject({ kind: 'paused', pinned: true })
+    ctx.screenSession.pin(handle.id, false)
 
     const afterReview = readTakeoverEvents(ctx, spec.session)
     expect(afterReview).toHaveLength(2)
@@ -252,12 +255,12 @@ describe('screen-session host InputLease & computer/takeover integration', () =>
       phase: 'returned',
       target: 'host',
       reason: 'manual',
-      returnReason: 'released',
+      returnReason: 'human',
       durationMs: 1000,
     })
     expect(afterReview[1]?.phase === 'returned' ? afterReview[1].summary : '').toContain('1 second')
 
-    // Resolve review handing control back to person, then stop while paused.
+    ctx.screenSession.enterReview(handle.id, approval)
     ctx.screenSession.resolveReview(handle.id, approval, 'cancelled', { handControlToPerson: true })
     expect(ctx.environments.isTargetInputBlocked(hostTarget)).toBe(true)
     await ctx.screenSession.stop(handle.id, HUMAN_ACTOR, { kind: 'bar-button' })
@@ -280,6 +283,111 @@ describe('screen-session host InputLease & computer/takeover integration', () =>
     externalLease.release('human')
     await waitPromise
     expect(waited).toBe(true)
+  })
+
+  it('blocks concurrent dispatch through review and wakes all waiters only on the matching resolution', async () => {
+    const { ctx, clock } = await mountStandalone()
+    const service = ctx.screenSession
+    const handle = await service.open(service.resolve({}), HUMAN_ACTOR)
+    service.startWorking(handle.id)
+    service.personInput(handle.id, { kind: 'key', key: 'A', pressed: true })
+    const waiting = service.waitUntilNotPaused(handle.id)
+    const approval = ApprovalRequestId('review')
+    service.enterReview(handle.id, approval)
+    await clock.advance(2500)
+    expect(service.isHostInputBlocked(handle.id)).toBe(true)
+    const guard = () => service.acquireHostInputGuard(handle.id, { provider: 'host' })
+    expect(guard).toThrow(expect.objectContaining({ code: 'ENVIRONMENT_INPUT_LEASED' }))
+    const during = service.waitUntilNotPaused(handle.id)
+    service.resolveReview(handle.id, approval, 'allowed-once')
+    await Promise.all([waiting, during])
+    guard().release()
+    await service.stop(handle.id, HUMAN_ACTOR, { kind: 'bar-button' })
+    expect(guard).toThrow(expect.objectContaining({ code: 'SCREEN_SESSION_INVALID_STATE' }))
+    expect(service.isHostInputBlocked(handle.id)).toBe(true)
+  })
+
+  it('rechecks a replacement pause before releasing dispatch and holds an unanswered review', async () => {
+    const { ctx, clock } = await mountStandalone()
+    const service = ctx.screenSession
+    const handle = await service.open(service.resolve({}), HUMAN_ACTOR)
+    service.startWorking(handle.id)
+    service.pin(handle.id, true)
+    let resumed = false
+    const waiting = service.waitUntilNotPaused(handle.id).then(() => { resumed = true })
+    service.pin(handle.id, false)
+    const approval = ApprovalRequestId('pending')
+    service.enterReview(handle.id, approval)
+    service.resolveReview(handle.id, approval, 'unavailable')
+    await clock.advance(10_000)
+    expect(handle.snapshot()?.state).toMatchObject({ kind: 'paused', pinned: true })
+    expect(resumed).toBe(false)
+    service.pin(handle.id, false)
+    await waiting
+    expect(resumed).toBe(true)
+  })
+
+  it('ends the wait on a separately owned display lease when a session stops', async () => {
+    const { ctx } = await mountWithEnvironments()
+    const service = ctx.screenSession
+    const handle = await service.open(service.resolve({}), HUMAN_ACTOR)
+    service.startWorking(handle.id)
+    const target = service.hostInputTarget(handle.id)
+    const lease = await ctx.environments.beginTargetExclusiveInput(target, 'other-owner', { reason: 'manual' })
+    const waiting = service.waitUntilNotPaused(handle.id)
+    await service.stop(handle.id, HUMAN_ACTOR, { kind: 'bar-button' })
+    expect(ctx.environments.isTargetInputBlocked(target)).toBe(true)
+    lease.release('human')
+    await expect(waiting).rejects.toMatchObject({ code: 'SCREEN_SESSION_CLOSED' })
+  })
+
+  it('returns both sessions after one monitor event on a shared display', async () => {
+    const { ctx, clock } = await mountStandalone()
+    const service = ctx.screenSession
+    const a = await service.open(service.resolve({}), HUMAN_ACTOR)
+    const b = await service.open(service.resolve({}), HUMAN_ACTOR)
+    for (const { id } of [a, b]) {
+      service.startWorking(id)
+      service.personInput(id, { kind: 'pointer-button', button: 'left', pressed: true })
+      expect(service.get(id)?.state.kind).toBe('paused')
+    }
+    await clock.advance(2499)
+    expect(b.snapshot()?.state.kind).toBe('paused')
+    await clock.advance(1)
+    for (const handle of [a, b]) {
+      expect(handle.snapshot()?.state.kind).toBe('working')
+      expect(readTakeoverEvents(ctx, handle.session).map(event => event.phase)).toEqual(['started', 'returned'])
+    }
+  })
+
+  it('keeps an explicit pause when an earlier display lease expires', async () => {
+    const { ctx, clock } = await mountStandalone()
+    const service = ctx.screenSession
+    const a = await service.open(service.resolve({}), HUMAN_ACTOR)
+    const b = await service.open(service.resolve({}), HUMAN_ACTOR)
+    service.startWorking(a.id)
+    service.startWorking(b.id)
+    service.personInput(a.id, { kind: 'key', key: 'A', pressed: true })
+    service.pin(b.id, true)
+    await clock.advance(2500)
+    expect(b.snapshot()?.state).toMatchObject({ kind: 'paused', pinned: true })
+    expect(service.isHostInputBlocked(a.id)).toBe(true)
+    service.pin(b.id, false)
+    expect(service.isHostInputBlocked(a.id)).toBe(false)
+  })
+
+  it('terminates a failed input drain without waiting on a discarded lease', async () => {
+    const { ctx, clock } = await mountWithEnvironments()
+    const service = ctx.screenSession
+    const handle = await service.open(service.resolve({}), HUMAN_ACTOR)
+    service.startWorking(handle.id)
+    const guard = service.acquireHostInputGuard(handle.id, { provider: 'host' })
+    service.pin(handle.id, true)
+    const waiting = expect(service.waitUntilNotPaused(handle.id)).rejects.toMatchObject({ code: 'SCREEN_SESSION_INVALID_STATE' })
+    await clock.advance(500)
+    guard.release()
+    expect(handle.snapshot()?.state).toMatchObject({ kind: 'finished', outcome: 'failed' })
+    await waiting
   })
 
   it('injects screen-session:takeover-notice via ctx.systemPrompt and suppresses duplication when environmentTakeover is mounted', async () => {

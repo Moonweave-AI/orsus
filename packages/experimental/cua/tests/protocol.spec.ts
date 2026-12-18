@@ -4,11 +4,23 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   AnnotateResult,
   CapabilitiesResult,
+  CUA_METHOD_EFFECTS,
+  CUA_METHODS,
+  cuaAttestedEffect,
+  cuaEffectCarriesContent,
+  validateCuaArguments,
   CuaResultMetaSchema,
+  NativeOnlyOperations,
   NativeScreenshotResult,
   Request,
   ScreenshotResult,
 } from '../src/protocol.ts'
+
+it('allows native focused target inspection without exposing it as a model operation', () => {
+  const request = { method: 'inspectDisplayTarget', params: {} }
+  expect(NativeOnlyOperations.some(operation => operation.safeParse(request).success)).toBe(true)
+  expect(Request.safeParse(request).success).toBe(false)
+})
 
 const rejectedRequests: Array<{ reason: string; request: JsonValue }> = [
   { reason: 'raw process ID instead of a selected app handle', request: { method: 'typeText', params: { pid: 17, text: 'hello' } } },
@@ -141,4 +153,40 @@ it('validates annotate marks and result metadata schemas', () => {
     intent: 'send',
     frameAttachmentId: 'att-1',
   })).toMatchObject({ method: 'click', tier: 1, intent: 'send', frameAttachmentId: 'att-1' })
+})
+
+it('assigns an effect to every model-submittable method and nothing else', () => {
+  expect([...CUA_METHODS].sort()).toEqual(Request.options.map(option => option.shape.method.value).sort())
+  expect(Object.isFrozen(CUA_METHOD_EFFECTS)).toBe(true)
+  expect(CUA_METHOD_EFFECTS).toMatchObject({
+    getCapabilities: 'metadata', annotate: 'metadata', screenshot: 'observe', getState: 'observe', getApp: 'launch',
+    activate: 'focus', show: 'focus', hover: 'pointer-move', scroll: 'pointer-move', click: 'input', pressKey: 'input',
+  })
+})
+
+it('attests metadata and observation as read and every other effect, or an unknown method, as write', () => {
+  expect(['getCapabilities', 'annotate', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot']
+    .map(method => cuaAttestedEffect({ method }))).toEqual(Array(7).fill('read'))
+  expect(['getApp', 'activate', 'hover', 'click', 'typeText', 'shutdown'].map(method => cuaAttestedEffect({ method })))
+    .toEqual(Array(6).fill('write'))
+  expect(cuaAttestedEffect(undefined)).toBe('write')
+  expect(cuaEffectCarriesContent('metadata')).toBe(false)
+  expect(cuaEffectCarriesContent('observe')).toBe(true)
+})
+
+it('names the real method for a mistaken one and lists the valid methods', () => {
+  const result = validateCuaArguments({ method: 'getAXState', params: { appHandle: 'app' } })
+  expect(result.ok).toBe(false)
+  if (result.ok) return
+  expect(result.message).toContain('"getAXState" is not a cua method. Use getState.')
+  expect(result.message).toContain(CUA_METHODS.join(', '))
+})
+
+it('names the parameter a method does not accept and what it takes', () => {
+  const result = validateCuaArguments({ method: 'pressKey', params: { appHandle: 'app', windowId: 3, key: 'a' } })
+  expect(result.ok).toBe(false)
+  if (result.ok) return
+  expect(result.message).toContain('windowId is not accepted')
+  expect(result.message).toMatch(/pressKey takes appHandle, key, modifiers/)
+  expect(validateCuaArguments({ method: 'pressKey', params: { appHandle: 'app', key: 'a' } }).ok).toBe(true)
 })

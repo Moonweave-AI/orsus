@@ -646,15 +646,23 @@ final class TaggedDisplayInput: @unchecked Sendable {
 
     // MARK: - Target Inspection & Secure-Field Refusal
 
-    /// Inspect the target application and Accessibility element at display point `(x, y)`.
+    /// Inspect a display point or the focused element of the background keyboard destination.
     func inspectTarget(
-        x: Double,
-        y: Double,
+        x: Double?,
+        y: Double?,
         displayId: String?,
         displays: [DisplayDescriptor]
     ) throws -> DisplayTargetInspection {
-        let global = try Self.globalPoint(x: x, y: y, displayId: displayId, displays: displays)
-        var pid: Int32?
+        let global: CGPoint?
+        switch (x, y) {
+        case (.some(let x), .some(let y)):
+            global = try Self.globalPoint(x: x, y: y, displayId: displayId, displays: displays)
+        case (.none, .none):
+            global = nil
+        default:
+            throw RequestParameters.invalid("inspectDisplayTarget requires both coordinates or neither")
+        }
+        var pid: Int32? = global == nil ? resolveKeyboardTargetPID(at: nil) : nil
         var role: String?
         var subrole: String?
         var title: String?
@@ -662,9 +670,13 @@ final class TaggedDisplayInput: @unchecked Sendable {
         var bounds: WindowBounds?
 
         if AXIsProcessTrusted() {
-            let systemWide = AXUIElementCreateSystemWide()
             var hit: AXUIElement?
-            if AXUIElementCopyElementAtPosition(systemWide, Float(global.x), Float(global.y), &hit) == .success, let hit {
+            if let global {
+                _ = AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(global.x), Float(global.y), &hit)
+            } else if let pid {
+                hit = Self.readAXElement(AXUIElementCreateApplication(pid), "AXFocusedUIElement")
+            }
+            if let hit {
                 var hitPid: pid_t = 0
                 if AXUIElementGetPid(hit, &hitPid) == .success, hitPid > 0 {
                     pid = hitPid
@@ -677,8 +689,7 @@ final class TaggedDisplayInput: @unchecked Sendable {
             }
         }
 
-        if let window = resolveTopWindow(global) {
-            recordTargetWindow(pid: window.pid, windowID: window.windowID, bounds: window.bounds)
+        if let global, let window = resolveTopWindow(global) {
             if pid == nil {
                 pid = window.pid
                 if title == nil && !window.title.isEmpty { title = window.title }
@@ -974,6 +985,10 @@ final class TaggedDisplayInput: @unchecked Sendable {
 
         case "typeText":
             guard let targetPID = resolveKeyboardTargetPID(at: point) else { return nil }
+            if AXIsProcessTrusted(), let focused = Self.readAXElement(AXUIElementCreateApplication(targetPID), "AXFocusedUIElement"),
+               Self.isSecureElement(role: Self.readAXString(focused, "AXRole"), subrole: Self.readAXString(focused, "AXSubrole")) {
+                throw NativeFailure(code: "SECURE_FIELD_REFUSED", message: "The destination application has a secure field focused")
+            }
             try keyboard.typeText(params.string("text"), to: targetPID)
             return .object(["dispatched": .bool(true), "verified": .bool(false), "tier": .number(2)])
 

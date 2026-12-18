@@ -18,6 +18,15 @@ export type ComputerUseScope = 'host' | 'isolated' | 'any'
 /** Execution isolation targets resolved against registered computer-use providers. */
 export type ComputerUseIsolation = 'same-world' | 'isolated' | 'container' | 'vm' | 'remote' | undefined
 
+/**
+ * The desktop an Agent with this environment isolation operates.
+ * @param isolation - environment isolation mode of the Agent.
+ * @returns `'host'` for `'same-world'` or no environment, otherwise `'isolated'`.
+ */
+export function computerUseTargetOf(isolation: ComputerUseIsolation): 'host' | 'isolated' {
+  return isolation === 'same-world' || isolation === undefined ? 'host' : 'isolated'
+}
+
 /** Optional `cua` execution callback exposed by a provider for cross-scope routing. */
 export type ComputerUseExecutor = (args: Record<string, unknown>, execution: unknown) => Promise<unknown>
 
@@ -129,7 +138,7 @@ export class ComputerUseRegistry extends Service {
    * @returns the highest-priority matching provider record, or `undefined` when no provider serves this target.
    */
   resolveFor(isolation: ComputerUseIsolation): ComputerUseProviderRecord | undefined {
-    const desired: 'host' | 'isolated' = isolation === 'same-world' || isolation === undefined ? 'host' : 'isolated'
+    const desired = computerUseTargetOf(isolation)
     let best: ComputerUseProviderRecord | undefined
     for (const candidate of this.registrations) {
       if (candidate.scope !== desired && candidate.scope !== 'any') continue

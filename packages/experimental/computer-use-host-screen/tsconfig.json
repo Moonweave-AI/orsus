@@ -55,6 +55,15 @@
     },
     {
       "path": "../screen-session"
+    },
+    {
+      "path": "../taint"
+    },
+    {
+      "path": "../../interaction/user-approval"
+    },
+    {
+      "path": "../../core/session"
     }
   ]
 }

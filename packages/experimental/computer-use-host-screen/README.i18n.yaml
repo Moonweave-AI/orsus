@@ -21,8 +21,8 @@
   en: 164fb6a26b5a6f89
   zh: fb6f6601d0a11660
 /moonweaveai-orsus-experimental-computer-use-host-screen/use-this-package/minimal-configuration:
-  en: 8d61d0da4c717bd6
-  zh: 9c900ef067a95cd3
+  en: 05f2e5d6dedeac5d
+  zh: 0543f61aef8dd04f
 /moonweaveai-orsus-experimental-computer-use-host-screen/use-this-package/using-the-service:
   en: 014596395bc279fd
   zh: 4ed8af3c0cbfa3ab
@@ -30,8 +30,8 @@
   en: df79450f1c1a36ee
   zh: 169010d67618e068
 /moonweaveai-orsus-experimental-computer-use-host-screen/understand-the-implementation:
-  en: dc7e34c9dfdd9288
-  zh: 2a6f3d51c569ba8a
+  en: 770d34aefb5c70ec
+  zh: 9d5877f25fca4892
 /moonweaveai-orsus-experimental-computer-use-host-screen/further-exploration:
   en: 435be66a2f63a498
   zh: c8b3beb5ba4e965e
@@ -42,17 +42,17 @@
   en: 0de661c244e45e83
   zh: 053f12279d67ce9f
 /moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance/what-the-model-sees:
-  en: 5aaf67dab23f6a58
-  zh: 8344831ea9c079d7
+  en: 7502cfc889fe90c8
+  zh: 0d8b5c15c95148db
 /moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance/token-effect:
-  en: ebd38ba975ee0a20
-  zh: d51722fc6a1a6e41
+  en: 6a16f67de3b6e2c3
+  zh: af3eac8086b84c74
 /moonweaveai-orsus-experimental-computer-use-host-screen/model-experience/full-display-cua-tool-and-prompt-guidance/kv-cache-effect:
   en: 95ece8321b83b968
   zh: 0be8ccf18403165f
 /moonweaveai-orsus-experimental-computer-use-host-screen/known-limitations-and-deferred-work:
-  en: a3d3f654aa8d4afe
-  zh: 56b39af4b3d71567
+  en: 8cf433bf09fb2fae
+  zh: fc9a2cf9da712774
 /moonweaveai-orsus-experimental-computer-use-host-screen/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: e88aeb617ffb74ea

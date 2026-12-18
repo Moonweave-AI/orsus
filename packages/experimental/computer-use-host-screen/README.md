@@ -49,7 +49,9 @@ Choose this package when a Host composition needs full-display computer use (`sc
 |---|---|---|
 | `priority` | `10` | Selection priority within `scope: 'host'` in `ctx.computerUse` (wins over `dsh-cua` priority `0`). |
 | `syntheticEventTag` | `'0x4f525355535f4355'` | 64-bit hex tag stamped into `kCGEventSourceUserData` on Tier-3 HID events and ignored by the person monitor. |
-| `personInputPolicy` | `'takeover-on-input'` | Routine person input handling (`'takeover-on-input'` pauses on movement/keys; `'coexist'` lets person and agent operate simultaneously during background dispatches). |
+| `personInputPolicy` | `'takeover-on-input'` | `'coexist'` allows background work. Person takeover interrupts active input. Manual pause and stop apply under both policies. |
+| `monitorPollIntervalMs` | `20` | Person input polling interval during active work on macOS and Windows. |
+| `displayPollIntervalMs` | `500` | Display change checks on Windows and during active macOS sessions without input monitoring permission. Accepts 100–5000 ms. |
 | `preserveUserFocus` | `true` | Keep the person's foreground window active and restore their physical cursor after any Tier-3 fallback movement. |
 | `captureFormat` | `'webp'` | Encoded image format (`'webp'`, `'jpeg'`, or `'png'`) for display captures and zoom crops. |
 | `captureQuality` | `82` | Lossy quality (`1`..`100`) applied to WebP and JPEG output. |
@@ -87,11 +89,17 @@ The plugin requires `computerUse`, `tools`, `systemPrompt`, and `agents` (plus `
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
 
+On macOS the first explicit desktop operation prepares the Swift helper, using a configured binary or a current build when available. Cancelled or failed preparation can be retried. Call `prepareDisplays()` before opening a screen session to refresh display geometry. An idle display subscription starts no helper or polling timer. Sessions on one display keep their own captures until eviction.
+
+An isolated environment without an executable provider receives `COMPUTER_ENV_UNSUPPORTED` and cannot operate the host. The session monitors person input only while working or paused. Before review, keyboard actions use focus metadata when available. A display change during capture or review requires a new screenshot.
+
 **Host-scope priority and app-scoped coexistence.** `computer-use-host-screen` registers in `ctx.computerUse` with `scope: 'host'` and default `priority: 10`, winning Host-bound `cua` dispatch even when `dsh-cua` (`priority: 0`) claimed the tool slot first. Display-scoped operations (`screenshot`, `click`, `drag`, `scroll`, `hover`, `typeText`, `pressKey`, `annotate`, `getCapabilities`) run directly on `HostScreenDriver`, while app-scoped operations (`getApp`, `getState`, or calls carrying `appHandle`) delegate to any lower-priority Host provider such as `dsh-cua`.
 
-**Capture exclusion, safety gating, and 3-tier delivery.** Full-display captures build `SCContentFilter(display:excludingWindows:)` across every window whose `owningApplication.processID` belongs to the Orsus Electron PID tree rather than relying on window sharing type alone. Before every display input dispatch, the provider inspects target metadata, invokes the `cua/before-action` waterfall with target `app`, `role`, `title`, `bounds`, and `isSecureField`, and refuses `typeText` or `setValue` into `AXSecureTextField` controls with `SECURE_FIELD_REFUSED`. Input executes across Tier 1 (Accessibility), Tier 2 (per-process `PIDEventPoster`), and Tier 3 (tagged HID `CGEventPost`), emitting `cua/activity` and persisting `CuaResultMeta`.
+**macOS capture exclusion, safety gating, and 3-tier delivery.** Full-display captures build `SCContentFilter(display:excludingWindows:)` across every window whose `owningApplication.processID` belongs to the Orsus Electron PID tree rather than relying on window sharing type alone. Before every display input dispatch, the provider inspects target metadata, invokes the `cua/before-action` waterfall with target `app`, `role`, `title`, `bounds`, and `isSecureField`, and refuses `typeText` or `setValue` into `AXSecureTextField` controls with `SECURE_FIELD_REFUSED`. Input executes across Tier 1 (Accessibility), Tier 2 (per-process `PIDEventPoster`), and Tier 3 (tagged HID `CGEventPost`), emitting `cua/activity` and persisting `CuaResultMeta`.
 
 **Crash recovery and display changes.** When the native helper crashes, active `working` screen sessions pause immediately, cached frames and display coordinate mappings clear, and the helper restarts at most `helperRestartLimit` times. Unverified in-flight input is never replayed. If crashes exceed `helperRestartLimit`, active screen sessions stop with `helper-crashed`. Display hotplug or resolution changes invalidate cached geometry and pause active `working` screen sessions until the person reviews or resumes.
+
+**Approval and trust policy.** The provider mounts the `cua` approval policy whichever provider holds the tool slot. A `tools/pre-execute` listener (registered with `prepend`) validates arguments with the `cua` operation schema and denies an unknown method or unaccepted parameter, with the valid methods or parameters named, before the autonomy or taint gate asks anyone. With `ctx.taint` present it labels results of `metadata` methods and failed calls `verified` (every other `cua` result stays untrusted), classifies calls by effect, and names the action in the approval question (for example `Clicking in the agent's desktop (application app-1, window 2)`). Under taint, `observe` calls pass; `focus` and `pointer-move` calls pass on an isolated desktop; `input`, `launch`, and every Host-computer call other than `observe` and `metadata` ask. After a person allows one `input` or `launch` call on an isolated desktop, later such calls in the same Session, turn, and environment run without another question and are logged as `allowance` decisions. The question for such a call states that approving also covers clicking, typing, opening applications, and browsing the web on the agent's desktop for the rest of the turn. When the person decided in the inbox, the approval also opens web browsing for that environment through the optional `egress` service (`openWebBrowsing`, held by the Session) until the coverage ends; a stored allowance or automatic decision opens none. A call that declares `intent` of `send`, `submit`, `delete`, `publish`, or `pay`, a new turn, a person takeover, an environment change, or a refused approval ends that coverage and closes the browsing; `computer-use-guard` keeps asking for sensitive actions.
 
 <a id="further-exploration"></a>
 ## Further Exploration
@@ -107,11 +115,11 @@ The plugin requires `computerUse`, `tools`, `systemPrompt`, and `agents` (plus `
 
 #### What the model sees
 
-The provider registers the `cua` tool with `fullDisplay: true` and contributes a concise `computer-use:host-screen` system prompt section describing display-scoped capture, `screenshot-pixels` coordinates, `intent` declarations, and non-acting `annotate` marks. Persisted `CuaResultMeta` is stripped from model-visible tool text and attached only to session metadata.
+The provider registers the `cua` tool with `fullDisplay: true` and contributes a concise `computer-use:host-screen` system prompt section describing display-scoped capture, `screenshot-pixels` coordinates, `intent` declarations, non-acting `annotate` marks, and sending predictable steps as several calls in one reply (`CUA_BURST_GUIDANCE`). Persisted `CuaResultMeta` is stripped from model-visible tool text and attached only to session metadata.
 
 #### Token effect
 
-The prompt section adds a fixed short paragraph (~90 tokens). Display screenshots use configured WebP/JPEG encoding projected through `ctx.llm.imageRequestTarget`, and zoom crops operate on cached full-resolution frames without recapturing.
+The prompt section adds a fixed short paragraph (~160 tokens). Display screenshots use configured WebP/JPEG encoding projected through `ctx.llm.imageRequestTarget`, and zoom crops operate on cached full-resolution frames without recapturing.
 
 #### KV Cache effect
 
@@ -121,8 +129,9 @@ The `computer-use:host-screen` prompt section is static across turns and preserv
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Windows native execution requires Windows 10 2004 (build 19041) or newer.** `src/drivers/windows/` implements `WDA_EXCLUDEFROMCAPTURE`, DPI scaling, 3-tier UIA/`PostMessageW`/tagged `SendInput`, `WH_MOUSE_LL`/`WH_KEYBOARD_LL` filtering, `IsPassword` refusal, and UIPI elevation detection; older Windows builds fail loudly with `DISPLAY_UNAVAILABLE`.
-- **Linux Wayland runs in explicit degraded mode.** `src/drivers/linux/` delivers full capture, XTest, AT-SPI, and XInput2 person monitoring on X11, while Wayland uses XDG Desktop Portals (ScreenCast + PipeWire with `restore_token`, RemoteDesktop, AT-SPI) with `supportsPersonInputMonitor: false` and explicit degraded-mode notices so pause uses the bar, Escape, and keys.
+- **Windows 10 2004 or later.** Win32 enumerates displays and DPI. GDI captures on demand after checking the Electron windows’ `WDA_EXCLUDEFROMCAPTURE` settings. UI Automation checks password fields. Takeover uses `GetLastInputInfo` timestamps without collecting keystrokes. Use the control bar or the Desktop shortcut to stop.
+- **Linux X11.** Capture and input require `xrandr`, ImageMagick `import`, `xdotool` and Python 3 AT-SPI bindings. Input and display change monitoring also require `xinput` and `xev`. The driver locates controls inside visible AT-SPI windows, checks password fields and inserts Unicode into the focused editable control. Focused windows use XTest for key presses, since toolkits may ignore synthetic window messages. Linux hosts without a desktop session skip host-screen registration.
+- **Linux Wayland.** Install Python 3 PyGObject with Gio, GLib, Atspi, Gst 1.0 and optional Gdk 3.0, plus GStreamer `pipewiresrc`, `videoconvert`, `pngenc` and `appsink`. Each portal session keeps its D-Bus connection and captures via `OpenPipeWireRemote`. Remote input is restricted to selected displays and granted devices in that session. Denial or revocation stops the operation. Automatic person input monitoring is unavailable.
 
 <a id="dev-note"></a>
 ### Dev Note

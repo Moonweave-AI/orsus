@@ -192,6 +192,19 @@ describe.skipIf(process.platform === 'win32')('shared native Unix connection', (
     } }), expect.anything()])
   })
 
+  it('joins an already admitted server without spawning the launcher again', async () => {
+    const f = await fixture()
+    const first = f.open()
+    const firstReply = nextBytes(first)
+    await write(first, 'one\n')
+    await firstReply
+    const second = f.open()
+    const secondReply = nextBytes(second)
+    await write(second, 'two\n')
+    expect(JSON.parse(String(await secondReply))).toEqual({ sequence: 1, request: 'two' })
+    expect(f.spawn).toHaveBeenCalledTimes(1)
+  })
+
   it('waits for both launcher outcome and managed range release before sending any bytes', async () => {
     const outcome = Promise.withResolvers<SubprocessOutcome>()
     const range = Promise.withResolvers<boolean>()

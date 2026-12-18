@@ -221,9 +221,9 @@ describe('CU-10b HostScreenTakeoverCoordinator & provider takeover integration',
     expect(ctx.screenSession.get(screenHandle.id)?.state).toMatchObject({ kind: 'paused', by: 'keyboard', pinned: false })
   })
 
-  it('cancels an in-flight Tier-3 drag between atomic steps, calls driver.releaseHeldInputs(), waits for stillness resume, and logs computer/takeover', async () => {
+  it.each(['takeover-on-input', 'coexist'] as const)('cancels a drag on takeover, releases buttons and resumes after stillness under %s', async (personInputPolicy) => {
     const driver = new SteppedDragFakeDriver()
-    const h = await setupTakeoverHarness({ driver })
+    const h = await setupTakeoverHarness({ driver, personInputPolicy })
     const { ctx, clock, screenHandle, agent, execute } = h
 
     expect((await execute('screenshot', {})).isError).toBe(false)
@@ -308,25 +308,30 @@ describe('CU-10b HostScreenTakeoverCoordinator & provider takeover integration',
 
     const origDispatch = driver.dispatchInput.bind(driver)
     const secondCharPaused = Promise.withResolvers<undefined>()
-    let charCount = 0
+    let typed = ''
+    const requests: string[] = []
     driver.dispatchInput = async (displayId, action, signal) => {
-      const receipt = await origDispatch(displayId, action, signal)
       if (action.kind === 'typeText') {
-        charCount += 1
-        if (charCount === 2) {
-          driver.setHeldInputs([], [56])
-          driver.emitRawMonitorEvent({ kind: 'key', key: 'Escape', pressed: true }, '0x0')
-          secondCharPaused.resolve(undefined)
+        requests.push(action.text)
+        for (const character of action.text) {
+          signal?.throwIfAborted()
+          typed += character
+          if (typed === 'ab') {
+            driver.setHeldInputs([], [56])
+            driver.emitRawMonitorEvent({ kind: 'key', key: 'Escape', pressed: true }, '0x0')
+            secondCharPaused.resolve(undefined)
+          }
         }
       }
-      return receipt
+      return await origDispatch(displayId, action, signal)
     }
 
     const typingPromise = execute('typeText', { text: 'abcdef', intent: 'none' })
     await secondCharPaused.promise
     await flushMicrotasks()
 
-    expect(charCount).toBe(2)
+    expect(typed).toBe('ab')
+    expect(requests).toEqual(['abcdef'])
     expect(driver.releaseHistory.some(r => r.releasedModifiers.includes(56))).toBe(true)
     expect(h.ctx.screenSession.activeHostInputLease(h.screenHandle.id)?.phase).toBe('granted')
 
@@ -334,7 +339,19 @@ describe('CU-10b HostScreenTakeoverCoordinator & provider takeover integration',
     const res = await typingPromise
     expect(res.isError).toBe(false)
     expect(res.value).toMatchObject({ interruptedByTakeover: true })
-    expect(charCount).toBe(2)
+    expect(typed).toBe('ab')
+    expect(requests).toEqual(['abcdef'])
+  })
+
+  it('cancels a waiting click if the paused screen session closes', async () => {
+    const { driver, ctx, screenHandle, execute } = await setupTakeoverHarness()
+    expect((await execute('screenshot')).isError).toBe(false)
+    ctx.screenSession.pin(screenHandle.id, true)
+    const click = execute('click', { x: 40, y: 30, intent: 'none' })
+    await flushMicrotasks()
+    await ctx.screenSession.stop(screenHandle.id, { kind: 'human', id: 'person-1' }, { kind: 'bar-button' })
+    expect((await click).isError).toBe(true)
+    expect(driver.dispatchedInputs).toHaveLength(0)
   })
 
   it('blocks new agent input dispatch on waitUntilNotPaused while paused and auto-resumes after 2500 ms stillness', async () => {

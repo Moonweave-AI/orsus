@@ -255,6 +255,8 @@ export interface RecallCuaSkillsOptions {
   readonly residentId: string
   /** Task description or skill name query (empty string returns all approved skills). */
   readonly query: string
+  /** Match a replay target by name or procedure id without invoking evidence search. */
+  readonly exact?: boolean | undefined
   /** Live environment fingerprint to match against stored procedures. */
   readonly currentFingerprint: CuaEnvironmentFingerprint
   /** Optional authorized scopes to inspect. */
@@ -308,6 +310,8 @@ interface MemoryEngineRetainReceipt {
 
 interface MemoryEngineFactVersion {
   readonly factId: string
+  readonly subjectId: string
+  readonly paused?: boolean
   readonly revision: number
   readonly statement: string
   readonly predicate: string
@@ -326,6 +330,9 @@ interface MemoryEngineAdapterPort {
     resident: string,
     options: {
       readonly validAt: string
+      readonly subjectId?: string
+      readonly predicate?: string
+      readonly query?: string
       readonly scopes?: readonly { readonly layer: string; readonly id: string }[] | undefined
       readonly limit?: number | undefined
     },
@@ -436,6 +443,7 @@ function canonicalizeJson(value: unknown): string {
 
 function resolveMemoryEngine(ctx: Context): MemoryEngineAdapterPort | undefined {
   const raw: unknown = ctx.get('memoryEngine' as string)
+  if (raw === undefined) return undefined
   if (
     typeof raw !== 'object'
     || raw === null
@@ -444,7 +452,7 @@ function resolveMemoryEngine(ctx: Context): MemoryEngineAdapterPort | undefined 
     || !('queryFactsAsOf' in raw)
     || typeof raw.queryFactsAsOf !== 'function'
   ) {
-    return undefined
+    throw new Error('CUA requires a memory engine with retainFact and queryFactsAsOf')
   }
   return raw as MemoryEngineAdapterPort
 }
@@ -597,9 +605,9 @@ function decodeProcedureStatement(statement: string): StoredProcedurePayload | u
 
 function hydrateRecord(fact: MemoryEngineFactVersion): CuaProcedureMemoryRecord | undefined {
   if (fact.predicate !== PROCEDURE_PREDICATE) return undefined
-  if (fact.retentionStatus !== 'active' || fact.epistemicStatus === 'invalidated') return undefined
+  if (fact.retentionStatus !== 'active' || fact.epistemicStatus !== 'supported' || fact.paused === true) return undefined
   const payload = decodeProcedureStatement(fact.statement)
-  if (payload === undefined) return undefined
+  if (payload === undefined || fact.subjectId !== `${PROCEDURE_ENTITY_PREFIX}${payload.procedureId}`) return undefined
   const observationId = fact.sourceCitations?.[0]?.observationId
   const { schemaVersion: _schemaVersion, ...fields } = payload
   return {
@@ -720,8 +728,8 @@ async function waitForNextTimestamp(priorRecordedFrom: string, priorValidFrom: s
   const priorRecMs = Date.parse(priorRecordedFrom)
   const priorValMs = Date.parse(priorValidFrom)
   const floorMs = Math.max(Number.isFinite(priorRecMs) ? priorRecMs : 0, Number.isFinite(priorValMs) ? priorValMs : 0)
-  while (Date.now() <= priorRecMs) {
-    await new Promise<void>((resolve) => { setTimeout(resolve, 2) })
+  if (Date.now() === priorRecMs) {
+    await new Promise<void>((resolve) => { setTimeout(resolve, 1) })
   }
   return new Date(Math.max(Date.now(), floorMs + 1))
 }
@@ -817,11 +825,16 @@ export async function recallCuaSkillsFromMemory(
   options: RecallCuaSkillsOptions,
 ): Promise<readonly CuaRecalledSkill[]> {
   const engine = resolveMemoryEngine(ctx)
-  if (engine === undefined) return []
+  if (engine === undefined || options.scopes?.length === 0) return []
 
   const nowIso = new Date().toISOString()
+  const trimmedQuery = options.query.trim()
   const queried = await engine.queryFactsAsOf(options.residentId, {
     validAt: nowIso,
+    predicate: PROCEDURE_PREDICATE,
+    ...(options.exact !== true ? {} : trimmedQuery.startsWith('cuaproc_')
+      ? { subjectId: `${PROCEDURE_ENTITY_PREFIX}${trimmedQuery}` }
+      : { query: trimmedQuery }),
     ...(options.scopes === undefined ? {} : { scopes: options.scopes }),
     limit: DEFAULT_QUERY_SCAN_LIMIT,
   })
@@ -837,9 +850,8 @@ export async function recallCuaSkillsFromMemory(
   const approved = [...latestById.values()].filter(rec => rec.reviewState === 'approved' && rec.trust === 'verified')
   if (approved.length === 0) return []
 
-  const trimmedQuery = options.query.trim()
   const engineScores = new Map<string, number>()
-  if (trimmedQuery.length > 0 && typeof engine.searchWithEvidenceGaps === 'function') {
+  if (options.exact !== true && trimmedQuery.length > 0 && typeof engine.searchWithEvidenceGaps === 'function') {
     try {
       const searchRes = await engine.searchWithEvidenceGaps(options.residentId, {
         query: trimmedQuery,
@@ -862,14 +874,15 @@ export async function recallCuaSkillsFromMemory(
     }
   }
 
-  const queryTerms = trimmedQuery.length === 0
+  const queryTerms = trimmedQuery.length === 0 || options.exact === true
     ? []
     : [...new Set(trimmedQuery.toLowerCase().split(/[\s,.;:/\\()[\]{}"'`\-_]+/u).filter(t => t.length > 0))]
   const driftThreshold = options.driftCounterexampleThreshold ?? DEFAULT_DRIFT_COUNTEREXAMPLE_THRESHOLD
   const matches: CuaRecalledSkill[] = []
 
   for (const procedure of approved) {
-    const hay = buildSkillSearchCorpus(procedure)
+    if (options.exact === true && procedure.procedureId !== trimmedQuery && procedure.skillName !== trimmedQuery) continue
+    const hay = queryTerms.length > 0 ? buildSkillSearchCorpus(procedure) : ''
     const lexicalScore = queryTerms.length === 0
       ? 1
       : queryTerms.filter(term => hay.includes(term)).length / queryTerms.length
@@ -954,10 +967,12 @@ export async function recordCompiledSkillReplayOutcome(
   input: RecordCompiledSkillOutcomeInput,
 ): Promise<RecordCompiledSkillOutcomeResult> {
   const engine = resolveMemoryEngine(ctx)
-  if (engine === undefined) return { recorded: false }
+  if (engine === undefined || input.scopes?.length === 0) return { recorded: false }
 
   const queried = await engine.queryFactsAsOf(input.residentId, {
     validAt: new Date().toISOString(),
+    subjectId: `${PROCEDURE_ENTITY_PREFIX}${input.procedureId}`,
+    predicate: PROCEDURE_PREDICATE,
     ...(input.scopes === undefined ? {} : { scopes: input.scopes }),
     limit: DEFAULT_QUERY_SCAN_LIMIT,
   })
@@ -969,7 +984,7 @@ export async function recordCompiledSkillReplayOutcome(
       current = rec
     }
   }
-  if (current === undefined) return { recorded: false }
+  if (current?.reviewState !== 'approved' || current.trust !== 'verified') return { recorded: false }
 
   const effectiveAt = await waitForNextTimestamp(current.recordedFrom, current.validFrom)
   const recordedIso = input.outcome.recordedAt?.trim() || effectiveAt.toISOString()
@@ -1001,7 +1016,7 @@ export async function recordCompiledSkillReplayOutcome(
     ]
 
   const driftDetected = nextCounterexampleCount >= driftThreshold
-  const demotionEligible = current.reviewState === 'approved' && driftDetected
+  const demotionEligible = driftDetected
   const demoted = input.demoteOnDrift === true && demotionEligible
   const nextReviewState: CuaProcedureReviewState = demoted ? 'candidate' : current.reviewState
   const nextTrust: 'verified' | 'internal' = nextReviewState === 'approved' ? 'verified' : 'internal'

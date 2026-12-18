@@ -68,6 +68,8 @@ export interface FakeOwnedDisplay extends OwnedDisplay {
   servers: number
   /** Services the image declares, in start order; empty means the image has none. */
   services: string[]
+  /** Start time of the running services; each start of the environment display takes a new value. */
+  startedAt: number | undefined
   /** Calls of `ensure` and `touch`. */
   readonly calls: { ensure: number; touch: number }
   /** Stops the environment's services, as the idle timer or a crashed service does. */
@@ -81,12 +83,13 @@ export interface FakeOwnedDisplay extends OwnedDisplay {
  */
 export function fakeOwnedDisplay(services: string[] = ['display', 'vnc', 'browser']): FakeOwnedDisplay {
   const fake: FakeOwnedDisplay = {
-    servers: 0, services, calls: { ensure: 0, touch: 0 },
+    servers: 0, services, startedAt: undefined, calls: { ensure: 0, touch: 0 },
     ensure: () => {
       fake.calls.ensure += 1
       if (fake.services.length === 0) return Promise.resolve(undefined)
+      if (fake.servers === 0) fake.startedAt = (fake.startedAt ?? 0) + 1
       fake.servers = 1
-      return Promise.resolve(fake.services)
+      return Promise.resolve({ services: fake.services, startedAt: fake.startedAt })
     },
     running: () => fake.servers === 1,
     touch: () => { fake.calls.touch += 1 },

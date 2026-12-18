@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@moonweaveai/orsus-subprocess'
-import { buildNativeExecutable, isSourcePackage, nativeExecutablePath, nativeHostArchitecture, prepareNativeExecutable } from '../src/native-build.ts'
+import { buildNativeExecutable, isSourcePackage, nativeExecutablePath, nativeHostArchitecture, prepareNativeExecutable, resolveNativeExecutable } from '../src/native-build.ts'
 
 async function fixture(diagnostics = true) {
   const root = await mkdtemp(join(tmpdir(), 'cua-native-build-'))
@@ -75,7 +75,55 @@ it('publishes exact bytes and leaves an unchanged executable inode intact', asyn
   expect(f.waitForExit).toHaveBeenCalledTimes(2)
 })
 
-it('checks source builds on activation and maps Intel architecture to the compiler target', async () => {
+it('shares one source build across clients and preserves it when one caller cancels', async () => {
+  const f = await fixture()
+  await writeFile(join(f.root, 'package.json'), '{"name":"@moonweaveai/orsus-root"}')
+  const entered: PromiseWithResolvers<void> = Promise.withResolvers()
+  const release: PromiseWithResolvers<void> = Promise.withResolvers()
+  f.beforeExit(async () => { entered.resolve(); await release.promise })
+  const first = resolveNativeExecutable(f.spec)
+  const remaining = { ...f.spec, signal: new AbortController().signal }
+  const second = resolveNativeExecutable(remaining)
+  await entered.promise
+  try {
+    f.controller.abort(new Error('first disconnected'))
+    await expect(first).rejects.toThrow('first disconnected')
+    expect(f.spawn.mock.calls[0]![0].signal?.aborted).toBe(false)
+  } finally {
+    release.resolve()
+  }
+  const path = await second
+  expect(await resolveNativeExecutable(remaining)).toBe(path)
+  expect(f.spawn).toHaveBeenCalledTimes(1)
+})
+
+it('awaits compiler cleanup on final cancellation and retries after cancellation and failure', async () => {
+  const f = await fixture()
+  await writeFile(join(f.root, 'package.json'), '{"name":"@moonweaveai/orsus-root"}')
+  const entered: PromiseWithResolvers<void> = Promise.withResolvers()
+  const release: PromiseWithResolvers<void> = Promise.withResolvers()
+  f.beforeExit(async () => { entered.resolve(); await release.promise })
+  const canceled = resolveNativeExecutable(f.spec)
+  await entered.promise
+  const compilerSignal = f.spawn.mock.calls[0]![0].signal!
+  const aborted = new Promise<void>((resolve) => {
+    compilerSignal.addEventListener('abort', () => { resolve() }, { once: true })
+  })
+  f.controller.abort(new Error('closing'))
+  await aborted
+  release.resolve()
+  await expect(canceled).rejects.toThrow('closing')
+  expect(f.waitForExit).toHaveBeenCalledTimes(1)
+  const retry = { ...f.spec, signal: new AbortController().signal }
+  f.setOutcome({ exitCode: 1, signal: null })
+  await expect(resolveNativeExecutable(retry)).rejects.toThrow('compiler diagnostic')
+  f.setOutcome({ exitCode: 0, signal: null })
+  const path = await resolveNativeExecutable(retry)
+  expect(await readFile(path)).toEqual(f.output)
+  expect(f.spawn).toHaveBeenCalledTimes(3)
+})
+
+it('checks source builds on demand and maps Intel architecture to the compiler target', async () => {
   const f = await fixture()
   await writeFile(join(f.root, 'package.json'), '{"name":"@moonweaveai/orsus-root"}')
   const path = await prepareNativeExecutable({ ...f.spec, architecture: 'x64' })

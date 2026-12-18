@@ -7,7 +7,7 @@
  * plugin disposal, and FakeDisplayProvider.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { createFakeClock, type FakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
@@ -240,6 +240,25 @@ describe('ctx.screenSession service', () => {
     )
   })
 
+  it('prepares the active display only on demand and rejects cancelled or replaced displays', async () => {
+    const controller = new AbortController()
+    let attempts = 0
+    Object.assign(displayProvider, {
+      prepareDisplays: async (signal?: AbortSignal) => {
+        attempts++
+        if (signal) controller.abort()
+        if (attempts === 3) ctx.screenSession.registerDisplayProvider(new FakeDisplayProvider({ clock }))
+      },
+    })
+    expect(ctx.screenSession.resolve({}).display).toEqual(DEFAULT_FAKE_DISPLAY)
+    expect(attempts).toBe(0)
+    await expect(ctx.screenSession.resolveWithModelCheck({}, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(ctx.screenSession.resolveWithModelCheck({}, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(attempts).toBe(1)
+    expect((await ctx.screenSession.resolveWithModelCheck({})).display).toEqual(DEFAULT_FAKE_DISPLAY)
+    await expect(ctx.screenSession.resolveWithModelCheck({})).rejects.toMatchObject({ code: 'SCREEN_DISPLAY_UNAVAILABLE' })
+  })
+
   it('checks model route image input via ctx.llm in resolveWithModelCheck() and open()', async () => {
     await ctx.fiber.dispose()
     ctx = new Context()
@@ -276,6 +295,22 @@ describe('ctx.screenSession service', () => {
     await expect(ctx.screenSession.open(uncheckedTextSpec, HUMAN_ACTOR)).rejects.toMatchObject({
       code: 'SCREEN_MODEL_NO_IMAGE_INPUT',
     })
+  })
+
+  it('keeps an existing work Session available for retry when screen/opened cannot be recorded', async () => {
+    const session = ctx.sessions.create(SessionId('retry-opening'))
+    const spec = ctx.screenSession.resolve({ session: session.id })
+    const error = new Error('cannot record screen/opened')
+    const append = vi.spyOn(session, 'append').mockImplementationOnce(() => { throw error })
+    try {
+      await expect(ctx.screenSession.open(spec, HUMAN_ACTOR)).rejects.toBe(error)
+      expect(ctx.screenSession.list()).toEqual([])
+      expect(ctx.screenSession.findBySession(session.id)).toBeUndefined()
+    } finally {
+      append.mockRestore()
+    }
+    const handle = await ctx.screenSession.open(spec, HUMAN_ACTOR)
+    expect(handle.snapshot()?.state.kind).toBe('ready')
   })
 
   it('binds to a newly created or existing work Session, logs screen/opened & screen/closed, and emits screen/state', async () => {

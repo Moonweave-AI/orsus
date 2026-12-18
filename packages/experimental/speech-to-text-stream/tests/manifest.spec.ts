@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SpeechPreparationState } from '@moonweaveai/orsus-experimental-speech-to-text/types'
@@ -143,6 +143,71 @@ describe('streaming model manifest and downloads', () => {
     expect(manifest.transducer.tokens.sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(manifest.vad.name).toBe('silero_vad.onnx')
     expect(manifest.vad.sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('keeps existing streaming caches usable and verifies both files of the optional final recognizer', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'orsus-stt-final-'))
+    tempDirs.push(dataRoot)
+    const { files } = makeManifest('http://127.0.0.1:1')
+    const server = await startFixtureServer({ files })
+    const { manifest } = makeManifest(server.origin)
+    const config = resolveConfig({ dataRoot, modelOrigins: [server.origin] })
+    const signal = new AbortController().signal
+    const previous = await prepareModels(config, signal, undefined, { manifest })
+    const count = server.requests.length
+    const updated = {
+      ...manifest,
+      finalRecognizer: { model: { ...manifest.transducer.encoder, name: 'model.int8.onnx' }, tokens: manifest.transducer.tokens },
+    }
+    expect(await inspectModels(config, signal, updated)).toEqual(previous)
+    expect(server.requests).toHaveLength(count)
+    const fileset = await prepareModels(config, signal, undefined, { manifest: updated })
+    expect(server.requests).toHaveLength(count + 2)
+    const final = fileset.finalRecognizer
+    if (final === undefined) throw new Error('Missing verified final recognizer')
+    expect(await inspectModels(config, signal, updated)).toEqual(fileset)
+    await writeFile(final.model, 'damaged')
+    expect(await inspectModels(config, signal, updated)).toBeUndefined()
+    expect(await inspectModels({ ...config, refineFinals: false }, signal, updated)).toEqual(previous)
+    await rm(final.model)
+    expect(await inspectModels(config, signal, updated)).toBeUndefined()
+    await removeModels(config, updated)
+    expect(existsSync(final.tokens)).toBe(false)
+  })
+
+  it('upgrades just the output pair and keeps complete verified INT8 caches usable offline', async () => {
+    const dataRoot = await mkdtemp(join(tmpdir(), 'orsus-stt-precision-'))
+    tempDirs.push(dataRoot)
+    const { files } = makeManifest('http://127.0.0.1:1')
+    const server = await startFixtureServer({ files })
+    const { manifest } = makeManifest(server.origin)
+    const config = resolveConfig({ dataRoot, modelOrigins: [server.origin] })
+    const signal = new AbortController().signal
+    const old = await prepareModels(config, signal, undefined, { manifest })
+    const requests = server.requests.length
+    const transducer = manifest.transducer
+    const fp32Output = {
+      decoder: { ...transducer.decoder, name: 'decoder.onnx' },
+      joiner: { ...transducer.joiner, name: 'joiner.onnx' },
+    }
+    const upgraded = { ...manifest, transducer: { ...transducer, fp32Output } }
+    expect(await inspectModels(config, signal, upgraded)).toEqual(old)
+    expect(server.requests).toHaveLength(requests)
+    const current = await prepareModels(config, signal, undefined, { manifest: upgraded })
+    expect(server.requests).toHaveLength(requests + 2)
+    expect(current.encoder).toBe(old.encoder)
+    expect(current.decoder).toMatch(/decoder\.onnx$/)
+    expect(current.joiner).toMatch(/joiner\.onnx$/)
+    await writeFile(current.decoder, 'invalid')
+    expect(await inspectModels(config, signal, upgraded)).toBeUndefined()
+    await rm(current.decoder)
+    expect(await inspectModels(config, signal, upgraded)).toBeUndefined()
+    await removeModels(config, upgraded)
+    for (const paths of [old, current]) {
+      for (const file of [paths.encoder, paths.decoder, paths.joiner, paths.tokens, paths.vad]) {
+        expect(existsSync(file)).toBe(false)
+      }
+    }
   })
 
   it('downloads models with progress, inspects disk caches without network, and removes all managed files', async () => {

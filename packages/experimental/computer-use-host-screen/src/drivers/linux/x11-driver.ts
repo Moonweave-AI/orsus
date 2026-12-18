@@ -540,8 +540,17 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
     const display = await this.resolveDisplayAsync(displayId, combined)
     const raw = await this.backend.inspectTargetAt(x, y, display, combined)
     combined.throwIfAborted()
-    this.lastTarget = raw
     return normalizeTargetInspection(raw, display.id)
+  }
+
+  async inspectFocusedTarget(displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection | undefined> {
+    const combined = this.requireActiveSignal(signal)
+    const remembered = this.config.preserveUserFocus ? this.lastTarget : undefined
+    const target = remembered?.windowId !== undefined ? remembered : await this.backend.inspectFocusedTarget(combined)
+    if (target === undefined) return undefined
+    const id = displayId ?? (await this.resolveDisplayAsync(undefined, combined)).id
+    combined.throwIfAborted()
+    return normalizeTargetInspection(target, id)
   }
 
   async dispatchInput(
@@ -585,10 +594,11 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       await readFocused()
     }
 
-    if (target !== undefined && this.config.preserveUserFocus) {
-      this.lastTarget = target
+    const rememberDestination = (): void => {
+      if (target !== undefined && this.config.preserveUserFocus && (action.kind === 'click' || action.kind === 'setValue')) {
+        this.lastTarget = target
+      }
     }
-
     const effectiveTarget = target ?? remembered ?? focused
     const preferredTier = action.preferredTier
 
@@ -597,6 +607,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       const handledByAtSpi = await this.backend.tryAtSpiAction(effectiveTarget, action, display, combined)
       combined.throwIfAborted()
       if (handledByAtSpi) {
+        rememberDestination()
         return { dispatched: true, verified: false, tier: 1 }
       }
     }
@@ -610,22 +621,30 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       const handledByXSend = await this.backend.tryXSendEvent(effectiveTarget.windowId, action, display, combined)
       combined.throwIfAborted()
       if (handledByXSend) {
+        rememberDestination()
         return { dispatched: true, verified: false, tier: 2 }
       }
     }
 
-    // Before Tier-3 XTest synthesis on global focus, verify the currently focused X11 element is not a secure field.
-    if (action.kind === 'typeText' || action.kind === 'setValue') {
-      const focusTarget = await readFocused()
-      if (focusTarget !== undefined) {
-        assertNotSecureField(normalizeTargetInspection(focusTarget, display.id), action.kind)
+    // A background window declining targeted input must never redirect it to another application.
+    if (remembered?.windowId !== undefined && (action.kind === 'typeText' || action.kind === 'pressKey')) {
+      const current = await readFocused()
+      const matches = current?.windowId !== undefined
+        ? current.windowId === remembered.windowId
+        : current?.app.pid !== undefined && current.app.pid === remembered.app.pid
+      if (!matches) {
+        throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'The original keyboard destination is no longer focused. Select it again.')
       }
+    }
+    if (action.kind === 'typeText' || (action.kind === 'setValue' && point === undefined)) {
+      this.requireTextTarget(await readFocused(), display.id, action.kind)
     }
 
     // Tier 3: XTest global synthesis; ensure XTEST slave device IDs are loaded before posting.
     await this.ensureXTestDevicesLoaded(combined)
     combined.throwIfAborted()
     await this.dispatchXTest(display, action, combined)
+    rememberDestination()
     return { dispatched: true, verified: false, tier: 3 }
   }
 
@@ -787,6 +806,7 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
   private handleRandRChange(displays: readonly DisplayInfo[]): void {
     if (this.disposed) return
     this.frameCache.clear()
+    this.lastTarget = undefined
     this.reconfigurationCount += 1
     const event: DisplayChangeEvent = {
       count: this.reconfigurationCount,
@@ -794,6 +814,13 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
       changedAt: this.epochNowMs(),
     }
     notifyListenersSafely(this.displayChangeListeners, event, 'linux.x11.randr', this.log)
+  }
+
+  private requireTextTarget(target: X11TargetInfo | undefined, id: DisplayId, kind: 'typeText' | 'setValue'): void {
+    if (target === undefined) {
+      throw new HostScreenDriverError('PERMISSION_DENIED', 'Cannot verify the focused text field. Enable AT-SPI and focus an editable control.')
+    }
+    assertNotSecureField(normalizeTargetInspection(target, id), kind)
   }
 
   private async pressModifiers(modifiers: readonly CuaPointerModifier[] | undefined, signal: AbortSignal): Promise<number[]> {
@@ -911,6 +938,9 @@ export class LinuxX11HostScreenDriver implements HostScreenDriver {
           this.heldButtons.add('left')
           await this.backend.xtestButton('left', false, signal)
           this.heldButtons.delete('left')
+          const focused = await this.backend.inspectFocusedTarget(signal)
+          signal.throwIfAborted()
+          this.requireTextTarget(focused, display.id, action.kind)
         }
         await this.backend.xtestKey(X11_MODIFIER_KEYSYMS.control, true, signal)
         this.heldModifiers.add(X11_MODIFIER_KEYSYMS.control)

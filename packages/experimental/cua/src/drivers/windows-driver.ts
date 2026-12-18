@@ -73,8 +73,8 @@ export interface WindowsDriverOptions {
 /** Platform guidance appended to the model prompt when running the Windows Host CUA driver. */
 export const WINDOWS_DRIVER_GUIDANCE = [
   'Windows Host CUA driver (non-intrusive):',
-  '- Uses UI Automation (InvokePattern, ValuePattern, ScrollPattern, TogglePattern) and per-HWND PostMessageW.',
-  '- Window capture uses PrintWindow / WGC without stealing foreground focus or moving the physical mouse cursor.',
+  '- Uses UI Automation (InvokePattern, ValuePattern, SelectionItemPattern, TogglePattern) and per-HWND PostMessageW.',
+  '- Window capture uses PrintWindow without stealing foreground focus or moving the physical mouse cursor.',
   '- Prefer element-indexed actions after getState; verify outcomes via post-action structural diffs.',
 ].join('\n')
 
@@ -84,11 +84,13 @@ export const WINDOWS_DRIVER_GUIDANCE = [
  */
 export const WINDOWS_UIA_HELPER_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type @"
+Add-Type -ReferencedAssemblies 'System.Windows.Forms','System.Drawing' -TypeDefinition @"
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -186,7 +188,7 @@ function Walk-UiaTree($root, [int]$maxElements, [int]$maxDepth) {
     $vp = $null
     if ($node.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $val = $vp.Current.Value }
     $indent = '  ' * $depth
-    $b = if ([double]::IsFinite($rect.X) -and $rect.Width -gt 0 -and $rect.Height -gt 0) { " ($(([int]$rect.X)),$(([int]$rect.Y)),$(([int]$rect.Width))x$(([int]$rect.Height)))" } else { '' }
+    $b = if (-not [double]::IsInfinity($rect.X) -and -not [double]::IsNaN($rect.X) -and $rect.Width -gt 0 -and $rect.Height -gt 0) { " ($(([int]$rect.X)),$(([int]$rect.Y)),$(([int]$rect.Width))x$(([int]$rect.Height)))" } else { '' }
     $q = [char]34
     $vText = if ($null -ne $val -and $val -ne '') { " = $q$val$q" } else { '' }
     [void]$lines.Add("$indent[$idx] $ct $q$name$q$vText$b")
@@ -209,7 +211,7 @@ function Capture-WindowPng([IntPtr]$hwnd) {
     $gfx = [System.Drawing.Graphics]::FromImage($bmp)
     try {
       $hdc = $gfx.GetHdc()
-      try { [void][OrsusWin32]::PrintWindow($hwnd, $hdc, 2) } finally { $gfx.ReleaseHdc($hdc) }
+      try { if (-not [OrsusWin32]::PrintWindow($hwnd, $hdc, 2)) { throw 'CAPTURE_FAILED' } } finally { $gfx.ReleaseHdc($hdc) }
     } finally { $gfx.Dispose() }
     $ms = New-Object System.IO.MemoryStream
     try {
@@ -233,6 +235,18 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
   try {
     $method = $req.method
     $p = $req.params
+    if ($null -ne $p.appHandle) {
+      $app = $apps[$p.appHandle]
+      if ($null -eq $app) { throw 'STALE_APP' }
+      if ($null -ne $p.windowId) {
+        [uint32]$ownerPid = 0
+        [void][OrsusWin32]::GetWindowThreadProcessId([IntPtr][int64]$p.windowId, [ref]$ownerPid)
+        if ($ownerPid -ne $app.pid) { throw 'WINDOW_UNAVAILABLE' }
+      }
+      if ($null -ne $p.elementIndex -and ($app.snapshotId -ne $p.snapshotId -or -not $snapshots.ContainsKey($p.snapshotId))) {
+        throw 'STALE_SNAPSHOT'
+      }
+    }
     switch ($method) {
       'getCapabilities' {
         Send-Reply @{ id = $req.id; result = @{
@@ -261,18 +275,23 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       'getApp' {
         $sel = [string]$p.selector
         $proc = $null
-        if ($sel -match '^\d+$') { $proc = Get-Process -Id ([int]$sel) -ErrorAction SilentlyContinue }
-        if ($null -eq $proc) {
+        if ($sel -match '^(?:win-)?(\d+)$') { $proc = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue }
+        if ($null -eq $proc -and $sel -notmatch '^win-\d+$') {
           $proc = Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and ($_.ProcessName -ieq $sel -or $_.MainWindowTitle -like "*$sel*") } | Select-Object -First 1
         }
         if ($null -eq $proc) { throw "APP_UNAVAILABLE: No running Windows application matched '$sel'" }
         $seq++
         $handle = "win-app-$seq"
         $path = try { $proc.MainModule.FileName } catch { $proc.ProcessName }
+        if (-not $path) { $path = $proc.ProcessName }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+          $identity = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$($proc.Id):$path"))).Replace('-', '').ToLowerInvariant()
+        } finally { $sha.Dispose() }
         $apps[$handle] = @{ pid = $proc.Id; name = $proc.ProcessName; hwnd = $proc.MainWindowHandle }
         Send-Reply @{ id = $req.id; result = @{
           appHandle = $handle; pid = $proc.Id; name = $proc.ProcessName
-          authorization = @{ kind = 'approved'; id = "win-$($proc.Id)"; name = $proc.ProcessName; executablePath = $path }
+          authorization = @{ id = $identity; name = $proc.ProcessName; executablePath = $path; persistable = $false }
         }}
       }
       'listWindows' {
@@ -286,9 +305,13 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         $wins = Get-WindowsForPid $app.pid $app.name
         $winId = if ($null -ne $p.windowId) { [int64]$p.windowId } elseif ($wins.Count -gt 0) { [int64]$wins[0].windowId } else { [int64]$app.hwnd }
         $rootEl = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$winId)
-        $walk = Walk-UiaTree $rootEl (if ($null -ne $p.maxElements) { [int]$p.maxElements } else { 2000 }) (if ($null -ne $p.maxDepth) { [int]$p.maxDepth } else { 25 })
+        $maxElements = if ($null -ne $p.maxElements) { [int]$p.maxElements } else { 2000 }
+        $maxDepth = if ($null -ne $p.maxDepth) { [int]$p.maxDepth } else { 25 }
+        $walk = Walk-UiaTree $rootEl $maxElements $maxDepth
         $seq++
         $snapId = "win-snap-$seq"
+        if ($app.snapshotId) { $snapshots.Remove($app.snapshotId) }
+        $app.snapshotId = $snapId
         $snapshots[$snapId] = $walk.elements
         Send-Reply @{ id = $req.id; result = @{
           appHandle = $p.appHandle; pid = $app.pid; windowId = $winId; snapshotId = $snapId
@@ -298,6 +321,22 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
       'screenshot' {
         $res = Capture-WindowPng ([IntPtr][int64]$p.windowId)
         Send-Reply @{ id = $req.id; result = $res }
+      }
+      'hover' {
+        if ($null -eq $p.windowId) { throw 'Use window coordinates for hover' }
+        $lp = [IntPtr]((([int]$p.y -band 0xffff) -shl 16) -bor ([int]$p.x -band 0xffff))
+        if (-not [OrsusWin32]::PostMessageW([IntPtr][int64]$p.windowId, 0x0200, [IntPtr]::Zero, $lp)) { throw 'INPUT_FAILED' }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false; hoverRoute = 'accessibility'; systemPointerMoved = $false } }
+      }
+      'performSecondaryAction' {
+        $el = $snapshots[$p.snapshotId][$p.elementIndex]
+        $pat = $null
+        if ($p.action -eq 'toggle' -and $el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pat)) {
+          $pat.Toggle()
+        } elseif ($p.action -eq 'select' -and $el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) {
+          $pat.Select()
+        } else { throw 'Unsupported UI Automation action' }
+        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
       }
       'click' {
         if ($null -ne $p.elementIndex -and $snapshots.ContainsKey($p.snapshotId)) {
@@ -309,7 +348,7 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
             $pat.Toggle()
           } elseif ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pat)) {
             $pat.Select()
-          }
+          } else { throw 'Element does not support click' }
         } elseif ($null -ne $p.windowId) {
           $hwnd = [IntPtr][int64]$p.windowId
           $lp = [IntPtr]((([int]$p.y -band 0xffff) -shl 16) -bor ([int]$p.x -band 0xffff))
@@ -328,7 +367,7 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         $pat = $null
         if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pat)) {
           $pat.SetValue([string]$p.value)
-        }
+        } else { throw 'Element does not support setValue' }
         Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
       }
       'scroll' {
@@ -360,7 +399,15 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         $app = $apps[$p.appHandle]
         if ($null -ne $app) {
           $hwnd = [IntPtr][int64]$app.hwnd
-          $vk = switch (([string]$p.key).ToLowerInvariant()) { 'enter' { 0x0d } 'return' { 0x0d } 'tab' { 0x09 } 'escape' { 0x1b } 'backspace' { 0x08 } default { 0x20 } }
+          $vk = switch (([string]$p.key).ToLowerInvariant()) {
+            'enter' { 0x0d } 'return' { 0x0d } 'tab' { 0x09 } 'escape' { 0x1b } 'backspace' { 0x08 }
+            'space' { 0x20 } 'left' { 0x25 } 'up' { 0x26 } 'right' { 0x27 } 'down' { 0x28 }
+            'delete' { 0x2e } 'home' { 0x24 } 'end' { 0x23 } 'pageup' { 0x21 } 'pagedown' { 0x22 }
+            default {
+              if ($_ -notmatch '^[a-z0-9]$') { throw 'Unsupported key' }
+              [int][char]$_.ToUpperInvariant()
+            }
+          }
           [void][OrsusWin32]::PostMessageW($hwnd, 0x0100, [IntPtr]$vk, [IntPtr]::Zero)
           [void][OrsusWin32]::PostMessageW($hwnd, 0x0101, [IntPtr]$vk, [IntPtr]::Zero)
         }
@@ -378,7 +425,7 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
       }
       default {
-        Send-Reply @{ id = $req.id; result = @{ dispatched = $true; verified = $false } }
+        Send-Reply @{ id = $req.id; error = @{ code = 'UNSUPPORTED_METHOD'; message = "$method unavailable for this Windows desktop or target" } }
       }
     }
   } catch {
@@ -406,7 +453,7 @@ export function packWin32Point(x: number, y: number): number {
  */
 export function buildWindowsHelperArgv(options: Pick<WindowsDriverOptions, 'shellExecutable'> = {}): readonly string[] {
   const executable = options.shellExecutable?.trim() || 'powershell.exe'
-  return [executable, '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-']
+  return [executable, '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_UIA_HELPER_SCRIPT]
 }
 
 /**
@@ -539,7 +586,7 @@ export function createWindowsNativeChannelFactory(
     })
     const stdin = child.stdin ?? new PassThrough()
     const stdout = child.stdout ?? new PassThrough()
-    stdin.write(`${WINDOWS_UIA_HELPER_SCRIPT}\n`)
+    child.stderr?.resume()
     const done = child.done.then(() => undefined)
     return {
       stdin,

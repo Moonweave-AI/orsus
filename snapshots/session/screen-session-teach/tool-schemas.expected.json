@@ -67,7 +67,7 @@
     },
     {
       "name": "cua",
-      "description": "Observe and operate the local Host computer desktop directly (`fullDisplay: true`): capture full-display screenshots excluding Orsus windows, click, drag, scroll, hover, type text, press keys, draw non-acting overlay marks with `annotate`, or operate individual applications via `getApp`. Declare `intent` (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\") whenever an input commits an action.",
+      "description": "Observe and operate the local Host computer desktop directly (`fullDisplay: true`): capture full-display screenshots, click, drag, scroll, hover, type text, press keys, draw non-acting overlay marks with `annotate`, or operate individual applications via `getApp`. Declare `intent` (\"send\", \"submit\", \"delete\", \"publish\", \"pay\", or \"none\") whenever an input commits an action.",
       "parameters": {
         "type": "object",
         "properties": {

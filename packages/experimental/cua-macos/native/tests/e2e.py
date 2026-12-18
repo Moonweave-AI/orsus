@@ -196,6 +196,8 @@ def main():
                     result = call("hover", target)
                     if args.alternate_hover:
                         assert result["hoverRoute"] == "accessibility" and result["systemPointerMoved"] is False, result
+                    else:
+                        assert result["hoverRoute"] == "system-pointer" and result["systemPointerMoved"] is True, result
                     return result
                 x, y, width, height = json.loads(state_path.read_text())["dragBounds"]
                 hover({**owner, "windowId": primary["windowId"], "x": x + 20, "y": y + 20})

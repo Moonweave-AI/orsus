@@ -10,12 +10,14 @@
 import { Buffer } from 'node:buffer'
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
-import type { ComputerUseIsolation } from '@moonweaveai/orsus-computer-use'
+import { computerUseTargetOf, type ComputerUseIsolation } from '@moonweaveai/orsus-computer-use'
 import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import {
   buildCuaResultMeta,
+  CUA_BURST_GUIDANCE,
   CuaActionIntentSchema,
   CuaCoordinates,
+  CuaLookAgainGate,
   enforceCuaBeforeAction,
   isCuaInputAction,
   isDisplayScopedOperation,
@@ -28,7 +30,7 @@ import {
 } from '@moonweaveai/orsus-cua'
 import type { CuaOperation } from '@moonweaveai/orsus-cua/api'
 import { NativeError } from '@moonweaveai/orsus-cua/native-client'
-import { cuaToolParameters, Request } from '@moonweaveai/orsus-cua/protocol'
+import { cuaAttestedEffect, cuaToolParameters, Request } from '@moonweaveai/orsus-cua/protocol'
 import {
   DisplayId,
   type DisplayFrame,
@@ -50,6 +52,7 @@ import {
   HostScreenTakeoverCoordinator,
   Tier3SequenceInterruptedError,
 } from './takeover-coordinator.ts'
+import { mountCuaApprovalPolicy } from './approval-policy.ts'
 import {
   HostScreenDriverError,
   type CropFrameOptions,
@@ -68,25 +71,15 @@ import {
 /** Branded provider name registered in `ctx.computerUse`. */
 export const HOST_SCREEN_PROVIDER_NAME = ComputerUseProviderName('computer-use-host-screen')
 
-const CUA_READ_METHODS: ReadonlySet<string> = new Set([
-  'getCapabilities',
-  'listApps',
-  'findApps',
-  'getState',
-  'listWindows',
-  'screenshot',
-  'getApp',
-  'annotate',
-])
-
-const HOST_SCREEN_TOOL_DESCRIPTION = 'Observe and operate the local Host computer desktop directly (`fullDisplay: true`): capture full-display screenshots excluding Orsus windows, click, drag, scroll, hover, type text, press keys, draw non-acting overlay marks with `annotate`, or operate individual applications via `getApp`. Declare `intent` ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.'
+const HOST_SCREEN_TOOL_DESCRIPTION = 'Observe and operate the local Host computer desktop directly (`fullDisplay: true`): capture full-display screenshots, click, drag, scroll, hover, type text, press keys, draw non-acting overlay marks with `annotate`, or operate individual applications via `getApp`. Declare `intent` ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.'
 
 const HOST_SCREEN_GUIDANCE = `Host full-screen computer use (\`cua\`) is active with \`fullDisplay: true\`.
-- Call \`screenshot\` without \`appHandle\` to capture the full display (Orsus windows are excluded automatically) and establish \`screenshot-pixels\` coordinates.
+- Call \`screenshot\` without \`appHandle\` to capture the full display (other windows may be visible) and establish \`screenshot-pixels\` coordinates.
 - Display-scoped \`click\`, \`drag\`, \`scroll\`, \`hover\`, \`typeText\`, and \`pressKey\` operate directly on the display without \`appHandle\`; pass \`intent\` ("send", "submit", "delete", "publish", "pay", or "none") whenever an input commits an action.
-- Display input dispatches use the agent's own virtual cursor and background window routing without hijacking the person's physical cursor or active foreground window.
+- Check the selected display and target before input. Depending on the platform, input may move the pointer or change focus. Stop if the user takes over.
 - Use \`annotate\` to draw numbered overlay callouts without dispatching OS input.
-- Never attempt to type into password or secure fields; secure fields are refused before dispatch.`
+- ${CUA_BURST_GUIDANCE}
+- Never type into password or secure fields. Ask the user to enter credentials.`
 
 const CRASH_NATIVE_CODES: ReadonlySet<string> = new Set([
   'NATIVE_EOF',
@@ -116,6 +109,13 @@ function isolationOfAgent(ctx: Context, agent: Agent): ComputerUseIsolation {
     return isolation
   }
   return undefined
+}
+
+function unsupportedEnvironment(): HostScreenDriverError {
+  return new HostScreenDriverError(
+    'COMPUTER_ENV_UNSUPPORTED',
+    'No executable computer-use provider is available for this Agent’s environment. Connect a matching desktop provider before retrying.',
+  )
 }
 
 function residentIdOfAgent(ctx: Context, agent: Agent): string | undefined {
@@ -154,6 +154,7 @@ export async function mountHostScreenProvider(
   driver: HostScreenDriver,
 ): Promise<void> {
   const lifetime = new AbortController()
+  mountCuaApprovalPolicy(ctx)
   const frameCache = new HostScreenFrameCache(config.maxCachedFrames, config.captureFormat, config.captureQuality)
   const agentCoordinates = new Map<Agent, CuaCoordinates>()
   const agentLastDisplayId = new WeakMap<Agent, DisplayId>()
@@ -167,18 +168,20 @@ export async function mountHostScreenProvider(
 
   const refreshDisplays = async (signal?: AbortSignal): Promise<readonly DisplayInfo[]> => {
     const displays = await driver.listDisplays(signal)
+    const pointerDisplay = await driver.displayUnderPointer(signal)
+    signal?.throwIfAborted()
     cachedDisplays = [...displays]
-    cachedPointerDisplay = await driver.displayUnderPointer(signal)
-      ?? cachedDisplays.find(d => d.primary)
-      ?? cachedDisplays[0]
+    cachedPointerDisplay = pointerDisplay ?? cachedDisplays.find(d => d.primary) ?? cachedDisplays[0]
     return cachedDisplays
   }
 
-  // Prime display cache at startup (best-effort if headless / display list empty).
-  try {
-    await refreshDisplays(lifetime.signal)
-  } catch (error) {
-    ctx.logger.debug(`[host-screen] initial display refresh deferred: ${error instanceof Error ? error.message : String(error)}`)
+  // On macOS enumeration can require a Swift build. Only a desktop operation may start it.
+  if (driver.platform !== 'macos') {
+    try {
+      await refreshDisplays(lifetime.signal)
+    } catch (error) {
+      ctx.logger.debug(`[host-screen] initial display refresh deferred: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   const pauseActiveScreenSessions = (): void => {
@@ -213,9 +216,13 @@ export async function mountHostScreenProvider(
     }
   }
 
+  let displayGeneration = 0
   const invalidateDisplayGeometry = (): void => {
+    displayGeneration += 1
     frameCache.clear()
     for (const agent of agentCoordinates.keys()) {
+      agentLastDisplayId.delete(agent)
+      lastFrameAttachmentId.delete(agent)
       agentCoordinates.set(agent, new CuaCoordinates())
     }
   }
@@ -301,6 +308,7 @@ export async function mountHostScreenProvider(
     aliasKeys: readonly string[],
     signal?: AbortSignal,
   ): Promise<DriverCaptureResult> => {
+    const generation = displayGeneration
     const capture = await runDriverOp(
       () => driver.captureDisplay({
         displayId,
@@ -312,6 +320,10 @@ export async function mountHostScreenProvider(
       }),
       { duringInput: false, signal },
     )
+    signal?.throwIfAborted()
+    if (generation !== displayGeneration) {
+      throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during capture. Take a new screenshot.')
+    }
     frameCache.put(
       {
         displayId: capture.displayId,
@@ -343,6 +355,7 @@ export async function mountHostScreenProvider(
   const isTakeoverAbortError = (error: unknown, gateSignal: AbortSignal): boolean => {
     if (error instanceof HostScreenDriverError) return false
     if (error instanceof Tier3SequenceInterruptedError) return true
+    if (error instanceof NativeError && error.code === 'NATIVE_CANCELLED') return true
     if (gateSignal.aborted && error === gateSignal.reason) return true
     if (error instanceof Error && error.name === 'AbortError') return true
     return false
@@ -389,6 +402,8 @@ export async function mountHostScreenProvider(
     sessionId: Agent['id'] | undefined,
     signal: AbortSignal,
   ): Promise<{ readonly receipt: DisplayInputReceipt; readonly interruptedByTakeover: boolean }> => {
+    const generation = displayGeneration
+    const expectedSession = sessionId === undefined ? undefined : screenSession?.findBySession(sessionId)
     let dispatchLease: { readonly screenSession: ScreenSessionSnapshot; readonly guard: TargetInputGuard } | undefined
     if (screenSession !== undefined) {
       if (sessionId !== undefined && activeCoordinator !== undefined) {
@@ -409,6 +424,13 @@ export async function mountHostScreenProvider(
     let receipt: DisplayInputReceipt = { dispatched: true, verified: false, tier: 3 }
     let interruptedByTakeover = false
     try {
+      signal.throwIfAborted()
+      if (generation !== displayGeneration) {
+        throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed while input was paused. Take a new screenshot.')
+      }
+      if (expectedSession !== undefined && boundScreenSession?.id !== expectedSession.id) {
+        throw new Tier3SequenceInterruptedError(expectedSession.id, actionMethod, 0)
+      }
       if (boundScreenSession !== undefined && screenSession !== undefined) {
         screenSession.markInputDispatched(boundScreenSession.id, {
           action: actionMethod,
@@ -417,52 +439,30 @@ export async function mountHostScreenProvider(
         })
       }
 
-      if (
-        boundScreenSession !== undefined
-        && activeCoordinator !== undefined
-        && (config.personInputPolicy !== 'coexist' || driverAction.preferredTier === 3)
-      ) {
-        if (driverAction.kind === 'typeText' && Array.from(driverAction.text).length > 1) {
-          const chars = Array.from(driverAction.text)
-          const stepResult = await activeCoordinator.runTier3Steps(
-            boundScreenSession.id,
-            'typeText',
-            chars.map(char => async (stepSignal: AbortSignal) => await runDriverOp(
-              () => driver.dispatchInput(targetDisplayId, {
-                kind: 'typeText',
-                text: char,
-                ...(driverAction.preferredTier === undefined ? {} : { preferredTier: driverAction.preferredTier }),
-              }, stepSignal),
-              { duringInput: true, signal },
-            )),
-            signal,
+      if (boundScreenSession !== undefined && activeCoordinator !== undefined) {
+        // Pass text in one request so native drivers can cancel between events without re-querying focus for each character.
+        const gate = activeCoordinator.beginTier3Sequence(boundScreenSession.id, driverAction.kind, signal)
+        const stepSignal = AbortSignal.any([signal, gate.signal])
+        try {
+          gate.checkBetweenSteps()
+          receipt = await runDriverOp(
+            () => driver.dispatchInput(targetDisplayId, driverAction, stepSignal),
+            { duringInput: true, signal },
           )
-          receipt = stepResult.completed.at(-1) ?? receipt
-          interruptedByTakeover = stepResult.interrupted
-        } else {
-          const gate = activeCoordinator.beginTier3Sequence(boundScreenSession.id, driverAction.kind, signal)
-          const stepSignal = AbortSignal.any([signal, gate.signal])
-          try {
-            gate.checkBetweenSteps()
-            receipt = await runDriverOp(
-              () => driver.dispatchInput(targetDisplayId, driverAction, stepSignal),
-              { duringInput: true, signal },
-            )
-            gate.recordStepCompleted()
-            if (gate.cancelled && !signal.aborted) {
-              await gate.ensureReleased()
-              interruptedByTakeover = true
-            }
-          } catch (error: unknown) {
-            if (gate.cancelled && !signal.aborted && isTakeoverAbortError(error, gate.signal)) {
-              await gate.ensureReleased()
-              interruptedByTakeover = true
-            } else {
-              throw error
-            }
-          } finally {
-            gate.finish()
+          gate.recordStepCompleted()
+          if (gate.cancelled && !signal.aborted) {
+            await gate.ensureReleased()
+            interruptedByTakeover = true
           }
+        } catch (error: unknown) {
+          if (gate.cancelled && !signal.aborted && isTakeoverAbortError(error, gate.signal)) {
+            await gate.ensureReleased()
+            interruptedByTakeover = true
+          } else {
+            throw error
+          }
+        } finally {
+          gate.finish()
         }
       } else {
         receipt = await runDriverOp(
@@ -503,6 +503,8 @@ export async function mountHostScreenProvider(
     if (agent === undefined) {
       throw new Error('computer-use-host-screen requires an agent-owned execution')
     }
+    const isolation = isolationOfAgent(ctx, agent)
+    if (isolation !== undefined && isolation !== 'same-world') throw unsupportedEnvironment()
     const signal = AbortSignal.any([execution.signal, lifetime.signal])
     signal.throwIfAborted()
 
@@ -569,6 +571,10 @@ export async function mountHostScreenProvider(
     if (request.method === 'screenshot') {
       const capture = await captureAndCache(requestedDisplayId, [agent.id], signal)
       const prepared = await prepareModelScreenshotFrame(ctx, agent, capture, config, signal)
+      signal.throwIfAborted()
+      if (agentCoordinates.get(agent) !== coords) {
+        throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during capture. Take a new screenshot.')
+      }
       coords.screenshotDisplay(
         requestedDisplayId === undefined ? undefined : String(requestedDisplayId),
         capture.bounds,
@@ -638,7 +644,12 @@ export async function mountHostScreenProvider(
         { duringInput: false, signal },
       )
     } else {
-      inspection = {
+      const inspectFocused = driver.inspectFocusedTarget?.bind(driver)
+      const focused = inspectFocused === undefined ? undefined : await runDriverOp(
+        () => inspectFocused(targetDisplayId, signal),
+        { duringInput: false, signal },
+      )
+      inspection = focused ?? {
         app: targetDisplayId === undefined ? {} : { displayId: String(targetDisplayId) },
         isSecureField: false,
       }
@@ -693,6 +704,9 @@ export async function mountHostScreenProvider(
       )
     }
 
+    if (agentCoordinates.get(agent) !== coords) {
+      throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Display changed during inspection. Take a new screenshot.')
+    }
     const driverAction = buildDriverInputAction(request, converted, config)
     const screenSession = screenSessionServiceOf(ctx)
     const dispatched = await dispatchManagedInput(
@@ -707,10 +721,10 @@ export async function mountHostScreenProvider(
     const { receipt, interruptedByTakeover } = dispatched
 
     const activityX = request.method === 'drag' && typeof converted.toX === 'number'
-      ? Number(converted.toX)
+      ? converted.toX
       : inspectX
     const activityY = request.method === 'drag' && typeof converted.toY === 'number'
-      ? Number(converted.toY)
+      ? converted.toY
       : inspectY
     const resolvedLabel = inspection.title ?? inspection.app.name
 
@@ -736,8 +750,8 @@ export async function mountHostScreenProvider(
         dispatched: receipt.dispatched,
         verified: receipt.verified,
         ...(interruptedByTakeover ? { interruptedByTakeover: true } : {}),
-        hoverRoute: 'system-pointer',
-        systemPointerMoved: true,
+        hoverRoute: receipt.tier === 3 ? 'system-pointer' : 'accessibility',
+        systemPointerMoved: receipt.tier === 3,
         meta,
       }
     }
@@ -751,6 +765,10 @@ export async function mountHostScreenProvider(
 
   const displayProvider: ScreenDisplayProvider = {
     name: HOST_SCREEN_PROVIDER_NAME,
+    prepareDisplays: async (signal?: AbortSignal): Promise<void> => {
+      const combined = signal === undefined ? lifetime.signal : AbortSignal.any([lifetime.signal, signal])
+      await runDriverOp(() => refreshDisplays(combined), { duringInput: false, signal: combined })
+    },
     listDisplays: () => cachedDisplays,
     displayUnderPointer: () => cachedPointerDisplay ?? cachedDisplays.find(d => d.primary) ?? cachedDisplays[0],
     capture: async (displayId: DisplayId): Promise<DisplayFrame> => {
@@ -842,6 +860,7 @@ export async function mountHostScreenProvider(
     },
   }
 
+  const lookAgain = new CuaLookAgainGate()
   const cuaTool = {
     name: 'cua',
     description: HOST_SCREEN_TOOL_DESCRIPTION,
@@ -854,10 +873,14 @@ export async function mountHostScreenProvider(
       const agent = execution.agent
       const isolation = agent === undefined ? undefined : isolationOfAgent(ctx, agent)
       const target = ctx.computerUse.resolveFor(isolation)
-      if (target !== undefined && target.name !== HOST_SCREEN_PROVIDER_NAME && target.execute !== undefined) {
-        return await target.execute(args, execution) as JsonValue
+      const execute = async (): Promise<JsonValue> => {
+        if (target !== undefined && target.name !== HOST_SCREEN_PROVIDER_NAME && target.execute !== undefined) {
+          return await target.execute(args, execution) as JsonValue
+        }
+        if (isolation !== undefined && isolation !== 'same-world') throw unsupportedEnvironment()
+        return await executeHostScreen(args, execution)
       }
-      return await executeHostScreen(args, execution)
+      return agent === undefined ? await execute() : await lookAgain.run(agent, args, execution.parent !== undefined, execute)
     },
   }
 
@@ -890,11 +913,14 @@ export async function mountHostScreenProvider(
       ),
     })
 
+    yield ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+      if (frame.type === 'start') lookAgain.startReply(agent)
+    })
     yield ctx.computerUse.claimToolSlot(() => {
       const disposeTool = ctx.tools.register(cuaTool)
       const disposeAttest = ctx.tools.attestEffect(cuaTool, {
         plugin: '@moonweaveai/orsus-experimental-computer-use-host-screen',
-        effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && CUA_READ_METHODS.has(args.method) ? 'read' : 'write',
+        effect: cuaAttestedEffect,
       })
       return () => {
         disposeAttest()
@@ -905,7 +931,8 @@ export async function mountHostScreenProvider(
     yield ctx.systemPrompt.section({
       name: 'computer-use:host-screen',
       order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
-      text: () => HOST_SCREEN_GUIDANCE,
+      // An Agent bound to an isolated desktop operates that desktop, never the Host screen.
+      text: ({ agent }) => agent !== undefined && computerUseTargetOf(isolationOfAgent(ctx, agent)) !== 'host' ? '' : HOST_SCREEN_GUIDANCE,
     })
   }, 'computer-use-host-screen.runtime')
 

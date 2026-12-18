@@ -410,19 +410,18 @@ export interface ScreenPreference {
   readonly supersedesFactId: string | null
 }
 
-/** Common resident and global-scope overrides accepted by preference CRUD methods. */
+/** Optional scope and slot filters for computer-use preferences. */
 export interface ScreenPreferenceScopeOptions {
   /** Resident anchor for `ctx.memoryEngine`; omitted uses `ResidentId(config.defaultAgent)`. */
   readonly resident?: ResidentId
   /** Global scope identifier override; omitted uses `config.preferences.scopeId`. */
   readonly scopeId?: string
+  /** Stable slot key. Omission selects all slots on read and assigns a unique key on creation. */
+  readonly key?: string
 }
 
 /** Options accepted by {@link ScreenSessionService.addPreference}. */
-export interface AddScreenPreferenceOptions extends ScreenPreferenceScopeOptions {
-  /** Optional stable preference slot key; omitted generates a unique key. */
-  readonly key?: string
-}
+export type AddScreenPreferenceOptions = ScreenPreferenceScopeOptions
 
 /** Options accepted by {@link ScreenSessionService.updatePreference}. */
 export interface UpdateScreenPreferenceOptions extends ScreenPreferenceScopeOptions {
@@ -586,6 +585,12 @@ export interface ScreenDisplayProvider {
   /** Provider name for diagnostics (for example `'fake-display'` or `'computer-use-host-screen'`). */
   readonly name: string
   /**
+   * Populate the display list and pointer target before asynchronous resolution.
+   * @param signal - cancellation for the pending display query.
+   * @returns completion when the display snapshot is available.
+   */
+  prepareDisplays?(signal?: AbortSignal): Promise<void>
+  /**
    * Enumerate currently attached displays.
    * @returns read-only list of available displays.
    */
@@ -596,7 +601,7 @@ export interface ScreenDisplayProvider {
    */
   displayUnderPointer(): DisplayInfo | undefined
   /**
-   * Capture a full-display screenshot excluding Orsus windows.
+   * Capture the selected display with the exclusions supported by this provider.
    * @param displayId - target display identifier.
    * @returns encoded display frame.
    */
@@ -643,10 +648,10 @@ export interface ScreenSessionService {
    */
   resolve(request: ScreenSessionRequest): ScreenSessionSpec
   /**
-   * Resolve a caller request after checking model route image-input modalities against `ctx.llm`
+   * Refresh displays and check model route image-input modalities against `ctx.llm`
    * when `request.modelRoute` is provided without pre-resolved `inputModalities`.
    * @param request - caller-supplied overrides.
-   * @param signal - optional cancellation signal for the model metadata lookup.
+   * @param signal - optional cancellation signal for display preparation and model lookup.
    * @returns frozen, fully resolved specification ready for {@link open}.
    */
   resolveWithModelCheck(request: ScreenSessionRequest, signal?: AbortSignal): Promise<ScreenSessionSpec>
@@ -683,7 +688,8 @@ export interface ScreenSessionService {
   hostInputTarget(id: ScreenSessionId): InputLeaseTarget
   /**
    * Acquire a shared in-flight agent input guard on the screen session's host `InputLease`.
-   * Fails closed immediately with `ENVIRONMENT_INPUT_LEASED` when a person takeover lease is draining or active.
+   * Raises `ENVIRONMENT_INPUT_LEASED` during pause, review or a display takeover,
+   * and `SCREEN_SESSION_INVALID_STATE` after completion.
    * @param id - open screen session identifier.
    * @param operation - dispatching provider and optional caller identifier.
    * @returns idempotent guard that MUST be released in `finally`.
@@ -692,7 +698,7 @@ export interface ScreenSessionService {
   /**
    * Report whether agent input dispatches are currently blocked on this screen session's host `InputLease`.
    * @param id - open screen session identifier.
-   * @returns `true` while an exclusive person input lease is draining or active.
+   * @returns `true` during pause, review, a display takeover or after completion.
    */
   isHostInputBlocked(id: ScreenSessionId): boolean
   /**
@@ -733,7 +739,7 @@ export interface ScreenSessionService {
   /**
    * List active global pinned "How you like things done" preferences from `ctx.memoryEngine`.
    * Fails with `SCREEN_MEMORY_UNAVAILABLE` when `ctx.memoryEngine` is not mounted.
-   * @param options - optional resident anchor and global scope id override.
+   * @param options - optional slot key, resident anchor and global scope id override.
    * @returns ordered list of active global pinned preference facts.
    */
   listPreferences(options?: ScreenPreferenceScopeOptions): Promise<readonly ScreenPreference[]>
@@ -814,7 +820,7 @@ export interface ScreenSessionService {
    */
   pin(id: ScreenSessionId, pinned: boolean): void
   /**
-   * Await until a paused screen session returns to work (or resolves immediately if not paused).
+   * Wait until review and person control both end. Recheck the display lease and session state on each wake.
    * Rejects immediately if the session stops, closes, or `signal` aborts.
    * @param id - open screen session identifier.
    * @param signal - optional caller cancellation signal.
@@ -837,7 +843,7 @@ export interface ScreenSessionService {
    */
   enterReview(id: ScreenSessionId, approval: ApprovalId): void
   /**
-   * Leave `review` once the shared approval has been decided.
+   * Leave `review` without dropping a person takeover. An unavailable approval holds a manual pause.
    * @param id - open screen session identifier.
    * @param approval - approval request id matching the active review state.
    * @param outcome - closed approval outcome.

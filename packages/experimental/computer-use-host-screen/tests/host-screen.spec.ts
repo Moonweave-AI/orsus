@@ -37,7 +37,7 @@ import {
   createMacosHostScreenDriver,
   createWindowsHostScreenDriver,
   FakeHostScreenDriver,
-  HostScreenDriverError,
+  HostScreenFrameCache,
   resolveConfig,
   type ConfigInput,
   type DisplayChangeEvent,
@@ -295,6 +295,10 @@ describe('CU-3 secure-field refusal, 3-tier routing, and cua/before-action water
     const typeRes = await h.execute('typeText', { text: 'super-secret', intent: 'none' })
     expect(typeRes.isError).toBe(true)
     expect(JSON.stringify(typeRes.content)).toContain('SECURE_FIELD_REFUSED')
+    expect(seenActions[1]).toMatchObject({
+      action: 'typeText',
+      target: { app: { pid: 404 }, isSecureField: true, role: 'AXSecureTextField' },
+    })
     expect(driver.dispatchedInputs).toHaveLength(beforeCount)
   })
 
@@ -391,6 +395,28 @@ describe('CU-3 secure-field refusal, 3-tier routing, and cua/before-action water
 })
 
 describe('CU-3 zero-recapture zoom crop from cached frame', () => {
+  it('retains each session’s own captured frame and evicts all keys for the oldest frame', async () => {
+    const cache = new HostScreenFrameCache(2, 'png', 82)
+    const driver = new FakeHostScreenDriver()
+    onTestFinished(() => driver.dispose())
+    const first = await driver.captureDisplay({ format: 'png' })
+    const second = { ...first, capturedAt: first.capturedAt + 1 }
+    cache.put(first, ['a'])
+    cache.put(second, ['b'])
+    expect(cache.get('a')).toBe(first)
+    expect(cache.get('b')).toBe(second)
+    expect(cache.get(String(first.displayId))).toBe(second)
+    const preview = { ...second, capturedAt: second.capturedAt + 1 }
+    cache.put(preview)
+    expect(cache.size).toBe(2)
+    expect(cache.get('a')).toBeUndefined()
+    expect(cache.get('b')).toBe(second)
+    expect(cache.get('')).toBe(preview)
+    expect(cache.get(String(first.displayId))).toBe(preview)
+    cache.clear()
+    expect(cache.get('b')).toBeUndefined()
+  })
+
   it('crops cached full-resolution frame by displayId and session key without triggering a new capture', async () => {
     const displayId = DisplayId('display-1')
     const driver = new FakeHostScreenDriver({
@@ -510,6 +536,27 @@ describe('CU-3 helper crash recovery and display reconfiguration pause', () => {
 })
 
 describe('CU-3 host-scope priority coexistence and app delegation', () => {
+  it('refuses an isolated tool call when no matching provider can execute', async () => {
+    const h = await setupHarness({ withAttachments: true })
+    h.ctx.provide('environmentBindings' as never, { current: () => ({ data: { isolation: 'container' } }) } as never)
+    const blocked = await h.execute('screenshot')
+    expect(blocked.isError).toBe(true)
+    expect(JSON.stringify(blocked.content)).toContain('COMPUTER_ENV_UNSUPPORTED')
+    expect(h.driver.captureCount).toBe(0)
+  })
+
+  it('requires fresh coordinates after the display changes during review', async () => {
+    const h = await setupHarness({ withAttachments: true })
+    expect((await h.execute('screenshot')).isError).toBe(false)
+    h.ctx.on('cua/before-action', async (_action, next) => {
+      h.driver.triggerDisplayChange([])
+      return next()
+    })
+    const blocked = await h.execute('click', { x: 10, y: 10 })
+    expect(JSON.stringify(blocked.content)).toContain('DISPLAY_UNAVAILABLE')
+    expect(h.driver.dispatchedInputs).toHaveLength(0)
+  })
+
   it('wins host-scope cua dispatch over dsh-cua even when dsh-cua mounted first, and delegates app-scoped calls back cleanly', async () => {
     const h = await setupHarness({ mountDshCuaFirst: true, withAttachments: true })
 
@@ -546,23 +593,76 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
     expect(() => resolveConfig({ unknownKey: 1 } as ConfigInput)).toThrow('unknown config key')
     expect(() => resolveConfig({ syntheticEventTag: 'not-hex' })).toThrow()
     expect(() => resolveConfig({ helperPath: 'relative/path' })).toThrow('absolute path')
+    expect(() => resolveConfig({ displayPollIntervalMs: 10 })).toThrow()
     expect(() => resolveConfig({ orsusProcessPids: [-1] })).toThrow()
   })
 
-  it('throws structured HOST_SCREEN_DRIVER_UNIMPLEMENTED for Windows and Linux placeholders', () => {
+  it('reports incompatible Windows and headless Linux environments without touching the host desktop', () => {
     const cfg = resolveConfig({})
-    expect(() => createWindowsHostScreenDriver(cfg)).toThrow(HostScreenDriverError)
-    expect(() => createLinuxHostScreenDriver(cfg)).toThrow(HostScreenDriverError)
-    try {
-      createWindowsHostScreenDriver(cfg)
-    } catch (error) {
-      expect((error as HostScreenDriverError).code).toBe('HOST_SCREEN_DRIVER_UNIMPLEMENTED')
-    }
-    try {
-      createLinuxHostScreenDriver(cfg)
-    } catch (error) {
-      expect((error as HostScreenDriverError).code).toBe('HOST_SCREEN_DRIVER_UNIMPLEMENTED')
-    }
+    expect(() => createWindowsHostScreenDriver(cfg, { platform: 'darwin' }))
+      .toThrow(expect.objectContaining({ code: 'HOST_SCREEN_DRIVER_UNIMPLEMENTED' }))
+    expect(() => createLinuxHostScreenDriver(cfg, { platform: 'linux', env: {} }))
+      .toThrow(expect.objectContaining({ code: 'DISPLAY_UNAVAILABLE' }))
+  })
+
+  it('keeps macOS activation and display subscriptions idle and retries a failed first preparation', async () => {
+    const ctx = new Context()
+    const clock = createFakeClock(new Date(1000))
+    const resolveExecutable = vi.fn<(_signal: AbortSignal) => Promise<string>>()
+      .mockRejectedValueOnce(new Error('build interrupted'))
+      .mockResolvedValue('/fixture/dsh-cua-native')
+    const display = { id: '1', name: 'Main', bounds: { x: 0, y: 0, width: 1280, height: 900 }, scaleFactor: 1, primary: true }
+    const createChannel = vi.fn<NativeChannelFactory>(() => createFakeJsonlChannel((msg) => {
+      if (msg.method === 'listDisplays') return [display]
+      if (msg.method === 'displayUnderPointer') return { display }
+      return {}
+    }))
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unexpected native spawn') } },
+      config: resolveConfig({}), resolveExecutable, createChannel, clock,
+    })
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    await mountAgentLoopTestDependencies(ctx)
+    await mountAgentLoopTestHarness(ctx)
+    await ctx.plugin(ComputerUseRegistry)
+    await ctx.plugin(ScreenSessionPlugin.createScreenSessionPlugin({ clock }), {})
+    await ctx.plugin(createHostScreenPlugin({ driver, clock }), {})
+    await clock.advance(600_000)
+    expect(resolveExecutable).not.toHaveBeenCalled()
+    expect(createChannel).not.toHaveBeenCalled()
+    expect(clock.pendingTimers).toBe(0)
+    const provider = ctx.screenSession.displayProvider()
+    expect(provider?.listDisplays()).toEqual([])
+    await expect(provider?.prepareDisplays?.()).rejects.toThrow('build interrupted')
+    await Promise.all([provider?.prepareDisplays?.(), ctx.hostScreen.listDisplays()])
+    expect(provider?.listDisplays()).toEqual([display])
+    expect(resolveExecutable).toHaveBeenCalledTimes(2)
+    expect(createChannel).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels in-progress macOS preparation without opening a channel and allows retry', async () => {
+    const started = Promise.withResolvers<undefined>()
+    const resolveExecutable = vi.fn<(signal: AbortSignal) => Promise<string>>()
+      .mockImplementationOnce(signal => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => { reject(new DOMException('Cancelled', 'AbortError')) }, { once: true })
+        started.resolve(undefined)
+      }))
+      .mockResolvedValue('/fixture/dsh-cua-native')
+    const createChannel = vi.fn<NativeChannelFactory>(() => createFakeJsonlChannel(() => []))
+    const driver = await createMacosHostScreenDriver({
+      subprocess: { spawn: () => { throw new Error('unexpected native spawn') } },
+      config: resolveConfig({}), resolveExecutable, createChannel,
+    })
+    onTestFinished(() => driver.dispose())
+    const controller = new AbortController()
+    const list = driver.listDisplays(controller.signal)
+    await started.promise
+    controller.abort()
+    await expect(list).rejects.toMatchObject({ name: 'AbortError' })
+    expect(createChannel).not.toHaveBeenCalled()
+    await expect(driver.listDisplays()).resolves.toEqual([])
+    expect(resolveExecutable).toHaveBeenCalledTimes(2)
+    expect(createChannel).toHaveBeenCalledTimes(1)
   })
 
   it('drives macOS Swift helper RPCs over NativeChannel including excludedPids, syntheticEventTag, and monitor polling', async () => {
@@ -647,6 +747,9 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
     const target = await driver.inspectTarget(10, 10, DisplayId('1'))
     expect(target.app.bundleId).toBe('com.apple.Safari')
     expect(target.isSecureField).toBe(false)
+    const focused = await driver.inspectFocusedTarget?.(DisplayId('1'))
+    expect(focused?.app.pid).toBe(88)
+    expect(rpcCalls.at(-1)).toEqual({ method: 'inspectDisplayTarget', params: { displayId: '1' } })
 
     const receipt = await driver.dispatchInput(DisplayId('1'), { kind: 'click', x: 10, y: 10 })
     expect(receipt).toEqual({ dispatched: true, verified: false, tier: 3 })
@@ -672,6 +775,16 @@ describe('CU-3 config validation, macOS IPC driver, and platform placeholders', 
       expect(seenPerson).toEqual([{ kind: 'key', key: 'Escape', pressed: true }])
       expect(seenDisplayChanges).toHaveLength(1)
       expect(seenDisplayChanges[0]?.count).toBe(1)
+      unsubPerson()
+      await new Promise(resolve => setImmediate(resolve))
+      expect(rpcCalls.at(-1)?.method).toBe('stopPersonMonitor')
+      const beforeIdle = pollCalls
+      await clock.advance(config.displayPollIntervalMs - 1)
+      expect(pollCalls).toBe(beforeIdle)
+      await clock.advance(1)
+      await new Promise(resolve => setImmediate(resolve))
+      expect(pollCalls).toBe(beforeIdle)
+      expect(clock.pendingTimers).toBe(0)
     } finally {
       unsubPerson()
       unsubDisplay()

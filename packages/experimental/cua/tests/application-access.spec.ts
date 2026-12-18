@@ -74,6 +74,42 @@ it('retains task consent for the exact helper handle without saving it', async (
   await expect(f.access.run(replacement, handle, signal, async () => null)).rejects.toThrow('APP_ACCESS_REQUIRED')
 })
 
+it('limits all-app consent to one live helper and one reply without saving it', async () => {
+  const f = await setup('Allow all apps this turn')
+  f.agent.session.append('turn/start', { turn: 1 })
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  const second = 'second-app' as CuaAppHandle
+  const other = { ...identity, id: 'b'.repeat(64) as typeof identity.id, persistable: false }
+  await f.access.select(f.agent, f.client, second, other, signal)
+  await expect(f.access.run(f.client, second, signal, async () => 'read')).resolves.toBe('read')
+  expect(f.answer).toHaveBeenCalledOnce()
+  f.agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  await expect(f.access.run(f.client, second, signal, async () => null)).rejects.toThrow('APP_ACCESS_REQUIRED')
+  f.agent.session.append('turn/start', { turn: 2 })
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  const replacement = new NativeClient(f.ctx, nativeConfig, unusedConnector)
+  await f.access.select(f.agent, replacement, second, other, signal)
+  expect(f.answer).toHaveBeenCalledTimes(3)
+  expect(f.save).not.toHaveBeenCalled()
+})
+
+it('does not accept all-app consent outside a live reply', async () => {
+  const f = await setup('Allow all apps this turn')
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+})
+
+it('keeps an explicitly refused app blocked even after a broader grant', async () => {
+  const f = await setup('Allow all apps this turn')
+  f.agent.session.append('turn/start', { turn: 1 })
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Deny'] }] })
+  await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  const second = { ...identity, id: 'b'.repeat(64) as typeof identity.id }
+  const replacement = new NativeClient(f.ctx, nativeConfig, unusedConnector)
+  await f.access.select(f.agent, replacement, 'second-app' as CuaAppHandle, second, signal)
+  await expect(f.access.select(f.agent, replacement, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')
+  expect(f.answer).toHaveBeenCalledTimes(2)
+})
+
 it('does not repeatedly ask after an application is denied', async () => {
   const f = await setup('Deny')
   await expect(f.access.select(f.agent, f.client, handle, identity, signal)).rejects.toThrow('APP_ACCESS_DENIED')

@@ -48,6 +48,15 @@ export {
 export { createWindowsHostScreenDriver } from './drivers/windows/index.ts'
 export { HOST_SCREEN_PROVIDER_NAME, mountHostScreenProvider } from './provider.ts'
 export {
+  CuaInputGrants,
+  cuaCallFactsOf,
+  cuaExecutionTargetOf,
+  describeCuaAction,
+  mountCuaApprovalPolicy,
+  type CuaCallFacts,
+  type CuaExecutionTarget,
+} from './approval-policy.ts'
+export {
   HostScreenTakeoverCoordinator,
   Tier3SequenceInterruptedError,
   type HostScreenDispatchGuard,
@@ -132,7 +141,7 @@ async function resolveDefaultDriver(
     return createWindowsHostScreenDriver(config)
   }
   if (platform === 'linux') {
-    return createLinuxHostScreenDriver(config)
+    return createLinuxHostScreenDriver(config, { log: (message) => { ctx.logger.warn(message) } })
   }
   throw new HostScreenDriverError(
     'HOST_SCREEN_DRIVER_UNIMPLEMENTED',
@@ -176,7 +185,20 @@ async function start(ctx: Context, configInput: ConfigInput, options: HostScreen
     controller.abort()
     await preparing.catch(() => {})
   }, 'computer-use-host-screen.preparation')
-  const driver = await preparing
-  controller.signal.throwIfAborted()
+  const driver = await preparing.catch((error: unknown) => {
+    if (options.driver === undefined && (options.platform ?? process.platform) === 'linux'
+      && error instanceof HostScreenDriverError && error.code === 'DISPLAY_UNAVAILABLE') {
+      ctx.logger.warn(error.message)
+      return undefined
+    }
+    throw error
+  })
+  if (driver === undefined) return
+  if (controller.signal.aborted || !driver.capabilities.fullDisplay) {
+    await driver.dispose()
+    controller.signal.throwIfAborted()
+    ctx.logger.warn('[host-screen] Full-display capture is unavailable. Skipping host registration.')
+    return
+  }
   await mountHostScreenProvider(ctx, resolved, driver)
 }

@@ -164,3 +164,24 @@ func consumedContainerMetadataPreservesStaleAndCommunicationErrors(role: String)
         try access.nodeObservation(attributes: ["AXRole": "AXGroup" as CFString, "AXChildren": try wrappedAXError(.illegalArgument)]) { _ in nil }.attribute("AXChildren")
     }
 }
+
+@Test func visibleListChildrenDoNotExhaustTheBudgetBeforeSheetControls() throws {
+    let empty = [] as CFArray
+    let rows = ["offscreen"] as CFArray
+    let subset = try AXAccess.projectedChildren(role: "AXList", visible: { name in
+        #expect(name == "AXVisibleChildren")
+        return empty
+    }, all: { Issue.record("Read offscreen children"); return rows })
+    #expect(subset === empty)
+    let fallback = try AXAccess.projectedChildren(role: "AXList", visible: { _ in nil }, all: { rows })
+    #expect(fallback === rows)
+    let ordinary = try AXAccess.projectedChildren(role: "AXTable", visible: { _ in
+        Issue.record("Dropped a table header"); return empty
+    }, all: { rows })
+    #expect(ordinary === rows)
+    #expect(throws: NativeFailure.self) {
+        try AXAccess.projectedChildren(role: "AXList", visible: { _ in
+            throw NativeFailure(code: "PERMISSION_DENIED", message: "Permission revoked")
+        }, all: { rows })
+    }
+}

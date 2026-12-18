@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import type { ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import { brandString } from '@moonweaveai/orsus-brand'
 import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
 import {
@@ -53,9 +54,6 @@ import {
 import { pngSize } from '../src/operations.ts'
 
 const IMAGE = 'orsus/env-gui:local'
-const TEST_LABEL_KEY = 'orsus-test'
-const TEST_LABEL_VALUE = 'real-workstation'
-const TEST_LABEL = `${TEST_LABEL_KEY}=${TEST_LABEL_VALUE}`
 const LONG_RUNNING = ['Xvfb', 'startxfce4', 'xfce4-session', 'xfwm4', 'x11vnc', 'dbus-daemon']
 
 function resolveDockerBin(): string {
@@ -92,6 +90,7 @@ const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 describe.skipIf(!liveWorkstationAvailable())('real live Colima Docker workstation & container desktop CUA e2e', () => {
   const run = randomUUID().replace(/-/gu, '').slice(0, 8)
   const containerName = `orsus-real-ws-${run}`
+  const runLabel = `orsus-test=real-workstation-${run}`
   const runtimeDir = '/tmp/orsus-desktop'
 
   let ctx: Context
@@ -163,7 +162,7 @@ req.end();
     dockerCli(
       'run', '-d',
       '--name', containerName,
-      '--label', TEST_LABEL,
+      '--label', runLabel,
       '--shm-size=512m',
       '--init',
       '--entrypoint', 'sleep',
@@ -180,7 +179,7 @@ req.end();
       id: brandString<SessionId>(`ws-agent-${run}`),
       ctx: new Context(),
       session: { requestHeader: () => undefined },
-      options: { name: 'OrsusWorkstation' },
+      options: { name: 'OrsusWorkstation', provider: 'test', model: 'vision' },
     })
     liveAgents.set(agent.id, agent)
 
@@ -208,6 +207,23 @@ req.end();
       attestEffect: () => () => {},
     }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({ getSectionOrder: () => 1, section: () => () => {} }))
+    // A screenshot keeps its captured pixels: the model reads the display at its own size.
+    let saved: Uint8Array | undefined
+    ctx.provide('attachments', fakeOf<Context['attachments']>({
+      saveImages: (images: readonly { data: Uint8Array }[]) => {
+        saved = images[0]?.data
+        const size = pngSize(Buffer.from(saved ?? []))
+        return Promise.resolve([fakeOf<ImageAttachmentRef>({ attachmentId: 'shot', ...size, originalDimensions: size })])
+      },
+      readImageRequest: () => {
+        const size = pngSize(Buffer.from(saved ?? []))
+        return Promise.resolve({ mediaType: 'image/png', data: saved, ...size })
+      },
+    }))
+    ctx.provide('llm', fakeOf<Context['llm']>({
+      resolveModelInfo: () => Promise.resolve({ inputModalities: ['text', 'image'] }),
+      imageRequestTarget: () => ({ maxWidth: 4096 }),
+    }))
 
     await ctx.plugin(ComputerUseRegistry)
     const desktopConfig = Config({
@@ -266,24 +282,12 @@ req.end();
       await ctx.fiber.dispose().catch(() => undefined)
     }
     spawnSync(DOCKER_BIN, ['rm', '-f', containerName], { encoding: 'utf8' })
-    // Sweep any lingering containers with our test label so nothing leaks on Colima.
-    const lingering = spawnSync(
-      DOCKER_BIN,
-      ['ps', '-aq', '--filter', `label=${TEST_LABEL}`],
-      { encoding: 'utf8' },
-    ).stdout.trim()
-    if (lingering.length > 0) {
-      for (const id of lingering.split(/\s+/u).filter(Boolean)) {
-        spawnSync(DOCKER_BIN, ['rm', '-f', id], { encoding: 'utf8' })
-      }
-    }
     if (tempRoot.length > 0) {
       await rm(tempRoot, { recursive: true, force: true })
     }
-    // Verify zero containers with `orsus-test=real-workstation` remain.
     const remaining = spawnSync(
       DOCKER_BIN,
-      ['ps', '-aq', '--filter', `label=${TEST_LABEL}`],
+      ['ps', '-aq', '--filter', `label=${runLabel}`],
       { encoding: 'utf8' },
     ).stdout.trim()
     expect(remaining).toBe('')
@@ -712,4 +716,32 @@ sock.on('error', (err) => { clearTimeout(timer); process.stderr.write(String(err
       expect(remainingOwned).toEqual({ containers: [], networks: [], volumes: [] })
     }
   }, 180_000)
+
+  it('clicks a point of a whole-display screenshot and reads the system pointer back at that display point', async () => {
+    const shot = await cua('screenshot') as { pixelWidth: number; pixelHeight: number; coordinateSpace: string }
+    expect(shot.coordinateSpace).toBe('screenshot-pixels')
+    const x = Math.round(shot.pixelWidth * 0.9)
+    const y = Math.round(shot.pixelHeight * 0.6)
+    expect(await cua('click', { x, y })).toMatchObject({ dispatched: true, pointerAtTarget: true })
+    const location = inside('DISPLAY=:99 xdotool getmouselocation --shell')
+    const at = (axis: 'X' | 'Y'): number => Number(new RegExp(`^${axis}=(\\d+)$`, 'm').exec(location)?.[1])
+    expect(Math.abs(at('X') - x * 1280 / shot.pixelWidth)).toBeLessThanOrEqual(1)
+    expect(Math.abs(at('Y') - y * 800 / shot.pixelHeight)).toBeLessThanOrEqual(1)
+  }, 60_000)
+
+  it('glides the system pointer through intermediate display points to the next target', async () => {
+    const shot = await cua('screenshot') as { pixelWidth: number; pixelHeight: number }
+    await cua('hover', { x: Math.round(shot.pixelWidth * 0.9), y: Math.round(shot.pixelHeight * 0.6) })
+    dockerCli('exec', '-d', containerName, 'bash', '-c',
+      'for i in $(seq 1 80); do DISPLAY=:99 xdotool getmouselocation --shell | head -1; sleep 0.003; done > /tmp/orsus-glide-samples')
+    const started = Date.now()
+    expect(await cua('hover', { x: Math.round(shot.pixelWidth * 0.1), y: Math.round(shot.pixelHeight * 0.2) }))
+      .toMatchObject({ dispatched: true, pointerAtTarget: true })
+    const elapsed = Date.now() - started
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    const xs = new Set(inside('cat /tmp/orsus-glide-samples').split('\n').map(line => /^X=(\d+)$/.exec(line)?.[1]).filter(Boolean).map(Number))
+    const between = [...xs].filter(value => value > 128 + 2 && value < 1152 - 2)
+    expect(between.length).toBeGreaterThanOrEqual(3)
+    expect(elapsed).toBeGreaterThanOrEqual(140)
+  }, 60_000)
 })

@@ -185,6 +185,17 @@ import Darwin
             onFatal(NativeFailure(code: "NATIVE_UNRESPONSIVE", message: "Native operation did not stop after cancellation"), grace)
         }, blockedReply: { channel.shutdown() })
     }
+    /// Keep AX and input off the main actor while forwarding cancellation to synchronous gesture loops.
+    nonisolated static func runHostInput(_ work: @escaping @Sendable () throws -> JSONValue) async throws -> JSONValue {
+        try Task.checkCancellation()
+        let task = Task.detached(priority: .userInitiated) { try work() }
+        return try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
     private func executeHostScreen(_ request: NativeRequest) async throws -> JSONValue {
         let params = try RequestParameters(request)
         switch request.method {
@@ -246,25 +257,27 @@ import Darwin
         case "inspectDisplayTarget":
             let meta = DisplayCapture.screenMetadata()
             let displays = displayCapture.listDisplays(screenMeta: meta)
-            let x = try params.number("x")
-            let y = try params.number("y")
+            let x = params.contains("x") ? try params.number("x") : nil
+            let y = params.contains("y") ? try params.number("y") : nil
             let displayId = try params.optionalString("displayId")
-            let inspection = try taggedInput.inspectTarget(x: x, y: y, displayId: displayId, displays: displays)
-            return inspection.json
+            let input = taggedInput
+            return try await Self.runHostInput {
+                try input.inspectTarget(x: x, y: y, displayId: displayId, displays: displays).json
+            }
         case "dispatchDisplayInput":
             let meta = DisplayCapture.screenMetadata()
             let displays = displayCapture.listDisplays(screenMeta: meta)
             let input = taggedInput
             let latch = cancellation
             let interval = configuration.textEventIntervalSeconds
-            return try await Task.detached(priority: .userInitiated) {
+            return try await Self.runHostInput {
                 try input.dispatchDisplayInput(
                     params: params,
                     displays: displays,
                     textEventInterval: interval,
                     cancellation: latch
                 )
-            }.value
+            }
         case "releaseHeldInputs":
             let tag = try parseSyntheticEventTag(try params.optionalString("syntheticEventTag"))
             return try taggedInput.releaseHeldInputs(tag: tag)
@@ -327,7 +340,7 @@ import Darwin
             case .hover(let route, let point):
                 let latch = cancellation
                 try WindowPointerInput.hover(in: route, at: point, checkCancellation: { try latch.check() })
-                result = AXWorker.hoverResult(route: "system-pointer", pointerMoved: false)
+                result = AXWorker.hoverResult(route: "system-pointer", pointerMoved: true)
             case .paste(let plan):
                 try await clipboard.perform(text: plan.text, format: plan.format, maxBytes: plan.maxBytes, readTimeout: plan.readTimeout,
                     checkCancellation: { try cancellation.check() }) { requireClipboard in
@@ -369,6 +382,7 @@ import Darwin
     private func shutdown() {
         guard !stopping else { return }
         stopping = true
+        personMonitor.stop()
         cancellation.cancel()
         deadline?.cancel()
         deadline = nil

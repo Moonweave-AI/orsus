@@ -34,6 +34,7 @@ describe('computer-use-env plugin', () => {
   let ctx: Context
   let tool: ToolDefinition | undefined
   let sections: string[]
+  let guidance: ((context: { agent?: Agent }) => string)[]
   let worlds: FakeWorld[]
   let places: Map<Agent, Place>
   let requested: { width: number; height: number }[]
@@ -110,7 +111,11 @@ describe('computer-use-env plugin', () => {
     }))
     ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
       getSectionOrder: () => 1,
-      section: (section: { text: () => string }) => { sections.push(section.text()); return () => {} },
+      section: (section: { text: (context: { agent?: Agent }) => string }) => {
+        sections.push(section.text({}))
+        guidance.push(section.text)
+        return () => {}
+      },
     }))
     if (withImages) {
       ctx.provide('attachments', fakeOf<Context['attachments']>({
@@ -153,6 +158,7 @@ describe('computer-use-env plugin', () => {
     ctx = new Context()
     tool = undefined
     sections = []
+    guidance = []
     worlds = []
     places = new Map()
     live = []
@@ -181,6 +187,12 @@ describe('computer-use-env plugin', () => {
     expect(sections[0]).toContain('runs inside your bound environment')
     expect(ComputerEnvironment.name).toBe('experimental-computer-use-env')
     expect(worlds).toHaveLength(0)
+  })
+
+  it('shows its guidance only to an Agent bound to an isolated desktop', async () => {
+    await mount()
+    expect(guidance[0]?.({ agent: agentOf('isolated') })).toContain('runs inside your bound environment')
+    expect(guidance[0]?.({ agent: agentOf('host-bound', { environmentId: env('host'), isolation: 'same-world' }) })).toBe('')
   })
 
   it('adds PTC initialization to the guidance in a persistent REPL', async () => {
@@ -305,6 +317,38 @@ describe('computer-use-env plugin', () => {
     const prior = await execute(agent, { method: 'getState', params: { appHandle: app.appHandle } }) as { snapshotId: string }
     ctx.emit('environment/changed', agent.id, { reason: 'command', previous: undefined as never })
     await expect(execute(agent, { method: 'click', params: { appHandle: app.appHandle, snapshotId: prior.snapshotId, elementIndex: 0 } })).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+  })
+
+  it('refuses the input after a failed call in the same reply and accepts input in the next reply', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    ctx.emit('agent/assistant-stream', { agent, frame: { type: 'start', attemptId: 'attempt' as never, revision: 1, turn: 1, step: 1 } })
+    const app = await execute(agent, { method: 'getApp', params: { selector: 'Files' } }) as { appHandle: string }
+    await expect(execute(agent, { method: 'click', params: { appHandle: app.appHandle, snapshotId: 'gone', elementIndex: 0 } })).rejects.toMatchObject({ code: 'STALE_SNAPSHOT' })
+    await expect(execute(agent, { method: 'typeText', params: { appHandle: app.appHandle, text: 'blind' } })).rejects.toMatchObject({ code: 'LOOK_AGAIN_REQUIRED' })
+    expect(worlds[0]?.commands().some(command => command.includes('blind'))).toBe(false)
+    ctx.emit('agent/assistant-stream', { agent, frame: { type: 'start', attemptId: 'attempt' as never, revision: 1, turn: 1, step: 2 } })
+    await execute(agent, { method: 'typeText', params: { appHandle: app.appHandle, text: 'seen' } })
+    expect(worlds[0]?.commands().some(command => command.includes('seen'))).toBe(true)
+  })
+
+  it('maps a click on a resized whole-display screenshot to display pixels and draws the viewer cursor there', async () => {
+    await mount()
+    const activity: { x?: number; y?: number; method: string }[] = []
+    ctx.on('cua/activity' as never, ((payload: { x?: number; y?: number; method: string }) => { activity.push(payload) }) as never)
+    const agent = agentOf('alice')
+    const shot = await execute(agent, { method: 'screenshot', params: {} }) as Record<string, unknown>
+    expect(shot).toMatchObject({ pixelWidth: 400, pixelHeight: 300, coordinateSpace: 'screenshot-pixels' })
+    expect(shot).not.toHaveProperty('windowId')
+    await execute(agent, { method: 'click', params: { x: 100, y: 50 } })
+    expect(worlds[0]?.commands()).toContain('xdotool mousemove 200 100 click --repeat 1 --delay 80 1')
+    expect(activity.at(-1)).toMatchObject({ method: 'click', x: 200, y: 100 })
+  })
+
+  it('names a handle from an earlier desktop run before asking for a fresh window screenshot', async () => {
+    await mount()
+    const agent = agentOf('alice')
+    await expect(execute(agent, { method: 'click', params: { appHandle: 'app:9:4', windowId: 5, x: 1, y: 1 } })).rejects.toMatchObject({ code: 'STALE_APP' })
   })
 
   it('returns screenshots resized for the model with an attachment', async () => {

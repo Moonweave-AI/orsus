@@ -17,6 +17,12 @@ const Ready = z.object({
 }).strict()
 const Refusal = z.object({ type: z.literal('error'), code: z.string().min(1), message: z.string() }).strict()
 const handshakeByteLimit = 8192
+/** Launcher spawns allowed for one connection before it fails instead of retrying until the connect deadline. */
+const maxLauncherAttempts = 6
+/** Milliseconds after an admitted connection during which the next connection tries the existing server before spawning the launcher. */
+const serverReuseWindowMs = 30_000
+/** Admission times by runtime socket path; a server is process-wide, so the reuse window is too. */
+const lastAdmission = new Map<string, number>()
 type LauncherExit = [PromiseSettledResult<SubprocessOutcome>, PromiseSettledResult<boolean>]
 interface RuntimeLocation { helperPath: string; runtimeKey: string; directory: string }
 
@@ -172,13 +178,26 @@ class SharedNativeChannel implements NativeChannel {
   }
 
   private async connect(location: RuntimeLocation): Promise<Socket> {
-    for (;;) {
-      await this.ensureShared(location)
-      const socket = await this.connectOnce(join(location.directory, `${location.runtimeKey}.sock`), location.runtimeKey)
-      if (socket) return socket
-      // A server can exit with its last client before admitting this connection.
-      await delay(25, undefined, { signal: this.startup.signal })
+    const path = join(location.directory, `${location.runtimeKey}.sock`)
+    // A server admitted a connection at this socket path recently: join it without spawning the launcher.
+    const admittedAt = lastAdmission.get(path)
+    if (admittedAt !== undefined && Date.now() - admittedAt < serverReuseWindowMs) {
+      const live = await this.connectOnce(path, location.runtimeKey)
+      if (live) return this.recordAdmission(live, path)
     }
+    for (let attempt = 1; attempt <= maxLauncherAttempts; attempt++) {
+      await this.ensureShared(location)
+      const socket = await this.connectOnce(path, location.runtimeKey)
+      if (socket) return this.recordAdmission(socket, path)
+      // A server can exit with its last client before admitting this connection.
+      await delay(Math.min(25 * attempt, 200), undefined, { signal: this.startup.signal })
+    }
+    throw transportError('NATIVE_CONNECT', `Native server did not admit a connection after ${maxLauncherAttempts} launcher attempts`)
+  }
+
+  private recordAdmission(socket: Socket, path: string): Socket {
+    lastAdmission.set(path, Date.now())
+    return socket
   }
 
   private async connectOnce(path: string, runtimeKey: string): Promise<Socket | undefined> {

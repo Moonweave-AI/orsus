@@ -162,7 +162,7 @@ async function tryFreshSourceExecutable(spec: NativeBuildSpec): Promise<string |
 }
 
 /**
- * Prepare source builds on activation; installed packages must already carry their native payload.
+ * Prepare source builds on demand. Installed packages must already carry their native payload.
  * @param spec - Native preparation inputs for this host.
  * @returns Ready native executable without requiring a compiler for an installed package.
  */
@@ -190,4 +190,56 @@ export async function prepareNativeExecutable(spec: NativeBuildSpec): Promise<st
   }
   spec.signal.throwIfAborted()
   return executable
+}
+
+interface NativePreparation {
+  controller: AbortController
+  result: Promise<string>
+  waiters: number
+}
+
+const preparations = new Map<string, NativePreparation>()
+const executables = new Map<string, string>()
+
+/**
+ * Share an immutable source executable between Host display and application clients.
+ * The final canceled caller waits for compiler shutdown. A failed build can be retried.
+ * @param spec - Caller cancellation and source target. The first caller owns compiler limits.
+ * @returns Prepared path for this checkout and architecture for the lifetime of the process.
+ */
+export async function resolveNativeExecutable(spec: NativeBuildSpec): Promise<string> {
+  const { signal } = spec
+  signal.throwIfAborted()
+  const key = nativeExecutablePath(spec.packageRoot, spec.architecture)
+  const cached = executables.get(key)
+  if (cached !== undefined) return cached
+  let entry = preparations.get(key)
+  if (!entry) {
+    const controller = new AbortController()
+    const result = prepareNativeExecutable({ ...spec, signal: controller.signal }).then((path) => {
+      controller.signal.throwIfAborted()
+      executables.set(key, path)
+      return path
+    }).finally(() => {
+      if (preparations.get(key)?.controller === controller) preparations.delete(key)
+    })
+    entry = { controller, result, waiters: 0 }
+    preparations.set(key, entry)
+  }
+  entry.waiters++
+  const canceled = Promise.withResolvers<never>()
+  const abort = () => { canceled.reject(signal.reason) }
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    const path = await Promise.race([entry.result, canceled.promise])
+    signal.throwIfAborted()
+    return path
+  } finally {
+    signal.removeEventListener('abort', abort)
+    if (--entry.waiters === 0 && preparations.get(key) === entry) {
+      preparations.delete(key)
+      entry.controller.abort(signal.reason)
+      await Promise.allSettled([entry.result])
+    }
+  }
 }

@@ -32,8 +32,16 @@ export interface SupervisedBrowserAccess {
   ensure?(signal: AbortSignal): Promise<EnvironmentSupervisedBrowser | undefined>
 }
 
+/** The running on-demand services of an environment, as {@link OwnedDisplay.ensure} reports them. */
+export interface OwnedDisplayState {
+  /** Names of the running services in start order. */
+  readonly services: readonly string[]
+  /** Epoch milliseconds when the services started; one value identifies one run of the environment's display. */
+  readonly startedAt: number | undefined
+}
+
 /**
- * The display the environment itself serves on demand (the `display` and `vnc` services of its image). When the
+ * The display the environment itself serves on demand (the `display`, `desktop`, and `vnc` services of its image). When the
  * environment has one, it is the only X server on the display name; the desktop attaches to it instead of starting another.
  */
 export interface OwnedDisplay {
@@ -41,9 +49,9 @@ export interface OwnedDisplay {
    * Start the environment's on-demand services, or report them when running.
    * @param environmentId - environment to start them in.
    * @param signal - cancels waiting.
-   * @returns the names of the running services, or `undefined` when the image declares none.
+   * @returns the running services, or `undefined` when the image declares none.
    */
-  ensure(environmentId: EnvironmentId, signal: AbortSignal): Promise<readonly string[] | undefined>
+  ensure(environmentId: EnvironmentId, signal: AbortSignal): Promise<OwnedDisplayState | undefined>
   /**
    * Whether the environment's services are running now.
    * @param environmentId - environment to read.
@@ -65,6 +73,13 @@ export interface SharedDisplay {
   readonly owner: OwnedDisplay
   /** Whether the environment also serves VNC on the display, so the desktop must not start another server. */
   readonly vnc: boolean
+  /**
+   * Whether the environment also runs the desktop session on the display. A second session on the same display would run a
+   * second window manager and panel beside the first and replace both whenever this stack stops, so the stack then starts none.
+   */
+  readonly desktop: boolean
+  /** Identifies the run of the environment's display; application handles stay valid while it is unchanged. */
+  readonly startedAt: number | undefined
 }
 
 /** A long-running process of the display stack. */
@@ -123,9 +138,10 @@ export function desktopEnv(config: ResolvedConfig): Record<string, string> {
  * @param config - resolved settings.
  * @param shared - the display the environment already serves; absent when the desktop owns its display.
  * @returns the plan; `x11` runs Xvfb with the desktop session and x11vnc, `wayland` a headless compositor with wayvnc.
- *   With a shared display, the plan omits Xvfb, and omits x11vnc when the environment serves VNC.
+ *   With a shared display, the plan omits Xvfb, omits the desktop session when the environment runs one, and omits x11vnc
+ *   when the environment serves VNC.
  */
-export function planStack(config: ResolvedConfig, shared?: Pick<SharedDisplay, 'vnc'>): StackPlan {
+export function planStack(config: ResolvedConfig, shared?: Pick<SharedDisplay, 'vnc' | 'desktop'>): StackPlan {
   const bus: StackProcess = { argv: [config.dbusCommand, '--session', `--address=unix:path=${config.runtimeDir}/bus`, '--nofork'] }
   const vncProbe = [config.pythonCommand, '-c', VNC_GREETING, String(config.vncPort)]
   if (config.display === 'x11') {
@@ -135,7 +151,10 @@ export function planStack(config: ResolvedConfig, shared?: Pick<SharedDisplay, '
         ? [bus, { argv: [config.xvfbCommand, config.displayName, '-screen', '0', `${config.width}x${config.height}x24`, '-nolisten', 'tcp'] }]
         : [bus],
       probe: [config.xdotoolCommand, 'getdisplaygeometry'],
-      second: shared?.vnc === true ? [{ argv: [config.sessionCommand] }] : [{ argv: [config.sessionCommand] }, vnc],
+      second: [
+        ...shared?.desktop === true ? [] : [{ argv: [config.sessionCommand] }],
+        ...shared?.vnc === true ? [] : [vnc],
+      ],
       windowManagerProbe: [config.xdotoolCommand, 'get_desktop'],
       ...shared?.vnc === true ? {} : { vncProbe },
     }
@@ -400,6 +419,8 @@ interface Entry {
   tail: Promise<void>
   pending: number
   idle: TimerHandle | undefined
+  /** The environment-run session the last stack attached to, and the generation its handles carry. */
+  attached: { readonly startedAt: number; readonly generation: number } | undefined
 }
 
 /** One display stack per environment, started by the first operation and stopped after the configured idle time. */
@@ -443,7 +464,7 @@ export class DesktopPool {
     signal.throwIfAborted()
     let entry = this.entries.get(environmentId)
     if (entry === undefined) {
-      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, idle: undefined }
+      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, idle: undefined, attached: undefined }
       this.entries.set(environmentId, entry)
     }
     const held = entry
@@ -474,17 +495,28 @@ export class DesktopPool {
     }
     const shared = await this.shareDisplay(environmentId, signal)
     const world = await this.worlds({ environmentId, workspace, signal })
+    // Reattaching to the same environment-run session keeps every window and process, so its handles stay valid.
+    const sameSession = shared?.desktop === true && shared.startedAt !== undefined && entry.attached?.startedAt === shared.startedAt
+    const generation = sameSession && entry.attached !== undefined ? entry.attached.generation : ++this.generation
     entry.desktop = await EnvironmentDesktop.start(
-      world, this.config, this.clock, ++this.generation, signal, shared, environmentId, this.browsers,
+      world, this.config, this.clock, generation, signal, shared, environmentId, this.browsers,
     )
+    entry.attached = shared?.desktop === true && shared.startedAt !== undefined ? { startedAt: shared.startedAt, generation } : undefined
     return entry.desktop
   }
 
   /** Starts the environment's own display when it has one, so exactly one X server serves the display name. */
   private async shareDisplay(environmentId: EnvironmentId, signal: AbortSignal): Promise<SharedDisplay | undefined> {
     if (this.display === undefined || this.config.display !== 'x11') return undefined
-    const services = await this.display.ensure(environmentId, signal)
-    return services === undefined ? undefined : { environmentId, owner: this.display, vnc: services.includes('vnc') }
+    const state = await this.display.ensure(environmentId, signal)
+    if (state === undefined) return undefined
+    return {
+      environmentId,
+      owner: this.display,
+      vnc: state.services.includes('vnc'),
+      desktop: state.services.includes('desktop'),
+      startedAt: state.startedAt,
+    }
   }
 
   private arm(entry: Entry): void {

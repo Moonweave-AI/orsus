@@ -28,8 +28,15 @@ export interface StreamingModelManifest {
     readonly decoder: ModelArtifact
     readonly joiner: ModelArtifact
     readonly tokens: ModelArtifact
+    /** Preferred decoder and joiner for new installations sharing the INT8 encoder and tokens. */
+    readonly fp32Output?: {
+      readonly decoder: ModelArtifact
+      readonly joiner: ModelArtifact
+    } | undefined
   }
   readonly vad: ModelArtifact
+  /** Optional second pass for completed utterances. */
+  readonly finalRecognizer?: { readonly model: ModelArtifact; readonly tokens: ModelArtifact } | undefined
 }
 
 /** Resolved local filesystem paths for all verified streaming recognition assets. */
@@ -39,6 +46,8 @@ export interface LocalModelPaths {
   readonly joiner: string
   readonly tokens: string
   readonly vad: string
+  /** Verified SenseVoice files. An existing streaming-only cache remains usable offline. */
+  readonly finalRecognizer?: { readonly model: string; readonly tokens: string } | undefined
 }
 
 const artifactSchema = z.object({
@@ -57,8 +66,10 @@ const manifestSchema = z.object({
     decoder: artifactSchema,
     joiner: artifactSchema,
     tokens: artifactSchema,
+    fp32Output: z.object({ decoder: artifactSchema, joiner: artifactSchema }).strict().optional(),
   }).strict(),
   vad: artifactSchema,
+  finalRecognizer: z.object({ model: artifactSchema, tokens: artifactSchema }).strict().optional(),
 }).strict()
 
 type FailureKind = Pick<SpeechDownloadFailure, 'reason' | 'code'>
@@ -128,8 +139,13 @@ export function loadModelManifest(): StreamingModelManifest {
   return parseModelManifest(raw)
 }
 
-function resolveModelLayout(config: ResolvedConfig, manifest: StreamingModelManifest): {
+function resolveModelLayout(
+  config: ResolvedConfig,
+  manifest: StreamingModelManifest,
+  output = manifest.transducer.fp32Output ?? manifest.transducer,
+): {
   readonly transducerDir: string
+  readonly finalDir: string
   readonly vadDir: string
   readonly paths: LocalModelPaths
 } {
@@ -137,12 +153,12 @@ function resolveModelLayout(config: ResolvedConfig, manifest: StreamingModelMani
   const vadDir = join(config.dataRoot, 'silero')
   const paths: LocalModelPaths = {
     encoder: join(transducerDir, manifest.transducer.encoder.name),
-    decoder: join(transducerDir, manifest.transducer.decoder.name),
-    joiner: join(transducerDir, manifest.transducer.joiner.name),
+    decoder: join(transducerDir, output.decoder.name),
+    joiner: join(transducerDir, output.joiner.name),
     tokens: join(transducerDir, manifest.transducer.tokens.name),
     vad: config.vadModelPath ?? join(vadDir, manifest.vad.name),
   }
-  return { transducerDir, vadDir, paths }
+  return { transducerDir, vadDir, paths, finalDir: join(config.dataRoot, 'sensevoice-onnx') }
 }
 
 async function computeFileSha256(path: string, signal: AbortSignal): Promise<string> {
@@ -343,6 +359,16 @@ export async function downloadArtifact(
   }
 }
 
+async function hasModelFile(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
 /**
  * Inspect disk caches without creating directories, downloading assets, or loading ONNX runtimes.
  * @param config - validated provider configuration.
@@ -356,28 +382,40 @@ export async function inspectModels(
   manifest: StreamingModelManifest = loadModelManifest(),
 ): Promise<LocalModelPaths | undefined> {
   signal.throwIfAborted()
-  const { paths } = resolveModelLayout(config, manifest)
-  const allPaths = [paths.encoder, paths.decoder, paths.joiner, paths.tokens, paths.vad]
-  try {
-    await Promise.all(allPaths.map(path => access(path)))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-    return undefined
-  }
+  const { transducer } = manifest
+  const { paths: preferred, finalDir } = resolveModelLayout(config, manifest)
+  // Keep an offline INT8 installation usable only when neither new output file exists.
+  const usePrevious = transducer.fp32Output !== undefined
+    && !await hasModelFile(preferred.decoder) && !await hasModelFile(preferred.joiner)
+  const output = usePrevious ? transducer : transducer.fp32Output ?? transducer
+  const paths = usePrevious ? resolveModelLayout(config, manifest, output).paths : preferred
+  const present = await Promise.all(Object.values(paths).map(hasModelFile))
+  signal.throwIfAborted()
+  if (present.includes(false)) return undefined
   const managedChecks: Array<readonly [string, ModelArtifact]> = [
     ...(config.modelDirectory === undefined ? [
       [paths.encoder, manifest.transducer.encoder] as const,
-      [paths.decoder, manifest.transducer.decoder] as const,
-      [paths.joiner, manifest.transducer.joiner] as const,
+      [paths.decoder, output.decoder] as const,
+      [paths.joiner, output.joiner] as const,
       [paths.tokens, manifest.transducer.tokens] as const,
     ] : []),
     ...(config.vadModelPath === undefined ? [[paths.vad, manifest.vad] as const] : []),
   ]
+  let pathsWithFinal = paths
+  const final = config.refineFinals && config.modelDirectory === undefined ? manifest.finalRecognizer : undefined
+  if (final !== undefined) {
+    const model = join(finalDir, final.model.name)
+    const tokens = join(finalDir, final.tokens.name)
+    if (await hasModelFile(model) || await hasModelFile(tokens)) {
+      if (!await matchesArtifact(model, final.model, signal) || !await matchesArtifact(tokens, final.tokens, signal)) return undefined
+      pathsWithFinal = { ...paths, finalRecognizer: { model, tokens } }
+    }
+  }
   for (const [path, artifact] of managedChecks) {
     if (!await matchesArtifact(path, artifact, signal)) return undefined
   }
   signal.throwIfAborted()
-  return paths
+  return pathsWithFinal
 }
 
 /**
@@ -398,7 +436,7 @@ export async function prepareModels(
   } = {},
 ): Promise<LocalModelPaths> {
   const manifest = options.manifest ?? loadModelManifest()
-  const { transducerDir, vadDir } = resolveModelLayout(config, manifest)
+  const { transducerDir, vadDir, finalDir } = resolveModelLayout(config, manifest)
   const origins = options.downloadSource !== undefined ? [options.downloadSource] : config.modelOrigins
 
   const ensureArtifact = async (artifact: ModelArtifact, dir: string, step: 'model' | 'vad'): Promise<void> => {
@@ -425,9 +463,14 @@ export async function prepareModels(
   if (config.modelDirectory === undefined) {
     report({ phase: 'checking', step: 'model', startedAt: Date.now() })
     await ensureArtifact(manifest.transducer.encoder, transducerDir, 'model')
-    await ensureArtifact(manifest.transducer.decoder, transducerDir, 'model')
-    await ensureArtifact(manifest.transducer.joiner, transducerDir, 'model')
+    const output = manifest.transducer.fp32Output ?? manifest.transducer
+    await ensureArtifact(output.decoder, transducerDir, 'model')
+    await ensureArtifact(output.joiner, transducerDir, 'model')
     await ensureArtifact(manifest.transducer.tokens, transducerDir, 'model')
+    if (config.refineFinals && manifest.finalRecognizer !== undefined) {
+      await ensureArtifact(manifest.finalRecognizer.tokens, finalDir, 'model')
+      await ensureArtifact(manifest.finalRecognizer.model, finalDir, 'model')
+    }
   }
   if (config.vadModelPath === undefined) {
     report({ phase: 'checking', step: 'vad', startedAt: Date.now() })
@@ -461,15 +504,25 @@ export async function removeModels(
   config: ResolvedConfig,
   manifest: StreamingModelManifest = loadModelManifest(),
 ): Promise<void> {
-  const { transducerDir, vadDir, paths } = resolveModelLayout(config, manifest)
+  const { transducerDir, vadDir, paths, finalDir } = resolveModelLayout(config, manifest)
+  const previousOutput = manifest.transducer.fp32Output === undefined ? [] : [
+    join(transducerDir, manifest.transducer.decoder.name),
+    join(transducerDir, manifest.transducer.joiner.name),
+  ]
   const managedFiles: string[] = [
-    ...(config.modelDirectory === undefined ? [paths.encoder, paths.decoder, paths.joiner, paths.tokens] : []),
+    ...(config.modelDirectory === undefined && manifest.finalRecognizer !== undefined
+      ? [join(finalDir, manifest.finalRecognizer.model.name), join(finalDir, manifest.finalRecognizer.tokens.name)]
+      : []),
+    ...(config.modelDirectory === undefined ? [paths.encoder, paths.decoder, paths.joiner, ...previousOutput, paths.tokens] : []),
     ...(config.vadModelPath === undefined ? [paths.vad] : []),
   ]
   for (const file of managedFiles) {
     await rm(file, { force: true })
     await rm(`${file}.part`, { force: true })
   }
-  if (config.modelDirectory === undefined) await removeDirIfEmpty(transducerDir)
+  if (config.modelDirectory === undefined) {
+    await removeDirIfEmpty(transducerDir)
+    if (manifest.finalRecognizer !== undefined) await removeDirIfEmpty(finalDir)
+  }
   if (config.vadModelPath === undefined) await removeDirIfEmpty(vadDir)
 }

@@ -70,8 +70,6 @@ enum DriverOutcome: Sendable { case result(JSONValue), capture(CaptureTarget), f
 actor AXWorker {
     nonisolated let executor = NativeSerialExecutor()
     nonisolated var unownedExecutor: UnownedSerialExecutor { executor.asUnownedSerialExecutor() }
-    private let namespace = UUID().uuidString
-    private var generation: UInt64 = 0
     private var targets: [String: ApplicationTarget] = [:]
     private var snapshots: [SnapshotScope: NativeSnapshot] = [:]
     private var observedWindowBounds: [String: [UInt32: WindowBounds]] = [:]
@@ -88,11 +86,6 @@ actor AXWorker {
         self.cancellation = cancellation
         self.axTimeout = axTimeout
         self.textEventInterval = textEventInterval
-    }
-    private func identifier(_ kind: String) throws -> String {
-        guard generation < UInt64.max else { throw NativeFailure(code: "NATIVE_ERROR", message: "Native identity space exhausted") }
-        generation += 1
-        return "\(namespace):\(kind):\(generation)"
     }
     private func ax() -> AXAccess {
         if let access { return access }
@@ -132,7 +125,7 @@ actor AXWorker {
             if case .running(let value) = old.value, value == identity { return old.key }
             forget(old.key)
         }
-        let id = try identifier("app")
+        let id = UUID().uuidString
         targets[id] = .running(identity)
         return id
     }
@@ -221,7 +214,7 @@ actor AXWorker {
                     return .result(pendingApplication(installed, handle: same.key, authorization: authorization))
                 }
                 for (handle, _) in previous { forget(handle) }
-                let handle = try identifier("app")
+                let handle = UUID().uuidString
                 targets[handle] = .pending(installed, authorization)
                 return .result(pendingApplication(installed, handle: handle, authorization: authorization))
             }
@@ -298,7 +291,7 @@ actor AXWorker {
             if let window { _ = try NativePlatform.ownedWindow(identity.pid, window) }
             try cancellation.check()
             let observedWindows = NativePlatform.windows().filter { $0.pid == identity.pid }
-            let id = try identifier("snapshot")
+            let id = UUID().uuidString
             let scope = SnapshotScope(appHandle: handle, windowID: window)
             snapshots[scope] = NativeSnapshot(id: id, scope: scope, elements: projection.indexed)
             for observed in observedWindows where window == nil || observed.windowID == window {

@@ -579,12 +579,15 @@ export class DeterministicActionRouter {
     const attemptedTiers: ActionTier[] = []
     const escalations: TierEscalationRecord[] = []
 
-    const preTree = this.l1Adapter !== undefined ? await this.safeReadTree(signal) : undefined
+    const waiting = request.kind === 'waitForNode'
+    const preTree = this.l1Adapter !== undefined && !waiting && shouldVerify ? await this.safeReadTree(signal) : undefined
+    signal?.throwIfAborted()
     const preStateHash = preTree !== undefined ? computeTreeStateHash(preTree) : undefined
 
     // Tier L0: Protocol / CDP DOM & ARIA refs / direct OS or Shell API (<5ms, 0 tokens).
-    if (minTier === 'L0') {
+    if (minTier === 'L0' && !waiting) {
       const l0Attempt = await this.tryL0(request, signal)
+      signal?.throwIfAborted()
       if (l0Attempt.attempted) attemptedTiers.push('L0')
       if (l0Attempt.handled) {
         const latencyMs = Math.max(0, this.now() - startedAt)
@@ -610,9 +613,10 @@ export class DeterministicActionRouter {
     }
 
     // Tier L1: Compressed A11y tree short-ID deterministic action (10-50ms, minimal tokens).
-    if (minTier === 'L0' || minTier === 'L1') {
+    if (waiting || minTier === 'L0' || minTier === 'L1') {
       attemptedTiers.push('L1')
       const l1Attempt = await this.tryL1(request, preTree, signal)
+      signal?.throwIfAborted()
       if (l1Attempt.handled) {
         const latencyMs = Math.max(0, this.now() - startedAt)
         const verification = request.kind === 'waitForNode'
@@ -635,12 +639,21 @@ export class DeterministicActionRouter {
         }
       }
       escalations.push({ tier: 'L1', reason: l1Attempt.reason })
+      if (waiting) {
+        return {
+          ok: false, tier: 'L1', attemptedTiers, escalations,
+          latencyMs: Math.max(0, this.now() - startedAt),
+          verified: false, stateChanged: false, diffSummary: l1Attempt.reason,
+          tokensEstimated: DEFAULT_TOKENS_BY_TIER.L1, error: l1Attempt.reason,
+        }
+      }
     }
 
     // Tier L2: On-demand Set-of-Mark visual grounding + coordinate fallback (100-300ms).
     attemptedTiers.push('L2')
     const somMarks = preTree !== undefined ? this.buildSetOfMark(preTree) : []
     const l2Attempt = await this.tryL2(request, somMarks, signal)
+    signal?.throwIfAborted()
     const latencyMs = Math.max(0, this.now() - startedAt)
     if (l2Attempt.handled) {
       const verification = await this.verifyPostAction(preTree, shouldVerify, undefined, undefined, signal)
@@ -697,26 +710,57 @@ export class DeterministicActionRouter {
     for (const adapter of this.l0Adapters) {
       if (!adapter.canHandle(request)) continue
       attempted = true
-      try {
-        const outcome = await adapter.execute(request, signal)
-        if (outcome.handled) {
-          return {
-            attempted: true,
-            handled: true,
-            stateChanged: outcome.stateChanged,
-            stateHash: outcome.stateHash,
-          }
+      signal?.throwIfAborted()
+      const outcome = await adapter.execute(request, signal)
+      if (outcome.handled) {
+        return {
+          attempted: true,
+          handled: true,
+          stateChanged: outcome.stateChanged,
+          stateHash: outcome.stateHash,
         }
-        reasons.push(`${adapter.name}: ${outcome.reason}`)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        reasons.push(`${adapter.name}: ${message}`)
       }
+      reasons.push(`${adapter.name}: ${outcome.reason}`)
     }
     return {
       attempted,
       handled: false,
       reason: reasons.length > 0 ? reasons.join('; ') : 'Target has no L0 protocol/DOM handle',
+    }
+  }
+
+  private async waitForMatch(
+    adapter: L1AccessibilityAdapter,
+    request: RouterActionRequest,
+    caller?: AbortSignal,
+  ): Promise<CompressedUiNode> {
+    const timeoutMs = request.timeoutMs ?? 5000
+    const pollMs = request.pollIntervalMs ?? 50
+    const deadline = this.now() + timeoutMs
+    const timeout = new Error(`Timed out waiting for node after ${timeoutMs}ms`)
+    const controller = new AbortController()
+    const signal = caller === undefined ? controller.signal : AbortSignal.any([caller, controller.signal])
+    const timer = setTimeout(() => { controller.abort(timeout) }, timeoutMs)
+    const cancelled = Promise.withResolvers<never>()
+    const abort = () => { cancelled.reject(signal.reason) }
+    signal.addEventListener('abort', abort, { once: true })
+    const poll = async () => {
+      for (;;) {
+        signal.throwIfAborted()
+        const nodes = await adapter.getTree(signal)
+        signal.throwIfAborted()
+        const match = resolveL1Node(nodes, request)
+        if (match !== undefined) return match
+        const remaining = deadline - this.now()
+        if (remaining <= 0) throw timeout
+        await this.sleepFn(Math.min(pollMs, remaining), signal)
+      }
+    }
+    try {
+      return await Promise.race([poll(), cancelled.promise])
+    } finally {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', abort)
     }
   }
 
@@ -732,61 +776,50 @@ export class DeterministicActionRouter {
     if (adapter === undefined) {
       return { handled: false, reason: 'No L1 accessibility adapter mounted' }
     }
-    try {
-      if (request.kind === 'waitForNode') {
-        const timeoutMs = request.timeoutMs ?? 5000
-        const pollMs = request.pollIntervalMs ?? 50
-        const deadline = this.now() + timeoutMs
-        for (;;) {
-          signal?.throwIfAborted()
-          const nodes = await adapter.getTree(signal)
-          const match = resolveL1Node(nodes, request)
-          if (match !== undefined) return { handled: true, node: match }
-          const remaining = deadline - this.now()
-          if (remaining <= 0) {
-            return { handled: false, reason: `Timed out waiting for node after ${timeoutMs}ms` }
-          }
-          await this.sleepFn(Math.min(pollMs, remaining), signal)
-        }
+    if (request.kind === 'waitForNode') {
+      try {
+        return { handled: true, node: await this.waitForMatch(adapter, request, signal) }
+      } catch (error) {
+        signal?.throwIfAborted()
+        return { handled: false, reason: error instanceof Error ? error.message : String(error) }
       }
-      if (request.kind === 'pressKey') {
-        if (adapter.pressKey === undefined || request.key === undefined) {
-          return { handled: false, reason: 'L1 pressKey unavailable or key omitted' }
-        }
-        await adapter.pressKey(request.key, signal)
-        return { handled: true }
+    }
+    // Only an explicit miss permits another dispatch. A thrown input error can have an unknown outcome.
+    if (request.kind === 'pressKey') {
+      if (adapter.pressKey === undefined || request.key === undefined) {
+        return { handled: false, reason: 'L1 pressKey unavailable or key omitted' }
       }
-      if (request.kind === 'typeText') {
-        if (adapter.typeText === undefined || request.value === undefined) {
-          return { handled: false, reason: 'L1 typeText unavailable or value omitted' }
-        }
-        await adapter.typeText(request.value, signal)
-        return { handled: true }
+      await adapter.pressKey(request.key, signal)
+      return { handled: true }
+    }
+    if (request.kind === 'typeText') {
+      if (adapter.typeText === undefined || request.value === undefined) {
+        return { handled: false, reason: 'L1 typeText unavailable or value omitted' }
       }
-      if (request.kind === 'scroll') {
-        return { handled: false, reason: 'Scroll requires coordinate target; escalating to L2' }
-      }
-      const tree = preTree ?? await adapter.getTree(signal)
-      const node = resolveL1Node(tree, request)
-      if (node === undefined) {
-        return { handled: false, reason: `Target ${request.shortId ?? request.intent ?? 'node'} not exposed in L1 A11y tree` }
-      }
-      switch (request.kind) {
-        case 'click':
-          await adapter.clickNode(node, signal)
-          return { handled: true, node }
-        case 'setValue':
-          if (request.value === undefined) return { handled: false, reason: 'setValue requires a string value' }
-          await adapter.setValue(node, request.value, signal)
-          return { handled: true, node }
-        case 'hover':
-          if (adapter.hoverNode === undefined) return { handled: false, reason: 'L1 hoverNode not implemented' }
-          await adapter.hoverNode(node, signal)
-          return { handled: true, node }
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return { handled: false, reason: message }
+      await adapter.typeText(request.value, signal)
+      return { handled: true }
+    }
+    if (request.kind === 'scroll') {
+      return { handled: false, reason: 'Scroll requires coordinate target; escalating to L2' }
+    }
+    const tree = preTree ?? await adapter.getTree(signal)
+    signal?.throwIfAborted()
+    const node = resolveL1Node(tree, request)
+    if (node === undefined) {
+      return { handled: false, reason: `Target ${request.shortId ?? request.intent ?? 'node'} not exposed in L1 A11y tree` }
+    }
+    switch (request.kind) {
+      case 'click':
+        await adapter.clickNode(node, signal)
+        return { handled: true, node }
+      case 'setValue':
+        if (request.value === undefined) return { handled: false, reason: 'setValue requires a string value' }
+        await adapter.setValue(node, request.value, signal)
+        return { handled: true, node }
+      case 'hover':
+        if (adapter.hoverNode === undefined) return { handled: false, reason: 'L1 hoverNode not implemented' }
+        await adapter.hoverNode(node, signal)
+        return { handled: true, node }
     }
   }
 
@@ -813,6 +846,7 @@ export class DeterministicActionRouter {
     try {
       return await this.l1Adapter.getTree(signal)
     } catch (_unavailable) {
+      signal?.throwIfAborted()
       return undefined
     }
   }

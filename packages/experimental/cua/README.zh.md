@@ -9,6 +9,8 @@ kind: "package-library"
 
 ## 概述
 
+在当前回合中，用户可允许当前辅助进程访问所有应用。回合结束或用户撤销授权后，该许可失效。系统权限、受保护的操作和其他工具仍各自执行检查。
+
 检查应用、跨 PTC 调用保留窗口对象，并通过正常工具执行链发送动作。平台提供方负责原生执行；本库负责对象 API、请求校验、应用授权和图像接纳。变量持久性由外部 PTC 运行时负责。
 
 ## 目录
@@ -25,7 +27,11 @@ kind: "package-library"
 <a id="use-this-package"></a>
 ## 使用本包
 
-挂载 [macOS 提供方](../cua-macos/README.zh.md)以启用原生操作。外部 PTC 宿主从 `@moonweaveai/orsus-cua/bridge` 导入 `connectCua`，并提供当前 `tools.cua` 绑定。源码组合与原生组件准备由提供方负责。
+根据本机平台挂载 [macOS 提供方](../cua-macos/README.zh.md)，或注册 Windows、Linux 宿主机驱动。外部 PTC 宿主从 `@moonweaveai/orsus-cua/bridge` 导入 `connectCua` 并提供当前的 `tools.cua` 绑定。Windows 和 Linux 辅助进程的应用授权仅在当前任务内生效。可通过 `getCapabilities` 查看当前驱动支持的方法。
+
+共享的 `cua` 工具按智能体的当前环境选择可执行的提供方。隔离桌面没有可用驱动时，调用返回 `COMPUTER_ENV_UNSUPPORTED`。原生后端会在审批后和回放时再次核对环境绑定。其他提供方负责共享工具时，原生后端的流程工具仍可用。
+
+`waitForNode` 的首次读取和后续轮询共用一个超时期限，到期立即停止观察。回放时可以在派发输入前重试失效的目标。输入结果不明或操作后读取失败时会停止。回放保留水平和垂直滚动量，缺少方向和距离的旧步骤需重新录制。
 
 单窗口任务直接使用 App 方法。`getApp` 读取初始辅助功能状态；需要指定窗口时使用 `getWindows` 和 `getWindow`。重新读取一个应用或窗口范围会替换其中的元素编号，不使其他窗口的快照失效。键盘输入跟随应用焦点。请求参数校验失败时，在分派前返回包含方法、参数和要求的可读消息。
 
@@ -37,9 +43,13 @@ kind: "package-library"
 
 动作返回 `dispatched:true, verified:false`；请读取新状态以验证结果。坐标操作默认使用最近返回截图中的像素；成功观察窗口或显示器后，传入 `relative: true` 可使用 0～1000 的整数比例。Host 在返回截图前解析附件归一化和当前模型的图片缩放规则，再将输入换算为原生窗口或显示器 point。窗口尺寸变化会使截图映射失效，绝对坐标遇到 `SCREENSHOT_REQUIRED` 时需要重新截图。窗口缩放后以 `WINDOW_CHANGED` 拒绝旧坐标；单纯移动窗口不改变窗口内坐标。
 
+同一条模型回复中的调用按顺序执行，模型在全部执行完之前看不到任何结果。除 `metadata` 方法外，任一调用失败后，`CuaLookAgainGate` 会以 `LOOK_AGAIN_REQUIRED` 拒绝其后的 `pointer-move` 和 `input` 调用且不派发，直到该 Agent 的下一条模型回复开始。它只约束其看到开始的回复中由模型直接发出的调用：`run_code` 子派发（程序在下一次调用前已读到每个结果）以及模型回复之外的调用都不会被拒绝。本包、环境桌面和 Host 屏幕的 `cua` 工具都让每次调用经过该门控，其指引都包含 `CUA_BURST_GUIDANCE`：把可预期的步骤作为一条回复中的多个调用发送，并以截图结尾。
+
 `getCapabilities` 返回 `fullDisplay: boolean`。当 `fullDisplay` 为 `true` 时，`screenshot`、`click`、`drag`、`scroll`、`typeText` 和 `pressKey` 接受不含 `appHandle` 的显示器级参数，并保留 `relative: true` 的千分比整数坐标；当 `fullDisplay` 为 `false` 时，显示器级调用返回 `FULL_DISPLAY_UNSUPPORTED`。输入方法（`click`、`typeText`、`pressKey`、`setValue`、`paste`、`drag`、`performSecondaryAction`）接受可选的 `intent`（`send`、`submit`、`delete`、`publish`、`pay`、`none`），在原生分派前由 Host 移除。`annotate` 通过 `cua/activity` 绘制带编号和标签的覆盖标记，不发送操作系统输入并原样返回 `marks`。每个输入动作和 `annotate` 通过 `output.presentationMeta` 在持久化的 `tool/result` 和 `tool/ptc-dispatch` 事件上附加可重放的步骤元数据（`marks`、`tier`、`intent`、`frameAttachmentId`），同时保持模型可见文本简洁。每次操作系统输入分派前，执行器调用 `cua/before-action` Cordis 瀑布流（`CuaBeforeAction` → `CuaBeforeActionResult`），默认返回 `{ kind: 'allow' }`，`refuse` 抛出 `NativeError`，`ask` 经由 `ctx.approval` 处理并在不可用或被拒时失败关闭。
 
-当挂载 `ctx.memoryEngine` 时，`cua_compile_skill` 会将每次编译通过的轨迹作为待审核的 `cua_procedure.v1` 候选（`reviewState: 'candidate'`、`trust: 'internal'`）写入记忆引擎，记录规范化的 `environmentFingerprint`（`os`、`arch` 及可选的 `appBundleId`、`appName`、`appVersion`、`displayScale`）、规范步骤列表、前置条件摘要与会话引用；未挂载 `ctx.memoryEngine` 时，记忆写入与召回自动平滑空操作。`recallCuaSkillsFromMemory` 与跨会话的 `cua_replay_skill` 仅发现已批准且已验证的流程，并在操作系统、架构或应用不匹配时显式报告不兼容而拒绝跨平台静默执行（`ENVIRONMENT_FINGERPRINT_MISMATCH`）。`cua_replay_skill` 执行的每一步输入动作在分派至驱动前都必须经过 `enforceCuaBeforeAction`，在策略拒绝或审批未通过时零重试立即中止（`CuaBeforeActionError`），并在回放结束后将结构化的支持或反例结果写回 `ctx.memoryEngine`。
+启用 `ctx.memoryEngine` 后，`cua_compile_skill` 和 `ctx.cuaSkillStore.compileRoutine` 将当前智能体已验证的步骤、会话引用和环境指纹保存为 `cua_procedure.v1` 候选流程。候选流程归绑定的智能体所有。未绑定时归当前会话所有。编译时不写入本地技能目录或 `persistDir`。回放前请在记忆中批准该流程。未启用记忆时，编译会注册本地技能，默认保存到 `~/.orsus/skills`。
+
+`cua_replay_skill` 按名称或流程编号直接查找，检查当前版本是否已批准且已验证。操作系统、架构或应用身份不兼容时返回 `ENVIRONMENT_FINGERPRINT_MISMATCH`。已暂停或停用的流程无法回放。每一步输入都要经过 `enforceCuaBeforeAction`，策略拒绝或审批未通过时立即停止。回放会在流程原有作用域中为有效流程记录支持证据或反例。
 
 -----
 
@@ -52,6 +62,8 @@ kind: "package-library"
 提供方将准备好的 helper、连接工厂和指引传给 [installCua](src/index.ts)。[NativeClient](src/native-client.ts) 负责请求关联、字节上限、取消确认和失败处理。平台连接器负责启动和连接清理。共享执行器为每个 Agent 保留一个连接，并在销毁时等待进行中的图像写入。
 
 [操作 schema](src/protocol.ts) 定义模型参数，并单独声明 Host 专用字段。原生实现在执行时检查目标身份、窗口几何、资源上限和操作系统访问条件。本库没有独立投影的注册表或持久状态，因此不发布 invariant 模块。
+
+`protocol.ts` 中的 `CUA_METHOD_EFFECTS` 为每个可由模型提交的方法指定一种效果：`metadata`（`getCapabilities`、`annotate`）、`observe`（`listApps`、`findApps`、`getState`、`listWindows`、`screenshot`）、`launch`（`getApp`）、`focus`（`activate`、`show`）、`pointer-move`（`hover`、`scroll`）或 `input`（`click`、`drag`、`typeText`、`pressKey`、`paste`、`setValue`、`performSecondaryAction`、`selectText`）。缺少效果的方法无法通过编译。`cuaAttestedEffect` 据此得出 `read`/`write` 效果声明（`metadata` 与 `observe` 为 read，其余方法及任何未知方法为 write），`validateCuaArguments` 按操作 schema 检查工具参数，并返回说明有效方法、可能想用的方法或该方法可接受参数的消息。
 
 </details>
 
@@ -86,7 +98,7 @@ kind: "package-library"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 当前原生执行使用 macOS 提供方。Windows 支持计划使用独立的提供方包和 C# helper，保留共享应用与窗口 API、授权、快照有效性和动作结果语义。实现须说明系统特有的限制，并区分交叉编译证据和 Windows 桌面验证。
+- Windows 使用 UI Automation、窗口消息和 PrintWindow。Linux 使用 AT-SPI 以及 X11 或 Wayland。X11 坐标操作可能移动系统指针。Wayland 要求目标应用窗口处于活动状态，点击时须指定无障碍元素。区域截图可能包含遮挡窗口。驱动测试使用模拟环境，原生行为需在各目标桌面上验证。
 - 持久变量不会在一组连续操作期间独占应用。其他 Agent 和用户可能改变其状态。 悬停和观察不恢复先前的鼠标位置；[连续交互](../../../.agents/notes/implemented/architecture/2026-10-13-cua-continuous-hover.zh.md)不分配跨调用所有权。
 - 本包保留在 `experimental`，Windows 支持和平台验证完成后可迁至 `computer-use` 组。
 

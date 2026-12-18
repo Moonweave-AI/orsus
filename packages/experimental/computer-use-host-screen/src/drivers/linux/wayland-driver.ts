@@ -265,6 +265,8 @@ export interface WaylandStreamInfo {
 
 /** Open XDG Desktop Portal session returned by ScreenCast or RemoteDesktop `Start`. */
 export interface WaylandPortalSession {
+  /** Aborted when the compositor revokes access or the owning D-Bus client exits. */
+  readonly closed?: AbortSignal | undefined
   /** Portal D-Bus session object path / handle. */
   readonly sessionHandle: string
   /** Updated opaque restore token returned by the portal for future session reuse. */
@@ -483,7 +485,6 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
   private readonly frameCache: HostScreenFrameCache
   private readonly lifetime = new AbortController()
   private readonly displayChangeListeners = new Set<DisplayChangeHandler>()
-  private readonly streamNodeByDisplay = new Map<string, number>()
   private readonly heldButtons = new Set<CuaMouseButton>()
   private readonly heldModifiers = new Set<number>()
   private screenCastSession: WaylandPortalSession | undefined
@@ -533,6 +534,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
 
   async listDisplays(signal?: AbortSignal): Promise<readonly DisplayInfo[]> {
     const combined = this.requireActiveSignal(signal)
+    this.checkGrant(this.screenCastSession)
     if (this.screenCastSession?.streams !== undefined && this.screenCastSession.streams.length > 0) {
       return this.screenCastSession.streams.map(stream => stream.display)
     }
@@ -557,7 +559,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     combined.throwIfAborted()
 
     const display = resolveTargetDisplay(displays, options.displayId)
-    const streamNodeId = this.streamNodeByDisplay.get(String(display.id))
+    const streamNodeId = session.streams?.find(stream => stream.display.id === display.id)?.nodeId
 
     const captured = await withHiddenOverlays({
       controller: this.overlayController,
@@ -571,8 +573,10 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     })
     this._lastOverlayHideTiming = captured.timing
 
+    this.checkGrant(session)
+    const scale = captured.value.pixelWidth / display.bounds.width
     return await encodeAndCacheCapturedFrame({
-      display,
+      display: scale >= 1 ? { ...display, scaleFactor: scale } : display,
       raw: captured.value,
       options: { ...options, signal: combined },
       config: this.config,
@@ -588,6 +592,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     options: CropFrameOptions = {},
   ): Promise<EncodedCrop> {
     const combined = this.requireActiveSignal(options.signal)
+    this.checkGrant(this.screenCastSession)
     const key = displayId === undefined ? '' : String(displayId)
     return await this.frameCache.crop(key, rect, { ...options, signal: combined })
   }
@@ -605,6 +610,17 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     return normalizeTargetInspection(raw, display.id)
   }
 
+  async inspectFocusedTarget(
+    displayId?: DisplayId,
+    signal?: AbortSignal,
+  ): Promise<HostScreenTargetInspection | undefined> {
+    const combined = this.requireActiveSignal(signal)
+    const display = await this.resolveDisplayAsync(displayId, combined)
+    const raw = await this.backend.inspectFocusedTarget(combined)
+    combined.throwIfAborted()
+    return raw === undefined ? undefined : normalizeTargetInspection(raw, display.id)
+  }
+
   async dispatchInput(
     displayId: DisplayId | undefined,
     action: DriverInputAction,
@@ -613,7 +629,14 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     const combined = this.requireActiveSignal(signal)
     const display = await this.resolveDisplayAsync(displayId, combined)
 
-    const point = targetCoordinatesOf(action)
+    // A consent dialog can change the focused application. Inspect only after it closes.
+    const session = await this.ensureRemoteDesktopSession(combined)
+    combined.throwIfAborted()
+    const streamNodeId = session.streams?.find(stream => stream.display.id === display.id)?.nodeId
+    if (session.streams !== undefined && streamNodeId === undefined) {
+      throw new HostScreenDriverError('DISPLAY_NOT_FOUND', 'The selected display was not shared for remote control.')
+    }
+    const point = canAttemptAtSpiTier1(action) ? targetCoordinatesOf(action) : undefined
     let target: WaylandTargetInfo | undefined
     if (point !== undefined) {
       target = await this.backend.inspectTargetAt(point.x, point.y, display, combined)
@@ -627,11 +650,13 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
       }
       focused = await this.backend.inspectFocusedTarget(combined)
       combined.throwIfAborted()
-      if (focused !== undefined) {
-        assertNotSecureField(normalizeTargetInspection(focused, display.id), action.kind)
+      if (focused === undefined) {
+        throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'Wayland cannot verify the focused text field.')
       }
+      assertNotSecureField(normalizeTargetInspection(focused, display.id), action.kind)
     }
 
+    this.checkGrant(session)
     const effectiveTarget = target ?? focused
     const preferredTier = action.preferredTier
 
@@ -645,9 +670,8 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     }
 
     // Tier 2 (XSendEvent) is unavailable on Wayland; route directly to Tier-3 RemoteDesktop portal.
-    const session = await this.ensureRemoteDesktopSession(combined)
-    combined.throwIfAborted()
-    await this.dispatchRemoteDesktop(session.sessionHandle, display, action, combined)
+    this.checkGrant(session)
+    await this.dispatchRemoteDesktop(session.sessionHandle, streamNodeId, display, action, combined)
     return { dispatched: true, verified: false, tier: 3 }
   }
 
@@ -720,7 +744,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     }
     this.displayChangeListeners.clear()
     this.frameCache.clear()
-    this.streamNodeByDisplay.clear()
+    await Promise.allSettled([this.screenCastOpening, this.remoteDesktopOpening])
 
     const cleanupSignal = AbortSignal.timeout(this.config.graceMs)
     if (this.heldButtons.size > 0 || this.heldModifiers.size > 0) {
@@ -783,6 +807,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
   }
 
   private async ensureScreenCastSession(signal: AbortSignal): Promise<WaylandPortalSession> {
+    this.checkGrant(this.screenCastSession)
     if (this.screenCastSession !== undefined) {
       return this.screenCastSession
     }
@@ -804,12 +829,22 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
         existingToken === undefined ? {} : { restoreToken: existingToken },
         signal,
       )
-      signal.throwIfAborted()
-      if (session.restoreToken !== undefined && session.restoreToken.trim().length > 0) {
-        await this.restoreTokenStore.save('screencast', session.restoreToken, signal)
+      try {
+        signal.throwIfAborted()
+        this.checkGrant(session)
+        if (session.restoreToken !== undefined && session.restoreToken.trim().length > 0) {
+          await this.restoreTokenStore.save('screencast', session.restoreToken, signal)
+          signal.throwIfAborted()
+          this.checkGrant(session)
+        }
+      } catch (error) {
+        await this.backend.closeScreenCastSession(session.sessionHandle, AbortSignal.timeout(this.config.graceMs))
+        throw error
       }
-      this.recordSessionStreams(session)
       this.screenCastSession = session
+      session.closed?.addEventListener('abort', () => {
+        if (this.screenCastSession === session) this.handleDisplayChange([])
+      }, { once: true })
       return session
     })().finally(() => {
       if (this.screenCastOpening === opening) {
@@ -821,6 +856,7 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
   }
 
   private async ensureRemoteDesktopSession(signal: AbortSignal): Promise<WaylandPortalSession> {
+    this.checkGrant(this.remoteDesktopSession)
     if (this.remoteDesktopSession !== undefined) {
       return this.remoteDesktopSession
     }
@@ -830,10 +866,10 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     const opening = (async (): Promise<WaylandPortalSession> => {
       const portals = await this.backend.checkPortals(signal)
       signal.throwIfAborted()
-      if (!portals.remoteDesktop) {
+      if (!portals.remoteDesktop || !portals.screenCast) {
         throw new HostScreenDriverError(
           'DISPLAY_UNAVAILABLE',
-          'Required Wayland portal org.freedesktop.portal.RemoteDesktop is unavailable.',
+          'Wayland control requires both RemoteDesktop and ScreenCast portals.',
         )
       }
       const existingToken = await this.restoreTokenStore.load('remotedesktop', signal)
@@ -842,11 +878,18 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
         existingToken === undefined ? {} : { restoreToken: existingToken },
         signal,
       )
-      signal.throwIfAborted()
-      if (session.restoreToken !== undefined && session.restoreToken.trim().length > 0) {
-        await this.restoreTokenStore.save('remotedesktop', session.restoreToken, signal)
+      try {
+        signal.throwIfAborted()
+        this.checkGrant(session)
+        if (session.restoreToken !== undefined && session.restoreToken.trim().length > 0) {
+          await this.restoreTokenStore.save('remotedesktop', session.restoreToken, signal)
+          signal.throwIfAborted()
+          this.checkGrant(session)
+        }
+      } catch (error) {
+        await this.backend.closeRemoteDesktopSession(session.sessionHandle, AbortSignal.timeout(this.config.graceMs))
+        throw error
       }
-      this.recordSessionStreams(session)
       this.remoteDesktopSession = session
       return session
     })().finally(() => {
@@ -858,11 +901,18 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
     return await opening
   }
 
-  private recordSessionStreams(session: WaylandPortalSession): void {
-    if (session.streams === undefined) return
-    for (const stream of session.streams) {
-      this.streamNodeByDisplay.set(String(stream.display.id), stream.nodeId)
+  private checkGrant(session: WaylandPortalSession | undefined): void {
+    if (!session?.closed?.aborted) return
+    if (session === this.screenCastSession) {
+      this.screenCastSession = undefined
+      this.frameCache.clear()
     }
+    if (session === this.remoteDesktopSession) {
+      this.remoteDesktopSession = undefined
+      this.heldButtons.clear()
+      this.heldModifiers.clear()
+    }
+    throw new HostScreenDriverError('PERMISSION_DENIED', 'Wayland sharing ended. Share the display again to continue.')
   }
 
   private handleDisplayChange(displays: readonly DisplayInfo[]): void {
@@ -923,11 +973,11 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
 
   private async dispatchRemoteDesktop(
     sessionHandle: string,
+    streamNodeId: number | undefined,
     display: DisplayInfo,
     action: DriverInputAction,
     signal: AbortSignal,
   ): Promise<void> {
-    const streamNodeId = this.streamNodeByDisplay.get(String(display.id))
     switch (action.kind) {
       case 'click': {
         const button: CuaMouseButton = action.mouseButton ?? 'left'
@@ -993,6 +1043,12 @@ export class LinuxWaylandHostScreenDriver implements HostScreenDriver {
           this.heldButtons.add('left')
           await this.backend.notifyPointerButton(sessionHandle, 'left', false, signal)
           this.heldButtons.delete('left')
+          const focused = await this.backend.inspectFocusedTarget(signal)
+          signal.throwIfAborted()
+          if (focused === undefined) {
+            throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'Wayland cannot verify the focused text field.')
+          }
+          assertNotSecureField(normalizeTargetInspection(focused, display.id), action.kind)
         }
         await this.backend.notifyKeyboardKeysym(sessionHandle, X11_MODIFIER_KEYSYMS.control, true, signal)
         this.heldModifiers.add(X11_MODIFIER_KEYSYMS.control)

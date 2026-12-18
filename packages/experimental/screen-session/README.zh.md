@@ -70,7 +70,7 @@ kind: "package-reference"
 | `teachMarkLifetimeMs` | `20000` | 活跃 `cua.annotate` 教学标注自动过期并从覆盖层清除前的毫秒数。 |
 | `preferences.scopeId` | `'default'` | 全屏偏好增删改查接口读写使用的全局记忆作用域标识。 |
 | `preferences.maxFacts` | `32` | 全屏会话打开时召回至已记录运行时上下文的最大活跃全局偏好条数。 |
-| `preferences.includeProfileSummary` | `true` | 是否在 `listPreferences()` 与会话打开召回时将偏好列表注入模型可见的运行时上下文。 |
+| `preferences.includeProfileSummary` | `true` | 在屏幕会话上下文中加入可用的全局个人资料摘要。摘要加载失败时，会话保留有效偏好并标记召回降级。 |
 | `defaultAgent` | `'default'` | 请求省略 `agent` 时由 `resolve()` 补全的默认常驻智能体标识。 |
 | `computerUseProvider` | `'computer-use-host-screen'` | 解析后的全屏规格绑定的计算机操作提供方名称。 |
 
@@ -83,7 +83,7 @@ kind: "package-reference"
 | 方法 | 用途 |
 |---|---|
 | `registerDisplayProvider(provider)` / `displayProvider()` | 注册 `ScreenDisplayProvider` 直至注销函数执行，或读取当前生效的显示提供方。 |
-| `resolve(request)` / `resolveWithModelCheck(request, signal?)` | 将默认值显式解析为冻结的 `ScreenSessionSpec`；缺少显示器、未知 Session 或模型路由不支持图像输入时直接失败。 |
+| `resolve(request)` / `resolveWithModelCheck(request, signal?)` | 桌面入口使用异步方法刷新显示器和指针位置。同步方法读取当前快照。取消或切换提供方会使待处理的打开请求失效。将默认值显式解析为冻结的 `ScreenSessionSpec`；缺少显示器、未知 Session 或模型路由不支持图像输入时直接失败。 |
 | `open(spec, actor)` | 绑定现有 Session 或创建新的工作 Session，从 `ctx.memoryEngine` 召回全局偏好，记录 `screen/opened`，发送 `screen/state`，并返回携带 `AbortSignal` 的 `ScreenSessionHandle`。 |
 | `get(id)` / `list()` | 读取打开中全屏会话的不可变快照，包括活跃教学标注、过期时间戳与已召回的偏好列表。 |
 | `startTeaching(id, marks)` / `refreshTeachingMarks(id, marks)` / `clearTeachingMarks(id)` | 在覆盖层上进入或刷新 `teaching` 标注并启动 `teachMarkLifetimeMs` 自动过期计时器，或立即清除活跃标注。 |
@@ -95,7 +95,7 @@ kind: "package-reference"
 | `enterReview(id, approval)` / `resolveReview(id, approval, outcome, options?)` | 将 `review` 状态绑定到悬浮条卡片与收件箱共享的同一 `ApprovalId`。 |
 | `setHidden(id, hidden)` | 切换悬浮球折叠状态而不改变会话状态或取消计时器。 |
 | `finish(id, outcome, summary?)` / `stop(id, actor, reason)` / `close(id)` | 结束全屏会话，停止时中止 `AbortController`，清除覆盖层标注，仅记录一次 `screen/closed`，并清理计时器与监听器。 |
-| `listPreferences(options?)` / `addPreference(options)` / `updatePreference(options)` / `removePreference(options)` / `clearPreferences(options?)` | 在 `ctx.memoryEngine` 中列出、新增、取代更新、删除或清空全局置顶偏好（“你的习惯偏好”）；编辑以取代旧事实的方式保留时间历史而非原地修改，删除与清空调用 `forgetWithClosure` 并返回删除回执。 |
+| `listPreferences(options?)` / `addPreference(statement, options?)` / `updatePreference(factId, statement, options?)` / `removePreference(factId, options?)` / `clearPreferences(options?)` | 列出、新增、更新、删除或清空置顶偏好。通过 `options.key` 指定单个偏好。 |
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -104,7 +104,9 @@ kind: "package-reference"
 
 **状态机、教学与执行及计时器。** 所有静止自动恢复计时器、双击 Escape 和弦计时器与 `teachMarkLifetimeMs` 标注过期计时器均运行在单个可注入 `Clock` 之上（生产环境使用 `systemClock`，测试通过 `createScreenSessionPlugin()` 注入 `createFakeClock`）。通过 `startTeaching()`、`refreshTeachingMarks()` 或 `cua/activity` 的 `annotate` 事件绘制的教学标注会同步到 `displayProvider().annotate()`，并在到达 `teachMarkLifetimeMs`、调用 `clearTeachingMarks()`、更新步骤、调用 `continueFromTeaching()`（`teaching` -> `working`）或退出会话时自动清除。在 `working` 状态下，指针位移按欧氏距离累计直至达到 `takeover.thresholdPx`，而鼠标按键与键盘按下会立即暂停。未固定暂停期间的后续输入会重置 `takeover.resumeAfterMs`。固定暂停会取消计时器直到手动继续。若在未校验输入在途时停止，`screen/closed` 与 `finished` 状态均会记录明确提示，说明输入可能已送达且不会重试。
 
-**全局置顶偏好。** 偏好增删改查接口（`listPreferences`、`addPreference`、`updatePreference`、`removePreference`、`clearPreferences`）将每条偏好作为全局置顶事实（`layer: 'global'`、`pinned: true`、带 `screen-session:preference` 标签）存入 `ctx.memoryEngine`，若未挂载 `ctx.memoryEngine` 则抛出结构化的 `SCREEN_MEMORY_UNAVAILABLE` 错误。`updatePreference()` 调用 `resolveConflict(..., { resolution: 'supersede_with_statement' })`，使旧版本保留在双时态历史中而非原地覆写，未知编号则抛出 `SCREEN_PREFERENCE_NOT_FOUND`。`removePreference()` 与 `clearPreferences()` 仅针对选中的偏好事实编号调用 `forgetWithClosure()`（不触碰其他无关全局记忆）并返回结构化删除回执。每次全屏会话打开时，活跃偏好会被召回至会话快照并通过 `screen-session:preferences` 运行时上下文暴露；偏好变更会自动刷新所有已打开的会话。
+**智能体输入与审批。** 用户接管屏幕或等待审批时，智能体暂停派发输入。每次唤醒后都会重新检查会话状态与显示器输入租约。审批通过后仍保留用户固定的暂停。审批不可用时需手动交还控制权。同一显示器上同时中断的会话共用现有租约，先前的租约结束后，固定暂停的会话继续保留控制权。停止、关闭或完成会话会拒绝待派发的输入。无法等到在途输入结束时，会话以失败结束。
+
+**全局置顶偏好。** 存储服务按主题和可选的偏好键筛选全局偏好，再应用 `preferences.maxFacts` 限制。只有已验证、有依据且仍有效的偏好才会进入 `screen-session:preferences`，已暂停或取消置顶的事实会被排除。编辑通过 `resolveConflict` 生成新版本并核对新文本。编号不存在时返回 `SCREEN_PREFERENCE_NOT_FOUND`。引擎不可用或无法核对编辑结果时返回 `SCREEN_MEMORY_UNAVAILABLE`。删除与清空仅对选中的偏好编号调用 `forgetWithClosure`。会话会记录召回的上下文，偏好变更后自动刷新已打开的会话。
 
 **事件与释放。** `screen/opened` 与 `screen/closed` 作为读取必需事件合并进 `SessionEventMap`，防止旧读取方静默丢弃全屏边界。`screen/state` 在根 Cordis 总线上发出并隔离监听器异常，绝不写入 Session 日志。插件卸载时，先撤回 `ctx.screenSession`，再由 `dispose()` 关闭全部活跃会话，为尚未结束的区间补记 `screen/closed`，拒绝待决的暂停等待者并清除所有计时器。
 
@@ -126,11 +128,11 @@ kind: "package-reference"
 
 #### Token 影响
 
-当绑定的全屏会话在 `ready` 或 `teaching` 状态打开时，`screen-session:teach-or-do` 向系统提示词增加约 180 个 Token。召回至 `screen-session:preferences` 的活跃全局偏好每条增加约 10–25 个 Token（上限受 `preferences.maxFacts` 约束，无偏好时为零 Token）。未开启全屏会话的普通对话不产生任何提示词或上下文 Token 开销。
+全屏会话处于活动状态时，`screen-session:teach-or-do` 向系统提示词增加约 180 个 Token。召回至 `screen-session:preferences` 的活跃全局偏好每条增加约 10–25 个 Token（上限受 `preferences.maxFacts` 约束，无偏好时为零 Token）。未开启全屏会话的普通对话不产生任何提示词或上下文 Token 开销。
 
 #### KV Cache 影响
 
-`screen-session:teach-or-do` 在符合条件的全屏会话首次组装提示词时锁存，使系统提示词前缀在 `ready`、`teaching` 与“帮我做了，并且……”触发的 `working` 轮次之间保持逐字节一致，不触发 KV Cache 失效。偏好列表与接管通知均通过已记录的运行时上下文快照注入，绝不修改系统提示词。
+全屏会话期间，`screen-session:teach-or-do` 保持稳定。即使先从悬浮条开始工作再组装首个请求，也会包含这段提示。会话结束后，后续请求不再加入该提示和当前偏好。偏好和接管通知通过已记录的运行时上下文提供。
 
 ## 已知限制与延后工作
 

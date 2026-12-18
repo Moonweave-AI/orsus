@@ -33,6 +33,10 @@ export interface Config {
   partialEmitIntervalMs: number
   /** Intra-operation CPU threads allocated to local ONNX inference. */
   threads: number
+  /** Local transducer hypotheses per frame. One selects greedy decoding. */
+  decoderPaths: number
+  /** Use the verified offline recognizer for complete utterances on managed installations. */
+  refineFinals: boolean
   /** Candidate Hugging Face-compatible model download origins compared before each missing download. */
   modelOrigins: string[]
   /** Optional explicit download origin pinning downloads without probing or fallback. */
@@ -95,6 +99,8 @@ export const Config: z<Partial<Config>, Config> = z.object({
   minSpeechDurationMs: z.natural().min(20).max(MAX_TIMER_DELAY_MS).default(120),
   partialEmitIntervalMs: z.natural().min(1).max(MAX_TIMER_DELAY_MS).default(60),
   threads: z.natural().min(1).default(2),
+  decoderPaths: z.natural().min(1).max(8).default(1),
+  refineFinals: z.boolean().default(true),
   modelOrigins: z.array(z.string().pattern(ORIGIN_PATTERN)).min(1)
     .default(['https://huggingface.co', 'https://hf-mirror.com']),
   modelOrigin: z.union([z.string().pattern(ORIGIN_PATTERN), z.const(undefined)]),
@@ -163,6 +169,8 @@ export function resolveConfig(input: Partial<Config>): ResolvedConfig {
     minSpeechDurationMs: parsed.minSpeechDurationMs,
     partialEmitIntervalMs: parsed.partialEmitIntervalMs,
     threads: parsed.threads,
+    decoderPaths: parsed.decoderPaths,
+    refineFinals: parsed.refineFinals,
     modelOrigins,
     modelOrigin: parsed.modelOrigin,
     downloadSources,

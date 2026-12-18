@@ -67,9 +67,8 @@ export function parseScreenFirstStepClassification(value: unknown): ScreenFirstS
 
 /**
  * Register the `screen-session:teach-or-do` system-prompt section whenever `ctx.systemPrompt`
- * is mounted. Emits guidance only for Sessions bound to a full-screen session whose prompt
- * has entered full-screen classification, preserving KV-cache stability across turns and
- * contributing zero tokens to non-screen conversations.
+ * is mounted. Include the guidance while the full-screen session is active, even when
+ * the bar starts work before prompt assembly.
  * @param ctx - Host Cordis context.
  * @param isActiveForSession - predicate returning true when the section applies to `sessionId`.
  */

@@ -74,10 +74,10 @@ export async function transcribeWaveOverStream(
 }
 
 /** Bounded single-consumer async queue for {@link SpeechStreamEvent} values. */
-export class BoundedSpeechEventQueue {
-  private readonly items: SpeechStreamEvent[] = []
+export class BoundedSpeechEventQueue<Event extends SpeechStreamEvent = SpeechStreamEvent> {
+  private readonly items: Event[] = []
   private readonly waiters: Array<{
-    resolve: (result: IteratorResult<SpeechStreamEvent>) => void
+    resolve: (result: IteratorResult<Event>) => void
     reject: (error: unknown) => void
   }> = []
   private ended = false
@@ -90,7 +90,7 @@ export class BoundedSpeechEventQueue {
    * Enqueue one recognition event; when full, drops the oldest superseded `partial` before failing overflow.
    * @param event - stream recognition event to deliver.
    */
-  push(event: SpeechStreamEvent): void {
+  push(event: Event): void {
     if (this.ended || this.hasFailure) return
     const waiter = this.waiters.shift()
     if (waiter !== undefined) {
@@ -132,9 +132,9 @@ export class BoundedSpeechEventQueue {
   }
 
   /** Async iterable view consumed by callers reading `SpeechStream.results`. */
-  readonly iterable: AsyncIterable<SpeechStreamEvent> = {
-    [Symbol.asyncIterator]: (): AsyncIterator<SpeechStreamEvent> => ({
-      next: (): Promise<IteratorResult<SpeechStreamEvent>> => {
+  readonly iterable: AsyncIterable<Event> = {
+    [Symbol.asyncIterator]: (): AsyncIterator<Event> => ({
+      next: (): Promise<IteratorResult<Event>> => {
         const value = this.items.shift()
         if (value !== undefined) {
           return Promise.resolve({ done: false, value })
@@ -148,11 +148,11 @@ export class BoundedSpeechEventQueue {
         if (this.ended) {
           return Promise.resolve({ done: true, value: undefined })
         }
-        return new Promise<IteratorResult<SpeechStreamEvent>>((resolve, reject) => {
+        return new Promise<IteratorResult<Event>>((resolve, reject) => {
           this.waiters.push({ resolve, reject })
         })
       },
-      return: (): Promise<IteratorResult<SpeechStreamEvent>> => {
+      return: (): Promise<IteratorResult<Event>> => {
         this.close()
         return Promise.resolve({ done: true, value: undefined })
       },

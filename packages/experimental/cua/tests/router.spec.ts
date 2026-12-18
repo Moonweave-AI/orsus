@@ -13,6 +13,41 @@ function sampleTree(queryValue = ''): CompressedUiNode[] {
 }
 
 describe('DeterministicActionRouter', () => {
+  it('bounds a stalled tree read, propagates cancellation, and never dispatches a visual action while waiting', async () => {
+    const getTree = vi.fn(async () => new Promise<readonly CompressedUiNode[]>(() => {}))
+    const groundAndExecute = vi.fn(async () => ({ handled: true as const, coords: [12, 20] as const }))
+    const router = new DeterministicActionRouter({
+      l1Adapter: { getTree, clickNode: vi.fn(), setValue: vi.fn() },
+      l2Adapter: { groundAndExecute },
+    })
+    const outcome = await router.waitForNode(() => false, { timeoutMs: 10 })
+    expect(outcome).toMatchObject({ ok: false, tier: 'L1', error: 'Timed out waiting for node after 10ms' })
+    const controller = new AbortController()
+    const waiting = router.waitForNode(() => false, { signal: controller.signal })
+    controller.abort(new Error('View disconnected'))
+    await expect(waiting).rejects.toThrow('View disconnected')
+    expect(getTree).toHaveBeenCalledTimes(2)
+    expect(groundAndExecute).not.toHaveBeenCalled()
+  })
+
+  it('skips the accessibility read for unverified protocol hits and never retries an uncertain input', async () => {
+    const getTree = vi.fn(async () => sampleTree(''))
+    const execute = vi.fn(async () => ({ handled: true as const }))
+    const clickNode = vi.fn()
+    const groundAndExecute = vi.fn()
+    const router = new DeterministicActionRouter({
+      l0Adapters: [{ name: 'protocol', canHandle: () => true, execute }],
+      l1Adapter: { getTree, clickNode, setValue: vi.fn() },
+      l2Adapter: { groundAndExecute },
+    })
+    expect((await router.execute({ kind: 'click', verify: false })).ok).toBe(true)
+    expect(getTree).not.toHaveBeenCalled()
+    execute.mockRejectedValueOnce(new Error('No acknowledgement'))
+    await expect(router.execute({ kind: 'click', verify: false })).rejects.toThrow('No acknowledgement')
+    expect(clickNode).not.toHaveBeenCalled()
+    expect(groundAndExecute).not.toHaveBeenCalled()
+  })
+
   it('resolves at L0 with 0 tokens first, escalates to L1 on L0 miss, and falls back to L2 SoM only when needed', async () => {
     let query = ''
     let ticks = 0

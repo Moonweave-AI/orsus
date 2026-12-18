@@ -44,8 +44,6 @@ export const SCREEN_PREFERENCE_PREDICATE_PREFIX = 'screen_preference:'
 /** Tag attached to retained computer-use preference facts. */
 export const SCREEN_PREFERENCE_TAG = 'screen-session-preference'
 
-const PREFERENCE_SOURCE_SESSION = SessionId('screen-session:preferences')
-
 /** Recall result assembled when a full-screen session opens. */
 export interface RecalledScreenPreferences {
   /** Active pinned global preference facts recalled from `ctx.memoryEngine`. */
@@ -102,10 +100,10 @@ function isActivePreferenceFact(
   if (version.subjectId !== SCREEN_PREFERENCE_SUBJECT) return false
   if (!version.predicate.startsWith(SCREEN_PREFERENCE_PREDICATE_PREFIX)) return false
   if (version.retentionStatus !== 'active') return false
-  if (version.epistemicStatus === 'superseded' || version.epistemicStatus === 'invalidated') return false
+  if (version.epistemicStatus !== 'supported' || version.trust !== 'verified') return false
   if (version.validTo !== null || version.recordedTo !== null) return false
   if (version.paused === true) return false
-  return version.pinned === true || version.mandatoryConstraint
+  return version.pinned ?? version.mandatoryConstraint
 }
 
 function mapVersionToPreference(version: EngineBitemporalFactVersion): ScreenPreference {
@@ -161,6 +159,7 @@ export function formatScreenPreferencesContext(
  * through `forgetWithClosure`.
  */
 export class ScreenPreferencesStore {
+  private readonly sourceSession = SessionId(`screen-session:preferences:${randomUUID()}`)
   private writeSeq = 0
 
   /**
@@ -176,20 +175,25 @@ export class ScreenPreferencesStore {
 
   /**
    * List active global pinned computer-use preferences from `ctx.memoryEngine`.
-   * @param options - optional resident anchor and global scope id override.
+   * @param options - optional slot key, resident anchor and global scope id override.
    * @returns deterministically ordered active preference facts.
    */
   async list(options?: ScreenPreferenceScopeOptions): Promise<readonly ScreenPreference[]> {
     const engine = requireMemoryEngine(this.ctx)
     const { resident, scope } = this.resolveScope(options)
     const validAt = this.queryValidAtIso()
+    const predicate = options?.key === undefined
+      ? undefined
+      : `${SCREEN_PREFERENCE_PREDICATE_PREFIX}${validateNonBlank(options.key, 'preference key')}`
     const result = await engine.queryFactsAsOf(resident, {
       validAt,
       scopes: [scope],
+      subjectId: SCREEN_PREFERENCE_SUBJECT,
+      ...(predicate === undefined ? {} : { predicate }),
       limit: this.config.preferences.maxFacts,
     })
     return result.facts
-      .filter(version => isActivePreferenceFact(version, scope))
+      .filter(version => isActivePreferenceFact(version, scope) && (predicate === undefined || predicate === version.predicate))
       .map(mapVersionToPreference)
       .sort(comparePreferences)
   }
@@ -225,7 +229,7 @@ export class ScreenPreferencesStore {
       predicate: `${SCREEN_PREFERENCE_PREDICATE_PREFIX}${key}`,
       validFrom,
       source: {
-        session: PREFERENCE_SOURCE_SESSION,
+        session: this.sourceSession,
         seq: this.writeSeq,
       },
       trust: 'verified',
@@ -284,26 +288,12 @@ export class ScreenPreferencesStore {
     const nextFactId = brandFactId(resolution.factId ?? targetId)
     const refreshed = await this.list(options)
     const matched = refreshed.find(item => String(item.factId) === String(nextFactId))
-    const nowIso = this.queryValidAtIso()
-    const preference: ScreenPreference = matched !== undefined
-      ? {
-        ...matched,
-        supersedesFactId: matched.supersedesFactId ?? targetId,
-      }
-      : {
-        factId: nextFactId,
-        revision: existing.revision + 1,
-        statement: trimmed,
-        key: existing.key,
-        scope,
-        pinned: true,
-        validFrom: nowIso,
-        recordedFrom: nowIso,
-        supersedesFactId: targetId,
-      }
+    if (matched === undefined || matched.key !== existing.key || matched.statement !== trimmed) {
+      throw new ScreenSessionError('Could not verify the edited computer-use preference. Reload it before retrying.', 'SCREEN_MEMORY_UNAVAILABLE')
+    }
     return {
       previousFactId: existing.factId,
-      preference,
+      preference: { ...matched, supersedesFactId: matched.supersedesFactId ?? targetId },
       superseded: true,
     }
   }
@@ -376,32 +366,31 @@ export class ScreenPreferencesStore {
     if (engine === undefined) {
       return { preferences: [], contextText: '', degraded: false }
     }
-    try {
-      const preferences = await this.list({ resident })
-      let profileSummary: string | undefined
-      if (this.config.preferences.includeProfileSummary && engine.listMentalModels !== undefined) {
-        const scope: MemoryScope = { layer: 'global', id: this.config.preferences.scopeId }
-        const models = await engine.listMentalModels(resident, {
-          scopes: [scope],
-          kind: 'profile',
-          limit: 1,
-        })
-        const firstContent = models[0]?.content.trim()
-        if (firstContent !== undefined && firstContent.length > 0) {
-          profileSummary = firstContent
-        }
-      }
-      const contextText = formatScreenPreferencesContext(preferences, profileSummary)
-      return {
-        preferences,
-        ...(profileSummary === undefined ? {} : { profileSummary }),
-        contextText,
-        degraded: false,
-      }
-    } catch (error: unknown) {
-      this.ctx.logger.warn('screen-session: failed recalling global preferences from ctx.memoryEngine.', error)
+    const [preferences, profile] = await Promise.allSettled([this.list({ resident }), this.profileSummary(engine, resident)])
+    if (preferences.status === 'rejected') {
+      this.ctx.logger.warn('screen-session: failed recalling global preferences from ctx.memoryEngine.', preferences.reason)
       return { preferences: [], contextText: '', degraded: true }
     }
+    if (profile.status === 'rejected') {
+      this.ctx.logger.warn('screen-session: failed reading the profile summary.', profile.reason)
+    }
+    const profileSummary = profile.status === 'fulfilled' ? profile.value : undefined
+    return {
+      preferences: preferences.value,
+      ...(profileSummary === undefined ? {} : { profileSummary }),
+      contextText: formatScreenPreferencesContext(preferences.value, profileSummary),
+      degraded: profile.status === 'rejected',
+    }
+  }
+
+  private async profileSummary(engine: OrsusMemoryEngineService, resident: ResidentId): Promise<string | undefined> {
+    if (!this.config.preferences.includeProfileSummary || engine.listMentalModels === undefined) return undefined
+    const models = await engine.listMentalModels(resident, {
+      scopes: [{ layer: 'global', id: this.config.preferences.scopeId }],
+      kind: 'profile',
+      limit: 1,
+    })
+    return models[0]?.content.trim() || undefined
   }
 
   private resolveScope(options?: ScreenPreferenceScopeOptions): {

@@ -302,6 +302,33 @@ describe('DesktopPool with the environment display', () => {
     await rig.pool.dispose()
   })
 
+  it('starts no second desktop session when the environment runs its own on the display', async () => {
+    const display = fakeOwnedDisplay(['display', 'dbus', 'desktop', 'vnc', 'browser'])
+    const rig = createRig({}, display)
+    await drive(rig, useOnce(rig))
+
+    expect(names(rig)).toEqual(['mkdir', 'dbus-daemon', 'xdotool', 'xdotool'])
+    expect(names(rig)).not.toContain('startxfce4')
+    await rig.pool.dispose()
+  })
+
+  it('keeps application handles valid across an idle stop while the environment session keeps running', async () => {
+    const display = fakeOwnedDisplay(['display', 'dbus', 'desktop', 'vnc', 'browser'])
+    const rig = createRig({}, display)
+    const generationOf = (): Promise<number> => rig.pool.use(ENVIRONMENT, '/work', never, desktop => Promise.resolve(desktop.generation))
+    const first = await drive(rig, generationOf())
+    await rig.clock.advance(1100)
+    await drive(rig, Promise.resolve())
+    expect(rig.worlds[0]?.closed).toBe(1)
+
+    expect(await drive(rig, generationOf())).toBe(first)
+    expect(rig.worlds).toHaveLength(2)
+
+    display.stop()
+    expect(await drive(rig, generationOf())).not.toBe(first)
+    await rig.pool.dispose()
+  })
+
   it('starts the environment display itself before the desktop when the desktop is used first', async () => {
     const display = fakeOwnedDisplay()
     const rig = createRig({}, display)
@@ -410,9 +437,11 @@ describe('planStack with a shared display', () => {
   it('omits Xvfb and, when the environment serves VNC, x11vnc', () => {
     const own = planStack(config)
     expect([...own.first, ...own.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon', 'Xvfb', 'startxfce4', 'x11vnc'])
-    const withVnc = planStack(config, { vnc: true })
+    const withVnc = planStack(config, { vnc: true, desktop: false })
     expect([...withVnc.first, ...withVnc.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon', 'startxfce4'])
-    const withoutVnc = planStack(config, { vnc: false })
+    const withoutVnc = planStack(config, { vnc: false, desktop: false })
     expect([...withoutVnc.first, ...withoutVnc.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon', 'startxfce4', 'x11vnc'])
+    const withDesktop = planStack(config, { vnc: true, desktop: true })
+    expect([...withDesktop.first, ...withDesktop.second].map(entry => entry.argv[0])).toEqual(['dbus-daemon'])
   })
 })

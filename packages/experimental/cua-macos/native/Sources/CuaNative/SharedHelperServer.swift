@@ -76,8 +76,6 @@ final class NativeSignals {
     private let scheduler = RequestScheduler()
     private let capture = WindowCapture()
     private let displayCapture = DisplayCapture()
-    private let taggedInput = TaggedDisplayInput()
-    private let personMonitor = PersonInputMonitor()
     private let instanceID = UUID().uuidString
     private var connections: [UUID: RequestCoordinator] = [:]
     private var startupDeadline: NativeDeadline?
@@ -160,7 +158,7 @@ final class NativeSignals {
         catch { channel.shutdown(); disconnected(id); return }
         let lifetime = self.lifetime
         let coordinator = RequestCoordinator(configuration: configuration, capture: capture,
-            displayCapture: displayCapture, taggedInput: taggedInput, personMonitor: personMonitor,
+            displayCapture: displayCapture,
             channel: channel, cancellation: cancellation,
             scheduler: scheduler, writer: writer, onClose: { [weak self] in
                 channel.shutdown()
@@ -184,7 +182,6 @@ final class NativeSignals {
 
     private func exitIfEmpty() {
         guard let status = lifetime.exitStatusIfEmpty() else { return }
-        personMonitor.stop()
         listener.shutdown()
         unlink(options.socketPath)
         unlink(options.readyPath)

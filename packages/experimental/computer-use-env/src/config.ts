@@ -41,6 +41,13 @@ export interface Config {
   maxOutputBytes: number
   /** Delay between typed characters, in milliseconds. */
   typeDelayMs: number
+  /**
+   * Milliseconds an `xdotool` pointer movement takes to glide from the last read-back pointer position to its target,
+   * and a drag from its start to its end; `0` moves in one jump. The `ydotool` backend always jumps.
+   */
+  pointerGlideMs: number
+  /** Milliseconds between the intermediate pointer positions of one glide. */
+  pointerGlideStepMs: number
   /** Xvfb executable. */
   xvfbCommand: string
   /** Session bus executable. */
@@ -106,6 +113,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   maxDepth: positiveInt().max(100).default(25),
   maxOutputBytes: positiveInt().default(32 * 1024 * 1024),
   typeDelayMs: z.number().step(1).min(0).max(1000).default(8),
+  pointerGlideMs: z.number().step(1).min(0).max(2000).default(160),
+  pointerGlideStepMs: z.number().step(1).min(4).max(100).default(16),
   xvfbCommand: command('Xvfb'),
   dbusCommand: command('dbus-daemon'),
   sessionCommand: command('startxfce4'),

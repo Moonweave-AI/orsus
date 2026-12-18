@@ -69,7 +69,7 @@ export interface CuaTraceStep {
   readonly semanticAnchor: TraceSemanticAnchor
   /** Optional L2 coordinate fallback `[x, y]`. */
   readonly fallbackCoords?: readonly [number, number] | undefined
-  /** Literal value typed or set during recording. */
+  /** Recorded text or, for scroll, the JSON pair of horizontal and vertical line deltas. */
   readonly inputValue?: string | undefined
   /** Parameter identifier replacing `inputValue` during parameterized replay. */
   readonly parameterName?: string | undefined
@@ -223,6 +223,11 @@ export interface SkillReplayRuntime {
    * @returns `true` when replay must stop immediately with zero further attempts.
    */
   isFatalStepError?(error: unknown): boolean
+  /**
+   * @param error - Error raised before the driver could dispatch input.
+   * @returns Whether a fresh target may be tried without risking duplicate input.
+   */
+  canRetryStepError?(error: unknown): boolean
 }
 
 /** Verification outcome for one step of a deterministic skill replay. */
@@ -652,15 +657,20 @@ export async function replayCompiledSkill(
           break
         }
       }
+      let dispatched = false
       try {
         await runtime.executeStep(step, tier, resolvedValue, options.signal)
+        dispatched = true
+        options.signal?.throwIfAborted()
         const postState = await runtime.observeState(options.signal)
+        options.signal?.throwIfAborted()
         const checked = evaluatePostAssertion(step.postAssertion, preState.stateHash, postState)
         if (checked.ok) {
           stepOk = true
           break
         }
         lastReason = checked.reason
+        if (step.declaredIntent !== undefined && step.declaredIntent !== 'none') break
       } catch (error) {
         options.signal?.throwIfAborted()
         lastReason = error instanceof Error ? error.message : String(error)
@@ -671,6 +681,7 @@ export async function replayCompiledSkill(
             : undefined
           break
         }
+        if (dispatched || runtime.canRetryStepError?.(error) !== true) break
       }
     }
 

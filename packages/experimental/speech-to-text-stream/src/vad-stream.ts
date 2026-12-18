@@ -33,6 +33,11 @@ export interface StreamingDecoderSession {
   /** Notify the decoder that no further audio will arrive for the current utterance. */
   inputFinished(): void
   /**
+   * Capture the completed utterance before reset. The single consumer decodes it in event order.
+   * @returns Deferred local recognition, or undefined for incremental-only decoding.
+   */
+  finalPass?(): (() => Promise<string>) | undefined
+  /**
    * Advance incremental decoding and read the current hypothesis.
    * @returns current recognized text and whether the recognizer itself flagged an endpoint.
    */
@@ -64,6 +69,8 @@ export type VadSpeechStreamConfig = Pick<
   | 'maxFrameSamples'
   | 'maxEventQueueSize'
 >
+
+type QueuedEvent = SpeechStreamEvent & { readonly refine?: () => Promise<string> }
 
 type VadState =
   | { readonly kind: 'idle' }
@@ -120,7 +127,7 @@ export class VadSpeechStream implements SpeechStream {
   private readonly resampler: PcmResampler
   private readonly vad: StreamingVadSession
   private readonly decoder: StreamingDecoderSession
-  private readonly queue: BoundedSpeechEventQueue
+  private readonly queue: BoundedSpeechEventQueue<QueuedEvent>
   private readonly onAbort: () => void
   private state: VadState = { kind: 'idle' }
   private totalSamples16k = 0
@@ -141,7 +148,7 @@ export class VadSpeechStream implements SpeechStream {
     this.vad = session.vad
     this.decoder = session.decoder
     this.queue = new BoundedSpeechEventQueue(config.maxEventQueueSize)
-    this.results = this.queue.iterable
+    this.results = this.decoder.finalPass === undefined ? this.queue.iterable : this.readFinals()
     this.onAbort = (): void => {
       this.resampler.reset()
       this.vad.reset()
@@ -205,6 +212,22 @@ export class VadSpeechStream implements SpeechStream {
       this.notifyClosed()
     }
     return Promise.resolve()
+  }
+
+  private async *readFinals(): AsyncGenerator<SpeechStreamEvent> {
+    for await (const event of this.queue.iterable) {
+      this.signal.throwIfAborted()
+      if (this.disposed) return
+      if (event.kind !== 'final' || event.refine === undefined) {
+        yield event
+        continue
+      }
+      const { refine, ...timed } = event
+      const text = await refine()
+      this.signal.throwIfAborted()
+      // oxlint-disable-next-line typescript/no-unnecessary-condition -- disposal can run while the decoder is awaiting the final text
+      if (!this.disposed) yield { ...timed, text: text.trim() || timed.text }
+    }
   }
 
   private notifyClosed(): void {
@@ -338,9 +361,11 @@ export class VadSpeechStream implements SpeechStream {
     this.decoder.inputFinished()
     const finalDecoded = this.decoder.decode()
     const finalText = finalDecoded.text.trim() || fallbackText
+    const refine = this.decoder.finalPass?.()
     this.queue.push({
       kind: 'final',
       text: finalText,
+      ...(refine === undefined ? {} : { refine }),
       startMs: samplesToMs(startSamples),
       endMs: Math.max(samplesToMs(endSamples), samplesToMs(startSamples)),
     })

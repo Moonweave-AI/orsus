@@ -11,11 +11,12 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { admitEncodedImages, type ImageAttachmentRef } from '@moonweaveai/orsus-attachment'
 import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
-import { cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/orsus-cua/protocol'
+import { cuaAttestedEffect, cuaToolParameters, Request, NativeScreenshotResult } from '@moonweaveai/orsus-cua/protocol'
 import type { CuaAppHandle, CuaOperation } from '@moonweaveai/orsus-cua/api'
 import {
   buildCuaResultMeta,
   CuaActionIntentSchema,
+  CuaLookAgainGate,
   enforceCuaBeforeAction,
   ensureCuaRouter,
   isCuaInputAction,
@@ -49,7 +50,7 @@ import {
   resolveDesktopThumbnailRequest,
   type ComputerEnvironmentThumbnails,
 } from './thumbnail.ts'
-import type {} from '@moonweaveai/orsus-computer-use'
+import { computerUseTargetOf } from '@moonweaveai/orsus-computer-use'
 import type {} from '@moonweaveai/orsus-llm'
 import type {} from '@moonweaveai/orsus-experimental-environment'
 import type {} from '@moonweaveai/orsus-remote-helper'
@@ -61,7 +62,7 @@ export type { ComputerEnvironmentErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
 export type { ConfigInput, ResolvedConfig } from './config.ts'
 export { planStack, desktopEnv } from './desktop.ts'
-export type { OwnedDisplay, SharedDisplay, StackPlan, StackProcess, SupervisedBrowserAccess } from './desktop.ts'
+export type { OwnedDisplay, OwnedDisplayState, SharedDisplay, StackPlan, StackProcess, SupervisedBrowserAccess } from './desktop.ts'
 export { isBrowserSelector } from './operations.ts'
 export type { SupervisedBrowserResolver } from './operations.ts'
 export { buildContainerDaemonScript, CONTAINER_DAEMON_SCRIPT, ContainerDaemonClient } from './container-daemon.ts'
@@ -132,7 +133,8 @@ function environmentDisplayOf(ctx: Context): OwnedDisplay {
   return {
     async ensure(environmentId, signal) {
       try {
-        return (await ctx.environments.ensureGui(environmentId, signal)).services
+        const status = await ctx.environments.ensureGui(environmentId, signal)
+        return { services: status.services, startedAt: status.startedAt }
       } catch (error) {
         if ((error as { code?: unknown }).code === 'ENVIRONMENT_GUI_UNAVAILABLE') return undefined
         throw error
@@ -216,17 +218,21 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     }
     const image = await attachments.readImageRequest(attachment, llm.imageRequestTarget(provider, model, attachment), signal)
     signal.throwIfAborted()
-    if (shot.windowId === undefined) {
+    const params: Readonly<Record<string, unknown>> = request.params
+    if (typeof params.appHandle !== 'string') {
+      session.coordinates.screenshotDisplay(undefined, shot.bounds, image)
+    } else if (shot.windowId === undefined) {
       throw new NativeError('NATIVE_PROTOCOL', 'Window screenshot response is missing windowId')
+    } else {
+      session.coordinates.screenshot(params.appHandle as CuaAppHandle, shot.windowId, shot.bounds, image)
     }
-    session.coordinates.screenshot((request.params as { appHandle: string }).appHandle as CuaAppHandle, shot.windowId, shot.bounds, image)
     lastFrameAttachmentId.set(agent, attachment.attachmentId)
     return {
       mimeType: image.mediaType,
       data: Buffer.from(image.data).toString('base64'),
       pixelWidth: image.width,
       pixelHeight: image.height,
-      windowId: shot.windowId,
+      ...(shot.windowId === undefined ? {} : { windowId: shot.windowId }),
       ...(shot.displayId === undefined ? {} : { displayId: shot.displayId }),
       ...(shot.scaleFactor === undefined ? {} : { scaleFactor: shot.scaleFactor }),
       bounds: { x: shot.bounds.x, y: shot.bounds.y, width: shot.bounds.width, height: shot.bounds.height },
@@ -262,10 +268,10 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
         }))
         return { marks: request.params.marks.map(mark => ({ ...mark })), meta }
       }
-      if (isDisplayScopedOperation(request)) {
+      if (isDisplayScopedOperation(request) && config.display !== 'x11') {
         throw new NativeError(
           'FULL_DISPLAY_UNSUPPORTED',
-          `Method "${request.method}" without an appHandle requires a provider with fullDisplay: true`,
+          `Method "${request.method}" without an appHandle needs an X display; select an application with getApp and pass its appHandle and windowId`,
         )
       }
       const { environmentId } = placementOf(ctx.environmentBindings, agent)
@@ -397,12 +403,13 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
           }
 
           const activityEmitter = ctx.root as Context & { emit(name: string, payload: unknown): void }
-          const cursorX = typeof params.x === 'number'
-            ? params.x
-            : targetInfo.bounds !== undefined ? Math.round(targetInfo.bounds.x + targetInfo.bounds.width / 2) : undefined
-          const cursorY = typeof params.y === 'number'
-            ? params.y
-            : targetInfo.bounds !== undefined ? Math.round(targetInfo.bounds.y + targetInfo.bounds.height / 2) : undefined
+          // The viewer draws the cursor in display pixels, so it uses the display point the input reached, not the
+          // window-screenshot pixels the model sent.
+          const pointer = isCuaInputAction(request) ? session.lastPointer() : undefined
+          const cursorX = pointer?.x
+            ?? (targetInfo.bounds !== undefined ? Math.round(targetInfo.bounds.x + targetInfo.bounds.width / 2) : undefined)
+          const cursorY = pointer?.y
+            ?? (targetInfo.bounds !== undefined ? Math.round(targetInfo.bounds.y + targetInfo.bounds.height / 2) : undefined)
           const maybeOptions = (agent as { readonly options?: { readonly name?: string } }).options
           activityEmitter.emit('cua/activity', {
             sessionId: agent.id,
@@ -463,33 +470,40 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
       await resources.dispose()
       await pool.dispose()
     }
-    const cuaReadMethods = new Set(['getCapabilities', 'listApps', 'findApps', 'getState', 'listWindows', 'screenshot', 'getApp', 'annotate'])
+    type CuaToolExecution = Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]
+    const executeBound = async (agent: Agent, args: Record<string, unknown>, execution: CuaToolExecution): Promise<JsonValue> => {
+      const binding = ctx.environmentBindings.current(agent)
+      if (binding?.data.isolation === 'same-world') {
+        const hostProvider = ctx.computerUse.resolveFor('same-world')
+        if (hostProvider !== undefined && hostProvider.name !== providerName && hostProvider.execute !== undefined) {
+          return await hostProvider.execute(args, execution) as JsonValue
+        }
+        throw new ComputerEnvironmentError(
+          'No Host computer-use provider is registered for this Host-bound Agent. Enable or build a Host CUA driver (for example `@moonweaveai/orsus-experimental-cua-macos` via `pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native` on macOS), or bind the Agent to an isolated desktop container environment.',
+          'COMPUTER_ENV_UNSUPPORTED',
+        )
+      }
+      return await executeIsolated(args, execution)
+    }
+    const lookAgain = new CuaLookAgainGate()
+    yield ctx.on('agent/assistant-stream', ({ agent, frame }) => {
+      if (frame.type === 'start') lookAgain.startReply(agent)
+    })
     const cuaTool = {
       name: 'cua', description: DESCRIPTION,
       parameters: cuaToolParameters(),
       output: { schema: {}, render: renderResult, presentationMeta: projectCuaPresentationMeta },
-      async execute(args: Record<string, unknown>, execution: Parameters<Parameters<typeof ctx.tools.register>[0]['execute']>[1]) {
+      async execute(args: Record<string, unknown>, execution: CuaToolExecution) {
         const agent = execution.agent
         if (agent === undefined) throw new Error('computer-use-env requires an agent-owned execution')
-        const binding = ctx.environmentBindings.current(agent)
-        if (binding?.data.isolation === 'same-world') {
-          const hostProvider = ctx.computerUse.resolveFor('same-world')
-          if (hostProvider !== undefined && hostProvider.name !== providerName && hostProvider.execute !== undefined) {
-            return await hostProvider.execute(args, execution) as JsonValue
-          }
-          throw new ComputerEnvironmentError(
-            'No Host computer-use provider is registered for this Host-bound Agent. Enable or build a Host CUA driver (for example `@moonweaveai/orsus-experimental-cua-macos` via `pnpm --filter @moonweaveai/orsus-experimental-cua-macos run build:native` on macOS), or bind the Agent to an isolated desktop container environment.',
-            'COMPUTER_ENV_UNSUPPORTED',
-          )
-        }
-        return await executeIsolated(args, execution)
+        return await lookAgain.run(agent, args, execution.parent !== undefined, async () => await executeBound(agent, args, execution))
       },
     }
     yield ctx.computerUse.claimToolSlot(() => {
       const disposeTool = ctx.tools.register(cuaTool)
       const disposeAttest = ctx.tools.attestEffect(cuaTool, {
         plugin: '@moonweaveai/orsus-experimental-computer-use-env',
-        effect: args => typeof args === 'object' && args !== null && 'method' in args && typeof args.method === 'string' && cuaReadMethods.has(args.method) ? 'read' : 'write',
+        effect: cuaAttestedEffect,
       })
       return () => {
         disposeAttest()
@@ -498,7 +512,10 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     })
     yield ctx.systemPrompt.section({
       name: 'computer-use:dsh-computer-use-env', order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
-      text: () => ctx.get('ptcRuntime')?.programFormat !== 'repl' ? GUIDANCE : `${GUIDANCE}
+      // A Host-bound Agent's cua calls go to the Host provider, so it reads only that provider's guidance.
+      text: ({ agent }) => agent !== undefined && computerUseTargetOf(ctx.environmentBindings.current(agent)?.data.isolation) !== 'isolated'
+        ? ''
+        : ctx.get('ptcRuntime')?.programFormat !== 'repl' ? GUIDANCE : `${GUIDANCE}
 
 Persistent PTC initialization:
 var { connectCua } = await import(${JSON.stringify(import.meta.resolve('@moonweaveai/orsus-cua/bridge'))});

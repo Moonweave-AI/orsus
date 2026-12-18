@@ -30,6 +30,7 @@ import type { NativeClient } from '@moonweaveai/orsus-cua/native-client'
 import type { NativeBuildSpec } from '../src/native-build.ts'
 
 const native = vi.hoisted(() => ({
+  source: vi.fn(async () => true),
   prepare: vi.fn<(spec: NativeBuildSpec) => Promise<string>>(),
   architecture: vi.fn(() => 'arm64' as const),
   request: vi.fn<NativeClient['request']>(), dispose: vi.fn(), instances: [] as Array<{ disposed: boolean }>,
@@ -38,7 +39,9 @@ const native = vi.hoisted(() => ({
 vi.mock('../src/native-build.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/native-build.ts')>(),
   nativeHostArchitecture: native.architecture,
+  isSourcePackage: native.source,
   prepareNativeExecutable: native.prepare,
+  resolveNativeExecutable: native.prepare,
 }))
 vi.mock('@moonweaveai/orsus-cua/native-client', async importOriginal => ({
   ...await importOriginal<typeof import('@moonweaveai/orsus-cua/native-client')>(),
@@ -543,18 +546,33 @@ it.each([
   }
 })
 
-it('prepares the selected native component before registering CUA and creates no helper until a tool call', async () => {
+it('mounts source CUA before building and reuses one Agent client after concurrent first calls', async () => {
   const f = await setup()
   await f.provider.dispose()
   native.prepare.mockReset().mockResolvedValue(resolve('prepared-helper'))
   await NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } })
-  expect(native.prepare).toHaveBeenCalledTimes(1)
+  expect(native.prepare).not.toHaveBeenCalled()
   expect(native.instances).toHaveLength(0)
-  await f.execute()
+  const results = await Promise.all([f.execute(), f.execute()])
+  expect(results.map(result => result.isError)).toEqual([false, false])
+  expect(native.prepare).toHaveBeenCalled()
   expect(native.instances).toHaveLength(1)
   const signal = native.prepare.mock.calls[0]![0].signal
   await f.ctx.fiber.dispose()
   expect(signal.aborted).toBe(true)
+})
+
+it('keeps source CUA available for retry after a compiler failure', async () => {
+  const f = await setup()
+  await f.provider.dispose()
+  native.prepare.mockReset().mockRejectedValueOnce(new Error('compiler unavailable')).mockResolvedValue(resolve('prepared-helper'))
+  await NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } })
+  const failed = await f.execute()
+  expect(failed.isError).toBe(true)
+  expect(JSON.stringify(failed.content)).toContain('compiler unavailable')
+  expect(native.instances).toHaveLength(0)
+  expect((await f.execute()).isError).toBe(false)
+  expect(native.prepare).toHaveBeenCalledTimes(2)
 })
 
 it('adds an installation-owned bridge URL when persistent PTC is available', async () => {
@@ -568,7 +586,8 @@ it('adds an installation-owned bridge URL when persistent PTC is available', asy
   expect(await text()).toContain(new URL('../../cua/lib/bridge.js', import.meta.url).href)
 })
 
-it('keeps Cordis loading until preparation succeeds and reports preparation failure through the fiber', async () => {
+it('reports a missing installed helper through the loading fiber', async () => {
+  native.source.mockResolvedValueOnce(false)
   const f = await setup()
   await f.provider.dispose()
   const ready: PromiseWithResolvers<string> = Promise.withResolvers()
@@ -582,8 +601,8 @@ it('keeps Cordis loading until preparation succeeds and reports preparation fail
   await entered.promise
   expect(provider.state).toBe(FiberState.LOADING)
   expect(f.ctx.tools.schemas().some(tool => tool.name === 'cua')).toBe(false)
-  const failed = expect(provider.await()).rejects.toThrow('compiler unavailable')
-  ready.reject(new Error('compiler unavailable'))
+  const failed = expect(provider.await()).rejects.toThrow('missing helper')
+  ready.reject(new Error('missing helper'))
   await failed
   expect(provider.state).toBe(FiberState.FAILED)
   expect(f.ctx.tools.schemas().some(tool => tool.name === 'cua')).toBe(false)
@@ -595,10 +614,11 @@ it('waits for canceled preparation and never publishes its late success', async 
   await f.provider.dispose()
   const ready = Promise.withResolvers<string>()
   onTestFinished(() => { ready.resolve(resolve('late-helper')) })
-  native.prepare.mockReset().mockReturnValue(ready.promise)
-  const starting = Promise.resolve(NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } }))
-  const failed = expect(starting).rejects.toThrow()
-  const signal = native.prepare.mock.calls[0]![0].signal
+  const entered = Promise.withResolvers<AbortSignal>()
+  native.prepare.mockReset().mockImplementation((spec) => { entered.resolve(spec.signal); return ready.promise })
+  await NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: { get: () => [] } })
+  const pending = f.execute()
+  const signal = await entered.promise
   const aborted = new Promise<void>((resolve) => {
     signal.addEventListener('abort', () => { resolve() }, { once: true })
   })
@@ -609,7 +629,8 @@ it('waits for canceled preparation and never publishes its late success', async 
     expect(closed).toBe(false)
   } finally {
     ready.resolve(resolve('late-helper'))
-    await Promise.all([closing, failed])
+    const [, result] = await Promise.all([closing, pending])
+    expect(result.isError).toBe(true)
   }
   expect(native.instances).toHaveLength(0)
 })

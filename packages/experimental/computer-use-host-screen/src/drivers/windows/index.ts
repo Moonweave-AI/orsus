@@ -2,15 +2,14 @@
  * Windows `HostScreenDriver` (CU-4):
  * - Windows 10 2004 (build 19041+) verification for `WDA_EXCLUDEFROMCAPTURE` Orsus window exclusion
  *   with automatic restoration of `WDA_NONE` on disposal when previously unset.
- * - Full-resolution DXGI Desktop Duplication / Windows.Graphics.Capture framing with per-monitor DPI
+ * - Full-resolution on-demand Windows desktop capture with per-monitor DPI
  *   scaling (`GetDpiForMonitor` / 96.0) cached in `HostScreenFrameCache` for zero-recapture crops.
  * - 3-tier input dispatch: Tier 1 UI Automation (`InvokePattern` / `ValuePattern`), Tier 2 targeted
  *   `PostMessageW`, Tier 3 `SendInput` stamped with `dwExtraInfo = BigInt(config.syntheticEventTag)`
  *   plus tracked held mouse buttons and modifier virtual-key codes for `releaseHeldInputs()`.
  * - Pre-dispatch UIA `IsPassword` / `PasswordBox` refusal (`SECURE_FIELD_REFUSED`) and UIPI
  *   elevated-window detection (`PERMISSION_DENIED` / `UIPI_ELEVATED_TARGET`).
- * - `WH_MOUSE_LL` / `WH_KEYBOARD_LL` person-input monitoring filtering self-injected tagged events,
- *   and `WM_DISPLAYCHANGE` / `WM_DPICHANGED` display topology notifications.
+ * - Activity and display change subscriptions for takeover and cached frame invalidation.
  * @module @moonweaveai/orsus-experimental-computer-use-host-screen/drivers/windows
  */
 
@@ -54,7 +53,6 @@ import {
   modifierToWin32VirtualKey,
   packWin32ClientPoint,
   WDA_EXCLUDEFROMCAPTURE,
-  WDA_NONE,
   WIN32_DEFAULT_DPI,
   WIN32_INPUT_TYPES,
   WIN32_KEYEVENTF,
@@ -149,7 +147,7 @@ export const WINDOWS_HOST_SCREEN_CAPABILITIES: HostScreenCapabilities = Object.f
 
 /** Optional explicit dependencies and overrides accepted by {@link createWindowsHostScreenDriver}. */
 export interface WindowsHostScreenDriverOptions {
-  /** Native Win32/UIA/WGC backend override; omitted creates the live `win32` backend. */
+  /** Native Win32/UIA/GDI backend override; omitted creates the live `win32` backend. */
   readonly backend?: WindowsNativeBackend | undefined
   /** Platform override forwarded to {@link createLiveWin32Backend} when `backend` is omitted. */
   readonly platform?: NodeJS.Platform | undefined
@@ -175,14 +173,11 @@ interface TrackedExcludedWindow {
 }
 
 function resolveDefaultOrsusPids(config: ResolvedConfig): readonly number[] {
-  if (config.orsusProcessPids !== undefined) {
-    return config.orsusProcessPids
-  }
-  const pids = new Set<number>([process.pid])
+  const pids = new Set<number>([process.pid, ...(config.orsusProcessPids ?? [])])
   const fromEnv = process.env.ORSUS_EXCLUDED_PIDS
   if (typeof fromEnv === 'string' && fromEnv.trim().length > 0) {
     for (const part of fromEnv.split(',')) {
-      const parsed = Number.parseInt(part.trim(), 10)
+      const parsed = Number(part.trim())
       if (Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2 ** 31 - 1) {
         pids.add(parsed)
       }
@@ -229,18 +224,13 @@ async function encodeCapturedFrame(
         }
       }
       return await encodeImageBuffer(frame.bytes, format, quality)
-    case 'raw-rgba': {
-      const pngBuffer = await sharp(frame.bytes, {
-        raw: { width: frame.pixelWidth, height: frame.pixelHeight, channels: 4 },
-      }).png().toBuffer()
-      return await encodeImageBuffer(pngBuffer, format, quality)
-    }
+    case 'raw-rgba':
     case 'raw-bgra': {
-      const rgba = bgraToRgba(frame.bytes)
-      const pngBuffer = await sharp(rgba, {
-        raw: { width: frame.pixelWidth, height: frame.pixelHeight, channels: 4 },
-      }).png().toBuffer()
-      return await encodeImageBuffer(pngBuffer, format, quality)
+      const rgba = frame.encoding === 'raw-bgra' ? bgraToRgba(frame.bytes) : frame.bytes
+      const pipeline = sharp(rgba, { raw: { width: frame.pixelWidth, height: frame.pixelHeight, channels: 4 } })
+      const encoded = format === 'png' ? pipeline.png() : pipeline.toFormat(format, { quality })
+      const { data, info } = await encoded.toBuffer({ resolveWithObject: true })
+      return { bytes: data, mimeType: desiredMime, width: info.width, height: info.height }
     }
     default:
       return assertNever(frame, 'encodeCapturedFrame')
@@ -370,7 +360,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
   private cachedMonitors: WindowsMonitorInfo[] = []
   private lastCapturedDisplayId: DisplayId | undefined
   private lastTargetHwnd: WindowsHwnd | undefined
-  private lastTargetElement: WindowsUiaElementInfo | undefined
+  private lastTargetPid: number | undefined
+  private lastTargetPoint: { x: number; y: number } | undefined
   private lastHookPointer: { readonly x: number; readonly y: number } | undefined
   private hookUnsubscribe: (() => void) | undefined
   private displayNotificationUnsubscribe: (() => void) | undefined
@@ -404,12 +395,19 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
       config.captureFormat,
       config.captureQuality,
     )
-    this.capabilities = isWindowsCaptureExclusionSupported(this.buildInfo)
-      ? WINDOWS_HOST_SCREEN_CAPABILITIES
-      : Object.freeze({
+    this.capabilities = backend.fullDisplayAvailable === false
+      ? Object.freeze({
         ...WINDOWS_HOST_SCREEN_CAPABILITIES,
+        fullDisplay: false,
         supportsCaptureExclusion: false,
+        supportsPersonInputMonitor: false,
+        supportsSecureFieldDetection: false,
+        supportsNativeCrop: false,
+        supportedTiers: [],
       })
+      : isWindowsCaptureExclusionSupported(this.buildInfo)
+        ? WINDOWS_HOST_SCREEN_CAPABILITIES
+        : Object.freeze({ ...WINDOWS_HOST_SCREEN_CAPABILITIES, supportsCaptureExclusion: false, fullDisplay: false })
   }
 
   /** Total number of self-injected synthetic hook events ignored by the low-level monitor. */
@@ -443,7 +441,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const resolvedHwnd = targetHwnd ?? (await this.backend.getForegroundWindow(combined))
     if (resolvedHwnd === undefined) {
       return {
-        blockedByUipi: false,
+        blockedByUipi: true,
+        reason: 'The active window is unavailable. Please take over directly.',
         processElevated: processToken.elevated,
         processIntegrityLevel: processToken.integrityLevel,
         targetElevated: false,
@@ -453,7 +452,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const targetToken = await this.backend.getWindowProcessToken(resolvedHwnd, combined)
     if (targetToken === undefined) {
       return {
-        blockedByUipi: false,
+        blockedByUipi: true,
+        reason: 'The window owner cannot be verified. Please take over directly.',
         processElevated: processToken.elevated,
         processIntegrityLevel: processToken.integrityLevel,
         targetHwnd: resolvedHwnd,
@@ -498,8 +498,10 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     combined.throwIfAborted()
     assertWindowsCaptureExclusionSupported(this.buildInfo)
 
+    await this.requireActiveDesktop(combined)
     const monitor = await this.resolveMonitor(options.displayId, combined)
     const excludedWindowCount = await this.applyCaptureExclusion(options.excludedPids, combined)
+    const layoutRevision = this.displayChangeCount
     const captured = await this.backend.captureMonitorFrame(monitor.hmonitor, combined)
     combined.throwIfAborted()
 
@@ -509,6 +511,9 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const encoded = await encodeCapturedFrame(captured, format, quality)
     combined.throwIfAborted()
 
+    if (layoutRevision !== this.displayChangeCount) {
+      throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'The display layout changed during capture. Request a new screenshot.')
+    }
     const capturedAt = captured.capturedAt ?? this.clock.now().getTime()
     this.frameCache.put({
       displayId: displayInfo.id,
@@ -567,11 +572,35 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const monitor = await this.resolveMonitor(displayId, combined)
     const { physX, physY, scaleFactor, scaleY } = this.logicalToPhysicalPoint(monitor, x, y)
     const element = await this.backend.inspectElementAtPoint(physX, physY, combined)
-    if (element !== undefined) {
-      this.lastTargetElement = element
-      if (element.hwnd !== undefined) this.lastTargetHwnd = element.hwnd
-    }
     return this.buildTargetInspection(monitor, element, scaleFactor, scaleY)
+  }
+
+  private async inputTarget(signal: AbortSignal): Promise<WindowsUiaElementInfo | undefined> {
+    const focus = await this.backend.getFocusedElement(signal)
+    const previous = this.lastTargetPoint
+    if (!this.config.preserveUserFocus || !previous || !this.lastTargetHwnd) return focus
+    if (focus?.hwnd !== undefined && hwndKey(focus.hwnd) === hwndKey(this.lastTargetHwnd)) return focus
+    const foreground = await this.backend.getForegroundWindow(signal)
+    if (foreground && hwndKey(foreground) === hwndKey(this.lastTargetHwnd)) return focus
+    const candidate = await this.backend.inspectElementAtPoint(previous.x, previous.y, signal)
+    if (!candidate?.hwnd || hwndKey(candidate.hwnd) !== hwndKey(this.lastTargetHwnd)
+      || !this.lastTargetPid || candidate.pid !== this.lastTargetPid) {
+      throw new HostScreenDriverError('PERMISSION_DENIED', 'The intended window changed. Select the target again.')
+    }
+    return candidate
+  }
+
+  async inspectFocusedTarget(
+    displayId?: DisplayId,
+    signal?: AbortSignal,
+  ): Promise<HostScreenTargetInspection | undefined> {
+    this.assertNotDisposed()
+    const combined = this.combineSignal(signal)
+    combined.throwIfAborted()
+    const element = await this.inputTarget(combined)
+    if (!element) return undefined
+    const monitor = await this.resolveMonitor(displayId, combined)
+    return this.buildTargetInspection(monitor, element, monitor.dpiX / WIN32_DEFAULT_DPI, monitor.dpiY / WIN32_DEFAULT_DPI)
   }
 
   async dispatchInput(
@@ -583,34 +612,18 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     this.assertNotDisposed()
     combined.throwIfAborted()
 
+    await this.requireActiveDesktop(combined)
     const monitor = await this.resolveMonitor(displayId, combined)
     const targetPoint = this.resolveActionPhysicalPoint(monitor, action)
-    let focusedElement: WindowsUiaElementInfo | undefined
-    let focusedQueried = false
-    const readFocusedElement = async (): Promise<WindowsUiaElementInfo | undefined> => {
-      if (!focusedQueried) {
-        focusedQueried = true
-        focusedElement = await this.backend.getFocusedElement(combined)
-      }
-      return focusedElement
-    }
-
-    let targetElement: WindowsUiaElementInfo | undefined
-    if (targetPoint !== undefined) {
-      targetElement = await this.backend.inspectElementAtPoint(targetPoint.x, targetPoint.y, combined)
-    } else {
-      targetElement = (this.config.preserveUserFocus ? this.lastTargetElement : undefined) ?? await readFocusedElement()
-    }
-
-    // Pre-dispatch secure-field check: refuse password/credential fields before any Tier 1/2/3 delivery.
-    if (action.kind === 'typeText' || action.kind === 'setValue') {
-      const secureCandidate = targetElement ?? await readFocusedElement()
-      if (isWindowsSecureField(secureCandidate)) {
-        throw new HostScreenDriverError(
-          'SECURE_FIELD_REFUSED',
-          'Refused input into a Windows password/secure field (UIA IsPassword / PasswordBox). Enter credentials directly.',
-        )
-      }
+    const targetElement = targetPoint
+      ? await this.backend.inspectElementAtPoint(targetPoint.x, targetPoint.y, combined)
+      : await this.inputTarget(combined)
+    const keyboard = action.kind === 'typeText' || action.kind === 'setValue' || action.kind === 'pressKey'
+    if (keyboard && (!targetElement || isWindowsSecureField(targetElement))) {
+      throw new HostScreenDriverError(
+        'SECURE_FIELD_REFUSED',
+        'Windows cannot confirm an unprotected target. Select the input again or enter credentials directly.',
+      )
     }
 
     // Resolve target HWND without stealing the person's active foreground window when the agent has a remembered background window.
@@ -618,7 +631,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     if (targetPoint !== undefined) {
       targetHwnd = targetElement?.hwnd ?? await this.backend.windowFromPoint(targetPoint.x, targetPoint.y, combined)
       if (targetHwnd === undefined) {
-        targetHwnd = await this.backend.getForegroundWindow(combined)
+        throw new HostScreenDriverError('PERMISSION_DENIED', 'The window at this point is unavailable. Select a visible target.')
       }
     } else {
       const rememberedHwnd = this.config.preserveUserFocus ? this.lastTargetHwnd : undefined
@@ -631,46 +644,42 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         `UIPI_ELEVATED_TARGET: ${elevation.reason ?? 'Target window is elevated; please take over this step directly.'}`,
       )
     }
-    if (targetPoint !== undefined && this.config.preserveUserFocus) {
-      if (targetElement !== undefined) {
-        this.lastTargetElement = targetElement
-      }
-      if (targetHwnd !== undefined) {
+    if (keyboard && targetElement?.hwnd && (!targetElement.pid || targetElement.pid !== elevation.targetPid)) {
+      throw new HostScreenDriverError('PERMISSION_DENIED', 'Windows could not verify the keyboard target owner. Select it again.')
+    }
+    const delivered = (tier: 1 | 2 | 3): DriverInputReceipt => {
+      if (targetPoint && this.config.preserveUserFocus && (action.kind === 'click' || action.kind === 'setValue')) {
+        this.lastTargetPid = targetElement?.pid ?? elevation.targetPid
+        this.lastTargetPoint = targetPoint
         this.lastTargetHwnd = targetHwnd
       }
+      return { dispatched: true, verified: false, tier }
     }
 
     const preferredTier = action.preferredTier
 
     // Tier 1: UI Automation InvokePattern / TogglePattern / ValuePattern (no pointer move).
+    if (action.kind === 'setValue' && !targetPoint) await this.assertKeyboardFocus(targetElement, combined)
     if (preferredTier === undefined || preferredTier === 1) {
       const handledTier1 = await this.tryDispatchTier1(action, targetPoint, targetElement, combined)
       if (handledTier1) {
-        return { dispatched: true, verified: false, tier: 1 }
+        return delivered(1)
       }
     }
 
     // Tier 2: Targeted PostMessageW to target HWND (no pointer move).
-    if ((preferredTier === undefined || preferredTier === 1 || preferredTier === 2) && targetHwnd !== undefined) {
+    if (preferredTier !== 3 && targetHwnd !== undefined && (!keyboard || targetElement?.hwnd !== undefined)) {
       const handledTier2 = await this.tryDispatchTier2(monitor, action, targetHwnd, targetPoint, combined)
       if (handledTier2) {
-        return { dispatched: true, verified: false, tier: 2 }
+        return delivered(2)
       }
     }
 
-    // Before Tier-3 global SendInput fallback, also guard against typing into a focused secure field.
-    if (action.kind === 'typeText' || action.kind === 'setValue') {
-      if (isWindowsSecureField(await readFocusedElement())) {
-        throw new HostScreenDriverError(
-          'SECURE_FIELD_REFUSED',
-          'Refused input into a Windows password/secure field (UIA IsPassword / PasswordBox). Enter credentials directly.',
-        )
-      }
-    }
+    if (keyboard && !targetPoint && action.kind !== 'setValue') await this.assertKeyboardFocus(targetElement, combined)
 
     // Tier 3: Tagged SendInput stamped with dwExtraInfo = syntheticTag.
-    await this.dispatchTier3(monitor, action, targetPoint, combined)
-    return { dispatched: true, verified: false, tier: 3 }
+    await this.dispatchTier3(monitor, action, targetPoint, targetElement, combined)
+    return delivered(3)
   }
 
   async releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs> {
@@ -701,12 +710,17 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const combined = this.combineSignal(signal)
     this.assertNotDisposed()
     combined.throwIfAborted()
+    if (this.backend.fullDisplayAvailable === false) {
+      return { screenRecording: false, accessibility: false, listenEvent: false, sessionLocked: null }
+    }
     const sessionLocked = await this.backend.isSessionLocked(combined)
     const captureSupported = isWindowsCaptureExclusionSupported(this.buildInfo)
+    if (sessionLocked !== false) return { screenRecording: false, accessibility: false, listenEvent: false, sessionLocked }
+    const access = await this.backend.probeAccess?.(combined)
     return {
-      screenRecording: captureSupported,
-      accessibility: true,
-      listenEvent: true,
+      screenRecording: captureSupported && (access?.screenRecording ?? true),
+      accessibility: access?.accessibility ?? true,
+      listenEvent: access?.listenEvent ?? true,
       sessionLocked,
     }
   }
@@ -718,8 +732,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     this.frameCache.clear()
     this.lastCapturedDisplayId = undefined
     this.lastTargetHwnd = undefined
-    this.lastTargetElement = undefined
-    this.excludedWindows.clear()
+    this.lastTargetPid = undefined
+    this.lastTargetPoint = undefined
     await this.backend.reset?.(combined)
     await this.refreshMonitors(combined)
     if (this.personListeners.size > 0 && this.hookUnsubscribe === undefined) {
@@ -764,15 +778,16 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
       }
     }
 
-    // Restore WDA_NONE on all Orsus HWNDs whose prior affinity was unset (WDA_NONE).
+    // Restore only windows whose display affinity this driver changed.
     const restoreTargets = [...this.excludedWindows.values()]
     this.excludedWindows.clear()
     for (const entry of restoreTargets) {
-      if (entry.previousAffinity === WDA_NONE) {
+      if (entry.previousAffinity !== WDA_EXCLUDEFROMCAPTURE) {
         try {
-          await this.backend.setWindowDisplayAffinity(entry.hwnd, WDA_NONE)
+          const restored = await this.backend.setWindowDisplayAffinity(entry.hwnd, entry.previousAffinity)
+          if (!restored) this.log?.('[host-screen.windows] Windows rejected restoring the display affinity for ' + hwndKey(entry.hwnd))
         } catch (error) {
-          this.log?.(`[host-screen.windows] failed restoring WDA_NONE for ${hwndKey(entry.hwnd)}: ${error instanceof Error ? error.message : String(error)}`)
+          this.log?.(`[host-screen.windows] failed restoring display affinity for ${hwndKey(entry.hwnd)}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
     }
@@ -780,7 +795,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     this.frameCache.clear()
     this.lastCapturedDisplayId = undefined
     this.lastTargetHwnd = undefined
-    this.lastTargetElement = undefined
+    this.lastTargetPid = undefined
+    this.lastTargetPoint = undefined
     this.lastHookPointer = undefined
     await this.backend.dispose?.()
   }
@@ -893,7 +909,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     explicitPids: readonly number[] | undefined,
     signal: AbortSignal,
   ): Promise<number> {
-    const pids = explicitPids ?? this.resolveExcludedPids()
+    const pids = [...new Set([...this.resolveExcludedPids(), ...(explicitPids ?? [])])]
     const windowsFromPids = pids.length > 0
       ? await this.backend.listWindowsForPids(pids, signal)
       : []
@@ -911,8 +927,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     }
 
     for (const [key, target] of uniqueTargets) {
-      if (this.excludedWindows.has(key)) continue
       const previousAffinity = target.priorAffinity ?? (await this.backend.getWindowDisplayAffinity(target.hwnd, signal))
+      if (previousAffinity === WDA_EXCLUDEFROMCAPTURE) continue
       const applied = await this.backend.setWindowDisplayAffinity(target.hwnd, WDA_EXCLUDEFROMCAPTURE, signal)
       if (!applied) {
         throw new HostScreenDriverError(
@@ -1136,6 +1152,31 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     return vks
   }
 
+  private async requireActiveDesktop(signal: AbortSignal): Promise<void> {
+    if (await this.backend.isSessionLocked(signal) !== false) {
+      throw new HostScreenDriverError('PERMISSION_DENIED', 'The interactive Windows desktop is unavailable. Unlock it and retry.')
+    }
+  }
+
+  private async assertKeyboardFocus(expected: WindowsUiaElementInfo | undefined, signal: AbortSignal): Promise<void> {
+    const focus = await this.backend.getFocusedElement(signal)
+    if (!focus || isWindowsSecureField(focus)) {
+      throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'Windows cannot confirm an unprotected focused input.')
+    }
+    if (!expected?.pid || expected.pid !== focus.pid
+      || (expected.hwnd && focus.hwnd && hwndKey(expected.hwnd) !== hwndKey(focus.hwnd))) {
+      throw new HostScreenDriverError('PERMISSION_DENIED', 'Keyboard focus moved. Select the intended input again.')
+    }
+  }
+
+  private async sendChecked(records: readonly Win32SendInputRecord[], signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
+    const sent = await this.backend.sendInputs(records, signal)
+    if (sent !== records.length) {
+      throw new HostScreenDriverError('PERMISSION_DENIED', 'Windows accepted ' + String(sent) + ' of ' + String(records.length) + ' input events.')
+    }
+  }
+
   private async pressModifierVks(vks: readonly number[], signal: AbortSignal): Promise<void> {
     if (vks.length === 0) return
     const records: Win32KeyboardInputRecord[] = []
@@ -1143,7 +1184,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
       this.heldModifiers.add(vk)
       records.push(this.makeKeyVkRecord(vk, false))
     }
-    await this.backend.sendInputs(records, signal)
+    await this.sendChecked(records, signal)
   }
 
   private async releaseModifierVks(vks: readonly number[], signal: AbortSignal): Promise<void> {
@@ -1155,7 +1196,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         records.push(this.makeKeyVkRecord(vk, true))
       }
     }
-    await this.backend.sendInputs(records, signal)
+    await this.sendChecked(records, signal)
     for (const vk of vks) {
       this.heldModifiers.delete(vk)
     }
@@ -1165,14 +1206,14 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     if (text.length === 0) return
     const intervalMs = this.config.textEventIntervalMs
     if (intervalMs <= 0 || text.length === 1) {
-      await this.backend.sendInputs(this.makeUnicodeKeyRecords(text), signal)
+      await this.sendChecked(this.makeUnicodeKeyRecords(text), signal)
       return
     }
     for (let i = 0; i < text.length; i += 1) {
       signal.throwIfAborted()
       const ch = text[i]
       if (ch !== undefined) {
-        await this.backend.sendInputs(this.makeUnicodeKeyRecords(ch), signal)
+        await this.sendChecked(this.makeUnicodeKeyRecords(ch), signal)
       }
       if (i + 1 < text.length) {
         await this.sleep(intervalMs, signal)
@@ -1184,6 +1225,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     monitor: WindowsMonitorInfo,
     action: DriverInputAction,
     targetPoint: { readonly x: number; readonly y: number } | undefined,
+    targetElement: WindowsUiaElementInfo | undefined,
     signal: AbortSignal,
   ): Promise<void> {
     const shouldRestoreCursor = this.config.preserveUserFocus
@@ -1192,7 +1234,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     const restoreCursorIfNeeded = async (movedTo: { readonly x: number; readonly y: number }): Promise<void> => {
       if (savedCursor === undefined || signal.aborted) return
       if (savedCursor.x === movedTo.x && savedCursor.y === movedTo.y) return
-      await this.backend.sendInputs([this.makeAbsoluteMouseRecord(savedCursor.x, savedCursor.y, 0)], signal)
+      await this.sendChecked([this.makeAbsoluteMouseRecord(savedCursor.x, savedCursor.y, 0)], signal)
     }
 
     switch (action.kind) {
@@ -1210,8 +1252,8 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         for (let i = 0; i < clicks; i += 1) {
           signal.throwIfAborted()
           this.heldButtons.add(button)
-          await this.backend.sendInputs([this.makeAbsoluteMouseRecord(pt.x, pt.y, flags.down)], signal)
-          await this.backend.sendInputs([this.makeAbsoluteMouseRecord(pt.x, pt.y, flags.up)], signal)
+          await this.sendChecked([this.makeAbsoluteMouseRecord(pt.x, pt.y, flags.down)], signal)
+          await this.sendChecked([this.makeAbsoluteMouseRecord(pt.x, pt.y, flags.up)], signal)
           this.heldButtons.delete(button)
         }
         await this.releaseModifierVks(modVks, signal)
@@ -1234,7 +1276,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
 
         await this.pressModifierVks(modVks, signal)
         this.heldButtons.add(button)
-        await this.backend.sendInputs([this.makeAbsoluteMouseRecord(fromPt.x, fromPt.y, flags.down)], signal)
+        await this.sendChecked([this.makeAbsoluteMouseRecord(fromPt.x, fromPt.y, flags.down)], signal)
 
         for (let step = 1; step <= steps; step += 1) {
           signal.throwIfAborted()
@@ -1244,10 +1286,10 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
           if (stepDelayMs > 0) {
             await this.sleep(stepDelayMs, signal)
           }
-          await this.backend.sendInputs([this.makeAbsoluteMouseRecord(stepX, stepY, 0)], signal)
+          await this.sendChecked([this.makeAbsoluteMouseRecord(stepX, stepY, 0)], signal)
         }
 
-        await this.backend.sendInputs([this.makeAbsoluteMouseRecord(toPt.x, toPt.y, flags.up)], signal)
+        await this.sendChecked([this.makeAbsoluteMouseRecord(toPt.x, toPt.y, flags.up)], signal)
         this.heldButtons.delete(button)
         await this.releaseModifierVks(modVks, signal)
         await restoreCursorIfNeeded(toPt)
@@ -1285,7 +1327,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
             screenY: pt.y,
           })
         }
-        await this.backend.sendInputs(records, signal)
+        await this.sendChecked(records, signal)
         await restoreCursorIfNeeded(pt)
         return
       }
@@ -1294,7 +1336,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
           const converted = this.logicalToPhysicalPoint(monitor, action.x, action.y)
           return { x: converted.physX, y: converted.physY }
         })()
-        await this.backend.sendInputs([this.makeAbsoluteMouseRecord(pt.x, pt.y, 0)], signal)
+        await this.sendChecked([this.makeAbsoluteMouseRecord(pt.x, pt.y, 0)], signal)
         return
       }
       case 'typeText': {
@@ -1306,7 +1348,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         const vk = keyNameToWin32VirtualKey(action.key)
         await this.pressModifierVks(modVks, signal)
         if (vk !== undefined) {
-          await this.backend.sendInputs([
+          await this.sendChecked([
             this.makeKeyVkRecord(vk, false),
             this.makeKeyVkRecord(vk, true),
           ], signal)
@@ -1320,19 +1362,20 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         if (targetPoint !== undefined) {
           const flags = mouseButtonFlags('left')
           this.heldButtons.add('left')
-          await this.backend.sendInputs([this.makeAbsoluteMouseRecord(targetPoint.x, targetPoint.y, flags.down)], signal)
-          await this.backend.sendInputs([this.makeAbsoluteMouseRecord(targetPoint.x, targetPoint.y, flags.up)], signal)
+          await this.sendChecked([this.makeAbsoluteMouseRecord(targetPoint.x, targetPoint.y, flags.down)], signal)
+          await this.sendChecked([this.makeAbsoluteMouseRecord(targetPoint.x, targetPoint.y, flags.up)], signal)
           this.heldButtons.delete('left')
         }
+        await this.assertKeyboardFocus(targetElement, signal)
         // Select all (Ctrl+A) and replace with tagged Unicode input.
         await this.pressModifierVks([WIN32_VIRTUAL_KEYS.VK_CONTROL], signal)
-        await this.backend.sendInputs([
+        await this.sendChecked([
           this.makeKeyVkRecord(VK_A, false),
           this.makeKeyVkRecord(VK_A, true),
         ], signal)
         await this.releaseModifierVks([WIN32_VIRTUAL_KEYS.VK_CONTROL], signal)
         if (action.value.length === 0) {
-          await this.backend.sendInputs([
+          await this.sendChecked([
             this.makeKeyVkRecord(WIN32_VIRTUAL_KEYS.VK_BACK, false),
             this.makeKeyVkRecord(WIN32_VIRTUAL_KEYS.VK_BACK, true),
           ], signal)
@@ -1371,7 +1414,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         records.push(this.makeKeyVkRecord(vk, true))
       }
     }
-    await this.backend.sendInputs(records, signal)
+    await this.sendChecked(records, signal)
     this.heldButtons.clear()
     this.heldModifiers.clear()
     return {
@@ -1391,6 +1434,9 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
     if (this.personListeners.size > 0 || this.hookUnsubscribe === undefined) return
     const unsub = this.hookUnsubscribe
     this.hookUnsubscribe = undefined
+    this.lastTargetHwnd = undefined
+    this.lastTargetPid = undefined
+    this.lastTargetPoint = undefined
     this.lastHookPointer = undefined
     unsub()
   }
@@ -1443,7 +1489,7 @@ export class WindowsHostScreenDriver implements HostScreenDriver {
         switch (event.message) {
           case WIN32_MESSAGES.WM_KEYDOWN:
           case WIN32_MESSAGES.WM_SYSKEYDOWN:
-            return { kind: 'key', key: win32VirtualKeyToKeyName(event.vkCode), pressed: true }
+            return { kind: 'key', key: event.vkCode === 0 ? 'Activity' : win32VirtualKeyToKeyName(event.vkCode), pressed: true }
           case WIN32_MESSAGES.WM_KEYUP:
           case WIN32_MESSAGES.WM_SYSKEYUP:
             return { kind: 'key', key: win32VirtualKeyToKeyName(event.vkCode), pressed: false }
@@ -1530,6 +1576,8 @@ export function createWindowsHostScreenDriver(
     platform: options.platform,
     osRelease: options.osRelease,
     loadKoffi: options.loadKoffi,
+    pollIntervalMs: config.monitorPollIntervalMs,
+    displayPollIntervalMs: config.displayPollIntervalMs,
   })
   return new WindowsHostScreenDriver(config, backend, options)
 }

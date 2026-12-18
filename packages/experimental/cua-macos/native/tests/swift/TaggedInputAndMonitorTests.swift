@@ -178,3 +178,41 @@ private final class AlivePIDSet: @unchecked Sendable {
     #expect(driver.rememberedTargetPID() == nil)
     #expect(driver.resolveKeyboardTargetPID(at: nil) == userFrontPID)
 }
+
+@Test func partialDisplayCoordinatesDoNotInspectTheKeyboardDestination() {
+    let input = TaggedDisplayInput()
+    #expect(throws: NativeFailure.self) {
+        try input.inspectTarget(x: 2, y: nil, displayId: nil, displays: [])
+    }
+    #expect(throws: NativeFailure.self) {
+        try input.inspectTarget(x: nil, y: 4, displayId: nil, displays: [])
+    }
+}
+
+@Test func cancelledHostInputStopsItsWorkerAndKeepsTheConnectionUsable() async throws {
+    let latch = CancellationLatch()
+    let (started, signal) = AsyncStream.makeStream(of: Bool.self)
+    let request = Task {
+        try await RequestCoordinator.runHostInput {
+            signal.yield(true)
+            defer { signal.finish() }
+            let deadline = Date().addingTimeInterval(1)
+            while Date() < deadline {
+                try latch.check()
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+            return .null
+        }
+    }
+    for await _ in started {
+        request.cancel()
+        break
+    }
+    do {
+        _ = try await request.value
+        Issue.record("A cancelled input kept running")
+    } catch let failure as NativeFailure {
+        #expect(failure.code == "NATIVE_CANCELLED")
+    }
+    try latch.check()
+}

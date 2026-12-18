@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import type { CuaMouseButton } from '@moonweaveai/orsus-cua/api'
 import { DisplayId, type DisplayInfo } from '@moonweaveai/orsus-experimental-screen-session/types'
 import { assertNever } from '@moonweaveai/orsus-util-values'
+import { z } from 'zod'
 import type { ResolvedConfig } from '../../config.ts'
 import {
   HostScreenDriverError,
@@ -65,7 +66,7 @@ export function scrubbedLinuxEnv(
   return clean
 }
 
-const XRANDR_CONNECTED_PATTERN = /^(\S+)\s+connected\s+(primary\s+)?(\d+)x(\d+)\+(-?\d+)\+(-?\d+)/
+const XRANDR_CONNECTED_PATTERN = /^(\S+)\s+connected\s+(primary\s+)?(\d+)x(\d+)([+-]\d+)([+-]\d+)/
 
 /**
  * Parse `xrandr --query` stdout into {@link DisplayInfo} entries with logical bounds and primary flags.
@@ -191,7 +192,7 @@ except Exception:
 def node_info(node):
     if node is None:
         return None
-    role = node.get_role_name() or ''
+    role = 'password-text' if node.get_role() == Atspi.Role.PASSWORD_TEXT else node.get_role_name() or ''
     title = node.get_name() or ''
     app = node.get_application()
     pid = app.get_process_id() if app is not None else 0
@@ -213,9 +214,44 @@ def node_info(node):
     }
 
 desktop = Atspi.get_desktop(0)
+def control_at_point(x, y):
+    # Application roots need not implement Component. Resolve a visible window first.
+    hits = []
+    for i in range(desktop.get_child_count()):
+        app = desktop.get_child_at_index(i)
+        if app is None:
+            continue
+        for j in range(app.get_child_count()):
+            try:
+                window = app.get_child_at_index(j)
+                states = window.get_state_set()
+                if not states.contains(Atspi.StateType.SHOWING):
+                    continue
+                hit = Atspi.Component.get_accessible_at_point(window, x, y, Atspi.CoordType.SCREEN)
+                if hit is None:
+                    continue
+                active = states.contains(Atspi.StateType.ACTIVE)
+                hits.append((active, hit))
+            except Exception:
+                continue
+    top = [hit for active, hit in hits if active] or [hit for _, hit in hits]
+    if len(top) != 1:
+        return None
+    hit = top[0]
+    visited = set()
+    while hit not in visited and 'Component' in hit.get_interfaces():
+        visited.add(hit)
+        if hit.get_role() == Atspi.Role.PASSWORD_TEXT:
+            break
+        child = Atspi.Component.get_accessible_at_point(hit, x, y, Atspi.CoordType.SCREEN)
+        if child is None:
+            break
+        hit = child
+    return hit
+
 if mode == 'probe':
     print(json.dumps({'available': True}))
-elif mode == 'focused':
+elif mode in ('focused', 'typeText'):
     found = None
     for i in range(desktop.get_child_count()):
         app = desktop.get_child_at_index(i)
@@ -235,45 +271,53 @@ elif mode == 'focused':
                         stack.append(ch)
             except Exception:
                 continue
-    print(json.dumps(node_info(found) or {'available': True, 'found': False}))
+    info = node_info(found)
+    if mode == 'focused':
+        print(json.dumps(info or {'available': True, 'found': False}))
+    elif info and info['isSecureField']:
+        print(json.dumps({'secure': True}))
+    elif (info and info['app'].get('pid') == int(sys.argv[2])
+          and found.get_state_set().contains(Atspi.StateType.EDITABLE)
+          and 'EditableText' in found.get_interfaces() and 'Text' in found.get_interfaces()):
+        value = sys.stdin.read()
+        start = Atspi.Text.get_caret_offset(found)
+        end = start
+        if Atspi.Text.get_n_selections(found) > 0:
+            selection = Atspi.Text.get_selection(found, 0)
+            start, end = selection.start_offset, selection.end_offset
+        if start < 0 or end < start:
+            print(json.dumps({'handled': False}))
+        else:
+            if end > start and not Atspi.EditableText.delete_text(found, start, end):
+                raise RuntimeError('Cannot replace selected text')
+            if value and not Atspi.EditableText.insert_text(found, start, value, len(value.encode('utf8'))):
+                raise RuntimeError('Cannot insert text')
+            Atspi.Text.set_caret_offset(found, start + len(value))
+            print(json.dumps({'handled': True}))
+    else:
+        print(json.dumps({'handled': False}))
 elif mode == 'point':
     tx, ty = int(float(sys.argv[2])), int(float(sys.argv[3]))
-    found = None
-    for i in range(desktop.get_child_count()):
-        app = desktop.get_child_at_index(i)
-        if app is None:
-            continue
-        try:
-            hit = Atspi.Component.get_accessible_at_point(app, tx, ty, Atspi.CoordType.SCREEN)
-            if hit is not None:
-                found = hit
-                break
-        except Exception:
-            continue
-    print(json.dumps(node_info(found) or {'available': True, 'found': False}))
+    print(json.dumps(node_info(control_at_point(tx, ty)) or {'available': True, 'found': False}))
 elif mode == 'action':
     tx, ty = int(float(sys.argv[2])), int(float(sys.argv[3]))
     verb = sys.argv[4]
-    val = sys.argv[5] if len(sys.argv) > 5 else ''
+    val = sys.stdin.read() if verb == 'setValue' else ''
     done = False
-    for i in range(desktop.get_child_count()):
-        app = desktop.get_child_at_index(i)
-        if app is None:
-            continue
-        try:
-            hit = Atspi.Component.get_accessible_at_point(app, tx, ty, Atspi.CoordType.SCREEN)
-            if hit is None:
-                continue
-            if verb == 'click' and Atspi.Action.get_n_actions(hit) > 0:
-                Atspi.Action.do_action(hit, 0)
-                done = True
-                break
-            if verb == 'setValue':
-                Atspi.EditableText.set_text_contents(hit, val)
-                done = True
-                break
-        except Exception:
-            continue
+    hit = control_at_point(tx, ty)
+    if hit is not None:
+        interfaces = hit.get_interfaces()
+        if verb == 'click' and 'Action' in interfaces and 'EditableText' not in interfaces:
+            for index in range(Atspi.Action.get_n_actions(hit)):
+                if Atspi.Action.get_action_name(hit, index) in ('click', 'press'):
+                    done = bool(Atspi.Action.do_action(hit, index))
+                    break
+        elif verb == 'setValue':
+            if hit.get_role() == Atspi.Role.PASSWORD_TEXT:
+                print(json.dumps({'secure': True}))
+                sys.exit(0)
+            if 'EditableText' in interfaces and hit.get_state_set().contains(Atspi.StateType.EDITABLE):
+                done = bool(Atspi.EditableText.set_text_contents(hit, val))
     print(json.dumps({'handled': done}))
 `
 
@@ -308,119 +352,160 @@ print(json.dumps(result))
 `
 
 const WAYLAND_PORTAL_SESSION_SCRIPT = String.raw`
-import json, os, sys
-op = sys.argv[1]
+import json, os, sys, struct
 import gi
 gi.require_version('Gio', '2.0')
-gi.require_version('GLib', '2.0')
 from gi.repository import Gio, GLib
 
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-sender = bus.get_unique_name()[1:].replace('.', '_')
+def send(payload):
+    sys.stdout.buffer.write(struct.pack('>I', len(payload)))
+    sys.stdout.buffer.write(payload)
+    sys.stdout.buffer.flush()
 
-def call_portal_request(iface, method, args_variant, token_prefix):
-    token = f'{token_prefix}_{os.getpid()}'
-    req_path = f'/org/freedesktop/portal/desktop/request/{sender}/{token}'
+def receive():
+    return json.loads(sys.stdin.buffer.readline())
+
+options = receive()
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+destination = 'org.freedesktop.portal.Desktop'
+desktop = '/org/freedesktop/portal/desktop'
+screen = 'org.freedesktop.portal.ScreenCast'
+remote = 'org.freedesktop.portal.RemoteDesktop'
+session = 'org.freedesktop.portal.Session'
+owner = remote if options['control'] else screen
+timeout = options['requestTimeoutMs']
+handle = None
+streams = {}
+
+def call(iface, method, args, path=desktop):
+    return bus.call_sync(destination, path, iface, method, args, None, Gio.DBusCallFlags.NONE, timeout, None).unpack()
+
+def request(iface, method, args):
+    token = 'orsus_' + os.urandom(12).hex()
+    sender = bus.get_unique_name()[1:].replace('.', '_')
+    expected = f'{desktop}/request/{sender}/{token}'
+    responses = {}
     loop = GLib.MainLoop()
-    outcome = {}
-    def on_response(_conn, _sender, _path, _iface, _sig, params):
-        code, results = params.unpack()
-        outcome['code'] = code
-        outcome['results'] = results
-        loop.quit()
-    sub = bus.signal_subscribe(
-        'org.freedesktop.portal.Desktop',
-        'org.freedesktop.portal.Request',
-        'Response',
-        req_path,
-        None,
-        Gio.DBusSignalFlags.NO_MATCH_RULE,
-        on_response,
-    )
+    def on_response(_bus, _sender, path, _iface, _sig, params):
+        responses[path] = params.unpack()
+        if path == expected:
+            loop.quit()
+    sub = bus.signal_subscribe(destination, 'org.freedesktop.portal.Request', 'Response',
+                               None, None, Gio.DBusSignalFlags.NONE, on_response)
     try:
-        bus.call_sync(
-            'org.freedesktop.portal.Desktop',
-            '/org/freedesktop/portal/desktop',
-            iface,
-            method,
-            args_variant(token),
-            None,
-            Gio.DBusCallFlags.NONE,
-            10000,
-            None,
-        )
-        GLib.timeout_add_seconds(20, loop.quit)
-        loop.run()
+        expected = call(iface, method, args(token))[0]
+        if expected not in responses:
+            loop.run()
     finally:
         bus.signal_unsubscribe(sub)
-    if outcome.get('code') != 0:
-        raise RuntimeError(f'Portal {iface}.{method} rejected with code {outcome.get("code")}')
-    return outcome.get('results', {})
+    code, result = responses[expected]
+    if code == 1:
+        raise PermissionError()
+    if code != 0:
+        raise RuntimeError()
+    return result
 
-if op == 'close':
-    handle = sys.argv[2]
-    bus.call_sync(
-        'org.freedesktop.portal.Desktop', handle, 'org.freedesktop.portal.Session',
-        'Close', None, None, Gio.DBusCallFlags.NONE, 3000, None,
-    )
-    print(json.dumps({'closed': True}))
-elif op in ('open-screencast', 'open-remotedesktop'):
-    restore_token = sys.argv[2] if len(sys.argv) > 2 else ''
-    iface = 'org.freedesktop.portal.ScreenCast' if op == 'open-screencast' else 'org.freedesktop.portal.RemoteDesktop'
-    sess_res = call_portal_request(
-        iface, 'CreateSession',
-        lambda tok: GLib.Variant('(a{sv})', ({
-            'handle_token': GLib.Variant('s', tok),
-            'session_handle_token': GLib.Variant('s', f'{tok}_sess'),
-        },)),
-        'orsus_create',
-    )
-    session_handle = sess_res['session_handle']
-    select_opts = {
-        'handle_token': GLib.Variant('s', f'orsus_sel_{os.getpid()}'),
-        'persist_mode': GLib.Variant('u', 2),
-    }
-    if restore_token:
-        select_opts['restore_token'] = GLib.Variant('s', restore_token)
-    if op == 'open-screencast':
-        select_opts['types'] = GLib.Variant('u', 1)
-        call_portal_request(
-            iface, 'SelectSources',
-            lambda tok: GLib.Variant('(oa{sv})', (session_handle, {**select_opts, 'handle_token': GLib.Variant('s', tok)})),
-            'orsus_sel',
-        )
-    else:
-        select_opts['types'] = GLib.Variant('u', 3)
-        call_portal_request(
-            iface, 'SelectDevices',
-            lambda tok: GLib.Variant('(oa{sv})', (session_handle, {**select_opts, 'handle_token': GLib.Variant('s', tok)})),
-            'orsus_sel',
-        )
-    start_res = call_portal_request(
-        iface, 'Start',
-        lambda tok: GLib.Variant('(osa{sv})', (session_handle, '', {'handle_token': GLib.Variant('s', tok)})),
-        'orsus_start',
-    )
-    streams = []
-    for idx, item in enumerate(start_res.get('streams', [])):
-        node_id, props = item
-        size = props.get('size', (1920, 1080))
-        pos = props.get('position', (0, 0))
-        streams.append({
-            'nodeId': int(node_id),
-            'display': {
-                'id': f'wayland-stream-{node_id}',
-                'name': f'Wayland Display {idx + 1}',
-                'bounds': {'x': int(pos[0]), 'y': int(pos[1]), 'width': int(size[0]), 'height': int(size[1])},
-                'scaleFactor': 1,
-                'primary': idx == 0,
-            },
-        })
-    print(json.dumps({
-        'sessionHandle': session_handle,
-        'restoreToken': start_res.get('restore_token') or None,
-        'streams': streams,
-    }))
+def select(iface, method, types):
+    opts = {'types': GLib.Variant('u', types)}
+    if iface == owner:
+        opts['persist_mode'] = GLib.Variant('u', 2)
+        if options.get('restoreToken'):
+            opts['restore_token'] = GLib.Variant('s', options['restoreToken'])
+    request(iface, method, lambda token: GLib.Variant('(oa{sv})',
+        (handle, dict(opts, handle_token=GLib.Variant('s', token)))))
+
+def start():
+    global handle
+    created = request(owner, 'CreateSession', lambda token: GLib.Variant('(a{sv})', ({
+        'handle_token': GLib.Variant('s', token),
+        'session_handle_token': GLib.Variant('s', token + '_session'),
+    },)))
+    handle = created['session_handle']
+    bus.signal_subscribe(destination, session, 'Closed', handle, None, Gio.DBusSignalFlags.NONE,
+                         lambda *_: os._exit(0))
+    if owner == remote:
+        select(remote, 'SelectDevices', 3)
+    select(screen, 'SelectSources', 1)
+    result = request(owner, 'Start', lambda token: GLib.Variant('(osa{sv})',
+        (handle, '', {'handle_token': GLib.Variant('s', token)})))
+    if owner == remote and (result.get('devices', 0) & 3) != 3:
+        raise PermissionError()
+    displays = []
+    for idx, (node, props) in enumerate(result.get('streams', [])):
+        width, height = props['size']
+        x, y = props.get('position', (0, 0))
+        streams[node] = props
+        displays.append({'nodeId': node, 'display': {
+            'id': f'wayland-{x}-{y}-{width}-{height}', 'name': f'Wayland Display {idx + 1}',
+            'bounds': {'x': x, 'y': y, 'width': width, 'height': height}, 'scaleFactor': 1, 'primary': idx == 0,
+        }})
+    if not displays:
+        raise PermissionError()
+    send(json.dumps({'sessionHandle': handle, 'restoreToken': result.get('restore_token'), 'streams': displays}).encode())
+
+def capture(node):
+    props = streams[node]
+    gi.require_version('Gst', '1.0')
+    from gi.repository import Gst
+    Gst.init(None)
+    result, fds = bus.call_with_unix_fd_list_sync(
+        destination, desktop, screen, 'OpenPipeWireRemote', GLib.Variant('(oa{sv})', (handle, {})),
+        None, Gio.DBusCallFlags.NONE, timeout, None, None)
+    fd = fds.get(result.unpack()[0])
+    pipeline = None
+    try:
+        pipeline = Gst.parse_launch('pipewiresrc name=src num-buffers=1 ! videoconvert ! pngenc ! appsink name=sink sync=false')
+        src = pipeline.get_by_name('src')
+        src.set_property('fd', fd)
+        if 'pipewire-serial' in props and src.find_property('target-object'):
+            src.set_property('target-object', str(props['pipewire-serial']))
+        else:
+            src.set_property('path', str(node))
+        pipeline.set_state(Gst.State.PLAYING)
+        sample = pipeline.get_by_name('sink').emit('try-pull-sample', options['screenshotTimeoutMs'] * Gst.MSECOND)
+        if not sample:
+            raise RuntimeError()
+        buf = sample.get_buffer()
+        return buf.extract_dup(0, buf.get_size())
+    finally:
+        if pipeline is not None:
+            pipeline.set_state(Gst.State.NULL)
+        os.close(fd)
+
+signatures = {'NotifyPointerMotionAbsolute': 'udd', 'NotifyPointerButton': 'iu',
+              'NotifyPointerAxisDiscrete': 'ui', 'NotifyKeyboardKeysym': 'iu'}
+def dispatch(_source, event):
+    if event & GLib.IO_HUP:
+        loop.quit()
+        return False
+    try:
+        method, *args = receive()
+        if method == 'capture':
+            send(capture(args[0]))
+        else:
+            if owner != remote or (method == 'NotifyPointerMotionAbsolute' and args[0] not in streams):
+                raise PermissionError()
+            signature = '(oa{sv}' + signatures[method] + ')'
+            call(remote, method, GLib.Variant(signature, (handle, {}, *args)))
+            send(b'ok')
+        return True
+    except Exception:
+        send(b'failed')
+        loop.quit()
+        return False
+
+try:
+    start()
+    loop = GLib.MainLoop()
+    GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, dispatch)
+    loop.run()
+except PermissionError:
+    send(b'denied')
+except Exception:
+    send(b'failed')
+finally:
+    if handle:
+        call(session, 'Close', None, handle)
 `
 
 interface ParsedAtSpiPayload {
@@ -464,14 +549,28 @@ async function runTextCommand(
   env: Record<string, string>,
   timeoutMs: number,
   signal?: AbortSignal,
+  input?: string,
 ): Promise<string> {
-  const { stdout } = await execFileAsync(file, [...args], {
+  const task = execFileAsync(file, [...args], {
     env,
     timeout: timeoutMs,
     maxBuffer: 16 * 1024 * 1024,
     encoding: 'utf8',
     signal,
   })
+  let writeFailure: Error | undefined
+  if (input !== undefined) {
+    const stdin = task.child.stdin
+    if (stdin === null) {
+      task.child.kill()
+      await task.catch(() => undefined)
+      throw new HostScreenDriverError('HELPER_CRASHED', 'Linux helper has no input pipe.')
+    }
+    stdin.on('error', (error) => { writeFailure = error })
+    stdin.end(input)
+  }
+  const { stdout } = await task
+  if (writeFailure !== undefined) throw writeFailure
   return stdout
 }
 
@@ -490,18 +589,6 @@ async function runBinaryCommand(
     signal,
   })
   return new Uint8Array(stdout.buffer, stdout.byteOffset, stdout.byteLength)
-}
-
-function terminateChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    const onDone = () => { resolve() }
-    child.once('exit', onDone)
-    child.once('error', onDone)
-    child.kill('SIGTERM')
-  })
 }
 
 function createAtSpiHelpers(
@@ -541,7 +628,7 @@ function createAtSpiHelpers(
 
     inspectFocused: async (signal?: AbortSignal): Promise<HostScreenTargetInspection | undefined> => {
       const payload = await runAtSpi(['focused'], signal)
-      if (payload === undefined || payload.found === false) return undefined
+      if (payload?.available !== true || payload.found === false) return undefined
       return toTargetInspection(payload)
     },
 
@@ -549,24 +636,39 @@ function createAtSpiHelpers(
       action: DriverInputAction,
       display: DisplayInfo,
       signal?: AbortSignal,
+      targetPid?: number,
     ): Promise<boolean> => {
-      if (action.kind !== 'click' && action.kind !== 'setValue') return false
-      if (action.kind === 'setValue' && (action.x === undefined || action.y === undefined)) return false
-      const x = Math.round(display.bounds.x + (action.x ?? 0))
-      const y = Math.round(display.bounds.y + (action.y ?? 0))
-      const extra = action.kind === 'setValue' ? [action.value] : []
+      let args: string[]
+      let input: string | undefined
+      if (action.kind === 'typeText' && targetPid !== undefined) {
+        args = ['typeText', String(targetPid)]
+        input = action.text
+      } else if (action.kind === 'click' || action.kind === 'setValue') {
+        if (action.x === undefined || action.y === undefined) return false
+        const x = Math.round(display.bounds.x + action.x)
+        const y = Math.round(display.bounds.y + action.y)
+        args = ['action', String(x), String(y), action.kind]
+        input = action.kind === 'setValue' ? action.value : undefined
+      } else {
+        return false
+      }
       try {
         const out = await runTextCommand(
           python,
-          ['-c', ATSPI_INSPECT_SCRIPT, 'action', String(x), String(y), action.kind, ...extra],
+          ['-c', ATSPI_INSPECT_SCRIPT, ...args],
           env,
           axTimeoutMs,
           signal,
+          input,
         )
-        const parsed = JSON.parse(out.trim()) as { readonly handled?: boolean }
+        const parsed = z.object({ handled: z.boolean().optional(), secure: z.boolean().optional() }).parse(JSON.parse(out.trim()))
+        if (parsed.secure === true) throw new HostScreenDriverError('SECURE_FIELD_REFUSED', 'The target is a password field.')
         return parsed.handled === true
-      } catch {
-        return false
+      } catch (error) {
+        signal?.throwIfAborted()
+        if (error instanceof HostScreenDriverError) throw error
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false
+        throw new HostScreenDriverError('HELPER_CRASHED', 'AT-SPI action result is unknown. Inspect the screen before retrying.', { cause: error })
       }
     },
   }
@@ -586,7 +688,47 @@ export function createLiveX11NativeBackend(
   const python = options.pythonExecutable?.trim() || '/usr/bin/python3'
   const env = scrubbedLinuxEnv(options.env ?? process.env)
   const atspi = createAtSpiHelpers(python, env, config.axTimeoutMs)
-  const children = new Set<ChildProcess>()
+  const focusedWindowId = async (signal?: AbortSignal): Promise<number> => {
+    try {
+      const id = Number((await runTextCommand('xdotool', ['getwindowfocus'], env, config.requestTimeoutMs, signal)).trim())
+      if (Number.isSafeInteger(id) && id > 0) return id
+    } catch (error) {
+      signal?.throwIfAborted()
+      throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Cannot identify the focused X11 window.', { cause: error })
+    }
+    throw new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'No X11 window has keyboard focus.')
+  }
+  const monitors = new Map<ChildProcess, Promise<void>>()
+  const subscribe = (program: string, args: string[], receive: (line: string) => void): (() => void) => {
+    const child = spawn(program, args, { env, stdio: ['ignore', 'pipe', 'ignore'] })
+    let active = true
+    let pending = ''
+    const closed = new Promise<void>((resolve) => {
+      child.on('error', (error) => { options.log?.(program + ' monitor failed: ' + error.message) })
+      child.once('close', () => {
+        monitors.delete(child)
+        active = false
+        resolve()
+      })
+    })
+    monitors.set(child, closed)
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      pending += chunk
+      let idx = pending.indexOf('\n')
+      while (active && idx !== -1) {
+        const line = pending.slice(0, idx).trim()
+        pending = pending.slice(idx + 1)
+        receive(line)
+        idx = pending.indexOf('\n')
+      }
+    })
+    return () => {
+      if (!active) return
+      active = false
+      child.kill('SIGTERM')
+    }
+  }
 
   return {
     async listDisplays(signal?: AbortSignal): Promise<readonly DisplayInfo[]> {
@@ -610,7 +752,9 @@ export function createLiveX11NativeBackend(
     },
 
     async captureDisplayFrame(display: DisplayInfo, signal?: AbortSignal): Promise<LinuxRawCapturedFrame> {
-      const crop = `${Math.round(display.bounds.width)}x${Math.round(display.bounds.height)}+${Math.round(display.bounds.x)}+${Math.round(display.bounds.y)}`
+      const { width, height, x, y } = display.bounds
+      const offset = (point: number): string => point < 0 ? String(Math.round(point)) : '+' + String(Math.round(point))
+      const crop = String(Math.round(width)) + 'x' + String(Math.round(height)) + offset(x) + offset(y)
       const bytes = await runBinaryCommand(
         'import',
         ['-window', 'root', '-crop', crop, 'png:-'],
@@ -661,25 +805,9 @@ export function createLiveX11NativeBackend(
               // Window closed or unmapped before geometry read; continue checking sibling windows.
             }
           }
-          if (windowId === undefined && candidateIds.length > 0) {
-            windowId = candidateIds[0]
-          }
         } catch (_error) {
-          // PID search failed; fall back to pointer location lookup below.
-          windowId = undefined
-        }
-      }
-      if (windowId === undefined) {
-        try {
-          const loc = await runTextCommand('xdotool', ['getmouselocation', '--shell'], env, config.requestTimeoutMs, signal)
-          const winLine = loc.split('\n').find(line => line.startsWith('WINDOW='))
-          if (winLine !== undefined) {
-            const parsed = Number.parseInt(winLine.slice('WINDOW='.length), 10)
-            if (Number.isSafeInteger(parsed) && parsed > 0) windowId = parsed
-          }
-        } catch (_error) {
-          // X11 pointer query unavailable; omit windowId and allow Tier 1 / Tier 3 routing.
-          windowId = undefined
+          signal?.throwIfAborted()
+          // A different window under the user's pointer is not a valid fallback.
         }
       }
       return {
@@ -688,17 +816,22 @@ export function createLiveX11NativeBackend(
       }
     },
 
-    inspectFocusedTarget(signal?: AbortSignal): Promise<X11TargetInfo | undefined> {
-      return atspi.inspectFocused(signal)
+    async inspectFocusedTarget(signal?: AbortSignal): Promise<X11TargetInfo | undefined> {
+      const target = await atspi.inspectFocused(signal)
+      if (target === undefined) return undefined
+      return { ...target, windowId: await focusedWindowId(signal) }
     },
 
-    tryAtSpiAction(
-      _target: X11TargetInfo | undefined,
+    async tryAtSpiAction(
+      target: X11TargetInfo | undefined,
       action: DriverInputAction,
       display: DisplayInfo,
       signal?: AbortSignal,
     ): Promise<boolean> {
-      return atspi.tryAction(action, display, signal)
+      if (action.kind === 'typeText' && target?.windowId !== undefined && target.windowId !== await focusedWindowId(signal)) {
+        return false
+      }
+      return await atspi.tryAction(action, display, signal, target?.app.pid)
     },
 
     async tryXSendEvent(
@@ -708,37 +841,27 @@ export function createLiveX11NativeBackend(
       signal?: AbortSignal,
     ): Promise<boolean> {
       const win = String(windowId)
+      if (action.kind === 'typeText' || action.kind === 'pressKey') {
+        // A focused GTK window can ignore XSendEvent even after xdotool reports success.
+        if (await focusedWindowId(signal) === windowId) return false
+      }
       try {
         switch (action.kind) {
-          case 'click': {
-            const btn = x11ButtonArg(action.mouseButton ?? 'left')
-            const repeat = String(action.clickCount ?? 1)
-            await runTextCommand(
-              'xdotool',
-              ['mousemove', '--window', win, String(Math.round(action.x)), String(Math.round(action.y))],
-              env,
-              config.requestTimeoutMs,
-              signal,
-            )
-            await runTextCommand(
-              'xdotool',
-              ['click', '--window', win, '--repeat', repeat, btn],
-              env,
-              config.requestTimeoutMs,
-              signal,
-            )
-            return true
-          }
+          case 'click':
+            // xdotool mousemove --window displaces the physical cursor. Use the tracked XTest path.
+            return false
           case 'typeText':
             await runTextCommand(
               'xdotool',
-              ['type', '--window', win, '--clearmodifiers', '--', action.text],
+              ['type', '--window', win, '--clearmodifiers', '--delay', String(Math.round(config.textEventIntervalMs)), '--file', '-'],
               env,
               config.requestTimeoutMs,
               signal,
+              action.text,
             )
             return true
           case 'pressKey':
+            if (action.modifiers?.length || action.key.startsWith('-')) return false
             await runTextCommand(
               'xdotool',
               ['key', '--window', win, '--clearmodifiers', action.key],
@@ -755,13 +878,14 @@ export function createLiveX11NativeBackend(
           default:
             return assertNever(action, 'createLiveX11NativeBackend.tryXSendEvent')
         }
-      } catch {
-        return false
+      } catch (error) {
+        signal?.throwIfAborted()
+        throw new HostScreenDriverError('HELPER_CRASHED', 'Targeted input result is unknown. Inspect the screen before retrying.', { cause: error })
       }
     },
 
     async xtestMotion(screenX: number, screenY: number, signal?: AbortSignal): Promise<void> {
-      await runTextCommand('xdotool', ['mousemove', '--sync', String(screenX), String(screenY)], env, config.requestTimeoutMs, signal)
+      await runTextCommand('xdotool', ['mousemove', String(screenX), String(screenY)], env, config.requestTimeoutMs, signal)
     },
 
     async xtestButton(button: CuaMouseButton, pressed: boolean, signal?: AbortSignal): Promise<void> {
@@ -781,7 +905,7 @@ export function createLiveX11NativeBackend(
     },
 
     async xtestTypeText(text: string, signal?: AbortSignal): Promise<void> {
-      await runTextCommand('xdotool', ['type', '--clearmodifiers', '--', text], env, config.requestTimeoutMs, signal)
+      await runTextCommand('xdotool', ['type', '--clearmodifiers', '--delay', String(Math.round(config.textEventIntervalMs)), '--file', '-'], env, config.requestTimeoutMs, signal, text)
     },
 
     async xtestScroll(
@@ -791,7 +915,7 @@ export function createLiveX11NativeBackend(
       deltaLinesY: number,
       signal?: AbortSignal,
     ): Promise<void> {
-      await runTextCommand('xdotool', ['mousemove', '--sync', String(screenX), String(screenY)], env, config.requestTimeoutMs, signal)
+      await runTextCommand('xdotool', ['mousemove', String(screenX), String(screenY)], env, config.requestTimeoutMs, signal)
       if (deltaLinesY !== 0) {
         const btn = deltaLinesY > 0 ? '4' : '5'
         await runTextCommand(
@@ -820,88 +944,59 @@ export function createLiveX11NativeBackend(
     },
 
     subscribeXInput2RawEvents(handler: (event: XInput2RawEvent) => void): () => void {
-      const child = spawn('xinput', ['test-xi2', '--root'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
-      children.add(child)
-      let buffer = ''
       let currentType: XInput2RawEvent['type'] | undefined
-      let currentDeviceId: number | undefined
-      let currentDetail: number | undefined
-
-      const flush = () => {
-        if (currentType === undefined || currentDeviceId === undefined) return
-        if (currentType === 'XI_RawMotion') {
-          handler({ type: 'XI_RawMotion', deviceId: currentDeviceId, dx: 1, dy: 1 })
-        } else if ((currentType === 'XI_RawButtonPress' || currentType === 'XI_RawButtonRelease') && currentDetail !== undefined) {
-          handler({ type: currentType, deviceId: currentDeviceId, button: currentDetail })
-        } else if ((currentType === 'XI_RawKeyPress' || currentType === 'XI_RawKeyRelease') && currentDetail !== undefined) {
-          handler({ type: currentType, deviceId: currentDeviceId, keycode: currentDetail, key: `keycode:${currentDetail}` })
-        }
-        currentType = undefined
-        currentDeviceId = undefined
-        currentDetail = undefined
-      }
-
-      child.stdout.setEncoding('utf8')
-      child.stdout.on('data', (chunk: string) => {
-        buffer += chunk
-        for (;;) {
-          const idx = buffer.indexOf('\n')
-          if (idx === -1) break
-          const line = buffer.slice(0, idx).trim()
-          buffer = buffer.slice(idx + 1)
-          if (line.startsWith('EVENT type')) {
-            flush()
-            if (line.includes('(RawMotion)')) currentType = 'XI_RawMotion'
-            else if (line.includes('(RawButtonPress)')) currentType = 'XI_RawButtonPress'
-            else if (line.includes('(RawButtonRelease)')) currentType = 'XI_RawButtonRelease'
-            else if (line.includes('(RawKeyPress)')) currentType = 'XI_RawKeyPress'
-            else if (line.includes('(RawKeyRelease)')) currentType = 'XI_RawKeyRelease'
-            else currentType = undefined
-          } else if (line.startsWith('device:')) {
-            const match = /\((\d+)\)/.exec(line)
-            const idMatch = match?.[1] ?? /device:\s*(\d+)/.exec(line)?.[1]
-            if (idMatch !== undefined) currentDeviceId = Number.parseInt(idMatch, 10)
-          } else if (line.startsWith('detail:')) {
-            const match = /detail:\s*(\d+)/.exec(line)
-            if (match?.[1] !== undefined) currentDetail = Number.parseInt(match[1], 10)
+      let deviceId: number | undefined
+      let dx = 0
+      let dy = 0
+      return subscribe('xinput', ['test-xi2', '--root'], (line) => {
+        if (line.startsWith('EVENT type') || line.length === 0) {
+          if (currentType === 'XI_RawMotion' && deviceId !== undefined && (dx !== 0 || dy !== 0)) {
+            handler({ type: currentType, deviceId, dx, dy })
           }
+          deviceId = undefined
+          dx = 0
+          dy = 0
+          if (line.includes('(RawMotion)')) currentType = 'XI_RawMotion'
+          else if (line.includes('(RawButtonPress)')) currentType = 'XI_RawButtonPress'
+          else if (line.includes('(RawButtonRelease)')) currentType = 'XI_RawButtonRelease'
+          else if (line.includes('(RawKeyPress)')) currentType = 'XI_RawKeyPress'
+          else if (line.includes('(RawKeyRelease)')) currentType = 'XI_RawKeyRelease'
+          else currentType = undefined
+        } else if (line.startsWith('device:')) {
+          const source = /\((\d+)\)/.exec(line)?.[1] ?? /device:\s*(\d+)/.exec(line)?.[1]
+          if (source !== undefined) deviceId = Number.parseInt(source, 10)
+        } else if (currentType === 'XI_RawMotion') {
+          const axis = /^([01]):\s*([+-]?\d+(?:\.\d+)?)/.exec(line)
+          if (axis?.[2] === undefined) return
+          if (axis[1] === '0') dx = Number(axis[2])
+          else dy = Number(axis[2])
+        } else if (deviceId !== undefined && currentType !== undefined && line.startsWith('detail:')) {
+          const detail = /detail:\s*(\d+)/.exec(line)?.[1]
+          if (detail === undefined) return
+          const code = Number.parseInt(detail, 10)
+          if (currentType === 'XI_RawButtonPress' || currentType === 'XI_RawButtonRelease') {
+            handler({ type: currentType, deviceId, button: code })
+          } else {
+            handler({ type: currentType, deviceId, keycode: code, key: 'keycode:' + String(code) })
+          }
+          currentType = undefined
         }
       })
-
-      child.once('exit', () => { children.delete(child) })
-      return () => {
-        children.delete(child)
-        void terminateChild(child)
-      }
     },
 
     subscribeRandRScreenChanges(handler: (displays: readonly DisplayInfo[]) => void): () => void {
-      const child = spawn('xev', ['-root', '-event', 'randr'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
-      children.add(child)
-      let buffer = ''
-      child.stdout.setEncoding('utf8')
-      child.stdout.on('data', (chunk: string) => {
-        buffer += chunk
-        for (;;) {
-          const idx = buffer.indexOf('\n')
-          if (idx === -1) break
-          const line = buffer.slice(0, idx)
-          buffer = buffer.slice(idx + 1)
-          if (line.includes('RRScreenChangeNotify')) {
-            void runTextCommand('xrandr', ['--query'], env, config.requestTimeoutMs)
-              .then((stdout) => { handler(parseXrandrOutput(stdout)) })
-              .catch((error: unknown) => {
-                options.log?.(
-                  `[host-screen.linux.x11] xrandr refresh failed: ${error instanceof Error ? error.message : String(error)}`,
-                )
-              })
-          }
-        }
+      const controller = new AbortController()
+      const unsubscribe = subscribe('xev', ['-root', '-event', 'randr'], (line) => {
+        if (!line.includes('RRScreenChangeNotify')) return
+        void runTextCommand('xrandr', ['--query'], env, config.requestTimeoutMs, controller.signal)
+          .then((stdout) => { if (!controller.signal.aborted) handler(parseXrandrOutput(stdout)) })
+          .catch((error: unknown) => {
+            if (!controller.signal.aborted) options.log?.('xrandr refresh failed: ' + String(error))
+          })
       })
-      child.once('exit', () => { children.delete(child) })
       return () => {
-        children.delete(child)
-        void terminateChild(child)
+        controller.abort()
+        unsubscribe()
       }
     },
 
@@ -930,55 +1025,44 @@ export function createLiveX11NativeBackend(
     },
 
     async dispose(): Promise<void> {
-      const running = [...children]
-      children.clear()
-      await Promise.allSettled(running.map(child => terminateChild(child)))
+      for (const child of monitors.keys()) {
+        if (!child.killed) child.kill('SIGTERM')
+      }
+      await Promise.all(monitors.values())
     },
   }
 }
 
-interface RawPortalSessionPayload {
-  readonly sessionHandle: string
-  readonly restoreToken?: string | null
-  readonly streams?: ReadonlyArray<{
-    readonly nodeId: number
-    readonly display: {
-      readonly id: string
-      readonly name: string
-      readonly bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
-      readonly scaleFactor: number
-      readonly primary: boolean
-    }
-  }>
-}
+const portalPayload = z.object({
+  sessionHandle: z.string().startsWith('/org/freedesktop/portal/desktop/session/'),
+  restoreToken: z.string().min(1).nullish(),
+  streams: z.array(z.object({
+    nodeId: z.number().int().nonnegative(),
+    display: z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      bounds: z.object({
+        x: z.number().int(),
+        y: z.number().int(),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      }),
+      scaleFactor: z.number().positive(),
+      primary: z.boolean(),
+    }),
+  })).nonempty(),
+})
 
-function parsePortalSessionPayload(raw: string): WaylandPortalSession {
-  const parsed = JSON.parse(raw.trim()) as RawPortalSessionPayload
-  const streams: WaylandStreamInfo[] | undefined = parsed.streams?.map(stream => ({
-    nodeId: stream.nodeId,
-    display: {
-      id: DisplayId(stream.display.id),
-      name: stream.display.name,
-      bounds: { ...stream.display.bounds },
-      scaleFactor: stream.display.scaleFactor,
-      primary: stream.display.primary,
-    },
-  }))
-  return {
-    sessionHandle: parsed.sessionHandle,
-    ...(typeof parsed.restoreToken === 'string' && parsed.restoreToken.length > 0
-      ? { restoreToken: parsed.restoreToken }
-      : {}),
-    ...(streams === undefined ? {} : { streams }),
-  }
+function portalUnavailable(): HostScreenDriverError {
+  return new HostScreenDriverError('DISPLAY_UNAVAILABLE', 'Wayland portal unavailable. Check screen sharing, Python GI and GStreamer.')
 }
 
 /**
- * Create the live Linux {@link WaylandPortalBackend} probing and driving XDG Desktop Portals over
- * session D-Bus (`ScreenCast` + PipeWire, `RemoteDesktop`, `GlobalShortcuts`) and AT-SPI2 via Python GI.
- * @param config - resolved host-screen plugin configuration supplying timeouts.
- * @param options - optional Python executable, environment mapping, and diagnostic log sink.
- * @returns live {@link WaylandPortalBackend} implementation.
+ * Create a Wayland backend with one owning D-Bus connection per portal grant. No consent
+ * request is issued during display discovery. Input and capture use only the granted streams.
+ * @param config - resolved timeouts and frame bounds for each helper exchange.
+ * @param options - optional Python executable and scrubbed desktop environment.
+ * @returns the live portal backend.
  */
 export function createLiveWaylandPortalBackend(
   config: ResolvedConfig,
@@ -987,44 +1071,158 @@ export function createLiveWaylandPortalBackend(
   const python = options.pythonExecutable?.trim() || '/usr/bin/python3'
   const env = scrubbedLinuxEnv(options.env ?? process.env)
   const atspi = createAtSpiHelpers(python, env, config.axTimeoutMs)
+  const lifetime = new AbortController()
+  const workers = new Set<Promise<void>>()
+  const sessions = new Map<string, {
+    control: boolean
+    streams: readonly WaylandStreamInfo[]
+    exchange: (request: readonly unknown[], timeout: number, signal?: AbortSignal) => Promise<Buffer>
+    close: () => Promise<void>
+  }>()
+  const open = async (control: boolean, restoreToken: string | undefined, signal?: AbortSignal): Promise<WaylandPortalSession> => {
+    lifetime.signal.throwIfAborted()
+    signal?.throwIfAborted()
+    const child = spawn(python, ['-u', '-c', WAYLAND_PORTAL_SESSION_SCRIPT], { env, stdio: ['pipe', 'pipe', 'ignore'] })
+    const stopped = new AbortController()
+    let handle: string | undefined
+    let closing = false
+    const isClosing = (): boolean => closing
+    const closed = new Promise<void>((resolve) => {
+      child.once('close', () => {
+        closing = true
+        if (handle !== undefined) sessions.delete(handle)
+        workers.delete(closed)
+        stopped.abort(portalUnavailable())
+        resolve()
+      })
+    })
+    workers.add(closed)
+    const terminate = (): void => {
+      closing = true
+      if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    }
+    child.on('error', terminate)
+    child.stdin.on('error', terminate)
+    child.stdout.on('error', terminate)
+    const close = async (): Promise<void> => {
+      if (closing) return closed
+      closing = true
+      const timer = setTimeout(terminate, config.graceMs)
+      child.stdin.end()
+      await closed
+      clearTimeout(timer)
+    }
+    const shutdown = (): void => {
+      if (!closing) terminate()
+    }
+    lifetime.signal.addEventListener('abort', shutdown, { once: true })
+    stopped.signal.addEventListener('abort', () => { lifetime.signal.removeEventListener('abort', shutdown) }, { once: true })
 
-  const openPortalSession = async (
-    op: 'open-screencast' | 'open-remotedesktop',
-    restoreToken: string | undefined,
-    signal?: AbortSignal,
-  ): Promise<WaylandPortalSession> => {
+    const receive = async (message: object, timeout: number, abort?: AbortSignal): Promise<Buffer> => {
+      abort?.throwIfAborted()
+      if (closing) throw portalUnavailable()
+      const line = JSON.stringify(message) + '\n'
+      if (Buffer.byteLength(line) > config.maxRequestBytes) throw portalUnavailable()
+      const signals = [lifetime.signal, stopped.signal, AbortSignal.timeout(timeout)]
+      if (abort !== undefined) signals.push(abort)
+      const active = AbortSignal.any(signals)
+      // Exactly one request is in flight. A torn response invalidates the connection.
+      const response = await new Promise<Buffer>((resolve, reject) => {
+        const header = Buffer.alloc(4)
+        let received = 0
+        let payload: Buffer | undefined
+        const finish = (result?: Buffer): void => {
+          child.stdout.off('data', onData)
+          active.removeEventListener('abort', onAbort)
+          if (result === undefined) {
+            const reason: unknown = abort?.reason
+            reject(reason instanceof Error ? reason : portalUnavailable())
+          } else {
+            resolve(result)
+          }
+        }
+        const onAbort = (): void => { finish() }
+        const onData = (chunk: Buffer): void => {
+          if (payload === undefined) {
+            const copied = chunk.copy(header, received)
+            received += copied
+            if (received < header.length) return
+            const size = header.readUInt32BE()
+            if (size === 0 || size > config.maxResponseBytes) {
+              finish()
+              return
+            }
+            payload = Buffer.alloc(size)
+            received = 0
+            chunk = chunk.subarray(copied)
+          }
+          if (received + chunk.length > payload.length) {
+            finish()
+            return
+          }
+          received += chunk.copy(payload, received)
+          if (received === payload.length) finish(payload)
+        }
+        if (active.aborted) {
+          finish()
+          return
+        }
+        active.addEventListener('abort', onAbort, { once: true })
+        child.stdout.on('data', onData)
+        child.stdin.write(line)
+      })
+      if (response.equals(Buffer.from('denied'))) {
+        throw new HostScreenDriverError('PERMISSION_DENIED', 'The Wayland sharing request was declined or cancelled.')
+      }
+      if (response.equals(Buffer.from('failed'))) throw portalUnavailable()
+      return response
+    }
     try {
-      const args = restoreToken === undefined ? [op] : [op, restoreToken]
-      const out = await runTextCommand(
-        python,
-        ['-c', WAYLAND_PORTAL_SESSION_SCRIPT, ...args],
-        env,
-        config.requestTimeoutMs,
-        signal,
-      )
-      return parsePortalSessionPayload(out)
+      const response = await receive({
+        control, restoreToken, requestTimeoutMs: config.requestTimeoutMs, screenshotTimeoutMs: config.screenshotTimeoutMs,
+      }, config.requestTimeoutMs, signal)
+      const parsed = portalPayload.safeParse(JSON.parse(response.toString()))
+      if (!parsed.success || sessions.has(parsed.data.sessionHandle) || isClosing()) throw portalUnavailable()
+      signal?.throwIfAborted()
+      const streams = parsed.data.streams.map(({ nodeId, display }) => ({ nodeId, display: { ...display, id: DisplayId(display.id) } }))
+      handle = parsed.data.sessionHandle
+      let previous = Promise.resolve()
+      sessions.set(handle, {
+        streams, control, close,
+        exchange: (request, timeout, abort) => {
+          const next = previous.then(async () => {
+            abort?.throwIfAborted()
+            try {
+              return await receive(request, timeout, abort)
+            } catch (error) {
+              terminate()
+              await closed
+              throw error
+            }
+          })
+          previous = next.then(() => undefined, () => undefined)
+          return next
+        },
+      })
+      return { sessionHandle: handle, restoreToken: parsed.data.restoreToken ?? undefined, streams, closed: stopped.signal }
     } catch (error) {
-      throw new HostScreenDriverError(
-        'DISPLAY_UNAVAILABLE',
-        `Wayland portal ${op} failed: ${error instanceof Error ? error.message : String(error)}`,
-        { cause: error },
-      )
+      terminate()
+      await closed
+      signal?.throwIfAborted()
+      if (error instanceof HostScreenDriverError) throw error
+      throw portalUnavailable()
     }
   }
-
-  const closePortalSession = async (sessionHandle: string, signal?: AbortSignal): Promise<void> => {
-    try {
-      await runTextCommand(
-        python,
-        ['-c', WAYLAND_PORTAL_SESSION_SCRIPT, 'close', sessionHandle],
-        env,
-        config.graceMs,
-        signal,
-      )
-    } catch (error) {
-      options.log?.(
-        `[host-screen.linux.wayland] portal close failed: ${error instanceof Error ? error.message : String(error)}`,
-      )
+  const closePortalSession = async (sessionHandle: string): Promise<void> => {
+    await sessions.get(sessionHandle)?.close()
+  }
+  const notify = async (id: string, request: readonly unknown[], signal?: AbortSignal): Promise<void> => {
+    const session = sessions.get(id)
+    if (session?.control !== true) throw portalUnavailable()
+    const reply = await session.exchange(request, config.requestTimeoutMs, signal)
+    if (!reply.equals(Buffer.from('ok'))) {
+      await session.close()
+      throw portalUnavailable()
     }
   }
 
@@ -1032,15 +1230,15 @@ export function createLiveWaylandPortalBackend(
     async checkPortals(signal?: AbortSignal): Promise<WaylandPortalAvailability> {
       try {
         const out = await runTextCommand(python, ['-c', WAYLAND_PORTAL_PROBE_SCRIPT], env, config.requestTimeoutMs, signal)
-        const parsed = JSON.parse(out.trim()) as Partial<WaylandPortalAvailability>
-        return {
-          screenCast: parsed.screenCast === true,
-          remoteDesktop: parsed.remoteDesktop === true,
-          globalShortcuts: parsed.globalShortcuts === true,
-          accessibility: parsed.accessibility === true,
-          sessionLocked: typeof parsed.sessionLocked === 'boolean' ? parsed.sessionLocked : null,
-        }
+        return z.object({
+          screenCast: z.boolean(),
+          remoteDesktop: z.boolean(),
+          globalShortcuts: z.boolean(),
+          accessibility: z.boolean(),
+          sessionLocked: z.boolean().nullable(),
+        }).parse(JSON.parse(out))
       } catch {
+        signal?.throwIfAborted()
         return {
           screenCast: false,
           remoteDesktop: false,
@@ -1052,69 +1250,75 @@ export function createLiveWaylandPortalBackend(
     },
 
     openScreenCastSession(request, signal): Promise<WaylandPortalSession> {
-      return openPortalSession('open-screencast', request.restoreToken, signal)
+      return open(false, request.restoreToken, signal)
     },
 
-    closeScreenCastSession(sessionHandle, signal): Promise<void> {
-      return closePortalSession(sessionHandle, signal)
+    closeScreenCastSession(sessionHandle): Promise<void> {
+      return closePortalSession(sessionHandle)
     },
 
     openRemoteDesktopSession(request, signal): Promise<WaylandPortalSession> {
-      return openPortalSession('open-remotedesktop', request.restoreToken, signal)
+      return open(true, request.restoreToken, signal)
     },
 
-    closeRemoteDesktopSession(sessionHandle, signal): Promise<void> {
-      return closePortalSession(sessionHandle, signal)
+    closeRemoteDesktopSession(sessionHandle): Promise<void> {
+      return closePortalSession(sessionHandle)
     },
 
     async listDisplays(signal?: AbortSignal): Promise<readonly DisplayInfo[]> {
+      // GDK reports compositor coordinates even when XWayland is absent or scaled.
+      const discover = String.raw`
+import gi, json
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk
+display = Gdk.Display.get_default()
+monitors = []
+for i in range(display.get_n_monitors()):
+    monitor = display.get_monitor(i)
+    r = monitor.get_geometry()
+    monitors.append({'x': r.x, 'y': r.y, 'width': r.width, 'height': r.height,
+                     'scaleFactor': monitor.get_scale_factor(), 'primary': monitor.is_primary()})
+print(json.dumps(monitors))
+`
       try {
-        const stdout = await runTextCommand('xrandr', ['--query'], env, config.requestTimeoutMs, signal)
-        return parseXrandrOutput(stdout)
+        const stdout = await runTextCommand(
+          python, ['-c', discover], { ...env, GDK_BACKEND: 'wayland' }, config.requestTimeoutMs, signal,
+        )
+        const monitors = z.array(z.object({
+          x: z.number().int(), y: z.number().int(),
+          width: z.number().int().positive(), height: z.number().int().positive(),
+          scaleFactor: z.number().positive(), primary: z.boolean(),
+        })).parse(JSON.parse(stdout))
+        return monitors.map(({ scaleFactor, primary, ...bounds }, index) => ({
+          id: DisplayId(`wayland-${bounds.x}-${bounds.y}-${bounds.width}-${bounds.height}`),
+          name: `Wayland Display ${index + 1}`,
+          bounds, scaleFactor, primary,
+        }))
       } catch {
-        return []
+        signal?.throwIfAborted()
+        // Some desktops only expose monitor geometry via XWayland before consent.
+        try {
+          const stdout = await runTextCommand('xrandr', ['--query'], env, config.requestTimeoutMs, signal)
+          return parseXrandrOutput(stdout).map((display) => {
+            const { x, y, width, height } = display.bounds
+            return { ...display, id: DisplayId(`wayland-${x}-${y}-${width}-${height}`) }
+          })
+        } catch {
+          signal?.throwIfAborted()
+          return []
+        }
       }
     },
 
-    async grabPipeWireFrame(
-      _sessionHandle: string,
-      display: DisplayInfo,
-      streamNodeId: number | undefined,
-      signal?: AbortSignal,
-    ): Promise<LinuxRawCapturedFrame> {
-      if (streamNodeId === undefined) {
-        throw new HostScreenDriverError(
-          'DISPLAY_UNAVAILABLE',
-          `No PipeWire stream node is attached for Wayland display "${display.id}".`,
-        )
+    async grabPipeWireFrame(sessionHandle, display, streamNodeId, signal): Promise<LinuxRawCapturedFrame> {
+      const session = sessions.get(sessionHandle)
+      if (!session?.streams.some(item => item.display.id === display.id && item.nodeId === streamNodeId)) {
+        throw new HostScreenDriverError('DISPLAY_NOT_FOUND', 'Display is outside the current Wayland grant.')
       }
-      const bytes = await runBinaryCommand(
-        'gst-launch-1.0',
-        [
-          '-q',
-          'pipewiresrc',
-          `path=${streamNodeId}`,
-          'num-buffers=1',
-          '!',
-          'videoconvert',
-          '!',
-          'pngenc',
-          '!',
-          'fdsink',
-          'fd=1',
-        ],
-        env,
-        config.screenshotTimeoutMs,
-        signal,
-      )
-      const dims = pngDimensions(bytes, Math.round(display.bounds.width), Math.round(display.bounds.height))
-      return {
-        bytes,
-        mimeType: 'image/png',
-        pixelWidth: dims.width,
-        pixelHeight: dims.height,
-        capturedAt: Date.now(),
-      }
+      const bytes = await session.exchange(['capture', streamNodeId], config.screenshotTimeoutMs, signal)
+      const dims = pngDimensions(bytes, 0, 0)
+      if (!dims.width || !dims.height) throw portalUnavailable()
+      return { bytes, mimeType: 'image/png', pixelWidth: dims.width, pixelHeight: dims.height, capturedAt: Date.now() }
     },
 
     inspectTargetAt(x: number, y: number, display: DisplayInfo, signal?: AbortSignal): Promise<WaylandTargetInfo> {
@@ -1131,114 +1335,42 @@ export function createLiveWaylandPortalBackend(
       display: DisplayInfo,
       signal?: AbortSignal,
     ): Promise<boolean> {
-      return atspi.tryAction(action, display, signal)
+      if (action.kind !== 'click' && action.kind !== 'setValue') return Promise.resolve(false)
+      const { x, y } = action
+      if (x === undefined || y === undefined) return Promise.resolve(false)
+      const granted = [...sessions.values()].some(session =>
+        session.control && session.streams.some(stream => stream.display.id === display.id
+          && x >= 0 && x < stream.display.bounds.width && y >= 0 && y < stream.display.bounds.height))
+      return granted ? atspi.tryAction(action, display, signal) : Promise.resolve(false)
     },
 
-    async notifyPointerMotionAbsolute(
-      sessionHandle: string,
-      streamNodeId: number | undefined,
-      x: number,
-      y: number,
-      signal?: AbortSignal,
-    ): Promise<void> {
-      const node = streamNodeId ?? 0
-      await runTextCommand(
-        'gdbus',
-        [
-          'call', '--session',
-          '--dest', 'org.freedesktop.portal.Desktop',
-          '--object-path', '/org/freedesktop/portal/desktop',
-          '--method', 'org.freedesktop.portal.RemoteDesktop.NotifyPointerMotionAbsolute',
-          sessionHandle, '{}', String(node), String(x), String(y),
-        ],
-        env,
-        config.requestTimeoutMs,
-        signal,
-      )
-    },
-
-    async notifyPointerButton(
-      sessionHandle: string,
-      button: CuaMouseButton,
-      pressed: boolean,
-      signal?: AbortSignal,
-    ): Promise<void> {
-      await runTextCommand(
-        'gdbus',
-        [
-          'call', '--session',
-          '--dest', 'org.freedesktop.portal.Desktop',
-          '--object-path', '/org/freedesktop/portal/desktop',
-          '--method', 'org.freedesktop.portal.RemoteDesktop.NotifyPointerButton',
-          sessionHandle, '{}', String(evdevButtonCode(button)), pressed ? '1' : '0',
-        ],
-        env,
-        config.requestTimeoutMs,
-        signal,
-      )
-    },
-
-    async notifyPointerAxis(
-      sessionHandle: string,
-      deltaLinesX: number,
-      deltaLinesY: number,
-      signal?: AbortSignal,
-    ): Promise<void> {
-      if (deltaLinesY !== 0) {
-        await runTextCommand(
-          'gdbus',
-          [
-            'call', '--session',
-            '--dest', 'org.freedesktop.portal.Desktop',
-            '--object-path', '/org/freedesktop/portal/desktop',
-            '--method', 'org.freedesktop.portal.RemoteDesktop.NotifyPointerAxisDiscrete',
-            sessionHandle, '{}', '0', String(Math.round(deltaLinesY)),
-          ],
-          env,
-          config.requestTimeoutMs,
-          signal,
-        )
+    async notifyPointerMotionAbsolute(sessionHandle, streamNodeId, x, y, signal) {
+      const stream = sessions.get(sessionHandle)?.streams.find(item => item.nodeId === streamNodeId)
+      if (stream === undefined || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0
+        || x >= stream.display.bounds.width || y >= stream.display.bounds.height) {
+        throw new HostScreenDriverError('DISPLAY_NOT_FOUND', 'Pointer target is outside the shared Wayland display.')
       }
-      if (deltaLinesX !== 0) {
-        await runTextCommand(
-          'gdbus',
-          [
-            'call', '--session',
-            '--dest', 'org.freedesktop.portal.Desktop',
-            '--object-path', '/org/freedesktop/portal/desktop',
-            '--method', 'org.freedesktop.portal.RemoteDesktop.NotifyPointerAxisDiscrete',
-            sessionHandle, '{}', '1', String(Math.round(deltaLinesX)),
-          ],
-          env,
-          config.requestTimeoutMs,
-          signal,
-        )
-      }
+      await notify(sessionHandle, ['NotifyPointerMotionAbsolute', streamNodeId, x, y], signal)
     },
 
-    async notifyKeyboardKeysym(
-      sessionHandle: string,
-      keysym: number,
-      pressed: boolean,
-      signal?: AbortSignal,
-    ): Promise<void> {
-      await runTextCommand(
-        'gdbus',
-        [
-          'call', '--session',
-          '--dest', 'org.freedesktop.portal.Desktop',
-          '--object-path', '/org/freedesktop/portal/desktop',
-          '--method', 'org.freedesktop.portal.RemoteDesktop.NotifyKeyboardKeysym',
-          sessionHandle, '{}', String(keysym), pressed ? '1' : '0',
-        ],
-        env,
-        config.requestTimeoutMs,
-        signal,
-      )
+    async notifyPointerButton(sessionHandle, button, pressed, signal) {
+      await notify(sessionHandle, ['NotifyPointerButton', evdevButtonCode(button), Number(pressed)], signal)
     },
 
-    dispose(): Promise<void> {
-      return Promise.resolve()
+    async notifyPointerAxis(sessionHandle, deltaLinesX, deltaLinesY, signal) {
+      await Promise.all([deltaLinesY, deltaLinesX].map(async (steps, axis) => {
+        if (steps !== 0) await notify(sessionHandle, ['NotifyPointerAxisDiscrete', axis, Math.round(steps)], signal)
+      }))
+    },
+
+    async notifyKeyboardKeysym(sessionHandle, keysym, pressed, signal) {
+      await notify(sessionHandle, ['NotifyKeyboardKeysym', keysym, Number(pressed)], signal)
+    },
+
+    async dispose() {
+      const closing = [...sessions.values()].map(session => session.close())
+      lifetime.abort()
+      await Promise.all([...workers, ...closing])
     },
   }
 }

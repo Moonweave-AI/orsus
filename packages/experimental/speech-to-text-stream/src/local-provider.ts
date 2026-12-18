@@ -35,8 +35,11 @@ import {
 const LOCAL_LANGUAGES = ['auto', 'zh', 'en'] as const
 /** Silero VAD v4/v5 fixed frame size at 16 kHz (32 ms per window). */
 const SILERO_WINDOW_SAMPLES = 512
-/** Approximate on-disk and in-memory footprint estimates for INT8 Zipformer + Silero VAD. */
-const ESTIMATED_DISK_BYTES = 210_000_000
+const SAMPLE_RATE = 16000
+/** The pinned encoder consumes 32 feature frames with a 10 ms frame shift. */
+const ZIPFORMER_CHUNK_SAMPLES = 32 * (SAMPLE_RATE / 100)
+/** Approximate on-disk and in-memory footprint estimates for Zipformer and Silero VAD. */
+const ESTIMATED_DISK_BYTES = 230_000_000
 const ESTIMATED_MEMORY_BYTES = 350_000_000
 
 interface SherpaOnlineStream {
@@ -50,7 +53,6 @@ interface SherpaOnlineRecognizer {
   isReady(stream: SherpaOnlineStream): boolean
   decode(stream: SherpaOnlineStream): void
   isEndpoint(stream: SherpaOnlineStream): boolean
-  reset(stream: SherpaOnlineStream): void
   getResult(stream: SherpaOnlineStream): { text: string }
 }
 
@@ -60,10 +62,19 @@ interface SherpaVad {
   isDetected(): boolean
   pop(): void
   reset(): void
-  flush(): void
+}
+
+interface OfflineStream {
+  acceptWaveform(audio: { samples: Float32Array; sampleRate: number }): void
+}
+
+interface OfflineRecognizer {
+  createStream(): OfflineStream
+  decodeAsync(stream: OfflineStream): Promise<{ text: string }>
 }
 
 interface SherpaModule {
+  OfflineRecognizer: { createAsync(config: object): Promise<OfflineRecognizer> }
   OnlineRecognizer: new (config: object) => SherpaOnlineRecognizer
   Vad: new (config: object, bufferSeconds: number) => SherpaVad
 }
@@ -92,7 +103,7 @@ export function createSherpaStreamingBackend(
   // sherpa-onnx-node publishes a CommonJS Node-API binding without TypeScript declarations.
   const sherpa = createRequire(import.meta.url)('sherpa-onnx-node') as SherpaModule
   const recognizer = new sherpa.OnlineRecognizer({
-    featConfig: { sampleRate: 16000, featureDim: 80 },
+    featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
     modelConfig: {
       transducer: {
         encoder: paths.encoder,
@@ -104,8 +115,8 @@ export function createSherpaStreamingBackend(
       provider: 'cpu',
       debug: 0,
     },
-    decodingMethod: 'greedy_search',
-    maxActivePaths: 4,
+    decodingMethod: config.decoderPaths === 1 ? 'greedy_search' : 'modified_beam_search',
+    maxActivePaths: config.decoderPaths,
     enableEndpoint: 1,
     rule1MinTrailingSilence: Math.max(config.endpointSilenceMs / 1000, 0.2),
     rule2MinTrailingSilence: Math.max(config.endpointSilenceMs / 1000, 0.2),
@@ -115,26 +126,59 @@ export function createSherpaStreamingBackend(
     sileroVad: {
       model: paths.vad,
       threshold: config.vadThreshold,
-      minSilenceDuration: config.endpointSilenceMs / 1000,
-      minSpeechDuration: config.minSpeechDurationMs / 1000,
+      // VadSpeechStream owns both duration thresholds. Silero evaluates one window at a time.
+      minSilenceDuration: SILERO_WINDOW_SAMPLES / SAMPLE_RATE,
+      minSpeechDuration: SILERO_WINDOW_SAMPLES / SAMPLE_RATE,
       maxSpeechDuration: config.maxSpeechDurationMs / 1000,
       windowSize: SILERO_WINDOW_SAMPLES,
     },
-    sampleRate: 16000,
+    sampleRate: SAMPLE_RATE,
     numThreads: config.threads,
     provider: 'cpu',
     debug: 0,
   }
+  const files = paths.finalRecognizer
+  let loaded: { language: SpeechStreamInput['language']; model: Promise<OfflineRecognizer> } | undefined
+  const recognizeFinal = files === undefined ? undefined : async (language: SpeechStreamInput['language'], samples: Float32Array) => {
+    if (loaded?.language !== language) {
+      const model = sherpa.OfflineRecognizer.createAsync({
+        featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
+        modelConfig: {
+          senseVoice: { model: files.model, language, useInverseTextNormalization: 1 },
+          tokens: files.tokens, numThreads: config.threads, provider: 'cpu', debug: 0,
+        },
+      })
+      loaded = { language, model }
+      void model.catch(() => { if (loaded?.model === model) loaded = undefined })
+    }
+    const offline = await loaded.model
+    const utterance = offline.createStream()
+    utterance.acceptWaveform({ sampleRate: SAMPLE_RATE, samples })
+    return (await offline.decodeAsync(utterance)).text
+  }
+  const silence = new Float32Array(ZIPFORMER_CHUNK_SAMPLES)
   const bufferSeconds = Math.max(config.vadBufferSeconds, config.maxSpeechDurationMs / 1000 + 1)
 
   return {
     createSession(input: SpeechStreamInput): { readonly vad: StreamingVadSession; readonly decoder: StreamingDecoderSession } {
       const nativeVad = new sherpa.Vad(vadConfig, bufferSeconds)
-      const stream = recognizer.createStream()
-      if (input.language !== 'auto' && stream.setOption !== undefined) {
-        stream.setOption('language', input.language)
-      }
       let pending = new Float32Array(0)
+      const leadIn = new Float32Array(ZIPFORMER_CHUNK_SAMPLES)
+      let retained = 0
+      let stream: SherpaOnlineStream | undefined
+      let chunks: Float32Array[] = []
+
+      function openUtterance(): SherpaOnlineStream {
+        const next = recognizer.createStream()
+        if (input.language !== 'auto') next.setOption?.('language', input.language)
+        next.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: silence })
+        if (retained > 0) {
+          const onset = leadIn.slice(-retained)
+          next.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: onset })
+          if (recognizeFinal !== undefined) chunks.push(onset)
+        }
+        return next
+      }
 
       const vad: StreamingVadSession = {
         process(samples: Float32Array): boolean {
@@ -148,22 +192,38 @@ export function createSherpaStreamingBackend(
             offset += SILERO_WINDOW_SAMPLES
           }
           pending = combined.slice(offset)
-          return nativeVad.isDetected()
+          const detected = nativeVad.isDetected()
+          if (!detected && stream === undefined) {
+            // Keep one encoder chunk before Silero confirms speech so the first syllable survives.
+            const tail = samples.subarray(-leadIn.length)
+            leadIn.copyWithin(0, tail.length)
+            leadIn.set(tail, leadIn.length - tail.length)
+            retained = Math.min(leadIn.length, retained + tail.length)
+          }
+          return detected
         },
         reset(): void {
           pending = new Float32Array(0)
+          retained = 0
           nativeVad.reset()
         },
       }
 
       const decoder: StreamingDecoderSession = {
         acceptWaveform(samples: Float32Array): void {
-          stream.acceptWaveform({ sampleRate: 16000, samples })
+          stream ??= openUtterance()
+          if (recognizeFinal !== undefined) chunks.push(samples)
+          stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples })
         },
         inputFinished(): void {
+          if (stream === undefined) return
+          // Supply the incomplete chunk and its right context even on immediate push-to-talk release.
+          stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: silence })
+          stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: silence })
           stream.inputFinished()
         },
         decode(): { readonly text: string; readonly isEndpoint: boolean } {
+          if (stream === undefined) return { text: '', isEndpoint: false }
           while (recognizer.isReady(stream)) {
             recognizer.decode(stream)
           }
@@ -172,8 +232,20 @@ export function createSherpaStreamingBackend(
             isEndpoint: recognizer.isEndpoint(stream),
           }
         },
+        ...(recognizeFinal === undefined ? {} : {
+          finalPass() {
+            const samples = new Float32Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
+            let offset = 0
+            for (const chunk of chunks) {
+              samples.set(chunk, offset)
+              offset += chunk.length
+            }
+            return () => recognizeFinal(input.language, samples)
+          },
+        }),
         reset(): void {
-          recognizer.reset(stream)
+          chunks = []
+          stream = undefined
         },
       }
 
@@ -213,16 +285,18 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
     this.backendFactory = options.backendFactory ?? createSherpaStreamingBackend
     this.backend = options.prebuiltBackend
     this.preparation = this
+    const final = config.refineFinals && config.modelDirectory === undefined ? this.manifest.finalRecognizer : undefined
+    const finalBytes = final === undefined ? 0 : final.model.bytes + final.tokens.bytes
     this.info = {
       id: config.localProviderId,
-      name: 'Zipformer Bilingual Streaming (INT8)',
+      name: 'Zipformer Bilingual Streaming',
       location: 'host-local',
       languages: LOCAL_LANGUAGES,
       streaming: true,
       downloadSources: config.downloadSources,
       setupEstimate: {
-        recommendedDiskBytes: ESTIMATED_DISK_BYTES,
-        expectedMemoryBytes: ESTIMATED_MEMORY_BYTES,
+        recommendedDiskBytes: ESTIMATED_DISK_BYTES + finalBytes,
+        expectedMemoryBytes: ESTIMATED_MEMORY_BYTES + finalBytes,
         minimumMinutes: 1,
         maximumMinutes: 5,
       },
@@ -331,7 +405,7 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
 
   /**
    * Open one real-time local streaming recognition session using the prepared or cached streaming backend.
-   * Never triggers network downloads; unverified caches fail loudly until `prepare()` succeeds.
+   * Opening a stream never downloads models. A failed open leaves the concurrency slot free for a retry.
    * @param input - resolved language hint and PCM-16 mono sample rate (`16000`, `24000`, or `48000` Hz).
    * @param signal - caller or registration cancellation signal.
    * @returns disposable live {@link SpeechStream}.
@@ -343,11 +417,12 @@ export class LocalStreamingSpeechProvider implements SpeechProvider, SpeechPrepa
       throw new Error(`Local streaming speech concurrency limit reached (${this.config.maxLocalStreams})`)
     }
     const backend = this.ensureReadyBackend()
-    this.activeStreams++
     const combined = AbortSignal.any([signal, this.lifetime.signal])
-    return new VadSpeechStream(input, this.config, backend, combined, () => {
-      this.activeStreams = Math.max(0, this.activeStreams - 1)
+    const stream = new VadSpeechStream(input, this.config, backend, combined, () => {
+      this.activeStreams--
     })
+    this.activeStreams++
+    return stream
   }
 
   /**

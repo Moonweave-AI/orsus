@@ -98,6 +98,9 @@ export class AgentDesktopSession {
         this.generation = desktop.generation
         this.reset()
       }
+      // A handle from an earlier desktop run names the cause, not a missing screenshot of a window that no longer exists.
+      const params: Readonly<Record<string, unknown>> = request.params
+      if (typeof params.appHandle === 'string') this.operations.assertCurrentHandle(desktop, params.appHandle)
       const native = this.coordinates.parameters(request)
       const result = await this.operations.dispatch(desktop, request, native, combined)
       if (request.method === 'getState') {
@@ -107,6 +110,14 @@ export class AgentDesktopSession {
       if (request.method === 'listWindows') this.coordinates.observe(request.params.appHandle as CuaAppHandle, WindowsResult.parse(result))
       return result
     })
+  }
+
+  /**
+   * Read the display point of the Agent's latest pointer input on this desktop.
+   * @returns the point in display pixels, or `undefined` before any pointer input.
+   */
+  lastPointer(): { readonly x: number; readonly y: number } | undefined {
+    return this.operations.lastPointer()
   }
 
   /** Forget application selections, snapshots, and the screenshot mapping after the Agent's binding changed. */

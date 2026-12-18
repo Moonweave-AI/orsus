@@ -50,6 +50,9 @@ export interface SupervisedBrowserResolver {
   readonly access: SupervisedBrowserAccess
 }
 
+/** A desktop entry id `gtk-launch` can start; a bare number is a pid or window id, never an entry id. */
+const DESKTOP_ENTRY_ID = /^(?!\d+$)[A-Za-z0-9][A-Za-z0-9._-]*$/u
+
 /** Methods every display stack supports; window activation needs an X display. */
 const METHODS = [
   'getCapabilities', 'listApps', 'findApps', 'getApp', 'listWindows', 'getState', 'hover', 'click', 'setValue',
@@ -99,6 +102,8 @@ export class AgentOperations {
   private readonly latestSnapshotByHandle = new Map<string, string>()
   private sequence = 0
   private readonly input: InputCommands
+  /** Display point of the latest pointer input, for the viewer's cursor; cleared with the selections. */
+  private pointer: { readonly x: number; readonly y: number } | undefined
 
   /**
    * @param config - resolved settings.
@@ -118,6 +123,30 @@ export class AgentOperations {
     this.names.clear()
     this.snapshots.clear()
     this.latestSnapshotByHandle.clear()
+    this.pointer = undefined
+  }
+
+  /**
+   * Read the display point of the latest pointer input.
+   * @returns the point in display pixels, or `undefined` before any pointer input.
+   */
+  lastPointer(): { readonly x: number; readonly y: number } | undefined {
+    return this.pointer
+  }
+
+  /** Whether display-scoped operations (whole-display screenshots and display coordinates) are available. */
+  get fullDisplay(): boolean {
+    return this.config.display === 'x11'
+  }
+
+  /**
+   * Refuse a handle from another display generation before its coordinates are mapped.
+   * @param desktop - running display stack.
+   * @param handle - application handle from the request.
+   * @throws NativeError `STALE_APP` when the handle belongs to another desktop run or is malformed.
+   */
+  assertCurrentHandle(desktop: EnvironmentDesktop, handle: string): void {
+    this.pid(new Run(desktop, AbortSignal.abort()), handle)
   }
 
   /**
@@ -169,7 +198,7 @@ export class AgentOperations {
     switch (request.method) {
       case 'getCapabilities':
         return { platform: 'linux', permissions: { accessibility: true, screenRecording: true }, sessionLocked: null,
-          methods: [...METHODS, ...this.config.display === 'x11' ? ['activate', 'show'] : []], coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: false }
+          methods: [...METHODS, ...this.config.display === 'x11' ? ['activate', 'show'] : []], coordinateSpace: 'screenshot-pixels', browser: false, fullDisplay: this.fullDisplay }
       case 'annotate':
         return { marks: request.params.marks.map(mark => ({ ...mark })) }
       case 'listApps': return (await this.apps(run)).map(({ pid, name }) => ({ pid, name }))
@@ -192,7 +221,9 @@ export class AgentOperations {
       case 'selectText': throw new NativeError('UNSUPPORTED', 'selectText is not available on the environment desktop; use setValue or keyboard selection')
       case 'typeText':
         if (!('appHandle' in request.params)) {
-          throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'typeText without an appHandle requires fullDisplay: true')
+          this.requireFullDisplay('typeText')
+          await this.sequenceOf(run, this.input.type(request.params.text))
+          return { dispatched: true, verified: false }
         }
         return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
       case 'paste':
@@ -200,14 +231,17 @@ export class AgentOperations {
         return this.dispatched(run, this.input.type(request.params.text), request.params.appHandle)
       case 'pressKey':
         if (!('appHandle' in request.params)) {
-          throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'pressKey without an appHandle requires fullDisplay: true')
+          this.requireFullDisplay('pressKey')
+          await this.sequenceOf(run, this.input.key(request.params.key, request.params.modifiers ?? []))
+          return { dispatched: true, verified: false }
         }
         return this.dispatched(run, this.input.key(request.params.key, request.params.modifiers ?? []), request.params.appHandle)
       case 'scroll': return this.scroll(run, request.params, native)
       case 'drag': return this.drag(run, request.params, native)
       case 'screenshot':
         if (!('appHandle' in request.params)) {
-          throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'screenshot without an appHandle requires fullDisplay: true')
+          this.requireFullDisplay('screenshot')
+          return this.displayScreenshot(run)
         }
         return this.screenshot(run, request.params.appHandle, request.params.windowId)
     }
@@ -216,9 +250,15 @@ export class AgentOperations {
   private pid(run: Run, handle: string): number {
     const match = /^app:(\d+):(\d+)$/u.exec(handle)
     if (match === null || Number(match[1]) !== run.desktop.generation) {
-      throw new NativeError('STALE_APP', 'The desktop restarted or the handle is unknown; select the application again with getApp')
+      throw new NativeError('STALE_APP', `The handle "${handle}" is unknown or from an earlier desktop run; call listApps, then getApp again`)
     }
     return Number(match[2])
+  }
+
+  private requireFullDisplay(method: string): void {
+    if (!this.fullDisplay) {
+      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', `${method} without an appHandle needs an X display; select an application with getApp and pass its appHandle and windowId`)
+    }
   }
 
   private handle(run: Run, pid: number): string {
@@ -285,7 +325,13 @@ export class AgentOperations {
       if (shared !== undefined) return shared
     }
     if (found === undefined) {
-      await run.desktop.execChecked([this.config.launchCommand, selector], run.signal)
+      if (!DESKTOP_ENTRY_ID.test(selector)) {
+        throw new NativeError('APP_NOT_FOUND', `No running application matches "${selector}". Call listApps for running applications (select by name or pid), or pass a desktop entry id such as "org.xfce.mousepad" to launch one`)
+      }
+      const launched = await run.desktop.exec([this.config.launchCommand, selector], run.signal)
+      if (launched.exitCode !== 0) {
+        throw new NativeError('APP_NOT_FOUND', `No running application matches "${selector}" and no desktop entry "${selector}" could be launched. Call listApps for running applications, or findApps to search by name`)
+      }
       const known = new Set(before.map(app => app.pid))
       const deadline = this.clock.now().getTime() + this.config.launchTimeoutMs
       for (;;) {
@@ -546,6 +592,51 @@ export class AgentOperations {
     return [x + (native.x as number), y + (native.y as number)]
   }
 
+  /** Display point of a coordinate request: a window-scoped request adds the window origin; a display-scoped one is a display point. */
+  private async target(
+    run: Run,
+    method: string,
+    params: {
+      appHandle?: string
+      snapshotId?: string | undefined
+      elementIndex?: number | undefined
+      targetId?: string | undefined
+      x?: number | undefined
+    },
+    native: Record<string, JsonValue>,
+  ): Promise<readonly [number, number]> {
+    if (params.appHandle === undefined) {
+      this.requireFullDisplay(method)
+      return [native.x as number, native.y as number]
+    }
+    return this.point(run, { ...params, appHandle: params.appHandle }, native)
+  }
+
+  /**
+   * Read the X pointer back after pointer input; `undefined` on a backend without readback. The read-back position,
+   * or the target without readback, becomes the start of the next glide.
+   */
+  private async pointerAt(run: Run, x: number, y: number): Promise<boolean | undefined> {
+    this.pointer = { x: Math.round(x), y: Math.round(y) }
+    if (this.config.inputBackend !== 'xdotool') return undefined
+    const output = await run.desktop.exec([this.config.xdotoolCommand, 'getmouselocation', '--shell'], run.signal)
+    if (output.exitCode !== 0) return false
+    const fields = new Map(output.stdout.toString('utf8').split('\n').map(line => line.split('=') as [string, string]))
+    const readX = Number(fields.get('X'))
+    const readY = Number(fields.get('Y'))
+    if (Number.isFinite(readX) && Number.isFinite(readY)) this.pointer = { x: readX, y: readY }
+    return Math.abs(readX - x) <= 1 && Math.abs(readY - y) <= 1
+  }
+
+  /** Start point of the next pointer glide; `undefined` before any pointer input. */
+  private glideStart(): readonly [number, number] | undefined {
+    return this.pointer === undefined ? undefined : [this.pointer.x, this.pointer.y]
+  }
+
+  private pointerResult(atTarget: boolean | undefined, extra: Record<string, JsonValue> = {}): JsonValue {
+    return { dispatched: true, verified: false, ...extra, ...atTarget === undefined ? {} : { pointerAtTarget: atTarget } }
+  }
+
   private async sequenceOf(run: Run, commands: readonly (readonly string[])[]): Promise<void> {
     for (const argv of commands) {
       await run.desktop.execChecked(argv, run.signal)
@@ -559,44 +650,40 @@ export class AgentOperations {
   }
 
   private async scroll(run: Run, params: Extract<CuaOperation, { method: 'scroll' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
-    if (!('appHandle' in params)) {
-      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'scroll without an appHandle requires fullDisplay: true')
-    }
-    const [x, y] = await this.point(run, params, native)
-    return this.dispatched(run, this.input.scroll(x, y, params.deltaLinesX, params.deltaLinesY), params.appHandle)
+    const [x, y] = await this.target(run, 'scroll', params, native)
+    await this.sequenceOf(run, this.input.scroll(x, y, params.deltaLinesX, params.deltaLinesY, this.glideStart()))
+    return this.pointerResult(await this.pointerAt(run, x, y))
   }
 
   private async hover(run: Run, params: Extract<CuaOperation, { method: 'hover' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
-    if (!('appHandle' in params)) {
-      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'hover without an appHandle requires fullDisplay: true')
-    }
-    const [x, y] = await this.point(run, params, native)
-    await this.sequenceOf(run, this.input.hover(x, y))
-    return { dispatched: true, verified: false, hoverRoute: 'system-pointer', systemPointerMoved: true }
+    const [x, y] = await this.target(run, 'hover', params, native)
+    await this.sequenceOf(run, this.input.hover(x, y, this.glideStart()))
+    const atTarget = await this.pointerAt(run, x, y)
+    return this.pointerResult(atTarget, { hoverRoute: 'system-pointer', systemPointerMoved: atTarget !== false })
   }
 
   private async click(run: Run, params: Extract<CuaOperation, { method: 'click' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
-    if (!('appHandle' in params)) {
-      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'click without an appHandle requires fullDisplay: true')
-    }
-    const [x, y] = await this.point(run, params, native)
+    const [x, y] = await this.target(run, 'click', params, native)
     const button: PointerButton = params.mouseButton ?? 'left'
     const modifiers: readonly Modifier[] = params.modifiers ?? []
-    await this.sequenceOf(run, this.input.click(x, y, button, params.clickCount ?? 1, modifiers))
-    return { dispatched: true, verified: false }
+    await this.sequenceOf(run, this.input.click(x, y, button, params.clickCount ?? 1, modifiers, this.glideStart()))
+    return this.pointerResult(await this.pointerAt(run, x, y))
   }
 
   private async drag(run: Run, params: Extract<CuaOperation, { method: 'drag' }>['params'], native: Record<string, JsonValue>): Promise<JsonValue> {
-    if (!('appHandle' in params)) {
-      throw new NativeError('FULL_DISPLAY_UNSUPPORTED', 'drag without an appHandle requires fullDisplay: true')
+    let x = 0
+    let y = 0
+    if ('appHandle' in params) {
+      this.pid(run, params.appHandle)
+      ;[x, y] = await this.origin(run, params.windowId)
+    } else {
+      this.requireFullDisplay('drag')
     }
-    this.pid(run, params.appHandle)
-    const [x, y] = await this.origin(run, params.windowId)
     const from: readonly [number, number] = [x + (native.fromX as number), y + (native.fromY as number)]
     const to: readonly [number, number] = [x + (native.toX as number), y + (native.toY as number)]
     await this.sequenceOf(run, this.input.drag(from, to,
-      params.mouseButton ?? 'left', params.modifiers ?? []))
-    return { dispatched: true, verified: false }
+      params.mouseButton ?? 'left', params.modifiers ?? [], this.glideStart()))
+    return this.pointerResult(await this.pointerAt(run, to[0], to[1]))
   }
 
   private async edit(run: Run, handle: string, snapshotId: string, index: number, command: 'set-value' | 'do-action', argument: string): Promise<JsonValue> {
@@ -612,6 +699,15 @@ export class AgentOperations {
     if (target === undefined) throw new NativeError('STALE_WINDOW', 'The application has no visible window')
     await run.desktop.execChecked([this.config.xdotoolCommand, 'windowactivate', '--sync', String(target)], run.signal)
     return { dispatched: true, verified: false }
+  }
+
+  private async displayScreenshot(run: Run): Promise<JsonValue> {
+    const output = await run.desktop.execChecked([this.config.captureCommand, '-window', 'root', 'png:-'], run.signal)
+    const size = pngSize(output.stdout)
+    return {
+      mimeType: 'image/png', data: output.stdout.toString('base64'), pixelWidth: size.width, pixelHeight: size.height,
+      bounds: { x: 0, y: 0, width: size.width, height: size.height }, coordinateSpace: 'display-points',
+    }
   }
 
   private async screenshot(run: Run, handle: string, windowId: number): Promise<JsonValue> {

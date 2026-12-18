@@ -49,7 +49,9 @@ kind: "package-reference"
 |---|---|---|
 | `priority` | `10` | 在 `ctx.computerUse` 的 `scope: 'host'` 中的选择优先级（高于 `dsh-cua` 默认优先级 `0`）。 |
 | `syntheticEventTag` | `'0x4f525355535f4355'` | 写入第 3 层 HID 事件 `kCGEventSourceUserData` 并由人类输入监听器忽略的 64 位十六进制标签。 |
-| `personInputPolicy` | `'takeover-on-input'` | 常规人工输入策略（`'takeover-on-input'` 在移动鼠标或按键时暂停；`'coexist'` 允许人类与智能体在后台派发期间并行工作而不互相干扰）。 |
+| `personInputPolicy` | `'takeover-on-input'` | `'coexist'` 允许后台工作。人工接管会中断正在派发的输入，手动暂停和停止始终生效。 |
+| `monitorPollIntervalMs` | `20` | macOS 和 Windows 活跃任务的人工输入检查间隔。 |
+| `displayPollIntervalMs` | `500` | Windows 和 macOS 活跃会话缺少输入监听权限时的显示变更检查间隔，范围为 100–5000 毫秒。 |
 | `preserveUserFocus` | `true` | 保持用户当前前台窗口焦点，并在极少数第 3 层回退移动后恢复物理光标位置。 |
 | `captureFormat` | `'webp'` | 截屏与局部裁剪使用的图像编码格式（`'webp'`、`'jpeg'` 或 `'png'`）。 |
 | `captureQuality` | `82` | 应用于 WebP 与 JPEG 输出的有损压缩质量（`1`..`100`）。 |
@@ -87,11 +89,17 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
+macOS 在首次主动操作时才准备 Swift 助手，优先使用指定路径或可用的预编译文件。准备失败或取消后可重试。打开屏幕会话前调用 `prepareDisplays()` 刷新显示器，空闲时只订阅显示变更不会启动助手或轮询。同一显示器上的会话分别保留自己的截图，直至缓存淘汰。
+
+隔离环境缺少可执行的提供方时，工具返回 `COMPUTER_ENV_UNSUPPORTED`，不会操作主机。屏幕会话处于工作或暂停状态时才监听人工输入。无坐标输入会在审查前读取驱动可提供的焦点信息。采集或审查期间的显示变化会使原坐标失效，需要重新截图。
+
 **宿主作用域优先级与应用级共存。** `computer-use-host-screen` 以 `scope: 'host'` 和默认 `priority: 10` 注册到 `ctx.computerUse`，即使 `dsh-cua`（优先级 `0`）先占用工具槽位，宿主智能体的 `cua` 调用仍会路由到本包。显示器级操作（`screenshot`、`click`、`drag`、`scroll`、`hover`、`typeText`、`pressKey`、`annotate`、`getCapabilities`）直接由 `HostScreenDriver` 处理，而应用级操作（`getApp`、`getState` 或携带 `appHandle` 的调用）会委托给同作用域中优先级较低的宿主提供方（如 `dsh-cua`）。
 
-**截屏排除、安全闸门与三层派发。** 全屏截屏对 `owningApplication.processID` 属于 Orsus Electron 进程树的每个窗口应用 `SCContentFilter(display:excludingWindows:)`，绝不仅依赖窗口共享属性。每次显示器输入派发前，提供方先检测目标元数据，携带目标的 `app`、`role`、`title`、`bounds` 与 `isSecureField` 执行 `cua/before-action` 瀑布流，并在目标为 `AXSecureTextField` 时以 `SECURE_FIELD_REFUSED` 拒绝 `typeText` 与 `setValue`。输入按第 1 层（辅助功能）、第 2 层（按进程 `PIDEventPoster`）与第 3 层（带标签 HID `CGEventPost`）依次路由，同时发送 `cua/activity` 并持久化 `CuaResultMeta`。
+**macOS 截屏排除、安全闸门与三层派发。** 全屏截屏对 `owningApplication.processID` 属于 Orsus Electron 进程树的每个窗口应用 `SCContentFilter(display:excludingWindows:)`，绝不仅依赖窗口共享属性。每次显示器输入派发前，提供方先检测目标元数据，携带目标的 `app`、`role`、`title`、`bounds` 与 `isSecureField` 执行 `cua/before-action` 瀑布流，并在目标为 `AXSecureTextField` 时以 `SECURE_FIELD_REFUSED` 拒绝 `typeText` 与 `setValue`。输入按第 1 层（辅助功能）、第 2 层（按进程 `PIDEventPoster`）与第 3 层（带标签 HID `CGEventPost`）依次路由，同时发送 `cua/activity` 并持久化 `CuaResultMeta`。
 
 **崩溃恢复与显示器变更。** 原生助手崩溃时，所有活跃 `working` 屏幕会话会立即暂停，缓存帧与显示坐标映射会清空，助手最多按 `helperRestartLimit` 重启。任何在途未校验输入绝不重放。若崩溃次数超过 `helperRestartLimit`，活跃屏幕会话将以 `helper-crashed` 停止。显示器插拔或分辨率变化时，缓存几何信息会失效，活跃 `working` 会话会暂停等待人类查看或恢复。
+
+**审批与信任策略。** 无论哪个 provider 持有工具槽，本 provider 都会挂载 `cua` 审批策略。`tools/pre-execute` 监听器（以 `prepend` 注册）用 `cua` 操作 schema 校验参数，在 autonomy 或 taint 门控询问任何人之前，拒绝未知方法或不接受的参数，并说明有效方法或参数。存在 `ctx.taint` 时，`metadata` 方法的结果与失败调用标为 `verified`（其余 `cua` 结果仍为不可信），按效果对调用分类，并在审批问题中写明动作（例如 `Clicking in the agent's desktop (application app-1, window 2)`）。受污染时，`observe` 调用直接通过；隔离桌面上的 `focus` 与 `pointer-move` 调用直接通过；`input`、`launch` 以及 Host 电脑上除 `observe` 与 `metadata` 之外的所有调用都会询问。用户在隔离桌面上允许一次 `input` 或 `launch` 调用后，同一 Session、同一轮次、同一环境中的后续同类调用不再询问，并记录为 `allowance` 决定。这类调用的审批问题会说明：批准后本轮剩余时间里也允许在智能体桌面上点击、输入、打开应用并浏览网页。用户在收件箱中作出决定时，该批准还会通过可选的 `egress` 服务（`openWebBrowsing`，由该 Session 持有）为该环境开放网页浏览，直到覆盖结束；存储的允许规则或自动决定不会开放浏览。声明 `intent` 为 `send`、`submit`、`delete`、`publish` 或 `pay` 的调用、新一轮次、用户接管、环境变化或被拒绝的审批会结束该覆盖并关闭浏览；`computer-use-guard` 仍会对敏感动作询问。
 
 <a id="further-exploration"></a>
 ## 延伸阅读
@@ -107,11 +115,11 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-本提供方注册 `fullDisplay: true` 的 `cua` 工具，并贡献简短的 `computer-use:host-screen` 系统提示词分区，说明显示器级截屏、`screenshot-pixels` 坐标、`intent` 声明与不触发输入的 `annotate` 标注。持久化的 `CuaResultMeta` 会从模型可见文本中剥离，仅保留在会话元数据中。
+本提供方注册 `fullDisplay: true` 的 `cua` 工具，并贡献简短的 `computer-use:host-screen` 系统提示词分区，说明显示器级截屏、`screenshot-pixels` 坐标、`intent` 声明、不触发输入的 `annotate` 标注，以及把可预期的步骤作为一条回复中的多个调用发送（`CUA_BURST_GUIDANCE`）。持久化的 `CuaResultMeta` 会从模型可见文本中剥离，仅保留在会话元数据中。
 
 #### Token 影响
 
-系统提示词分区固定增加约 90 个 Token。显示器截图按配置的 WebP/JPEG 格式经由 `ctx.llm.imageRequestTarget` 投影，局部放大裁剪直接复用缓存全分辨率帧而不重新截屏。
+系统提示词分区固定增加约 160 个 Token。显示器截图按配置的 WebP/JPEG 格式经由 `ctx.llm.imageRequestTarget` 投影，局部放大裁剪直接复用缓存全分辨率帧而不重新截屏。
 
 #### KV Cache 影响
 
@@ -121,8 +129,9 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Windows 原生执行需要 Windows 10 2004（build 19041）或更高版本。** `src/drivers/windows/` 实现了 `WDA_EXCLUDEFROMCAPTURE`、每显示器 DPI 缩放、三层 UIA/`PostMessageW`/带标签 `SendInput`、`WH_MOUSE_LL`/`WH_KEYBOARD_LL` 过滤、`IsPassword` 拒绝与 UIPI 提权检测；旧版 Windows 会以 `DISPLAY_UNAVAILABLE` 显式报错。
-- **Linux Wayland 以显式降级模式运行。** `src/drivers/linux/` 在 X11 上提供完整截屏、XTest、AT-SPI 与 XInput2 人工输入监听，在 Wayland 上使用 XDG Desktop Portals（带 `restore_token` 的 ScreenCast + PipeWire、RemoteDesktop 与 AT-SPI），并将 `supportsPersonInputMonitor` 设为 `false` 且给出显式降级说明（暂停需通过悬浮条、Esc 与键盘触发）。
+- **Windows 10 2004 及以上版本。** 使用 Win32 枚举显示器和 DPI，GDI 按需抓帧，检查 Electron 已设置的 `WDA_EXCLUDEFROMCAPTURE`。UI Automation 提供密码框检查。接管通过 `GetLastInputInfo` 的活动时间判断，不读取按键内容。停止请使用操作栏或桌面快捷键。
+- **Linux X11。** 需要 `xrandr`、ImageMagick `import`、`xdotool` 和 Python 3 的 AT-SPI 绑定。输入和显示变化监听还需 `xinput` 与 `xev`。驱动在可见窗口中通过 AT-SPI 定位控件，检查密码框，在已聚焦的可编辑控件中插入 Unicode 文本。部分工具包会忽略合成窗口消息，因此已聚焦的窗口使用 XTest 发送按键。未检测到桌面会话时跳过主机屏幕注册。
+- **Linux Wayland。** 需要 Python 3 PyGObject（Gio、GLib、Atspi、Gst 1.0，可选 Gdk 3.0）及 GStreamer 的 `pipewiresrc`、`videoconvert`、`pngenc`、`appsink`。每个授权会话保持原 D-Bus 连接，通过 `OpenPipeWireRemote` 截图。远程输入仅用于同一会话内选定的屏幕与已授权设备。拒绝或撤销授权后停止，不能自动监听人工接管。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -19,7 +19,7 @@ export interface AccessOptions {
 }
 interface Selection {
   identity: CuaApplicationGrant
-  scope: 'task' | 'persistent'
+  scope: 'task' | 'turn' | 'persistent'
   lifetime: AbortController
 }
 interface ClientSelections {
@@ -37,6 +37,7 @@ interface ActiveOperation {
 /** Owns application consent and cancels operations when saved access is removed. */
 export class ApplicationAccess {
   private readonly clients = new Map<NativeClient, ClientSelections>()
+  private readonly turns = new WeakMap<Agent['session'], { allowed?: NativeClient }>()
   private readonly rejected = new Map<Agent, Map<CuaApplicationId, CuaApplicationGrant>>()
   private readonly active = new Set<ActiveOperation>()
   private readonly selections = new WeakMap<Agent, Map<CuaApplicationId, Promise<void>>>()
@@ -46,6 +47,21 @@ export class ApplicationAccess {
 
   /** @param ctx Host context owning this provider. @param options Live saved grants and profile persistence. */
   constructor(private readonly ctx: Context, private readonly options: AccessOptions) {
+    ctx.on('session/event', (session, event) => {
+      if (event.type !== 'turn/start' && event.type !== 'turn/end') return
+      const turn = this.turns.get(session)
+      if (turn?.allowed) {
+        const state = this.clients.get(turn.allowed)
+        if (state?.agent.session === session) {
+          for (const [handle, selection] of state.handles) if (selection.scope === 'turn') {
+            state.handles.delete(handle)
+            selection.lifetime.abort()
+          }
+        }
+      }
+      if (event.type === 'turn/start') this.turns.set(session, {})
+      else this.turns.delete(session)
+    })
     ctx.on('loader/volatile-update', () => { this.reconcile() })
     ctx.effect(() => () => this.dispose(), 'cua-application-access.dispose')
   }
@@ -74,6 +90,7 @@ export class ApplicationAccess {
    */
   async select(agent: Agent, client: NativeClient, handle: CuaAppHandle,
     identity: CuaApplicationGrant & { persistable: boolean }, signal: AbortSignal): Promise<void> {
+    const turn = this.turns.get(agent.session)
     await this.withOperation(agent, client, identity, signal, signal => this.selectInOrder(agent, identity.id, async () => {
       signal.throwIfAborted()
       const existing = this.clients.get(client)?.handles.get(handle)
@@ -82,16 +99,18 @@ export class ApplicationAccess {
       let scope: Selection['scope'] = 'persistent'
       if (!saved && this.rejected.get(agent)?.has(identity.id)) throw this.denied(identity)
       if (client.disposed) throw new NativeError('NATIVE_CLOSED', 'Helper is closed; acquire fresh application handles')
-      if (!saved) {
+      if (!saved && turn?.allowed === client) scope = 'turn'
+      else if (!saved) {
         const questions = this.ctx.get('userQuestions')
         if (!questions) throw new NativeError('APP_APPROVAL_UNAVAILABLE', 'No human answerer is available for application access')
         const options = [{ label: 'Allow for this task' }, { label: 'Deny' }]
+        if (turn) options.push({ label: 'Allow all apps this turn' })
         if (identity.persistable && this.options.save) options.push({ label: 'Always allow' })
         let result: AskUserQuestionAnswer
         try {
           result = await questions.ask({ agent, signal, questions: [{ id: 'cua-app-access',
             question: `Allow Computer Use to launch if needed, read, capture, and control ${identity.name}?`,
-            detail: `Application: ${identity.executablePath}\nTask access applies to the selected application instance, including its launch if needed. macOS permissions and approval of sensitive actions remain separate. Saved access can be revoked by removing its allowedApps entry from this provider configuration. Task access ends with the task.`, options }] })
+            detail: `Application: ${identity.executablePath}\nTask access covers this app instance.${turn ? ' All-app access includes launching, reading, capturing and controlling other apps until this reply ends.' : ''} System permissions and sensitive action checks still apply. Saved access can be revoked by removing its allowedApps entry from this provider configuration. Task access ends with the task.`, options }] })
         } catch (error) {
           if (error instanceof UserQuestionError && error.code === 'ASK_CANCELLED') {
             this.invalidate(identity.id, agent)
@@ -106,6 +125,7 @@ export class ApplicationAccess {
         const answer = result.answers.find(answer => answer.id === 'cua-app-access')
         const chosen = answer && !answer.custom?.trim() && answer.selected.length === 1 ? answer.selected[0] : undefined
         if (chosen === 'Allow for this task') scope = 'task'
+        else if (chosen === 'Allow all apps this turn' && turn) scope = 'turn'
         else if (chosen === 'Always allow' && identity.persistable && this.options.save) {
           const { persistable: _persistable, ...grant } = identity
           await this.persist((grants) => {
@@ -121,6 +141,10 @@ export class ApplicationAccess {
       // The awaited user decision can outlive the helper, so re-read its live getter.
       // oxlint-disable-next-line typescript/no-unnecessary-condition
       if (client.disposed) throw new NativeError('NATIVE_CLOSED', 'Helper is closed; acquire fresh application handles')
+      if (scope === 'turn') {
+        if (!turn || this.turns.get(agent.session) !== turn) throw this.denied(identity)
+        turn.allowed = client
+      }
       const state = this.clients.get(client) ?? { agent, handles: new Map<CuaAppHandle, Selection>() }
       const { persistable: _persistable, ...grant } = identity
       for (const [previous, previousState] of this.clients) if (previousState.agent === agent && previous !== client) {
@@ -184,12 +208,13 @@ export class ApplicationAccess {
    */
   forget(agent: Agent): void {
     for (const [client, state] of this.clients) if (state.agent === agent) this.clients.delete(client)
+    this.turns.delete(agent.session)
     this.rejected.delete(agent)
   }
 
   private permitted(selection: Selection): boolean {
     return !selection.lifetime.signal.aborted
-      && (selection.scope === 'task' || this.options.grants().some(grant => grant.id === selection.identity.id))
+      && (selection.scope !== 'persistent' || this.options.grants().some(grant => grant.id === selection.identity.id))
   }
   private denied(identity: CuaApplicationGrant): NativeError {
     return new NativeError('APP_ACCESS_DENIED', `The user denied access to ${identity.name}. Do not retry or use another tool to bypass this decision.`)

@@ -40,34 +40,43 @@ def stop(process):
             process.wait()
 
 
-def stop_group(process):
-    """Stop a process created with start_new_session and await its whole group."""
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        process.wait()
-        return
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
+def wait_group_exit(process, timeout=5):
+    deadline = time.monotonic() + timeout
+    while True:
         process.poll()
         try:
             os.killpg(process.pid, 0)
         except ProcessLookupError:
             process.wait()
-            return
+            return True
+        except PermissionError:
+            # macOS can report EPERM for a group with only unreaped zombies.
+            # Require independent confirmation before accepting teardown.
+            groups = subprocess.check_output(
+                ["/bin/ps", "-A", "-o", "pgid=,stat="], text=True, timeout=3
+            ).splitlines()
+            if process.returncode is not None and groups and not any(
+                group == str(process.pid) and not state.startswith("Z")
+                for group, state in (row.split() for row in groups if row.strip())
+            ):
+                return True
+            if time.monotonic() >= deadline:
+                raise
+        if time.monotonic() >= deadline:
+            return False
         time.sleep(0.025)
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.wait()
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
+
+
+def stop_group(process):
+    """Stop a process created with start_new_session and await its whole group."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
-            os.killpg(process.pid, 0)
+            os.killpg(process.pid, sig)
         except ProcessLookupError:
+            process.wait()
             return
-        time.sleep(0.025)
+        if wait_group_exit(process):
+            return
     raise RuntimeError("owned native fixture process group did not exit")
 
 

@@ -3,11 +3,11 @@ import { isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@moonweaveai/cordis'
 import { CuaConfig, installCua, registerLinuxCuaDriver, registerWindowsCuaDriver } from '@moonweaveai/orsus-cua'
-import { nativeHostArchitecture, prepareNativeExecutable } from './native-build.ts'
+import { isSourcePackage, nativeExecutablePath, nativeHostArchitecture, prepareNativeExecutable, resolveNativeExecutable } from './native-build.ts'
 import { createSharedNativeChannel } from './shared-native.ts'
 import { GUIDANCE } from './guidance.ts'
 export { GUIDANCE } from './guidance.ts'
-export { nativeHostArchitecture, prepareNativeExecutable, type NativeArchitecture, type NativeBuildSpec } from './native-build.ts'
+export { isSourcePackage, nativeHostArchitecture, prepareNativeExecutable, resolveNativeExecutable, type NativeArchitecture, type NativeBuildSpec } from './native-build.ts'
 export { createSharedNativeChannel, type NativeChannel } from './shared-native.ts'
 
 /**
@@ -33,7 +33,7 @@ const description = 'Inspect macOS permissions, select an application and window
  * Mount logged native operations with separate Agent connections to the shared helper.
  * @param ctx - Host context with computer-use, subprocess and tool services.
  * @param config - Validated native preparation and operation bounds.
- * @returns Completion after native preparation and tool registration.
+ * @returns Completion after installed payload validation and registration. Source builds wait for the first native request.
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   if (config.helperPath !== undefined) {
@@ -58,20 +58,25 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
   const architecture = nativeHostArchitecture(process.platform, process.arch)
   const controller = new AbortController()
-  const prepared = prepareNativeExecutable({
-    packageRoot: resolve(fileURLToPath(new URL('..', import.meta.url))),
-    architecture, subprocess: ctx.subprocess,
-    timeoutMs: config.buildTimeoutMs, graceMs: config.graceMs, signal: controller.signal,
+  const packageRoot = macosNativePackageRoot()
+  const spec = { packageRoot, architecture, subprocess: ctx.subprocess, timeoutMs: config.buildTimeoutMs, graceMs: config.graceMs }
+  const prepared = isSourcePackage(packageRoot).then(async (source) => {
+    controller.signal.throwIfAborted()
+    if (source) return {
+      helperPath: nativeExecutablePath(packageRoot, architecture),
+      prepareHelperPath: (signal: AbortSignal) => resolveNativeExecutable({ ...spec, signal }),
+    }
+    return { helperPath: await prepareNativeExecutable({ ...spec, signal: controller.signal }) }
   })
   ctx.effect(() => async () => {
     controller.abort()
     // The Loader receives preparation failures through apply; disposal only awaits quiescence.
     await prepared.catch(() => {})
   }, 'dsh-cua.native-preparation')
-  const helperPath = await prepared
+  const executable = await prepared
   controller.signal.throwIfAborted()
   installCua(ctx, config, {
-    helperPath,
+    ...executable,
     createChannel: createSharedNativeChannel,
     guidance: GUIDANCE,
     description,

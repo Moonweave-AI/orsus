@@ -388,6 +388,11 @@ export class FakeHostScreenDriver implements HostScreenDriver {
     }
   }
 
+  inspectFocusedTarget(_displayId?: DisplayId, signal?: AbortSignal): Promise<HostScreenTargetInspection | undefined> {
+    signal?.throwIfAborted()
+    return Promise.resolve(this.focusedTarget)
+  }
+
   inspectTarget(
     x: number,
     y: number,

@@ -7,6 +7,7 @@ import { Context } from '@moonweaveai/cordis'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@moonweaveai/orsus-agent-loop-testkit'
 import LocalAttachmentStore from '@moonweaveai/orsus-attachment-local'
 import ComputerUseRegistry from '@moonweaveai/orsus-computer-use'
+import { ComputerUseProviderName } from '@moonweaveai/orsus-computer-use/brand'
 import { LlmAdapter, ToolCallId, type LlmResolvedModelInfo, type StreamChunk } from '@moonweaveai/orsus-llm'
 import { SessionId } from '@moonweaveai/orsus-session'
 import Subprocess from '@moonweaveai/orsus-subprocess'
@@ -93,6 +94,7 @@ const APP_GRANT = { id: 'b'.repeat(64), name: 'Mail', executablePath: '/Applicat
 
 async function setupHarness(options: {
   fullDisplay?: boolean
+  otherToolOwner?: boolean
   nativeHandler?: (call: RecordedNativeCall) => JsonValue
   withAttachments?: boolean
   residentId?: string
@@ -106,6 +108,7 @@ async function setupHarness(options: {
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(ComputerUseRegistry)
+  const releaseFirst = options.otherToolOwner ? ctx.computerUse.claimToolSlot(() => () => {}) : undefined
   await ctx.plugin(Subprocess, [])
   await ctx.plugin(UserQuestions)
   if (attachmentRoot !== undefined) {
@@ -180,7 +183,7 @@ async function setupHarness(options: {
     name: 'cua',
     arguments: { method, params },
   })
-  return { ctx, agent, fake, execute }
+  return { ctx, agent, fake, execute, releaseFirst }
 }
 
 describe('CU-6 fullDisplay capability and enforcement', () => {
@@ -519,9 +522,52 @@ describe('CU-6 cua/before-action Cordis waterfall', () => {
 })
 
 describe('CU-3 host-scope priority delegation', () => {
+  it.each(['container', 'remote', 'vm', 'isolated'])('keeps %s requests off Host when no driver can execute', async (isolation) => {
+    const h = await setupHarness({ fullDisplay: true })
+    h.ctx.provide('environmentBindings' as never, { current: () => ({ data: { isolation } }) } as never)
+    const missing = await h.execute('getCapabilities')
+    expect(missing.isError).toBe(true)
+    expect(JSON.stringify(missing.content)).toContain('COMPUTER_ENV_UNSUPPORTED')
+    h.ctx.computerUse.register(ComputerUseProviderName('missing-execute'), { scope: 'isolated' })
+    expect((await h.execute('getCapabilities')).isError).toBe(true)
+    const delegated = vi.fn(async () => ({ delivered: true }))
+    h.ctx.computerUse.register(ComputerUseProviderName('isolated-driver'), { scope: 'isolated', priority: 1, execute: delegated })
+    expect((await h.execute('getCapabilities')).value).toEqual({ delivered: true })
+    expect(delegated).toHaveBeenCalledTimes(1)
+    expect(h.fake.calls).toEqual([])
+  })
+
+  it('checks the desktop binding again after an asynchronous input decision', async () => {
+    const h = await setupHarness()
+    let isolation = 'same-world'
+    h.ctx.provide('environmentBindings' as never, { current: () => ({ data: { isolation } }) } as never)
+    expect((await h.execute('getApp', { selector: 'Mail' })).isError).toBe(false)
+    h.ctx.on('cua/before-action', async (_action, next) => {
+      isolation = 'container'
+      return await next()
+    })
+    const result = await h.execute('typeText', { appHandle: 'app-mail', text: 'not for host' })
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('COMPUTER_ENV_UNSUPPORTED')
+    expect(h.fake.calls.map(call => call.method)).toEqual(['getApp'])
+  })
+
+  it('keeps routine tools mounted while another provider owns the shared cua slot and after handover', async () => {
+    const h = await setupHarness({ otherToolOwner: true })
+    const store = h.ctx.cuaSkillStore
+    expect(await store.compileRoutine(h.agent, null, new AbortController().signal)).toMatchObject({ stepCount: 0 })
+    const replay = await h.ctx.tools.execute({
+      agent: h.agent, signal: new AbortController().signal, callId: ToolCallId('replay'),
+      name: 'cua_replay_skill', arguments: { skillName: 'missing' },
+    })
+    expect(JSON.stringify(replay.content)).toContain('Unknown compiled CUA skill')
+    await h.releaseFirst?.()
+    expect(h.ctx.cuaSkillStore).toBe(store)
+    expect((await h.execute('getCapabilities')).isError).toBe(false)
+  })
+
   it('delegates host-scope calls to a higher-priority host provider even when dsh-cua owns the tool slot', async () => {
     const h = await setupHarness({ fullDisplay: false })
-    const { ComputerUseProviderName } = await import('@moonweaveai/orsus-computer-use/brand')
     const delegatedCalls: Array<Record<string, unknown>> = []
     const disposeHostScreen = h.ctx.computerUse.register(ComputerUseProviderName('computer-use-host-screen'), {
       scope: 'host',

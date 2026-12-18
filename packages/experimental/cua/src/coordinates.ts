@@ -98,8 +98,8 @@ export class CuaCoordinates {
       : this.displays.get(displayKey(params.displayId))
     if (!frame || frame.width <= 0 || frame.height <= 0) {
       throw isWindowScoped
-        ? new NativeError('STALE_SNAPSHOT', 'Read fresh window state before coordinate input')
-        : new NativeError('SCREENSHOT_REQUIRED', 'Take a display screenshot before using display coordinates')
+        ? new NativeError('STALE_SNAPSHOT', `No screenshot of window ${String(params.windowId)} of ${params.appHandle} is current: call listWindows with this appHandle, then screenshot with this appHandle and windowId, and use pixels of that window screenshot`)
+        : new NativeError('SCREENSHOT_REQUIRED', 'Take a display screenshot (screenshot without appHandle) before using display coordinates')
     }
     const relative = params.relative === true
     if (!relative && !frame.image) throw new NativeError('SCREENSHOT_REQUIRED', 'Take a fresh screenshot before using absolute pixel coordinates')
