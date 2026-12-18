@@ -52,7 +52,10 @@ export class ModelDirectoryResolver extends Service {
       for (const directory of this.live.directories.values) directory.resetConnected()
     })
     ctx.remote.$on('llm/adapters-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('settings/document-updated', () => { this.catalog.refresh() })
+    ctx.remote.$on('settings/document-updated', (ns) => {
+      const namespaces = this.catalog.store.getSnapshot().value?.settingsNamespaces
+      if (namespaces === undefined || namespaces.includes(ns)) this.catalog.refresh()
+    })
     ctx.remote.$on('credentials/record-updated', () => { this.catalog.refresh() })
     ctx.remote.$on('credentials/reference-updated', () => { this.catalog.refresh() })
     ctx.on('ui-settings-account/identity-changed' as never, (() => { this.catalog.refresh() }) as never)

@@ -622,7 +622,24 @@
   border-top: 1px solid var(--dsx-border-subtle);
 }
 
-.settingsArea,
+.accountRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-inline-end: 8px;
+}
+
+.collapsed .accountRow {
+  flex-direction: column-reverse;
+  padding-inline-end: 0;
+}
+
+.settingsArea {
+  flex: 1;
+  min-width: 0;
+}
+
 .footerActions {
   flex: none;
   min-width: 0;

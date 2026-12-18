@@ -3,6 +3,7 @@
 import { memo, type ReactElement } from 'react'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { MemoryToolKey } from '../../locales.ts'
+import { memoryForgetStatusKeys, memoryRecallCounts } from '../models/memory-process-model.ts'
 import type {
   MemoryProcessCardModel,
   MemoryTraceContradiction,
@@ -130,6 +131,7 @@ function ScoreBreakdownItem({
  */
 export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: MemoryProcessCardProps): ReactElement {
   if (model.operation === 'recall') {
+    const counts = memoryRecallCounts(model, tm)
     const budgetPercent = model.tokenBudgetMax > 0
       ? Math.min(100, Math.round((model.tokenBudgetUsed / model.tokenBudgetMax) * 100))
       : 0
@@ -143,13 +145,7 @@ export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: 
                 {tm(layerKey(scope.layer))}
               </span>
             ))}
-            <span className={css.metricPill}>{tm('metric.facts', { count: model.count })}</span>
-            {model.episodeCount > 0 && (
-              <span className={css.metricPill}>{tm('metric.episodes', { count: model.episodeCount })}</span>
-            )}
-            {model.procedureCount > 0 && (
-              <span className={css.metricPill}>{tm('metric.procedures', { count: model.procedureCount })}</span>
-            )}
+            {counts.map(label => <span key={label} className={css.metricPill}>{label}</span>)}
             {model.pprHops > 0 && (
               <span className={css.metricPill}>{tm('metric.hops', { hops: model.pprHops })}</span>
             )}
@@ -187,18 +183,31 @@ export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: 
 
         <ContradictionList items={model.contradictions} tm={tm} />
 
-        <div className={css.section}>
-          <span className={css.sectionLabel}>{tm('section.scoring')}</span>
-          {model.scoreBreakdown.length === 0 ? (
-            <p className={css.emptyText}>{tm('empty.hits')}</p>
-          ) : (
+        {model.scoreBreakdown.length > 0 ? (
+          <div className={css.section}>
+            <span className={css.sectionLabel}>{tm('section.scoring')}</span>
             <ul className={css.scoreList}>
               {model.scoreBreakdown.map(item => (
                 <ScoreBreakdownItem key={item.factId} item={item} tm={tm} />
               ))}
             </ul>
-          )}
-        </div>
+          </div>
+        ) : model.recalledFacts.length > 0 ? (
+          <div className={css.section}>
+            <span className={css.sectionLabel}>{tm('section.recalled')}</span>
+            <ul className={css.scoreList}>
+              {model.recalledFacts.map(item => <li key={item.id} className={css.statement}>{item.statement}</li>)}
+            </ul>
+          </div>
+        ) : counts.length === 0 && model.tokenBudgetUsed === 0 && model.omitted === 0 && (
+          <p className={css.emptyText}>{tm('empty.hits')}</p>
+        )}
+        {model.unresolvedGaps.length > 0 && (
+          <div className={css.section}>
+            <span className={css.sectionLabel}>{tm('section.gaps')}</span>
+            {model.unresolvedGaps.map(gap => <p key={gap} className={css.summaryText}>{gap}</p>)}
+          </div>
+        )}
       </div>
     )
   }
@@ -243,22 +252,28 @@ export const MemoryProcessCard = memo(function MemoryProcessCard({ model, tm }: 
   }
 
   if (model.operation === 'forget') {
-    const statusKey: MemoryToolKey = model.status === 'archived'
-      ? 'status.archived'
-      : model.status === 'already-pending'
-        ? 'status.alreadyPending'
-        : 'status.pending'
+    const receipt = model.deletionReceipt
     return (
       <div className={css.card} data-memory-trace="forget" aria-label={tm('aria.traceCard')}>
         <div className={css.section}>
           <span className={css.sectionLabel}>{tm('section.forget')}</span>
           <div className={css.pillRow}>
-            <span className={css.layerPill}>{tm(statusKey)}</span>
+            <span className={css.layerPill}>{tm(memoryForgetStatusKeys[model.status])}</span>
             {model.restorable && <span className={css.metricPill}>{tm('badge.restorable')}</span>}
             <span className={css.pill}>{model.factId}</span>
           </div>
           {model.reason !== '' && <p className={css.summaryText}>{model.reason}</p>}
         </div>
+        {receipt !== undefined && (
+          <div className={css.section}>
+            <span className={css.sectionLabel}>{tm('section.receipt')}</span>
+            <span className={css.statement}>{receipt.id}</span>
+            <div className={css.pillRow}>
+              <span className={css.metricPill}>{tm(receipt.facts === 1 ? 'metric.fact' : 'metric.facts', { count: receipt.facts })}</span>
+              <span className={css.metricPill}>{tm(receipt.observations === 1 ? 'metric.observation' : 'metric.observations', { count: receipt.observations })}</span>
+            </div>
+          </div>
+        )}
       </div>
     )
   }

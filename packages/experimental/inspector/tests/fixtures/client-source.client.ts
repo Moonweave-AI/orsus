@@ -69,7 +69,7 @@ const sourceCatalog = input.sourceCatalog === undefined
 const source = new ClientInspectorSource(input.bootstrap, input.label, sourceCatalog)
 const disposeCordis = publishCordisTree(context, source, {
   maxNodes: input.bootstrap.maxCordisNodes,
-  maxBytes: input.bootstrap.maxFrameBytes - 4_096,
+  maxBytes: input.bootstrap.maxFrameBytes,
 })
 const service = createInspectorService(source)
 let addedFiber: Fiber | undefined

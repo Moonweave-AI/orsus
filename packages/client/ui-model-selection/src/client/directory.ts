@@ -9,7 +9,7 @@ import type {
   ModelCatalogFailure, ModelProviderGroup, ModelSelection, ModelSelectionProjection,
 } from '@moonweaveai/orsus-api-session-controller/types'
 import type { SessionId } from '@moonweaveai/orsus-api-remotes/client'
-import type { RemoteResult, TypertClientRemote } from '@moonweaveai/orsus-typert-protocol'
+import { RemoteError, remoteErrorOf, type RemoteResult, type TypertClientRemote } from '@moonweaveai/orsus-typert-protocol'
 import type { ObservableSnapshot, SnapshotStore } from '@moonweaveai/orsus-client-store'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import type { ModelCatalogDirectory } from './catalog.ts'
@@ -95,14 +95,20 @@ export class ModelDirectory {
     const nextEffort = selection.reasoningEffort ?? this.catalog.reasoningFor(selection)?.defaultEffort
     const generation = ++this.generation
     this.store.update((s) => { s.status = 'selecting'; s.pending = selection; s.error = null })
-    const result = await this.sessions.selectModel({
-      sessionId: this.sessionId,
-      provider: selection.provider,
-      model: selection.model,
-      ...selection.reasoningEffort === undefined
-        ? {}
-        : { reasoningEffort: selection.reasoningEffort },
-    })
+    let result: Awaited<ReturnType<typeof this.sessions.selectModel>>
+    try {
+      result = await this.sessions.selectModel({
+        sessionId: this.sessionId,
+        provider: selection.provider,
+        model: selection.model,
+        ...selection.reasoningEffort === undefined
+          ? {}
+          : { reasoningEffort: selection.reasoningEffort },
+      })
+    } catch (error) {
+      result = { ok: false, error: remoteErrorOf(error)
+        ?? new RemoteError('gateway/internal', error instanceof Error ? error.message : String(error), {}) }
+    }
     if (this.disposed || generation !== this.generation) {
       return result.ok ? { ok: true, value: undefined } : result
     }
@@ -114,6 +120,8 @@ export class ModelDirectory {
       })
       return result
     }
+    this.store.update((s) => { s.status = 'ready'; s.pending = null; s.error = null })
+    this.syncInputs()
     if (previous !== null) {
       const from = `${previous.provider}/${previous.model}`
       const to = `${selection.provider}/${selection.model}`
@@ -122,8 +130,6 @@ export class ModelDirectory {
         ...this.isBlank() ? {} : { session_id: this.sessionId }, model_name: to, switch_from: previousEffort ?? 'default', switch_to: nextEffort ?? 'default',
       })
     }
-    this.store.update((s) => { s.status = 'ready'; s.pending = null; s.error = null })
-    this.syncInputs()
     return { ok: true, value: undefined }
   }
 
@@ -165,7 +171,7 @@ export class ModelDirectory {
       : reasoning?.efforts.find(level => level.id === effort)?.name ?? effort
     if (catalog.status !== 'ready' || catalog.value === null || projected === undefined) {
       this.store.set({
-        current: catalog.value === null ? null : this.store.getSnapshot().current,
+        current: catalog.value === null ? null : projected?.next ?? this.store.getSnapshot().current,
         ...retainedEffort === undefined ? {} : { retainedEffort },
         routable: null,
         groups: catalog.value?.groups ?? [],

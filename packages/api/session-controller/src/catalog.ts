@@ -100,6 +100,8 @@ export async function buildModelCatalog(
   defaultSelection: ModelSelection = ctx.agentDefaultModel.currentSelection(),
 ): Promise<ModelCatalog> {
   const providers = ctx.llm.listProviders()
+  const settingsNamespaces = new Set(ctx.llm.listConfigurableProviders().map(entry => entry.settingsNs))
+  settingsNamespaces.add('agent-default-model')
   const catalog = await Promise.all(providers.map(async (provider) => {
     try {
       const models = await ctx.llm.listModels(provider.id)
@@ -143,6 +145,7 @@ export async function buildModelCatalog(
     .filter(group => group.models.length > 0)
   return {
     default: resolveCatalogDefaultSelection(defaultSelection, groups),
+    settingsNamespaces: [...settingsNamespaces],
     routableProviders: groups.map(group => group.id),
     groups,
     failures: catalog.flatMap(item => item.kind === 'failure' ? [item.failure] : []),

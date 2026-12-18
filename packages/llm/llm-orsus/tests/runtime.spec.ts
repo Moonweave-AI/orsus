@@ -1756,10 +1756,10 @@ describe('plugin registration and config', () => {
     const fiber = await ctx.plugin(LlmOrsus, {
       baseURL: server.url,
     })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
     expect(ctx.llm.listConfigurableProviders()).toEqual([{
       provider: 'orsus-official',
-      displayName: 'Orsus Gateway',
+      displayName: 'Messages API',
       settingsNs: 'llm-orsus-api-key',
       settingsPath: [],
       credentialRefs: ['ORSUS_API_KEY'],
@@ -1793,7 +1793,7 @@ describe('plugin registration and config', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmOrsus, { baseURL: 'http://127.0.0.1:1' })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
     await expect(ctx.llm.listModels('orsus-official')).resolves.toEqual([
       { provider: 'orsus-official', id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', inputModalities: ['text', 'image'] },
       {
@@ -2219,7 +2219,7 @@ describe('plugin registration and config', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmOrsus, {})
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
   })
 
   it('loads keyless with an empty catalog and fails requests actionably', async () => {
@@ -2227,7 +2227,7 @@ describe('plugin registration and config', () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(LlmOrsus, { baseURL: 'http://127.0.0.1:1' })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
     await expect(ctx.llm.listModels('orsus-official')).resolves.toEqual([])
     const first = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
     expect(first.finish).toMatchObject({ kind: 'error', failure: { code: 'MISSING_CREDENTIAL' } })
@@ -2308,7 +2308,7 @@ describe('plugin registration and config', () => {
     await ctx.plugin(LlmRuntime)
     // Registration succeeds; no call is made (would hit api.orsus.com).
     await ctx.plugin(LlmOrsus, {})
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
   })
 
   it('adapter is constructible directly for embedding over the shared resolver', async () => {

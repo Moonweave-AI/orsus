@@ -26,7 +26,7 @@ it('lists its credential reference as a dependent of the stored key', async () =
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(ApiKey, { apiKeyEnv: 'DEEPSEEK_KEY' })
     const entry = ctx.llm.listConfigurableProviders().find(item => item.provider === 'orsus-official')
-    expect(entry?.displayName).toBe('Orsus Gateway')
+    expect(entry?.displayName).toBe('Messages API')
     expect(entry?.credentialRefs).toEqual(['DEEPSEEK_KEY'])
   } finally {
     await ctx.fiber.dispose()

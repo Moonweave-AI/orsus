@@ -10,9 +10,7 @@ Desktop product events use the optional [product analytics service](../product-a
 
 ## Summary
 
-Use this package to render a browser chat from recorded Session conversations, including historical images, localized actions, and restored scroll position. Work-details modes control reasoning previews and process visibility without hiding final answers; Verbose keeps completed-turn process rows visible. Local transcript and steering submissions appear immediately, remain in their original surface, and disappear atomically when authoritative Session records arrive, while queued submissions stay outside Chat. The package does not assemble or modify model requests.
-
-File-mention providers receive the viewed Session ID with the closing-turn owner, so links into inherited history can address the fork itself.
+Use this package to render a browser chat from recorded Session conversations, including historical images, localized actions, and restored scroll position. Work-details modes control reasoning previews and process visibility without hiding final answers; Verbose keeps completed-turn process rows visible. Local transcript and steering submissions appear immediately, remain in their original surface, and disappear atomically when authoritative Session records arrive, while queued submissions stay outside Chat. The package does not assemble or modify model requests. The sidebar opens local screen control. Chat shows takeover and handback actions when a task needs them.
 
 ## Table of Contents
 
@@ -32,6 +30,8 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
 
 <a id="reference-previews"></a>
 ## Reference previews
+
+File-mention providers receive the viewed Session ID with the closing-turn owner, so links into inherited history can address the fork itself.
 
 Internal content links are delegated to their owning plugin, which authorizes the destination before opening it. Exact message navigation selects Chat, loads through the requested durable sequence, expands its containing process, and scrolls to that message. Missing messages and failed history reads remain visible errors; navigation never substitutes a nearby message.
 

@@ -275,6 +275,26 @@ describe('Cordis tree inspection', () => {
     await fiber.dispose()
   })
 
+  it('detaches a failed tree observer without stopping the inspected runtime', async () => {
+    const root = new Context()
+    const warn = vi.spyOn(root.logger, 'warn').mockImplementation(() => {})
+    const failure = new Error('publication unavailable')
+    const listener = vi.fn((): void => { throw failure })
+    const limits = { maxNodes: 100, maxBytes: 64 * 1_024 }
+    expect(() => observeCordisTree(root, listener, limits)).toThrow(failure)
+    listener.mockImplementationOnce(() => undefined)
+    const dispose = observeCordisTree(root, listener, limits)
+    root.emit('internal/plugin', root.fiber)
+    await Promise.resolve()
+    root.emit('internal/plugin', root.fiber)
+    await Promise.resolve()
+    expect(listener).toHaveBeenCalledTimes(3)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('tree updates stopped'), failure)
+    dispose()
+    warn.mockRestore()
+    await root.fiber.dispose()
+  })
+
   it('coalesces Cordis notifications and ignores a queued publication after disposal', async () => {
     const root = new Context()
     const listener = vi.fn()

@@ -491,6 +491,18 @@ describe('Conversation inject API', () => {
     }
   })
 
+  it('finishes a queued composer render when its plugin is unloaded during a reload', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const inject = b.entryOf('conversation.composer.bar').inject!
+    const before = Reflect.apply(inject, undefined, [ROOT]) as ComposerBarInjected
+    await b.feature.dispose()
+    expect(b.runtime.ctx.get('conversation')).toBeUndefined()
+    expect(b.runtime.slots.entries('main')).toHaveLength(0)
+    const queued = Reflect.apply(inject, undefined, [ROOT]) as ComposerBarInjected
+    expect(queued.hooks.fileUploads).toBe(before.hooks.fileUploads)
+  })
+
   it('fails loud for an unknown binding or an unloaded scoped service', async () => {
     const b = await bench()
     const entry = b.entryOf('conversation.composer.bar')

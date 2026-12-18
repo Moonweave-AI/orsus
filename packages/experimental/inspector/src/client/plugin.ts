@@ -130,7 +130,7 @@ class InspectorClientSession {
       this.lifetime.signal.throwIfAborted()
       disposers.push(publishCordisTree(this.ctx, source, {
         maxNodes: bootstrap.maxCordisNodes,
-        maxBytes: bootstrap.maxFrameBytes - 4_096,
+        maxBytes: bootstrap.maxFrameBytes,
       }))
       disposers.push(this.ctx.provide('inspector', createInspectorService(source)))
       const panel = this.ctx.inject(['slots', 'shortcuts', 'locale'], async (ctx) => {

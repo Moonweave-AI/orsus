@@ -14,6 +14,7 @@ import {
   SCREEN_SESSION_OPEN_EVENT,
   SCREEN_SESSION_STATE_EVENT,
   SidebarScreenSource,
+  parseSidebarScreenRunning,
   type DesktopScreenBridge,
   type ScreenSessionEntryService,
   type SidebarScreenOpenDetail,
@@ -85,7 +86,9 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
       const view = runtime.renderSlot('sidebar', { collapsed: false, width: 280 })
       const btn = view.container.querySelector('[data-sidebar-screen-button]')
       expect(btn).not.toBeNull()
-      expect(btn?.textContent).toContain('Use my screen')
+      expect(btn?.closest('[data-sidebar-section="account"]')).not.toBeNull()
+      expect(btn?.textContent).toBe('')
+      expect(btn?.getAttribute('aria-label')).toContain('Use my screen')
       expect(btn?.getAttribute('data-screen-active')).toBe('false')
       expect(view.container.querySelector('[data-screen-active-dot]')).toBeNull()
 
@@ -97,7 +100,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
       await waitFor(() => {
         const activeBtn = view.container.querySelector('[data-sidebar-screen-button]')
         expect(activeBtn?.getAttribute('data-screen-active')).toBe('true')
-        expect(activeBtn?.textContent).toContain('Using my screen')
+        expect(activeBtn?.getAttribute('aria-label')).toContain('Screen session active')
         expect(view.container.querySelector('[data-screen-active-dot="true"]')).not.toBeNull()
       })
     } finally {
@@ -122,7 +125,7 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
     })
 
     const view = runtime.renderSlot('sidebar', { collapsed: false, width: 280 })
-    expect(view.container.querySelector('[data-sidebar-screen-button]')?.textContent).toContain('使用我的屏幕')
+    expect(view.container.querySelector('[data-sidebar-screen-button]')?.getAttribute('aria-label')).toContain('使用我的屏幕')
 
     view.update({ collapsed: true, width: 64 })
     const railBtn = view.container.querySelector('[data-sidebar-screen-button]')
@@ -150,5 +153,164 @@ describe('SidebarScreenButton & SidebarScreenSource', () => {
     source.dispose()
     target.dispatchEvent(new CustomEvent(SCREEN_SESSION_STATE_EVENT, { detail: { active: false } }))
     expect(source.store.getSnapshot()).toEqual({ available: true, active: true })
+  })
+
+  it('shows a running full-screen session in the footer with its latest operation and thought', async () => {
+    let bridgeListener: ((state: { active: boolean; status?: unknown }) => void) | undefined
+    const bridgeOpen = vi.fn()
+    const bridgeStop = vi.fn(async () => {})
+    const runtime = await mountSidebar({
+      localeId: 'zh',
+      desktopBridge: {
+        open: bridgeOpen,
+        stop: bridgeStop,
+        status: async () => ({ active: false, running: false, phase: 'idle', barExpanded: false }),
+        subscribe: (listener) => {
+          bridgeListener = listener
+          return () => { bridgeListener = undefined }
+        },
+      },
+    })
+    const view = runtime.renderSlot('sidebar', { collapsed: false, width: 280 })
+    expect(view.container.querySelector('[data-sidebar-screen-status]')).toBeNull()
+
+    act(() => {
+      bridgeListener?.({
+        active: true,
+        status: {
+          active: true,
+          running: true,
+          phase: 'working',
+          barExpanded: false,
+          live: { thought: '发送按钮在右上角。', operation: { kind: 'click', target: '发送' } },
+        },
+      })
+    })
+    const status = await waitFor(() => {
+      const found = view.container.querySelector('[data-sidebar-screen-status]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(status.getAttribute('data-phase')).toBe('working')
+    expect(status.textContent).toContain('正在使用你的屏幕')
+    expect(status.querySelector('[data-screen-status-line="operation"]')?.textContent).toBe('操作：点击「发送」')
+    expect(status.querySelector('[data-screen-status-line="thought"]')?.textContent).toBe('思考：发送按钮在右上角。')
+
+    fireEvent.click(status.querySelector('button:not([data-screen-status-stop])')!)
+    expect(bridgeOpen).toHaveBeenCalledWith({ source: 'sidebar' })
+    fireEvent.click(status.querySelector('[data-screen-status-stop]')!)
+    expect(bridgeStop).toHaveBeenCalledOnce()
+
+    // The collapsed rail keeps only the active dot on "Use my screen".
+    view.update({ collapsed: true, width: 64 })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-sidebar-screen-status]')).toBeNull()
+    })
+    view.update({ collapsed: false, width: 280 })
+
+    act(() => {
+      bridgeListener?.({
+        active: true,
+        status: { active: true, running: true, phase: 'review', barExpanded: true, live: { operation: { kind: 'look' } } },
+      })
+    })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-screen-status-line="operation"]')?.textContent).toBe('操作：查看屏幕')
+    })
+
+    act(() => {
+      bridgeListener?.({ active: true, status: { active: true, running: true, phase: 'paused', barExpanded: true } })
+    })
+    await waitFor(() => {
+      const paused = view.container.querySelector('[data-sidebar-screen-status]')
+      expect(paused?.textContent).toContain('已暂停')
+      expect(paused?.querySelector('[data-screen-status-line="operation"]')?.textContent).toBe('操作：还没有操作')
+      expect(paused?.querySelector('[data-screen-status-line="thought"]')?.textContent).toBe('思考：正在思考…')
+    })
+
+    act(() => { bridgeListener?.({ active: false, status: { active: false, running: false, phase: 'idle', barExpanded: false } }) })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-sidebar-screen-status]')).toBeNull()
+    })
+    await runtime.dispose()
+  })
+
+  it('reads only well-formed running status from the desktop shell', () => {
+    expect(parseSidebarScreenRunning({ running: true, phase: 'teaching', barExpanded: true, live: { task: 'Show me' } }))
+      .toEqual({ phase: 'teaching', barExpanded: true, task: 'Show me' })
+    expect(parseSidebarScreenRunning({ running: true, phase: 'finished' })).toBeUndefined()
+    expect(parseSidebarScreenRunning({ running: false, phase: 'working' })).toBeUndefined()
+    expect(parseSidebarScreenRunning('working')).toBeUndefined()
+    expect(parseSidebarScreenRunning({
+      running: true,
+      phase: 'working',
+      live: { thought: 'x'.repeat(2001), operation: { kind: 'teleport', target: 'Send' } },
+    })).toEqual({ phase: 'working', barExpanded: false })
+  })
+
+  it('keeps running progress across service and window events and stops only through the bridge', async () => {
+    const target = new EventTarget()
+    let push: ((state: { active: boolean; status?: unknown }) => void) | undefined
+    let resolveStatus: ((value: unknown) => void) | undefined
+    const stop = vi.fn()
+    const bridge: DesktopScreenBridge = {
+      open: vi.fn(),
+      stop,
+      status: () => new Promise((resolve) => { resolveStatus = resolve }),
+      subscribe: (listener) => { push = listener; return () => { push = undefined } },
+    }
+    const source = new SidebarScreenSource({ bridge, desktopPresent: true, target })
+    push?.({ active: true, status: { running: true, phase: 'working', live: { operation: { kind: 'scroll' } } } })
+    const running = { phase: 'working', barExpanded: false, operation: { kind: 'scroll' } }
+    expect(source.store.getSnapshot()).toEqual({ available: true, active: true, running })
+
+    // The initial probe answers after a pushed update and is ignored.
+    resolveStatus?.({ active: false, running: false, phase: 'idle' })
+    await Promise.resolve()
+    expect(source.store.getSnapshot()).toEqual({ available: true, active: true, running })
+
+    // An event without status, a service without an active store, and a window broadcast keep the progress.
+    push?.({ active: true })
+    source.attachService({ available: true, open: vi.fn() })
+    target.dispatchEvent(new CustomEvent(SCREEN_SESSION_STATE_EVENT, { detail: { active: true } }))
+    expect(source.store.getSnapshot()).toEqual({ available: true, active: true, running })
+    target.dispatchEvent(new CustomEvent(SCREEN_SESSION_STATE_EVENT, { detail: { active: false } }))
+    expect(source.store.getSnapshot()).toEqual({ available: true, active: false })
+
+    source.stopScreen()
+    expect(stop).toHaveBeenCalledOnce()
+    source.dispose()
+
+    const withoutStop = new SidebarScreenSource({ bridge: { open: vi.fn() }, desktopPresent: true, target: new EventTarget() })
+    expect(() => { withoutStop.stopScreen() }).not.toThrow()
+    withoutStop.dispose()
+  })
+
+  it('keeps the current active flag when the initial status omits it', async () => {
+    const source = new SidebarScreenSource({
+      bridge: { open: vi.fn(), status: async () => 'unavailable' },
+      desktopPresent: true,
+      target: new EventTarget(),
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(source.store.getSnapshot()).toEqual({ available: true, active: false })
+    source.dispose()
+  })
+
+  it('applies the initial desktop status until the first pushed update', async () => {
+    let resolveStatus: ((value: unknown) => void) | undefined
+    const bridge: DesktopScreenBridge = {
+      open: vi.fn(),
+      status: () => new Promise((resolve) => { resolveStatus = resolve }),
+    }
+    const source = new SidebarScreenSource({ bridge, desktopPresent: true, target: new EventTarget() })
+    resolveStatus?.({ active: true, running: true, phase: 'review', barExpanded: true })
+    await waitFor(() => {
+      expect(source.store.getSnapshot()).toEqual({
+        available: true, active: true, running: { phase: 'review', barExpanded: true },
+      })
+    })
+    source.dispose()
   })
 })

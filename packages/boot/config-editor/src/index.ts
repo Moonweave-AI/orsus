@@ -9,6 +9,7 @@ import type { Entry, EntryOptions } from '@moonweaveai/cordis-plugin-loader'
 import type {} from '@moonweaveai/orsus-hmr'
 import {
   composeEntries,
+  loadOptionalPatches,
   loadProfileDirectory,
   normalizeLegacyPackageName,
   normalizeLegacyPatchNames,
@@ -77,6 +78,15 @@ export class ConfigEditor extends Service {
     return candidates.filter(entry => counts.get(entry.options.id) === 1)
   }
 
+  /**
+   * Inspect just the profile patch for rows it inserted, excluding inherited overrides.
+   * @returns Independent set of ids owned by the current on-disk profile.
+   */
+  profileOwnedEntryIds(): ReadonlySet<string> {
+    const patches = loadOptionalPatches('dsh', this.documentPath) ?? []
+    return new Set(patches.flatMap(row => row.insert?.map(entry => entry.id) ?? []))
+  }
+
   /** Read inherited and explicit profile values for the active entries.
    * @returns Detached layer values alongside their Loader entries.
    */
@@ -117,7 +127,7 @@ export class ConfigEditor extends Service {
     )?.config ?? {}) as Record<string, unknown>)
     const hasOverride = loaded.patches.some(row => row.id === entry.options.id && row.insert === undefined && Object.hasOwn(row, 'config'))
     const profileLayer = hasOverride ? override : inherited
-    const effective = structuredClone((flatten(composeEntries([readProfilePatches('dsh', profile)]))
+    const effective = structuredClone((flatten(composeEntries([readProfilePatches('dsh', profile, loaded)]))
       .find(row => row.id === entry.options.id)?.config ?? {}) as Record<string, unknown>)
     const keys = new Set([...Object.keys(profileLayer), ...Object.keys(effective)])
     const schema: unknown = (entry.fiber?.runtime?.Config as { toJSON?: () => unknown } | undefined)?.toJSON?.()
@@ -299,7 +309,10 @@ export class ConfigEditor extends Service {
         })
         const effective = flatten(composeEntries([patches])).find(row => row.id === entry.options.id)
         if (!isDeepStrictEqual(effective?.config ?? {}, next)) {
-          throw new Error(`Configuration for "${entry.options.id}" is overridden by a home patch or command-line overlay`)
+          throw Object.assign(
+            new Error(`Configuration for "${entry.options.id}" is overridden by a home patch or command-line overlay`),
+            { code: 'CONFIG_OVERRIDDEN' },
+          )
         }
         await this.writeAndReconcile(path, before, document, beforePatches, patches, entry.options.id)
       })

@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { RpcResponse } from '@moonweaveai/orsus-api-remotes/client'
 import { RemoteError } from '@moonweaveai/orsus-client-test-runtime'
 import { SettingsDescribeMirror } from '@moonweaveai/orsus-client-ui-settings/src/client/settings-mirror.ts'
+import { createModelsOperations } from '../src/client/operations.ts'
 import { settingsSchema } from './settings-schema.client.ts'
-import { deriveKeyRef, joinProviderDirectory, ModelsSettingsStore, providerUsable } from '../src/client/store.ts'
+import { deriveKeyRef, joinProviderDirectory, ModelsSettingsStore, onboardingReadiness, providerUsable } from '../src/client/store.ts'
 
 it.each([
   ['anthropic', 'ANTHROPIC_API_KEY'],
@@ -161,7 +162,35 @@ function api(overrides: {
   return { ctx, face, mirror: new SettingsDescribeMirror(ctx), seenRefs }
 }
 
+it('localizes a higher-layer refusal by its structured reason', async () => {
+  const { ctx, face } = api()
+  const error = new RemoteError('settings/rejected', 'technical diagnostic', { ns: 'llm-pi-ai', reason: 'overridden' })
+  face.settings.mutate = async () => ({ ok: false, error })
+  const operations = createModelsOperations(ctx, () => 'localized advice')
+  await expect(operations.writeSettings('llm-pi-ai', [], 1)).resolves.toEqual({ kind: 'refused', message: 'localized advice' })
+})
+
 describe('ModelsSettingsStore', () => {
+  it('enables provider edits before the catalog settles and defers onboarding', async () => {
+    const { ctx, mirror, seenRefs, face } = api()
+    const catalog = Promise.withResolvers<Awaited<ReturnType<typeof face.session.modelCatalog>>>()
+    face.session.modelCatalog = () => catalog.promise
+    const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+    const pending = store.load()
+    try {
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(seenRefs).toHaveLength(1)
+      const initial = store.store.getSnapshot()
+      expect(initial).toMatchObject({ status: 'ready', catalogPending: true, writable: true })
+      expect(initial.rows.find(row => row.entry.provider === 'openai')?.credential?.configured).toBe(true)
+      expect(onboardingReadiness(initial)).toEqual({ kind: 'loading' })
+    } finally {
+      catalog.resolve(remoteOk({ groups: [] }))
+      await pending
+    }
+    expect(store.store.getSnapshot().status).toBe('ready')
+  })
+
   it('describes native variables without exposing secret values and respects the 64-reference limit', async () => {
     const providers = Array.from({ length: 65 }, (_, index) => ({
       provider: `fixture-${index}`, displayName: 'fixture', settingsNs: 'llm-pi-ai', settingsPath: ['providers', `fixture-${index}`], active: false,
@@ -365,7 +394,7 @@ describe('ModelsSettingsStore', () => {
       obsoleteRead.reject(new Error('obsolete transport unavailable'))
       await Promise.allSettled([obsoleteRead.promise])
       await new Promise<void>((resolve) => { setImmediate(resolve) })
-      expect(store.store.getSnapshot().status).toBe('loading')
+      expect(store.store.getSnapshot()).toMatchObject({ status: 'error', error: rejection.message })
     } finally {
       obsoleteRead.resolve(remoteOk({}))
       latestRead.resolve(remoteOk({}))

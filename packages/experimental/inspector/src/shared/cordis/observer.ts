@@ -9,6 +9,7 @@ export type CordisTreeSnapshotListener = (snapshot: CordisTreeSnapshot) => void
 
 /**
  * Observe one Cordis realm and publish immutable tree replacements.
+ * Initial publication failures reject setup. A failed update detaches this observer and reports stale data once.
  * @param ctx - Plugin context whose root is inspected and whose effects own listeners.
  * @param listener - Consumer of complete snapshots in the inspected realm.
  * @param limits - Snapshot node and encoded-byte limits.
@@ -30,17 +31,30 @@ export function observeCordisTree(
   const schedule = (): void => {
     if (scheduled || closed) return
     scheduled = true
-    queueMicrotask(publish)
+    queueMicrotask(() => {
+      try {
+        publish()
+      } catch (error) {
+        dispose()
+        ctx.logger.warn('inspector: Cordis tree updates stopped. Reload the inspected runtime to resume.', error)
+      }
+    })
   }
   const disposers = [
     ctx.on('internal/plugin', schedule, { global: true }),
     ctx.on('internal/status', schedule, { global: true }),
   ]
-  publish()
-  return () => {
+  const dispose = (): void => {
     if (closed) return
     closed = true
     for (const dispose of disposers) dispose()
     collector.close()
   }
+  try {
+    publish()
+  } catch (error) {
+    dispose()
+    throw error
+  }
+  return dispose
 }

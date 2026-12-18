@@ -1,4 +1,6 @@
 /** Remote form operations over real Cordis profile configuration. */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { remoteErrorOf, remoteMethods } from '@moonweaveai/orsus-typert-protocol'
@@ -35,6 +37,15 @@ describe('settings Remote', () => {
     await expect(controller.update('', {}, undefined)).rejects.toMatchObject({ code: 'gateway/bad-request' })
     await expect(controller.update('missing', {}, undefined)).rejects.toMatchObject({ code: 'settings/rejected' })
     expect((await controller.replace('default-model', {}, undefined)).value).toEqual({ provider: 'test', model: 'original' })
+  })
+
+  it('identifies a shadowed profile write and preserves the saved profile', async () => {
+    const { controller, home, profile } = await boot()
+    const before = readFileSync(profile.patchPath, 'utf8')
+    writeFileSync(join(home, 'cordis.patch.yml'), JSON.stringify([{ id: 'default-model', config: { provider: 'test', model: 'home' } }]))
+    await expect(controller.mutate('default-model', [{ op: 'set', path: ['model'], value: 'next' }], undefined))
+      .rejects.toMatchObject({ code: 'settings/rejected', details: { ns: 'default-model', reason: 'overridden' } })
+    expect(readFileSync(profile.patchPath, 'utf8')).toBe(before)
   })
 
   it('reports an absent Config form service', async () => {

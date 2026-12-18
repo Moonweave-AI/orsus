@@ -240,6 +240,28 @@ describe('read_image happy path', () => {
     expect(Buffer.from(stored.data)).toEqual(PNG_1X1)
   })
 
+  it('reads through the file system of an isolated realm, as an Agent preset composes it', async () => {
+    await writeFile(join(dir, 'red.png'), PNG_1X1)
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    provideWorkingDirectoryFixture(ctx)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime, { mode: 'native' })
+    await ctx.plugin(LocalAttachmentStore, { dshHome: home })
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['visual'], new CatalogAdapter([
+      { provider: 'visual', id: 'vision-model', name: 'Vision', inputModalities: ['text', 'image'] },
+    ]))
+    const realm = ctx.isolate('fs')
+    await realm.plugin(LocalFileSystem, { cwd: dir })
+    await realm.plugin(FsPolicy)
+    await realm.plugin(ToolFs, {})
+
+    const result = await readImage(ctx, { file_path: 'red.png' }, agentOn('vision-model'))
+    expect(text(result)).not.toContain('without inject')
+    expect(result.isError).toBe(false)
+  })
+
   it('commits a GIF durably and renders the normalized envelope beside an image block', async () => {
     await writeFile(join(dir, 'red.gif'), GIF_1X1)
     const ctx = await setup()

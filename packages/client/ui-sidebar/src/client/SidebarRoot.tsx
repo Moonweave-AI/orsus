@@ -317,8 +317,11 @@ export function SidebarRoot({
         <div className={css.footerActions}>
           {renderSlot('sidebar.footer.action', { wide })}
         </div>
-        <div className={css.settingsArea}>
-          {renderSlot('sidebar.settings', { wide })}
+        <div className={css.accountRow} data-sidebar-section="account">
+          <div className={css.settingsArea}>
+            {renderSlot('sidebar.settings', { wide })}
+          </div>
+          {renderSlot('sidebar.account.action', { wide })}
         </div>
       </div>
       {responsiveNavigation?.element != null && createPortal(

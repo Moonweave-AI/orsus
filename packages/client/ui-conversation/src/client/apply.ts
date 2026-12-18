@@ -151,13 +151,6 @@ function scopedConversation(sessions: ISessions, id: SessionId): IConversation {
   return conversation
 }
 
-/** Resolve package-internal attachment operations from the public service. */
-function concreteConversation(ctx: Context): ConversationController {
-  const conversation = ctx.get('conversation') as ConversationController | undefined
-  if (conversation === undefined) throw new Error('ui-conversation: conversation service unavailable')
-  return conversation
-}
-
 /**
  * Mount the Conversation core and target-neutral presentation.
  * @param ctx - Client root context.
@@ -359,7 +352,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     },
   }, ConversationRoot)
 
-  const registerConversationContent = () => slots.registerFactory({
+  const registerConversationContent = (conversation: ConversationController) => slots.registerFactory({
     name: 'conversation.content',
     scope: 'session-maybe',
     locale: NS,
@@ -381,7 +374,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     inject: (sessionId: SessionId | undefined): ConversationInjected => {
       const emptyHero = sessionId === undefined
         ? undefined
-        : concreteConversation(ctx).emptyHeroOf(sessions.binding(sessionId))
+        : conversation.emptyHeroOf(sessions.binding(sessionId))
       return {
         openRecent: (id) => { workspaceNavigation.openSession(id) },
         ...(emptyHero === undefined ? {} : { emptyHero }),
@@ -400,7 +393,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
               if (sessions.binding(nextId) === undefined) {
                 throw new Error(`ui-conversation: session "${nextId}" resolved no binding`)
               }
-              concreteConversation(ctx).rebindDraftFiles(nextId, attachmentIds)
+              conversation.rebindDraftFiles(nextId, attachmentIds)
               if (draft.text !== '') {
                 next.setDraft(draft)
                 from.setDraft('')
@@ -489,7 +482,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     }),
   }, ConversationSessionHeader)
 
-  const registerComposerBar = () => slots.register({
+  const registerComposerBar = (conversation: ConversationController) => slots.register({
     name: 'conversation.composer.bar',
     locale: NS,
     children: {
@@ -523,7 +516,6 @@ export function apply(ctx: Context, config: Config = Config({})): void {
           },
         }
       }
-      const conversation = concreteConversation(ctx)
       const shell = inputHub.shell(sessionId)
       const inputTriggers = inputHub.inputTriggers(sessionId)
       const bridge = hostPathBridge()
@@ -601,24 +593,27 @@ export function apply(ctx: Context, config: Config = Config({})): void {
     },
   }, InputBar)
 
-  slots.inject('main', function* () {
-    yield slots.register({
-      name: 'main',
-      key: 'conversation',
-      children: { 'main.conversation': { kind: 'single', scope: 'session-maybe' } },
-    }, ConversationPanel)
-    yield registerConversationRoot()
-    yield registerConversationContent()
-    yield registerConversationSession()
-    yield registerHeader()
-    yield registerSessionHeader()
-    yield registerComposerBar()
-  })
-
   ctx.plugin(ConversationController, {
     input: inputHub,
     blocks: composerBlocks,
     maxConcurrentFileUploads,
+  })
+  ctx.inject(['conversation'], (scope) => {
+    // Keep a render already in progress on the controller that owns its drafts.
+    const conversation = scope.conversation as ConversationController
+    scope.slots.inject('main', function* () {
+      yield slots.register({
+        name: 'main',
+        key: 'conversation',
+        children: { 'main.conversation': { kind: 'single', scope: 'session-maybe' } },
+      }, ConversationPanel)
+      yield registerConversationRoot()
+      yield registerConversationContent(conversation)
+      yield registerConversationSession()
+      yield registerHeader()
+      yield registerSessionHeader()
+      yield registerComposerBar(conversation)
+    })
   })
   ctx.plugin(todoDockEntry)
   ctx.plugin(queueDockEntry)

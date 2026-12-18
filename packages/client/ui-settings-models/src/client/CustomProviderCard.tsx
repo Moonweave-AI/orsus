@@ -254,7 +254,7 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           className={styles['input']}
           type="text"
           value={route}
-          placeholder="acme-gateway"
+          placeholder="my-provider"
           aria-label={t('customRoute')}
           disabled={profileDisabled}
           onChange={(event) => { setRoute(event.target.value) }}

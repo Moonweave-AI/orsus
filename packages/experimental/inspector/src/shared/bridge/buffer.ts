@@ -7,6 +7,20 @@ import { INSPECTOR_PROTOCOL_VERSION } from './version.ts'
 
 const SOURCE_FRAME_OVERHEAD_BYTES = 4_096
 
+// A finite JSON number can occupy a sign, zero, decimal point, five zeros and 17 significant digits.
+const MAX_NUMBER_BYTES = 25
+
+/**
+ * Budget for a source retaining a single topic, including its replacement array and record fields.
+ * @param maxFrameBytes - Complete frame limit shared by both transports.
+ * @param topic - The sole retained topic.
+ * @returns Bytes available for the encoded payload at any finite source timestamp.
+ */
+export function singleStatePayloadBytes(maxFrameBytes: number, topic: string): number {
+  const wrapper = jsonByteLength([{ monotonicMs: 0, topic, payload: 0 }]) - 2
+  return maxFrameBytes - SOURCE_FRAME_OVERHEAD_BYTES - wrapper - MAX_NUMBER_BYTES
+}
+
 /** Limits and declared topics shared by both source transports. */
 export interface InspectorSourceBufferOptions {
   readonly topics: readonly string[]

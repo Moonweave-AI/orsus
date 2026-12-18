@@ -24,6 +24,12 @@ import {
   type SidebarScreenInjected,
 } from './SidebarScreenButton.tsx'
 import {
+  SidebarScreenStatus,
+  type SidebarScreenStatusInjected,
+  type SidebarScreenStatusProps,
+} from './SidebarScreenStatus.tsx'
+import {
+  parseSidebarScreenRunning,
   readDesktopScreenCarrier,
   SCREEN_SESSION_OPEN_EVENT,
   SCREEN_SESSION_STATE_EVENT,
@@ -31,7 +37,10 @@ import {
   type DesktopScreenBridge,
   type DesktopScreenCarrier,
   type ScreenSessionEntryService,
+  type SidebarScreenOperationKind,
   type SidebarScreenOpenDetail,
+  type SidebarScreenRunning,
+  type SidebarScreenRunningPhase,
   type SidebarScreenSourceOptions,
   type SidebarScreenStateDetail,
   type SidebarScreenView,
@@ -65,7 +74,9 @@ export type {
 export type { SidebarKey } from './locales.ts'
 export {
   SidebarScreenButton,
+  SidebarScreenStatus,
   SidebarScreenSource,
+  parseSidebarScreenRunning,
   readDesktopScreenCarrier,
   SCREEN_SESSION_OPEN_EVENT,
   SCREEN_SESSION_STATE_EVENT,
@@ -77,6 +88,11 @@ export {
 export type {
   SidebarScreenButtonProps,
   SidebarScreenInjected,
+  SidebarScreenOperationKind,
+  SidebarScreenRunning,
+  SidebarScreenRunningPhase,
+  SidebarScreenStatusInjected,
+  SidebarScreenStatusProps,
   DesktopScreenBridge,
   DesktopScreenCarrier,
   ScreenSessionEntryService,
@@ -266,9 +282,17 @@ export function apply(ctx: ClientContext): void {
     openScreen: () => { screenSource.openScreen() },
     hooks: { sidebarScreen: screenSource.store },
   })
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action', id: 'use-my-screen', order: 10, locale: NS, inject: screenProps,
+  ctx.slots.inject('sidebar.account.action', () => ctx.slots.register({
+    name: 'sidebar.account.action', id: 'use-my-screen', order: 10, locale: NS, inject: screenProps,
   }, SidebarScreenButton))
+  const screenStatusProps = (): SidebarScreenStatusInjected => ({
+    showScreen: () => { screenSource.openScreen() },
+    stopScreen: () => { screenSource.stopScreen() },
+    hooks: { sidebarScreen: screenSource.store },
+  })
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action', id: 'screen-status', order: 1, locale: NS, inject: screenStatusProps,
+  }, SidebarScreenStatus))
   ctx.effect(() => installJumpShortcuts(panels, ctx.shortcuts, selectPanel), 'ui-sidebar: jump shortcuts')
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',
@@ -286,6 +310,7 @@ export function apply(ctx: ClientContext): void {
       'sidebar.workspaces': { kind: 'single', scope: 'root' },
       'sidebar.recent': { kind: 'single', scope: 'root' },
       'sidebar.onboarding': { kind: 'single', scope: 'root' },
+      'sidebar.account.action': { kind: 'list', scope: 'root' },
       'sidebar.settings': { kind: 'single', scope: 'root' },
       'sidebar.footer.action': { kind: 'list', scope: 'root' },
     },

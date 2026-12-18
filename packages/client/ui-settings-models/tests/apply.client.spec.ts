@@ -328,7 +328,10 @@ describe('pushed invalidations', () => {
     const describe = mock.remote.settings.describe
     describe.mockResolvedValue(ok(document))
     const listProviders = vi.fn(() => Promise.resolve({ ok: true as const, value: [] }))
-    const b = await bench(mock, { listProviders })
+    const listConfigurableProviders = vi.fn(async () => ok([{
+      provider: 'test', displayName: 'Test', settingsNs: 'llm-test', settingsPath: [],
+    }]))
+    const b = await bench(mock, { listProviders, listConfigurableProviders })
     declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const entry = b.slots.entries('settings.section')
@@ -347,5 +350,9 @@ describe('pushed invalidations', () => {
       expect(injected.hooks.snapshot.getSnapshot().namespaces.get('llm-test')?.revision).toBe(2)
     })
     expect(describe).toHaveBeenCalledTimes(2)
+    expect(listProviders).toHaveBeenCalledTimes(2)
+    b.remote.emit('settings/document-updated', ['ui-settings-general', 1])
+    await vi.waitFor(() => { expect(describe).toHaveBeenCalledTimes(3) })
+    expect(listProviders).toHaveBeenCalledTimes(2)
   })
 })

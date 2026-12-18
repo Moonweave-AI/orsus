@@ -76,6 +76,7 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
           navigationOwner = owner as SidebarSectionOwnerProps
           return null
         }
+        if (key === 'sidebar.account.action') return <span data-testid="account-action" data-wide={owner.wide} />
         if (key === 'sidebar.settings') {
           settingsOwner = owner
           return <div data-testid="settings-seat" data-wide={owner.wide} />

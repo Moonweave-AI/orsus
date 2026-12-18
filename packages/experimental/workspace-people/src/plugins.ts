@@ -546,6 +546,7 @@ export interface ConfigEditorLike {
   entries(): readonly ConfigEntryLike[]
   addEntry(row: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> }): Promise<void>
   removeEntry(id: string): Promise<void>
+  profileOwnedEntryIds?(): ReadonlySet<string>
   describe?(entry: ConfigEntryLike): { readonly profileOwned?: boolean }
 }
 
@@ -1176,6 +1177,7 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
     }
     const editor = readConfigEditor(ctx)
     const runtimeMcp = readRuntimeMcpStatus(ctx)
+    let profileOwned: ReadonlySet<string> | undefined
     for (const entry of editor?.entries() ?? []) {
       if (entry.options.name !== MCP_CLIENT_PLUGIN) continue
       const cfg = entry.options.config ?? {}
@@ -1207,7 +1209,9 @@ export async function loadCatalog({ ctx, domain }: PeopleEnv): Promise<Catalog> 
         : undefined
       const headerKeys = headersObj === undefined ? undefined : Object.keys(headersObj).filter(Boolean)
       const prev = live.get(serverName)
-      const removable = editor?.describe?.(entry).profileOwned ?? entry.options.id.startsWith('mcp-')
+      profileOwned ??= editor?.profileOwnedEntryIds?.()
+      const removable = profileOwned?.has(entry.options.id)
+        ?? editor?.describe?.(entry).profileOwned ?? entry.options.id.startsWith('mcp-')
       const colon = entry.options.id.lastIndexOf(':')
       const idSuffix = colon >= 0 ? entry.options.id.slice(colon + 1) : ''
       const runtimeDisabled = prev === undefined && (

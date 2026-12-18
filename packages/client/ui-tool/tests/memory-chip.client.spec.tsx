@@ -142,6 +142,8 @@ describe('MemoryChip & MemoryRow deep-link navigation', () => {
     })
     const events: MemoryChipNavigationTarget[] = []
     const listener = (event: Event) => {
+      event.preventDefault()
+      expect(event.defaultPrevented).toBe(true)
       events.push((event as CustomEvent<MemoryChipNavigationTarget>).detail)
     }
     window.addEventListener(MEMORY_NAVIGATE_EVENT, listener)

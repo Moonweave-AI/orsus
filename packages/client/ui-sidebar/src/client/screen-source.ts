@@ -18,14 +18,86 @@ export interface SidebarScreenStateDetail {
   readonly active: boolean
 }
 
+/** Kind of the latest computer operation of a running full-screen session. */
+export type SidebarScreenOperationKind =
+  | 'click'
+  | 'type'
+  | 'key'
+  | 'scroll'
+  | 'move'
+  | 'drag'
+  | 'open'
+  | 'focus'
+  | 'look'
+  | 'select'
+  | 'other'
+
+/** Phase of a running full-screen session. */
+export type SidebarScreenRunningPhase = 'working' | 'paused' | 'review' | 'teaching'
+
+/** Progress of a full-screen session in which the agent is on this computer. */
+export interface SidebarScreenRunning {
+  readonly phase: SidebarScreenRunningPhase
+  /** Whether the full bar, not only its orb, is on screen. */
+  readonly barExpanded: boolean
+  readonly task?: string
+  readonly thought?: string
+  readonly operation?: { readonly kind: SidebarScreenOperationKind; readonly target?: string }
+}
+
+const RUNNING_PHASES: ReadonlySet<string> = new Set(['working', 'paused', 'review', 'teaching'])
+const OPERATION_KINDS: ReadonlySet<string> = new Set([
+  'click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'look', 'select', 'other',
+])
+/** Most characters accepted in one status text from the desktop shell. */
+const STATUS_TEXT_MAX_CHARS = 2000
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function statusText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= STATUS_TEXT_MAX_CHARS ? value : undefined
+}
+
+/**
+ * Read the running part of a desktop full-screen status pushed over the preload bridge.
+ * @param raw - Status value received from the desktop shell.
+ * @returns Running progress, or `undefined` when no agent is on the computer or the value is malformed.
+ */
+export function parseSidebarScreenRunning(raw: unknown): SidebarScreenRunning | undefined {
+  if (!isRecord(raw) || raw.running !== true || typeof raw.phase !== 'string' || !RUNNING_PHASES.has(raw.phase)) {
+    return undefined
+  }
+  const live = isRecord(raw.live) ? raw.live : {}
+  const task = statusText(live.task)
+  const thought = statusText(live.thought)
+  const rawOperation = isRecord(live.operation) ? live.operation : undefined
+  const target = statusText(rawOperation?.target)
+  const operation = rawOperation !== undefined && typeof rawOperation.kind === 'string' && OPERATION_KINDS.has(rawOperation.kind)
+    ? { kind: rawOperation.kind as SidebarScreenOperationKind, ...(target === undefined ? {} : { target }) }
+    : undefined
+  return {
+    phase: raw.phase as SidebarScreenRunningPhase,
+    barExpanded: raw.barExpanded === true,
+    ...(task === undefined ? {} : { task }),
+    ...(thought === undefined ? {} : { thought }),
+    ...(operation === undefined ? {} : { operation }),
+  }
+}
+
 /** Optional preload bridge exposed on `globalThis.orsusDesktop.screen`. */
 export interface DesktopScreenBridge {
   /** Open the desktop full-screen control bar. */
   open?(detail?: { readonly source?: string }): void | Promise<void>
   /** Read whether a full-screen control session is currently active. */
   isActive?(): boolean | Promise<boolean>
-  /** Subscribe to active-session changes from the desktop shell. */
-  subscribe?(listener: (state: { readonly active: boolean }) => void): () => void
+  /** Read the current full-screen status, including the running session's latest progress. */
+  status?(): Promise<unknown>
+  /** Stop the running full-screen session. */
+  stop?(): void | Promise<void>
+  /** Subscribe to active-session and status changes from the desktop shell. */
+  subscribe?(listener: (state: { readonly active: boolean; readonly status?: unknown }) => void): () => void
 }
 
 /** Optional Cordis service provided by the screen-bar plugin for opening and tracking screen sessions. */
@@ -44,6 +116,8 @@ export interface SidebarScreenView {
   readonly available: boolean
   /** Whether a full-screen control session is currently active. */
   readonly active: boolean
+  /** Latest progress while the agent is on this computer. */
+  readonly running?: SidebarScreenRunning
 }
 
 /** Configuration for {@link SidebarScreenSource}. */
@@ -95,6 +169,7 @@ export class SidebarScreenSource {
   private readonly bridge: DesktopScreenBridge | undefined
   private readonly target: EventTarget | undefined
   private readonly cleanups: (() => void)[] = []
+  private statusReceived = false
 
   /**
    * @param options - Optional Cordis screen entry service, desktop carrier facts, and event target.
@@ -115,9 +190,28 @@ export class SidebarScreenSource {
     if (this.bridge?.subscribe !== undefined) {
       const unsub = this.bridge.subscribe((state) => {
         if (!this.live) return
-        this.setActive(state.active)
+        this.statusReceived = this.statusReceived || state.status !== undefined
+        const current = this.store.getSnapshot()
+        const running = state.status === undefined ? current.running : parseSidebarScreenRunning(state.status)
+        this.update({
+          available: current.available,
+          active: state.active,
+          ...(running === undefined ? {} : { running }),
+        })
       })
       this.cleanups.push(unsub)
+    }
+
+    if (this.bridge?.status !== undefined) {
+      void this.bridge.status().then((status) => {
+        if (!this.live || this.statusReceived) return
+        const current = this.store.getSnapshot()
+        const running = parseSidebarScreenRunning(status)
+        const active = isRecord(status) && typeof status.active === 'boolean' ? status.active : current.active
+        this.update({ available: current.available, active, ...(running === undefined ? {} : { running }) })
+      }).catch(() => {
+        // Optional preload status probe degrades quietly; live events still update the status.
+      })
     }
 
     if (this.bridge?.isActive !== undefined) {
@@ -154,8 +248,9 @@ export class SidebarScreenSource {
       if (!this.live) return
       const serviceAvailable = service.available !== false
       const available = serviceAvailable || this.desktopPresent || this.bridge !== undefined
-      const active = service.active === undefined ? this.store.getSnapshot().active : service.active.getSnapshot()
-      this.update({ available, active })
+      const current = this.store.getSnapshot()
+      const active = service.active === undefined ? current.active : service.active.getSnapshot()
+      this.update({ available, active, ...(current.running === undefined ? {} : { running: current.running }) })
     }
     syncFromService()
     const unsub = service.active?.subscribe(syncFromService)
@@ -191,6 +286,14 @@ export class SidebarScreenSource {
     }
   }
 
+  /** Stop the running full-screen session from the Orsus window. */
+  stopScreen(): void {
+    if (this.bridge?.stop === undefined) return
+    void Promise.resolve(this.bridge.stop()).catch(() => {
+      // The desktop shell owns and reports stop failures on the bar.
+    })
+  }
+
   /** Detach all listeners and subscriptions. */
   dispose(): void {
     this.live = false
@@ -202,12 +305,18 @@ export class SidebarScreenSource {
 
   private setActive(active: boolean): void {
     const current = this.store.getSnapshot()
-    this.update({ available: current.available, active })
+    this.update({
+      available: current.available,
+      active,
+      ...(active && current.running !== undefined ? { running: current.running } : {}),
+    })
   }
 
   private update(next: SidebarScreenView): void {
     const current = this.store.getSnapshot()
-    if (current.available === next.available && current.active === next.active) return
-    this.store.set(next)
+    const running = next.active ? next.running : undefined
+    if (current.available === next.available && current.active === next.active
+      && JSON.stringify(current.running) === JSON.stringify(running)) return
+    this.store.set({ available: next.available, active: next.active, ...(running === undefined ? {} : { running }) })
   }
 }

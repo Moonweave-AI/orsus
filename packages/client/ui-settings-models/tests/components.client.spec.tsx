@@ -21,7 +21,7 @@ import {
 } from '../src/client/OrsusModelsEditor.tsx'
 import { apiKeyFailure } from '../src/client/apiKey.ts'
 import { SettingsDescribeMirror } from '@moonweaveai/orsus-client-ui-settings/src/client/settings-mirror.ts'
-import { deriveKeyRef, ModelsSettingsStore } from '../src/client/store.ts'
+import { deriveKeyRef, ModelsSettingsStore, onboardingReadiness } from '../src/client/store.ts'
 import { createModelsOperations, recommendedModelForProvider } from '../src/client/operations.ts'
 import type { ModelsOperations } from '../src/client/operations.ts'
 import type { ProviderRow } from '../src/client/store.ts'
@@ -2647,6 +2647,7 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
 
     // Empty state stays visible when Add Sheet opens, and EditorFooter is rendered inside Sheet's footer.
     const emptyScripted = scriptedFace()
+    emptyScripted.face.llm.listProviders.mockResolvedValue(remoteOk([{ id: 'orsus-official', name: 'Orsus' }]))
     emptyScripted.face.llm.listConfigurableProviders.mockResolvedValue(remoteOk([
       { provider: 'orsus-official', displayName: 'Orsus Gateway', settingsNs: 'llm-orsus', settingsPath: [] },
       { provider: 'deepseek', displayName: 'DeepSeek', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'deepseek'] },
@@ -2666,6 +2667,7 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
       new SettingsDescribeMirror(ctxWith(emptyScripted.face)),
     )
     await emptyController.load()
+    expect(onboardingReadiness(emptyController.store.getSnapshot())).toEqual({ kind: 'adapter-absent' })
     render(<ModelsSection
       controller={emptyController}
       useSnapshot={bindSnapshotSelector(emptyController.store)}
@@ -2680,11 +2682,51 @@ describe('fullPage default model picker, loading skeleton, sheet footer, and aut
     fireEvent.click(screen.getByRole('button', { name: en.add }))
     // Empty state remains mounted behind Sheet.
     expect(screen.getByText(en.emptyProviders)).toBeTruthy()
-    // OpenAI and DeepSeek sort ahead of Orsus Gateway in addable.
-    expect(optionNames(en.provider).slice(0, 3)).toEqual(['OpenAI', 'DeepSeek', 'Orsus Gateway'])
+    expect(optionNames(en.provider)).toEqual(['OpenAI', 'DeepSeek'])
     const dialog = screen.getByRole('dialog', { name: en.add })
     expect(within(dialog).getByRole('button', { name: en.apply })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: en.cancel })).toBeTruthy()
+  })
+
+  it('keeps a provider draft editable across a slow first model catalog and a page switch', async () => {
+    const scripted = scriptedFace()
+    const catalog = Promise.withResolvers<undefined>()
+    const modelCatalog = vi.fn(async () => {
+      await catalog.promise
+      return remoteOk({
+        default: { provider: 'openai', model: 'model' },
+        groups: [{ id: 'openai', name: 'OpenAI', models: [{ id: 'model', name: 'Model' }] }],
+        routableProviders: ['openai'], failures: [],
+      })
+    })
+    const face = { ...scripted.face, session: { modelCatalog } }
+    const ctx = ctxWith(face)
+    const controller = new ModelsSettingsStore(ctx, settingsSchema, new SettingsDescribeMirror(ctx))
+    const loading = controller.load()
+    const mount = () => render(<ModelsSection
+      controller={controller}
+      useSnapshot={bindSnapshotSelector(controller.store)}
+      operations={operationsWith(face)}
+      schema={settingsSchema}
+      t={t}
+      fullPage
+      renderSlot={() => null}
+    />)
+    try {
+      const initial = mount()
+      await screen.findByRole('button', { name: openaiCopy(en.editProvider) })
+      initial.unmount()
+      mount()
+      expect(screen.queryByTestId('models-loading-skeleton')).toBeNull()
+      expect(screen.queryByText(en.defaultModelEmpty)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: openaiCopy(en.editProvider) }))
+      fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'draft-value' } })
+      expect(modelCatalog).toHaveBeenCalledTimes(1)
+    } finally {
+      await act(async () => { catalog.resolve(undefined); await loading })
+    }
+    expect(selectValue(en.defaultModel)).toBe('OpenAI · Model')
+    expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).value).toBe('draft-value')
   })
 
   it('lists models in the Default Model selector and saves agent-default-model', async () => {

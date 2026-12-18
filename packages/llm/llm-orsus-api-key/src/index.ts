@@ -35,7 +35,7 @@ export function apply(ctx: Context, config: Config): void {
   }
   const settingsNs = ctx.fiber.entry?.options.id ?? name
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'Orsus Gateway', settingsNs, settingsPath: [], credentialRefs: [options().apiKeyEnv] },
+    { provider: PROVIDER, displayName: 'Messages API', settingsNs, settingsPath: [], credentialRefs: [options().apiKeyEnv] },
   ])
   ctx.llm.registerModelDiscovery(settingsNs, async (request, signal) => {
     if (request.provider !== undefined && request.provider !== PROVIDER) {
@@ -63,7 +63,7 @@ export function apply(ctx: Context, config: Config): void {
     return connection.models.filter(model => listed.has(model.id)).map(model => catalogModelInfo(PROVIDER, model))
   })
   registerOrsusProvider(ctx, PROVIDER, {
-    options, providerName: 'Orsus Gateway',
+    options, providerName: 'Messages API',
     resolveAuth: async connection => ({ headers: { 'x-api-key': await resolveApiKey(connection) } }),
     discoverModels: async (provider) => {
       const connection = options()

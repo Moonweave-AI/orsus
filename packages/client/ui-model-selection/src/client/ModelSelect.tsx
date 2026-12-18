@@ -20,10 +20,8 @@
  * metadata and the selected effort come from the Host rather than a
  * client-owned vocabulary. A rejected selection announces through the shared
  * transient Toast anchored to the composer card; the in-menu strip with
- * Retry remains the catalog-load surface. While the directory's pending
- * selection is unsettled, the trigger shows a spinner in place of its
- * chevron, and each row whose value that selection carries shows one in place
- * of its check mark.
+ * Retry remains the catalog-load surface. A pending choice shows one spinner on its visible
+ * row or on the trigger when that row is out of view.
  */
 import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@moonweaveai/orsus-client-ui-primitives'
 import {
@@ -153,6 +151,11 @@ export function ModelSelect(
     ], [reasoning, t])
   const { pending } = state
   const busy = pending !== null
+  const pendingRow = open && pending !== null && (
+    (pane === 'model' && visibleModels.some(choice => choice.provider === pending.provider && choice.model === pending.model))
+    || (pane === 'effort' && pending.provider === state.current?.provider && pending.model === state.current.model
+      && effortChoices.some(level => level.effort === pending.reasoningEffort))
+  )
 
   const reload = (): void => {
     lastActionRef.current = 'load'
@@ -494,7 +497,7 @@ export function ModelSelect(
           {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
         </span>
         {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
-        {busy
+        {busy && !pendingRow
           ? <StateDot state="ongoing" />
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
       </button>

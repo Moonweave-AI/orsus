@@ -114,6 +114,8 @@ export interface ModelsSettingsState {
   rows: readonly ProviderRow[]
   /** Namespace views by ns, for the editor's schema/layers/secrets. */
   namespaces: ReadonlyMap<string, SettingsNamespaceView>
+  /** Provider settings are usable while the first account and default model list is pending. */
+  catalogPending?: boolean
   /** Available model groups returned by the Host model catalog. */
   modelGroups?: readonly ModelProviderGroup[]
   /** Current default model selection reported by the Host model catalog. */
@@ -173,6 +175,15 @@ export function reasoningLevelChoices(
   return (keys?.list ?? []).map(entry => entry.value).filter((value): value is string => typeof value === 'string')
 }
 
+/**
+ * New DeepSeek credentials belong to the direct provider when installed.
+ * @param rows - the current provider directory.
+ * @returns whether the direct provider replaces legacy first-run setup.
+ */
+export function offersDirectDeepSeek(rows: readonly ProviderRow[]): boolean {
+  return rows.some(row => row.entry.provider === 'deepseek' && row.entry.settingsNs === 'llm-pi-ai')
+}
+
 /** The credential reference a resolved profile names (its `apiKeyEnv` field). */
 function apiKeyEnvOf(
   namespace: SettingsNamespaceView | undefined,
@@ -195,6 +206,7 @@ export class ModelsSettingsStore {
 
   /** Latest load wins; an older response never overwrites a newer one. */
   private generation = 0
+  private settingsDependencies?: ReadonlySet<string>
   /** Callers follow the current refresh's outcome, including callers whose read was superseded. */
   private readonly pendingLoads = new Set<PromiseWithResolvers<void>>()
 
@@ -211,9 +223,17 @@ export class ModelsSettingsStore {
   ) {}
 
   /**
-   * Refresh the whole page snapshot: the provider directory and the mirror's
-   * settings answer in parallel, then one batched credential describe over
-   * every referenced ref. Provider failure or absence of an initial settings
+   * Include every namespace until the initial provider directory is known.
+   * @param ns - changed settings namespace.
+   * @returns whether the directory or either model editor consumes that namespace.
+   */
+  usesSettings(ns: string): boolean {
+    return this.settingsDependencies?.has(ns) ?? true
+  }
+
+  /**
+   * Read the catalog concurrently with the provider, settings and credential
+   * join. Provider failure or absence of an initial settings
    * answer keeps the last good rows and surfaces an error; a failed settings
    * refresh reuses the mirror's held view. Concurrent callers resolve only
    * after the current refresh publishes its ready or error snapshot.
@@ -226,14 +246,16 @@ export class ModelsSettingsStore {
     const generation = ++this.generation
     void this.read(generation).then(
       () => { this.settleLoads(generation, (load) => { load.resolve() }) },
-      (error: unknown) => { this.settleLoads(generation, (load) => { load.reject(error) }) },
+      (error: unknown) => {
+        if (generation === this.generation) this.failLoad(error instanceof Error ? error.message : String(error))
+        this.settleLoads(generation, (load) => { load.reject(error) })
+      },
     )
     return pending.promise
   }
 
-  /** Publish one joined answer; stale answers leave the current refresh in charge. */
-  private async read(generation: number): Promise<void> {
-    this.store.update((s) => { s.status = 'loading'; s.error = null })
+  /** Resolve references as soon as both the provider directory and settings are available. */
+  private async readProviders(generation: number) {
     const [registered, declared] = await Promise.all([
       this.ctx.remote.llm.listProviders(),
       this.ctx.remote.llm.listConfigurableProviders(),
@@ -250,6 +272,7 @@ export class ModelsSettingsStore {
       return
     }
     const providers = joinProviderDirectory(registered.value, declared.value)
+    this.settingsDependencies = new Set(['agent-default-model', 'llm-pi-ai', ...providers.map(entry => entry.settingsNs)])
     const writable = mirrored.view.writable
     const views: readonly SettingsNamespaceView[] = mirrored.view.namespaces
     const namespaces = new Map(views.map(view => [view.ns, view]))
@@ -269,20 +292,13 @@ export class ModelsSettingsStore {
         credential: undefined,
       }
     })
-    const catalog = await readModelCatalog(this.ctx)
-    if (generation !== this.generation) return
-    const modelGroups = catalog?.ok ? catalog.value.groups : []
-    const defaultModel = catalog?.ok ? catalog.value.default : undefined
-    for (const row of rows) {
-      if (row.entry.provider === 'orsus-account') row.accountAvailable = catalog?.ok === true
-        && modelGroups.some(group => group.id === 'orsus-account' && group.models.length > 0)
-    }
     const refs = [...new Set(rows.filter(row => row.entry.provider !== 'orsus-account').flatMap(row =>
       row.apiKeyEnv === undefined ? [deriveKeyRef(row.entry.provider), ...row.entry.nativeAuth?.env ?? []] : [row.apiKeyEnv]))]
     const credentials: Record<string, CredentialInfo> = {}
     let credentialError: string | null = null
     // credentials.describe accepts at most 64 references per request.
     for (let index = 0; index < refs.length; index += 64) {
+      if (generation !== this.generation) return
       const response = await this.ctx.remote.credentials.describe(refs.slice(index, index + 64))
       // Credential state is an enrichment for the Models page: a failure
       // degrades the badge instead of failing the load. The onboarding
@@ -290,30 +306,58 @@ export class ModelsSettingsStore {
       if (response.ok) Object.assign(credentials, response.value)
       else { credentialError = response.error.message; break }
     }
-    if (generation !== this.generation) return
-    this.store.update((s) => {
-      s.status = 'ready'
-      s.error = null
-      s.credentialError = credentialError
-      s.writable = writable
-      s.rows = rows.filter(row => row.entry.provider !== 'orsus-account' || row.accountAvailable === true).map((row) => {
-        if (row.entry.provider === 'orsus-account') return row
-        const named = row.apiKeyEnv === undefined ? undefined : credentials[row.apiKeyEnv]
-        const derived = row.apiKeyEnv !== undefined ? undefined : credentials[deriveKeyRef(row.entry.provider)]
-        return {
-          ...row,
-          ...named === undefined ? {} : { credential: named },
-          ...derived === undefined ? {} : { derivedCredential: derived },
-          ...credentialError === null ? { credentialChecks: Object.fromEntries(
-            (row.apiKeyEnv === undefined ? row.entry.nativeAuth?.env ?? [] : [row.apiKeyEnv])
-              .flatMap((ref) => {
-                const info = credentials[ref]
-                return info === undefined ? [] : [[ref, info] as const]
-              }),
-          ) } : {},
-        }
+    const joined = rows.filter(row => row.entry.provider !== 'orsus-account').map((row) => {
+      const named = row.apiKeyEnv === undefined ? undefined : credentials[row.apiKeyEnv]
+      const derived = row.apiKeyEnv !== undefined ? undefined : credentials[deriveKeyRef(row.entry.provider)]
+      return {
+        ...row,
+        ...named === undefined ? {} : { credential: named },
+        ...derived === undefined ? {} : { derivedCredential: derived },
+        ...credentialError === null ? { credentialChecks: Object.fromEntries(
+          (row.apiKeyEnv === undefined ? row.entry.nativeAuth?.env ?? [] : [row.apiKeyEnv])
+            .flatMap((ref) => {
+              const info = credentials[ref]
+              return info === undefined ? [] : [[ref, info] as const]
+            }),
+        ) } : {},
+      }
+    })
+    return { rows: joined, account: rows.find(row => row.entry.provider === 'orsus-account'), namespaces, writable, credentialError }
+  }
+
+  /** Keep account availability and default choices together, without blocking edits to other providers. */
+  private async read(generation: number): Promise<void> {
+    this.store.update((s) => { s.status = 'loading'; s.error = null; delete s.catalogPending })
+    const catalogStatus = { pending: true }
+    const catalogRead = readModelCatalog(this.ctx).then(
+      (value) => { catalogStatus.pending = false; return { value } },
+      (error: unknown) => { catalogStatus.pending = false; return { error } },
+    )
+    const providers = await this.readProviders(generation)
+    if (generation !== this.generation || providers === undefined) return
+    const { account, ...page } = providers
+    if (catalogStatus.pending && this.store.getSnapshot().rows.length === 0) {
+      this.store.update((s) => {
+        Object.assign(s, page)
+        s.status = 'ready'
+        s.catalogPending = true
+        delete s.modelGroups
+        delete s.defaultModel
       })
-      s.namespaces = namespaces
+    }
+    const result = await catalogRead
+    if (generation !== this.generation) return
+    if ('error' in result) throw result.error
+    const catalog = result.value
+    const modelGroups = catalog?.ok ? catalog.value.groups : []
+    const defaultModel = catalog?.ok ? catalog.value.default : undefined
+    this.store.update((s) => {
+      Object.assign(s, page)
+      s.status = 'ready'
+      delete s.catalogPending
+      if (account !== undefined && modelGroups.some(group => group.id === 'orsus-account' && group.models.length > 0)) {
+        s.rows = [{ ...account, accountAvailable: true }, ...page.rows]
+      }
       s.modelGroups = modelGroups
       if (defaultModel !== undefined) s.defaultModel = defaultModel
       else delete s.defaultModel
@@ -332,6 +376,7 @@ export class ModelsSettingsStore {
   private failLoad(message: string): void {
     this.store.update((s) => {
       s.status = 'error'
+      delete s.catalogPending
       s.error = message
     })
   }
@@ -381,6 +426,7 @@ export type OnboardingReadiness =
  * @returns the onboarding state without reading a parallel fact source.
  */
 export function onboardingReadiness(state: ModelsSettingsState): OnboardingReadiness {
+  if (state.catalogPending) return { kind: 'loading' }
   if ((state.status === 'idle' || state.status === 'loading') && state.rows.length === 0) {
     return { kind: 'loading' }
   }
@@ -391,6 +437,8 @@ export function onboardingReadiness(state: ModelsSettingsState): OnboardingReadi
     }
   }
   if (state.rows.some(providerUsable)) return { kind: 'provider-ready' }
+  // With a provider picker, first use starts there instead of requesting the legacy single-provider key.
+  if (offersDirectDeepSeek(state.rows)) return { kind: 'adapter-absent' }
   const row = state.rows.find(candidate =>
     candidate.entry.provider === 'orsus-official'
     && candidate.entry.settingsNs === 'llm-orsus'

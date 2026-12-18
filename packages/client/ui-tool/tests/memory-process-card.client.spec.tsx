@@ -111,6 +111,54 @@ describe('MemoryRow interactive trace card', () => {
     return render(<MemoryRow {...props} />)
   }
 
+  it('displays the remembered statements, source excerpts and gaps when the engine returns no stage scores', () => {
+    const block = makeResult('memory_recall', { query: 'Atlas' }, {
+      count: 1,
+      sourceEvidenceCount: 2,
+      unresolvedGaps: ['Which date did the owner approve?'],
+      recalledFacts: [{ id: 'fact-42', statement: 'Atlas ships on Fridays.' }],
+      retrievalTrace: { scoreBreakdown: [] },
+    })
+    const view = renderMemoryRow('memory_recall', block)
+    expect(view.container.textContent).toContain('2 source excerpts')
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+    const card = view.container.querySelector('[data-memory-trace="recall"]')
+    expect(card?.textContent).toContain('Atlas ships on Fridays.')
+    expect(card?.textContent).toContain('Which date did the owner approve?')
+    expect(card?.textContent).not.toContain('No matching memories found')
+  })
+
+  it('distinguishes a source-only reply from an empty recall', () => {
+    const block = makeResult('memory_recall', { query: 'Atlas' }, {
+      count: 0, sourceEvidenceCount: 1, retrievalTrace: { scoreBreakdown: [] },
+    })
+    const view = renderMemoryRow('memory_recall', block)
+    expect(view.container.textContent).toContain('1 source excerpt')
+    expect(view.container.textContent).not.toContain('0 facts')
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+    expect(view.container.textContent).not.toContain('No matching memories found')
+    const empty = renderMemoryRow('memory_recall', makeResult('memory_recall', { query: 'none' }, { count: 0 }))
+    fireEvent.click(empty.container.querySelector('[data-expandable]')!)
+    expect(empty.container.textContent).toContain('No matching memories found')
+  })
+
+  it('shows an approved closure receipt without offering restoration', () => {
+    const block = makeResult('memory_request_forget', { factId: 'fact-1', reason: 'retired' }, {
+      status: 'forgotten',
+      requestId: 'del-1',
+      deletionReceipt: { deletionReceiptId: 'del-1', purgedFactsCount: 2, purgedObservationsCount: 3 },
+    })
+    const view = renderMemoryRow('memory_request_forget', block)
+    expect(view.container.textContent).toContain('Forgotten')
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+    const card = view.container.querySelector('[data-memory-trace="forget"]')
+    expect(card?.textContent).toContain('del-1')
+    expect(card?.textContent).toContain('2 facts')
+    expect(card?.textContent).toContain('3 observations')
+    expect(card?.textContent).not.toContain('Restorable')
+    expect(card?.textContent).not.toContain('Pending review')
+  })
+
   it('expands memory_recall into searched layers, stage scoring bars, token budget, and contradiction alerts', () => {
     const block = makeResult('memory_recall', { query: 'Atlas deployment' }, {
       count: 1,

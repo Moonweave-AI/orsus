@@ -298,7 +298,7 @@ describe('CU-16 composer components & slot wiring', () => {
     expect(dismiss).toHaveBeenCalledTimes(1)
   })
 
-  it('wires composer screen button, takeover bar, and unverified stop notice through applyChat slots', async () => {
+  it('keeps contextual takeover and stop notices without a second screen launcher', async () => {
     const SID = 'sess-cu16' as SessionId
     const open = vi.fn()
     const handBack = vi.fn()
@@ -390,11 +390,9 @@ describe('CU-16 composer components & slot wiring', () => {
 
     try {
       const view = runtime.renderRoot()
-      const screenBtn = view.container.querySelector('[data-composer-screen-action]')!
-      expect(screenBtn.textContent).toContain('Do it on my screen')
-      fireEvent.click(screenBtn)
-      expect(open).toHaveBeenCalledWith({ source: 'composer', sessionId: SID })
-      expect(openEvents).toEqual([{ source: 'composer', sessionId: SID }])
+      expect(view.container.querySelector('[data-composer-screen-action]')).toBeNull()
+      expect(open).not.toHaveBeenCalled()
+      expect(openEvents).toEqual([])
 
       expect(view.container.querySelector('[data-computer-takeover-bar]')).not.toBeNull()
       expect(view.container.querySelector('[data-unverified-stop-notice="targetDrifted"]')).not.toBeNull()
@@ -417,9 +415,8 @@ describe('CU-16 composer components & slot wiring', () => {
       })
 
       act(() => { activeStore.set(true) })
-      await waitFor(() => {
-        expect(view.container.querySelector('[data-composer-screen-action] [data-screen-active-dot="true"]')).not.toBeNull()
-      })
+      expect(view.container.querySelector('[data-composer-screen-action]')).toBeNull()
+      expect(openEvents).toEqual([{ source: 'notice', sessionId: SID }])
     } finally {
       window.removeEventListener(CHAT_SCREEN_OPEN_EVENT, onOpen)
       window.removeEventListener(COMPUTER_TAKEOVER_HAND_BACK_EVENT, onHandBack)

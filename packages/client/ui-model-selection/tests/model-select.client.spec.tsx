@@ -342,7 +342,7 @@ describe('ModelSelect reasoning effort', () => {
     expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Orsus-V4-Flash' }))
   })
 
-  it('spins on the trigger and the chosen model row until the selection settles, across pane changes', async () => {
+  it('moves the single pending indicator from the chosen row to the trigger across pane changes', async () => {
     const groups = [{
       id: 'orsus-official',
       name: 'Orsus',
@@ -369,9 +369,9 @@ describe('ModelSelect reasoning effort', () => {
     fireEvent.click(trigger)
     fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: /DeepSeek-V4-Pro/ }))
-    expect(spinners()).toHaveLength(2)
+    expect(spinners()).toHaveLength(1)
     expect(screen.getByRole('menuitemradio', { name: /DeepSeek-V4-Pro/ }).querySelector('[data-state="ongoing"]')).not.toBeNull()
-    expect(trigger.querySelector('[data-state="ongoing"]')).not.toBeNull()
+    expect(trigger.querySelector('[data-state="ongoing"]')).toBeNull()
     expect(trigger.getAttribute('aria-busy')).toBe('true')
 
     // Leaving the pane unmounts the row; the trigger keeps the feedback.

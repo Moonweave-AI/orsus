@@ -79,7 +79,7 @@ export async function apply(ctx: Context, config: HostPluginConfig): Promise<voi
       const { default: serveStatic } = await import('serve-static')
       disposers.push(publishCordisTree(ctx, handle.source, {
         maxNodes: spec.maxCordisNodes,
-        maxBytes: spec.maxSourceFrameBytes - 4_096,
+        maxBytes: spec.maxSourceFrameBytes,
       }))
       disposers.push(ctx.provide('inspector', createInspectorService(handle.source)))
       disposers.push(ctx.on('webserver/index-inject', (table: IndexInjection[]) => {

@@ -13,12 +13,12 @@ import {
 } from './scaffold.ts'
 import { newEnglishPage } from './support.ts'
 
-const profile = new URL('../../../packages/experimental/org-profile/', import.meta.url)
+const profile = new URL('../../../packages/experimental/org-system-profile/', import.meta.url)
 const sourceId = '11111111-2222-4333-8444-555555555555'
 const sourceTitle = 'Release research conversation'
 const recordCount = 180
 
-it('renders redesigned Linear List, pagination, Sources, Inspector, zero-overlap Barnes-Hut Force Graph, Ask Memory, Dark mode, and mobile zero-overflow', async () => {
+it('persists project edits, controls recall and deletion, and navigates Memory lists, sources, graphs and Ask across viewports', async () => {
   const host = await launchWebScaffold({
     extraOverlayPath: fileURLToPath(new URL('cordis.patch.yml', profile)),
     extraInstallAnchors: [fileURLToPath(new URL('package.json', profile))],
@@ -28,6 +28,9 @@ it('renders redesigned Linear List, pagination, Sources, Inspector, zero-overlap
     const fixturePath = await selectedSessionFixture(fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url)))
     const fixture = (await readFile(fixturePath, 'utf8')).replaceAll('Reply with the single word', sourceTitle)
     const sessionId = await seedSession(host, fixture, sourceId)
+    const workspace = await host.ctx.workspaceRegistry.create(host.workspaceCwd)
+    await host.ctx.spaceRegistry.setMount(space.id, workspace.id)
+    await workspace.attachSession(sessionId)
     const resident = ResidentId(`space:${space.id}`)
     for (let index = 0; index < recordCount; index++) {
       const entity = `Research topic ${String(index % 12 + 1).padStart(2, '0')}`
@@ -48,12 +51,19 @@ it('renders redesigned Linear List, pagination, Sources, Inspector, zero-overlap
       const page = await newEnglishPage(browser)
       await page.setViewportSize({ width: 1280, height: 800 })
       const tripwire = watchConsole(page)
+      await page.addInitScript((id) => { localStorage.setItem('orsus.guidedTour.seen.' + id, '1') }, space.id)
       await page.goto(host.authenticatedUrl, { waitUntil: 'load' })
+      const tour = page.getByRole('button', { name: 'Close guided tour', exact: true })
+      if (await tour.isVisible()) await tour.click()
+      await page.getByRole('button', { name: 'Switch Space', exact: true }).click()
+      await page.getByRole('menuitem').filter({ has: page.getByText(space.title, { exact: true }) }).click()
+      page.setDefaultTimeout(12_000)
       await page.getByRole('button', { name: 'Memory', exact: true }).click()
 
       const explorer = page.getByRole('region', { name: 'Memories', exact: true })
       const records = explorer.locator('[data-memory-card]')
-      await expect.poll(() => records.count()).toBe(150)
+      await records.nth(149).waitFor({ state: 'attached' })
+      expect(await records.count()).toBe(150)
 
       // Readable conversation title is displayed and raw Session UUID never leaks into UI copy
       expect(await explorer.innerText()).not.toContain(sourceId)
@@ -83,7 +93,8 @@ it('renders redesigned Linear List, pagination, Sources, Inspector, zero-overlap
       expect(lastBox).not.toBeNull()
       expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(800)
       await explorer.getByRole('button', { name: 'Load more memories', exact: true }).click()
-      await expect.poll(() => records.count()).toBe(recordCount)
+      await records.nth(recordCount - 1).waitFor({ state: 'attached' })
+      expect(await records.count()).toBe(recordCount)
       await records.last().scrollIntoViewIfNeeded()
       const moreBox = await records.last().boundingBox()
       expect(moreBox).not.toBeNull()
@@ -123,17 +134,89 @@ it('renders redesigned Linear List, pagination, Sources, Inspector, zero-overlap
       }
       await explorer.getByRole('button', { name: 'Back to Global graph', exact: true }).click()
 
+      await explorer.locator('[data-memory-view-tab="list"]').click()
+      const original = 'Rainfall release check belongs to project Aurora.'
+      const revised = 'Rainfall release check belongs to project Aurora on Friday.'
+      await explorer.getByRole('button', { name: 'New memory', exact: true }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel('Memory statement').fill(original)
+      await dialog.getByLabel('Scope', { exact: true }).selectOption('project')
+      await dialog.getByLabel('Tags (comma-separated, optional)').fill('Aurora, release')
+      await dialog.getByRole('button', { name: 'Save memory' }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      const projectOnly = explorer.locator('[data-memory-nav="layer:project"]')
+      await projectOnly.click()
+      await records.getByText(original, { exact: true }).click()
+      const details = explorer.getByLabel('Memory details', { exact: true })
+      await details.getByRole('button', { name: 'Edit', exact: true }).click()
+      await details.getByLabel('Memory statement').fill(revised)
+      const tags = details.getByLabel('Tags (comma-separated, optional)')
+      expect(await tags.inputValue()).toBe('Aurora, release')
+      await tags.fill('')
+      await details.getByRole('button', { name: 'Save', exact: true }).click()
+      await records.getByText(revised, { exact: true }).waitFor()
+      await details.getByRole('button', { name: 'Pin', exact: true }).click()
+      await details.getByRole('button', { name: 'Unpin', exact: true }).waitFor()
+      await details.getByRole('button', { name: 'Pause recall', exact: true }).click()
+      await details.getByRole('button', { name: 'Resume recall', exact: true }).waitFor()
+      await details.getByRole('button', { name: 'Close', exact: true }).click()
+      await explorer.locator('[data-memory-nav="pinned"]').click()
+      await records.getByText(revised, { exact: true }).click()
+      await details.getByRole('button', { name: 'Resume recall', exact: true }).click()
+      await details.getByRole('button', { name: 'Pause recall', exact: true }).waitFor()
+      await details.getByRole('button', { name: 'Close', exact: true }).click()
+      await page.reload({ waitUntil: 'load' })
+      if (!await explorer.isVisible()) await page.getByRole('button', { name: 'Memory', exact: true }).click()
+      await projectOnly.click()
+      await records.getByText(revised, { exact: true }).click()
+      await details.getByRole('button', { name: 'Unpin', exact: true }).waitFor()
+      await details.getByRole('button', { name: 'Edit', exact: true }).click()
+      expect(await tags.inputValue()).toBe('')
+      await details.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await details.getByRole('button', { name: 'Close', exact: true }).click()
+      const traces: string[] = []
+      page.on('request', (request) => {
+        if (request.url().endsWith('/api/knowledgePage/traceRecall')) traces.push(request.url())
+      })
+      await explorer.getByRole('button', { name: /Search or ask/ }).click()
+      await page.getByRole('tab', { name: 'Ask memory', exact: true }).click()
+      const question = page.getByRole('textbox', { name: 'Ask Memory', exact: true })
+      await question.fill('Rainfall')
+      await question.press('Enter')
+      await page.getByRole('heading', { name: 'Answer', exact: true }).waitFor()
+      expect(traces).toHaveLength(1)
+      await page.keyboard.press('Escape')
+      await records.getByText(revised, { exact: true }).click()
+      await details.getByRole('button', { name: 'Delete', exact: true }).click()
+      await explorer.locator('[data-deletion-receipt]').waitFor()
+      await records.getByText(revised, { exact: true }).waitFor({ state: 'detached' })
+      await explorer.locator('[data-memory-nav="all"]').click()
+      await records.nth(149).waitFor({ state: 'attached' })
+      await explorer.locator('[data-memory-view-tab="graph"]').click()
+      await graphCanvas.waitFor()
+
       // Dark mode verification
       await page.emulateMedia({ colorScheme: 'dark' })
+      if (shots !== undefined) await page.screenshot({ path: join(shots, 'memory-graph-dark.png'), animations: 'disabled' })
+      await explorer.locator('[data-memory-view-tab="list"]').click()
+      await explorer.getByRole('button', { name: 'Dismiss receipt', exact: true }).click()
       if (shots !== undefined) {
-        await page.screenshot({ path: join(shots, 'memory-graph-dark.png'), animations: 'disabled' })
-        await explorer.locator('[data-memory-view-tab="list"]').click()
         await page.screenshot({ path: join(shots, 'memory-list-dark.png'), animations: 'disabled' })
       }
 
       // 390x844 mobile viewport zero horizontal overflow
       await page.setViewportSize({ width: 390, height: 844 })
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+      for (const section of ['procedures', 'review', 'models', 'entities', 'sources', 'pinned', 'layer:space', 'all']) {
+        const tab = explorer.locator('[data-memory-nav="' + section + '"]')
+        await tab.click()
+        expect(await tab.getAttribute('aria-current')).toBe('page')
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+      }
+      await records.nth(149).waitFor({ state: 'attached' })
+      expect(await explorer.getByRole('alert').count()).toBe(0)
+      await explorer.getByRole('button', { name: /Search or ask/ }).click()
+      await page.getByRole('textbox', { name: 'Search & ask memory', exact: true }).waitFor()
+      await page.keyboard.press('Escape')
       if (shots !== undefined) {
         await page.screenshot({ path: join(shots, 'memory-mobile-dark.png'), animations: 'disabled' })
       }

@@ -84,6 +84,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
         ok: true as const,
         value: {
           default: defaultSelection,
+          settingsNamespaces: ['agent-default-model', 'llm-orsus'],
           routableProviders: routable ? ['orsus-official'] : [],
           groups: routable ? groups : [],
           failures: [],
@@ -351,6 +352,38 @@ describe('ui-model-selection dual entry', () => {
     expect(b.calls.models).toBe(1)
   })
 
+  it('ignores unrelated preferences and coalesces provider notifications in the same turn', async () => {
+    const b = await bench()
+    try {
+      b.remote.emit('settings/document-updated', ['appearance', 2])
+      await Promise.resolve()
+      expect(b.calls.models).toBe(1)
+      b.remote.emit('settings/document-updated', ['llm-orsus', 4])
+      b.remote.emit('credentials/record-updated', ['ORSUS_API_KEY'])
+      b.remote.emit('llm/adapters-updated', [])
+      await Promise.resolve()
+      expect(b.calls.models).toBe(2)
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
+  })
+
+  it('clears pending on a rejected transport and permits another selection', async () => {
+    const b = await bench()
+    try {
+      b.mint('s1')
+      const face = b.seat().inject!(sid('s1'))
+      const selection = { provider: 'orsus-official', model: 'deepseek-v4-pro' }
+      vi.spyOn(b.remote.session, 'selectModel').mockRejectedValueOnce(new Error('connection lost'))
+      await expect(face.select(selection)).resolves.toMatchObject({ ok: false, error: { code: 'gateway/internal' } })
+      expect(face.directory.getSnapshot()).toMatchObject({ pending: null, status: 'error' })
+      await expect(face.select(selection)).resolves.toMatchObject({ ok: true })
+      expect(face.directory.getSnapshot()).toMatchObject({ pending: null, current: selection })
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
+  })
+
   it('drops a pending selection on connection reset and ignores its late settlement', async () => {
     const b = await bench()
     b.mint('s1')
@@ -383,7 +416,7 @@ describe('ui-model-selection dual entry', () => {
     })
   })
 
-  it('retains the selected model while refreshing its catalog', async () => {
+  it('shows the newly confirmed selection while refreshing its catalog', async () => {
     const b = await bench()
     b.mint('s1')
     const face = b.seat().inject!(sid('s1'))
@@ -396,7 +429,7 @@ describe('ui-model-selection dual entry', () => {
       next: { provider: 'orsus-official', model: 'deepseek-v4-pro' },
     })
     expect(face.directory.getSnapshot()).toMatchObject({
-      current: { provider: 'orsus-official', model: 'orsus-v4-flash' },
+      current: { provider: 'orsus-official', model: 'deepseek-v4-pro' },
       groups: GROUPS,
       routable: null,
       status: 'loading',

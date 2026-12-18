@@ -270,7 +270,7 @@ describe('request-level dynamic configuration', () => {
       maxDelayMs: 100,
       jitterRatio: 0.2,
     })
-    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+    expect(ctx.llm.listProviders()).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
     expect(observed).toEqual([['orsus-official']])
   })
 

@@ -12,7 +12,7 @@ import { ToolRow } from '../components/ToolRow.tsx'
 import {
   MEMORY_NAVIGATE_EVENT, MEMORY_PANEL_ID, memoryChipModel, type MemoryChipNavigationTarget,
 } from '../models/memory-chip-model.ts'
-import { memoryProcessCardModel, type MemoryProcessCardModel } from '../models/memory-process-model.ts'
+import { memoryForgetStatusKeys, memoryProcessCardModel, memoryRecallCounts, type MemoryProcessCardModel } from '../models/memory-process-model.ts'
 import { toolRowModel, toolTiming } from '../models/tool-call-model.ts'
 
 type MemoryRowInjected = {
@@ -59,7 +59,7 @@ function memoryRowSummarySuffix(
 ): string | null {
   if (card === null) return null
   if (card.operation === 'recall') {
-    const parts: string[] = [tm('metric.facts', { count: card.count })]
+    const parts = memoryRecallCounts(card, tm)
     if (card.pprHops > 0) parts.push(tm('metric.hops', { hops: card.pprHops }))
     if (card.tokenBudgetMax > 0) parts.push(tm('metric.tokens', { used: card.tokenBudgetUsed, max: card.tokenBudgetMax }))
     return parts.join(' · ')
@@ -77,12 +77,7 @@ function memoryRowSummarySuffix(
     return parts.join(' · ')
   }
   if (card.operation === 'forget') {
-    const statusKey: MemoryToolKey = card.status === 'archived'
-      ? 'status.archived'
-      : card.status === 'already-pending'
-        ? 'status.alreadyPending'
-        : 'status.pending'
-    return tm(statusKey)
+    return tm(memoryForgetStatusKeys[card.status])
   }
   return [
     tm('metric.promoted', { count: card.promoted }),
@@ -90,9 +85,9 @@ function memoryRowSummarySuffix(
   ].join(' · ')
 }
 
-function dispatchMemoryNavigateEvent(target: MemoryChipNavigationTarget): void {
-  if (typeof globalThis.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return
-  globalThis.dispatchEvent(new CustomEvent(MEMORY_NAVIGATE_EVENT, { detail: target }))
+function dispatchMemoryNavigateEvent(target: MemoryChipNavigationTarget): boolean {
+  if (typeof globalThis.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return false
+  return !globalThis.dispatchEvent(new CustomEvent(MEMORY_NAVIGATE_EVENT, { detail: target, cancelable: true }))
 }
 
 function trySelectMemoryPanel(ctx: Context): void {
@@ -120,10 +115,9 @@ function createMemoryNavigator(ctx: Context): (target: MemoryChipNavigationTarge
       : undefined
     if (typeof navigation?.openFact === 'function') {
       navigation.openFact(target)
-    } else {
+    } else if (!dispatchMemoryNavigateEvent(target)) {
       trySelectMemoryPanel(ctx)
     }
-    dispatchMemoryNavigateEvent(target)
   }
 }
 

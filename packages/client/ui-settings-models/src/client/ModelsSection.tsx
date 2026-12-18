@@ -29,7 +29,7 @@ import type { LlmNativeAuth, SettingsNamespaceView } from '@moonweaveai/orsus-ap
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
-import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
+import { deriveKeyRef, offersDirectDeepSeek, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations, ProbeOutcome, RemovalImpactOutcome } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
@@ -480,9 +480,11 @@ function Loaded({ injected, renderSlot, fullPage }: {
   const anyUsable = state.rows.some(providerUsable)
   const configured = state.rows.filter(providerAdded)
   const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
+  const directDeepSeek = offersDirectDeepSeek(state.rows)
   const addable: AddableRow[] = state.rows.flatMap((row) => {
     const namespace = state.namespaces.get(row.entry.settingsNs)
-    return namespace === undefined || providerAdded(row) || row.entry.provider === 'orsus-account' ? [] : [{ row, namespace }]
+    if (row.entry.provider === 'orsus-account' || (directDeepSeek && row.entry.provider === 'orsus-official')) return []
+    return namespace === undefined || providerAdded(row) ? [] : [{ row, namespace }]
   }).toSorted((left, right) => featuredAddableRank(left.row.entry.provider) - featuredAddableRank(right.row.entry.provider))
   // Hand-declared routes live in the pi-ai namespace, which is also the only
   // one whose schema names the protocols one may speak; without it mounted
@@ -589,7 +591,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
     <div className={styles['section']} data-full-page={fullPage || undefined}>
       {!fullPage && <h2 className={styles['title']}>{t('title')}</h2>}
       {fullPage ? (
-        <section className={styles['defaultModelCard']} aria-label={t('defaultModel')}>
+        <section className={styles['defaultModelCard']} aria-label={t('defaultModel')} aria-busy={state.catalogPending}>
           <div className={styles['defaultModelHeader']}>
             <div className={styles['defaultModelCopy']}>
               <h3>{t('defaultModel')}</h3>
@@ -607,7 +609,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
               />
             ) : null}
           </div>
-          {defaultModelOptions.length === 0 ? <p className={styles['defaultModelEmpty']}>{t('defaultModelEmpty')}</p> : null}
+          {!state.catalogPending && defaultModelOptions.length === 0 ? <p className={styles['defaultModelEmpty']}>{t('defaultModelEmpty')}</p> : null}
           {defaultNotice?.kind === 'saved' ? <p className={styles['savedNotice']} role="status">{t('defaultModelSaved')}</p> : null}
           {defaultNotice?.kind === 'error' ? (
             <p className={styles['error']} role="alert">
@@ -628,7 +630,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
             {providerCopy(t('savedProvider'), savedIdentity)}
           </p>
         )}
-      {fullPage && configured.length === 0 && addButton !== null ? (
+      {fullPage && !state.catalogPending && configured.length === 0 && addButton !== null ? (
         <EmptyState compact {...(styles['emptyCard'] === undefined ? {} : { className: styles['emptyCard'] })} icon={<IconSparkleRegular size={20} />} title={t('emptyProviders')} />
       ) : null}
       <ul className={styles['rows']}>

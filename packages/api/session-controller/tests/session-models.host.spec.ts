@@ -414,6 +414,7 @@ describe('Web session model selection', () => {
     const remote = createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'orsus-official', model: 'deepseek-chat' }), cwd: '/tmp' })
 
     const catalog = expectValue(await remote.modelCatalog())
+    expect(catalog.settingsNamespaces).toContain('agent-default-model')
     expect(currentSelection(ctx, sessionId)).toEqual({
       provider: 'orsus-official',
       model: 'private-preview',

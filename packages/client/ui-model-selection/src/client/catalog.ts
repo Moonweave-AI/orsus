@@ -92,10 +92,14 @@ export class ModelCatalogDirectory {
     this.store.set({ value, status: 'idle', error: null })
   }
 
-  /** Invalidate and reload the catalog after a Host-side model input changes. */
+  /** Publish invalidation immediately and share one reload for synchronous change notifications. */
   refresh(): void {
+    if (this.store.getSnapshot().status === 'idle') return
     this.invalidate()
-    void this.load().catch(() => { /* the selector exposes the shared error */ })
+    const generation = this.generation
+    queueMicrotask(() => {
+      if (this.generation === generation) void this.load().catch(() => { /* the selector exposes the shared error */ })
+    })
   }
 
   /** Clear Host-specific values and load the replacement Host generation. */

@@ -11,7 +11,7 @@ Desktop product events use the optional [product analytics service](../product-a
 
 ## Summary
 
-Use the sidebar to switch Spaces, search or start a Session, and browse pages, files, and Sessions. Collapse groups individually or collapse the sidebar to free screen space. Open Settings from the account menu at the bottom of the sidebar.
+Use the sidebar to switch Spaces, search or start a Session, and browse pages, files, and Sessions. Collapse groups individually or collapse the sidebar to free screen space. Open Settings from the account menu at the bottom of the sidebar. On Desktop, the icon beside the account opens full-screen control. A dot indicates an active session. While the agent is on the computer, the expanded sidebar footer shows its phase, latest operation, and latest thought; select it to bring the full-screen bar back, or stop the session there.
 
 ## Table of Contents
 

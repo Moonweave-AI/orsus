@@ -9,6 +9,8 @@ English | [中文](README.zh.md)
 
 ## Summary
 
+An MCP inventory shares one set of profile-owned entry IDs across connectors. Removal checks the current entry again before writing.
+
 This package registers the people entity kinds with the workspace domain (`person`, `team`, `role`, `space`, `theme`, `plugin`, `skill`, and `credential`) and the actions that change them, with the names the design lab uses. Every action changes its entity through the service that owns it, so a member and an agent get the same rules, activity rows, undo, and change stream as every other kind.
 
 ## Table of Contents

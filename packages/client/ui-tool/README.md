@@ -47,6 +47,8 @@ The owner payload is `ToolCallOwnerProps`: `callId`, `toolName`, the `phase` dis
 
 ### Built-in views
 
+Memory rows show facts and source excerpts separately. Expanded results show recalled statements when scores are absent, flag evidence gaps, and distinguish a deletion receipt from a pending request or restorable archive. Selecting a fact chip opens Memory Studio once.
+
 Every registered view receives the explicit `preparing`, `start`, and `result` props declared in [the Tool slot types](src/client/contract/slots.ts). All blocks expose `name` and a lazy `args` reader; legacy `argsRaw` and result `call` fields remain available. The row model selects the title and combines any generic tool-name prefix with the available argument summary independently of lifecycle state. Tool-owned titles omit the English name. Write/edit and Bash share their component across stages. Custom renderers may retain separate preparation branches; argument-dependent components accept `StartedToolCallViewProps`.
 
 File-tool rows prefer a complete `file_path`; other generic rows, including search and unregistered tools, prefer a non-empty `description` before their variant-specific argument fallback. Read `args` during rendering or view construction: a preparing reader grows in place, and only previously observed answer changes trigger subsequent block publication.

@@ -82,8 +82,10 @@ export function apply(ctx: Context, config: Config): void {
   // read_image is composition-conditional: without a mounted attachment store
   // the deployment cannot durably commit image bytes, so the tool never
   // registers; the execute body keeps a defensive re-check for direct callers.
+  // The nested scope names every service it reads: inside an isolated realm (an
+  // Agent preset's own `fs`) an undeclared service does not resolve through it.
   if (resolved.readImage) {
-    ctx.inject(['attachments'], (imageCtx) => {
+    ctx.inject(['attachments', ...inject], (imageCtx) => {
       applyReadImageTool(imageCtx)
     })
   }

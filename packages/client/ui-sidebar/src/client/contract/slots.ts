@@ -4,8 +4,8 @@
  * owns column geometry, the brand row, New Session, and global panel rows;
  * everything between the workspace section header and the list bottom is the
  * `sidebar.workspaces` registrant's (ui-workspace), and the foot is the
- * `sidebar.settings` registrant's (ui-settings), followed by optional footer
- * actions in `sidebar.footer.action`.
+ * `sidebar.settings` registrant's (ui-settings), with adjacent account
+ * actions in `sidebar.account.action` and updates above in `sidebar.footer.action`.
  */
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
@@ -74,6 +74,7 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      * Optional actions beside Settings at the sidebar foot. Declared by this
      * package's 'sidebar' entry; each action receives only the column state.
      */
+    'sidebar.account.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
     'sidebar.footer.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
   }
 }
@@ -217,6 +218,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.onboarding'
     | 'sidebar.navigation'
     | 'sidebar.settings'
+    | 'sidebar.account.action'
     | 'sidebar.footer.action'
   >
   & InjectFace<SidebarRootInjected> & PropsLocale<'sidebar'>

@@ -15,7 +15,7 @@ declare module '@moonweaveai/orsus-typert-protocol' {
      * Every seam refusal that is not a stale write: an unregistered or malformed
      * namespace, a read-only provider, schema validation, storage.
      */
-    'settings/rejected': { readonly ns: string }
+    'settings/rejected': { readonly ns: string; readonly reason?: 'overridden' }
     /**
      * The stored revision moved after the caller read it. Its own outcome rather
      * than an invalid request: the caller must re-read and re-apply.

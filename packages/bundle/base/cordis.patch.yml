@@ -528,5 +528,7 @@
     - id: llm-orsus
       name: '@moonweaveai/orsus-llm-orsus-api-key'
 
+    # Account login supplies product identity. Inference requires a separately configured provider.
     - id: llm-orsus-account
       name: '@moonweaveai/orsus-llm-orsus-account'
+      disabled: true

@@ -1450,14 +1450,14 @@ describe('hand-declared providers', () => {
     const { mutate, onClose } = mountCard()
     const baseUrl = screen.getByLabelText<HTMLInputElement>(en.baseUrl)
 
-    expect(baseUrl.placeholder).toBe('https://gateway.example/v1')
+    expect(baseUrl.placeholder).toBe('https://api.example.com/v1')
     chooseOption(en.customApi, en.protocolOpenAiResponses)
-    expect(baseUrl.placeholder).toBe('https://gateway.example/v1')
+    expect(baseUrl.placeholder).toBe('https://api.example.com/v1')
 
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
     fireEvent.change(baseUrl, { target: { value: 'https://acme.test/anthropic' } })
     chooseOption(en.customApi, en.protocolAnthropicMessages)
-    expect(baseUrl.placeholder).toBe('https://gateway.example')
+    expect(baseUrl.placeholder).toBe('https://api.example.com')
     expect(baseUrl.value).toBe('https://acme.test/anthropic')
     fireEvent.click(screen.getByRole('button', { name: en.addModel }))
     fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })

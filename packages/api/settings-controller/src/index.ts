@@ -276,7 +276,8 @@ function rejected(ns: string, error: unknown): RemoteError {
       { cause: error },
     )
   }
-  return new RemoteError('settings/rejected', messageOf(error), { ns }, { cause: error })
+  const overridden = typeof error === 'object' && error !== null && Reflect.get(error, 'code') === 'CONFIG_OVERRIDDEN'
+  return new RemoteError('settings/rejected', messageOf(error), overridden ? { ns, reason: 'overridden' } : { ns }, { cause: error })
 }
 
 export default SettingsController

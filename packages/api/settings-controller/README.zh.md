@@ -27,7 +27,7 @@ kind: "package-reference"
 
 `describe(refs)` 以请求的名字为键返回一份 map，因此设置页描述其各行携带的全部引用时，这些行会一起落定。单次调用最多接受 64 个名字，无效名字或空写入值报告为 `bad-request`，并逐字段复制每个答案——提供方返回超出 `CredentialInfo` 声明的内容也无法扩大跨越 wire 的字段。有效的 `set(ref, value)` 与 `unset(ref)` 调用把提供方拒绝报告为 `credential-rejected`，携带提供方的消息，details 中只有该引用。机密值只在这个方向跨越 wire：这里没有任何方法会返回它。
 
-`settings.describe()` 返回部署信息，以及在 `redactSecrets: true` 下读取的所有 namespace。`settings.update`、`settings.replace` 与 `settings.mutate` 暴露 settings 服务的三种写入操作，并返回该 namespace 的新脱敏视图；陈旧写入使用 `settings-conflict`，其他提供方拒绝使用 `settings-rejected`。
+`settings.describe()` 返回部署信息，以及在 `redactSecrets: true` 下读取的所有 namespace。`settings.update`、`settings.replace` 与 `settings.mutate` 暴露 settings 服务的三种写入操作，并返回该 namespace 的新脱敏视图；陈旧写入使用 `settings/conflict`，其他提供方拒绝使用 `settings/rejected`。主目录补丁或启动参数覆盖了拟写入的设置时，`settings/rejected` 的 `details.reason` 为 `overridden`。
 
 仅所有者可用的 `mcp` Remote 列出 MCP 服务器的连接状态与工具数，测试草稿配置、重新连接、执行 OAuth 登录（`oauthBegin`、`oauthComplete`、`oauthStatus`、`oauthRevoke`），并通过 `configEditor` 添加或移除本地服务器。授权服务器把浏览器送回 Host 路由 `/api/mcp.oauth-callback`（仅所有者会话），该路由完成 `state` 与进行中登录匹配的那一次登录，因此无需粘贴地址。仅所有者可用的 `pluginConfig` Remote 列出 profile 条目并编辑单个条目的配置层；`describe` 返回 schema、继承值、覆盖值、生效值、被更高层覆盖的键，以及不含值的 `secrets`（`{path, set}`）。成员会被 `mcp/forbidden` 或 `plugin-config/forbidden` 拒绝，两个 namespace 都不在受限 peer 允许列表中。
 

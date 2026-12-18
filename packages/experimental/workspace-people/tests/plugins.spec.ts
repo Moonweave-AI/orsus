@@ -138,11 +138,14 @@ describe('plugin kind', () => {
       const idx = entries.findIndex(e => e.options.id === id)
       if (idx >= 0) entries.splice(idx, 1)
     })
+    const profileOwnedEntryIds = vi.fn(() => new Set(entries.map(entry => entry.options.id)))
+    const describe = vi.fn(() => ({ profileOwned: true }))
     ctx.provide('configEditor' as never, {
+      profileOwnedEntryIds,
       entries: () => entries,
       addEntry,
       removeEntry,
-      describe: () => ({ profileOwned: true }),
+      describe,
     } as never)
     const testFn = vi.fn(async () => ({ ok: true, tools: [{ name: 'search' }], protocolEra: '2025', durationMs: 12 }))
     Object.assign(ctx.get('mcpResources')!, { test: testFn })
@@ -170,6 +173,11 @@ describe('plugin kind', () => {
       }),
     })
 
+    profileOwnedEntryIds.mockClear()
+    describe.mockClear()
+    domain.get('plugin', EntityId('mcp:linear'), admin)
+    expect(profileOwnedEntryIds).toHaveBeenCalledOnce()
+    expect(describe).not.toHaveBeenCalled()
     const probed = await act('testConnector', { id: 'mcp:linear' }, admin)
     expect(probed).toMatchObject({ ok: true, value: { ok: true, tools: [{ name: 'search' }] } })
     expect(testFn).toHaveBeenCalled()

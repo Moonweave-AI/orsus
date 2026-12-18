@@ -5,6 +5,16 @@
  */
 
 import type { ToolCallBlock, ToolResultNode } from '@moonweaveai/orsus-client-ui-chat/client'
+import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
+import type { MemoryToolKey } from '../../locales.ts'
+
+/** Current deletion receipts and recorded review or archive states share the same labels in both row views. */
+export const memoryForgetStatusKeys = {
+  'pending': 'status.pending',
+  'already-pending': 'status.alreadyPending',
+  'archived': 'status.archived',
+  'forgotten': 'status.forgotten',
+} as const satisfies Record<string, MemoryToolKey>
 
 /** Supported memory scope layers displayed as badges. */
 export type MemoryTraceLayer = 'session' | 'agent' | 'project' | 'space' | 'global'
@@ -74,6 +84,9 @@ export type MemoryProcessCardModel =
     readonly candidatesEvaluated: number
     readonly durationMs: number
     readonly count: number
+    readonly sourceCount: number
+    readonly recalledFacts: readonly { readonly id: string; readonly statement: string }[]
+    readonly unresolvedGaps: readonly string[]
     readonly episodeCount: number
     readonly procedureCount: number
     readonly omitted: number
@@ -93,8 +106,13 @@ export type MemoryProcessCardModel =
     readonly requestId: string
     readonly factId: string
     readonly reason: string
-    readonly status: 'pending' | 'already-pending' | 'archived'
+    readonly status: keyof typeof memoryForgetStatusKeys
     readonly restorable: boolean
+    readonly deletionReceipt?: {
+      readonly id: string
+      readonly facts: number
+      readonly observations: number
+    }
   }
   | {
     readonly operation: 'consolidate'
@@ -107,6 +125,21 @@ export type MemoryProcessCardModel =
     readonly summary: string
     readonly contradictions: readonly MemoryTraceContradiction[]
   }
+
+/**
+ * Format counts for the kinds of evidence returned by recall.
+ * @param card - A settled recall result.
+ * @param tm - Memory card translator.
+ * @returns Populated result counts for both the collapsed summary and expanded card.
+ */
+export function memoryRecallCounts(card: Extract<MemoryProcessCardModel, { operation: 'recall' }>, tm: TranslateNS<'toolMemory'>): string[] {
+  const labels: string[] = []
+  if (card.count > 0) labels.push(tm(card.count === 1 ? 'metric.fact' : 'metric.facts', { count: card.count }))
+  if (card.sourceCount > 0) labels.push(tm(card.sourceCount === 1 ? 'metric.source' : 'metric.sources', { count: card.sourceCount }))
+  if (card.episodeCount > 0) labels.push(tm('metric.episodes', { count: card.episodeCount }))
+  if (card.procedureCount > 0) labels.push(tm('metric.procedures', { count: card.procedureCount }))
+  return labels
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -140,6 +173,18 @@ function asString(value: unknown, fallback = ''): string {
 function asStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return value.filter((item): item is string => typeof item === 'string')
+}
+
+function parseRecalledFacts(value: unknown): { id: string; statement: string }[] {
+  if (!Array.isArray(value)) return []
+  const facts = new Map<string, string>()
+  for (const item of value) {
+    if (!isObject(item)) continue
+    const id = asString(item['id'])
+    const statement = asString(item['statement'])
+    if (id !== '' && statement !== '') facts.set(id, statement)
+  }
+  return Array.from(facts, ([id, statement]) => ({ id, statement }))
 }
 
 function parseScopes(value: unknown): MemoryTraceScope[] {
@@ -198,7 +243,7 @@ function parseBreakdown(value: unknown): MemoryTraceScoreItem[] {
 
 function parseResultJson(block: ToolResultNode): Record<string, unknown> | undefined {
   for (const part of block.content) {
-    if (part.type !== 'text') continue
+    if (part.type !== 'text' || !part.text.trimStart().startsWith('{')) continue
     try {
       const parsed: unknown = JSON.parse(part.text)
       if (isObject(parsed)) return parsed
@@ -241,7 +286,8 @@ export function memoryProcessCardModel(toolName: string, block: ToolCallBlock): 
         ? payload['trace']
         : undefined
     const query = asString(trace?.['query'], asString(args?.['query']))
-    const count = asNumber(meta?.['count'], asNumber(payload?.['count'], 0))
+    const recalledFacts = parseRecalledFacts(meta?.['recalledFacts'] ?? payload?.['facts'])
+    const count = asNumber(meta?.['count'], asNumber(payload?.['count'], recalledFacts.length))
     const tokens = asNumber(trace?.['tokenBudgetUsed'], asNumber(meta?.['tokens'], asNumber(payload?.['tokens'], 0)))
     const tokenBudgetMax = asNumber(trace?.['tokenBudgetMax'], asNumber(args?.['tokenBudget'], 1500))
     const contradictions = parseContradictions(meta?.['contradictions'] ?? payload?.['contradictions'])
@@ -254,6 +300,9 @@ export function memoryProcessCardModel(toolName: string, block: ToolCallBlock): 
       candidatesEvaluated: asNumber(trace?.['candidatesEvaluated'], count),
       durationMs: asNumber(trace?.['durationMs']),
       count,
+      sourceCount: asNumber(meta?.['sourceEvidenceCount'], Array.isArray(payload?.['sourceEvidence']) ? payload['sourceEvidence'].length : 0),
+      recalledFacts,
+      unresolvedGaps: [...new Set(asStrings(meta?.['unresolvedGaps'] ?? payload?.['unresolvedGaps']))],
       episodeCount: asNumber(meta?.['episodeCount'], Array.isArray(payload?.['episodes']) ? payload['episodes'].length : 0),
       procedureCount: asNumber(meta?.['procedureCount'], Array.isArray(payload?.['procedures']) ? payload['procedures'].length : 0),
       omitted: asNumber(meta?.['omitted'], asNumber(payload?.['omitted'], 0)),
@@ -266,12 +315,14 @@ export function memoryProcessCardModel(toolName: string, block: ToolCallBlock): 
   }
 
   if (toolName === 'memory_remember') {
+    const receipt = meta?.['retainReceipt'] ?? payload?.['retainReceipt']
+    const receiptScope = isObject(receipt) && isObject(receipt['scope']) ? receipt['scope'] : undefined
     const writtenRaw = Array.isArray(meta?.['writtenRecords']) ? meta['writtenRecords'] : undefined
     const writtenRecords: MemoryTraceWrittenRecord[] = []
     if (writtenRaw !== undefined) {
       for (const entry of writtenRaw) {
         if (!isObject(entry)) continue
-        const scope = isObject(entry['scope']) ? entry['scope'] : undefined
+        const scope = isObject(entry['scope']) ? entry['scope'] : receiptScope
         writtenRecords.push({
           id: asString(entry['id']),
           statement: asString(entry['statement']),
@@ -282,7 +333,7 @@ export function memoryProcessCardModel(toolName: string, block: ToolCallBlock): 
         })
       }
     } else if (payload !== undefined && typeof payload['id'] === 'string') {
-      const scope = isObject(payload['scope']) ? payload['scope'] : undefined
+      const scope = isObject(payload['scope']) ? payload['scope'] : receiptScope
       writtenRecords.push({
         id: payload['id'],
         statement: asString(args?.['statement']),
@@ -313,14 +364,23 @@ export function memoryProcessCardModel(toolName: string, block: ToolCallBlock): 
 
   if (toolName === 'memory_request_forget') {
     const rawStatus = meta?.['status'] ?? payload?.['status']
-    if (rawStatus !== 'pending' && rawStatus !== 'already-pending' && rawStatus !== 'archived') return null
+    if (rawStatus !== 'pending' && rawStatus !== 'already-pending' && rawStatus !== 'archived' && rawStatus !== 'forgotten') return null
+    const receipt = meta?.['deletionReceipt'] ?? payload?.['deletionReceipt']
+    const receiptId = isObject(receipt) ? asString(receipt['deletionReceiptId']) : ''
     return {
       operation: 'forget',
       requestId: asString(meta?.['requestId'] ?? payload?.['requestId']),
       factId: asString(meta?.['factId'] ?? payload?.['factId'] ?? args?.['factId']),
       reason: asString(meta?.['reason'] ?? args?.['reason']),
       status: rawStatus,
-      restorable: meta?.['restorable'] === true || payload?.['restorable'] === true || rawStatus === 'archived',
+      restorable: rawStatus !== 'forgotten' && (meta?.['restorable'] === true || payload?.['restorable'] === true || rawStatus === 'archived'),
+      ...(rawStatus === 'forgotten' && isObject(receipt) && receiptId !== '' ? {
+        deletionReceipt: {
+          id: receiptId,
+          facts: asNumber(receipt['purgedFactsCount']),
+          observations: asNumber(receipt['purgedObservationsCount']),
+        },
+      } : {}),
     }
   }
 

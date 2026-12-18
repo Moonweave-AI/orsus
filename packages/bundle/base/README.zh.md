@@ -25,6 +25,8 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
+登录 Orsus 用于识别产品账号。基础 profile 默认关闭账号推理，模型请求直接发给另行配置的提供方。已有的 `orsus-official` 选择使用 Messages 适配器及其独立 API 密钥。
+
 你会自动获得 dsh 核心：随发行版交付的 `web`、`headless`、`sdk` 与 `acp` profile 已包含它，自定义 profile 则把它列为第一个组合包。之后一切无需任何额外配置即可工作。
 
 ### 最小自定义 profile

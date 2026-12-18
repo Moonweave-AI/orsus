@@ -85,6 +85,26 @@ function harness() {
 }
 
 describe('SidebarRightController — opening', () => {
+  it('reuses an installed builtin for blank pages and keeps explicit navigation with the browser', () => {
+    const h = harness()
+    h.tabs.register({ id: 'test/browser', kind: 'browser', priority: 'builtin', blankPageKind: 'environment', multiple: true, title: () => 'Browser' })
+    h.publish()
+    h.controller.openTab('browser')
+    expect(Object.values(h.layout().tabs).filter(tab => tab.kind === 'browser')).toHaveLength(1)
+    h.tabs.register({ id: 'test/environment', kind: 'environment', priority: 'builtin', title: () => 'Browser' })
+    h.publish()
+    h.controller.openTab('browser')
+    h.publish()
+    h.controller.openTab('browser')
+    h.publish()
+    expect(h.controller.active()?.kind).toBe('environment')
+    expect(Object.values(h.layout().tabs).filter(tab => tab.kind === 'environment')).toHaveLength(1)
+    h.controller.openTab('browser', { params: { url: 'https://example.test/' } })
+    h.publish()
+    expect(h.controller.active()?.kind).toBe('browser')
+    expect(Object.values(h.layout().tabs).filter(tab => tab.kind === 'browser')).toHaveLength(2)
+  })
+
   it('keeps independently opened instances distinct when they return to the same pane', () => {
     const h = harness()
     h.tabs.register({ id: 'test/terminal', kind: 'terminal', multiple: true, title: () => 'terminal' })

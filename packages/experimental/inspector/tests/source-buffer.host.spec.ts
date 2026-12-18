@@ -1,5 +1,8 @@
 /** Worker-side source buffer behavior. */
 
+import { Context } from '@moonweaveai/cordis'
+import { publishCordisTree } from '../src/shared/cordis/publisher.ts'
+import { parseCordisTreeSnapshot } from '../src/shared/cordis/snapshot.ts'
 import { MessageChannel } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { HostBridgePublisher } from '../src/host/bridge/publisher.ts'
@@ -33,6 +36,36 @@ function buffer(
 }
 
 describe('Inspector source buffer', () => {
+  it('fits a growing Cordis tree and its retained record in the same frame across reconnects', async (test) => {
+    const root = new Context()
+    test.onTestFinished(async () => { await root.fiber.dispose() })
+    const maxFrameBytes = 5_120
+    const records = buffer(2, { maxFrameBytes })
+    for (let n = 0; n < 100; n++) root.extend().on('internal/status', () => {})
+    const dispose = publishCordisTree(root, {
+      publish: vi.fn(),
+      setState: (topic, payload) => { records.setState(topic, payload, -0.0000010000000000000002) },
+    }, { maxNodes: 512, maxBytes: maxFrameBytes })
+    test.onTestFinished(dispose)
+    const retained = () => {
+      const frame = records.replacement(sourceId, generation)
+      expect(frame.records).toHaveLength(1)
+      expect(Buffer.byteLength(JSON.stringify(frame.records))).toBeLessThanOrEqual(maxFrameBytes - 4_096)
+      return parseCordisTreeSnapshot(frame.records[0]?.payload, 512)
+    }
+    const first = retained()
+    expect(first.truncated).toBe(true)
+    expect(first.root.children.length).toBeGreaterThan(0)
+    await root.plugin({ name: 'tree-change', apply() {} })
+    await Promise.resolve()
+    expect(retained().revision).toBeGreaterThan(first.revision)
+    const firstBatch = records.takeBatch(sourceId, generation)
+    const secondBatch = records.takeBatch(sourceId, generation)
+    expect(firstBatch?.records).toHaveLength(1)
+    expect(secondBatch?.records).toEqual(records.replacement(sourceId, generation).records)
+    expect(records.hasPending).toBe(false)
+  })
+
   it('absorbs pre-replacement queue loss exactly once', () => {
     const records = buffer(1)
     expect(records.replacement(sourceId, generation)).toMatchObject({ nextSequence: 1, records: [] })
