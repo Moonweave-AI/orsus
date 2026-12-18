@@ -129,7 +129,10 @@ final class NativeSignals {
                 let id = UUID()
                 let cancellation = CancellationLatch()
                 guard lifetime.add(id, channel: channel, cancellation: cancellation) else { channel.shutdown(); return }
-                Task { @MainActor in self?.admit(id, channel: channel, cancellation: cancellation) }
+                // Swift 6.0 and 6.1 treat the weak capture as a variable that later iterations reuse, so hand the main
+                // actor an immutable copy.
+                let server = self
+                Task { @MainActor in server?.admit(id, channel: channel, cancellation: cancellation) }
             }
         }
     }
