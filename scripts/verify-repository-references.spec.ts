@@ -81,6 +81,26 @@ describe('maintained repository reference policy', () => {
     }
   })
 
+  it('accepts commits only in frozen memory-evaluation records', () => {
+    const commits = new Set(['abcdef1'])
+    for (const file of [
+      'memory-system/eval/evaluation_plan_v5_gemini.freeze.json',
+      'memory-system/eval/evaluation_plan_v5_openai.yaml',
+      'memory-system/reports/runs/frozen_v5_locomo_pg/manifest.json',
+      'memory-system/spec/spec_fingerprint.json',
+    ]) {
+      expect(findRepositoryReferences(file, 'git_commit: abcdef1', commits)).toEqual([])
+    }
+    for (const file of [
+      'memory-system/eval/evaluation_plan_v6.yaml',
+      'memory-system/reports/runs/frozen_v5_locomo_pg/summary.md',
+      'memory-system/docs/reference.md',
+      'memory-system/spec/spec_fingerprint.json.bak',
+    ]) {
+      expect(findRepositoryReferences(file, 'git_commit: abcdef1', commits)).toEqual([{ file, line: 1, kind: 'commit-hash' }])
+    }
+  })
+
   it('rejects complete and abbreviated commit identifiers in tracked, staged, and new files', (test) => {
     const fixture = repository(test)
     fixture.write('tracked.md', `release\n${fixture.commit}\n${fixture.commit.toUpperCase()}\n`)

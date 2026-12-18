@@ -13,6 +13,14 @@ const organizationUrl = new RegExp(`\\bgithub\\.com/${organization}(?![a-z0-9-])
 const kitRepositoryUrl = new RegExp(`\\bgithub\\.com/${organization}/libreoffice-kit(?:\\.git)?(?=/|[^a-zA-Z0-9_.-]|$)`, 'g')
 const commitCandidate = /(?<![a-z0-9])[\da-f]{7,40}(?![a-z0-9])/gi
 const excludedPrefixes = ['vendor/', '.agents/notes/archived/']
+// Frozen memory-evaluation records name the commit that produced them. Freeze records, run manifests,
+// and the spec audit fingerprint are generated; freeze records and run manifests pin the v5 plans by SHA-256.
+const frozenEvaluationRecords = [
+  /^memory-system\/eval\/evaluation_plan[\w-]*\.freeze\.json$/,
+  /^memory-system\/eval\/evaluation_plan_v5_(?:gemini|openai)\.yaml$/,
+  /^memory-system\/reports\/runs\/[^/]+\/manifest\.json$/,
+  /^memory-system\/spec\/spec_fingerprint\.json$/,
+]
 const gitOutputLimit = 64 * 1024 * 1024
 // One 41-byte line per object; 1.2 million objects produce about 49 MiB.
 const objectListingLimit = 1024 * 1024 * 1024
@@ -29,6 +37,7 @@ export interface RepositoryReference {
 
 function isMaintained(file: string): boolean {
   return !excludedPrefixes.some(prefix => file.startsWith(prefix))
+    && !frozenEvaluationRecords.some(record => record.test(file))
 }
 
 /**

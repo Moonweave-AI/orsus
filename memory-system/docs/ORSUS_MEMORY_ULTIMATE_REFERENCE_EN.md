@@ -10,7 +10,7 @@
 
 ### 1.1 Workspace & Branding Boundaries
 - **Exclusive Working Tree:** `/Users/chikakomari/MoonweaveAI/cantilune/.worktrees/s2-integration` on branch `s2/integration`.
-- **Current Clean Checkpoint Commit:** `6dee063f509af4565407e97329c4604ab73e6a5f` (`feat(memory): Orsus Agent Memory v3 unified LLM-native engine, dual storage, 6-arch runtime, UI & frozen v4 evals`), with uncommitted v4 storage/engine/UI/eval-harness upgrades atop it (`87` changed/untracked files).
+- **Current Clean Checkpoint Commit:** `feat(memory): Orsus Agent Memory v3 unified LLM-native engine, dual storage, 6-arch runtime, UI & frozen v4 evals`, with uncommitted v4 storage/engine/UI/eval-harness upgrades atop it (`87` changed/untracked files).
 - **Main Checkout Prohibition:** NEVER edit `/Users/chikakomari/MoonweaveAI/cantilune`.
 - **Product Branding:** Strictly **`Orsus` (`orsus`)** across all user-facing strings, UI, configs, errors, and package names (`@moonweaveai/orsus-experimental-memory-*`). Zero legacy `Cantilune` user-facing text.
 

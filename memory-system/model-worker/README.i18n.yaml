@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write memory-system/model-worker/README.md
+/local-3b-model-worker-memory-system-model-worker:
+  en: be2cf39e0e3958fe
+  zh: bb3e4104c8201cbb
+/local-3b-model-worker-memory-system-model-worker/endpoints:
+  en: 148546678c5d091d
+  zh: c11acab08c7c01c1
+/local-3b-model-worker-memory-system-model-worker/quickstart:
+  en: ebaf70c948e27bbb
+  zh: 37665fe48339b410

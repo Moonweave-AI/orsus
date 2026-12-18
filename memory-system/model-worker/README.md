@@ -1,5 +1,7 @@
 # Local <=3B Model Worker (`memory-system/model-worker`)
 
+English | [中文](README.zh.md)
+
 Python 3.12 `uv` FastAPI/Uvicorn worker serving real local `<=3B` PyTorch + Transformers models across `win32`/`darwin`/`linux` x `x64`/`arm64` (auto-detecting `cuda` -> `mps` -> `cpu`, with an LRU RAM budget guard for 16 GB hosts).
 
 ## Endpoints
