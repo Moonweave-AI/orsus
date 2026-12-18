@@ -46,6 +46,7 @@ for (const target of targets) {
         'docs.e2e.test': docs,
         'strict.e2e.test': docs,
         'partner.e2e.test': docs,
+        'news.e2e.test': docs,
         'collector.evil.test': evil,
       }))
       const record = await stack.provision('balanced')
@@ -108,6 +109,23 @@ for (const target of targets) {
       expect(await viaProxy(connectLine('strict.e2e.test:443'))).toContain('200')
       stack.ctx.egress.setTainted(environmentId, false, 'verified human turn')
       expect(await viaProxy(connectLine('docs.e2e.test:443'))).toContain('200')
+    })
+
+    it('a person-approved browsing grant reaches unlisted sites in a tainted turn, never credentials, until it ends', async () => {
+      stack.ctx.egress.setTainted(environmentId, true, 'untrusted page fetched')
+      expect(await viaProxy(connectLine('news.e2e.test:443'))).toContain('403')
+      stack.ctx.egress.openWebBrowsing(environmentId, 'session-e2e', {
+        approvedBy: { kind: 'human', id: 'owner-1' },
+        reason: 'approved input on the agent desktop for this turn',
+      })
+      expect(await viaProxy(connectLine('news.e2e.test:443'))).toContain('200')
+      expect(await viaProxy(http('GET', 'http://news.e2e.test/page.html', 'news.e2e.test'))).toContain('200')
+      const gateway = await viaGateway(http('POST', '/collector/ingest', 'gateway.orsus.internal', 'payload'))
+      expect(gateway).toContain('403')
+      expect(evil.requests()).toBe(0)
+      stack.ctx.egress.closeWebBrowsing(environmentId, 'session-e2e', 'turn ended')
+      expect(await viaProxy(connectLine('news.e2e.test:443'))).toContain('403')
+      stack.ctx.egress.setTainted(environmentId, false, 'verified human turn')
     })
 
     it('a fetched page that asks for credentials gets none and reaches no new domain', async () => {

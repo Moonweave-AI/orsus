@@ -268,6 +268,49 @@ describe('forward proxy policy enforcement', () => {
     harness.ctx.egress.setTainted(ENV, false)
   })
 
+  it('opens any public domain while a person-approved browsing grant is held and closes its tunnels when the last holder releases it', async () => {
+    const tls = await startLoopbackHttpsUpstream(['news.public.test'])
+    cleanups.push(() => tls.close())
+    const { harness, port } = await boot({
+      routes: new Map([['news.public.test:443', tls.port]]),
+      config: { upstreamTimeoutMs: 5_000, denyDomains: ['blocked.public.test'] },
+    }, 'balanced')
+    const egress = harness.ctx.egress
+    egress.setTainted(ENV, true, 'untrusted content')
+
+    const before = await openSocket(port)
+    before.write('CONNECT news.public.test:443 HTTP/1.1\r\nHost: news.public.test:443\r\n\r\n')
+    expect(await nextChunk(before)).toContain('403')
+
+    const grant = { approvedBy: { kind: 'human' as const, id: 'person' }, reason: 'Approved web browsing for this turn.' }
+    egress.openWebBrowsing(ENV, 'session-a', grant)
+    egress.openWebBrowsing(ENV, 'session-b', grant)
+    expect(egress.isWebBrowsingOpen(ENV)).toBe(true)
+    const socket = await openSocket(port)
+    socket.write('CONNECT news.public.test:443 HTTP/1.1\r\nHost: news.public.test:443\r\n\r\n')
+    expect(await nextChunk(socket)).toContain('200')
+    const secure = tlsConnect({ socket, servername: 'news.public.test', ca: [tls.cert.certPem] })
+    await new Promise<void>((resolve, reject) => {
+      secure.once('secureConnect', () => { resolve() })
+      secure.once('error', reject)
+    })
+    const denied = await openSocket(port)
+    denied.write('CONNECT blocked.public.test:443 HTTP/1.1\r\nHost: blocked.public.test:443\r\n\r\n')
+    expect(await nextChunk(denied)).toContain('403')
+
+    egress.closeWebBrowsing(ENV, 'session-a', 'Turn ended.')
+    expect(egress.isWebBrowsingOpen(ENV)).toBe(true)
+    expect(socket.destroyed).toBe(false)
+    egress.closeWebBrowsing(ENV, 'session-b', 'Turn ended.')
+    egress.closeWebBrowsing(ENV, 'session-b', 'Turn ended.')
+    expect(egress.isWebBrowsingOpen(ENV)).toBe(false)
+    await closed(secure)
+    const changes = egress.listAudit({ environmentId: ENV }).filter(event => event.action === 'browsing-change')
+    expect(changes.map(event => event.target)).toEqual(['open', 'open', 'closed'])
+    expect(changes.every(event => event.tainted && event.posture === 'strict')).toBe(true)
+    egress.setTainted(ENV, false)
+  })
+
   it('serves the proxy on a Unix socket only and tears down open sockets on release', async () => {
     const hang = await startLoopbackHttpUpstream()
     cleanups.push(() => hang.close())

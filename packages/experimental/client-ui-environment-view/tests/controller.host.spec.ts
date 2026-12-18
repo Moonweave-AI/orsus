@@ -139,6 +139,97 @@ describe('EnvironmentViewController', () => {
       expect(() => controller.status(fake.agent, aborted.signal)).toThrow('stop')
     })
 
+    it('streams only the bound Agent tab and forwards normalized input only during its takeover', async () => {
+      await ctx.fiber.dispose()
+      places.set(fake.agent, { isolation: 'same-world', display: 'none' })
+      await mount({ allowHostBrowser: true })
+      const abort = new AbortController()
+      Object.assign(fake.agent.session, { header: { cwd: '/workspace' } })
+      const frame = { data: 'AA==', width: 100, height: 90 }
+      const unsubscribe = vi.fn()
+      let emit = (): void => {}
+      const tab = {
+        tabId: 'tab-7', targetId: 'target', url: 'https://example.org', title: 'Example', inputLocked: false,
+        signInState: { active: false, reparentedToDock: false }, canGoBack: false, canGoForward: false,
+        subscribeScreencast: (next: (value: typeof frame) => void) => {
+          emit = () => { next(frame) }
+          return unsubscribe
+        },
+        setVisibility: vi.fn(async (visible: boolean, bounds?: object) => { if (visible && bounds === undefined) emit() }),
+        sendDockInput: vi.fn(async () => {}),
+      }
+      const open = vi.fn(async () => tab)
+      const setSignIn = (active: boolean) => {
+        tab.signInState = { active, reparentedToDock: active }
+        tab.inputLocked = active
+        const root = ctx.root as Context & { emit(name: string, payload: unknown): void }
+        root.emit('agent-tab/signin-state', { sessionId: fake.agent.id, tabId: tab.tabId })
+        return tab.signInState
+      }
+      const beginSignInHandoff = async () => {
+        controller.takeover.start(fake.agent, 'browser', undefined, { target: 'tab', tabId: tab.tabId, reason: 'signin' })
+        return setSignIn(true)
+      }
+      const completeSignInHandoff = async () => {
+        await controller.takeover.returnControl(fake.agent.id, 'human')
+        return { state: setSignIn(false) }
+      }
+      ctx.provide('agentBrowserTabs' as never, { inspect: () => tab, open, beginSignInHandoff, completeSignInHandoff } as never)
+      const stream = attach('browser', abort.signal)
+      try {
+        const viewId = await viewIdOf(stream)
+        expect(open).toHaveBeenCalledWith(fake.agent, expect.any(AbortSignal))
+        expect(browser).toBeUndefined()
+        expect(stream.items).toContainEqual(expect.objectContaining({ type: 'browser-meta', agentTab: tab.signInState }))
+        expect(stream.items).toContainEqual({ type: 'frame', ...frame })
+        uplink.push({ type: 'viewport', width: 359, height: 712 })
+        await vi.waitFor(() => {
+          expect(tab.setVisibility).toHaveBeenCalledWith(true, { x: 0, y: 0, width: 359, height: 712 })
+        })
+        expect(controller.takeover.current(fake.agent.id)).toBeUndefined()
+        uplink.push(move)
+        await vi.waitFor(() => { expect(kinds(stream)).toContain('refused') })
+        expect(tab.sendDockInput).not.toHaveBeenCalled()
+        controller.startTakeover(fake.agent, 'browser', viewId, signal())
+        expect(controller.takeover.current(fake.agent.id)).toMatchObject({ target: 'tab', tabId: tab.tabId })
+        uplink.push({ type: 'navigate', url: 'example.com' })
+        await vi.waitFor(() => {
+          expect(tab.sendDockInput).toHaveBeenCalledWith({ type: 'navigate', url: 'https://example.com' }, expect.any(AbortSignal))
+        })
+        const resumed = vi.fn()
+        const tools = controller.takeover.waitForReturn(fake.agent.id, signal()).then(resumed)
+        await controller.browserTabSignIn(fake.agent, 'begin', null, signal())
+        await vi.waitFor(() => {
+          expect(stream.items).toContainEqual(expect.objectContaining({
+            type: 'browser-meta', agentTab: tab.signInState, url: '', title: '',
+          }))
+        })
+        emit()
+        uplink.push({ type: 'viewport', width: 720, height: 480 })
+        uplink.push(move)
+        await vi.waitFor(() => { expect(kinds(stream).filter(type => type === 'refused')).toHaveLength(2) })
+        expect(tab.setVisibility).toHaveBeenCalledTimes(2)
+        expect(() => controller.startTakeover(fake.agent, 'browser', viewId, signal())).toThrow()
+        await expect(controller.returnTakeover(fake.agent, signal())).rejects.toMatchObject({ code: 'environmentView/takeover-active' })
+        expect(kinds(stream).filter(type => type === 'frame')).toHaveLength(1)
+        expect(resumed).not.toHaveBeenCalled()
+        const external = { browser: { mode: 'external-browser' as const } }
+        await expect(controller.updateComputerUseSettings(fake.agent, external, signal())).rejects.toMatchObject({
+          code: 'environmentView/takeover-active',
+        })
+        await controller.browserTabSignIn(fake.agent, 'handback', null, signal())
+        await tools
+        expect(resumed).toHaveBeenCalledOnce()
+        await controller.updateComputerUseSettings(fake.agent, external, signal())
+        await vi.waitFor(() => { expect(stream.items).toContainEqual({ type: 'closed', reason: 'browser-mode' }) })
+      } finally {
+        abort.abort()
+        await stream.settled()
+      }
+      expect(unsubscribe).toHaveBeenCalledOnce()
+      expect(tab.setVisibility).toHaveBeenLastCalledWith(false)
+    })
+
     it('starts and returns a takeover and shows it in the status', async () => {
       const viewId = await viewIdOf(attach('browser'))
       const started = controller.startTakeover(fake.agent, 'browser', viewId, signal())
@@ -207,6 +298,13 @@ describe('EnvironmentViewController', () => {
       await collector.settled()
       expect(open).not.toHaveBeenCalled()
       expect(collector.items).toContainEqual({ type: 'closed', reason: 'failed' })
+    })
+
+    it('reports the failed service without transmitting its diagnostic details', async () => {
+      vi.spyOn(ctx.environments, 'ensureGui').mockRejectedValue(Object.assign(new Error('private path'), { code: 'ENVIRONMENT_GUI_FAILED' }))
+      const collector = attach('browser')
+      await collector.settled()
+      expect(collector.items.at(-1)).toEqual({ type: 'closed', reason: 'failed', failure: 'display' })
     })
 
     it('needs a Remote invocation', () => {

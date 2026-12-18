@@ -40,11 +40,11 @@ export function DockChip(props: DockChipProps): ReactNode {
     : activeDesk?.runState === 'working'
       ? 'dockSize.chipStatusLive'
       : 'dockSize.chipStatusIdle'
-  const label = activeDesk === undefined
+  const label = activeDesk === undefined || activeDesk.place === 'mine'
     ? t('strip.thisComputer')
-    : activeDesk.place === 'mine'
-      ? t('strip.thisComputer')
-      : activeDesk.label
+    : activeDesk.place === 'tab'
+      ? activeDesk.title?.trim() || t('strip.browserTab')
+      : activeDesk.agentName ? t('strip.agentComputer', { agent: activeDesk.agentName }) : activeDesk.label
 
   return (
     <button

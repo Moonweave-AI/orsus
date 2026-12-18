@@ -113,12 +113,14 @@ export function resolveHostScreenService(ctx: Context): HostScreenServiceLike | 
  * @param ctx - Host Cordis context.
  * @param quality - JPEG encoding quality (1-100) for cached frame crops.
  * @param signal - cancels the probe.
+ * @param includeFrame - Skip image encoding when only the desktop's status is needed.
  * @returns structured availability status and optional cached frame.
  */
 export async function probeHostDesktopAvailability(
   ctx: Context,
   quality: number,
   signal: AbortSignal,
+  includeFrame = true,
 ): Promise<HostDesktopAvailability> {
   const hostScreen = resolveHostScreenService(ctx)
   if (hostScreen === undefined) {
@@ -155,6 +157,7 @@ export async function probeHostDesktopAvailability(
         message: 'No active host display was reported by the host screen provider.',
       }
     }
+    if (!includeFrame) return { code: 'HOST_SCREEN_READY', message: 'Host screen provider is ready.' }
     const cropped = await hostScreen.cropLatestFrame(
       primary.id,
       {
@@ -242,7 +245,7 @@ export async function connectHostDesktop(
     if (signal.aborted || typeof raw !== 'object' || raw === null) return
     const payload = raw as CuaPreviewFramePayload
     if (typeof payload.data !== 'string' || payload.data.length === 0) return
-    if (payload.sessionId !== undefined && payload.sessionId !== agent.id) return
+    if (payload.sessionId !== agent.id) return
     lastCuaFrameAt = clock.now().getTime()
     pushStatusIfChanged('HOST_SCREEN_READY', 'Host screen preview is active.')
     mailbox.push({
@@ -256,10 +259,11 @@ export async function connectHostDesktop(
   const sampleHostScreen = async (): Promise<void> => {
     if (signal.aborted || inflight) return
     if (lastCuaFrameAt > 0 && clock.now().getTime() - lastCuaFrameAt < options.cuaGraceMs) return
+    const previousCuaFrameAt = lastCuaFrameAt
     inflight = true
     try {
       const availability = await probeHostDesktopAvailability(ctx, options.quality, signal)
-      if (isSignalAborted(signal)) return
+      if (isSignalAborted(signal) || previousCuaFrameAt !== lastCuaFrameAt) return
       pushStatusIfChanged(availability.code, availability.message)
       if (availability.frame !== undefined) {
         mailbox.push({

@@ -106,62 +106,6 @@ const screencast = z.object({
 
 const DEFAULT_SEARCH_ENGINE_ORIGIN = 'http://127.0.0.1:8080'
 
-function escapeHtmlAttr(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-}
-
-/**
- * Build the interactive Orsus Start Page shown when local SearXNG is not listening on `:8080`,
- * providing an immediately usable search box and quick links instead of a blank screen.
- * @param searchOrigin - search engine base URL submitted by the start-page search form.
- * @returns self-contained HTML document.
- */
-export function buildStartPageHtml(searchOrigin: string = DEFAULT_SEARCH_ENGINE_ORIGIN): string {
-  const normalizedOrigin = searchOrigin.replace(/\/+$/u, '')
-  const formAction = normalizedOrigin.includes('duckduckgo.com')
-    ? `${normalizedOrigin}/`
-    : `${normalizedOrigin}/search`
-  const safeAction = escapeHtmlAttr(formAction)
-  return [
-    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Orsus Browser</title>',
-    '<style>',
-    '*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;',
-    'background:radial-gradient(circle at 20% 20%,#1e293b 0%,#0f172a 65%,#090e1a 100%);color:#f8fafc;',
-    'display:flex;align-items:center;justify-content:center;padding:32px}',
-    '.card{max-width:600px;width:100%;background:rgba(15,23,42,.88);border:1px solid rgba(148,163,184,.28);',
-    'border-radius:18px;padding:32px;box-shadow:0 20px 50px rgba(0,0,0,.45)}',
-    '.badge{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;',
-    'color:#34d399;background:rgba(16,185,129,.12);border:1px solid rgba(52,211,153,.3);border-radius:999px;padding:4px 12px}',
-    '.dot{width:8px;height:8px;border-radius:50%;background:#34d399}',
-    'h1{margin:16px 0 8px;font-size:22px;font-weight:600;color:#f8fafc}',
-    'p{margin:0 0 18px;font-size:14px;line-height:1.6;color:#cbd5e1}',
-    'form{display:flex;gap:8px;margin-bottom:16px}',
-    'input[name="q"]{flex:1;height:42px;padding:0 16px;border-radius:999px;border:1px solid rgba(148,163,184,.35);',
-    'background:rgba(30,41,59,.9);color:#f8fafc;font-size:14px;outline:none}',
-    'input[name="q"]:focus{border-color:#38bdf8}',
-    'button[type="submit"]{height:42px;padding:0 20px;border-radius:999px;border:0;background:#38bdf8;color:#0f172a;',
-    'font-size:14px;font-weight:600;cursor:pointer}',
-    '.links{display:flex;flex-wrap:wrap;gap:8px}',
-    '.links a{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;text-decoration:none;',
-    'font-size:12px;color:#e2e8f0;background:rgba(30,41,59,.85);border:1px solid rgba(148,163,184,.22)}',
-    '.links a:hover{border-color:#38bdf8;color:#38bdf8}',
-    '</style></head><body><div class="card">',
-    '<div class="badge"><span class="dot"></span>ORSUS BROWSER · READY</div>',
-    '<h1>Managed browser ready</h1>',
-    '<p>Enter a search query or URL to start browsing. Clicking or typing takes control and can be handed back to the agent at any time.</p>',
-    `<form method="GET" action="${safeAction}">`,
-    '<input type="text" name="q" placeholder="Search the web or enter a URL..." autofocus />',
-    '<button type="submit">Search</button>',
-    '</form>',
-    '<div class="links">',
-    '<a href="https://github.com">GitHub</a>',
-    '<a href="https://news.ycombinator.com">Hacker News</a>',
-    '<a href="https://arxiv.org">arXiv</a>',
-    '<a href="https://en.wikipedia.org">Wikipedia</a>',
-    '</div></div></body></html>',
-  ].join('')
-}
-
 interface Pending {
   readonly method: string
   readonly resolve: (result: Record<string, unknown>) => void
@@ -215,7 +159,7 @@ export function normalizeNavigationUrl(raw: string, searchOrigin: string = DEFAU
     }
   }
   const base = searchOrigin.replace(/\/+$/u, '')
-  if (base.includes('duckduckgo.com')) {
+  if (new URL(base).hostname === 'duckduckgo.com') {
     return `${base}/?q=${encodeURIComponent(trimmed)}`
   }
   return `${base}/search?q=${encodeURIComponent(trimmed)}`
@@ -232,7 +176,6 @@ export class CdpScreencast {
   private readonly targetUrls = new Map<string, string>()
   private readonly targetTitles = new Map<string, string>()
   private readonly framedSessions = new Set<string>()
-  private readonly bootstrappedTargets = new Set<string>()
   private nextId = 0
   private page: { readonly targetId: string; readonly sessionId: string } | undefined
   private preferredTargetId: string | undefined
@@ -388,6 +331,7 @@ export class CdpScreencast {
         }
         return true
       }
+      case 'viewport':
       case 'vnc':
         return false
     }
@@ -590,31 +534,6 @@ export class CdpScreencast {
         await this.call('Page.enable', {}, sessionId)
       } catch (_pageEnableUnavailable) {
         // Fake or restricted CDP endpoints may not implement Page.enable.
-      }
-      const currentUrl = (this.targetUrls.get(targetId) ?? '').trim()
-      if (currentUrl === '' || currentUrl === 'about:blank') {
-        if (this.options.startUrl !== undefined && this.options.startUrl !== 'about:blank' && !this.bootstrappedTargets.has(targetId)) {
-          this.bootstrappedTargets.add(targetId)
-          try {
-            await this.call('Page.navigate', { url: this.options.startUrl }, sessionId)
-            this.targetUrls.set(targetId, this.options.startUrl)
-          } catch (_navigateUnavailable) {
-            // Fall through to Start Page fallback if endpoint refuses Page.navigate.
-          }
-        } else {
-          try {
-            const tree = await this.call('Page.getFrameTree', {}, sessionId)
-            const frameTree = tree['frameTree'] as { readonly frame?: { readonly id?: unknown; readonly url?: unknown } } | undefined
-            const frameId = typeof frameTree?.frame?.id === 'string' ? frameTree.frame.id : undefined
-            const frameUrl = typeof frameTree?.frame?.url === 'string' ? frameTree.frame.url : currentUrl
-            if (frameId !== undefined && (frameUrl === '' || frameUrl === 'about:blank')) {
-              const html = buildStartPageHtml(this.options.searchEngineOrigin ?? DEFAULT_SEARCH_ENGINE_ORIGIN)
-              await this.call('Page.setDocumentContent', { frameId, html }, sessionId)
-            }
-          } catch (_seedUnavailable) {
-            // Fake or restricted CDP endpoints may not implement Page.getFrameTree/setDocumentContent.
-          }
-        }
       }
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- async calls above can close or replace the active page.
       if (!this.ended && this.page?.sessionId === sessionId) {

@@ -211,6 +211,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   private readonly docker: DockerSpec
   private readonly engine: EngineClient
   private readonly injectedEngine: EngineClient | undefined
+  private discovery: Promise<ContainerRuntimeDetectionResult> | undefined
   private readonly helpers: HelperClientFactory
   private readonly egress: EgressSource | undefined
   private readonly now: () => number
@@ -355,16 +356,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult> {
     if (signal?.aborted) throw abortErrorOf(signal)
     if (this.disposed) throw this.closed()
-    if (this.docker.socketPath === '' && this.engine.socketPath === '') {
-      const detection = await this.detectRuntime(signal)
-      if (detection.status === 'unavailable') {
-        throw new EnvironmentError(
-          `Docker environment '${id}' could not be created: no local Docker-compatible container runtime answered (checked ${detection.checked.length} candidate(s)); refusing to fall back to the Host.`,
-          'ENVIRONMENT_PROVIDER_UNAVAILABLE',
-          { environmentId: id, provider: this.kind },
-        )
-      }
-    }
+    if (this.engine.socketPath === '') await this.requireRuntime(id, signal)
     const { seam: egress, fallbackNetwork } = this.egressFor(spec, id)
     const names = namesOf(this.docker.namePrefix, id)
     const instance = newInstance(id, names.container, spec, false)
@@ -407,7 +399,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async start(id: string, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
-    await this.guard(instance.id, 'start', () => this.ensureContainerRunning(instance, signal))
+    await this.guard(instance.id, 'start', () => this.ensureContainerRunning(instance, signal), signal)
     instance.running = true
   }
 
@@ -420,7 +412,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   async stop(id: string, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw abortErrorOf(signal)
     const instance = this.require(id)
-    await this.guard(instance.id, 'stop', () => this.halt(instance))
+    await this.guard(instance.id, 'stop', () => this.halt(instance), signal)
   }
 
   /**
@@ -468,7 +460,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         })
       }
       if (this.docker.dataStreams === 'sockets') await attempt(failures, () => removeSocketDirectory(this.docker.socketRoot, envId))
-    })
+    }, signal)
     this.instances.delete(id)
     if (failures.length > 0) {
       throw new EnvironmentError(
@@ -547,7 +539,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         ...(gpuSeconds === undefined ? {} : { gpuSeconds }),
         running: true,
       }
-    })
+    }, signal)
   }
 
   /**
@@ -614,7 +606,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         createdAt: this.now(),
       }
       return JSON.stringify(metadata)
-    })
+    }, signal)
   }
 
   /**
@@ -675,7 +667,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
       if (wasRunning) {
         await this.ensureContainerRunning(instance, signal)
       }
-    })
+    }, signal)
   }
 
   /**
@@ -702,7 +694,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         env: envEntries,
         signal: options.signal,
       })
-    })
+    }, options.signal)
   }
 
   /**
@@ -803,7 +795,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    * @returns container, network, and volume names.
    */
   listOwned(signal?: AbortSignal): Promise<OwnedObjects> {
-    return this.guard(undefined, 'list its objects', () => this.engine.listOwned(this.docker.namePrefix, signal))
+    return this.guard(undefined, 'list its objects', () => this.engine.listOwned(this.docker.namePrefix, signal), signal)
   }
 
   /**
@@ -862,9 +854,24 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     )
   }
 
+  /** Restored records can reach the Engine before any create or runtime probe. */
+  private async requireRuntime(id: EnvironmentId | undefined, signal?: AbortSignal): Promise<void> {
+    this.discovery ??= this.detectRuntime().finally(() => { this.discovery = undefined })
+    const result = await waitUnlessAborted(this.discovery, signal)
+    if (this.disposed) throw this.closed()
+    if (result.status === 'unavailable') {
+      throw new EnvironmentError(
+        `No local Docker-compatible runtime answered (${String(result.checked.length)} candidates). Start the container runtime and retry.`,
+        'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        { environmentId: id, provider: this.kind },
+      )
+    }
+  }
+
   /** Run `work`, converting an Engine failure to the provider's structured error; other errors pass through. */
-  private async guard<T>(id: EnvironmentId | undefined, action: string, work: () => Promise<T>): Promise<T> {
+  private async guard<T>(id: EnvironmentId | undefined, action: string, work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
     try {
+      if (this.engine.socketPath === '') await this.requireRuntime(id, signal)
       return await work()
     } catch (error: unknown) {
       throw this.translate(error, id, action)
@@ -1032,6 +1039,15 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   /** Re-attach egress after hydration; a failure stops the container instead of leaving it running without egress. */
   private async reattachEgress(instance: DockerInstance, signal: AbortSignal): Promise<void> {
+    if (instance.running && this.engine.socketPath === '') {
+      try {
+        await this.requireRuntime(instance.id, signal)
+      } catch (_error: unknown) {
+        // Discovery did not reach the engine. Leave the stored state intact for the next explicit lease.
+        if (!signal.aborted && !this.disposed) this.warn('Container runtime unavailable during egress restoration. The next connection will retry discovery.')
+        return
+      }
+    }
     try {
       await this.attachEgress(instance, signal)
       // A hydrated running container lost its relay exec with the previous process.
@@ -1059,6 +1075,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private async ensureContainerRunning(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
     await instance.reattach
+    if (this.engine.socketPath === '') await this.requireRuntime(instance.id, signal)
     if (instance.egress === undefined && !instance.usingFallbackNetwork && instance.spec.network.posture !== 'disabled') {
       await this.attachEgress(instance, signal)
     }

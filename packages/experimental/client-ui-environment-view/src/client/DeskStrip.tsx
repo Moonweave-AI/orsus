@@ -30,6 +30,10 @@ export interface DeskStripProps {
   readonly activeDeskId: string
   /** Current dock posture (`'chip'` halts all thumbnail polling immediately). */
   readonly dockSize: ComputerDockSize
+  /** The strip also selects the local browser and desktop surfaces. */
+  readonly unified?: boolean
+  /** An active takeover or sign-in must end before a different desk can receive input. */
+  readonly switchingLocked?: boolean
   /** Whether the strip itself is visible in the layout. */
   readonly visible: boolean
   /** Encoded `152×95` thumbnails keyed by desk id. */
@@ -64,7 +68,7 @@ function deskStateKey(runState: DeskItem['runState']): EnvironmentViewKey {
 
 function deskTitle(desk: DeskItem, t: EnvironmentTranslate): string {
   if (desk.place === 'mine') return t('strip.thisComputer')
-  if (desk.place === 'tab') return desk.label || t('strip.browserTab')
+  if (desk.place === 'tab') return desk.title?.trim() || t('strip.browserTab')
   if (desk.agentName !== undefined && desk.agentName !== '') {
     return t('strip.agentComputer', { agent: desk.agentName })
   }
@@ -87,6 +91,8 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
   const {
     snapshot,
     activeDeskId,
+    unified = false,
+    switchingLocked = false,
     dockSize,
     visible,
     thumbnails,
@@ -137,15 +143,27 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
       }
     }
 
+    const sample = (): void => {
+      const visibleIds = deskIds.filter((id) => {
+        const tile = tabRefs.current.get(id)
+        const list = tile?.closest('[role="tablist"]')
+        if (!tile || !list) return false
+        const clip = list.getBoundingClientRect()
+        const rect = tile.getBoundingClientRect()
+        return clip.width === 0 || (rect.right > clip.left && rect.left < clip.right)
+      })
+      if (visibleIds.length > 0) void pollRef.current(visibleIds)
+    }
+
     const startPolling = (): void => {
       if (!isDocumentVisible() || timer !== undefined) return
-      void pollRef.current(deskIds)
+      sample()
       timer = setInterval(() => {
         if (!isDocumentVisible()) {
           stopPolling()
           return
         }
-        void pollRef.current(deskIds)
+        sample()
       }, intervalMs)
     }
 
@@ -167,10 +185,11 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
   }, [visible, dockSize, deskIds, snapshot.thumbnailIntervalMs])
 
   if (!visible || dockSize === 'chip') return null
+  const compact = (unified && dockSize === 'docked') || snapshot.desks.every(desk => (thumbnails[desk.id] ?? desk.thumbnail) === undefined)
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
     const count = snapshot.desks.length
-    if (count < 2) return
+    if (count < 2 || switchingLocked) return
     let targetIndex: number | undefined
     if (event.key === 'ArrowRight') targetIndex = (index + 1) % count
     else if (event.key === 'ArrowLeft') targetIndex = (index - 1 + count) % count
@@ -208,6 +227,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
     <div className={css.deskStripShell} data-desk-strip="">
       <div
         className={css.deskStripList}
+        data-compact={compact || undefined}
         role="tablist"
         aria-label={t('strip.aria')}
         aria-orientation="horizontal"
@@ -216,6 +236,9 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
           const selected = desk.id === activeDeskId
           const thumb = thumbnails[desk.id] ?? desk.thumbnail
           const title = deskTitle(desk, t)
+          const caption = !unified ? title
+            : desk.place === 'mine' ? t('strip.hostDesktop')
+              : desk.place === 'tab' && !desk.title?.trim() ? t('surface.browser') : title
           const asleep = desk.status === 'suspended' || desk.runState === 'asleep'
           return (
             <div
@@ -234,6 +257,8 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                disabled={!selected && switchingLocked}
+                title={`${title} · ${t(deskStateKey(desk.runState))}`}
                 tabIndex={selected ? 0 : -1}
                 className={css.deskTile}
                 onClick={() => { onSelectDesk(desk.id) }}
@@ -241,7 +266,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
               >
                 <span
                   className={css.deskThumb}
-                  style={{ width: `${snapshot.thumbnailWidth}px`, height: `${snapshot.thumbnailHeight}px` }}
+                  style={compact ? undefined : { width: snapshot.thumbnailWidth, height: snapshot.thumbnailHeight }}
                   data-desk-thumb={desk.id}
                 >
                   {thumb !== undefined ? (
@@ -250,7 +275,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
                       src={`data:${thumb.mimeType};base64,${thumb.data}`}
                       width={snapshot.thumbnailWidth}
                       height={snapshot.thumbnailHeight}
-                      alt={title}
+                      alt=""
                       draggable={false}
                     />
                   ) : (
@@ -265,7 +290,7 @@ export function DeskStrip(props: DeskStripProps): ReactNode {
                   />
                 </span>
                 <span className={css.deskCaption}>
-                  <span className={css.deskLabel}>{title}</span>
+                  <span className={css.deskLabel}>{caption}</span>
                   <span className={css.deskMeta}>{t(deskStateKey(desk.runState))}</span>
                 </span>
               </button>

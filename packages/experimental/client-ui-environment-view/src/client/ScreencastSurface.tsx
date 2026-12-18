@@ -55,14 +55,21 @@ export function ScreencastSurface({
   screen, label, controlling, autoStepIn = false, send, blocked, cursor, cursorLabels,
 }: ScreencastSurfaceProps): ReactNode {
   const image = useRef<HTMLImageElement>(null)
+  const textCapture = useRef<HTMLTextAreaElement>(null)
+  const composing = useRef(false)
+  const committed = useRef<string | undefined>(undefined)
+  const consumedKeys = useRef(new Set<string>())
   const lastMove = useRef(0)
   const interactive = controlling || autoStepIn
 
   /** Viewport position of a client position, in the coordinate space of the frame. */
-  const position = (clientX: number, clientY: number): { x: number; y: number } | undefined => {
+  const position = (clientX: number, clientY: number, captured = false): { x: number; y: number } | undefined => {
     const rect = image.current?.getBoundingClientRect()
     if (rect === undefined || screen === undefined || rect.width === 0 || rect.height === 0) return undefined
-    return { x: (clientX - rect.left) * screen.width / rect.width, y: (clientY - rect.top) * screen.height / rect.height }
+    const x = (clientX - rect.left) * screen.width / rect.width
+    const y = (clientY - rect.top) * screen.height / rect.height
+    if (!captured && (x < 0 || y < 0 || x >= screen.width || y >= screen.height)) return undefined
+    return { x: Math.max(0, Math.min(screen.width - 1, x)), y: Math.max(0, Math.min(screen.height - 1, y)) }
   }
 
   const onPointer = (action: 'move' | 'down' | 'up') => (event: PointerEvent<HTMLDivElement>): void => {
@@ -71,14 +78,24 @@ export function ScreencastSurface({
       if (action === 'down') blocked()
       return
     }
-    const at = position(event.clientX, event.clientY)
+    const captured = typeof event.currentTarget.hasPointerCapture === 'function' && event.currentTarget.hasPointerCapture(event.pointerId)
+    const at = position(event.clientX, event.clientY, captured)
     if (at === undefined) return
     if (action === 'move') {
       if (event.timeStamp - lastMove.current < MOVE_INTERVAL_MS) return
       lastMove.current = event.timeStamp
     } else {
-      event.currentTarget.focus()
-      if (action === 'down' && typeof event.currentTarget.setPointerCapture === 'function') event.currentTarget.setPointerCapture(event.pointerId)
+      if (action === 'down') {
+        event.preventDefault()
+        const field = textCapture.current
+        if (field !== null) {
+          const rect = event.currentTarget.getBoundingClientRect()
+          field.style.left = `${event.clientX - rect.left}px`
+          field.style.top = `${event.clientY - rect.top}px`
+          field.focus({ preventScroll: true })
+        }
+        if (typeof event.currentTarget.setPointerCapture === 'function') event.currentTarget.setPointerCapture(event.pointerId)
+      }
     }
     send({
       type: 'pointer', action, ...at, clicks: action === 'move' ? 0 : Math.max(1, event.detail),
@@ -97,6 +114,18 @@ export function ScreencastSurface({
       if (action === 'down') blocked()
       return
     }
+    if (action === 'up' && consumedKeys.current.delete(event.code)) return
+    if (action === 'down') {
+      committed.current = undefined
+      consumedKeys.current.delete(event.code)
+    }
+    const paste = ((event.metaKey || event.ctrlKey) && event.code === 'KeyV') || (event.shiftKey && event.code === 'Insert')
+    // oxlint-disable-next-line typescript/no-deprecated -- Safari can signal an IME keystroke only through keyCode 229.
+    if (paste || composing.current || event.nativeEvent.isComposing || event.keyCode === 229
+      || event.key === 'Process' || event.key === 'Dead' || event.key === 'Unidentified') {
+      if (action === 'down') consumedKeys.current.add(event.code)
+      return
+    }
     event.preventDefault()
     const printable = event.key.length === 1 && !event.ctrlKey && !event.metaKey
     const text = printable ? event.key : event.key === 'Enter' ? '\r' : undefined
@@ -107,7 +136,10 @@ export function ScreencastSurface({
     if (!interactive) return
     event.preventDefault()
     const text = event.clipboardData.getData('text/plain')
-    if (text !== '') send({ type: 'text', text })
+    if (text !== '') {
+      committed.current = text
+      send({ type: 'text', text })
+    }
   }
 
   return (
@@ -117,8 +149,12 @@ export function ScreencastSurface({
       aria-label={label}
       tabIndex={0}
       data-controlling={controlling ? '' : undefined}
+      onFocus={(event) => {
+        if (interactive && event.target === event.currentTarget) textCapture.current?.focus({ preventScroll: true })
+      }}
       onPointerDown={onPointer('down')}
       onPointerUp={onPointer('up')}
+      onPointerCancel={onPointer('up')}
       onPointerMove={onPointer('move')}
       onWheel={onWheel}
       onKeyDown={onKey('down')}
@@ -126,22 +162,67 @@ export function ScreencastSurface({
       onPaste={onPaste}
       onContextMenu={(event) => { if (controlling) event.preventDefault() }}
     >
-      {screen !== undefined && (
-        <img
-          ref={image}
-          className={css.frame}
-          src={`data:${screen.data.startsWith('iVBOR') ? 'image/png' : screen.data.startsWith('PHN2') ? 'image/svg+xml' : 'image/jpeg'};base64,${screen.data}`}
-          alt=""
-          draggable={false}
+      {interactive && (
+        <textarea
+          ref={textCapture}
+          className={css.textCapture}
+          aria-label={label}
+          tabIndex={-1}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          onCompositionStart={() => {
+            composing.current = true
+            committed.current = undefined
+          }}
+          onCompositionEnd={(event) => {
+            composing.current = false
+            event.currentTarget.value = ''
+            committed.current = event.data
+            if (event.data) send({ type: 'text', text: event.data })
+          }}
+          onInput={(event) => {
+            const native = event.nativeEvent
+            if (composing.current || (native instanceof InputEvent && native.isComposing)) return
+            const text = event.currentTarget.value
+            event.currentTarget.value = ''
+            // Chromium can follow compositionend with a second input for the same commit.
+            if (text && text !== committed.current) send({ type: 'text', text })
+            committed.current = undefined
+          }}
+          onBlur={(event) => {
+            event.currentTarget.value = ''
+            composing.current = false
+            committed.current = undefined
+            consumedKeys.current.clear()
+          }}
         />
       )}
-      {cursor !== undefined && cursorLabels !== undefined && (
-        <VirtualCursorOverlay
-          cursor={cursor}
-          viewport={screen === undefined ? undefined : { width: screen.width, height: screen.height }}
-          labels={cursorLabels}
-        />
-      )}
+      <div
+        className={css.frameViewport}
+        data-frame-viewport=""
+        style={screen === undefined ? undefined : {
+          width: `min(100%, ${screen.width}px, ${100 * screen.width / screen.height}cqh)`,
+          aspectRatio: `${screen.width} / ${screen.height}`,
+        }}
+      >
+        {screen !== undefined && (
+          <img
+            ref={image}
+            className={css.frame}
+            src={`data:${screen.data.startsWith('iVBOR') ? 'image/png' : screen.data.startsWith('PHN2') ? 'image/svg+xml' : 'image/jpeg'};base64,${screen.data}`}
+            alt=""
+            draggable={false}
+          />
+        )}
+        {cursor !== undefined && cursorLabels !== undefined && (
+          <VirtualCursorOverlay
+            cursor={cursor}
+            viewport={screen === undefined ? undefined : { width: screen.width, height: screen.height }}
+            labels={cursorLabels}
+          />
+        )}
+      </div>
     </div>
   )
 }

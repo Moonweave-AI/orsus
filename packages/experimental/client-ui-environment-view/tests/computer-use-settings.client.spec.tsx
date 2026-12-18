@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { Context, Service } from '@moonweaveai/cordis'
 import { LocaleRuntime, type TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -16,6 +16,7 @@ import { fakeOf, FakeRemote, ok, SESSION, sid } from './support/client-fakes.cli
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
 })
 
 function makeTranslator(dict: Record<EnvironmentViewKey, string>): TranslateNS<'environmentView'> {
@@ -56,8 +57,9 @@ function makeSettingsSnapshot(): ComputerUseSettingsSnapshot {
       confirmationPosture: 'always-confirm-sensitive',
       preferencesText: 'Keep terminal on the right display.',
       voiceMode: 'local',
+      voiceModes: ['local', 'cloud'],
       voiceModelStatus: 'ready',
-      voiceModelLabel: 'Whisper Small (local)',
+      voiceModelLabel: 'Offline streaming provider',
       firstUseSheetSeen: true,
     },
     agentsComputers: {
@@ -167,6 +169,171 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     await ctx.fiber.dispose()
   })
 
+  it('keeps edits and performs one read across repeated injections of the same session', async () => {
+    const snapshot = makeSettingsSnapshot()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValue(ok(snapshot))
+    const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+    const section = () => (
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(undefined)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />
+    )
+    const view = render(section())
+    await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+    const mirror = view.container.querySelector<HTMLInputElement>('[data-cu-registry-mirror]')!
+    fireEvent.change(mirror, { target: { value: 'https://editing.example' } })
+    for (let i = 0; i < 8; i++) {
+      await act(async () => { view.rerender(section()) })
+    }
+    expect(getComputerUseSettings).toHaveBeenCalledTimes(1)
+    expect(view.getByDisplayValue('https://editing.example')).toBe(mirror)
+  })
+
+  it('cancels obsolete probes and ignores late results after the active session changes', async () => {
+    const snapshot = makeSettingsSnapshot()
+    const pending = Promise.withResolvers<ReturnType<typeof ok<ComputerUseSettingsSnapshot>>>()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(ok(snapshot))
+    const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+    const section = (id: typeof SESSION) => (
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(undefined)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(id)}
+        t={makeTranslator(en)}
+      />
+    )
+    const view = render(section(SESSION))
+    await waitFor(() => { expect(getComputerUseSettings).toHaveBeenCalledTimes(1) })
+    view.rerender(section(sid('second')))
+    await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+    expect(getComputerUseSettings.mock.calls[0]?.[1].aborted).toBe(true)
+    await act(async () => {
+      pending.resolve(ok({ ...snapshot, fullScreen: { ...snapshot.fullScreen, preferencesText: 'old session' } }))
+    })
+    expect(view.queryByDisplayValue('old session')).toBeNull()
+    expect(view.getByDisplayValue(snapshot.fullScreen.preferencesText)).toBeDefined()
+  })
+
+  it('reads only the capturing frame microphone status and observes grant and revocation without recording', async () => {
+    const status = Object.assign(new EventTarget(), { state: 'prompt' })
+    const query = vi.fn(async () => status)
+    const getUserMedia = vi.fn()
+    const off = vi.spyOn(status, 'removeEventListener')
+    vi.stubGlobal('navigator', { permissions: { query }, mediaDevices: { getUserMedia } })
+    const snapshot = makeSettingsSnapshot()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValue(ok({ ...snapshot, fullScreen: {
+        ...snapshot.fullScreen, permissions: [{ id: 'microphone', required: false, granted: true }],
+      } }))
+    const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />,
+    )
+    await view.findByText(en['settings.fullScreen.perm.missing'])
+    expect(query).toHaveBeenCalledWith({ name: 'microphone' })
+    const row = view.container.querySelector('[data-perm-id="microphone"]')
+    for (const state of ['granted', 'denied']) {
+      status.state = state
+      act(() => { status.dispatchEvent(new Event('change')) })
+      expect(row?.hasAttribute('data-granted')).toBe(state === 'granted')
+    }
+    expect(getUserMedia).not.toHaveBeenCalled()
+    view.unmount()
+    expect(off).toHaveBeenCalledWith('change', expect.any(Function))
+  })
+
+  it('clears prior drafts before resolving an unmounted session and retries a failed resolution', async () => {
+    const snapshot = makeSettingsSnapshot()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValue(ok(snapshot))
+    const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+    const resolveSessionId = vi.fn<() => Promise<typeof SESSION>>()
+      .mockRejectedValueOnce(new Error('Session unavailable'))
+      .mockResolvedValueOnce(sid('next'))
+    const section = (mounted?: typeof SESSION) => (
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(mounted)}
+        remote={remote}
+        resolveSessionId={resolveSessionId}
+        t={makeTranslator(en)}
+      />
+    )
+    const view = render(section(SESSION))
+    await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+    expect(resolveSessionId).not.toHaveBeenCalled()
+    view.rerender(section())
+    expect(view.queryByDisplayValue(snapshot.fullScreen.preferencesText)).toBeNull()
+    await view.findByText(en['settings.loadFailed'])
+    fireEvent.click(view.getByRole('button', { name: en['settings.retry'] }))
+    await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+    expect(getComputerUseSettings).toHaveBeenLastCalledWith(sid('next'), expect.any(AbortSignal))
+  })
+
+  it('disables unavailable voice modes and never claims a failed provider change was saved', async () => {
+    const snap = makeSettingsSnapshot()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValue(ok({ ...snap, fullScreen: { ...snap.fullScreen, voiceModes: ['local'] } }))
+    const updateComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['updateComputerUseSettings']>>()
+      .mockRejectedValue(new Error('Provider change refused'))
+    const remote = Object.assign(new FakeRemote(), { getComputerUseSettings, updateComputerUseSettings })
+    const section = (id: typeof SESSION) => (
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(id)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(id)}
+        t={makeTranslator(en)}
+      />
+    )
+    const view = render(section(SESSION))
+    const option = await view.findByRole('option', { name: en['settings.fullScreen.voice.cloud'] })
+    expect(option).toHaveProperty('disabled', true)
+    expect(updateComputerUseSettings).not.toHaveBeenCalled()
+    getComputerUseSettings.mockResolvedValue(ok(snap))
+    const next = sid('with-cloud')
+    view.rerender(section(next))
+    const mode = await view.findByLabelText(en['settings.fullScreen.voiceLabel'])
+    fireEvent.change(mode, { target: { value: 'cloud' } })
+    await view.findByText(en['settings.fullScreen.voiceSaveFailed'])
+    expect(mode).toHaveProperty('value', 'local')
+    expect(updateComputerUseSettings).toHaveBeenCalledWith(next, { fullScreen: { voiceMode: 'cloud' } }, expect.any(AbortSignal))
+    expect(view.queryByText(en['settings.saved'])).toBeNull()
+  })
+
+  it('leaves other settings available and retries a failed preference read before allowing saves', async () => {
+    const snapshot = makeSettingsSnapshot()
+    const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      .mockResolvedValueOnce(ok({
+        ...snapshot, fullScreen: { ...snapshot.fullScreen, preferencesText: '', preferencesUnavailable: true },
+      }))
+      .mockResolvedValueOnce(ok(snapshot))
+    const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+    const view = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(undefined)}
+        remote={remote}
+        resolveSessionId={() => Promise.resolve(SESSION)}
+        t={makeTranslator(en)}
+      />,
+    )
+    await view.findByText(en['settings.fullScreen.prefsUnavailable'])
+    expect(view.container.querySelector('[data-cu-browser-mode]')).not.toBeNull()
+    expect(view.container.querySelector<HTMLButtonElement>('[data-cu-preferences-save]')?.disabled).toBe(true)
+    fireEvent.click(view.getByRole('button', { name: en['settings.retry'] }))
+    await view.findByDisplayValue(snapshot.fullScreen.preferencesText)
+    expect(view.container.querySelector<HTMLButtonElement>('[data-cu-preferences-save]')?.disabled).toBe(false)
+  })
+
   it('renders Browser (BT-3), Full screen (CU-11), and Agents computers (DK-7) controls and wires all actions', async () => {
     let state = makeSettingsSnapshot()
     const base = new FakeRemote()
@@ -179,7 +346,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
       return Promise.resolve(ok(state))
     })
     const clearAgentBrowserPartition = vi.fn<NonNullable<EnvironmentViewRemote['clearAgentBrowserPartition']>>(() => Promise.resolve(ok(undefined)))
-    const saveScreenPreferences = vi.fn<NonNullable<EnvironmentViewRemote['saveScreenPreferences']>>((_sid, text) => Promise.resolve(ok(text)))
+    const saveScreenPreferences = vi.fn<NonNullable<EnvironmentViewRemote['saveScreenPreferences']>>((_sid, text) => Promise.resolve(ok(text.trim())))
     const resetFirstUseSheet = vi.fn<NonNullable<EnvironmentViewRemote['resetFirstUseSheet']>>(() => Promise.resolve(ok(undefined)))
     const reprobeContainerRuntime = vi.fn<NonNullable<EnvironmentViewRemote['reprobeContainerRuntime']>>(() =>
       Promise.resolve(ok({ ...state.agentsComputers.containerRuntime, available: true, runtime: 'OrbStack', canProvisionLocalContainer: true })))
@@ -207,6 +374,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
 
     const view = render(
       <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
         remote={remote}
         resolveSessionId={() => Promise.resolve(SESSION)}
         onOpenSystemSettings={onOpenSystemSettings}
@@ -220,6 +388,8 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
       expect(view.container.querySelector('[data-cu-browser-mode]')).not.toBeNull()
     })
 
+    const prefsArea = view.container.querySelector<HTMLTextAreaElement>('[data-cu-preferences-editor] textarea')!
+    fireEvent.change(prefsArea, { target: { value: ' Ask before sending email. ' } })
     // 1. Browser (BT-3): site policy, origins, downloads path, partition clear.
     expect(view.container.querySelector('[data-cu-downloads-folder]')?.textContent).toBe('/Users/demo/workspace/downloads')
     fireEvent.change(view.container.querySelector('[data-cu-site-policy]')!, { target: { value: 'listed-only' } })
@@ -254,11 +424,11 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     // Per Chapter 01, confirmation posture is fixed by autonomy/product and not a Settings control here.
     expect(view.queryByLabelText(en['settings.fullScreen.confirmPostureLabel'])).toBeNull()
 
-    const prefsArea = view.container.querySelector<HTMLTextAreaElement>('[data-cu-preferences-editor] textarea')!
-    fireEvent.change(prefsArea, { target: { value: 'Ask before sending email.' } })
+    expect(prefsArea.value).toBe(' Ask before sending email. ')
     fireEvent.click(view.container.querySelector('[data-cu-preferences-save]')!)
     await vi.waitFor(() => {
-      expect(saveScreenPreferences).toHaveBeenCalledWith(SESSION, 'Ask before sending email.', expect.any(AbortSignal))
+      expect(saveScreenPreferences).toHaveBeenCalledWith(SESSION, ' Ask before sending email. ', expect.any(AbortSignal))
+      expect(prefsArea.value).toBe('Ask before sending email.')
     })
 
     expect(view.container.querySelector('[data-cu-privacy-notice]')?.textContent).toContain('excludes its own windows')
@@ -307,6 +477,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     const onOpenSystemSettings = vi.fn()
     const view = render(
       <ComputerUseSettingsSection
+        useMountedSession={select => select(SESSION)}
         remote={remote}
         resolveSessionId={() => Promise.resolve(SESSION)}
         onOpenSystemSettings={onOpenSystemSettings}

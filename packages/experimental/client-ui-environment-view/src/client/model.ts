@@ -92,6 +92,8 @@ export interface RoutineCompileStatus {
   readonly skillName?: string | undefined
   /** Number of steps compiled when `kind === 'compiled'`. */
   readonly stepCount?: number | undefined
+  /** Human review in memory is required before replay. */
+  readonly pendingReview?: boolean | undefined
 }
 
 /** How the attached surface is doing. */
@@ -150,10 +152,14 @@ export interface EnvironmentViewState {
   readonly surface: ViewSurface
   /** State of the attached surface. */
   readonly connection: ViewConnection
+  /** Safe cause reported by the current stream, cleared on reconnect. */
+  readonly failure?: Extract<ViewFrame, { type: 'closed' }>['failure']
   /** Takeover in progress; `null` when the agent has control. */
   readonly takeover: TakeoverView | null
   /** Whether the attached stream can send human input. */
   readonly controlling: boolean
+  /** Keep matching releases while the Host drains previous Agent input. */
+  readonly awaitingInput?: boolean | undefined
   /** Byte pipe of the current desktop attachment. */
   readonly vnc: VncPipe | undefined
   /** Latest browser frame. */
@@ -184,6 +190,8 @@ export interface EnvironmentViewState {
   readonly desks: DeskListSnapshot | undefined
   /** Currently selected desk id in the Desktop Strip (`'mine'`, `'tab'`, or `'vm:<id>'`). */
   readonly activeDeskId: string | undefined
+  /** A desk outside this Session's live surfaces is read-only. */
+  readonly previewOnly?: boolean | undefined
   /** Latest `152×95` thumbnails keyed by desk id. */
   readonly thumbnails: Readonly<Record<string, DeskThumbnailFrame>>
   /** Live BT-2 browser-tab sign-in handoff state when active. */
@@ -235,6 +243,16 @@ export function base64Of(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+/**
+ * An agent tab can retain its sign-in window while control changes hands.
+ * @param state - Current Environment tab state.
+ * @returns Whether the attached browser belongs to the native sign-in window.
+ */
+export function hasNativeSignIn(state: EnvironmentViewState): boolean {
+  const tab = state.browserMeta?.agentTab
+  return tab !== undefined && (tab.active || state.signIn?.active === true)
+}
+
 const CONTROL_PLANE_CACHE_TTL_MS = 15_000
 const MAX_PENDING_INPUTS = 32
 
@@ -250,6 +268,8 @@ export class EnvironmentViewModel {
     viewId?: ViewId
   } | undefined
   private bindingChanged = false
+  private thumbnailRequest: AbortController | undefined
+  private deskRequest: AbortController | undefined
   private pendingInputs: ViewInput[] = []
   private autoTakeoverPromise: Promise<void> | undefined
   private controlPlaneFetchedAt = 0
@@ -305,6 +325,9 @@ export class EnvironmentViewModel {
   dispose(): void {
     this.lifetime?.abort()
     this.lifetime = undefined
+    this.deskRequest?.abort()
+    this.thumbnailRequest?.abort()
+    this.thumbnailRequest = undefined
     this.controlPlaneAbort?.abort()
     this.controlPlaneAbort = undefined
     this.controlPlaneInFlight = undefined
@@ -331,6 +354,8 @@ export class EnvironmentViewModel {
     if (current.dockSize === size) return
     this.patch({ dockSize: size })
     if (size === 'chip') {
+      this.thumbnailRequest?.abort()
+      this.thumbnailRequest = undefined
       this.detach()
       this.patch({ connection: 'idle' })
       return
@@ -381,7 +406,9 @@ export class EnvironmentViewModel {
   /** Refresh Desktop Strip desks, agents without computers, and `DK-4` runtime readiness. */
   async refreshDesks(): Promise<void> {
     if (this.remote.listDesks === undefined) return
+    this.deskRequest?.abort()
     const controller = new AbortController()
+    this.deskRequest = controller
     const signal = this.lifetime === undefined
       ? controller.signal
       : AbortSignal.any([this.lifetime.signal, controller.signal])
@@ -390,11 +417,12 @@ export class EnvironmentViewModel {
       if (!result.ok || signal.aborted) return
       const snapshot = result.value
       const current = this.state.getSnapshot()
-      const nextThumbnails: Record<string, DeskThumbnailFrame> = { ...current.thumbnails }
+      const nextThumbnails: Record<string, DeskThumbnailFrame> = {}
       for (const desk of snapshot.desks) {
         if (desk.thumbnail !== undefined) nextThumbnails[desk.id] = desk.thumbnail
       }
       const tabDesk = snapshot.desks.find(item => item.place === 'tab')
+      const signIn = current.browserMeta?.agentTab ?? tabDesk?.signIn
       const nextActiveDesk = current.activeDeskId !== undefined && snapshot.desks.some(item => item.id === current.activeDeskId)
         ? current.activeDeskId
         : snapshot.activeDeskId
@@ -402,7 +430,7 @@ export class EnvironmentViewModel {
         desks: snapshot,
         activeDeskId: nextActiveDesk,
         thumbnails: nextThumbnails,
-        signIn: tabDesk?.signIn?.active === true ? tabDesk.signIn : current.signIn?.active === true ? current.signIn : undefined,
+        signIn: signIn?.active === true ? signIn : undefined,
       })
     } catch {
       // Desk listing is advisory when an older host omits the endpoint.
@@ -415,10 +443,11 @@ export class EnvironmentViewModel {
    * @param deskIds - currently visible desk identifiers.
    */
   async refreshVisibleThumbnails(deskIds: readonly string[]): Promise<void> {
-    if (this.remote.captureDeskThumbnails === undefined || deskIds.length === 0) return
+    if (this.remote.captureDeskThumbnails === undefined || deskIds.length === 0 || this.thumbnailRequest !== undefined) return
     if (this.state.getSnapshot().dockSize === 'chip') return
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
     const controller = new AbortController()
+    this.thumbnailRequest = controller
     const signal = this.lifetime === undefined
       ? controller.signal
       : AbortSignal.any([this.lifetime.signal, controller.signal])
@@ -430,49 +459,47 @@ export class EnvironmentViewModel {
       })
     } catch {
       // Transient thumbnail capture failures retain the last known preview frame.
+    } finally {
+      if (this.thumbnailRequest === controller) this.thumbnailRequest = undefined
     }
   }
 
   /**
    * Select one desk in the Desktop Strip (`This computer`, active browser tab, or agent computer).
    * @param deskId - target desk identifier.
+   * @returns Whether the desk selection was accepted.
    */
-  selectDesk(deskId: string): void {
+  selectDesk(deskId: string): boolean {
     const snap = this.state.getSnapshot()
     const desk = snap.desks?.desks.find(item => item.id === deskId)
-    this.patch({ activeDeskId: deskId, deskError: undefined })
-    if (desk === undefined) return
-    if (desk.place === 'tab') {
-      if (snap.status?.environment?.surfaces.includes('browser') === true) this.select('browser')
-      return
+    if (desk === undefined || desk.place === 'mine' || snap.takeover !== null || snap.busy || snap.deskBusy || hasNativeSignIn(snap)) return false
+    const environment = snap.status?.environment
+    const target = desk.place === 'tab' ? 'browser' : 'desktop'
+    const bound = desk.place === 'own' ? desk.activeSessionId === this.sessionId : environment?.provider === 'host'
+    if (!bound || environment?.surfaces.includes(target) !== true) {
+      this.detach()
+      this.patch({ activeDeskId: deskId, deskError: undefined, previewOnly: true, connection: 'idle' })
+      return true
     }
-    if (desk.place === 'mine') {
-      if (snap.status?.environment?.surfaces.includes('desktop') === true) this.select('desktop')
-      return
-    }
-    if (desk.environmentId !== undefined && this.remote.switchTarget !== undefined) {
-      const currentTarget = snap.controlPlane?.targets.find(target => target.active)
-      if (currentTarget?.id !== desk.environmentId) {
-        void this.switchTarget(desk.environmentId)
-      }
-    }
+    this.select(target)
+    this.patch({ activeDeskId: deskId, deskError: undefined, previewOnly: false })
+    return true
   }
 
   /**
    * Step across Desktop Strip desks (`⌃⌥←` / `⌃⌥→` or Linux `Ctrl+Alt+PageUp` / `PageDown`).
    * @param delta - `-1` for previous desk, `1` for next desk.
-   * @returns `true` when another desk was selected, `false` when fewer than two desks exist.
+   * @returns Whether the tab switched to another available desk.
    */
   stepDesk(delta: -1 | 1): boolean {
     const snap = this.state.getSnapshot()
-    const desks = snap.desks?.desks ?? []
+    const desks = snap.desks?.desks.filter(desk => desk.place !== 'mine') ?? []
     if (desks.length < 2) return false
     const currentIndex = Math.max(0, desks.findIndex(item => item.id === snap.activeDeskId))
     const nextIndex = (currentIndex + delta + desks.length) % desks.length
     const next = desks[nextIndex]
     if (next === undefined) return false
-    this.selectDesk(next.id)
-    return true
+    return this.selectDesk(next.id)
   }
 
   /**
@@ -494,8 +521,12 @@ export class EnvironmentViewModel {
         this.patch({ deskBusy: false, deskError: result.error.message })
         return false
       }
+      this.thumbnailRequest?.abort()
+      this.thumbnailRequest = undefined
+      this.deskRequest?.abort()
       this.patch({
         deskBusy: false,
+        thumbnails: {},
         desks: result.value,
         activeDeskId: result.value.desks.some(d => d.id === this.state.getSnapshot().activeDeskId)
           ? this.state.getSnapshot().activeDeskId
@@ -648,15 +679,21 @@ export class EnvironmentViewModel {
    * @param surface - the surface to show; ignored while the human controls the current one.
    */
   select(surface: ViewSurface): void {
-    const { takeover, status, surface: current } = this.state.getSnapshot()
-    if (takeover !== null) return
+    const snap = this.state.getSnapshot()
+    const { takeover, status, surface: current, previewOnly, desks } = snap
+    if (takeover !== null || hasNativeSignIn(snap)) return
+    if (surface === 'desktop' && status?.environment?.provider === 'host' && status.environment.surfaces.includes('browser')) return
     if (this.lifetime === undefined) {
       this.remember(surface)
       this.patch({ surface, screen: undefined })
       this.start()
       return
     }
-    if (surface === current) return
+    if (surface === current && !previewOnly) return
+    const activeDeskId = status?.environment?.provider === 'host'
+      ? surface === 'browser' && desks?.desks.some(desk => desk.place === 'tab') === true ? 'tab' : 'mine'
+      : desks?.desks.find(desk => desk.activeSessionId === this.sessionId)?.id
+    this.patch({ previewOnly: false, activeDeskId })
     this.remember(surface)
     this.patch({ surface, screen: undefined })
     if (status?.environment?.surfaces.includes(surface) === true) this.attach(this.lifetime)
@@ -695,8 +732,8 @@ export class EnvironmentViewModel {
       signal => this.remote.startTakeover(this.sessionId, this.state.getSnapshot().surface, viewId, signal),
       (takeover) => {
         if (this.attachment?.viewId === viewId) {
-          this.patch({ takeover, controlling: true, notice: undefined })
-          this.flushPendingInputs()
+          // Only the stream's input-ready event grants authority after draining outstanding Agent input.
+          this.patch({ takeover, notice: undefined })
         }
       },
     )
@@ -706,6 +743,7 @@ export class EnvironmentViewModel {
   async giveBack(): Promise<void> {
     const id = this.state.getSnapshot().takeover?.id
     this.pendingInputs = []
+    this.patch({ awaitingInput: false })
     await this.change(signal => this.remote.returnTakeover(this.sessionId, signal), () => {
       if (this.state.getSnapshot().takeover?.id === id) {
         this.patch({ takeover: null, controlling: false, stepIn: undefined })
@@ -860,7 +898,7 @@ export class EnvironmentViewModel {
           controlBusy: false,
           ...(nextPlane === undefined ? {} : { controlPlane: nextPlane }),
           routineResult: result.value.stepCount > 0
-            ? { kind: 'compiled', skillName: result.value.skillName, stepCount: result.value.stepCount }
+            ? { kind: 'compiled', skillName: result.value.skillName, stepCount: result.value.stepCount, pendingReview: result.value.pendingReview }
             : { kind: 'empty' },
         })
       } else {
@@ -899,24 +937,36 @@ export class EnvironmentViewModel {
    * Send one input item to the surface. When the human interacts intentionally while `controlling === false`
    * (click, key, text, scroll, omnibox navigation, or tab switch), automatically acquires interactive control
    * (`Auto-Step-In`) and delivers the queued input immediately.
-   * @param input - pointer, wheel, key, text, or navigation input.
+   * @param input - Viewport dimensions or a pointer, wheel, key, text, or navigation action.
    */
   send(input: ViewInput): void {
     const snap = this.state.getSnapshot()
+    if (snap.previewOnly || hasNativeSignIn(snap)) return
+    if (input.type === 'viewport') {
+      if (snap.surface === 'browser' && snap.browserMeta?.agentTab !== undefined) this.dispatchInput(input)
+      return
+    }
     if (input.type !== 'vnc' && !snap.controlling) {
       const isPassiveHover = input.type === 'pointer' && input.action === 'move'
       const canAutoStepIn = !isPassiveHover
         && this.lifetime !== undefined
         && this.attachment?.viewId !== undefined
-        && (snap.takeover === null || snap.takeover.claimable === true)
+        && (snap.takeover === null || snap.takeover.claimable === true || snap.awaitingInput === true)
       if (!canAutoStepIn) {
         this.patch({ notice: 'refused' })
         return
       }
-      if (this.pendingInputs.length < MAX_PENDING_INPUTS) {
-        this.pendingInputs.push(input)
+      if (this.pendingInputs.length >= MAX_PENDING_INPUTS) {
+        // Never replay a truncated drag or key chord.
+        this.pendingInputs = []
+        this.patch({ awaitingInput: false, notice: 'refused' })
+        return
       }
-      this.ensureAutoTakeover()
+      this.pendingInputs.push(input)
+      if (!snap.awaitingInput) {
+        this.patch({ awaitingInput: true })
+        this.ensureAutoTakeover()
+      }
       return
     }
     this.dispatchInput(input)
@@ -925,9 +975,12 @@ export class EnvironmentViewModel {
   private ensureAutoTakeover(): void {
     if (this.autoTakeoverPromise !== undefined) return
     const promise = this.takeOver().finally(() => {
-      if (this.autoTakeoverPromise === promise) this.autoTakeoverPromise = undefined
-      if (!this.state.getSnapshot().controlling) {
+      if (this.autoTakeoverPromise !== promise) return
+      this.autoTakeoverPromise = undefined
+      const snap = this.state.getSnapshot()
+      if (!snap.controlling && (snap.takeover === null || snap.notice !== undefined)) {
         this.pendingInputs = []
+        this.patch({ awaitingInput: false })
       }
     })
     this.autoTakeoverPromise = promise
@@ -983,7 +1036,7 @@ export class EnvironmentViewModel {
   private async load(lifetime: AbortController): Promise<void> {
     this.detach()
     this.bindingChanged = false
-    this.patch({ phase: 'loading', connection: 'idle', busy: false, notice: undefined })
+    this.patch({ phase: 'loading', previewOnly: false, activeDeskId: undefined, connection: 'idle', busy: false, notice: undefined })
     let result: RemoteResult<EnvironmentViewStatus> | undefined
     try {
       result = await this.remote.status(this.sessionId, lifetime.signal)
@@ -997,7 +1050,10 @@ export class EnvironmentViewModel {
     }
     const status = result.value
     const surfaces = status.environment?.surfaces ?? []
-    const wanted = status.takeover?.surface ?? this.state.getSnapshot().surface
+    // Returning from an isolated desktop must never start capturing the local display.
+    const preferred = status.environment?.provider === 'host' && surfaces.includes('browser')
+      ? 'browser' : this.state.getSnapshot().surface
+    const wanted = status.takeover?.surface ?? preferred
     this.patch({ phase: 'ready', status, takeover: status.takeover, surface: surfaces.includes(wanted) ? wanted : (surfaces[0] ?? wanted) })
     if (surfaces.length > 0 && this.state.getSnapshot().dockSize !== 'chip') this.attach(lifetime)
     if (this.remote.controlPlane !== undefined) void this.refreshControlPlane()
@@ -1008,22 +1064,28 @@ export class EnvironmentViewModel {
     this.detach()
     const abort = new AbortController()
     const surface = this.state.getSnapshot().surface
+    if (this.state.getSnapshot().previewOnly || this.state.getSnapshot().dockSize === 'chip') return
     const handle = this.remote.attach(this.sessionId, surface, AbortSignal.any([abort.signal, lifetime.signal]))
     const isHostProvider = this.state.getSnapshot().status?.environment?.provider === 'host'
     const vnc = surface === 'desktop' && !isHostProvider ? new VncAttachment((bytes) => {
       if (!abort.signal.aborted) this.send({ type: 'vnc', data: base64Of(bytes) })
     }) : undefined
     this.attachment = { handle, abort, ...(vnc === undefined ? {} : { vnc }) }
-    this.patch({ connection: 'connecting', vnc, controlling: false, screen: undefined })
+    this.patch({ connection: 'connecting', failure: undefined, vnc, controlling: false, screen: undefined })
     void this.consume(handle, abort)
   }
 
   private detach(): void {
+    this.pendingInputs = []
+    this.autoTakeoverPromise = undefined
     const attachment = this.attachment
     this.attachment = undefined
     attachment?.abort.abort()
     attachment?.handle.dispose()
-    this.patch({ vnc: undefined, screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined, controlling: false })
+    this.patch({
+      vnc: undefined, screen: undefined, browserMeta: undefined, stepIn: undefined, cursor: undefined,
+      controlling: false, awaitingInput: false, hostDesktopStatus: undefined,
+    })
   }
 
   /** Mark the current desktop live after its viewer completes the RFB handshake. */
@@ -1055,9 +1117,9 @@ export class EnvironmentViewModel {
     if (current === 'live' || current === 'connecting' || current === 'waiting') this.connectionEnded(connection)
   }
 
-  private connectionEnded(connection: 'ended' | 'failed' | 'unavailable'): void {
+  private connectionEnded(connection: 'ended' | 'failed' | 'unavailable', failure?: Extract<ViewFrame, { type: 'closed' }>['failure']): void {
     if (this.attachment !== undefined) delete this.attachment.viewId
-    this.patch({ connection, controlling: false, vnc: undefined, screen: undefined })
+    this.patch({ connection, failure, controlling: false, vnc: undefined, screen: undefined, cursor: undefined })
   }
 
   private apply(frame: ViewFrame): void {
@@ -1074,7 +1136,12 @@ export class EnvironmentViewModel {
         this.followTakeover(frame.takeover)
         return
       case 'takeover':
-        this.patch({ takeover: frame.takeover, controlling: frame.controlling })
+        if (frame.takeover === null) this.pendingInputs = []
+        this.patch({
+          takeover: frame.takeover,
+          controlling: frame.controlling,
+          awaitingInput: frame.takeover !== null && !frame.controlling && this.pendingInputs.length > 0,
+        })
         if (frame.controlling) this.flushPendingInputs()
         this.followTakeover(frame.takeover)
         return
@@ -1082,6 +1149,7 @@ export class EnvironmentViewModel {
         this.patch({ connection: 'waiting', screen: undefined })
         return
       case 'frame':
+        if (hasNativeSignIn(this.state.getSnapshot())) return
         this.patch({ connection: 'live', screen: { data: frame.data, width: frame.width, height: frame.height } })
         return
       case 'vnc':
@@ -1101,9 +1169,19 @@ export class EnvironmentViewModel {
         })
         return
       }
-      case 'browser-meta':
+      case 'browser-meta': {
+        const current = this.state.getSnapshot()
+        const tab = frame.agentTab
+        const refresh = tab !== undefined && (current.browserMeta?.agentTab?.active !== tab.active
+          || current.browserMeta.agentTab.tabId !== tab.tabId)
         this.patch({
+          ...(tab === undefined ? {} : {
+            activeDeskId: 'tab',
+            signIn: tab.active ? tab : undefined,
+            ...(tab.active ? { screen: undefined } : {}),
+          }),
           browserMeta: {
+            ...(tab === undefined ? {} : { agentTab: tab }),
             url: frame.url,
             title: frame.title,
             canGoBack: frame.canGoBack,
@@ -1111,7 +1189,9 @@ export class EnvironmentViewModel {
             tabs: frame.tabs,
           },
         })
+        if (refresh) void this.refreshDesks()
         return
+      }
       case 'step-in':
         this.patch({
           stepIn: {
@@ -1124,8 +1204,12 @@ export class EnvironmentViewModel {
         this.patch({ hostDesktopStatus: { code: frame.code, message: frame.message } })
         return
       case 'closed':
+        if (frame.reason === 'browser-mode') {
+          this.reload()
+          return
+        }
         if (frame.reason === 'unbound') this.bindingChanged = true
-        this.connectionEnded(frame.reason === 'unavailable' ? 'unavailable' : frame.reason === 'failed' ? 'failed' : 'ended')
+        this.connectionEnded(frame.reason === 'unavailable' ? 'unavailable' : frame.reason === 'failed' ? 'failed' : 'ended', frame.failure)
         return
       /* v8 ignore next -- the closed union is exhaustive. */
       default: assertNever(frame, 'ViewFrame')

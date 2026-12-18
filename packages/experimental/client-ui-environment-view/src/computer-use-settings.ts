@@ -14,6 +14,7 @@ import {
   resolveAgentBrowserTabs,
   resolveResidentsService,
 } from './desks.ts'
+import { EnvironmentViewError } from './errors.ts'
 import { resolveHostScreenService } from './host-desktop.ts'
 import type {
   BrowserModeSetting,
@@ -39,10 +40,6 @@ interface PersistedComputerUseState {
   shortcutConflict: string | undefined
   speed: FullScreenSpeedSetting
   confirmationPosture: 'always-confirm-sensitive' | 'confirm-all'
-  preferencesText: string
-  voiceMode: VoiceStreamingModeSetting
-  voiceModelStatus: 'ready' | 'downloading' | 'not-installed'
-  voiceModelLabel: string
   firstUseSheetSeen: boolean
   defaultSizePreset: DeskSizePreset
   defaultSource: DeskProviderSource
@@ -53,15 +50,101 @@ interface PersistedComputerUseState {
   keepFilesAndSignIns: boolean
 }
 
+interface SpeechRegistry {
+  snapshot(): {
+    readonly providers: readonly {
+      readonly id: string
+      readonly name: string
+      readonly location: 'host-local' | 'cloud'
+      readonly streaming?: boolean
+      readonly languages: readonly string[]
+      readonly preparation: { readonly phase: string }
+    }[]
+    readonly selection: { readonly providerId: string; readonly language: string }
+  }
+  configure?(patch: { readonly providerId: string }): Promise<void>
+}
+
+function speechRegistry(ctx: Context): SpeechRegistry | undefined {
+  const service: unknown = ctx.get('speechToText' as string)
+  return typeof service === 'object' && service !== null && 'snapshot' in service && typeof service.snapshot === 'function'
+    ? service as SpeechRegistry
+    : undefined
+}
+
+function speechOptions(registry: SpeechRegistry | undefined) {
+  const snapshot = registry?.snapshot()
+  const selected = snapshot?.providers.find(item => item.id === snapshot.selection.providerId)
+  const providers = snapshot?.providers.filter(item => item.streaming && item.languages.includes(snapshot.selection.language)) ?? []
+  const local = providers.find(item => item.location === 'host-local')
+  const cloud = providers.find(item => item.location === 'cloud')
+  const model = providers.find(item => item.id === selected?.id)
+  const voiceMode: VoiceStreamingModeSetting = selected?.location === 'cloud' ? 'cloud' : 'local'
+  return { voiceMode, model, local, cloud }
+}
+
+function readVoiceModel(ctx: Context) {
+  const registry = speechRegistry(ctx)
+  const { voiceMode, model, local, cloud } = speechOptions(registry)
+  const voiceModes: VoiceStreamingModeSetting[] = []
+  if (registry?.configure !== undefined) {
+    if (local !== undefined) voiceModes.push('local')
+    if (cloud !== undefined) voiceModes.push('cloud')
+  }
+  const phase = model?.preparation.phase
+  const voiceModelStatus: ComputerUseSettingsSnapshot['fullScreen']['voiceModelStatus'] =
+    phase === 'ready' && voiceMode === 'cloud' ? 'selected'
+      : phase === 'ready' || phase === 'standby' || phase === 'downloading' ? phase
+        : phase === 'checking' || phase === 'waking' || phase === 'loading' ? 'preparing'
+          : phase === 'unprepared' ? 'not-installed' : 'unavailable'
+  return { voiceMode, voiceModes, voiceModelStatus, voiceModelLabel: model?.name ?? '' }
+}
+
+async function configureVoiceMode(ctx: Context, mode: VoiceStreamingModeSetting) {
+  const registry = speechRegistry(ctx)
+  const options = speechOptions(registry)
+  if (options.model !== undefined && options.voiceMode === mode) return
+  const provider = mode === 'cloud' ? options.cloud : options.local
+  if (provider === undefined || registry?.configure === undefined) {
+    throw new EnvironmentViewError('No streaming provider supports this mode and language.', 'VIEW_SURFACE_UNAVAILABLE')
+  }
+  await registry.configure({ providerId: provider.id })
+  if (registry.snapshot().selection.providerId !== provider.id) {
+    throw new EnvironmentViewError('The speech provider selection could not be confirmed.', 'VIEW_SURFACE_UNAVAILABLE')
+  }
+}
+
+const settingsSlot = { key: 'computer-use-settings' } as const
+
+interface PreferenceEntry {
+  readonly factId: string
+  readonly key: string
+  readonly statement: string
+}
+
 interface ScreenPreferencesTargetLike {
-  savePreferences?(text: string, signal?: AbortSignal): Promise<void>
-  getPreferences?(signal?: AbortSignal): Promise<string | undefined>
+  listPreferences(slot: typeof settingsSlot): Promise<readonly PreferenceEntry[]>
+  addPreference(text: string, slot: typeof settingsSlot): Promise<PreferenceEntry>
+  updatePreference(id: string, text: string, slot: typeof settingsSlot): Promise<{ preference: PreferenceEntry }>
+  removePreference(id: string, slot: typeof settingsSlot): Promise<unknown>
 }
 
 function resolveScreenPreferencesTarget(ctx: Context): ScreenPreferencesTargetLike | undefined {
   const candidate: unknown = ctx.get('screenSession' as string)
-  if (typeof candidate !== 'object' || candidate === null) return undefined
-  return candidate
+  if (typeof candidate !== 'object' || candidate === null
+    || !('listPreferences' in candidate) || typeof candidate.listPreferences !== 'function'
+    || !('addPreference' in candidate) || typeof candidate.addPreference !== 'function'
+    || !('updatePreference' in candidate) || typeof candidate.updatePreference !== 'function'
+    || !('removePreference' in candidate) || typeof candidate.removePreference !== 'function') return undefined
+  return candidate as ScreenPreferencesTargetLike
+}
+
+async function readSettingsPreference(target: ScreenPreferencesTargetLike): Promise<PreferenceEntry | undefined> {
+  const entries = (await target.listPreferences(settingsSlot)).filter(entry => entry.key === settingsSlot.key)
+  if (entries.length > 1) {
+    throw new EnvironmentViewError('Resolve conflicting computer-use preferences in memory before editing.', 'VIEW_SURFACE_UNAVAILABLE')
+  }
+  return entries[0]
 }
 
 function toElectronSiteMode(mode: BrowserSitePolicyModeSetting): 'all' | 'allowlist' | 'denylist' {
@@ -111,10 +194,6 @@ export class ComputerUseSettingsCoordinator {
     shortcutConflict: undefined,
     speed: 'balanced',
     confirmationPosture: 'always-confirm-sensitive',
-    preferencesText: '',
-    voiceMode: 'local',
-    voiceModelStatus: 'ready',
-    voiceModelLabel: 'Whisper Small (local)',
     firstUseSheetSeen: false,
     defaultSizePreset: 'medium',
     defaultSource: 'local-docker',
@@ -125,8 +204,13 @@ export class ComputerUseSettingsCoordinator {
     keepFilesAndSignIns: true,
   }
 
-  /** @param ctx - Host Cordis context bridging browser tabs, host screen, screen session, container runtime, and residents. */
-  constructor(private readonly ctx: Context) {
+  private preferenceWrites = Promise.resolve()
+
+  /**
+   * @param ctx - Host services for browser tabs, screen sessions, runtime and residents.
+   * @param onBrowserModeChanged - Reconnect open Host views when the Agent browser route changes.
+   */
+  constructor(private readonly ctx: Context, private readonly onBrowserModeChanged?: () => void) {
     const rootBus = ctx.root as Context & { on(name: string, listener: (payload: unknown) => void): () => void }
     ctx.effect(() => rootBus.on('screen/shortcut-status', (raw) => {
       if (typeof raw !== 'object' || raw === null) return
@@ -142,6 +226,11 @@ export class ComputerUseSettingsCoordinator {
     }), 'computer-use-settings: shortcut status')
   }
 
+  /** Browser route shared with the Agent's Host browser tools. */
+  get browserMode(): BrowserModeSetting {
+    return this.ctx.get('browserEnvironment')?.hostBrowserMode?.() ?? this.state.browserMode
+  }
+
   /**
    * Read the unified Settings › Computer use snapshot (`Browser`, `Full screen`, `Agents' computers`).
    * @param agent - Active Session owner.
@@ -150,10 +239,12 @@ export class ComputerUseSettingsCoordinator {
    */
   async snapshot(agent: Agent, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot> {
     signal.throwIfAborted()
-    const [containerRuntime, permissions] = await Promise.all([
+    const [containerRuntime, permissions, preferences] = await Promise.all([
       readContainerRuntimeReadiness(this.ctx, signal, false),
       this.readPermissions(signal),
+      this.readPreferences(),
     ])
+    signal.throwIfAborted()
 
     const browserTabs = resolveAgentBrowserTabs(this.ctx)
     const livePolicy = browserTabs?.getSitePolicy?.()
@@ -162,7 +253,12 @@ export class ComputerUseSettingsCoordinator {
     const blockedOrigins = livePolicy === undefined ? [...this.state.blockedOrigins] : [...livePolicy.deny]
 
     const residents = (resolveResidentsService(this.ctx)?.list() ?? []).filter(resident => resident.state !== 'archived')
-    const envRecords = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
+    const envRecords = residents.length > 0 && typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
+    const byResident = new Map<string, (typeof envRecords)[number]>()
+    for (const record of envRecords) {
+      if (record.state === 'destroyed' || record.owner.kind !== 'resident' || byResident.has(record.owner.id)) continue
+      byResident.set(record.owner.id, record)
+    }
     const activeTab = browserTabs?.inspect(agent)
 
     const partitions = residents.length > 0
@@ -170,7 +266,7 @@ export class ComputerUseSettingsCoordinator {
         residentId: resident.id,
         name: resident.name?.trim() || resident.charter.name?.trim() || resident.id,
         partitionKey: resident.id,
-        activeTab: activeTab !== undefined && activeTab.tabId.includes(resident.id),
+        activeTab: activeTab?.partitionKey === resident.id,
       }))
       : [{
         residentId: agent.id,
@@ -181,9 +277,7 @@ export class ComputerUseSettingsCoordinator {
 
     const agents = residents.map((resident) => {
       const name = resident.name?.trim() || resident.charter.name?.trim() || resident.id
-      const record = envRecords.find(
-        rec => rec.owner.kind === 'resident' && rec.owner.id === resident.id && rec.state !== 'destroyed',
-      )
+      const record = byResident.get(resident.id)
       const hasComputer = resident.charter.environment?.mode === 'own' || record !== undefined
       const status = record === undefined
         ? (hasComputer ? 'suspended' as const : undefined)
@@ -217,17 +311,11 @@ export class ComputerUseSettingsCoordinator {
       }
     })
 
-    const prefTarget = resolveScreenPreferencesTarget(this.ctx)
-    if (typeof prefTarget?.getPreferences === 'function') {
-      const remoteText = await prefTarget.getPreferences(signal).catch(() => undefined)
-      if (typeof remoteText === 'string') this.state.preferencesText = remoteText
-    }
-
     const downloadFolder = join(agent.session.header.cwd ?? process.cwd(), 'downloads')
 
     return {
       browser: {
-        mode: this.state.browserMode,
+        mode: this.browserMode,
         separateProfile: this.state.separateProfile,
         sitePolicyMode,
         allowedOrigins,
@@ -242,10 +330,8 @@ export class ComputerUseSettingsCoordinator {
         permissions,
         speed: this.state.speed,
         confirmationPosture: this.state.confirmationPosture,
-        preferencesText: this.state.preferencesText,
-        voiceMode: this.state.voiceMode,
-        voiceModelStatus: this.state.voiceModelStatus,
-        voiceModelLabel: this.state.voiceModelLabel,
+        ...preferences,
+        ...readVoiceModel(this.ctx),
         firstUseSheetSeen: this.state.firstUseSheetSeen,
       },
       agentsComputers: {
@@ -271,8 +357,16 @@ export class ComputerUseSettingsCoordinator {
    */
   async update(agent: Agent, patch: ComputerUseSettingsPatch, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot> {
     signal.throwIfAborted()
+    if (patch.fullScreen?.voiceMode !== undefined) {
+      await configureVoiceMode(this.ctx, patch.fullScreen.voiceMode)
+      signal.throwIfAborted()
+    }
     if (patch.browser !== undefined) {
-      if (patch.browser.mode !== undefined) this.state.browserMode = patch.browser.mode
+      if (patch.browser.mode !== undefined && patch.browser.mode !== this.browserMode) {
+        this.ctx.get('browserEnvironment')?.setHostBrowserMode?.(patch.browser.mode)
+        this.state.browserMode = patch.browser.mode
+        this.onBrowserModeChanged?.()
+      }
       if (patch.browser.separateProfile !== undefined) this.state.separateProfile = patch.browser.separateProfile
       if (patch.browser.sitePolicyMode !== undefined) this.state.sitePolicyMode = patch.browser.sitePolicyMode
       if (patch.browser.allowedOrigins !== undefined) this.state.allowedOrigins = normalizeOriginList(patch.browser.allowedOrigins)
@@ -299,7 +393,6 @@ export class ComputerUseSettingsCoordinator {
       }
       if (patch.fullScreen.speed !== undefined) this.state.speed = patch.fullScreen.speed
       if (patch.fullScreen.confirmationPosture !== undefined) this.state.confirmationPosture = patch.fullScreen.confirmationPosture
-      if (patch.fullScreen.voiceMode !== undefined) this.state.voiceMode = patch.fullScreen.voiceMode
       if (patch.fullScreen.firstUseSheetSeen !== undefined) this.state.firstUseSheetSeen = patch.fullScreen.firstUseSheetSeen
       if (patch.fullScreen.preferencesText !== undefined) {
         await this.savePreferences(patch.fullScreen.preferencesText, signal)
@@ -327,14 +420,43 @@ export class ComputerUseSettingsCoordinator {
    */
   async savePreferences(text: string, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted()
-    this.state.preferencesText = text
-    const prefTarget = resolveScreenPreferencesTarget(this.ctx)
-    if (typeof prefTarget?.savePreferences === 'function') {
-      await prefTarget.savePreferences(text, signal)
+    const pending = this.preferenceWrites.then(() => this.writePreferences(text.trim(), signal))
+    // Each caller receives its own failure. A later save may proceed after a failed operation.
+    this.preferenceWrites = pending.then(() => undefined, () => undefined)
+    return await pending
+  }
+
+  private async readPreferences() {
+    const target = resolveScreenPreferencesTarget(this.ctx)
+    if (target === undefined) return { preferencesText: '', preferencesUnavailable: true }
+    try {
+      const current = await readSettingsPreference(target)
+      return { preferencesText: current?.statement ?? '' }
+    } catch (error) {
+      this.ctx.logger.warn('Computer-use preferences are unavailable.', error)
+      return { preferencesText: '', preferencesUnavailable: true }
+    }
+  }
+
+  private async writePreferences(text: string, signal: AbortSignal): Promise<string> {
+    signal.throwIfAborted()
+    const target = resolveScreenPreferencesTarget(this.ctx)
+    if (target === undefined) throw new EnvironmentViewError('Computer-use preferences require screen session and memory services.', 'VIEW_SURFACE_UNAVAILABLE')
+    const current = await readSettingsPreference(target)
+    signal.throwIfAborted()
+    if (text === (current?.statement ?? '')) return text
+    let saved: string
+    if (current === undefined) {
+      saved = (await target.addPreference(text, settingsSlot)).statement
+    } else if (text === '') {
+      await target.removePreference(current.factId, settingsSlot)
+      saved = ''
+    } else {
+      saved = (await target.updatePreference(current.factId, text, settingsSlot)).preference.statement
     }
     const emitter = this.ctx.root as Context & { emit(name: string, payload: unknown): void }
-    emitter.emit('screen/preferences-updated', { preferencesText: text })
-    return text
+    emitter.emit('screen/preferences-updated', { preferencesText: saved })
+    return saved
   }
 
   /**
@@ -363,7 +485,6 @@ export class ComputerUseSettingsCoordinator {
       return [
         { id: 'screen-recording', granted: false, required: true },
         { id: 'accessibility', granted: false, required: true },
-        { id: 'microphone', granted: false, required: false },
       ]
     }
     try {
@@ -371,13 +492,11 @@ export class ComputerUseSettingsCoordinator {
       return [
         { id: 'screen-recording', granted: perms.screenRecording, required: true },
         { id: 'accessibility', granted: perms.accessibility, required: true },
-        { id: 'microphone', granted: perms.listenEvent, required: false },
       ]
     } catch (_probeErr) {
       return [
         { id: 'screen-recording', granted: false, required: true },
         { id: 'accessibility', granted: false, required: true },
-        { id: 'microphone', granted: false, required: false },
       ]
     }
   }

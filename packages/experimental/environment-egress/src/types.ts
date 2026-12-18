@@ -265,6 +265,22 @@ export interface EgressPolicyWidening {
   readonly reason?: string | undefined
 }
 
+/** Per-environment state an egress decision reads besides the policy record. */
+export interface EgressAccess {
+  /** Whether the environment is in a tainted turn, which enforces the strict allow list. */
+  readonly tainted: boolean
+  /** Whether a person approved web browsing for the environment's current turn ({@link EgressService.openWebBrowsing}). */
+  readonly webBrowsing: boolean
+}
+
+/** A person's approval of web browsing for one environment's current turn. */
+export interface EgressBrowsingGrant {
+  /** Person who approved it. */
+  readonly approvedBy: EgressPolicyApprover
+  /** Short human-readable note recorded in the audit stream. */
+  readonly reason: string
+}
+
 /** Options accepted by {@link EgressService.evaluateDomain}. */
 export interface EvaluateDomainOptions {
   /** Destination TCP port (defaults to `443`). */
@@ -281,6 +297,7 @@ export type EgressDecisionReasonCode =
   | 'allowed-balanced'
   | 'allowed-env-allow'
   | 'allowed-general-http-read'
+  | 'allowed-web-browsing'
   | 'denied-disabled'
   | 'denied-invalid-host'
   | 'denied-port'
@@ -319,6 +336,7 @@ export type EgressAuditAction =
   | 'git-credential'
   | 'policy-update'
   | 'taint-change'
+  | 'browsing-change'
   | 'tunnel-revoke'
 
 /** Stable machine-routable failure codes raised by `ctx.egress`. */
@@ -564,6 +582,34 @@ export interface EgressService {
    * @returns `true` when tainted (`strict` posture forced).
    */
   isTainted(environmentId: EnvironmentId): boolean
+
+  /**
+   * Open web browsing for an environment on behalf of one holder, such as the Session whose person approved it for the
+   * current turn. While any holder keeps it open, forward-proxy and DNS requests to any public domain pass the posture
+   * and taint allow lists. Explicit deny rules, private and IP-literal destinations, the allowed ports, the `disabled`
+   * posture, and the credential gateway's taint refusals still apply.
+   * @param environmentId - target environment id.
+   * @param holder - identity of the holder; one holder holds at most one grant per environment.
+   * @param grant - the approval, recorded in the audit stream.
+   * @throws EgressError `EGRESS_CLOSED` after disposal.
+   */
+  openWebBrowsing(environmentId: EnvironmentId, holder: string, grant: EgressBrowsingGrant): void
+
+  /**
+   * Release one holder's web browsing. When no holder remains, open tunnels and in-flight requests are re-evaluated
+   * at once. Releasing a holder that holds nothing, or after disposal, does nothing.
+   * @param environmentId - target environment id.
+   * @param holder - identity the browsing was opened for.
+   * @param reason - short explanation recorded in the audit stream.
+   */
+  closeWebBrowsing(environmentId: EnvironmentId, holder: string, reason: string): void
+
+  /**
+   * Report whether any holder keeps web browsing open for an environment.
+   * @param environmentId - target environment id.
+   * @returns `true` while browsing is open.
+   */
+  isWebBrowsingOpen(environmentId: EnvironmentId): boolean
 
   /**
    * Evaluate one domain against an environment's current policy and taint state without making a network call.

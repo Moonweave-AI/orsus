@@ -29,6 +29,7 @@ import type {
   EgressAttachment,
   EgressRelay,
   EgressAuditEvent,
+  EgressBrowsingGrant,
   EgressAuditFilter,
   EgressDecision,
   EgressPolicyRecord,
@@ -92,6 +93,8 @@ export class EgressServiceImpl implements EgressService {
 
   private readonly policies = new Map<string, EgressPolicyRecord>()
   private readonly taintedEnvironments = new Set<string>()
+  /** Holders that keep web browsing open, by environment. */
+  private readonly browsingHolders = new Map<string, Map<string, EgressBrowsingGrant>>()
   private readonly attachments = new Map<string, ActiveAttachment>()
   private readonly attachLocks = new Map<string, Promise<void>>()
   private readonly writeLocks = new Map<string, Promise<void>>()
@@ -344,10 +347,50 @@ export class EgressServiceImpl implements EgressService {
   }
 
   /** @inheritdoc */
+  openWebBrowsing(environmentId: EnvironmentId, holder: string, grant: EgressBrowsingGrant): void {
+    this.assertOpen()
+    const holders = this.browsingHolders.get(environmentId) ?? new Map<string, EgressBrowsingGrant>()
+    holders.set(holder, grant)
+    this.browsingHolders.set(environmentId, holders)
+    this.recordBrowsingChange(environmentId, 'open', grant.reason)
+  }
+
+  /** @inheritdoc */
+  closeWebBrowsing(environmentId: EnvironmentId, holder: string, reason: string): void {
+    if (this.disposed) return
+    const holders = this.browsingHolders.get(environmentId)
+    if (holders?.delete(holder) !== true) return
+    if (holders.size > 0) return
+    this.browsingHolders.delete(environmentId)
+    this.revalidateAttachment(environmentId)
+    this.recordBrowsingChange(environmentId, 'closed', reason)
+  }
+
+  /** @inheritdoc */
+  isWebBrowsingOpen(environmentId: EnvironmentId): boolean {
+    return this.browsingHolders.has(environmentId)
+  }
+
+  private recordBrowsingChange(environmentId: EnvironmentId, target: 'open' | 'closed', reason: string): void {
+    const policy = this.readPolicyOrDefault(environmentId)
+    this.recordAudit({
+      component: 'policy',
+      environmentId,
+      agentId: policy.agentId,
+      action: 'browsing-change',
+      target,
+      decision: 'allow',
+      posture: this.effectivePostureOf(policy),
+      tainted: this.taintedEnvironments.has(environmentId),
+      reason,
+    })
+  }
+
+  /** @inheritdoc */
   evaluateDomain(environmentId: EnvironmentId, host: string, options?: EvaluateDomainOptions): EgressDecision {
     const policy = this.readPolicyOrDefault(environmentId)
-    const tainted = this.taintedEnvironments.has(environmentId)
-    return evaluateEgressDomain(host, this.spec, policy, tainted, options)
+    const access = { tainted: this.taintedEnvironments.has(environmentId), webBrowsing: this.browsingHolders.has(environmentId) }
+    return evaluateEgressDomain(host, this.spec, policy, access, options)
   }
 
   /** @inheritdoc */
@@ -651,6 +694,7 @@ export class EgressServiceImpl implements EgressService {
     await Promise.allSettled([...this.writeLocks.values()])
     this.auditListeners.clear()
     this.taintedEnvironments.clear()
+    this.browsingHolders.clear()
   }
 
   private assertOpen(): void {

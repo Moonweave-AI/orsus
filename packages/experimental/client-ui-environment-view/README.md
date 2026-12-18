@@ -9,7 +9,9 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Watch the browser or desktop of the environment a Session runs in from the three-size Computer Dock (`chip`, `docked`, and `expanded`, preserving at least a `400 px` conversation column), switch desks across this computer, active Agent browser tabs, and Agent virtual computers via the accessible Desktop Strip, manage Agent computer lifecycles, complete browser-tab sign-in handoffs, and configure Browser, Full screen, and Agents' computers preferences under Settings › Computer use. Take over to type, click, and sign in yourself; the Agent waits before its next environment action until you return control.
+Use the right sidebar’s Browser tab to watch or control the Session’s Agent browser. When the Agent runs in an isolated environment with a desktop, the monitor icon switches to it. The screen control icon beside the account in the left sidebar opens the local desktop in full-screen mode.
+
+Opening a conversation from the desktop screen bar selects the corresponding Session in the workspace. A blank browser page shows an address field. The virtual cursor follows the displayed frame when the pane resizes.
 
 ## Table of Contents
 
@@ -25,7 +27,17 @@ Watch the browser or desktop of the environment a Session runs in from the three
 <a id="use-this-package"></a>
 ## Use this package
 
-Open the Computer Dock from the Overview popover, from the tab guide beside Review, Files, Terminal and Browser, from the `Mod+Shift+Backslash` shortcut, or from an approval card's Open in takeover action. Switch between `chip` (collapsed pill with zero background screenshot or screencast polling), `docked`, and `expanded` (capped so the conversation column keeps at least `400 px`), or click Expand on This computer to enter full-screen mode. Use the `role="tablist"` Desktop Strip (`Control+Alt+ArrowLeft`/`ArrowRight`, or `Control+Alt+PageUp`/`PageDown` on Linux) to switch between This computer, the Agent's browser tab, and Agent virtual computers, refresh visible `152×95` thumbnails every 2 seconds only while open and visible, open the `⋯` context menu for `Wake`, `Sleep`, `Restart`, `Reset` (with confirmation), and `Remove` (with confirmation), or click `+` to give an Agent a computer (Small/Medium/Large, Local container / Remote SSH / Cloud / Registry mirror) with local container runtime onboarding. When an Agent browser tab hits a password or auth surface, the live view reparents into the dock behind a calm `"Sign in — Orsus paused"` banner and `"Hand back"` resumes the Agent after logging `computer/takeover`. Configure Browser, Full screen, and Agents' computers options in the `settings.section` slot (`id: 'computer-use'`, `order: 25`).
+The browser opens on a local start page. The address field accepts a URL or a search. A disconnected view offers recovery and cannot claim control.
+
+Choose Browser in the tab guide or use `Mod+Shift+Backslash`. The pane handles expansion and closing. Use More › Advanced to view Agent computers, switch targets, manage snapshots, or connect over SSH. Only visible computer tiles request thumbnails. Hand back control or finish signing in before switching surfaces.
+
+Click inside the browser preview to type or paste. When using an input method, only the committed text is sent. The activity percentage appears after the first recorded operation.
+
+Selecting a computer outside the current Session shows a read-only preview. The target switcher changes where the Session runs. On a loaded page in the built-in Agent tab, choose More › Sign in to pause the Agent and suspend screencasting. Choose Hand back to resume.
+
+Settings › Computer use shows the transcription provider shared by the screen bar and dictation. Switching modes preserves the recognition language. Cloud mode sends new recordings to the selected provider. If a mode is unavailable, check that a streaming provider supports your language. If saving fails, reopen settings and verify the selection before recording. The microphone indicator reads the recording frame’s permission without starting a recording.
+
+In Settings › Computer use, save “How you like things done” to the `computer-use-settings` preference in global Memory. Saving an empty field clears only that preference. If Memory is unavailable, retry the read before editing. Other settings remain available. The Computer Dock saves routines from the current Session’s recorded CUA steps. With Memory enabled, review the routine there before replay.
 
 Open in takeover selects the browser in the approval's Session. After approving, select Take over in the connected view to accept control. Later tool calls wait, and the surface switch locks. Return control revokes input immediately and resumes tool calls after the Session saves the return. Return also starts after `maxTakeoverMinutes`, when the binding changes, or when the Session closes. If Return control reports a mouse button release failure, the Agent stays paused. Try Return control again, or end the Session if the controlling view disconnected.
 
@@ -39,7 +51,7 @@ The plugin's settings are viewer and stream limits, screencast quality and size,
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-The Host streams the Agent's browser through `ctx.browserEnvironment` (or `ctx.agentBrowserTabs` for Desktop Electron tabs), delegates host-desktop preview frames exclusively to `ctx.hostScreen` with structured status frames (`HOST_SCREEN_READY`, `HOST_SCREEN_UNAVAILABLE`, `HOST_SCREEN_PERMISSION_REQUIRED`) and no shell `screencapture` fallback, and reaches container/VM desktops through a leased subprocess relay to the environment's configured loopback VNC port. The desktop accepts VNC from the image or the computer-use provider. The client starts a new noVNC handshake for every connection. A binding change ends the old stream and drops its queued frames. Reconnect reads the current binding. An eligible Host view completes its default environment binding before connecting. Selecting a missing target is rejected rather than reported as a successful switch.
+The Host uses `ctx.agentBrowserTabs` only for same-world Sessions in built-in tab mode. Isolated environments and external browsers use `ctx.browserEnvironment`. The Host delegates host-desktop preview frames exclusively to `ctx.hostScreen` with structured status frames (`HOST_SCREEN_READY`, `HOST_SCREEN_UNAVAILABLE`, `HOST_SCREEN_PERMISSION_REQUIRED`) and no shell `screencapture` fallback, and reaches container/VM desktops through a leased subprocess relay to the environment's configured loopback VNC port. The desktop accepts VNC from the image or the computer-use provider. The client starts a new noVNC handshake for every connection. A binding change ends the old stream and drops its queued frames. Reconnect reads the current binding. An eligible Host view completes its default environment binding before connecting. Selecting a missing target is rejected rather than reported as a successful switch.
 
 The control-plane snapshot projects registered target states and cached telemetry. Opening the device picker and completing a target or container action never wait for live resource-usage samples from other containers.
 
@@ -47,7 +59,7 @@ The Host authorizes human input on the attached stream that starts or claims the
 
 Each takeover transition is appended to the Session before publication. When the human inbox is mounted, it also records the start and end in its audit stream with the environment id, takeover id, and any redacted return summary. The Session owns control state. An audit-stream write failure is reported in the Host log. The browser runtime uses `onStart` and `registerSummarizer` to produce the summary that the Session projection supplies to the model.
 
-The Client plugin registers the `environment` tab type, one view model per Session, and the `ctx.environmentViewTab` service that opens the tab in a named Session. The model owns the stream and keeps the surface the human last chose. Multiple views share its connection; mounting another view does not cancel a target switch. Reload and final-view release cancel pending calls and release their busy state, and cancelled responses cannot overwrite a later selection. Opening a named Session waits for its sidebar seat without navigating the main page.
+The Client plugin registers the `environment` tab type, one view model per Session, and the `ctx.environmentViewTab` service that opens the tab in a named Session. The model owns the stream and keeps the surface the human last chose. Multiple views share its connection; mounting another view does not cancel a target switch. Reload and final-view release cancel pending calls and release their busy state, and cancelled responses cannot overwrite a later selection. Opening a named Session waits for its sidebar seat without navigating the main page. A single viewer can fit its built-in browser to the pane. Layout messages never claim input control, resize a shared view, or move a sign-in window.
 
 </details>
 

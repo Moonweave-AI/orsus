@@ -1044,6 +1044,39 @@ describe('inventory and teardown', () => {
       return build({ egress: egress.seam })
     }
 
+    it('discovers the runtime before restoring egress and a GUI lease on a running desktop', async () => {
+      const egress = fakeEgress()
+      await persisted(egress)
+      const restarted = new DockerEnvironmentProvider({
+        spec: dockerSpec('auto', root), helpers: helpers.factory, egress: egress.seam,
+        socketCandidates: () => [engine.socketPath],
+      })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(egress.attaches).toHaveLength(2) })
+      await restarted.connect(NAME)
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      await restarted.dispose()
+    })
+
+    it('retries an offline runtime without stopping the saved desktop or using the host', async () => {
+      const egress = fakeEgress()
+      await persisted(egress)
+      let online = false
+      const warn = vi.fn()
+      const restarted = new DockerEnvironmentProvider({
+        spec: dockerSpec('auto', root), helpers: helpers.factory, egress: egress.seam, warn,
+        socketCandidates: () => online ? [engine.socketPath] : [], host: { homeDir: root, platform: 'linux', dockerHost: undefined },
+      })
+      restarted.hydrate(NAME, ENV_ID, strict(), true)
+      await vi.waitFor(() => { expect(warn).toHaveBeenCalledOnce() })
+      expect(engine.containers.get(NAME)?.running).toBe(true)
+      await expectCode(restarted.connect(NAME), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+      online = true
+      await restarted.connect(NAME)
+      expect(egress.attaches).toHaveLength(2)
+      await restarted.dispose()
+    })
+
     it('re-attaches egress for a hydrated environment before its container starts and again after the provider is released', async () => {
       const egress = fakeEgress()
       const restarted = await persisted(egress)

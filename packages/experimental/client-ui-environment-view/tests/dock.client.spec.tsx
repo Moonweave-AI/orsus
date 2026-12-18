@@ -5,10 +5,11 @@ import type { TranslateNS } from '@moonweaveai/orsus-client-locale/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeskListSnapshot, DeskThumbnailBatch } from '../src/types.ts'
 import { computeComputerDockLayout, MIN_CONVERSATION_COLUMN_PX, nextComputerDockSize } from '../src/client/dock-layout.ts'
-import { EnvironmentTab, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
-import { en } from '../src/client/locales.ts'
+import { EnvironmentTab, EnvironmentTitle, type EnvironmentTabProps } from '../src/client/EnvironmentTab.tsx'
+import { en, zh } from '../src/client/locales.ts'
+import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from '../src/client/model.ts'
-import { FakeRemote, ok, SESSION } from './support/client-fakes.client.ts'
+import { FakeRemote, ok, SESSION, VIEW } from './support/client-fakes.client.ts'
 
 afterEach(() => {
   cleanup()
@@ -106,7 +107,7 @@ function makeDeskSnapshot(overrides: Partial<DeskListSnapshot> = {}): DeskListSn
   }
 }
 
-function renderDock(model: EnvironmentViewModel) {
+function renderDock(model: EnvironmentViewModel, translate = t) {
   function Harness() {
     const useView = <S,>(selector: (state: ReturnType<EnvironmentViewModel['state']['getSnapshot']>) => S): S =>
       useSyncExternalStore(
@@ -118,9 +119,9 @@ function renderDock(model: EnvironmentViewModel) {
       sessionId: SESSION,
       model,
       useView,
-      t,
+      t: translate,
     } as EnvironmentTabProps
-    return <EnvironmentTab {...props} />
+    return <><div data-testid="tab-title"><EnvironmentTitle {...{ useView, t: translate } as Parameters<typeof EnvironmentTitle>[0]} /></div><EnvironmentTab {...props} /></>
   }
   return render(<Harness />)
 }
@@ -142,20 +143,68 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     expect(nextComputerDockSize('expanded')).toBe('chip')
   })
 
+  it('uses compact localized desk names when the browser has no page title or preview', async () => {
+    const snapshot = makeDeskSnapshot({ desks: [
+      { id: 'tab', label: 'Agent browser tab', place: 'tab', provider: 'electron-tab', status: 'running', runState: 'working', title: '' },
+      { id: 'mine', label: 'This computer', place: 'mine', provider: 'host', status: 'running', runState: 'idle' },
+    ] })
+    const remote = Object.assign(new FakeRemote(), { listDesks: async () => ok(snapshot) })
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    const view = renderDock(model, makeTranslate(zh))
+    await vi.waitFor(() => { expect(model.state.getSnapshot().desks).toBeDefined() })
+    expect(view.getByTestId('tab-title').textContent).toBe(zh['surface.browser'])
+    expect(view.queryByRole('tablist')).toBeNull()
+    expect(view.queryByText('Agent browser tab')).toBeNull()
+    act(() => { model.setDockSize('chip') })
+    expect(view.getByText('浏览器标签页')).toBeTruthy()
+  })
+
+  it('updates the tab title on navigation without probing desks and hides it during sign-in', async () => {
+    const snapshot = makeDeskSnapshot({ desks: [
+      { id: 'tab', label: 'Start', place: 'tab', provider: 'electron-tab', status: 'running', runState: 'working', title: 'Start' },
+    ] })
+    const listDesks = vi.fn(async () => ok(snapshot))
+    const remote = Object.assign(new FakeRemote(), { listDesks })
+    const model = new EnvironmentViewModel(SESSION, remote, 'browser', () => {})
+    const view = renderDock(model)
+    const title = view.getByTestId('tab-title')
+    await vi.waitFor(() => { expect(remote.handles).toHaveLength(1) })
+    const navigate = async (title: string, active = false) => {
+      await act(async () => {
+        remote.handle.emit({
+          type: 'browser-meta', title, url: 'https://example.org/', tabs: [], canGoBack: true, canGoForward: false,
+          agentTab: { active, reparentedToDock: active },
+        })
+      })
+    }
+    await navigate('First')
+    const probes = listDesks.mock.calls.length
+    await navigate('Second')
+    expect(within(title).getByText('Second')).toBeTruthy()
+    expect(listDesks).toHaveBeenCalledTimes(probes)
+    await navigate('', true)
+    expect(within(title).getByText(en['surface.browser'])).toBeTruthy()
+    expect(within(title).queryByText('Second')).toBeNull()
+  })
+
   it('polls 152x95 thumbnails every 2s ONLY while visible and stops completely when collapsed to chip or hidden', async () => {
     vi.useFakeTimers()
     const base = new FakeRemote()
-    const snapshot = makeDeskSnapshot({ activeDeskId: 'mine' })
+    base.status.mockResolvedValue(ok({ environment: { provider: 'host', os: 'macos', surfaces: ['browser', 'desktop'] }, takeover: null }))
+    const switchTarget = vi.fn()
+    Object.assign(base, { switchTarget })
+    const snapshot = makeDeskSnapshot()
+    const desks = snapshot.desks.map(desk => desk.place === 'tab' ? { ...desk, signIn: undefined } : desk)
     const captureDeskThumbnails = vi.fn<NonNullable<EnvironmentViewRemote['captureDeskThumbnails']>>(() =>
       Promise.resolve(ok<DeskThumbnailBatch>({
         frames: {
-          mine: { deskId: 'mine', mimeType: 'image/jpeg', data: 'dGVzdA==', width: 152, height: 95, capturedAt: Date.now() },
+          tab: { deskId: 'tab', mimeType: 'image/jpeg', data: 'dGVzdA==', width: 152, height: 95, capturedAt: Date.now() },
         },
       })))
     const openFullScreen = vi.fn<NonNullable<EnvironmentViewRemote['openFullScreen']>>(() =>
       Promise.resolve(ok({ opened: true, screenSessionId: 'screen-9', state: 'ready' })))
     const remote: EnvironmentViewRemote = Object.assign(base, {
-      listDesks: vi.fn<NonNullable<EnvironmentViewRemote['listDesks']>>(() => Promise.resolve(ok(snapshot))),
+      listDesks: vi.fn<NonNullable<EnvironmentViewRemote['listDesks']>>(() => Promise.resolve(ok({ ...snapshot, desks }))),
       captureDeskThumbnails,
       openFullScreen,
     })
@@ -164,32 +213,35 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     const view = renderDock(model)
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
 
-    // Accessible ARIA role="tablist" with 4 desks and immediate initial thumbnail sample.
-    const tablist = view.getByRole('tablist', { name: en['strip.aria'] })
-    const tabs = within(tablist).getAllByRole('tab')
-    expect(tabs).toHaveLength(4)
+    const openDesks = () => {
+      fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+      const advanced = view.getByRole('menuitem', { name: en['header.advanced'] })
+      if (advanced.getAttribute('aria-expanded') !== 'true') fireEvent.click(advanced)
+      return within(view.getByRole('tablist', { name: en['strip.aria'] })).getAllByRole('tab')
+    }
+    expect(base.attached).toEqual(['browser'])
+    expect(captureDeskThumbnails).not.toHaveBeenCalled()
+    const tabs = openDesks()
+    expect(tabs).toHaveLength(3)
     expect(captureDeskThumbnails).toHaveBeenCalledTimes(1)
-
-    // Keyboard navigation across Desktop Strip tabs.
-    const mineTab = tabs[1]!
-    expect(mineTab.getAttribute('aria-selected')).toBe('true')
-    fireEvent.keyDown(mineTab, { key: 'ArrowRight' })
-    expect(tabs[2]!.getAttribute('aria-selected')).toBe('true')
-    fireEvent.keyDown(tabs[2]!, { key: 'ArrowLeft' })
-    expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
-
-    // 2s visible polling cadence.
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(2)
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
-    expect(captureDeskThumbnails).toHaveBeenCalledTimes(3)
-
-    // Clicking Expand while viewing "This computer" invokes openFullScreen cleanly, and trust footer + card are rendered.
-    expect(view.container.querySelector('[data-dock-trust-foot]')?.textContent).toBe(en['dock.foot.mine'])
-    expect(view.container.querySelector('[data-this-computer-card]')).not.toBeNull()
-    fireEvent.click(view.getByLabelText(en['dockSize.openFullScreen']))
-    await act(async () => { await vi.advanceTimersByTimeAsync(10) })
-    expect(openFullScreen).toHaveBeenCalledTimes(1)
+    expect(captureDeskThumbnails.mock.calls[0]?.[1]).not.toContain('mine')
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' })
+    expect(view.container.querySelector('[data-readonly-preview]')).not.toBeNull()
+    expect(switchTarget).not.toHaveBeenCalled()
+    expect(base.handle.disposed).toBe(1)
+    const next = openDesks()
+    expect(next[1]!.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(next[1]!, { key: 'ArrowLeft' })
+    expect(view.queryByRole('menu')).toBeNull()
+    const closed = captureDeskThumbnails.mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+    expect(captureDeskThumbnails).toHaveBeenCalledTimes(closed)
+    openDesks()
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000) })
+    expect(captureDeskThumbnails).toHaveBeenCalledTimes(closed + 3)
+    expect(view.container.querySelector('[data-this-computer-card]')).toBeNull()
+    expect(openFullScreen).not.toHaveBeenCalled()
 
     // Focusing a recorded step frame renders the replay bar and clears cleanly on "Back to live".
     act(() => {
@@ -206,7 +258,7 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
 
     // Collapsing to 'chip' immediately detaches live stream and stops ALL thumbnail polling (0% background CPU).
     const handlesBeforeCollapse = base.handles.length
-    fireEvent.click(view.getByLabelText(en['dockSize.collapse']))
+    act(() => { model.setDockSize('chip') })
     expect(view.container.querySelector('[data-dock-size="chip"]')).not.toBeNull()
     expect(base.handles[handlesBeforeCollapse - 1]?.disposed).toBeGreaterThanOrEqual(1)
     const countAtCollapse = captureDeskThumbnails.mock.calls.length
@@ -227,6 +279,95 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
     expect(captureDeskThumbnails).toHaveBeenCalledTimes(countBeforeHide)
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+  })
+
+  it('keeps the local desktop out of a blank host browser before, during and after handback', async () => {
+    const base = new FakeRemote()
+    base.status.mockResolvedValue(ok({ environment: { provider: 'host', os: 'macos', surfaces: ['browser', 'desktop'] }, takeover: null }))
+    const snapshot = makeDeskSnapshot({ desks: [
+      { id: 'tab', label: 'Agent browser tab', place: 'tab', provider: 'electron-tab', status: 'running', runState: 'working', title: '' },
+      { id: 'mine', label: 'This computer', place: 'mine', provider: 'host', status: 'running', runState: 'idle' },
+    ] })
+    const model = new EnvironmentViewModel(SESSION, Object.assign(base, { listDesks: async () => ok(snapshot) }), 'browser', () => {})
+    const view = renderDock(model)
+    expect(view.queryByRole('tablist')).toBeNull()
+    await vi.waitFor(() => { expect(base.handles).toHaveLength(1) })
+    const meta = {
+      type: 'browser-meta' as const, url: 'about:blank', title: '', tabs: [], canGoBack: false, canGoForward: false,
+      agentTab: { active: false, reparentedToDock: false },
+    }
+    await act(async () => {
+      base.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+      base.handle.emit(meta)
+      base.handle.emit({ type: 'frame', data: 'AA==', width: 100, height: 90 })
+    })
+    expect(view.queryByRole('application')).toBeNull()
+    model.send({ type: 'viewport', width: 375, height: 628 })
+    expect(base.handle.sent).toEqual([{ type: 'viewport', width: 375, height: 628 }])
+    expect(base.startTakeover).not.toHaveBeenCalled()
+    expect(view.container.querySelector('[data-browser-start]')).toBeTruthy()
+    const address = view.getByRole('textbox', { name: en['omnibox.urlLabel'] })
+    const go = view.getByRole('button', { name: en['omnibox.go'] })
+    expect(go.hasAttribute('disabled')).toBe(true)
+    const url = 'https://example.org/'
+    fireEvent.focus(address)
+    fireEvent.change(address, { target: { value: url } })
+    fireEvent.blur(address, { relatedTarget: go })
+    fireEvent.click(go)
+    await vi.waitFor(() => { expect(base.handle.sent).toContainEqual({ type: 'navigate', url }) })
+    await act(async () => { base.handle.emit({ ...meta, url, title: 'Page' }) })
+    expect(view.container.querySelector('[data-browser-start]')).toBeNull()
+    expect(view.getByTestId('tab-title').textContent).toBe('Page')
+    expect(model.selectDesk('mine')).toBe(false)
+    fireEvent.click(view.getByRole('button', { name: en['action.return'] }))
+    await vi.waitFor(() => { expect(view.container.querySelector('[data-environment-control-bar]')).toBeNull() })
+    await act(async () => { base.handle.emit({ ...meta, url, agentTab: { active: true, reparentedToDock: true } }) })
+    expect(model.stepDesk(1)).toBe(false)
+    model.select('desktop')
+    expect(model.state.getSnapshot().surface).toBe('browser')
+    await act(async () => { base.handle.emit({ ...meta, url }) })
+    expect(model.selectDesk('mine')).toBe(false)
+    expect(model.stepDesk(1)).toBe(false)
+    expect(base.attached).toEqual(['browser'])
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+    expect(view.getByRole('menu')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(view.queryByRole('menu')).toBeNull()
+    expect(view.container.querySelector('[data-this-computer-card]')).toBeNull()
+  })
+
+  it('replaces new tab with native sign-in and suppresses screencast input until handback', async () => {
+    const base = new FakeRemote()
+    const browserTabSignIn = vi.fn<NonNullable<EnvironmentViewRemote['browserTabSignIn']>>((_sid, action) =>
+      Promise.resolve(ok({ active: action !== 'handback', reparentedToDock: action !== 'handback' })))
+    const model = new EnvironmentViewModel(SESSION, Object.assign(base, { browserTabSignIn }), 'browser', () => {})
+    const view = renderDock(model)
+    await vi.waitFor(() => { expect(base.handles).toHaveLength(1) })
+    const meta = {
+      type: 'browser-meta' as const, url: 'https://example.org', title: 'Example', tabs: [], canGoBack: false, canGoForward: false,
+      agentTab: { active: false, reparentedToDock: false },
+    }
+    await act(async () => {
+      base.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+      base.handle.emit(meta)
+    })
+    expect(view.queryByLabelText(en['omnibox.newTab'])).toBeNull()
+    expect(view.queryByText(en['signIn.begin'])).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+    fireEvent.click(view.getByRole('menuitem', { name: en['signIn.begin'] }))
+    await vi.waitFor(() => { expect(browserTabSignIn).toHaveBeenCalledWith(SESSION, 'begin', null, expect.any(AbortSignal)) })
+    await act(async () => {
+      base.handle.emit({ ...meta, agentTab: { active: true, reparentedToDock: true } })
+      base.handle.emit({ type: 'frame', data: 'AA==', width: 100, height: 90 })
+    })
+    expect(view.queryByRole('application')).toBeNull()
+    expect(model.state.getSnapshot().screen).toBeUndefined()
+    model.send({ type: 'viewport', width: 420, height: 640 })
+    expect(base.handle.sent).toEqual([])
+    fireEvent.click(view.getByRole('button', { name: en['signIn.handBack'] }))
+    await act(async () => { base.handle.emit(meta) })
+    expect(browserTabSignIn).toHaveBeenCalledWith(SESSION, 'handback', null, expect.any(AbortSignal))
+    expect(view.queryByRole('application')).not.toBeNull()
   })
 
   it('renders BT-2 sign-in handoff banner, hands back on click, and handles DK-3 lifecycle menus and Give a computer onboarding', async () => {
@@ -269,6 +410,8 @@ describe('DK-1 / DK-2 / DK-3 / BT-2 Computer Dock, Desktop Strip, Lifecycle, and
     })
 
     // DK-3 Desk "..." context menu -> destructive "Reset" requires ConfirmDialog confirmation.
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+    fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
     const menuTrigger = view.container.querySelector<HTMLButtonElement>('[data-desk-menu-trigger="vm:res-scout"]')!
     await vi.waitFor(() => { expect(menuTrigger.disabled).toBe(false) })
     fireEvent.click(menuTrigger)

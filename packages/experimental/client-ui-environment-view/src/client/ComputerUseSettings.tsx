@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-environment-view/client/ComputerUseSettings
  */
 
-import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Button,
   ConfirmDialog,
@@ -16,6 +16,7 @@ import {
   SettingSection,
   Switch,
 } from '@moonweaveai/orsus-client-ui-primitives'
+import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type {
@@ -37,6 +38,8 @@ import css from './environment-view.module.css'
 
 /** Injected collaborators for {@link ComputerUseSettingsSection}. */
 export interface ComputerUseSettingsInjected {
+  /** Keep the view bound to the current Session even while the settings dialog stays open. */
+  readonly hooks: { readonly mountedSession: ObservableSnapshot<SessionId | undefined> }
   /** Resolves an active Session id for RPC calls. */
   readonly resolveSessionId: () => Promise<SessionId>
   /** Host environmentView Remote client. */
@@ -49,6 +52,33 @@ export interface ComputerUseSettingsInjected {
 
 /** Props of {@link ComputerUseSettingsSection}. */
 export type ComputerUseSettingsProps = InjectFace<ComputerUseSettingsInjected> & PropsLocale<typeof NS>
+
+function useMicrophonePermission(): PermissionState | undefined {
+  const [permission, setPermission] = useState<PermissionState>()
+  useEffect(() => {
+    let active = true
+    let observed: PermissionStatus | undefined
+    const update = () => { setPermission(observed?.state) }
+    const observe = async () => {
+      try {
+        const status = await navigator.permissions.query({ name: 'microphone' })
+        if (!active) return
+        observed = status
+        observed.addEventListener('change', update)
+        update()
+      } catch {
+        // Some clients do not implement the microphone permission descriptor.
+        if (active) setPermission(undefined)
+      }
+    }
+    void observe()
+    return () => {
+      active = false
+      observed?.removeEventListener('change', update)
+    }
+  }, [])
+  return permission
+}
 
 function parseOriginInput(raw: string): string[] {
   return raw
@@ -90,7 +120,50 @@ function permissionLabelKey(id: ScreenPermissionItem['id']): EnvironmentViewKey 
  * @returns Complete Computer Use settings section.
  */
 export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): ReactNode {
-  const { resolveSessionId, remote, onOpenSystemSettings, onTryFullScreen, t } = props
+  const { useMountedSession, remote, resolveSessionId, t } = props
+  const mounted = useMountedSession(id => id)
+  const [attempt, setAttempt] = useState(0)
+  const [target, setTarget] = useState<{ remote: EnvironmentViewRemote; mounted: SessionId | undefined; id: SessionId | null }>()
+
+  useEffect(() => {
+    let active = true
+    const resolve = async () => {
+      try {
+        const id = mounted ?? await resolveSessionId()
+        if (active) setTarget(old => old?.remote === remote && old.mounted === mounted && old.id === id ? old : { remote, mounted, id })
+      } catch {
+        if (active) setTarget({ remote, mounted, id: null })
+      }
+    }
+    void resolve()
+    return () => { active = false }
+  }, [attempt, mounted, remote, resolveSessionId])
+
+  if (target?.remote !== remote || target.mounted !== mounted || target.id === null) {
+    return (
+      <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
+        {target?.remote === remote && target.id === null ? (
+          <>
+            <p role="alert" className={css.settingsError}>{t('settings.loadFailed')}</p>
+            <Button size="sm" variant="ghost" onClick={() => { setTarget(undefined); setAttempt(value => value + 1) }}>
+              {t('settings.retry')}
+            </Button>
+          </>
+        ) : <p role="status" className={css.settingsStatus}>{t('settings.loading')}</p>}
+      </section>
+    )
+  }
+  return <SessionSettings key={target.id} {...props} sessionId={target.id} />
+}
+
+function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId: SessionId }): ReactNode {
+  const { sessionId, remote, onOpenSystemSettings, onTryFullScreen, t } = props
+  const resolveSessionId = async () => {
+    const current = await props.resolveSessionId()
+    if (current !== sessionId) throw new Error('Computer-use settings session changed')
+    return sessionId
+  }
+  const microphone = useMicrophonePermission()
   const [snapshot, setSnapshot] = useState<ComputerUseSettingsSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -99,7 +172,7 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
   const [errorNotice, setErrorNotice] = useState<string | null>(null)
   const [allowedDraft, setAllowedDraft] = useState('')
   const [blockedDraft, setBlockedDraft] = useState('')
-  const [prefsDraft, setPrefsDraft] = useState('')
+  const [prefsDraft, setPrefsDraft] = useState<string>()
   const [mirrorDraft, setMirrorDraft] = useState('')
   const [recordingShortcut, setRecordingShortcut] = useState(false)
   const [clearingKey, setClearingKey] = useState<string | null>(null)
@@ -114,37 +187,37 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
     setSnapshot(next)
     setAllowedDraft(next.browser.allowedOrigins.join(', '))
     setBlockedDraft(next.browser.blockedOrigins.join(', '))
-    setPrefsDraft(next.fullScreen.preferencesText)
     setMirrorDraft(next.agentsComputers.registryMirror ?? '')
   }, [])
 
+  const reading = useRef<AbortController | null>(null)
   const load = useCallback(async () => {
-    if (remote.getComputerUseSettings === undefined) {
-      setLoading(false)
-      setLoadFailed(true)
-      return
-    }
+    reading.current?.abort()
+    const controller = new AbortController()
+    reading.current = controller
+    const { signal } = controller
     setLoading(true)
     setLoadFailed(false)
     try {
-      const sessionId = await resolveSessionId()
-      const result = await remote.getComputerUseSettings(sessionId, new AbortController().signal)
-      if (!result.ok) {
-        setLoadFailed(true)
-      } else {
-        syncDrafts(result.value)
-      }
+      const result = await remote.getComputerUseSettings?.(sessionId, signal)
+      if (signal.aborted) return
+      if (result?.ok) syncDrafts(result.value)
+      else setLoadFailed(true)
     } catch {
-      setLoadFailed(true)
+      if (!signal.aborted) setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (!signal.aborted) setLoading(false)
     }
-  }, [remote, resolveSessionId, syncDrafts])
+  }, [remote, sessionId, syncDrafts])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { reading.current?.abort() }
+  }, [load])
 
   const patchSettings = async (patch: ComputerUseSettingsPatch, customSavedMessage?: string): Promise<void> => {
     if (remote.updateComputerUseSettings === undefined || saving) return
+    const failure = patch.fullScreen?.voiceMode === undefined ? t('settings.saveFailed') : t('settings.fullScreen.voiceSaveFailed')
     setSaving(true)
     setErrorNotice(null)
     setSavedNotice(null)
@@ -152,34 +225,42 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
       const sessionId = await resolveSessionId()
       const result = await remote.updateComputerUseSettings(sessionId, patch, new AbortController().signal)
       if (!result.ok) {
-        setErrorNotice(t('settings.saveFailed'))
+        setErrorNotice(failure)
       } else {
         syncDrafts(result.value)
+        if (patch.fullScreen?.preferencesText !== undefined) {
+          setPrefsDraft(draft => draft === patch.fullScreen?.preferencesText ? undefined : draft)
+        }
         setSavedNotice(customSavedMessage ?? t('settings.saved'))
       }
     } catch {
-      setErrorNotice(t('settings.saveFailed'))
+      setErrorNotice(failure)
     } finally {
       setSaving(false)
     }
   }
 
   const handleSavePreferences = async (): Promise<void> => {
-    if (saving) return
+    if (saving || snapshot === null || snapshot.fullScreen.preferencesUnavailable) return
+    const text = prefsDraft ?? snapshot.fullScreen.preferencesText
+    if (remote.saveScreenPreferences === undefined) {
+      await patchSettings({ fullScreen: { preferencesText: text } }, t('settings.fullScreen.prefsSaved'))
+      return
+    }
     setSaving(true)
     setErrorNotice(null)
     setSavedNotice(null)
     try {
       const sessionId = await resolveSessionId()
-      if (remote.saveScreenPreferences !== undefined) {
-        const res = await remote.saveScreenPreferences(sessionId, prefsDraft, new AbortController().signal)
-        if (!res.ok) {
-          setErrorNotice(t('settings.saveFailed'))
-        } else {
-          setSavedNotice(t('settings.fullScreen.prefsSaved'))
-        }
+      const res = await remote.saveScreenPreferences(sessionId, text, new AbortController().signal)
+      if (!res.ok) {
+        setErrorNotice(t('settings.saveFailed'))
       } else {
-        await patchSettings({ fullScreen: { preferencesText: prefsDraft } }, t('settings.fullScreen.prefsSaved'))
+        setSnapshot(current => current === null ? null : {
+          ...current, fullScreen: { ...current.fullScreen, preferencesText: res.value },
+        })
+        setPrefsDraft(draft => draft === text ? undefined : draft)
+        setSavedNotice(t('settings.fullScreen.prefsSaved'))
       }
     } catch {
       setErrorNotice(t('settings.saveFailed'))
@@ -230,12 +311,16 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
     try {
       const sessionId = await resolveSessionId()
       const res = await remote.reprobeContainerRuntime(sessionId, new AbortController().signal)
-      if (res.ok && snapshot !== null) {
-        setSnapshot({
-          ...snapshot,
-          agentsComputers: { ...snapshot.agentsComputers, containerRuntime: res.value },
+      if (res.ok) {
+        setSnapshot(current => current === null ? null : {
+          ...current,
+          agentsComputers: { ...current.agentsComputers, containerRuntime: res.value },
         })
+      } else {
+        setErrorNotice(t('settings.loadFailed'))
       }
+    } catch {
+      setErrorNotice(t('settings.loadFailed'))
     } finally {
       setReprobing(false)
     }
@@ -282,13 +367,21 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
   }
 
   const { browser, fullScreen, agentsComputers } = snapshot
+  const permissions: ScreenPermissionItem[] = [
+    ...fullScreen.permissions.filter(item => item.id !== 'microphone'),
+    { id: 'microphone', required: false, granted: microphone === 'granted' },
+  ]
   const runtime = agentsComputers.containerRuntime
   const missingScreenRecording = fullScreen.permissions.some(perm => perm.id === 'screen-recording' && !perm.granted)
-  const voiceStatusKey: EnvironmentViewKey = fullScreen.voiceModelStatus === 'ready'
-    ? 'settings.fullScreen.voiceModelReady'
-    : fullScreen.voiceModelStatus === 'downloading'
-      ? 'settings.fullScreen.voiceModelDownloading'
-      : 'settings.fullScreen.voiceModelMissing'
+  const voiceStatusKeys = {
+    ready: 'settings.fullScreen.voiceModelReady',
+    selected: 'settings.fullScreen.voiceModelSelected',
+    standby: 'settings.fullScreen.voiceModelStandby',
+    preparing: 'settings.fullScreen.voiceModelPreparing',
+    downloading: 'settings.fullScreen.voiceModelDownloading',
+    'not-installed': 'settings.fullScreen.voiceModelMissing',
+    unavailable: 'settings.fullScreen.voiceModelUnavailable',
+  } as const
 
   return (
     <section
@@ -505,12 +598,14 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
             <span className={css.giveFieldLabel}>{t('settings.fullScreen.permissionsLabel')}</span>
             <p className={css.settingsHint}>{t('settings.fullScreen.permissionsDesc')}</p>
             <div className={css.settingsPermList} data-cu-permissions="">
-              {fullScreen.permissions.map(perm => (
+              {permissions.map(perm => (
                 <div key={perm.id} className={css.settingsPermRow} data-perm-id={perm.id} data-granted={perm.granted ? '' : undefined}>
                   <span className={css.settingsPermName}>{t(permissionLabelKey(perm.id))}</span>
                   <div className={css.settingsPermRight}>
                     <span className={css.settingsPermBadge} data-granted={perm.granted ? '' : undefined}>
-                      {t(perm.granted ? 'settings.fullScreen.perm.granted' : 'settings.fullScreen.perm.missing')}
+                      {t(perm.id === 'microphone' && microphone === undefined
+                        ? 'settings.fullScreen.perm.unknown'
+                        : perm.granted ? 'settings.fullScreen.perm.granted' : 'settings.fullScreen.perm.missing')}
                     </span>
                     {!perm.granted && (
                       <Button
@@ -565,20 +660,29 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
           <div className={css.settingsStackedRow}>
             <div className={css.giveField} data-cu-preferences-editor="">
               <span className={css.giveFieldLabel}>{t('settings.fullScreen.prefsLabel')}</span>
-              <span className={css.settingsHint}>{t('settings.fullScreen.prefsDesc')}</span>
-              <QuietArea
-                label={t('settings.fullScreen.prefsLabel')}
-                value={prefsDraft}
-                placeholder={t('settings.fullScreen.prefsPlaceholder')}
-                rows={3}
-                onChange={setPrefsDraft}
-              />
+              {snapshot.fullScreen.preferencesUnavailable ? (
+                <>
+                  <span role="status" className={css.settingsHint}>{t('settings.fullScreen.prefsUnavailable')}</span>
+                  <Button size="sm" variant="ghost" disabled={saving} onClick={() => { void load() }}>{t('settings.retry')}</Button>
+                </>
+              ) : (
+                <>
+                  <span className={css.settingsHint}>{t('settings.fullScreen.prefsDesc')}</span>
+                  <QuietArea
+                    label={t('settings.fullScreen.prefsLabel')}
+                    value={prefsDraft ?? snapshot.fullScreen.preferencesText}
+                    placeholder={t('settings.fullScreen.prefsPlaceholder')}
+                    rows={3}
+                    onChange={setPrefsDraft}
+                  />
+                </>
+              )}
             </div>
             <div className={css.settingsInlineActions}>
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={saving}
+                disabled={saving || snapshot.fullScreen.preferencesUnavailable === true}
                 data-cu-preferences-save=""
                 onClick={() => { void handleSavePreferences() }}
               >
@@ -589,23 +693,30 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
           <SettingItem
             label={t('settings.fullScreen.voiceLabel')}
             description={t('settings.fullScreen.voiceDesc')}
-            hint={t('settings.fullScreen.voiceModelStatus', {
+            hint={fullScreen.voiceModelLabel === '' ? t('settings.fullScreen.voiceModelUnavailable') : t('settings.fullScreen.voiceModelStatus', {
               model: fullScreen.voiceModelLabel,
-              status: t(voiceStatusKey),
+              status: t(voiceStatusKeys[fullScreen.voiceModelStatus]),
             })}
             control={(
               <select
                 className={css.settingsSelect}
                 aria-label={t('settings.fullScreen.voiceLabel')}
-                value={fullScreen.voiceMode}
-                disabled={saving}
+                value={fullScreen.voiceModelLabel === '' ? '' : fullScreen.voiceMode}
+                disabled={saving || fullScreen.voiceModes.length === 0}
                 data-cu-voice-mode=""
                 onChange={(event) => {
                   void patchSettings({ fullScreen: { voiceMode: event.target.value as VoiceStreamingModeSetting } })
                 }}
               >
-                <option value="local">{t('settings.fullScreen.voice.local')}</option>
-                <option value="cloud">{t('settings.fullScreen.voice.cloud')}</option>
+                {fullScreen.voiceModelLabel === '' && (
+                  <option disabled value="">{t('settings.fullScreen.voiceChoose')}</option>
+                )}
+                <option value="local" disabled={!fullScreen.voiceModes.includes('local')}>
+                  {t('settings.fullScreen.voice.local')}
+                </option>
+                <option value="cloud" disabled={!fullScreen.voiceModes.includes('cloud')}>
+                  {t('settings.fullScreen.voice.cloud')}
+                </option>
               </select>
             )}
           />

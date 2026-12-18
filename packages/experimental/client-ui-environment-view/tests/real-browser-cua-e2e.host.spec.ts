@@ -80,6 +80,11 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
 
     const server: Server = createServer((req, res) => {
       const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1')
+      if (reqUrl.pathname === '/standby') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=UTF-8' })
+        res.end('<!doctype html><title>Standby</title>')
+        return
+      }
       if (reqUrl.pathname === '/event') {
         domEvents.push({
           kind: reqUrl.searchParams.get('k') ?? '',
@@ -152,7 +157,7 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
       graceMs: 1000,
       clock: systemClock,
       ensureStandbyPage: true,
-      startUrl: `${baseUrl}/`,
+      startUrl: `${baseUrl}/standby`,
       searchEngineOrigin: baseUrl,
       sink: {
         frame: (data, width, height) => { frames.push({ data, width, height }) },
@@ -168,14 +173,15 @@ describe.skipIf(!hasRealHostBrowser)('Real live in-browser CUA E2E (Chromium CDP
 
     // 1. Wait for initial standby page attachment and navigate to Page 1.
     await vi.waitFor(() => { expect(metas.length).toBeGreaterThan(0) }, { timeout: 10_000 })
-    const page1LoadsBefore = domEvents.filter(ev => ev.kind === 'load' && ev.value === 'page1').length
+    // Only the requested navigation can satisfy the page-ready check.
+    expect(domEvents.some(ev => ev.kind === 'load' && ev.value === 'page1')).toBe(false)
     expect(await cdp.input({ type: 'navigate', url: `${baseUrl}/` })).toBe(true)
 
     await vi.waitFor(() => {
       const latest = metas.at(-1)
       expect(latest?.url).toBe(`${baseUrl}/`)
       expect(latest?.title).toBe('Orsus Live CUA Page 1')
-      expect(domEvents.filter(ev => ev.kind === 'load' && ev.value === 'page1').length).toBeGreaterThan(page1LoadsBefore)
+      expect(domEvents.some(ev => ev.kind === 'load' && ev.value === 'page1')).toBe(true)
     }, { timeout: 10_000 })
 
     // Verify real non-empty JPEG screencast frames arrived (SOI bytes 0xFF 0xD8).

@@ -111,6 +111,8 @@ export interface BrowserTabMeta {
 
 /** Browser navigation bar metadata streamed alongside the screencast. */
 export interface BrowserMetaState {
+  /** Present only for a native Agent tab that supports private sign-in. */
+  readonly agentTab?: DeskSignInState | undefined
   /** Active page URL. */
   readonly url: string
   /** Active page document title. */
@@ -137,6 +139,8 @@ export interface CompileRoutineResult {
   readonly skillName: string
   /** Number of compiled steps; `0` when no recorded trajectory steps exist. */
   readonly stepCount: number
+  /** Memory-backed routines require human review before replay. */
+  readonly pendingReview?: boolean | undefined
   /** Refreshed CUA telemetry snapshot when available. */
   readonly telemetry?: CuaTelemetrySummary | undefined
 }
@@ -219,7 +223,7 @@ export interface EnvironmentControlPlane {
 }
 
 /** Why a view stream ended or could not start. */
-export type ViewClosedReason = 'unbound' | 'unavailable' | 'ended' | 'failed'
+export type ViewClosedReason = 'unbound' | 'browser-mode' | 'unavailable' | 'ended' | 'failed'
 
 /** Structured availability codes emitted by the Host desktop preview stream. */
 export type HostDesktopStatusCode =
@@ -508,7 +512,7 @@ export interface ComputerUseFullScreenSettings {
   readonly shortcut: string
   /** Optional conflict description if the shortcut could not be registered. */
   readonly shortcutConflict?: string | undefined
-  /** Live OS permission rows (`screen-recording`, `accessibility`, `microphone`). */
+  /** Host OS permission rows. The capturing frame checks microphone access separately. */
   readonly permissions: readonly ScreenPermissionItem[]
   /** Action speed preset (`deliberate`, `balanced`, `fast`). */
   readonly speed: FullScreenSpeedSetting
@@ -516,11 +520,15 @@ export interface ComputerUseFullScreenSettings {
   readonly confirmationPosture: 'always-confirm-sensitive' | 'confirm-all'
   /** Natural-language preferences ("How you like things done") persisted for full-screen work. */
   readonly preferencesText: string
+  /** The screen session could not read its memory slot. Editing is disabled until a successful refresh. */
+  readonly preferencesUnavailable?: boolean | undefined
   /** Voice input streaming mode (`local` by default, `cloud` strictly opt-in). */
   readonly voiceMode: VoiceStreamingModeSetting
-  /** Status of the local streaming speech model. */
-  readonly voiceModelStatus: 'ready' | 'downloading' | 'not-installed'
-  /** Display name of the local speech model (`Whisper Small`, etc.). */
+  /** Selectable streaming modes that support the configured recognition language. */
+  readonly voiceModes: readonly VoiceStreamingModeSetting[]
+  /** Preparation status of the streaming speech model in this mode. */
+  readonly voiceModelStatus: 'ready' | 'selected' | 'standby' | 'preparing' | 'downloading' | 'not-installed' | 'unavailable'
+  /** Registered streaming provider name, empty when no provider matches the selected mode. */
   readonly voiceModelLabel: string
   /** Whether the person has already dismissed the first-use sheet. */
   readonly firstUseSheetSeen: boolean
@@ -643,6 +651,8 @@ export type ViewFrame =
   | {
     /** Browser omnibox URL, title, history navigation state, and open tabs updated. */
     readonly type: 'browser-meta'
+    /** Present only for a native Agent tab that supports private sign-in. */
+    readonly agentTab?: DeskSignInState | undefined
     /** Active page URL. */
     readonly url: string
     /** Active page document title. */
@@ -675,13 +685,26 @@ export type ViewFrame =
     readonly type: 'closed'
     /** Why it ended. */
     readonly reason: ViewClosedReason
+    /** Startup phase that failed, without private paths or transport messages. */
+    readonly failure?: 'runtime' | 'display'
   }
 
 /** Mouse button of a pointer input. */
 export type ViewPointerButton = 'none' | 'left' | 'middle' | 'right'
 
-/** One item of the uplink of an attached view. The Host applies it only while the human has taken over. */
+/** Maximum logical edge of a native page to bound compositor allocations. */
+export const MAX_BROWSER_VIEWPORT_EDGE = 4096
+
+/** Page layout follows a single visible viewer. Input actions require human control. */
 export type ViewInput =
+  | {
+    /** Size of the embedded browser preview in logical pixels. */
+    readonly type: 'viewport'
+    /** Available page width. */
+    readonly width: number
+    /** Available page height. */
+    readonly height: number
+  }
   | {
     /** Pointer move, press or release on the browser page. */
     readonly type: 'pointer'

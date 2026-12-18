@@ -68,6 +68,7 @@ class ControlPlaneFakeRemote extends FakeRemote implements EnvironmentViewRemote
   compileRoutine = vi.fn(async (_id, name: string | null) => ok({
     skillName: name ?? 'checkout-flow',
     stepCount: 4,
+    pendingReview: true,
     telemetry: {
       ...CONTROL_PLANE.cuaTelemetry!,
       compiledSkillsCount: 4,
@@ -171,6 +172,19 @@ function renderControlPlane(
 }
 
 describe('EnvironmentTab unified control plane', () => {
+  it('keeps a single surface switcher and hides statistics until a browser operation is recorded', async () => {
+    const { view } = renderControlPlane({
+      cuaTelemetry: { l0Hits: 0, l1Hits: 0, l2Fallbacks: 0, zeroTokenRatio: 0, avgLatencyMs: 0, compiledSkillsCount: 0 },
+    })
+    await view.findByRole('button', { name: en['surface.desktop'] })
+    expect(view.queryByRole('button', { name: en['dock.compileRoutine'] })).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+    fireEvent.click(await view.findByRole('menuitem', { name: en['header.advanced'] }))
+    await view.findByRole('button', { name: en['dock.compileRoutine'] })
+    expect(view.container.querySelector('[data-zero-token-badge]')).toBeNull()
+    expect(view.container.querySelectorAll('[data-surface-switch]')).toHaveLength(1)
+  })
+
   it('renders clean header + bottom control bar without debug toolbar clutter, and switches targets via [...]->Advanced menu', async () => {
     const { view, remote } = renderControlPlane()
     const menuTrigger = await view.findByRole('button', { name: en['header.moreActions'] })
@@ -212,7 +226,10 @@ describe('EnvironmentTab unified control plane', () => {
     })
     await view.findByText('Planner')
     expect(view.getByText(en['cursor.clicking'])).toBeTruthy()
-    expect(view.container.querySelector('[data-cursor-highlight]')).not.toBeNull()
+    const viewport = view.container.querySelector<HTMLElement>('[data-frame-viewport]')!
+    expect(viewport.style.aspectRatio).toBe('1280 / 800')
+    expect(viewport.querySelector('img')).toBeTruthy()
+    expect(viewport.querySelector('[data-cursor-highlight]')).toBeTruthy()
     expect(view.container.querySelector('[data-cursor-ripple]')).not.toBeNull()
   })
 
@@ -303,10 +320,13 @@ describe('EnvironmentTab unified control plane', () => {
 
     const stage = view.container.querySelector('[data-control-glow]')
     expect(stage?.getAttribute('data-control-glow')).toBe('agent')
-    expect(view.container.querySelector('[data-cua-surface-badge]')?.textContent).toBe(en['cuaSurface.browser'])
+    expect(view.container.querySelector('[data-cua-surface-badge]')).toBeNull()
+    expect(view.container.querySelector('[data-workstation-dock]')).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: en['header.moreActions'] }))
+    fireEvent.click(await view.findByRole('menuitem', { name: en['header.advanced'] }))
     expect(view.container.querySelector('[data-zero-token-badge]')?.textContent).toContain('74%')
 
-    // 4-mode dock switches to terminal and files tabs via callback.
+    // The dock opens Terminal and Files through the sidebar callback.
     fireEvent.click(view.getByRole('button', { name: en['surface.terminal'] }))
     fireEvent.click(view.getByRole('button', { name: en['surface.files'] }))
     expect(onOpenSidebarTab).toHaveBeenCalledWith('terminal')
@@ -316,7 +336,9 @@ describe('EnvironmentTab unified control plane', () => {
     fireEvent.click(view.container.querySelector('[data-compile-routine]')!)
     await waitFor(() => { expect(remote.compileRoutine).toHaveBeenCalledWith(SESSION, null, expect.any(AbortSignal)) })
     expect(view.container.querySelector('[data-routine-status]')?.textContent).toContain('checkout-flow')
+    expect(view.container.querySelector('[data-routine-status]')?.textContent).toContain('Approve it in Memory')
 
+    fireEvent.keyDown(document, { key: 'Escape' })
     // Emit browser-meta, trajectory cursor, and step-in verification prompt.
     act(() => {
       remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })

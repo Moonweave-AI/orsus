@@ -22,6 +22,8 @@ export interface Config {
   screencastMaxHeight: number
   /** Milliseconds the browser may take to answer one request of the screencast. */
   cdpTimeoutMs: number
+  /** Search service for explicit queries in an isolated browser. URLs navigate directly inside that environment. */
+  isolatedSearchOrigin: string
   /** Largest message accepted from the browser, in bytes. */
   cdpMaxMessageBytes: number
   /** VNC server port on the environment's loopback; it must match `vncPort` of `experimental-computer-use-env`. */
@@ -71,6 +73,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   screencastQuality: positiveInt().max(100).default(70),
   screencastMaxWidth: positiveInt().default(1280),
   screencastMaxHeight: positiveInt().default(1024),
+  isolatedSearchOrigin: z.string().pattern(/^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?\/?$/iu).default('https://duckduckgo.com'),
   cdpTimeoutMs: positiveInt().default(15_000),
   cdpMaxMessageBytes: positiveInt().default(32 * 1024 * 1024),
   vncPort: positiveInt().max(65535).default(5900),

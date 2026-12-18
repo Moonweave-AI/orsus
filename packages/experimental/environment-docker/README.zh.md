@@ -25,6 +25,8 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
+同一智能体电脑的并发连接检查共用正在进行的解析。后续重试会重新检查环境。
+
 ### 何时选择
 
 当智能体需要在已运行兼容 Docker 的 Engine 的机器上拥有自己的持久计算机，使其文件、进程与网络与 Host 及其他智能体隔开时，选择本包。镜像必须按摘要锁定，并在 `/opt/orsus/helper` 携带辅助程序，其 SHA-256 位于同一目录，如 `@moonweaveai/orsus-experimental-environment-images` 的 `env-core` 镜像。macOS 上若已安装 `apple-container`，请优先使用它；Docker Desktop、OrbStack 或 Colima 的 Engine 套接字可用于控制，但辅助程序的数据流需要 Host 与容器共享的套接字目录，macOS 上基于虚拟机的 Engine 无法提供。

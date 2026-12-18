@@ -184,6 +184,7 @@ export class EnvironmentTakeover extends Service {
 
   private readonly starting = new Set<SessionId>()
   private readonly active = new Map<SessionId, ActiveTakeover>()
+  private readonly handoffs = new Map<SessionId, PromiseWithResolvers<void>>()
   private readonly paused = new Map<SessionId, PromiseWithResolvers<void>>()
   private readonly summarizers = new Set<TakeoverSummarizer>()
   private readonly startListeners = new Set<(takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>>()
@@ -251,7 +252,7 @@ export class EnvironmentTakeover extends Service {
     if (entry === undefined) return null
     return {
       ...takeoverView(entry.record),
-      ...(entry.viewId === undefined && !entry.revoked ? { claimable: true } : {}),
+      ...(entry.viewId === undefined && entry.record.reason !== 'signin' && !entry.revoked ? { claimable: true } : {}),
     }
   }
 
@@ -317,6 +318,7 @@ export class EnvironmentTakeover extends Service {
       : undefined
     const active = this.active.get(agent.id)
     if (active !== undefined && active.agent === agent && active.record.environmentId === environmentId
+      && active.record.reason !== 'signin' && active.record.tabId === options?.tabId
       && active.record.surface === surface && !active.revoked && active.viewId === undefined && viewId !== undefined) {
       active.viewId = viewId
       if (active.ready) this.notifyInput(agent.id, 'environment/takeover-input-ready')
@@ -496,6 +498,25 @@ export class EnvironmentTakeover extends Service {
   }
 
   /**
+   * Keep tool calls paused between returning a manual tab takeover and acquiring the native sign-in lease.
+   * @param sessionId - Session changing input owner.
+   * @param begin - Starts the native handoff while the tool gate remains closed.
+   * @returns The new sign-in state.
+   */
+  async handoffToSignIn<T>(sessionId: SessionId, begin: () => Promise<T>): Promise<T> {
+    if (this.handoffs.has(sessionId)) throw new EnvironmentViewError('Sign-in is already starting.', 'VIEW_TAKEOVER_ACTIVE')
+    const gate = Promise.withResolvers<void>()
+    this.handoffs.set(sessionId, gate)
+    try {
+      await this.returnControl(sessionId, 'human')
+      return await begin()
+    } finally {
+      this.handoffs.delete(sessionId)
+      gate.resolve()
+    }
+  }
+
+  /**
    * Wait while a human controls the Session's environment or while the Agent is paused. Used by the tool gate;
    * callable by any Host code that must not act on the environment during a takeover or pause.
    * @param sessionId - Session to wait on.
@@ -505,7 +526,7 @@ export class EnvironmentTakeover extends Service {
   async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void> {
     for (;;) {
       const entry = this.active.get(sessionId)
-      const pauseGate = this.paused.get(sessionId)
+      const pauseGate = this.handoffs.get(sessionId) ?? this.paused.get(sessionId)
       if (entry === undefined && pauseGate === undefined) return
       signal.throwIfAborted()
       const cancelled = Promise.withResolvers<never>()

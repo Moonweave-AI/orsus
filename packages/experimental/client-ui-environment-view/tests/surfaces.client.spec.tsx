@@ -16,19 +16,24 @@ interface RfbInstance {
   scaleViewport: boolean
   focusOnClick: boolean
 }
-const rfb = vi.hoisted(() => ({ instances: [] as RfbInstance[] }))
-vi.mock('@novnc/novnc/lib/rfb.js', () => ({
-  default: class {
+const rfb = vi.hoisted(() => ({ instances: [] as RfbInstance[], wrapped: false }))
+vi.mock('@novnc/novnc/lib/rfb.js', () => {
+  class Viewer {
     viewOnly = false
     scaleViewport = false
     focusOnClick = false
     constructor(public target: HTMLElement, public channel: RfbChannel) { rfb.instances.push(this) }
     disconnect(): void {}
     addEventListener(): void {}
-  },
-}))
+  }
+  return { get default() { return rfb.wrapped ? { default: Viewer } : Viewer } }
+})
 
-afterEach(cleanup)
+afterEach(() => {
+  rfb.instances.length = 0
+  rfb.wrapped = false
+  cleanup()
+})
 
 const screen = { data: 'IMG', width: 1000, height: 500 }
 
@@ -64,6 +69,45 @@ describe('ScreencastSurface', () => {
     expect(send).not.toHaveBeenCalled()
     expect(blocked).toHaveBeenCalledTimes(2)
     expect(fireEvent.contextMenu(surface)).toBe(true)
+  })
+
+  it('ignores clicks outside the frame, releases captured drags at its edge and preserves native paste', () => {
+    const { send, surface } = mountScreencast(true)
+    fireEvent.pointerDown(surface, { clientX: 2, clientY: 2, button: 0 })
+    fireEvent.wheel(surface, { clientX: 520, clientY: 80, deltaY: 5 })
+    expect(fireEvent.keyDown(surface, { key: 'v', code: 'KeyV', metaKey: true })).toBe(true)
+    expect(send).not.toHaveBeenCalled()
+    surface.hasPointerCapture = () => true
+    fireEvent.pointerCancel(surface, { clientX: 800, clientY: 80, button: 0 })
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: 'pointer', action: 'up', x: 999, y: 120 }))
+  })
+
+  it('commits Chinese IME candidates once and accepts native paste in the focused viewport', () => {
+    const { send, surface } = mountScreencast(true)
+    fireEvent.pointerDown(surface, { clientX: 120, clientY: 90, button: 0 })
+    const input = surface.querySelector('textarea')!
+    expect(document.activeElement).toBe(input)
+    send.mockClear()
+    fireEvent.keyDown(input, { code: 'KeyN', key: 'Process', keyCode: 229 })
+    fireEvent.compositionStart(input)
+    fireEvent.keyDown(input, { code: 'KeyI', key: 'i', isComposing: true })
+    fireEvent.input(input, { target: { value: 'ni' }, inputType: 'insertCompositionText', isComposing: true })
+    fireEvent.compositionUpdate(input, { data: '你' })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', isComposing: true })
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.compositionEnd(input, { data: '你好' })
+    fireEvent.input(input, { target: { value: '你好' }, inputType: 'insertFromComposition' })
+    fireEvent.keyUp(input, { key: 'Enter', code: 'Enter' })
+    expect(send.mock.calls).toEqual([[{ type: 'text', text: '你好' }]])
+    expect(input.value).toBe('')
+    fireEvent.compositionStart(input)
+    fireEvent.compositionEnd(input, { data: '' })
+    expect(send).toHaveBeenCalledOnce()
+    expect(fireEvent.keyDown(input, { ctrlKey: true, code: 'KeyV', key: 'v' })).toBe(true)
+    fireEvent.paste(input, { clipboardData: { getData: () => '粘贴内容' } })
+    fireEvent.keyUp(input, { code: 'KeyV', key: 'v' })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send).toHaveBeenLastCalledWith({ type: 'text', text: '粘贴内容' })
   })
 
   it('scales pointer positions to the frame and sends press, release, and held-button moves', async () => {
@@ -152,6 +196,28 @@ describe('VncSurface', () => {
     expect(viewer.disconnect).toHaveBeenCalledOnce()
   })
 
+  it('places the agent cursor layer over the letterboxed remote canvas, not the whole surface', async () => {
+    const viewer = viewerOf()
+    const create: VncViewerFactory = (target) => {
+      const canvas = document.createElement('canvas')
+      canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 100, y: 20, width: 640, height: 400 })
+      target.append(canvas)
+      return Promise.resolve(viewer)
+    }
+    const cursor = { x: 640, y: 400, viewportWidth: 1280, viewportHeight: 800, status: 'clicking' as const, agentName: 'Orsus', at: 1 }
+    const labels = { ariaLabel: 'Agent cursor', status: { thinking: 't', clicking: 'c', typing: 'ty', scrolling: 's', dragging: 'd', hovering: 'h', idle: 'i' } }
+    const view = render(<VncSurface pipe={pipeOf()} label="D" controlling={false} createViewer={create} onFailed={vi.fn()} cursor={cursor as never} cursorLabels={labels as never} />)
+    const host = view.container.firstElementChild as HTMLElement
+    host.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 840, height: 440 })
+    await vi.waitFor(() => {
+      const frame = view.container.querySelector<HTMLElement>('[data-cursor-frame]')
+      expect(frame?.style.left).toBe('100px')
+      expect(frame?.style.top).toBe('20px')
+      expect(frame?.style.width).toBe('640px')
+      expect(frame?.style.height).toBe('400px')
+    })
+  })
+
   it('starts the viewer in the current control state', async () => {
     const viewer = viewerOf()
     render(<VncSurface pipe={pipeOf()} label="D" controlling createViewer={() => Promise.resolve(viewer)} onFailed={vi.fn()} />)
@@ -176,7 +242,8 @@ describe('VncSurface', () => {
     expect(onFailed).toHaveBeenCalledOnce()
   })
 
-  it('loads noVNC lazily as a scaled, view-only viewer', async () => {
+  it.each([false, true])('loads a scaled, view-only noVNC viewer with a wrapped export of %s', async (wrapped) => {
+    rfb.wrapped = wrapped
     const target = document.createElement('div')
     const channel = new (await import('../src/client/vnc-channel.ts')).PipeChannel(pipeOf())
     const viewer = await loadNoVnc(target, channel, vi.fn(), vi.fn())

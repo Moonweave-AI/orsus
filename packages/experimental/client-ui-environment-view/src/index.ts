@@ -16,10 +16,10 @@ import type { EnvironmentBinding, EnvironmentSnapshotId } from '@moonweaveai/ors
 import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
-import { CdpScreencast } from './cdp.ts'
+import { CdpScreencast, normalizeNavigationUrl, virtualKeyCode } from './cdp.ts'
 import { ComputerUseSettingsCoordinator } from './computer-use-settings.ts'
 import { Config } from './config.ts'
-import { DeskCoordinator, readContainerRuntimeReadiness } from './desks.ts'
+import { DeskCoordinator, readContainerRuntimeReadiness, resolveAgentBrowserTabs, type AgentBrowserTabHandleLike } from './desks.ts'
 import { EnvironmentViewError } from './errors.ts'
 import { connectHostDesktop } from './host-desktop.ts'
 import { isAcceptableInput } from './input.ts'
@@ -81,8 +81,6 @@ export interface EnvironmentViewOptions {
 /** Frames queued for a slow consumer before the desktop byte stream pauses. */
 const HIGH_WATER_FRAMES = 256
 const DEFAULT_HOST_SEARXNG_URL = 'http://127.0.0.1:8080'
-const SEARXNG_PROBE_TTL_MS = 15_000
-const SEARXNG_PROBE_TIMEOUT_MS = 250
 const SSH_CONFIG_CACHE_TTL_MS = 60_000
 
 interface DiscoveredSshConfigHost {
@@ -91,7 +89,6 @@ interface DiscoveredSshConfigHost {
 }
 
 let sshConfigCache: { readonly hosts: readonly DiscoveredSshConfigHost[]; readonly at: number } | undefined
-let searxngCheckCache: { readonly url: string; readonly reachable: boolean; readonly at: number } | undefined
 
 function parseSshConfigHosts(raw: string): readonly DiscoveredSshConfigHost[] {
   const results: DiscoveredSshConfigHost[] = []
@@ -144,44 +141,9 @@ function discoverSshConfigHosts(): readonly DiscoveredSshConfigHost[] {
   }
 }
 
-async function resolveSearxngConfig(isHostWorld: boolean, signal: AbortSignal): Promise<{
-  readonly startUrl?: string | undefined
-  readonly searchEngineOrigin: string
-}> {
-  const configured = process.env['ORSUS_SEARXNG_URL']?.trim()
-  const hostOrigin = configured !== undefined && configured !== '' ? configured : DEFAULT_HOST_SEARXNG_URL
-  const searchEngineOrigin = isHostWorld
-    ? hostOrigin
-    : hostOrigin.replace(/^(https?:\/\/)(?:127\.0\.0\.1|localhost)(?=[:/]|$)/iu, '$1host.docker.internal')
-  if ((configured === undefined || configured === '') && process.env['VITEST'] === 'true') {
-    return { searchEngineOrigin }
-  }
-  const now = Date.now()
-  if (searxngCheckCache !== undefined && searxngCheckCache.url === hostOrigin && now - searxngCheckCache.at < SEARXNG_PROBE_TTL_MS) {
-    return searxngCheckCache.reachable
-      ? { startUrl: searchEngineOrigin, searchEngineOrigin }
-      : { searchEngineOrigin }
-  }
-  const timerAbort = new AbortController()
-  const timer = setTimeout(() => { timerAbort.abort() }, SEARXNG_PROBE_TIMEOUT_MS)
-  try {
-    const res = await fetch(hostOrigin, { method: 'GET', signal: AbortSignal.any([signal, timerAbort.signal]) })
-    const reachable = res.status >= 200 && res.status < 500
-    searxngCheckCache = { url: hostOrigin, reachable, at: Date.now() }
-    return reachable
-      ? { startUrl: searchEngineOrigin, searchEngineOrigin }
-      : { searchEngineOrigin }
-  } catch (_unreachable) {
-    // SearXNG is not listening locally; use the interactive Start Page fallback.
-    searxngCheckCache = { url: hostOrigin, reachable: false, at: Date.now() }
-    return { searchEngineOrigin }
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 /** What a connected surface offers the input pump. */
 interface Surface {
+  readonly tab?: AgentBrowserTabHandleLike | undefined
   /**
    * Apply one input item.
    * @param input - an accepted item.
@@ -191,6 +153,7 @@ interface Surface {
 }
 
 interface AttachedView {
+  readonly tab?: AgentBrowserTabHandleLike | undefined
   readonly agent: Agent
   readonly peer: PeerId
   readonly surface: ViewSurface
@@ -229,18 +192,8 @@ interface RawCuaStepIn {
   readonly reason?: string
 }
 
-interface TraceLike {
-  readonly id?: string
-  readonly name?: string
-  readonly finishedAt?: number
-  readonly steps?: readonly unknown[]
-}
-
-type CompileRoutineFn = (sessionId: string, skillName: string | null, sig: AbortSignal) => Promise<unknown>
-
-function sanitizeSkillSlug(raw: string): string {
-  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9-_]+/gu, '-').replace(/^-+|-+$/gu, '')
-  return cleaned === '' ? 'cua-routine' : cleaned.slice(0, 64)
+interface CuaSkillStoreLike {
+  compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<Omit<CompileRoutineResult, 'telemetry'>>
 }
 
 function cursorStatusOf(method: string | undefined): VirtualCursorActionStatus {
@@ -320,6 +273,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private readonly clock: Clock
   private readonly vnc: VncOpener
   private readonly desks: DeskCoordinator
+  private readonly hostBrowserViews = new Set<() => void>()
+  private readonly tabViewers = new WeakMap<AgentBrowserTabHandleLike, number>()
   private readonly computerUseSettings: ComputerUseSettingsCoordinator
   private readonly attached = new Map<ViewId, AttachedView>()
   private readonly hostBindings = new WeakMap<Agent, Promise<void>>()
@@ -338,7 +293,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
       await this.pointerReleases.get(takeover)?.()
     })
     this.desks = new DeskCoordinator(ctx, config, this.clock)
-    this.computerUseSettings = new ComputerUseSettingsCoordinator(ctx)
+    this.computerUseSettings = new ComputerUseSettingsCoordinator(ctx, () => {
+      for (const reconnect of this.hostBrowserViews) reconnect()
+    })
     ctx.effect(() => () => { this.desks.dispose() }, 'environmentView.desks')
     this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
       relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
@@ -400,6 +357,12 @@ export default class EnvironmentViewController extends TypertRemoteService {
         || view.peer !== this.ctx.invocation?.peer.id || view.environmentId !== binding.data.environmentId) {
         throw new EnvironmentViewError('Connect the environment view before taking control.', 'VIEW_CLOSED')
       }
+      if (view.tab !== undefined) {
+        if (view.tab.inputLocked || this.activeAgentTabs()?.inspect(agent) !== view.tab) {
+          throw new EnvironmentViewError('Reconnect the Agent tab after sign-in.', 'VIEW_CLOSED')
+        }
+        return takeoverView(this.takeover.start(agent, surface, viewId, { target: 'tab', tabId: view.tab.tabId }))
+      }
       return takeoverView(this.takeover.start(agent, surface, viewId))
     } catch (error) {
       throw remoteOf(error)
@@ -417,6 +380,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
   async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     try {
+      if (this.takeover.current(agent.id)?.reason === 'signin') {
+        throw new EnvironmentViewError('Use the sign-in handback to return control.', 'VIEW_TAKEOVER_ACTIVE')
+      }
       await this.takeover.returnControl(agent.id, 'human')
     } catch (error) {
       throw remoteOf(error)
@@ -514,6 +480,22 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<DeskSignInState> {
     try {
+      signal.throwIfAborted()
+      if (action === 'begin') {
+        const tab = this.activeAgentTabs()?.inspect(agent)
+        const binding = this.ctx.environmentBindings.current(agent)
+        if (tab === undefined || binding?.data.isolation !== 'same-world') {
+          throw new EnvironmentViewError('Open the built-in Agent tab before signing in.', 'AGENT_TAB_UNAVAILABLE')
+        }
+        const owner = this.takeover.current(agent.id)
+        if (owner !== undefined && owner.reason !== 'signin') {
+          const authorized = [...this.attached].some(([id, view]) => view.agent === agent && view.tab === tab
+            && !view.signal.aborted && view.peer === this.ctx.invocation?.peer.id
+            && this.takeover.inputAuthority(agent.id, id) === owner.id)
+          if (!authorized) throw new EnvironmentViewError('Another view controls this tab.', 'VIEW_TAKEOVER_ACTIVE')
+          return await this.takeover.handoffToSignIn(agent.id, () => this.desks.browserTabSignIn(agent, action, bounds, signal))
+        }
+      }
       return await this.desks.browserTabSignIn(agent, action, bounds, signal)
     } catch (error) {
       throw remoteOf(error)
@@ -549,6 +531,11 @@ export default class EnvironmentViewController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<ComputerUseSettingsSnapshot> {
     try {
+      const mode = this.computerUseSettings.browserMode
+      if (patch.browser?.mode !== undefined && patch.browser.mode !== mode
+        && this.takeover.list().some(item => item.surface === 'browser' && item.target !== 'environment')) {
+        throw new EnvironmentViewError('Hand back browser control before changing modes.', 'VIEW_TAKEOVER_ACTIVE')
+      }
       return await this.computerUseSettings.update(agent, patch, signal)
     } catch (error) {
       throw remoteOf(error)
@@ -954,109 +941,13 @@ export default class EnvironmentViewController extends TypertRemoteService {
   @Remote
   async compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<CompileRoutineResult> {
     signal.throwIfAborted()
-    const requestedName = (name ?? '').trim()
-    const rawRecorder: unknown = this.ctx.get('cuaTraceRecorder' as string)
-    const rawStore: unknown = this.ctx.get('cuaSkillStore' as string)
-
-    const pickTrace = (): TraceLike | undefined => {
-      if (typeof rawRecorder !== 'object' || rawRecorder === null) return undefined
-      if ('getActiveTrace' in rawRecorder && typeof rawRecorder.getActiveTrace === 'function') {
-        const direct: unknown = (rawRecorder.getActiveTrace as (sessionId: string) => unknown)(agent.id)
-        if (typeof direct === 'object' && direct !== null) return direct
-      }
-      if ('listTraces' in rawRecorder && typeof rawRecorder.listTraces === 'function') {
-        const listed: unknown = (rawRecorder.listTraces as () => unknown)()
-        if (Array.isArray(listed)) {
-          const traces = listed.filter((item): item is TraceLike => typeof item === 'object' && item !== null)
-          const forSession = traces.findLast(trace =>
-            trace.id === agent.id || (typeof trace.name === 'string' && trace.name.includes(agent.id)))
-          return forSession ?? traces.at(-1)
-        }
-      }
-      return undefined
+    const store: unknown = this.ctx.get('cuaSkillStore' as string)
+    if (typeof store !== 'object' || store === null || !('compileRoutine' in store) || typeof store.compileRoutine !== 'function') {
+      throw remoteOf(new EnvironmentViewError('Enable CUA to record and save a routine.', 'VIEW_UNSUPPORTED'))
     }
-
-    const buildResult = (skillName: string, stepCount: number): CompileRoutineResult => {
-      const telemetry = readCuaTelemetry(this.ctx)
-      return {
-        skillName,
-        stepCount,
-        ...(telemetry === undefined ? {} : { telemetry }),
-      }
-    }
-
-    if (typeof rawStore === 'object' && rawStore !== null
-      && 'compileRoutine' in rawStore && typeof rawStore.compileRoutine === 'function') {
-      const compileFn = rawStore.compileRoutine as CompileRoutineFn
-      const out: unknown = await compileFn(
-        agent.id,
-        requestedName === '' ? null : requestedName,
-        signal,
-      )
-      if (typeof out === 'object' && out !== null) {
-        const rec = out as Record<string, unknown>
-        const skillName = typeof rec.skillName === 'string' ? rec.skillName : typeof rec.name === 'string' ? rec.name : requestedName
-        const stepCount = typeof rec.stepCount === 'number' ? rec.stepCount : typeof rec.steps === 'number' ? rec.steps : 0
-        return buildResult(skillName, stepCount)
-      }
-    }
-
-    let trace = pickTrace()
-    if (trace === undefined && typeof rawRecorder === 'object' && rawRecorder !== null
-      && 'compile' in rawRecorder && typeof rawRecorder.compile === 'function') {
-      const compileFn = rawRecorder.compile as CompileRoutineFn
-      const out: unknown = await compileFn(
-        agent.id,
-        requestedName === '' ? null : requestedName,
-        signal,
-      )
-      if (typeof out === 'object' && out !== null) {
-        const rec = out as Record<string, unknown>
-        const skillName = typeof rec.skillName === 'string' ? rec.skillName : typeof rec.name === 'string' ? rec.name : requestedName
-        const stepCount = typeof rec.stepCount === 'number'
-          ? rec.stepCount
-          : Array.isArray(rec.steps) ? rec.steps.length : 0
-        return buildResult(skillName, stepCount)
-      }
-    }
-
-    const steps = Array.isArray(trace?.steps) ? trace.steps : []
-    if (trace === undefined || steps.length === 0) {
-      return buildResult(requestedName === '' ? '' : sanitizeSkillSlug(requestedName), 0)
-    }
-
-    if (typeof rawRecorder === 'object' && rawRecorder !== null
-      && 'finishTrace' in rawRecorder && typeof rawRecorder.finishTrace === 'function'
-      && typeof trace.id === 'string' && trace.finishedAt === undefined) {
-      const finished: unknown = (rawRecorder.finishTrace as (traceId: string) => unknown)(trace.id)
-      if (typeof finished === 'object' && finished !== null) trace = finished
-    }
-
-    const resolvedSteps = Array.isArray(trace.steps) ? trace.steps : steps
-    const defaultName = typeof trace.name === 'string' && trace.name.trim() !== ''
-      ? trace.name
-      : `routine-${agent.id.slice(0, 8)}`
-    let skillName = sanitizeSkillSlug(requestedName === '' ? defaultName : requestedName)
-
-    if (typeof rawStore === 'object' && rawStore !== null) {
-      const compilerFn = 'compileTrace' in rawStore && typeof rawStore.compileTrace === 'function'
-        ? rawStore.compileTrace as (t: TraceLike, opts: Record<string, unknown>) => unknown
-        : 'save' in rawStore && typeof rawStore.save === 'function'
-          ? rawStore.save as (t: TraceLike, opts: Record<string, unknown>) => unknown
-          : 'register' in rawStore && typeof rawStore.register === 'function'
-            ? rawStore.register as (t: TraceLike, opts: Record<string, unknown>) => unknown
-            : undefined
-      if (compilerFn !== undefined) {
-        const saved: unknown = await Promise.resolve(compilerFn.call(rawStore, trace, { skillName, sessionId: agent.id }))
-        if (typeof saved === 'object' && saved !== null) {
-          const rec = saved as Record<string, unknown>
-          if (typeof rec.skillName === 'string' && rec.skillName.length > 0) skillName = rec.skillName
-          else if (typeof rec.name === 'string' && rec.name.length > 0) skillName = rec.name
-        }
-      }
-    }
-
-    return buildResult(skillName, resolvedSteps.length)
+    const result = await (store as CuaSkillStoreLike).compileRoutine(agent, name?.trim() || null, signal)
+    const telemetry = readCuaTelemetry(this.ctx)
+    return { ...result, ...(telemetry === undefined ? {} : { telemetry }) }
   }
 
   /**
@@ -1074,9 +965,15 @@ export default class EnvironmentViewController extends TypertRemoteService {
     return this.view(agent, surface, invocation.peer.id, invocation.uplink<ViewInput>(), signal)
   }
 
+  private activeAgentTabs() {
+    return this.config.allowHostBrowser && this.computerUseSettings.browserMode === 'builtin-tab'
+      ? resolveAgentBrowserTabs(this.ctx)
+      : undefined
+  }
+
   private hostSurfaces(): ViewSurface[] {
     const surfaces: ViewSurface[] = []
-    if (this.config.allowHostBrowser && this.ctx.get('browserEnvironment') !== undefined) surfaces.push('browser')
+    if (this.config.allowHostBrowser && (this.ctx.get('browserEnvironment') !== undefined || this.activeAgentTabs() !== undefined)) surfaces.push('browser')
     if (this.config.allowHostDesktop && this.hasHostComputerUseProvider()) surfaces.push('desktop')
     return surfaces
   }
@@ -1099,7 +996,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
     return binding.data.isolation === 'same-world'
       && surface === 'browser'
       && this.config.allowHostBrowser
-      && this.ctx.get('browserEnvironment') !== undefined
+      && (this.ctx.get('browserEnvironment') !== undefined || this.activeAgentTabs() !== undefined)
   }
 
   private hasHostComputerUseProvider(): boolean {
@@ -1186,11 +1083,16 @@ export default class EnvironmentViewController extends TypertRemoteService {
         }
       }
     })()
-    const invalidate = (): void => {
+    const invalidate = (reason: 'unbound' | 'browser-mode' = 'unbound'): void => {
       this.attached.delete(viewId)
-      mailbox.endWith({ type: 'closed', reason: 'unbound' })
+      mailbox.endWith({ type: 'closed', reason })
       invalidated.abort()
       void closeResources()
+    }
+    if (surface === 'browser' && binding.data.isolation === 'same-world') {
+      const reconnect = (): void => { invalidate('browser-mode') }
+      this.hostBrowserViews.add(reconnect)
+      cleanups.push(() => { this.hostBrowserViews.delete(reconnect) })
     }
     const offBinding = this.ctx.on('environment/changed', (sessionId) => {
       if (sessionId === agent.id) invalidate()
@@ -1266,7 +1168,9 @@ export default class EnvironmentViewController extends TypertRemoteService {
       if (!connectionSignal.aborted) {
         const readyId = connected === undefined ? null : viewId
         if (readyId !== null) {
-          this.attached.set(viewId, { agent, surface, peer, environmentId: binding.data.environmentId, signal: connectionSignal })
+          this.attached.set(viewId, {
+            agent, surface, peer, tab: connected?.tab, environmentId: binding.data.environmentId, signal: connectionSignal,
+          })
           const offTakeover = this.ctx.on('computer/takeover', emitTakeover)
           const offInput = this.ctx.on('environment/takeover-input-revoked', emitTakeover)
           const offReady = this.ctx.on('environment/takeover-input-ready', emitTakeover)
@@ -1318,8 +1222,11 @@ export default class EnvironmentViewController extends TypertRemoteService {
       return await this.connectDesktop(binding, authority, mailbox, signal, cleanups, close, onResume)
     } catch (error) {
       if (signal.aborted) throw error
-      this.ctx.logger.warn('The environment view could not connect its surface.', { surface })
-      close('failed')
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      const failure = code === 'ENVIRONMENT_PROVIDER_UNAVAILABLE' ? 'runtime'
+        : code === 'ENVIRONMENT_GUI_FAILED' || code === 'ENVIRONMENT_GUI_UNAVAILABLE' ? 'display' : undefined
+      this.ctx.logger.warn('The environment view could not connect its surface.', { surface, failure })
+      mailbox.endWith({ type: 'closed', reason: 'failed', ...(failure === undefined ? {} : { failure }) })
       return undefined
     }
   }
@@ -1329,24 +1236,97 @@ export default class EnvironmentViewController extends TypertRemoteService {
     cleanups: Array<() => void | Promise<void>>,
     close: (reason: 'unavailable' | 'ended' | 'failed') => void,
   ): Promise<Surface | undefined> {
+    const isHostWorld = binding.data.isolation === 'same-world'
+    const tabs = isHostWorld ? this.activeAgentTabs() : undefined
+    if (tabs !== undefined) {
+      const tab = await tabs.open(agent, signal)
+      signal.throwIfAborted()
+      let previous: Extract<ViewFrame, { type: 'browser-meta' }> | undefined
+      const publishMeta = (): void => {
+        const { targetId, canGoBack, canGoForward, signInState } = tab
+        const url = tab.inputLocked ? signInState.siteOrigin ?? '' : tab.url
+        const title = tab.inputLocked ? '' : tab.title
+        if (previous?.url === url && previous.title === title && previous.canGoBack === canGoBack
+          && previous.canGoForward === canGoForward && previous.agentTab?.active === signInState.active
+          && previous.agentTab.reparentedToDock === signInState.reparentedToDock) return
+        previous = {
+          type: 'browser-meta', url, title, canGoBack, canGoForward, agentTab: signInState,
+          tabs: [{ url, title, targetId, active: true }],
+        }
+        mailbox.push(previous)
+      }
+      const rootBus = this.ctx.root as Context & {
+        on(name: string, listener: (payload: unknown) => void): () => void
+      }
+      const offSignIn = rootBus.on('agent-tab/signin-state', (event) => {
+        if (typeof event === 'object' && event !== null && 'sessionId' in event && event.sessionId === agent.id
+          && 'tabId' in event && event.tabId === tab.tabId && !signal.aborted) publishMeta()
+      })
+      cleanups.push(offSignIn)
+      if (tab.subscribePage !== undefined) cleanups.push(tab.subscribePage(publishMeta))
+      if (tab.onClosed !== undefined) cleanups.push(tab.onClosed(() => { close('ended') }))
+      const unsubscribe = tab.subscribeScreencast(({ data, width, height }) => {
+        if (signal.aborted || tab.inputLocked) return
+        publishMeta()
+        mailbox.push({ type: 'frame', data, width, height })
+      })
+      this.tabViewers.set(tab, (this.tabViewers.get(tab) ?? 0) + 1)
+      cleanups.push(async () => {
+        unsubscribe()
+        const remaining = (this.tabViewers.get(tab) ?? 1) - 1
+        if (remaining > 0) { this.tabViewers.set(tab, remaining); return }
+        this.tabViewers.delete(tab)
+        if (tabs.inspect(agent) === tab) await tab.setVisibility(false)
+      })
+      publishMeta()
+      await tab.setVisibility(true)
+      return {
+        tab,
+        apply: async (input) => {
+          if (input.type === 'vnc' || tab.inputLocked || this.activeAgentTabs()?.inspect(agent) !== tab) return false
+          if (input.type === 'viewport') {
+            // Simultaneous viewers must not resize the page back and forth.
+            if (this.tabViewers.get(tab) === 1) {
+              await tab.setVisibility(true, { x: 0, y: 0, width: input.width, height: input.height })
+            }
+            return true
+          }
+          if (input.type === 'browser-nav' && input.action === 'new-tab') return false
+          if (input.type === 'select-tab' && input.targetId !== tab.targetId) return false
+          const keyCode = input.type === 'key' ? virtualKeyCode(input.code) : undefined
+          const normalized = input.type === 'navigate'
+            ? { ...input, url: normalizeNavigationUrl(input.url, process.env['ORSUS_SEARXNG_URL']?.trim() || DEFAULT_HOST_SEARXNG_URL) }
+            : keyCode === undefined ? input : { ...input, windowsVirtualKeyCode: keyCode }
+          try {
+            return await authority.apply(async () => {
+              await tab.sendDockInput(normalized, signal)
+              publishMeta()
+            })
+          } catch (error) {
+            if (typeof error === 'object' && error !== null && 'code' in error
+              && (error.code === 'AGENT_TAB_TAKEOVER_ACTIVE' || error.code === 'AGENT_TAB_NAVIGATION_BLOCKED'
+                || error.code === 'AGENT_TAB_CDP_REFUSED')) return false
+            throw error
+          }
+        },
+      }
+    }
     const browserEnvironment = this.ctx.get('browserEnvironment')
     if (browserEnvironment === undefined) { close('unavailable'); return undefined }
-    const isHostWorld = binding.data.isolation === 'same-world'
     if (!isHostWorld) {
       await this.ctx.environments.ensureGui(binding.data.environmentId, signal)
       signal.throwIfAborted()
     }
-    const [{ endpoint, bearerSecret }, searchConfig] = await Promise.all([
-      browserEnvironment.open(agent, signal),
-      resolveSearxngConfig(isHostWorld, signal),
-    ])
+    const { endpoint, bearerSecret } = await browserEnvironment.open(agent, signal)
+    const searchEngineOrigin = isHostWorld
+      ? process.env['ORSUS_SEARXNG_URL']?.trim() || DEFAULT_HOST_SEARXNG_URL
+      : this.config.isolatedSearchOrigin
     const cdp = await CdpScreencast.open({
       endpoint, bearerSecret, quality: this.config.screencastQuality,
       maxWidth: this.config.screencastMaxWidth, maxHeight: this.config.screencastMaxHeight,
       requestTimeoutMs: this.config.cdpTimeoutMs, maxMessageBytes: this.config.cdpMaxMessageBytes,
       graceMs: this.config.stopGraceMs, clock: this.clock, ensureStandbyPage: true,
-      ...(searchConfig.startUrl === undefined ? {} : { startUrl: searchConfig.startUrl }),
-      searchEngineOrigin: searchConfig.searchEngineOrigin,
+      searchEngineOrigin,
       sink: {
         frame: (data, width, height) => { mailbox.push({ type: 'frame', data, width, height }) },
         browserMeta: (meta) => { mailbox.push({ type: 'browser-meta', ...meta }) },
@@ -1451,6 +1431,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
         if (!isAcceptableInput(item, limits)) {
           throw new RemoteError('environmentView/invalid-input', 'The input is outside the accepted ranges.', {})
         }
+        if (item.type === 'viewport' && (connected.tab === undefined || connected.tab.inputLocked)) continue
         if (!await connected.apply(item)) mailbox.push({ type: 'refused' })
       }
     } catch (error) {

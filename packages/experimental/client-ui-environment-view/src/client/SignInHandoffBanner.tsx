@@ -63,7 +63,7 @@ export function SignInHandoffBanner(props: SignInHandoffBannerProps): ReactNode 
   }, [signIn.active, signIn.startedAt])
 
   useEffect(() => {
-    if (!signIn.active || !signIn.reparentedToDock) return undefined
+    if (!signIn.active) return undefined
     const node = hostRectRef.current
     if (node === null) return undefined
     const report = (): void => {
@@ -77,10 +77,15 @@ export function SignInHandoffBanner(props: SignInHandoffBannerProps): ReactNode 
       })
     }
     report()
-    if (typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(report)
-    observer.observe(node)
-    return () => { observer.disconnect() }
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(report)
+    observer?.observe(node)
+    window.addEventListener('resize', report)
+    window.addEventListener('scroll', report, true)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', report)
+      window.removeEventListener('scroll', report, true)
+    }
   }, [signIn.active, signIn.reparentedToDock])
 
   if (!signIn.active) return null
@@ -120,15 +125,13 @@ export function SignInHandoffBanner(props: SignInHandoffBannerProps): ReactNode 
           {t(busy ? 'signIn.handingBack' : 'signIn.handBack')}
         </Button>
       </div>
-      {signIn.reparentedToDock && (
-        <div
-          ref={hostRectRef}
-          className={css.signInReparentSlot}
-          data-signin-reparent-rect=""
-        >
-          <span className={css.signInReparentNote}>{t('signIn.reparentedNote')}</span>
-        </div>
-      )}
+      <div
+        ref={hostRectRef}
+        className={css.signInReparentSlot}
+        data-signin-reparent-rect=""
+      >
+        <span className={css.signInReparentNote}>{t('signIn.reparentedNote')}</span>
+      </div>
     </div>
   )
 }

@@ -78,6 +78,7 @@ describe('isAcceptableInput', () => {
     const bareKey: ViewInput = { type: 'key', action: 'down', key: 'a', code: 'KeyA', modifiers: 8 }
     const accepted: ViewInput[] = [
       pointer, wheel, key, bareKey, { type: 'text', text: '12345678' }, { type: 'vnc', data: 'AAAAAAAA' },
+      { type: 'viewport', width: 360, height: 720 },
       { type: 'navigate', url: 'https://example.com' },
       { type: 'browser-nav', action: 'back' },
       { type: 'browser-nav', action: 'forward' },
@@ -90,6 +91,9 @@ describe('isAcceptableInput', () => {
   })
 
   it.each<[string, ViewInput]>([
+    ['hidden viewport', { type: 'viewport', width: 0, height: 8 }],
+    ['fractional viewport', { type: 'viewport', width: 360, height: 0.5 }],
+    ['oversized viewport', { type: 'viewport', width: 100000, height: 800 }],
     ['negative pointer', { ...pointer, x: -1 }],
     ['non-finite pointer', { ...pointer, y: Number.NaN }],
     ['huge pointer', { ...pointer, x: 1e9 }],

@@ -8,11 +8,10 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { TypertRemoteContribution } from '@moonweaveai/orsus-typert-protocol'
-import { PluginArtworkTerminal } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ScreenPermissionItem, ViewSurface } from '../types.ts'
 import { ComputerUseSettingsSection, type ComputerUseSettingsInjected } from './ComputerUseSettings.tsx'
 import { ComputerDockHeaderChip, type ComputerDockHeaderChipInjected } from './DockChip.tsx'
-import { EnvironmentTab, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
+import { EnvironmentTab, EnvironmentTitle, type EnvironmentTabInjected } from './EnvironmentTab.tsx'
 import { EnvironmentTargetPill, type EnvironmentTargetPillInjected } from './EnvironmentTargetPill.tsx'
 import { EnvironmentViewModel, type EnvironmentViewRemote } from './model.ts'
 import { resolveSshProfilesRemote } from './ssh-profiles.ts'
@@ -74,7 +73,7 @@ interface CommandPaletteLike {
 interface DesktopScreenPreloadBridge {
   open?(detail?: { readonly source?: string; readonly sessionId?: string }): void | Promise<void>
   isActive?(): boolean | Promise<boolean>
-  subscribe?(listener: (state: { readonly active: boolean }) => void): () => void
+  subscribe?(listener: (state: { readonly active: boolean; readonly openSessionId?: string }) => void): () => void
   openPermissionSettings?(permission: ScreenPermissionItem['id']): void | Promise<void>
 }
 
@@ -115,9 +114,14 @@ function readDesktopScreenCarrier(): {
   }
 }
 
-function optionalService<T extends object>(scope: Context, name: string): T | undefined {
+interface OptionalServices {
+  readonly layout: OptionalLayoutService
+  readonly uiConversation: OptionalConversationImageService
+}
+
+function optionalService<K extends keyof OptionalServices>(scope: Context, name: K): OptionalServices[K] | undefined {
   const candidate: unknown = (scope as { get(service: string): unknown }).get(name)
-  return typeof candidate === 'object' && candidate !== null ? (candidate as T) : undefined
+  return typeof candidate === 'object' && candidate !== null ? candidate : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -231,7 +235,7 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Opens the Environment tab. */
     environmentViewTab: EnvironmentViewOpener
-    /** Bridges all full-screen entry points (`Use my screen`, composer, palette, approval takeover, settings). */
+    /** Connects full-screen control and session-specific takeover actions. */
     screenSessionEntry: ScreenSessionEntryService
     /** Lets CUA conversation step cards inspect recorded frames inside the Computer Dock. */
     computerDock: ComputerDockNavigationService
@@ -263,8 +267,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
     scope.effect(() => () => { for (const model of models.values()) model.dispose(); models.clear() }, 'environment-view: models')
     scope.effect(() => scope.locale.register(NS, { en, zh }), 'environment-view: copy')
     scope.effect(() => scope.sidebarRightTabs.register({
-      id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin', title: () => t('title'),
-      guide: [{ id: 'open', order: 40, title: () => t('title'), description: () => t('guide.description'), icon: PluginArtworkTerminal }],
+      id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin', title: () => t('surface.browser'),
     }), 'environment-view: type')
     const opener: EnvironmentViewOpener = {
       open: async (options) => {
@@ -289,7 +292,11 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
       const cleanups: Array<() => void> = []
       if (desktopCarrier.bridge?.subscribe !== undefined) {
         cleanups.push(desktopCarrier.bridge.subscribe((next) => {
-          if (live) screenActiveStore.set(next.active)
+          if (!live) return
+          screenActiveStore.set(next.active)
+          if (typeof next.openSessionId === 'string' && next.openSessionId.trim()) {
+            scope.uiWorkspace.openSession(next.openSessionId as SessionId)
+          }
         }))
       }
       if (desktopCarrier.bridge?.isActive !== undefined) {
@@ -368,7 +375,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
     }
 
     const applyDockWidth = (expanded: boolean): void => {
-      const layout = optionalService<OptionalLayoutService>(scope, 'layout')
+      const layout = optionalService(scope, 'layout')
       if (typeof layout?.setRightbarWidth !== 'function') return
       const width = expanded && typeof window !== 'undefined' ? Math.round(window.innerWidth * 0.7) : null
       layout.setRightbarWidth(width)
@@ -401,7 +408,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
             surface: detail.surface === 'browser' ? 'browser' : 'desktop',
           })
           if (detail.frameAttachmentId !== undefined) {
-            const conversation = optionalService<OptionalConversationImageService>(scope, 'uiConversation')
+            const conversation = optionalService(scope, 'uiConversation')
             if (typeof conversation?.imageUrl === 'function') {
               const url = await conversation.imageUrl(sessionId, {
                 attachmentId: detail.frameAttachmentId,
@@ -470,6 +477,10 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         globalThis.removeEventListener(COMPUTER_DOCK_BACK_TO_LIVE_EVENT, onBackToLive)
       }
     }, 'environment-view: computer-dock dom bridge')
+    scope.effect(() => scope.slots.inject('sidebar.right.pane.tab.title', () => scope.slots.register({
+      name: 'sidebar.right.pane.tab.title', key: ENVIRONMENT_ID, locale: NS,
+      inject: (sessionId): Pick<EnvironmentTabInjected, 'hooks'> => ({ hooks: { view: getOrCreateModel(sessionId).state } }),
+    }, EnvironmentTitle)), 'environment-view: title')
     scope.effect(() => scope.slots.inject('sidebar.right.pane.tab', () => scope.slots.register({
       name: 'sidebar.right.pane.tab', key: ENVIRONMENT_ID, locale: NS,
       inject: (sessionId): EnvironmentTabInjected => {
@@ -548,13 +559,6 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           }
         },
       } as never, ComputerDockHeaderChip as never))
-      const offComposer = dynamicSlots.inject('conversation.input.left' as never, () => dynamicSlots.register({
-        name: 'conversation.input.left',
-        id: 'environment-target-pill-composer',
-        order: -5,
-        locale: NS,
-        inject: (sessionId: SessionId): EnvironmentTargetPillInjected => injectTargetPill(sessionId, 'composer', false),
-      } as never, EnvironmentTargetPill))
       const offSettings = dynamicSlots.inject('settings.section' as never, () => dynamicSlots.register({
         name: 'settings.section',
         id: 'computer-use',
@@ -563,7 +567,8 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
         locale: NS,
         inject: (): ComputerUseSettingsInjected => ({
           remote,
-          resolveSessionId: async () => scope.sidebarRight.mounted.getSnapshot() ?? await scope.sidebarRight.resolveOrCreateSession(),
+          hooks: { mountedSession: scope.sidebarRight.mounted },
+          resolveSessionId: resolveTargetSessionId,
           onOpenSystemSettings: (permission) => {
             void desktopCarrier.bridge?.openPermissionSettings?.(permission)
           },
@@ -572,7 +577,7 @@ export async function mountEnvironmentView(ctx: Context, contribution: TypertRem
           },
         }),
       } as never, ComputerUseSettingsSection as never))
-      return () => { offSettings(); offComposer(); offHeaderChip(); offHeader() }
+      return () => { offSettings(); offHeaderChip(); offHeader() }
     }, 'environment-view: header, composer, and computer-use settings')
     scope.inject(['shortcuts' as never], (shortcutScope) => {
       const raw: unknown = shortcutScope.get('shortcuts' as string)

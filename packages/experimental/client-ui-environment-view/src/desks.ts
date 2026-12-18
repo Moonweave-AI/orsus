@@ -13,7 +13,7 @@ import type { Clock } from '@moonweaveai/orsus-util-time'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { Config } from './config.ts'
 import { EnvironmentViewError } from './errors.ts'
-import { probeHostDesktopAvailability } from './host-desktop.ts'
+import { probeHostDesktopAvailability, type HostDesktopAvailability } from './host-desktop.ts'
 import type {
   AgentWithoutComputer,
   ContainerRuntimeInstallOption,
@@ -28,6 +28,7 @@ import type {
   DeskThumbnailFrame,
   DockBoundsRect,
   OpenFullScreenResult,
+  ViewInput,
 } from './types.ts'
 
 /** Preset resource map for Small / Medium / Large agent computers (`DK-3` / `DK-4`). */
@@ -115,7 +116,7 @@ interface ContainerRuntimeServiceLike {
 interface ScreenSessionServiceLike {
   findBySession(sessionId: string): { readonly id: string; readonly state: { readonly kind: string } } | undefined
   list(): readonly { readonly id: string; readonly state: { readonly kind: string } }[]
-  resolve(request: Record<string, unknown>): Record<string, unknown>
+  resolveWithModelCheck(request: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>>
   open(spec: Record<string, unknown>, actor: { readonly kind: 'human'; readonly id: string }): Promise<{ readonly id: string }>
 }
 
@@ -139,12 +140,23 @@ export interface AgentBrowserTabsServiceLike {
 /** Structural contract for one open handle returned by `ctx.agentBrowserTabs`. */
 export interface AgentBrowserTabHandleLike {
   readonly tabId: string
+  readonly partitionKey: string
+  readonly targetId: string
+  readonly canGoBack: boolean
+  readonly canGoForward: boolean
   readonly url: string
   readonly title: string
   readonly inputLocked: boolean
   readonly signInState: DeskSignInState
   updateDockBounds?(bounds: DockBoundsRect, signal?: AbortSignal): Promise<void>
-  subscribeScreencast?(listener: (frame: { readonly data: string; readonly width: number; readonly height: number }) => void): () => void
+  setVisibility(visible: boolean, bounds?: DockBoundsRect): Promise<void>
+  subscribePage?(listener: () => void): () => void
+  onClosed?(listener: () => void): () => void
+  sendDockInput(
+    input: Exclude<ViewInput, { type: 'vnc' | 'viewport' }> & { windowsVirtualKeyCode?: number },
+    signal: AbortSignal,
+  ): Promise<void>
+  subscribeScreencast(listener: (frame: { readonly data: string; readonly width: number; readonly height: number }) => void): () => void
 }
 
 interface ComputerThumbnailsServiceLike {
@@ -227,7 +239,7 @@ export function resolveScreenSessionService(ctx: Context): ScreenSessionServiceL
   const raw: unknown = ctx.get('screenSession' as string)
   if (typeof raw !== 'object' || raw === null) return undefined
   const rec = raw as Record<string, unknown>
-  if (typeof rec.resolve !== 'function' || typeof rec.open !== 'function') return undefined
+  if (typeof rec.resolveWithModelCheck !== 'function' || typeof rec.open !== 'function') return undefined
   return raw as ScreenSessionServiceLike
 }
 
@@ -285,11 +297,7 @@ export async function readContainerRuntimeReadiness(
       : local.status === 'unavailable'
         ? false
         : Boolean(local.available)
-    const runtimeName = typeof local.runtime === 'string'
-      ? local.runtime
-      : typeof local.runtime === 'object' && local.runtime !== null && typeof local.runtime.displayName === 'string'
-        ? local.runtime.displayName
-        : undefined
+    const runtimeName = typeof local.runtime === 'string' ? local.runtime : local.runtime?.displayName
     const options: ContainerRuntimeInstallOption[] = (local.onboarding?.options ?? []).map((opt, idx) => {
       const command = opt.command ?? opt.installCommands?.[0]
       const url = opt.url ?? opt.installUrl
@@ -347,8 +355,10 @@ export async function readContainerRuntimeReadiness(
  * Stateful host coordinator for Desktop Strip enumeration, cached thumbnails, and DK-3 agent computer lifecycle.
  */
 export class DeskCoordinator {
-  private readonly thumbnailCache = new Map<string, DeskThumbnailFrame>()
+  private readonly thumbnailCache = new Map<EnvironmentId, DeskThumbnailFrame>()
   private readonly latestHostFrames = new Map<string, DeskThumbnailFrame>()
+  private readonly agentDisposer: () => void
+  private readonly bindingDisposer: () => void
   private readonly hostFrameDisposer: () => void
 
   /**
@@ -364,6 +374,8 @@ export class DeskCoordinator {
     const rootBus = ctx.root as Context & {
       on(name: string, listener: (payload: unknown) => void): () => void
     }
+    this.bindingDisposer = ctx.on('environment/changed', (sessionId) => { this.latestHostFrames.delete(sessionId) })
+    this.agentDisposer = ctx.on('agent/disposed', ({ agent }) => { this.latestHostFrames.delete(agent.id) })
     this.hostFrameDisposer = rootBus.on('cua/preview-frame', (raw) => {
       if (typeof raw !== 'object' || raw === null) return
       const payload = raw as {
@@ -374,7 +386,8 @@ export class DeskCoordinator {
         readonly height?: number
       }
       if (typeof payload.data !== 'string' || payload.data.length === 0) return
-      const key = payload.sessionId ?? 'mine'
+      if (!this.config.allowHostDesktop || !payload.sessionId) return
+      const key = payload.sessionId
       const frame: DeskThumbnailFrame = {
         deskId: 'mine',
         mimeType: typeof payload.mimeType === 'string' ? payload.mimeType : 'image/jpeg',
@@ -384,15 +397,20 @@ export class DeskCoordinator {
         capturedAt: this.clock.now().getTime(),
       }
       this.latestHostFrames.set(key, frame)
-      this.thumbnailCache.set('mine', frame)
     })
   }
 
   /** Dispose passive event listeners. */
   dispose(): void {
+    this.agentDisposer()
+    this.bindingDisposer()
     this.hostFrameDisposer()
     this.thumbnailCache.clear()
     this.latestHostFrames.clear()
+  }
+
+  private hostDesktopVisible(agent: Agent): boolean {
+    return this.config.allowHostDesktop && this.ctx.environmentBindings.current(agent)?.data.isolation === 'same-world'
   }
 
   /**
@@ -405,30 +423,45 @@ export class DeskCoordinator {
     signal.throwIfAborted()
     const [containerRuntime, hostAvailability] = await Promise.all([
       readContainerRuntimeReadiness(this.ctx, signal, false),
-      probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal),
+      this.hostDesktopVisible(agent) ? probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal, false) : undefined,
     ])
+    signal.throwIfAborted()
+    return {
+      ...this.describeDesks(agent, hostAvailability),
+      containerRuntime,
+      thumbnailIntervalMs: this.config.deskThumbnailIntervalMs,
+      thumbnailWidth: this.config.deskThumbnailWidth,
+      thumbnailHeight: this.config.deskThumbnailHeight,
+    }
+  }
 
+  private describeDesks(
+    agent: Agent,
+    hostAvailability: HostDesktopAvailability = { code: 'HOST_SCREEN_UNAVAILABLE', message: 'Host preview is unavailable.' },
+  ): Pick<DeskListSnapshot, 'desks' | 'activeDeskId' | 'agentsWithoutComputer'> {
     const desks: DeskItem[] = []
     const browserTabs = resolveAgentBrowserTabs(this.ctx)
-    const openTab = browserTabs?.inspect(agent)
+    const binding = this.ctx.environmentBindings.current(agent)
+    const openTab = this.config.allowHostBrowser && binding?.data.isolation === 'same-world'
+      && this.ctx.get('browserEnvironment')?.hostBrowserMode?.() !== 'external-browser' ? browserTabs?.inspect(agent) : undefined
     if (openTab !== undefined) {
       const signIn = openTab.signInState
+      const title = openTab.inputLocked ? '' : openTab.title
       desks.push({
         id: 'tab',
         place: 'tab',
-        label: openTab.title.trim() !== '' ? openTab.title : 'Agent browser tab',
+        label: title,
         provider: 'electron-tab',
         status: 'running',
         runState: signIn.active ? 'signin' : 'working',
-        url: openTab.url,
-        title: openTab.title,
+        url: openTab.inputLocked ? signIn.siteOrigin ?? '' : openTab.url,
+        title,
         signIn,
-        ...(this.thumbnailCache.get('tab') === undefined ? {} : { thumbnail: this.thumbnailCache.get('tab') }),
       })
     }
 
     const screenService = resolveScreenSessionService(this.ctx)
-    const activeScreen = screenService?.findBySession(agent.id) ?? screenService?.list()[0]
+    const activeScreen = screenService?.findBySession(agent.id)
     const hostRunState = activeScreen === undefined
       ? (hostAvailability.code === 'HOST_SCREEN_UNAVAILABLE' ? 'unavailable' : 'idle')
       : activeScreen.state.kind === 'working'
@@ -439,7 +472,7 @@ export class DeskCoordinator {
             ? 'paused'
             : 'idle'
 
-    const cachedHostThumb = this.latestHostFrames.get(agent.id) ?? this.thumbnailCache.get('mine')
+    const cachedHostThumb = this.hostDesktopVisible(agent) ? this.latestHostFrames.get(agent.id) : undefined
     desks.push({
       id: 'mine',
       place: 'mine',
@@ -452,7 +485,6 @@ export class DeskCoordinator {
     })
 
     const records = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
-    const binding = this.ctx.environmentBindings.current(agent)
     const residentsService = resolveResidentsService(this.ctx)
     const residents = residentsService?.list() ?? []
     const seenEnvIds = new Set<string>()
@@ -478,7 +510,7 @@ export class DeskCoordinator {
                 ? 'unavailable'
                 : 'suspended'
         const deskId = `vm:${resident.id}`
-        const cachedThumb = this.thumbnailCache.get(deskId)
+        const cachedThumb = matchedRecord === undefined ? undefined : this.thumbnailCache.get(matchedRecord.id)
         desks.push({
           id: deskId,
           place: 'own',
@@ -486,7 +518,7 @@ export class DeskCoordinator {
           agentName: name,
           residentId: resident.id,
           ...(matchedRecord === undefined ? {} : { environmentId: matchedRecord.id }),
-          ...(binding?.data.environmentId === matchedRecord?.id ? { activeSessionId: agent.id } : {}),
+          ...(matchedRecord !== undefined && binding?.data.environmentId === matchedRecord.id ? { activeSessionId: agent.id } : {}),
           provider: matchedRecord?.provider ?? charterEnv?.request?.provider ?? 'docker',
           sizePreset: preset,
           specSummary: DESK_SIZE_RESOURCES[preset].summary,
@@ -508,7 +540,7 @@ export class DeskCoordinator {
       if (seenEnvIds.has(rec.id) || rec.provider === 'host' || rec.isolation === 'same-world' || rec.state === 'destroyed') continue
       const deskId = `vm:${rec.id}`
       const envStatus = rec.state === 'running' ? 'running' : rec.state === 'provisioning' ? 'provisioning' : 'suspended'
-      const cachedThumb = this.thumbnailCache.get(deskId)
+      const cachedThumb = this.thumbnailCache.get(rec.id)
       desks.push({
         id: deskId,
         place: 'own',
@@ -532,15 +564,7 @@ export class DeskCoordinator {
           ? 'tab'
           : 'mine'
 
-    return {
-      desks,
-      activeDeskId,
-      agentsWithoutComputer,
-      containerRuntime,
-      thumbnailIntervalMs: this.config.deskThumbnailIntervalMs,
-      thumbnailWidth: this.config.deskThumbnailWidth,
-      thumbnailHeight: this.config.deskThumbnailHeight,
-    }
+    return { desks, activeDeskId, agentsWithoutComputer }
   }
 
   /**
@@ -560,20 +584,23 @@ export class DeskCoordinator {
     const frames: Record<string, DeskThumbnailFrame> = {}
     const records = typeof this.ctx.environments.list === 'function' ? this.ctx.environments.list() : []
     const thumbnailsService = resolveThumbnailsService(this.ctx)
-    const snapshot = await this.listDesks(agent, signal)
+    const snapshot = this.describeDesks(agent)
     const byId = new Map(snapshot.desks.map(desk => [desk.id, desk]))
 
-    for (const deskId of deskIds) {
+    for (const deskId of new Set(deskIds)) {
       signal.throwIfAborted()
       const desk = byId.get(deskId)
       if (desk === undefined) continue
       if (desk.place === 'mine') {
+        if (!this.hostDesktopVisible(agent)) continue
         const latestCua = this.latestHostFrames.get(agent.id)
         if (latestCua !== undefined && this.clock.now().getTime() - latestCua.capturedAt < this.config.hostDesktopCuaGraceMs) {
           frames[deskId] = latestCua
           continue
         }
         const availability = await probeHostDesktopAvailability(this.ctx, this.config.deskThumbnailQuality, signal)
+        signal.throwIfAborted()
+        if (!this.hostDesktopVisible(agent)) continue
         if (availability.frame !== undefined) {
           const thumb: DeskThumbnailFrame = {
             deskId,
@@ -583,26 +610,21 @@ export class DeskCoordinator {
             height: availability.frame.height,
             capturedAt: this.clock.now().getTime(),
           }
-          this.thumbnailCache.set(deskId, thumb)
+          this.latestHostFrames.set(agent.id, thumb)
           frames[deskId] = thumb
-        } else {
-          const cached = this.thumbnailCache.get(deskId)
-          if (cached !== undefined) frames[deskId] = { ...cached, stale: true }
+        } else if (availability.code !== 'HOST_SCREEN_READY') {
+          this.latestHostFrames.delete(agent.id)
         }
         continue
       }
-      if (desk.place === 'tab') {
-        const cached = this.thumbnailCache.get('tab')
-        if (cached !== undefined) frames[deskId] = cached
-        continue
-      }
-      // Agent virtual computer: capture ONLY while running + GUI active; never wake a sleeping VM.
-      if (desk.status !== 'running' || desk.environmentId === undefined) {
-        const cached = this.thumbnailCache.get(deskId)
+      if (desk.place === 'tab' || desk.environmentId === undefined) continue
+      const envId = brandString<EnvironmentId>(desk.environmentId)
+      // Never wake a sleeping VM for a thumbnail.
+      if (desk.status !== 'running') {
+        const cached = this.thumbnailCache.get(envId)
         if (cached !== undefined) frames[deskId] = { ...cached, stale: true }
         continue
       }
-      const envId = brandString<EnvironmentId>(desk.environmentId)
       const record = records.find(rec => rec.id === envId)
       const guiRunning = typeof this.ctx.environments.guiStatus === 'function'
         && this.ctx.environments.guiStatus(envId).running
@@ -617,14 +639,14 @@ export class DeskCoordinator {
             quality: this.config.deskThumbnailQuality,
           })
           const thumb: DeskThumbnailFrame = { deskId, ...captured }
-          this.thumbnailCache.set(deskId, thumb)
+          this.thumbnailCache.set(envId, thumb)
           frames[deskId] = thumb
           continue
         } catch (_captureErr) {
           // Return cached thumbnail if capture fails transiently while the VM is busy.
         }
       }
-      const cached = this.thumbnailCache.get(deskId)
+      const cached = this.thumbnailCache.get(envId)
       if (cached !== undefined) frames[deskId] = cached
     }
 
@@ -719,6 +741,7 @@ export class DeskCoordinator {
         const envId = brandString<EnvironmentId>(request.environmentId)
         const existing = envService.get(envId)
         await envService.destroy(envId, actor, { keepVolumes: false }, signal)
+        this.thumbnailCache.delete(envId)
         if (existing !== undefined) {
           const spec = await envService.resolve({
             provider: existing.provider,
@@ -742,9 +765,8 @@ export class DeskCoordinator {
               resident.revision,
             )
           }
-          this.thumbnailCache.delete(`vm:${request.residentId}`)
         }
-        this.thumbnailCache.delete(`vm:${request.environmentId}`)
+        this.thumbnailCache.delete(envId)
         await envService.destroy(envId, actor, { keepVolumes: request.keepVolumes ?? false }, signal)
         return await this.listDesks(agent, signal)
       }
@@ -775,7 +797,8 @@ export class DeskCoordinator {
       return { opened: true, screenSessionId: existing.id, state: existing.state.kind }
     }
     try {
-      const spec = screenSession.resolve({ session: agent.id })
+      const spec = await screenSession.resolveWithModelCheck({ session: agent.id }, signal)
+      signal.throwIfAborted()
       const handle = await screenSession.open(spec, { kind: 'human', id: agent.id })
       return { opened: true, screenSessionId: handle.id, state: 'ready' }
     } catch (error) {

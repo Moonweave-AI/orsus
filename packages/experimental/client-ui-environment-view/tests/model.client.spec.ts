@@ -37,6 +37,26 @@ describe('EnvironmentViewModel', () => {
     expect(bytesOf(base64Of(bytes))).toEqual(bytes)
   })
 
+  it('reattaches after a host browser mode switch and waits for input authority before forwarding input', async () => {
+    await browserReady()
+    const previous = remote.handle
+    previous.emit({ type: 'closed', reason: 'browser-mode' })
+    await vi.waitFor(() => { expect(remote.handles).toHaveLength(2) })
+    expect(previous.disposed).toBe(1)
+    remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+    await vi.waitFor(() => { expect(state().connection).toBe('waiting') })
+    remote.startTakeover.mockResolvedValueOnce(ok(takeoverOf()))
+    model.send({ type: 'text', text: 'hello' })
+    await vi.waitFor(() => { expect(state().takeover).toEqual(takeoverOf()) })
+    expect(remote.handle.sent).toEqual([])
+    model.send({ type: 'text', text: ' world' })
+    expect(remote.startTakeover).toHaveBeenCalledOnce()
+    remote.handle.emit({ type: 'takeover', takeover: takeoverOf(), controlling: true })
+    await vi.waitFor(() => {
+      expect(remote.handle.sent).toEqual([{ type: 'text', text: 'hello' }, { type: 'text', text: ' world' }])
+    })
+  })
+
   it('shares a connection until the final view releases it', async () => {
     const first = model.retain()
     const second = model.retain()

@@ -1,6 +1,6 @@
 /** Range checks of human input that arrives from the Client. @module */
 
-import type { ViewInput } from './types.ts'
+import { MAX_BROWSER_VIEWPORT_EDGE, type ViewInput } from './types.ts'
 
 /** Limits the Host applies to one input item. */
 export interface InputLimits {
@@ -33,6 +33,9 @@ const inRange = (value: number, limit: number): boolean => Number.isFinite(value
  */
 export function isAcceptableInput(input: ViewInput, limits: InputLimits): boolean {
   switch (input.type) {
+    case 'viewport':
+      return Number.isInteger(input.width) && input.width > 0 && input.width <= MAX_BROWSER_VIEWPORT_EDGE
+        && Number.isInteger(input.height) && input.height > 0 && input.height <= MAX_BROWSER_VIEWPORT_EDGE
     case 'pointer':
       return inRange(input.x, MAX_COORDINATE) && inRange(input.y, MAX_COORDINATE) && input.x >= 0 && input.y >= 0
         && Number.isInteger(input.clicks) && input.clicks >= 0 && input.clicks <= MAX_CLICKS

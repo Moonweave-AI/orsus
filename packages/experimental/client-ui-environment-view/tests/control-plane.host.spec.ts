@@ -299,20 +299,16 @@ describe('EnvironmentViewController control plane & virtual cursor streaming', (
       expect(collector.items).toContainEqual({ type: 'step-in', active: true, reason: 'Enter OTP' })
     })
 
-    // Without recorded steps, compileRoutine gracefully returns stepCount: 0.
+    await expect(controller.compileRoutine(fake.agent, 'my-routine', abort.signal)).rejects.toThrow('Enable CUA')
+    const compileRoutine = vi.fn()
+      .mockResolvedValueOnce({ skillName: 'my-routine', stepCount: 0 })
+      .mockResolvedValueOnce({ skillName: 'login-flow', stepCount: 3, pendingReview: true })
+    envCtx.provide('cuaSkillStore' as never, { compileRoutine } as never)
     const empty = await controller.compileRoutine(fake.agent, 'my-routine', abort.signal)
     expect(empty).toEqual({ skillName: 'my-routine', stepCount: 0 })
-
-    // With cuaTraceRecorder & cuaSkillStore mounted, compiles the recorded trace.
-    const saveSkill = vi.fn(async (_trace: unknown, opts: { readonly skillName: string }) => ({ skillName: opts.skillName }))
-    envCtx.provide('cuaTraceRecorder' as never, {
-      listTraces: () => [{ id: fake.agent.id, name: 'login-flow', steps: [{ index: 0 }, { index: 1 }, { index: 2 }] }],
-    } as never)
-    envCtx.provide('cuaSkillStore' as never, { save: saveSkill } as never)
-
-    const compiled = await controller.compileRoutine(fake.agent, 'Login Flow!', abort.signal)
-    expect(compiled).toEqual({ skillName: 'login-flow', stepCount: 3 })
-    expect(saveSkill).toHaveBeenCalledOnce()
+    const compiled = await controller.compileRoutine(fake.agent, ' Login Flow! ', abort.signal)
+    expect(compiled).toEqual({ skillName: 'login-flow', stepCount: 3, pendingReview: true })
+    expect(compileRoutine).toHaveBeenLastCalledWith(fake.agent, 'Login Flow!', abort.signal)
 
     abort.abort()
     await collector.settled()

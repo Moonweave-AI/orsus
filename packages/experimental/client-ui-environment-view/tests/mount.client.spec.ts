@@ -40,24 +40,47 @@ async function fixture(mounted: boolean, autoMount = true, extraRootChildren: Re
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({
     name: 'root',
-    children: { 'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' }, ...extraRootChildren },
+    children: { 'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session' }, 'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' }, ...extraRootChildren },
   } as never, () => null)
   const dispose = autoMount ? await mountEnvironmentView(ctx, contribution) : async () => {}
   return { ctx, dispose, unmount, remote, definitions, unregister, sidebar, openSession }
 }
 
 describe('mountEnvironmentView', () => {
+  it('reveals the requested screen task once and ignores visibility changes and late events', async () => {
+    type Update = { readonly active: boolean; readonly openSessionId?: string }
+    let notify: (value: Update) => void = () => {}
+    const detach = vi.fn()
+    vi.stubGlobal('orsusDesktop', {
+      screen: { subscribe: (listener: typeof notify) => { notify = listener; return detach } },
+    })
+    try {
+      const b = await fixture(true)
+      notify({ active: true })
+      notify({ active: false, openSessionId: ' ' })
+      expect(b.openSession).not.toHaveBeenCalled()
+      notify({ active: false, openSessionId: 'screen-task' })
+      expect(b.openSession).toHaveBeenCalledWith('screen-task')
+      await b.dispose()
+      expect(detach).toHaveBeenCalledOnce()
+      notify({ active: false, openSessionId: 'later' })
+      expect(b.openSession).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('declares the services it needs', () => {
     expect(inject).toEqual(['remote', 'slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'uiWorkspace'])
   })
 
-  it('registers the tab type with its guide entry and the localized copy', async () => {
+  it('shares the Browser guide entry and registers a localized title', async () => {
     const b = await fixture(true)
     const [definition] = b.definitions
     expect(definition).toMatchObject({ id: ENVIRONMENT_ID, kind: ENVIRONMENT_KIND, priority: 'builtin' })
-    expect(definition?.title('')).toBe('Environment')
-    expect(definition?.guide?.[0]?.title()).toBe('Environment')
-    expect(definition?.guide?.[0]?.description?.()).toContain('browser or desktop')
+    expect(definition?.title('')).toBe('Browser')
+    expect(definition?.guide).toBeUndefined()
+    expect(b.ctx.slots.entries('sidebar.right.pane.tab.title')[0]?.options).toMatchObject({ key: ENVIRONMENT_ID })
     await b.dispose()
   })
 
@@ -132,7 +155,7 @@ describe('mountEnvironmentView', () => {
     expect(b.unmount).toHaveBeenCalledTimes(2)
   })
 
-  it('registers EnvironmentTargetPill on conversation.session.header.actions and conversation.input.left and wires non-terminal onClose', async () => {
+  it('registers EnvironmentTargetPill once in the header and keeps close scoped to the selected session', async () => {
     const b = await fixture(true, false, {
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.input.left': { kind: 'list', scope: 'session' },
@@ -158,7 +181,7 @@ describe('mountEnvironmentView', () => {
       'environment-target-pill',
       'computer-dock-header-chip',
     ])
-    expect(b.ctx.slots.entries('conversation.input.left')).toHaveLength(1)
+    expect(b.ctx.slots.entries('conversation.input.left')).toHaveLength(0)
     expect(b.ctx.get('screenSessionEntry')).toBeDefined()
     expect(b.ctx.get('computerDock')).toBeDefined()
 

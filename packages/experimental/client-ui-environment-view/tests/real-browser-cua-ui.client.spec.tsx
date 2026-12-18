@@ -126,9 +126,9 @@ describe('In-browser CUA live viewport rendering (Control Glow + Trajectory + St
       expect(remote.handle.sent).toContainEqual({ type: 'navigate', url: 'weather tokyo' })
     })
 
-    // Clicking Close invokes onClose cleanly without leaving the model dead on reopen.
-    fireEvent.click(view.getByRole('button', { name: en['header.close'] }))
-    expect(onClose).toHaveBeenCalledOnce()
+    // The surrounding tab strip owns closing the view.
+    expect(view.queryByRole('button', { name: en['header.close'] })).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
 
     // Even if unmounted (disposing the view), reopening via selectOnOpen wakes the model back up.
     view.unmount()

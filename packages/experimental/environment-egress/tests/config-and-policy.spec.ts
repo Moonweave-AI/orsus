@@ -3,9 +3,11 @@ import { EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
 import { CONFIG_KEYS, Config, resolveEgressSpec, type ConfigInput } from '../src/config.ts'
 import { EgressError, toEgressErrorPayload } from '../src/errors.ts'
 import { evaluateEgressDomain, isNonPublicIpAddress, isPrivateOrInternalHost, isValidServiceName, normalizeRepositoryPath, matchesAnyDomain, matchesDomainPattern, normalizeDomainList, normalizeDomainPattern, normalizeHostname, resolvePolicyRequest } from '../src/policy.ts'
-import { type EgressHostFacts, type EgressSpec } from '../src/types.ts'
+import { type EgressAccess, type EgressHostFacts, type EgressSpec } from '../src/types.ts'
 
 const HOST: EgressHostFacts = { runtimeDir: '/run/user/1000', tmpDir: '/tmp' }
+const cleanAccess: EgressAccess = { tainted: false, webBrowsing: false }
+const taintedAccess: EgressAccess = { tainted: true, webBrowsing: false }
 
 function specWith(overrides: ConfigInput = {}): EgressSpec {
   return resolveEgressSpec(Config(overrides), HOST)
@@ -366,49 +368,62 @@ describe('domain normalization, matching, and policy evaluation', () => {
     }
 
     // Invalid host & port & private address
-    expect(evaluateEgressDomain('not a host', spec, basePolicy, false).reasonCode).toBe('denied-invalid-host')
-    expect(evaluateEgressDomain('registry.strict.test', spec, basePolicy, false, { port: 22 }).reasonCode).toBe('denied-port')
-    expect(evaluateEgressDomain('169.254.169.254', spec, basePolicy, false).reasonCode).toBe('denied-private-address')
+    expect(evaluateEgressDomain('not a host', spec, basePolicy, cleanAccess).reasonCode).toBe('denied-invalid-host')
+    expect(evaluateEgressDomain('registry.strict.test', spec, basePolicy, cleanAccess, { port: 22 }).reasonCode).toBe('denied-port')
+    expect(evaluateEgressDomain('169.254.169.254', spec, basePolicy, cleanAccess).reasonCode).toBe('denied-private-address')
 
     // Disabled posture denies everything
-    expect(evaluateEgressDomain('registry.strict.test', spec, { ...basePolicy, posture: 'disabled' }, false).reasonCode)
+    expect(evaluateEgressDomain('registry.strict.test', spec, { ...basePolicy, posture: 'disabled' }, cleanAccess).reasonCode)
       .toBe('denied-disabled')
 
     // Explicit deny always overrides allow (even strict)
-    expect(evaluateEgressDomain('blocked.global.test', spec, { ...basePolicy, allow: ['blocked.global.test'] }, false).reasonCode)
+    expect(evaluateEgressDomain('blocked.global.test', spec, { ...basePolicy, allow: ['blocked.global.test'] }, cleanAccess).reasonCode)
       .toBe('denied-explicit-deny')
-    expect(evaluateEgressDomain('blocked.env.test', spec, { ...basePolicy, allow: ['blocked.env.test'] }, false).reasonCode)
+    expect(evaluateEgressDomain('blocked.env.test', spec, { ...basePolicy, allow: ['blocked.env.test'] }, cleanAccess).reasonCode)
       .toBe('denied-explicit-deny')
 
     // Balanced untainted allows strict, balanced, env-allow, and general HTTP GET/HEAD read
-    expect(evaluateEgressDomain('registry.strict.test', spec, basePolicy, false).reasonCode).toBe('allowed-strict')
-    expect(evaluateEgressDomain('docs.balanced.test', spec, basePolicy, false).reasonCode).toBe('allowed-balanced')
-    expect(evaluateEgressDomain('env.allowed.test', spec, basePolicy, false).reasonCode).toBe('allowed-env-allow')
-    expect(evaluateEgressDomain('random.public.test', spec, basePolicy, false, { protocol: 'http', port: 80, method: 'GET' }).reasonCode)
+    expect(evaluateEgressDomain('registry.strict.test', spec, basePolicy, cleanAccess).reasonCode).toBe('allowed-strict')
+    expect(evaluateEgressDomain('docs.balanced.test', spec, basePolicy, cleanAccess).reasonCode).toBe('allowed-balanced')
+    expect(evaluateEgressDomain('env.allowed.test', spec, basePolicy, cleanAccess).reasonCode).toBe('allowed-env-allow')
+    expect(evaluateEgressDomain('random.public.test', spec, basePolicy, cleanAccess, { protocol: 'http', port: 80, method: 'GET' }).reasonCode)
       .toBe('allowed-general-http-read')
-    expect(evaluateEgressDomain('random.public.test', spec, basePolicy, false, { protocol: 'http', port: 80, method: 'POST' }).reasonCode)
+    expect(evaluateEgressDomain('random.public.test', spec, basePolicy, cleanAccess, { protocol: 'http', port: 80, method: 'POST' }).reasonCode)
       .toBe('denied-not-allowed')
-    expect(evaluateEgressDomain('docs.balanced.test', spec, basePolicy, false, { protocol: 'http', port: 80, method: 'POST' }).reasonCode)
+    expect(evaluateEgressDomain('docs.balanced.test', spec, basePolicy, cleanAccess, { protocol: 'http', port: 80, method: 'POST' }).reasonCode)
       .toBe('denied-write-not-allowed')
-    expect(evaluateEgressDomain('env.write.test', spec, { ...basePolicy, allow: ['env.write.test'] }, false, { protocol: 'http', port: 80, method: 'POST' }).allowed)
+    expect(evaluateEgressDomain('env.write.test', spec, { ...basePolicy, allow: ['env.write.test'] }, cleanAccess, { protocol: 'http', port: 80, method: 'POST' }).allowed)
       .toBe(true)
 
     // Strict untainted permits strict + env-allow, refuses balanced & general HTTP read
     const strictPolicy = { ...basePolicy, posture: 'strict' as const }
-    expect(evaluateEgressDomain('registry.strict.test', spec, strictPolicy, false).allowed).toBe(true)
-    expect(evaluateEgressDomain('env.allowed.test', spec, strictPolicy, false).allowed).toBe(true)
-    expect(evaluateEgressDomain('docs.balanced.test', spec, strictPolicy, false).reasonCode).toBe('denied-not-allowed')
-    expect(evaluateEgressDomain('registry.strict.test', spec, strictPolicy, false, { protocol: 'http', port: 80, method: 'POST' }).reasonCode)
+    expect(evaluateEgressDomain('registry.strict.test', spec, strictPolicy, cleanAccess).allowed).toBe(true)
+    expect(evaluateEgressDomain('env.allowed.test', spec, strictPolicy, cleanAccess).allowed).toBe(true)
+    expect(evaluateEgressDomain('docs.balanced.test', spec, strictPolicy, cleanAccess).reasonCode).toBe('denied-not-allowed')
+    expect(evaluateEgressDomain('registry.strict.test', spec, strictPolicy, cleanAccess, { protocol: 'http', port: 80, method: 'POST' }).reasonCode)
       .toBe('denied-write-not-allowed')
 
     // Tainted forces strict allow list only (balanced & env-allow & general HTTP read denied)
-    const taintedDecision = evaluateEgressDomain('docs.balanced.test', spec, basePolicy, true)
+    const taintedDecision = evaluateEgressDomain('docs.balanced.test', spec, basePolicy, taintedAccess)
     expect(taintedDecision.allowed).toBe(false)
     expect(taintedDecision.effectivePosture).toBe('strict')
     expect(taintedDecision.tainted).toBe(true)
     expect(taintedDecision.reasonCode).toBe('denied-tainted-strict')
-    expect(evaluateEgressDomain('env.allowed.test', spec, basePolicy, true).reasonCode).toBe('denied-tainted-strict')
-    expect(evaluateEgressDomain('registry.strict.test', spec, basePolicy, true).allowed).toBe(true)
+    expect(evaluateEgressDomain('env.allowed.test', spec, basePolicy, taintedAccess).reasonCode).toBe('denied-tainted-strict')
+    expect(evaluateEgressDomain('registry.strict.test', spec, basePolicy, taintedAccess).allowed).toBe(true)
+
+    // Approved web browsing admits any public domain, tainted or not, but never past deny, private, port, or disabled rules.
+    for (const tainted of [false, true]) {
+      const browsing: EgressAccess = { tainted, webBrowsing: true }
+      const decision = evaluateEgressDomain('random.public.test', spec, basePolicy, browsing)
+      expect(decision).toMatchObject({ allowed: true, reasonCode: 'allowed-web-browsing', tainted })
+      expect(evaluateEgressDomain('random.public.test', spec, basePolicy, browsing, { protocol: 'http', port: 80, method: 'POST' }).allowed).toBe(true)
+      expect(evaluateEgressDomain('blocked.env.test', spec, basePolicy, browsing).reasonCode).toBe('denied-explicit-deny')
+      expect(evaluateEgressDomain('blocked.global.test', spec, basePolicy, browsing).reasonCode).toBe('denied-explicit-deny')
+      expect(evaluateEgressDomain('169.254.169.254', spec, basePolicy, browsing).reasonCode).toBe('denied-private-address')
+      expect(evaluateEgressDomain('random.public.test', spec, basePolicy, browsing, { port: 22 }).reasonCode).toBe('denied-port')
+      expect(evaluateEgressDomain('random.public.test', spec, { ...basePolicy, posture: 'disabled' }, browsing).reasonCode).toBe('denied-disabled')
+    }
   })
 
   it('resolves policy requests and formats model-safe error payloads', () => {
@@ -523,7 +538,7 @@ describe('load-time validation of new settings and hostile address forms', () =>
   it('defaults the evaluated port by protocol and rejects unsafe repository paths', () => {
     const spec = specWith({ allowedPorts: [80, 443] })
     const policy = { posture: 'balanced', allow: [], deny: [], allowedWriteDomains: [] } as const
-    expect(evaluateEgressDomain('docs.python.org', spec, policy, false, { protocol: 'http' }).allowed).toBe(true)
+    expect(evaluateEgressDomain('docs.python.org', spec, policy, cleanAccess, { protocol: 'http' }).allowed).toBe(true)
     expect(normalizeRepositoryPath('/org/repo/')).toBe('org/repo')
     for (const unsafe of ['', '..', 'a/../b', 'a//b', 'a%2fb', 'a\\b', 'a?b', 'a#b', 'org/team=alpha']) {
       expect(normalizeRepositoryPath(unsafe), unsafe).toBeUndefined()

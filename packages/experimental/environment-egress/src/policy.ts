@@ -9,6 +9,7 @@ import type { EgressPosture } from '@moonweaveai/orsus-experimental-environment'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { EgressError } from './errors.ts'
 import type {
+  EgressAccess,
   EgressDecision,
   EgressPolicyRecord,
   EgressPolicyRequest,
@@ -229,12 +230,13 @@ export function resolvePolicyRequest(request: EgressPolicyRequest, spec: EgressS
 }
 
 /**
- * Evaluate a domain request against deployment settings, an environment's policy record, and its taint flag.
- * Deny lists always take precedence over allow lists; tainted turns enforce the strict allow list.
+ * Evaluate a domain request against deployment settings, an environment's policy record, its taint flag, and its web
+ * browsing approval. Deny lists always take precedence over allow lists; approved web browsing admits any public domain
+ * after the deny, private-address, and port rules; otherwise tainted turns enforce the strict allow list.
  * @param rawHost - candidate hostname or IP literal.
  * @param spec - validated deployment settings.
  * @param policy - environment policy record (or resolved fallback when no record is persisted yet).
- * @param tainted - whether the environment is currently in a tainted turn.
+ * @param access - whether the environment is in a tainted turn and whether web browsing is approved for it.
  * @param options - optional destination port, protocol, and HTTP method.
  * @returns structured allow or deny decision with a model-safe message.
  */
@@ -242,9 +244,10 @@ export function evaluateEgressDomain(
   rawHost: string,
   spec: EgressSpec,
   policy: Pick<EgressPolicyRecord, 'posture' | 'allow' | 'deny' | 'allowedWriteDomains'>,
-  tainted: boolean,
+  access: EgressAccess,
   options: EvaluateDomainOptions = {},
 ): EgressDecision {
+  const { tainted } = access
   const protocol = options.protocol ?? 'tls-sni'
   const port = options.port ?? (protocol === 'http' ? 80 : 443)
   const method = (options.method ?? 'GET').toUpperCase()
@@ -288,6 +291,16 @@ export function evaluateEgressDomain(
       tainted,
       'denied-explicit-deny',
       `Egress denied for '${host}': domain matches an explicit deny rule.`,
+    )
+  }
+
+  if (access.webBrowsing) {
+    return allowDecision(
+      host,
+      effectivePosture,
+      tainted,
+      'allowed-web-browsing',
+      `Egress allowed for '${host}': the person approved web browsing for this turn.`,
     )
   }
 
