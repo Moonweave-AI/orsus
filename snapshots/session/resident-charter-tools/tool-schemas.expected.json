@@ -8,7 +8,7 @@
         "properties": {
           "description": {
             "type": "string",
-            "description": "Clear, concise description of what this command does in active voice, 5-10 words (shown in the UI). Examples: \"ls\" \u2192 \"List files in current directory\"; \"git status\" \u2192 \"Show working tree status\"; \"npm install\" \u2192 \"Install package dependencies\"."
+            "description": "Clear, concise description of what this command does in active voice, 5-10 words (shown in the UI). Examples: \"ls\" → \"List files in current directory\"; \"git status\" → \"Show working tree status\"; \"npm install\" → \"Install package dependencies\"."
           },
           "command": {
             "type": "string",
@@ -36,7 +36,7 @@
           },
           "justification": {
             "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user\u2019s current request."
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [
@@ -107,6 +107,72 @@
       }
     },
     {
+      "name": "dispatch_harness",
+      "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short (3-6 word) label describing this task."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Complete self-contained task prompt for the selected harness."
+          },
+          "harness": {
+            "type": "string",
+            "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
+          },
+          "required_capabilities": {
+            "type": "array",
+            "description": "Optional capabilities required from candidate harnesses.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "streaming",
+                "worktree",
+                "steer",
+                "approvalForwarding",
+                "mcp",
+                "structuredDiff"
+              ]
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree and branch for this run."
+          },
+          "allow_failover": {
+            "type": "boolean",
+            "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional USD budget cap for this run."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
       "name": "edit",
       "description": "Edit an existing UTF-8 text file by replacing literal text.",
       "parameters": {
@@ -138,7 +204,7 @@
           },
           "justification": {
             "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user\u2019s current request."
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [
@@ -150,7 +216,7 @@
     },
     {
       "name": "exit_plan_mode",
-      "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning \u2014 their feedback comes back in the tool result; revise and present again.",
+      "description": "Use only in plan mode. Present your plan for the user's review and, on approval, leave plan mode. The user may approve (carry out the plan from your next step) or keep planning — their feedback comes back in the tool result; revise and present again.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -161,6 +227,57 @@
         },
         "required": [
           "plan"
+        ]
+      }
+    },
+    {
+      "name": "fan_out_harnesses",
+      "description": "Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short label for the fan-out comparison group."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Shared task prompt dispatched to every selected harness."
+          },
+          "harnesses": {
+            "type": "array",
+            "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"]).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority applied to every spawned branch.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree for each harness (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional base repository directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional per-branch USD budget cap."
+          }
+        },
+        "required": [
+          "description",
+          "prompt",
+          "harnesses"
         ]
       }
     },
@@ -213,6 +330,43 @@
         },
         "required": [
           "pattern"
+        ]
+      }
+    },
+    {
+      "name": "harness_run_control",
+      "description": "Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner).",
+            "enum": [
+              "list",
+              "steer",
+              "pause",
+              "resume",
+              "cancel",
+              "diff",
+              "accept_winner"
+            ]
+          },
+          "run_id": {
+            "type": "string",
+            "description": "Target run id (required for steer, pause, resume, cancel, diff, accept_winner)."
+          },
+          "fan_out_id": {
+            "type": "string",
+            "description": "Fan-out comparison group id (required for accept_winner)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Steering instruction message (required for steer)."
+          }
+        },
+        "required": [
+          "action"
         ]
       }
     },
@@ -297,6 +451,19 @@
               "children",
               "descendants"
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "list_harnesses",
+      "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "probe": {
+            "type": "boolean",
+            "description": "Run a fresh live binary/version/auth probe before returning results (default false)."
           }
         }
       }
@@ -388,7 +555,7 @@
     },
     {
       "name": "subagent",
-      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work \u2014 research, a scoped implementation, an analysis \u2014 so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -413,7 +580,7 @@
     },
     {
       "name": "subagent_fork",
-      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context \u2014 a follow-up analysis, a review, a continuation \u2014 without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "description": "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context — a follow-up analysis, a review, a continuation — without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its id. The runtime notifies you when it finishes. The child reports results with `send_message`; use `send_message` to steer it while running or continue its conversation after it finishes.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -451,7 +618,7 @@
               "properties": {
                 "content": {
                   "type": "string",
-                  "description": "What the task is \u2014 a short imperative line."
+                  "description": "What the task is — a short imperative line."
                 },
                 "status": {
                   "type": "string",
@@ -544,7 +711,7 @@
         "properties": {
           "queries": {
             "type": "array",
-            "description": "1\u20134 search queries; their results are merged.",
+            "description": "1–4 search queries; their results are merged.",
             "items": {
               "type": "string"
             }
@@ -557,7 +724,7 @@
     },
     {
       "name": "workflow",
-      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces \u2014 an audit over many files, a migration, multi-angle research, adversarial verification of findings \u2014 where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` \u2014 run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` \u2014 run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` \u2014 run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` \u2014 start a progress phase; `log(message)` \u2014 narrate progress; `args` \u2014 the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
+      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -670,7 +837,7 @@
           },
           "justification": {
             "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user\u2019s current request."
+            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [

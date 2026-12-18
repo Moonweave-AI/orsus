@@ -163,7 +163,8 @@ const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
     environment: { ORSUS_SNAPSHOT_HUMAN_STEER: '1' },
   },
   'subagent-orsus-sdk-diagnostic': {
-    expectedFinalResponse: 'PARENT_OBSERVED_ORSUS_SDK_DIAGNOSTIC',
+    // The recorded model answer names the scenario's original DSH prompt.
+    expectedFinalResponse: 'PARENT_OBSERVED_DSH_SDK_DIAGNOSTIC',
     environment: { ORSUS_TEST_CHILD_PATCH: dshSdkDiagnosticChildPatch },
   },
   'persistent-tools': {

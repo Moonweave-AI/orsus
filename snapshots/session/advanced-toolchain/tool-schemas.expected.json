@@ -107,6 +107,72 @@
       }
     },
     {
+      "name": "dispatch_harness",
+      "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short (3-6 word) label describing this task."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Complete self-contained task prompt for the selected harness."
+          },
+          "harness": {
+            "type": "string",
+            "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
+          },
+          "required_capabilities": {
+            "type": "array",
+            "description": "Optional capabilities required from candidate harnesses.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "streaming",
+                "worktree",
+                "steer",
+                "approvalForwarding",
+                "mcp",
+                "structuredDiff"
+              ]
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree and branch for this run."
+          },
+          "allow_failover": {
+            "type": "boolean",
+            "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional working directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional USD budget cap for this run."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
       "name": "edit",
       "description": "Edit an existing UTF-8 text file by replacing literal text.",
       "parameters": {
@@ -165,6 +231,57 @@
       }
     },
     {
+      "name": "fan_out_harnesses",
+      "description": "Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Short label for the fan-out comparison group."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Shared task prompt dispatched to every selected harness."
+          },
+          "harnesses": {
+            "type": "array",
+            "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"]).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "priority": {
+            "type": "string",
+            "description": "Scheduling priority applied to every spawned branch.",
+            "enum": [
+              "urgent",
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "isolate_worktree": {
+            "type": "boolean",
+            "description": "Provision an isolated Git worktree for each harness (default true)."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Optional base repository directory override."
+          },
+          "budget_usd": {
+            "type": "number",
+            "description": "Optional per-branch USD budget cap."
+          }
+        },
+        "required": [
+          "description",
+          "prompt",
+          "harnesses"
+        ]
+      }
+    },
+    {
       "name": "get_goal",
       "description": "Read the current session goal, including the id and revision that update_goal requires.",
       "parameters": {
@@ -213,6 +330,43 @@
         },
         "required": [
           "pattern"
+        ]
+      }
+    },
+    {
+      "name": "harness_run_control",
+      "description": "Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner).",
+            "enum": [
+              "list",
+              "steer",
+              "pause",
+              "resume",
+              "cancel",
+              "diff",
+              "accept_winner"
+            ]
+          },
+          "run_id": {
+            "type": "string",
+            "description": "Target run id (required for steer, pause, resume, cancel, diff, accept_winner)."
+          },
+          "fan_out_id": {
+            "type": "string",
+            "description": "Fan-out comparison group id (required for accept_winner)."
+          },
+          "message": {
+            "type": "string",
+            "description": "Steering instruction message (required for steer)."
+          }
+        },
+        "required": [
+          "action"
         ]
       }
     },
@@ -297,6 +451,19 @@
               "children",
               "descendants"
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "list_harnesses",
+      "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "probe": {
+            "type": "boolean",
+            "description": "Run a fresh live binary/version/auth probe before returning results (default false)."
           }
         }
       }
@@ -820,6 +987,72 @@
         }
       },
       {
+        "name": "dispatch_harness",
+        "description": "Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string",
+              "description": "Short (3-6 word) label describing this task."
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Complete self-contained task prompt for the selected harness."
+            },
+            "harness": {
+              "type": "string",
+              "description": "Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id)."
+            },
+            "required_capabilities": {
+              "type": "array",
+              "description": "Optional capabilities required from candidate harnesses.",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "streaming",
+                  "worktree",
+                  "steer",
+                  "approvalForwarding",
+                  "mcp",
+                  "structuredDiff"
+                ]
+              }
+            },
+            "priority": {
+              "type": "string",
+              "description": "Scheduling priority (urgent, high, normal, low). Defaults to normal.",
+              "enum": [
+                "urgent",
+                "high",
+                "normal",
+                "low"
+              ]
+            },
+            "isolate_worktree": {
+              "type": "boolean",
+              "description": "Provision an isolated Git worktree and branch for this run."
+            },
+            "allow_failover": {
+              "type": "boolean",
+              "description": "Fail over automatically to the next healthy harness on startup/quota error (default true)."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "Optional working directory override."
+            },
+            "budget_usd": {
+              "type": "number",
+              "description": "Optional USD budget cap for this run."
+            }
+          },
+          "required": [
+            "description",
+            "prompt"
+          ]
+        }
+      },
+      {
         "name": "edit",
         "description": "Edit an existing UTF-8 text file by replacing literal text.",
         "parameters": {
@@ -878,6 +1111,57 @@
         }
       },
       {
+        "name": "fan_out_harnesses",
+        "description": "Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string",
+              "description": "Short label for the fan-out comparison group."
+            },
+            "prompt": {
+              "type": "string",
+              "description": "Shared task prompt dispatched to every selected harness."
+            },
+            "harnesses": {
+              "type": "array",
+              "description": "List of harness ids to run in parallel (e.g. [\"orsus\", \"claude-code\", \"codex\"]).",
+              "items": {
+                "type": "string"
+              }
+            },
+            "priority": {
+              "type": "string",
+              "description": "Scheduling priority applied to every spawned branch.",
+              "enum": [
+                "urgent",
+                "high",
+                "normal",
+                "low"
+              ]
+            },
+            "isolate_worktree": {
+              "type": "boolean",
+              "description": "Provision an isolated Git worktree for each harness (default true)."
+            },
+            "cwd": {
+              "type": "string",
+              "description": "Optional base repository directory override."
+            },
+            "budget_usd": {
+              "type": "number",
+              "description": "Optional per-branch USD budget cap."
+            }
+          },
+          "required": [
+            "description",
+            "prompt",
+            "harnesses"
+          ]
+        }
+      },
+      {
         "name": "get_goal",
         "description": "Read the current session goal, including the id and revision that update_goal requires.",
         "parameters": {
@@ -926,6 +1210,43 @@
           },
           "required": [
             "pattern"
+          ]
+        }
+      },
+      {
+        "name": "harness_run_control",
+        "description": "Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "description": "Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner).",
+              "enum": [
+                "list",
+                "steer",
+                "pause",
+                "resume",
+                "cancel",
+                "diff",
+                "accept_winner"
+              ]
+            },
+            "run_id": {
+              "type": "string",
+              "description": "Target run id (required for steer, pause, resume, cancel, diff, accept_winner)."
+            },
+            "fan_out_id": {
+              "type": "string",
+              "description": "Fan-out comparison group id (required for accept_winner)."
+            },
+            "message": {
+              "type": "string",
+              "description": "Steering instruction message (required for steer)."
+            }
+          },
+          "required": [
+            "action"
           ]
         }
       },
@@ -1010,6 +1331,19 @@
                 "children",
                 "descendants"
               ]
+            }
+          }
+        }
+      },
+      {
+        "name": "list_harnesses",
+        "description": "List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "probe": {
+              "type": "boolean",
+              "description": "Run a fresh live binary/version/auth probe before returning results (default false)."
             }
           }
         }

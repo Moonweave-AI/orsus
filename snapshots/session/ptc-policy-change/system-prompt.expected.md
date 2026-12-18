@@ -74,6 +74,27 @@ interface ToolArgsMap {
     /** Optional positive safe-integer limit on automatic continuation rounds. */
     max_goal_rounds?: number;
   } & Record<string, JsonValue>;
+  /** Dispatch a task through the multi-harness scheduler with concurrency pooling, capability routing, optional isolated Git worktree provisioning, and automatic failover. */
+  dispatch_harness: {
+    /** Short (3-6 word) label describing this task. */
+    description: string;
+    /** Complete self-contained task prompt for the selected harness. */
+    prompt: string;
+    /** Optional preferred harness id (e.g. orsus, claude-code, codex, opencode, antigravity, gemini-cli, or custom id). */
+    harness?: string;
+    /** Optional capabilities required from candidate harnesses. */
+    required_capabilities?: ("streaming" | "worktree" | "steer" | "approvalForwarding" | "mcp" | "structuredDiff")[];
+    /** Scheduling priority (urgent, high, normal, low). Defaults to normal. */
+    priority?: "urgent" | "high" | "normal" | "low";
+    /** Provision an isolated Git worktree and branch for this run. */
+    isolate_worktree?: boolean;
+    /** Fail over automatically to the next healthy harness on startup/quota error (default true). */
+    allow_failover?: boolean;
+    /** Optional working directory override. */
+    cwd?: string;
+    /** Optional USD budget cap for this run. */
+    budget_usd?: number;
+  } & Record<string, JsonValue>;
   /** Edit an existing UTF-8 text file by replacing literal text. */
   edit: {
     /** Path to edit, resolved by the filesystem backend. Provide `file_path` before `old_string` and `new_string` in the arguments. */
@@ -94,6 +115,23 @@ interface ToolArgsMap {
     /** The complete plan, as markdown, starting with a # heading that names it. */
     plan: string;
   } & Record<string, JsonValue>;
+  /** Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side output and diff comparison. */
+  fan_out_harnesses: {
+    /** Short label for the fan-out comparison group. */
+    description: string;
+    /** Shared task prompt dispatched to every selected harness. */
+    prompt: string;
+    /** List of harness ids to run in parallel (e.g. ["orsus", "claude-code", "codex"]). */
+    harnesses: string[];
+    /** Scheduling priority applied to every spawned branch. */
+    priority?: "urgent" | "high" | "normal" | "low";
+    /** Provision an isolated Git worktree for each harness (default true). */
+    isolate_worktree?: boolean;
+    /** Optional base repository directory override. */
+    cwd?: string;
+    /** Optional per-branch USD budget cap. */
+    budget_usd?: number;
+  } & Record<string, JsonValue>;
   /** Read the current session goal, including the id and revision that update_goal requires. */
   get_goal: Record<string, JsonValue>;
   /** Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved. */
@@ -111,6 +149,17 @@ interface ToolArgsMap {
     path?: string;
     /** One glob filter for which files to search (e.g. "*.ts", "*.{js,jsx}"). Not a list; negation is not supported. */
     include?: string;
+  } & Record<string, JsonValue>;
+  /** Inspect and control multi-harness scheduled runs and fan-out groups: list active runs/budget, steer a live run, pause/resume/cancel a run, inspect a worktree diff, or accept and merge a fan-out winner. */
+  harness_run_control: {
+    /** Control action to execute (list, steer, pause, resume, cancel, diff, accept_winner). */
+    action: "list" | "steer" | "pause" | "resume" | "cancel" | "diff" | "accept_winner";
+    /** Target run id (required for steer, pause, resume, cancel, diff, accept_winner). */
+    run_id?: string;
+    /** Fan-out comparison group id (required for accept_winner). */
+    fan_out_id?: string;
+    /** Steering instruction message (required for steer). */
+    message?: string;
   } & Record<string, JsonValue>;
   /** Ask a subagent to stop its current work. This call returns without waiting for it to stop. You can continue a local direct child's conversation later with send_message. External executions stop permanently and cannot receive follow-ups. Subagents it started will keep running. */
   interrupt_agent: {
@@ -139,6 +188,11 @@ interface ToolArgsMap {
   list_agents: {
     /** children (default) lists direct children, which accept send_message in any status. descendants lists the whole tree below you with each entry's parent session id and depth; entries deeper than 1 accept only interrupt_agent. */
     scope?: "children" | "descendants";
+  } & Record<string, JsonValue>;
+  /** List all available execution harnesses (Orsus Native, Claude Code, Codex CLI, OpenCode, Antigravity, Gemini CLI, and custom ACP/CLI harnesses) with live health, version, auth readiness, capabilities, and active slot utilization. */
+  list_harnesses: {
+    /** Run a fresh live binary/version/auth probe before returning results (default false). */
+    probe?: boolean;
   } & Record<string, JsonValue>;
   /** Read a UTF-8 text file and return line-numbered content. */
   read: {
@@ -325,6 +379,12 @@ interface ToolOutputMap {
     };
     activation: "armed" | "disarmed";
   };
+  dispatch_harness: {
+    runId: string;
+    harnessId: string;
+    status: string;
+    worktreeBranch?: string;
+  };
   edit: {
     /** Canonical absolute path in the filesystem execution world. */
     path: string;
@@ -333,6 +393,11 @@ interface ToolOutputMap {
   };
   exit_plan_mode: {
     approved: boolean;
+  };
+  fan_out_harnesses: {
+    fanOutId: string;
+    runIds: string[];
+    status: string;
   };
   get_goal: {
     goal: null;
@@ -361,6 +426,15 @@ interface ToolOutputMap {
       lineNumber: number;
       line: string;
     }[];
+  };
+  harness_run_control: {
+    action: string;
+    summary: string;
+    accepted?: boolean;
+    filesChanged?: number;
+    insertions?: number;
+    deletions?: number;
+    mergedBranch?: string;
   };
   interrupt_agent: {
     accepted: boolean;
@@ -412,6 +486,18 @@ interface ToolOutputMap {
     parent?: string;
     depth?: number;
   })[];
+  list_harnesses: {
+    id: string;
+    family: string;
+    displayName: string;
+    protocol: string;
+    health: string;
+    installed: boolean;
+    version?: string;
+    authReady: boolean;
+    activeSlots: number;
+    maxSlots: number;
+  }[];
   read: {
     /** Canonical absolute path in the filesystem execution world. */
     path: string;
