@@ -76,7 +76,7 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-http-proxy": "workspace:*",
     "@modelcontextprotocol/server": "2.2.0",
-    "@modelcontextprotocol/node": "2.0.0",
+    "@modelcontextprotocol/node": "2.1.2",
     "@moonweaveai/orsus-mcp-resources": "workspace:*",
     "@moonweaveai/orsus-system-prompt": "workspace:*"
   },
