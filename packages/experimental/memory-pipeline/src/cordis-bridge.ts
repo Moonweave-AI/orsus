@@ -14,8 +14,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { basename, dirname, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { Context } from '@moonweaveai/cordis'
 import {
   DEFAULT_LAYERED_MEMORY_COMPILE_DEFAULTS,
@@ -26,7 +26,6 @@ import {
   MemoryService,
   ProcedureId,
   ResidentId,
-  compareListedFacts,
   conflictingGroups,
   defaultScopeForResident,
   isCurrentAt,
@@ -75,13 +74,22 @@ import {
   type EngineTokenUsageStats,
   type LayeredMemoryCompileRequest,
   type MemoryActor,
+  type MemoryBackfillOptions,
+  type MemoryBackfillResult,
   type MemoryBundle,
+  type MemoryClientAcl,
+  type MemoryClientAclUpdate,
+  type MemoryExtractionSource,
   type MemoryWorkSessionSource,
   type MemoryReaderReceipt,
   type MemorySourceEvidence,
   type MemoryEdge,
   type MemoryEdgeQuery,
   type MemoryEdgeWrite,
+  type MemoryEntityAlias,
+  type MemoryEntitySummary,
+  type MemoryEntitySummaryPatch,
+  type MemoryEntitySummaryQuery,
   type MemoryEpistemicStatus,
   type MemoryEpisode,
   type MemoryEpisodeItem,
@@ -92,6 +100,7 @@ import {
   type MemoryFact,
   type MemoryFactHistory,
   type MemoryFactUpdate,
+  type MemoryForgetFilter,
   type MemoryItem,
   type MemoryListQuery,
   type MemoryPage,
@@ -121,11 +130,19 @@ import {
   type RestoreWithTombstoneReplayReport,
   type EmbeddedAngularSearchConfig,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
-import { OrsusLocalModelManager, type LocalDownloadProgress } from '@moonweaveai/orsus-experimental-memory-models'
+import {
+  OrsusLocalModelManager,
+  type BackgroundReindexContext,
+  type BackgroundReindexHandler,
+  type LocalDownloadProgress,
+  type LocalManagerDoctorResult,
+  type LocalModelManagerStatus,
+} from '@moonweaveai/orsus-experimental-memory-models'
 import {
   createPgMemoryEngine,
   MEMORY_PG_MIGRATIONS,
   resolveDenseSearchPolicy,
+  type PgConnectionConfig,
   type PgDenseSearchConfig,
   type PgMemoryEngine,
 } from '@moonweaveai/orsus-experimental-memory-pg'
@@ -138,8 +155,11 @@ import {
   inspectOrsusLlmConfig,
 } from './adapters/orsus-ctx-llm.ts'
 import { PgStorageAdapter } from './adapters/pg-storage.ts'
+import { MemoryClientPolicies } from './client-acl.ts'
 import { resolvePipelineConfig } from './config.ts'
+import { describeCuaProcedure, forgetCuaProcedure, listCuaProcedures, reviewCuaProcedure } from './cua-procedures.ts'
 import { selectEmbeddingSpace } from './embedding-selection.ts'
+import { SpaceEntityDirectory } from './entity-directory.ts'
 import { MemoryPipelineError } from './errors.ts'
 import { buildObservationRecord } from './observation.ts'
 import { MemoryPipeline } from './pipeline.ts'
@@ -165,6 +185,7 @@ import type {
   SourceRef,
 } from './types.ts'
 import { authorizeNamespace, codePointLength, isFactBitemporallyVisible, normalizeUtcTimestamp, sha256Hex } from './utils.ts'
+import { syncWorkspaceSources } from './workspace-sync.ts'
 
 /**
  * Persist a backing raw observation directly in storage for an already-structured explicit write
@@ -211,6 +232,8 @@ export interface MemoryPipelineCordisBridgeConfig {
   readonly storageMode?: OrsusMemoryStorageMode | undefined
   readonly embeddedPath?: string | undefined
   readonly postgresHostDisplay?: string | undefined
+  /** Source of client permissions imported only for clients without a Host policy. */
+  readonly legacyPolicyPath?: string | undefined
   readonly migration?: EngineMigrationStatus | undefined
   readonly localModelManager?: OrsusLocalModelManager | undefined
   /** Reads the active graph expansion setting. */
@@ -261,7 +284,7 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly path?: string
   /** Optional SQLite angular index search effort. */
   readonly angularSearch?: Readonly<Partial<Record<keyof EmbeddedAngularSearchConfig, number>>>
-  /** Optional legacy `memory.sqlite` path to migrate automatically on first boot. */
+  /** Explicit legacy path. Defaults to `memory/memory.sqlite`, then `memory.sqlite` under the same Orsus home. */
   readonly legacySqlitePath?: string
   /** Connection URL required for the built-in PostgreSQL storage backend. */
   readonly postgresUrl?: string
@@ -424,21 +447,28 @@ function mapFactRecordToOrsus(
   const entitiesRaw = Array.isArray(record.qualifiers['entities'])
     ? record.qualifiers['entities'].filter((e): e is string => typeof e === 'string')
     : [record.subject_id]
-  const kindRaw = record.qualifiers['memory_kind']
+  const kindRaw = record.qualifiers['memory_kind'] ?? record.memory_kind
   const kind: MemoryFact['kind'] =
     kindRaw === 'preference' || kindRaw === 'episode' || kindRaw === 'procedure' ? kindRaw : 'fact'
   const tagsRaw = Array.isArray(record.qualifiers['tags'])
     ? record.qualifiers['tags'].filter((t): t is string => typeof t === 'string')
     : undefined
+  const rawMetadata = record.qualifiers['metadata']
+  const metadata = isPlainObject(rawMetadata)
+    ? Object.fromEntries(Object.entries(rawMetadata).filter((pair): pair is [string, string | boolean | number] =>
+      typeof pair[1] === 'string' || typeof pair[1] === 'boolean' || typeof pair[1] === 'number'))
+    : undefined
   const pinned = controls?.pinned ?? record.mandatory_constraint
   const paused = controls?.paused === true
+  const archivedAt = record.qualifiers['legacy_archived_at']
+  const accessCount = record.qualifiers['legacy_access_count']
 
   return {
     id: FactId(record.fact_id),
     statement: record.statement,
     entities: entitiesRaw,
     entity: record.subject_id,
-    predicate: record.predicate,
+    ...(record.cardinality === 'single' ? { predicate: record.predicate } : {}),
     scope: namespaceToOrsusScope(record.namespace),
     kind,
     pinned,
@@ -449,9 +479,13 @@ function mapFactRecordToOrsus(
     ...(record.recorded_to === null ? {} : { recordedTo: new Date(record.recorded_to) }),
     epistemicStatus: mapEpistemicStatus(record.epistemic_status),
     revision: record.revision,
-    ...(record.retention_status === 'archived' ? { archivedAt: new Date(record.recorded_from) } : {}),
+    ...(record.retention_status === 'archived'
+      ? { archivedAt: new Date(typeof archivedAt === 'string' ? archivedAt : record.recorded_from) }
+      : {}),
+    ...(typeof accessCount === 'number' ? { accessCount } : {}),
     ...(record.supersedes_fact_id === null ? {} : { supersedesFactId: FactId(record.supersedes_fact_id) }),
     ...(tagsRaw === undefined || tagsRaw.length === 0 ? {} : { tags: tagsRaw }),
+    ...(metadata === undefined ? {} : { metadata }),
     source: { session: SessionId(sessionRaw), seq: seqRaw },
     trust,
   }
@@ -535,6 +569,53 @@ function studioSourceCitations(refs: readonly SourceRef[], sources: StudioCitati
   })
 }
 
+function citedStudioObservations(
+  sources: StudioCitationSources, citedIds: ReadonlySet<string>,
+): EngineSourceObservation[] {
+  const result: EngineSourceObservation[] = []
+  for (const { observation, content } of sources.values()) {
+    if (!citedIds.has(observation.observation_id)) continue
+    result.push({
+      observationId: observation.observation_id,
+      sessionId: observation.session_id,
+      speakerRole: observation.speaker_role,
+      content,
+      eventTime: observation.event_time,
+      receivedAt: observation.received_at,
+    })
+  }
+  return result
+}
+
+/** Stop at missing or withdrawn versions even when other links in the same chain remain visible. */
+function visibleFactLineage(rootId: FactId, rows: readonly FactVersionRecord[]): FactVersionRecord[] {
+  const root = rows.find(row => row.fact_id === rootId)
+  if (root === undefined) return []
+  const scoped = rows.filter(row => row.namespace === root.namespace)
+  const byId = new Map(scoped.map(row => [row.fact_id, row]))
+  const children = Map.groupBy(scoped, row => row.supersedes_fact_id)
+  const selected = new Set([root.fact_id])
+  const chain = [root]
+  for (const row of chain) {
+    for (const next of children.get(row.fact_id) ?? []) {
+      if (selected.has(next.fact_id)) continue
+      selected.add(next.fact_id)
+      chain.push(next)
+    }
+  }
+  chain.reverse()
+  let parent = root.supersedes_fact_id
+  while (parent !== null && !selected.has(parent)) {
+    const prior = byId.get(parent)
+    if (prior === undefined) break
+    chain.push(prior)
+    selected.add(parent)
+    parent = prior.supersedes_fact_id
+  }
+  return chain.map(row => row.supersedes_fact_id === null || selected.has(row.supersedes_fact_id)
+    ? row : { ...row, supersedes_fact_id: null })
+}
+
 function mapFactToBitemporalVersion(
   record: ChronologicalFactVersion, sources: StudioCitationSources, controls?: FactControls,
 ): EngineBitemporalFactVersion {
@@ -595,13 +676,7 @@ function sanitizePostgresDisplay(connectionString: string | undefined): string |
   }
 }
 
-function parsePgConnectionConfig(connectionString: string | undefined): {
-  readonly host: string
-  readonly port: number
-  readonly database: string
-  readonly appUser: string
-  readonly appPassword: string
-} {
+function parsePgConnectionConfig(connectionString: string | undefined): PgConnectionConfig {
   if (connectionString === undefined || connectionString.trim().length === 0) {
     throw new MemoryPipelineError({
       code: 'VALIDATION_FAILED',
@@ -613,12 +688,24 @@ function parsePgConnectionConfig(connectionString: string | undefined): {
     if (parsed.hostname.length > 0 && (parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:')) {
       const user = decodeURIComponent(parsed.username || 'memory_app')
       const password = decodeURIComponent(parsed.password || '')
+      const sslMode = parsed.searchParams.get('sslmode')
+      const poolSize = parsed.searchParams.get('pool_max')
+      if (parsed.searchParams.getAll('sslmode').length > 1
+        || (sslMode !== null && sslMode !== 'disable' && sslMode !== 'prefer' && sslMode !== 'require' && sslMode !== 'verify-full')) {
+        throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Choose one supported PostgreSQL TLS mode.' })
+      }
+      if (parsed.searchParams.getAll('pool_max').length > 1
+        || (poolSize !== null && (!/^[1-9]\d*$/u.test(poolSize) || Number(poolSize) > 128))) {
+        throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'PostgreSQL pool_max must be an integer from 1 to 128.' })
+      }
       return {
-        host: parsed.hostname,
+        host: parsed.hostname.replace(/^\[|\]$/gu, ''),
         port: parsed.port ? Number(parsed.port) : 5432,
-        database: parsed.pathname.replace(/^\//u, '') || 'agent_memory',
+        database: decodeURIComponent(parsed.pathname.replace(/^\//u, '')) || 'agent_memory',
         appUser: user,
         appPassword: password,
+        ...(sslMode === null ? {} : { sslMode }),
+        ...(poolSize === null ? {} : { maxPoolSize: Number(poolSize) }),
       }
     }
   } catch (error) {
@@ -655,6 +742,18 @@ function defaultOrsusMemoryHome(): string {
     ? resolve(envHome.trim())
     : join(homedir(), '.orsus')
 }
+
+function defaultLegacySqlitePath(embeddedPath: string): string | undefined {
+  const directory = dirname(resolve(embeddedPath))
+  // A profile can choose a different home from the process environment. Do not merge data across homes.
+  if (basename(directory) !== 'memory' || basename(embeddedPath) !== 'agent-memory.sqlite') return undefined
+  const standard = join(directory, 'memory.sqlite')
+  if (existsSync(standard)) return standard
+  const historical = join(dirname(directory), 'memory.sqlite')
+  return existsSync(historical) ? historical : standard
+}
+
+type MigrationOutcome = EngineMigrationStatus | { readonly issue: 'invalid_database' | 'import_failed' }
 
 interface StoredProcedureMeta {
   readonly id: ProcedureId
@@ -854,6 +953,131 @@ function residentControlNamespaces(resident: ResidentId): readonly QualifiedName
   }
 }
 
+async function readActionTargets(
+  pipeline: MemoryPipeline, tenantId: string, namespaces: readonly QualifiedNamespace[],
+  first: FactId, others: readonly FactId[] = [],
+): Promise<readonly [FactVersionRecord, ...FactVersionRecord[]]> {
+  const rows = await pipeline.storage.getFactsByIds(tenantId, namespaces, [first, ...others], { activeOnly: true })
+  const byId = new Map(rows.map(row => [row.fact_id, row]))
+  const requireFact = (fact: FactId) => {
+    const row = byId.get(fact)
+    if (row === undefined) throw new MemoryError('The fact is unavailable.', 'MEMORY_FACT_NOT_FOUND', { fact })
+    return row
+  }
+  return [requireFact(first), ...others.map(requireFact)]
+}
+
+function factAction(
+  target: FactVersionRecord, kind: 'invalidate' | 'update', validFrom: Date, reason: string,
+): ProposedKnowledgeAction {
+  if (!Number.isFinite(validFrom.getTime()) || validFrom.getTime() < Date.parse(target.valid_from)) {
+    throw new MemoryError('The change precedes the fact.', 'MEMORY_INVALID_INTERVAL', { fact: FactId(target.fact_id) })
+  }
+  return {
+    kind,
+    target_fact_id: target.fact_id,
+    expected_target_revision: target.revision,
+    proposition: {
+      subject_id: target.subject_id,
+      predicate: target.predicate,
+      value: target.value,
+      statement: target.statement,
+      polarity: target.polarity,
+      modality: target.modality,
+      qualifiers: target.qualifiers,
+      category: target.category,
+      cardinality: target.cardinality,
+      epistemic_kind: target.epistemic_kind,
+    },
+    relation_to_prior: kind === 'update' ? 'temporally_supersedes' : 'contradicts',
+    valid_from: validFrom.toISOString(),
+    valid_to: null,
+    time_precision: target.time_precision,
+    time_basis: target.time_basis,
+    source_refs: target.source_refs,
+    reason_code: kind === 'update' ? 'state_change' : 'correction',
+    ...(kind === 'update' ? { change_type: 'supersedes' as const } : {}),
+    brief_justification: reason,
+    uncertainty: 'low',
+    mandatory_constraint: target.mandatory_constraint,
+  }
+}
+
+/** One scope and one transactional action list, guarded by the selected revisions. */
+async function commitFactActions(
+  pipeline: MemoryPipeline, principal: PrincipalContext, targets: readonly FactVersionRecord[],
+  actions: readonly ProposedKnowledgeAction[], inherited?: { readonly fact: FactVersionRecord; readonly confirm?: true },
+  expectedScopeEpoch?: number,
+): Promise<readonly FactVersionRecord[]> {
+  const namespace = targets[0]?.namespace
+  if (namespace === undefined || targets.some(target => target.namespace !== namespace)) {
+    throw new MemoryError('The selected facts must share one scope.', 'MEMORY_INVALID_REQUEST')
+  }
+  const recordingFloor = targets.reduce((last, row) => Math.max(last, Date.parse(row.recorded_from) + 1), 0)
+  const { storage, telemetry, config, models } = pipeline
+  const result = await proposeStructuredFacts({
+    storage, telemetry, config, models, now: () => new Date(Math.max(Date.now(), recordingFloor)),
+  }, principal, { namespace, actions, expected_scope_epoch: expectedScopeEpoch }, [], inherited)
+  for (const target of targets) {
+    if (target.source_memcell_id == null) continue
+    await storage.markMemCellsSupersededByFact({
+      tenant_id: principal.tenant_id, namespace, memcell_ids: [target.source_memcell_id], superseded_fact_id: target.fact_id,
+    })
+  }
+  await storage.markMentalModelsDirtyForSources({
+    tenant_id: principal.tenant_id, namespace, fact_ids: targets.map(target => target.fact_id),
+    observation_ids: [...new Set(actions.flatMap(action => action.source_refs.map(ref => ref.observation_id)))],
+  })
+  return result.committed_facts
+}
+
+async function editedFactAction(
+  pipeline: MemoryPipeline, principal: PrincipalContext, prior: FactVersionRecord, patch: MemoryFactUpdate, reason: string,
+): Promise<ProposedKnowledgeAction> {
+  const at = patch.at ?? new Date()
+  const action = factAction(prior, 'update', at, reason)
+  const observation = await commitStructuredBackingObservation(pipeline, principal, {
+    idempotency_key: `bridge-update:${prior.fact_id}:${at.toISOString()}`,
+    namespace: prior.namespace,
+    session_id: 'bridge-update',
+    source_id: 'orsus-bridge',
+    source_event_id: `update:${prior.fact_id}:${at.getTime()}`,
+    event_time: at.toISOString(),
+    speaker_id: 'system',
+    speaker_role: 'system',
+    source_kind: 'imported_record',
+    content: patch.statement,
+    metadata: { orsus_write_origin: 'declared_write', speaker_identity_kind: 'role' },
+  })
+  return {
+    ...action,
+    proposition: {
+      ...action.proposition,
+      subject_id: patch.entity ?? prior.subject_id,
+      predicate: patch.predicate ?? prior.predicate,
+      cardinality: patch.entity !== undefined && patch.predicate !== undefined ? 'single' : prior.cardinality,
+      value: patch.statement,
+      statement: patch.statement,
+      modality: patch.kind ?? prior.modality,
+      qualifiers: {
+        ...prior.qualifiers,
+        ...(patch.entities === undefined ? {} : { entities: patch.entities }),
+        ...(patch.kind === undefined ? {} : { memory_kind: patch.kind }),
+        ...(patch.tags === undefined ? {} : { tags: patch.tags }),
+        ...(patch.metadata === undefined ? {} : { metadata: patch.metadata }),
+      },
+    },
+    source_refs: [{
+      observation_id: observation.observation_id,
+      start: 0,
+      end: codePointLength(observation.content ?? ''),
+      source_content_hash: observation.content_sha256,
+      original_source_id: observation.original_source_id,
+      evidence_family_id: observation.evidence_family_id,
+    }],
+  }
+}
+
 interface ProductRecallAdmission {
   readonly admitCandidates: RecallCandidateFilter
   readonly factsByVersion: ReadonlyMap<string, MemoryFact>
@@ -961,11 +1185,14 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   private pipelineSource: MemoryPipeline | (() => MemoryPipeline)
   private readonly tenantId: string
   private readonly graphExpansionEnabled: () => boolean
+  private readonly clientPolicies: MemoryClientPolicies
   private readonly onSessionSourcesAdopted: ((sessionId: string, resident: ResidentId, scope: MemoryScope) => void) | undefined
   private accepting = true
   private readonly workPollMs: number
   private readonly workStorageReady: (() => Promise<void>) | undefined
   private workResidents: (() => readonly ResidentId[]) | undefined
+  private readonly localManager: OrsusLocalModelManager | undefined
+  private reindexDraining: Promise<void> | undefined
   private stopWorkProjection: (() => Promise<void>) | undefined
   private workProjectionDraining: Promise<void> | undefined
   private workProjectionPaused = false
@@ -996,7 +1223,9 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     this.pipelineSource = config.pipeline
     this.workPollMs = 'workPollMs' in config ? config.workPollMs : config.pipeline.config.retain.worker_poll_ms
     this.workStorageReady = 'workStorageReady' in config ? config.workStorageReady : undefined
+    this.localManager = config.localModelManager
     this.tenantId = config.tenantId ?? DEFAULT_BRIDGE_TENANT_ID
+    this.clientPolicies = new MemoryClientPolicies(ctx, this.tenantId, config.legacyPolicyPath)
     this.graphExpansionEnabled = config.graphExpansionEnabled ?? (() => true)
     this.onSessionSourcesAdopted = config.onSessionSourcesAdopted
   }
@@ -1022,6 +1251,68 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     }
   }
 
+  private workPrincipal(resident: ResidentId): PrincipalContext {
+    return {
+      ...this.principalFor(resident, [orsusScopeToNamespace(defaultScopeForResident(resident))]),
+      actor_type: 'service',
+      deletable_namespaces: [],
+    }
+  }
+
+  /**
+   * Advance each authorized Resident's durable encoder job after a local model switch.
+   * @param context - Selected space, cancellation and Resident progress for this switch.
+   */
+  async reindexWorkSources(context: BackgroundReindexContext): Promise<void> {
+    const previous = this.reindexDraining
+    const settled = Promise.withResolvers<undefined>()
+    this.reindexDraining = settled.promise
+    try {
+      await previous
+      const { signal, reportProgress, jobId, toSpaceId } = context
+      signal.throwIfAborted()
+      const residents = this.workResidents
+      if (!this.accepting || this.workProjectionPaused) {
+        this.localManager?.cancelBackgroundReindex()
+        return
+      }
+      if (residents === undefined) return
+      const pipeline = this.pipeline
+      const roster = [...new Set(residents())]
+      reportProgress(0, roster.length)
+      for (const [index, resident] of roster.entries()) {
+        const checkGrant = () => {
+          signal.throwIfAborted()
+          if (this.workResidents !== residents || !residents().includes(resident)) {
+            throw new MemoryPipelineError({ code: 'FORBIDDEN_SCOPE', message: 'Resident indexing access changed.' })
+          }
+        }
+        checkGrant()
+        const principal = this.workPrincipal(resident)
+        const namespace = orsusScopeToNamespace(defaultScopeForResident(resident))
+        let job = await pipeline.scheduleSourceEncodingReindex(principal, namespace)
+        if (job === null || job.payload['embedding_space_id'] !== toSpaceId) {
+          throw new MemoryPipelineError({ code: 'DEPENDENCY_UNAVAILABLE', message: 'Local encoder changed during indexing.' })
+        }
+        while (job.status !== 'succeeded') {
+          checkGrant()
+          if (job.status !== 'pending' && job.status !== 'running') {
+            throw new MemoryPipelineError({ code: 'DEPENDENCY_UNAVAILABLE', message: 'Source indexing could not finish.' })
+          }
+          if (!await pipeline.processNextRetainJob(principal, jobId, { jobType: 'encode' })) {
+            await delay(this.workPollMs, undefined, { signal })
+          }
+          checkGrant()
+          job = await pipeline.getJob(principal, job.job_id)
+        }
+        reportProgress(index + 1, roster.length)
+      }
+    } finally {
+      if (this.reindexDraining === settled.promise) this.reindexDraining = undefined
+      settled.resolve(undefined)
+    }
+  }
+
   private startWorkProjection(): void {
     const residents = this.workResidents
     if (!this.accepting || this.workProjectionPaused || residents === undefined
@@ -1029,22 +1320,19 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     this.stopWorkProjection = startRetainWorker({
       pipeline: () => this.pipeline,
       pollMs: this.workPollMs,
-      principals: () => residents().map(resident => ({
-        ...this.principalFor(resident, [orsusScopeToNamespace(defaultScopeForResident(resident))]),
-        actor_type: 'service',
-        deletable_namespaces: [],
-      })),
+      principals: () => residents().map(resident => this.workPrincipal(resident)),
       reportFailure: () => { this.ctx.logger.warn('Resident memory source projection could not advance.') },
     })
   }
 
   private async drainWorkProjection(): Promise<void> {
+    if (this.reindexDraining !== undefined) this.localManager?.cancelBackgroundReindex()
     const stop = this.stopWorkProjection
     this.stopWorkProjection = undefined
     if (stop !== undefined) {
       this.workProjectionDraining = stop().finally(() => { this.workProjectionDraining = undefined })
     }
-    await this.workProjectionDraining
+    await Promise.all([this.workProjectionDraining, this.reindexDraining])
   }
 
   /** Exclude background projection while replacing or restoring storage. */
@@ -1063,6 +1351,19 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   async stopAdmission(): Promise<void> {
     this.accepting = false
     await this.drainWorkProjection()
+    await this.clientPolicies.close()
+  }
+
+  /** @inheritdoc */
+  override listClientAcls(): Promise<readonly MemoryClientAcl[]> {
+    this.assertOpen()
+    return this.clientPolicies.list()
+  }
+
+  /** @inheritdoc */
+  override setClientAcl(clientId: string, update: MemoryClientAclUpdate): Promise<MemoryClientAcl> {
+    this.assertOpen()
+    return this.clientPolicies.set(clientId, update)
   }
 
   private get pipeline(): MemoryPipeline {
@@ -1283,7 +1584,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
    */
   async retainFact(write: MemoryWrite): Promise<EngineRetainReceipt> {
     this.assertOpen()
-    return this.retainFactWithPipeline(this.pipeline, write)
+    return this.retainFactWithPipeline(this.pipeline, write, 'engine')
   }
 
   private async rememberWithPipeline(
@@ -1294,10 +1595,23 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   }
 
   private async retainFactWithPipeline(
-    pipeline: MemoryPipeline, write: MemoryWrite, origin: 'declared_write' | 'derived_receipt' = 'declared_write',
+    pipeline: MemoryPipeline, write: MemoryWrite, route: 'declared_write' | 'derived_receipt' | 'engine',
   ): Promise<EngineRetainReceipt> {
     const scope = write.scope ?? defaultScopeForResident(write.resident)
     const namespace = orsusScopeToNamespace(scope)
+    const prior = write.supersedes === undefined ? undefined
+      : (await readActionTargets(pipeline, this.tenantId, [namespace], write.supersedes))[0]
+    if (prior !== undefined) {
+      // The procedure reviewer can demote an approved skill after observing drift.
+      const procedureReview = route === 'engine' && write.kind === 'procedure' && prior.qualifiers['memory_kind'] === 'procedure'
+      if (!procedureReview && !isTrustAtLeast(write.trust, resolveFactTrust(prior))) {
+        throw new MemoryError('The replacement has lower trust than the existing fact.', 'MEMORY_FORBIDDEN')
+      }
+      if (!Number.isFinite(write.validFrom.getTime()) || write.validFrom.getTime() < Date.parse(prior.valid_from)) {
+        throw new MemoryError('The change precedes the fact.', 'MEMORY_INVALID_INTERVAL')
+      }
+    }
+    const origin = route === 'engine' ? 'declared_write' : route
     this.knownNamespaces.add(namespace)
     const principal = this.principalFor(write.resident, [namespace])
     const obsEventId = `${write.source.session}:${write.source.seq}:${sha256Hex(write.statement).slice(0, 12)}`
@@ -1325,10 +1639,10 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       evidence_family_id: ingestReceipt.evidence_family_id,
     }
 
-    const result = await pipeline.proposeFacts(principal, {
-      namespace, actions: [this.buildBackedFact(write, scope, [sourceRef])],
-    })
-    const committed = result.committed_facts[0]
+    const action = this.buildBackedFact(write, scope, [sourceRef])
+    const [committed] = prior === undefined
+      ? (await pipeline.proposeFacts(principal, { namespace, actions: [action] })).committed_facts
+      : await commitFactActions(pipeline, principal, [prior], [{ ...action, expected_target_revision: prior.revision }])
     if (committed === undefined) {
       throw new MemoryError('memory: fact proposal did not produce a committed fact', 'MEMORY_INVALID_REQUEST')
     }
@@ -1363,10 +1677,12 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
           trust: write.trust,
           source_session: String(write.source.session),
           source_seq: write.source.seq,
+          ...(write.clientId === undefined ? {} : { client_id: write.clientId }),
           entities: [...write.entities],
           memory_kind: write.kind ?? 'fact',
           ...(extractionDigest === undefined ? {} : { resident_extraction_digest: extractionDigest }),
           ...(write.tags === undefined ? {} : { tags: [...write.tags] }),
+          ...(write.metadata === undefined ? {} : { metadata: write.metadata }),
         },
         category: scope.layer,
         cardinality: write.entity !== undefined && write.predicate !== undefined ? 'single' : 'multiple',
@@ -1383,6 +1699,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       brief_justification: 'Committed through Orsus MemoryService bridge',
       uncertainty: 'low',
       mandatory_constraint: write.pinned === true,
+      ...(write.supersedes === undefined ? { on_conflict: 'record_disputed' as const } : {}),
     }
   }
 
@@ -1415,104 +1732,78 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     return { operation: write.supersedes !== undefined ? 'UPDATE' : 'ADD', factId }
   }
 
-  private async invalidateInNamespaces(
-    id: FactId,
-    candidateNamespaces: readonly QualifiedNamespace[],
-    at: Date,
-    reason: string,
-  ): Promise<void> {
-    const searchNamespaces = [...new Set([...candidateNamespaces, ...this.knownNamespaces])]
-    const rows = await this.pipeline.storage.listFacts({
-      tenant_id: this.tenantId,
-      namespaces: searchNamespaces,
-      fact_id: String(id),
-      include_superseded: false,
-      limit: 5,
-    })
-    const target = rows.find(r => r.recorded_to === null)
-    if (target === undefined) {
-      throw new MemoryError(`memory: fact ${id} not found`, 'MEMORY_FACT_NOT_FOUND', { fact: id })
-    }
-    if (at.getTime() < Date.parse(target.valid_from)) {
-      throw new MemoryError('memory: invalidation time precedes validFrom', 'MEMORY_INVALID_INTERVAL', { fact: id })
-    }
-    const principal = this.principalFor(ResidentId('system'), [target.namespace])
-    await this.pipeline.proposeFacts(principal, {
-      namespace: target.namespace,
-      actions: [{
-        kind: 'invalidate',
-        target_fact_id: target.fact_id,
-        expected_target_revision: target.revision,
-        proposition: {
-          subject_id: target.subject_id,
-          predicate: target.predicate,
-          value: target.value,
-          statement: target.statement,
-          polarity: target.polarity,
-          modality: target.modality,
-          qualifiers: target.qualifiers,
-          category: target.category,
-          cardinality: target.cardinality,
-          epistemic_kind: target.epistemic_kind,
-        },
-        relation_to_prior: 'contradicts',
-        valid_from: at.toISOString(),
-        valid_to: null,
-        time_precision: 'instant',
-        time_basis: 'event_timestamp',
-        source_refs: target.source_refs,
-        reason_code: 'correction',
-        brief_justification: reason,
-        uncertainty: 'low',
-      }],
-    })
-  }
-
   /** @inheritdoc */
   async invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): Promise<void> {
-    this.assertOpen()
-    const extra: QualifiedNamespace[] = actor.kind === 'agent'
-      ? [orsusScopeToNamespace(defaultScopeForResident(actor.resident))]
-      : []
-    await this.invalidateInNamespaces(id, extra, at, reason)
+    const resident = actor.kind === 'agent' ? actor.resident : ResidentId('system')
+    const scopes = actor.kind === 'agent'
+      ? [defaultScopeForResident(resident)]
+      : [...this.knownNamespaces].map(namespaceToOrsusScope)
+    await this.correctFact(resident, id, at, reason, actor, scopes)
   }
 
   /** @inheritdoc */
   async correctFact(
-    resident: ResidentId,
-    fact: FactId,
-    at: Date,
-    reason: string,
-    _actor: MemoryActor,
+    resident: ResidentId, fact: FactId, at: Date, reason: string, _actor: MemoryActor, scopes?: readonly MemoryScope[],
   ): Promise<void> {
     this.assertOpen()
-    const scope = defaultScopeForResident(resident)
-    const ns = orsusScopeToNamespace(scope)
-    this.knownNamespaces.add(ns)
-    const existing = await this.pipeline.storage.listFacts({
-      tenant_id: this.tenantId,
-      namespaces: [ns],
-      fact_id: String(fact),
-      include_superseded: false,
-      limit: 5,
-    })
-    if (existing.length === 0) {
-      throw new MemoryError(`memory: fact ${fact} not found for resident ${resident}`, 'MEMORY_FACT_NOT_FOUND', { fact })
+    const pipeline = this.pipeline
+    const namespaces = scopes?.map(orsusScopeToNamespace) ?? [orsusScopeToNamespace(defaultScopeForResident(resident))]
+    const [target] = await readActionTargets(pipeline, this.tenantId, namespaces, fact)
+    await commitFactActions(pipeline, this.principalFor(resident, [target.namespace]), [target], [
+      factAction(target, 'invalidate', at, reason),
+    ])
+  }
+
+  /** @inheritdoc */
+  override async forgetByFilter(resident: ResidentId, filter: MemoryForgetFilter, _actor: MemoryActor, at: Date): Promise<number> {
+    this.assertOpen()
+    const namespaces = resolveScopeChain(resident, undefined, filter.scopes).map(orsusScopeToNamespace)
+    if (namespaces.length === 0 || filter.scopes?.length === 0) return 0
+    const entity = filter.entity?.trim().toLowerCase()
+    const sourceSession = filter.sessionId?.trim()
+    const clientId = filter.clientId?.trim()
+    if (!Number.isFinite(at.getTime()) || (filter.before !== undefined && !Number.isFinite(filter.before.getTime()))
+      || (!entity && !sourceSession && !clientId && filter.before === undefined)) {
+      throw new MemoryError('Choose a filter and a valid archive time.', 'MEMORY_INVALID_REQUEST')
     }
-    await this.invalidateInNamespaces(fact, [ns], at, reason)
+    const pipeline = this.pipeline
+    const recordedAt = new Date().toISOString()
+    const names = await new SpaceEntityDirectory(pipeline.storage, this.tenantId).names(namespaces, recordedAt)
+    const reason = filter.reason ?? 'Selective archive'
+    let archived = 0
+    let after: { valid_from: string; fact_id: string } | undefined
+    for (;;) {
+      const rows = await names.listFacts({
+        tenant_id: this.tenantId, namespaces, activeOnly: true, recorded_time_cutoff: recordedAt,
+        valid_time: filter.before === undefined ? undefined : { relation: 'before', to_utc: filter.before.toISOString() },
+        listing: { entity, source_session: sourceSession, client_id: clientId, exclude_pinned: true, after },
+        limit: DEFAULT_FACTS_AS_OF_LIMIT,
+      })
+      for (const [namespace, targets] of Map.groupBy(rows, row => row.namespace)) {
+        const actions = targets.map((row) => {
+          const effectiveAt = new Date(Math.max(at.getTime(), Date.parse(row.valid_from)))
+          return { ...factAction(row, 'invalidate', effectiveAt, reason), require_unpinned: true as const }
+        })
+        await commitFactActions(pipeline, this.principalFor(resident, [namespace]), targets, actions)
+        archived += targets.length
+      }
+      const last = rows.at(-1)
+      if (last === undefined || rows.length < DEFAULT_FACTS_AS_OF_LIMIT) return archived
+      after = { valid_from: last.valid_from, fact_id: last.fact_id }
+    }
   }
 
   /** @inheritdoc */
   async consolidate(
     resident: ResidentId,
     window: ConsolidationWindow,
-    _options?: ConsolidationOptions,
+    options?: ConsolidationOptions,
   ): Promise<ConsolidationReport> {
     this.assertOpen()
     if (window.to.getTime() <= window.from.getTime()) {
       throw new MemoryError('memory: consolidation window must have to > from', 'MEMORY_INVALID_REQUEST')
     }
-    const ns = orsusScopeToNamespace(defaultScopeForResident(resident))
+    const ns = orsusScopeToNamespace(options?.scope ?? defaultScopeForResident(resident))
     const principal = this.principalFor(resident, [ns])
     const reflected = await this.pipeline.reflect(principal, { namespace: ns, force: true })
     return {
@@ -1527,94 +1818,56 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
 
   /** @inheritdoc */
   async listCurrent(resident: ResidentId, page: MemoryPageRequest): Promise<MemoryPage<MemoryFact>> {
-    this.assertOpen()
-    if (!Number.isSafeInteger(page.limit) || page.limit <= 0) {
-      throw new MemoryError('memory: page.limit must be a positive integer', 'MEMORY_INVALID_REQUEST')
-    }
-    const pipeline = this.pipeline
-    const namespaces = [orsusScopeToNamespace(defaultScopeForResident(resident))]
-    const initial = await readProductFactControls(pipeline, this.tenantId, namespaces)
-    const nowIso = new Date().toISOString()
-    const rows = await pipeline.storage.listFacts({
-      tenant_id: this.tenantId,
-      namespaces,
-      valid_time: { relation: 'at', at_utc: nowIso },
-      recorded_time_cutoff: nowIso,
-      include_superseded: false,
-      limit: 1000,
-    })
-    const flags = await readFencedProductFactControls(pipeline, this.tenantId, namespaces, initial, rows.map(row => row.fact_id))
-    const sorted = rows
-      .map(row => mapFactRecordToOrsus(row, flags.get(row.fact_id)))
-      .sort(compareListedFacts)
-    let startIdx = 0
-    if (page.after !== undefined) {
-      const idx = sorted.findIndex(f => f.id === page.after)
-      if (idx === -1) {
-        throw new MemoryError(`memory: unknown cursor fact ${page.after}`, 'MEMORY_FACT_NOT_FOUND', { fact: page.after })
-      }
-      startIdx = idx + 1
-    }
-    const items = sorted.slice(startIdx, startIdx + page.limit)
-    const next = startIdx + page.limit < sorted.length ? items.at(-1)?.id : undefined
-    return { items, ...(next === undefined ? {} : { next }) }
+    return this.listFacts({ resident, limit: page.limit, after: page.after })
   }
 
   /** @inheritdoc */
   override async listFacts(query: MemoryListQuery): Promise<MemoryPage<MemoryFact>> {
     this.assertOpen()
+    if (!Number.isSafeInteger(query.limit) || query.limit <= 0) {
+      throw new MemoryError('memory: page.limit must be a positive integer', 'MEMORY_INVALID_REQUEST')
+    }
+    if (query.scopes?.length === 0 || (query.pausedOnly === true && query.includePaused === false)) return { items: [] }
     const scopes = resolveScopeChain(query.resident, query.scope, query.scopes, query.layers)
+    if (scopes.length === 0) return { items: [] }
     const namespaces = scopes.map(orsusScopeToNamespace)
     const nowIso = new Date().toISOString()
-    const validFilter = query.asOf !== undefined
-      ? { relation: 'at' as const, at_utc: query.asOf.toISOString() }
-      : { relation: 'any' as const }
-    const recordedCutoff = (query.recordedBy ?? query.asOf)?.toISOString() ?? nowIso
+    const recordedCutoff = query.recordedBy?.toISOString() ?? nowIso
+    const validFilter = query.asOf === undefined && query.includeArchived === true
+      ? { relation: 'any' as const }
+      : { relation: 'at' as const, at_utc: query.asOf?.toISOString() ?? nowIso }
     const pipeline = this.pipeline
     const initial = await readProductFactControls(pipeline, this.tenantId, namespaces)
-    const rows = await pipeline.storage.listFacts({
-      tenant_id: this.tenantId,
-      namespaces,
-      valid_time: validFilter,
-      recorded_time_cutoff: recordedCutoff,
-      include_superseded: query.includeArchived === true,
-      limit: Math.max(query.limit * 4, 250),
-    })
-
-    const searchLower = query.search?.trim().toLowerCase()
-    const entityLower = query.entity?.trim().toLowerCase()
-    const flags = await readFencedProductFactControls(pipeline, this.tenantId, namespaces, initial, rows.map(row => row.fact_id))
-    const mapped = rows
-      .map(row => mapFactRecordToOrsus(row, flags.get(row.fact_id)))
-      .filter((f) => {
-        if (query.includePaused === false && f.paused === true) return false
-        if (query.pausedOnly === true && f.paused !== true) return false
-        if (query.pinnedOnly === true && f.pinned !== true) return false
-        if (query.trust !== undefined && f.trust !== query.trust) return false
-        if (query.kinds !== undefined && query.kinds.length > 0 && !query.kinds.includes(f.kind ?? 'fact')) return false
-        if (entityLower !== undefined && entityLower.length > 0) {
-          const hit = f.entities.some(e => e.toLowerCase() === entityLower) || f.entity?.toLowerCase() === entityLower
-          if (!hit) return false
-        }
-        if (query.tags !== undefined && query.tags.length > 0) {
-          const fTags = new Set((f.tags ?? []).map(t => t.toLowerCase()))
-          if (!query.tags.some(t => fTags.has(t.toLowerCase()))) return false
-        }
-        if (searchLower !== undefined && searchLower.length > 0) {
-          const hay = `${f.statement} ${f.entity ?? ''} ${f.predicate ?? ''} ${f.entities.join(' ')}`.toLowerCase()
-          if (!hay.includes(searchLower)) return false
-        }
-        return true
-      })
-      .sort(compareListedFacts)
-
-    let startIdx = 0
+    const scoped = { tenant_id: this.tenantId, namespaces, recorded_time_cutoff: recordedCutoff }
+    let after: { valid_from: string; fact_id: string } | undefined
     if (query.after !== undefined) {
-      const idx = mapped.findIndex(f => f.id === query.after)
-      if (idx !== -1) startIdx = idx + 1
+      // Resolve within the authorized recording snapshot even if the anchor was unpinned or invalidated.
+      const [anchor] = await pipeline.storage.listFacts({ ...scoped, fact_id: query.after, limit: 1 })
+      if (anchor === undefined) {
+        throw new MemoryError(`memory: unknown cursor fact ${query.after}`, 'MEMORY_FACT_NOT_FOUND', { fact: query.after })
+      }
+      after = { valid_from: anchor.valid_from, fact_id: anchor.fact_id }
     }
-    const items = mapped.slice(startIdx, startIdx + query.limit)
-    const next = startIdx + query.limit < mapped.length ? items.at(-1)?.id : undefined
+    const names = await new SpaceEntityDirectory(pipeline.storage, this.tenantId).names(namespaces, recordedCutoff)
+    const rows = await names.listFacts({
+      ...scoped,
+      valid_time: validFilter,
+      listing: {
+        after,
+        include_archived: query.includeArchived,
+        paused: query.pausedOnly === true ? true : query.includePaused === false ? false : undefined,
+        pinned_only: query.pinnedOnly,
+        kinds: query.kinds,
+        trust: query.trust,
+        search: query.search?.trim().toLowerCase(),
+        entity: query.entity?.trim().toLowerCase(),
+        tags: query.tags?.map(tag => tag.toLowerCase()),
+      },
+      limit: query.limit + 1,
+    })
+    const flags = await readFencedProductFactControls(pipeline, this.tenantId, namespaces, initial, rows.map(row => row.fact_id))
+    const items = rows.slice(0, query.limit).map(row => names.fact(mapFactRecordToOrsus(row, flags.get(row.fact_id))))
+    const next = rows.length > query.limit ? items.at(-1)?.id : undefined
     return { items, ...(next === undefined ? {} : { next }) }
   }
 
@@ -1629,16 +1882,16 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     const pipeline = this.pipeline
     const namespaces = scopes === undefined ? residentControlNamespaces(resident) : scopes.map(orsusScopeToNamespace)
     const initial = await readProductFactControls(pipeline, this.tenantId, namespaces)
-    const principal = this.principalFor(resident, namespaces)
-    let hist = await pipeline.storage.getMemoryHistory(this.tenantId, namespaces, String(factId))
-    if (hist === null) {
-      const targetNs = splitTargetNamespaces(namespaces, defaultScopeForResident(resident))
-      hist = await pipeline.getMemoryHistory(principal, targetNs.primary, String(factId))
-    }
-    const rows = hist.versions.filter((row): row is FactVersionRecord => 'fact_id' in row && namespaces.includes(row.namespace))
+    const rows = visibleFactLineage(factId, await pipeline.storage.listFacts({
+      tenant_id: this.tenantId, namespaces, lineage_of: factId,
+    }))
+    if (rows.length === 0) return { factId, versions: [], lifecycleEvents: [] }
+    const sources = await readStudioCitationSources(pipeline.storage, this.tenantId, namespaces, rows)
+    const cited = new Set(rows.flatMap(row => studioSourceCitations(row.source_refs, sources))
+      .map(ref => ref.observationId).filter(id => id !== undefined))
     const flags = await readFencedProductFactControls(pipeline, this.tenantId, namespaces, initial, rows.map(row => row.fact_id))
     const versions = rows.map(row => mapFactRecordToOrsus(row, flags.get(row.fact_id)))
-    return { factId, versions, lifecycleEvents: [] }
+    return { factId, versions, lifecycleEvents: [], sourceObservations: citedStudioObservations(sources, cited) }
   }
 
   /**
@@ -1650,41 +1903,56 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
    */
   override async updateFact(resident: ResidentId, factId: FactId, patch: MemoryFactUpdate): Promise<FactId> {
     this.assertOpen()
-    const at = patch.at ?? new Date()
+    const pipeline = this.pipeline
     const ns = orsusScopeToNamespace(patch.scope ?? defaultScopeForResident(resident))
+    const [prior] = await readActionTargets(pipeline, this.tenantId, [ns], factId)
     const principal = this.principalFor(resident, [ns])
-    const ingestReceipt = await commitStructuredBackingObservation(this.pipeline, principal, {
-      idempotency_key: `bridge-update:${factId}:${at.toISOString()}`,
-      namespace: ns,
-      session_id: 'bridge-update',
-      source_id: 'orsus-bridge',
-      source_event_id: `update:${factId}:${at.getTime()}`,
-      event_time: at.toISOString(),
-      speaker_id: 'system',
-      speaker_role: 'system',
-      source_kind: 'imported_record',
-      content: patch.statement,
-      metadata: { orsus_write_origin: 'declared_write', speaker_identity_kind: 'role' },
-    })
-    const res = await this.pipeline.correctMemory(principal, {
-      namespace: ns,
-      target_fact_id: String(factId),
-      corrected_statement: patch.statement,
-      change_type: 'supersedes',
-      valid_from: at.toISOString(),
-      source_observation_ids: [ingestReceipt.observation_id],
-      reason: 'Updated via Orsus MemoryService bridge',
-    })
-    const updated = res.committed_facts[0]
-    if (updated === undefined) {
-      throw new MemoryError(`memory: failed to update fact ${factId}`, 'MEMORY_INVALID_REQUEST', { fact: factId })
-    }
+    const action = await editedFactAction(pipeline, principal, prior, patch, 'Edited in Orsus')
+    const [updated] = await commitFactActions(pipeline, principal, [prior], [action])
+    if (updated === undefined) throw new MemoryError('The fact could not be edited.', 'MEMORY_INVALID_REQUEST', { fact: factId })
     return FactId(updated.fact_id)
   }
 
   /** @inheritdoc */
-  override async setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean): Promise<void> {
-    await this.editFactControl(resident, fact, 'pinned', pinned)
+  override async confirmFact(
+    resident: ResidentId, fact: FactId, at: Date, scopes?: readonly MemoryScope[],
+  ): Promise<FactId> {
+    this.assertOpen()
+    if (!Number.isFinite(at.getTime())) throw new MemoryError('Invalid confirmation time.', 'MEMORY_INVALID_REQUEST', { fact })
+    const pipeline = this.pipeline
+    const namespaces = scopes?.map(orsusScopeToNamespace) ?? [orsusScopeToNamespace(defaultScopeForResident(resident))]
+    const [prior] = await pipeline.storage.getFactsByIds(this.tenantId, namespaces, [fact])
+    const now = Date.now()
+    if (prior === undefined || Date.parse(prior.valid_from) > now || prior.epistemic_status === 'invalidated'
+      || (prior.valid_to !== null && Date.parse(prior.valid_to) <= now)) {
+      throw new MemoryError('The fact is unavailable.', 'MEMORY_FACT_NOT_FOUND', { fact })
+    }
+    if (prior.valid_to !== null) {
+      throw new MemoryError('A fact with a scheduled end cannot be confirmed.', 'MEMORY_INVALID_REQUEST', { fact })
+    }
+    if (prior.is_latest === false || prior.epistemic_status === 'superseded') {
+      throw new MemoryError('The fact is unavailable.', 'MEMORY_FACT_NOT_FOUND', { fact })
+    }
+    const effectiveAt = new Date(Math.max(at.getTime(), Date.parse(prior.valid_from)))
+    const action = factAction(prior, 'update', effectiveAt, 'Confirmed by a person in Orsus')
+    const [verified] = await commitFactActions(pipeline, this.principalFor(resident, [prior.namespace]), [prior], [{
+      ...action,
+      proposition: {
+        ...action.proposition,
+        qualifiers: { ...prior.qualifiers, trust: 'verified' },
+        epistemic_kind: 'observed_fact',
+      },
+      reason_code: 'confirmation',
+    }], { fact: prior, confirm: true })
+    if (verified === undefined) throw new MemoryError('The fact could not be confirmed.', 'MEMORY_INVALID_REQUEST', { fact })
+    return FactId(verified.fact_id)
+  }
+
+  /** @inheritdoc */
+  override async setFactPinned(
+    resident: ResidentId, fact: FactId, pinned: boolean, scopes?: readonly MemoryScope[],
+  ): Promise<void> {
+    await this.editFactControl(resident, fact, 'pinned', pinned, undefined, scopes?.map(orsusScopeToNamespace))
   }
 
   /** @inheritdoc */
@@ -1700,7 +1968,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     namespaces = residentControlNamespaces(resident),
   ): Promise<void> {
     this.assertOpen()
-    if (!await this.pipeline.storage.writeFactControl({
+    if (namespaces.length === 0 || !await this.pipeline.storage.writeFactControl({
       tenant_id: this.tenantId,
       namespaces,
       fact_id: fact,
@@ -1714,18 +1982,19 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   }
 
   /** @inheritdoc */
-  override async restoreFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+  override async restoreFact(
+    resident: ResidentId, fact: FactId, at: Date, scopes?: readonly MemoryScope[],
+  ): Promise<FactId> {
     this.assertOpen()
     if (!Number.isFinite(at.getTime())) throw new MemoryError('Invalid fact restoration time.', 'MEMORY_INVALID_REQUEST', { fact })
     const pipeline = this.pipeline
-    const namespaces = residentControlNamespaces(resident)
-    const scopeStates = await Promise.all(namespaces.map(namespace => pipeline.storage.getScopeState(this.tenantId, namespace)))
+    const namespaces = scopes?.map(orsusScopeToNamespace) ?? residentControlNamespaces(resident)
+    if (namespaces.length === 0) throw new MemoryError('The fact is unavailable.', 'MEMORY_FACT_NOT_FOUND', { fact })
     const hist = await pipeline.storage.getMemoryHistory(this.tenantId, namespaces, fact)
     const prior = hist?.versions.find((row): row is FactVersionRecord =>
       'fact_id' in row && row.fact_id === fact && row.recorded_to === null
       && (row.retention_status === 'active' || row.retention_status === 'archived'))
-    const scopeState = prior === undefined ? undefined : scopeStates[namespaces.indexOf(prior.namespace)]
-    if (prior === undefined || scopeState === undefined || prior.source_refs.length === 0
+    if (prior === undefined || !namespaces.includes(prior.namespace) || prior.source_refs.length === 0
       || await pipeline.storage.areAnyTombstoned(this.tenantId, [fact])) {
       throw new MemoryError('The fact or its source evidence is unavailable.', 'MEMORY_FACT_NOT_FOUND', { fact })
     }
@@ -1737,42 +2006,17 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     if (prior.retention_status === 'active' && prior.valid_to === null
       && prior.epistemic_status !== 'invalidated' && prior.epistemic_status !== 'superseded') return fact
 
+    const scopeState = await pipeline.storage.getScopeState(this.tenantId, prior.namespace)
     const controls = await readProductFactControls(pipeline, this.tenantId, [prior.namespace], [fact])
     const pinned = controls.facts[0]?.pinned ?? prior.mandatory_constraint
     const previousBoundary = Date.parse(prior.valid_to ?? prior.valid_from)
-    const result = await proposeStructuredFacts(pipeline, this.principalFor(resident, [prior.namespace]), {
-      namespace: prior.namespace,
-      expected_scope_epoch: scopeState.deletion_epoch,
-      actions: [{
-        kind: 'update',
-        target_fact_id: prior.fact_id,
-        expected_target_revision: prior.revision,
-        proposition: {
-          subject_id: prior.subject_id,
-          predicate: prior.predicate,
-          value: prior.value,
-          statement: prior.statement,
-          polarity: prior.polarity,
-          modality: prior.modality,
-          qualifiers: prior.qualifiers,
-          category: prior.category,
-          cardinality: prior.cardinality,
-          epistemic_kind: prior.epistemic_kind,
-        },
-        relation_to_prior: 'temporally_supersedes',
-        valid_from: new Date(Math.max(at.getTime(), previousBoundary)).toISOString(),
-        valid_to: null,
-        time_precision: prior.time_precision,
-        time_basis: prior.time_basis,
-        source_refs: sourceRefs,
-        reason_code: 'new_evidence',
-        change_type: 'supersedes',
-        brief_justification: 'Restored from retained source evidence',
-        uncertainty: 'low',
-        mandatory_constraint: pinned,
-      }],
-    }, [], { fact: prior })
-    const restored = result.committed_facts[0]
+    const effectiveAt = new Date(Math.max(at.getTime(), previousBoundary))
+    const [restored] = await commitFactActions(pipeline, this.principalFor(resident, [prior.namespace]), [prior], [{
+      ...factAction(prior, 'update', effectiveAt, 'Restored from retained source evidence'),
+      source_refs: sourceRefs,
+      reason_code: 'new_evidence',
+      mandatory_constraint: pinned,
+    }], { fact: prior }, scopeState.deletion_epoch)
     if (restored === undefined) {
       throw new MemoryError('The fact could not be restored.', 'MEMORY_INVALID_REQUEST', { fact })
     }
@@ -1781,18 +2025,63 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
 
   /** @inheritdoc */
   override async resolveContradiction(
-    resident: ResidentId,
-    _winnerFactId: FactId,
-    loserFactIds: readonly FactId[],
-    at: Date,
-    _actor: MemoryActor,
+    resident: ResidentId, winnerFactId: FactId, loserFactIds: readonly FactId[], at: Date,
+    _actor: MemoryActor, scopes?: readonly MemoryScope[],
   ): Promise<void> {
     this.assertOpen()
-    const ns = orsusScopeToNamespace(defaultScopeForResident(resident))
-    this.knownNamespaces.add(ns)
-    for (const loserId of loserFactIds) {
-      await this.invalidateInNamespaces(loserId, [ns], at, 'Superseded during contradiction resolution')
+    const pipeline = this.pipeline
+    const namespaces = scopes?.map(orsusScopeToNamespace) ?? [orsusScopeToNamespace(defaultScopeForResident(resident))]
+    const [winner, ...losers] = await readActionTargets(
+      pipeline, this.tenantId, namespaces, winnerFactId, [...new Set(loserFactIds)],
+    )
+    if (winner.cardinality !== 'single' || losers.length === 0 || losers.some(row => row.namespace !== winner.namespace
+      || row.fact_id === winner.fact_id || row.cardinality !== 'single' || row.subject_id !== winner.subject_id
+      || row.predicate !== winner.predicate)) {
+      throw new MemoryError('Choose conflicting facts in one scope.', 'MEMORY_INVALID_REQUEST')
     }
+    await commitFactActions(pipeline, this.principalFor(resident, [winner.namespace]), losers,
+      losers.map(row => factAction(row, 'invalidate', at, 'Superseded during contradiction resolution')))
+  }
+
+  /** @inheritdoc */
+  override async listEntitySummaries(query: MemoryEntitySummaryQuery = {}): Promise<readonly MemoryEntitySummary[]> {
+    this.assertOpen()
+    return new SpaceEntityDirectory(this.pipeline.storage, this.tenantId).summaries(query)
+  }
+
+  /** @inheritdoc */
+  override async listEntityAliases(scopeId: string): Promise<readonly MemoryEntityAlias[]> {
+    this.assertOpen()
+    return new SpaceEntityDirectory(this.pipeline.storage, this.tenantId).aliases(scopeId)
+  }
+
+  /** @inheritdoc */
+  override async mergeEntities(scopeId: string, canonicalName: string, aliasNames: readonly string[]): Promise<number> {
+    this.assertOpen()
+    return new SpaceEntityDirectory(this.pipeline.storage, this.tenantId).merge(scopeId, canonicalName, aliasNames)
+  }
+
+  /** @inheritdoc */
+  override async updateEntitySummary(
+    scopeId: string, entityName: string, patch: MemoryEntitySummaryPatch,
+  ): Promise<MemoryEntitySummary> {
+    this.assertOpen()
+    const pipeline = this.pipeline
+    const namespace = orsusScopeToNamespace({ layer: 'space', id: scopeId })
+    const principal = { ...this.principalFor(ResidentId(`space:${scopeId}`), [namespace]), actor_type: 'user' as const }
+    const directory = new SpaceEntityDirectory(pipeline.storage, this.tenantId)
+    return directory.update(scopeId, entityName, patch, (profile, expectedScopeEpoch) => {
+      const eventId = randomUUID()
+      return commitStructuredBackingObservation(pipeline, principal, {
+        idempotency_key: eventId, namespace, session_id: `entity:${scopeId}`,
+        source_id: 'orsus-entity-profile', source_event_id: eventId, event_time: profile.updatedAt,
+        speaker_id: principal.principal_id, speaker_role: 'user', source_kind: 'imported_record',
+        content: `${profile.entityName}\n${profile.summary}`,
+        metadata: {
+          orsus_write_origin: 'declared_write', entity_type: profile.entityType, mention_count: profile.mentionCount,
+        },
+      }, { expectedScopeEpoch, recordedAt: profile.updatedAt, projectSources: false })
+    })
   }
 
   /** @inheritdoc */
@@ -1884,17 +2173,45 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     if (!Number.isFinite(cutoff.getTime()) || (asOf !== undefined && !Number.isFinite(asOf.getTime()))) {
       throw new MemoryError('memory: the edge query time is invalid', 'MEMORY_INVALID_INTERVAL')
     }
-    const storageEdges = await this.pipeline.storage.listAuthorizedGraphEdges({
-      tenant_id: this.tenantId,
-      namespaces,
-      valid_time: { relation: 'any' },
-      recorded_time_cutoff: cutoff.toISOString(),
-      include_history: true,
-    })
+    if (query.limit <= 0 || namespaces.length === 0) return []
+    const { storage } = this.pipeline
+    const names = await new SpaceEntityDirectory(storage, this.tenantId).names(namespaces, cutoff.toISOString())
     const out: MemoryEdge[] = []
-    for (const edge of storageEdges) {
-      if (edge.label === undefined && (isInternalPipelineObjectId(edge.source_id) || isInternalPipelineObjectId(edge.target_id))) continue
-      if (entity && edge.source_id.toLowerCase() !== entity && edge.target_id.toLowerCase() !== entity) continue
+    const seenEdgeIds = new Set<string>()
+    const seenFactPairs = new Set<string>()
+    type Candidate = Awaited<ReturnType<MemoryStoragePort['listGraphEdgePage']>>['rows'][number]
+    const append = (edge: Candidate) => {
+      const sourceEntity = names.resolve(edge.namespace, edge.source_id)
+      const targetEntity = names.resolve(edge.namespace, edge.target_id)
+      if (sourceEntity === targetEntity && edge.source_id !== edge.target_id) return
+      if (entity) {
+        const filter = names.resolve(edge.namespace, entity).toLowerCase()
+        if (sourceEntity.toLowerCase() !== filter && targetEntity.toLowerCase() !== filter) return
+      }
+      const relation = 'edge_id' in edge ? edge.label ?? edge.relation : edge.relation_label
+      const pair = `${edge.fact_id}|${edge.source_id.toLowerCase()}|${relation.toLowerCase()}|${edge.target_id.toLowerCase()}`
+      const key = `${edge.namespace}|${pair}`
+      if (!('edge_id' in edge)) {
+        if (seenFactPairs.has(key)) return
+        const id = MemoryEdgeId(`inc_${sha256Hex(key).slice(0, 18)}`)
+        if (seenEdgeIds.has(id)) return
+        seenFactPairs.add(key)
+        seenEdgeIds.add(id)
+        out.push({
+          id,
+          scope: namespaceToOrsusScope(edge.namespace),
+          sourceEntity,
+          relation,
+          targetEntity,
+          factId: FactId(edge.fact_id),
+          weight: 1,
+          validFrom: new Date(edge.valid_from),
+          ...(edge.valid_to === null ? {} : { validTo: new Date(edge.valid_to) }),
+          recordedAt: new Date(edge.recorded_from),
+        })
+        return
+      }
+      if (edge.label === undefined && (isInternalPipelineObjectId(edge.source_id) || isInternalPipelineObjectId(edge.target_id))) return
       const validFrom = new Date(edge.valid_from ?? edge.recorded_from)
       const validTo = edge.valid_to === null ? undefined : new Date(edge.valid_to)
       const invalidationRecorded = edge.invalidation_recorded_at ?? edge.recorded_to ?? undefined
@@ -1905,14 +2222,14 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       const declaredValidTo = invalidated !== undefined && edge.invalidated_at === undefined && !invalidationKnown ? undefined : validTo
       if (asOf !== undefined && (validFrom > asOf
         || (declaredValidTo !== undefined && declaredValidTo <= asOf)
-        || (invalidatedAt !== undefined && invalidatedAt <= asOf))) continue
-      if (asOf === undefined && query.includeInvalidated !== true && invalidatedAt !== undefined) continue
-      out.push({
+        || (invalidatedAt !== undefined && invalidatedAt <= asOf))) return
+      if (asOf === undefined && query.includeInvalidated !== true && invalidatedAt !== undefined) return
+      const item: MemoryEdge = {
         id: MemoryEdgeId(edge.edge_id),
         scope: namespaceToOrsusScope(edge.namespace),
-        sourceEntity: edge.source_id,
+        sourceEntity,
         relation: edge.label ?? edge.relation,
-        targetEntity: edge.target_id,
+        targetEntity,
         ...(edge.fact_id === undefined ? {} : { factId: FactId(edge.fact_id) }),
         ...(edge.multi_valued === undefined ? {} : { multiValued: edge.multi_valued }),
         weight: edge.weight,
@@ -1923,83 +2240,32 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
         ...(invalidatedAt === undefined || invalidationRecorded === undefined
           ? {}
           : { invalidationRecordedAt: new Date(invalidationRecorded) }),
-      })
-    }
-    const seenEdgeIds = new Set(out.map(e => String(e.id)))
-    const seenFactPairs = new Set(
-      out
-        .filter(e => e.factId !== undefined)
-        .map(e => `${String(e.factId)}|${e.sourceEntity.toLowerCase()}|${e.relation.toLowerCase()}|${e.targetEntity.toLowerCase()}`),
-    )
-    const consolidationGraphs = await Promise.all(
-      namespaces.map(ns => this.pipeline.storage.listActiveGraphForConsolidation(this.tenantId, ns)),
-    )
-    for (const graph of consolidationGraphs) {
-      const factById = new Map(graph.facts.map(f => [f.fact_id, f]))
-      const byMemory = new Map<string, {
-        readonly sources: string[]
-        readonly targets: string[]
-        relation: string
-        namespace: QualifiedNamespace
-        validFrom: string
-        validTo: string | null
-        recordedFrom: string
-      }>()
-      for (const inc of graph.incidences) {
-        if (Date.parse(inc.recorded_from) > cutoff.getTime()) continue
-        let bucket = byMemory.get(inc.fact_id)
-        if (bucket === undefined) {
-          bucket = {
-            sources: [],
-            targets: [],
-            relation: inc.relation_label,
-            namespace: inc.namespace,
-            validFrom: inc.valid_from,
-            validTo: inc.valid_to,
-            recordedFrom: inc.recorded_from,
-          }
-          byMemory.set(inc.fact_id, bucket)
-        }
-        if (inc.endpoint_role === 'source') {
-          if (!bucket.sources.includes(inc.entity_display)) bucket.sources.push(inc.entity_display)
-        } else {
-          if (!bucket.targets.includes(inc.entity_display)) bucket.targets.push(inc.entity_display)
-        }
       }
-      for (const [memoryId, bucket] of byMemory.entries()) {
-        const fact = factById.get(memoryId)
-        const validFrom = new Date(fact?.valid_from ?? bucket.validFrom)
-        const validToIso = fact !== undefined ? fact.valid_to : bucket.validTo
-        const validTo = validToIso === null ? undefined : new Date(validToIso)
-        if (asOf !== undefined && (validFrom > asOf || (validTo !== undefined && validTo <= asOf))) continue
-        if (asOf === undefined && query.includeInvalidated !== true && validTo !== undefined) continue
-        for (const src of bucket.sources) {
-          for (const tgt of bucket.targets) {
-            if (entity && src.toLowerCase() !== entity && tgt.toLowerCase() !== entity) continue
-            const pairKey = `${memoryId}|${src.toLowerCase()}|${bucket.relation.toLowerCase()}|${tgt.toLowerCase()}`
-            if (seenFactPairs.has(pairKey)) continue
-            const edgeId = `inc_${sha256Hex(`${bucket.namespace}|${pairKey}`).slice(0, 18)}`
-            if (seenEdgeIds.has(edgeId)) continue
-            seenFactPairs.add(pairKey)
-            seenEdgeIds.add(edgeId)
-            out.push({
-              id: MemoryEdgeId(edgeId),
-              scope: namespaceToOrsusScope(bucket.namespace),
-              sourceEntity: src,
-              relation: bucket.relation,
-              targetEntity: tgt,
-              factId: FactId(memoryId),
-              weight: 1,
-              validFrom,
-              ...(validTo === undefined ? {} : { validTo }),
-              recordedAt: new Date(fact?.recorded_from ?? bucket.recordedFrom),
-            })
-          }
-        }
+      seenEdgeIds.add(edge.edge_id)
+      if (edge.fact_id !== undefined) seenFactPairs.add(key)
+      out.push(item)
+    }
+    const input = {
+      tenant_id: this.tenantId,
+      namespaces,
+      entity: entity && names.hasAliases(entity) ? undefined : entity,
+      valid_at: asOf?.toISOString(),
+      recorded_time_cutoff: cutoff.toISOString(),
+      limit: query.limit,
+    }
+    // Authored labels take precedence over matching V9 pairs. Exhaust recording-time ties before sorting by public ID.
+    for (const source of ['authored', 'incidence'] as const) {
+      for (let offset = 0; ; offset += query.limit) {
+        const page = await storage.listGraphEdgePage({ ...input, source, offset })
+        for (const edge of page.rows) append(edge)
+        out.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime() || a.id.localeCompare(b.id))
+        if (out.length > query.limit) out.length = query.limit
+        if (page.nextRecordedAt === undefined) break
+        const last = out[query.limit - 1]
+        if (last !== undefined && Date.parse(page.nextRecordedAt) < last.recordedAt.getTime()) break
       }
     }
-    out.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime() || a.id.localeCompare(b.id))
-    return out.slice(0, query.limit)
+    return out
   }
 
   /** @inheritdoc */
@@ -2037,7 +2303,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       preconditions: [`skill:${write.skill}`],
       environment_fingerprint: 'orsus-default',
       tool_contract: {},
-      steps: [write.description],
+      steps: write.description.split(/\r?\n/u).filter(step => step.trim().length > 0),
       postconditions: [],
       failure_signals: [],
       recovery: [],
@@ -2120,8 +2386,13 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
 
   /** @inheritdoc */
   override async hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean> {
-    const page = await this.listCurrent(resident, { limit: 1000 })
-    return page.items.some(f => f.id === fact && f.invalidAt === undefined)
+    this.assertOpen()
+    const namespace = orsusScopeToNamespace(defaultScopeForResident(resident))
+    const at = new Date().toISOString()
+    const [row] = await this.pipeline.storage.getFactsByIds(this.tenantId, [namespace], [fact], {
+      snapshot: { valid_at_utc: at, recorded_at_utc: at },
+    })
+    return row !== undefined
   }
 
   private async loadStoredExtractionReceipt(
@@ -2262,6 +2533,40 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   }
 
   /** @inheritdoc */
+  override async backfillWorkspaceMemory(options: MemoryBackfillOptions = {}): Promise<MemoryBackfillResult> {
+    if (this.workStorageReady !== undefined) await this.workStorageReady()
+    this.assertOpen()
+    const pipeline = this.pipeline
+    return syncWorkspaceSources(pipeline, options, (scope, session) => {
+      const namespace = orsusScopeToNamespace(scope)
+      const resident = ResidentId(`${scope.layer}:${scope.id}`)
+      this.knownNamespaces.add(namespace)
+      return {
+        namespace,
+        principal: this.principalFor(resident, [namespace]),
+        adopted: () => this.onSessionSourcesAdopted?.(session, resident, scope),
+      }
+    }, () => {
+      this.assertOpen()
+      if (pipeline !== this.pipeline) throw new MemoryError('Memory storage changed. Retry the sync.', 'MEMORY_INVALID_REQUEST')
+    })
+  }
+
+  /** @inheritdoc */
+  override async hasIngestionWatermarks(spaceId?: string): Promise<boolean> {
+    this.assertOpen()
+    const pipeline = this.pipeline
+    const namespaces = spaceId === undefined ? this.knownNamespaces : [orsusScopeToNamespace({ layer: 'space', id: spaceId })]
+    for (const namespace of namespaces) {
+      if (!namespace.startsWith('team:')) continue
+      const session = `orsus-workspace:${namespace.slice('team:'.length)}`
+      const [first] = await pipeline.storage.listSessionObservations(this.tenantId, namespace, session, 1, 1)
+      if (first?.source_id === 'orsus-workspace') return true
+    }
+    return false
+  }
+
+  /** @inheritdoc */
   override async adoptWorkSessionSources(
     resident: ResidentId, session: SessionId, sources: readonly MemoryWorkSessionSource[], projectSources: boolean,
   ): Promise<void> {
@@ -2278,6 +2583,22 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     if (committed.length > 0 && projectSources) {
       this.onSessionSourcesAdopted?.(session, resident, scope)
     }
+  }
+
+  /** @inheritdoc */
+  override async retainConversationTurn(
+    scope: MemoryScope, session: SessionId, sources: readonly MemoryExtractionSource[],
+  ): Promise<void> {
+    if (this.workStorageReady !== undefined) await this.workStorageReady()
+    this.assertOpen()
+    const pipeline = this.pipeline
+    const namespace = orsusScopeToNamespace(scope)
+    const owner = ResidentId(`${scope.layer}:${scope.id}`)
+    const committed = await this.commitOriginalWorkSources(pipeline, this.principalFor(owner, [namespace]), namespace, session, sources, {
+      skipRevoked: true,
+      projectSources: true,
+    })
+    if (committed.length > 0) this.onSessionSourcesAdopted?.(session, owner, scope)
   }
 
   private async commitOriginalWorkSources(
@@ -2611,10 +2932,13 @@ interface EngineRuntimeController {
   getStorageMode(): OrsusMemoryStorageMode
   getEmbeddedPath(): string | undefined
   getPostgresHostDisplay(): string | undefined
+  getPostgresOptions?(): Pick<EngineStatusSnapshot, 'postgresSslMode' | 'postgresMaxPoolSize'>
   getMigrationStatus(): EngineMigrationStatus | undefined
+  getMigrationIssue?(): string | undefined
   getRoleOverrides(): EngineLlmRoleOverrides
   getExperimentalFlags(): EngineExperimentalFlags
   getLocalModelManager(): OrsusLocalModelManager | undefined
+  reindexWorkSources?: BackgroundReindexHandler
   applySettingsPatch(patch: EngineSettingsPatch): Promise<void>
   restoreEmbeddedStorage?(
     backupPath: string,
@@ -2631,8 +2955,9 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   private readonly ctx: Context
   private readonly tenantId: string
   private readonly controller: EngineRuntimeController
-  private downloadAbort: AbortController | null = null
+  private download: { readonly abort: AbortController; readonly settled: Promise<void> } | null = null
   private lastDownloadProgress: LocalDownloadProgress | null = null
+  private localInventory: { status: LocalModelManagerStatus; doctor: LocalManagerDoctorResult | null } | undefined
   private downloadState: 'idle' | 'downloading' | 'error' = 'idle'
   private downloadError: string | undefined
 
@@ -2690,46 +3015,47 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     if (scopes?.length === 0) return { factId, versions: [], sourceObservations: [] }
     const namespaces = this.resolveNamespaces(resident, scopes)
     const initial = await readProductFactControls(pipeline, this.tenantId, namespaces)
-    const hist = await pipeline.storage.getMemoryHistory(this.tenantId, namespaces, factId)
-    if (hist === null) {
-      if (recordedAt !== undefined) return { factId, versions: [], sourceObservations: [] }
-      throw new MemoryPipelineError({ code: 'NOT_FOUND', message: `Memory "${factId}" not found or inaccessible` })
+    let rows: readonly FactVersionRecord[]
+    let sources: StudioCitationSources
+    if (options?.includeLineage === true && recordedAt !== undefined) {
+      const history = await pipeline.storage.listFacts({
+        tenant_id: this.tenantId, namespaces, lineage_of: factId, include_superseded: true,
+      })
+      // A newer edit can identify an older version, but a withdrawn link must never connect them.
+      const current = history.filter(row => row.recorded_to === null && namespaces.includes(row.namespace)
+        && (row.retention_status === 'active' || row.retention_status === 'archived'))
+      const lineage = visibleFactLineage(FactId(factId), current)
+      const connected = new Set(lineage.map(row => row.fact_id))
+      rows = history.filter(row => row.namespace === lineage[0]?.namespace && connected.has(row.fact_id)
+        && visibleInspectionFact(row, recordedAt, validAt))
+        .map(row => row.supersedes_fact_id === null || connected.has(row.supersedes_fact_id)
+          ? row : { ...row, supersedes_fact_id: null })
+      sources = await readStudioCitationSources(pipeline.storage, this.tenantId, namespaces, rows, recordedAt)
+    } else {
+      const hist = await pipeline.storage.getMemoryHistory(this.tenantId, namespaces, factId)
+      if (hist === null) {
+        if (recordedAt !== undefined) return { factId, versions: [], sourceObservations: [] }
+        throw new MemoryPipelineError({ code: 'NOT_FOUND', message: `Memory "${factId}" not found or inaccessible` })
+      }
+      sources = indexStudioCitationSources(
+        this.tenantId, namespaces, hist.source_observations, recordedAt, pipeline.storage.observationContentDigest,
+      )
+      rows = hist.versions.filter((row): row is FactVersionRecord =>
+        'fact_id' in row && row.fact_id === factId && namespaces.includes(row.namespace)
+        && (recordedAt === undefined || visibleInspectionFact(row, recordedAt, validAt)),
+      )
     }
-    const sources = indexStudioCitationSources(
-      this.tenantId, namespaces, hist.source_observations, recordedAt, pipeline.storage.observationContentDigest,
-    )
-    const rows = hist.versions.filter((row): row is FactVersionRecord =>
-      'fact_id' in row && row.fact_id === factId && namespaces.includes(row.namespace)
-      && (recordedAt === undefined || visibleInspectionFact(row, recordedAt, validAt)),
-    )
     const flags = await readFencedProductFactControls(pipeline, this.tenantId, namespaces, initial, rows.map(row => row.fact_id))
     const versions = rows.map(row => mapFactToBitemporalVersion(row, sources, flags.get(row.fact_id)))
-    const citedIds = new Set(versions.flatMap(version => version.sourceCitations.map(citation => citation.observationId)))
-    const sourceObservations: EngineSourceObservation[] = []
-    for (const { observation, content } of sources.values()) {
-      if (!citedIds.has(observation.observation_id)) continue
-      sourceObservations.push({
-        observationId: observation.observation_id,
-        sessionId: observation.session_id,
-        speakerRole: observation.speaker_role,
-        content,
-        eventTime: observation.event_time,
-        receivedAt: observation.received_at,
-      })
-    }
-    return { factId, versions, sourceObservations }
+    const citedIds = new Set(versions.flatMap(version => version.sourceCitations)
+      .map(ref => ref.observationId).filter(id => id !== undefined))
+    return { factId, versions, sourceObservations: citedStudioObservations(sources, citedIds) }
   }
 
   /** @inheritdoc */
   async queryFactsAsOf(
     resident: ResidentId,
-    options: {
-      readonly validAt: string
-      readonly recordedAt?: string | undefined
-      readonly query?: string | undefined
-      readonly scopes?: readonly MemoryScope[] | undefined
-      readonly limit?: number | undefined
-    },
+    options: Parameters<OrsusMemoryEngineService['queryFactsAsOf']>[1],
   ): Promise<EngineFactsAsOfResult> {
     const pipeline = this.controller.getPipeline()
     const validAt = inspectionInstant(options.validAt, 'validAt')
@@ -2744,13 +3070,13 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       namespaces,
       valid_time: { relation: 'at', at_utc: validAt },
       recorded_time_cutoff: recordedAt,
-      include_superseded: true,
+      subject_id: options.subjectId,
+      predicate: options.predicate,
+      listing: { search: options.query?.trim().toLowerCase(), include_archived: true },
       limit: options.limit ?? DEFAULT_FACTS_AS_OF_LIMIT,
     })
-    const query = options.query?.trim().toLowerCase()
     const filtered = rows.filter(row =>
-      namespaces.includes(row.namespace) && visibleInspectionFact(row, recordedAt, validAt)
-      && (query === undefined || query === '' || `${row.subject_id} ${row.predicate} ${row.statement}`.toLowerCase().includes(query)),
+      namespaces.includes(row.namespace) && visibleInspectionFact(row, recordedAt, validAt),
     )
     const sources = await readStudioCitationSources(pipeline.storage, this.tenantId, namespaces, filtered, recordedAt)
     const flags = await readFencedProductFactControls(
@@ -2765,20 +3091,20 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
 
   /** @inheritdoc */
   async listConflicts(resident: ResidentId, scopes?: readonly MemoryScope[]): Promise<readonly EngineConflictItem[]> {
+    if (scopes?.length === 0) return []
     const pipeline = this.controller.getPipeline()
     const namespaces = this.resolveNamespaces(resident, scopes)
     const recordedAt = new Date().toISOString()
     const rows = await pipeline.storage.listFacts({
       tenant_id: this.tenantId,
       namespaces,
-      valid_time: { relation: 'any' },
-      recorded_time_cutoff: recordedAt,
-      include_superseded: false,
-      limit: 500,
+      activeOnly: true,
+      conflict_candidates: true,
+      valid_time: { relation: 'at', at_utc: recordedAt },
     })
     const bySlot = new Map<string, FactVersionRecord[]>()
     for (const row of rows) {
-      if (row.retention_status !== 'active' || row.recorded_to !== null) continue
+      if (row.cardinality !== 'single' || row.retention_status !== 'active' || row.recorded_to !== null) continue
       const list = bySlot.get(row.slot_key) ?? []
       list.push(row)
       bySlot.set(row.slot_key, list)
@@ -2828,94 +3154,44 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const pipeline = this.controller.getPipeline()
     const namespaces = this.resolveNamespaces(resident, request.scope === undefined ? undefined : [request.scope])
     const principal = this.principalFor(resident, namespaces)
-
-    if (request.resolution === 'keep_fact') {
-      return { ok: true, factId: request.targetFactId }
-    }
-
-    let hist = await pipeline.storage.getMemoryHistory(this.tenantId, namespaces, request.targetFactId)
-    if (hist === null) {
-      const targetNs = splitTargetNamespaces(namespaces, defaultScopeForResident(resident))
-      hist = await pipeline.getMemoryHistory(principal, targetNs.primary, request.targetFactId)
-    }
-    const target = hist.versions.find((v): v is FactVersionRecord => 'fact_id' in v && v.recorded_to === null)
-      ?? hist.versions.find((v): v is FactVersionRecord => 'fact_id' in v)
-    if (target === undefined) {
-      throw new MemoryError(`memoryEngine: conflict target ${request.targetFactId} not found`, 'MEMORY_FACT_NOT_FOUND')
-    }
-
+    const [target] = await readActionTargets(pipeline, this.tenantId, namespaces, FactId(request.targetFactId))
+    const at = new Date()
+    const reason = request.reason ?? 'Reviewed in Orsus'
     if (request.resolution === 'invalidate_fact') {
-      await pipeline.proposeFacts(principal, {
-        namespace: target.namespace,
-        actions: [{
-          kind: 'invalidate',
-          target_fact_id: target.fact_id,
-          expected_target_revision: target.revision,
-          proposition: {
-            subject_id: target.subject_id,
-            predicate: target.predicate,
-            value: target.value,
-            statement: target.statement,
-            polarity: target.polarity,
-            modality: target.modality,
-            qualifiers: target.qualifiers,
-            category: target.category,
-            cardinality: target.cardinality,
-            epistemic_kind: target.epistemic_kind,
-          },
-          relation_to_prior: 'contradicts',
-          valid_from: new Date().toISOString(),
-          valid_to: null,
-          time_precision: 'instant',
-          time_basis: 'event_timestamp',
-          source_refs: target.source_refs,
-          reason_code: 'correction',
-          brief_justification: request.reason ?? 'Invalidated in Memory Studio conflict review',
-          uncertainty: 'low',
-        }],
-      })
-      if (
-        target.source_memcell_id != null
-      ) {
-        await pipeline.storage.markMemCellsSupersededByFact({
-          tenant_id: this.tenantId,
-          namespace: target.namespace,
-          memcell_ids: [target.source_memcell_id],
-          superseded_fact_id: target.fact_id,
-        })
-      }
+      await commitFactActions(pipeline, principal, [target], [factAction(target, 'invalidate', at, reason)])
       return { ok: true }
     }
 
-    const statement = request.statement?.trim()
-    if (statement === undefined || statement.length === 0) {
-      throw new MemoryError('memoryEngine: supersede_with_statement requires a non-empty statement', 'MEMORY_INVALID_REQUEST')
+    const slot = target.cardinality === 'single' ? await pipeline.storage.listFacts({
+      tenant_id: this.tenantId,
+      namespaces: [target.namespace],
+      slot_key: target.slot_key,
+      valid_time: { relation: 'at', at_utc: at.toISOString() },
+      activeOnly: true,
+      conflict_candidates: true,
+    }) : []
+    const peers = slot.filter(row => row.fact_id !== target.fact_id && row.cardinality === 'single')
+    const withdrawals = peers.map(row => factAction(row, 'invalidate', at, reason))
+    if (request.resolution === 'keep_fact' && target.epistemic_status !== 'disputed') {
+      if (withdrawals.length > 0) await commitFactActions(pipeline, principal, peers, withdrawals)
+      return { ok: true, factId: target.fact_id }
     }
-    const nowIso = new Date().toISOString()
-    const obs = await commitStructuredBackingObservation(pipeline, principal, {
-      idempotency_key: `conflict-resolve:${target.fact_id}:${nowIso}`,
-      namespace: target.namespace,
-      session_id: 'memory-studio-review',
-      source_id: 'orsus-review-queue',
-      source_event_id: `resolve:${target.fact_id}:${Date.now()}`,
-      event_time: nowIso,
-      speaker_id: 'system',
-      speaker_role: 'system',
-      source_kind: 'imported_record',
-      content: statement,
-      metadata: { orsus_write_origin: 'administrative', speaker_identity_kind: 'role' },
-    })
-    const res = await pipeline.correctMemory(principal, {
-      namespace: target.namespace,
-      target_fact_id: target.fact_id,
-      expected_revision: target.revision,
-      corrected_statement: statement,
-      change_type: 'supersedes',
-      valid_from: nowIso,
-      source_observation_ids: [obs.observation_id],
-      reason: request.reason ?? 'Resolved in Memory Studio conflict review',
-    })
-    return { ok: true, factId: res.committed_facts[0]?.fact_id ?? target.fact_id }
+
+    const keep = request.resolution === 'keep_fact'
+    let replacement: ProposedKnowledgeAction
+    if (keep) {
+      replacement = factAction(target, 'update', at, reason)
+    } else {
+      const statement = request.statement?.trim()
+      if (!statement) throw new MemoryError('A replacement statement is required.', 'MEMORY_INVALID_REQUEST')
+      replacement = await editedFactAction(pipeline, principal, target, { statement, at }, reason)
+    }
+    const committed = await commitFactActions(
+      pipeline, principal, [...peers, target], [...withdrawals, replacement], keep ? { fact: target } : undefined,
+    )
+    const successor = committed.at(-1)
+    if (successor === undefined) throw new MemoryError('The conflict could not be resolved.', 'MEMORY_INVALID_REQUEST')
+    return { ok: true, factId: successor.fact_id }
   }
 
   /** @inheritdoc */
@@ -2923,14 +3199,18 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     resident: ResidentId,
     scopes?: readonly MemoryScope[],
   ): Promise<readonly EngineProceduralSkillItem[]> {
+    if (scopes?.length === 0) return []
     const pipeline = this.controller.getPipeline()
     const namespaces = this.resolveNamespaces(resident, scopes)
-    const rows = await pipeline.storage.listProcedures({
-      tenant_id: this.tenantId,
-      namespaces,
-      include_unvalidated: true,
-    })
-    return rows.map(mapProcedureRecordToEngineItem)
+    const [rows, learned] = await Promise.all([
+      pipeline.storage.listProcedures({
+        tenant_id: this.tenantId,
+        namespaces,
+        include_unvalidated: true,
+      }),
+      listCuaProcedures(this, resident, { scopes }),
+    ])
+    return [...rows.map(mapProcedureRecordToEngineItem), ...learned.map(describeCuaProcedure)]
   }
 
   /** @inheritdoc */
@@ -2947,7 +3227,24 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     })
     const target = rows.find(p => p.procedure_id === request.procedureId)
     if (target === undefined) {
-      throw new MemoryError(`memoryEngine: procedural skill ${request.procedureId} not found`, 'MEMORY_PROCEDURE_NOT_FOUND')
+      const { procedureId, scope, decision, reason } = request
+      try {
+        if (decision === 'delete') {
+          const { receipt } = await forgetCuaProcedure(this, resident, procedureId, { scope, reason })
+          return { ok: true, procedureId, validationStatus: 'deprecated', deletionReceipt: receipt }
+        }
+        const updated = await reviewCuaProcedure(
+          this, resident, procedureId, decision === 'approve' ? 'approved' : decision === 'reject' ? 'rejected' : 'superseded',
+          { scope, reason, reviewerId: request.verifierId },
+        )
+        return { ok: true, procedureId, validationStatus: describeCuaProcedure(updated).validationStatus }
+      } catch (error) {
+        if (!(error instanceof MemoryPipelineError) || error.code !== 'NOT_FOUND') throw error
+        throw new MemoryError(`memoryEngine: procedural skill ${procedureId} not found`, 'MEMORY_PROCEDURE_NOT_FOUND')
+      }
+    }
+    if (request.decision === 'delete') {
+      throw new MemoryError('memoryEngine: retire this procedure instead of deleting a learned trajectory', 'MEMORY_INVALID_REQUEST')
     }
     const nextStatus: MemoryProcedureValidationStatus = request.decision === 'approve'
       ? 'in_use'
@@ -3132,7 +3429,18 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     request: EngineDeletionClosureRequest,
   ): Promise<EngineDeletionClosureReceipt> {
     const pipeline = this.controller.getPipeline()
-    const namespaces = this.resolveNamespaces(resident, request.scope === undefined ? undefined : [request.scope])
+    let scope = request.scope
+    if (request.episodeScopes !== undefined) {
+      const episodeId = request.episodeIds?.[0]
+      if (scope !== undefined || episodeId === undefined || request.episodeIds?.length !== 1
+        || request.observationIds !== undefined || request.factIds !== undefined || request.deleteEntireScope === true) {
+        throw new MemoryError('Choose one source episode to forget.', 'MEMORY_INVALID_REQUEST')
+      }
+      const episode = await pipeline.storage.getEpisode(this.tenantId, episodeId)
+      scope = request.episodeScopes.find(candidate => orsusScopeToNamespace(candidate) === episode?.namespace)
+      if (scope === undefined) throw new MemoryError('Source episode not found.', 'MEMORY_FACT_NOT_FOUND')
+    }
+    const namespaces = this.resolveNamespaces(resident, scope === undefined ? undefined : [scope])
     const targetNs = splitTargetNamespaces(namespaces, defaultScopeForResident(resident))
     const principal = this.principalFor(resident, namespaces)
     const requestId = `del_ui_${randomUUID().replaceAll('-', '').slice(0, 14)}`
@@ -3166,6 +3474,11 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
 
   /** @inheritdoc */
   async runDoctor(): Promise<EngineDoctorReport> {
+    const manager = this.controller.getLocalModelManager()
+    return this.buildDoctorReport(manager?.runLocalDoctor().catch(() => null))
+  }
+
+  private async buildDoctorReport(diagnostics?: Promise<LocalManagerDoctorResult | null>): Promise<EngineDoctorReport> {
     const storageIssue = this.controller.getStorageUnavailableReason?.()
     const retainFlush = this.controller.getRetainFlushHealth?.()
     if (storageIssue !== undefined) {
@@ -3179,22 +3492,26 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       }
     }
     const pipeline = this.controller.getPipeline()
-    const manager = this.controller.getLocalModelManager()
     const [health, localDoctor] = await Promise.all([
       pipeline.checkHealth(),
-      manager !== undefined ? manager.runLocalDoctor().catch(() => null) : Promise.resolve(null),
+      diagnostics ?? null,
     ])
-    const remediationAction: EngineDoctorRemediationAction = !health.components.indexes.ready
+    const canRepairIndexes = !health.components.indexes.ready && pipeline.storage instanceof EmbeddedMemoryStorage
+    const remediationAction: EngineDoctorRemediationAction = canRepairIndexes
       ? 'reindex_storage'
       : (localDoctor?.remediationAction ?? 'none')
-    const status = health.status === 'ready' && retainFlush?.ready === false ? 'degraded' : health.status
+    const migrationIssue = health.components.database.ready ? this.controller.getMigrationIssue?.() : undefined
+    const status = health.status === 'ready' && (retainFlush?.ready === false || migrationIssue !== undefined)
+      ? 'degraded'
+      : health.status
     return {
       status,
       checkedAt: health.checked_at,
       database: {
         ready: health.components.database.ready,
         latencyMs: health.components.database.latency_ms,
-        detail: health.components.database.detail ?? (health.components.database.ready ? 'ready' : 'unavailable'),
+        ...(migrationIssue === undefined ? {} : { degraded: true }),
+        detail: migrationIssue ?? health.components.database.detail ?? (health.components.database.ready ? 'ready' : 'unavailable'),
       },
       models: {
         ready: health.components.models.ready,
@@ -3221,47 +3538,17 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     let estimatedCostUsd = 0
     let lastRunAt: string | undefined
 
-    if (pipeline.storage.listModelRuns !== undefined) {
-      const runs = await pipeline.storage.listModelRuns(this.tenantId, 1000).catch(() => [])
-      for (const run of runs) {
-        totalPromptTokens += run.usage.input_tokens
-        totalCompletionTokens += run.usage.output_tokens
-        totalCalls += 1
-        if (lastRunAt === undefined || run.created_at > lastRunAt) lastRunAt = run.created_at
+    const runs = await pipeline.storage.listModelRuns?.(this.tenantId, 1000).catch(() => undefined)
+    if (runs === undefined) return undefined
+    for (const run of runs) {
+      const { usage } = run
+      totalPromptTokens += usage.input_tokens
+      totalCompletionTokens += usage.output_tokens
+      if ('estimated_usd' in usage && typeof usage.estimated_usd === 'number' && Number.isFinite(usage.estimated_usd)) {
+        estimatedCostUsd += usage.estimated_usd
       }
-    } else if (this.controller.getStorageMode() === 'embedded') {
-      const embeddedPath = this.controller.getEmbeddedPath()
-      if (embeddedPath !== undefined && existsSync(embeddedPath)) {
-        let roDb: DatabaseSync | undefined
-        try {
-          roDb = new DatabaseSync(embeddedPath, { readOnly: true })
-          const rows = roDb
-            .prepare('SELECT record_json, created_at FROM model_runs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1000')
-            .all(this.tenantId)
-          for (const row of rows) {
-            if (!isPlainObject(row)) continue
-            const rawJson = row['record_json']
-            const createdAt = row['created_at']
-            if (typeof createdAt === 'string' && (lastRunAt === undefined || createdAt > lastRunAt)) {
-              lastRunAt = createdAt
-            }
-            if (typeof rawJson === 'string') {
-              const parsed: unknown = JSON.parse(rawJson)
-              if (isPlainObject(parsed) && isPlainObject(parsed['usage'])) {
-                const usage = parsed['usage']
-                if (typeof usage['input_tokens'] === 'number') totalPromptTokens += usage['input_tokens']
-                if (typeof usage['output_tokens'] === 'number') totalCompletionTokens += usage['output_tokens']
-                if (typeof usage['estimated_usd'] === 'number') estimatedCostUsd += usage['estimated_usd']
-                totalCalls += 1
-              }
-            }
-          }
-        } catch {
-          // Table may not exist on fresh or non-SQLite stores; report zero cleanly.
-        } finally {
-          roDb?.close()
-        }
-      }
+      totalCalls += 1
+      if (lastRunAt === undefined || run.created_at > lastRunAt) lastRunAt = run.created_at
     }
 
     let salienceConsolidatedCount = 0
@@ -3281,9 +3568,11 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     }
   }
 
-  private async buildLocalModelStatus(): Promise<EngineLocalModelStatus> {
-    const manager = this.controller.getLocalModelManager()
-    if (manager === undefined) {
+  private buildLocalModelStatus(
+    st: LocalModelManagerStatus | undefined,
+    localDoc: LocalManagerDoctorResult | null,
+  ): EngineLocalModelStatus {
+    if (st === undefined) {
       return {
         tier: 'tier0_bm25',
         resolvedHardwareTier: 'tier0_zero_download',
@@ -3304,15 +3593,11 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       }
     }
 
-    const [st, localDoc] = await Promise.all([
-      manager.getStatus(),
-      manager.runLocalDoctor().catch(() => null),
-    ])
     const primaryAsset = st.assets.find(a =>
       a.tier === st.resolvedHardwareTier && a.role === 'embedding' && !a.optional)
     const rerankerActive = localDoc?.rerankerHealthy === true && localDoc.rerankerEndpointUrl === st.rerankerEndpointUrl
     const activeReranker = rerankerActive ? st.assets.find(a => a.tier === st.resolvedHardwareTier && a.role === 'reranker') : undefined
-    const totalMb = primaryAsset !== undefined ? Math.round(primaryAsset.bytes / (1024 * 1024)) : 378
+    const totalMb = Math.round((primaryAsset?.bytes ?? 0) / (1024 * 1024))
     const diskMb = Math.round(st.installedDiskBytes / (1024 * 1024))
     const isTier1Active = localDoc?.embedderHealthy === true && localDoc.endpointUrl === st.runtimeEndpointUrl
     const ramMb = isTier1Active && st.runtimeState === 'running'
@@ -3331,6 +3616,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
             : 'ready'
 
     const tierOptions: EngineLocalTierOption[] = st.tiers.map((entry) => {
+      const pack = st.packs.find(item => item.hardwareTier === entry.tier)
       const diskEntryMb = Math.round(entry.totalDiskBytes / (1024 * 1024))
       let eligible = true
       let ineligibleReason: string | undefined
@@ -3354,6 +3640,8 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
         diskMb: diskEntryMb,
         ramMb: entry.estimatedRamMb,
         installed: entry.installed,
+        verified: pack?.verified,
+        offlineReady: pack?.offlineReady,
         recommended: entry.recommended,
         eligible,
         ...(ineligibleReason === undefined ? {} : { ineligibleReason }),
@@ -3379,6 +3667,8 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       runtimeInstalled: st.runtime.installed,
       runtimeReleaseTag: st.runtime.releaseTag,
       rerankerActive,
+      verified: st.packs.find(pack => pack.active)?.verified,
+      reindex: st.reindex,
       remediationAction: localDoc?.remediationAction ?? 'none',
       tiers: tierOptions,
       state,
@@ -3399,13 +3689,33 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   }
 
   /** @inheritdoc */
+  async getLocalModelStatus(): Promise<EngineLocalModelStatus> {
+    const manager = this.controller.getLocalModelManager()
+    if (manager === undefined) return this.buildLocalModelStatus(undefined, null)
+    if (this.localInventory === undefined || this.localInventory.status.resolvedHardwareTier !== manager.activeHardwareTier) {
+      const status = await manager.getStatus()
+      this.localInventory = { status, doctor: null }
+    }
+    const { status, doctor } = this.localInventory
+    return this.buildLocalModelStatus({ ...status, ...manager.getActivity() }, doctor)
+  }
+
+  /** @inheritdoc */
   async getEngineStatus(): Promise<EngineStatusSnapshot> {
-    const [llm, localModel, doctor, tokenUsage] = await Promise.all([
+    const manager = this.controller.getLocalModelManager()
+    const inventory = manager?.getStatus()
+    const diagnostics = manager === undefined || inventory === undefined
+      ? Promise.resolve(null)
+      : inventory.then(status => manager.runLocalDoctor(status)).catch(() => null)
+    const [llm, localStatus, localDoctor, doctor, tokenUsage] = await Promise.all([
       inspectOrsusLlmConfig(this.ctx, this.controller.getRoleOverrides()),
-      this.buildLocalModelStatus(),
-      this.runDoctor(),
+      inventory,
+      diagnostics,
+      this.buildDoctorReport(diagnostics),
       this.buildTokenUsageStats(),
     ])
+    if (localStatus !== undefined) this.localInventory = { status: localStatus, doctor: localDoctor }
+    const localModel = this.buildLocalModelStatus(localStatus, localDoctor)
     const storageMode = this.controller.getStorageMode()
     const embeddedPath = this.controller.getEmbeddedPath()
     const postgresHostDisplay = this.controller.getPostgresHostDisplay()
@@ -3414,6 +3724,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       storageMode,
       ...(embeddedPath === undefined ? {} : { embeddedPath }),
       postgresConfigured: postgresHostDisplay !== undefined,
+      ...this.controller.getPostgresOptions?.(),
       ...(postgresHostDisplay === undefined ? {} : { postgresHostDisplay }),
       ...(tokenUsage === undefined ? {} : { tokenUsage }),
       ...(migration === undefined ? {} : { migration }),
@@ -3507,8 +3818,17 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     }
   }
 
+  /** @inheritdoc */
+  async pendingRetainSessions(
+    scopes: readonly MemoryScope[], sessionIds: readonly string[],
+  ): Promise<readonly { scope: MemoryScope; sessionId: string }[]> {
+    const pipeline = this.controller.getPipeline()
+    const targets = await pipeline.storage.pendingRetainSessions(this.tenantId, scopes.map(orsusScopeToNamespace), sessionIds)
+    return targets.map(target => ({ scope: namespaceToOrsusScope(target.namespace), sessionId: target.sessionId }))
+  }
+
   /**
-   * Flush pending session observations into coherent v3 MemCells and run batched LLM Retain.
+   * Flush pending session observations through Retain.
    * @param resident - owning resident or scope anchor.
    * @param sessionId - session identifier to flush.
    * @param scope - optional scope override.
@@ -3584,7 +3904,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       const parsed = parsePgConnectionConfig(pgConfig.connectionString)
       engine = createPgMemoryEngine({
         ...parsed,
-        maxPoolSize: 2,
+        maxPoolSize: parsed.maxPoolSize ?? 2,
         statementTimeoutMs: 5000,
       })
       const serverVersion = await requireReadyPostgres(engine)
@@ -3609,7 +3929,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
   }
 
   /** @inheritdoc */
-  async downloadLocalModelPack(
+  downloadLocalModelPack(
     options?: {
       readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined
       readonly packId?: string | undefined
@@ -3617,124 +3937,163 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       readonly mirror?: string | undefined
     },
   ): Promise<EngineStatusSnapshot> {
-    const manager = this.controller.getLocalModelManager()
-    if (manager === undefined) return this.getEngineStatus()
-    this.downloadAbort?.abort()
-    const abort = new AbortController()
-    this.downloadAbort = abort
-    this.downloadState = 'downloading'
-    this.downloadError = undefined
     const targetTier: 'tier1_eco' | 'tier1_balanced' = options?.tier
       ?? (options?.packId?.includes('q4_k_m') === true ? 'tier1_eco' : 'tier1_balanced')
-    try {
+    return this.runLocalDownload(async (manager, signal, onProgress) => {
       await manager.installTier(targetTier, {
         provisionRuntimeIfMissing: options?.provisionRuntimeIfMissing ?? true,
         includeOptionalReranker: targetTier === 'tier1_balanced' || options?.packId?.includes('reranker') === true,
         ...(options?.mirror === undefined ? {} : { mirror: options.mirror }),
-        signal: abort.signal,
-        onProgress: (progress) => {
-          if (this.downloadAbort === abort) this.lastDownloadProgress = progress
-        },
+        signal,
+        onProgress,
       })
-      abort.signal.throwIfAborted()
-      await manager.stopRuntime()
-      abort.signal.throwIfAborted()
-      await manager.setActiveTier(targetTier)
-      abort.signal.throwIfAborted()
-      await manager.startRuntime({ tier: targetTier, signal: abort.signal })
-      if (this.downloadAbort === abort) this.downloadState = 'idle'
-    } catch (err: unknown) {
-      if (this.downloadAbort === abort) {
-        this.downloadState = abort.signal.aborted ? 'idle' : 'error'
-        this.downloadError = err instanceof Error ? err.message : String(err)
+      signal.throwIfAborted()
+      const fromTier = manager.activeHardwareTier
+      if (fromTier !== targetTier) manager.cancelBackgroundReindex()
+      await manager.startRuntime({ tier: targetTier, signal })
+      signal.throwIfAborted()
+      if (fromTier !== targetTier) {
+        manager.triggerBackgroundReindex({ fromTier, toTier: targetTier, handler: this.controller.reindexWorkSources })
       }
+    })
+  }
+
+  private async runLocalDownload(
+    transfer: (manager: OrsusLocalModelManager, signal: AbortSignal, progress: (value: LocalDownloadProgress) => void) => Promise<unknown>,
+  ): Promise<EngineStatusSnapshot> {
+    const manager = this.requireLocalModelManager()
+    this.assertDownloadIdle()
+    const abort = new AbortController()
+    const settled = Promise.withResolvers<undefined>()
+    this.download = { abort, settled: settled.promise }
+    this.downloadState = 'downloading'
+    this.downloadError = undefined
+    this.lastDownloadProgress = null
+    try {
+      await transfer(manager, abort.signal, (progress) => {
+        if (!abort.signal.aborted) this.lastDownloadProgress = progress
+      })
+      this.downloadState = 'idle'
+    } catch (err: unknown) {
+      this.downloadState = abort.signal.aborted ? 'idle' : 'error'
+      if (!abort.signal.aborted) this.downloadError = err instanceof Error ? err.message : String(err)
     } finally {
-      if (this.downloadAbort === abort) this.downloadAbort = null
+      this.download = null
+      this.lastDownloadProgress = null
+      settled.resolve(undefined)
     }
     return this.getEngineStatus()
   }
 
+  /** Stop the active installation and wait for its file and runtime operations to finish. */
+  async stopDownload(): Promise<void> {
+    const current = this.download
+    if (current === null) return
+    current.abort.abort()
+    this.requireLocalModelManager().cancelDownload()
+    await current.settled
+  }
+
   /** @inheritdoc */
   async cancelLocalModelDownload(): Promise<EngineStatusSnapshot> {
-    this.downloadAbort?.abort()
-    this.downloadAbort = null
-    this.controller.getLocalModelManager()?.cancelDownload()
+    await this.stopDownload()
+    return this.getEngineStatus()
+  }
+
+  private requireLocalModelManager(): OrsusLocalModelManager {
+    const manager = this.controller.getLocalModelManager()
+    if (manager === undefined) {
+      throw new MemoryPipelineError({ code: 'DEPENDENCY_UNAVAILABLE', message: 'Local model management is unavailable.' })
+    }
+    return manager
+  }
+
+  private assertDownloadIdle(): void {
+    if (this.download !== null) {
+      throw new MemoryPipelineError({ code: 'VERSION_CONFLICT', message: 'Cancel the current model download first.' })
+    }
+  }
+
+  private selectedPack(manager: OrsusLocalModelManager): 'tier1_eco' | 'tier1_balanced' {
+    const resolvedHardwareTier = manager.activeHardwareTier
+    if (resolvedHardwareTier === 'tier0_zero_download') {
+      throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Select a local model pack.' })
+    }
+    return resolvedHardwareTier
+  }
+
+  /** @inheritdoc */
+  async verifyLocalModelPack(options?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined }): Promise<EngineStatusSnapshot> {
+    const manager = this.requireLocalModelManager()
+    const tier = options?.tier ?? this.selectedPack(manager)
+    this.assertDownloadIdle()
+    await manager.verifyTierAssets(tier)
+    return this.getEngineStatus()
+  }
+
+  /** @inheritdoc */
+  async removeLocalModelPack(options?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined }): Promise<EngineStatusSnapshot> {
+    const manager = this.requireLocalModelManager()
+    const tier = options?.tier ?? this.selectedPack(manager)
+    this.assertDownloadIdle()
+    await manager.removeTierPack(tier)
+    this.downloadError = undefined
     this.downloadState = 'idle'
     return this.getEngineStatus()
   }
 
   /** @inheritdoc */
+  async cancelLocalModelReindex(): Promise<EngineStatusSnapshot> {
+    this.requireLocalModelManager().cancelBackgroundReindex()
+    return this.getEngineStatus()
+  }
+
+  /** @inheritdoc */
   async unloadLocalModelPack(options?: { readonly clearCache?: boolean | undefined }): Promise<EngineStatusSnapshot> {
-    this.downloadAbort?.abort()
-    this.downloadAbort = null
-    const manager = this.controller.getLocalModelManager()
-    if (manager !== undefined) {
-      if (options?.clearCache === true) {
-        await manager.uninstallTier1()
-      } else {
-        await manager.setActiveTier('tier0_zero_download')
-      }
-      this.lastDownloadProgress = null
-      this.downloadError = undefined
-      this.downloadState = 'idle'
+    const manager = this.requireLocalModelManager()
+    await this.stopDownload()
+    this.assertDownloadIdle()
+    if (options?.clearCache === true) {
+      await manager.uninstallTier1()
+    } else {
+      manager.cancelBackgroundReindex()
+      await manager.setActiveTier('tier0_zero_download')
     }
+    this.lastDownloadProgress = null
+    this.downloadError = undefined
+    this.downloadState = 'idle'
     return this.getEngineStatus()
   }
 
   /** @inheritdoc */
   async repairEngine(options: { readonly action: EngineDoctorRemediationAction }): Promise<EngineStatusSnapshot> {
-    const manager = this.controller.getLocalModelManager()
     switch (options.action) {
       case 'none':
         break
       case 'provision_runtime':
-        if (manager !== undefined) {
-          await manager.provisionRuntime({
-            onProgress: (progress) => {
-              this.lastDownloadProgress = progress
-            },
-          })
-        }
-        break
+        return this.runLocalDownload((manager, signal, onProgress) => manager.provisionRuntime({ signal, onProgress }))
       case 'install_tier1_eco':
         return this.downloadLocalModelPack({ tier: 'tier1_eco', provisionRuntimeIfMissing: true })
       case 'install_tier1_balanced':
         return this.downloadLocalModelPack({ tier: 'tier1_balanced', provisionRuntimeIfMissing: true })
       case 'start_runtime':
-        if (manager !== undefined) {
-          await manager.startRuntime()
-        }
+      case 'restart_runtime': {
+        this.assertDownloadIdle()
+        const manager = this.requireLocalModelManager()
+        if (options.action === 'restart_runtime') await manager.stopRuntime()
+        await manager.startRuntime()
         break
-      case 'restart_runtime':
-        if (manager !== undefined) {
-          await manager.stopRuntime()
-          await manager.startRuntime()
-        }
-        break
+      }
       case 'stay_tier0_low_ram':
       case 'stay_tier0_low_disk':
       case 'stay_tier0_unsupported_platform':
-        if (manager !== undefined) {
-          await manager.setActiveTier('tier0_zero_download')
-        }
-        break
+        return this.unloadLocalModelPack()
       case 'reindex_storage': {
-        const embeddedPath = this.controller.getEmbeddedPath()
-        if (this.controller.getStorageMode() === 'embedded' && embeddedPath !== undefined && existsSync(embeddedPath)) {
-          let db: DatabaseSync | undefined
-          try {
-            db = new DatabaseSync(embeddedPath)
-            const ftsTables = ['facts_fts', 'episodes_fts', 'raw_passages_fts']
-            for (const table of ftsTables) {
-              const existsRow = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?").get(table)
-              if (existsRow !== undefined) {
-                db.exec(`INSERT INTO ${table}(${table}) VALUES('rebuild')`)
-              }
-            }
-          } finally {
-            db?.close()
-          }
+        const storage = this.controller.getPipeline().storage
+        if (!(storage instanceof EmbeddedMemoryStorage)) {
+          throw new MemoryPipelineError({ code: 'DEPENDENCY_UNAVAILABLE', message: 'Local index repair requires embedded storage.' })
         }
+        storage.rebuildSearchIndexes()
         break
       }
     }
@@ -3948,6 +4307,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
     flushLifecycle.attach(ctx)
     yield ctx.effect(() => async () => {
       await flushLifecycle.dispose()
+      await engineService.stopDownload()
       await memoryService.stopAdmission()
     })
   })
@@ -3961,12 +4321,12 @@ function openEmbeddedStorageSync(
   sourceSpanMaxCodePoints: number,
 ): {
   readonly storage: CompleteMemoryStoragePort
-  readonly migrationPromise: Promise<EngineMigrationStatus | undefined>
+  readonly migrationPromise: Promise<MigrationOutcome | undefined>
   readonly close: () => Promise<void>
 } {
   const storage = createEmbeddedMemoryStorage({ dbPath: embeddedPath, angularSearch, sourceSpanMaxCodePoints })
-  const migrationPromise: Promise<EngineMigrationStatus | undefined> =
-    legacySqlitePath !== undefined && existsSync(legacySqlitePath)
+  const migrationPromise: Promise<MigrationOutcome | undefined> =
+    legacySqlitePath !== undefined && resolve(legacySqlitePath) !== resolve(embeddedPath) && existsSync(legacySqlitePath)
       ? migrateLegacyMemorySqlite(legacySqlitePath, storage, {
         tenantId,
         ignoreMissing: true,
@@ -3974,7 +4334,11 @@ function openEmbeddedStorageSync(
         migratedFromLegacy: !report.alreadyMigrated && (report.factsMigrated > 0 || report.episodesMigrated > 0),
         ...(report.backupPath === null ? {} : { legacyBackupPath: report.backupPath }),
         migratedFactsCount: report.factsMigrated,
-      })).catch(() => undefined)
+      })).catch((error: unknown): MigrationOutcome => ({
+        issue: error instanceof EmbeddedMemoryError && error.code === 'VALIDATION_FAILED'
+          ? 'invalid_database'
+          : 'import_failed',
+      }))
       : Promise.resolve(undefined)
 
   return {
@@ -4001,7 +4365,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
   const orsusHome = defaultOrsusMemoryHome()
   let storageMode: OrsusMemoryStorageMode = rawConfig.storageMode ?? 'embedded'
   const embeddedPath = rawConfig.path ?? join(orsusHome, 'memory', 'agent-memory.sqlite')
-  const legacySqlitePath = rawConfig.legacySqlitePath ?? join(orsusHome, 'memory.sqlite')
+  const legacySqlitePath = rawConfig.legacySqlitePath ?? defaultLegacySqlitePath(embeddedPath)
   let postgresUrl = rawConfig.postgresUrl
   const postgresDenseSearch = resolveDenseSearchPolicy(rawConfig.postgresDenseSearch)
   const tenantId = rawConfig.tenantId ?? DEFAULT_BRIDGE_TENANT_ID
@@ -4012,7 +4376,9 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
     bitemporalViewEnabled: rawConfig.experimental?.bitemporalViewEnabled ?? true,
   }
 
-  if (rawConfig.storageFactory === undefined && storageMode === 'postgres') parsePgConnectionConfig(postgresUrl)
+  if (rawConfig.storageFactory === undefined && (storageMode === 'postgres' || postgresUrl !== undefined)) {
+    parsePgConnectionConfig(postgresUrl)
+  }
 
   const localModelManager = new OrsusLocalModelManager({
     storageDir: rawConfig.localModelDir ?? join(orsusHome, 'models', 'memory'),
@@ -4040,7 +4406,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       readonly pipeline: MemoryPipeline
       readonly close: () => Promise<void>
     } | undefined
-    let migrationStatus: EngineMigrationStatus | undefined
+    let migrationStatus: MigrationOutcome | undefined
     let startupFailure: string | undefined
     let accepting = true
 
@@ -4096,7 +4462,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       nextPgUrl: string | undefined,
     ): Promise<{
       readonly storage: CompleteMemoryStoragePort
-      readonly migration?: EngineMigrationStatus | undefined
+      readonly migration?: MigrationOutcome | undefined
       readonly close: () => Promise<void>
     }> => {
       if (rawConfig.storageFactory !== undefined) {
@@ -4141,6 +4507,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         // Wait for any in-flight initialization before closing handles.
       })
       await storageChange
+      await engineService.stopDownload()
       await localModelManager.dispose().catch(() => {
         // Best-effort runtime shutdown.
       })
@@ -4155,6 +4522,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       pipeline: getPipeline,
       workPollMs: pipelineConfig.retain.worker_poll_ms,
       workStorageReady: () => initPromise,
+      legacyPolicyPath: rawConfig.legacySqlitePath ?? (tenantId === DEFAULT_BRIDGE_TENANT_ID ? legacySqlitePath : undefined),
       graphExpansionEnabled: () => experimental.graphPprEnabled ?? true,
       onSessionSourcesAdopted: (sessionId, resident, scope) => {
         lifecycleRef.current?.noteSessionTarget(sessionId, resident, scope, true)
@@ -4182,10 +4550,25 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
       getStorageMode: () => storageMode,
       getEmbeddedPath: () => embeddedPath,
       getPostgresHostDisplay: () => sanitizePostgresDisplay(postgresUrl),
-      getMigrationStatus: () => migrationStatus,
+      getPostgresOptions: () => {
+        if (postgresUrl === undefined || rawConfig.storageFactory !== undefined) return {}
+        const { sslMode, maxPoolSize } = parsePgConnectionConfig(postgresUrl)
+        return {
+          ...(sslMode === undefined ? {} : { postgresSslMode: sslMode }),
+          ...(maxPoolSize === undefined ? {} : { postgresMaxPoolSize: maxPoolSize }),
+        }
+      },
+      getMigrationStatus: () => migrationStatus !== undefined && 'issue' in migrationStatus ? undefined : migrationStatus,
+      getMigrationIssue: () => {
+        if (migrationStatus === undefined || !('issue' in migrationStatus)) return undefined
+        return migrationStatus.issue === 'invalid_database'
+          ? 'Legacy memory import failed. Check that the selected database is an Orsus memory.sqlite version 1–8 and restart.'
+          : 'Legacy memory import failed. Check the old database, file permissions and free disk space, then restart.'
+      },
       getRoleOverrides: () => roleOverrides,
       getExperimentalFlags: () => experimental,
       getLocalModelManager: () => localModelManager,
+      reindexWorkSources: context => memoryService.reindexWorkSources(context),
       restoreEmbeddedStorage: (backupPath, manifestTombstones) => changeStorage(async () => {
         await initPromise
         const activeStorage = getPipeline().storage
@@ -4252,6 +4635,9 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
           await previous?.close().catch(() => {
             // Best-effort close of previous storage backend.
           })
+        } else if (patch.postgresUrl !== undefined) {
+          if (rawConfig.storageFactory === undefined) parsePgConnectionConfig(patch.postgresUrl)
+          postgresUrl = patch.postgresUrl
         }
         if (patch.llmRoleOverrides !== undefined) {
           roleOverrides = { ...patch.llmRoleOverrides }

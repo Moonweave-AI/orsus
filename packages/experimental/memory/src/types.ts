@@ -2,7 +2,7 @@
 
 import type { ToolCallId } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import type { MemoryEpistemicStatus } from './engine-types.ts'
+import type { EngineSourceObservation, MemoryEpistemicStatus } from './engine-types.ts'
 import type {
   ConsolidationRunId, EpisodeId, ExtractionId, FactId, MemoryEdgeId, NotesSnapshotId, ProcedureId, ResidentId,
 } from './ids.ts'
@@ -864,10 +864,29 @@ export interface MemoryIngestionWatermark {
   readonly ingestedAt: string
 }
 
-/** Options controlling automatic multi-source workspace memory backfill. */
+/** Host-authorized workspace text. Session evidence stays in its original Session scope. */
+export type MemoryWorkspaceSource = {
+  readonly spaceId: string
+  readonly id: string
+  readonly text: string
+  /** Source recording time, or null when the source has no trusted clock. */
+  readonly recordedAt: string | null
+  /** Recheck the revision and sharing policy immediately before accepting this source. */
+  readonly readable: () => boolean
+} & (
+  | { readonly kind: 'page' | 'task' | 'project' | 'goal' | 'message' }
+  | { readonly kind: 'session'; readonly sessionId: SessionId; readonly role: 'user' | 'assistant'; readonly speaker: string }
+)
+
+/** Options for a user-requested workspace memory sync. */
 export interface MemoryBackfillOptions {
-  /** Re-ingest sources even when their watermark revision has not changed. */
+  /** Rescan unchanged revisions without bypassing retention or duplicating evidence. */
   readonly force?: boolean | undefined
+  /** Trusted host source stream. Never accepted from a remote request. */
+  readonly sources?: AsyncIterable<MemoryWorkspaceSource> | undefined
+  /** Revalidate the invoking peer and Space membership throughout a sync. */
+  readonly authorize?: (() => void) | undefined
+  readonly signal?: AbortSignal | undefined
   /** Primary Space identifier to associate with workspace records lacking an explicit Space id. */
   readonly spaceId?: string | undefined
   /** Authenticated human principal id used for global preferences and personal sessions. */
@@ -876,9 +895,11 @@ export interface MemoryBackfillOptions {
   readonly maxItemsPerSource?: number | undefined
 }
 
-/** Summary metrics returned after one automatic multi-source workspace backfill pass. */
+/** Summary of a workspace pass. Newly accepted sources can precede asynchronous extraction. */
 export interface MemoryBackfillResult {
   readonly processedSources: number
+  readonly ingestedSources?: number | undefined
+  readonly skippedSources?: number | undefined
   readonly ingestedFacts: number
   readonly ingestedEdges: number
   readonly ingestedEpisodes: number
@@ -929,6 +950,8 @@ export interface MemoryFactHistory {
   readonly factId: FactId
   /** Ordered version chain from newest descendant to oldest ancestor. */
   readonly versions: readonly MemoryFact[]
+  /** Authorized observations cited by the visible versions, when the provider can supply them. */
+  readonly sourceObservations?: readonly EngineSourceObservation[] | undefined
   /** Lifecycle audit events recorded against any version in this lineage. */
   readonly lifecycleEvents: readonly MemoryLifecycleEvent[]
 }

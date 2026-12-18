@@ -25,6 +25,8 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
+Desktop 配置启用 Electron 进程间通信时，获准使用本机浏览器的工具与停靠面板共用智能体的独立标签页。容器和远程目标仍使用绑定环境中的浏览器。此模式下缺少桌面标签页提供方时，本机导航会被阻止。
+
 岗位模板采用 `resident` 智能体预设，提供内置技能、技能读取工具、命令行、文件、文件搜索与网页工具，以及会话待办工具。获准的章程选择启用的插件、技能和已配置的 MCP 服务，由[插件权限](../autonomy/README.zh.md)决定哪些调用可以执行。
 
 自动化规则创建会话使用专用提示词起草事件、条件和动作。用户审核提案并选择适用的 Space 后即可启用规则。
@@ -60,7 +62,7 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 
 | 行 | 包 | 作用 |
 |---|---|---|
-| `resident`、`autonomy`、`human-inbox`、`memory-pipeline`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行；`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、记忆、人工审批和档案控制器。 |
+| `resident`、`autonomy`、`human-inbox`、`memory-pipeline`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行。`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、自动查找当前 profile 旧数据库的记忆服务、人工审批和档案控制器。 |
 | `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。`workforce` 把 `ORSUS_API_KEY` 列为常驻成员无需授权即可读取；其他凭据都需要授权。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives` | [`objectives`](../objectives/README.zh.md) | 共享目标。 |

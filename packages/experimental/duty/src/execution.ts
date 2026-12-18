@@ -13,12 +13,6 @@ import type { ActivatedDecision, CoalescedDecision, DutyTriggerExperiment, Trigg
 
 declare module '@moonweaveai/orsus-llm' {
   interface MessageSourceMap {
-    /** Memory the Host recalled for an idle resident thread; never owner input. */
-    'memory-recall': {
-      readonly kind: 'memory-recall'
-      /** `untrusted` when any recalled fact is untrusted, otherwise `internal`. */
-      readonly trust: 'internal' | 'untrusted'
-    }
     'duty-trigger': {
       readonly kind: 'duty-trigger'
       readonly dutyId?: string | undefined

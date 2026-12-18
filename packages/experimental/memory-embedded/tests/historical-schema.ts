@@ -20,6 +20,9 @@ export function removeIndexedSearchFixture(db: DatabaseSync): void {
     DROP TABLE IF EXISTS trajectory_preconditions;
     DROP INDEX IF EXISTS trajectories_recent_idx;
     DROP INDEX IF EXISTS fact_versions_normalized_subject_idx;
+    DROP INDEX IF EXISTS fact_versions_literal_page_idx;
+    DROP INDEX IF EXISTS fact_versions_validity_page_idx;
+    DROP INDEX IF EXISTS fact_versions_predecessor;
     DROP INDEX IF EXISTS memcells_temporal_effective_start_idx;
     DROP INDEX IF EXISTS jobs_active_retain_session_idx;
   `)

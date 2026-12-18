@@ -48,6 +48,8 @@ OpenAI bindings with Structured Outputs enabled use a closed response schema, wi
 
 Structured output is validated JSON exposed as `unknown`. Check `FourLayerValidationResult.valid` before decoding `parsed`. Decode `StructuredGenerationResult.data` with the task’s existing parser or narrow the fields you consume. The gateway and pipeline model port validate responses without inferring a TypeScript result from the supplied schema.
 
+Activating an installed pack verifies each local asset before contacting a download mirror. Tier 0 retrieval skips model inventory scans. A status refresh can reuse one inventory for both the pack list and runtime diagnostics.
+
 <a id="model-experience"></a>
 ## Model Experience
 

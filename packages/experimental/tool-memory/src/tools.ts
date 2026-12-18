@@ -3,8 +3,8 @@
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { AutonomyService, InboxItemId, MemoryConfirmationRequest } from '@moonweaveai/orsus-experimental-autonomy'
 import {
-  FactId, MemoryError, ResidentId, defaultScopeForResident, isTrustAtLeast, leastTrusted, resolveCanonicalMemoryScopes,
-  type CanonicalMemoryScopes, type ConsolidationOptions, type EngineBitemporalFactVersion,
+  FactId, MemoryError, ResidentId, leastTrusted, scopeKey,
+  type ConsolidationOptions, type EngineBitemporalFactVersion,
   type EngineDeletionClosureReceipt, type EngineEvidenceCandidate, type EngineEvidenceSearchResult,
   type EngineRetainReceipt, type EngineSourceCitation, type MemoryBundle, type MemoryEpisodeItem,
   type MemoryItem, type MemoryKind, type MemoryProcedureItem, type MemoryReaderReceipt,
@@ -18,6 +18,7 @@ import type { Session, SessionEvent, SessionSeq } from '@moonweaveai/orsus-sessi
 import { defineTool, type ToolDefinition, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import type { ResidentMemoryLink } from '@moonweaveai/orsus-experimental-resident'
+import { resolveMemoryCaller, type MemoryCaller } from './caller.ts'
 import { MemoryToolError } from './errors.ts'
 import { checkEntities, checkRecallLimit, checkText, checkTokenBudget, parseAsOf, parseValidFrom, type MemoryToolLimits } from './limits.ts'
 import {
@@ -121,34 +122,10 @@ function agentOf(exec: ToolRunContext): Agent {
   return exec.agent
 }
 
-interface CallerContext {
-  readonly resident: ResidentId
-  readonly isResident: boolean
-  readonly sessionId: string
-  readonly canonical: CanonicalMemoryScopes
-  readonly defaultWriteScope: MemoryScope
-}
+type CallerContext = MemoryCaller
 
-async function resolveCaller(deps: MemoryToolDeps, agent: Agent): Promise<CallerContext> {
-  const sessionId = String(agent.session.id)
-  const meta = (agent.session as { readonly meta?: { readonly cwd?: string; readonly spaceId?: string } }).meta
-  const cwd = typeof meta?.cwd === 'string' ? meta.cwd : undefined
-  const spaceId = typeof meta?.spaceId === 'string' ? meta.spaceId : undefined
-  const link = deps.services.residentMemory
-  const resident = link === undefined ? undefined : await link.residentOf(agent.session.id)
-  const canonical = resolveCanonicalMemoryScopes({
-    spaceId,
-    residentId: resident,
-    sessionId,
-    cwd,
-  })
-  return {
-    resident: resident ?? canonical.ownerId,
-    isResident: resident !== undefined,
-    sessionId,
-    canonical,
-    defaultWriteScope: canonical.defaultWriteScope,
-  }
+function resolveCaller(deps: MemoryToolDeps, agent: Agent): Promise<CallerContext> {
+  return resolveMemoryCaller(agent.ctx, deps.services.residentMemory, agent.session)
 }
 
 function buildRecallScopes(
@@ -168,10 +145,13 @@ function resolveWriteScope(
   layer?: MemoryScopeLayer,
   scopeId?: string,
 ): MemoryScope {
-  if (layer === undefined) return caller.defaultWriteScope
+  const target = layer === undefined ? caller.defaultWriteScope : caller.canonical.writeScopes[layer]
   const trimmed = scopeId?.trim()
-  if (trimmed !== undefined && trimmed !== '') return { layer, id: trimmed }
-  return caller.canonical.writeScopes[layer]
+  if ((trimmed !== undefined && trimmed !== target.id)
+    || !caller.canonical.readScopes.some(scope => scopeKey(scope) === scopeKey(target))) {
+    throw new MemoryToolError('Choose a memory scope belonging to this Session or omit the target.', 'MEMORY_TOOL_INVALID_ARGUMENT')
+  }
+  return target
 }
 
 /**
@@ -493,6 +473,29 @@ function isEngineNotFoundError(error: unknown): boolean {
   return error.code === 'NOT_FOUND' || error.code === 'MEMORY_FACT_NOT_FOUND'
 }
 
+async function currentForgetTarget(
+  engine: OrsusMemoryEngineService, caller: CallerContext, factId: string, at: Date,
+): Promise<EngineBitemporalFactVersion> {
+  const instant = at.toISOString()
+  try {
+    const history = await engine.getBitemporalHistory(caller.resident, factId, {
+      scopes: caller.canonical.readScopes,
+      validAt: instant,
+      recordedAt: instant,
+    })
+    const current = history.versions.find(version => version.factId === factId
+      && version.retentionStatus === 'active' && version.recordedTo === null
+      && version.epistemicStatus !== 'invalidated' && version.epistemicStatus !== 'superseded'
+      && Date.parse(version.validFrom) <= at.getTime()
+      && (version.validTo === null || Date.parse(version.validTo) > at.getTime())
+      && caller.canonical.readScopes.some(scope => scopeKey(scope) === scopeKey(version.scope)))
+    if (current !== undefined) return current
+  } catch (error) {
+    if (!isEngineNotFoundError(error)) throw error
+  }
+  throw new MemoryError('No current fact matches this request.', 'MEMORY_FACT_NOT_FOUND', { fact: FactId(factId) })
+}
+
 function recalledBundle(
   limit: number,
   bundle: MemoryBundle,
@@ -693,7 +696,7 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         }
       }
 
-      if (engine !== undefined && parsedAsOf !== undefined) {
+      if (engine !== undefined && !hasTypedFilter && parsedAsOf !== undefined && args.withGaps !== true) {
         const asOfResult = await engine.queryFactsAsOf(caller.resident, {
           validAt: parsedAsOf.validAtIso,
           ...(parsedAsOf.recordedAtIso === undefined ? {} : { recordedAt: parsedAsOf.recordedAtIso }),
@@ -701,48 +704,33 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
           scopes: effectiveScopes,
           limit,
         })
-        const evidence = args.withGaps === true
-          ? await engine.searchWithEvidenceGaps(caller.resident, {
-            query,
-            scopes: effectiveScopes,
-            validAt: parsedAsOf.validAtIso,
-            ...(parsedAsOf.recordedAtIso === undefined ? {} : { recordedAt: parsedAsOf.recordedAtIso }),
-            tokenBudget,
-          })
-          : undefined
-        const mappedFacts = asOfResult.facts
-          .map(mapEngineAsOfFact)
-          .filter(fact => args.minTrust === undefined || isTrustAtLeast(fact.trust, args.minTrust))
-          .slice(0, limit)
-        const trustInputs: Trust[] = mappedFacts.map(fact => fact.trust)
-        if (evidence !== undefined) trustInputs.push(deriveEvidenceTrustFloor(evidence))
-        const [firstTrust, ...restTrust] = trustInputs
-        const trustFloor: Trust = firstTrust === undefined ? 'verified' : leastTrusted([firstTrust, ...restTrust])
+        let tokens = 0
+        const available = asOfResult.facts.filter(fact => fact.paused !== true)
+        const mappedFacts = available.slice(0, limit).flatMap((fact) => {
+          const cost = Math.ceil(fact.statement.length / 4)
+          if (tokens + cost > tokenBudget) return []
+          tokens += cost
+          return [mapEngineAsOfFact(fact)]
+        })
+        const trustFloor = leastTrusted(['verified', ...mappedFacts.map(fact => fact.trust)])
         enforceUntrustedTurnMark(trustFloor)
         const elapsed = Math.max(0, now().getTime() - startedMs)
-        const tokens = evidence === undefined
-          ? mappedFacts.reduce((sum, fact) => sum + Math.ceil(fact.statement.length / 4), 0)
-          : (evidence.renderedContext === '' ? 0 : evidence.tokenBudgetUsed)
         return {
           limit,
           count: mappedFacts.length,
           trustFloor,
           tokens,
-          omitted: Math.max(0, asOfResult.facts.length - mappedFacts.length),
+          omitted: available.length - mappedFacts.length,
           asOf: { validAt: asOfResult.validAt, recordedAt: asOfResult.recordedAt },
           facts: mappedFacts,
           episodes: [],
           contradictions: [],
-          ...(evidence?.renderedContext === undefined ? {} : { context: evidence.renderedContext }),
-          ...(evidence === undefined ? {} : { unresolvedGaps: [...evidence.unresolvedGaps] }),
-          ...(evidence?.readerReceipt === undefined ? {} : { readerReceipt: serializeReaderReceipt(evidence.readerReceipt) }),
-          ...(evidence?.sourceEvidence === undefined ? {} : { sourceEvidence: serializeSourceEvidence(evidence.sourceEvidence) }),
           trace: serializeTrace({
             query,
             scopesSearched: effectiveScopes,
-            seedEntities: entities ?? [],
-            pprHops: evidence?.pprPaths?.length ? Math.max(...evidence.pprPaths.map(path => path.hops)) : 0,
-            candidatesEvaluated: asOfResult.facts.length + (evidence?.candidates.length ?? 0),
+            seedEntities: [],
+            pprHops: 0,
+            candidatesEvaluated: available.length,
             scoreBreakdown: [],
             contradictionsDetected: 0,
             tokenBudgetUsed: tokens,
@@ -752,16 +740,20 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         }
       }
 
-      if (engine !== undefined && (args.withGaps === true || !hasTypedFilter)) {
+      if (engine !== undefined && !hasTypedFilter) {
+        const cutoffs = parsedAsOf === undefined ? undefined : {
+          validAt: parsedAsOf.validAtIso,
+          ...(parsedAsOf.recordedAtIso === undefined ? {} : { recordedAt: parsedAsOf.recordedAtIso }),
+        }
         const evidence = await engine.searchWithEvidenceGaps(caller.resident, {
           query,
           scopes: effectiveScopes,
+          ...cutoffs,
           tokenBudget,
         })
         const allFactCandidates = evidence.candidates
           .filter(candidate => candidate.objectKind === 'fact')
           .map(mapEngineCandidateFact)
-          .filter(fact => args.minTrust === undefined || isTrustAtLeast(fact.trust, args.minTrust))
         const mappedFacts = allFactCandidates.slice(0, limit)
         const trustFloor = deriveEvidenceTrustFloor(evidence)
         enforceUntrustedTurnMark(trustFloor)
@@ -776,6 +768,7 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
           facts: mappedFacts,
           episodes: [],
           contradictions: [],
+          ...(cutoffs === undefined ? {} : { asOf: cutoffs }),
           ...(evidence.renderedContext === undefined ? {} : { context: evidence.renderedContext }),
           unresolvedGaps: [...evidence.unresolvedGaps],
           ...(evidence.readerReceipt === undefined ? {} : { readerReceipt: serializeReaderReceipt(evidence.readerReceipt) }),
@@ -1005,55 +998,21 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
 
       const engine = services.memoryEngine
       if (engine !== undefined) {
-        let pendingReceipt: { readonly id: string; readonly status: 'pending' | 'already-pending' } | undefined
-        let targetScope: MemoryScope
-        if (caller.isResident && services.residentMemory !== undefined) {
-          pendingReceipt = await services.residentMemory.requestForget({
-            resident: caller.resident,
-            fact: FactId(factId),
-            reason,
-            source,
-          })
-          targetScope = defaultScopeForResident(caller.resident)
-          try {
-            const history = await engine.getBitemporalHistory(caller.resident, factId, {
-              scopes: caller.canonical.readScopes,
-            })
-            const activeVersion = history.versions.find(version => version.retentionStatus === 'active' && version.recordedTo === null)
-            if (activeVersion !== undefined) targetScope = activeVersion.scope
-          } catch (error: unknown) {
-            if (!isEngineNotFoundError(error)) throw error
-          }
-        } else {
-          let history
-          try {
-            history = await engine.getBitemporalHistory(caller.resident, factId, {
-              scopes: caller.canonical.readScopes,
-            })
-          } catch (error: unknown) {
-            if (isEngineNotFoundError(error)) {
-              throw new MemoryError('No current fact matches this request.', 'MEMORY_FACT_NOT_FOUND', { fact: FactId(factId) })
-            }
-            throw error
-          }
-          const activeVersion = history.versions.find(version => version.retentionStatus === 'active' && version.recordedTo === null)
-          if (activeVersion === undefined) {
-            throw new MemoryError('No current fact matches this request.', 'MEMORY_FACT_NOT_FOUND', { fact: FactId(factId) })
-          }
-          targetScope = activeVersion.scope
-        }
-
         const approval = deps.approval?.()
+        if (approval === undefined && caller.isResident && services.residentMemory !== undefined) {
+          const pending = await services.residentMemory.requestForget({
+            resident: caller.resident, fact: FactId(factId), reason, source,
+          })
+          return { requestId: pending.id, factId, status: pending.status }
+        }
+        const target = await currentForgetTarget(engine, caller, factId, now())
         if (approval === undefined) {
-          if (pendingReceipt !== undefined) {
-            return { requestId: pendingReceipt.id, factId, status: pendingReceipt.status }
-          }
           throw new MemoryToolError(
             `Forgetting fact ${factId} with closure requires human approval, and no approval service is available. The fact remains stored.`,
             'MEMORY_TOOL_APPROVAL_UNAVAILABLE',
           )
         }
-
+        exec.signal.throwIfAborted()
         let outcome: MemoryForgetApprovalOutcome
         try {
           outcome = await approval.request({
@@ -1080,13 +1039,26 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
 
         switch (outcome) {
           case 'allowed-once': {
-            const receipt = await engine.forgetWithClosure(caller.resident, {
+            exec.signal.throwIfAborted()
+            const latest = await resolveCaller(deps, agent)
+            const activeEngine = services.memoryEngine
+            if (latest.resident !== caller.resident || activeEngine === undefined) {
+              throw new MemoryToolError('The memory owner or service changed during review. Request approval again.', 'MEMORY_TOOL_FORGET_DENIED')
+            }
+            const current = await currentForgetTarget(activeEngine, latest, factId, now())
+            if (current.revision !== target.revision || current.recordedFrom !== target.recordedFrom
+              || current.statement !== target.statement
+              || scopeKey(current.scope) !== scopeKey(target.scope)) {
+              throw new MemoryToolError('The fact changed during review. Request approval again.', 'MEMORY_TOOL_FORGET_DENIED')
+            }
+            exec.signal.throwIfAborted()
+            const receipt = await activeEngine.forgetWithClosure(caller.resident, {
               factIds: [factId],
-              scope: targetScope,
+              scope: target.scope,
               reason,
             })
             return {
-              requestId: pendingReceipt?.id ?? receipt.deletionReceiptId,
+              requestId: receipt.deletionReceiptId,
               factId,
               status: 'forgotten' as const,
               restorable: false,
@@ -1118,7 +1090,7 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         return { requestId: receipt.id, factId, status: receipt.status }
       }
       const at = now()
-      await services.memory.correctFact(caller.resident, FactId(factId), at, reason, { kind: 'agent', resident: caller.resident })
+      await services.memory.correctFact(caller.resident, FactId(factId), at, reason, { kind: 'agent', resident: caller.resident }, caller.canonical.readScopes)
       return {
         requestId: `archive-${factId}`,
         factId,
@@ -1164,6 +1136,9 @@ export function createMemoryTools(deps: MemoryToolDeps): [ToolDefinition, ToolDe
         throw new MemoryToolError(`windowHours must be a positive integer, got ${hours}`, 'MEMORY_TOOL_INVALID_ARGUMENT')
       }
       const scope = resolveWriteScope(caller, args.layer, args.scopeId)
+      if (args.promoteToLayer === undefined && args.promoteToScopeId !== undefined) {
+        throw new MemoryToolError('Specify promoteToLayer with promoteToScopeId.', 'MEMORY_TOOL_INVALID_ARGUMENT')
+      }
       const promoteToScope = args.promoteToLayer === undefined
         ? undefined
         : resolveWriteScope(caller, args.promoteToLayer, args.promoteToScopeId)

@@ -3,29 +3,32 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/tool-memory/README.md
 /:
-  en: bfa7f5ee58b1afa8
-  zh: bc3ae0bf8236cbf1
+  en: f5644c2dbad28bc8
+  zh: 9d121d29df16269a
 /moonweaveai-orsus-experimental-tool-memory:
   en: 5c2de9ce75f7a22d
   zh: 682a79e41d1af881
 /moonweaveai-orsus-experimental-tool-memory/summary:
-  en: bf0c87bc2d0b3c09
-  zh: f3df1e272950e5e3
+  en: 174164bb6ca54e74
+  zh: b1d2191c55c1f77d
 /moonweaveai-orsus-experimental-tool-memory/table-of-contents:
   en: d152484eb41ac6b4
   zh: 1db86285abf6c499
 /moonweaveai-orsus-experimental-tool-memory/use-this-package:
-  en: d0bcc4ebec31a71f
-  zh: 1f247e7ed190c35b
+  en: 36f18eec822b4f9c
+  zh: ef323179d1fd3158
 /moonweaveai-orsus-experimental-tool-memory/use-this-package/what-the-tools-do:
-  en: e862bc7efc2c2974
-  zh: 8a50f253058acc2c
-/moonweaveai-orsus-experimental-tool-memory/use-this-package/forget-request-validation:
-  en: dabbc901f78d7877
-  zh: b10fa873306e205c
+  en: 8d8b260ea12aaeae
+  zh: 2aca52f25e019fda
+/moonweaveai-orsus-experimental-tool-memory/use-this-package/every-turn-memory:
+  en: 9102299ed529d15d
+  zh: bd6088d75eec9af2
+/moonweaveai-orsus-experimental-tool-memory/use-this-package/mcp-access-and-forget-requests:
+  en: 745dc9901e87e93a
+  zh: ed72a0cdb526e075
 /moonweaveai-orsus-experimental-tool-memory/understand-the-implementation:
-  en: 44fab4c55c58e399
-  zh: c5ba65837aa18ae6
+  en: dc84fa8625afcded
+  zh: f70c447322117c97
 /moonweaveai-orsus-experimental-tool-memory/further-exploration:
   en: 9b991a300dc380ce
   zh: cbf4d58abd03fba8
@@ -68,9 +71,21 @@
 /moonweaveai-orsus-experimental-tool-memory/model-experience/request-forget-tool/kv-cache-effect:
   en: 3bdffbf4854f2185
   zh: 8f197fed0f4310c6
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recalled-memory:
+  en: 479ab2a0cefda9e0
+  zh: 503a0cf7b871a381
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recalled-memory/what-the-model-sees:
+  en: e41a898d26023f65
+  zh: c78b0b0615f25b20
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recalled-memory/token-effect:
+  en: ea2cefac57acb769
+  zh: 630d345aacb241b7
+/moonweaveai-orsus-experimental-tool-memory/model-experience/recalled-memory/kv-cache-effect:
+  en: 4dbe762343467ae2
+  zh: 55fc78affc7eeb86
 /moonweaveai-orsus-experimental-tool-memory/known-limitations-and-deferred-work:
-  en: bee4b14863b49ac2
-  zh: bd00dea3f3ff216b
+  en: 906f64aa97e777f0
+  zh: 3aaf0a6cea846106
 /moonweaveai-orsus-experimental-tool-memory/known-limitations-and-deferred-work/dev-note:
   en: 0a1253c6f7b5e8b9
   zh: 9f56528562c7c914

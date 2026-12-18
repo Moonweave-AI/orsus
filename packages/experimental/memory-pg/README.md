@@ -93,6 +93,14 @@ Migration `014` scopes observation sequences, session and working state, and fin
 
 Migration `011` records the observation IDs behind working-state fields. Ingest updates the projection under the session sequence lock. Reads check live sources within the requested namespace and session. Deletion removes revoked contributions, and backup replay clears working state for affected sessions.
 
+`PgConnectionConfig.sslMode` accepts `disable`, `prefer`, `require` and `verify-full`. All enabled modes require verified TLS without falling back to plaintext. Omitting the option leaves TLS selection to the driver. `statementTimeoutMs` also bounds connection establishment.
+
+`listVisibleFactPage` uses recording order by default. With `listing`, it filters authorized fact revisions by literal search text, metadata and scoped pin and pause controls before applying the page limit. The continuation key pairs the descending validity start with the ascending fact ID.
+
+With `conflictCandidates`, the query selects disputes and competing values in single-valued slots. Updating a fact copies its explicit pin and pause settings in the same transaction. If the successor retains every source observation, it takes over the pause so resuming it also releases those sources. A filtered withdrawal rechecks the pin at commit.
+
+Migration `036` indexes `supersedes_fact_id` on open recording intervals. The `lineageOf` selector follows predecessors and successors in the selected fact’s tenant and namespace.
+
 <a id="model-experience"></a>
 ## Model Experience
 

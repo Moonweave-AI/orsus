@@ -32,6 +32,7 @@ import type {
   MemoryEntitySummaryPatch,
   MemoryEntitySummaryQuery,
   MemoryEpisode,
+  MemoryExtractionSource,
   MemoryEpisodeItem,
   MemoryEpisodeQuery,
   MemoryExtraction,
@@ -65,6 +66,7 @@ import type {
   TurnExtractionInput,
   TurnExtractionResult,
 } from './types.ts'
+import type { ContextFormed } from '@moonweaveai/orsus-llm'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { OrsusMemoryEngineService } from './engine-types.ts'
 import type { FactId, MemoryEdgeId, ProcedureId, ResidentId } from './ids.ts'
@@ -167,6 +169,17 @@ export interface MemoryExtractionEvidence {
    * with the expected extraction or are malformed.
    */
   verifyCommittedExtraction(expected: MemoryExtraction): Promise<boolean>
+}
+
+declare module '@moonweaveai/orsus-llm' {
+  interface MessageSourceMap {
+    /** Memory the Host recalled and logged ahead of a model request; never owner input. */
+    'memory-recall': {
+      readonly kind: 'memory-recall'
+      /** `untrusted` when any recalled item is untrusted, otherwise `internal`. */
+      readonly trust: 'internal' | 'untrusted'
+    } & ContextFormed
+  }
 }
 
 declare module '@moonweaveai/cordis' {
@@ -316,6 +329,7 @@ export abstract class MemoryService extends Service {
    * @param at - first instant at which the fact no longer holds.
    * @param reason - why the fact is withdrawn, recorded with the invalidation.
    * @param actor - who withdraws it, recorded with the invalidation.
+   * @param scopes - scopes authorized for this withdrawal. Omit for resident ownership.
    * @returns after the invalidation is durable.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.
    */
@@ -325,6 +339,7 @@ export abstract class MemoryService extends Service {
     at: Date,
     reason: string,
     actor: MemoryActor,
+    scopes?: readonly MemoryScope[],
   ): Promise<void>
 
   /**
@@ -334,12 +349,13 @@ export abstract class MemoryService extends Service {
    * @param resident - resident that owns the fact.
    * @param fact - fact id to confirm.
    * @param at - requested instant at which the verified copy holds; clamped to at least the fact's `validFrom`.
+   * @param scopes - scopes authorized for confirmation. An empty list admits no facts.
    * @returns the id of the verified copy.
    * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
    * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date or the fact has a scheduled end (`invalidAt` in the
    * future), which a verified copy could not keep. Nothing changes.
    */
-  async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+  async confirmFact(resident: ResidentId, fact: FactId, at: Date, scopes?: readonly MemoryScope[]): Promise<FactId> {
     if (Number.isNaN(at.getTime())) {
       throw new MemoryError('memory: the confirmation time is an invalid date', 'MEMORY_INVALID_REQUEST', { fact })
     }
@@ -348,6 +364,10 @@ export abstract class MemoryService extends Service {
       const page = await this.listCurrent(resident, { limit: CONFIRM_SCAN_PAGE, ...after === undefined ? {} : { after } })
       const found = page.items.find(item => item.id === fact)
       if (found !== undefined) {
+        const target = found.scope ?? defaultScopeForResident(resident)
+        if (scopes !== undefined && !scopes.some(scope => scope.layer === target.layer && scope.id === target.id)) {
+          throw new MemoryError('The fact is unavailable.', 'MEMORY_FACT_NOT_FOUND', { fact })
+        }
         if (found.invalidAt !== undefined) {
           throw new MemoryError(
             `memory: fact ${fact} has a scheduled end, so it cannot be confirmed; let it expire or correct it`,
@@ -360,6 +380,8 @@ export abstract class MemoryService extends Service {
           ...found.scope === undefined ? {} : { scope: found.scope },
           ...found.kind === undefined ? {} : { kind: found.kind },
           ...found.pinned === undefined ? {} : { pinned: found.pinned },
+          ...found.tags === undefined ? {} : { tags: found.tags },
+          ...found.metadata === undefined ? {} : { metadata: found.metadata },
           statement: found.statement,
           entities: found.entities,
           ...found.entity === undefined ? {} : { entity: found.entity },
@@ -446,6 +468,16 @@ export abstract class MemoryService extends Service {
    * @returns a disposer that retires the worker and waits for its claimed step before dependency teardown.
    */
   registerWorkSourceProjection?(residents: () => readonly ResidentId[]): () => Promise<void>
+
+  /**
+   * Publish the original text of one completed conversation turn in `scope` and queue normal memory derivation for it.
+   * The provider derives facts from the published text later, in the same scope.
+   * @param scope - scope that owns the published text and the facts derived from it.
+   * @param session - Session whose committed events supplied the sources.
+   * @param sources - the turn's eligible user and assistant events in Session sequence order.
+   * @returns after the sources are durable or excluded by an earlier deletion.
+   */
+  retainConversationTurn?(scope: MemoryScope, session: SessionId, sources: readonly MemoryExtractionSource[]): Promise<void>
 
 
   /**
@@ -625,10 +657,11 @@ export abstract class MemoryService extends Service {
    * @param resident - owning Resident or authorized scope anchor.
    * @param fact - fact id to toggle.
    * @param pinned - desired pinned flag.
+   * @param _scopes - scopes authorized for pinning or unpinning. Omit for resident ownership.
    * @returns after the flag is persisted.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pinning.
    */
-  setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean): Promise<void> {
+  setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean, _scopes?: readonly MemoryScope[]): Promise<void> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support pinning fact ${fact} (${String(pinned)}) for resident "${resident}"`,
       'MEMORY_INVALID_REQUEST',
@@ -641,10 +674,11 @@ export abstract class MemoryService extends Service {
    * @param resident - owning Resident or authorized scope anchor.
    * @param fact - archived fact id to restore.
    * @param at - instant the restored copy holds from.
+   * @param _scopes - scopes authorized for restoration. Omit for resident ownership.
    * @returns id of the restored active fact.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support restoration.
    */
-  restoreFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId> {
+  restoreFact(resident: ResidentId, fact: FactId, at: Date, _scopes?: readonly MemoryScope[]): Promise<FactId> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support restoring fact ${fact} at ${at.getTime()} for resident "${resident}"`,
       'MEMORY_INVALID_REQUEST',
@@ -659,6 +693,7 @@ export abstract class MemoryService extends Service {
    * @param loserFactIds - conflicting facts to withdraw.
    * @param at - invalidation instant.
    * @param actor - actor recording the resolution.
+   * @param _scopes - scopes authorized for the winner and every loser. Omit for resident ownership.
    * @returns after the resolution is committed.
    * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support conflict resolution.
    */
@@ -668,6 +703,7 @@ export abstract class MemoryService extends Service {
     loserFactIds: readonly FactId[],
     at: Date,
     actor: MemoryActor,
+    _scopes?: readonly MemoryScope[],
   ): Promise<void> {
     return Promise.reject(new MemoryError(
       `memory: the provider does not support contradiction resolution (${winnerFactId} vs ${loserFactIds.length} at ${at.getTime()} by ${actor.kind}) for resident "${resident}"`,
@@ -820,9 +856,9 @@ export abstract class MemoryService extends Service {
   }
 
   /**
-   * Trigger a watermarked incremental multi-source backfill across workspace pages, comms, tasks, goals, and sessions.
-   * Providers without automatic workspace backfill return a zero-count summary.
-   * @param _options - optional force flag, primary Space id, and principal id.
+   * Sync host-authorized workspace sources on explicit request.
+   * Providers without workspace ingestion return a zero-count summary.
+   * @param _options - Space, verified caller, authorized source stream and cancellation.
    * @returns summary counts of ingested records and skipped watermarks.
    */
   // oxlint-disable-next-line typescript/require-await -- base implementation returns empty summary asynchronously
@@ -839,10 +875,11 @@ export abstract class MemoryService extends Service {
 
   /**
    * Check whether at least one workspace ingestion watermark has been recorded.
-   * @returns true when initial workspace backfill has already run.
+   * @param _spaceId - limit the check to shared workspace evidence for this Space.
+   * @returns true when workspace evidence has been recorded.
    */
   // oxlint-disable-next-line typescript/require-await -- base implementation returns false asynchronously
-  async hasIngestionWatermarks(): Promise<boolean> {
+  async hasIngestionWatermarks(_spaceId?: string): Promise<boolean> {
     return false
   }
 
@@ -867,6 +904,7 @@ export abstract class MemoryService extends Service {
    * @param actor - actor recorded on invalidation or audit events.
    * @param at - operation instant.
    * @param reason - optional withdrawal reason when `action` is `'forget'`.
+   * @param scopes - scopes authorized for each action. Omit for resident ownership.
    * @returns lists of succeeded and failed fact ids.
    */
   async batchMutateFacts(
@@ -876,6 +914,7 @@ export abstract class MemoryService extends Service {
     actor: MemoryActor,
     at: Date,
     reason?: string,
+    scopes?: readonly MemoryScope[],
   ): Promise<MemoryBatchResult> {
     const succeeded: FactId[] = []
     const failed: { readonly factId: FactId; readonly reason: string }[] = []
@@ -883,25 +922,25 @@ export abstract class MemoryService extends Service {
       try {
         switch (action) {
           case 'pause':
-            await this.pauseFact(resident, factId, true)
+            await this.pauseFact(resident, factId, true, undefined, scopes)
             break
           case 'resume':
-            await this.pauseFact(resident, factId, false)
+            await this.pauseFact(resident, factId, false, undefined, scopes)
             break
           case 'pin':
-            await this.setFactPinned(resident, factId, true)
+            await this.setFactPinned(resident, factId, true, scopes)
             break
           case 'unpin':
-            await this.setFactPinned(resident, factId, false)
+            await this.setFactPinned(resident, factId, false, scopes)
             break
           case 'forget':
-            await this.correctFact(resident, factId, at, reason ?? 'Batch archived', actor)
+            await this.correctFact(resident, factId, at, reason ?? 'Batch archived', actor, scopes)
             break
           case 'restore':
-            await this.restoreFact(resident, factId, at)
+            await this.restoreFact(resident, factId, at, scopes)
             break
           case 'verify':
-            await this.confirmFact(resident, factId, at)
+            await this.confirmFact(resident, factId, at, scopes)
             break
         }
         succeeded.push(factId)

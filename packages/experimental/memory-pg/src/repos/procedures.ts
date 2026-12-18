@@ -11,6 +11,7 @@ import {
 import { AuthorizationError, DeletionEpochConflictError, ValidationError } from '../errors.ts'
 import { mintId, sha256Hex } from '../hashing.ts'
 import type { GraphRelationType, TenantContext } from '../types.ts'
+import { factReadWithdrawalClause } from './facts.ts'
 
 // Use the existing evidence JSON for source spans. Old direct edges still use typed endpoints.
 const RELATION_TOMBSTONE_FILTER = `
@@ -390,6 +391,10 @@ export class AuxiliaryRepository {
       readonly activeOnly?: boolean
       readonly includeHistory?: boolean
       readonly limit?: number
+      /** Match the bridge's stable merge of propagation and counter-evidence rows within one millisecond. */
+      readonly latestOffset?: number
+      /** Narrow ASCII candidates. The caller compares Unicode with JavaScript case folding. */
+      readonly entityHint?: string | undefined
     },
   ): Promise<{
     readonly propagationEdges: readonly AuthorizedGraphEdge[]
@@ -425,6 +430,8 @@ export class AuxiliaryRepository {
            AND re.namespace = ANY($2::text[])
            AND re.retention_status = 'active'
            AND ($4::timestamptz IS NULL OR re.created_at <= $4)
+           AND ($9::text IS NULL OR lower(re.source_id) = $9 OR lower(re.target_id) = $9
+             OR octet_length(re.source_id) <> length(re.source_id) OR octet_length(re.target_id) <> length(re.target_id))
            AND (
              $7::boolean
              OR (
@@ -442,11 +449,12 @@ export class AuxiliaryRepository {
            )
            AND ${LEGACY_RELATION_FILTER}
            AND ${RELATION_TOMBSTONE_FILTER}
-         ORDER BY re.edge_id ASC
-         LIMIT $6`,
+         ORDER BY ${query.latestOffset === undefined ? '' : "date_trunc('milliseconds', re.created_at) DESC, (re.relation_type = 'contradicts'), "}re.edge_id ASC
+         LIMIT $6 OFFSET $8`,
         [
           ctx.tenantId, scopes, validAt, recordedAt, query.activeOnly === true,
           query.limit ?? (query.activeOnly === true || query.includeHistory === true ? null : 500), query.includeHistory === true,
+          query.latestOffset ?? 0, query.entityHint || null,
         ],
       )
       const propagationEdges: AuthorizedGraphEdge[] = []
@@ -475,6 +483,73 @@ export class AuxiliaryRepository {
         }
       }
       return { propagationEdges, counterEvidenceEdges }
+    })
+  }
+
+  /**
+   * Read V9 entity pairs backed by one authorized, retained fact revision and relation.
+   * @param ctx - Authenticated tenant context.
+   * @param query - Authorized scopes, recording cutoff, optional valid time and entity, and page bounds.
+   * @returns Endpoint labels and fact times in descending recording order.
+   */
+  async listGraphIncidencePairs(ctx: TenantContext, query: {
+    readonly scopeIds: readonly string[]
+    readonly recordedAt: string
+    readonly validAt: string | undefined
+    readonly entity: string | undefined
+    readonly limit: number
+    readonly offset: number
+  }): Promise<readonly {
+    namespace: string
+    fact_id: string
+    source_id: string
+    target_id: string
+    relation_label: string
+    valid_from: Date
+    valid_to: Date | null
+    recorded_from: Date
+  }[]> {
+    if (query.scopeIds.length === 0) return []
+    const recordedAt = toUtcDate(query.recordedAt, 'recordedAt')
+    const validAt = query.validAt === undefined ? null : toUtcDate(query.validAt, 'validAt')
+    const entity = query.entity?.normalize('NFC').replace(/\s+/gu, ' ').trim() || null
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const result = await client.query<{
+        namespace: string
+        fact_id: string
+        source_id: string
+        target_id: string
+        relation_label: string
+        valid_from: Date
+        valid_to: Date | null
+        recorded_from: Date
+      }>(
+        `SELECT f.namespace, f.fact_id, f.valid_from, f.valid_to, f.recorded_from,
+                s.entity_display AS source_id, d.entity_display AS target_id, s.relation_label
+         FROM memory.fact_versions f
+         JOIN memory.memory_entity_incidences s ON s.tenant_id = f.tenant_id AND s.namespace = f.namespace
+           AND s.fact_id = f.fact_id AND s.revision = f.revision AND s.endpoint_role = 'source'
+         JOIN memory.memory_entity_incidences d ON d.tenant_id = s.tenant_id AND d.namespace = s.namespace
+           AND d.fact_version_id = s.fact_version_id AND d.fact_id = s.fact_id AND d.revision = s.revision
+           AND d.relation_label = s.relation_label AND d.endpoint_role = 'target'
+         WHERE f.tenant_id = $1 AND f.namespace = ANY($2::text[])
+           AND f.retention_status = 'active' AND s.retention_status = 'active' AND d.retention_status = 'active'
+           AND ($5::text IS NULL OR s.entity_norm = $5 OR d.entity_norm = $5)
+           AND f.recorded_from <= $3 AND (f.recorded_to IS NULL OR $3 < f.recorded_to)
+           AND s.recorded_from <= $3 AND (s.recorded_to IS NULL OR $3 < s.recorded_to)
+           AND d.recorded_from <= $3 AND (d.recorded_to IS NULL OR $3 < d.recorded_to)
+           AND CASE WHEN $4::timestamptz IS NULL THEN
+             f.valid_to IS NULL AND s.valid_to IS NULL AND d.valid_to IS NULL
+             AND f.epistemic_status NOT IN ('superseded', 'invalidated') AND f.is_latest
+           ELSE f.valid_from <= $4 AND (f.valid_to IS NULL OR $4 < f.valid_to)
+             AND s.valid_from <= $4 AND (s.valid_to IS NULL OR $4 < s.valid_to)
+             AND d.valid_from <= $4 AND (d.valid_to IS NULL OR $4 < d.valid_to) END
+           ${factReadWithdrawalClause}
+         ORDER BY f.recorded_from DESC, f.fact_id, f.revision, s.fact_version_id, s.relation_label, s.entity_norm, d.entity_norm
+         LIMIT $6 OFFSET $7`,
+        [ctx.tenantId, sortUniqueIds(query.scopeIds), recordedAt, validAt, entity, query.limit, query.offset],
+      )
+      return result.rows
     })
   }
 

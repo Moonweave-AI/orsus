@@ -58,6 +58,8 @@ PostgreSQL 和内嵌 SQLite 按写入时间对事实分页，时间相同时按�
 
 置顶和暂停是事实所属范围内彼此独立的持久控制。记忆库与历史视图会显示两项控制。暂停会在模型排序或核验前排除该事实及其来源观察记录派生的证据。组装和引用核验重新检查当前授权，并由存储层移除已撤销的证据。恢复使用仍保留的原始证据，来源已擦除时拒绝恢复。在原位置恢复嵌入式数据库时，会为墓碑重放后仍存留的事实保留较新的控制状态。
 
+按时间查看更正历史时，先沿当前可读的关联确定事实，再按生效时间和记录时间筛选每次修订。仅返回这些修订引用且在截止时刻可见的观察记录。
+
 写入在调用模型前保存会话序号区间及其段落限制。重启后恢复该区间，并复用已保存的计划和已提交的操作回执。V15 使用 `retain-plan.v7`，完成时按作用域保存 `retain-window-sources.v2` 回执。计划记录新断言的完整支持组。第 1 至第 6 版已有计划沿用原操作键和行为。独立断言与分别观察到的事件可以保留各自的标识。删除会清除受影响的计划和回执。
 
 Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每条来源的处理结果。每次观察到的断言都可由一组精确片段共同支持。等价的独立断言可以提供其他支持组。修订要求至少有一组的所有成员仍然有效。更替或撤回的终止证据单独保存。响应无法读取时，该区间记为未解决。拒绝模型输出后，受影响的观察记录可以标记为未解决，并附加 `cause: "invalid_model_result"`。持久回执保存序号、处理结果和可选原因。较早的区间缺少这类记录时仍为未知。
@@ -68,7 +70,7 @@ Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每�
 
 要求有效区间长度为正的写入若提供结束日期，结束时间必须可以解析且晚于有效起点。写入诊断 `invalid_validity_interval` 标记遭拒的区间。Retain 延期该条目及显式依赖其暂存结果的条目，保留对应原文，并可提交有独立依据且相容的条目。向核对器提供确切重复项时，Retain 核对同一作用域内的主体、谓词、限定词以及其余断言和来源字段。SQLite 与 PostgreSQL 的槽键编码可以不同，旧编码的历史记录也适用。已存储的事实标识和键保持不变。
 
-普通追加在同一事务中提交观察记录、可搜索的原文及持久派生任务。宿主仅在维护服务获授权的作用域领取任务。独立服务器为内置默认租户和默认作用域提供授权。其他租户、额外作用域或自定义身份验证需要配置 `retainWorkerPrincipals`。新写入的 HTTP 回执包含 `derivation_scheduling` 和任务 ID。`worker_unavailable` 表示原文已可搜索，该作用域仍需后台维护授权或有权限的手动批处理。原生 Resident 工作使用从当前有效 Resident 记录解析的授权。
+普通追加在同一事务中提交观察记录、可搜索的原文及持久派生任务。宿主仅在维护服务获授权的作用域领取任务。独立服务器为内置默认租户和默认作用域提供授权。其他租户、额外作用域或自定义身份验证需要配置 `retainWorkerPrincipals`。新写入的 HTTP 回执包含 `derivation_scheduling` 和任务 ID。`worker_unavailable` 表示原文已可搜索，该作用域仍需后台维护授权或有权限的手动批处理。原生 Resident 工作使用从当前有效 Resident 记录解析的授权。普通对话回合经 `retainConversationTurn` 写入调用方指定的作用域，由会话关闭或空闲时的刷新派生事实。
 
 后台服务重启后恢复符合条件的任务，并按会话序号推进 Retain。派生事实延迟时，独立的编码任务仍可完成。分段任务完成对应事实区间和该来源的场景归属后才会结算。后台服务使用 `retain.worker_observation_page_size` 限制每个新写入窗口，并通过 `retain.worker_poll_ms`、`retain.worker_lease_ms` 和 `retain.worker_retry_ms` 控制轮询、租约和重试间隔。模型失败保留在任务状态中。会话等待派生时，原文仍可搜索。`retain.session_hint_capacity` 控制进程内已完成区间的回放缓存。
 
@@ -79,6 +81,12 @@ Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每�
 <a id="profile-configuration"></a>
 ## Profile 配置
 
+Cordis 适配器在主机的 `memory_client_acl` 存储域中按租户保存客户端读写、暂停和层级限制。默认租户或指定旧库的租户仅为尚未配置的客户端导入旧策略。没有 `storageDomain` 时可读取旧策略，写入返回 `MEMORY_INVALID_REQUEST`。无法验证旧策略时拒绝客户端访问。
+
+`backfillWorkspaceMemory` 仅接收用户主动触发且通过授权的宿主来源流，在 v9 原始记录中按版本去重，先检查遗忘与撤回状态，再交给后台 Retain 处理。立即入库只处理获准访问的待办会话及其原始作用域。
+
+事实修改和批量操作限定在调用方获准访问的作用域。单值属性的争议保留候选项供审核。恢复和确认沿用原始来源。当前详情在授权范围内追溯替换前后的版本，指定时点只返回当时可见的内容。手工实体资料保存在附带来源的实体摘要中。合并别名只改变当前空间的显示名称，遗忘空间时同时删除这些别名。
+
 在 `cordis.yml` 中挂载 `OrsusMemoryEnginePlugin`（`memory-pipeline`）。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-memory-pipeline)是 Cordis 插件字段的权威 Schema 参考：
 
 | Cordis 字段 | 默认值 | 含义 |
@@ -86,7 +94,7 @@ Retain 根据通过校验的写入断言、支持片段和阻碍决定推导每�
 | `storageMode` | `'embedded'` | 存储后端（`'embedded'` 内嵌 SQLite 或 `'postgres'` PG17）。 |
 | `path` | `<ORSUS_HOME>/memory/agent-memory.sqlite` | 内嵌 SQLite 数据库路径。 |
 | `angularSearch` | 存储默认值 | 内嵌稠密角度检索参数（`probesPerSide`：1–128，`candidateLimit`：1–4096）。 |
-| `legacySqlitePath` | `<ORSUS_HOME>/memory.sqlite` | 存在时于首次启动自动迁移的旧版数据库路径。 |
+| `legacySqlitePath` | 使用 `memory/agent-memory.sqlite` 时自动查找 | 引擎在同一 profile 主目录下先查找 `memory/memory.sqlite`，缺失时再查找 `memory.sqlite`。每次仅导入一个数据库。若要选择其他来源或导入自定义数据库，请显式指定路径。导入失败时可查看数据库健康报告，重启后会重试。 |
 | `postgresUrl` | — | 非超级用户且无 `BYPASSRLS` 的 PostgreSQL 连接 URL；`storageMode` 为 `'postgres'` 时必填。 |
 | `postgresDenseSearch` | 存储默认值 | PostgreSQL 稠密检索上限（`efSearch`、`maxScanTuples`、`maxCandidates`、`candidateMultiplier`、`maxTopK`）。 |
 | `tenantId` | `'default'` | 作用域存储与回执使用的租户标识。 |
@@ -152,6 +160,12 @@ Desktop 记忆插件启动时使用词法召回。已安装并正在运行的 Ec
 - **多 Agent、API、遥测和插件（`multi-agent.ts`、`api/server.ts`、`telemetry.ts`、`cordis-bridge.ts`）**提供交接产物和流程接口、REST 端点、限制标签基数的跨度和指标，以及默认以内嵌 `node:sqlite` 为后端的 `ctx.memory` 和 `ctx.memoryEngine` Cordis 插件。
 
 会话工作状态根据用户观察记录中的 `metadata.goal` 保存目标，根据 `metadata.question` 保存未解决的问题。字符串提供显式问题，`true` 表示采用观察记录正文。近期观察记录使用已提交的序号。撤销来源会移除其对工作状态的贡献。
+
+记忆设置中的存储和模型选择只对当前进程生效。重启会重新读取启动配置，已下载的文件保留。PostgreSQL 连接测试与在线切换均读取相同的 URL 参数，包括 `pool_max`（1–128）和 [memory-pg](../memory-pg/README.zh.md) 说明的 `sslmode`。就绪检查失败时会继续使用当前后端。
+
+切换本地向量空间会加速已授权 Resident 的现有来源索引任务，进度按已完成的 Resident 数量统计。取消后允许当前页处理完毕，常规后台维护继续运行。可轮询 `getLocalModelStatus()` 读取下载、运行时和索引进度，任务结束后调用 `getEngineStatus()` 刷新模型清单、用量和诊断信息。运行时和模型下载共用同一取消流程，等待写入结束后才允许再次安装。
+
+用量统计覆盖当前存储返回的最近 1,000 次模型调用。费用只汇总有记录的美元估值。存储不提供调用历史时不显示用量。
 
 <a id="rest-api"></a>
 ## REST API

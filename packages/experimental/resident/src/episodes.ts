@@ -256,7 +256,12 @@ const CREDENTIAL_TEXT = [
   /\bsk-[\w-]{16,}|\bgh[pousr]_\w{20,}|\bAKIA[0-9A-Z]{16}/u,
 ]
 
-function admitsEvidenceText(text: string): boolean {
+/**
+ * Check whether plain text is eligible for use as memory evidence.
+ * @param text - Literal text from a readable source.
+ * @returns Whether the text is nonblank and free of known credential formats.
+ */
+export function admitsEvidenceText(text: string): boolean {
   return text.trim() !== '' && !CREDENTIAL_TEXT.some(format => format.test(text))
 }
 
@@ -275,7 +280,12 @@ function admittedUserSource(event: SessionEvent<'user/message'>): MemoryExtracti
   }
 }
 
-function collectSources(events: readonly SessionEvent[]): ReadonlyMap<SessionSeq, MemoryExtractionSource> {
+/**
+ * Collect verified user text and completed, untainted replies in event order.
+ * @param events - An authorized slice of one Session log.
+ * @returns Original text keyed by source sequence.
+ */
+export function collectSources(events: readonly SessionEvent[]): ReadonlyMap<SessionSeq, MemoryExtractionSource> {
   const sources = new Map<SessionSeq, MemoryExtractionSource>()
   let admittedUser = false
   let blockedReply = false

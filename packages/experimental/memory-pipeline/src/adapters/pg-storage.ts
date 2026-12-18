@@ -15,7 +15,7 @@ import {
   isReaderEvidenceReceipt,
   timelineSourcesFit,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
-import type { ReaderFeedbackEffects } from '@moonweaveai/orsus-experimental-memory-embedded'
+import type { EntityAliasResult, EntityAliasRow, ReaderFeedbackEffects } from '@moonweaveai/orsus-experimental-memory-embedded'
 import {
   asPgDatabaseError,
   computeContentSha256,
@@ -1223,6 +1223,14 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
   }
 
   /** @inheritdoc */
+  async pendingRetainSessions(
+    tenantId: string, namespaces: readonly QualifiedNamespace[], sessionIds: readonly string[],
+  ): Promise<readonly { namespace: QualifiedNamespace; sessionId: string }[]> {
+    const rows = await this.#engine.observations.pendingRetainSessions(this.#ctx(tenantId, namespaces), namespaces, sessionIds)
+    return rows.map(row => ({ namespace: parseQualifiedNamespace(row.namespace), sessionId: row.sessionId }))
+  }
+
+  /** @inheritdoc */
   async listSessionObservations(
     tenantId: string,
     namespace: QualifiedNamespace,
@@ -1512,6 +1520,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
   /** @inheritdoc */
   async listFacts(input: Parameters<MemoryStoragePort['listFacts']>[0]): Promise<readonly FactVersionRecord[]> {
     try {
+      const exact = input.fact_id !== undefined || input.lineage_of !== undefined || input.conflict_candidates === true
       const rows = await this.#engine.facts.listVisibleFactPage(this.#ctx(input.tenant_id, input.namespaces), {
         namespaces: input.namespaces,
         validTime: input.valid_time,
@@ -1519,10 +1528,14 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         includeSuperseded: input.include_superseded,
         includeTombstoned: input.include_tombstoned,
         activeOnly: input.activeOnly,
+        conflictCandidates: input.conflict_candidates,
+        lineageOf: input.lineage_of,
         subjectId: input.subject_id,
         slotKey: input.slot_key,
         factId: input.fact_id,
-        limit: input.limit ?? (input.fact_id === undefined ? 500 : null),
+        limit: input.limit ?? (exact ? null : 500),
+        predicate: input.predicate,
+        listing: input.listing,
         offset: input.offset ?? 0,
       })
       return rows.map(mapPgFactRow)
@@ -1647,6 +1660,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
           pgActions.push({
             kind: 'new',
             ...(entry.new_fact_id === undefined ? {} : { factId: entry.new_fact_id }),
+            ...(action.on_conflict === undefined ? {} : { onConflictValue: action.on_conflict }),
             ...(entry.on_equivalent_exists === undefined ? {} : { onEquivalentExists: entry.on_equivalent_exists }),
             namespace: input.namespace,
             cardinality: action.proposition.cardinality,
@@ -1724,6 +1738,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
           pgActions.push({
             kind: 'invalidate',
             targetFactId: action.target_fact_id,
+            requireUnpinned: action.require_unpinned,
             expectedRevision: action.expected_target_revision,
             namespace: input.namespace,
             recordedAt: input.now_iso,
@@ -2424,6 +2439,69 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
   }
 
   /** @inheritdoc */
+  async transactEntityAliases(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    edit?: (rows: readonly EntityAliasRow[]) => readonly EntityAliasRow[],
+  ): Promise<EntityAliasResult> {
+    if (edit !== undefined) await this.getScopeState(tenantId, namespace)
+    return this.#engine.conn.withTenantTransaction(this.#ctx(tenantId, [namespace]), async (client) => {
+      if (edit !== undefined) {
+        await client.query(
+          'SELECT 1 FROM memory.scope_state WHERE tenant_id = $1 AND scope_id = $2 FOR UPDATE', [tenantId, namespace],
+        )
+        const deleted = await client.query(
+          "SELECT 1 FROM memory.tombstones WHERE tenant_id = $1 AND scope_id = $2 AND target_type = 'scope' LIMIT 1",
+          [tenantId, namespace],
+        )
+        if (deleted.rows.length > 0) {
+          throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'Cannot merge entities in a deleted scope.' })
+        }
+      }
+      const result = await client.query<Omit<EntityAliasRow, 'created_at'> & { created_at: Date }>(
+        `SELECT normalized_alias, raw_alias, entity_id, created_at FROM memory.entity_aliases a
+         WHERE tenant_id = $1 AND namespace = $2 AND entity_type IN ('studio_entity', 'legacy_entity')
+           AND NOT EXISTS (SELECT 1 FROM memory.tombstones t
+             WHERE t.tenant_id = a.tenant_id AND t.scope_id = a.namespace AND t.target_type = 'scope')
+         ORDER BY created_at DESC, entity_id`, [tenantId, namespace],
+      )
+      const rows = result.rows.map(row => ({ ...row, created_at: row.created_at.toISOString() }))
+      if (edit === undefined) return { rows, affected: 0 }
+      const changes = edit(rows)
+      if (changes.length === 0) return { rows: changes, affected: 0 }
+      const keys = changes.map(row => row.normalized_alias)
+      const count = await client.query<{ affected: string }>(`SELECT (
+          SELECT count(*) FROM memory.fact_versions f
+          WHERE f.tenant_id = $1 AND f.namespace = $2 AND f.retention_status = 'active'
+            AND f.recorded_to IS NULL AND f.valid_to IS NULL AND f.is_latest
+            AND f.epistemic_status NOT IN ('invalidated', 'superseded', 'pending_revalidation')
+            AND (lower(btrim(f.subject_id)) = ANY($3::text[]) OR EXISTS (
+              SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.qualifiers->'entities') = 'array'
+                THEN f.qualifiers->'entities' ELSE '[]'::jsonb END) AS names(item)
+              WHERE jsonb_typeof(item) = 'string' AND lower(btrim(item #>> '{}')) = ANY($3::text[])))
+        ) + (
+          SELECT count(*) FROM memory.relation_edges
+          WHERE tenant_id = $1 AND namespace = $2 AND retention_status = 'active'
+            AND valid_to IS NULL AND epistemic_status NOT IN ('superseded', 'invalidated')
+            AND evidence_ref->>'invalidation_recorded_at' IS NULL
+            AND (lower(btrim(source_id)) = ANY($3::text[]) OR lower(btrim(target_id)) = ANY($3::text[]))
+        ) AS affected`, [tenantId, namespace, keys])
+      await client.query(
+        `DELETE FROM memory.entity_aliases WHERE tenant_id = $1 AND namespace = $2 AND normalized_alias = ANY($3::text[])
+         AND entity_type IN ('studio_entity', 'legacy_entity')`,
+        [tenantId, namespace, keys],
+      )
+      await client.query(
+        `INSERT INTO memory.entity_aliases (tenant_id, namespace, normalized_alias, raw_alias, entity_id, created_at, entity_type)
+         SELECT $1, $2, normalized_alias, raw_alias, entity_id, created_at, 'studio_entity' FROM jsonb_to_recordset($3::jsonb)
+           AS changed(normalized_alias text, raw_alias text, entity_id text, created_at timestamptz)`,
+        [tenantId, namespace, JSON.stringify(changes)],
+      )
+      return { rows: changes, affected: Number(count.rows[0]?.affected ?? 0) }
+    })
+  }
+
+  /** @inheritdoc */
   async invalidateGraphEdge(input: Parameters<MemoryStoragePort['invalidateGraphEdge']>[0]): Promise<boolean> {
     return this.#engine.auxiliary.invalidateRelationEdge(this.#ctx(input.tenant_id, input.namespaces), {
       scopeIds: input.namespaces,
@@ -2433,8 +2511,16 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
     })
   }
 
-  /** @inheritdoc */
-  async listAuthorizedGraphEdges(input: Parameters<MemoryStoragePort['listAuthorizedGraphEdges']>[0]): Promise<readonly GraphRelationEdge[]> {
+  /**
+   * Read graph relations visible at the requested time.
+   * @param input - Tenant, authorized namespaces and time filters.
+   * @param page - Optional newest-first slice with a candidate entity filter.
+   * @returns Accessible relations with their source references.
+   */
+  async listAuthorizedGraphEdges(
+    input: Parameters<MemoryStoragePort['listAuthorizedGraphEdges']>[0],
+    page?: { readonly limit: number; readonly latestOffset: number; readonly entityHint: string | undefined },
+  ): Promise<readonly GraphRelationEdge[]> {
     if (input.namespaces.length === 0) return []
     if (input.valid_time.relation !== 'any' && input.valid_time.relation !== 'at') {
       throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Graph reads require the current time or a single as-of time' })
@@ -2448,6 +2534,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       recordedAt: input.recorded_time_cutoff,
       activeOnly: input.activeOnly === true,
       includeHistory: input.include_history === true,
+      ...page,
     })
     return [...subgraph.propagationEdges, ...subgraph.counterEvidenceEdges].map((e) => {
       const { source_refs: refs, label, fact_id: factId, multi_valued: multiValued,
@@ -2477,6 +2564,41 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         weight: e.weight,
       }
     })
+  }
+
+  /** @inheritdoc */
+  async listGraphEdgePage(
+    input: Parameters<MemoryStoragePort['listGraphEdgePage']>[0],
+  ): ReturnType<MemoryStoragePort['listGraphEdgePage']> {
+    const limit = Math.min(Number.MAX_SAFE_INTEGER, input.limit + 1)
+    if (input.source === 'authored') {
+      const edges = await this.listAuthorizedGraphEdges({
+        tenant_id: input.tenant_id,
+        namespaces: input.namespaces,
+        valid_time: { relation: 'any' },
+        recorded_time_cutoff: input.recorded_time_cutoff,
+        include_history: true,
+      }, { limit, latestOffset: input.offset, entityHint: input.entity })
+      // Rejoin propagation and counter-evidence in recording order before taking the lookahead row.
+      const rows = [...edges].sort((a, b) => Date.parse(b.recorded_from) - Date.parse(a.recorded_from))
+      return { rows: rows.slice(0, input.limit), nextRecordedAt: rows[input.limit]?.recorded_from }
+    }
+    const pairs = await this.#engine.auxiliary.listGraphIncidencePairs(this.#ctx(input.tenant_id, input.namespaces), {
+      scopeIds: input.namespaces,
+      recordedAt: input.recorded_time_cutoff,
+      validAt: input.valid_at,
+      entity: input.entity,
+      limit,
+      offset: input.offset,
+    })
+    const rows = pairs.slice(0, input.limit).map(pair => ({
+      ...pair,
+      namespace: parseQualifiedNamespace(pair.namespace),
+      valid_from: pair.valid_from.toISOString(),
+      valid_to: pair.valid_to?.toISOString() ?? null,
+      recorded_from: pair.recorded_from.toISOString(),
+    }))
+    return { rows, nextRecordedAt: pairs[input.limit]?.recorded_from.toISOString() }
   }
 
   /** @inheritdoc */

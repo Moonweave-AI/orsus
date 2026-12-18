@@ -1,16 +1,18 @@
 /**
- * Zero-dependency Mnemosyne-OS Memory MCP Bridge exposing `search_memory`, `add_memory`, `list_memories`,
- * `pause_memory`, and `trace_memory` over `MemoryService` and canonical 5-layer scope resolution.
+ * Orsus Memory MCP bridge over the host's client permissions and configured memory scopes.
  * @module @moonweaveai/orsus-experimental-tool-memory/mcp-bridge
  */
 
 import {
   FactId,
+  MemoryError,
   resolveCanonicalMemoryScopes,
   scopeKey,
   type CanonicalMemoryScopeInput,
+  type CanonicalMemoryScopes,
   type MemoryKind,
   type MemoryRelationLink,
+  type MemoryScope,
   type MemoryScopeLayer,
   type MemoryService,
   type Trust,
@@ -69,7 +71,7 @@ export interface MemoryMcpJsonRpcResponse {
 export interface MemoryMcpServerOptions {
   /** Backing memory service provider. */
   readonly memory: MemoryService
-  /** Default canonical scope coordinates merged with per-call overrides. */
+  /** Host-granted identity and scopes. Call arguments can narrow the authorized layers. */
   readonly defaultScope?: CanonicalMemoryScopeInput | undefined
   /** Client attribution recorded on lifecycle and recall events; defaults to `'mcp'`. */
   readonly clientId?: string | undefined
@@ -87,13 +89,13 @@ export interface MemoryMcpServer {
   readonly version: string
   readonly clientId: string
   /**
-   * Return MCP tool descriptors for all five memory operations.
+   * Return descriptors for the supported memory operations.
    * @returns immutable array of tool descriptors.
    */
   listTools(): readonly MemoryMcpToolDescriptor[]
   /**
    * Execute one Memory MCP tool directly with structured arguments.
-   * @param name - MCP tool name (`search_memory`, `add_memory`, `list_memories`, `pause_memory`, or `trace_memory`).
+   * @param name - MCP tool name from `listTools()`.
    * @param args - tool arguments object.
    * @returns MCP-formatted text and structured result payload.
    */
@@ -108,7 +110,7 @@ export interface MemoryMcpServer {
 
 const VALID_LAYERS = new Set<MemoryScopeLayer>(['session', 'agent', 'project', 'space', 'global'])
 const VALID_KINDS = new Set<MemoryKind>(['fact', 'episode', 'procedure', 'preference'])
-const VALID_TRUSTS = new Set<Trust>(['verified', 'internal', 'untrusted'])
+const WRITE_TOOLS = new Set<MemoryMcpToolName>(['add_memory', 'pause_memory', 'forget_memory', 'consolidate_memory'])
 
 const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
   {
@@ -133,7 +135,7 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
   },
   {
     name: 'add_memory',
-    description: 'Record a fact or preference with deterministic ADD/UPDATE/DELETE/NOOP reconciliation and Mnemosyne protected-fact governance.',
+    description: 'Record a memory in a configured scope. Only human confirmation can mark a fact verified.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -160,7 +162,7 @@ const TOOL_DESCRIPTORS: readonly MemoryMcpToolDescriptor[] = [
         pinned: { type: 'boolean' },
         retract: { type: 'boolean' },
         tags: { type: 'array', items: { type: 'string' } },
-        trust: { type: 'string', enum: ['verified', 'internal', 'untrusted'] },
+        trust: { type: 'string', enum: ['internal', 'untrusted'] },
         spaceId: { type: 'string' },
         projectId: { type: 'string' },
         residentId: { type: 'string' },
@@ -304,14 +306,20 @@ function optStringArray(value: unknown): readonly string[] | undefined {
   return items.length > 0 ? items : undefined
 }
 
-function optLayers(value: unknown): readonly MemoryScopeLayer[] | undefined {
-  if (!Array.isArray(value)) return undefined
-  const layers = value.flatMap(entry =>
-    typeof entry === 'string' && VALID_LAYERS.has(entry as MemoryScopeLayer)
-      ? [entry as MemoryScopeLayer]
-      : [],
-  )
-  return layers.length > 0 ? layers : undefined
+function parseLayer(value: unknown): MemoryScopeLayer {
+  if (typeof value !== 'string' || !VALID_LAYERS.has(value as MemoryScopeLayer)) {
+    throw new MemoryError('Choose a valid memory layer.', 'MEMORY_INVALID_REQUEST')
+  }
+  return value as MemoryScopeLayer
+}
+
+function writeTarget(canonical: CanonicalMemoryScopes, layer: unknown, scopeId?: unknown): MemoryScope {
+  const target = layer === undefined ? canonical.defaultWriteScope : canonical.writeScopes[parseLayer(layer)]
+  if ((scopeId !== undefined && optString(scopeId) !== target.id)
+    || !canonical.readScopes.some(scope => scopeKey(scope) === scopeKey(target))) {
+    throw new MemoryError('This memory write is outside the configured grants.', 'MEMORY_FORBIDDEN')
+  }
+  return target
 }
 
 function optRelations(value: unknown): readonly MemoryRelationLink[] | undefined {
@@ -357,9 +365,7 @@ function errorResult(message: string): MemoryMcpToolCallResult {
 }
 
 /**
- * Create a zero-dependency MCP server bridge exposing `search_memory`, `add_memory`, `list_memories`,
- * `pause_memory`, and `trace_memory` backed by {@link MemoryService} and {@link resolveCanonicalMemoryScopes}.
- * Every write, pause, and recall logs `clientId: 'mcp'` (or the configured override) into lifecycle analytics.
+ * Create a Memory MCP server. Each call checks the configured client policy before passing authorized scopes to the provider.
  * @param options - memory service, default scope coordinates, client id, and optional clock.
  * @returns zero-dependency MCP server instance supporting direct tool invocation and JSON-RPC 2.0 dispatch.
  */
@@ -369,21 +375,38 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
   const name = optString(options.serverName) ?? 'orsus-memory-mcp'
   const version = optString(options.serverVersion) ?? '1.0.0'
   const now = options.now ?? (() => new Date())
-  const baseScope = options.defaultScope ?? {}
-  const configured = resolveCanonicalMemoryScopes(baseScope)
-  const writableScopeKeys = new Set(configured.readScopes.map(scopeKey))
+  const configured = resolveCanonicalMemoryScopes(options.defaultScope)
+  const identity = {
+    clientId, principalId: configured.globalId, spaceId: configured.spaceId, projectId: configured.projectId,
+    residentId: configured.residentId, sessionId: configured.sessionId,
+  }
 
-  const resolveForCall = (args: Readonly<Record<string, unknown>>) => {
-    const layers = optLayers(args['layers'])
-    return resolveCanonicalMemoryScopes({
-      ...baseScope,
-      ...(optString(args['principalId']) === undefined ? {} : { principalId: optString(args['principalId']) }),
-      ...(optString(args['spaceId']) === undefined ? {} : { spaceId: optString(args['spaceId']) }),
-      ...(optString(args['projectId']) === undefined ? {} : { projectId: optString(args['projectId']) }),
-      ...(optString(args['residentId']) === undefined ? {} : { residentId: optString(args['residentId']) }),
-      ...(optString(args['sessionId']) === undefined ? {} : { sessionId: optString(args['sessionId']) }),
-      ...(layers === undefined ? {} : { layers }),
-    })
+  const resolveForCall = async (tool: MemoryMcpToolName, args: Readonly<Record<string, unknown>>) => {
+    for (const [key, value] of Object.entries(identity)) {
+      if (args[key] !== undefined && (value === undefined || optString(args[key]) !== value)) {
+        throw new MemoryError('Use the identity and workspace configured by the host.', 'MEMORY_FORBIDDEN')
+      }
+    }
+    const policy = (await memory.listClientAcls()).find(entry => entry.clientId === clientId)
+    const writes = WRITE_TOOLS.has(tool)
+    if (policy?.paused || (writes && policy?.canWrite === false)
+      || ((!writes || tool === 'consolidate_memory') && policy?.canRead === false)) {
+      throw new MemoryError('The host has disabled this memory operation for this client.', 'MEMORY_FORBIDDEN')
+    }
+    const requested = args['layers']
+    if (requested !== undefined && (!Array.isArray(requested) || requested.length === 0)) {
+      throw new MemoryError('Choose at least one memory layer.', 'MEMORY_INVALID_REQUEST')
+    }
+    const layers = requested?.map(parseLayer)
+    const layer = tool === 'list_memories' && args['layer'] !== undefined && args['layer'] !== 'all'
+      ? parseLayer(args['layer']) : undefined
+    const readScopes = configured.readScopes.filter(scope =>
+      (!writes || scope.id === configured.writeScopes[scope.layer].id)
+      && (layer === undefined || layer === scope.layer)
+      && (layers === undefined || layers.includes(scope.layer))
+      && (policy?.allowedLayers === undefined || policy.allowedLayers.includes(scope.layer)))
+    if (readScopes.length === 0) throw new MemoryError('No memory scopes are authorized for this request.', 'MEMORY_FORBIDDEN')
+    return { ...configured, readScopes }
   }
 
   const callTool = async (
@@ -391,7 +414,9 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
     rawArgs: Readonly<Record<string, unknown>> = {},
   ): Promise<MemoryMcpToolCallResult> => {
     try {
-      const canonical = resolveForCall(rawArgs)
+      const descriptor = TOOL_DESCRIPTORS.find(tool => tool.name === toolName)
+      if (descriptor === undefined) return errorResult(`Unknown memory MCP tool: "${toolName}"`)
+      const canonical = await resolveForCall(descriptor.name, rawArgs)
 
       if (toolName === 'search_memory') {
         const query = optString(rawArgs['query'])
@@ -432,24 +457,16 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
       if (toolName === 'add_memory') {
         const statement = optString(rawArgs['statement'])
         if (statement === undefined) return errorResult('add_memory requires a non-empty statement string')
-        const rawLayer = optString(rawArgs['layer'])
-        const layer: MemoryScopeLayer | undefined = rawLayer !== undefined && VALID_LAYERS.has(rawLayer as MemoryScopeLayer)
-          ? (rawLayer as MemoryScopeLayer)
-          : undefined
-        const customScopeId = optString(rawArgs['scopeId'])
-        const targetScope = layer === undefined
-          ? canonical.defaultWriteScope
-          : customScopeId !== undefined
-            ? { layer, id: customScopeId }
-            : canonical.writeScopes[layer]
+        const targetScope = writeTarget(canonical, rawArgs['layer'], rawArgs['scopeId'])
         const rawKind = optString(rawArgs['kind'])
         const kind: MemoryKind = rawKind !== undefined && VALID_KINDS.has(rawKind as MemoryKind)
           ? (rawKind as MemoryKind)
           : 'fact'
-        const rawTrust = optString(rawArgs['trust'])
-        const trust: Trust = rawTrust !== undefined && VALID_TRUSTS.has(rawTrust as Trust)
-          ? (rawTrust as Trust)
-          : 'internal'
+        const rawTrust = rawArgs['trust']
+        if (rawTrust !== undefined && rawTrust !== 'internal' && rawTrust !== 'untrusted') {
+          return errorResult('Choose internal or untrusted. Verification requires human confirmation.')
+        }
+        const trust: Trust = rawTrust ?? 'internal'
         const entities = optStringArray(rawArgs['entities']) ?? []
         const entity = optString(rawArgs['entity'])
         const predicate = optString(rawArgs['predicate'])
@@ -488,10 +505,6 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
       }
 
       if (toolName === 'list_memories') {
-        const rawLayer = optString(rawArgs['layer'])
-        const layers = rawLayer !== undefined && rawLayer !== 'all' && VALID_LAYERS.has(rawLayer as MemoryScopeLayer)
-          ? [rawLayer as MemoryScopeLayer]
-          : undefined
         const search = optString(rawArgs['search'])
         const includeArchived = rawArgs['includeArchived'] === true
         const includePaused = rawArgs['includePaused'] !== false
@@ -499,7 +512,6 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const page = await memory.listFacts({
           resident: canonical.ownerId,
           scopes: canonical.readScopes,
-          ...(layers === undefined ? {} : { layers }),
           ...(search === undefined ? {} : { search }),
           includeArchived,
           includePaused,
@@ -528,9 +540,7 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const factId = optString(rawArgs['factId'])
         if (factId === undefined) return errorResult('pause_memory requires a non-empty factId string')
         if (typeof rawArgs['paused'] !== 'boolean') return errorResult('pause_memory requires a boolean paused flag')
-        const authorized = canonical.readScopes.filter(scope => writableScopeKeys.has(scopeKey(scope)))
-        if (authorized.length === 0) return errorResult('No configured memory scope admits this fact control.')
-        await memory.pauseFact(configured.ownerId, FactId(factId), rawArgs['paused'], clientId, authorized)
+        await memory.pauseFact(canonical.ownerId, FactId(factId), rawArgs['paused'], clientId, canonical.readScopes)
         return okResult({
           ok: true,
           clientId,
@@ -545,9 +555,6 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const limit = optPositiveInt(rawArgs['limit'], 12, 1, 100)
         const tokenBudget = optPositiveInt(rawArgs['tokenBudget'], 1200, 64, 32_000)
         const entities = optStringArray(rawArgs['entities'])
-        if (canonical.readScopes.some(scope => !writableScopeKeys.has(scopeKey(scope)))) {
-          return errorResult('trace_memory scope is outside this server’s configured grants')
-        }
         const asOfText = optString(rawArgs['asOf'])
         const recordedByText = optString(rawArgs['recordedBy'])
         const asOf = asOfText === undefined ? undefined : new Date(asOfText)
@@ -601,7 +608,7 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const entity = optString(rawArgs['entity'])
         const reason = optString(rawArgs['reason']) ?? `Archived via MCP (${clientId})`
         if (factId !== undefined) {
-          await memory.correctFact(canonical.ownerId, FactId(factId), now(), reason, { kind: 'agent', resident: canonical.ownerId })
+          await memory.correctFact(canonical.ownerId, FactId(factId), now(), reason, { kind: 'agent', resident: canonical.ownerId }, canonical.readScopes)
           return okResult({ ok: true, clientId, factId, archivedCount: 1 })
         }
         if (entity !== undefined) {
@@ -617,17 +624,12 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
       }
 
       if (toolName === 'consolidate_memory') {
-        const rawLayer = optString(rawArgs['layer'])
-        const layer = rawLayer !== undefined && VALID_LAYERS.has(rawLayer as MemoryScopeLayer)
-          ? (rawLayer as MemoryScopeLayer)
-          : undefined
-        const rawPromote = optString(rawArgs['promoteToLayer'])
-        const promoteToLayer = rawPromote !== undefined && rawPromote !== 'session' && VALID_LAYERS.has(rawPromote as MemoryScopeLayer)
-          ? (rawPromote as Exclude<MemoryScopeLayer, 'session'>)
-          : undefined
+        const scope = writeTarget(canonical, rawArgs['layer'], rawArgs['scopeId'])
+        const promoteToLayer = rawArgs['promoteToLayer']
+        if (promoteToLayer === 'session') return errorResult('Choose an agent, project, space or global promotion target.')
         const report = await memory.consolidate(canonical.ownerId, { from: new Date(0), to: now() }, {
-          scope: layer === undefined ? canonical.defaultWriteScope : canonical.writeScopes[layer],
-          ...(promoteToLayer === undefined ? {} : { promoteToScope: canonical.writeScopes[promoteToLayer] }),
+          scope,
+          ...(promoteToLayer === undefined ? {} : { promoteToScope: writeTarget(canonical, promoteToLayer) }),
         })
         return okResult({
           ok: true,
@@ -644,16 +646,16 @@ export function createMemoryMcpServer(options: MemoryMcpServerOptions): MemoryMc
         const entity = optString(rawArgs['entity'])
         if (entity === undefined) return errorResult('get_entity requires a non-empty entity string')
         const asOf = optString(rawArgs['asOf'])
-        const scopeId = canonical.spaceId ?? 'default'
+        const scopeId = canonical.readScopes.find(scope => scope.layer === 'space')?.id
         const [summaries, aliases, edges, factsPage] = await Promise.all([
-          memory.listEntitySummaries({ scopes: canonical.readScopes, scopeIds: [scopeId], limit: 200 }),
-          memory.listEntityAliases(scopeId),
+          scopeId === undefined ? [] : memory.listEntitySummaries({ scopes: canonical.readScopes, scopeIds: [scopeId], limit: 200 }),
+          scopeId === undefined ? [] : memory.listEntityAliases(scopeId),
           memory.listEdges(canonical.ownerId, {
             scopes: canonical.readScopes,
             entity,
             ...(asOf === undefined ? { includeInvalidated: false } : { asOf }),
             limit: 60,
-          }).catch(() => []),
+          }),
           memory.listFacts({
             resident: canonical.ownerId,
             scopes: canonical.readScopes,

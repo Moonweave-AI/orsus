@@ -58,6 +58,8 @@ PostgreSQL and embedded SQLite page fact scans in recording-time order, with fac
 
 Pin and pause are durable, independent controls on a retained fact in its owning scope. Vault and history views report both controls. Pause excludes the fact and evidence derived from its source observations before model ranking or verification. Compose and citation verification recheck current authorization and let their storage gates remove withdrawn evidence. Restore uses the original retained evidence and refuses an erased source. An in-place embedded database restore carries forward newer controls for facts that survive tombstone replay.
 
+Timed edit history uses currently readable links to identify related facts before applying the validity and recording cutoffs to each revision. Only observations cited by those revisions and visible at the cutoff can appear.
+
 Retain checkpoints its sequence window and passage limits before calling the writer. A restart resumes that window and reuses the saved plan and committed action receipts. V15 writes `retain-plan.v7` with a scoped `retain-window-sources.v2` receipt on completion. It records the complete support groups of new assertions. Saved plans from versions 1–6 resume with their original action keys and behavior. Independent assertions and separately observed occurrences can retain distinct identities. Deletion clears affected plans and receipts.
 
 Retain derives each source disposition from validated Writer claims, supporting spans, and blockers. Each observed assertion can contribute one sufficient group of exact spans. Equivalent assertions can contribute separate groups. The revision requires every member of one complete group. A change or retraction keeps its closure witnesses separate. An unreadable response leaves the window unresolved. A rejected model result can leave affected observations unresolved with `cause: "invalid_model_result"`. Durable receipts keep the sequence, disposition, and any cause. Earlier windows without this accounting remain unknown.
@@ -68,7 +70,7 @@ An explicit transition can use `transition.replaces_claim_index` to refer to an 
 
 A supplied end date for a positive validity interval must resolve to an instant after the effective start. The writer diagnostic `invalid_validity_interval` identifies a rejected interval. Retain defers that row and rows that explicitly depend on its staged result, keeps their source passages, and can commit independently grounded, compatible rows. When offering an exact duplicate to the resolver, Retain compares the scoped subject, predicate, and qualifiers together with the other exact claim and source fields. This works across SQLite and PostgreSQL slot encodings, including historical rows with older encodings, and preserves stored fact IDs and keys.
 
-An ordinary append commits the observation, its searchable original text, and durable projection jobs in one transaction. The host leases work only within its maintenance service grants. The standalone server supplies a grant for its built-in default tenant and default scopes. Configure `retainWorkerPrincipals` for other tenants, additional scopes, or custom authentication. A fresh HTTP receipt includes `derivation_scheduling` and the job IDs. A `worker_unavailable` receipt means the source is searchable and its scope needs a worker grant or an authorized manual flush. Native Resident work uses grants resolved from active Residents.
+An ordinary append commits the observation, its searchable original text, and durable projection jobs in one transaction. The host leases work only within its maintenance service grants. The standalone server supplies a grant for its built-in default tenant and default scopes. Configure `retainWorkerPrincipals` for other tenants, additional scopes, or custom authentication. A fresh HTTP receipt includes `derivation_scheduling` and the job IDs. A `worker_unavailable` receipt means the source is searchable and its scope needs a worker grant or an authorized manual flush. Native Resident work uses grants resolved from active Residents. Ordinary conversation turns arrive through `retainConversationTurn` in the scope the caller names, and the Session close or idle flush derives their facts.
 
 The worker resumes eligible jobs after restart and advances Retain in sequence within each session. An independent encoding job can finish while writing facts is delayed. A segment job advances the fact checkpoint and its source's scene membership before settling. The worker bounds each new authoring window with `retain.worker_observation_page_size` and uses `retain.worker_poll_ms`, `retain.worker_lease_ms`, and `retain.worker_retry_ms` for polling, claims, and retry delays. A model failure stays visible on its job. Original passages stay searchable, including while a session's ordered derivation waits. `retain.session_hint_capacity` controls in-process replay of completed windows.
 
@@ -79,6 +81,12 @@ Adjacent passage reads use the stored fragment position to navigate within overs
 <a id="profile-configuration"></a>
 ## Profile configuration
 
+The Cordis adapter stores per-tenant read, write, pause and layer restrictions in the Host's `memory_client_acl` domain. The default tenant or a tenant configured with an explicit legacy path imports policies only for clients without a Host policy. Without `storageDomain`, legacy policies are read-only and writes return `MEMORY_INVALID_REQUEST`. Unverifiable policies deny client access.
+
+`backfillWorkspaceMemory` accepts an explicit, authorized Host stream, deduplicates revisions in the v9 journal and checks withdrawals before background Retain. An explicit flush processes pending work only in authorized sessions and their original scopes.
+
+Edits and batch actions use the caller's authorized scopes. Single-valued attributes retain competing claims for review. Restore and confirmation keep the original sources. Current details follow the authorized chain of replacements. Historical inspection restricts results to the requested time. Entity profiles use source-linked entity summaries. Aliases affect display in the current Space and are removed when that Space is forgotten.
+
 Mount `OrsusMemoryEnginePlugin` in `cordis.yml` (`memory-pipeline`). The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-memory-pipeline) is the authoritative schema reference for Cordis plugin fields:
 
 | Cordis field | Default | Meaning |
@@ -86,7 +94,7 @@ Mount `OrsusMemoryEnginePlugin` in `cordis.yml` (`memory-pipeline`). The generat
 | `storageMode` | `'embedded'` | Storage backend (`'embedded'` SQLite or `'postgres'` PG17). |
 | `path` | `<ORSUS_HOME>/memory/agent-memory.sqlite` | Embedded SQLite database path. |
 | `angularSearch` | storage default | Embedded dense search bounds (`probesPerSide`: 1–128, `candidateLimit`: 1–4096). |
-| `legacySqlitePath` | `<ORSUS_HOME>/memory.sqlite` | Legacy database path migrated on first start when present. |
+| `legacySqlitePath` | Automatic for `memory/agent-memory.sqlite` | The engine checks `memory/memory.sqlite` first, then `memory.sqlite` in the same profile home. It imports one database. Set an explicit path to select a different source or import into a custom database. A failed import appears in the database health report and retries on restart. |
 | `postgresUrl` | — | Non-superuser PostgreSQL URL without `BYPASSRLS`; required when `storageMode` is `'postgres'`. |
 | `postgresDenseSearch` | storage default | PostgreSQL dense search bounds (`efSearch`, `maxScanTuples`, `maxCandidates`, `candidateMultiplier`, `maxTopK`). |
 | `tenantId` | `'default'` | Tenant identifier for scoped storage and receipts. |
@@ -152,6 +160,12 @@ The Desktop memory plugin starts with lexical retrieval. An installed and runnin
 - **Multi-agent, API, telemetry, and plugin (`multi-agent.ts`, `api/server.ts`, `telemetry.ts`, `cordis-bridge.ts`)**: handoff artifacts and procedural skill contracts, the REST endpoints, cardinality-guarded spans and metrics, and the `ctx.memory` / `ctx.memoryEngine` Cordis plugin backed by embedded `node:sqlite` by default.
 
 Session working state records goals from user observations with `metadata.goal` and unresolved questions from `metadata.question`. A string supplies the explicit question, and `true` uses the observation text. Recent observations carry their committed sequences. Withdrawing a source removes its working-state contribution.
+
+Memory Settings applies storage and model choices to the running process. A restart reloads the startup profile and keeps downloaded files. PostgreSQL probes and live switches honor the same URL options, including `pool_max` (1–128) and `sslmode` as documented in [memory-pg](../memory-pg/README.md). A failed readiness check leaves the current backend in place.
+
+Switching to a new local embedding space advances the existing source indexing jobs for authorized Residents. Progress counts completed Residents. Cancelling the extra work lets the current page finish and leaves regular background maintenance enabled. Poll `getLocalModelStatus()` for transfer, runtime and indexing progress, then call `getEngineStatus()` to refresh inventory, usage and diagnostics. Runtime and model downloads share one cancellation path that waits for pending writes before permitting another installation.
+
+Usage totals cover the latest 1,000 model runs returned by the active store. Cost totals include only recorded USD estimates. Stores without a run history omit usage.
 
 <a id="rest-api"></a>
 ## REST API

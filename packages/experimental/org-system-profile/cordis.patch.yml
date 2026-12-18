@@ -33,7 +33,6 @@
       config:
         storageMode: embedded
         path: !!js dshHomePath('memory', 'agent-memory.sqlite')
-        legacySqlitePath: !!js dshHomePath('memory', 'memory.sqlite')
         localModelDir: !!js dshHomePath('models', 'memory')
 
     - id: tool-memory
@@ -255,6 +254,7 @@
       config:
         requireBearerAuth: true
         allowHostWorld: true
+        useAgentTabForHost: !!js "ctx.get('profileContext')?.name === 'desktop' && typeof process.send === 'function'"
         registerTools: true
         display: ':99'
 
@@ -280,6 +280,8 @@
 
     - id: browser-use-electron-tab
       name: '@moonweaveai/orsus-experimental-browser-use-electron-tab'
+      config:
+        screencastMaxFps: 20
       disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' || typeof process.send !== 'function'"
 
     - id: speech-to-text

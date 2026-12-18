@@ -301,7 +301,10 @@ describe('memory_recall marks the turn', () => {
     const fixture = await seeded()
     fixture.ctx.provide('residents', {
       get: () => ({
-        charter: { capabilities: { plugins: ['@moonweaveai/orsus-experimental-tool-memory'], pluginPermissions: { '@moonweaveai/orsus-experimental-tool-memory': 'write' } } },
+        charter: {
+          personaPage: { spaceId: 'work' },
+          capabilities: { plugins: ['@moonweaveai/orsus-experimental-tool-memory'], pluginPermissions: { '@moonweaveai/orsus-experimental-tool-memory': 'write' } },
+        },
       }),
     } as never)
     const recallSpy = vi.spyOn(fixture.memory, 'compile')

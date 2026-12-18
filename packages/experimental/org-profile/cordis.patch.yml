@@ -23,7 +23,6 @@
       config:
         storageMode: embedded
         path: !!js dshHomePath('memory', 'agent-memory.sqlite')
-        legacySqlitePath: !!js dshHomePath('memory', 'memory.sqlite')
         localModelDir: !!js dshHomePath('models', 'memory')
 
     - id: tool-memory

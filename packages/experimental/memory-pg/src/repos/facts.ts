@@ -42,6 +42,70 @@ import type {
 } from '../types.ts'
 import { lockAndAssertJobLeaseInTx, markJobSucceededInTx } from './jobs.ts'
 
+interface FactListing {
+  readonly after?: { readonly valid_from: string; readonly fact_id: string } | undefined
+  readonly include_archived?: boolean | undefined
+  readonly pinned_only?: boolean | undefined
+  readonly exclude_pinned?: boolean | undefined
+  readonly source_session?: string | undefined
+  readonly client_id?: string | undefined
+  readonly paused?: boolean | undefined
+  readonly search?: string | undefined
+  readonly entity?: string | undefined
+  readonly tags?: readonly string[] | undefined
+  readonly kinds?: readonly string[] | undefined
+  readonly trust?: string | undefined
+}
+
+function appendFactListingSelectors(
+  listing: FactListing, clauses: string[], bind: (value: unknown) => string,
+): void {
+  if (!listing.include_archived) clauses.push("f.retention_status = 'active'")
+  if (listing.after !== undefined) {
+    const valid = bind(toUtcDate(listing.after.valid_from, 'listing.after.valid_from'))
+    clauses.push(`(f.valid_from < ${valid} OR (f.valid_from = ${valid}
+      AND f.fact_id COLLATE "C" > ${bind(listing.after.fact_id)}))`)
+  }
+  const control = 'FROM memory.fact_controls c WHERE c.tenant_id = f.tenant_id AND c.scope_id = f.namespace AND c.fact_id = f.fact_id'
+  if (listing.pinned_only) clauses.push(`COALESCE((SELECT c.pinned ${control}), f.mandatory_constraint)`)
+  if (listing.exclude_pinned) clauses.push(`NOT COALESCE((SELECT c.pinned ${control}), f.mandatory_constraint)`)
+  if (listing.source_session !== undefined) clauses.push(`f.qualifiers->>'source_session' = ${bind(listing.source_session)}`)
+  if (listing.client_id !== undefined) {
+    clauses.push(`COALESCE(f.qualifiers->>'client_id', 'orsus') = ${bind(listing.client_id)}`)
+  }
+  if (listing.paused !== undefined) {
+    clauses.push(`COALESCE((SELECT c.paused ${control}), false) = ${bind(listing.paused)}`)
+  }
+  if (listing.trust !== undefined) {
+    const trust = "f.qualifiers->>'trust'"
+    clauses.push(`CASE WHEN ${trust} IN ('internal', 'verified', 'untrusted') THEN ${trust}
+      WHEN f.epistemic_kind IN ('observed_fact', 'decision') THEN 'verified'
+      WHEN f.epistemic_kind IN ('reported_fact', 'hypothesis') THEN 'internal' ELSE 'untrusted' END = ${bind(listing.trust)}`)
+  }
+  if (listing.kinds?.length) {
+    const kind = "COALESCE(f.qualifiers->>'memory_kind', f.memory_kind)"
+    clauses.push(`CASE WHEN ${kind} IN ('procedure', 'episode', 'preference') THEN ${kind} ELSE 'fact' END
+      = ANY(${bind(listing.kinds)}::text[])`)
+  }
+  const texts = (key: 'entities' | 'tags'): string =>
+    `jsonb_array_elements(CASE WHEN jsonb_typeof(f.qualifiers->'${key}') = 'array'
+      THEN f.qualifiers->'${key}' ELSE '[]'::jsonb END) WITH ORDINALITY AS entry(item, ord)`
+  if (listing.search) {
+    clauses.push(`strpos(lower(f.statement || ' ' || f.subject_id || ' ' || f.predicate || ' ' ||
+      COALESCE((SELECT string_agg(item #>> '{}', ' ' ORDER BY ord) FROM ${texts('entities')}
+        WHERE jsonb_typeof(item) = 'string'), '')), ${bind(listing.search)}) > 0`)
+  }
+  if (listing.entity) {
+    const entity = bind(listing.entity)
+    clauses.push(`(lower(btrim(f.subject_id)) = ${entity} OR EXISTS (
+      SELECT 1 FROM ${texts('entities')} WHERE jsonb_typeof(item) = 'string' AND lower(btrim(item #>> '{}')) = ${entity}))`)
+  }
+  if (listing.tags?.length) {
+    clauses.push(`EXISTS (SELECT 1 FROM ${texts('tags')} WHERE jsonb_typeof(item) = 'string'
+      AND lower(btrim(item #>> '{}')) = ANY(${bind(listing.tags)}::text[]))`)
+  }
+}
+
 interface FactVersionRow {
   tenant_id: string
   namespace: string
@@ -482,7 +546,8 @@ const liveAssertionRefs = 'memory.select_fact_assertion_refs(f.tenant_id, f.name
 const visibleAssertionRefs = `CASE WHEN f.assertion_grouped THEN ${liveAssertionRefs} END AS visible_assertion_refs`
 const groupedSupportGuard = `(NOT f.assertion_grouped OR ${liveAssertionRefs} <> '[]'::jsonb)`
 
-const factReadWithdrawalClause = `
+/** Exclude withdrawn fact sources and closure witnesses for queries with fact alias `f`. */
+export const factReadWithdrawalClause = `
   AND NOT EXISTS (
     SELECT 1 FROM memory.tombstones t
     WHERE t.tenant_id = f.tenant_id AND (
@@ -556,7 +621,7 @@ export class FactRepository {
   /**
    * Commit a validated consolidation batch in a single short PostgreSQL transaction strictly
    * obeying canonical lock ordering (Sections 19.4, 19.5, 19.8, 25.9):
-   * 1. Sorted `scope_state` `FOR SHARE` + verify `deletion_epoch` matches snapshot.
+   * 1. Lock sorted `scope_state` rows for control transfer on updates or shared reads and check `deletion_epoch`.
    * 2. Optional `jobs` `FOR UPDATE` + verify `status='running'`, `leased_until > clock_timestamp()`,
    *    `fence`, and `lease_owner`.
    * 3. Sorted `pg_advisory_xact_lock` on every affected `slot_key`.
@@ -604,8 +669,9 @@ export class FactRepository {
 
     try {
       return await this.#conn.withTenantTransaction(ctx, async (client) => {
-        // Step 1: Lock all scope_state control rows FOR SHARE in sorted order.
-        const lockedScopes = await lockScopeStates(client, ctx.tenantId, sortedScopes, 'share')
+        // Updates may advance the control epoch. Lock before facts to avoid concurrent lock upgrades.
+        const lockMode = request.actions.some(action => action.kind === 'update') ? 'update' : 'share'
+        const lockedScopes = await lockScopeStates(client, ctx.tenantId, sortedScopes, lockMode)
         for (const scope of lockedScopes) {
           const expectedAclVersion = request.expectedAclVersions?.[scope.scopeId]
           if (expectedAclVersion !== undefined && scope.aclVersion !== expectedAclVersion) {
@@ -1303,6 +1369,25 @@ export class FactRepository {
       ],
     )
 
+    const copied = await client.query(`
+      INSERT INTO memory.fact_controls (tenant_id, scope_id, fact_id, paused, pinned)
+      SELECT tenant_id, scope_id, $4, paused, pinned FROM memory.fact_controls
+      WHERE tenant_id = $1 AND scope_id = $2 AND fact_id = $3
+    `, [tenantId, action.namespace, prior.fact_id, newFactId])
+    if (copied.rowCount !== 0) {
+      // The same source must become readable again when the person resumes the successor.
+      const inherited = new Set(action.sourceRefs.map(ref => ref.observationId))
+      if (prior.source_refs.every(ref => inherited.has(ref.observationId))) {
+        await client.query(`
+          UPDATE memory.fact_controls SET paused = false, updated_at = clock_timestamp()
+          WHERE tenant_id = $1 AND scope_id = $2 AND fact_id = $3 AND paused
+        `, [tenantId, action.namespace, prior.fact_id])
+      }
+      await client.query(`
+        UPDATE memory.scope_state SET fact_control_epoch = fact_control_epoch + 1 WHERE tenant_id = $1 AND scope_id = $2
+      `, [tenantId, action.namespace])
+    }
+
     const added = await addIndependentEvidenceEdgesInTx(
       client,
       tenantId,
@@ -1434,6 +1519,15 @@ export class FactRepository {
     closureDependencies: readonly string[],
   ): Promise<AppliedFactActionResult> {
     const prior = await lockConsolidationTarget(client, tenantId, action)
+    if (action.requireUnpinned) {
+      const control = await client.query<{ pinned: boolean | null }>(
+        'SELECT pinned FROM memory.fact_controls WHERE tenant_id = $1 AND scope_id = $2 AND fact_id = $3',
+        [tenantId, action.namespace, prior.fact_id],
+      )
+      if (control.rows[0]?.pinned ?? prior.mandatory_constraint) {
+        throw new ConflictError('The fact was pinned before the archive committed', { factId: prior.fact_id })
+      }
+    }
     const priorRevision = parsePgInt(prior.revision)
     const recordedAt = action.recordedAt !== undefined
       ? toUtcDate(action.recordedAt, 'recordedAt')
@@ -1610,10 +1704,10 @@ export class FactRepository {
   }
 
   /**
-   * Page visible fact revisions across authorized scopes in recording-time order.
+   * Page visible fact revisions across authorized scopes.
    * @param ctx - Authenticated tenant context.
    * @param query - Exact selectors, valid- and recorded-time filters, and page bounds.
-   * @returns Matching revisions ordered by recording time, fact ID, and revision.
+   * @returns Matching revisions in recording order, or newest validity start then ID for listings.
    */
   async listVisibleFactPage(ctx: TenantContext, query: {
     readonly namespaces: readonly string[]
@@ -1627,7 +1721,11 @@ export class FactRepository {
     readonly includeSuperseded?: boolean | undefined
     readonly includeTombstoned?: boolean | undefined
     readonly activeOnly?: boolean | undefined
+    readonly conflictCandidates?: boolean | undefined
+    readonly lineageOf?: string | undefined
     readonly subjectId?: string | undefined
+    readonly predicate?: string | undefined
+    readonly listing?: FactListing | undefined
     readonly slotKey?: string | undefined
     readonly factId?: string | undefined
     readonly limit: number | null
@@ -1647,6 +1745,33 @@ export class FactRepository {
     if (query.slotKey !== undefined) clauses.push(`f.slot_key = ${bind(query.slotKey)}`)
     if (query.factId !== undefined) clauses.push(`f.fact_id = ${bind(query.factId)}`)
 
+    if (query.lineageOf !== undefined) {
+      clauses.push(`f.fact_id IN (
+        WITH RECURSIVE root AS (
+          SELECT f.tenant_id, f.namespace, f.fact_id, f.supersedes_fact_id FROM memory.fact_versions f
+          WHERE f.tenant_id = $1 AND ${scopePredicate} AND f.fact_id = ${bind(query.lineageOf)} AND f.recorded_to IS NULL
+            AND f.retention_status IN ('active', 'archived')
+        ), ancestors AS (
+          SELECT * FROM root UNION
+          SELECT p.tenant_id, p.namespace, p.fact_id, p.supersedes_fact_id FROM ancestors a
+          JOIN memory.fact_versions p ON p.tenant_id = a.tenant_id AND p.namespace = a.namespace AND p.fact_id = a.supersedes_fact_id
+          WHERE p.recorded_to IS NULL AND p.retention_status IN ('active', 'archived')
+        ), descendants AS (
+          SELECT * FROM root UNION
+          SELECT c.tenant_id, c.namespace, c.fact_id, c.supersedes_fact_id FROM descendants d
+          JOIN memory.fact_versions c ON c.tenant_id = d.tenant_id AND c.namespace = d.namespace AND c.supersedes_fact_id = d.fact_id
+          WHERE c.recorded_to IS NULL AND c.supersedes_fact_id IS NOT NULL AND c.retention_status IN ('active', 'archived')
+        ) SELECT fact_id FROM ancestors UNION SELECT fact_id FROM descendants
+      )`)
+    }
+    if (query.conflictCandidates === true) {
+      clauses.push("f.cardinality = 'single'", `(f.epistemic_status = 'disputed' OR (f.epistemic_status = 'supported'
+        AND EXISTS (SELECT 1 FROM memory.fact_versions peer
+          WHERE peer.tenant_id = f.tenant_id AND peer.namespace = f.namespace AND peer.slot_key = f.slot_key
+            AND peer.fact_id <> f.fact_id AND peer.cardinality = 'single' AND peer.recorded_to IS NULL
+            AND peer.valid_to IS NULL AND peer.retention_status = 'active'
+            AND peer.epistemic_status IN ('supported', 'disputed'))))`)
+    }
     if (query.activeOnly === true) {
       clauses.push("f.retention_status = 'active'", 'f.recorded_to IS NULL', 'f.valid_to IS NULL', 'f.is_latest = true',
         "f.epistemic_status NOT IN ('invalidated', 'superseded', 'pending_revalidation')")
@@ -1676,6 +1801,12 @@ export class FactRepository {
       }
     }
 
+    if (query.predicate !== undefined) clauses.push(`f.predicate = ${bind(query.predicate)}`)
+    if (query.listing !== undefined) {
+      appendFactListingSelectors(query.listing, clauses, bind)
+      if (time?.relation === 'at') clauses.push("f.epistemic_status <> 'invalidated'")
+    }
+
     if (query.includeTombstoned !== true) {
       if (query.activeOnly !== true) clauses.push("f.retention_status IN ('active', 'archived')")
       clauses.push(
@@ -1700,13 +1831,16 @@ export class FactRepository {
       )
     }
 
+    const order = query.listing === undefined
+      ? 'f.recorded_from ASC, f.fact_id COLLATE "C" ASC, f.revision ASC'
+      : 'f.valid_from DESC, f.fact_id COLLATE "C" ASC'
     const limit = bind(query.limit)
     const offset = bind(query.offset)
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const { rows } = await client.query<FactVersionRow>(
         `SELECT f.*, ${visibleAssertionRefs} FROM memory.fact_versions f
          WHERE ${clauses.join(' AND ')}
-         ORDER BY f.recorded_from ASC, f.fact_id COLLATE "C" ASC, f.revision ASC
+         ORDER BY ${order}
          LIMIT ${limit} OFFSET ${offset}`,
         values,
       )

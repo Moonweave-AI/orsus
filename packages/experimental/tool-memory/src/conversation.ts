@@ -1,0 +1,188 @@
+/**
+ * Every-turn memory for ordinary top-level Work Sessions. A completed turn's eligible text is published to the
+ * memory provider, which derives facts from it later. When a step claims a person's prompt, memory recalled for
+ * that prompt is logged as a `memory-recall` context message ahead of the request. Resident Work Sessions are
+ * excluded: the Resident package publishes and recalls their memory itself.
+ * @module
+ */
+
+import type { Agent, PreStepDecision } from '@moonweaveai/orsus-agent'
+import {
+  formatCompiledMemoryPrompt,
+  type CanonicalMemoryScopes,
+  type MemoryExtractionSource,
+  type MemoryScope,
+  type MemoryService,
+} from '@moonweaveai/orsus-experimental-memory'
+import { collectSessionEvidence } from '@moonweaveai/orsus-experimental-resident'
+import { createUserMessage, type UserMessage } from '@moonweaveai/orsus-llm'
+import type { Session, SessionEvent } from '@moonweaveai/orsus-session'
+import type { MemoryCaller } from './caller.ts'
+
+/** Source kind of the logged context message carrying recalled memory. */
+export const MEMORY_RECALL_SOURCE = 'memory-recall'
+
+/** Recalled memory text and the trust of its least trusted item. */
+interface Recalled {
+  readonly text: string
+  readonly trust: 'internal' | 'untrusted'
+}
+
+/** Resolved every-turn memory behavior. */
+export interface ConversationMemorySpec {
+  /** Publish each completed turn's eligible text for fact derivation. */
+  readonly retain: boolean
+  /** Log memory recalled for each claimed prompt ahead of its request. */
+  readonly recall: boolean
+  /** Most facts and episodes one prompt recall considers. */
+  readonly recallLimit: number
+  /** Estimated tokens the recalled block may use. */
+  readonly recallTokenBudget: number
+}
+
+/** Host capabilities the every-turn memory controller uses. */
+export interface ConversationMemoryDeps {
+  /** The mounted memory provider. */
+  readonly memory: () => MemoryService
+  /** Resolve the memory owner and scopes of a Session. */
+  readonly resolveCaller: (session: Session) => Promise<MemoryCaller>
+  /** Report a contained failure; memory never fails a turn. */
+  readonly warn: (message: string, error: unknown) => void
+}
+
+/** The `agent/pre-step` fields the recall reads. */
+export interface ConversationPreStep {
+  readonly agent: Agent
+  /** Messages the step claimed from the inbox. */
+  readonly messages: readonly UserMessage[]
+  readonly signal: AbortSignal
+}
+
+/**
+ * Choose where a Work Session's conversation memory lives: its Space when it belongs to one, otherwise the
+ * owner's global scope, so later conversations in the same place recall it.
+ * @param canonical - the Session's resolved memory scopes.
+ * @returns the scope receiving the Session's turns.
+ */
+export function conversationScope(canonical: CanonicalMemoryScopes): MemoryScope {
+  return canonical.spaceId === undefined ? canonical.writeScopes.global : canonical.writeScopes.space
+}
+
+/**
+ * Text of the newest person prompt among claimed messages.
+ * @param messages - messages one step claimed.
+ * @returns the prompt text, or `undefined` when the step claimed no nonblank person prompt.
+ */
+export function claimedPromptText(messages: readonly UserMessage[]): string | undefined {
+  for (const message of messages.toReversed()) {
+    if (message.source.kind !== 'user') continue
+    const text = message.content.filter(part => part.type === 'text').map(part => part.text).join('\n').trim()
+    if (text !== '') return text
+  }
+  return undefined
+}
+
+/**
+ * Owns every-turn memory for one plugin lifetime: buffers each top-level turn's events, publishes the eligible
+ * text when the turn completes, and adds recalled memory to steps that claim a person's prompt.
+ */
+export class ConversationMemory {
+  private readonly turns = new WeakMap<Session, SessionEvent[]>()
+  private readonly pending = new Set<Promise<void>>()
+  private accepting = true
+
+  constructor(private readonly spec: ConversationMemorySpec, private readonly deps: ConversationMemoryDeps) {}
+
+  /**
+   * Feed one committed Session event; register this as a `session/event` listener.
+   * @param session - the Session whose log grew.
+   * @param event - the appended event.
+   */
+  observe(session: Session, event: SessionEvent): void {
+    if (!this.accepting || !this.spec.retain || session.header.parentSession !== undefined) return
+    if (event.type === 'turn/start') {
+      this.turns.set(session, [event])
+      return
+    }
+    const turn = this.turns.get(session)
+    if (turn === undefined) return
+    turn.push(event)
+    if (event.type !== 'turn/end') return
+    this.turns.delete(session)
+    if (event.data.reason.kind !== 'completed') return
+    const sources = [...collectSessionEvidence(turn).values()]
+    if (!sources.some(source => source.role === 'user')) return
+    this.track(this.retain(session, sources))
+  }
+
+  /**
+   * Append recalled memory to a step that claimed a person's prompt; register this as an `agent/pre-step` listener.
+   * @param step - the step's Agent, claimed messages, and cancellation signal.
+   * @param next - the rest of the waterfall.
+   * @returns the decision from the rest of the waterfall, with the recalled memory appended when there is any.
+   */
+  async preStep(step: ConversationPreStep, next: () => Promise<PreStepDecision>): Promise<PreStepDecision> {
+    const decision = await next()
+    if (decision.kind === 'reject' || step.signal.aborted || !this.accepting || !this.spec.recall
+      || step.agent.session.header.parentSession !== undefined) return decision
+    const query = claimedPromptText(step.messages)
+    if (query === undefined) return decision
+    const recalled = await this.recall(step.agent.session, query)
+    if (recalled === undefined) return decision
+    const { text, trust } = recalled
+    return {
+      ...decision,
+      messages: [
+        ...decision.messages,
+        createUserMessage({
+          content: [{ type: 'text', text }],
+          source: { kind: MEMORY_RECALL_SOURCE, trust, form: 'snapshot', sections: [{ name: MEMORY_RECALL_SOURCE, text }] },
+        }),
+      ],
+    }
+  }
+
+  /**
+   * Stop accepting turns and wait for publications already started.
+   * @returns after every started publication settled.
+   */
+  async close(): Promise<void> {
+    this.accepting = false
+    await Promise.allSettled([...this.pending])
+  }
+
+  private async retain(session: Session, sources: readonly MemoryExtractionSource[]): Promise<void> {
+    const memory = this.deps.memory()
+    if (memory.retainConversationTurn === undefined) return
+    const caller = await this.deps.resolveCaller(session)
+    if (caller.isResident) return
+    await memory.retainConversationTurn(conversationScope(caller.canonical), session.id, sources)
+  }
+
+  private async recall(session: Session, query: string): Promise<Recalled | undefined> {
+    try {
+      const caller = await this.deps.resolveCaller(session)
+      if (caller.isResident) return undefined
+      const bundle = await this.deps.memory().compileLayered({
+        ...caller.scopeInput,
+        query,
+        limit: this.spec.recallLimit,
+        tokenBudget: this.spec.recallTokenBudget,
+        recordUse: false,
+        includeProcedures: true,
+      })
+      const text = formatCompiledMemoryPrompt(bundle)
+      return text === '' ? undefined : { text, trust: bundle.trustFloor === 'untrusted' ? 'untrusted' : 'internal' }
+    } catch (error) {
+      this.deps.warn('Memory recall failed; the step continues without recalled memory.', error)
+      return undefined
+    }
+  }
+
+  private track(work: Promise<void>): void {
+    const settled = work.catch((error: unknown) => {
+      this.deps.warn('Memory could not save a completed turn.', error)
+    }).finally(() => { this.pending.delete(settled) })
+    this.pending.add(settled)
+  }
+}

@@ -229,6 +229,35 @@ function seedLegacyV8Sqlite(filePath: string): void {
   }
 }
 
+function seedScopedLegacy(filePath: string): void {
+  seedLegacyV8Sqlite(filePath)
+  const db = new DatabaseSync(filePath)
+  try {
+    db.exec(`
+      INSERT INTO facts (
+        id, resident, statement, valid_from, source_session, source_seq, trust, created_at, scope_layer, scope_id,
+        kind, paused_at, tags_json
+      ) VALUES
+        ('pref', 'alice', '偏好 🌕 主题', 1000, 'session:old', 10, 'untrusted', 2000,
+          'global', 'group:main user', 'preference', '2026-04-01T00:00:00.000Z', '["theme"]'),
+        ('private', 'alice:local', 'Private setting', 1000, 'session:old', 10, 'internal', 2000,
+          'agent', 'alice:local', 'preference', NULL, '[]');
+      INSERT INTO fact_entities VALUES ('pref', 0, 'Orsus', 'orsus'), ('pref', 1, 'Theme', 'theme');
+      UPDATE facts SET metadata_json = '{"device":"desktop","enabled":true,"obsolete":[]}', access_count = 5 WHERE id = 'pref';
+      UPDATE facts SET metadata_json = '{', tags_json = 'broken' WHERE id = 'private';
+      CREATE TABLE entity_summaries (
+        scope_id TEXT, entity_name TEXT, entity_type TEXT, summary TEXT, mention_count INTEGER, updated_at TEXT
+      );
+      INSERT INTO entity_summaries VALUES
+        ('work', 'Orsus', 'project', 'Product release', 3, '2026-04-01T00:00:00.000Z'),
+        ('alice', 'Ambiguous', 'concept', 'Do not share', 1, '2026-04-01T00:00:00.000Z');
+      INSERT INTO entity_aliases VALUES ('work', 'app', 'App', 'Orsus', 'orsus', '2026-04-01T00:00:00.000Z');
+    `)
+  } finally {
+    db.close()
+  }
+}
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
@@ -237,6 +266,110 @@ afterEach(() => {
 })
 
 describe('migrateLegacyMemorySqlite (legacy memory.sqlite v1-v8 -> memory-embedded)', () => {
+  it('keeps opaque scope IDs, evidence, trust, tags and independent pause controls on imported preferences', async () => {
+    const dir = makeTempDir()
+    const path = join(dir, 'memory.sqlite')
+    seedScopedLegacy(path)
+    const target = createEmbeddedMemoryStorage({ dbPath: join(dir, 'agent-memory.sqlite') })
+    try {
+      await migrateLegacyMemorySqlite(path, target)
+      const scope = { tenant_id: 'default', namespaces: ['user:group:main user'] } as const
+      const [fact] = await target.listFacts({ ...scope, activeOnly: true })
+      expect(fact).toMatchObject({
+        fact_id: 'pref', epistemic_kind: 'inference', epistemic_status: 'hypothesis',
+        qualifiers: {
+          memory_kind: 'preference', trust: 'untrusted', source_session: 'session:old', source_seq: 10,
+          tags: ['theme'], entities: ['Orsus', 'Theme'],
+          metadata: { device: 'desktop', enabled: true }, legacy_access_count: 5,
+        },
+        source_refs: [{ start: 0, end: Array.from('偏好 🌕 主题').length, source_coordinate_space: 'literal_v2' }],
+      })
+      const history = await target.getMemoryHistory('default', scope.namespaces, 'pref')
+      expect(history?.source_observations).toMatchObject([{ content: '偏好 🌕 主题', source_kind: 'imported_record' }])
+      const [id] = history?.source_observations.map(item => item.observation_id) ?? []
+      if (id === undefined) throw new Error('Missing imported evidence')
+      const controls = { ...scope, fact_ids: ['pref'], observation_ids: [id] }
+      expect(await target.readFactControls(controls)).toMatchObject({
+        facts: [{ fact_id: 'pref', paused: true }], blocked_observation_ids: [id],
+      })
+      const edit = { ...scope, fact_id: 'pref', actor_id: 'alice', client_id: 'orsus' }
+      expect(await target.writeFactControl({ ...edit, control: 'paused', enabled: false })).toBe(true)
+      expect(await target.writeFactControl({ ...edit, control: 'pinned', enabled: true })).toBe(true)
+      expect(await target.readFactControls(controls)).toMatchObject({
+        facts: [{ paused: false, pinned: true }], blocked_observation_ids: [],
+      })
+      expect(await target.listFacts({ tenant_id: 'default', namespaces: ['agent_private:alice:local'] }))
+        .toMatchObject([{ fact_id: 'private' }])
+      expect(await target.listFacts({ tenant_id: 'default', namespaces: ['agent_private:alice_local', 'environment:group_main_user'] }))
+        .toEqual([])
+      const models = await target.listMentalModels({ tenant_id: 'default', namespaces: ['team:work', 'team:alice', 'agent_private:alice'] })
+      expect(models).toMatchObject([{ namespace: 'team:work', model_kind: 'entity', title: 'Orsus', content: 'Product release' }])
+      const sources = await target.getObservationsByIds('default', models[0]?.source_observation_ids ?? [], ['team:work'])
+      expect(sources).toMatchObject([{ metadata: { mention_count: 3, entity_type: 'project' } }])
+      expect(target.runInTransaction(db => db.prepare("SELECT namespace FROM entity_aliases WHERE raw_alias = 'App'").all()))
+        .toEqual([{ namespace: 'team:work' }])
+      const receipt = await target.executeDeletionClosure({
+        tenant_id: 'default', namespace: 'user:group:main user', request_id: 'forget', fact_ids: ['pref'],
+        episode_ids: [], observation_ids: [], delete_entire_namespace: false, now_iso: '2026-06-16T00:00:00.000Z',
+      })
+      expect(receipt.closure.observation_ids).toContain(id)
+      expect(await target.getObservationsByIds('default', [id], scope.namespaces)).toEqual([])
+      await migrateLegacyMemorySqlite(path, target, { force: true })
+      expect(await target.getMemoryHistory('default', scope.namespaces, 'pref')).toBeNull()
+      expect(await target.getObservationsByIds('default', [id], scope.namespaces)).toEqual([])
+    } finally {
+      target.close()
+    }
+  })
+
+  it('repairs an older receipt once while preserving deleted facts, reviewed procedures and the original backup', async () => {
+    const dir = makeTempDir()
+    const path = join(dir, 'memory.sqlite')
+    seedScopedLegacy(path)
+    const target = createEmbeddedMemoryStorage({ dbPath: join(dir, 'agent-memory.sqlite') })
+    try {
+      const initial = await migrateLegacyMemorySqlite(path, target)
+      await target.executeDeletionClosure({
+        tenant_id: 'default', namespace: 'agent_private:alice:local', request_id: 'delete', fact_ids: ['private'],
+        episode_ids: [], observation_ids: [], delete_entire_namespace: false, now_iso: '2026-06-16T00:00:00.000Z',
+      })
+      target.runInTransaction((db) => {
+        db.exec(`
+          UPDATE legacy_migration_receipts SET summary_json = json_remove(summary_json, '$.migrationRevision');
+          DELETE FROM evidence_edges WHERE child_id = 'pref';
+          DELETE FROM observations WHERE source_event_id = 'legacy:fact:pref';
+          DELETE FROM fact_controls WHERE fact_id = 'pref';
+          UPDATE memory_fts SET namespace = 'environment:group_main_user' WHERE object_id = 'pref';
+          UPDATE fact_versions SET namespace = 'environment:group_main_user', retention_status = 'archived',
+            record_json = json_set(record_json, '$.namespace', 'environment:group_main_user', '$.source_refs', json('[]'))
+            WHERE fact_id = 'pref';
+          UPDATE procedure_versions SET validation_status = 'deprecated',
+            record_json = json_set(record_json, '$.validation_status', 'deprecated') WHERE procedure_id = 'legacy_proc_2';
+        `)
+      })
+      const legacy = new DatabaseSync(path)
+      try {
+        legacy.exec("UPDATE facts SET statement = 'New unrelated content' WHERE id = 'pref'")
+      } finally {
+        legacy.close()
+      }
+      const repair = await migrateLegacyMemorySqlite(path, target)
+      expect(repair).toEqual({ ...initial, alreadyMigrated: true })
+      const scope = { tenant_id: 'default', namespaces: ['user:group:main user'] } as const
+      expect(await target.listFacts({ ...scope, activeOnly: true })).toMatchObject([{ fact_id: 'pref', statement: '偏好 🌕 主题' }])
+      expect(await target.getMemoryHistory('default', ['agent_private:alice:local'], 'private')).toBeNull()
+      expect(await target.getMemoryHistory('default', ['project:orsus'], 'legacy_proc_2'))
+        .toMatchObject({ versions: [{ validation_status: 'deprecated' }] })
+      expect(await migrateLegacyMemorySqlite(path, target)).toEqual(repair)
+      expect(target.runInTransaction(db => db.prepare("SELECT namespace FROM memory_fts WHERE object_id = 'pref'").all()))
+        .toEqual([{ namespace: 'user:group:main user' }])
+      expect(target.runInTransaction(db => db.prepare("SELECT count(*) AS n FROM audit_log WHERE action_type='legacy_ingestion_watermark'").get()))
+        .toEqual({ n: 1 })
+    } finally {
+      target.close()
+    }
+  })
+
   it('backs up legacy DB first, migrates all tables with zero raw UUID leaks, indexes into FTS5, and stays idempotent', async () => {
     const dir = makeTempDir()
     const legacyPath = join(dir, 'memory.sqlite')

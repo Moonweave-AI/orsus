@@ -806,7 +806,7 @@ export async function orderLocalModelOrigins(
 export async function downloadVerifiedLocalAsset(params: {
   readonly asset: Pick<LocalModelAssetSpec, 'id' | 'name' | 'bytes' | 'sha256'>
   readonly storageDir: string
-  readonly candidateUrls: readonly string[]
+  readonly candidateUrls: readonly string[] | (() => Promise<readonly string[]>)
   readonly kind?: 'runtime' | 'model' | undefined
   readonly maxResumeAttempts?: number | undefined
   readonly signal?: AbortSignal | undefined
@@ -860,7 +860,8 @@ export async function downloadVerifiedLocalAsset(params: {
 
   let lastError: Error | undefined
 
-  for (const url of candidateUrls) {
+  const urls = typeof candidateUrls === 'function' ? await candidateUrls() : candidateUrls
+  for (const url of urls) {
     signal?.throwIfAborted()
     const origin = new URL(url).origin
 
@@ -1750,6 +1751,11 @@ export class OrsusLocalModelManager {
     return embeddingSpaceForAsset(primaryEmbed, primaryEmbed.queryInstruction ?? '', this.spec.defaultCtxSize)
   }
 
+  /** Selected hardware tier without rescanning the model directory. */
+  get activeHardwareTier(): HardwareTierId {
+    return this.resolvedHardwareTier
+  }
+
   /**
    * Return the current non-blocking background reindex status snapshot.
    * @returns {@link BackgroundReindexStatus}.
@@ -2014,6 +2020,7 @@ export class OrsusLocalModelManager {
     const hardwareTier: 'tier1_eco' | 'tier1_balanced' =
       tier === 'eco' || tier === 'tier1_eco' ? 'tier1_eco' : 'tier1_balanced'
     if (this.resolvedHardwareTier === hardwareTier) {
+      this.cancelBackgroundReindex()
       await this.setActiveTier('tier0_zero_download')
     }
     const targets = this.assets.filter(a => a.tier === hardwareTier)
@@ -2226,28 +2233,25 @@ export class OrsusLocalModelManager {
     try {
       for (const asset of targets) {
         combinedSignal.throwIfAborted()
-        emitProgress({
-          kind: 'model',
-          phase: 'probing',
-          assetId: asset.id,
-          fileName: asset.name,
-          completedBytes: 0,
-          totalBytes: asset.bytes,
-          percent: 0,
-          speedBytesPerSec: 0,
-          resumedFromBytes: 0,
-        })
-        const candidateUrls = await orderLocalModelOrigins(
-          asset.urlPath,
-          configuredOrigins,
-          this.spec.probeTimeoutMs,
-          combinedSignal,
-          this.spec.fetchImpl,
-        )
         const dest = await downloadVerifiedLocalAsset({
           asset,
           storageDir: this.storageDir,
-          candidateUrls,
+          candidateUrls: () => {
+            emitProgress({
+              kind: 'model',
+              phase: 'probing',
+              assetId: asset.id,
+              fileName: asset.name,
+              completedBytes: 0,
+              totalBytes: asset.bytes,
+              percent: 0,
+              speedBytesPerSec: 0,
+              resumedFromBytes: 0,
+            })
+            return orderLocalModelOrigins(
+              asset.urlPath, configuredOrigins, this.spec.probeTimeoutMs, combinedSignal, this.spec.fetchImpl,
+            )
+          },
           kind: 'model',
           maxResumeAttempts: this.spec.maxDownloadResumeAttempts,
           signal: combinedSignal,
@@ -2468,12 +2472,11 @@ export class OrsusLocalModelManager {
     readonly signal?: AbortSignal | undefined
   }): Promise<string> {
     const requestedTier = options?.tier
-    if (this.runtimeState === 'running' && this.embedServer !== null) {
-      if (requestedTier === undefined || normalizeHardwareTier(requestedTier) === this.resolvedHardwareTier) {
-        this.touchActivity()
-        return this.embedServer.endpointUrl
-      }
-      await this.stopRuntime()
+    if (this.runtimeState === 'running' && this.embedServer !== null
+      && (requestedTier === undefined || requestedTier === 'tier0_zero_download'
+        || normalizeHardwareTier(requestedTier) === this.resolvedHardwareTier)) {
+      this.touchActivity()
+      return this.embedServer.endpointUrl
     }
 
     const rec = this.recommendTier()
@@ -2530,6 +2533,13 @@ export class OrsusLocalModelManager {
 
     const embedPort = options?.port ?? (await allocateLoopbackPort())
 
+    options?.signal?.throwIfAborted()
+    if (resolvedTier !== this.resolvedHardwareTier) {
+      this.tierGeneration += 1
+      this.lastStartOptions = null
+      await this.stopRuntime()
+      options?.signal?.throwIfAborted()
+    }
     this.runtimeState = 'starting'
     this.runtimeBinaryPath = runtimeInfo.binaryPath
     this.lastError = null
@@ -2572,6 +2582,7 @@ export class OrsusLocalModelManager {
         }
       }
 
+      options?.signal?.throwIfAborted()
       this.runtimeState = 'running'
       this.resolvedHardwareTier = resolvedTier
       this.activeTier = requestedTier ?? 'tier1_compact_local'
@@ -2580,6 +2591,11 @@ export class OrsusLocalModelManager {
       return embedHandle.endpointUrl
     } catch (err) {
       await this.stopRuntime()
+      if (options?.signal?.aborted === true) {
+        this.lastStartOptions = null
+        this.lastError = null
+        throw err
+      }
       this.runtimeState = 'error'
       this.lastError = err instanceof Error ? err.message : String(err)
       throw err
@@ -2721,8 +2737,9 @@ export class OrsusLocalModelManager {
       isEmbeddingReady: () => this.runtimeState === 'running' && this.embedServer !== null,
       isRerankerReady: () => this.runtimeState === 'running' && this.rerankServer !== null,
       refresh: async () => {
-        const doc = await this.runLocalDoctor()
-        return doc.embedderHealthy
+        const server = this.embedServer
+        if (this.runtimeState !== 'running' || server === null) return false
+        return await this.probeHealthEndpoint(server.endpointUrl) && this.embedServer === server
       },
       embed: async (input) => {
         const res = await this.embed({
@@ -2955,6 +2972,23 @@ export class OrsusLocalModelManager {
   }
 
   /**
+   * Read ongoing work without inspecting files or probing local endpoints.
+   * @returns Current runtime, transfer and indexing activity.
+   */
+  getActivity(): Pick<LocalModelManagerStatus,
+    'downloadState' | 'downloadProgress' | 'runtimeState' | 'runtimeEndpointUrl' | 'rerankerEndpointUrl' | 'lastError' | 'reindex'> {
+    return {
+      downloadState: this.downloadState,
+      downloadProgress: this.downloadProgress,
+      runtimeState: this.runtimeState,
+      runtimeEndpointUrl: this.embedServer?.endpointUrl ?? null,
+      rerankerEndpointUrl: this.rerankServer?.endpointUrl ?? null,
+      lastError: this.lastError,
+      reindex: this.reindexStatus,
+    }
+  }
+
+  /**
    * Collect complete JSON-serializable status for Orsus Settings UI and diagnostics.
    * @returns {@link LocalModelManagerStatus}.
    */
@@ -2971,17 +3005,11 @@ export class OrsusLocalModelManager {
       storageDir: this.storageDir,
       assets,
       installedDiskBytes,
-      downloadState: this.downloadState,
-      downloadProgress: this.downloadProgress,
-      runtimeState: this.runtimeState,
-      runtimeEndpointUrl: this.embedServer?.endpointUrl ?? null,
-      rerankerEndpointUrl: this.rerankServer?.endpointUrl ?? null,
+      ...this.getActivity(),
       runtimeBinaryPath: this.runtimeBinaryPath ?? runtime.binaryPath,
       restartCount: this.restartCount,
       idleEvictMs: this.idleEvictMs,
       lastActivityAt: this.lastActivityAt,
-      lastError: this.lastError,
-      reindex: this.reindexStatus,
       packs: this.buildPackDescriptors(assets, runtime, recommendation),
     }
   }
@@ -3002,10 +3030,11 @@ export class OrsusLocalModelManager {
 
   /**
    * Run a non-destructive local health probe for Memory Settings UI (`doctor` badge + remediation hint).
+   * @param inventory - current status from the same inspection, if already read.
    * @returns {@link LocalManagerDoctorResult}.
    */
-  async runLocalDoctor(): Promise<LocalManagerDoctorResult> {
-    const status = await this.getStatus()
+  async runLocalDoctor(inventory?: LocalModelManagerStatus): Promise<LocalManagerDoctorResult> {
+    const status = inventory ?? await this.getStatus()
     const installedIds = status.assets.filter(a => a.installed).map(a => a.id)
 
     if (status.activeTier === 'tier0_zero_download') {
@@ -3036,10 +3065,10 @@ export class OrsusLocalModelManager {
       }
     }
 
-    const embedderHealthy =
-      status.runtimeState === 'running' && (await this.probeHealthEndpoint(status.runtimeEndpointUrl))
-    const rerankerHealthy =
-      status.rerankerEndpointUrl !== null && (await this.probeHealthEndpoint(status.rerankerEndpointUrl))
+    const [embedderHealthy, rerankerHealthy] = await Promise.all([
+      status.runtimeState === 'running' && this.probeHealthEndpoint(status.runtimeEndpointUrl),
+      this.probeHealthEndpoint(status.rerankerEndpointUrl),
+    ])
 
     const healthy = embedderHealthy && installedIds.length > 0
     let remediationAction: LocalDoctorRemediationAction = 'none'

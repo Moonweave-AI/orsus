@@ -1,5 +1,8 @@
 /** Fact-only lexical ranking excludes closed world-time and nonfact decoys before the hit limit. */
 
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { createEmbeddedMemoryStorage, type ProposedKnowledgeAction } from '../src/index.ts'
 
@@ -33,6 +36,60 @@ function claim(label: string, validTo: string | null): ProposedKnowledgeAction {
     uncertainty: 'low',
   }
 }
+
+it('upgrades a schema 18 store and seeks existing facts across namespaces in validity order', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'validity-page-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const dbPath = join(dir, 'memory.sqlite')
+  const previous = createEmbeddedMemoryStorage({ dbPath })
+  try {
+    const scope = await previous.getScopeState(tenant, namespace)
+    await previous.commitConsolidation({
+      tenant_id: tenant, namespace, episode_id: null, pipeline_version: 'validity-page-fixture',
+      expected_scope_epoch: scope.deletion_epoch, source_observation_ids: [], now_iso: recorded,
+      actions: [begin, transition].map((valid_from, index) => {
+        const key = `inspection-${String(index)}`
+        return {
+          action: { ...claim(key, null), valid_from }, new_fact_id: key, slot_key: key, proposition_key: key,
+          independent_families: [], model_run_id: null,
+        }
+      }),
+    })
+    previous.runInTransaction((db) => {
+      db.exec(`
+        DROP INDEX fact_versions_validity_page_idx;
+        DROP INDEX fact_versions_predecessor;
+        DROP INDEX fact_versions_literal_page_idx;
+        DELETE FROM schema_migrations WHERE version > 18;
+        UPDATE meta SET schema_version = 18;
+      `)
+    })
+  } finally {
+    previous.close()
+  }
+  const storage = createEmbeddedMemoryStorage({ dbPath })
+  onTestFinished(() => { storage.close() })
+  storage.runInTransaction((db) => {
+    const plan = db.prepare(`
+      EXPLAIN QUERY PLAN SELECT record_json FROM fact_versions
+      WHERE tenant_id = ? AND namespace IN (?, ?) AND retention_status = 'active'
+        AND unixepoch(valid_from, 'subsec') <= unixepoch(?, 'subsec')
+      ORDER BY unixepoch(valid_from, 'subsec') DESC, fact_id ASC LIMIT 1
+    `).all(tenant, namespace, 'project:other', recorded)
+    expect(plan.some(row => String(row['detail']).includes('fact_versions_validity_page_idx'))).toBe(true)
+    expect(db.prepare("SELECT name FROM sqlite_schema WHERE name = 'fact_versions_predecessor'").get()).toBeDefined()
+  })
+  const request = {
+    tenant_id: tenant, namespaces: [namespace, 'project:other'], recorded_time_cutoff: recorded,
+    valid_time: { relation: 'at', at_utc: recorded }, limit: 1,
+  } as const
+  const [first] = await storage.listFacts({ ...request, listing: {} })
+  if (!first) throw new Error('Missing first page')
+  expect(first.fact_id).toBe('inspection-1')
+  expect(await storage.listFacts({ ...request, listing: { search: 'inspection-0' } })).toMatchObject([{ fact_id: 'inspection-0' }])
+  expect(await storage.listFacts({ ...request, namespaces: ['project:other'], listing: { search: 'inspection-0' } })).toEqual([])
+  expect(await storage.listFacts({ ...request, listing: { after: first } })).toMatchObject([{ fact_id: 'inspection-0' }])
+})
 
 it('applies kind and both time cutoffs before a one-hit limit', async () => {
   const storage = createEmbeddedMemoryStorage({

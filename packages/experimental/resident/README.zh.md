@@ -71,6 +71,8 @@ kind: "package-reference"
 
 该限制不覆盖这些路径之外的文件（例如 `~/.ssh`、浏览器配置目录或桌面应用数据）、配置在主目录之外的存储根目录、可通过套接字或网络访问的同一用户服务（容器守护进程、终端复用器、到本机的 SSH）、授予常驻代理且运行在 Host 进程环境中的 MCP 服务器，以及子进程清理规则无法识别名称的环境变量。网络访问不受限制，且不依赖自主级别分类器对联网命令的识别。
 
+宿主可对已获授权的对话调用 `collectSessionEvidence`，获取经过验证的用户消息和符合条件的完整回复，排除工具结果。`admitsEvidenceText` 会过滤空白文本和已知格式的凭据。
+
 ### 知识问答
 
 `knowledgeAssistantCharter` 创建 `knowledge-assistant` 角色，只提供只读范围和 L0/L1 自主级别，沿用普通创建与人类审批流程。问答线程、命令面板模式、按提问者授权的检索，以及保存为页面或创建任务，由 `@moonweaveai/orsus-experimental-client-ui-knowledge` 提供。

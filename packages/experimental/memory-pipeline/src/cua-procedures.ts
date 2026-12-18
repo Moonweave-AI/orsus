@@ -16,6 +16,7 @@ import {
   defaultScopeForResident,
   type EngineBitemporalFactVersion,
   type EngineDeletionClosureReceipt,
+  type EngineProceduralSkillItem,
   type EngineRetainReceipt,
   type MemoryScope,
   type OrsusMemoryEngineService,
@@ -1111,9 +1112,9 @@ export function parseCuaProcedureStatement(
 
 function hydrateProcedureFromFact(fact: EngineBitemporalFactVersion): CuaProcedureRecord | null {
   if (fact.predicate !== CUA_PROCEDURE_PREDICATE) return null
-  if (fact.retentionStatus !== 'active' || fact.epistemicStatus === 'invalidated') return null
+  if (fact.retentionStatus !== 'active' || fact.epistemicStatus !== 'supported' || fact.paused) return null
   const parsed = parseCuaProcedureStatement(fact.statement)
-  if (parsed === null) return null
+  if (parsed === null || fact.subjectId !== `${CUA_PROCEDURE_ENTITY_PREFIX}${parsed.procedureId}`) return null
   const lineage = [...new Set([...parsed.factLineageIds, fact.factId])]
   const observationId = fact.sourceCitations[0]?.observationId
   return {
@@ -1165,9 +1166,9 @@ async function ensureMonotonicUpdateTimestamp(
     Number.isFinite(priorValidMs) ? priorValidMs : 0,
   )
   // Wait out same-millisecond clock ties against the wall clock used inside pipeline.proposeFacts.
-  while (Date.now() <= priorRecordedMs) {
+  if (Date.now() === priorRecordedMs) {
     await new Promise<void>((resolve) => {
-      setTimeout(resolve, 2)
+      setTimeout(resolve, 1)
     })
   }
   const candidateMs = (now ? now() : new Date()).getTime()
@@ -1308,8 +1309,12 @@ export async function listCuaProcedures(
 ): Promise<readonly CuaProcedureRecord[]> {
   const owner = toResidentId(resident)
   const validAt = options.asOf ?? new Date().toISOString()
+  const idFilter = options.procedureId?.trim()
+  if (options.scopes?.length === 0) return []
   const result = await engine.queryFactsAsOf(owner, {
     validAt,
+    predicate: CUA_PROCEDURE_PREDICATE,
+    ...(idFilter ? { subjectId: `${CUA_PROCEDURE_ENTITY_PREFIX}${idFilter}` } : {}),
     ...(options.recordedAt === undefined ? {} : { recordedAt: options.recordedAt }),
     ...(options.scopes === undefined ? {} : { scopes: options.scopes }),
     limit: options.limit ?? DEFAULT_CUA_PROCEDURE_QUERY_LIMIT,
@@ -1319,15 +1324,15 @@ export async function listCuaProcedures(
     ? new Set<CuaProcedureReviewState>(options.states)
     : undefined
   const skillFilter = options.skillName?.trim().toLowerCase()
-  const idFilter = options.procedureId?.trim()
 
   const latestByProcedureId = new Map<string, CuaProcedureRecord>()
   for (const fact of result.facts) {
     const record = hydrateProcedureFromFact(fact)
     if (record === null) continue
-    const prior = latestByProcedureId.get(record.procedureId)
+    const key = JSON.stringify([record.scope.layer, record.scope.id, record.procedureId])
+    const prior = latestByProcedureId.get(key)
     if (prior === undefined || Date.parse(record.recordedFrom) >= Date.parse(prior.recordedFrom)) {
-      latestByProcedureId.set(record.procedureId, record)
+      latestByProcedureId.set(key, record)
     }
   }
 
@@ -1342,6 +1347,46 @@ export async function listCuaProcedures(
   return matches.sort((left, right) =>
     right.updatedAt.localeCompare(left.updatedAt) || left.procedureId.localeCompare(right.procedureId),
   )
+}
+
+/**
+ * Present a retained computer-use procedure for review without exposing its serialized execution data.
+ * @param record - current trajectory revision.
+ * @returns the review status, readable actions, verifier and replay counts shown in Memory.
+ */
+export function describeCuaProcedure(record: CuaProcedureRecord): EngineProceduralSkillItem {
+  const validationStatus = record.reviewState === 'candidate'
+    ? 'candidate'
+    : record.reviewState === 'approved' && record.trust === 'verified'
+      ? 'in_use'
+      : 'deprecated'
+  return {
+    procedureId: record.procedureId,
+    backedByCuaFact: true,
+    revision: record.revision,
+    scope: record.scope,
+    goalType: record.skillName,
+    preconditions: [record.preconditionSummary].filter(Boolean),
+    steps: record.steps.map(step => step.intent),
+    postconditions: record.steps.flatMap(({ postAssertion }) =>
+      [postAssertion?.expectedNodeName, postAssertion?.expectedWindowTitle, postAssertion?.expectedUrlPattern]
+        .filter((item): item is string => item !== undefined)),
+    failureSignals: record.counterexamples.map(item => item.reason),
+    recovery: [],
+    environmentFingerprint: JSON.stringify(record.environmentFingerprint),
+    validationStatus,
+    validatedByPrincipalId: record.reviewedBy ?? null,
+    supportRunsCount: record.supportCount,
+    counterexamplesCount: record.counterexampleCount,
+    sourceCitations: record.observationId === undefined ? [] : [{
+      ref: `O:${record.observationId}#1`,
+      observationId: record.observationId,
+      excerpt: record.description,
+      recordedAt: record.recordedFrom,
+    }],
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  }
 }
 
 /**
@@ -1599,17 +1644,19 @@ export async function forgetCuaProcedure(
 ): Promise<ForgetCuaProcedureResult> {
   const owner = toResidentId(resident)
   const current = await requireExistingProcedure(engine, owner, procedureId, options)
-  const lineageIds = new Set<string>([...current.factLineageIds, current.factId])
-  try {
-    const history = await engine.getBitemporalHistory(owner, current.factId, {
-      scope: current.scope,
-    })
-    for (const version of history.versions) {
-      lineageIds.add(version.factId)
-      if (version.supersedesFactId !== null) lineageIds.add(version.supersedesFactId)
+  // An imported statement can name arbitrary fact IDs. Only the store's own links authorize deletion.
+  const lineageIds = new Set<string>()
+  let next: string | null = current.factId
+  while (next !== null && !lineageIds.has(next)) {
+    const history = await engine.getBitemporalHistory(owner, next, { scope: current.scope })
+    const prior: EngineBitemporalFactVersion | undefined = history.versions.find(version =>
+      version.factId === next && version.predicate === CUA_PROCEDURE_PREDICATE
+      && version.subjectId === `${CUA_PROCEDURE_ENTITY_PREFIX}${procedureId}`)
+    if (prior === undefined) {
+      throw new MemoryPipelineError({ code: 'VERSION_CONFLICT', message: 'The learned procedure history is unavailable' })
     }
-  } catch {
-    // Best-effort history expansion; recorded factLineageIds already covers known revisions.
+    lineageIds.add(next)
+    next = prior.supersedesFactId
   }
   const forgottenFactIds = [...lineageIds]
   const receipt = await engine.forgetWithClosure(owner, {

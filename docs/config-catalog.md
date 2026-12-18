@@ -1484,6 +1484,8 @@ export interface Config {
   requireBearerAuth: boolean
   /** When `true`, allow launching a managed local Chromium when the Agent is bound to the Host (`same-world`) environment. */
   allowHostWorld: boolean
+  /** Route authorized Host bindings through the Agent’s Desktop tab by default. */
+  useAgentTabForHost: boolean
   /**
    * When `true`, register attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`).
    */
@@ -1964,6 +1966,8 @@ export interface Config {
   screencastMaxHeight: number
   /** Milliseconds the browser may take to answer one request of the screencast. */
   cdpTimeoutMs: number
+  /** Search service for explicit queries in an isolated browser. URLs navigate directly inside that environment. */
+  isolatedSearchOrigin: string
   /** Largest message accepted from the browser, in bytes. */
   cdpMaxMessageBytes: number
   /** VNC server port on the environment's loopback; it must match `vncPort` of `experimental-computer-use-env`. */
@@ -2139,6 +2143,8 @@ export interface ScreenBarPluginConfig {
   readonly audioFrameMs: number
   /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
   readonly defaultAgentName: string
+  /** Most characters of each live task or thought text sent to the bar and the Orsus window. */
+  readonly liveTextMaxChars: number
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-screen-bar -->
@@ -2243,6 +2249,13 @@ export interface Config {
   maxOutputBytes: number
   /** Delay between typed characters, in milliseconds. */
   typeDelayMs: number
+  /**
+   * Milliseconds an `xdotool` pointer movement takes to glide from the last read-back pointer position to its target,
+   * and a drag from its start to its end; `0` moves in one jump. The `ydotool` backend always jumps.
+   */
+  pointerGlideMs: number
+  /** Milliseconds between the intermediate pointer positions of one glide. */
+  pointerGlideStepMs: number
   /** Xvfb executable. */
   xvfbCommand: string
   /** Session bus executable. */
@@ -2366,7 +2379,7 @@ export type GuardAppRuleIntent = (typeof GUARD_APP_RULE_INTENTS)[number]
 ## `@moonweaveai/orsus-experimental-computer-use-host-screen`
 
 - `inject`: `computerUse` · `tools` · `systemPrompt` · `agents`
-- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:68`](../packages/experimental/computer-use-host-screen/src/config.ts)
+- `source`: [`packages/experimental/computer-use-host-screen/src/config.ts:73`](../packages/experimental/computer-use-host-screen/src/config.ts)
 
 ```ts config-catalog
 /** Partial configuration as written in `cordis.yml`; absent fields receive explicit defaults in {@link resolveConfig}. */
@@ -2400,6 +2413,8 @@ export interface Config {
   readonly helperPath?: string
   /** Polling cadence in milliseconds for draining non-synthetic person events from the native tap. */
   readonly monitorPollIntervalMs: number
+  /** Display change polling cadence on Windows and during an active macOS session without input permission. */
+  readonly displayPollIntervalMs: number
   /** Maximum time in milliseconds to connect to or launch the shared native helper. */
   readonly connectTimeoutMs: number
   /** Maximum time in milliseconds for a single full-display screenshot request. */
@@ -2420,7 +2435,10 @@ export interface Config {
   readonly textEventIntervalMs: number
 }
 
-/** Configured person-input policy (`'takeover-on-input'` pauses on movement/keys; `'coexist'` lets person and agent work side by side during background dispatches). */
+/**
+ * Configured person-input policy (`'takeover-on-input'` pauses on movement/keys;
+ * `'coexist'` lets person and agent work side by side during background dispatches).
+ */
 export type HostScreenPersonInputPolicy = (typeof HOST_SCREEN_PERSON_INPUT_POLICIES)[number]
 
 /** Output image encoding format supported by the host-screen pipeline. */
@@ -3666,7 +3684,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
 - `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:257`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:280`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
@@ -3677,7 +3695,7 @@ export interface OrsusMemoryEngineSchemaConfig {
   readonly path?: string
   /** Optional SQLite angular index search effort. */
   readonly angularSearch?: Readonly<Partial<Record<keyof EmbeddedAngularSearchConfig, number>>>
-  /** Optional legacy `memory.sqlite` path to migrate automatically on first boot. */
+  /** Explicit legacy path. Defaults to `memory/memory.sqlite`, then `memory.sqlite` under the same Orsus home. */
   readonly legacySqlitePath?: string
   /** Connection URL required for the built-in PostgreSQL storage backend. */
   readonly postgresUrl?: string
@@ -4990,7 +5008,7 @@ export type BuiltinReleaseUploadTarget = (typeof DEFAULT_RELEASE_UPLOAD_TARGETS)
 ## `@moonweaveai/orsus-experimental-resident`
 
 - `inject`: `storageDomain`
-- `source`: [`packages/experimental/resident/src/index.ts:86`](../packages/experimental/resident/src/index.ts)
+- `source`: [`packages/experimental/resident/src/index.ts:87`](../packages/experimental/resident/src/index.ts)
 
 ```ts config-catalog
 /** Deployment limits of the resident registry. */
@@ -5383,6 +5401,10 @@ export interface Config {
   partialEmitIntervalMs: number
   /** Intra-operation CPU threads allocated to local ONNX inference. */
   threads: number
+  /** Local transducer hypotheses per frame. One selects greedy decoding. */
+  decoderPaths: number
+  /** Use the verified offline recognizer for complete utterances on managed installations. */
+  refineFinals: boolean
   /** Candidate Hugging Face-compatible model download origins compared before each missing download. */
   modelOrigins: string[]
   /** Optional explicit download origin pinning downloads without probing or fallback. */
@@ -5578,7 +5600,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-tool-memory`
 
 - `inject`: `tools` · `memory`
-- `source`: [`packages/experimental/tool-memory/src/index.ts:40`](../packages/experimental/tool-memory/src/index.ts)
+- `source`: [`packages/experimental/tool-memory/src/index.ts:42`](../packages/experimental/tool-memory/src/index.ts)
 
 ```ts config-catalog
 /** Bounds on tool arguments and results. */
@@ -5597,6 +5619,13 @@ export interface Config {
   maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
   trustedResultTools: string[]
+  /** Publish each completed turn of an ordinary Work Session to the memory provider for fact derivation. */
+  retainConversationTurns: boolean
+  /**
+   * Log memory recalled for each claimed person prompt of an ordinary Work Session as a `memory-recall` context
+   * message ahead of the request, within `defaultRecallLimit` items and `defaultTokenBudget` estimated tokens.
+   */
+  recallIntoPrompt: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-tool-memory -->

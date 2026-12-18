@@ -33,7 +33,8 @@ This package declares shared storage records and request types, including `Obser
 - Live deletion and restore with the external tombstone ledger redact derived passage text and resolved time expressions, remove observation-log text and topic centroids, and delete their lexical entries, embeddings, and model runs whose source IDs refer to the deleted records.
 - **Zero external binaries**: Runs identically across macOS, Linux, and Windows (`x64` / `arm64`) with zero Docker, zero Python, and zero third-party native SQLite addons.
 - **SQLite FTS5 BM25 + space-isolated vectors**: Real `-bm25(memory_fts, ...)` lexical retrieval over CJK bigrams and exact code identifiers, plus space-isolated angular candidate lookup over persisted vectors. Exact cosine ranks the bounded candidate set. Fact-only searches use the revision visible at the recorded cutoff, including revisions known before a later correction.
-- **Backup-first legacy migration**: `migrateLegacyMemorySqlite(legacyPath, target, options)` backs up legacy Orsus `memory.sqlite` (v1–v8) to `<legacyPath>.bak.<ts>` before reading, migrates all active/pinned/verified/historical facts, episodes, procedures, graph edges, aliases, and watermarks idempotently, and strips opaque raw UUID strings.
+- **Legacy migration**. `migrateLegacyMemorySqlite(legacyPath, target, options)` backs up Orsus `memory.sqlite` (v1–v8) to `<legacyPath>.bak.<ts>` before import. Facts retain their scope IDs, trust, kind, tags, source location, pin, pause and archive state. Citations refer to the sanitized imported statement. Forgetting the fact also removes that copy.
+- The import includes episodes, procedures, graph edges, aliases, ingestion watermarks and entity summaries with an unambiguous scope. An earlier receipt allows one repair of matching imports. The repair prefers the original backup, preserves later fact revisions and respects deletions. Subsequent starts reuse the receipt.
 
 Observation ingest reduces the current session working state inside the write transaction using the committed sequence. Reads resolve recent observations from live rows. Deletion removes source-backed goals, questions, constraints and actions, and clears outcomes whose result source was withdrawn.
 
@@ -68,6 +69,16 @@ Schema `17` adds an index on original-source links from observations to facts. E
 Ungrouped facts that cite required source fragments still depend on every required fragment. Grouped assertions use `SourceRef.derivation_groups` on their exact source spans. Each complete group can support the revision on its own. Revoking a span withdraws the groups that need it. A surviving complete group keeps the eligible revision readable. Tombstone replay applies the same logic to the revision’s assertion evidence and retains separate closure checks.
 
 Dated fact changes preserve supported historical intervals and never extend an earlier end. A correction or undated retraction invalidates the old proposition for later recorded-time queries while earlier transaction revisions retain what was known at the time. SQLite stores fact revision references with the prepared Retain action so a retry uses the committed result within its authorized scope and deletion epoch.
+
+Health checks cover all seven FTS5 indexes, including v9 episodes and syntheses. `rebuildSearchIndexes()` rebuilds and checks all seven in one transaction. A missing table or failed consistency check rolls back the repair.
+
+`listFacts` uses recording order by default. With `listing`, it filters authorized fact revisions by literal search text, metadata and scoped pin and pause controls before applying the page limit. Schema 19 indexes each tenant’s facts by descending validity start and ascending fact ID so a page can resume in that order across authorized scopes.
+
+With `conflict_candidates`, the query selects disputes and competing values in single-valued slots. Updating a fact copies its explicit pin and pause settings in the same transaction. If the successor retains every source observation, it takes over the pause so resuming it also releases those sources. A filtered withdrawal rechecks the pin at commit.
+
+Schema 20 indexes lowercased statements, subjects, predicates and entity names in validity order. Literal search reads matching revisions under the same time, permission and withdrawal checks as other pages.
+
+Schema 19 also indexes `supersedes_fact_id` on open recording intervals. The `lineage_of` selector follows predecessors and successors in the selected fact’s tenant and namespace.
 
 <a id="usage"></a>
 ## Usage

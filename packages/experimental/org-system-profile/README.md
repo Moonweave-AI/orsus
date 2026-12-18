@@ -25,6 +25,8 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
+When the Desktop profile runs with Electron IPC, authorized host browser tools and the dock use the same isolated agent tab. Container and remote targets retain the browser in their bound environment. A missing desktop tab provider blocks host navigation in this mode.
+
 The role templates use the `resident` Agent preset. It offers the bundled skills, the skill reader, shell, file, file search and web tools, and Session task tracking. Each approved charter selects its plugins, skills and configured MCP servers, and [plugin permissions](../autonomy/README.md) decide which calls run.
 
 The automation rule creator uses a dedicated persona to draft the event, conditions and actions. The user reviews the proposal and selects its Space before enabling it.
@@ -60,7 +62,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 
 | Rows | Packages | Role |
 |---|---|---|
-| `resident`, `autonomy`, `human-inbox`, `memory-pipeline`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows; `autonomy` also sets `verifyHumanPrompts` | Residents, memory, human approvals, and the profile controller. |
+| `resident`, `autonomy`, `human-inbox`, `memory-pipeline`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows. `autonomy` also sets `verifyHumanPrompts` | Residents, memory with profile-local legacy discovery, human approvals, and the profile controller. |
 | `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; admission, credential grants, and access revocation over stored lifecycle records. `workforce` lists `ORSUS_API_KEY` as readable by residents without a grant; every other credential needs a grant. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives` | [`objectives`](../objectives/README.md) | Shared objectives. |

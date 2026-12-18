@@ -112,7 +112,7 @@ function assertToolsReadOriginal(
     const excerpt = Array.from(content).slice(span.start, span.end).join('')
     equal(excerpt, displayed.slice(span.rendered_start, span.rendered_end).join(''))
     equal(digest(excerpt), span.excerpt_sha256)
-    ok(body.includes(JSON.stringify(span.ref)))
+    ok(body.includes(`[${span.ref}]`))
     if (source['source_event_id'] === JSON.stringify([sessionId, sourceEvent.seq])) {
       equal(source['speaker_role'], 'user')
       equal(excerpt, accepted)

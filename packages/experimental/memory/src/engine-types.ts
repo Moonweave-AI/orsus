@@ -112,9 +112,11 @@ export interface EngineConflictResolutionRequest {
   readonly reason?: string | undefined
 }
 
-/** Procedural skill contract (`procedure_versions`) surfaced for human or verifier review. */
+/** Native or learned computer-use procedure available for human or verifier review. */
 export interface EngineProceduralSkillItem {
   readonly procedureId: string
+  /** A learned trajectory can be forgotten with its retained fact revisions. */
+  readonly backedByCuaFact?: boolean | undefined
   readonly revision: number
   readonly goalType: string
   readonly scope: MemoryScope
@@ -136,7 +138,8 @@ export interface EngineProceduralSkillItem {
 /** Review decision applied to a pending procedural skill contract. */
 export interface EngineProceduralSkillReviewRequest {
   readonly procedureId: string
-  readonly decision: 'approve' | 'reject' | 'deprecate'
+  /** Deletion requires a learned trajectory with retained facts. */
+  readonly decision: 'approve' | 'reject' | 'deprecate' | 'delete'
   readonly verifierId: string
   readonly reason?: string | undefined
   readonly scope?: MemoryScope | undefined
@@ -147,6 +150,8 @@ export interface EngineProceduralSkillReviewResult {
   readonly ok: true
   readonly procedureId: string
   readonly validationStatus: MemoryProcedureValidationStatus
+  /** Present when deletion of a learned trajectory completed. */
+  readonly deletionReceipt?: EngineDeletionClosureReceipt | undefined
 }
 
 /** One presented candidate in an authorized evidence search. */
@@ -202,6 +207,8 @@ export interface EngineEvidenceSearchResult {
 
 /** Request to delete targets through recursive `D_closure` dependency propagation. */
 export interface EngineDeletionClosureRequest {
+  /** Authorized scopes for resolving one episode by ID when its namespace is not known. */
+  readonly episodeScopes?: readonly MemoryScope[] | undefined
   readonly scope?: MemoryScope | undefined
   readonly observationIds?: readonly string[] | undefined
   readonly episodeIds?: readonly string[] | undefined
@@ -381,9 +388,27 @@ export interface EngineLocalTierOption {
   readonly diskMb: number
   readonly ramMb: number
   readonly installed: boolean
+  readonly verified?: boolean | undefined
+  readonly offlineReady?: boolean | undefined
   readonly recommended: boolean
   readonly eligible: boolean
   readonly ineligibleReason?: string | undefined
+}
+
+/** Background indexing progress for a change of local document encoder. */
+export interface EngineLocalReindexStatus {
+  readonly jobId: string | null
+  readonly phase: 'idle' | 'running' | 'completed' | 'cancelled' | 'error'
+  readonly fromTier: EngineHardwareTierId | null
+  readonly toTier: EngineHardwareTierId | null
+  readonly fromSpaceId: string | null
+  readonly toSpaceId: string | null
+  readonly processedItems: number
+  readonly totalItems: number
+  readonly percent: number
+  readonly startedAt: string | null
+  readonly completedAt: string | null
+  readonly error: string | null
 }
 
 /** Readiness and compact resource budget status of local retrieval models. */
@@ -408,6 +433,8 @@ export interface EngineLocalModelStatus {
   readonly runtimeInstalled?: boolean | undefined
   readonly runtimeReleaseTag?: string | undefined
   readonly rerankerActive?: boolean | undefined
+  readonly verified?: boolean | undefined
+  readonly reindex?: EngineLocalReindexStatus | undefined
   readonly remediationAction?: EngineDoctorRemediationAction | undefined
   readonly tiers?: readonly EngineLocalTierOption[] | undefined
   readonly state: 'ready' | 'not_downloaded' | 'downloading' | 'loading' | 'error'
@@ -457,6 +484,8 @@ export interface EngineStatusSnapshot {
   readonly postgresConfigured: boolean
   /** Sanitized PostgreSQL host/database display label without credentials. */
   readonly postgresHostDisplay?: string | undefined
+  readonly postgresSslMode?: 'disable' | 'prefer' | 'require' | 'verify-full' | undefined
+  readonly postgresMaxPoolSize?: number | undefined
   /** Aggregated token usage telemetry from `model_runs`. */
   readonly tokenUsage?: EngineTokenUsageStats | undefined
   readonly migration?: EngineMigrationStatus | undefined
@@ -523,6 +552,8 @@ export interface OrsusMemoryEngineService {
     options?: {
       readonly validAt?: string | undefined
       readonly recordedAt?: string | undefined
+      /** At a given cutoff include linked edits within the same readable scope. Stop at withdrawn links. */
+      readonly includeLineage?: boolean | undefined
       readonly scope?: MemoryScope | undefined
       readonly scopes?: readonly MemoryScope[] | undefined
     },
@@ -531,7 +562,7 @@ export interface OrsusMemoryEngineService {
   /**
    * Query facts as they held at one reality timestamp and optional knowledge recording cutoff.
    * @param resident - owning resident or scope anchor.
-   * @param options - `validAt` instant, optional `recordedAt`, search text, scopes, and limit.
+   * @param options - `validAt` instant, optional `recordedAt`, exact subject and predicate, search text, scopes, and limit.
    * @returns point-in-time fact versions.
    */
   queryFactsAsOf(
@@ -539,6 +570,8 @@ export interface OrsusMemoryEngineService {
     options: {
       readonly validAt: string
       readonly recordedAt?: string | undefined
+      readonly subjectId?: string | undefined
+      readonly predicate?: string | undefined
       readonly query?: string | undefined
       readonly scopes?: readonly MemoryScope[] | undefined
       readonly limit?: number | undefined
@@ -565,7 +598,7 @@ export interface OrsusMemoryEngineService {
   ): Promise<{ readonly ok: true; readonly factId?: string | undefined }>
 
   /**
-   * List procedural skill contracts (`procedure_versions`) across authorized scopes.
+   * List native and learned computer-use procedures across authorized scopes.
    * @param resident - owning resident or scope anchor.
    * @param scopes - authorized scopes to inspect.
    * @returns procedural skill contracts with preconditions, steps, postconditions, and citations.
@@ -576,7 +609,7 @@ export interface OrsusMemoryEngineService {
    * Review a candidate or active procedural skill contract.
    * @param resident - owning resident or scope anchor.
    * @param request - procedure id, review decision, verifier identity, and optional reason.
-   * @returns updated procedural validation status.
+   * @returns updated validation status and, for deletion, a receipt for the retained revisions.
    */
   reviewProceduralSkill(
     resident: ResidentId,
@@ -615,6 +648,12 @@ export interface OrsusMemoryEngineService {
   getEngineStatus(): Promise<EngineStatusSnapshot>
 
   /**
+   * Poll local download and indexing progress without checking storage, model providers or usage history.
+   * @returns Live progress with inventory and health from the most recent engine snapshot.
+   */
+  getLocalModelStatus?(): Promise<EngineLocalModelStatus>
+
+  /**
    * Update non-secret engine settings (storage mode, role model overrides, experimental switches).
    * @param patch - partial settings update.
    * @returns refreshed engine status snapshot.
@@ -648,6 +687,26 @@ export interface OrsusMemoryEngineService {
    * @returns updated engine status snapshot.
    */
   cancelLocalModelDownload?(): Promise<EngineStatusSnapshot>
+
+  /**
+   * Recompute the on-disk SHA-256 checks for a downloaded pack without network access.
+   * @param options - tier to check, defaulting to the selected local pack.
+   * @returns refreshed status with integrity results for each tier.
+   */
+  verifyLocalModelPack?(options?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined }): Promise<EngineStatusSnapshot>
+
+  /**
+   * Remove a single pack, switching to lexical retrieval if it was selected.
+   * @param options - tier to remove, defaulting to the selected local pack.
+   * @returns refreshed installation and runtime status.
+   */
+  removeLocalModelPack?(options?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' | undefined }): Promise<EngineStatusSnapshot>
+
+  /**
+   * Cancel the current local encoder reindex without removing installed packs.
+   * @returns refreshed status including the last reindex outcome.
+   */
+  cancelLocalModelReindex?(): Promise<EngineStatusSnapshot>
 
   /**
    * Unload the active local retrieval worker and optionally clear cached model files.
@@ -711,6 +770,16 @@ export interface OrsusMemoryEngineService {
     resident: ResidentId,
     options?: { readonly scope?: MemoryScope | undefined; readonly force?: boolean | undefined },
   ): Promise<EngineReflectResult>
+
+  /**
+   * List unprocessed Session and scope pairs in an authorized selection.
+   * @param scopes - Current reader's permitted scopes.
+   * @param sessionIds - Explicitly authorized Session identifiers.
+   * @returns Scoped sessions with live journal sources awaiting Retain.
+   */
+  pendingRetainSessions?(
+    scopes: readonly MemoryScope[], sessionIds: readonly string[],
+  ): Promise<readonly { scope: MemoryScope; sessionId: string }[]>
 
   /**
    * Flush pending turns in one session into coherent MemCells and run batched LLM Retain reconciliation.

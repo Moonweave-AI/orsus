@@ -40,10 +40,12 @@ const rows = load('../cordis.patch.yml')
 const row = (id: string): Row => rows.find(entry => entry.id === id)!
 
 /** Evaluate a `!!js` node against a fake process environment, as the loader does at activation. */
-function evaluate(value: unknown, env: Env): unknown {
+function evaluate(value: unknown, env: Env, profile?: { name: string; ipc: boolean }): unknown {
   if (typeof value === 'object' && value !== null && '__jsExpr' in value) {
     // oxlint-disable-next-line typescript/no-implied-eval, typescript/no-unsafe-call -- Runs the profile's !!js node as the loader does.
-    return new Function('process', `return (${(value as Expression).__jsExpr})`)({ env })
+    return new Function('process', 'ctx', `return (${(value as Expression).__jsExpr})`)(
+      { env, ...(profile?.ipc ? { send() {} } : {}) }, { get: (key: string) => key === 'profileContext' ? profile : undefined },
+    )
   }
   if (Array.isArray(value)) return value.map(item => evaluate(item, env))
   if (typeof value === 'object' && value !== null) {
@@ -58,6 +60,17 @@ describe('organization system profile bundle', () => {
     expect(ids.indexOf('environment')).toBeLessThan(ids.indexOf('environment-binding'))
     expect(row('environment-binding').name).toBe('@moonweaveai/orsus-experimental-environment/binding')
     expect(row('environment-binding').config).toEqual({ mode: 'host' })
+  })
+
+  it('routes host browser actions to the isolated tab only when the desktop IPC provider is mounted', () => {
+    for (const name of ['desktop', 'web']) {
+      for (const ipc of [true, false]) {
+        const enabled = name === 'desktop' && ipc
+        const profile = { name, ipc }
+        expect(evaluate(row('browser-use-electron-tab').disabled, {}, profile)).toBe(!enabled)
+        expect(evaluate(row('browser-use-env').config?.['useAgentTabForHost'], {}, profile)).toBe(enabled)
+      }
+    }
   })
 
   it('declares a public bundle whose dependencies are exactly the mounted packages', () => {
@@ -177,7 +190,7 @@ describe('organization system profile bundle', () => {
       const memRow = row('memory-pipeline')
       expect(memRow.name).toBe('@moonweaveai/orsus-experimental-memory-pipeline')
       expect((memRow.config?.path as Expression | undefined)?.__jsExpr).toContain('agent-memory.sqlite')
-      expect((memRow.config?.legacySqlitePath as Expression | undefined)?.__jsExpr).toContain('memory.sqlite')
+      expect(memRow.config?.legacySqlitePath).toBeUndefined()
       expect(memoryPipelineConfig({
         storageMode: 'embedded',
       })).toMatchObject({ storageMode: 'embedded' })

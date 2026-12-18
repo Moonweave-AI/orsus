@@ -92,6 +92,25 @@ describe('memory_remember', () => {
     expect(fixture.memory.rows.size).toBe(1)
   })
 
+  it('uses the bound Space even when the Session starts outside its mount and rejects foreign writes', async () => {
+    const { ctx, agent, memory } = await setup([], {}, false)
+    ctx.provide('spaceRoot', { spaceOfSession: () => 'space-a' })
+    const args = { statement: 'Meeting at noon', entities: [] }
+    const allowed = await call(ctx, agent, 'memory_remember', { ...args, layer: 'space', scopeId: 'space-a' })
+    expect(allowed.isError, textOf(allowed)).toBe(false)
+    expect(JSON.parse(textOf(allowed))).toMatchObject({ scope: { layer: 'space', id: 'space-a' } })
+    for (const target of [
+      { layer: 'space', scopeId: 'space-b' },
+      { layer: 'session', scopeId: 'foreign-session' },
+      { layer: 'agent', scopeId: 'alice' },
+      { scopeId: 'different' },
+    ]) {
+      const denied = await call(ctx, agent, 'memory_remember', { ...args, ...target })
+      expect(denied.error?.info?.code).toBe('MEMORY_TOOL_INVALID_ARGUMENT')
+    }
+    expect(memory.rows.size).toBe(1)
+  })
+
   it('rejects a call without a calling Agent', async () => {
     const fixture = await setup()
     const result = await call(fixture.ctx, undefined, 'memory_remember', { statement: 'ok', entities: [] })
@@ -272,10 +291,11 @@ describe('memory_recall', () => {
     const capabilities = permission === undefined
       ? undefined
       : { pluginPermissions: { '@moonweaveai/orsus-experimental-tool-memory': permission } }
-    fixture.ctx.provide('residents', { get: () => ({ charter: { capabilities } }) } as never)
+    fixture.ctx.provide('residents', { get: () => ({ charter: { capabilities, personaPage: { spaceId: 'work' } } }) } as never)
     const compile = vi.spyOn(fixture.memory, 'compile')
     await call(fixture.ctx, fixture.agent, 'memory_recall', { query: 'staging' })
     expect(compile).toHaveBeenCalledWith(expect.objectContaining({ recordUse: recorded }), expect.anything())
+    expect(compile.mock.calls[0]?.[0].scopes).toContainEqual({ layer: 'space', id: 'work' })
   })
 
   it('excludes withdrawn facts and shows a scheduled withdrawal', async () => {
@@ -441,8 +461,23 @@ describe('memory_request_forget', () => {
 })
 
 describe('memory_consolidate', () => {
+  it('rejects unbound source and destination ids before consolidating', async () => {
+    const { ctx, agent, memory } = await setup()
+    const consolidate = vi.spyOn(memory, 'consolidate')
+    for (const target of [
+      { layer: 'agent', scopeId: 'another-resident' },
+      { promoteToLayer: 'project', promoteToScopeId: 'foreign-project' },
+      { promoteToScopeId: 'unbound' },
+    ]) {
+      const denied = await call(ctx, agent, 'memory_consolidate', target)
+      expect(denied.error?.info?.code).toBe('MEMORY_TOOL_INVALID_ARGUMENT')
+    }
+    expect(consolidate).not.toHaveBeenCalled()
+  })
+
   it('triggers sleep-time consolidation and emits structured diff report and presentationMeta', async () => {
     const fixture = await setup()
+    fixture.ctx.provide('spaceRoot', { spaceOfSession: () => 'proj-1' })
     const result = await call(fixture.ctx, fixture.agent, 'memory_consolidate', {
       layer: 'agent',
       promoteToLayer: 'project',

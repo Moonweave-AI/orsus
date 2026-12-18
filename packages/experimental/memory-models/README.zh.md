@@ -48,6 +48,8 @@ kind: "package-reference"
 
 结构化输出是经过校验的 JSON，在 TypeScript 中以 `unknown` 提供。解码 `parsed` 前先检查 `FourLayerValidationResult.valid`。使用任务已有的解析器解码 `StructuredGenerationResult.data`，或缩窄所需字段的类型。网关和流水线模型端口负责校验响应，类型由调用方根据所用字段确认。
 
+启用已安装的包时，管理器会先逐项校验本地文件，只在需要下载时联系镜像。Tier 0 检索跳过模型文件扫描。一次状态刷新可以让模型包列表与运行时诊断共用同一份文件清单。
+
 <a id="model-experience"></a>
 ## 模型体验
 

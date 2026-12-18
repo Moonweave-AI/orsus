@@ -32,6 +32,7 @@ import {
   flushSessionsMemCells,
   ingestObservation,
   ingestObservationBatch,
+  type NativeSourceCommit,
   proposeStructuredFacts,
   RetainSessionBuffer,
 } from './retain.ts'
@@ -150,10 +151,11 @@ export class MemoryPipeline {
    * A direct remember or correct instruction also attempts ordered convergence.
    * @param principal - server-authenticated principal.
    * @param request - observation ingestion payload.
+   * @param nativeSource - Host-only source identity and withdrawal checks.
    * @returns durable {@link IngestReceipt}.
    */
-  async ingest(principal: PrincipalContext, request: IngestObservationRequest): Promise<IngestReceipt> {
-    return ingestObservation(this.#deps, principal, request)
+  async ingest(principal: PrincipalContext, request: IngestObservationRequest, nativeSource?: NativeSourceCommit): Promise<IngestReceipt> {
+    return ingestObservation(this.#deps, principal, request, nativeSource)
   }
 
   /**

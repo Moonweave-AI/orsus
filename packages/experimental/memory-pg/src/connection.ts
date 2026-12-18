@@ -123,7 +123,12 @@ export class PgConnectionManager {
   constructor(config: PgConnectionConfig) {
     this.config = config
     const statementTimeout = config.statementTimeoutMs ?? 30_000
+    const transport = {
+      connectionTimeoutMillis: statementTimeout,
+      ...(config.sslMode === undefined ? {} : { ssl: config.sslMode !== 'disable' }),
+    }
     this.appPool = new Pool({
+      ...transport,
       host: config.host,
       port: config.port,
       database: config.database,
@@ -135,6 +140,7 @@ export class PgConnectionManager {
     })
     this.migratorPool = config.migratorUser !== undefined
       ? new Pool({
+        ...transport,
         host: config.host,
         port: config.port,
         database: config.database,

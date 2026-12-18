@@ -5,6 +5,15 @@ import { MemoryPipelineError } from './errors.ts'
 import { computeDedupKey, normalizeUtcTimestamp, sha256Hex } from './utils.ts'
 
 /**
+ * Derive the storage key used for a new observation and for native-source revision checks.
+ * @param uuid - Random UUID or deterministic native-source digest.
+ * @returns Journal observation id.
+ */
+export function observationId(uuid: string): string {
+  return `obs_${uuid.replaceAll('-', '').slice(0, 20)}`
+}
+
+/**
  * Map an observation payload and the caller's resolved ingest fields to an unsequenced record.
  * @param request - incoming observation payload.
  * @param scope - authorized write scope.
@@ -41,7 +50,7 @@ export function buildObservationRecord(
   const evidenceFamilyId = request.evidence_family_id ?? originalSourceId
   return {
     schema_version: 'observation.v2',
-    observation_id: `obs_${input.uuid.replaceAll('-', '').slice(0, 20)}`,
+    observation_id: observationId(input.uuid),
     tenant_id: scope.tenant_id,
     owner_id: input.owner_id,
     namespace: scope.namespace,

@@ -29,6 +29,7 @@ import { ResidentToolPolicySeat } from './tool-policy.ts'
 import type { ResidentId } from './types.ts'
 
 export { ResidentMaintenance, type MaintenanceRequest } from './maintenance.ts'
+export { admitsEvidenceText, collectSources as collectSessionEvidence } from './episodes.ts'
 export { residentBindingForSession, storedResidentOf, type ResidentBindingService } from './binding.ts'
 export { admitResidentModelCall } from './model-gate.ts'
 export {

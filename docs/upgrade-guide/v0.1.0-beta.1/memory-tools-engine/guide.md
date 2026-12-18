@@ -11,11 +11,11 @@ English | [中文](guide.zh.md)
 
 When `ctx.memoryEngine` (`OrsusMemoryEngineService`) is mounted, `@moonweaveai/orsus-experimental-tool-memory` routes `memory_recall`, `memory_remember`, and `memory_request_forget` through the full Orsus Memory engine while keeping existing trust, taint, and confirmation rules intact.
 
-`memory_recall` accepts `asOf` as either an ISO 8601 timestamp string or a bitemporal `{ validAt?, recordedAt? }` object, and accepts `withGaps: boolean`. On `ctx.memoryEngine`, `asOf` calls route through `queryFactsAsOf`, and composed or `withGaps` calls route through `searchWithEvidenceGaps` so results include composed context, source receipts, and `unresolvedGaps`. Persisted `tool/result.meta` now includes `recalledFactIds`, `recalledFacts`, `sourceReceiptCount`, `unresolvedGapCount`, and optional `asOf` and `unresolvedGaps`.
+`memory_recall` accepts an ISO 8601 timestamp or `{ validAt?, recordedAt? }` for `asOf`. Calls with `entities`, `kinds`, or `minTrust` use `ctx.memory.compile` before presenting evidence. Other dated calls use `queryFactsAsOf`, or a single `searchWithEvidenceGaps` when `withGaps` is true. The chat card can show `recalledFacts`, `sourceEvidenceCount`, and `unresolvedGaps` from `tool/result.meta` even when no scoring breakdown was recorded.
 
 `memory_remember` routes writes through `ctx.memoryEngine.retainFact` when available and returns a structured `retainReceipt` alongside `id`, `source`, and `trust` (still capped at `internal` unless a human confirms verification). Persisted `tool/result.meta` now also carries `factId`, `statement`, and optional `observationId` and `retainReceipt`.
 
-`memory_request_forget` integrates with `ctx.approval` (including Human Inbox routing for residents) with `freshApproval: true` when `ctx.memoryEngine` is mounted. Approving the prompt executes `ctx.memoryEngine.forgetWithClosure` and returns `status: "forgotten"` with a structured `deletionReceipt` in both the tool result and `tool/result.meta`. Rejecting, cancelling, or lacking an available approver fails closed with `MEMORY_TOOL_FORGET_DENIED` or `MEMORY_TOOL_APPROVAL_UNAVAILABLE` without deleting memory; residents without `ctx.approval` retain pending forget requests.
+With `ctx.memoryEngine`, `memory_request_forget` requests fresh approval and rechecks ownership and the target version before deletion. A successful deletion returns `status: "forgotten"` and a `deletionReceipt`. The `requestId` equals `deletionReceipt.deletionReceiptId`. A live approval provider leaves no duplicate pending request. Without an approval provider a resident can still queue a request.
 
 ## Migration
 
@@ -23,3 +23,5 @@ When `ctx.memoryEngine` (`OrsusMemoryEngineService`) is mounted, `@moonweaveai/o
 2. Update any caller checking `memory_remember` output or `tool/result.meta` to accept the optional `retainReceipt`, `factId`, `observationId`, and `statement` fields.
 3. Update `memory_request_forget` consumers and approval handlers to accept `status: "forgotten"` with `deletionReceipt`, and to handle `MEMORY_TOOL_FORGET_DENIED` and `MEMORY_TOOL_APPROVAL_UNAVAILABLE` when `ctx.memoryEngine` is active. For Work Sessions using `ctx.memoryEngine`, mount an approval provider (`ctx.approval`) if closure deletion should be permitted.
 4. Keep reading `memory_recall` and `memory_remember` without changes on profiles that mount only `ctx.memory` without `ctx.memoryEngine`.
+5. Bind the calling Session to its Space. Write and promotion targets must match the host’s configured scope for the selected layer. Omit `scopeId` to use this ID automatically.
+6. Configure MCP identity and scope grants on the server. Callers can narrow the layer selection. The server checks client permissions on each call, including pause and archive actions. Mount `storageDomain` for durable policy updates. Use `internal` or `untrusted` for `add_memory`, and request human confirmation separately for verification.

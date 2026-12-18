@@ -1,5 +1,5 @@
 ---
-description: "三个模型工具，让 resident 在自己的长期记忆中召回、记住事实并请求遗忘，面向挂载实验性 memory 与 resident 包的组合。"
+description: "Agent 记忆工具与 MCP 桥接，在授权范围内召回、写入、申请遗忘与整合记忆。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-本包在 `ctx.memory` 与 `ctx.memoryEngine`（`OrsusMemoryEngineService`）之上提供 Agent 记忆工具：`memory_recall` 支持可选 `asOf` 与 `withGaps` 缺口报告检索事实与证据；`memory_remember` 以本轮最低可信度（不高于 `internal`）写入事实并返回 `retainReceipt`；`memory_request_forget` 经人工新审批后执行 `forgetWithClosure`（或记录待审批遗忘请求）。所有调用限于 Session 授权作用域，日志保留模型可见结果及对话标签元数据。实验性，无稳定性保证。
+普通工作会话与 resident 可通过 `ctx.memory` 和 `ctx.memoryEngine` 召回、写入、申请遗忘与整合记忆。Session 日志保存模型可见的结果及聊天卡片所用的元数据。普通对话每轮也会使用记忆：每个完成的回合会保存以供提取事实，每条提示词召回的记忆会在其请求之前记入日志。工具仍处于实验阶段。
 
 ## 目录
 
@@ -44,22 +44,29 @@ kind: "package-reference"
 | `defaultTokenBudget` | 1500 | 调用省略 `tokenBudget` 时，召回 bundle 可使用的估算 token 数 |
 | `maxTokenBudget` | 8000 | 一次召回最多可请求的估算 token 数 |
 | `trustedResultTools` | `[]` | `memory_remember` 引用其结果时，结果可支持 `internal` 事实的工具名 |
+| `retainConversationTurns` | `true` | 把普通工作会话每个完成的回合交给记忆提供方以提取事实 |
+| `recallIntoPrompt` | `true` | 在普通工作会话每条提示词的请求之前，把召回的记忆记入日志，条数与估算 token 分别受 `defaultRecallLimit` 和 `defaultTokenBudget` 限制 |
 
 `defaultRecallLimit` 大于 `maxRecallLimit`，或 `defaultTokenBudget` 大于 `maxTokenBudget` 时，加载即以 `MEMORY_TOOL_INVALID_CONFIG` 失败。生成的[配置目录](../../../docs/config-catalog.zh.md#moonweaveaiorsus-experimental-tool-memory)是这些字段的完整来源。
 
 ### 工具的行为
 
-- **`memory_recall { query, limit?, asOf?, withGaps?, tokenBudget?, entities?, layers?, kinds?, minTrust?, projectId?, spaceId? }`** 在挂载 `ctx.memoryEngine` 时将带 `asOf` 的调用路由至 `ctx.memoryEngine.queryFactsAsOf`、将常规组合召回及 `withGaps` 调用路由至 `ctx.memoryEngine.searchWithEvidenceGaps`，否则回退至 `ctx.memory.compile`。`asOf` 接受单个 ISO 8601 时间戳或 `{ validAt?, recordedAt? }`。结果返回组合上下文、`readerReceipt`、`sourceEvidence` 与 `unresolvedGaps`（以及结构化事实、episode、矛盾与 `trustFloor`），并在持久化元数据中记录 `recalledFactIds`、`recalledFacts`、`sourceReceiptCount` 与 `unresolvedGapCount`。`memory_recall` 被证明为读取：除非常驻智能体对本插件的权限是 `write`，该调用要求提供方不记录此次使用，因此被召回的事实不会因此免于衰减。当 `trustFloor` 为 `untrusted` 时，工具通过 `ctx.autonomy.noteInput` 把本轮标记为不可信，本轮余下部分的有效自治等级上限为 L1；若无法标记本轮，调用失败且不返回任何内容。
-- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified?, layer?, kind?, entity?, predicate?, relations?, pinned?, tags? }`** 在 `ctx.memoryEngine.retainFact` 可用时经由引擎存入一条持久事实（返回 `retainReceipt` 并在持久化元数据中记录 `factId`、`observationId` 与 `statement`），否则调用 `ctx.memory.remember`。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnInputTrust`）、`cites` 所列每个结果，以及（挂载 `ctx.taint` 时）该调用的污点标签与会话污点级别中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱，或指定了未来的 `validFrom` 时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
-- **`memory_request_forget { factId, reason }`** 在挂载 `ctx.memoryEngine` 时，需先通过 `ctx.approval`（resident 自动路由至人工收件箱）获取新的人工批准，再调用 `ctx.memoryEngine.forgetWithClosure`。人工批准（`allowed-once`）后执行闭包删除，并在结果与元数据中返回 `status: "forgotten"` 与结构化 `deletionReceipt`（包含移除计数、重新校验的存留条目、读取屏障、备份保留提示与删除纪元）。审批被拒、取消或无可用审批者时，按默认拒绝策略返回 `MEMORY_TOOL_FORGET_DENIED` 或 `MEMORY_TOOL_APPROVAL_UNAVAILABLE` 且不删除记忆。resident 未挂载 `ctx.approval` 或未挂载 `ctx.memoryEngine` 时，通过 `ctx.residentMemory` 记录 `pending` / `already-pending` 请求且从不直接使事实失效。
+- **`memory_recall { query, limit?, asOf?, withGaps?, tokenBudget?, entities?, layers?, kinds?, minTrust?, projectId?, spaceId? }`** 接受 ISO 8601 时间戳或 `{ validAt?, recordedAt? }`。指定 `entities`、`kinds` 或 `minTrust` 时，由 `ctx.memory.compile` 先应用约束再返回证据，历史查询与 `withGaps` 同样生效。其余查询中，引擎通过 `queryFactsAsOf` 返回指定时刻的事实列表，组合召回或查询证据缺口只调用一次 `searchWithEvidenceGaps`。暂停的事实不参与召回。resident 需要写权限才能记录事实使用情况。当 `trustFloor` 为 `untrusted` 时，工具先通过 `ctx.autonomy.noteInput` 标记当前回合，标记失败时不返回证据。
+- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified?, layer?, scopeId?, kind?, entity?, predicate?, relations?, pinned?, tags? }`** 在 `ctx.memoryEngine.retainFact` 可用时经由引擎存入一条持久事实（返回 `retainReceipt` 并在持久化元数据中记录 `factId`、`observationId` 与 `statement`），否则调用 `ctx.memory.recordFact`。工具根据调用方 Session 及承载该调用的 `tool/call` 事件填写来源。存入的可信等级取本轮已接纳输入（`ctx.autonomy.turnInputTrust`）、`cites` 所列每个结果，以及（挂载 `ctx.taint` 时）该调用的污点标签与会话污点级别中最低者，且不高于 `internal`。被引用的结果只有在其工具列于 `trustedResultTools` 且结果不含不可信的召回事实时才是 `internal`；其他被引用的结果（包括 Session 从未记录的调用）会使事实成为 `untrusted`。`requestVerified: true` 通过自治层向 resident 的人类接收人发出确认提案，并以计算出的可信等级存入事实；人类批准该条目后，事实会被替换为 `verified` 副本。没有确认收件箱，或指定了未来的 `validFrom` 时，调用在存入前失败。`entities` 可以是空数组。`validFrom` 默认为当前时刻，接受 ISO 8601 日期或日期时间。实体名称会去除首尾空白，并在不区分大小写的前提下去重。
+- **`memory_request_forget { factId, reason }`** 在通过 `ctx.approval` 发起新一轮人工审批前核实目标，执行闭包删除前再次核对所有者、作用域和版本。状态为 `forgotten` 时，`requestId` 取自 `deletionReceipt.deletionReceiptId`。已挂载审批服务时不会另留 resident 待办。未挂载审批服务时，resident 可以提交待处理请求。未挂载引擎时，普通工作会话可以软归档事实。
+- **`memory_consolidate`** 请求整合已绑定层级的记忆并返回报告，可指定晋升目标。
 
-超出参数限制、没有 Agent 或来自不属于任何 resident 的 Session 的调用，会以 `MemoryToolError` 失败，其消息告诉模型应修改什么。`ctx.memory` 的失败（如 `MEMORY_FACT_NOT_FOUND`）原样传递。失败的调用不写入任何内容，但 `MEMORY_TOOL_CONFIRMATION_FAILED` 例外：新存入的未确认事实会保留，且错误消息会写明其 id。
+主机从 Session 的 Space 绑定和 resident 所在 Space 确定作用域。没有 `spaceRoot` 服务时，可从 Session 目录中的 `/workspaces/<spaceId>` 推断 Space。写入与晋升仅可指定已绑定的层级，显式提供的 `scopeId` 须与之匹配。参数无效会返回 `MEMORY_TOOL_INVALID_ARGUMENT`。确认请求发送失败时，未确认的事实仍会保留，`MEMORY_TOOL_CONFIRMATION_FAILED` 错误会给出其 ID。
 
-### 遗忘请求校验
+### 每轮记忆
+
+在普通的顶层工作会话中，本包无需工具调用即可保存和召回记忆。回合完成时，它把所有者输入的提示词文本交给 `ctx.memory.retainConversationTurn`；若该回合没有运行工具、也没有收到附加上下文，还会一并交出最终回复。resident 片段采用同一条准入规则，符合已知凭据格式的文本会被丢弃。属于某个 Space 的会话保存到该 Space，其他会话保存到所有者的全局作用域。提供方稍后在会话空闲或关闭时提取事实。当某一步领取了人的提示词时，本包按会话的读取作用域为该提示词编译记忆，并以 `memory-recall` 上下文消息追加，Session 日志会记录这条消息。任一召回条目为 `untrusted` 时，该消息的信任为 `untrusted`，否则为 `internal`，且从不算作所有者输入。resident 会话与子代理会话不在此列，resident 记忆由 [resident 包](../resident/README.zh.md)负责。保存或召回失败只记录警告，不会让回合失败。没有 `retainConversationTurn` 的提供方仍可提供召回。
+
+### MCP 访问与遗忘申请
 
 原生召回工具只读取调用 Session 有权访问的工作区作用域。MCP 的 `trace_memory` 使用服务端配置的作用域，提供方返回阅读上下文时，以原文作为文本结果。客户端可在 `structuredContent` 中读取 `sourceEvidence`、`readerReceipt` 和检索记录。MCP 的 `search_memory` 返回作用域内的事实。
 
-独立 MCP 桥接将解析后的可读作用域传给 `get_fact_history`；不透明的事实 id 不授予额外权限。共享历史仍受配置的主体、Space、项目和 resident 作用域限制。
+九项 MCP 操作均使用服务器配置的身份和授权范围。每次调用都会按服务器的 `clientId` 从 `ctx.memory.listClientAcls()` 读取最新权限。暂停会阻止全部操作。读写权限相互独立，整合要求同时具备读写权限。层级选择与获准层级取交集，额外授权的会话与 resident 仅供读取。`add_memory` 仅接受 `internal` 或 `untrusted`。单凭事实 ID 无法访问记忆。
 
 [resident 记忆服务](../../../docs/subsystems/resident.zh.md#ctxresidentmemory--residentmemorylink-abstract-seam) 在读取事实前检查 Session 的归属。缺失、属于其他 resident、尚未生效或已失效的事实均返回同一个 `MEMORY_FACT_NOT_FOUND` 错误。
 
@@ -73,12 +80,13 @@ kind: "package-reference"
 
 每个工具都声明完整的 `output.schema`，并为其卡片投影一小段 `presentationMeta`（`count`、`id`，或 `requestId` 与 `status`）。呈现器是参数与该元数据的纯函数，因此重放 Session 日志会得到同样的卡片，元数据格式不符时回退到原始结果。`memory_recall` 是唯一可并发的工具。
 
-召回时刻是 `asOf` 参数，省略时为提供方的当前时刻；结果不含该时刻，因为已记录的 `tool/result` 事件带有时间，参数则带有显式的 `asOf`。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
+指定时刻的查询结果带有效的 `asOf` 截止时间。写入的来源事件是该调用自己的 `tool/call` 事件。作为插件 effect 注册的 `session/event` 监听器在每个 `tool/call` 事件送达时记录其位置，以 Session 与调用的 `rootCallId` 为键，并在对应的 `tool/result` 送达时丢弃。因此嵌套调用引用拥有它的模型请求调用，调用与执行之间追加的审批或标题事件不会成为来源。本包不读取事件历史，这是[同步事件读取决策](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.zh.md)的要求。服务在每次调用时从 context 读取，因此重启的 provider 从下一次调用起生效。
 
 | 文件 | 作用 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件、`Config` 与包导出 |
-| [`src/tools.ts`](src/tools.ts) | 三个工具的定义 |
+| [`src/tools.ts`](src/tools.ts) | 四个工具的定义 |
+| [`src/mcp-bridge.ts`](src/mcp-bridge.ts) | MCP 授权与调度 |
 | [`src/schemas.ts`](src/schemas.ts) | 参数与结果 schema |
 | [`src/presentation.ts`](src/presentation.ts) | 纯函数卡片呈现器 |
 | [`src/limits.ts`](src/limits.ts) | 限制检查与参数规范化 |
@@ -146,6 +154,20 @@ kind: "package-reference"
 
 未变化的工具 schema 保持其请求前缀。结果追加在既有历史之后。
 
+### 召回的记忆
+
+#### 模型看到的内容
+
+当某一步领取了人的提示词且记忆中有匹配条目时，请求会在该提示词之后多出一条用户消息。它携带提供方渲染的记忆上下文，并把召回的文本标记为仅供参考的数据。没有匹配时不追加任何内容。
+
+#### Token 影响
+
+每条有匹配记忆的已领取提示词最多增加 `defaultTokenBudget` 个估算 token，外加固定的包装文本。该消息会保留在历史中，直到被压缩。
+
+#### KV 缓存影响
+
+该消息追加在提示词之后，因此保留已缓存的前缀。同一回合的后续步骤从历史中读取它，不再重新召回。
+
 ## 已知限制与后续工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -153,13 +175,11 @@ kind: "package-reference"
 - **闭包遗忘依赖可用的审批入口**——在挂载 `ctx.memoryEngine` 但缺少 `ctx.approval`（或无活跃回合与审批者）时，普通 Work Session 会按默认拒绝返回 `MEMORY_TOOL_APPROVAL_UNAVAILABLE`，而 resident 只记录待处理请求直至人工批准。
 - **引用取决于模型的声明**——可信等级取决于本轮输入和 `cites` 所列的调用。模型若在只接收可信输入的一轮中复制页面文本而不引用，仍会存为 `internal`，除非挂载了污点服务，其调用标签与 Session 等级也会降低存储的可信等级。
 - **写入需要已观察到的 `tool/call` 事件**——插件未观察到其 `tool/call` 事件的调用，例如插件加载之前发出的调用或从未经过 agent loop 调用日志的调用，会以 `MEMORY_TOOL_NO_SOURCE_EVENT` 失败且不写入任何内容。
-- **召回没有实体过滤与最低可信等级**——工具提供 `asOf` 与 token 预算，而 `ctx.memory` 还支持实体与 `minTrust`。
 - **token 预算是估算值**——它按提供方的每 token 字符数计算陈述与摘要，不含每个条目的 JSON 开销（id、日期、来源、分数）或任何模型分词器，因此结果比预算更大；`limit` 限制每类条目的数量，工具描述也这样说明。
-- **矛盾需要主体与谓词**——只有由提取或用户模型存入、同时带有两者的事实才参与矛盾规则并出现在 `contradictions` 中；`memory_remember` 没有这些参数，因此模型自己的事实不会按规则冲突。
+- **冲突检测要求 `entity` 与 `predicate`**——调用 `memory_remember` 时同时提供两者可检查单值谓词冲突。
 - **标记回合失败仍会记录使用**——bundle 不可信而 `ctx.autonomy.noteInput` 随后拒绝时，调用失败，但 `compile` 已把匹配的事实标记为已使用，这只会推迟它们的衰减。
 - **召回同时经自治包标记回合**——bundle 的 `trustFloor` 通过 `ctx.autonomy.noteInput` 标记回合；挂载 `ctx.taint` 时，它从结果读取同一个 `trustFloor` 并降低会话的污点级别。
 - **模型不能提交取代关系**——事实变化时需要新的 `memory_remember` 加一次遗忘请求；只有提取任务才会指明新事实所取代的事实。
-- **仅有通用卡片**——Host 呈现器返回通用卡片，Web Client 没有专门的记忆卡片。
 
 -----
 

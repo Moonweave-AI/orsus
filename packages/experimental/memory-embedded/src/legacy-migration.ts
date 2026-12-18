@@ -2,13 +2,12 @@
 /**
  * Idempotent, backup-first migrator from legacy Orsus `memory.sqlite` (schema v1–v8)
  * into `@moonweaveai/orsus-experimental-memory-embedded`.
- * Preserves active, pinned, verified, superseded, invalidated, and archived facts, episodes,
- * procedures, graph edges, entity aliases, and ingestion watermarks with zero data loss
- * and strips opaque raw UUID strings before indexing.
+ * Imports scoped facts and their control flags, episodes, procedures, graph edges,
+ * entity aliases, and ingestion watermarks. Imported evidence uses the sanitized statement.
  * @module @moonweaveai/orsus-experimental-memory-embedded/src/legacy-migration
  */
 
-import { copyFileSync, existsSync } from 'node:fs'
+import { constants, copyFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { EmbeddedMemoryError } from './errors.ts'
@@ -20,6 +19,7 @@ import {
 } from './lexical.ts'
 import { isPlainRecord, queryAllRows, queryOneRow } from './row-parsers.ts'
 import type { EmbeddedMemoryStorage } from './storage.ts'
+import { upsertMentalModelInTx } from './v3-memcells.ts'
 import type {
   EpisodeRecord,
   EpistemicKind,
@@ -29,6 +29,7 @@ import type {
   ProceduralMemoryRecord,
   QualifiedNamespace,
   RetentionStatus,
+  SourceRef,
 } from './types.ts'
 
 /** Options for {@link migrateLegacyMemorySqlite}. */
@@ -144,21 +145,31 @@ function nullableMsToIso(value: unknown): string | null {
 }
 
 function mapLegacyNamespace(scopeLayer: string | null, scopeId: string | null, resident: string): QualifiedNamespace {
-  const rawId = (scopeId !== null && scopeId.trim().length > 0 ? scopeId : resident).trim()
-  const safeId = rawId.replaceAll(/\s+/gu, '_').replaceAll(':', '_') || 'default'
+  const id = scopeId !== null && scopeId.length > 0 ? scopeId : resident
+  if (id.length === 0) throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Legacy memory has no scope identifier')
   switch (scopeLayer) {
     case 'session':
-      return `session:${safeId}`
+      return `session:${id}`
     case 'project':
-      return `project:${safeId}`
+      return `project:${id}`
     case 'space':
-      return `team:${safeId}`
+      return `team:${id}`
     case 'global':
-      return `environment:${safeId}`
+      return `user:${id}`
     case 'agent':
+    case null:
+      return `agent_private:${id}`
     default:
-      return `agent_private:${safeId}`
+      throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Unrecognized legacy memory scope')
   }
+}
+
+/** Earlier imports rewrote opaque scope IDs and used the environment prefix for global memory. */
+function previousNamespace(namespace: QualifiedNamespace): string {
+  const separator = namespace.indexOf(':')
+  const prefix = namespace.startsWith('user:') ? 'environment' : namespace.slice(0, separator)
+  const id = namespace.slice(separator + 1).trim().replaceAll(/\s+/gu, '_').replaceAll(':', '_')
+  return `${prefix}:${id}`
 }
 
 function mapLegacyRelation(raw: string): GraphRelationEdge['relation'] {
@@ -199,13 +210,63 @@ function numVal(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
+function optionalLegacyJson(value: unknown): unknown {
+  if (typeof value !== 'string' || value === '' || value === '[]' || value === '{}') return undefined
+  try {
+    return JSON.parse(value)
+  } catch (error: unknown) {
+    // The old reader treats malformed optional tags, metadata and aliases as absent.
+    if (error instanceof SyntaxError) return undefined
+    throw error
+  }
+}
+
+/** An import cites the preserved declaration, without presenting it as original conversation text. */
+function prepareLegacyEvidence(db: DatabaseSync, tenantId: string) {
+  const insertObservation = db.prepare(`
+    INSERT INTO observations (
+      tenant_id, observation_id, namespace, owner_id, session_id, sequence, source_id, source_event_id,
+      dedup_key, event_time, received_at, time_basis, time_quality, speaker_id, speaker_role, source_kind,
+      modality, content, content_sha256, canonical_content_sha256, original_source_id, evidence_family_id,
+      idempotency_key, metadata_json
+    ) VALUES (?, ?, ?, ?, ?, 1, 'orsus-bridge', ?, ?, ?, ?, 'event_timestamp', 'delayed_import',
+      'legacy_memory_sqlite', 'external', 'imported_record', 'text', ?, ?, ?, ?, ?, ?, ?)`)
+  const insertEvidence = db.prepare(`
+    INSERT INTO evidence_edges (
+      tenant_id, edge_id, namespace, parent_type, parent_id, child_type, child_id,
+      relation, original_source_id, evidence_family_id, created_at
+    ) VALUES (?, ?, ?, 'observation', ?, 'fact', ?, 'supports', ?, ?, ?)`)
+  return (source: {
+    readonly id: string
+    readonly namespace: QualifiedNamespace
+    readonly owner: string
+    readonly key: string
+    readonly family: string
+    readonly valid: string
+    readonly recorded: string
+    readonly text: string
+    readonly digest: string
+    readonly factId?: string
+    readonly metadata?: Readonly<Record<string, unknown>>
+  }): void => {
+    const { id, namespace, owner, key, family, valid, recorded, text, digest, factId, metadata } = source
+    const canonical = text.normalize('NFC').replace(/\r\n?/gu, '\n')
+    insertObservation.run(tenantId, id, namespace, owner, key, key, key, valid, recorded, text, digest,
+      sha256Hex(JSON.stringify([canonical, null])), key, family, key,
+      JSON.stringify({ ...metadata, orsus_write_origin: 'legacy_memory_sqlite' }))
+    if (factId !== undefined) {
+      insertEvidence.run(tenantId, mintId('evid'), namespace, id, factId, key, family, recorded)
+    }
+  }
+}
+
 /**
  * Migrate an existing Orsus legacy `memory.sqlite` (v1–v8) database into an
  * {@link EmbeddedMemoryStorage} instance.
  *
  * Safety guarantees:
- * 1. Idempotent via `legacy_migration_receipts` (second call returns immediately unless `force: true`).
- * 2. Always writes a timestamped `<legacyPath>.bak.<ts>` copy BEFORE opening the legacy file.
+ * 1. Earlier receipts allow one metadata repair of matching imported rows. Current receipts skip repeated imports.
+ * 2. A first import saves a timestamped `<legacyPath>.bak.<ts>` copy before reading the legacy file.
  * 3. Runs all target writes atomically inside a single `BEGIN IMMEDIATE` transaction.
  * 4. Strips raw UUIDs and `Task <uuid>` prefixes from migrated statements, summaries, and procedures.
  *
@@ -223,7 +284,7 @@ export async function migrateLegacyMemorySqlite(
   const tenantId = options.tenantId ?? 'default'
   const nowIso = options.nowIso ?? new Date().toISOString()
 
-  // Step 1: Check idempotency receipt unless forced.
+  let prior: LegacyMigrationReport | undefined
   if (options.force !== true) {
     const existing = target.runInTransaction(db =>
       queryOneRow(
@@ -235,7 +296,7 @@ export async function migrateLegacyMemorySqlite(
     if (existing !== undefined) {
       const parsedRaw: unknown = JSON.parse(strVal(existing['summary_json'], '{}'))
       const parsed = isPlainRecord(parsedRaw) ? parsedRaw : {}
-      return {
+      prior = {
         legacyPath: normalizedPath,
         backupPath: strVal(existing['backup_path']),
         legacySchemaVersion: numVal(parsed['legacySchemaVersion'], 0),
@@ -248,6 +309,7 @@ export async function migrateLegacyMemorySqlite(
         watermarksMigrated: numVal(parsed['watermarksMigrated'], 0),
         migratedAt: strVal(existing['migrated_at'], nowIso),
       }
+      if (numVal(parsed['migrationRevision']) >= 2) return prior
     }
   }
 
@@ -272,20 +334,21 @@ export async function migrateLegacyMemorySqlite(
     })
   }
 
-  // Step 2: Create timestamped backup copy BEFORE reading the legacy database.
   const stamp = nowIso.replaceAll(/[^0-9]/gu, '').slice(0, 14) || String(Date.now())
-  const backupPath = `${normalizedPath}.bak.${stamp}`
-  copyFileSync(normalizedPath, backupPath)
-  if (existsSync(`${normalizedPath}-wal`)) {
-    copyFileSync(`${normalizedPath}-wal`, `${backupPath}-wal`)
-  }
-  if (existsSync(`${normalizedPath}-shm`)) {
-    copyFileSync(`${normalizedPath}-shm`, `${backupPath}-shm`)
+  const basePath = `${normalizedPath}.bak.${stamp}`
+  const backupPath = prior?.backupPath ?? (existsSync(basePath) ? `${basePath}.${mintId('copy')}` : basePath)
+  if (prior === undefined) {
+    for (const suffix of ['', '-wal', '-shm']) {
+      if (suffix !== '' && !existsSync(normalizedPath + suffix)) continue
+      copyFileSync(normalizedPath + suffix, backupPath + suffix, constants.COPYFILE_EXCL)
+    }
   }
 
-  // Step 3: Read legacy tables (v1–v8 compatible).
-  const legacyDb = new DatabaseSync(normalizedPath)
+  const original = `${normalizedPath}.bak.${prior?.migratedAt.replaceAll(/[^0-9]/gu, '').slice(0, 14) ?? ''}`
+  const readPath = prior !== undefined && original === backupPath && existsSync(original) ? original : normalizedPath
+  const legacyDb = new DatabaseSync(readPath, { readOnly: true })
   try {
+    legacyDb.exec('BEGIN')
     let legacySchemaVersion = 0
     if (hasTable(legacyDb, 'meta')) {
       const metaRow = queryOneRow(legacyDb, 'SELECT schema_version FROM meta WHERE singleton = 1')
@@ -332,11 +395,29 @@ export async function migrateLegacyMemorySqlite(
       ? queryAllRows(legacyDb, 'SELECT * FROM entity_aliases')
       : []
 
+    const summaryRows = hasTable(legacyDb, 'entity_summaries')
+      ? queryAllRows(legacyDb, 'SELECT * FROM entity_summaries')
+      : []
+
+    // Legacy summaries carry a scope identifier without a layer. Never publish an ambiguous one to a Space.
+    const summaryScopes = new Map<string, QualifiedNamespace | null>()
+    if (summaryRows.length > 0) {
+      for (const rows of [factRows, epRows, procRows, edgeRows, aliasRows]) {
+        for (const row of rows) {
+          const id = strVal(row['scope_id'])
+          if (id.length === 0) continue
+          const ns = mapLegacyNamespace(rows === aliasRows ? 'space' : nullableStrVal(row['scope_layer']), id, id)
+          const previous = summaryScopes.get(id)
+          summaryScopes.set(id, previous === undefined || previous === ns ? ns : null)
+        }
+      }
+    }
+
     const legacyEntityRows = hasTable(legacyDb, 'entities')
       ? queryAllRows(legacyDb, 'SELECT resident, name, aliases FROM entities')
       : []
 
-    const watermarkRows = hasTable(legacyDb, 'memory_ingestion_watermarks')
+    const watermarkRows = prior === undefined && hasTable(legacyDb, 'memory_ingestion_watermarks')
       ? queryAllRows(legacyDb, 'SELECT * FROM memory_ingestion_watermarks')
       : []
 
@@ -349,16 +430,33 @@ export async function migrateLegacyMemorySqlite(
       }
     }
 
-    // Step 4: Atomically write everything into target embedded storage + FTS5 + receipt.
     const report = target.runInTransaction((db) => {
+      const insertScope = db.prepare(`INSERT OR IGNORE INTO scope_state (
+        tenant_id, namespace, deletion_epoch, acl_version, read_barrier_until, ingestion_enabled, next_log_position, updated_at
+      ) VALUES (?, ?, 0, 1, NULL, 1, 0, ?)`)
+      const knownScopes = new Set<QualifiedNamespace>()
       const ensureScope = (ns: QualifiedNamespace): void => {
-        db.prepare(
-          `INSERT OR IGNORE INTO scope_state (
-             tenant_id, namespace, deletion_epoch, acl_version, read_barrier_until, ingestion_enabled, next_log_position, updated_at
-           ) VALUES (?, ?, 0, 1, NULL, 1, 0, ?)`,
-        ).run(tenantId, ns, nowIso)
+        if (knownScopes.has(ns)) return
+        insertScope.run(tenantId, ns, nowIso)
+        knownScopes.add(ns)
       }
 
+      const revoked = db.prepare(`SELECT 1 FROM tombstones WHERE tenant_id = ?
+        AND target_id IN (?, ?, ?, ?) LIMIT 1`)
+      const isRevoked = (ns: QualifiedNamespace, id: string | null = null, sourceId: string | null = null): boolean =>
+        revoked.get(tenantId, ns, prior === undefined ? null : previousNamespace(ns), id, sourceId) !== undefined
+
+      // doc_key is unindexed in FTS5. Only a repair can replace a previously indexed row.
+      const previousFtsRows = new Map<string, number>()
+      if (prior !== undefined) {
+        for (const row of db.prepare('SELECT rowid, doc_key FROM memory_fts WHERE tenant_id = ?').iterate(tenantId)) {
+          previousFtsRows.set(strVal(row['doc_key']), numVal(row['rowid']))
+        }
+      }
+      const deleteFts = db.prepare('DELETE FROM memory_fts WHERE rowid = ?')
+      const insertFts = db.prepare(`INSERT INTO memory_fts (
+        doc_key, tenant_id, namespace, object_kind, object_id, revision, chunk_start, chunk_end, cjk_text, code_text
+      ) VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?)`)
       const upsertFts = (
         ns: QualifiedNamespace,
         kind: 'fact' | 'episode' | 'procedure',
@@ -367,17 +465,38 @@ export async function migrateLegacyMemorySqlite(
         text: string,
       ): void => {
         const docKey = `${kind}:${objectId}:v${String(revision)}`
-        db.prepare('DELETE FROM memory_fts WHERE doc_key = ?').run(docKey)
-        const cjk = buildCjkLexicalIndexText(text)
+        const rowId = previousFtsRows.get(docKey)
+        if (rowId !== undefined) deleteFts.run(rowId)
+        const cjk = buildCjkLexicalIndexText(text, target.getResolvedSpec().ftsTokenizer)
         const code = buildCodeIdentifierIndexText(text)
         if (cjk.length === 0 && code.length === 0) return
-        db.prepare(
-          `INSERT INTO memory_fts (
-             doc_key, tenant_id, namespace, object_kind, object_id, revision, chunk_start, chunk_end, cjk_text, code_text
-           ) VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?)`,
-        ).run(docKey, tenantId, ns, kind, objectId, revision, cjk, code)
+        insertFts.run(docKey, tenantId, ns, kind, objectId, revision, cjk, code)
       }
 
+      const insertEvidence = prepareLegacyEvidence(db, tenantId)
+      const pauseFact = db.prepare(`INSERT OR IGNORE INTO fact_controls (tenant_id, namespace, fact_id, paused, updated_at)
+        VALUES (?, ?, ?, 1, ?)`)
+      const canRepairFact = db.prepare(`
+        SELECT 1 FROM fact_versions f
+        WHERE tenant_id = ? AND fact_id = ? AND revision = 1 AND namespace = ?
+          AND statement = ? AND recorded_from = ? AND recorded_to IS NULL
+          AND retention_status IN ('active', 'archived')
+          AND json_extract(record_json, '$.qualifiers.migrated_from') = 'legacy_memory_sqlite'
+          AND json_extract(record_json, '$.qualifiers.legacy_trust') = ?
+          AND json_array_length(record_json, '$.source_refs') = 0
+          AND NOT EXISTS (SELECT 1 FROM fact_versions newer
+            WHERE newer.tenant_id = f.tenant_id AND newer.fact_id = f.fact_id AND newer.revision > 1)`)
+      const insertFact = db.prepare(`
+        INSERT INTO fact_versions (
+          tenant_id, fact_id, revision, namespace, slot_key, proposition_key, cardinality,
+          subject_id, predicate, epistemic_kind, epistemic_status, retention_status, statement,
+          valid_from, valid_to, recorded_from, recorded_to, supersedes_fact_id, mandatory_constraint,
+          embedding_space_id, needs_revalidation, record_json, is_latest
+        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 0, ?, ?)
+        ON CONFLICT (tenant_id, fact_id, revision) DO UPDATE SET
+          namespace = excluded.namespace, slot_key = excluded.slot_key, proposition_key = excluded.proposition_key,
+          epistemic_kind = excluded.epistemic_kind, retention_status = excluded.retention_status,
+          record_json = excluded.record_json, is_latest = excluded.is_latest WHERE ?`)
       let factsMigrated = 0
       for (const r of factRows) {
         const factId = strVal(r['id'])
@@ -385,7 +504,8 @@ export async function migrateLegacyMemorySqlite(
         const scopeLayer = factCols.has('scope_layer') ? nullableStrVal(r['scope_layer']) : null
         const scopeId = factCols.has('scope_id') ? nullableStrVal(r['scope_id']) : null
         const namespace = mapLegacyNamespace(scopeLayer, scopeId, resident)
-        ensureScope(namespace)
+        const observationId = `obs_legacy_${sha256Hex(factId)}`
+        if (isRevoked(namespace, factId, observationId)) continue
 
         const rawStatement = strVal(r['statement'])
         const embeddedRef = extractEmbeddedRefMeta(rawStatement)
@@ -402,22 +522,23 @@ export async function migrateLegacyMemorySqlite(
         const predicate = isOpaqueLegacyIdentifier(rawPredicate) ? 'statement' : rawPredicate.trim()
 
         const trust = strVal(r['trust'], 'internal')
-        const epistemicKind: EpistemicKind = trust === 'verified' ? 'observed_fact' : 'reported_fact'
+        const epistemicKind: EpistemicKind =
+          trust === 'verified' ? 'observed_fact' : trust === 'internal' ? 'reported_fact' : 'inference'
         const invalidAtIso = nullableMsToIso(r['invalid_at'])
         const epistemicStatus: EpistemicStatus = invalidAtIso !== null
           ? (supersededFactIds.has(factId) ? 'superseded' : 'invalidated')
           : (trust === 'untrusted' ? 'hypothesis' : 'supported')
 
-        const archivedAt = factCols.has('archived_at') ? r['archived_at'] : null
+        const archivedAt = nullableMsToIso(r['archived_at'])
         const pausedAt = factCols.has('paused_at') ? r['paused_at'] : null
-        const retentionStatus: RetentionStatus =
-          (archivedAt !== null && archivedAt !== undefined) || (pausedAt !== null && pausedAt !== undefined)
-            ? 'archived'
-            : 'active'
+        const retentionStatus: RetentionStatus = archivedAt == null ? 'active' : 'archived'
 
         const pinned = factCols.has('pinned') && numVal(r['pinned'], 0) === 1
         const validFromIso = msToIso(r['valid_from'], nowIso)
         const recordedFromIso = msToIso(r['created_at'], validFromIso)
+        if (prior !== undefined && canRepairFact.get(tenantId, factId, previousNamespace(namespace),
+          cleanStatement, recordedFromIso, trust) === undefined) continue
+        ensureScope(namespace)
         const supersedesFactId = factCols.has('supersedes_fact_id') ? nullableStrVal(r['supersedes_fact_id']) : null
         const kind = factCols.has('kind') ? strVal(r['kind'], 'fact') : 'fact'
         const conflictKey = factCols.has('conflict_key') ? nullableStrVal(r['conflict_key']) : null
@@ -425,10 +546,38 @@ export async function migrateLegacyMemorySqlite(
         const slotKey = `slot_${sha256Hex(`${namespace}:${slotSeed}`).slice(0, 24)}`
         const propKey = `prop_${sha256Hex(`${slotKey}:${cleanStatement}`).slice(0, 24)}`
 
+        const sourceSession = strVal(r['source_session'], 'session')
+        const sourceSeq = numVal(r['source_seq'])
+        const family = `legacy:${sourceSession}:${String(sourceSeq)}`
+        const sourceKey = `legacy:fact:${factId}`
+        const sourceRef: SourceRef = {
+          observation_id: observationId,
+          original_source_id: sourceKey,
+          evidence_family_id: family,
+          start: 0,
+          end: Array.from(cleanStatement).length,
+          source_content_hash: sha256Hex(cleanStatement),
+          source_coordinate_space: 'literal_v2',
+        }
+        const tags = optionalLegacyJson(r['tags_json'])
+        const metadata = optionalLegacyJson(r['metadata_json'])
         const qualifiers: Record<string, unknown> = {
           migrated_from: 'legacy_memory_sqlite',
           legacy_schema_version: legacySchemaVersion,
           legacy_trust: trust,
+          trust,
+          memory_kind: kind,
+          source_session: sourceSession,
+          source_seq: sourceSeq,
+          entities: factEntitiesByFactId.get(factId)?.filter(name => !isOpaqueLegacyIdentifier(name))
+            .map(sanitizeLegacyMemoryText) ?? [subjectId],
+          tags: Array.isArray(tags) ? tags.filter((tag): tag is string => typeof tag === 'string' && tag.trim() !== '') : [],
+          ...(isPlainRecord(metadata) ? {
+            metadata: Object.fromEntries(Object.entries(metadata).filter(([, value]) =>
+              typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')),
+          } : {}),
+          ...(archivedAt === null ? {} : { legacy_archived_at: archivedAt }),
+          ...(factCols.has('access_count') ? { legacy_access_count: numVal(r['access_count']) } : {}),
           ...(embeddedRef === null ? {} : { embedded_reference: embeddedRef }),
         }
 
@@ -457,8 +606,8 @@ export async function migrateLegacyMemorySqlite(
           time_basis: 'event_timestamp',
           recorded_from: recordedFromIso,
           recorded_to: null,
-          source_refs: [],
-          independent_evidence_families: [`legacy:${strVal(r['source_session'], 'session')}:${String(numVal(r['source_seq'], 0))}`],
+          source_refs: [sourceRef],
+          independent_evidence_families: [family],
           fact_confidence: null,
           confidence_kind: 'not_calibrated',
           supersedes_fact_id: supersedesFactId,
@@ -467,17 +616,7 @@ export async function migrateLegacyMemorySqlite(
           embedding_space_id: null,
         }
 
-        db.prepare(
-          `INSERT INTO fact_versions (
-             tenant_id, fact_id, revision, namespace, slot_key, proposition_key, cardinality,
-             subject_id, predicate, epistemic_kind, epistemic_status, retention_status, statement,
-             valid_from, valid_to, recorded_from, recorded_to, supersedes_fact_id, mandatory_constraint,
-             embedding_space_id, needs_revalidation, record_json
-           ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 0, ?)
-           ON CONFLICT (tenant_id, fact_id, revision)
-           DO UPDATE SET statement = excluded.statement, retention_status = excluded.retention_status,
-                         epistemic_status = excluded.epistemic_status, record_json = excluded.record_json`,
-        ).run(
+        const inserted = insertFact.run(
           tenantId,
           record.fact_id,
           record.namespace,
@@ -496,7 +635,15 @@ export async function migrateLegacyMemorySqlite(
           record.supersedes_fact_id,
           record.mandatory_constraint ? 1 : 0,
           JSON.stringify(record),
+          Number(record.valid_to === null),
+          Number(prior !== undefined),
         )
+        if (inserted.changes === 0) continue
+        insertEvidence({
+          id: observationId, namespace, owner: resident, key: sourceKey, family, valid: validFromIso,
+          recorded: recordedFromIso, text: cleanStatement, digest: sourceRef.source_content_hash, factId,
+        })
+        if (pausedAt != null) pauseFact.run(tenantId, namespace, factId, msToIso(pausedAt, nowIso))
         upsertFts(namespace, 'fact', record.fact_id, 1, `${record.subject_id} ${record.predicate} ${record.statement}`)
         factsMigrated += 1
       }
@@ -509,6 +656,7 @@ export async function migrateLegacyMemorySqlite(
         const scopeLayer = epCols.has('scope_layer') ? nullableStrVal(r['scope_layer']) : null
         const scopeId = epCols.has('scope_id') ? nullableStrVal(r['scope_id']) : null
         const namespace = mapLegacyNamespace(scopeLayer, scopeId, resident)
+        if (isRevoked(namespace, episodeId)) continue
         ensureScope(namespace)
 
         const cleanSummary = sanitizeLegacyMemoryText(strVal(r['summary']))
@@ -549,13 +697,19 @@ export async function migrateLegacyMemorySqlite(
           created_at: createdAtIso,
         }
 
-        db.prepare(
+        if (prior !== undefined) {
+          if (previousNamespace(namespace) === namespace || db.prepare(`
+            UPDATE episodes SET namespace = ?, record_json = json_set(record_json, '$.namespace', ?)
+            WHERE tenant_id = ? AND namespace = ? AND episode_id = ? AND revision = 1 AND retention_status = 'active'
+            AND json_extract(record_json, '$.span_id') = ? AND json_extract(record_json, '$.content_hash') = ?`)
+            .run(namespace, namespace, tenantId, previousNamespace(namespace), episodeId,
+              episode.span_id, episode.content_hash).changes === 0) continue
+        } else if (db.prepare(
           `INSERT INTO episodes (
              tenant_id, episode_id, revision, namespace, session_id, retention_status, embedding_space_id, created_at, record_json
            ) VALUES (?, ?, 1, ?, ?, 'active', NULL, ?, ?)
-           ON CONFLICT (tenant_id, episode_id, revision)
-           DO UPDATE SET record_json = excluded.record_json`,
-        ).run(tenantId, episode.episode_id, namespace, episode.session_id, createdAtIso, JSON.stringify(episode))
+           ON CONFLICT (tenant_id, episode_id, revision) DO NOTHING`,
+        ).run(tenantId, episode.episode_id, namespace, episode.session_id, createdAtIso, JSON.stringify(episode)).changes === 0) continue
         upsertFts(namespace, 'episode', episode.episode_id, 1, cleanSummary)
         episodesMigrated += 1
       }
@@ -568,6 +722,7 @@ export async function migrateLegacyMemorySqlite(
         const scopeLayer = procCols.has('scope_layer') ? nullableStrVal(r['scope_layer']) : null
         const scopeId = procCols.has('scope_id') ? nullableStrVal(r['scope_id']) : null
         const namespace = mapLegacyNamespace(scopeLayer, scopeId, resident)
+        if (isRevoked(namespace, procId)) continue
         ensureScope(namespace)
 
         const trust = strVal(r['trust'], 'internal')
@@ -602,15 +757,19 @@ export async function migrateLegacyMemorySqlite(
           updated_at: updatedAtIso,
         }
 
-        db.prepare(
+        if (prior !== undefined) {
+          if (previousNamespace(namespace) === namespace || db.prepare(`
+            UPDATE procedure_versions SET namespace = ?, record_json = json_set(record_json, '$.namespace', ?)
+            WHERE tenant_id = ? AND namespace = ? AND procedure_id = ? AND retention_status = 'active'
+            AND environment_fingerprint = ? AND goal_type = ?`)
+            .run(namespace, namespace, tenantId, previousNamespace(namespace), procId,
+              proc.environment_fingerprint, goalType).changes === 0) continue
+        } else if (db.prepare(
           `INSERT INTO procedure_versions (
              tenant_id, procedure_id, revision, namespace, goal_type, environment_fingerprint,
              validation_status, validated_by_principal_id, retention_status, record_json, updated_at
            ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'active', ?, ?)
-           ON CONFLICT (tenant_id, procedure_id, revision)
-           DO UPDATE SET validation_status = excluded.validation_status,
-                         validated_by_principal_id = excluded.validated_by_principal_id,
-                         record_json = excluded.record_json`,
+           ON CONFLICT (tenant_id, procedure_id, revision) DO NOTHING`,
         ).run(
           tenantId,
           proc.procedure_id,
@@ -621,7 +780,7 @@ export async function migrateLegacyMemorySqlite(
           proc.validated_by_principal_id,
           JSON.stringify(proc),
           updatedAtIso,
-        )
+        ).changes === 0) continue
         upsertFts(namespace, 'procedure', proc.procedure_id, 1, `${proc.goal_type} ${cleanDesc} ${cleanSkill}`)
         proceduresMigrated += 1
       }
@@ -638,16 +797,20 @@ export async function migrateLegacyMemorySqlite(
         const targetId = isOpaqueLegacyIdentifier(rawTarget) ? `entity_${sha256Hex(rawTarget).slice(0, 12)}` : sanitizeLegacyMemoryText(rawTarget)
         const label = sanitizeLegacyMemoryText(strVal(r['relation']))
         const factId = nullableStrVal(r['fact_id'])
-        const revoked = db.prepare(
-          `SELECT 1 FROM tombstones WHERE tenant_id = ?
-           AND ((target_type = 'scope' AND namespace = ?) OR (target_type = 'fact' AND target_id = ?)) LIMIT 1`,
-        ).get(tenantId, namespace, factId)
-        if (revoked !== undefined) continue
+        if (isRevoked(namespace, factId)) continue
         if (factId !== null && db.prepare(
           `SELECT 1 FROM fact_versions WHERE tenant_id = ? AND namespace = ? AND fact_id = ?
            AND retention_status NOT IN ('purged', 'tombstoned') LIMIT 1`,
         ).get(tenantId, namespace, factId) === undefined) continue
         const recordedFrom = msToIso(r['recorded_at'], nowIso)
+        if (prior !== undefined) {
+          if (previousNamespace(namespace) !== namespace) {
+            db.prepare(`UPDATE relation_edges SET namespace = ?, edge_json = json_set(edge_json, '$.namespace', ?)
+              WHERE tenant_id = ? AND namespace = ? AND edge_id = ? AND recorded_from = ? AND retention_status = 'active'`)
+              .run(namespace, namespace, tenantId, previousNamespace(namespace), edgeId, recordedFrom)
+          }
+          continue
+        }
         const invalidatedAt = nullableMsToIso(r['invalidated_at'])
         const invalidationRecordedAt = nullableMsToIso(r['invalidation_recorded_at'])
         const edge: GraphRelationEdge = {
@@ -704,30 +867,37 @@ export async function migrateLegacyMemorySqlite(
       )
       for (const r of aliasRows) {
         const scopeId = strVal(r['scope_id'], 'default')
-        const namespace = mapLegacyNamespace('agent', scopeId, scopeId)
+        const namespace = mapLegacyNamespace('space', scopeId, scopeId)
+        if (isRevoked(namespace)) continue
         ensureScope(namespace)
         const canonical = sanitizeLegacyMemoryText(strVal(r['canonical_name']))
         const aliasName = sanitizeLegacyMemoryText(strVal(r['alias_name']))
         const aliasKey = strVal(r['alias_key'], aliasName.toLowerCase())
+        if (prior !== undefined) {
+          const old = previousNamespace(mapLegacyNamespace('agent', scopeId, scopeId))
+          const previousAlias = db.prepare(`DELETE FROM entity_aliases WHERE tenant_id = ? AND namespace = ?
+            AND entity_id = ? AND normalized_alias = ? AND raw_alias = ? AND entity_type = 'legacy_entity' AND created_at = ?`)
+          if (previousAlias.run(tenantId, old, canonical, aliasKey, aliasName, strVal(r['created_at'])).changes === 0) continue
+        }
         const res = insertAlias.run(tenantId, namespace, canonical, aliasKey, aliasName, strVal(r['created_at'], nowIso))
         if (Number(res.changes) > 0) aliasesMigrated += 1
       }
       for (const r of legacyEntityRows) {
         const resident = strVal(r['resident'], 'default')
         const namespace = mapLegacyNamespace('agent', resident, resident)
+        if (isRevoked(namespace) || prior !== undefined && previousNamespace(namespace) === namespace) continue
         ensureScope(namespace)
         const canonical = sanitizeLegacyMemoryText(strVal(r['name']))
-        let parsedAliases: unknown = []
-        try {
-          parsedAliases = JSON.parse(strVal(r['aliases'], '[]'))
-        } catch (_err: unknown) {
-          // Ignore malformed legacy JSON alias array while preserving entity row.
-          parsedAliases = []
-        }
+        const parsedAliases = optionalLegacyJson(r['aliases'])
         if (Array.isArray(parsedAliases)) {
           for (const a of parsedAliases) {
             if (typeof a !== 'string' || a.trim().length === 0) continue
             const cleanAlias = sanitizeLegacyMemoryText(a)
+            if (prior !== undefined) {
+              const previousAlias = db.prepare(`DELETE FROM entity_aliases WHERE tenant_id = ? AND namespace = ?
+                AND entity_id = ? AND raw_alias = ? AND entity_type = 'legacy_entity' AND created_at = ?`)
+              if (previousAlias.run(tenantId, previousNamespace(namespace), canonical, cleanAlias, prior.migratedAt).changes === 0) continue
+            }
             const res = insertAlias.run(tenantId, namespace, canonical, cleanAlias.toLowerCase(), cleanAlias, nowIso)
             if (Number(res.changes) > 0) aliasesMigrated += 1
           }
@@ -756,7 +926,36 @@ export async function migrateLegacyMemorySqlite(
         watermarksMigrated += 1
       }
 
-      const finalReport: LegacyMigrationReport = {
+      for (const row of summaryRows) {
+        const scopeId = strVal(row['scope_id'])
+        const namespace = summaryScopes.get(scopeId)
+        const name = strVal(row['entity_name']).trim()
+        const summary = strVal(row['summary']).trim()
+        if (!namespace || isOpaqueLegacyIdentifier(name) || summary.length === 0) continue
+        const modelKey = `entity:studio:${sha256Hex(name.normalize('NFKC').trim().toLowerCase())}`
+        const key = `legacy:entity:${sha256Hex(JSON.stringify([namespace, modelKey]))}`
+        const observationId = `obs_${key}`
+        if (isRevoked(namespace, observationId) || db.prepare(`
+          SELECT 1 FROM mental_models WHERE tenant_id = ? AND namespace = ? AND model_key = ?
+          UNION ALL SELECT 1 FROM scope_state WHERE tenant_id = ? AND namespace = ? AND deletion_epoch > 0`)
+          .get(tenantId, namespace, modelKey, tenantId, namespace) !== undefined) continue
+        ensureScope(namespace)
+        const content = sanitizeLegacyMemoryText(summary)
+        const updatedAt = msToIso(row['updated_at'], nowIso)
+        const digest = sha256Hex(content)
+        insertEvidence({
+          id: observationId, namespace, owner: scopeId, key, family: key, valid: updatedAt, recorded: updatedAt,
+          text: content, digest,
+          metadata: { entity_type: strVal(row['entity_type']), mention_count: numVal(row['mention_count'], 1) },
+        })
+        upsertMentalModelInTx(db, target.getResolvedSpec(), {
+          tenant_id: tenantId, namespace, model_id: mintId('mm'), model_key: modelKey, model_kind: 'entity',
+          title: name, content, content_hash: digest, updated_at: updatedAt, version: 1, dirty: false,
+          source_fact_ids: [], source_memcell_ids: [], source_observation_ids: [observationId], embedding_space_id: '',
+        })
+      }
+
+      const finalReport: LegacyMigrationReport = prior ?? {
         legacyPath: normalizedPath,
         backupPath,
         legacySchemaVersion,
@@ -775,7 +974,7 @@ export async function migrateLegacyMemorySqlite(
          VALUES (?, ?, ?, ?)
          ON CONFLICT (legacy_path)
          DO UPDATE SET backup_path = excluded.backup_path, migrated_at = excluded.migrated_at, summary_json = excluded.summary_json`,
-      ).run(normalizedPath, backupPath, nowIso, JSON.stringify(finalReport))
+      ).run(normalizedPath, backupPath, finalReport.migratedAt, JSON.stringify({ ...finalReport, migrationRevision: 2 }))
 
       return finalReport
     })

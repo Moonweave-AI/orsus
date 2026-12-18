@@ -10,6 +10,7 @@
     { "path": "../../../vendor/schemastery" },
     { "path": "../../util/brand" },
     { "path": "../../core/session" },
+    { "path": "../../storage/storage-domain" },
     { "path": "../memory" },
     { "path": "../memory-math" },
     { "path": "../memory-pg" },

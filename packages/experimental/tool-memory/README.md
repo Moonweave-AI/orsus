@@ -1,5 +1,5 @@
 ---
-description: "Three model tools that let a resident recall, remember, and ask to forget facts in its own long-term memory, for compositions that mount the experimental memory and resident packages."
+description: "Agent tools and an MCP bridge for scoped memory recall, retention, forget requests, and consolidation."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package provides Agent memory tools over `ctx.memory` and `ctx.memoryEngine` (`OrsusMemoryEngineService`): `memory_recall` searches facts and evidence with optional `asOf` and `withGaps` reporting; `memory_remember` stores facts (returning `retainReceipt`) at the turn's lowest trust, never above `internal`; `memory_request_forget` obtains fresh human approval before executing `forgetWithClosure` (or queues a resident forget request). Calls remain within authorized Session scopes, and Session logs preserve model-visible results plus chip metadata. Experimental; no stability guarantee.
+Work Sessions and residents can recall, remember, request deletion, and consolidate memory through `ctx.memory` and `ctx.memoryEngine`. The Session log preserves the model-visible result and the metadata used by chat cards. Ordinary conversations also use memory on every turn: each completed turn is saved for fact extraction, and memory recalled for each prompt is logged ahead of its request. These tools are experimental.
 
 ## Table of Contents
 
@@ -44,22 +44,29 @@ Mount this package with a `ctx.memory` provider, and optionally `ctx.memoryEngin
 | `defaultTokenBudget` | 1500 | Estimated tokens a recall bundle may use when the call omits `tokenBudget` |
 | `maxTokenBudget` | 8000 | Most estimated tokens one recall may request |
 | `trustedResultTools` | `[]` | Tool names whose results may support an `internal` fact when `memory_remember` cites them |
+| `retainConversationTurns` | `true` | Save each completed turn of an ordinary Work Session to the memory provider for fact extraction |
+| `recallIntoPrompt` | `true` | Log memory recalled for each prompt of an ordinary Work Session ahead of its request, within `defaultRecallLimit` items and `defaultTokenBudget` estimated tokens |
 
 A `defaultRecallLimit` above `maxRecallLimit`, or a `defaultTokenBudget` above `maxTokenBudget`, fails at load with `MEMORY_TOOL_INVALID_CONFIG`. The generated [configuration catalog](../../../docs/config-catalog.md#moonweaveaiorsus-experimental-tool-memory) is the exhaustive source for the fields.
 
 ### What the tools do
 
-- **`memory_recall { query, limit?, asOf?, withGaps?, tokenBudget?, entities?, layers?, kinds?, minTrust?, projectId?, spaceId? }`** routes through `ctx.memoryEngine.queryFactsAsOf` (when `asOf` is supplied) and `ctx.memoryEngine.searchWithEvidenceGaps` (for composed and `withGaps` recalls) whenever `ctx.memoryEngine` is mounted, and falls back to `ctx.memory.compile` otherwise. `asOf` accepts either a single ISO 8601 timestamp or `{ validAt?, recordedAt? }`. Results return composed context, `readerReceipt`, `sourceEvidence`, and `unresolvedGaps` (plus structured facts, episodes, contradictions, and `trustFloor`), and record `recalledFactIds`, `recalledFacts`, `sourceReceiptCount`, and `unresolvedGapCount` in persisted tool metadata. `memory_recall` is attested as a read: unless the resident's permission for this plugin is `write`, the call asks the provider not to record the use, so recalled facts do not gain protection from decay. When `trustFloor` is `untrusted`, the tool marks the turn untrusted through `ctx.autonomy.noteInput`, capping effective autonomy at L1 for the rest of the turn; if the turn cannot be marked, the call fails and returns nothing.
-- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified?, layer?, kind?, entity?, predicate?, relations?, pinned?, tags? }`** stores one durable fact through `ctx.memoryEngine.retainFact` when mounted (returning `retainReceipt` and recording `factId`, `observationId`, and `statement` in persisted metadata) or through `ctx.memory.remember`. The tool fills the source from the calling Session and the `tool/call` event that carries the call. The stored trust is the least trusted of the turn's admitted inputs (`ctx.autonomy.turnInputTrust`) and every result named in `cites`, and, when `ctx.taint` is mounted, the call's taint label and the Session's taint level, and never above `internal`. A cited result is `internal` only when its tool is listed in `trustedResultTools` and the result carried no untrusted recalled fact; any other cited result, including a call the Session never logged, makes the fact `untrusted`. `requestVerified: true` posts a confirmation proposal to the resident's human recipients through Autonomy and stores the fact at its computed trust; when a human approves the item, the fact is replaced by a `verified` copy. Without a confirmation inbox, or with a future `validFrom`, the call fails before storing. `entities` may be an empty array. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
-- **`memory_request_forget { factId, reason }`** requires fresh human approval through `ctx.approval` (which routes through Human Inbox for residents) before calling `ctx.memoryEngine.forgetWithClosure` when `ctx.memoryEngine` is mounted. On human approval (`allowed-once`), it executes closure deletion and returns `status: "forgotten"` with a structured `deletionReceipt` (removed counts, revalidated survivors, read barrier, backup retention notice, and deletion epoch) in both output and metadata. Rejection, cancellation, or an unavailable approver fails closed with `MEMORY_TOOL_FORGET_DENIED` or `MEMORY_TOOL_APPROVAL_UNAVAILABLE` and deletes nothing. When `ctx.approval` is not mounted for a resident, or when `ctx.memoryEngine` is absent, resident calls record a `pending` / `already-pending` request via `ctx.residentMemory` and never invalidate a fact.
+- **`memory_recall { query, limit?, asOf?, withGaps?, tokenBudget?, entities?, layers?, kinds?, minTrust?, projectId?, spaceId? }`** accepts an ISO 8601 instant or `{ validAt?, recordedAt? }`. With `entities`, `kinds`, or `minTrust`, `ctx.memory.compile` applies the requested constraints before returning evidence, including for dated and `withGaps` calls. Otherwise the engine uses `queryFactsAsOf` for dated fact lists and a single `searchWithEvidenceGaps` call for composed or gap searches. Paused facts stay out of recall. A resident needs write permission to record fact use. When `trustFloor` is `untrusted`, the tool marks the turn through `ctx.autonomy.noteInput` before revealing evidence. If that fails, it withholds the result.
+- **`memory_remember { statement, entities, validFrom?, cites?, requestVerified?, layer?, scopeId?, kind?, entity?, predicate?, relations?, pinned?, tags? }`** stores one durable fact through `ctx.memoryEngine.retainFact` when mounted (returning `retainReceipt` and recording `factId`, `observationId`, and `statement` in persisted metadata) or through `ctx.memory.recordFact`. The tool fills the source from the calling Session and the `tool/call` event that carries the call. The stored trust is the least trusted of the turn's admitted inputs (`ctx.autonomy.turnInputTrust`) and every result named in `cites`, and, when `ctx.taint` is mounted, the call's taint label and the Session's taint level, and never above `internal`. A cited result is `internal` only when its tool is listed in `trustedResultTools` and the result carried no untrusted recalled fact; any other cited result, including a call the Session never logged, makes the fact `untrusted`. `requestVerified: true` posts a confirmation proposal to the resident's human recipients through Autonomy and stores the fact at its computed trust; when a human approves the item, the fact is replaced by a `verified` copy. Without a confirmation inbox, or with a future `validFrom`, the call fails before storing. `entities` may be an empty array. `validFrom` defaults to now and accepts an ISO 8601 date or date-time. Entity names are trimmed and de-duplicated without regard to case.
+- **`memory_request_forget { factId, reason }`** checks the target before requesting fresh human approval via `ctx.approval` and checks its owner, scope and version again before closure deletion. A `forgotten` result uses `deletionReceipt.deletionReceiptId` as `requestId`. An active approval provider leaves no separate resident request. Without this provider a resident may queue a pending request. Without the engine, Work Sessions can soft-archive a fact.
+- **`memory_consolidate`** requests a consolidation report for a bound layer and optional promotion target.
 
-Calls that break an argument limit, come without an Agent, or come from a Session that no resident owns fail with a `MemoryToolError` whose message tells the model what to change. `ctx.memory` failures such as `MEMORY_FACT_NOT_FOUND` pass through unchanged. A failed call writes nothing, except `MEMORY_TOOL_CONFIRMATION_FAILED`, which leaves the newly stored unconfirmed fact in place and names its id in the error.
+The host resolves the Session’s Space binding and the resident’s home Space. Without `spaceRoot`, `/workspaces/<spaceId>` in the Session directory can identify the Space. A write or promotion can target only a bound layer. An explicit `scopeId` must match it. Invalid arguments raise `MEMORY_TOOL_INVALID_ARGUMENT`. A failed confirmation request leaves the unconfirmed fact stored and reports its ID in `MEMORY_TOOL_CONFIRMATION_FAILED`.
 
-### Forget request validation
+### Every-turn memory
+
+In an ordinary top-level Work Session the package saves and recalls memory without a tool call. When a turn completes, it sends the prompt text the owner entered to `ctx.memory.retainConversationTurn`, together with the final reply when the turn ran no tool and received no added context. Resident episodes use the same eligibility rule, and text in a known credential format is dropped. A Session in a Space saves into that Space; any other Session saves into the owner's global scope. The provider derives facts later, when the Session goes idle or closes. When a step claims a person's prompt, the package compiles memory for that prompt from the Session's read scopes and appends it as a `memory-recall` context message, which the Session log records. The message's trust is `untrusted` when any recalled item is untrusted, otherwise `internal`, and it never counts as owner input. Resident and subagent Sessions are left out; the [resident package](../resident/README.md) handles resident memory. A failed save or recall is logged as a warning and never fails the turn. A provider without `retainConversationTurn` still serves recall.
+
+### MCP access and forget requests
 
 The native recall tool reads only the calling Session’s authorized workspace scopes. MCP `trace_memory` uses the server’s configured scopes and returns the exact reader context as text when the provider supplies it. Clients can read `sourceEvidence` and `readerReceipt` alongside the trace in `structuredContent`. MCP `search_memory` returns scoped facts.
 
-The standalone MCP bridge passes its resolved read scopes to `get_fact_history`; an opaque fact id does not grant additional access. Shared history remains subject to the configured principal, Space, project, and resident scopes.
+All nine MCP operations use the configured identity and scope grants. Each call checks the current policy from `ctx.memory.listClientAcls()` for the server’s `clientId`. Pausing blocks all calls. Read and write permissions are separate, and consolidation requires both. Layer selectors intersect the allowed layers. Additional Sessions and residents are read-only. `add_memory` accepts `internal` or `untrusted` trust. A fact ID alone grants no access.
 
 The [resident memory service](../../../docs/subsystems/resident.md#ctxresidentmemory--residentmemorylink-abstract-seam) checks Session ownership before reading a fact. Missing, foreign, future, and invalidated facts all return the same `MEMORY_FACT_NOT_FOUND` error.
 
@@ -73,12 +80,13 @@ The [resident memory service](../../../docs/subsystems/resident.md#ctxresidentme
 
 Each tool declares a complete `output.schema` and projects a small `presentationMeta` (`count`, `id`, or `requestId` and `status`) for its card. The presenters are pure functions of the arguments and that metadata, so a replay of the Session log produces the same card, and malformed metadata falls back to the raw result. `memory_recall` is the only concurrency-safe tool.
 
-The recall instant is the `asOf` argument or the provider’s current time; the result omits it because the logged `tool/result` event carries the time and the arguments carry an explicit `asOf`. The source event of a write is the call's own `tool/call` event. A `session/event` listener, registered as an effect of the plugin, records the position of each `tool/call` event as it is delivered, keyed by the Session and the call's `rootCallId`, and drops it when the matching `tool/result` is delivered. A nested call therefore cites the model-requested call that owns it, and an approval or title event appended between the call and its execution cannot become the source. The package reads no event history, as the [synchronous event read decision](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) requires. Services are read from the context at each call, so a provider that restarts is used from its next call.
+Dated results carry the effective `asOf` cutoff. The source event of a write is the call's own `tool/call` event. A `session/event` listener, registered as an effect of the plugin, records the position of each `tool/call` event as it is delivered, keyed by the Session and the call's `rootCallId`, and drops it when the matching `tool/result` is delivered. A nested call therefore cites the model-requested call that owns it, and an approval or title event appended between the call and its execution cannot become the source. The package reads no event history, as the [synchronous event read decision](../../../.agents/notes/implemented/architecture/2026-09-09-deprecate-synchronous-session-event-reads.md) requires. Services are read from the context at each call, so a provider that restarts is used from its next call.
 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin, `Config`, and package exports |
-| [`src/tools.ts`](src/tools.ts) | The three tool definitions |
+| [`src/tools.ts`](src/tools.ts) | The four tool definitions |
+| [`src/mcp-bridge.ts`](src/mcp-bridge.ts) | MCP authorization and dispatch |
 | [`src/schemas.ts`](src/schemas.ts) | Parameter and result schemas |
 | [`src/presentation.ts`](src/presentation.ts) | Pure card presenters |
 | [`src/limits.ts`](src/limits.ts) | Limit checks and argument normalization |
@@ -146,6 +154,20 @@ A fixed schema cost while mounted; each call appends its reason and one short re
 
 Unchanged tool schemas keep their request prefix. Results append after earlier history.
 
+### Recalled memory
+
+#### What the model sees
+
+When a step claims a person's prompt and memory holds matching items, the request gains one user message after that prompt. It carries the provider's rendered memory context, which marks recalled text as data only. Nothing is added when nothing matches.
+
+#### Token effect
+
+Each claimed prompt with matching memory adds at most `defaultTokenBudget` estimated tokens plus fixed wrapper text. The message stays in history until compaction.
+
+#### KV Cache effect
+
+The message is appended after the prompt, so the cached prefix is kept. Later steps of the turn read it from history without another recall.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -153,13 +175,11 @@ Unchanged tool schemas keep their request prefix. Results append after earlier h
 - **Forget closure requires an active approval surface** — when `ctx.memoryEngine` is mounted without `ctx.approval` (or without a live turn/approver), Work Sessions fail closed with `MEMORY_TOOL_APPROVAL_UNAVAILABLE`, and residents only record a pending request until a human approves.
 - **Citations are the model's claim** — trust follows the turn's input and the calls named in `cites`. A model that copies page text without citing it, in a turn that took only trusted input, still stores `internal` unless the taint service is mounted, whose call label and Session level also lower the stored trust.
 - **A write needs an observed `tool/call` event** — a call whose `tool/call` event the plugin did not see, such as a call made before the plugin loaded or one that never went through the agent loop's call log, fails with `MEMORY_TOOL_NO_SOURCE_EVENT` and writes nothing.
-- **Recall has no entity filter or minimum trust** — the tool offers `asOf` and a token budget, although `ctx.memory` also supports entities and `minTrust`.
 - **The token budget is an estimate** — it counts statements and summaries at the provider's characters-per-token ratio, not the JSON overhead of each item (ids, dates, source, scores) or any model tokenizer, so the result is larger than the budget; `limit` bounds the items of each kind, and the tool descriptions say so.
-- **Contradictions need a subject and predicate** — only facts stored with both, by extraction or the user model, take part in the contradiction rule and appear in `contradictions`; `memory_remember` offers no such arguments, so the model's own facts never conflict by rule.
+- **Contradictions require `entity` and `predicate`** — supply both to `memory_remember` for single-valued conflict checks.
 - **A failed turn mark still records use** — when the bundle is untrusted and `ctx.autonomy.noteInput` then refuses, the call fails but `compile` has already stamped the matching facts as used, which only postpones their decay.
 - **Recall also marks the turn through autonomy** — the bundle's `trustFloor` marks the turn through `ctx.autonomy.noteInput`; `ctx.taint`, when mounted, reads the same `trustFloor` from the result and lowers the Session's taint level.
 - **No supersession from the model** — a changed fact is a new `memory_remember` plus a forget request; only extraction jobs name the fact a new one replaces.
-- **Generic cards only** — Host presenters return generic cards, and the Web Client has no specialized memory card.
 
 -----
 

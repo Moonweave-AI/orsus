@@ -12,7 +12,7 @@ import {
 } from './config.ts'
 import { EmbeddedMemoryError } from './errors.ts'
 import { passageScopeToken } from './lexical.ts'
-import { colNumber, queryOneRow } from './row-parsers.ts'
+import { colNumber, isPlainRecord, parseJsonObject, queryOneRow } from './row-parsers.ts'
 import { migrateSourcePassagesInTx } from './source-atoms.ts'
 import { migrateTrajectorySearchInTx, registerTrajectoryPreconditions } from './trajectory-index.ts'
 import { migrateUnifiedClsV9InTx } from './v9-unified-cls.ts'
@@ -20,7 +20,7 @@ import { migrateUnifiedClsV9InTx } from './v9-unified-cls.ts'
 export type { EmbeddedJournalMode, OpenEmbeddedDbOptions, ResolvedEmbeddedMemorySpec }
 
 /** Monotonic schema version written by `@moonweaveai/orsus-experimental-memory-embedded`. */
-export const EMBEDDED_SCHEMA_VERSION = 18
+export const EMBEDDED_SCHEMA_VERSION = 20
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -1052,6 +1052,13 @@ export function openEmbeddedDatabase(options: OpenEmbeddedDbOptions | ResolvedEm
     registerTrajectoryPreconditions(db)
     db.function('orsus_subject_key_v1', { deterministic: true }, subject =>
       typeof subject === 'string' ? normalizeSubjectLookupKey(subject) : null)
+    db.function('orsus_fact_text_v1', { deterministic: true }, (statement, subject, predicate, record) => {
+      if (typeof statement !== 'string' || typeof subject !== 'string' || typeof predicate !== 'string') return null
+      const qualifiers = parseJsonObject(record, 'fact_versions.record_json')['qualifiers']
+      const entities = isPlainRecord(qualifiers) ? qualifiers['entities'] : undefined
+      const names = Array.isArray(entities) ? entities.filter((item): item is string => typeof item === 'string') : []
+      return normalizeSubjectLookupKey([statement, subject, predicate, ...names].join(' '))
+    })
     db.function('orsus_passage_scope_v1', { deterministic: true }, (tenant, namespace) =>
       typeof tenant === 'string' && typeof namespace === 'string' ? passageScopeToken(tenant, namespace) : null)
     db.exec(`PRAGMA busy_timeout = ${String(spec.busyTimeoutMs)};`)
@@ -1354,6 +1361,26 @@ function initializeEmbeddedSchema(db: DatabaseSync, spec: ResolvedEmbeddedMemory
       db.prepare('UPDATE meta SET schema_version = 18 WHERE singleton = 1').run()
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (18, ?, ?)')
         .run('unified_cls_v9', nowIso)
+    }
+    if (storedVersion < 19) {
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS fact_versions_validity_page_idx
+          ON fact_versions (tenant_id, unixepoch(valid_from, 'subsec') DESC, fact_id ASC, namespace);
+        CREATE INDEX IF NOT EXISTS fact_versions_predecessor
+          ON fact_versions (tenant_id, namespace, supersedes_fact_id)
+          WHERE recorded_to IS NULL AND supersedes_fact_id IS NOT NULL;
+      `)
+      db.prepare('UPDATE meta SET schema_version = 19 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (19, ?, ?)')
+        .run('fact_validity_pages_and_successors', nowIso)
+    }
+    if (storedVersion < 20) {
+      db.exec(`CREATE INDEX IF NOT EXISTS fact_versions_literal_page_idx
+        ON fact_versions (tenant_id, unixepoch(valid_from, 'subsec') DESC, fact_id ASC, namespace,
+          orsus_fact_text_v1(statement, subject_id, predicate, record_json))`)
+      db.prepare('UPDATE meta SET schema_version = 20 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (20, ?, ?)')
+        .run('fact_literal_search_pages', nowIso)
     }
   })
 }

@@ -38,6 +38,7 @@ import { MIGRATION_032_CACHED_BM25_PLANS_SQL } from './032_cached_bm25_plans.ts'
 import { MIGRATION_033_PASSAGE_PUBLICATION_VIEW_SQL } from './033_passage_publication_view.ts'
 import { MIGRATION_034_FACT_ASSERTION_GROUPS_SQL } from './034_fact_assertion_groups.ts'
 import { MIGRATION_035_UNIFIED_CLS_V9_SQL } from './035_unified_cls_v9.ts'
+import { MIGRATION_036_FACT_LINEAGE_SQL } from './036_fact_lineage.ts'
 
 /** One immutable schema migration unit. */
 export interface SqlMigration {
@@ -225,6 +226,11 @@ export const MEMORY_PG_MIGRATIONS: readonly SqlMigration[] = [
     version: '035',
     name: 'unified_cls_v9',
     sql: MIGRATION_035_UNIFIED_CLS_V9_SQL,
+  },
+  {
+    version: '036',
+    name: 'fact_lineage',
+    sql: MIGRATION_036_FACT_LINEAGE_SQL,
   },
 ]
 

@@ -1064,6 +1064,34 @@ export class ObservationRepository {
   }
 
   /**
+   * Find live, queued observations after each scoped Retain checkpoint, without reading text.
+   * @param ctx - Authenticated tenant context.
+   * @param namespaces - Authorized namespaces.
+   * @param sessionIds - Sessions the current caller may flush.
+   * @returns Unique pending pairs ordered by Session and namespace.
+   */
+  async pendingRetainSessions(
+    ctx: TenantContext, namespaces: readonly string[], sessionIds: readonly string[],
+  ): Promise<readonly { namespace: string; sessionId: string }[]> {
+    if (!namespaces.length || !sessionIds.length) return []
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const rows = await client.query<{ namespace: string; session_id: string }>(
+        `SELECT DISTINCT o.namespace, o.session_id FROM memory.observations o
+         JOIN memory.jobs j ON j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
+           AND j.job_type = 'segment' AND j.idempotency_key = 'retain:' || o.observation_id
+         LEFT JOIN memory.retain_checkpoints c ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
+         WHERE o.tenant_id = $1 AND o.namespace = ANY($2::text[]) AND o.session_id = ANY($3::text[])
+           AND o.retention_status = 'active'
+           AND o.seq >= CASE WHEN c.completed_memcell_ids IS NULL THEN COALESCE(c.seq_start, 1) ELSE c.seq_end + 1 END
+           AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = o.tenant_id
+             AND ((t.target_type = 'observation' AND t.target_id = o.observation_id)
+               OR (t.target_type = 'scope' AND t.scope_id = o.namespace)))
+         ORDER BY o.session_id, o.namespace`, [ctx.tenantId, namespaces, sessionIds])
+      return rows.rows.map(row => ({ namespace: row.namespace, sessionId: row.session_id }))
+    })
+  }
+
+  /**
    * List ordered observations in a session for segmentation or raw source window expansion.
    * @param ctx - Authenticated tenant context.
    * @param namespace - Authorized namespace of the session.

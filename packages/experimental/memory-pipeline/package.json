@@ -43,16 +43,21 @@
     "@moonweaveai/orsus-experimental-memory-pg": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "gpt-tokenizer": "4.1.2",
-    "mnemonist": "0.40.8"
+    "mnemonist": "0.40.8",
+    "zod": "4.4.3"
   },
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-experimental-memory": "workspace:*",
-    "@moonweaveai/orsus-session": "workspace:*"
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
+    "@moonweaveai/orsus-cua": "workspace:*",
     "@moonweaveai/orsus-experimental-memory": "workspace:*",
-    "@moonweaveai/orsus-session": "workspace:*"
+    "@moonweaveai/orsus-experimental-screen-session": "workspace:*",
+    "@moonweaveai/orsus-session": "workspace:*",
+    "@moonweaveai/orsus-storage-domain": "workspace:*"
   }
 }

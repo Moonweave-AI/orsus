@@ -470,6 +470,10 @@ export interface ProposedKnowledgeAction {
   readonly brief_justification: string
   readonly uncertainty: 'low' | 'medium' | 'high'
   readonly mandatory_constraint?: boolean | undefined
+  /** Single-value slots reject competing values unless the writer requests review. */
+  readonly on_conflict?: 'reject' | 'record_disputed' | undefined
+  /** Reject a filtered withdrawal if its target was pinned after selection. */
+  readonly require_unpinned?: true | undefined
 }
 
 /** Outcome of a structured proposal or correction that passed validation. */

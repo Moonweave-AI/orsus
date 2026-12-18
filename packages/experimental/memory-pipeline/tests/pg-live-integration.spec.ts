@@ -21,11 +21,12 @@ import {
 import { createPgMemoryEngine, type PgMemoryEngine } from '@moonweaveai/orsus-experimental-memory-pg'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { getTestPgConfig } from '../../memory-pg/tests/helpers/pg-test-env.ts'
 import { createMemoryMathAdapter } from '../src/adapters/math-adapter.ts'
 import { createModelGatewayAdapter } from '../src/adapters/model-gateway.ts'
 import { PgStorageAdapter } from '../src/adapters/pg-storage.ts'
 import { createMemoryHttpServer, type MemoryHttpServerHandle } from '../src/api/server.ts'
-import { applyMemoryPipelineBridge } from '../src/cordis-bridge.ts'
+import { applyMemoryPipelineBridge, OrsusMemoryEnginePlugin } from '../src/cordis-bridge.ts'
 import { startLiveMemoryServer } from '../src/live-server.ts'
 import { MemoryPipeline } from '../src/pipeline.ts'
 import type { GraphRelationEdge, PrincipalContext, QualifiedNamespace } from '../src/types.ts'
@@ -76,6 +77,49 @@ function registerFixtureEmbeddingSpace(engine: PgMemoryEngine, tenantId: string,
     },
   )
 }
+
+it('switches Memory Settings from SQLite to a ready PostgreSQL database and back without copying facts', async () => {
+  const databaseEngine = createTestEngine()
+  try {
+    await databaseEngine.migrate()
+  } finally {
+    await databaseEngine.close()
+  }
+  const { host, port, appUser, appPassword, database } = getTestPgConfig()
+  const url = new URL(`postgresql://${host}:${port}/${database}?sslmode=disable&pool_max=6`)
+  url.username = appUser
+  url.password = appPassword
+  const dir = mkdtempSync(join(tmpdir(), 'orsus-settings-switch-'))
+  const ctx = new Context()
+  const fiber = ctx.plugin(OrsusMemoryEnginePlugin, {
+    path: join(dir, 'local.sqlite'),
+    localModelDir: join(dir, 'models'),
+    legacySqlitePath: join(dir, 'old.sqlite'),
+    tenantId: `switch_${randomBytes(8).toString('hex')}`,
+  })
+  try {
+    await fiber
+    const engine = ctx.memoryEngine
+    if (engine === undefined) throw new Error('Missing memory engine')
+    const resident = ResidentId('local-only')
+    const fact = await ctx.memory.remember({
+      resident, statement: 'Only the local store contains this sentence.', entities: [], validFrom: new Date(),
+      source: { session: SessionId('local-session'), seq: 1 }, trust: 'verified',
+    })
+    await expect(engine.testPostgresConnection({ connectionString: url.href })).resolves.toMatchObject({ ok: true })
+    await expect(engine.updateEngineSettings({ storageMode: 'postgres', postgresUrl: url.href })).resolves.toMatchObject({
+      storageMode: 'postgres', postgresSslMode: 'disable', postgresMaxPoolSize: 6, doctor: { database: { ready: true } },
+    })
+    await expect(ctx.memory.hasCurrentFact(resident, fact)).resolves.toBe(false)
+    await expect(engine.updateEngineSettings({ storageMode: 'embedded' })).resolves.toMatchObject({
+      storageMode: 'embedded', doctor: { database: { ready: true } },
+    })
+    await expect(ctx.memory.hasCurrentFact(resident, fact)).resolves.toBe(true)
+  } finally {
+    await fiber.dispose()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 it('round-trips PostgreSQL graph source spans and fences a deleted edge in recall and projection', async () => {
   const engine = createTestEngine()
@@ -170,6 +214,76 @@ it('round-trips PostgreSQL graph source spans and fences a deleted edge in recal
   }
 }, 30_000)
 
+it('pages PostgreSQL facts by validity after applying scoped controls and search', async () => {
+  const engine = createTestEngine()
+  const tenantId = `paged_reader_${randomBytes(6).toString('hex')}`
+  const resident = ResidentId('paged-reader')
+  const scope = { layer: 'agent', id: resident } as const
+  try {
+    await engine.migrate()
+    await registerFixtureEmbeddingSpace(engine, tenantId, 'agent_private:paged-reader')
+    const storage = new PgStorageAdapter(engine)
+    const pipeline = new MemoryPipeline({ storage, models: createStubModelPort(), math: createMemoryMathAdapter() })
+    const ctx = new Context()
+    const fiber = ctx.plugin(applyMemoryPipelineBridge, { pipeline, tenantId, storageMode: 'postgres' })
+    try {
+      await fiber
+      const write = (index: number) => ctx.memory.remember({
+        resident, scope, statement: `Issue ${String(index)}`, entity: 'Project', predicate: `row ${String(index)}`,
+        entities: ['团队', 'Équipe'], tags: ['Lab'], kind: 'preference', trust: 'verified',
+        source: { session: SessionId('issue-log'), seq: index }, validFrom: new Date(Date.UTC(2025, 0, 1) + index * 1000),
+      })
+      const oldest = await write(1)
+      const newest = await write(3)
+      const middle = await write(2)
+      await ctx.memory.setFactPinned(resident, middle, true)
+      await ctx.memory.pauseFact(resident, middle, true)
+      const first = await ctx.memory.listFacts({ resident, limit: 1 })
+      expect(first).toMatchObject({ items: [{ id: newest }], next: newest })
+      expect(await ctx.memory.listFacts({ resident, limit: 1, after: newest, includePaused: false }))
+        .toMatchObject({ items: [{ id: oldest }] })
+      expect(await ctx.memory.listFacts({
+        resident, limit: 1, search: '团队', entity: 'équipe', tags: ['lab'], kinds: ['preference'],
+        trust: 'verified', pinnedOnly: true, pausedOnly: true,
+      })).toMatchObject({ items: [{ id: middle, pinned: true, paused: true }] })
+      const memory = ctx.memoryEngine
+      if (memory === undefined) throw new Error('Memory engine was not registered')
+      const validAt = new Date().toISOString()
+      expect((await memory.queryFactsAsOf(resident, { validAt, subjectId: 'Project', predicate: 'row 2', limit: 1 })).facts)
+        .toMatchObject([{ factId: middle, sourceCitations: [{ excerpt: 'Issue 2' }] }])
+      expect((await memory.queryFactsAsOf(resident, { validAt, subjectId: 'Project', query: 'ISSUE 1', limit: 1 })).facts)
+        .toMatchObject([{ factId: oldest }])
+      expect((await memory.queryFactsAsOf(resident, { validAt, subjectId: 'project', predicate: 'row 2' })).facts)
+        .toEqual([])
+      const revised = await ctx.memory.updateFact(resident, oldest, { statement: 'Updated issue', scope })
+      for (const id of [oldest, revised]) {
+        const history = await ctx.memory.getFactHistory(resident, id, [scope])
+        expect(history.versions.map(row => row.id)).toEqual([revised, oldest])
+      }
+      const space = { layer: 'space', id: 'lab' } as const
+      expect((await ctx.memory.getFactHistory(resident, revised, [space])).versions).toEqual([])
+      const shared = 'orsus-workspace:lab'
+      const sync = await ctx.memory.backfillWorkspaceMemory({
+        spaceId: space.id, principalId: 'alice', authorize() {},
+        sources: (async function *() {
+          yield {
+            spaceId: space.id, kind: 'page' as const, id: 'plan', text: 'Confirm the launch date.',
+            recordedAt: validAt, readable: () => true,
+          }
+        })(),
+      })
+      expect(sync.ingestedSources).toBe(1)
+      if (!memory.pendingRetainSessions) throw new Error('Missing pending Retain query')
+      expect(await memory.pendingRetainSessions([space, scope], [shared])).toEqual([{ scope: space, sessionId: shared }])
+      expect(await memory.pendingRetainSessions([scope], [shared])).toEqual([])
+    } finally {
+      await fiber.dispose()
+    }
+  } finally {
+    await engine.close()
+  }
+}, 30_000)
+
 it('persists scoped PostgreSQL edge authorship, history, and fact deletion', async () => {
   const engine = createTestEngine()
   const tenantId = `graph_author_${randomBytes(6).toString('hex')}`
@@ -211,6 +325,46 @@ it('persists scoped PostgreSQL edge authorship, history, and fact deletion', asy
       const receipt = await memory.forgetWithClosure(resident, { scope, factIds: [factId] })
       expect(receipt.purgedEdgesCount).toBe(1)
       expect(await ctx.memory.listEdges(resident, { scope, limit: 10, includeInvalidated: true })).toEqual([])
+    } finally {
+      await fiber.dispose()
+    }
+  } finally {
+    await engine.close()
+  }
+}, 30_000)
+
+it('persists PostgreSQL entity profiles and scoped aliases until deletion', async () => {
+  const engine = createTestEngine()
+  const tenantId = `entity_directory_${randomBytes(6).toString('hex')}`
+  const resident = ResidentId('researcher')
+  const scope = { layer: 'space', id: 'research' } as const
+  try {
+    await engine.migrate()
+    await registerFixtureEmbeddingSpace(engine, tenantId, 'team:research')
+    const storage = new PgStorageAdapter(engine)
+    const pipeline = new MemoryPipeline({ storage, models: createStubModelPort(), math: createMemoryMathAdapter() })
+    const ctx = new Context()
+    const fiber = ctx.plugin(applyMemoryPipelineBridge, { pipeline, tenantId, storageMode: 'postgres' })
+    try {
+      await fiber
+      await ctx.memory.remember({
+        resident, scope, statement: 'Pilot supports Earth.', entity: 'Pilot', entities: ['Pilot', 'Earth'],
+        source: { session: SessionId('research'), seq: 1 }, validFrom: new Date('2025-01-01'), trust: 'verified',
+      })
+      await ctx.memory.updateEntitySummary(scope.id, 'Pilot', { entityType: 'project', summary: 'First flight' })
+      expect(await ctx.memory.mergeEntities(scope.id, 'Mercury', ['Pilot'])).toBe(1)
+      await ctx.memory.updateEntitySummary(scope.id, 'pilot', { summary: 'Renamed' })
+      expect(await ctx.memory.listEntityAliases(scope.id)).toMatchObject([{ alias: 'Pilot', canonicalName: 'Mercury' }])
+      expect(await ctx.memory.listEntityAliases('another')).toEqual([])
+      expect(await ctx.memory.listEntitySummaries({ scopes: [scope] })).toMatchObject([
+        { entityName: 'Mercury', entityType: 'project', summary: 'Renamed' },
+      ])
+      expect((await ctx.memory.listFacts({ resident, scopes: [scope], entity: 'Mercury', limit: 1 })).items)
+        .toMatchObject([{ entity: 'Mercury', statement: 'Pilot supports Earth.' }])
+      if (ctx.memoryEngine === undefined) throw new Error('Memory engine was not registered')
+      await ctx.memoryEngine.forgetWithClosure(resident, { scope, deleteEntireScope: true })
+      expect(await ctx.memory.listEntityAliases(scope.id)).toEqual([])
+      expect(await ctx.memory.listEntitySummaries({ scopes: [scope] })).toEqual([])
     } finally {
       await fiber.dispose()
     }

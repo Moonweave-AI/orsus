@@ -27,7 +27,7 @@ kind: "package-reference"
 
 消费方读取 `ctx.memory`；provider 包继承 `MemoryService` 并作为插件加载，每个 context 一个 provider。本包不声明配置：权重、调度与存储路径属于 provider。
 
-这是库式的 Service Definition，没有默认 provider。本包不导出插件，`MemoryService` 又是抽象类，因此加载本包什么也不会注册，对未定义的 `ctx.memory` 的首次消费调用会失败。由于没有可在组合行中点名的导出类，像 `dsh-jobs` 那样的 `new.target` 守卫永远不会触发。请改为加载 `memory-sqlite` 等 provider。
+桌面端的组织配置加载 `memory-pipeline`，由它注册 `ctx.memory` 和 `ctx.memoryEngine`。本包只定义接口，不注册提供方。
 
 | 方法 | 用途 |
 |---|---|
@@ -35,9 +35,10 @@ kind: "package-reference"
 | `compile(query, { asOf?, recordedBy?, tokenBudget })` | 一个 `MemoryBundle`：在预算内放得下的 `facts`、`episodes`、`contradictions` 以及 `trustFloor` |
 | `remember(write)` | 存储一条事实，返回其 `FactId` |
 | `invalidate(id, at, reason, actor)` | 自 `at` 起使事实退出召回，但不删除 |
-| `confirmFact(resident, fact, at)` | 人类确认后，把当前事实替换为 `verified` 副本，`at` 无效或事实已设定终止时间时以 `MEMORY_INVALID_REQUEST` 拒绝；`leastTrusted(levels)` 合并多个来源的可信等级 |
+| `confirmFact(resident, fact, at, scopes?)` | 人工确认后，用 `verified` 副本替换当前事实。`at` 无效或事实已设定终止时间时，抛出 `MEMORY_INVALID_REQUEST`。 |
 | `consolidate(resident, window)` | 合并重复、使被矛盾的事实失效、衰减未使用的事实、刷新自我摘要 |
 | `listCurrent(resident, page)` | 当前成立的事实，最新优先，分页返回 |
+| `listFacts(query)` | 浏览可读范围内的事实，先按搜索词、元数据、置顶和暂停状态以及时间筛选，再分页 |
 | `hasCurrentFact(resident, fact)` | 指定事实是否归该常驻 agent 所有且在 provider 的当前时刻成立 |
 | `recordEpisode(episode)` | 存储某个 Session 事件区间的摘要 |
 | `recordProcedure(write)`、`recordProcedureOutcome(resident, procedure, outcome, at)`、`listProcedures(resident, query)` | 把名称链接到已学会的技能，并统计其成功与失败次数 |
@@ -47,13 +48,23 @@ kind: "package-reference"
 
 记忆管线在未加限制的 `compile` 结果中提供带日期和归属的 `sourceEvidence`。每段摘录携带阅读者可见的引用，以及原始内容和呈现文本中的精确偏移。`readerReceipt` 标识这份上下文和实际呈现的记忆版本。`recall` 返回事实。按记录类型或最低信任等级限制的 `compile` 请求返回符合要求的事实投影。
 
+`ctx.memoryEngine.listProceduralSkills` 返回原生流程和从电脑操作中学到的流程。`reviewProceduralSkill` 在获授权的范围内执行审核决定。只有标记为 `backedByCuaFact: true` 的流程支持 `delete`，并返回删除回执 `deletionReceipt`。
+
 提供方注册 `ctx.memoryExtractionEvidence` 后，Host 调用方可以用 `verifyCommittedExtraction(expected)` 核验提取记录。核验前，从保留的作业和维护 Session 重建原始提取输入。片段缺失、归属其他常驻 Agent 或没有回执时返回 false。同一常驻 Agent 的片段或回执与重建输入不符时抛出 `MEMORY_EXTRACTION_INCONSISTENT`。根据证据采取行动所需的审批由调用方负责。
 
 ### 事实与时间
 
-`getFactHistory(resident, factId, scopes?)` 默认将每个版本限定于该 resident。显式授权的作用域允许读取其他贡献者的项目、Space 和全局共享历史；私有 Agent 与 Session 事实仍要求 resident 归属一致。空作用域不允许任何读取。消费者必须先解析可读作用域；不可读的根事实返回空历史，提供方可限制版本深度和事件数量。
+向 `updateFact` 传入获授权的作用域，向 `confirmFact`、`correctFact`、`setFactPinned`、`pauseFact`、`restoreFact`、`resolveContradiction` 和 `batchMutateFacts` 传入获授权的作用域列表。列表为空时不允许更改。编辑时未指定的标签和元数据会保留，人工确认时沿用原始证据。后续操作请使用返回的事实 ID。
+
+记忆管线的 `forgetByFilter` 只归档满足全部指定条件且未置顶的事实。请指定实体、来源 Session、客户端 ID 或截止日期 `before`（不含该时刻）。每页按作用域分别提交。若某条已选事实在提交前被置顶，该批次会失败，先前已提交的批次仍保持归档状态。证据仍可用时，可用 `restoreFact` 恢复事实。
+
+`getFactHistory(resident, factId, scopes?)` 默认将每个版本限定于该 resident。传入获授权的作用域即可读取其他贡献者的项目、Space 和全局共享历史。只有所有者可以读取私有 Agent 和 Session 的事实。作用域列表为空或起始事实不可读时，返回空历史。记忆管线从最新后继版本到最早前驱版本返回可读的版本链，引用的观察记录位于 `sourceObservations` 中。遇到缺失或已撤回的版本时，查询停止沿该方向追溯。提供方可限制版本深度和事件数量。
 
 使用 `ctx.memoryEngine.getBitemporalHistory` 读取确切事实 ID 的已授权修订。省略两个时间参数可读取仍保留的完整历史。`recordedAt` 用于筛选记录时间区间，`validAt` 独立筛选有效时间区间。两个区间都包含起点、排除终点。仅提供 `validAt` 时，记录截止点为调用时刻。来源撤回后，带时间条件的读取可能返回空结果。可传入 `scope` 或 `scopes` 限定读取范围。Studio 等调用方传入通过已认证请求确定的可读范围列表。空列表返回空结果。
+
+按时间查询时可设置 `includeLineage`，在同一授权范围内查找更正前后的关联版本。遇到已撤回的关联即停止。默认只读取指定编号。
+
+记忆管线按有效起点降序、事实 ID 升序返回 `listFacts` 和 `queryFactsAsOf` 的结果。`queryFactsAsOf` 可按 `subjectId` 和 `predicate` 精确筛选。两种列表查询的记录截止点均默认为调用时刻。要查看过去某时刻已经知道的事实，请将两个时间参数都设为该时刻。
 
 事实自 `validFrom`（含）起成立，至 `invalidAt`（不含）止。`validFrom` 是陈述变为真的时刻，而不是写入时刻。设置 `recordUse: false` 时，提供方在该调用中不改变任何存储状态；默认记录返回的事实已被使用。`recall` 在 `asOf`（默认：当前时刻）求值，从不返回 `validFrom > asOf` 或 `invalidAt <= asOf` 的事实，因此以过去的 `asOf` 召回会返回后来已被失效的事实。`recordedBy` 是知识截止时刻，默认等于 `asOf`：提供方在其之后记录的事实即使 `validFrom` 更早也会被隐藏，在其之后记录的失效会被忽略，因此按时点查询永远看不到之后的知识，`asOf` 时刻的回测无法偷看未来。传入更晚的 `recordedBy` 可以询问按当时已知信息，`asOf` 时刻什么成立。结果按 `score` 降序排列；同分时 `validFrom` 较晚者优先，其次是 `FactId` 较小者。
 
@@ -61,9 +72,11 @@ kind: "package-reference"
 
 每条事实都记录来源：派生它的 Session 与事件序号。
 
-事实可携带可选的 `entity` 和 `predicate` 元数据，描述明确的单值关系。提供者仅在两个字段都存在时检测冲突；缺少元数据时不得从自然语言推断关系。当写入对某关系陈述了不同内容时，仅当其可信度不低于旧事实，才在自身 `validFrom` 处结束该关系下当前成立的较旧事实；否则两者都保持当前成立，由 `compile` 报告冲突，并优先可信度最高者，其次取最新者。
+同时提供 `entity` 和 `predicate` 即可声明单值关系。记忆管线把同一槽位中的冲突值记为有争议的候选项，交由人工审核。同一实体的多条独立陈述可以共存。`compile` 报告冲突时，优先选择可信度最高的事实，其次选择最新的事实。
 
 ### 可信等级
+
+`leastTrusted(levels)` 返回所给来源中最低的可信等级。
 
 | 等级 | 含义 |
 |---|---|
@@ -112,7 +125,7 @@ kind: "package-reference"
 
 本包是能力 seam 的 Service Definition 角色：抽象的 `MemoryService`、其值类型，以及面向 provider 的函数。Provider 与消费方位于其他包中，因此没有哪一方决定本 API（[capability seams](../../../docs/capability-seams.zh.md)）。
 
-时间有两条轴。`asOf` 选取有效时刻，`recordedBy` 选取提供方已记录的内容；提供方存储每条事实和每次失效的记录时间，因此使用默认截止时刻的按时点查询能还原当时记忆所知。记录从不删除，所以 `MemoryPageRequest.after` 标识总能解析。
+`after` 标识调用方可读范围内的分页起点。事实失效后仍可用作起点。若起点已被遗忘或无法访问，调用会返回 `MEMORY_FACT_NOT_FOUND`，此时应从第一页重新读取。
 
 可信度权重由 provider 应用，因为权重是 provider 配置。`src/semantics.ts` 中的函数承载共享规则；它们是纯函数，以当前时刻为参数，不读取时钟。
 
@@ -128,6 +141,8 @@ kind: "package-reference"
 </details>
 
 -----
+
+可选的引擎服务会报告每个模型包的校验结果和离线就绪状态。客户端可以校验或移除指定的包，也可以分别取消下载或后台索引重建。引擎状态只展示 PostgreSQL 主机、TLS 模式和连接池大小等信息，不包含凭据。
 
 <a id="further-exploration"></a>
 ## 进一步探索
@@ -151,9 +166,9 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **列表读取当前时刻**——`listCurrent` 与 `hasCurrentFact` 在提供方当前时刻求值；只有 `recall` 与 `compile` 接受 `asOf` 和 `recordedBy`。
-- **没有 episode 列表**——episode 只在 `compile` bundle 中返回；episode 中的承诺是为承诺账本传递的，不在此处查询。
-- **没有技能正文或人物模型**——procedure 只存储到已学会技能的链接及其计数，不存储技能本身；用户模型是另一个服务。
+- **当前状态查询**——`listCurrent` 和 `hasCurrentFact` 在提供方当前时刻求值。使用 `listFacts` 浏览历史事实。
+- **片段**——`listEpisodes` 返回指定范围内的片段摘要。摘要中的承诺由承诺账本管理。
+- **流程记录**——`listProcedures` 返回链接和执行结果计数。使用 `listProceduralSkills` 查看步骤和审核状态。
 - **调度留待后续**——目前没有心跳调用 `maintain`；污染服务通过其召回工具列表读取 `memory_recall` 结果的 `trustFloor`，`memory_recall` 也依据它标记回合。
 - **检索质量尚未度量**——LongMemEval-S 问答基线需要付费模型调用，等待模型开销上限确定；仅检索的 recall@k 基线需要数据集文件和基准套件中的运行器。
 - **`MemoryWrite` 上的 `supersedes`**——该字段扩展了 Agent Note 的 `MemoryWrite`，使提取流程能指明新事实所取代的事实；Note 中的接口尚未列出该字段。

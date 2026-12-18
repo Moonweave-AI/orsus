@@ -14,6 +14,59 @@ export type MemoryNamespaceKind =
 /** Qualified namespace string such as `project:memory-system` or `user:alice`. */
 export type QualifiedNamespace = `${MemoryNamespaceKind}:${string}`
 
+/** Visible fact revisions ordered by recording time unless a validity-ordered listing is requested. */
+export interface ListFactsInput {
+  readonly tenant_id: string
+  readonly namespaces: readonly QualifiedNamespace[]
+  readonly valid_time?: ValidTimeFilter | undefined
+  readonly recorded_time_cutoff?: string | undefined
+  /** Include closed revisions when no recorded-time cutoff is supplied. */
+  readonly include_superseded?: boolean | undefined
+  readonly include_tombstoned?: boolean | undefined
+  /** When true, restrict strictly to active current-state rows (`valid_to IS NULL` and `is_latest !== false`). */
+  readonly activeOnly?: boolean | undefined
+  /** Restrict the read to current single-value disputes and their slot peers. */
+  readonly conflict_candidates?: boolean | undefined
+  /** Read a fact and its same-scope predecessors and successors. */
+  readonly lineage_of?: string | undefined
+  readonly subject_id?: string | undefined
+  readonly predicate?: string | undefined
+  /** List by descending validity start then ascending fact ID, applying selectors before the limit. */
+  readonly listing?: {
+    readonly after?: { readonly valid_from: string; readonly fact_id: string } | undefined
+    readonly include_archived?: boolean | undefined
+    readonly pinned_only?: boolean | undefined
+    readonly exclude_pinned?: boolean | undefined
+    readonly source_session?: string | undefined
+    readonly client_id?: string | undefined
+    readonly paused?: boolean | undefined
+    readonly search?: string | undefined
+    readonly entity?: string | undefined
+    readonly tags?: readonly string[] | undefined
+    readonly kinds?: readonly string[] | undefined
+    readonly trust?: string | undefined
+  } | undefined
+  readonly slot_key?: string | undefined
+  readonly fact_id?: string | undefined
+  readonly limit?: number | undefined
+  /** Skip this many visible revisions before taking the page. */
+  readonly offset?: number | undefined
+}
+
+/** One display name declared for an entity in a single namespace. */
+export interface EntityAliasRow {
+  readonly normalized_alias: string
+  readonly raw_alias: string
+  readonly entity_id: string
+  readonly created_at: string
+}
+
+/** A scoped directory read or a set of edited names with the number of affected live references. */
+export interface EntityAliasResult {
+  readonly rows: readonly EntityAliasRow[]
+  readonly affected: number
+}
+
 /** Pin and pause state scoped to one retained fact. A null pin follows the recorded fact. */
 export interface FactControls {
   readonly fact_id: string
@@ -465,6 +518,8 @@ export interface ProposedKnowledgeAction {
   readonly mandatory_constraint?: boolean | undefined
   /** Optional conflict policy allowing disputed candidates to coexist cleanly in a single-value slot. */
   readonly on_conflict?: 'reject' | 'record_disputed' | undefined
+  /** Reject a filtered withdrawal if its target was pinned after selection. */
+  readonly require_unpinned?: true | undefined
 }
 
 /** Durable bitemporal fact version persisted by Stage 4. */

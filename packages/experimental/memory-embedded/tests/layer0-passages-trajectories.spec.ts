@@ -796,6 +796,9 @@ describe('Embedded node:sqlite Layer 0 passages, trajectories & v1->v2 migration
           DROP TRIGGER IF EXISTS index_trajectory_preconditions;
           DROP TABLE trajectory_preconditions;
           DROP INDEX trajectories_recent_idx;
+          DROP INDEX fact_versions_literal_page_idx;
+          DROP INDEX fact_versions_validity_page_idx;
+          DROP INDEX fact_versions_predecessor;
           DROP INDEX fact_versions_normalized_subject_idx;
           DROP INDEX memcells_temporal_effective_start_idx;
           DROP TRIGGER IF EXISTS orsus_angular_v1_passage_source_classification;

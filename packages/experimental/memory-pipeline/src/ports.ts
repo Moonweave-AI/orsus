@@ -13,6 +13,9 @@ import type {
   CommitMemCellResult,
   CommitRawPassagesInput,
   CommitRawPassagesResult,
+  EmbeddedMemoryStorage,
+  EntityAliasResult,
+  EntityAliasRow,
   FactByIdReadOptions,
   FactControlRead,
   FactControlSnapshot,
@@ -20,6 +23,7 @@ import type {
   FetchPassageWindowInput,
   InvalidateGraphEdgesInput,
   ListActiveFactsBySubjectInput,
+  ListFactsInput,
   ListMentalModelsInput,
   MarkMemCellsSupersededInput,
   MarkMentalModelsDirtyInput,
@@ -417,6 +421,19 @@ export interface AtomicConsolidationCommitInput {
  * Embedded SQLite (`EmbeddedMemoryStorage`) and PostgreSQL 17 (`PgStorageAdapter`).
  */
 export interface V9UnifiedClsStoragePort {
+  /**
+   * Read scoped aliases or replace selected mappings under a scope lock.
+   * @param tenantId - owning tenant.
+   * @param namespace - authorized namespace.
+   * @param edit - synchronous update returning the replacement rows for their normalized names.
+   * @returns the current directory on read, or edited aliases and their affected reference count.
+   */
+  transactEntityAliases(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    edit?: (rows: readonly EntityAliasRow[]) => readonly EntityAliasRow[],
+  ): Promise<EntityAliasResult>
+
   /** Commit one Phase 1-2 extraction and reconciliation window atomically with scope epoch fencing. */
   commitV9ExtractionAndReconciliation(input: V9CommitWindowInput): Promise<V9CommitWindowResult>
 
@@ -506,6 +523,9 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
     namespaces?: readonly QualifiedNamespace[],
   ): Promise<readonly ObservationRecord[]>
 
+  /** List authorized Session and namespace pairs with unprocessed Retain sources. */
+  pendingRetainSessions: EmbeddedMemoryStorage['pendingRetainSessions']
+
   /** Fetch ordered session observations starting at `fromSeq` up to `limit` (inclusive). */
   listSessionObservations(
     tenantId: string,
@@ -530,24 +550,8 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
   /** List active episodes in authorized namespaces. */
   listEpisodes(tenantId: string, namespaces: readonly QualifiedNamespace[], limit: number): Promise<readonly EpisodeRecord[]>
 
-  /** List authorized visible facts in recording-time order, breaking ties by fact ID and revision. */
-  listFacts(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly valid_time?: ValidTimeFilter | undefined
-    readonly recorded_time_cutoff?: string | undefined
-    /** Include closed revisions when no recorded-time cutoff is supplied. */
-    readonly include_superseded?: boolean | undefined
-    readonly include_tombstoned?: boolean | undefined
-    /** When true, restrict strictly to active current-state rows (`valid_to IS NULL` and `is_latest !== false`). */
-    readonly activeOnly?: boolean | undefined
-    readonly subject_id?: string | undefined
-    readonly slot_key?: string | undefined
-    readonly fact_id?: string | undefined
-    readonly limit?: number | undefined
-    /** Skip this many visible revisions before taking the page. */
-    readonly offset?: number | undefined
-  }): Promise<readonly FactVersionRecord[]>
+  /** List authorized visible revisions, in recording order by default or by validity for fact browsing. */
+  listFacts(input: ListFactsInput): Promise<readonly FactVersionRecord[]>
 
   /** Return all bitemporal revisions of a single fact (or episode) for `GET /v1/memories/{id}/history`. */
   getMemoryHistory(
@@ -656,6 +660,9 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
     /** Retain invalidated and ended edges for entity graph history. */
     readonly include_history?: boolean | undefined
   }): Promise<readonly GraphRelationEdge[]>
+
+  /** Page authored edges or paired V9 endpoints in descending recording time, including a lookahead for ties. */
+  listGraphEdgePage: EmbeddedMemoryStorage['listGraphEdgePage']
 
   /** Build a bounded graph projection for `GET /v1/graph`. */
   getGraphProjection(input: {

@@ -12,6 +12,8 @@ import type { ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import type {} from '@moonweaveai/orsus-experimental-resident'
 import { pluginPermission } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-tools'
+import { resolveMemoryCaller } from './caller.ts'
+import { ConversationMemory } from './conversation.ts'
 import { assertConsistentLimits } from './limits.ts'
 import { createCallSources, createMemoryTools } from './tools.ts'
 
@@ -33,7 +35,7 @@ export type {
 /** Cordis plugin name. */
 export const name = 'tool-memory'
 
-/** Services required to register and execute the memory tools; `residentMemory` is read optionally at call time. */
+/** Services required to register and execute the memory tools; `residentMemory` and `spaceRoot` are read optionally at call time. */
 export const inject = ['tools', 'memory']
 
 /** Bounds on tool arguments and results. */
@@ -52,6 +54,13 @@ export interface Config {
   maxTokenBudget: number
   /** Tool names whose results may support an `internal` fact when cited; any other cited result makes it `untrusted`. */
   trustedResultTools: string[]
+  /** Publish each completed turn of an ordinary Work Session to the memory provider for fact derivation. */
+  retainConversationTurns: boolean
+  /**
+   * Log memory recalled for each claimed person prompt of an ordinary Work Session as a `memory-recall` context
+   * message ahead of the request, within `defaultRecallLimit` items and `defaultTokenBudget` estimated tokens.
+   */
+  recallIntoPrompt: boolean
 }
 
 /** Limits as written in cordis.yml; absent fields take the defaults of {@link Config}. */
@@ -66,10 +75,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   defaultTokenBudget: z.number().step(1).min(1).default(1500),
   maxTokenBudget: z.number().step(1).min(1).default(8000),
   trustedResultTools: z.array(String).default([]),
+  retainConversationTurns: z.boolean().default(true),
+  recallIntoPrompt: z.boolean().default(true),
 })
 
 /**
- * Register the four memory tools for model and PTC callers across both Work Sessions and Residents.
+ * Register the four memory tools for model and PTC callers across both Work Sessions and Residents, and attach
+ * every-turn memory (turn publication and per-prompt recall) to ordinary top-level Work Sessions.
  * @param ctx - tool registry and memory service (with optional `residentMemory`, `autonomy`, and `taint`).
  * @param config - validated limits.
  * @throws {MemoryToolError} `MEMORY_TOOL_INVALID_CONFIG` when `defaultRecallLimit` exceeds `maxRecallLimit` or `defaultTokenBudget`
@@ -79,6 +91,19 @@ export function apply(ctx: Context, config: Config): void {
   assertConsistentLimits(config)
   const sources = createCallSources()
   ctx.on('session/event', (session, event) => { sources.observe(session, event) })
+  const conversation = new ConversationMemory({
+    retain: config.retainConversationTurns,
+    recall: config.recallIntoPrompt,
+    recallLimit: config.defaultRecallLimit,
+    recallTokenBudget: config.defaultTokenBudget,
+  }, {
+    memory: () => ctx.memory,
+    resolveCaller: session => resolveMemoryCaller(ctx, ctx.get('residentMemory'), session),
+    warn: (message, error) => { ctx.logger.warn(message, error) },
+  })
+  ctx.on('session/event', (session, event) => { conversation.observe(session, event) })
+  ctx.on('agent/pre-step', (step, next) => conversation.preStep(step, next), { prepend: true })
+  ctx.effect(() => () => conversation.close())
   const plugin = '@moonweaveai/orsus-experimental-tool-memory'
   // Without the resident registry the resident's write permission is unknown, so resident recall records nothing.
   const recordsUse = (resident: ResidentId): boolean => {

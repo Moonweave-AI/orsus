@@ -49,7 +49,7 @@ import {
   type OpenEmbeddedDbOptions,
   type ResolvedEmbeddedMemorySpec,
 } from './config.ts'
-import type { FactControlRead, FactControlSnapshot, FactControlWrite } from './types.ts'
+import type { EntityAliasResult, EntityAliasRow, FactControlRead, FactControlSnapshot, FactControlWrite } from './types.ts'
 import {
   copyRetainWindowSourceReceipt,
   isRetainSessionSourceSummary,
@@ -160,6 +160,7 @@ import type {
   CommitRawPassagesInput,
   CommitRawPassagesResult,
   ListActiveFactsBySubjectInput,
+  ListFactsInput,
   MarkMemCellsSupersededInput,
   TimeRangeSearchInput,
   TimeRangeSearchResult,
@@ -376,6 +377,56 @@ function withAssertionRefs(fact: FactVersionRecord, sourceRefs: readonly SourceR
   }
 }
 
+function appendFactListingSelectors(
+  listing: NonNullable<ListFactsInput['listing']>, clauses: string[], params: SQLInputValue[],
+): void {
+  if (!listing.include_archived) clauses.push("f.retention_status = 'active'")
+  if (listing.after !== undefined) {
+    clauses.push(`unixepoch(f.valid_from, 'subsec') <= unixepoch(?, 'subsec') AND
+      (unixepoch(f.valid_from, 'subsec') <> unixepoch(?, 'subsec') OR f.fact_id > ?)`)
+    params.push(listing.after.valid_from, listing.after.valid_from, listing.after.fact_id)
+  }
+  const control = 'FROM fact_controls c WHERE c.tenant_id = f.tenant_id AND c.namespace = f.namespace AND c.fact_id = f.fact_id'
+  if (listing.pinned_only) clauses.push(`COALESCE((SELECT c.pinned ${control}), f.mandatory_constraint) = 1`)
+  if (listing.exclude_pinned) clauses.push(`COALESCE((SELECT c.pinned ${control}), f.mandatory_constraint) = 0`)
+  if (listing.source_session !== undefined) {
+    clauses.push("json_extract(f.record_json, '$.qualifiers.source_session') = ?")
+    params.push(listing.source_session)
+  }
+  if (listing.client_id !== undefined) {
+    clauses.push("COALESCE(json_extract(f.record_json, '$.qualifiers.client_id'), 'orsus') = ?")
+    params.push(listing.client_id)
+  }
+  if (listing.paused !== undefined) {
+    clauses.push(`COALESCE((SELECT c.paused ${control}), 0) = ?`)
+    params.push(Number(listing.paused))
+  }
+  if (listing.trust !== undefined) {
+    const trust = "json_extract(f.record_json, '$.qualifiers.trust')"
+    clauses.push(`CASE WHEN ${trust} IN ('internal', 'verified', 'untrusted') THEN ${trust}
+      WHEN f.epistemic_kind IN ('observed_fact', 'declared_policy') THEN 'verified'
+      WHEN f.epistemic_kind = 'reported_fact' THEN 'internal' ELSE 'untrusted' END = ?`)
+    params.push(listing.trust)
+  }
+  if (listing.kinds?.length) {
+    const kind = "COALESCE(json_extract(f.record_json, '$.qualifiers.memory_kind'), json_extract(f.record_json, '$.memory_kind'))"
+    clauses.push(`CASE WHEN ${kind} IN ('procedure', 'episode', 'preference') THEN ${kind} ELSE 'fact' END
+      IN (SELECT value FROM json_each(?))`)
+    params.push(JSON.stringify(listing.kinds))
+  }
+  const entities = "json_each(f.record_json, '$.qualifiers.entities')"
+  if (listing.entity) {
+    clauses.push(`(orsus_subject_key_v1(f.subject_id) = ? OR EXISTS (
+      SELECT 1 FROM ${entities} WHERE type = 'text' AND orsus_subject_key_v1(value) = ?))`)
+    params.push(listing.entity, listing.entity)
+  }
+  if (listing.tags?.length) {
+    clauses.push(`EXISTS (SELECT 1 FROM json_each(f.record_json, '$.qualifiers.tags')
+      WHERE type = 'text' AND orsus_subject_key_v1(value) IN (SELECT value FROM json_each(?)))`)
+    params.push(JSON.stringify(listing.tags))
+  }
+}
+
 const groupedAssertionPredicate = `EXISTS (
   SELECT 1 FROM json_each(f.record_json, '$.source_refs') src
   WHERE json_type(src.value, '$.derivation_groups') IS NOT NULL
@@ -472,6 +523,11 @@ const factReadWithdrawalClause = `
   END
   AND ${factClosureWitnessesVisible}`
 
+const searchIndexes = [
+  'memory_fts', 'passages_fts', 'trajectories_fts', 'memcells_fts', 'mental_models_fts',
+  'v9_episodes_fts', 'v9_syntheses_fts',
+] as const
+
 /**
  * Production embedded SQLite storage engine backed by Node's built-in `node:sqlite` (`DatabaseSync`),
  * requiring zero Docker containers, zero native addons, and zero external runtime services.
@@ -492,6 +548,7 @@ export class EmbeddedMemoryStorage {
   constructor(options: EmbeddedMemoryStorageOptions) {
     this.#spec = resolveEmbeddedMemoryConfig(options)
     this.#db = openEmbeddedDatabase(this.#spec)
+    this.#db.function('orsus_graph_lower_v1', { deterministic: true }, value => colString(value).toLowerCase())
     this.#db.function('orsus_assertion_support_v1', { deterministic: true }, (record, ordinals) => {
       const fact = parseJsonGuarded(record, 'fact_versions.record_json', isFactVersionRecord)
       const revokedOrdinals = new Set(parseJsonNumberArray(ordinals, 'withdrawn assertion source ordinals'))
@@ -1546,6 +1603,65 @@ export class EmbeddedMemoryStorage {
   }
 
   /**
+   * Read names or atomically retarget the edited aliases in one live namespace.
+   * @param tenantId - owning tenant.
+   * @param namespace - authorized namespace.
+   * @param edit - optional synchronous mapping from current to changed aliases.
+   * @returns the current directory on read, or edited aliases and their affected reference count.
+   */
+  async transactEntityAliases(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    edit?: (rows: readonly EntityAliasRow[]) => readonly EntityAliasRow[],
+  ): Promise<EntityAliasResult> {
+    this.#assertOpen()
+    const read = () => queryAllRows(this.#db,
+      `SELECT normalized_alias, raw_alias, entity_id, created_at FROM entity_aliases a
+       WHERE tenant_id = ? AND namespace = ? AND entity_type IN ('studio_entity', 'legacy_entity')
+         AND NOT EXISTS (SELECT 1 FROM tombstones t
+           WHERE t.tenant_id = a.tenant_id AND t.namespace = a.namespace AND t.target_type = 'scope')
+       ORDER BY created_at DESC, entity_id`, tenantId, namespace,
+    ).map(row => ({
+      normalized_alias: colString(row['normalized_alias']), raw_alias: colString(row['raw_alias']),
+      entity_id: colString(row['entity_id']), created_at: colString(row['created_at']),
+    }))
+    if (edit === undefined) return { rows: read(), affected: 0 }
+    return this.runInTransaction((db) => {
+      this.#ensureScopeInTx(tenantId, namespace, new Date().toISOString())
+      if (this.#isTombstonedInTx(tenantId, namespace)) {
+        throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Cannot merge entities in a deleted scope.')
+      }
+      const changes = edit(read())
+      if (changes.length === 0) return { rows: changes, affected: 0 }
+      const count = queryOneRow(db, `WITH aliases(name) AS MATERIALIZED (SELECT value FROM json_each(?))
+        SELECT (
+          SELECT count(*) FROM fact_versions f
+          WHERE f.tenant_id = ? AND f.namespace = ? AND f.retention_status = 'active'
+            AND f.recorded_to IS NULL AND f.valid_to IS NULL AND f.is_latest = 1 AND f.needs_revalidation = 0
+            AND f.epistemic_status NOT IN ('superseded', 'invalidated')
+            AND (orsus_subject_key_v1(f.subject_id) IN aliases OR EXISTS (
+              SELECT 1 FROM json_each(f.record_json, '$.qualifiers.entities')
+              WHERE type = 'text' AND orsus_subject_key_v1(value) IN aliases))
+        ) + (
+          SELECT count(*) FROM relation_edges
+          WHERE tenant_id = ? AND namespace = ? AND retention_status = 'active'
+            AND valid_to IS NULL AND recorded_to IS NULL AND epistemic_status NOT IN ('superseded', 'invalidated')
+            AND json_extract(edge_json, '$.invalidation_recorded_at') IS NULL
+            AND (orsus_subject_key_v1(source_id) IN aliases OR orsus_subject_key_v1(target_id) IN aliases)
+        ) AS affected`, JSON.stringify(changes.map(row => row.normalized_alias)), tenantId, namespace, tenantId, namespace)
+      const remove = db.prepare(`DELETE FROM entity_aliases WHERE tenant_id = ? AND namespace = ? AND normalized_alias = ?
+        AND entity_type IN ('studio_entity', 'legacy_entity')`)
+      const insert = db.prepare(`INSERT INTO entity_aliases
+        (tenant_id, namespace, normalized_alias, raw_alias, entity_id, created_at, entity_type) VALUES (?, ?, ?, ?, ?, ?, 'studio_entity')`)
+      for (const row of changes) {
+        remove.run(tenantId, namespace, row.normalized_alias)
+        insert.run(tenantId, namespace, row.normalized_alias, row.raw_alias, row.entity_id, row.created_at)
+      }
+      return { rows: changes, affected: colNumber(count?.['affected'], 0) }
+    })
+  }
+
+  /**
    * Close `valid_to` and `recorded_to` on active conflicting entity graph edges (Graphiti Edge Invalidation).
    * @param input - Target source entity, optional relation, and invalidation timestamps.
    * @returns Count of active graph edges invalidated.
@@ -2215,6 +2331,33 @@ export class EmbeddedMemoryStorage {
   }
 
   /**
+   * Find live, queued observations after each scoped Retain checkpoint, without reading text.
+   * @param tenantId - Owning tenant.
+   * @param namespaces - Authorized namespaces.
+   * @param sessionIds - Sessions the current caller may flush.
+   * @returns Unique pending pairs ordered by Session and namespace.
+   */
+  async pendingRetainSessions(
+    tenantId: string, namespaces: readonly QualifiedNamespace[], sessionIds: readonly string[],
+  ): Promise<readonly { namespace: QualifiedNamespace; sessionId: string }[]> {
+    this.#assertOpen()
+    if (!namespaces.length || !sessionIds.length) return []
+    const rows = queryAllRows(this.#db,
+      `SELECT DISTINCT o.namespace, o.session_id FROM observations o
+       JOIN jobs j ON j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+         AND j.job_type = 'segment' AND j.idempotency_key = 'retain:' || o.observation_id
+       LEFT JOIN retain_checkpoints c ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
+       WHERE o.tenant_id = ? AND o.namespace IN (SELECT value FROM json_each(?)) AND o.session_id IN (SELECT value FROM json_each(?))
+         AND o.retention_status = 'active'
+         AND o.sequence >= CASE WHEN c.completed_memcell_ids_json IS NULL THEN COALESCE(c.seq_start, 1) ELSE c.seq_end + 1 END
+         AND NOT EXISTS (SELECT 1 FROM tombstones t WHERE t.tenant_id = o.tenant_id
+           AND t.target_id = o.observation_id)
+       ORDER BY o.session_id, o.namespace`,
+      tenantId, JSON.stringify(namespaces), JSON.stringify(sessionIds))
+    return rows.map(row => ({ namespace: parseQualifiedNamespace(row['namespace']), sessionId: colString(row['session_id']) }))
+  }
+
+  /**
    * Fetch ordered session observations starting at `fromSeq` up to `limit`.
    * @param tenantId - Tenant identifier.
    * @param namespace - Qualified namespace.
@@ -2704,27 +2847,22 @@ export class EmbeddedMemoryStorage {
    * @param input - Query filters.
    * @returns Matching fact version records.
    */
-  async listFacts(input: {
-    readonly tenant_id: string
-    readonly namespaces: readonly QualifiedNamespace[]
-    readonly valid_time?: ValidTimeFilter | undefined
-    readonly recorded_time_cutoff?: string | undefined
-    readonly include_superseded?: boolean | undefined
-    readonly include_tombstoned?: boolean | undefined
-    readonly activeOnly?: boolean | undefined
-    readonly subject_id?: string | undefined
-    readonly slot_key?: string | undefined
-    readonly fact_id?: string | undefined
-    readonly limit?: number | undefined
-    readonly offset?: number | undefined
-  }): Promise<readonly FactVersionRecord[]> {
+  async listFacts(input: ListFactsInput): Promise<readonly FactVersionRecord[]> {
     this.#assertOpen()
     if (input.namespaces.length === 0 || (input.limit !== undefined && input.limit <= 0)) return []
     const scopePredicate = input.namespaces.length === 1
       ? 'f.namespace = ?'
       : `f.namespace IN (${sqlPlaceholders(input.namespaces.length)})`
-    const clauses = ['f.tenant_id = ?', scopePredicate]
+    // Unary + keeps the scope check but prevents SQLite choosing a whole-scope scan over the fact key.
+    const exact = input.lineage_of !== undefined || input.fact_id !== undefined
+    const clauses = ['f.tenant_id = ?', exact ? `+${scopePredicate}` : scopePredicate]
     const params: SQLInputValue[] = [input.tenant_id, ...input.namespaces]
+    const search = input.listing?.search
+    if (search) {
+      // Test the indexed text before reading the full record to check time, controls and evidence.
+      clauses.push('instr(orsus_fact_text_v1(f.statement, f.subject_id, f.predicate, f.record_json), ?) > 0')
+      params.push(search)
+    }
     if (input.subject_id !== undefined) {
       clauses.push('f.subject_id = ?')
       params.push(input.subject_id)
@@ -2738,6 +2876,34 @@ export class EmbeddedMemoryStorage {
       params.push(input.fact_id)
     }
 
+    if (input.lineage_of !== undefined) {
+      clauses.push(`f.fact_id IN (
+        WITH RECURSIVE root AS (
+          SELECT f.tenant_id, f.namespace, f.fact_id, f.supersedes_fact_id FROM fact_versions f
+          WHERE f.tenant_id = ? AND +${scopePredicate} AND f.fact_id = ? AND f.recorded_to IS NULL
+            AND f.retention_status IN ('active', 'archived')
+        ), ancestors AS (
+          SELECT * FROM root UNION
+          SELECT p.tenant_id, p.namespace, p.fact_id, p.supersedes_fact_id FROM ancestors a
+          JOIN fact_versions p ON p.tenant_id = a.tenant_id AND +p.namespace = a.namespace AND p.fact_id = a.supersedes_fact_id
+          WHERE p.recorded_to IS NULL AND p.retention_status IN ('active', 'archived')
+        ), descendants AS (
+          SELECT * FROM root UNION
+          SELECT c.tenant_id, c.namespace, c.fact_id, c.supersedes_fact_id FROM descendants d
+          JOIN fact_versions c ON c.tenant_id = d.tenant_id AND c.namespace = d.namespace AND c.supersedes_fact_id = d.fact_id
+          WHERE c.recorded_to IS NULL AND c.supersedes_fact_id IS NOT NULL AND c.retention_status IN ('active', 'archived')
+        ) SELECT fact_id FROM ancestors UNION SELECT fact_id FROM descendants
+      )`)
+      params.push(input.tenant_id, ...input.namespaces, input.lineage_of)
+    }
+    if (input.conflict_candidates === true) {
+      clauses.push("f.cardinality = 'single'", `(f.epistemic_status = 'disputed' OR (f.epistemic_status = 'supported'
+        AND EXISTS (SELECT 1 FROM fact_versions peer
+          WHERE peer.tenant_id = f.tenant_id AND peer.namespace = f.namespace AND peer.slot_key = f.slot_key
+            AND peer.fact_id <> f.fact_id AND peer.cardinality = 'single' AND peer.recorded_to IS NULL
+            AND peer.valid_to IS NULL AND peer.retention_status = 'active'
+            AND peer.epistemic_status IN ('supported', 'disputed'))))`)
+    }
     if (input.activeOnly === true) {
       clauses.push("f.retention_status = 'active'", 'f.recorded_to IS NULL', 'f.valid_to IS NULL', 'f.is_latest = 1',
         "f.epistemic_status NOT IN ('superseded', 'invalidated')", 'f.needs_revalidation = 0')
@@ -2781,6 +2947,15 @@ export class EmbeddedMemoryStorage {
       }
     }
 
+    if (input.predicate !== undefined) {
+      clauses.push('f.predicate = ?')
+      params.push(input.predicate)
+    }
+    if (input.listing !== undefined) {
+      appendFactListingSelectors(input.listing, clauses, params)
+      if (time?.relation === 'at') clauses.push("f.epistemic_status <> 'invalidated'")
+    }
+
     if (input.include_tombstoned !== true) {
       if (input.activeOnly !== true) clauses.push("f.retention_status IN ('active', 'archived')")
       clauses.push(
@@ -2807,11 +2982,15 @@ export class EmbeddedMemoryStorage {
       )
     }
 
+    const order = input.listing === undefined
+      ? "unixepoch(f.recorded_from, 'subsec') ASC, f.fact_id ASC, f.revision ASC"
+      : "unixepoch(f.valid_from, 'subsec') DESC, f.fact_id ASC"
+    const index = search && !exact ? 'INDEXED BY fact_versions_literal_page_idx' : ''
     const rows = queryAllRows(
       this.#db,
-      `SELECT f.record_json FROM fact_versions f
+      `SELECT f.record_json FROM fact_versions f ${index}
        WHERE ${clauses.join(' AND ')}
-       ORDER BY unixepoch(f.recorded_from, 'subsec') ASC, f.fact_id ASC, f.revision ASC
+       ORDER BY ${order}
        LIMIT ? OFFSET ?`,
       ...params,
       input.limit ?? -1,
@@ -2938,13 +3117,12 @@ export class EmbeddedMemoryStorage {
       this.#db,
       `SELECT record_json FROM fact_versions
        WHERE tenant_id = ?
-         AND namespace IN (${placeholders})
-         AND (fact_id = ? OR supersedes_fact_id = ?)
+         AND +namespace IN (${placeholders})
+         AND fact_id = ?
          AND retention_status <> 'purged'
        ORDER BY recorded_from ASC, revision ASC`,
       tenantId,
       ...namespaces,
-      memoryId,
       memoryId,
     )
     const facts = factRows.flatMap(row => this.#readFactAssertionInTx(row['record_json']))
@@ -3606,6 +3784,24 @@ export class EmbeddedMemoryStorage {
           const canonicalClaimSlotKey = entry.inherit_canonical_claim_slot === true && oldRow.slot_key === entry.slot_key
             ? existingClaimSlotKey(oldRow.fact_id) : retainClaimSlotKey(input, entry)
           persistFactRow(newRow, entry.embedding_vector, canonicalClaimSlotKey)
+          const copied = this.#db.prepare(`
+            INSERT INTO fact_controls (tenant_id, namespace, fact_id, paused, pinned, updated_at)
+            SELECT tenant_id, namespace, ?, paused, pinned, ? FROM fact_controls
+            WHERE tenant_id = ? AND namespace = ? AND fact_id = ?
+          `).run(newFactId, nowIso, input.tenant_id, input.namespace, oldRow.fact_id)
+          if (copied.changes !== 0) {
+            // The same source must become readable again when the person resumes the successor.
+            const inherited = new Set(newRow.source_refs.map(ref => ref.observation_id))
+            if (oldRow.source_refs.every(ref => inherited.has(ref.observation_id))) {
+              this.#db.prepare(`
+                UPDATE fact_controls SET paused = 0, updated_at = ?
+                WHERE tenant_id = ? AND namespace = ? AND fact_id = ? AND paused = 1
+              `).run(nowIso, input.tenant_id, input.namespace, oldRow.fact_id)
+            }
+            this.#db.prepare(`
+              UPDATE scope_state SET fact_control_epoch = fact_control_epoch + 1 WHERE tenant_id = ? AND namespace = ?
+            `).run(input.tenant_id, input.namespace)
+          }
           out.push(newRow)
           this.#appendNamespaceLogInTx({
             tenantId: input.tenant_id,
@@ -3619,6 +3815,14 @@ export class EmbeddedMemoryStorage {
           })
         } else if (action.kind === 'invalidate' && action.target_fact_id !== null) {
           const oldRow = loadCurrentFact(action.target_fact_id)
+          if (action.require_unpinned) {
+            const control = queryOneRow(this.#db,
+              'SELECT pinned FROM fact_controls WHERE tenant_id = ? AND namespace = ? AND fact_id = ?',
+              input.tenant_id, input.namespace, oldRow.fact_id)
+            if ((control?.['pinned'] ?? Number(oldRow.mandatory_constraint)) === 1) {
+              throw new EmbeddedMemoryError('VERSION_CONFLICT', 'The fact was pinned before the archive committed')
+            }
+          }
           if (action.expected_target_revision !== undefined && oldRow.revision !== action.expected_target_revision) {
             throw new EmbeddedMemoryError(
               'VERSION_CONFLICT',
@@ -4842,8 +5046,10 @@ export class EmbeddedMemoryStorage {
   // MemoryStoragePort: Graph Relations & Procedures
   // ---------------------------------------------------------------------------
 
-  #edgeHasTombstonedSource(edge: GraphRelationEdge): boolean {
-    const deleted = (id: string) => this.#isTombstonedInTx(edge.tenant_id, id)
+  #edgeHasTombstonedSource(
+    edge: GraphRelationEdge,
+    deleted = (id: string) => this.#isTombstonedInTx(edge.tenant_id, id),
+  ): boolean {
     return deleted(edge.namespace) || deleted(edge.source_id) || deleted(edge.target_id)
       || (edge.fact_id !== undefined && deleted(edge.fact_id))
       || edge.source_refs.some(ref =>
@@ -4993,6 +5199,125 @@ export class EmbeddedMemoryStorage {
       out.push(edge)
     }
     return out
+  }
+
+  /**
+   * Read one page of authorized authored edges or V9 endpoint pairs for the entity graph.
+   * @param input - Scope, time, and paging parameters. Offsets count candidate rows, including withdrawals.
+   * @returns Visible rows and the timestamp of the next candidate, for stable sorting of recording-time ties.
+   */
+  async listGraphEdgePage(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly source: 'authored' | 'incidence'
+    readonly recorded_time_cutoff: string
+    readonly valid_at: string | undefined
+    readonly entity: string | undefined
+    readonly limit: number
+    readonly offset: number
+  }): Promise<{
+    readonly rows: readonly (GraphRelationEdge | {
+      readonly namespace: QualifiedNamespace
+      readonly fact_id: string
+      readonly source_id: string
+      readonly target_id: string
+      readonly relation_label: string
+      readonly valid_from: string
+      readonly valid_to: string | null
+      readonly recorded_from: string
+    })[]
+    readonly nextRecordedAt: string | undefined
+  }> {
+    this.#assertOpen()
+    if (input.namespaces.length === 0 || input.limit <= 0) return { rows: [], nextRecordedAt: undefined }
+    const scopes = sqlPlaceholders(input.namespaces.length)
+    const lookahead = Math.min(Number.MAX_SAFE_INTEGER, input.limit + 1)
+    if (input.source === 'authored') {
+      const entity = input.entity || null
+      const candidates = queryAllRows(
+        this.#db,
+        `WITH candidates AS MATERIALIZED (
+           SELECT rowid AS edge_row, unixepoch(recorded_from, 'subsec') AS recorded_time, edge_id
+           FROM relation_edges
+           WHERE tenant_id = ? AND namespace IN (${scopes}) AND retention_status = 'active'
+             AND unixepoch(recorded_from, 'subsec') <= unixepoch(?, 'subsec')
+             AND (? IS NULL OR orsus_graph_lower_v1(source_id) = ? OR orsus_graph_lower_v1(target_id) = ?)
+           ORDER BY recorded_time DESC, edge_id
+           LIMIT ? OFFSET ?
+         )
+         SELECT e.edge_json, e.recorded_from FROM candidates c JOIN relation_edges e ON e.rowid = c.edge_row
+         ORDER BY c.recorded_time DESC, c.edge_id`,
+        input.tenant_id, ...input.namespaces, input.recorded_time_cutoff,
+        entity, entity, entity, lookahead, input.offset,
+      )
+      const tombstone = this.#db.prepare(
+        `SELECT 1 FROM tombstones WHERE tenant_id = ? AND target_id IN (?, ?)
+         UNION ALL SELECT 1 FROM layer0_tombstones WHERE tenant_id = ? AND target_id IN (?, ?)
+         UNION ALL SELECT 1 FROM v3_tombstones WHERE tenant_id = ? AND target_id IN (?, ?)
+         LIMIT 1`,
+      )
+      const deleted = (id: string) => {
+        const args = [input.tenant_id, id, extractRawObjectId(id)]
+        return tombstone.get(...args, ...args, ...args) !== undefined
+      }
+      const rows: GraphRelationEdge[] = []
+      for (const row of candidates.slice(0, input.limit)) {
+        const edge = parseJsonGuarded(row['edge_json'], 'relation_edges.edge_json', isGraphRelationEdge)
+        if (edge.tenant_id !== input.tenant_id || !input.namespaces.includes(edge.namespace)) continue
+        if (this.#edgeHasUnknownLegacySource(edge) || this.#edgeHasTombstonedSource(edge, deleted)) continue
+        rows.push(edge)
+      }
+      const next = candidates[input.limit]
+      return { rows, nextRecordedAt: next && colString(next['recorded_from']) }
+    }
+    const entity = input.entity?.normalize('NFC').replace(/\s+/gu, ' ').trim() || null
+    const candidates = queryAllRows(
+      this.#db,
+      `WITH bounds AS (SELECT unixepoch(?, 'subsec') AS cutoff, unixepoch(?, 'subsec') AS valid_at, ? AS entity),
+       candidates AS MATERIALIZED (
+         SELECT f.rowid AS fact_row, s.rowid AS source_row, d.rowid AS target_row,
+                s.entity_display AS source_id, d.entity_display AS target_id, s.relation_label,
+                unixepoch(f.recorded_from, 'subsec') AS recorded_time
+         FROM fact_versions f
+         JOIN memory_entity_incidences s ON s.tenant_id = f.tenant_id AND s.namespace = f.namespace
+           AND s.fact_id = f.fact_id AND s.revision = f.revision AND s.endpoint_role = 'source'
+         JOIN memory_entity_incidences d ON d.tenant_id = s.tenant_id AND d.namespace = s.namespace
+           AND d.fact_version_id = s.fact_version_id AND d.fact_id = s.fact_id AND d.revision = s.revision
+           AND d.relation_label = s.relation_label AND d.endpoint_role = 'target'
+         CROSS JOIN bounds
+         WHERE f.tenant_id = ? AND f.namespace IN (${scopes}) AND f.needs_revalidation = 0
+           AND f.retention_status = 'active' AND s.retention_status = 'active' AND d.retention_status = 'active'
+           AND (entity IS NULL OR s.entity_norm = entity OR d.entity_norm = entity)
+           AND unixepoch(f.recorded_from, 'subsec') <= cutoff AND (f.recorded_to IS NULL OR cutoff < unixepoch(f.recorded_to, 'subsec'))
+           AND unixepoch(s.recorded_from, 'subsec') <= cutoff AND (s.recorded_to IS NULL OR cutoff < unixepoch(s.recorded_to, 'subsec'))
+           AND unixepoch(d.recorded_from, 'subsec') <= cutoff AND (d.recorded_to IS NULL OR cutoff < unixepoch(d.recorded_to, 'subsec'))
+           AND CASE WHEN valid_at IS NULL THEN
+             f.valid_to IS NULL AND s.valid_to IS NULL AND d.valid_to IS NULL
+             AND f.epistemic_status NOT IN ('superseded', 'invalidated') AND f.is_latest = 1
+           ELSE unixepoch(f.valid_from, 'subsec') <= valid_at AND (f.valid_to IS NULL OR valid_at < unixepoch(f.valid_to, 'subsec'))
+             AND unixepoch(s.valid_from, 'subsec') <= valid_at AND (s.valid_to IS NULL OR valid_at < unixepoch(s.valid_to, 'subsec'))
+             AND unixepoch(d.valid_from, 'subsec') <= valid_at AND (d.valid_to IS NULL OR valid_at < unixepoch(d.valid_to, 'subsec')) END
+         ORDER BY recorded_time DESC, source_row, target_row
+         LIMIT ? OFFSET ?
+       )
+       SELECT f.namespace, f.fact_id, f.valid_from, f.valid_to, f.recorded_from, c.source_id, c.target_id, c.relation_label,
+              (1 ${factReadWithdrawalClause}) AS visible
+       FROM candidates c JOIN fact_versions f ON f.rowid = c.fact_row
+       ORDER BY c.recorded_time DESC, c.source_row, c.target_row`,
+      input.recorded_time_cutoff, input.valid_at ?? null, entity, input.tenant_id, ...input.namespaces, lookahead, input.offset,
+    )
+    const next = candidates[input.limit]
+    const rows = candidates.slice(0, input.limit).filter(r => colNumber(r['visible'], 0) === 1).map(r => ({
+      namespace: parseQualifiedNamespace(r['namespace']),
+      fact_id: colString(r['fact_id']),
+      source_id: colString(r['source_id']),
+      target_id: colString(r['target_id']),
+      relation_label: colString(r['relation_label']),
+      valid_from: colString(r['valid_from']),
+      valid_to: colNullableString(r['valid_to']),
+      recorded_from: colString(r['recorded_from']),
+    }))
+    return { rows, nextRecordedAt: next && colString(next['recorded_from']) }
   }
 
   /**
@@ -5959,6 +6284,17 @@ export class EmbeddedMemoryStorage {
       const delObs = new Set<string>(input.observation_ids)
       const delEps = new Set<string>(input.episode_ids)
       const delFacts = new Set<string>(input.fact_ids)
+      // Legacy imports have a private copy of each declaration. It belongs to that fact alone.
+      if (delFacts.size > 0) {
+        for (const row of this.#db.prepare(`
+          SELECT o.observation_id FROM json_each(?) f CROSS JOIN observations o
+          WHERE o.tenant_id = ? AND o.namespace = ? AND o.source_id = 'orsus-bridge'
+            AND o.source_event_id = 'legacy:fact:' || f.value
+            AND json_extract(o.metadata_json, '$.orsus_write_origin') = 'legacy_memory_sqlite'`,
+        ).iterate(JSON.stringify([...delFacts]), input.tenant_id, input.namespace)) {
+          delObs.add(colString(row['observation_id']))
+        }
+      }
       const delProcs = new Set<string>()
       const delPassages = new Set<string>()
       const delTrajectories = new Set<string>()
@@ -6005,6 +6341,8 @@ export class EmbeddedMemoryStorage {
       this.#db.prepare('DELETE FROM retain_window_source_receipts WHERE tenant_id = ? AND namespace = ?')
         .run(input.tenant_id, input.namespace)
       if (input.delete_entire_namespace) {
+        this.#db.prepare('DELETE FROM entity_aliases WHERE tenant_id = ? AND namespace = ?')
+          .run(input.tenant_id, input.namespace)
         this.#db.prepare('DELETE FROM retain_checkpoints WHERE tenant_id = ? AND namespace = ?')
           .run(input.tenant_id, input.namespace)
         for (const r of queryAllRows(this.#db, 'SELECT observation_id FROM observations WHERE tenant_id = ? AND namespace = ?', input.tenant_id, input.namespace)) {
@@ -6785,6 +7123,16 @@ export class EmbeddedMemoryStorage {
     return this.runInTransaction(() => this.#getWatermarksInTx(tenantId, namespace, new Date().toISOString()))
   }
 
+  /** Rebuild every FTS5 posting list atomically from its retained text and verify the resulting indexes. */
+  rebuildSearchIndexes(): void {
+    this.runInTransaction((db) => {
+      for (const table of searchIndexes) {
+        db.exec(`INSERT INTO ${table}(${table}) VALUES ('rebuild')`)
+        db.exec(`INSERT INTO ${table}(${table}) VALUES ('integrity-check')`)
+      }
+    })
+  }
+
   /**
    * Check SQLite database and FTS5 index readiness without exposing sensitive paths or credentials.
    * @returns Readiness diagnostics.
@@ -6800,11 +7148,12 @@ export class EmbeddedMemoryStorage {
     }
     const start = performance.now()
     const okRow = queryOneRow(this.#db, 'SELECT schema_version FROM meta WHERE singleton = 1')
-    const ftsRow = queryOneRow(this.#db, "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'memory_fts'")
-    const passFtsRow = queryOneRow(this.#db, "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'passages_fts'")
+    const indexes = queryOneRow(this.#db,
+      `SELECT COUNT(*) AS present FROM sqlite_schema WHERE type = 'table' AND name IN (${searchIndexes.map(() => '?').join(',')})`,
+      ...searchIndexes)
     const latencyMs = Math.round((performance.now() - start) * 100) / 100
     const ready = okRow !== undefined
-    const indexReady = ftsRow !== undefined && passFtsRow !== undefined
+    const indexReady = indexes?.['present'] === searchIndexes.length
     return {
       ready,
       latency_ms: latencyMs,

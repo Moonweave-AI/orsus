@@ -358,6 +358,10 @@ async function propagateClosureInTx(
   )
   if (deletedScopes.length > 0) {
     await client.query(
+      'DELETE FROM memory.entity_aliases WHERE tenant_id = $1 AND namespace = ANY($2::text[])',
+      [tenantId, deletedScopes],
+    )
+    await client.query(
       'DELETE FROM memory.retain_checkpoints WHERE tenant_id = $1 AND namespace = ANY($2::text[])',
       [tenantId, deletedScopes],
     )

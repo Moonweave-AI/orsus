@@ -207,6 +207,8 @@ export interface PgConnectionConfig {
   readonly migratorPassword?: string
   /** Maximum pool size for the application pool. */
   readonly maxPoolSize?: number
+  /** Explicit TLS mode for both pools. Enabled modes require a trusted server certificate. */
+  readonly sslMode?: 'disable' | 'prefer' | 'require' | 'verify-full'
   /** Statement timeout in milliseconds for short operational transactions. */
   readonly statementTimeoutMs?: number
   /** Indexed dense retrieval limits applied to all four PostgreSQL stores. */
@@ -552,6 +554,8 @@ export interface ReinforceFactAction {
 export interface InvalidateFactAction {
   readonly kind: 'invalidate'
   readonly targetFactId: string
+  /** Reject a filtered withdrawal if its target was pinned after selection. */
+  readonly requireUnpinned?: true | undefined
   /** Pin the current revision. Omit to select the target inside the locked write transaction. */
   readonly expectedRevision?: number | undefined
   readonly namespace: string

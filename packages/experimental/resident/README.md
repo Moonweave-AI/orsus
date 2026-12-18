@@ -70,6 +70,8 @@ When `ctx.sandboxPolicy` is mounted, this package restricts resident Sessions an
 
 The restriction does not cover files outside those paths (for example `~/.ssh`, browser profiles, or Desktop application data), storage roots configured outside the home, services of the same user reachable over a socket or the network (container daemons, terminal multiplexers, SSH to localhost), MCP servers granted to a resident, which run in the Host process context, or environment variables whose names the subprocess scrub does not recognise. Network access is not restricted, and the autonomy classifier's recognition of network-capable commands is not relied on.
 
+The Host can reuse `collectSessionEvidence` for an authorized conversation. It returns verified user messages and eligible completed replies, excluding tool results. `admitsEvidenceText` filters blank text and known credential formats.
+
 ### Knowledge questions
 
 `knowledgeAssistantCharter` creates the `knowledge-assistant` role with read-only scopes and observe/suggest autonomy (L0/L1) for ordinary provisioning and human approval. Question threads, the command-palette mode, authorized retrieval, and save-as-page or make-task writes live in `@moonweaveai/orsus-experimental-client-ui-knowledge`.

@@ -215,8 +215,10 @@ describe('MM-7 local model packs (Off / Eco / Balanced) & background reindex', (
     const dir = await makeTempDir()
     const { ecoPayload, assets } = makePackAssets()
     let offline = false
+    let offlineRequests = 0
     const dynamicFetch: FetchLike = async (input, init) => {
       if (offline) {
+        offlineRequests += 1
         throw new TypeError('fetch failed: ENOTFOUND mirror.example.test')
       }
       return makeFakeFetch({ 'eco-embed.gguf': ecoPayload })(input, init)
@@ -232,6 +234,8 @@ describe('MM-7 local model packs (Off / Eco / Balanced) & background reindex', (
     // Install eco while online.
     await mgr.installTier('tier1_eco', { provisionRuntimeIfMissing: false })
     offline = true
+    await mgr.installTier('tier1_eco', { provisionRuntimeIfMissing: false })
+    expect(offlineRequests).toBe(0)
 
     // Attempt balanced download while offline.
     let caught: unknown

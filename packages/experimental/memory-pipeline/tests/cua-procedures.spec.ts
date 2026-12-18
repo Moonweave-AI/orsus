@@ -8,7 +8,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
+import {
+  CuaTraceRecorder,
+  compileTraceToSkill,
+  ingestCompiledSkillCandidate,
+  recallCuaSkillsFromMemory,
+  reconstructCompiledSkillFromProcedure,
+  recordCompiledSkillReplayOutcome,
+} from '@moonweaveai/orsus-cua'
 import { ResidentId, type OrsusMemoryEngineService } from '@moonweaveai/orsus-experimental-memory'
+import * as ScreenSession from '@moonweaveai/orsus-experimental-screen-session'
+import SessionStore from '@moonweaveai/orsus-session'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { OrsusMemoryEnginePlugin } from '../src/cordis-bridge.ts'
 import {
@@ -109,7 +119,7 @@ async function mountEngine(options: { readonly withLlm?: boolean } = {}): Promis
     tenantId: 'mm5_cua_procedures_test',
   })
   onTestFinished(async () => {
-    await fiber.dispose()
+    await ctx.fiber.dispose()
     rmSync(dir, { recursive: true, force: true })
   })
   await fiber
@@ -119,6 +129,107 @@ async function mountEngine(options: { readonly withLlm?: boolean } = {}): Promis
 }
 
 describe('MM-5 CUA procedures in orsusMem (memory-pipeline)', () => {
+  it('round-trips the CUA compiler through scoped Studio review, replay feedback and revocation', async () => {
+    const { ctx, engine } = await mountEngine()
+    const sessionId = 'mail-session'
+    const residentId = ResidentId(`session:${sessionId}`)
+    const scope = { layer: 'session' as const, id: sessionId }
+    const recorder = new CuaTraceRecorder()
+    const traceId = recorder.startTrace({ name: 'Mail draft', description: 'Enter a message' })
+    recorder.recordStep(traceId, {
+      preStateHash: 'before', postStateHash: 'after', action: 'typeText', intent: 'Enter message', tier: 'L0',
+      semanticAnchor: { name: 'Body', role: 'textbox' }, inputValue: 'test draft', declaredIntent: 'none',
+      postAssertion: { requireStateChange: true }, verified: true, latencyMs: 3,
+    })
+    const trace = recorder.finishTrace(traceId)
+    const skill = compileTraceToSkill(trace)
+    const saved = await ingestCompiledSkillCandidate(ctx, {
+      residentId, scope, sessionId, skill, trace, environmentFingerprint: MAC_MAIL_ENV,
+    })
+    if (!saved.ingested) throw new Error('The mounted engine did not accept a CUA candidate')
+    const { procedureId } = saved.record
+    const review = { scope, verifierId: 'reviewer', procedureId }
+    const recall = { residentId, scopes: [scope], currentFingerprint: MAC_MAIL_ENV, query: skill.name, exact: true }
+    expect(await engine.listProceduralSkills(residentId, [scope])).toMatchObject([{
+      procedureId, validationStatus: 'candidate', steps: ['Enter message'],
+    }])
+    expect(await recallCuaSkillsFromMemory(ctx, recall)).toEqual([])
+    await engine.reviewProceduralSkill(residentId, { ...review, decision: 'approve' })
+    const [active] = await recallCuaSkillsFromMemory(ctx, recall)
+    expect(active?.procedure.procedureId).toBe(procedureId)
+    expect(reconstructCompiledSkillFromProcedure(active!.procedure).parameters).toEqual(skill.parameters)
+    expect(await recallCuaSkillsFromMemory(ctx, { ...recall, query: procedureId })).toHaveLength(1)
+    const outcome = {
+      residentId, scopes: [scope], procedureId,
+      outcome: { sessionId, succeeded: true, environmentFingerprint: MAC_MAIL_ENV },
+    }
+    await expect(recordCompiledSkillReplayOutcome(ctx, outcome)).resolves.toMatchObject({ recorded: true })
+    expect(await engine.listProceduralSkills(residentId, [scope])).toMatchObject([{ supportRunsCount: 1 }])
+    await engine.reviewProceduralSkill(residentId, { ...review, decision: 'deprecate' })
+    expect(await recallCuaSkillsFromMemory(ctx, recall)).toEqual([])
+    expect(await recordCompiledSkillReplayOutcome(ctx, outcome)).toEqual({ recorded: false })
+    await engine.reviewProceduralSkill(residentId, { ...review, decision: 'delete' })
+    expect(await engine.listProceduralSkills(residentId, [scope])).toEqual([])
+  })
+
+  it('keeps the screen settings slot readable across edits and clears it independently of other pinned facts', async () => {
+    const { ctx } = await mountEngine()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(ScreenSession, ScreenSession.Config({ preferences: { maxFacts: 1 } }))
+    const slot = { key: 'computer-use-settings' }
+    const initial = await ctx.screenSession.addPreference('Use the left monitor', slot)
+    const other = await ctx.screenSession.addPreference('Keep the window open', { key: 'browser' })
+    expect(await ctx.screenSession.listPreferences(slot)).toMatchObject([{ factId: initial.factId }])
+    const { preference } = await ctx.screenSession.updatePreference(initial.factId, 'Use the right monitor', slot)
+    expect(await ctx.screenSession.listPreferences(slot)).toMatchObject([{
+      factId: preference.factId, statement: 'Use the right monitor', pinned: true,
+    }])
+    await ctx.screenSession.removePreference(preference.factId, slot)
+    expect(await ctx.screenSession.listPreferences(slot)).toEqual([])
+    expect(await ctx.screenSession.listPreferences()).toMatchObject([{ factId: other.factId }])
+  })
+
+  it('lists, reviews, retires and forgets a learned procedure through the same scoped service used by Studio', async () => {
+    const { engine } = await mountEngine()
+    const resident = ResidentId('resident-studio')
+    const owner = ResidentId('space:studio')
+    const candidate = await ingestCuaProcedureCandidate(engine, makeCandidate(), { resident })
+    const { procedureId, scope } = candidate
+    const review = { procedureId, verifierId: 'human-reviewer', scope }
+    expect(await engine.listProceduralSkills(owner)).toEqual([])
+    expect(await engine.listProceduralSkills(owner, [])).toEqual([])
+    const candidates = await engine.listProceduralSkills(owner, [scope])
+    expect(candidates[0]?.environmentFingerprint).toContain('com.apple.mail')
+    expect(candidates).toMatchObject([{
+      procedureId,
+      scope,
+      backedByCuaFact: true,
+      validationStatus: 'candidate',
+      goalType: 'export-deck-and-email',
+      steps: ['Enter recipient address', 'Click Send button'],
+    }])
+    await expect(engine.reviewProceduralSkill(owner, {
+      ...review, scope: { layer: 'agent', id: 'someone-else' }, decision: 'approve',
+    })).rejects.toMatchObject({ code: 'MEMORY_PROCEDURE_NOT_FOUND' })
+    await expect(engine.reviewProceduralSkill(owner, { ...review, decision: 'approve' }))
+      .resolves.toMatchObject({ procedureId, validationStatus: 'in_use' })
+    expect(await getCuaProcedure(engine, resident, procedureId)).toMatchObject({
+      reviewState: 'approved', trust: 'verified', reviewedBy: 'human-reviewer',
+    })
+    await recordCuaProcedureOutcome(engine, resident, procedureId, {
+      succeeded: true, environmentFingerprint: MAC_MAIL_ENV,
+    })
+    expect(await engine.listProceduralSkills(owner, [scope])).toMatchObject([{
+      procedureId, validationStatus: 'in_use', supportRunsCount: 1, validatedByPrincipalId: 'human-reviewer',
+    }])
+    await engine.reviewProceduralSkill(owner, { ...review, decision: 'deprecate' })
+    expect(await engine.listProceduralSkills(owner, [scope])).toMatchObject([{ procedureId, validationStatus: 'deprecated' }])
+    expect(await recallCuaProcedures(engine, 'export-deck-and-email', MAC_MAIL_ENV, { resident })).toEqual([])
+    const deleted = await engine.reviewProceduralSkill(owner, { ...review, decision: 'delete' })
+    expect(deleted.deletionReceipt?.purgedFactsCount).toBeGreaterThan(0)
+    expect(await engine.listProceduralSkills(owner, [scope])).toEqual([])
+  })
+
   it('ingests compiled trajectories as unapproved candidates carrying environmentFingerprint and excludes them from recall until approved', async () => {
     const { engine } = await mountEngine()
     const resident = ResidentId('resident-cua-1')

@@ -113,6 +113,66 @@ class MockMcpMemory extends MemoryService {
 }
 
 describe('createMemoryMcpServer', () => {
+  it('keeps MCP callers within the configured identity and workspace grants', async () => {
+    const ctx = new Context()
+    try {
+      const memory = new MockMcpMemory(ctx)
+      const server = createMemoryMcpServer({
+        memory, defaultScope: { spaceId: 'work', principalId: 'member', layers: ['project', 'space'] },
+      })
+      const write = vi.spyOn(memory, 'recordFact')
+      const search = vi.spyOn(memory, 'recall')
+      const list = vi.spyOn(memory, 'listFacts')
+      const correct = vi.spyOn(memory, 'correctFact')
+      const consolidate = vi.spyOn(memory, 'consolidate')
+      for (const [name, args] of [
+        ['search_memory', { query: 'runbook', residentId: 'foreign' }],
+        ['search_memory', { query: 'runbook', layers: ['global'] }],
+        ['search_memory', { query: 'runbook', layers: ['typo'] }],
+        ['list_memories', { spaceId: 'other' }],
+        ['list_memories', { layer: 'global' }],
+        ['add_memory', { statement: 'runbook', layer: 'project', scopeId: 'other' }],
+        ['add_memory', { statement: 'runbook', layer: 'project', trust: 'verified' }],
+        ['add_memory', { statement: 'runbook', layer: 'agent' }],
+        ['add_memory', { statement: 'runbook', layer: 'typo' }],
+        ['forget_memory', { factId: 'private', principalId: 'other' }],
+        ['consolidate_memory', { layer: 'project', promoteToLayer: 'global' }],
+      ] as const) {
+        expect((await server.callTool(name, args)).isError, name).toBe(true)
+      }
+      for (const spy of [write, search, list, correct, consolidate]) expect(spy).not.toHaveBeenCalled()
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it('narrows configured MCP layers, writes to bound projects and spaces, and archives with scoped access', async () => {
+    const ctx = new Context()
+    try {
+      const memory = new MockMcpMemory(ctx)
+      const server = createMemoryMcpServer({
+        memory, defaultScope: {
+          spaceId: 'work', projectId: 'project-1', sessionId: 'one', extraSessionIds: ['two'],
+          residentId: 'alice', extraResidentIds: ['bob'], layers: ['project', 'session', 'space', 'agent'],
+        },
+      })
+      const result = await server.callTool('search_memory', { query: 'runbook', layers: ['agent', 'session', 'global'] })
+      expect(result.structuredContent?.['scopesSearched']).toEqual([
+        { layer: 'session', id: 'one' }, { layer: 'session', id: 'two' },
+        { layer: 'agent', id: 'alice' }, { layer: 'agent', id: 'bob' },
+      ])
+      const correct = vi.spyOn(memory, 'correctFact')
+      for (const scope of [{ layer: 'project', id: 'project-1' }, { layer: 'space', id: 'work' }]) {
+        const added = await server.callTool('add_memory', {
+          statement: 'runbook', layer: scope.layer, scopeId: scope.id, spaceId: 'work', projectId: 'project-1',
+        })
+        expect(added.structuredContent).toMatchObject({ scope })
+        const factId = added.structuredContent?.['factId']
+        expect((await server.callTool('forget_memory', { factId })).isError).toBeUndefined()
+        expect(correct).toHaveBeenLastCalledWith('alice', factId, expect.any(Date), expect.any(String), expect.any(Object),
+          expect.arrayContaining([scope]))
+      }
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('passes the resolved read scopes to fact history instead of granting access by opaque id', async () => {
     const ctx = new Context()
     try {
@@ -166,7 +226,7 @@ describe('createMemoryMcpServer', () => {
     }
   })
 
-  it('exposes all five MCP tools and threads clientId=mcp across add, search, list, pause, and trace', async () => {
+  it('exposes all nine MCP tools and threads clientId=mcp across add, search, list, pause, and trace', async () => {
     const ctx = new Context()
     const memory = new MockMcpMemory(ctx)
     const server = createMemoryMcpServer({

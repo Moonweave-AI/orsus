@@ -36,5 +36,6 @@ describe('organization profile bundle', () => {
     expect(inserted.find(entry => entry.id === 'memory-pipeline')?.config).toMatchObject({
       storageMode: 'embedded',
     })
+    expect(inserted.find(entry => entry.id === 'memory-pipeline')?.config?.legacySqlitePath).toBeUndefined()
   })
 })

@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
-import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
+import { ResidentId, formatCompiledMemoryPrompt } from '@moonweaveai/orsus-experimental-memory'
 import { createEmbeddedMemoryStorage } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { SessionId, SessionStore } from '@moonweaveai/orsus-session'
 import { createMemoryMathAdapter } from '../src/adapters/math-adapter.ts'
@@ -248,5 +248,27 @@ describe('MM-2 embedded retain lifecycle integration (Session A -> flush -> Sess
     expect(ctx.sessions.get(sessionA.id)).toBeDefined()
     const doctor = await ctx.memoryEngine!.runDoctor!()
     expect(doctor.retainFlush).toMatchObject({ ready: true, degraded: false })
+  })
+
+  it('derives a fact from a published conversation turn in the owner global scope and recalls it in a new Session', async () => {
+    const { ctx, pipeline } = await mountEmbeddedLifecycleFixture({ idleFlushMs: 60, flushDeadlineMs: 10_000 })
+    const sessionA = ctx.sessions.create(SessionId('conversation-a'))
+    sessionA.append('turn/start', { turn: 1 })
+    sessionA.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await ctx.memory.retainConversationTurn?.({ layer: 'global', id: 'default' }, sessionA.id, [
+      { seq: 2, speaker: 'human', speakerIdentityKind: 'role', role: 'user', at: new Date('2026-11-15T12:00:00.000Z'), text: 'Our deployment freeze window is Thursdays at 16:00 UTC.' },
+      { seq: 3, speaker: 'resident', role: 'assistant', at: new Date('2026-11-15T12:00:01.000Z'), text: 'Noted.' },
+    ])
+
+    const stored = await pipeline.storage.listSessionObservations('default', 'user:default', sessionA.id, 1, 5)
+    expect(stored.map(row => [row.speaker_role, row.content])).toEqual([
+      ['user', 'Our deployment freeze window is Thursdays at 16:00 UTC.'],
+      ['assistant', 'Noted.'],
+    ])
+
+    await waitForCondition(async () => {
+      const bundle = await ctx.memory.compileLayered({ sessionId: 'conversation-b', query: 'When is the deployment freeze window?' })
+      return formatCompiledMemoryPrompt(bundle).includes('Thursdays at 16:00 UTC')
+    })
   })
 })

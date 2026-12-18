@@ -4,6 +4,10 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -118,6 +122,8 @@ function createDeterministicEngineModelPort(options: StubModelOptions = {}): Mem
 }
 
 interface EngineFixtureOptions {
+  readonly tenantId?: string
+  readonly legacyPolicyPath?: string
   readonly resident?: boolean
   readonly mountApproval?: boolean
   readonly approvalHandler?: (req: ApprovalRequestEvent) => Promise<ApprovalOutcome>
@@ -149,7 +155,8 @@ async function setupEngine(options: EngineFixtureOptions = {}) {
   })
   applyMemoryPipelineBridge(ctx, {
     pipeline,
-    tenantId: 'default',
+    tenantId: options.tenantId ?? 'default',
+    legacyPolicyPath: options.legacyPolicyPath,
     storageMode: 'embedded',
     embeddedPath: ':memory:',
     onDispose: () => { storage.close() },
@@ -194,7 +201,7 @@ async function setupEngine(options: EngineFixtureOptions = {}) {
           kpis: [],
         },
         createdAt: NOW.getTime(),
-      } as ReturnType<ResidentService['get']>),
+      }),
     }
     const bindingsStub: Pick<ResidentBindingService, 'boundResidentId'> = {
       boundResidentId: (sessionId: SessionId) => (sessionId === SessionId('resident-session') ? alice : undefined),
@@ -267,6 +274,223 @@ class EngineAutonomyStub {
 }
 
 describe('tool-memory on OrsusMemoryEngineService', () => {
+  it('reads and updates optional client permissions from a Cordis-mounted memory bridge', async () => {
+    const ctx = new Context()
+    engineContexts.add(ctx)
+    await mountMemoryStorageDomain(ctx)
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const pipeline = new MemoryPipeline({
+      storage, models: createDeterministicEngineModelPort(), math: createMemoryMathAdapter(),
+    })
+    await ctx.plugin(applyMemoryPipelineBridge, { pipeline, onDispose: () => { storage.close() } })
+    expect(await ctx.memory.listClientAcls()).toEqual([])
+    await ctx.memory.setClientAcl('mcp', { paused: true })
+    expect(await ctx.memory.listClientAcls()).toMatchObject([{ clientId: 'mcp', paused: true }])
+  })
+
+  it('retains old client restrictions until explicitly changed and rejects unreadable policies', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'memory-policies-'))
+    const legacyPolicyPath = join(directory, 'memory.sqlite')
+    const db = new DatabaseSync(legacyPolicyPath)
+    try {
+      db.exec('CREATE TABLE memory_client_acl(client_id TEXT PRIMARY KEY, paused INTEGER, can_read INTEGER, can_write INTEGER, allowed_layers_json TEXT, updated_at TEXT)')
+      db.prepare('INSERT INTO memory_client_acl VALUES (?, ?, ?, ?, ?, ?)').run('mcp', 1, 1, 0, '[]', new Date().toISOString())
+      const media = new MemoryStorageMedia()
+      const { ctx } = await setupEngine({ legacyPolicyPath })
+      await mountMemoryStorageDomain(ctx, { media })
+      expect(await ctx.memory.listClientAcls()).toMatchObject([{ clientId: 'mcp', paused: true, canWrite: false, allowedLayers: [] }])
+      await ctx.memory.setClientAcl('mcp', { paused: false, allowedLayers: ['agent'] })
+      await ctx.fiber.dispose()
+      engineContexts.delete(ctx)
+      const next = await setupEngine({ legacyPolicyPath })
+      await mountMemoryStorageDomain(next.ctx, { media })
+      expect(await next.ctx.memory.listClientAcls()).toMatchObject([{ clientId: 'mcp', paused: false, canWrite: false, allowedLayers: ['agent'] }])
+      db.exec("UPDATE memory_client_acl SET allowed_layers_json = 'invalid'")
+      const broken = await setupEngine({ legacyPolicyPath })
+      await mountMemoryStorageDomain(broken.ctx, { media: new MemoryStorageMedia() })
+      await expect(broken.ctx.memory.listClientAcls()).rejects.toMatchObject({ code: 'MEMORY_FORBIDDEN' })
+    } finally {
+      db.close()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('persists tenant-specific MCP permissions through host restarts and applies live changes to every tool', async () => {
+    const media = new MemoryStorageMedia()
+    const first = await setupEngine()
+    await expect(first.ctx.memory.setClientAcl('mcp', { canWrite: false })).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+    await mountMemoryStorageDomain(first.ctx, { media })
+    await Promise.all([
+      first.ctx.memory.setClientAcl('mcp', { canWrite: false }),
+      first.ctx.memory.setClientAcl('mcp', { allowedLayers: ['project'] }),
+    ])
+    await first.ctx.fiber.dispose()
+    engineContexts.delete(first.ctx)
+    const other = await setupEngine({ tenantId: 'other' })
+    await mountMemoryStorageDomain(other.ctx, { media })
+    expect(await other.ctx.memory.listClientAcls()).toEqual([])
+    await other.ctx.fiber.dispose()
+    engineContexts.delete(other.ctx)
+
+    const { ctx } = await setupEngine()
+    await mountMemoryStorageDomain(ctx, { media })
+    const { memory } = ctx
+    expect(await memory.listClientAcls()).toMatchObject([
+      { clientId: 'mcp', canWrite: false, canRead: true, paused: false, allowedLayers: ['project'] },
+    ])
+    const server = ToolMemory.createMemoryMcpServer({ memory, defaultScope: { spaceId: 'work', residentId: alice } })
+    const reads = [
+      ['search_memory', { query: 'Atlas' }], ['list_memories', {}], ['get_entity', { entity: 'Atlas' }],
+      ['trace_memory', { query: 'Atlas' }], ['get_fact_history', { factId: 'fact' }],
+    ] as const
+    const writes = [
+      ['add_memory', { layer: 'project', statement: 'Atlas ships.' }], ['pause_memory', { factId: 'fact', paused: true }],
+      ['forget_memory', { factId: 'fact' }], ['consolidate_memory', { layer: 'project' }],
+    ] as const
+    for (const [name, args] of writes) {
+      expect((await server.callTool(name, args)).structuredContent?.['error']).toContain('disabled')
+    }
+    const search = await server.callTool('search_memory', { query: 'Atlas' })
+    expect(search.structuredContent?.['scopesSearched']).toEqual([{ layer: 'project', id: 'work' }])
+    await memory.setClientAcl('mcp', { canRead: false, canWrite: true })
+    for (const [name, args] of reads) {
+      expect((await server.callTool(name, args)).structuredContent?.['error']).toContain('disabled')
+    }
+    expect((await server.callTool('add_memory', { statement: 'Atlas ships.', layer: 'space' })).isError).toBe(true)
+    const added = await server.callTool('add_memory', { statement: 'Atlas ships.', layer: 'project' })
+    expect(added.structuredContent).toMatchObject({ operation: 'ADD', scope: { layer: 'project', id: 'work' } })
+    await memory.setClientAcl('mcp', { canRead: true, paused: true })
+    for (const [name, args] of [...reads, ...writes]) {
+      expect((await server.callTool(name, args)).structuredContent?.['error']).toContain('disabled')
+    }
+    await memory.setClientAcl('mcp', { paused: false })
+    const listed = await server.callTool('list_memories', {})
+    expect(listed.structuredContent).toMatchObject({ count: 1, items: [{ statement: 'Atlas ships.' }] })
+    vi.setSystemTime(NOW.getTime() + 1000)
+    const forgotten = await server.callTool('forget_memory', { factId: added.structuredContent?.['factId'] })
+    expect(forgotten.structuredContent).toMatchObject({ archivedCount: 1 })
+    expect((await server.callTool('list_memories', {})).structuredContent?.['count']).toBe(0)
+    await memory.setClientAcl('mcp', { allowedLayers: [] })
+    expect((await server.callTool('list_memories', {})).isError).toBe(true)
+  })
+
+  it('reads project memory across Work Sessions in the same workspace and excludes other workspaces', async () => {
+    const { ctx } = await setupEngine({ resident: false })
+    const newSession = (id: string, space: string) => ctx.agentLoop.create(
+      SessionId(id), { provider: 'mock', model: 'mock' }, { cwd: `/workspaces/${space}/repo` },
+    )
+    const first = await newSession('first', 'project-a')
+    const stored = await call(ctx, first, 'memory_remember', {
+      layer: 'project', statement: 'Columbia deploys on Fridays.', entities: ['Columbia'],
+    })
+    expect(stored.isError, textOf(stored)).toBe(false)
+    expect(stored.meta).toMatchObject({ retainReceipt: { scope: { layer: 'project', id: 'project-a' } } })
+    const next = await newSession('next', 'project-a')
+    const recalled = await call(ctx, next, 'memory_recall', {
+      query: 'Columbia', projectId: 'project-a', layers: ['project'],
+    })
+    expect(recalled.isError, textOf(recalled)).toBe(false)
+    expect(textOf(recalled)).toContain('Columbia deploys on Fridays.')
+    const outside = await newSession('outside', 'project-b')
+    const unrelated = await call(ctx, outside, 'memory_recall', { query: 'Columbia' })
+    expect(unrelated.isError, textOf(unrelated)).toBe(false)
+    expect(textOf(unrelated)).not.toContain('Columbia deploys on Fridays.')
+  })
+
+  it('applies typed recall filters before composing the reader context, including gaps and as-of queries', async () => {
+    const { ctx, agent } = await setupEngine()
+    const stored = await call(ctx, agent, 'memory_remember', {
+      statement: 'Staging deploys use a blue-green pipeline.', entities: ['staging'],
+    })
+    expect(stored.isError, textOf(stored)).toBe(false)
+    const second = await ctx.agentLoop.create(SessionId('next-thread'), { provider: 'mock', model: 'mock' })
+    const link = ctx.residentMemory as TestLink
+    link.owners.set(second.session.id, alice)
+    const recalled = await call(ctx, second, 'memory_recall', { query: 'staging' })
+    expect(recalled.isError, textOf(recalled)).toBe(false)
+    expect(textOf(recalled)).toContain('blue-green')
+    expect(recalled.meta).toMatchObject({ recalledFactIds: [rememberValue(stored).id] })
+    for (const filter of [
+      { minTrust: 'verified', withGaps: true },
+      { kinds: ['preference'], withGaps: true },
+      { kinds: ['preference'], asOf: NOW.toISOString() },
+      { minTrust: 'verified', withGaps: true, asOf: NOW.toISOString() },
+    ]) {
+      const filtered = await call(ctx, second, 'memory_recall', { query: 'staging', ...filter })
+      expect(filtered.isError, textOf(filtered)).toBe(false)
+      expect(textOf(filtered)).not.toContain('blue-green')
+      expect(filtered.meta).toMatchObject({ count: 0, recalledFactIds: [] })
+    }
+  })
+
+  it('keeps paused facts out of historical recall and its chips', async () => {
+    const { ctx, agent } = await setupEngine()
+    const stored = await call(ctx, agent, 'memory_remember', {
+      statement: 'Staging deploys use a blue-green pipeline.', entities: ['staging'],
+    })
+    expect(stored.isError, textOf(stored)).toBe(false)
+    await ctx.memory.pauseFact(alice, FactId(rememberValue(stored).id), true)
+    for (const withGaps of [false, true]) {
+      const result = await call(ctx, agent, 'memory_recall', { query: 'staging', asOf: NOW.toISOString(), withGaps })
+      expect(result.isError, textOf(result)).toBe(false)
+      expect(textOf(result)).not.toContain('blue-green')
+      expect(result.meta).toMatchObject({ count: 0, recalledFactIds: [] })
+    }
+  })
+
+  it('respects the as-of budget and uses one dated reader for gap searches', async () => {
+    const { ctx, agent } = await setupEngine()
+    const stored = await call(ctx, agent, 'memory_remember', {
+      statement: 'Staging deploys use a blue-green pipeline.', entities: ['staging'],
+    })
+    const asOf = NOW.toISOString()
+    const tiny = await call(ctx, agent, 'memory_recall', { query: 'staging', asOf, tokenBudget: 1 })
+    expect(tiny.meta).toMatchObject({ count: 0, omitted: 1, tokens: 0 })
+    expect(textOf(tiny)).not.toContain('blue-green')
+    const history = vi.spyOn(ctx.memoryEngine!, 'queryFactsAsOf')
+    const result = await call(ctx, agent, 'memory_recall', { query: 'staging', asOf, withGaps: true })
+    expect(result.isError, textOf(result)).toBe(false)
+    expect(result.meta).toMatchObject({
+      asOf: { validAt: asOf, recordedAt: asOf }, recalledFactIds: [rememberValue(stored).id],
+    })
+    expect(textOf(result)).toContain('blue-green')
+    expect(history).not.toHaveBeenCalled()
+  })
+
+  it('checks the current version before asking and the owner again before deleting', async () => {
+    const approvalHandler = vi.fn<NonNullable<EngineFixtureOptions['approvalHandler']>>()
+    const { ctx, agent, link } = await setupEngine({ mountApproval: true, approvalHandler })
+    const future = await call(ctx, agent, 'memory_remember', {
+      statement: 'Renew at noon.', entities: [], validFrom: new Date(NOW.getTime() + 60_000).toISOString(),
+    })
+    const inactive = await call(ctx, agent, 'memory_request_forget', {
+      factId: rememberValue(future).id, reason: 'not started',
+    })
+    expect(inactive.error?.info?.code).toBe('MEMORY_FACT_NOT_FOUND')
+    expect(approvalHandler).not.toHaveBeenCalled()
+    const current = await call(ctx, agent, 'memory_remember', { statement: 'Keep me.', entities: [] })
+    const factId = rememberValue(current).id
+    const forget = vi.spyOn(ctx.memoryEngine!, 'forgetWithClosure')
+    approvalHandler.mockImplementationOnce(async () => {
+      link.owners.set(agent.session.id, ResidentId('bob'))
+      return 'allowed-once'
+    })
+    agent.session.append('turn/start', { turn: 1 })
+    const changed = await call(ctx, agent, 'memory_request_forget', { factId, reason: 'changed owner' })
+    expect(changed.error?.info?.code).toBe('MEMORY_TOOL_FORGET_DENIED')
+    expect(forget).not.toHaveBeenCalled()
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  })
+
+  it('uses the resident pending queue only when there is no active approval provider', async () => {
+    const { ctx, agent, link } = await setupEngine()
+    const stored = await call(ctx, agent, 'memory_remember', { statement: 'Keep me.', entities: [] })
+    const factId = rememberValue(stored).id
+    const queued = await call(ctx, agent, 'memory_request_forget', { factId, reason: 'review later' })
+    expect(queued.meta).toMatchObject({ factId, status: 'pending' })
+    expect(link.requests).toHaveLength(1)
+  })
+
   it('routes memory_remember through ctx.memoryEngine.retainFact with retainReceipt and chip metadata', async () => {
     const { ctx, agent } = await setupEngine()
     const result = await call(ctx, agent, 'memory_remember', {
@@ -466,7 +690,7 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
   })
 
   it('integrates memory_request_forget with human-inbox approval and executes forgetWithClosure on human approval', async () => {
-    const { ctx, agent } = await setupEngine({ mountHumanInbox: true })
+    const { ctx, agent, link } = await setupEngine({ mountHumanInbox: true })
     const remembered = await call(ctx, agent, 'memory_remember', {
       statement: 'Temporary access token rotation is Mondays.',
       entities: ['rotation'],
@@ -501,6 +725,7 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
       }
     }
     expect(parsed.status).toBe('forgotten')
+    expect(link.requests).toEqual([])
     expect(parsed.factId).toBe(factId)
     expect(typeof parsed.deletionReceipt?.readBarrierActive).toBe('boolean')
     expect(typeof parsed.deletionReceipt?.deletionEpoch).toBe('number')
@@ -519,7 +744,7 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
   })
 
   it('fails closed when human-inbox rejects memory_request_forget and keeps the fact intact', async () => {
-    const { ctx, agent } = await setupEngine({ mountHumanInbox: true })
+    const { ctx, agent, link } = await setupEngine({ mountHumanInbox: true })
     const remembered = await call(ctx, agent, 'memory_remember', {
       statement: 'Keep this production compliance note.',
       entities: ['compliance'],
@@ -543,6 +768,7 @@ describe('tool-memory on OrsusMemoryEngineService', () => {
 
     expect(forgetResult.isError).toBe(true)
     expect(forgetResult.error?.info?.code).toBe('MEMORY_TOOL_FORGET_DENIED')
+    expect(link.requests).toEqual([])
     const current = await ctx.memory.listCurrent(alice, { limit: 20 })
     expect(current.items.some(item => item.id === factId)).toBe(true)
   })

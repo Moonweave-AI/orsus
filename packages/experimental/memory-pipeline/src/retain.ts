@@ -570,6 +570,14 @@ export function retainCheckpointCovers(checkpoint: RetainCheckpoint | null, sequ
   )
 }
 
+/** Trusted Host inputs for replaying a workspace revision under the native deletion barrier. */
+export interface NativeSourceCommit {
+  readonly uuid: string
+  readonly recordedAt: string | null
+  readonly expectedScopeEpoch: number
+  readonly authorize: () => void
+}
+
 /**
  * Ingest into the durable session journal, materialize lossless ICU UAX #29 discourse units (`L0`),
  * and update Working State. An explicit `remember` or `correct` directive also triggers ordered
@@ -577,12 +585,14 @@ export function retainCheckpointCovers(checkpoint: RetainCheckpoint | null, sequ
  * @param deps - Retain dependencies.
  * @param principal - Server-authenticated principal.
  * @param request - Incoming observation payload.
+ * @param nativeSource - Host-only source identity and withdrawal checks.
  * @returns Durable {@link IngestReceipt} with committed sequence and watermarks.
  */
 export async function ingestObservation(
   deps: RetainDeps,
   principal: PrincipalContext,
   request: IngestObservationRequest,
+  nativeSource?: NativeSourceCommit,
 ): Promise<IngestReceipt> {
   return deps.telemetry.trace(
     'memory.v9.ingest',
@@ -624,7 +634,7 @@ export async function ingestObservation(
       delete metadata['explicit_instruction']
       delete metadata['orsus_write_origin']
       const observation = buildObservationRecord(request, scope, {
-        uuid: randomUUID(),
+        uuid: nativeSource?.uuid ?? randomUUID(),
         owner_id: principal.principal_id,
         received_at: nowIso,
         source_kind: sourceKind,
@@ -640,8 +650,13 @@ export async function ingestObservation(
 
       let committed: AtomicIngestCommitResult
       try {
+        nativeSource?.authorize()
         committed = await deps.storage.commitObservation({
           observation,
+          ...(nativeSource === undefined ? {} : {
+            expected_scope_epoch: nativeSource.expectedScopeEpoch,
+            native_source_recorded_at: nativeSource.recordedAt,
+          }),
           source_span_max_codepoints: deps.config.retain.source_span_max_codepoints,
           ...(discourseSpans === undefined ? {} : { source_discourse_spans: discourseSpans }),
           reduce_working_state: workingStateReducer(deps.config.retain),
@@ -1484,7 +1499,7 @@ export async function flushSessionsMemCells(
  * @param principal - Server-authenticated principal.
  * @param request - Target namespace and proposed knowledge actions.
  * @param writeIds - Internal caller-assigned fact IDs and available source passages in action order.
- * @param restoreEvidence - Exact authorized revision read by the internal restore operation.
+ * @param restoreEvidence - Exact authorized revision whose assertion support is reused for restoration or human confirmation.
  * @returns Committed bitemporal facts.
  */
 export async function proposeStructuredFacts(
@@ -1497,7 +1512,7 @@ export async function proposeStructuredFacts(
     readonly actions: readonly ProposedKnowledgeAction[]
   },
   writeIds: readonly { readonly factId: string; readonly passageId: string | undefined }[] = [],
-  restoreEvidence?: { readonly fact: FactVersionRecord },
+  restoreEvidence?: { readonly fact: FactVersionRecord; readonly confirm?: true },
 ): Promise<ConsolidationResult> {
   const scope = authorizeNamespace(principal, request.namespace, 'write', request.tenant_id)
   const deps = await pinEmbeddingOperation(baseDeps, scope.tenant_id)
@@ -1510,17 +1525,19 @@ export async function proposeStructuredFacts(
   const writes = request.actions.flatMap((action, index) => action.kind === 'noop' || action.kind === 'defer'
     ? []
     : [{ action, ids: writeIds[index] }])
-  const restoredFact = restoreEvidence?.fact
-  if (restoredFact !== undefined) {
-    const action = writes[0]?.action
-    if (writes.length !== 1 || action?.kind !== 'update' || action.target_fact_id !== restoredFact.fact_id
+  if (restoreEvidence !== undefined) {
+    const restoredFact = restoreEvidence.fact
+    const action = writes.at(-1)?.action
+    if (writes.slice(0, -1).some(write => write.action.kind !== 'invalidate' || write.action.target_fact_id === restoredFact.fact_id)
+      || action?.kind !== 'update' || action.target_fact_id !== restoredFact.fact_id
       || action.expected_target_revision !== restoredFact.revision
       || restoredFact.tenant_id !== scope.tenant_id || restoredFact.namespace !== scope.namespace
       || canonicalJson(action.proposition) !== canonicalJson({
         subject_id: restoredFact.subject_id, predicate: restoredFact.predicate, value: restoredFact.value,
         statement: restoredFact.statement, polarity: restoredFact.polarity, modality: restoredFact.modality,
-        qualifiers: restoredFact.qualifiers, category: restoredFact.category,
-        cardinality: restoredFact.cardinality, epistemic_kind: restoredFact.epistemic_kind,
+        qualifiers: restoreEvidence.confirm ? { ...restoredFact.qualifiers, trust: 'verified' } : restoredFact.qualifiers,
+        category: restoredFact.category, cardinality: restoredFact.cardinality,
+        epistemic_kind: restoreEvidence.confirm ? 'observed_fact' : restoredFact.epistemic_kind,
       })) {
       throw new MemoryPipelineError({ code: 'VALIDATION_FAILED', message: 'Restore requires the exact prior assertion and revision' })
     }
@@ -1529,6 +1546,7 @@ export async function proposeStructuredFacts(
   const observations = await deps.storage.getObservationsByIds(scope.tenant_id, observationIds, [scope.namespace])
   const sources = new Map(observations.filter(obs => obs.namespace === scope.namespace).map(obs => [obs.observation_id, obs]))
   const prepared = writes.map(({ action, ids }) => {
+    const restoredFact = action.kind === 'update' ? restoreEvidence?.fact : undefined
     if ((action.kind === 'new') !== (action.target_fact_id === null)
       || (action.expected_target_revision !== undefined
         && (!Number.isSafeInteger(action.expected_target_revision) || action.expected_target_revision < 1))) {
@@ -1577,7 +1595,8 @@ export async function proposeStructuredFacts(
       throw new MemoryPipelineError({ code: 'SOURCE_REVOKED', message: 'No complete support for the prior assertion remains available' })
     }
     const proposition = action.proposition
-    const slot = restoredFact?.slot_key
+    const original = restoreEvidence?.confirm ? undefined : restoredFact
+    const slot = original?.slot_key
       ?? computeSlotKey(scope.tenant_id, scope.namespace, proposition.subject_id, proposition.predicate, proposition.qualifiers)
     return {
       action: { ...action, source_refs: refs },
@@ -1587,7 +1606,7 @@ export async function proposeStructuredFacts(
       new_fact_id: ids?.factId,
       source_memcell_id: ids?.passageId,
       slot_key: slot,
-      proposition_key: restoredFact?.proposition_key
+      proposition_key: original?.proposition_key
         ?? computePropositionKey(slot, proposition.value, proposition.polarity, proposition.modality),
       independent_families: [...new Set(refs.map(ref => ref.evidence_family_id))].sort(),
       model_run_id: null,
@@ -1595,7 +1614,7 @@ export async function proposeStructuredFacts(
   })
 
   let vectors: readonly (readonly number[])[] = []
-  if (prepared.length > 0) {
+  if (prepared.some(entry => entry.action.kind !== 'invalidate')) {
     try {
       const result = await embedInSelectedSpace(deps, {
         texts: prepared.map(entry => entry.action.proposition.statement),

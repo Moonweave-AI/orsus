@@ -94,6 +94,12 @@ it('keeps the original recorded assertion without reviving it across the suppres
     .toEqual([])
   expect((await engine.queryFactsAsOf(resident, { validAt: oldWorldTime, recordedAt: beforeChange })).facts)
     .toMatchObject([{ factId: fact.fact_id, revision: 1 }])
+  const listed = (asOf: string, recordedBy: string) => ctx.memory.listFacts({
+    resident, asOf: new Date(asOf), recordedBy: new Date(recordedBy), entity: 'Gauge', limit: 1,
+  })
+  expect((await listed(effectiveChange, beforeChange)).items).toMatchObject([{ id: fact.fact_id, revision: 1 }])
+  expect((await listed(oldWorldTime, afterChange)).items).toMatchObject([{ id: fact.fact_id, revision: 2 }])
+  expect((await listed(effectiveChange, afterChange)).items).toMatchObject([{ statement: 'Gauge is on shelf D.' }])
 
   clock = '2026-05-01T00:00:00.000Z'
   await pipeline.forget(principal, {
@@ -107,4 +113,6 @@ it('keeps the original recorded assertion without reviving it across the suppres
   expect((await past()).versions).toMatchObject([{ revision: 1, validTo: null, recordedTo: knownChange, statement: original }])
   expect(await revised()).toEqual({ factId: fact.fact_id, versions: [], sourceObservations: [] })
   expect((await engine.queryFactsAsOf(resident, { validAt: oldWorldTime, recordedAt: afterChange })).facts).toEqual([])
+  expect((await listed(oldWorldTime, beforeChange)).items).toMatchObject([{ id: fact.fact_id, revision: 1 }])
+  expect((await listed(oldWorldTime, afterChange)).items).toEqual([])
 })

@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-17-memory-recall-context-form.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-17-memory-recall-context-form.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-17-memory-recall-context-form:
+  en: ecf6244332a11094
+  zh: 304c4becdf95bd7e
+/2026-12-17-memory-recall-context-form/summary:
+  en: 8902e17bda93c2c6
+  zh: a76b5dc074749d4a
+/2026-12-17-memory-recall-context-form/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-17-memory-recall-context-form/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-17-memory-recall-context-form/compatibility:
+  en: 2481ab8ee5743f24
+  zh: a574ae49c0ddc3ea
+/2026-12-17-memory-recall-context-form/verification:
+  en: 87616172b5153852
+  zh: 0c77eafd0ce39eda
+/2026-12-17-memory-recall-context-form/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269
