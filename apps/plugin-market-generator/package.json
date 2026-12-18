@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-plugin-market-generator",
   "description": "Reference generator of plugin market index files from a list of npm packages and Git repositories",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "private": true,
   "type": "module",
   "scripts": {

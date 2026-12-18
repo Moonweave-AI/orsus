@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-host-product-telemetry-otel",
   "description": "Explicit product usage events exported through OpenTelemetry HTTP logs",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

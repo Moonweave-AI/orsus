@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-reply-language",
   "description": "System-prompt context that tells agents which language to reply in, from the member's preference",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

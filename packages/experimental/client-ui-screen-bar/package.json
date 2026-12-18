@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-screen-bar",
   "description": "Floating full-screen control bar, review card, first-use permissions sheet, and streaming voice UI for computer use on this computer",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

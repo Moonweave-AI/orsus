@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-space",
   "description": "Product space page: page tree, mounted files, tasks, agents, and the conversation identity of an agent.",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

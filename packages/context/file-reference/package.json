@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-file-reference",
   "description": "File-reference discovery contract and shared @file grammar",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

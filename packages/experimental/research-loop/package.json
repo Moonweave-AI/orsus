@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-research-loop",
   "description": "Research loop state graph, transition operators, manuscript polish pipeline, and release packaging: durable campaign storage domain, Space mirroring, framing pivots, ablations, literature probes, retraction cascade, experiment selection, checkpoints, point-in-time cutoffs, claim-backed LaTeX macros/tables, bundled venue skills, polish loop, arXiv/repro/RO-Crate 1.2 packaging, and approval-gated uploads",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

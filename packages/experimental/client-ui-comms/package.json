@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-comms",
   "description": "Web pages of the communication kinds: Messages, Inbox, and the Session chrome, read from the workspace store",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

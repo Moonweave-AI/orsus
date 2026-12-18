@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-session-persistence",
   "description": "Abstract durable session persistence seam (ctx.sessionPersistence) for the Orsus",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

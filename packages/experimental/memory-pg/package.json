@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-memory-pg",
   "description": "Experimental PostgreSQL + pgvector + ParadeDB BM25 authoritative storage, concurrency control, RLS isolation, and deletion closure for the Agent Memory System",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

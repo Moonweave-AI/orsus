@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-pack-hardware",
   "description": "Hardware domain pack (circuits, EDA, embedded): waveform VCD/SPICE/FST parser and MCP server, KiCad ERC/DRC and Gerber/BOM validators, datasheet spec and C register header extractor, virtual-vs-physical flash safety classifier, skills, templates, and evaluation suite",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

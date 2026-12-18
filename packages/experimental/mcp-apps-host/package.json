@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-mcp-apps-host",
   "description": "MCP Apps host: stores UI resources from MCP tool results and renders them in a sandboxed conversation node",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

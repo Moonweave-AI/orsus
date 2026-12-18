@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-org-profile",
   "description": "Resident agents with durable memory, charter tools, and the profile controller in one experimental bundle",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

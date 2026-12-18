@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-media",
   "description": "Provider-backed image and speech generation service with image_generate, image_edit and speech_synthesize tools",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

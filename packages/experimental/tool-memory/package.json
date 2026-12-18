@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-tool-memory",
   "description": "Experimental model tools memory_recall, memory_remember, and memory_request_forget over a resident's ctx.memory",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

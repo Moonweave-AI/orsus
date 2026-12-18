@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-workspace-domain",
   "description": "Workspace domain core: entity kind and action registries, authority, approval replay, activity, undo, and the change stream behind the workspace Remote",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

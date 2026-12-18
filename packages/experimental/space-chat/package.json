@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-space-chat",
   "description": "Chat channels, resident chat delivery, bus projection, and card actions that write back to the agent bus",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

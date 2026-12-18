@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-environment",
   "description": "Persistent, isolated agent environments, host provider, reference-counted leases, host capacity limits, and Agent binding",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

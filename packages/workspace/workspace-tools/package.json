@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-workspace-tools",
   "description": "Scoped semantic Orsus space, content, work, and native agency tools over trusted application services.",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

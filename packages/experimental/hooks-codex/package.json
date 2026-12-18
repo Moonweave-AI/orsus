@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-hooks-codex",
   "description": "Bridge plugin: run a Codex hooks.json hook config on the Orsus interception seams",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

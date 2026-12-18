@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-environment-apple-container",
   "description": "Apple container environment provider running one Linux VM per container on macOS 26+ Apple silicon over vsock or exec-stdio",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

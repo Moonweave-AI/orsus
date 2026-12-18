@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-browser-use-electron-tab",
   "description": "Agent-owned Electron WebContentsView browser tab behind a bearer-authenticated, single-target loopback CDP relay",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-computer-use-guard",
   "description": "Computer-use action guard on cua/before-action enforcing never-operate rules, sensitive-step classification, taint and recipient escalation, and computerAct approvals",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

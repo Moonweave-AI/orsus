@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-voice-input-bundle",
   "description": "Experimental voice input with local SenseVoice; downloads its runtime on first use",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"

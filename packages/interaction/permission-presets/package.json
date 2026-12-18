@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-permission-presets",
   "description": "User-facing permission presets (ctx.permissionPresets) for the Orsus: one product-level Permissions select bundling the sandbox-mode and approval-policy knobs, written through to their own session events",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

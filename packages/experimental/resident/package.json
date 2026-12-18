@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-resident",
   "description": "Resident agent identities with revisioned charters over the domain data form",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

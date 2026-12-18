@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-orsus-model-label-1017",
   "description": "Temporary 1017 release badge for official Orsus Flash model labels",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },

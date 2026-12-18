@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-workspace-work",
   "description": "Work area of the workspace domain: projects, tasks, milestones, saved views, and calendar blocks with the lab actions on them",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "publishConfig": {
     "access": "public"
   },
