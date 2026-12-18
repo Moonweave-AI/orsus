@@ -173,6 +173,7 @@ export function makeStubKnowledgePort(
       },
     })),
     getEngineStatus: vi.fn(async () => ({ ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS })),
+    getLocalModelStatus: vi.fn(async () => ({ ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS.localModel })),
     updateEngineSettings: vi.fn(async () => ({ ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS })),
     testPostgresConnection: vi.fn(async () => ({ ok: true as const, value: { ok: true, latencyMs: 5, detail: 'Connected' } })),
     manageLocalModel: vi.fn(async () => ({ ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS })),

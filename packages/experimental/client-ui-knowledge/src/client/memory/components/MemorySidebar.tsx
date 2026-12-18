@@ -141,6 +141,7 @@ export function MemorySidebar({
           <button
             type="button"
             className={css.sidebarSearch}
+            aria-label={t('memory.nav.search')}
             onClick={onOpenPalette}
           >
             <MemoryIcon name="search" size={14} />
@@ -196,6 +197,7 @@ export function MemorySidebar({
           <button
             type="button"
             className={css.navItem}
+            aria-label={t('memory.nav.settings')}
             onClick={onOpenSettings}
           >
             <span className={css.navIcon}><MemoryIcon name="settings" size={15} /></span>

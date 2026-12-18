@@ -238,10 +238,6 @@ export function MemoryGraphView({
         onForgetFact={noop}
         onRestoreFact={noop}
         onBatchAction={noop}
-        onUpdateEntityProfile={noopAsync}
-        onMergeEntities={noopAsync}
-        onCreateEdge={noopAsync}
-        onInvalidateEdge={noop}
       />
     </div>
   )

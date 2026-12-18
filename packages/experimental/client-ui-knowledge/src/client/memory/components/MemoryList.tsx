@@ -59,7 +59,9 @@ export interface MemoryListProps {
   readonly onRestoreFact: (factId: string) => void
   readonly onBatchAction: (factIds: readonly string[], action: MemoryExplorerBatchAction) => void
   readonly onResolveGovernance: (itemId: string, action: 'approve' | 'keep-existing' | 'reject') => void
-  readonly onReviewProcedure?: ((procedureId: string, decision: MemoryExplorerProcedureReviewDecision) => void) | undefined
+  readonly onReviewProcedure?: ((
+    procedureId: string, decision: MemoryExplorerProcedureReviewDecision, replacementSteps?: readonly string[],
+  ) => Promise<boolean>) | undefined
   readonly onLoadMore: () => void
   readonly onClearFilters: () => void
   readonly onOpenCreate: () => void
@@ -201,6 +203,20 @@ function MemoryListImpl({
   onOpenSession,
 }: MemoryListProps): ReactElement {
   const [openMenuFactId, setOpenMenuFactId] = useState<string | null>(null)
+
+  const [replacement, setReplacement] = useState<{ id: string; text: string } | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const steps = replacement?.text.split('\n').map(step => step.trim()).filter(Boolean) ?? []
+  const review = async (id: string, decision: MemoryExplorerProcedureReviewDecision): Promise<void> => {
+    if (reviewing || onReviewProcedure === undefined) return
+    setReviewing(true)
+    try {
+      const saved = await onReviewProcedure(id, decision, decision === 'supersede' ? steps : undefined)
+      if (saved) setReplacement(null)
+    } finally {
+      setReviewing(false)
+    }
+  }
 
   const selectedFactIds = useMemo(() => {
     if (selection.kind === 'fact') return new Set([selection.id])
@@ -468,13 +484,38 @@ function MemoryListImpl({
                     ))}
                   </div>
                 )}
-                {onReviewProcedure !== undefined && (
+                {onReviewProcedure !== undefined && (replacement?.id === skill.procedureId ? (
+                  <div className={css.skillSection}>
+                    <label className={css.reviewColLabel}>
+                      {t('memory.procedures.replacementSteps')}
+                      {skill.backedByCuaFact === true && <span className={css.inspSub}>{t('memory.procedures.textOnly')}</span>}
+                      <textarea
+                        className={css.inspEditInput}
+                        rows={5}
+                        value={replacement.text}
+                        disabled={reviewing}
+                        onChange={(event) => { setReplacement({ id: skill.procedureId, text: event.target.value }) }}
+                      />
+                    </label>
+                    <div className={css.reviewActions}>
+                      <button
+                        type="button" className={css.actionBtn}
+                        disabled={reviewing || steps.length === 0 || steps.length > 64 || steps.some(step => step.length > 500)}
+                        onClick={() => { void review(skill.procedureId, 'supersede') }}
+                      >{t('memory.fact.save')}</button>
+                      <button type="button" className={css.actionBtn} disabled={reviewing} onClick={() => { setReplacement(null) }}>
+                        {t('memory.fact.cancel')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                   <div className={css.reviewActions}>
                     {skill.validationStatus !== 'in_use' && (
                       <button
                         type="button"
                         className={`${css.actionBtn} ${css.actionBtnAccent}`}
-                        onClick={() => { onReviewProcedure(skill.procedureId, 'approve') }}
+                        disabled={reviewing}
+                        onClick={() => { void review(skill.procedureId, 'approve') }}
                       >
                         {t('memory.procedures.approve')}
                       </button>
@@ -483,7 +524,8 @@ function MemoryListImpl({
                       <button
                         type="button"
                         className={css.actionBtn}
-                        onClick={() => { onReviewProcedure(skill.procedureId, 'reject') }}
+                        disabled={reviewing}
+                        onClick={() => { void review(skill.procedureId, 'reject') }}
                       >
                         {t('memory.procedures.reject')}
                       </button>
@@ -493,28 +535,33 @@ function MemoryListImpl({
                         <button
                           type="button"
                           className={css.actionBtn}
-                          onClick={() => { onReviewProcedure(skill.procedureId, 'supersede') }}
+                          disabled={reviewing}
+                          onClick={() => { setReplacement({ id: skill.procedureId, text: skill.steps.join('\n') }) }}
                         >
                           {t('memory.procedures.supersede')}
                         </button>
                         <button
                           type="button"
                           className={css.actionBtn}
-                          onClick={() => { onReviewProcedure(skill.procedureId, 'deprecate') }}
+                          disabled={reviewing}
+                          onClick={() => { void review(skill.procedureId, 'deprecate') }}
                         >
                           {t('memory.procedures.deprecate')}
                         </button>
                       </>
                     )}
-                    <button
-                      type="button"
-                      className={`${css.actionBtn} ${css.actionBtnDanger}`}
-                      onClick={() => { onReviewProcedure(skill.procedureId, 'delete') }}
-                    >
-                      {t('memory.procedures.delete')}
-                    </button>
+                    {skill.backedByCuaFact === true && (
+                      <button
+                        type="button"
+                        className={`${css.actionBtn} ${css.actionBtnDanger}`}
+                        disabled={reviewing}
+                        onClick={() => { void review(skill.procedureId, 'delete') }}
+                      >
+                        {t('memory.procedures.delete')}
+                      </button>
+                    )}
                   </div>
-                )}
+                ))}
               </article>
             ))}
           </div>
@@ -600,7 +647,7 @@ function MemoryListImpl({
         <div className={css.emptyCenter}>
           <span className={css.emptyIcon}><MemoryIcon name="network" size={28} /></span>
           <h2 className={css.emptyTitle}>{t('memory.nav.entities')}</h2>
-          <p className={css.emptyBody}>{t('memory.graph.empty')}</p>
+          <p className={css.emptyBody}>{t('memory.entities.empty')}</p>
         </div>
       )
     }

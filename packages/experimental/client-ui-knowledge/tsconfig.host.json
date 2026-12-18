@@ -8,6 +8,7 @@
   "files": [
     "src/index.ts",
     "src/controller.ts",
+    "src/workspace-sources.ts",
     "src/storage.ts",
     "src/publication-locales.ts",
     "src/text-sanitize.ts",
@@ -43,6 +44,9 @@
     },
     {
       "path": "../workforce"
+    },
+    {
+      "path": "../workspace-domain"
     },
     {
       "path": "../../storage/storage-domain"

@@ -635,15 +635,32 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
   it('forwards browsing filters before pagination and rejects malformed paused inclusion', async () => {
     const { controller, asAlice, memory } = await createHostFixture()
     const list = vi.spyOn(memory, 'listFacts')
+    const sync = vi.spyOn(memory, 'backfillWorkspaceMemory')
     await asAlice(signal => controller.listMemories({ includePaused: false, kinds: ['preference'], trust: 'verified', pinnedOnly: true, limit: 150, lite: true }, signal))
+    expect(sync).not.toHaveBeenCalled()
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ includePaused: false, kinds: ['preference'], trust: 'verified', pinnedOnly: true, limit: 150 }))
     await expect(asAlice(signal => controller.listMemories({ includePaused: 'false' } as never, signal)))
       .rejects.toMatchObject({ code: 'knowledge/bad-request' })
   })
 
+  it('keeps manually entered memories independent of the first visible conversation', async () => {
+    const { controller, asAlice, readTitles } = await createHostFixture()
+    for (const statement of ['First note', 'Second note']) {
+      await asAlice(signal => controller.createMemory({ statement, layer: 'project', kind: 'fact', entities: [] }, signal))
+    }
+    const { facts } = await asAlice(signal => controller.listMemories({ lite: true }, signal))
+    expect(facts).toHaveLength(2)
+    expect(new Set(facts.map(fact => fact.sourceSessionId)).size).toBe(2)
+    expect(facts.every(fact => fact.sourceSessionId.startsWith('explorer:'))).toBe(true)
+    expect(readTitles).not.toHaveBeenCalled()
+  })
+
   it('resolves only readable conversation titles and preserves fact continuation cursors', async () => {
-    const { controller, asAlice, memory, readTitles } = await createHostFixture()
-    await asAlice(signal => controller.createMemory({ statement: 'A named conversation memory', layer: 'project', kind: 'fact', entities: [] }, signal))
+    const { controller, asAlice, memory, resident, spaceId, readTitles } = await createHostFixture()
+    await memory.remember({
+      resident: resident.id, scope: { layer: 'project', id: spaceId }, statement: 'A named conversation memory', entities: [],
+      source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 }, validFrom: new Date(), trust: 'internal',
+    })
     readTitles.mockImplementation(async ids => ids.map(id => ({
       sessionId: id,
       status: 'fulfilled' as const,
@@ -664,8 +681,11 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
   })
 
   it('does not publish titles after membership is revoked during the batch read', async () => {
-    const { controller, asAlice, readTitles, revoke } = await createHostFixture()
-    await asAlice(signal => controller.createMemory({ statement: 'A private memory', layer: 'project', kind: 'fact', entities: [] }, signal))
+    const { controller, asAlice, memory, resident, spaceId, readTitles, revoke } = await createHostFixture()
+    await memory.remember({
+      resident: resident.id, scope: { layer: 'project', id: spaceId }, statement: 'A private memory', entities: [],
+      source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 }, validFrom: new Date(), trust: 'internal',
+    })
     const entered = Promise.withResolvers<undefined>()
     const release = Promise.withResolvers<SessionTitleObservationResult[]>()
     readTitles.mockImplementation(() => { entered.resolve(undefined); return release.promise })
@@ -678,8 +698,11 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
   })
 
   it('removes a source title when its Session becomes hidden while title lookup is pending', async () => {
-    const { ctx, controller, asAlice, readTitles } = await createHostFixture()
-    await asAlice(signal => controller.createMemory({ statement: 'A visible memory', layer: 'project', kind: 'fact', entities: [] }, signal))
+    const { ctx, controller, asAlice, memory, resident, spaceId, readTitles } = await createHostFixture()
+    await memory.remember({
+      resident: resident.id, scope: { layer: 'project', id: spaceId }, statement: 'A visible memory', entities: [],
+      source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 }, validFrom: new Date(), trust: 'internal',
+    })
     readTitles.mockImplementation(async (ids) => {
       vi.spyOn(ctx.spaceRegistry, 'sessionBindings').mockReturnValue([])
       vi.spyOn(ctx.spaceRegistry, 'sessionCatalog').mockReturnValue({ bindings: [], managedSessionIds: ['ses-alice-1'] })
@@ -936,6 +959,23 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(resident.id).toBeDefined()
   })
 
+  it('shows a cleared Space profile ahead of a more frequent imported fallback and synthesized summaries', async () => {
+    const { controller, asAlice, memory, resident, spaceId } = await createHostFixture()
+    const updatedAt = '2026-01-01T00:00:00.000Z'
+    vi.spyOn(memory, 'listEntitySummaries').mockResolvedValue([
+      { scopeId: 'default', entityName: 'Atlas', entityType: 'concept', summary: 'Imported', mentionCount: 32, updatedAt },
+      { scopeId: spaceId, entityName: 'Atlas', entityType: 'project', summary: '', mentionCount: 1, updatedAt },
+    ])
+    await memory.remember({
+      resident: resident.id, scope: { layer: 'space', id: spaceId }, statement: 'Older narrative', trust: 'verified',
+      entities: ['Atlas', ...Array.from({ length: 130 }, (_, index) => `Topic ${index}`)],
+      source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 }, validFrom: new Date('2026-11-03T00:00:00Z'),
+    })
+    const { entitySummaries } = await asAlice(signal => controller.listMemories({}, signal))
+    expect(entitySummaries).toHaveLength(120)
+    expect(entitySummaries?.[0]).toMatchObject({ entityName: 'Atlas', summary: '', entityType: 'project' })
+  })
+
   it('supports batch mutations, edge lifecycle, entity profile/merge, export, ACLs, history, graph queries, and unbound session mutations', async () => {
     const { ctx, controller, memory, spaceId, asAlice } = await createHostFixture()
     ctx.provide('sessions', {
@@ -1013,6 +1053,8 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     }, signal))
     expect(profile.entityName).toBe('Atlas')
     expect(profile.summary).toBe('Core orchestration platform.')
+    const cleared = await asAlice(signal => controller.updateEntityProfile({ entityName: 'Atlas', summary: '' }, signal))
+    expect(cleared.summary).toBe('')
 
     const merged = await asAlice(signal => controller.mergeEntities({
       canonicalName: 'Atlas',
@@ -1020,8 +1062,13 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     }, signal))
     expect(merged.ok).toBe(true)
 
-    const backfill = await asAlice(signal => controller.triggerBackfill({ force: false }, signal))
-    expect(backfill.processedSources).toBeGreaterThanOrEqual(0)
+    const sync = vi.spyOn(memory, 'backfillWorkspaceMemory')
+    await asAlice(signal => controller.triggerBackfill({ force: false }, signal))
+    const options = sync.mock.calls[0]?.[0]
+    expect(options?.spaceId).toBe(spaceId)
+    expect(options?.authorize).toBeTypeOf('function')
+    expect(options?.sources).toBeDefined()
+    expect(options?.signal).toBeInstanceOf(AbortSignal)
 
     const readHistory = vi.spyOn(memory, 'getFactHistory')
     const history = await asAlice(signal => controller.getFactHistory({ factId: id1 }, signal))
@@ -1109,7 +1156,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     const scopes = read.mock.calls[0]?.[2]?.scopes
     expect(scopes).toContainEqual({ layer: 'project', id: spaceId })
     expect(read.mock.calls.map(([, id, options]) => [id, options])).toEqual(
-      [early, late, late].map(recordedAt => [factId, { validAt, recordedAt, scopes }]),
+      [early, late, late].map(recordedAt => [factId, { validAt, recordedAt, scopes, includeLineage: true }]),
     )
     const recorded = await readFile(new URL('./expected/timed-fact-history.json', import.meta.url), 'utf8')
     const expected: unknown = JSON.parse(recorded.replaceAll('__SPACE_ID__', spaceId).replaceAll('__FACT_ID__', factId))
@@ -1117,8 +1164,32 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(response).toEqual(expected)
   })
 
+  it('refuses to report working storage or completed settings without an engine', async () => {
+    const { controller, asAlice } = await createHostFixture()
+    await expect(asAlice(signal => controller.getEngineStatus({}, signal))).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    await expect(asAlice(signal => controller.getLocalModelStatus({}, signal))).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    await expect(asAlice(signal => controller.runEngineDoctor({}, signal))).rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    await expect(asAlice(signal => controller.updateEngineSettings({ storageMode: 'embedded' }, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    await expect(asAlice(signal => controller.manageLocalModel({ action: 'download' }, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/unavailable' })
+  })
+
+  it('does not simulate verification, delete every pack, or claim cancellation on an older provider', async () => {
+    const { controller, asAlice, ctx } = await createHostFixture()
+    const unloadLocalModelPack = vi.fn()
+    const runDoctor = vi.fn()
+    ctx.provide('memoryEngine', { unloadLocalModelPack, runDoctor, getEngineStatus: vi.fn() } as never)
+    for (const action of ['verify', 'remove-pack', 'cancel-reindex'] as const) {
+      await expect(asAlice(signal => controller.manageLocalModel({ action, tier: 'tier1_eco' }, signal)))
+        .rejects.toMatchObject({ code: 'knowledge/unavailable' })
+    }
+    expect(unloadLocalModelPack).not.toHaveBeenCalled()
+    expect(runDoctor).not.toHaveBeenCalled()
+  })
+
   it('delegates bitemporal As-Of, conflicts/skills review, MemR3 gaps, D_closure deletion, and zero-API-key settings to ctx.memoryEngine', async () => {
-    const { ctx, spaceId, asAlice } = await createHostFixture()
+    const { ctx, spaceId, asAlice, memory } = await createHostFixture()
     const engineStatus = {
       storageMode: 'embedded' as const,
       embeddedPath: 'memory/orsus-memory.sqlite',
@@ -1314,9 +1385,18 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     ctx.provide('memoryEngine', mockEngine)
     const controller = ctx.knowledgePage
 
+    const list = vi.spyOn(memory, 'listFacts').mockResolvedValueOnce({ items: [{
+      id: FactId('fact-asof-1'), scope: { layer: 'project', id: spaceId },
+      statement: 'Historical Orsus storage fact.', entities: ['Orsus'], trust: 'verified',
+      validFrom: new Date('2026-11-01T00:00:00.000Z'), recordedFrom: new Date('2026-11-01T00:05:00.000Z'),
+      source: { session: brandString<SessionId>('ses-alice-1'), seq: 1 },
+    }] })
+    const historicalQuery = vi.spyOn(mockEngine, 'queryFactsAsOf')
     const asOfList = await asAlice(signal => controller.listMemories({
       asOf: '2026-11-15T00:00:00.000Z',
     }, signal))
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ asOf: new Date('2026-11-15T00:00:00.000Z') }))
+    expect(historicalQuery).not.toHaveBeenCalled()
     expect(asOfList.facts[0]?.statement).toBe('Historical Orsus storage fact.')
     expect(asOfList.facts[0]?.recordedFrom).toBe('2026-11-01T00:05:00.000Z')
     expect(asOfList.governanceQueue?.some(i => i.kind === 'disputed-fact')).toBe(true)
@@ -1415,6 +1495,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
         status: doctorStatus,
         database: { ready: true, detail: 'Embedded SQLite ready' },
         models: { ready: llmConfigured, degraded: !llmConfigured, detail: llmConfigured ? 'Orsus LLM ready' : 'LLM_NOT_CONFIGURED' },
+        retainFlush: { ready: false, detail: 'Flush failed on db.example.test. postgresql://:private-key@db.example.test/app password=private-key' },
         indexes: { ready: doctorStatus === 'ready', detail: doctorStatus === 'ready' ? 'FTS5 healthy' : 'FTS5 index needs rebuild' },
         ...(doctorStatus === 'degraded' ? { remediationAction: 'reindex_storage' as const } : {}),
         checkedAt: '2026-12-10T00:00:00.000Z',
@@ -1576,6 +1657,10 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
         completedAt: '2026-12-10T00:00:00.000Z',
       })),
       getEngineStatus: vi.fn<OrsusMemoryEngineService['getEngineStatus']>(async () => makeStatus()),
+      getLocalModelStatus: vi.fn<NonNullable<OrsusMemoryEngineService['getLocalModelStatus']>>(async () => ({
+        ...makeStatus().localModel, state: 'downloading', progressPercent: 35,
+      })),
+      runDoctor: vi.fn<NonNullable<OrsusMemoryEngineService['runDoctor']>>(async () => makeStatus().doctor),
       updateEngineSettings: vi.fn<OrsusMemoryEngineService['updateEngineSettings']>(async () => makeStatus()),
       testPostgresConnection: vi.fn<OrsusMemoryEngineService['testPostgresConnection']>(async () => ({ ok: true, latencyMs: 5, detail: 'OK' })),
       downloadLocalModelPack: downloadSpy,
@@ -1589,10 +1674,20 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     ctx.provide('memoryEngine', mockEngine)
     const controller = ctx.knowledgePage
 
+    const statusCheck = vi.spyOn(mockEngine, 'getEngineStatus')
+    const diagnostic = vi.spyOn(mockEngine, 'runDoctor')
     const initial = await asAlice(signal => controller.getEngineStatus({}, signal))
     expect(initial.tokenUsage?.totalCalls).toBe(9)
     expect(initial.localModel.tiers?.length).toBe(3)
     expect(initial.doctor.remediationAction).toBe('reindex_storage')
+    const progress = await asAlice(signal => controller.getLocalModelStatus({}, signal))
+    expect(progress).toMatchObject({ state: 'downloading', progressPercent: 35 })
+    expect(statusCheck).toHaveBeenCalledOnce()
+    expect(diagnostic).not.toHaveBeenCalled()
+    const report = await asAlice(signal => controller.runEngineDoctor({}, signal))
+    expect(initial.doctor.retainFlush?.detail).not.toContain('private-key')
+    expect(report.retainFlush?.detail).toBe(initial.doctor.retainFlush?.detail)
+    expect(report.retainFlush?.detail).toContain('db.example.test')
 
     // Mental Models list sanitizes raw UUIDs, supports all 5 kinds, and exposes counts + clusterCount
     const listedAll = await asAlice(signal => controller.listMentalModels({}, signal))
@@ -1669,8 +1764,9 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       displayScale: 2,
     })
 
-    const flushSpy = vi.fn(async (_resident, sessionId: string) => ({
-      scope: { layer: 'space' as const, id: spaceId },
+    const pending = vi.fn<NonNullable<OrsusMemoryEngineService['pendingRetainSessions']>>()
+    const flushSpy = vi.fn<NonNullable<OrsusMemoryEngineService['flushSession']>>(async (_resident, sessionId, scope) => ({
+      scope: scope ?? { layer: 'space', id: spaceId },
       sessionId,
       memcellsCount: 2,
       addedFactsCount: 3,
@@ -1681,8 +1777,8 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       sessionUnresolvedTransitionCount: 0,
       retainProjection: { status: 'complete' as const },
     }))
-    const reviewSkillSpy = vi.fn(async () => undefined)
-    const forgetWithClosureSpy = vi.fn(async () => ({
+    const forgetWithClosureSpy = vi.fn()
+    const deletionReceipt = {
       deletionReceiptId: 'rcpt-proc-1',
       deletionEpoch: 7,
       purgedFactsCount: 1,
@@ -1693,13 +1789,20 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       revalidatedFactIds: ['fact-survivor-1'],
       purgedProjections: ['facts', 'fts', 'vectors'],
       backupRetentionNotice: 'Tombstone persisted for restore replay.',
-    }))
+    }
+    const reviewSkillSpy = vi.fn(async (_resident, req: { decision: string }) =>
+      req.decision === 'delete' ? { deletionReceipt } : {})
     const testPgSpy = vi.fn(async (input: { readonly connectionString: string }) => ({
       ok: false,
       latencyMs: 12,
       detail: `Failed auth for ${input.connectionString} password=super_secret_pw`,
     }))
-    const updateSettingsSpy = vi.fn(async () => mockStatus)
+    const updateSettingsSpy = vi.fn(async () => ({
+      ...mockStatus,
+      storageMode: 'postgres' as const,
+      postgresSslMode: 'verify-full' as const,
+      postgresMaxPoolSize: 12,
+    }))
     const verifyPackSpy = vi.fn(async () => ({
       ...mockStatus,
       localModel: { ...mockStatus.localModel, verified: true },
@@ -1783,6 +1886,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       listProceduralSkills: vi.fn(async () => [
         {
           procedureId: 'proc-cua-1',
+          backedByCuaFact: true,
           scope: { layer: 'space' as const, id: spaceId },
           goalType: 'Export Safari reading list',
           preconditions: ['Safari is frontmost'],
@@ -1804,6 +1908,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       reviewProceduralSkill: reviewSkillSpy,
       forgetWithClosure: forgetWithClosureSpy,
       flushSession: flushSpy,
+      pendingRetainSessions: pending,
       verifyLocalModelPack: verifyPackSpy,
       removeLocalModelPack: removePackSpy,
       cancelLocalModelReindex: cancelReindexSpy,
@@ -1850,9 +1955,16 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
     expect(deleted.ok).toBe(true)
     expect(deleted.deletionReceipt?.deletionReceiptId).toBe('rcpt-proc-1')
     expect(deleted.deletionReceipt?.deletionEpoch).toBe(7)
-    expect(forgetWithClosureSpy).toHaveBeenCalledOnce()
+    expect(forgetWithClosureSpy).not.toHaveBeenCalled()
+    expect(reviewSkillSpy).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      decision: 'delete', scope: { layer: 'space', id: spaceId },
+    }))
 
-    // 3. flushSession flushes authorized space sessions and rejects unauthorized sessionId
+    // 3. The flush visits only pending scopes, including targets beyond the first five Sessions.
+    const bindings = Array.from({ length: 7 }, (_, index) => makeBinding(`ses-alice-${index + 1}`, spaceId))
+    vi.spyOn(ctx.spaceRegistry, 'sessionBindings').mockReturnValue(bindings)
+    const target = { scope: { layer: 'session' as const, id: 'ses-alice-7' }, sessionId: 'ses-alice-7' }
+    pending.mockResolvedValueOnce([target])
     const flushed = await asAlice(signal => controller.flushSession({}, signal))
     expect(flushed).toMatchObject({
       ok: true,
@@ -1862,6 +1974,25 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
       projectionStatus: 'ready',
     })
     expect(flushSpy).toHaveBeenCalledOnce()
+    expect(pending).toHaveBeenCalledWith(expect.arrayContaining([target.scope]), expect.arrayContaining([target.sessionId]))
+    expect(flushSpy).toHaveBeenCalledWith(expect.any(String), target.sessionId, target.scope)
+    pending.mockResolvedValueOnce([])
+    expect(await asAlice(signal => controller.flushSession({}, signal))).toMatchObject({ ok: true, flushedSessions: 0 })
+    expect(flushSpy).toHaveBeenCalledOnce()
+    pending.mockResolvedValueOnce([target, { scope: { layer: 'space', id: spaceId }, sessionId: 'ses-alice-1' }])
+    flushSpy.mockResolvedValueOnce({
+      ...target, memcellsCount: 0, addedFactsCount: 0, updatedFactsCount: 0, extendedFactsCount: 0,
+      invalidatedFactsCount: 0, unresolvedTransitionCount: 0, sessionUnresolvedTransitionCount: 0,
+      retainProjection: { status: 'partial', reason: 'derivation_failed' },
+      derivationFailure: { code: 'MODEL_UNAVAILABLE', seqStart: 1, seqEnd: 1 },
+    })
+    expect(await asAlice(signal => controller.flushSession({}, signal))).toMatchObject({
+      ok: false, flushedSessions: 2, memcellsWritten: 2, factsExtracted: 4,
+      projectionStatus: 'degraded', derivationFailure: 'MODEL_UNAVAILABLE',
+    })
+    pending.mockResolvedValueOnce([{ ...target, scope: { layer: 'space', id: 'foreign-space' } }])
+    await expect(asAlice(signal => controller.flushSession({ sessionId: target.sessionId }, signal)))
+      .rejects.toMatchObject({ code: 'knowledge/forbidden' })
     await expect(
       asAlice(signal => controller.flushSession({ sessionId: 'foreign-session-999' }, signal)),
     ).rejects.toMatchObject({ code: 'knowledge/forbidden' })
@@ -1876,7 +2007,7 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
 
     // 5. testPostgresConnection appends SSL/pool params, returns sanitizedHostDisplay, and redacts passwords
     const pgProbe = await asAlice(signal => controller.testPostgresConnection({
-      connectionString: 'postgresql://memory_app:super_secret_pw@db.example.test:5439/orsus_memory',
+      connectionString: 'postgresql://memory_app:super_secret_pw@db.example.test:5439/orsus_memory?sslmode=disable&pool_max=4',
       sslMode: 'require',
       maxPoolSize: 16,
     }, signal))
@@ -1894,6 +2025,13 @@ describe('KnowledgeController Memory Explorer RPCs', () => {
         maxPoolSize: 999,
       }, signal)),
     ).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+
+    await expect(asAlice(signal => controller.testPostgresConnection({
+      connectionString: 'invalid connection', sslMode: 'verify-full',
+    }, signal))).rejects.toMatchObject({ code: 'knowledge/bad-request' })
+    await expect(asAlice(signal => controller.updateEngineSettings({
+      storageMode: 'postgres', maxPoolSize: 4,
+    }, signal))).rejects.toMatchObject({ code: 'knowledge/bad-request' })
 
     // 6. manageLocalModel routes verify, remove-pack, and cancel-reindex cleanly
     await asAlice(signal => controller.manageLocalModel({ action: 'verify', tier: 'tier1_eco' }, signal))

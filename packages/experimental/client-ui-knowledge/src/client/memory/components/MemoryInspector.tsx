@@ -26,6 +26,7 @@ import {
   type MemorySelection,
   type MemoryWorkspaceModel,
 } from '../state/model.ts'
+import { formatDateTime, toLocalDateTimeInput } from '../state/local-time.ts'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryInspector}. */
@@ -52,17 +53,17 @@ export interface MemoryInspectorProps {
   readonly onExploreNodeLocal: (nodeId: string) => void
   readonly onFocusCommunity: (commId: string) => void
   readonly onStartEditFact: (factId: string | null) => void
-  readonly onUpdateFact: (factId: string, statement: string, tags: readonly string[]) => Promise<void>
+  readonly onUpdateFact: (factId: string, statement: string, tags: readonly string[]) => Promise<boolean | void>
   readonly onPinFact: (factId: string, pinned: boolean) => void
   readonly onPauseFact: (factId: string, paused: boolean) => void
   readonly onVerifyFact: (factId: string) => void
   readonly onForgetFact: (factId: string) => void
   readonly onRestoreFact: (factId: string) => void
   readonly onBatchAction: (factIds: readonly string[], action: MemoryExplorerBatchAction) => void
-  readonly onUpdateEntityProfile: (entityName: string, summary: string, entityType: string) => Promise<void>
-  readonly onMergeEntities: (canonicalName: string, aliasName: string) => Promise<void>
-  readonly onCreateEdge: (sourceEntity: string, relation: string, targetEntity: string) => Promise<void>
-  readonly onInvalidateEdge: (edgeId: string) => void
+  readonly onUpdateEntityProfile?: (entityName: string, summary: string, entityType: string) => Promise<boolean>
+  readonly onMergeEntities?: (canonicalName: string, aliasName: string) => Promise<boolean>
+  readonly onCreateEdge?: (sourceEntity: string, relation: string, targetEntity: string) => Promise<boolean>
+  readonly onInvalidateEdge?: (edgeId: string) => void
   readonly onOpenSession?: ((sessionId: string, seq: number) => void) | undefined
 }
 
@@ -95,11 +96,6 @@ const EPISTEMIC_KEYS: Readonly<Record<MemoryExplorerEpistemicStatus, KnowledgeKe
   hypothesis: 'memory.inspector.epistemic.hypothesis',
 }
 
-function toLocalDateTimeInput(iso: string | undefined): string {
-  if (iso === undefined || iso.length < 16) return ''
-  return iso.slice(0, 16)
-}
-
 const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
   person: 'memory.entityType.person',
   agent: 'memory.entityType.agent',
@@ -107,10 +103,6 @@ const ENTITY_TYPE_KEYS: Readonly<Record<string, KnowledgeKey>> = {
   document: 'memory.entityType.document',
   technology: 'memory.entityType.technology',
   concept: 'memory.entityType.concept',
-}
-
-function formatDateTime(iso: string): string {
-  return iso.length >= 16 ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso
 }
 
 function splitCommaList(raw: string): readonly string[] {
@@ -187,8 +179,6 @@ export function MemoryInspector({
   useEffect(() => {
     setEditingEntity(false)
     if (selectedNode !== undefined) {
-      setEntitySummaryDraft(selectedNode.summary)
-      setEntityTypeDraft(selectedNode.objectType)
       setMergeAliasDraft('')
       setNewEdgeRel('')
       setNewEdgeTarget('')
@@ -229,8 +219,8 @@ export function MemoryInspector({
     if (selectedFact === undefined || editDraft.trim().length === 0) return
     setSavingFact(true)
     try {
-      await onUpdateFact(selectedFact.id, editDraft.trim(), splitCommaList(tagsDraft))
-      onStartEditFact(null)
+      const saved = await onUpdateFact(selectedFact.id, editDraft.trim(), splitCommaList(tagsDraft))
+      if (saved !== false) onStartEditFact(null)
     } finally {
       setSavingFact(false)
     }
@@ -238,11 +228,10 @@ export function MemoryInspector({
 
   const handleSaveEntitySummary = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (selectedNode === undefined) return
+    if (selectedNode === undefined || onUpdateEntityProfile === undefined || submittingEntityOp) return
     setSubmittingEntityOp(true)
     try {
-      await onUpdateEntityProfile(selectedNode.title, entitySummaryDraft.trim(), entityTypeDraft)
-      setEditingEntity(false)
+      if (await onUpdateEntityProfile(selectedNode.title, entitySummaryDraft.trim(), entityTypeDraft)) setEditingEntity(false)
     } finally {
       setSubmittingEntityOp(false)
     }
@@ -250,11 +239,10 @@ export function MemoryInspector({
 
   const handleMergeSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (selectedNode === undefined || mergeAliasDraft.trim().length === 0) return
+    if (selectedNode === undefined || onMergeEntities === undefined || submittingEntityOp || mergeAliasDraft.trim().length === 0) return
     setSubmittingEntityOp(true)
     try {
-      await onMergeEntities(selectedNode.title, mergeAliasDraft.trim())
-      setMergeAliasDraft('')
+      if (await onMergeEntities(selectedNode.title, mergeAliasDraft.trim())) setMergeAliasDraft('')
     } finally {
       setSubmittingEntityOp(false)
     }
@@ -262,12 +250,14 @@ export function MemoryInspector({
 
   const handleAddEdgeSubmit = async (e: FormEvent): Promise<void> => {
     e.preventDefault()
-    if (selectedNode === undefined || newEdgeRel.trim().length === 0 || newEdgeTarget.trim().length === 0) return
+    if (selectedNode === undefined || onCreateEdge === undefined || submittingEntityOp
+      || newEdgeRel.trim().length === 0 || newEdgeTarget.trim().length === 0) return
     setSubmittingEntityOp(true)
     try {
-      await onCreateEdge(selectedNode.title, newEdgeRel.trim(), newEdgeTarget.trim())
-      setNewEdgeRel('')
-      setNewEdgeTarget('')
+      if (await onCreateEdge(selectedNode.title, newEdgeRel.trim(), newEdgeTarget.trim())) {
+        setNewEdgeRel('')
+        setNewEdgeTarget('')
+      }
     } finally {
       setSubmittingEntityOp(false)
     }
@@ -310,17 +300,9 @@ export function MemoryInspector({
               : selectedFact.paused === true
                 ? t('memory.inspector.status.paused')
                 : t('memory.inspector.status.active')
-            const versions = factHistory !== null && factHistory.factId === selectedFact.id && factHistory.versions.length > 0
+            const versions = factHistory !== null && factHistory.factId === selectedFact.id
               ? factHistory.versions
-              : [
-                selectedFact,
-                ...model.archivedHistory.filter(item =>
-                  item.id !== selectedFact.id
-                  && selectedFact.entity !== undefined
-                  && item.entity === selectedFact.entity
-                  && item.predicate === selectedFact.predicate,
-                ),
-              ]
+              : inspectAsOf === undefined ? [selectedFact] : []
             const lifecycleEvents = factHistory !== null && factHistory.factId === selectedFact.id
               ? factHistory.lifecycleEvents
               : model.lifecycleEvents.filter(ev => ev.factId === selectedFact.id)
@@ -585,12 +567,17 @@ export function MemoryInspector({
                   )}
                   {factHistoryLoading ? (
                     <p className={css.inspSub}>{t('memory.inspector.historyLoading')}</p>
-                  ) : versions.length <= 1 ? (
+                  ) : inspectAsOf !== undefined && versions.length === 0 ? (
+                    <p className={css.inspSub}>
+                      {t(factHistory === null ? 'memory.loadError' : 'memory.inspector.asOfEmpty')}
+                    </p>
+                  ) : inspectAsOf === undefined && versions.length <= 1 ? (
                     <p className={css.inspSub}>{t('memory.detail.noPriorVersions')}</p>
                   ) : (
                     <div className={css.historyList}>
                       {versions.map((ver) => {
-                        const current = ver.invalidAt === undefined && ver.archivedAt === undefined && ver.recordedTo === undefined
+                        const current = ver.invalidAt === undefined && ver.archivedAt === undefined
+                          && ver.validTo === undefined && ver.recordedTo === undefined
                         return (
                           <div key={`${ver.id}:${ver.revision ?? 0}`} className={css.historyItem} data-current={current || undefined}>
                             <span className={css.inspSub}>
@@ -678,8 +665,12 @@ export function MemoryInspector({
                 <section className={css.inspSection}>
                   <div className={css.inspSectionHead}>
                     <h3 className={css.inspSectionTitle}>{t('memory.graph.inspectorSummary')}</h3>
-                    {!editingEntity && (
-                      <button type="button" className={css.popoverLinkBtn} onClick={() => { setEditingEntity(true) }}>
+                    {!editingEntity && onUpdateEntityProfile !== undefined && (
+                      <button type="button" className={css.popoverLinkBtn} disabled={submittingEntityOp} onClick={() => {
+                        setEntitySummaryDraft(selectedNode.summary)
+                        setEntityTypeDraft(selectedNode.objectType)
+                        setEditingEntity(true)
+                      }}>
                         {t('memory.fact.edit')}
                       </button>
                     )}
@@ -690,6 +681,7 @@ export function MemoryInspector({
                         className={css.nativeSelect}
                         aria-label={t('memory.inspector.prop.type')}
                         value={entityTypeDraft}
+                        disabled={submittingEntityOp}
                         onChange={(e) => { setEntityTypeDraft(e.target.value) }}
                       >
                         {Object.entries(ENTITY_TYPE_KEYS).map(([val, key]) => (
@@ -700,6 +692,8 @@ export function MemoryInspector({
                         rows={3}
                         className={css.inspEditInput}
                         value={entitySummaryDraft}
+                        maxLength={2000}
+                        disabled={submittingEntityOp}
                         placeholder={t('memory.inspector.entitySummaryPlaceholder')}
                         onChange={(e) => { setEntitySummaryDraft(e.target.value) }}
                       />
@@ -739,23 +733,27 @@ export function MemoryInspector({
                       ))}
                     </div>
                   )}
-                  <form className={css.inlineFormRow} onSubmit={(e) => { void handleMergeSubmit(e) }}>
-                    <input
-                      type="text"
-                      className={css.inspEditInput}
-                      value={mergeAliasDraft}
-                      placeholder={t('memory.inspector.entityMergePlaceholder')}
-                      aria-label={t('memory.inspector.entityMergeHeading')}
-                      onChange={(e) => { setMergeAliasDraft(e.target.value) }}
-                    />
-                    <button
-                      type="submit"
-                      disabled={submittingEntityOp || mergeAliasDraft.trim().length === 0}
-                      className={css.actionBtn}
-                    >
-                      {t('memory.inspector.entityMergeBtn')}
-                    </button>
-                  </form>
+                  {onMergeEntities !== undefined && (
+                    <form className={css.inlineFormRow} onSubmit={(e) => { void handleMergeSubmit(e) }}>
+                      <input
+                        type="text"
+                        className={css.inspEditInput}
+                        value={mergeAliasDraft}
+                        maxLength={160}
+                        disabled={submittingEntityOp}
+                        placeholder={t('memory.inspector.entityMergePlaceholder')}
+                        aria-label={t('memory.inspector.entityMergeHeading')}
+                        onChange={(e) => { setMergeAliasDraft(e.target.value) }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={submittingEntityOp || mergeAliasDraft.trim().length === 0}
+                        className={css.actionBtn}
+                      >
+                        {t('memory.inspector.entityMergeBtn')}
+                      </button>
+                    </form>
+                  )}
                 </section>
 
                 <section className={css.inspSection}>
@@ -782,33 +780,39 @@ export function MemoryInspector({
                       )
                     })}
                   </div>
-                  <form className={css.inlineForm} onSubmit={(e) => { void handleAddEdgeSubmit(e) }}>
-                    <div className={css.inlineFormRow}>
-                      <input
-                        type="text"
-                        className={css.inspEditInput}
-                        value={newEdgeRel}
-                        placeholder={t('memory.inspector.addEdgeRelation')}
-                        aria-label={t('memory.inspector.addEdgeRelation')}
-                        onChange={(e) => { setNewEdgeRel(e.target.value) }}
-                      />
-                      <input
-                        type="text"
-                        className={css.inspEditInput}
-                        value={newEdgeTarget}
-                        placeholder={t('memory.inspector.addEdgeTarget')}
-                        aria-label={t('memory.inspector.addEdgeTarget')}
-                        onChange={(e) => { setNewEdgeTarget(e.target.value) }}
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={submittingEntityOp || newEdgeRel.trim().length === 0 || newEdgeTarget.trim().length === 0}
-                      className={css.actionBtn}
-                    >
-                      {t('memory.inspector.addEdgeSubmit')}
-                    </button>
-                  </form>
+                  {onCreateEdge !== undefined && (
+                    <form className={css.inlineForm} onSubmit={(e) => { void handleAddEdgeSubmit(e) }}>
+                      <div className={css.inlineFormRow}>
+                        <input
+                          type="text"
+                          className={css.inspEditInput}
+                          value={newEdgeRel}
+                          maxLength={128}
+                          disabled={submittingEntityOp}
+                          placeholder={t('memory.inspector.addEdgeRelation')}
+                          aria-label={t('memory.inspector.addEdgeRelation')}
+                          onChange={(e) => { setNewEdgeRel(e.target.value) }}
+                        />
+                        <input
+                          type="text"
+                          className={css.inspEditInput}
+                          value={newEdgeTarget}
+                          maxLength={160}
+                          disabled={submittingEntityOp}
+                          placeholder={t('memory.inspector.addEdgeTarget')}
+                          aria-label={t('memory.inspector.addEdgeTarget')}
+                          onChange={(e) => { setNewEdgeTarget(e.target.value) }}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={submittingEntityOp || newEdgeRel.trim().length === 0 || newEdgeTarget.trim().length === 0}
+                        className={css.actionBtn}
+                      >
+                        {t('memory.inspector.addEdgeSubmit')}
+                      </button>
+                    </form>
+                  )}
                 </section>
 
                 <section className={css.inspSection}>
@@ -870,7 +874,8 @@ export function MemoryInspector({
                   </button>
                 </div>
 
-                {selectedEdge.active && (
+                {/* Incidence IDs identify projections. Their supporting facts own the lifecycle. */}
+                {selectedEdge.active && onInvalidateEdge !== undefined && !selectedEdge.id.startsWith('inc_') && (
                   <button
                     type="button"
                     className={`${css.actionBtn} ${css.actionBtnDanger}`}

@@ -17,6 +17,7 @@ import {
   type MemoryViewMode,
   type MemoryWorkspaceFilters,
 } from '../state/model.ts'
+import { toLocalDateTimeInput } from '../state/local-time.ts'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryToolbar}. */
@@ -446,7 +447,7 @@ export function MemoryToolbar({
               type="datetime-local"
               className={css.inspEditInput}
               aria-label={t('memory.filter.asOf')}
-              value={filters.asOf !== undefined && filters.asOf.length >= 16 ? filters.asOf.slice(0, 16) : ''}
+              value={toLocalDateTimeInput(filters.asOf)}
               onChange={(e) => {
                 const raw = e.target.value
                 if (raw.length === 0) {

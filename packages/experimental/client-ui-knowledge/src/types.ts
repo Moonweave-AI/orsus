@@ -134,6 +134,8 @@ export interface MemoryExplorerSkillContract {
 
 /** Full CUA learned procedural skill returned in the Memory Explorer snapshot. */
 export interface MemoryExplorerProceduralSkill {
+  /** Only retained CUA trajectories support recursive deletion. */
+  readonly backedByCuaFact?: boolean | undefined
   readonly procedureId: string
   readonly scopeLayer: MemoryExplorerLayer
   readonly scopeId: string
@@ -624,6 +626,8 @@ export interface MemoryExplorerBackfillRequest {
 /** Summary returned after triggering workspace memory backfill. */
 export interface MemoryExplorerBackfillResult {
   readonly processedSources: number
+  readonly ingestedSources?: number | undefined
+  readonly skippedSources?: number | undefined
   readonly ingestedFacts: number
   readonly ingestedEdges: number
   readonly ingestedEpisodes: number
@@ -711,6 +715,8 @@ export interface MemoryExplorerTraceResult {
   readonly pprHops: number
   readonly pprPaths: readonly MemoryExplorerPprPath[]
   readonly candidatesEvaluated: number
+  /** Supported facts selected by the evidence reader, independent of optional ranking diagnostics. */
+  readonly evidenceFacts?: readonly { readonly factId: string; readonly statement: string }[] | undefined
   readonly scoreBreakdown: readonly MemoryExplorerScoreBreakdown[]
   readonly contradictions: readonly MemoryExplorerContradiction[]
   readonly tokenBudgetUsed: number

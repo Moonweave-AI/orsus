@@ -134,6 +134,11 @@ export type KnowledgePort = TypertRemoteNamespaceMap['knowledgePage'] & {
     request: MemoryExplorerEmptyRequest,
     signal?: AbortSignal,
   ) => Promise<RemoteResult<MemoryExplorerEngineStatus>>
+  /** Read local pack progress without a storage health check or model-usage query. */
+  readonly getLocalModelStatus: (
+    request: MemoryExplorerEmptyRequest,
+    signal?: AbortSignal,
+  ) => Promise<RemoteResult<MemoryExplorerEngineStatus['localModel']>>
   /** Update non-secret Orsus memory engine settings (storage mode, SSL/pool options, role overrides). */
   readonly updateEngineSettings: (
     request: MemoryExplorerUpdateEngineSettingsRequest,

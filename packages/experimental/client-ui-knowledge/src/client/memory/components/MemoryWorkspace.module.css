@@ -2369,14 +2369,84 @@
   }
 }
 
+@container memory-main (max-width: 470px) {
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 48px;
+    padding-block: 8px;
+  }
+
+  .toolbarLeft {
+    flex-basis: 100%;
+  }
+
+  .toolbarRight {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
 @media (max-width: 720px) {
-  .sidebar {
+  .workspace {
+    flex-direction: column;
+  }
+
+  .sidebar,
+  .sidebar[data-collapsed='true'] {
+    flex-direction: row;
+    width: 100%;
+    height: auto;
+    align-items: center;
+    border-right: none;
+    border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
+  }
+
+  .sidebarHead,
+  .sidebarSearchLabel,
+  .sidebarFoot .navLabel,
+  .sidebar .kbd,
+  .navGroupLabel {
     display: none;
   }
 
-  .toolbar {
-    padding: 0 10px;
-    gap: 6px;
+  .sidebarScroll {
+    flex-direction: row;
+    min-width: 0;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+    padding: 4px;
+  }
+
+  .navGroup {
+    flex: none;
+    flex-direction: row;
+  }
+
+  .sidebarSearchWrap,
+  .sidebarFoot {
+    padding: 4px;
+    border: none;
+  }
+
+  .sidebarSearch,
+  .sidebarFoot .navItem {
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+  }
+
+  .sidebarScroll .navItem {
+    width: auto;
+    height: 38px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .sidebar[data-collapsed='true'] .sidebarScroll .navLabel {
+    display: inline;
   }
 
   .toolBtnLabel,

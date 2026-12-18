@@ -36,7 +36,7 @@ import {
   type MemoryGovernanceResolutionAction,
   type MemoryItem,
   type MemoryLifecycleEvent,
-  type MemoryPage,
+  type MemoryBundle,
   type MemoryProcedure,
   type MemoryRelationLink,
   type MemoryScope,
@@ -54,6 +54,7 @@ import { SpaceStateError } from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-space'
 import { contentReferenceLink } from '@moonweaveai/orsus-space/references'
 import { extractEmbeddedObjectReference, formatCleanMemoryText, isOpaqueIdentifier } from './text-sanitize.ts'
+import { workspaceSources } from './workspace-sources.ts'
 import { Remote, RemoteError, TypertRemoteService, type PeerScope, type RemoteErrorDetailsMap } from '@moonweaveai/orsus-typert-protocol'
 import z from '@moonweaveai/schemastery'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
@@ -123,7 +124,6 @@ import type {
   MemoryExplorerPostgresSslMode,
   MemoryExplorerProceduralSkill,
   MemoryExplorerProcedure,
-  MemoryExplorerReindexStatus,
   MemoryExplorerRepairEngineRequest,
   MemoryExplorerResolveConflictRequest,
   MemoryExplorerResolveGovernanceRequest,
@@ -178,7 +178,6 @@ const UNBOUND_SESSION_CACHE_TTL_MS = 30_000
 /** Remote `knowledgePage` controller. */
 export class KnowledgeController extends TypertRemoteService {
   private readonly localSessionCache = new Map<string, { readonly expiresAt: number; readonly ids: readonly string[] }>()
-  private lazyBackfillAttempted = false
 
   /** @param ctx - Host services.
    * @param config - validated question limits.
@@ -291,8 +290,6 @@ export class KnowledgeController extends TypertRemoteService {
     signal.throwIfAborted()
     const asker = this.authenticate()
     const parsed = parseListRequest(request)
-    await this.ensureInitialBackfill(asker, signal)
-    signal.throwIfAborted()
     const owner = this.memoryOwner(asker.spaceId)
     const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
     const owners = this.candidateOwners(asker, owner, unboundSessions)
@@ -306,20 +303,7 @@ export class KnowledgeController extends TypertRemoteService {
       : this.explorerScopes(asker, owners, 'all', unboundSessions)
     const isLite = parsed.lite === true
     const engine = this.ctx.get('memoryEngine')
-    const asOfDate = parsed.asOf
     try {
-      const asOfSnapshot = asOfDate !== undefined && engine !== undefined
-        ? await optionalEngineCall(
-          () => engine.queryFactsAsOf(owner, {
-            validAt: asOfDate.toISOString(),
-            ...(parsed.recordedBy === undefined ? {} : { recordedAt: parsed.recordedBy.toISOString() }),
-            ...(parsed.search === undefined ? {} : { query: parsed.search }),
-            scopes,
-            limit: parsed.limit,
-          }),
-          undefined,
-        )
-        : undefined
       const [
         factPage,
         episodesRaw,
@@ -335,25 +319,23 @@ export class KnowledgeController extends TypertRemoteService {
         engineConflictsRaw,
         engineSkillsRaw,
       ] = await Promise.all([
-        asOfSnapshot !== undefined
-          ? Promise.resolve<MemoryPage<MemoryFact>>({ items: asOfSnapshot.facts.map(versionToMemoryFact) })
-          : this.ctx.memory.listFacts({
-            resident: owner,
-            scopes,
-            ...(layers === undefined ? {} : { layers }),
-            ...(parsed.kinds === undefined ? {} : { kinds: parsed.kinds }),
-            ...(parsed.trust === undefined ? {} : { trust: parsed.trust }),
-            ...(parsed.pinnedOnly === true ? { pinnedOnly: true } : {}),
-            ...(parsed.pausedOnly === true ? { pausedOnly: true } : {}),
-            ...(parsed.includePaused === undefined ? {} : { includePaused: parsed.includePaused }),
-            ...(parsed.entity === undefined ? {} : { entity: parsed.entity }),
-            ...(parsed.search === undefined ? {} : { search: parsed.search }),
-            ...(parsed.asOf === undefined ? {} : { asOf: parsed.asOf }),
-            ...(parsed.recordedBy === undefined ? {} : { recordedBy: parsed.recordedBy }),
-            includeArchived: parsed.includeArchived,
-            limit: parsed.limit,
-            ...(parsed.after === undefined ? {} : { after: parsed.after }),
-          }),
+        this.ctx.memory.listFacts({
+          resident: owner,
+          scopes,
+          ...(layers === undefined ? {} : { layers }),
+          ...(parsed.kinds === undefined ? {} : { kinds: parsed.kinds }),
+          ...(parsed.trust === undefined ? {} : { trust: parsed.trust }),
+          ...(parsed.pinnedOnly === true ? { pinnedOnly: true } : {}),
+          ...(parsed.pausedOnly === true ? { pausedOnly: true } : {}),
+          ...(parsed.includePaused === undefined ? {} : { includePaused: parsed.includePaused }),
+          ...(parsed.entity === undefined ? {} : { entity: parsed.entity }),
+          ...(parsed.search === undefined ? {} : { search: parsed.search }),
+          ...(parsed.asOf === undefined ? {} : { asOf: parsed.asOf }),
+          ...(parsed.recordedBy === undefined ? {} : { recordedBy: parsed.recordedBy }),
+          includeArchived: parsed.includeArchived,
+          limit: parsed.limit,
+          ...(parsed.after === undefined ? {} : { after: parsed.after }),
+        }),
         isLite
           ? Promise.resolve<readonly MemoryEpisodeItem[]>([])
           : optionalMemoryRead(
@@ -375,7 +357,7 @@ export class KnowledgeController extends TypertRemoteService {
             }),
             [],
           ),
-        isLite
+        isLite || engine !== undefined
           ? Promise.resolve<readonly (readonly MemoryProcedure[])[]>([])
           : Promise.all(residentOwners.map(candidate => optionalMemoryRead(
             () => this.ctx.memory.listProcedures(candidate, { limit: parsed.limit }),
@@ -441,10 +423,10 @@ export class KnowledgeController extends TypertRemoteService {
           ),
         isLite || engine === undefined
           ? Promise.resolve<readonly EngineConflictItem[]>([])
-          : optionalEngineCall(() => engine.listConflicts(owner, allLayerScopes), []),
+          : engine.listConflicts(owner, allLayerScopes),
         isLite || engine === undefined
           ? Promise.resolve<readonly EngineProceduralSkillItem[]>([])
-          : optionalEngineCall(() => engine.listProceduralSkills(owner, allLayerScopes), []),
+          : engine.listProceduralSkills(owner, allLayerScopes),
       ])
       signal.throwIfAborted()
 
@@ -474,16 +456,7 @@ export class KnowledgeController extends TypertRemoteService {
         ...factPage.items.map(fact => fact.source.session),
         ...episodesRaw.map(episode => episode.session),
       ])]
-      const readableSessions = this.readableExplorerSessions(asker, sourceIds)
-      const titles = new Map<string, string>()
-      if (sourceIds.length > 0) {
-        const observations = await this.ctx.sessionQuery.readTitleSnapshots(sourceIds.filter(id => readableSessions.has(id)), signal)
-        for (const observation of observations) {
-          if (observation.status === 'fulfilled' && observation.value.title !== undefined) {
-            titles.set(observation.sessionId, observation.value.title.title)
-          }
-        }
-      }
+      const titles = await this.resolveReadableSessionTitles(asker, sourceIds, signal)
       signal.throwIfAborted()
       this.assertAsker(asker)
       const needle = parsed.search?.toLowerCase()
@@ -495,7 +468,7 @@ export class KnowledgeController extends TypertRemoteService {
       const procedures = [...proceduresById.values()]
         .filter((proc) => {
           const procLayer = proc.scope?.layer ?? 'agent'
-          if (parsed.layer !== 'all' && procLayer !== parsed.layer) return false
+          if (layers !== undefined && !layers.includes(procLayer)) return false
           if (needle === undefined) return true
           return proc.name.toLowerCase().includes(needle)
             || proc.skill.toLowerCase().includes(needle)
@@ -515,7 +488,7 @@ export class KnowledgeController extends TypertRemoteService {
 
       const activeFacts = factPage.items.filter(fact => fact.invalidAt === undefined && fact.archivedAt === undefined)
       const contradictions: MemoryExplorerContradiction[] = []
-      for (const group of conflictingGroups(activeFacts)) {
+      for (const group of engine === undefined ? conflictingGroups(activeFacts) : []) {
         const described = describeConflict(group)
         if (described !== undefined) contradictions.push(serializeContradiction(described))
       }
@@ -557,7 +530,7 @@ export class KnowledgeController extends TypertRemoteService {
         ? undefined
         : engineSkillsRaw
           .filter((skill) => {
-            if (parsed.layer !== 'all' && skill.scope.layer !== parsed.layer) return false
+            if (layers !== undefined && !layers.includes(skill.scope.layer)) return false
             if (needle === undefined) return true
             return skill.goalType.toLowerCase().includes(needle)
               || skill.steps.some(step => step.toLowerCase().includes(needle))
@@ -568,7 +541,7 @@ export class KnowledgeController extends TypertRemoteService {
       const lifecycleEvents: readonly MemoryExplorerLifecycleEvent[] = lifecycleRaw.map(serializeLifecycleEvent)
       const clientAnalytics: readonly MemoryExplorerClientAnalytics[] = analyticsRaw.map(serializeClientAnalytics)
 
-      const entitySummaries = isLite ? undefined : mergeEntitySummaries(rawEntitySummaries, facts, edges)
+      const entitySummaries = isLite ? undefined : mergeEntitySummaries(asker.spaceId, rawEntitySummaries, facts, edges)
       const entityAliases: readonly MemoryExplorerEntityAlias[] | undefined = isLite
         ? undefined
         : rawEntityAliases.map(serializeEntityAlias)
@@ -751,8 +724,12 @@ export class KnowledgeController extends TypertRemoteService {
     const asker = this.authenticate()
     const parsed = parseUpdateRequest(request)
     const owner = this.memoryOwner(asker.spaceId)
-    const scope = parsed.layer === undefined ? undefined : this.writeScopeForLayer(asker, owner, parsed.layer)
+    const engine = this.ctx.get('memoryEngine')
     try {
+      const scope = engine === undefined
+        ? (parsed.layer === undefined ? undefined : this.writeScopeForLayer(asker, owner, parsed.layer))
+        : await this.factScope(asker, owner, parsed.factId, signal)
+      if (parsed.layer !== undefined && scope?.layer !== parsed.layer) throw badRequest()
       const nextId = await this.forAuthorizedOwner(asker, owner, signal, candidate =>
         this.ctx.memory.updateFact(candidate, FactId(parsed.factId), {
           statement: parsed.statement,
@@ -782,8 +759,8 @@ export class KnowledgeController extends TypertRemoteService {
     const factId = requireFactId(request)
     const owner = this.memoryOwner(asker.spaceId)
     try {
-      const verifiedId = await this.forAuthorizedOwner(asker, owner, signal, candidate =>
-        this.ctx.memory.confirmFact(candidate, FactId(factId), new Date()))
+      const verifiedId = await this.forAuthorizedOwner(asker, owner, signal, (candidate, scopes) =>
+        this.ctx.memory.confirmFact(candidate, FactId(factId), new Date(), scopes))
       return { ok: true, factId: verifiedId }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -804,8 +781,8 @@ export class KnowledgeController extends TypertRemoteService {
     const parsed = parsePinRequest(request)
     const owner = this.memoryOwner(asker.spaceId)
     try {
-      await this.forAuthorizedOwner(asker, owner, signal, candidate =>
-        this.ctx.memory.setFactPinned(candidate, FactId(parsed.factId), parsed.pinned))
+      await this.forAuthorizedOwner(asker, owner, signal, (candidate, scopes) =>
+        this.ctx.memory.setFactPinned(candidate, FactId(parsed.factId), parsed.pinned, scopes))
       return { ok: true, factId: parsed.factId }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -827,8 +804,8 @@ export class KnowledgeController extends TypertRemoteService {
     const parsed = parsePauseRequest(request)
     const owner = this.memoryOwner(asker.spaceId)
     try {
-      await this.forAuthorizedOwner(asker, owner, signal, candidate =>
-        this.ctx.memory.pauseFact(candidate, FactId(parsed.factId), parsed.paused, 'orsus'))
+      await this.forAuthorizedOwner(asker, owner, signal, (candidate, scopes) =>
+        this.ctx.memory.pauseFact(candidate, FactId(parsed.factId), parsed.paused, 'orsus', scopes))
       return { ok: true, factId: parsed.factId }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -861,8 +838,14 @@ export class KnowledgeController extends TypertRemoteService {
         const resolution = parsed.action === 'approve'
           ? 'keep_fact'
           : 'invalidate_fact'
+        const scopes = await this.authorizedScopes(asker, owner, signal)
+        const target = (await engine.listConflicts(owner, scopes)).find(item => item.targetFactId === targetFactId)
+        if (target === undefined) throw notFound()
+        this.assertAsker(asker)
+        signal.throwIfAborted()
         const res = await engine.resolveConflict(owner, {
           targetFactId,
+          scope: target.scope,
           resolution,
           reason: `Resolved via Orsus Memory Studio (${parsed.action}) by ${asker.principalId}`,
         })
@@ -873,8 +856,10 @@ export class KnowledgeController extends TypertRemoteService {
         const procedureId = parsed.itemId.slice('skill:'.length)
         if (procedureId.length === 0) throw badRequest()
         const decision = parsed.action === 'approve' ? 'approve' : 'reject'
+        const target = await this.procedure(asker, owner, procedureId, signal)
         await engine.reviewProceduralSkill(owner, {
           procedureId,
+          scope: target.scope,
           decision,
           verifierId: asker.principalId,
           reason: `Reviewed via Orsus Memory Studio (${parsed.action})`,
@@ -909,8 +894,8 @@ export class KnowledgeController extends TypertRemoteService {
           ? (matched.facts.find(id => id !== matched.preferred) ?? matched.preferred)
           : matched.preferred
         const losers = matched.facts.filter(id => id !== winner)
-        await this.forAuthorizedOwner(asker, owner, signal, candidate =>
-          this.ctx.memory.resolveContradiction(candidate, winner, losers, new Date(), actor))
+        await this.forAuthorizedOwner(asker, owner, signal, (candidate, scopes) =>
+          this.ctx.memory.resolveContradiction(candidate, winner, losers, new Date(), actor, scopes))
         return { ok: true, factId: winner }
       }
 
@@ -944,63 +929,51 @@ export class KnowledgeController extends TypertRemoteService {
     }
     const reason = parsed.reason ?? `Procedure ${parsed.decision} via Orsus Memory Studio`
     try {
+      const target = await this.procedure(asker, owner, parsed.procedureId, signal)
       if (parsed.decision === 'delete') {
-        const receipt = await engine.forgetWithClosure(owner, {
-          factIds: [parsed.procedureId],
+        if (target.backedByCuaFact !== true) throw badRequest()
+        const { deletionReceipt } = await engine.reviewProceduralSkill(owner, {
+          procedureId: parsed.procedureId,
+          scope: target.scope,
+          decision: 'delete',
+          verifierId: asker.principalId,
           reason,
         })
-        await optionalEngineCall(
-          () => engine.reviewProceduralSkill(owner, {
-            procedureId: parsed.procedureId,
-            decision: 'deprecate',
-            verifierId: asker.principalId,
-            reason,
-          }),
-          undefined,
-        )
-        signal.throwIfAborted()
+        if (deletionReceipt === undefined) throw unavailable('publication')
         return {
           ok: true,
           factId: parsed.procedureId,
           operation: 'DELETE',
-          deletionReceipt: serializeDeletionReceipt(receipt),
+          deletionReceipt: serializeDeletionReceipt(deletionReceipt),
         }
       }
 
       if (parsed.decision === 'supersede') {
+        if (!parsed.replacementSteps?.length) throw badRequest()
+        const next = await this.ctx.memory.recordProcedure({
+          resident: owner,
+          scope: target.scope,
+          name: target.goalType,
+          description: parsed.replacementSteps.join('\n'),
+          skill: 'playbook',
+          source: { session: this.explorerSourceSession(asker), seq: 0 },
+          trust: 'verified',
+        })
+        signal.throwIfAborted()
+        this.assertAsker(asker)
         await engine.reviewProceduralSkill(owner, {
           procedureId: parsed.procedureId,
+          scope: target.scope,
           decision: 'deprecate',
           verifierId: asker.principalId,
           reason,
         })
-        let successorFactId: string | undefined
-        if (parsed.replacementSteps !== undefined && parsed.replacementSteps.length > 0) {
-          const scope = this.writeScopeForLayer(asker, owner, 'space')
-          const outcome = await this.ctx.memory.recordFact({
-            resident: owner,
-            scope,
-            kind: 'procedure',
-            statement: parsed.replacementSteps.join(' -> '),
-            entities: ['procedure'],
-            validFrom: new Date(),
-            source: { session: this.explorerSourceSession(asker), seq: 0 },
-            trust: 'verified',
-            clientId: 'orsus',
-            spaceId: asker.spaceId,
-          })
-          successorFactId = outcome.factId
-        }
-        signal.throwIfAborted()
-        return {
-          ok: true,
-          factId: successorFactId ?? parsed.procedureId,
-          operation: 'UPDATE',
-        }
+        return { ok: true, factId: next, operation: 'UPDATE' }
       }
 
       await engine.reviewProceduralSkill(owner, {
         procedureId: parsed.procedureId,
+        scope: target.scope,
         decision: parsed.decision,
         verifierId: asker.principalId,
         reason,
@@ -1017,8 +990,8 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Explicitly flush active or named conversation buffers into durable memory via `orsusMem`.
-   * @param request - optional explicit session id; omits to flush active authorized Space sessions.
+   * Flush authorized Sessions with live, unprocessed evidence in their recorded scopes.
+   * @param request - named Session, or omit the id to include all pending authorized sources.
    * @param signal - cancellation for this call.
    * @returns aggregated flush receipt reporting memcells written, facts extracted, and projection status.
    * @throws RemoteError when unsigned, invalid, unauthorized for the requested session, or flush is unavailable.
@@ -1032,50 +1005,60 @@ export class KnowledgeController extends TypertRemoteService {
     const asker = this.authenticate()
     const parsed = parseFlushSessionRequest(request)
     const engine = this.ctx.get('memoryEngine')
-    if (engine === undefined || typeof engine.flushSession !== 'function') {
+    if (engine?.flushSession === undefined || engine.pendingRetainSessions === undefined) {
       throw unavailable('publication', 'Session flush is unavailable on the active engine.')
     }
+    this.assertWorkspaceWriter(asker, signal)
     const owner = this.memoryOwner(asker.spaceId)
-    const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
-    signal.throwIfAborted()
-    const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
-
-    let targetSessions: readonly string[]
-    if (parsed.sessionId !== undefined) {
-      const readable = this.readableExplorerSessions(asker, [parsed.sessionId])
-      if (!readable.has(parsed.sessionId)) throw forbidden()
-      targetSessions = [parsed.sessionId]
-    } else {
-      const combined = [...new Set([...boundSessions, ...unboundSessions])].slice(0, 5)
-      targetSessions = combined.length > 0 ? combined : [this.explorerSourceSession(asker)]
-    }
-
-    const scope = this.writeScopeForLayer(asker, owner, 'space')
+    const local = await this.unboundLocalSessionIds(asker, signal)
+    this.assertWorkspaceWriter(asker, signal)
+    const workspace = `orsus-workspace:${asker.spaceId}`
+    const sessions = new Set([...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId), ...local, workspace])
+    if (parsed.sessionId !== undefined && !sessions.has(parsed.sessionId)) throw forbidden()
+    const targetSessions = parsed.sessionId === undefined ? [...sessions] : [parsed.sessionId]
+    const scopes = this.explorerScopes(asker, this.candidateOwners(asker, owner, local), 'all', local)
+    const flushed = new Set<string>()
     let memcellsWritten = 0
     let factsExtracted = 0
     let projectionStatus: 'ready' | 'pending' | 'degraded' = 'ready'
     let derivationFailure: string | undefined
     try {
-      for (const sid of targetSessions) {
-        signal.throwIfAborted()
-        const result = await engine.flushSession(owner, sid, scope)
+      const targets = await engine.pendingRetainSessions(scopes, targetSessions)
+      const requested = new Set(targetSessions)
+      const granted = new Set(scopes.map(scope => JSON.stringify([scope.layer, scope.id])))
+      for (const { sessionId: sid, scope } of targets) {
+        this.assertWorkspaceWriter(asker, signal)
+        if (!requested.has(sid) || !granted.has(JSON.stringify([scope.layer, scope.id]))) throw forbidden()
+        if (sid === workspace) {
+          if (scope.layer !== 'space' || scope.id !== asker.spaceId) throw forbidden()
+        } else if (!this.readableExplorerSessions(asker, [sid]).has(sid)) {
+          throw forbidden()
+        }
+        if (scope.layer === 'session' && scope.id !== sid) throw forbidden()
+        if (scope.layer === 'agent') {
+          const resident = this.ctx.get('residentBindings')?.boundResidentId(SessionId(sid))
+          if (resident !== scope.id || this.ctx.residents.get(resident)?.charter.personaPage.spaceId !== asker.spaceId) {
+            throw forbidden()
+          }
+        }
+        const result = await engine.flushSession(scope.layer === 'agent' ? ResidentId(scope.id) : owner, sid, scope)
+        flushed.add(sid)
         memcellsWritten += result.memcellsCount
         factsExtracted += result.addedFactsCount + result.updatedFactsCount + result.extendedFactsCount
-        if (result.retainProjection.status === 'partial') {
+        if (result.retainProjection.status !== 'complete') {
           if (result.retainProjection.reason === 'derivation_failed') {
             projectionStatus = 'degraded'
+            derivationFailure = result.derivationFailure?.code ?? result.retainProjection.reason
           } else if (projectionStatus === 'ready') {
             projectionStatus = 'pending'
-          }
-          if (derivationFailure === undefined) {
-            derivationFailure = formatCleanMemoryText(result.retainProjection.reason)
+            derivationFailure = result.retainProjection.reason
           }
         }
       }
-      signal.throwIfAborted()
+      this.assertWorkspaceWriter(asker, signal)
       return {
-        ok: projectionStatus !== 'degraded' && derivationFailure === undefined,
-        flushedSessions: targetSessions.length,
+        ok: projectionStatus === 'ready',
+        flushedSessions: flushed.size,
         memcellsWritten,
         factsExtracted,
         projectionStatus,
@@ -1087,7 +1070,7 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   /**
-   * Soft-archive / forget a currently valid fact while retaining its audit trail.
+   * Forget an authorized fact and its dependent records. The legacy provider only archives it.
    * @param request - fact id and optional withdrawal reason.
    * @param signal - cancellation for this call.
    * @returns mutation receipt naming the archived fact id.
@@ -1099,24 +1082,14 @@ export class KnowledgeController extends TypertRemoteService {
     const asker = this.authenticate()
     const parsed = parseForgetRequest(request)
     const owner = this.memoryOwner(asker.spaceId)
-    const reason = parsed.reason ?? 'Archived from Memory Explorer'
+    const reason = parsed.reason ?? 'Forgotten from Memory Explorer'
     const engine = this.ctx.get('memoryEngine')
     try {
-      let deletionReceipt: MemoryExplorerDeletionReceipt | undefined
       if (engine !== undefined) {
-        const receipt = await optionalEngineCall(
-          () => engine.forgetWithClosure(owner, {
-            factIds: [parsed.factId],
-            reason,
-          }),
-          undefined,
-        )
-        if (receipt !== undefined) {
-          deletionReceipt = serializeDeletionReceipt(receipt)
-          if (receipt.purgedFactsCount > 0 || receipt.purgedObservationsCount > 0 || receipt.purgedEdgesCount > 0) {
-            return { ok: true, factId: parsed.factId, deletionReceipt }
-          }
-        }
+        const scope = await this.factScope(asker, owner, parsed.factId, signal)
+        const receipt = await engine.forgetWithClosure(owner, { scope, factIds: [parsed.factId], reason })
+        if (receipt.purgedFactsCount === 0) throw notFound()
+        return { ok: true, factId: parsed.factId, deletionReceipt: serializeDeletionReceipt(receipt) }
       }
       await this.forAuthorizedOwner(asker, owner, signal, candidate =>
         this.ctx.memory.correctFact(
@@ -1129,7 +1102,6 @@ export class KnowledgeController extends TypertRemoteService {
       return {
         ok: true,
         factId: parsed.factId,
-        ...(deletionReceipt === undefined ? {} : { deletionReceipt }),
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -1156,10 +1128,13 @@ export class KnowledgeController extends TypertRemoteService {
     const engine = this.ctx.get('memoryEngine')
     try {
       if (engine !== undefined) {
+        const scopes = await this.authorizedScopes(asker, owner, signal)
         const receipt = await engine.forgetWithClosure(owner, {
+          episodeScopes: scopes,
           episodeIds: [parsed.episodeId],
           reason,
         })
+        if (receipt.purgedEpisodesCount === 0) throw notFound()
         signal.throwIfAborted()
         return {
           ok: true,
@@ -1205,8 +1180,8 @@ export class KnowledgeController extends TypertRemoteService {
     const factId = requireFactId(request)
     const owner = this.memoryOwner(asker.spaceId)
     try {
-      const restoredId = await this.forAuthorizedOwner(asker, owner, signal, candidate =>
-        this.ctx.memory.restoreFact(candidate, FactId(factId), new Date()))
+      const restoredId = await this.forAuthorizedOwner(asker, owner, signal, (candidate, scopes) =>
+        this.ctx.memory.restoreFact(candidate, FactId(factId), new Date(), scopes))
       return { ok: true, factId: restoredId }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -1230,13 +1205,14 @@ export class KnowledgeController extends TypertRemoteService {
     const parsed = parseResolveConflictRequest(request)
     const owner = this.memoryOwner(asker.spaceId)
     try {
-      await this.forAuthorizedOwner(asker, owner, signal, candidate =>
+      await this.forAuthorizedOwner(asker, owner, signal, (candidate, scopes) =>
         this.ctx.memory.resolveContradiction(
           candidate,
           FactId(parsed.winnerFactId),
           parsed.loserFactIds.map(FactId),
           new Date(),
           { kind: 'human', principal: asker.principalId },
+          scopes,
         ))
       return { ok: true, factId: parsed.winnerFactId }
     } catch (error) {
@@ -1314,8 +1290,15 @@ export class KnowledgeController extends TypertRemoteService {
       const boundSessions = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)]
       const allSessionIds = [...new Set([...boundSessions, ...unboundSessions, `space:${asker.spaceId}`])]
       const engine = this.ctx.get('memoryEngine')
-      const [bundle, evidenceResult] = await Promise.all([
-        compileLayeredMemory(this.ctx.memory, {
+      const evidenceResult = engine === undefined
+        ? undefined
+        : await engine.searchWithEvidenceGaps(owner, {
+          query: parsed.query,
+          scopes,
+          tokenBudget: parsed.tokenBudget,
+        })
+      const bundle: MemoryBundle | undefined = evidenceResult === undefined
+        ? await compileLayeredMemory(this.ctx.memory, {
           principalId: asker.principalId,
           spaceId: asker.spaceId,
           projectId: asker.spaceId,
@@ -1329,21 +1312,11 @@ export class KnowledgeController extends TypertRemoteService {
           tokenBudget: parsed.tokenBudget,
           recordUse: false,
           includeProcedures: true,
-        }),
-        engine === undefined
-          ? Promise.resolve(undefined)
-          : optionalEngineCall(
-            () => engine.searchWithEvidenceGaps(owner, {
-              query: parsed.query,
-              scopes,
-              tokenBudget: parsed.tokenBudget,
-            }),
-            undefined,
-          ),
-      ])
+        })
+        : undefined
       signal.throwIfAborted()
 
-      const fallbackRecall = bundle.trace === undefined
+      const fallbackRecall = bundle !== undefined && bundle.trace === undefined
         ? await this.ctx.memory.recallWithTrace({
           resident: owner,
           scopes,
@@ -1357,7 +1330,7 @@ export class KnowledgeController extends TypertRemoteService {
       signal.throwIfAborted()
 
       const runsById = new Map<string, MemoryExplorerConsolidationRun>()
-      for (const candidate of owners) {
+      for (const candidate of engine === undefined ? owners : [owner]) {
         const rows = await optionalMemoryRead(
           () => this.ctx.memory.listConsolidationRuns(candidate, 10),
           [],
@@ -1377,8 +1350,13 @@ export class KnowledgeController extends TypertRemoteService {
         }
       }
 
-      const packedIds = new Set(bundle.facts.map(fact => fact.id))
-      const trace = bundle.trace ?? fallbackRecall?.trace
+      const facts = bundle?.facts ?? []
+      const packedIds = new Set(facts.map(fact => fact.id))
+      const trace = bundle?.trace ?? fallbackRecall?.trace
+      const candidates = evidenceResult?.candidates ?? []
+      const presentedFacts = candidates.filter(item => item.objectKind === 'fact')
+      const supported = presentedFacts.filter(item => item.epistemicStatus === 'supported')
+      const citedFacts = [...new Map(supported.map(item => [item.objectId, item])).values()]
       const pprPaths = (evidenceResult?.pprPaths ?? trace?.pprPaths ?? []).map(path => ({
         entities: [...path.entities].filter(entity => !isOpaqueIdentifier(entity)),
         hops: path.hops,
@@ -1389,9 +1367,11 @@ export class KnowledgeController extends TypertRemoteService {
       }
 
       const reader = evidenceResult ?? bundle
-      const sourceEvidence = reader.sourceEvidence
+      const sourceEvidence = reader?.sourceEvidence
       const synthesizedAnswer = formatCleanMemoryText(evidenceResult?.answer
-        ?? (sourceEvidence === undefined ? synthesizeMemoryAnswer(fallbackRecall?.items ?? bundle.facts, bundle.facts) : ''))
+        ?? (evidenceResult === undefined
+          ? synthesizeMemoryAnswer(fallbackRecall?.items ?? facts, facts)
+          : evidenceResult.abstentionRequired || sourceEvidence?.length ? '' : citedFacts.slice(0, parsed.limit).map(item => item.text).join('\n')))
       const unresolvedGaps = (evidenceResult?.unresolvedGaps ?? [])
         .map(gap => formatCleanMemoryText(gap))
         .filter(gap => gap.length > 0)
@@ -1410,8 +1390,9 @@ export class KnowledgeController extends TypertRemoteService {
         })
         .filter(chain => chain.entity.length > 0 && chain.steps.length > 0)
       const verifiedEvidenceCount = evidenceResult !== undefined
-        ? evidenceResult.candidates.filter(item => item.objectKind === 'fact' && item.epistemicStatus === 'supported').length
-        : bundle.facts.length
+        ? citedFacts.length
+        : facts.length
+      this.assertAsker(asker)
 
       return {
         query: parsed.query,
@@ -1423,7 +1404,12 @@ export class KnowledgeController extends TypertRemoteService {
         seedEntities: [...(trace?.seedEntities ?? [])].filter(e => !isOpaqueIdentifier(e)),
         pprHops: trace?.pprHops ?? 0,
         pprPaths,
-        candidatesEvaluated: Math.max(trace?.candidatesEvaluated ?? bundle.facts.length, evidenceResult?.candidates.length ?? 0),
+        candidatesEvaluated: trace?.candidatesEvaluated ?? (evidenceResult === undefined ? facts.length : candidates.length),
+        ...(evidenceResult === undefined ? {} : {
+          evidenceFacts: citedFacts.slice(0, parsed.limit).map(item => ({
+            factId: item.objectId, statement: formatCleanMemoryText(item.text),
+          })),
+        }),
         scoreBreakdown: (trace?.scoreBreakdown ?? []).map(entry => ({
           factId: entry.factId,
           statement: formatCleanMemoryText(entry.statement),
@@ -1439,20 +1425,20 @@ export class KnowledgeController extends TypertRemoteService {
           total: entry.total,
           packed: packedIds.has(entry.factId),
         })),
-        contradictions: bundle.contradictions.map(serializeContradiction),
-        tokenBudgetUsed: evidenceResult?.tokenBudgetUsed ?? bundle.tokens,
+        contradictions: (bundle?.contradictions ?? []).map(serializeContradiction),
+        tokenBudgetUsed: evidenceResult?.tokenBudgetUsed ?? bundle?.tokens ?? 0,
         tokenBudgetMax: evidenceResult?.tokenBudgetMax ?? parsed.tokenBudget,
         layerTokenUsage,
         durationMs: evidenceResult?.durationMs ?? trace?.durationMs ?? 0,
-        compiledFactsCount: bundle.facts.length,
-        compiledEpisodesCount: bundle.episodes.length,
-        compiledProceduresCount: bundle.procedures?.length ?? 0,
+        compiledFactsCount: bundle?.facts.length ?? presentedFacts.length,
+        compiledEpisodesCount: bundle?.episodes.length ?? candidates.filter(item => item.objectKind === 'episode').length,
+        compiledProceduresCount: bundle?.procedures?.length ?? candidates.filter(item => item.objectKind === 'procedure').length,
         recentConsolidations: [...runsById.values()]
           .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
           .slice(0, 6),
         verifiedEvidenceCount,
         ...(sourceEvidence === undefined ? {} : { sourceEvidence }),
-        ...(reader.readerReceipt === undefined ? {} : { readerReceipt: reader.readerReceipt }),
+        ...(reader?.readerReceipt === undefined ? {} : { readerReceipt: reader.readerReceipt }),
         ...(unresolvedGaps.length > 0 ? { unresolvedGaps } : {}),
         ...(evidenceResult?.abstentionRequired === true ? { abstentionRequired: true } : {}),
         ...(evidenceResult !== undefined && evidenceResult.degradedChannels.length > 0
@@ -1492,17 +1478,19 @@ export class KnowledgeController extends TypertRemoteService {
       let best: {
         readonly versions: readonly MemoryFact[]
         readonly lifecycleEvents: readonly MemoryLifecycleEvent[]
+        readonly sourceObservations?: EngineBitemporalHistoryResult['sourceObservations'] | undefined
       } = { versions: [], lifecycleEvents: [] }
       let engineHistory: EngineBitemporalHistoryResult | undefined
       if (temporal) {
         if (engine === undefined) throw unavailable('memory-search', 'Point-in-time memory history is unavailable.')
         engineHistory = await engine.getBitemporalHistory(owner, factId, {
           scopes,
+          includeLineage: true,
           validAt: parsed.validAt,
           recordedAt: parsed.recordedAt,
         })
       } else {
-        for (const candidate of owners) {
+        for (const candidate of engine === undefined ? owners : [owner]) {
           const read = () => this.ctx.memory.getFactHistory(candidate, FactId(factId), scopes)
           const result = await optionalMemoryRead(read, {
             factId: FactId(factId), versions: [], lifecycleEvents: [],
@@ -1513,21 +1501,19 @@ export class KnowledgeController extends TypertRemoteService {
             if (best.versions.length > 0) break
           }
         }
-        if (engine !== undefined) {
-          const read = () => engine.getBitemporalHistory(owner, factId, { scope: best.versions[0]?.scope })
-          engineHistory = await optionalEngineCall(read, undefined)
+        if (engine !== undefined && best.sourceObservations === undefined) {
+          engineHistory = await engine.getBitemporalHistory(owner, factId, { scopes })
         }
       }
       signal.throwIfAborted()
       const versionsSource = temporal
         ? (engineHistory?.versions ?? []).map(versionToMemoryFact)
-        : engineHistory !== undefined && engineHistory.versions.length > 0
-          ? engineHistory.versions.map(versionToMemoryFact)
-          : best.versions
+        : best.versions.length > 0 ? best.versions : (engineHistory?.versions ?? []).map(versionToMemoryFact)
       const versionsRaw = versionsSource.map(fact => serializeFact(fact, owner))
       const sourceIds = [...new Set(versionsRaw.map(fact => fact.sourceSessionId))]
       const titles = await this.resolveReadableSessionTitles(asker, sourceIds, signal)
-      const sourceObservations = (engineHistory?.sourceObservations ?? []).map(obs => ({
+      this.assertAsker(asker)
+      const sourceObservations = (best.sourceObservations ?? engineHistory?.sourceObservations ?? []).map(obs => ({
         observationId: obs.observationId,
         sessionId: obs.sessionId,
         speakerRole: obs.speakerRole,
@@ -1592,6 +1578,7 @@ export class KnowledgeController extends TypertRemoteService {
             scopes,
             includeArchived: parsed.includeInvalidated,
             includePaused: true,
+            ...(parsed.asOf === undefined ? {} : { asOf: parsed.asOf, recordedBy: parsed.asOf }),
             ...(parsed.entity === undefined ? {} : { entity: parsed.entity }),
             limit: Math.min(500, parsed.limit),
           }),
@@ -1609,7 +1596,7 @@ export class KnowledgeController extends TypertRemoteService {
       const edges = edgesRaw.map(serializeEdge)
       const facts = factPage.items.map(fact => serializeFact(fact, owner))
       const communities = detectMemoryCommunities(edges, facts)
-      const entitySummaries = mergeEntitySummaries(rawEntitySummaries, facts, edges)
+      const entitySummaries = mergeEntitySummaries(asker.spaceId, rawEntitySummaries, facts, edges)
       return { edges, communities, entitySummaries }
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
@@ -1638,9 +1625,30 @@ export class KnowledgeController extends TypertRemoteService {
     const now = new Date()
     try {
       const succeeded: string[] = []
-      let remaining: FactId[] = parsed.factIds.map(FactId)
+      let remaining = [...new Set(parsed.factIds.map(FactId))]
+      const engine = this.ctx.get('memoryEngine')
+      const scopes = this.explorerScopes(asker, owners, 'all', unboundSessions)
+      signal.throwIfAborted()
+      this.assertAsker(asker)
+      if (engine !== undefined && parsed.action === 'forget') {
+        const failed: { factId: string; reason: string }[] = []
+        for (const factId of remaining) {
+          try {
+            const scope = await this.factScope(asker, owner, factId, signal)
+            const receipt = await engine.forgetWithClosure(owner, { scope, factIds: [factId], reason: parsed.reason })
+            if (receipt.purgedFactsCount === 0) throw notFound()
+            succeeded.push(factId)
+          } catch (error) {
+            signal.throwIfAborted()
+            if (error instanceof RemoteError && error.code !== 'knowledge/not-found') throw error
+            if (!(error instanceof Error && 'code' in error && (error.code === 'NOT_FOUND' || error.code === 'knowledge/not-found'))) throw error
+            failed.push({ factId, reason: 'knowledge/not-found' })
+          }
+        }
+        return { succeeded, failed }
+      }
       const failureReasons = new Map<string, string>()
-      for (const candidate of owners) {
+      for (const candidate of engine === undefined ? owners : [owner]) {
         if (remaining.length === 0) break
         const result = await this.ctx.memory.batchMutateFacts(
           candidate,
@@ -1649,6 +1657,7 @@ export class KnowledgeController extends TypertRemoteService {
           actor,
           now,
           parsed.reason,
+          scopes,
         )
         signal.throwIfAborted()
         for (const id of result.succeeded) {
@@ -1774,7 +1783,7 @@ export class KnowledgeController extends TypertRemoteService {
    * Merge one or more duplicate entity names into a canonical entity within the Space.
    * @param request - canonical display name and alias names to merge.
    * @param signal - cancellation for this call.
-   * @returns count of rewritten entity and edge references.
+   * @returns number of live facts and relationships affected by the name change.
    * @throws RemoteError when unsigned, invalid, or persistence fails.
    */
   @Remote
@@ -1813,13 +1822,23 @@ export class KnowledgeController extends TypertRemoteService {
     signal.throwIfAborted()
     const asker = this.authenticate()
     const parsed = parseBackfillRequest(request)
+    const authorize = (): void => { this.assertWorkspaceWriter(asker, signal) }
     try {
+      authorize()
       const summary = await this.ctx.memory.backfillWorkspaceMemory({
         ...(parsed.force ? { force: true } : {}),
         spaceId: asker.spaceId,
         principalId: asker.principalId,
+        signal,
+        authorize,
+        sources: workspaceSources(this.ctx, {
+          caller: asker,
+          signal,
+          authorize,
+          sharedRevision: (id, revision) => this.sharedRevision(asker, id, revision),
+        }),
       })
-      signal.throwIfAborted()
+      authorize()
       return summary
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -1846,19 +1865,28 @@ export class KnowledgeController extends TypertRemoteService {
     const owners = this.candidateOwners(asker, owner, unboundSessions)
     const scopes = this.explorerScopes(asker, owners, parsed.layer, unboundSessions)
     try {
-      const [factPage, edgesRaw, rawSummaries, rawAliases] = await Promise.all([
-        this.ctx.memory.listFacts({
-          resident: owner,
-          scopes,
-          includeArchived: parsed.includeArchived,
-          includePaused: true,
-          limit: 500,
-        }),
+      const readFacts = async (): Promise<MemoryFact[]> => {
+        const items: MemoryFact[] = []
+        let after: FactId | undefined
+        do {
+          this.assertAsker(asker)
+          signal.throwIfAborted()
+          const page = await this.ctx.memory.listFacts({
+            resident: owner, scopes, includeArchived: parsed.includeArchived, includePaused: true, limit: 500, after,
+          })
+          if (page.next !== undefined && page.next === after) throw unavailable('memory-search')
+          items.push(...page.items)
+          after = page.next
+        } while (after !== undefined)
+        return items
+      }
+      const [records, edgesRaw, rawSummaries, rawAliases] = await Promise.all([
+        readFacts(),
         optionalMemoryRead(
           () => this.ctx.memory.listEdges(owner, {
             scopes,
             includeInvalidated: parsed.includeArchived,
-            limit: 500,
+            limit: Number.MAX_SAFE_INTEGER,
           }),
           [],
         ),
@@ -1872,9 +1900,10 @@ export class KnowledgeController extends TypertRemoteService {
         ),
       ])
       signal.throwIfAborted()
-      const facts = factPage.items.map(fact => serializeFact(fact, owner))
+      this.assertAsker(asker)
+      const facts = records.map(fact => serializeFact(fact, owner))
       const edges = edgesRaw.map(serializeEdge)
-      const entities = mergeEntitySummaries(rawSummaries, facts, edges)
+      const entities = mergeEntitySummaries(asker.spaceId, rawSummaries, facts, edges)
       const aliases = rawAliases.map(serializeEntityAlias)
       const stamp = new Date().toISOString().slice(0, 10)
       if (parsed.format === 'json') {
@@ -1985,25 +2014,49 @@ export class KnowledgeController extends TypertRemoteService {
     this.authenticate()
     requireEmptyRequest(request)
     const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined) throw unavailable('memory-search')
     try {
-      if (engine !== undefined) {
-        const snapshot = await engine.getEngineStatus()
-        signal.throwIfAborted()
-        return sanitizeEngineStatus(snapshot)
-      }
-      return defaultOfflineEngineStatus()
+      const snapshot = await engine.getEngineStatus()
+      signal.throwIfAborted()
+      return sanitizeEngineStatus(snapshot)
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
     }
   }
 
   /**
-   * Update non-secret Orsus memory engine settings (storage mode, role overrides from configured Orsus models,
-   * and experimental switches). Rejects any credential or API key fields.
+   * Read progress without a database probe or token-usage query.
+   * @param request - Empty object request.
+   * @param signal - Cancellation for this call.
+   * @returns Local retrieval runtime, downloads and background reindex status.
+   * @throws RemoteError when unsigned, invalid, or progress is unavailable.
+   */
+  @Remote
+  async getLocalModelStatus(
+    request: MemoryExplorerEmptyRequest,
+    signal: AbortSignal,
+  ): Promise<MemoryExplorerEngineStatus['localModel']> {
+    signal.throwIfAborted()
+    this.authenticate()
+    requireEmptyRequest(request)
+    const engine = this.ctx.get('memoryEngine')
+    if (engine?.getLocalModelStatus === undefined) throw unavailable('memory-search')
+    try {
+      const status = await engine.getLocalModelStatus()
+      signal.throwIfAborted()
+      return sanitizeLocalModel(status)
+    } catch (error) {
+      this.mapMemoryError(error, signal, 'memory-search')
+    }
+  }
+
+  /**
+   * Apply storage or model changes to the active engine. The response omits the PostgreSQL URL.
+   * Explicit SSL and pool settings override URL parameters and require the URL in the same request.
    * @param request - validated settings patch.
    * @param signal - cancellation for this call.
    * @returns updated engine status snapshot.
-   * @throws RemoteError when unsigned, invalid, or persisting settings fails.
+   * @throws RemoteError when unsigned, invalid, or applying settings fails.
    */
   @Remote
   async updateEngineSettings(
@@ -2017,31 +2070,18 @@ export class KnowledgeController extends TypertRemoteService {
     const normalizedPostgresUrl = parsed.postgresUrl === undefined
       ? undefined
       : applyPostgresConnectionParams(parsed.postgresUrl, parsed.sslMode, parsed.maxPoolSize)
+    if (engine === undefined) throw unavailable('publication')
+    if (normalizedPostgresUrl === undefined && (parsed.sslMode !== undefined || parsed.maxPoolSize !== undefined)) {
+      throw badRequest()
+    }
     try {
-      if (engine !== undefined) {
-        const updated = await engine.updateEngineSettings({
-          ...(parsed.storageMode === undefined ? {} : { storageMode: parsed.storageMode }),
-          ...(normalizedPostgresUrl === undefined ? {} : { postgresUrl: normalizedPostgresUrl }),
-          ...(parsed.llmRoleOverrides === undefined ? {} : { llmRoleOverrides: parsed.llmRoleOverrides }),
-        })
-        signal.throwIfAborted()
-        return {
-          ...sanitizeEngineStatus(updated),
-          ...(parsed.sslMode === undefined ? {} : { postgresSslMode: parsed.sslMode }),
-          ...(parsed.maxPoolSize === undefined ? {} : { postgresMaxPoolSize: parsed.maxPoolSize }),
-        }
-      }
-      const fallback = defaultOfflineEngineStatus()
-      return {
-        ...fallback,
-        storageMode: parsed.storageMode ?? fallback.storageMode,
-        ...(parsed.sslMode === undefined ? {} : { postgresSslMode: parsed.sslMode }),
-        ...(parsed.maxPoolSize === undefined ? {} : { postgresMaxPoolSize: parsed.maxPoolSize }),
-        llm: {
-          ...fallback.llm,
-          roleOverrides: parsed.llmRoleOverrides ?? fallback.llm.roleOverrides,
-        },
-      }
+      const updated = await engine.updateEngineSettings({
+        ...(parsed.storageMode === undefined ? {} : { storageMode: parsed.storageMode }),
+        ...(normalizedPostgresUrl === undefined ? {} : { postgresUrl: normalizedPostgresUrl }),
+        ...(parsed.llmRoleOverrides === undefined ? {} : { llmRoleOverrides: parsed.llmRoleOverrides }),
+      })
+      signal.throwIfAborted()
+      return sanitizeEngineStatus(updated)
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
     }
@@ -2083,7 +2123,7 @@ export class KnowledgeController extends TypertRemoteService {
         ok: result.ok,
         ...(result.latencyMs === undefined ? {} : { latencyMs: result.latencyMs }),
         ...(sanitizedHostDisplay === undefined ? {} : { sanitizedHostDisplay }),
-        detail: formatCleanMemoryText(redactPostgresCredentials(result.detail)),
+        detail: cleanEngineDetail(result.detail),
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
@@ -2095,7 +2135,7 @@ export class KnowledgeController extends TypertRemoteService {
    * @param request - local model lifecycle action and optional pack/tier/mirror overrides.
    * @param signal - cancellation for this call.
    * @returns updated engine status snapshot reflecting Tier 0 / Tier 1 state.
-   * @throws RemoteError when unsigned, invalid, or the local model action fails.
+   * @throws RemoteError when unsigned, invalid, or the engine cannot perform the requested operation.
    */
   @Remote
   async manageLocalModel(
@@ -2106,70 +2146,43 @@ export class KnowledgeController extends TypertRemoteService {
     this.authenticate()
     const parsed = parseLocalModelActionRequest(request)
     const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined) throw unavailable('publication')
     try {
-      if (engine === undefined) return defaultOfflineEngineStatus()
-      const extended = engine as typeof engine & {
-        readonly verifyLocalModelPack?: (input?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' }) => Promise<EngineStatusSnapshot>
-        readonly removeLocalModelPack?: (input?: { readonly tier?: 'tier1_eco' | 'tier1_balanced' }) => Promise<EngineStatusSnapshot>
-        readonly cancelLocalModelReindex?: () => Promise<EngineStatusSnapshot>
+      let next: EngineStatusSnapshot | undefined
+      const tier = parsed.tier === undefined ? undefined : { tier: parsed.tier }
+      switch (parsed.action) {
+        case 'download':
+          next = await engine.downloadLocalModelPack?.({
+            ...tier,
+            ...(parsed.packId === undefined ? {} : { packId: parsed.packId }),
+            ...(parsed.provisionRuntimeIfMissing === undefined
+              ? {}
+              : { provisionRuntimeIfMissing: parsed.provisionRuntimeIfMissing }),
+            ...(parsed.mirror === undefined ? {} : { mirror: parsed.mirror }),
+          })
+          break
+        case 'cancel':
+          next = await engine.cancelLocalModelDownload?.()
+          break
+        case 'verify':
+          next = await engine.verifyLocalModelPack?.(tier)
+          break
+        case 'remove-pack':
+          next = await engine.removeLocalModelPack?.(tier)
+          break
+        case 'cancel-reindex':
+          next = await engine.cancelLocalModelReindex?.()
+          break
+        case 'unload':
+        case 'clear-cache':
+          next = await engine.unloadLocalModelPack?.({ clearCache: parsed.action === 'clear-cache' })
+          break
+        default:
+          return assertNever(parsed.action)
       }
-      if (parsed.action === 'download' && typeof engine.downloadLocalModelPack === 'function') {
-        const next = await engine.downloadLocalModelPack({
-          ...(parsed.tier === undefined ? {} : { tier: parsed.tier }),
-          ...(parsed.packId === undefined ? {} : { packId: parsed.packId }),
-          ...(parsed.provisionRuntimeIfMissing === undefined
-            ? {}
-            : { provisionRuntimeIfMissing: parsed.provisionRuntimeIfMissing }),
-          ...(parsed.mirror === undefined ? {} : { mirror: parsed.mirror }),
-        })
-        signal.throwIfAborted()
-        return sanitizeEngineStatus(next)
-      }
-      if (parsed.action === 'cancel' && typeof engine.cancelLocalModelDownload === 'function') {
-        const next = await engine.cancelLocalModelDownload()
-        signal.throwIfAborted()
-        return sanitizeEngineStatus(next)
-      }
-      if (parsed.action === 'verify') {
-        if (typeof extended.verifyLocalModelPack === 'function') {
-          const next = await extended.verifyLocalModelPack(parsed.tier === undefined ? undefined : { tier: parsed.tier })
-          signal.throwIfAborted()
-          return sanitizeEngineStatus(next)
-        }
-        if (typeof engine.runDoctor === 'function') {
-          await engine.runDoctor()
-        }
-        const status = await engine.getEngineStatus()
-        signal.throwIfAborted()
-        return sanitizeEngineStatus(status)
-      }
-      if (parsed.action === 'remove-pack') {
-        if (typeof extended.removeLocalModelPack === 'function') {
-          const next = await extended.removeLocalModelPack(parsed.tier === undefined ? undefined : { tier: parsed.tier })
-          signal.throwIfAborted()
-          return sanitizeEngineStatus(next)
-        }
-        if (typeof engine.unloadLocalModelPack === 'function') {
-          const next = await engine.unloadLocalModelPack({ clearCache: true })
-          signal.throwIfAborted()
-          return sanitizeEngineStatus(next)
-        }
-      }
-      if (parsed.action === 'cancel-reindex') {
-        if (typeof extended.cancelLocalModelReindex === 'function') {
-          const next = await extended.cancelLocalModelReindex()
-          signal.throwIfAborted()
-          return sanitizeEngineStatus(next)
-        }
-      }
-      if ((parsed.action === 'unload' || parsed.action === 'clear-cache') && typeof engine.unloadLocalModelPack === 'function') {
-        const next = await engine.unloadLocalModelPack({ clearCache: parsed.action === 'clear-cache' })
-        signal.throwIfAborted()
-        return sanitizeEngineStatus(next)
-      }
-      const status = await engine.getEngineStatus()
       signal.throwIfAborted()
-      return sanitizeEngineStatus(status)
+      if (next === undefined) throw unavailable('publication')
+      return sanitizeEngineStatus(next)
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
     }
@@ -2191,28 +2204,11 @@ export class KnowledgeController extends TypertRemoteService {
     this.authenticate()
     requireEmptyRequest(request)
     const engine = this.ctx.get('memoryEngine')
+    if (engine?.runDoctor === undefined) throw unavailable('memory-search')
     try {
-      if (engine !== undefined && typeof engine.runDoctor === 'function') {
-        const report = await engine.runDoctor()
-        signal.throwIfAborted()
-        return {
-          status: report.status,
-          checkedAt: report.checkedAt,
-          database: { ...report.database, detail: formatCleanMemoryText(report.database.detail) },
-          models: { ...report.models, detail: formatCleanMemoryText(report.models.detail) },
-          indexes: { ...report.indexes, detail: formatCleanMemoryText(report.indexes.detail) },
-          ...(report.retainFlush === undefined
-            ? {}
-            : { retainFlush: { ...report.retainFlush, detail: formatCleanMemoryText(report.retainFlush.detail) } }),
-          ...(report.remediationAction === undefined ? {} : { remediationAction: report.remediationAction }),
-        }
-      }
-      if (engine !== undefined) {
-        const status = await engine.getEngineStatus()
-        signal.throwIfAborted()
-        return sanitizeEngineStatus(status).doctor
-      }
-      return defaultOfflineEngineStatus().doctor
+      const report = await engine.runDoctor()
+      signal.throwIfAborted()
+      return sanitizeDoctorReport(report)
     } catch (error) {
       this.mapMemoryError(error, signal, 'memory-search')
     }
@@ -2246,7 +2242,7 @@ export class KnowledgeController extends TypertRemoteService {
         bytes: result.bytes,
         tombstonesCount: result.tombstonesCount,
         createdAt: result.createdAt,
-        detail: formatCleanMemoryText(result.detail),
+        detail: cleanEngineDetail(result.detail),
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -2281,7 +2277,7 @@ export class KnowledgeController extends TypertRemoteService {
         factsPurgedByTombstones: result.factsPurgedByTombstones,
         readBarrierLifted: result.readBarrierLifted,
         restoredAt: result.restoredAt,
-        detail: formatCleanMemoryText(result.detail),
+        detail: cleanEngineDetail(result.detail),
       }
     } catch (error) {
       this.mapMemoryError(error, signal, 'publication')
@@ -2335,11 +2331,8 @@ export class KnowledgeController extends TypertRemoteService {
     if (engine === undefined || typeof engine.listMentalModels !== 'function') {
       return { models: [] }
     }
-    const resident = ResidentId(`space:${asker.spaceId}`)
-    const scopes: readonly MemoryScope[] = [
-      { layer: 'space', id: asker.spaceId },
-      { layer: 'global', id: 'global' },
-    ]
+    const resident = this.memoryOwner(asker.spaceId)
+    const scopes = await this.authorizedScopes(asker, resident, signal)
     try {
       const rows = await engine.listMentalModels(resident, {
         scopes,
@@ -2414,6 +2407,15 @@ export class KnowledgeController extends TypertRemoteService {
     }
   }
 
+  private assertWorkspaceWriter(asker: Asker, signal: AbortSignal): void {
+    signal.throwIfAborted()
+    this.assertAsker(asker)
+    const space = this.ctx.spaceRegistry
+    if (space.getSpace(asker.spaceId)?.lifecycle !== 'active'
+      || !space.listMembers(asker.spaceId).some(member => member.principalId === asker.principalId
+        && member.status === 'active' && member.role !== 'guest')) throw forbidden()
+  }
+
   private memoryOwner(spaceId: string): ResidentId {
     const admission = this.ctx.get('workforceAdmission')
     const safe = this.ctx.residents.list().filter((resident) => {
@@ -2427,48 +2429,19 @@ export class KnowledgeController extends TypertRemoteService {
     return ResidentId(`space:${spaceId}`)
   }
 
-  private async ensureInitialBackfill(asker: Asker, signal: AbortSignal): Promise<void> {
-    if (this.lazyBackfillAttempted) return
-    this.lazyBackfillAttempted = true
-    try {
-      const hasWatermarks = await this.ctx.memory.hasIngestionWatermarks()
-      signal.throwIfAborted()
-      if (!hasWatermarks) {
-        void this.ctx.memory.backfillWorkspaceMemory({
-          spaceId: asker.spaceId,
-          principalId: asker.principalId,
-        }).catch((error: unknown) => {
-          this.ctx.logger.warn(`knowledge: background workspace memory backfill failed: ${String(error)}`)
-        })
-      }
-    } catch (error: unknown) {
-      if (signal.aborted || isAbort(error)) throw error
-      this.ctx.logger.warn(`knowledge: lazy workspace memory backfill failed: ${String(error)}`)
-    }
-  }
-
   private isPrimarySpace(spaceId: string): boolean {
-    const space = this.ctx.spaceRegistry as {
-      listSpaces?(): readonly { readonly id: string; readonly archived?: boolean; readonly lifecycle?: string }[]
-    }
-    if (typeof space.listSpaces !== 'function') return true
-    try {
-      const spaces = space.listSpaces()
-      if (spaces.length === 0) return true
-      const primary = spaces.find(item => item.archived !== true && item.lifecycle !== 'archived') ?? spaces[0]
-      return primary === undefined || primary.id === spaceId
-    } catch (error: unknown) {
-      this.ctx.logger.warn(`knowledge: failed to inspect primary Space for scope resolution: ${String(error)}`)
-      return true
-    }
+    const primary = this.ctx.spaceRegistry.listSpaces().find(space =>
+      !space.deleted && !space.archived && space.lifecycle === 'active')
+    return primary?.id === spaceId
   }
 
   private async unboundLocalSessionIds(asker: Asker, signal: AbortSignal): Promise<readonly string[]> {
+    if (!this.isPrimarySpace(asker.spaceId)) return []
     const cacheKey = `${asker.spaceId}:${asker.principalId}`
     const now = Date.now()
     const cached = this.localSessionCache.get(cacheKey)
     if (cached !== undefined && cached.expiresAt > now) {
-      return this.unboundExplorerSessions(asker, cached.ids).slice(0, 50)
+      return this.unboundExplorerSessions(asker, cached.ids)
     }
 
     const candidates = new Set<string>()
@@ -2496,10 +2469,11 @@ export class KnowledgeController extends TypertRemoteService {
 
     const ids = [...candidates]
     this.localSessionCache.set(cacheKey, { expiresAt: now + UNBOUND_SESSION_CACHE_TTL_MS, ids })
-    return this.unboundExplorerSessions(asker, ids).slice(0, 50)
+    return this.unboundExplorerSessions(asker, ids)
   }
 
   private unboundExplorerSessions(asker: Asker, ids: readonly string[]): readonly string[] {
+    if (!this.isPrimarySpace(asker.spaceId)) return []
     const catalog = this.ctx.spaceRegistry.sessionCatalog(asker.principalId)
     const managed = new Set([...catalog.managedSessionIds, ...catalog.bindings.map(binding => binding.sessionId)])
     return ids.filter(id => !managed.has(id))
@@ -2579,12 +2553,14 @@ export class KnowledgeController extends TypertRemoteService {
     const effectiveLayers = explicitLayers !== undefined && explicitLayers.length > 0
       ? explicitLayers
       : (layer === 'all' ? undefined : [layer])
+    const residentIds = new Set<string>(this.ctx.residents.list().map(item => item.id))
+    const previousAgentScopes = [...boundSessions, ...unboundSessions].filter(id => !residentIds.has(id))
     const canonical = resolveCanonicalMemoryScopes({
       principalId: asker.principalId,
       spaceId: asker.spaceId,
       projectId: asker.spaceId,
       extraSessionIds: [...boundSessions, ...unboundSessions, `space:${asker.spaceId}`],
-      extraResidentIds: owners,
+      extraResidentIds: [...owners, ...previousAgentScopes],
       includeDefaultWorkspaceFallback: this.isPrimarySpace(asker.spaceId),
       ...(effectiveLayers === undefined ? {} : { layers: effectiveLayers }),
     })
@@ -2604,19 +2580,56 @@ export class KnowledgeController extends TypertRemoteService {
   }
 
   private explorerSourceSession(asker: Asker): SessionId {
-    const firstSession = [...allowedSessions(this.ctx.spaceRegistry, asker.principalId, asker.spaceId)][0]
-    return SessionId(firstSession ?? `explorer:${asker.spaceId}`)
+    return SessionId(`explorer:${asker.spaceId}:${randomUUID()}`)
+  }
+
+  private async authorizedScopes(asker: Asker, owner: ResidentId, signal: AbortSignal): Promise<readonly MemoryScope[]> {
+    const sessions = await this.unboundLocalSessionIds(asker, signal)
+    signal.throwIfAborted()
+    this.assertAsker(asker)
+    return this.explorerScopes(asker, this.candidateOwners(asker, owner, sessions), 'all', sessions)
+  }
+
+  private async factScope(asker: Asker, owner: ResidentId, factId: string, signal: AbortSignal): Promise<MemoryScope> {
+    const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined) throw unavailable('memory-search')
+    const scopes = await this.authorizedScopes(asker, owner, signal)
+    const history = await engine.getBitemporalHistory(owner, factId, { scopes })
+    const target = history.versions.find(version => version.factId === factId)
+    if (target === undefined || !scopes.some(s => s.layer === target.scope.layer && s.id === target.scope.id)) throw notFound()
+    signal.throwIfAborted()
+    this.assertAsker(asker)
+    return target.scope
+  }
+
+  private async procedure(asker: Asker, owner: ResidentId, id: string, signal: AbortSignal): Promise<EngineProceduralSkillItem> {
+    const engine = this.ctx.get('memoryEngine')
+    if (engine === undefined) throw unavailable('memory-search')
+    const scopes = await this.authorizedScopes(asker, owner, signal)
+    const matches = (await engine.listProceduralSkills(owner, scopes)).filter(item =>
+      item.procedureId === id && scopes.some(s => s.layer === item.scope.layer && s.id === item.scope.id))
+    signal.throwIfAborted()
+    this.assertAsker(asker)
+    const target = matches[0]
+    if (target === undefined || matches.length !== 1) throw notFound()
+    return target
   }
 
   private async forAuthorizedOwner<T>(
     asker: Asker,
     primary: ResidentId,
     signal: AbortSignal,
-    action: (owner: ResidentId) => Promise<T>,
+    action: (owner: ResidentId, scopes?: readonly MemoryScope[]) => Promise<T>,
   ): Promise<T> {
     const unboundSessions = await this.unboundLocalSessionIds(asker, signal)
+    const owners = this.candidateOwners(asker, primary, unboundSessions)
+    this.assertAsker(asker)
+    signal.throwIfAborted()
+    if (this.ctx.get('memoryEngine') !== undefined) {
+      return action(primary, this.explorerScopes(asker, owners, 'all', unboundSessions))
+    }
     let lastNotFound: unknown
-    for (const candidate of this.candidateOwners(asker, primary, unboundSessions)) {
+    for (const candidate of owners) {
       try {
         return await action(candidate)
       } catch (error) {
@@ -2638,6 +2651,10 @@ export class KnowledgeController extends TypertRemoteService {
   ): never {
     if (signal.aborted) signal.throwIfAborted()
     if (isAbort(error) || error instanceof RemoteError) throw error
+    if (error instanceof Error && 'code' in error) {
+      if (error.code === 'NOT_FOUND') throw notFound()
+      if (error.code === 'VALIDATION_FAILED') throw badRequest()
+    }
     if (error instanceof MemoryError) {
       if (error.code === 'MEMORY_FACT_NOT_FOUND' || error.code === 'MEMORY_PROCEDURE_NOT_FOUND') throw notFound()
       if (error.code === 'MEMORY_FORBIDDEN') throw forbidden()
@@ -3265,7 +3282,7 @@ function parseUpdateEntityRequest(value: unknown): {
   assertAllowedKeys(value, new Set(['entityName', 'entityType', 'summary']))
   const entityName = requiredString(value.entityName, 160)
   const entityType = optionalString(value.entityType, 64)
-  const summary = optionalString(value.summary, 2000)
+  const summary = value.summary === undefined ? undefined : optionalString(value.summary, 2000) ?? ''
   if (entityType === undefined && summary === undefined) throw badRequest()
   return {
     entityName,
@@ -3393,19 +3410,16 @@ function applyPostgresConnectionParams(
   maxPoolSize?: number,
 ): string {
   if (sslMode === undefined && maxPoolSize === undefined) return connectionString
+  let parsed: URL
   try {
-    const parsed = new URL(connectionString)
-    if (sslMode !== undefined && !parsed.searchParams.has('sslmode')) {
-      parsed.searchParams.set('sslmode', sslMode)
-    }
-    if (maxPoolSize !== undefined && !parsed.searchParams.has('pool_max')) {
-      parsed.searchParams.set('pool_max', String(maxPoolSize))
-    }
-    return parsed.toString()
-  } catch (_invalidUrl) {
-    // Keep original connection string when non-URI libpq syntax is supplied.
-    return connectionString
+    parsed = new URL(connectionString)
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error
+    throw badRequest()
   }
+  if (sslMode !== undefined) parsed.searchParams.set('sslmode', sslMode)
+  if (maxPoolSize !== undefined) parsed.searchParams.set('pool_max', String(maxPoolSize))
+  return parsed.toString()
 }
 
 function sanitizePostgresHostDisplay(connectionString: string): string | undefined {
@@ -3423,8 +3437,12 @@ function sanitizePostgresHostDisplay(connectionString: string): string | undefin
 
 function redactPostgresCredentials(text: string): string {
   return text
-    .replace(/\b(postgres(?:ql)?:\/\/)([^:@/\s]+):([^@/\s]+)@/giu, '$1***:***@')
+    .replace(/\b(postgres(?:ql)?:\/\/)[^/\s?#]*@/giu, '$1***:***@')
     .replace(/\bpassword\s*=\s*([^\s;]+)/giu, 'password=***')
+}
+
+function cleanEngineDetail(detail: string): string {
+  return formatCleanMemoryText(redactPostgresCredentials(detail))
 }
 
 function parseReviewProcedureRequest(value: unknown): MemoryExplorerReviewProcedureRequest {
@@ -3510,6 +3528,10 @@ function parseTestPostgresRequest(value: unknown): MemoryExplorerTestPostgresReq
     ...(sslMode === undefined ? {} : { sslMode }),
     ...(maxPoolSize === undefined ? {} : { maxPoolSize }),
   }
+}
+
+function assertNever(action: never): never {
+  throw new Error(`Unhandled local model action ${String(action)}`)
 }
 
 function parseLocalModelActionRequest(value: unknown): MemoryExplorerLocalModelActionRequest {
@@ -3766,15 +3788,6 @@ async function optionalMemoryRead<T>(read: () => Promise<T>, fallback: T): Promi
   }
 }
 
-async function optionalEngineCall<T>(call: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await call()
-  } catch (_engineErr: unknown) {
-    // Extended engine probes degrade gracefully when backed by legacy/mock providers or offline state.
-    return fallback
-  }
-}
-
 function versionToMemoryFact(version: EngineBitemporalFactVersion): MemoryFact {
   const trust: MemoryExplorerTrust = version.epistemicKind === 'observed_fact' || version.epistemicKind === 'declared_policy'
     ? 'verified'
@@ -3801,7 +3814,7 @@ function versionToMemoryFact(version: EngineBitemporalFactVersion): MemoryFact {
     ...(version.retentionStatus === 'archived' ? { archivedAt: new Date(version.recordedTo ?? version.recordedFrom) } : {}),
     ...(version.supersedesFactId === null ? {} : { supersedesFactId: FactId(version.supersedesFactId) }),
     source: { session: SessionId(firstSource), seq: 0 },
-    trust,
+    trust: version.trust ?? trust,
   }
 }
 
@@ -3831,41 +3844,39 @@ function serializeDeletionReceipt(receipt: EngineDeletionClosureReceipt): Memory
   }
 }
 
-function sanitizeReindexStatus(raw: unknown): MemoryExplorerReindexStatus | undefined {
-  if (!plain(raw)) return undefined
-  const phase = raw.phase
-  if (phase !== 'idle' && phase !== 'running' && phase !== 'completed' && phase !== 'cancelled' && phase !== 'error') {
-    return undefined
-  }
-  const tierOrNull = (val: unknown): 'tier0_zero_download' | 'tier1_eco' | 'tier1_balanced' | null =>
-    val === 'tier0_zero_download' || val === 'tier1_eco' || val === 'tier1_balanced' ? val : null
+function sanitizeLocalModel(model: EngineStatusSnapshot['localModel']): MemoryExplorerEngineStatus['localModel'] {
+  const { reindex } = model
   return {
-    jobId: typeof raw.jobId === 'string' ? raw.jobId : null,
-    phase,
-    fromTier: tierOrNull(raw.fromTier),
-    toTier: tierOrNull(raw.toTier),
-    fromSpaceId: typeof raw.fromSpaceId === 'string' ? raw.fromSpaceId : null,
-    toSpaceId: typeof raw.toSpaceId === 'string' ? raw.toSpaceId : null,
-    processedItems: typeof raw.processedItems === 'number' && Number.isFinite(raw.processedItems) ? raw.processedItems : 0,
-    totalItems: typeof raw.totalItems === 'number' && Number.isFinite(raw.totalItems) ? raw.totalItems : 0,
-    percent: typeof raw.percent === 'number' && Number.isFinite(raw.percent) ? raw.percent : 0,
-    startedAt: typeof raw.startedAt === 'string' ? raw.startedAt : null,
-    completedAt: typeof raw.completedAt === 'string' ? raw.completedAt : null,
-    error: typeof raw.error === 'string' ? formatCleanMemoryText(raw.error) : null,
+    ...model,
+    ...(reindex === undefined || reindex.error === null
+      ? {}
+      : { reindex: { ...reindex, error: cleanEngineDetail(reindex.error) } }),
+    ...(model.unsupportedReason === undefined
+      ? {}
+      : { unsupportedReason: formatCleanMemoryText(model.unsupportedReason) }),
+    ...(model.tiers === undefined
+      ? {}
+      : {
+        tiers: model.tiers.map(item => ({
+          ...item,
+          ...(item.ineligibleReason === undefined
+            ? {}
+            : { ineligibleReason: formatCleanMemoryText(item.ineligibleReason) }),
+        })),
+      }),
+    ...(model.errorMessage === undefined
+      ? {}
+      : { errorMessage: cleanEngineDetail(model.errorMessage) }),
   }
 }
 
 function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEngineStatus {
-  const rawLocal = snapshot.localModel as EngineStatusSnapshot['localModel'] & {
-    readonly reindex?: unknown
-    readonly verified?: unknown
-  }
-  const reindex = sanitizeReindexStatus(rawLocal.reindex)
-  const verified = typeof rawLocal.verified === 'boolean' ? rawLocal.verified : undefined
   return {
     storageMode: snapshot.storageMode,
     ...(snapshot.embeddedPath === undefined ? {} : { embeddedPath: snapshot.embeddedPath }),
     postgresConfigured: snapshot.postgresConfigured,
+    ...(snapshot.postgresSslMode === undefined ? {} : { postgresSslMode: snapshot.postgresSslMode }),
+    ...(snapshot.postgresMaxPoolSize === undefined ? {} : { postgresMaxPoolSize: snapshot.postgresMaxPoolSize }),
     ...(snapshot.postgresHostDisplay === undefined ? {} : { postgresHostDisplay: redactPostgresCredentials(snapshot.postgresHostDisplay) }),
     ...(snapshot.tokenUsage === undefined
       ? {}
@@ -3891,68 +3902,22 @@ function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEng
       roleOverrides: { ...snapshot.llm.roleOverrides },
       offlineFallbackActive: snapshot.llm.offlineFallbackActive,
     },
-    localModel: {
-      ...snapshot.localModel,
-      ...(verified === undefined ? {} : { verified }),
-      ...(reindex === undefined ? {} : { reindex }),
-      ...(snapshot.localModel.unsupportedReason === undefined
-        ? {}
-        : { unsupportedReason: formatCleanMemoryText(snapshot.localModel.unsupportedReason) }),
-      ...(snapshot.localModel.tiers === undefined
-        ? {}
-        : {
-          tiers: snapshot.localModel.tiers.map(item => ({
-            ...item,
-            ...(item.ineligibleReason === undefined
-              ? {}
-              : { ineligibleReason: formatCleanMemoryText(item.ineligibleReason) }),
-          })),
-        }),
-      ...(snapshot.localModel.errorMessage === undefined
-        ? {}
-        : { errorMessage: formatCleanMemoryText(snapshot.localModel.errorMessage) }),
-    },
-    doctor: {
-      status: snapshot.doctor.status,
-      checkedAt: snapshot.doctor.checkedAt,
-      database: { ...snapshot.doctor.database, detail: formatCleanMemoryText(snapshot.doctor.database.detail) },
-      models: { ...snapshot.doctor.models, detail: formatCleanMemoryText(snapshot.doctor.models.detail) },
-      indexes: { ...snapshot.doctor.indexes, detail: formatCleanMemoryText(snapshot.doctor.indexes.detail) },
-      ...(snapshot.doctor.retainFlush === undefined
-        ? {}
-        : { retainFlush: { ...snapshot.doctor.retainFlush, detail: formatCleanMemoryText(snapshot.doctor.retainFlush.detail) } }),
-      ...(snapshot.doctor.remediationAction === undefined ? {} : { remediationAction: snapshot.doctor.remediationAction }),
-    },
+    localModel: sanitizeLocalModel(snapshot.localModel),
+    doctor: sanitizeDoctorReport(snapshot.doctor),
   }
 }
 
-function defaultOfflineEngineStatus(): MemoryExplorerEngineStatus {
-  const checkedAt = new Date().toISOString()
+function sanitizeDoctorReport(report: EngineStatusSnapshot['doctor']): MemoryExplorerDoctorReport {
   return {
-    storageMode: 'embedded',
-    postgresConfigured: false,
-    llm: {
-      configured: false,
-      availableModels: [],
-      roleOverrides: {},
-      offlineFallbackActive: false,
-    },
-    localModel: {
-      tier: 'tier0_bm25',
-      diskMb: 0,
-      ramMb: 0,
-      maxRecommendedDiskMb: 600,
-      maxRecommendedRamMb: 1024,
-      lowRamProtected: false,
-      state: 'ready',
-    },
-    doctor: {
-      status: 'degraded',
-      checkedAt,
-      database: { ready: true, detail: 'Embedded local storage ready' },
-      models: { ready: false, degraded: true, detail: 'LLM_NOT_CONFIGURED: configure a model in Orsus Settings' },
-      indexes: { ready: true, detail: 'FTS5 lexical index ready' },
-    },
+    status: report.status,
+    checkedAt: report.checkedAt,
+    database: { ...report.database, detail: cleanEngineDetail(report.database.detail) },
+    models: { ...report.models, detail: cleanEngineDetail(report.models.detail) },
+    indexes: { ...report.indexes, detail: cleanEngineDetail(report.indexes.detail) },
+    ...(report.retainFlush === undefined
+      ? {}
+      : { retainFlush: { ...report.retainFlush, detail: cleanEngineDetail(report.retainFlush.detail) } }),
+    ...(report.remediationAction === undefined ? {} : { remediationAction: report.remediationAction }),
   }
 }
 
@@ -4232,6 +4197,7 @@ function serializeProceduralSkill(skill: EngineProceduralSkillItem): MemoryExplo
   const parsedEnv = parseEnvironmentFingerprint(skill.environmentFingerprint)
   return {
     procedureId: skill.procedureId,
+    ...(skill.backedByCuaFact === true ? { backedByCuaFact: true } : {}),
     scopeLayer: skill.scope.layer,
     scopeId: skill.scope.id,
     goalType: formatCleanMemoryText(skill.goalType),
@@ -4369,30 +4335,30 @@ function buildGovernanceQueue(
 }
 
 function mergeEntitySummaries(
+  spaceId: string,
   stored: readonly MemoryEntitySummary[],
   facts: readonly MemoryExplorerFact[],
   edges: readonly MemoryExplorerEdge[],
 ): readonly MemoryExplorerEntitySummary[] {
   const byKey = new Map<string, MemoryExplorerEntitySummary>()
-  for (const item of stored) {
+  const profiles = [...stored].sort((a, b) =>
+    Number(b.scopeId === spaceId) - Number(a.scopeId === spaceId) || b.updatedAt.localeCompare(a.updatedAt))
+  for (const item of profiles) {
     const key = item.entityName.trim().toLowerCase()
-    if (key.length === 0) continue
-    const existing = byKey.get(key)
-    if (existing === undefined || item.mentionCount > existing.mentionCount) {
-      byKey.set(key, {
-        entityName: item.entityName,
-        entityType: item.entityType,
-        summary: item.summary,
-        mentionCount: item.mentionCount,
-        updatedAt: item.updatedAt,
-      })
-    }
+    if (key.length === 0 || byKey.has(key)) continue
+    byKey.set(key, {
+      entityName: item.entityName,
+      entityType: item.entityType,
+      summary: item.summary,
+      mentionCount: item.mentionCount,
+      updatedAt: item.updatedAt,
+    })
   }
   const fallbackFacts = new Map<string, { name: string; statements: string[]; count: number; latest: string }>()
   const touch = (rawName: string, note: string, stamp: string): void => {
     const name = rawName.trim()
     const key = name.toLowerCase()
-    if (key.length < 2 || byKey.has(key)) return
+    if (key.length < 2) return
     const cur = fallbackFacts.get(key) ?? { name, statements: [], count: 0, latest: stamp }
     cur.count += 1
     if (stamp > cur.latest) cur.latest = stamp
@@ -4409,8 +4375,14 @@ function mergeEntitySummaries(
     touch(edge.sourceEntity, note, edge.validFrom)
     touch(edge.targetEntity, note, edge.validFrom)
   }
-  for (const entry of fallbackFacts.values()) {
-    byKey.set(entry.name.toLowerCase(), {
+  const savedKeys = new Set(byKey.keys())
+  for (const [key, entry] of fallbackFacts) {
+    const profile = byKey.get(key)
+    if (profile !== undefined) {
+      byKey.set(key, { ...profile, mentionCount: Math.max(profile.mentionCount, entry.count) })
+      continue
+    }
+    byKey.set(key, {
       entityName: entry.name,
       entityType: 'concept',
       summary: entry.statements.join(' · ').slice(0, 320),
@@ -4419,7 +4391,9 @@ function mergeEntitySummaries(
     })
   }
   return [...byKey.values()]
-    .sort((left, right) => right.mentionCount - left.mentionCount || right.updatedAt.localeCompare(left.updatedAt))
+    .sort((left, right) => Number(savedKeys.has(right.entityName.trim().toLowerCase()))
+      - Number(savedKeys.has(left.entityName.trim().toLowerCase()))
+      || right.mentionCount - left.mentionCount || right.updatedAt.localeCompare(left.updatedAt))
     .slice(0, 120)
 }
 

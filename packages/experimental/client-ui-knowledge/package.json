@@ -63,6 +63,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-experimental-memory": "workspace:*",
+    "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-query": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",
@@ -82,6 +83,7 @@
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
     "@moonweaveai/orsus-experimental-workforce": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/orsus-session": "workspace:*",
     "@moonweaveai/orsus-session-query": "workspace:*",
     "@moonweaveai/orsus-space": "workspace:*",

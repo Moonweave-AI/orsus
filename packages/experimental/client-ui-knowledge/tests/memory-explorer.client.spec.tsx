@@ -362,6 +362,26 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(screen.queryByRole('button', { name: en['memory.loadMore'] })).toBeNull()
   })
 
+  it('searches only committed input and collapses changes before the next frame', async () => {
+    const queries: string[] = []
+    const port = makePort({ listMemories: async (request: MemoryExplorerListRequest) => {
+      if (request.search !== undefined) queries.push(request.search)
+      return { ok: true, value: sampleSnapshot }
+    } })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText('Project Atlas deploys on PostgreSQL 16.')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['memory.nav.search']) }))
+    const input = await screen.findByRole('textbox', { name: en['memory.palette.title'] })
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: 'tuandui' } })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(queries).toEqual([])
+    fireEvent.change(input, { target: { value: '团队' } })
+    fireEvent.compositionEnd(input)
+    fireEvent.change(input, { target: { value: '团队 A' } })
+    await waitFor(() => { expect(queries).toEqual(['团队 A']) })
+  })
+
   it('cancels superseded searches, retries failures, and opens a remote result outside the loaded page', async () => {
     let finishOld: ((value: { ok: true; value: MemoryExplorerSnapshot }) => void) | undefined
     let oldSignal: AbortSignal | undefined
@@ -393,6 +413,24 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     const inspector = await screen.findByLabelText(en['memory.aria.detail'])
     expect(inspector.textContent).toContain(found.statement)
     expect(port.getFactHistory).toHaveBeenCalledWith({ factId: found.id }, expect.any(AbortSignal))
+  })
+
+  it('reports a failed graph snapshot as a memory read and renders the graph on retry', async () => {
+    let fail = true
+    const port = makePort({ listMemories: vi.fn(async (request: MemoryExplorerListRequest) => {
+      if (request.lite !== true && fail) {
+        fail = false
+        return { ok: false as const, error: { code: 'knowledge/unavailable', message: 'unavailable', details: { stage: 'memory-search' } } }
+      }
+      return { ok: true as const, value: sampleSnapshot }
+    }) })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText('Project Atlas deploys on PostgreSQL 16.')
+    fireEvent.click(document.querySelector('[data-memory-view-tab="graph"]')!)
+    expect((await screen.findByRole('alert')).textContent).toContain(en['memory.loadError'])
+    fireEvent.click(screen.getByRole('button', { name: en.retry }))
+    const canvas = await screen.findByRole('img', { name: en['memory.aria.graph'] })
+    expect(canvas.getAttribute('data-perf-edges')).toBe('1')
   })
 
   it('reports a failed replacement filter and offers retry instead of a false empty result', async () => {
@@ -795,7 +833,8 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
       ok: true as const,
       value: {
         factId: 'fact-1',
-        versions: [richSnapshot.facts[0]!, sampleSnapshot.facts[2]!],
+        versions: _req.validAt === undefined ? [richSnapshot.facts[0]!, sampleSnapshot.facts[2]!]
+          : _req.validAt === new Date('2026-11-15T10:00').toISOString() ? [sampleSnapshot.facts[2]!] : [],
         lifecycleEvents: [],
         sourceObservations: [
           {
@@ -883,8 +922,16 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
       const historyCall = getFactHistory.mock.calls.find(
         ([req]) => req.factId === 'fact-1' && typeof req.validAt === 'string' && typeof req.recordedAt === 'string',
       )
-      expect(historyCall).toBeTruthy()
+      const instant = new Date('2026-11-15T10:00').toISOString()
+      expect(historyCall?.[0]).toEqual({ factId: 'fact-1', validAt: instant, recordedAt: instant })
+      expect(inspector.textContent).toContain('Project Atlas deploys on MySQL 8.')
     })
+    expect(asOfInput).toHaveProperty('value', '2026-11-15T10:00')
+    fireEvent.change(asOfInput, { target: { value: '2020-01-01T12:34' } })
+    expect(await screen.findByText(en['memory.inspector.asOfEmpty'])).toBeTruthy()
+    expect(inspector.textContent).not.toContain('Project Atlas deploys on MySQL 8.')
+    fireEvent.click(screen.getByRole('button', { name: en['memory.inspector.asOfReset'] }))
+    await waitFor(() => { expect(asOfInput).toHaveProperty('value', '') })
 
     // 2. Deletion closure feedback on forgetting a fact
     fireEvent.click(screen.getByRole('button', { name: en['memory.fact.delete'] }))
@@ -1209,7 +1256,8 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
         expect.any(AbortSignal),
       )
     })
-    expect(await screen.findByText('Restored cleanly; 3 deleted facts stayed purged.')).toBeTruthy()
+    expect((await screen.findAllByText(t('memory.toast.backupRestored', { purged: 3 }))).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Restored cleanly; 3 deleted facts stayed purged.')).toBeNull()
 
     // Switch back to Engine & Models tab and click direct Orsus Model Settings CTA inside LLM_NOT_CONFIGURED banner
     fireEvent.click(screen.getByRole('tab', { name: en['memory.settings.tabRuntime'] }))

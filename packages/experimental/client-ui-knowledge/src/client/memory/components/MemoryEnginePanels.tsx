@@ -9,7 +9,7 @@
  * and optional Backup / Tombstone-safe Restore / Export cards.
  */
 
-import { useEffect, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type {
   MemoryExplorerBackupResult,
@@ -20,10 +20,9 @@ import type {
   MemoryExplorerLocalModelActionRequest,
   MemoryExplorerPostgresSslMode,
   MemoryExplorerRestoreResult,
-  MemoryExplorerTestPostgresRequest,
   MemoryExplorerTestPostgresResult,
-  MemoryExplorerUpdateEngineSettingsRequest,
 } from '../../../types.ts'
+import type { MemoryEngineSettings } from '../state/engine-settings.ts'
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import css from './MemoryWorkspace.module.css'
@@ -31,50 +30,10 @@ import css from './MemoryWorkspace.module.css'
 /** Props for {@link MemoryEnginePanels}. */
 export interface MemoryEnginePanelsProps {
   readonly t: KnowledgeTranslate
-  readonly status: MemoryExplorerEngineStatus
-  /** Unique HTML id prefix so modal and Settings page inputs never collide. */
-  readonly idPrefix?: string | undefined
-  /** When true, also renders Backup/Restore and Export cards inline (used by Settings -> Memory). */
-  readonly includeMaintenanceCards?: boolean | undefined
-  readonly onUpdateEngineSettings?: ((patch: MemoryExplorerUpdateEngineSettingsRequest) => Promise<void>) | undefined
-  readonly onTestPostgresConnection?: (
-    (request: MemoryExplorerTestPostgresRequest) => Promise<MemoryExplorerTestPostgresResult | null>
-  ) | undefined
-  readonly onManageLocalModel?: ((action: MemoryExplorerLocalModelActionRequest) => Promise<void>) | undefined
-  readonly onRunEngineDoctor?: (() => Promise<MemoryExplorerDoctorReport | null>) | undefined
-  readonly onRepairEngine?: ((action: MemoryExplorerDoctorRemediationAction) => Promise<void>) | undefined
-  readonly onCreateBackup?: (() => Promise<MemoryExplorerBackupResult | null>) | undefined
-  readonly onRestoreBackup?: ((backupPath: string) => Promise<MemoryExplorerRestoreResult | null>) | undefined
+  readonly engine: MemoryEngineSettings
+  readonly idPrefix: string
   readonly onExport?: ((format: 'json' | 'markdown') => void) | undefined
   readonly onOpenOrsusModelSettings?: (() => void) | undefined
-}
-
-/** Fallback offline status used before the first `getEngineStatus` reply arrives. */
-export const DEFAULT_ENGINE_STATUS: MemoryExplorerEngineStatus = {
-  storageMode: 'embedded',
-  postgresConfigured: false,
-  llm: {
-    configured: false,
-    availableModels: [],
-    roleOverrides: {},
-    offlineFallbackActive: false,
-  },
-  localModel: {
-    tier: 'tier0_bm25',
-    diskMb: 0,
-    ramMb: 0,
-    maxRecommendedDiskMb: 600,
-    maxRecommendedRamMb: 1024,
-    lowRamProtected: false,
-    state: 'ready',
-  },
-  doctor: {
-    status: 'degraded',
-    checkedAt: '',
-    database: { ready: true, detail: '' },
-    models: { ready: false, degraded: true, detail: '' },
-    indexes: { ready: true, detail: '' },
-  },
 }
 
 const LLM_ROLE_ITEMS: readonly { readonly key: keyof MemoryExplorerLlmRoleOverrides; readonly labelKey: KnowledgeKey }[] = [
@@ -90,6 +49,13 @@ const DOCTOR_STATUS_KEYS: Readonly<Record<MemoryExplorerDoctorReport['status'], 
   degraded: 'memory.settings.doctorStatus.degraded',
   not_ready: 'memory.settings.doctorStatus.not_ready',
 }
+
+const DOCTOR_COMPONENTS = [
+  ['database', 'memory.settings.doctorDb'],
+  ['models', 'memory.settings.doctorModels'],
+  ['indexes', 'memory.settings.doctorIndexes'],
+  ['retainFlush', 'memory.settings.doctorRetainFlush'],
+] as const
 
 const RUNTIME_SOURCE_KEYS: Readonly<
   Record<NonNullable<MemoryExplorerEngineStatus['localModel']['runtimeSource']>, KnowledgeKey>
@@ -125,175 +91,112 @@ function parseSslMode(value: string): MemoryExplorerPostgresSslMode | '' {
   return ''
 }
 
-/**
- * Render the shared Orsus Memory Engine configuration cards (LLM binding, storage backend,
- * local model quality packs + background reindex, doctor health & repair, and optional backups/export).
- * @param props - live engine status, translator, and async mutation callbacks.
- * @returns fragment of settings cards.
- */
-export function MemoryEnginePanels({
-  t,
-  status,
-  idPrefix = 'mem',
-  includeMaintenanceCards = false,
-  onUpdateEngineSettings,
-  onTestPostgresConnection,
-  onManageLocalModel,
-  onRunEngineDoctor,
-  onRepairEngine,
-  onCreateBackup,
-  onRestoreBackup,
-  onExport,
-  onOpenOrsusModelSettings,
-}: MemoryEnginePanelsProps): ReactElement {
-  const [storageDraft, setStorageDraft] = useState<'embedded' | 'postgres'>(status.storageMode)
-  const [pgUrlDraft, setPgUrlDraft] = useState('')
-  const [pgSslDraft, setPgSslDraft] = useState<MemoryExplorerPostgresSslMode | ''>(status.postgresSslMode ?? '')
-  const [pgPoolDraft, setPgPoolDraft] = useState<string>(
-    status.postgresMaxPoolSize !== undefined ? String(status.postgresMaxPoolSize) : '',
+function EngineNotices({ t, engine }: Pick<MemoryEnginePanelsProps, 't' | 'engine'>): ReactElement {
+  return (
+    <>
+      {engine.loadError !== null ? (
+        <div className={css.inlineNotice} role="alert">
+          <span>{engine.loadError}</span>
+          <button type="button" className={css.actionBtn} onClick={engine.refresh}>{t('retry')}</button>
+        </div>
+      ) : engine.status === null ? <p role="status">{t('memory.loading')}</p> : null}
+    </>
   )
-  const [testingPg, setTestingPg] = useState(false)
+}
+
+/**
+ * Render actions only after the authorized engine reports its active configuration.
+ * @param props - Settings handlers, current status and optional standalone export action.
+ * @returns Engine panels and inline status notices.
+ */
+export function MemoryEnginePanels(props: MemoryEnginePanelsProps): ReactElement {
+  const { engine, t } = props
+  return (
+    <>
+      <EngineNotices t={t} engine={engine} />
+      {engine.status !== null && <EngineControls {...props} status={engine.status} />}
+    </>
+  )
+}
+
+function EngineControls({
+  t, engine, status, idPrefix, onExport, onOpenOrsusModelSettings,
+}: MemoryEnginePanelsProps & { readonly status: MemoryExplorerEngineStatus }): ReactElement {
+  const { pending, downloading, actionError, onManageLocalModel, onUpdateEngineSettings } = engine
+  const busy = pending !== null || downloading
+  const testingPg = pending === 'probe'
+  const [mode, setMode] = useState<'embedded' | 'postgres'>()
+  const storageDraft = mode ?? status.storageMode
+  const [pgUrlDraft, setPgUrlDraft] = useState('')
+  const [sslOverride, setSslOverride] = useState<MemoryExplorerPostgresSslMode | ''>()
+  const [poolOverride, setPoolOverride] = useState<string>()
+  const url = pgUrlDraft.trim()
+  const pgSslDraft = sslOverride ?? (url ? '' : status.postgresSslMode ?? '')
+  const pgPoolDraft = poolOverride ?? (url ? '' : status.postgresMaxPoolSize?.toString() ?? '')
   const [pgTestResult, setPgTestResult] = useState<MemoryExplorerTestPostgresResult | null>(null)
-  const [savingEngine, setSavingEngine] = useState(false)
-  const [runningDoctor, setRunningDoctor] = useState(false)
-  const [repairingEngine, setRepairingEngine] = useState(false)
-  const [busyLocalModel, setBusyLocalModel] = useState(false)
-  const [creatingBackup, setCreatingBackup] = useState(false)
-  const [lastBackup, setLastBackup] = useState<MemoryExplorerBackupResult | null>(null)
-  const [restorePathDraft, setRestorePathDraft] = useState('')
-  const [restoringBackup, setRestoringBackup] = useState(false)
-  const [lastRestore, setLastRestore] = useState<MemoryExplorerRestoreResult | null>(null)
+  const probeRevision = useRef(0)
 
-  useEffect(() => {
-    setStorageDraft(status.storageMode)
-  }, [status.storageMode])
+  const clearProbe = (): void => {
+    probeRevision.current++
+    setPgTestResult(null)
+  }
 
-  useEffect(() => {
-    if (status.postgresSslMode !== undefined) setPgSslDraft(status.postgresSslMode)
-  }, [status.postgresSslMode])
+  const resetPostgresDraft = (): void => {
+    clearProbe()
+    setPgUrlDraft('')
+    setSslOverride(undefined)
+    setPoolOverride(undefined)
+  }
 
-  useEffect(() => {
-    if (status.postgresMaxPoolSize !== undefined) setPgPoolDraft(String(status.postgresMaxPoolSize))
-  }, [status.postgresMaxPoolSize])
-
-  const parsedPoolSize = (): number | undefined => {
-    const n = Number.parseInt(pgPoolDraft.trim(), 10)
-    return Number.isInteger(n) && n >= 1 && n <= 128 ? n : undefined
+  const pool = pgPoolDraft.trim() === '' ? undefined : Number(pgPoolDraft)
+  const invalidPool = pool !== undefined && (!Number.isInteger(pool) || pool < 1 || pool > 128)
+  const needsUrl = !url && (sslOverride !== undefined || poolOverride !== undefined || !status.postgresConfigured)
+  const options = {
+    ...(pgSslDraft === '' ? {} : { sslMode: pgSslDraft }),
+    ...(pool === undefined ? {} : { maxPoolSize: pool }),
   }
 
   const handleSaveStorage = async (): Promise<void> => {
-    if (onUpdateEngineSettings === undefined || savingEngine) return
-    setSavingEngine(true)
-    try {
-      const pool = parsedPoolSize()
-      await onUpdateEngineSettings({
-        storageMode: storageDraft,
-        ...(storageDraft === 'postgres' && pgUrlDraft.trim().length > 0
-          ? { postgresUrl: pgUrlDraft.trim() }
-          : {}),
-        ...(storageDraft === 'postgres' && pgSslDraft !== '' ? { sslMode: pgSslDraft } : {}),
-        ...(storageDraft === 'postgres' && pool !== undefined ? { maxPoolSize: pool } : {}),
-      })
-    } finally {
-      setSavingEngine(false)
+    if (busy || (storageDraft === 'postgres' && (invalidPool || needsUrl))) return
+    const result = await onUpdateEngineSettings({
+      storageMode: storageDraft,
+      ...(storageDraft === 'postgres' && url ? { postgresUrl: url, ...options } : {}),
+    })
+    if (result !== null) {
+      resetPostgresDraft()
+      setMode(undefined)
     }
   }
 
   const handleTestPg = async (): Promise<void> => {
-    if (onTestPostgresConnection === undefined || testingPg || pgUrlDraft.trim().length === 0) return
-    setTestingPg(true)
-    setPgTestResult(null)
-    try {
-      const pool = parsedPoolSize()
-      const res = await onTestPostgresConnection({
-        connectionString: pgUrlDraft.trim(),
-        ...(pgSslDraft !== '' ? { sslMode: pgSslDraft } : {}),
-        ...(pool === undefined ? {} : { maxPoolSize: pool }),
-      })
-      setPgTestResult(res ?? null)
-    } finally {
-      setTestingPg(false)
-    }
+    if (busy || !url || invalidPool) return
+    clearProbe()
+    const revision = probeRevision.current
+    const result = await engine.onTestPostgresConnection({ connectionString: url, ...options })
+    if (probeRevision.current === revision) setPgTestResult(result)
   }
 
   const handleRoleOverrideChange = async (role: keyof MemoryExplorerLlmRoleOverrides, value: string): Promise<void> => {
-    if (onUpdateEngineSettings === undefined || savingEngine) return
-    setSavingEngine(true)
-    try {
-      const nextEntries = Object.entries(status.llm.roleOverrides).filter(([key]) => key !== role)
-      if (value.length > 0) nextEntries.push([role, value])
-      const nextOverrides: MemoryExplorerLlmRoleOverrides = Object.fromEntries(nextEntries)
-      await onUpdateEngineSettings({ llmRoleOverrides: nextOverrides })
-    } finally {
-      setSavingEngine(false)
-    }
+    const nextEntries = Object.entries(status.llm.roleOverrides).filter(([key]) => key !== role)
+    if (value.length > 0) nextEntries.push([role, value])
+    await onUpdateEngineSettings({ llmRoleOverrides: Object.fromEntries(nextEntries) })
   }
 
-  const handleLocalModelAction = async (
+  const handleLocalModelAction = (
     action: MemoryExplorerLocalModelActionRequest['action'],
     tier?: 'tier1_eco' | 'tier1_balanced',
-  ): Promise<void> => {
-    if (onManageLocalModel === undefined || busyLocalModel) return
-    setBusyLocalModel(true)
-    try {
-      await onManageLocalModel({
-        action,
-        ...(tier === undefined ? {} : { tier }),
-        ...(action === 'download' && tier !== undefined ? { provisionRuntimeIfMissing: true } : {}),
-      })
-    } finally {
-      setBusyLocalModel(false)
-    }
+  ): void => {
+    void onManageLocalModel({
+      action,
+      ...(tier === undefined ? {} : { tier }),
+      ...(action === 'download' && tier !== undefined ? { provisionRuntimeIfMissing: true } : {}),
+    })
   }
 
-  const handleDoctor = async (): Promise<void> => {
-    if (onRunEngineDoctor === undefined || runningDoctor) return
-    setRunningDoctor(true)
-    try {
-      await onRunEngineDoctor()
-    } finally {
-      setRunningDoctor(false)
-    }
-  }
-
-  const handleRepair = async (action: MemoryExplorerDoctorRemediationAction): Promise<void> => {
-    if (onRepairEngine === undefined || repairingEngine) return
-    setRepairingEngine(true)
-    try {
-      await onRepairEngine(action)
-    } finally {
-      setRepairingEngine(false)
-    }
-  }
-
-  const handleBackup = async (): Promise<void> => {
-    if (onCreateBackup === undefined || creatingBackup) return
-    setCreatingBackup(true)
-    try {
-      const res = await onCreateBackup()
-      if (res !== null) {
-        setLastBackup(res)
-        setRestorePathDraft(res.backupPath)
-      }
-    } finally {
-      setCreatingBackup(false)
-    }
-  }
-
-  const handleRestore = async (): Promise<void> => {
-    const trimmed = restorePathDraft.trim()
-    if (onRestoreBackup === undefined || restoringBackup || trimmed.length === 0) return
-    setRestoringBackup(true)
-    try {
-      const res = await onRestoreBackup(trimmed)
-      if (res !== null) setLastRestore(res)
-    } finally {
-      setRestoringBackup(false)
-    }
-  }
-
-  const localStateText = status.localModel.state === 'downloading'
-    ? t('memory.settings.localState.downloading', { pct: Math.round(status.localModel.progressPercent ?? 0) })
+  const localStateText = downloading
+    ? t('memory.settings.localState.downloading', {
+      pct: status.localModel.state === 'downloading' ? Math.round(status.localModel.progressPercent ?? 0) : 0,
+    })
     : status.localModel.state === 'loading'
       ? t('memory.settings.localState.loading')
       : status.localModel.state === 'not_downloaded'
@@ -302,9 +205,24 @@ export function MemoryEnginePanels({
           ? t('memory.settings.localState.error')
           : t('memory.settings.localState.ready')
 
-  const defaultModelDisplay = status.llm.configured && status.llm.defaultModel !== undefined
-    ? `${status.llm.defaultProvider !== undefined ? `${status.llm.defaultProvider} / ` : ''}${status.llm.defaultModel}`
-    : t('memory.settings.llmOfflineLabel')
+  const { llm } = status
+  const modelOptions = useMemo(() => {
+    const routes = new Map<string, string>()
+    for (const option of llm.availableModels) {
+      routes.set(`${option.provider}/${option.model}`, `${option.provider} / ${option.label ?? option.model}`)
+    }
+    return {
+      routes,
+      options: Array.from(routes, ([route, label]) => <option key={route} value={route}>{label}</option>),
+    }
+  }, [llm.availableModels])
+  const first = llm.availableModels[0]
+  const useFirst = llm.configured && (llm.defaultProvider === undefined || llm.defaultModel === undefined) && first !== undefined
+  const defaultModelDisplay = useFirst
+    ? `${first.provider} / ${first.model}`
+    : llm.configured && llm.defaultModel !== undefined
+      ? `${llm.defaultProvider !== undefined ? `${llm.defaultProvider} / ` : ''}${llm.defaultModel}`
+      : t('memory.settings.llmOfflineLabel')
 
   const reindex = status.localModel.reindex
 
@@ -335,10 +253,12 @@ export function MemoryEnginePanels({
             )}
           </div>
         )}
+        {actionError?.action === 'settings' && <p className={css.inlineNotice} role="alert">{actionError.message}</p>}
         <p className={css.inspSub}>{t('memory.settings.llmNoKeysNote')}</p>
+        <p className={css.inspSub}>{t('memory.settings.runtimeScope')}</p>
         <dl className={css.propList}>
           <div className={css.propRow}>
-            <dt className={css.propKey}>{t('memory.settings.llmDefaultLabel')}</dt>
+            <dt className={css.propKey}>{t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmDefaultLabel')}</dt>
             <dd className={`${css.propVal} ${css.propMono}`}>{defaultModelDisplay}</dd>
           </div>
         </dl>
@@ -353,10 +273,10 @@ export function MemoryEnginePanels({
             </button>
           </div>
         )}
-        {status.llm.availableModels.length > 0 && (
+        {(modelOptions.routes.size > 0 || Object.keys(llm.roleOverrides).length > 0) && (
           <div className={css.formRow2}>
             {LLM_ROLE_ITEMS.map(({ key, labelKey }) => {
-              const currentValue = status.llm.roleOverrides[key] ?? ''
+              const currentValue = llm.roleOverrides[key] ?? ''
               return (
                 <div key={key} className={css.formField}>
                   <label className={css.filterLabel} htmlFor={`${idPrefix}-llm-role-${key}`}>
@@ -365,19 +285,19 @@ export function MemoryEnginePanels({
                   <select
                     id={`${idPrefix}-llm-role-${key}`}
                     className={css.nativeSelect}
-                    disabled={savingEngine}
+                    disabled={busy}
                     value={currentValue}
                     onChange={(e) => { void handleRoleOverrideChange(key, e.target.value) }}
                   >
-                    <option value="">{t('memory.settings.llmUseDefault')}</option>
-                    {status.llm.availableModels.map((option) => {
-                      const route = `${option.provider}/${option.model}`
-                      return (
-                        <option key={route} value={route}>
-                          {option.label ?? route}
-                        </option>
-                      )
-                    })}
+                    <option value="">
+                      {key === 'judge' && llm.roleOverrides.resolver !== undefined
+                        ? t('memory.settings.llmUseResolver', { model: llm.roleOverrides.resolver })
+                        : t(useFirst ? 'memory.settings.llmCatalogFallback' : 'memory.settings.llmUseDefault')}
+                    </option>
+                    {currentValue && !modelOptions.routes.has(currentValue) && (
+                      <option value={currentValue}>{t('memory.settings.llmOutsideCatalog', { model: currentValue })}</option>
+                    )}
+                    {modelOptions.options}
                   </select>
                 </div>
               )
@@ -401,7 +321,9 @@ export function MemoryEnginePanels({
               <div className={css.propRow}>
                 <dt className={css.propKey}>{t('memory.settings.usageCost')}</dt>
                 <dd className={`${css.propVal} ${css.propMono}`}>
-                  {`$${status.tokenUsage.estimatedCostUsd.toFixed(4)}`}
+                  {status.tokenUsage.estimatedCostUsd > 0
+                    ? `$${status.tokenUsage.estimatedCostUsd.toFixed(4)}`
+                    : t('memory.settings.usageCostUnavailable')}
                 </dd>
               </div>
             </dl>
@@ -424,7 +346,8 @@ export function MemoryEnginePanels({
             name={`${idPrefix}-storage-mode`}
             value="embedded"
             checked={storageDraft === 'embedded'}
-            onChange={() => { setStorageDraft('embedded'); setPgTestResult(null) }}
+            disabled={pending === 'storage'}
+            onChange={() => { setMode('embedded'); resetPostgresDraft() }}
           />
           <span className={css.storageOptionBody}>
             <span className={css.storageOptionTitle}>{t('memory.settings.storageEmbedded')}</span>
@@ -444,7 +367,8 @@ export function MemoryEnginePanels({
             name={`${idPrefix}-storage-mode`}
             value="postgres"
             checked={storageDraft === 'postgres'}
-            onChange={() => { setStorageDraft('postgres') }}
+            disabled={pending === 'storage'}
+            onChange={() => { setMode('postgres') }}
           />
           <span className={css.storageOptionBody}>
             <span className={css.storageOptionTitle}>{t('memory.settings.storagePostgres')}</span>
@@ -466,7 +390,8 @@ export function MemoryEnginePanels({
               className={css.inspEditInput}
               value={pgUrlDraft}
               placeholder={t('memory.settings.storagePostgresPlaceholder')}
-              onChange={(e) => { setPgUrlDraft(e.target.value) }}
+              disabled={pending === 'storage'}
+              onChange={(e) => { clearProbe(); setPgUrlDraft(e.target.value) }}
             />
             <div className={css.formRow2}>
               <div className={css.formField}>
@@ -477,7 +402,8 @@ export function MemoryEnginePanels({
                   id={`${idPrefix}-pg-ssl`}
                   className={css.nativeSelect}
                   value={pgSslDraft}
-                  onChange={(e) => { setPgSslDraft(parseSslMode(e.target.value)) }}
+                  disabled={pending === 'storage'}
+                  onChange={(e) => { clearProbe(); setSslOverride(parseSslMode(e.target.value)) }}
                 >
                   <option value="">{t('memory.settings.sslMode.fromUrl')}</option>
                   {SSL_MODE_OPTIONS.map(opt => (
@@ -494,13 +420,16 @@ export function MemoryEnginePanels({
                   type="number"
                   min={1}
                   max={128}
-                  placeholder="10"
+                  placeholder="20"
                   className={css.inspEditInput}
                   value={pgPoolDraft}
-                  onChange={(e) => { setPgPoolDraft(e.target.value) }}
+                  aria-invalid={invalidPool}
+                  disabled={pending === 'storage'}
+                  onChange={(e) => { clearProbe(); setPoolOverride(e.target.value) }}
                 />
               </div>
             </div>
+            {invalidPool && <p className={css.inspSub} role="alert">{t('memory.settings.poolError')}</p>}
             <p className={css.inspSub}>{t('memory.settings.postgresSafeNotice')}</p>
             {pgTestResult !== null && (
               <div role="status" data-postgres-test-result="">
@@ -520,7 +449,7 @@ export function MemoryEnginePanels({
               <button
                 type="button"
                 className={css.actionBtn}
-                disabled={testingPg || pgUrlDraft.trim().length === 0}
+                disabled={busy || !url || invalidPool}
                 onClick={() => { void handleTestPg() }}
               >
                 {testingPg ? t('memory.settings.testingConnection') : t('memory.settings.testConnection')}
@@ -528,7 +457,7 @@ export function MemoryEnginePanels({
               <button
                 type="button"
                 className={`${css.actionBtn} ${css.actionBtnAccent}`}
-                disabled={savingEngine || (pgUrlDraft.trim().length === 0 && !status.postgresConfigured)}
+                disabled={busy || invalidPool || needsUrl}
                 onClick={() => { void handleSaveStorage() }}
               >
                 {t('memory.settings.saveStorage')}
@@ -542,7 +471,7 @@ export function MemoryEnginePanels({
             <button
               type="button"
               className={`${css.actionBtn} ${css.actionBtnAccent}`}
-              disabled={savingEngine}
+              disabled={busy}
               onClick={() => { void handleSaveStorage() }}
             >
               {t('memory.settings.saveStorage')}
@@ -550,6 +479,9 @@ export function MemoryEnginePanels({
           </div>
         )}
 
+        {(actionError?.action === 'storage' || actionError?.action === 'probe') && (
+          <p className={css.inlineNotice} role="alert">{actionError.message}</p>
+        )}
         {status.migration?.migratedFromLegacy === true && (
           <p className={css.inspSub}>
             {t('memory.settings.migratedNotice', { count: status.migration.migratedFactsCount ?? 0 })}
@@ -562,12 +494,12 @@ export function MemoryEnginePanels({
         <div className={css.settingsCardHead}>
           <h3 className={css.settingsCardTitle}>{t('memory.settings.localModelHeading')}</h3>
           <div className={css.actionRow}>
-            {status.localModel.verified === true && (
+            {status.localModel.tier === 'tier1_local_pack' && status.localModel.verified === true && (
               <span className={css.statusBadge} data-tone="ready">{t('memory.settings.packVerified')}</span>
             )}
             <span
               className={css.statusBadge}
-              data-tone={status.localModel.state === 'error' ? 'error' : status.localModel.state === 'ready' ? 'ready' : undefined}
+              data-tone={downloading ? undefined : status.localModel.state === 'error' ? 'error' : status.localModel.state === 'ready' ? 'ready' : undefined}
             >
               {localStateText}
             </span>
@@ -575,13 +507,17 @@ export function MemoryEnginePanels({
         </div>
 
         <div className={css.storageOptionBody}>
-          <span className={css.storageOptionTitle}>{t('memory.settings.tier0Title')}</span>
+          <span className={css.storageOptionTitle}>
+            {t('memory.settings.tier0Title')}
+            {status.localModel.tier === 'tier0_bm25' && ` · ${t('memory.settings.tierActive')}`}
+          </span>
           <span className={css.inspSub}>{t('memory.settings.tier0Desc')}</span>
         </div>
 
         <div className={css.storageOptionBody}>
           <span className={css.storageOptionTitle}>
-            {status.localModel.packName ?? t('memory.settings.tier1Title')}
+            {status.localModel.tier === 'tier1_local_pack' && status.localModel.packName !== undefined
+              ? status.localModel.packName : t('memory.settings.tier1Title')}
           </span>
           <span className={css.inspSub}>
             {t('memory.settings.tier1Budget', {
@@ -611,21 +547,23 @@ export function MemoryEnginePanels({
               .map((entry) => {
                 const isEco = entry.tier === 'tier1_eco'
                 const tierId = isEco ? 'tier1_eco' : 'tier1_balanced'
+                const active = status.localModel.tier === 'tier1_local_pack' && status.localModel.resolvedHardwareTier === tierId
                 return (
                   <div
                     key={entry.tier}
                     className={css.storageOption}
-                    data-selected={entry.installed || undefined}
+                    data-selected={active || undefined}
                     data-local-tier={entry.tier}
                   >
                     <span className={css.storageOptionBody}>
                       <span className={css.storageOptionTitle}>
                         {isEco ? t('memory.settings.tierEcoTitle') : t('memory.settings.tierBalancedTitle')}
                         {entry.recommended ? ` · ${t('memory.settings.tierRecommended')}` : ''}
-                        {entry.installed ? ` · ${t('memory.settings.tierInstalled')}` : ''}
+                        {active ? ` · ${t('memory.settings.tierActive')}`
+                          : entry.installed ? ` · ${t('memory.settings.tierInstalled')}` : ''}
                       </span>
                       <span className={css.inspSub}>
-                        {isEco ? t('memory.settings.tierEcoDesc') : t('memory.settings.tierBalancedDesc')}
+                        {t('memory.settings.tierEstimate', { disk: entry.diskMb, ram: entry.ramMb })}
                       </span>
                       <div className={css.chipRow}>
                         {entry.verified === true && (
@@ -640,31 +578,41 @@ export function MemoryEnginePanels({
                       )}
                     </span>
                     <div className={css.actionRow}>
-                      {!entry.installed && status.localModel.state !== 'downloading' && (
+                      {!entry.installed && !downloading && (
                         <button
                           type="button"
                           className={css.actionBtn}
-                          disabled={busyLocalModel || !entry.eligible}
-                          onClick={() => { void handleLocalModelAction('download', tierId) }}
+                          disabled={busy || !entry.eligible}
+                          onClick={() => { handleLocalModelAction('download', tierId) }}
                         >
                           {isEco ? t('memory.settings.downloadTierEco') : t('memory.settings.downloadTierBalanced')}
                         </button>
                       )}
-                      {entry.installed && status.localModel.state !== 'downloading' && (
+                      {entry.installed && !downloading && (
                         <>
+                          {!active && (
+                            <button
+                              type="button"
+                              className={css.actionBtn}
+                              disabled={busy || !entry.eligible}
+                              onClick={() => { handleLocalModelAction('download', tierId) }}
+                            >
+                              {t('memory.settings.activateTier')}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className={css.actionBtn}
-                            disabled={busyLocalModel}
-                            onClick={() => { void handleLocalModelAction('verify', tierId) }}
+                            disabled={busy}
+                            onClick={() => { handleLocalModelAction('verify', tierId) }}
                           >
                             {t('memory.settings.verifyPack')}
                           </button>
                           <button
                             type="button"
                             className={`${css.actionBtn} ${css.actionBtnDanger}`}
-                            disabled={busyLocalModel}
-                            onClick={() => { void handleLocalModelAction('remove-pack', tierId) }}
+                            disabled={busy}
+                            onClick={() => { handleLocalModelAction('remove-pack', tierId) }}
                           >
                             {t('memory.settings.removePack')}
                           </button>
@@ -685,8 +633,8 @@ export function MemoryEnginePanels({
                 <button
                   type="button"
                   className={css.actionBtn}
-                  disabled={busyLocalModel}
-                  onClick={() => { void handleLocalModelAction('cancel-reindex') }}
+                  disabled={busy}
+                  onClick={() => { handleLocalModelAction('cancel-reindex') }}
                 >
                   {t('memory.settings.cancelReindex')}
                 </button>
@@ -741,15 +689,15 @@ export function MemoryEnginePanels({
           </p>
         )}
 
-        {status.localModel.state === 'downloading' && (
+        {downloading && (
           <div className={css.formField}>
             <progress
               className={css.progressTrack}
               aria-label={t('memory.settings.downloadProgress')}
-              value={status.localModel.progressPercent ?? 0}
+              value={status.localModel.state === 'downloading' ? status.localModel.progressPercent : undefined}
               max={100}
             />
-            {status.localModel.downloadedMb !== undefined && status.localModel.totalMb !== undefined && (
+            {status.localModel.state === 'downloading' && status.localModel.downloadedMb !== undefined && status.localModel.totalMb !== undefined && (
               <span className={css.inspSub}>
                 {t('memory.settings.downloadBytes', {
                   downloaded: Math.round(status.localModel.downloadedMb),
@@ -760,17 +708,20 @@ export function MemoryEnginePanels({
           </div>
         )}
 
-        {status.localModel.errorMessage !== undefined && (
+        {actionError !== null && ['download', 'verify', 'remove-pack', 'cancel', 'cancel-reindex', 'unload', 'clear-cache'].includes(actionError.action) && (
+          <p className={css.inlineNotice} role="alert">{actionError.message}</p>
+        )}
+        {!downloading && status.localModel.errorMessage !== undefined && (
           <p className={css.inspSub} role="alert">{status.localModel.errorMessage}</p>
         )}
 
         <div className={css.actionRow}>
-          {status.localModel.state === 'downloading' ? (
+          {downloading ? (
             <button
               type="button"
               className={css.actionBtn}
-              disabled={busyLocalModel}
-              onClick={() => { void handleLocalModelAction('cancel') }}
+              disabled={pending !== null && pending !== 'download'}
+              onClick={() => { handleLocalModelAction('cancel') }}
             >
               {t('memory.settings.cancelDownload')}
             </button>
@@ -781,8 +732,8 @@ export function MemoryEnginePanels({
                 <button
                   type="button"
                   className={css.actionBtn}
-                  disabled={busyLocalModel}
-                  onClick={() => { void handleLocalModelAction('download') }}
+                  disabled={busy}
+                  onClick={() => { handleLocalModelAction('download') }}
                 >
                   {t('memory.settings.downloadPack')}
                 </button>
@@ -792,16 +743,16 @@ export function MemoryEnginePanels({
                   <button
                     type="button"
                     className={css.actionBtn}
-                    disabled={busyLocalModel}
-                    onClick={() => { void handleLocalModelAction('unload') }}
+                    disabled={busy}
+                    onClick={() => { handleLocalModelAction('unload') }}
                   >
                     {t('memory.settings.unloadPack')}
                   </button>
                   <button
                     type="button"
                     className={`${css.actionBtn} ${css.actionBtnDanger}`}
-                    disabled={busyLocalModel}
-                    onClick={() => { void handleLocalModelAction('clear-cache') }}
+                    disabled={busy}
+                    onClick={() => { handleLocalModelAction('clear-cache') }}
                   >
                     {t('memory.settings.clearPackCache')}
                   </button>
@@ -826,52 +777,32 @@ export function MemoryEnginePanels({
             <button
               type="button"
               className={css.actionBtn}
-              disabled={runningDoctor}
-              onClick={() => { void handleDoctor() }}
+              disabled={busy}
+              onClick={() => { void engine.onRunEngineDoctor() }}
             >
-              {runningDoctor ? t('memory.settings.doctorRunning') : t('memory.settings.doctorRun')}
+              {pending === 'doctor' ? t('memory.settings.doctorRunning') : t('memory.settings.doctorRun')}
             </button>
           </div>
         </div>
+        {(actionError?.action === 'doctor' || actionError?.action === 'repair') && (
+          <p className={css.inlineNotice} role="alert">{actionError.message}</p>
+        )}
         <div className={css.doctorGrid}>
-          <div className={css.doctorCell}>
-            <span className={css.filterLabel}>{t('memory.settings.doctorDb')}</span>
-            <span className={css.inspSub}>
-              {status.doctor.database.ready
-                ? t('memory.settings.doctorStatus.ready')
-                : t('memory.settings.doctorStatus.not_ready')}
-            </span>
-          </div>
-          <div className={css.doctorCell}>
-            <span className={css.filterLabel}>{t('memory.settings.doctorModels')}</span>
-            <span className={css.inspSub}>
-              {status.doctor.models.ready
-                ? (status.doctor.models.degraded === true
-                  ? t('memory.settings.doctorStatus.degraded')
-                  : t('memory.settings.doctorStatus.ready'))
-                : t('memory.settings.doctorStatus.not_ready')}
-            </span>
-          </div>
-          <div className={css.doctorCell}>
-            <span className={css.filterLabel}>{t('memory.settings.doctorIndexes')}</span>
-            <span className={css.inspSub}>
-              {status.doctor.indexes.ready
-                ? t('memory.settings.doctorStatus.ready')
-                : t('memory.settings.doctorStatus.not_ready')}
-            </span>
-          </div>
-          {status.doctor.retainFlush !== undefined && (
-            <div className={css.doctorCell} data-doctor-retain-flush="">
-              <span className={css.filterLabel}>{t('memory.settings.doctorRetainFlush')}</span>
-              <span className={css.inspSub}>
-                {status.doctor.retainFlush.ready
-                  ? (status.doctor.retainFlush.degraded === true
-                    ? t('memory.settings.doctorStatus.degraded')
-                    : t('memory.settings.doctorStatus.ready'))
-                  : t('memory.settings.doctorStatus.not_ready')}
-              </span>
-            </div>
-          )}
+          {DOCTOR_COMPONENTS.map(([key, label]) => {
+            const result = status.doctor[key]
+            if (result === undefined) return null
+            const state = !result.ready ? 'not_ready' : result.degraded === true ? 'degraded' : 'ready'
+            const detail = key === 'models' && result.ready && status.localModel.state === 'ready'
+              && status.localModel.resolvedHardwareTier === 'tier0_zero_download' && status.localModel.remediationAction === 'none'
+              ? t('memory.settings.tier0Desc') : result.detail
+            return (
+              <div key={key} className={css.doctorCell} data-doctor-retain-flush={key === 'retainFlush' ? '' : undefined}>
+                <span className={css.filterLabel}>{t(label)}</span>
+                <span className={css.inspSub}>{t(DOCTOR_STATUS_KEYS[state])}</span>
+                {state !== 'ready' && detail && <span className={css.inspSub}>{detail}</span>}
+              </div>
+            )
+          })}
         </div>
         {(() => {
           const remediation = status.doctor.remediationAction ?? status.localModel.remediationAction
@@ -883,10 +814,10 @@ export function MemoryEnginePanels({
               <button
                 type="button"
                 className={`${css.actionBtn} ${css.actionBtnAccent}`}
-                disabled={repairingEngine || onRepairEngine === undefined}
-                onClick={() => { void handleRepair(remediation) }}
+                disabled={busy}
+                onClick={() => { void engine.onRepairEngine(remediation) }}
               >
-                {repairingEngine ? t('memory.settings.doctorRepairing') : t('memory.settings.doctorRepair')}
+                {pending === 'repair' ? t('memory.settings.doctorRepairing') : t('memory.settings.doctorRepair')}
               </button>
             </div>
           )
@@ -894,74 +825,105 @@ export function MemoryEnginePanels({
       </section>
 
       {/* 5. Backups, Tombstone-safe Restore & Export (rendered inline in Settings -> Memory) */}
-      {includeMaintenanceCards && (
+      {onExport !== undefined && (
         <>
-          <section className={css.settingsCard} data-settings-section="backup">
+          <MemoryBackupPanel t={t} engine={engine} idPrefix={idPrefix} inline />
+          <section className={css.settingsCard} data-settings-section="export">
             <div className={css.settingsCardHead}>
-              <h3 className={css.settingsCardTitle}>{t('memory.settings.backupHeading')}</h3>
+              <h3 className={css.settingsCardTitle}>{t('memory.settings.exportHeading')}</h3>
             </div>
-            <p className={css.inspSub}>{t('memory.settings.backupDesc')}</p>
+            <p className={css.inspSub}>{t('memory.settings.exportDesc')}</p>
+            <div className={css.actionRow}>
+              <button type="button" className={css.actionBtn} onClick={() => { onExport('json') }}>
+                {t('memory.toolbar.exportJson')}
+              </button>
+              <button type="button" className={css.actionBtn} onClick={() => { onExport('markdown') }}>
+                {t('memory.toolbar.exportMarkdown')}
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  )
+}
+
+/**
+ * Offer backup and restore only for the currently active embedded database.
+ * @param props - Settings actions and the input prefix of this view.
+ * @returns Backup controls with a restore receipt or an explanation of storage availability.
+ */
+export function MemoryBackupPanel({
+  t, engine, idPrefix, inline,
+}: Pick<MemoryEnginePanelsProps, 't' | 'engine' | 'idPrefix'> & { readonly inline?: boolean }): ReactElement {
+  const [lastBackup, setLastBackup] = useState<MemoryExplorerBackupResult | null>(null)
+  const [restorePathDraft, setRestorePathDraft] = useState('')
+  const [lastRestore, setLastRestore] = useState<MemoryExplorerRestoreResult | null>(null)
+  const busy = engine.pending !== null || engine.downloading
+
+  const handleBackup = async (): Promise<void> => {
+    setLastBackup(null)
+    setLastRestore(null)
+    const result = await engine.onCreateBackup()
+    if (result !== null) {
+      setLastBackup(result)
+      setRestorePathDraft(result.backupPath)
+    }
+  }
+
+  const handleRestore = async (): Promise<void> => {
+    setLastRestore(null)
+    setLastRestore(await engine.onRestoreBackup(restorePathDraft.trim()))
+  }
+
+  return (
+    <section className={inline ? css.settingsCard : css.inspSection} data-settings-section={inline ? 'backup' : 'backup-restore'}>
+      <h3 className={css.settingsCardTitle}>{t('memory.settings.backupHeading')}</h3>
+      {!inline && <EngineNotices t={t} engine={engine} />}
+      {(engine.actionError?.action === 'backup' || engine.actionError?.action === 'restore') && (
+        <p className={css.inlineNotice} role="alert">{engine.actionError.message}</p>
+      )}
+      {engine.status?.storageMode === 'postgres' && <p className={css.inspSub}>{t('memory.settings.embeddedOnly')}</p>}
+      {engine.status?.storageMode === 'embedded' && (
+        <>
+          <p className={css.inspSub}>{t('memory.settings.backupDesc')}</p>
+          <div className={css.actionRow}>
+            <button type="button" className={css.actionBtn} disabled={busy} onClick={() => { void handleBackup() }}>
+              {engine.pending === 'backup' ? t('memory.settings.creatingBackup') : t('memory.settings.createBackup')}
+            </button>
+          </div>
+          {lastBackup !== null && <p className={`${css.inspSub} ${css.propMono}`} role="status">{lastBackup.backupPath}</p>}
+          <div className={css.inlineForm}>
+            <label className={css.filterLabel} htmlFor={`${idPrefix}-restore-path`}>
+              {t('memory.settings.restorePathLabel')}
+            </label>
+            <input
+              id={`${idPrefix}-restore-path`}
+              type="text"
+              className={css.inspEditInput}
+              value={restorePathDraft}
+              disabled={busy}
+              placeholder={t('memory.settings.restorePathPlaceholder')}
+              onChange={(e) => { setLastRestore(null); setRestorePathDraft(e.target.value) }}
+            />
             <div className={css.actionRow}>
               <button
                 type="button"
                 className={css.actionBtn}
-                disabled={creatingBackup || onCreateBackup === undefined}
-                onClick={() => { void handleBackup() }}
+                disabled={busy || restorePathDraft.trim().length === 0}
+                onClick={() => { void handleRestore() }}
               >
-                {creatingBackup ? t('memory.settings.creatingBackup') : t('memory.settings.createBackup')}
+                {engine.pending === 'restore' ? t('memory.settings.restoringAction') : t('memory.settings.restoreAction')}
               </button>
             </div>
-            {lastBackup !== null && (
-              <p className={`${css.inspSub} ${css.propMono}`} role="status">
-                {lastBackup.backupPath}
+            {lastRestore !== null && (
+              <p className={css.inspSub} role="status">
+                {t('memory.toast.backupRestored', { purged: lastRestore.factsPurgedByTombstones })}
               </p>
             )}
-            <div className={css.inlineForm}>
-              <label className={css.filterLabel} htmlFor={`${idPrefix}-restore-path`}>
-                {t('memory.settings.restorePathLabel')}
-              </label>
-              <input
-                id={`${idPrefix}-restore-path`}
-                type="text"
-                className={css.inspEditInput}
-                value={restorePathDraft}
-                placeholder={t('memory.settings.restorePathPlaceholder')}
-                onChange={(e) => { setRestorePathDraft(e.target.value) }}
-              />
-              <div className={css.actionRow}>
-                <button
-                  type="button"
-                  className={css.actionBtn}
-                  disabled={restoringBackup || onRestoreBackup === undefined || restorePathDraft.trim().length === 0}
-                  onClick={() => { void handleRestore() }}
-                >
-                  {restoringBackup ? t('memory.settings.restoringAction') : t('memory.settings.restoreAction')}
-                </button>
-              </div>
-              {lastRestore !== null && (
-                <p className={css.inspSub} role="status">{lastRestore.detail}</p>
-              )}
-            </div>
-          </section>
-
-          {onExport !== undefined && (
-            <section className={css.settingsCard} data-settings-section="export">
-              <div className={css.settingsCardHead}>
-                <h3 className={css.settingsCardTitle}>{t('memory.settings.exportHeading')}</h3>
-              </div>
-              <p className={css.inspSub}>{t('memory.settings.exportDesc')}</p>
-              <div className={css.actionRow}>
-                <button type="button" className={css.actionBtn} onClick={() => { onExport('json') }}>
-                  {t('memory.toolbar.exportJson')}
-                </button>
-                <button type="button" className={css.actionBtn} onClick={() => { onExport('markdown') }}>
-                  {t('memory.toolbar.exportMarkdown')}
-                </button>
-              </div>
-            </section>
-          )}
+          </div>
         </>
       )}
-    </>
+    </section>
   )
 }

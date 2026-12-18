@@ -44,7 +44,7 @@ type PaletteHit = ({ readonly kind: 'fact'; readonly fact: MemoryExplorerFact } 
 }
 
 /**
- * Render the ⌘K search palette with Quick Jump and Ask Memory (RRF+MMR+PPR) tabs.
+ * Search on the next frame after IME composition, or submit an explicit question.
  * @param props - palette visibility, workspace model, Ask Memory state, and jump handlers.
  * @returns portaled palette modal.
  */
@@ -66,6 +66,7 @@ export function MemoryCommandPalette({
 }: MemoryCommandPaletteProps): ReactElement {
   const [tab, setTab] = useState<'jump' | 'ask'>(initialTab)
   const [query, setQuery] = useState('')
+  const [composing, setComposing] = useState(false)
   const [activeIdx, setActiveIdx] = useState(0)
   const [search, setSearch] = useState<{
     readonly query: string
@@ -78,23 +79,29 @@ export function MemoryCommandPalette({
 
   useEffect(() => {
     setSearch(null)
-    if (!open || tab !== 'jump' || needle.length === 0) return
+    if (!open || composing || tab !== 'jump' || needle.length === 0) return
     const controller = new AbortController()
-    void onSearch(needle, controller.signal).then((result) => {
-      if (controller.signal.aborted) return
-      setSearch({
-        query: needle,
-        facts: result.ok ? result.value.facts.map(sanitizeFactForDisplay) : [],
-        error: result.ok ? null : t(failureKey(result.error)),
+    const frame = requestAnimationFrame(() => {
+      void onSearch(needle, controller.signal).then((result) => {
+        if (controller.signal.aborted) return
+        setSearch({
+          query: needle,
+          facts: result.ok ? result.value.facts.map(sanitizeFactForDisplay) : [],
+          error: result.ok ? null : t(failureKey(result.error)),
+        })
+      }, (_error: unknown) => {
+        if (!controller.signal.aborted) setSearch({ query: needle, facts: [], error: t('memory.loadError') })
       })
-    }, (_error: unknown) => {
-      if (!controller.signal.aborted) setSearch({ query: needle, facts: [], error: t('memory.loadError') })
     })
-    return () => { controller.abort() }
-  }, [open, tab, needle, onSearch, retry, t])
+    return () => {
+      cancelAnimationFrame(frame)
+      controller.abort()
+    }
+  }, [open, tab, needle, onSearch, retry, t, composing])
 
   useEffect(() => {
     if (open) {
+      setComposing(false)
       setTab(initialTab)
       setActiveIdx(0)
     }
@@ -132,7 +139,7 @@ export function MemoryCommandPalette({
   }
 
   const handleJumpKey = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (tab !== 'jump') return
+    if (tab !== 'jump' || composing || e.nativeEvent.isComposing || searching || search?.error) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIdx(i => (hits.length === 0 ? 0 : (i + 1) % hits.length))
@@ -147,10 +154,11 @@ export function MemoryCommandPalette({
 
   const handleAskSubmit = (e: FormEvent): void => {
     e.preventDefault()
-    if (query.trim().length === 0 || asking) return
+    if (tab !== 'ask' || composing || query.trim().length === 0 || asking) return
     void onAskMemory(query.trim())
   }
 
+  const evidenceFacts = askResult?.evidenceFacts ?? askResult?.scoreBreakdown ?? []
   const factHits = hits.filter(h => h.kind === 'fact')
   const nodeHits = hits.filter(h => h.kind === 'node')
   const commHits = hits.filter(h => h.kind === 'community')
@@ -198,7 +206,16 @@ export function MemoryCommandPalette({
             placeholder={tab === 'ask' ? t('memory.ask.placeholder') : t('memory.palette.placeholder')}
             aria-label={tab === 'ask' ? t('memory.ask.title') : t('memory.palette.title')}
             onKeyDown={handleJumpKey}
-            onChange={(e) => { setQuery(e.target.value); setActiveIdx(0) }}
+            onCompositionStart={() => { setComposing(true) }}
+            onCompositionEnd={(event) => {
+              setQuery(event.currentTarget.value)
+              setComposing(false)
+            }}
+            onChange={(event) => {
+              if (tab === 'ask' && (asking || askResult !== null)) onClearAsk()
+              setQuery(event.target.value)
+              setActiveIdx(0)
+            }}
           />
           {tab === 'ask' && (
             <button
@@ -395,14 +412,14 @@ export function MemoryCommandPalette({
                     </div>
                   </div>
                 )}
-                {askResult.scoreBreakdown.length > 0 && (
+                {evidenceFacts.length > 0 && (
                   <div className={css.filterSection} data-verified-evidence="">
                     <span className={css.filterLabel}>
                       {t('memory.ask.verifiedHeading', {
-                        count: askResult.verifiedEvidenceCount ?? askResult.scoreBreakdown.length,
+                        count: askResult.verifiedEvidenceCount ?? evidenceFacts.length,
                       })}
                     </span>
-                    {askResult.scoreBreakdown.slice(0, 6).map(item => (
+                    {evidenceFacts.slice(0, 6).map(item => (
                       <button
                         key={item.factId}
                         type="button"

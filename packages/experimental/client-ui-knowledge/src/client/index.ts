@@ -19,6 +19,7 @@ import {
   type MemoryFocusPayload,
 } from './MemoryExplorer.tsx'
 import { MemorySettingsSection } from './memory/components/MemorySettingsSection.tsx'
+import { createEngineReads, EngineReadsContext } from './memory/state/engine-reads.ts'
 import type { KnowledgePort } from './port.ts'
 import { QuestionMode, type KnowledgeTranslate } from './QuestionMode.tsx'
 import { en, NS, zh } from './locales.ts'
@@ -83,6 +84,15 @@ interface OptionalLayoutNavigation {
   readonly selectPanel?: ((id: string) => void) | undefined
 }
 
+function isPanelInfo(value: unknown): value is {
+  getSnapshot(): { readonly activePanelId: string | null }
+  subscribe(listener: () => void): () => void
+} {
+  return typeof value === 'object' && value !== null
+    && 'getSnapshot' in value && typeof value.getSnapshot === 'function'
+    && 'subscribe' in value && typeof value.subscribe === 'function'
+}
+
 function isOptionalMainSlots(value: unknown): value is OptionalMainSlots {
   if (typeof value !== 'object' || value === null) return false
   return 'inject' in value && typeof value.inject === 'function'
@@ -139,6 +149,9 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => unmount, 'client-ui-knowledge: Remote contribution')
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-knowledge: dictionaries')
   const t = ctx.locale.bind(NS)
+  const reads = createEngineReads()
+  const withReads = (child: ReactElement): ReactElement => createElement(EngineReadsContext.Provider, { value: reads }, child)
+  ctx.effect(() => reads.reset, 'client-ui-knowledge: engine status')
   ctx.inject(['remote.knowledgePage'], (scope) => {
     const knowledgePage = scope.remote.knowledgePage
     let active = true
@@ -226,7 +239,7 @@ export async function apply(ctx: Context): Promise<void> {
       const unregisterExplorer = ctx.commandPalette.registerMode({
         id: 'memory-explorer',
         prefix: '#',
-        render: view => createElement(AuthorizedMemoryExplorer, {
+        render: view => withReads(createElement(AuthorizedMemoryExplorer, {
           access,
           port: knowledgePage,
           t,
@@ -237,7 +250,7 @@ export async function apply(ctx: Context): Promise<void> {
             readOptionalSettingsNavigation(ctx)?.openSection?.('models')
           },
           onClose: view.close,
-        }),
+        })),
       })
       return () => {
         active = false
@@ -269,6 +282,29 @@ export async function apply(ctx: Context): Promise<void> {
       signal.throwIfAborted()
       await ctx.uiSpaceOpenSession(SessionId(sessionId), SessionSeq(seq), signal)
     }
+    panelScope.inject(['layout'], (layoutScope) => {
+      const layout = lab.optionalService(layoutScope, 'layout')
+      if (typeof layout !== 'object' || layout === null || !('panelInfo' in layout)) return
+      const info = layout.panelInfo
+      if (!isPanelInfo(info)) return
+      layoutScope.effect(() => {
+        const warm = (): void => {
+          if (info.getSnapshot().activePanelId !== 'settings') return
+          const { signal } = access.getSnapshot()
+          if (signal === undefined || signal.aborted || reads.peek(knowledgePage, signal) !== undefined) return
+          void reads.load(knowledgePage, signal).catch((_preloadError: unknown) => {
+            // Opening Memory starts a foreground retry and reports persistent failures.
+          })
+        }
+        const stopPanel = info.subscribe(warm)
+        const stopAccess = access.subscribe(warm)
+        warm()
+        return () => {
+          stopPanel()
+          stopAccess()
+        }
+      }, 'client-ui-knowledge: preload engine status in Settings')
+    })
     let pendingFocus: MemoryFocusPayload | null = null
     const focusListeners = new Set<() => void>()
     const focusStore = {
@@ -284,10 +320,16 @@ export async function apply(ctx: Context): Promise<void> {
         if (!(event instanceof CustomEvent)) return
         const payload = parseFocusEventDetail(event.detail)
         if (payload === null) return
+        const navigate = readOptionalLayoutNavigation(panelScope)
+        if (navigate?.selectPanel !== undefined) event.preventDefault()
         pendingFocus = payload
         for (const listener of focusListeners) listener()
-        readOptionalLayoutNavigation(panelScope)?.selectPanel?.(MEMORY_EXPLORER_PANEL_ID)
+        navigate?.selectPanel?.(MEMORY_EXPLORER_PANEL_ID)
       }
+      const unsubscribe = access.subscribe(() => {
+        pendingFocus = null
+        for (const listener of focusListeners) listener()
+      })
       window.addEventListener(MEMORY_FOCUS_EVENT, onFocus)
       window.addEventListener(MEMORY_FOCUS_FACT_EVENT, onFocus)
       window.addEventListener('orsus:memory:navigate', onFocus)
@@ -295,12 +337,13 @@ export async function apply(ctx: Context): Promise<void> {
         window.removeEventListener(MEMORY_FOCUS_EVENT, onFocus)
         window.removeEventListener(MEMORY_FOCUS_FACT_EVENT, onFocus)
         window.removeEventListener('orsus:memory:navigate', onFocus)
+        unsubscribe()
         focusListeners.clear()
         pendingFocus = null
       }
     }, 'client-ui-knowledge: deep-link focus listener')
 
-    const PanelView = (): ReactElement => createElement(AuthorizedMemoryExplorer, {
+    const PanelView = (): ReactElement => withReads(createElement(AuthorizedMemoryExplorer, {
       access,
       port: knowledgePage,
       t,
@@ -309,8 +352,8 @@ export async function apply(ctx: Context): Promise<void> {
       onOpenOrsusModelSettings: () => {
         readOptionalSettingsNavigation(panelScope)?.openSection?.('models')
       },
-    })
-    const SettingsMemoryView = (): ReactElement => createElement(AuthorizedMemorySettingsSection, {
+    }))
+    const SettingsMemoryView = (): ReactElement => withReads(createElement(AuthorizedMemorySettingsSection, {
       access,
       port: knowledgePage,
       t,
@@ -320,7 +363,7 @@ export async function apply(ctx: Context): Promise<void> {
       onOpenWorkspace: () => {
         readOptionalLayoutNavigation(panelScope)?.selectPanel?.(MEMORY_EXPLORER_PANEL_ID)
       },
-    })
+    }))
     slots.inject('main', () => registerSlot({
       name: 'main',
       key: MEMORY_EXPLORER_PANEL_ID,

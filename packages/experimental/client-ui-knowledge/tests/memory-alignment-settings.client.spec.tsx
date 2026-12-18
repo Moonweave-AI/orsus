@@ -9,6 +9,7 @@
  * - Settings -> Memory slot registration (`id: 'memory'`, `order: 26`) and standalone MemorySettingsSection
  */
 
+import type { ComponentType } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
@@ -28,9 +29,10 @@ import {
   apply,
   dispatchMemoryFocus,
 } from '../src/client/index.ts'
+import { createEngineReads, EngineReadsContext } from '../src/client/memory/state/engine-reads.ts'
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
+import { DEFAULT_STUB_ENGINE_STATUS, makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 
 vi.mock('@moonweaveai/orsus-experimental-client-ui-knowledge/remote', () => ({ default: {} }))
 
@@ -76,6 +78,7 @@ const baseSnapshot: MemoryExplorerSnapshot = {
   proceduralSkills: [
     {
       procedureId: 'proc-cua-safari',
+      backedByCuaFact: true,
       scopeLayer: 'space',
       scopeId: 'space-track7',
       goalType: 'Export Safari reading list',
@@ -154,14 +157,22 @@ describe('MU-2 engine-to-UI alignment (procedures, flushSession, closure receipt
     expect(screen.getByText('Focus main browser tab')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: en['memory.procedures.supersede'] }))
+    expect(reviewProcedure).not.toHaveBeenCalled()
+    expect(screen.getByText(en['memory.procedures.textOnly'])).toBeTruthy()
+    const editor = screen.getByRole('textbox')
+    fireEvent.change(editor, { target: { value: '\n' } })
+    const save = screen.getByRole('button', { name: en['memory.fact.save'] })
+    expect(save.hasAttribute('disabled')).toBe(true)
+    fireEvent.change(editor, { target: { value: 'Open File\nConfirm export' } })
+    fireEvent.click(save)
     await waitFor(() => {
       expect(reviewProcedure).toHaveBeenCalledWith(
-        { procedureId: 'proc-cua-safari', decision: 'supersede' },
+        { procedureId: 'proc-cua-safari', decision: 'supersede', replacementSteps: ['Open File', 'Confirm export'] },
         expect.any(AbortSignal),
       )
     })
 
-    fireEvent.click(screen.getByRole('button', { name: en['memory.procedures.delete'] }))
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.procedures.delete'] }))
     await waitFor(() => {
       expect(reviewProcedure).toHaveBeenCalledWith(
         { procedureId: 'proc-cua-safari', decision: 'delete' },
@@ -273,22 +284,36 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
       readonly label?: () => string
     }> = []
     const selectPanel = vi.fn()
+    const panelListeners = new Set<() => void>()
+    let activePanelId = 'chat'
+    const settingsViews: ComponentType[] = []
 
     ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }) } as never)
     ctx.provide('commandPalette', { registerMode: () => () => {} } as never)
     const lease = new AbortController()
+    const membership = { signal: lease.signal, revision: 1 }
     ctx.provide('uiSpaceMemberAccess', {
-      getSnapshot: () => ({ signal: lease.signal, revision: 1 }),
+      getSnapshot: () => membership,
       subscribe: () => () => {},
     })
     ctx.provide('remote.knowledgePage', remote)
     ctx.provide('remote', { knowledgePage: remote, $mount: vi.fn(async () => async () => {}) } as never)
     ctx.provide('uiSpaceOpenPage', vi.fn(async () => {}))
     ctx.provide('uiSpaceOpenSession', vi.fn(async () => {}))
-    ctx.provide('layout', { selectPanel } as never)
+    ctx.provide('layout', {
+      selectPanel,
+      panelInfo: {
+        getSnapshot: () => ({ activePanelId }),
+        subscribe(listener: () => void) {
+          panelListeners.add(listener)
+          return () => { panelListeners.delete(listener) }
+        },
+      },
+    } as never)
     ctx.provide('slots', {
       inject: (_name: string, register: () => () => void) => { register() },
-      register: (descriptor: { readonly name: string; readonly id?: string; readonly order?: number; readonly label?: () => string }) => {
+      register: (descriptor: typeof registeredSlots[number], component: ComponentType) => {
+        if (descriptor.name === 'settings.section') settingsViews.push(component)
         registeredSlots.push(descriptor)
         return () => {}
       },
@@ -305,7 +330,17 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
     dispatchMemoryFocus({ factId: 'fact-chip-7' })
     expect(selectPanel).toHaveBeenCalledWith(MEMORY_EXPLORER_PANEL_ID)
 
+    expect(remote.getEngineStatus).not.toHaveBeenCalled()
+    activePanelId = 'settings'
+    await act(async () => { panelListeners.forEach((listener) => { listener() }) })
+    expect(remote.getEngineStatus).toHaveBeenCalledOnce()
+    const [SettingsView] = settingsViews
+    if (SettingsView === undefined) throw new Error('Missing memory settings slot')
+    const view = render(<SettingsView />)
+    expect(screen.getByText(en['memory.settings.storageEmbedded'])).toBeTruthy()
+    view.unmount()
     await fiber.dispose()
+    expect(panelListeners.size).toBe(0)
   })
 
   it('renders model packs (verify/remove/reindex cancel), PostgreSQL SSL/pool/test connection, backups/export, and doctor retainFlush + repair', async () => {
@@ -313,6 +348,7 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
       storageMode: 'embedded',
       embeddedPath: '/Users/demo/.orsus/memory/agent-memory.sqlite',
       postgresConfigured: false,
+      tokenUsage: { totalCalls: 2, totalPromptTokens: 504, totalCompletionTokens: 100, estimatedCostUsd: 0 },
       llm: {
         configured: true,
         defaultProvider: 'openai',
@@ -407,6 +443,9 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
 
     // Verify SHA-256 badge, offline ready badge, retainFlush doctor cell, and background reindex progress
     expect(await screen.findByText(en['memory.settings.doctorRetainFlush'])).toBeTruthy()
+    expect(screen.getByText('1 pending session flush')).toBeTruthy()
+    expect(screen.getByText(t('memory.settings.tierEstimate', { disk: 1013, ram: 1100 }))).toBeTruthy()
+    expect(screen.getByText(en['memory.settings.usageCostUnavailable'])).toBeTruthy()
     expect(document.querySelector('[data-local-reindex-status="running"]')).not.toBeNull()
 
     // Verify pack SHA-256 & cancel background reindex
@@ -449,5 +488,373 @@ describe('MU-3 + MM-7 + MM-8 Settings -> Memory slot and standalone MemorySettin
     await waitFor(() => {
       expect(repairEngine).toHaveBeenCalledWith({ action: 'reindex_storage' }, expect.any(AbortSignal))
     })
+  })
+})
+
+describe('Memory engine settings responses', () => {
+  it('joins an outstanding read across repeated visits and renders the next visit before revalidation completes', async () => {
+    const reads = createEngineReads()
+    const lease = new AbortController()
+    const result = { ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS }
+    const first = Promise.withResolvers<typeof result>()
+    const check = Promise.withResolvers<typeof result>()
+    const standalone = makeStubKnowledgePort({ getEngineStatus: vi.fn(() => first.promise) })
+    for (let i = 0; i < 5; i++) {
+      render(<MemorySettingsSection port={standalone} lease={lease.signal} t={t} />).unmount()
+    }
+    expect(standalone.getEngineStatus).toHaveBeenCalledTimes(5)
+    const getEngineStatus = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(check.promise)
+    const port = makeStubKnowledgePort({ getEngineStatus })
+    const show = () => render(
+      <EngineReadsContext.Provider value={reads}>
+        <MemorySettingsSection port={port} lease={lease.signal} t={t} />
+      </EngineReadsContext.Provider>,
+    )
+    for (let i = 0; i < 4; i++) show().unmount()
+    const final = show()
+    expect(getEngineStatus).toHaveBeenCalledOnce()
+    expect(screen.getByText(en['memory.loading'])).toBeTruthy()
+    await act(async () => { first.resolve(result) })
+    expect(screen.getByText(en['memory.settings.storageEmbedded'])).toBeTruthy()
+    final.unmount()
+    show()
+    expect(getEngineStatus).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(en['memory.settings.storageEmbedded'])).toBeTruthy()
+    expect(screen.queryByText(en['memory.loading'])).toBeNull()
+    await act(async () => { check.reject(new Error('offline')) })
+    expect(screen.getByRole('button', { name: en.retry })).toBeTruthy()
+    getEngineStatus.mockResolvedValueOnce(result)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
+    expect(screen.queryByRole('alert')).toBeNull()
+    lease.abort()
+    expect(reads.peek(port, lease.signal)).toBeUndefined()
+  })
+
+  it('discards revoked reads and prevents an earlier request from undoing a saved setting', async () => {
+    const reads = createEngineReads()
+    const first = new AbortController()
+    const second = new AbortController()
+    const result = { ok: true as const, value: DEFAULT_STUB_ENGINE_STATUS }
+    const old = Promise.withResolvers<typeof result>()
+    const checking = Promise.withResolvers<typeof result>()
+    const getEngineStatus = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(checking.promise)
+    const port = makeStubKnowledgePort({ getEngineStatus })
+    const warm = reads.load(port, first.signal)
+    first.abort()
+    expect(getEngineStatus).toHaveBeenCalledWith({}, expect.objectContaining({ aborted: true }))
+    const next = reads.load(port, second.signal)
+    old.resolve(result)
+    await expect(warm).rejects.toMatchObject({ name: 'AbortError' })
+    expect(reads.peek(port, second.signal)).toBeUndefined()
+    const saved = { ...result.value, embeddedPath: '/new/location' }
+    reads.publish(port, second.signal, saved)
+    checking.resolve(result)
+    await expect(next).resolves.toEqual({ ok: true, value: saved })
+    expect(reads.peek(port, second.signal)).toBe(saved)
+    expect(reads.peek(makeStubKnowledgePort(), second.signal)).toBeUndefined()
+    reads.reset()
+    expect(reads.peek(port, second.signal)).toBeUndefined()
+  })
+
+  it('waits for a live status before enabling any engine actions and retries a failed read', async () => {
+    const getEngineStatus = vi.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ok: true, value: DEFAULT_STUB_ENGINE_STATUS })
+    const port = makeStubKnowledgePort({ getEngineStatus })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+
+    expect(screen.queryByText(en['memory.settings.storageEmbedded'])).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: en.retry }))
+    expect(await screen.findByText(en['memory.settings.storageEmbedded'])).toBeTruthy()
+    expect(getEngineStatus).toHaveBeenCalledTimes(2)
+  })
+
+  it('displays active model fallbacks and lets users clear an unlisted role without changing other bindings', async () => {
+    const status: MemoryExplorerEngineStatus = {
+      ...DEFAULT_STUB_ENGINE_STATUS,
+      llm: {
+        configured: true, offlineFallbackActive: false,
+        availableModels: [{ provider: 'local', model: 'first' }],
+        roleOverrides: { writer: 'old/removed', resolver: 'local/first' },
+      },
+    }
+    const port = makeStubKnowledgePort({
+      getEngineStatus: vi.fn(async () => ({ ok: true as const, value: status })),
+      updateEngineSettings: vi.fn(async () => ({
+        ok: true as const, value: { ...status, llm: { ...status.llm, roleOverrides: { resolver: 'local/first' } } },
+      })),
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    const writer = await screen.findByLabelText(en['memory.settings.llmRoleWriter']) as HTMLSelectElement
+    expect(screen.queryByText(en['memory.settings.llmOfflineLabel'])).toBeNull()
+    expect(writer.value).toBe('old/removed')
+    expect(screen.getByText(t('memory.settings.llmUseResolver', { model: 'local/first' }))).toBeTruthy()
+    fireEvent.change(writer, { target: { value: '' } })
+    await waitFor(() => { expect(writer.value).toBe('') })
+    expect(port.updateEngineSettings).toHaveBeenCalledWith(
+      { llmRoleOverrides: { resolver: 'local/first' } }, expect.any(AbortSignal),
+    )
+  })
+
+  it.each(['pack', 'runtime'])('keeps an in-flight %s installation cancellable and discards late progress and results', async (kind) => {
+    const status: MemoryExplorerEngineStatus = {
+      ...DEFAULT_STUB_ENGINE_STATUS,
+      doctor: { ...DEFAULT_STUB_ENGINE_STATUS.doctor, remediationAction: 'provision_runtime' },
+    }
+    const result = { ok: true as const, value: status }
+    const pending = Promise.withResolvers<typeof result>()
+    const progress = Promise.withResolvers<{ ok: true; value: MemoryExplorerEngineStatus['localModel'] }>()
+    const getEngineStatus = vi.fn(async () => result)
+    const getLocalModelStatus = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: {
+        ...result.value.localModel, state: 'downloading', progressPercent: 45,
+      } })
+      .mockImplementationOnce(() => progress.promise)
+    const manageLocalModel = vi.fn().mockResolvedValue(result)
+    if (kind === 'pack') manageLocalModel.mockImplementationOnce(() => pending.promise)
+    const repairEngine = vi.fn(() => pending.promise)
+    const port = makeStubKnowledgePort({ getEngineStatus, getLocalModelStatus, manageLocalModel, repairEngine })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    const download = await screen.findByRole('button', {
+      name: kind === 'pack' ? en['memory.settings.downloadPack'] : en['memory.settings.doctorRepair'],
+    })
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(download)
+      if (kind === 'runtime') {
+        expect(repairEngine).toHaveBeenCalledWith({ action: 'provision_runtime' }, expect.any(AbortSignal))
+      }
+      const cancel = screen.getByRole('button', { name: en['memory.settings.cancelDownload'] })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(screen.getByRole('progressbar').getAttribute('value')).toBe('45')
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(getEngineStatus).toHaveBeenCalledOnce()
+      expect(getLocalModelStatus).toHaveBeenCalledTimes(2)
+      await act(async () => { fireEvent.click(cancel) })
+      expect(manageLocalModel).toHaveBeenLastCalledWith({ action: 'cancel' }, expect.any(AbortSignal))
+      const stale = { ...result, value: { ...result.value, storageMode: 'postgres' as const } }
+      await act(async () => {
+        pending.resolve(stale)
+        progress.resolve({ ok: true, value: { ...result.value.localModel, state: 'downloading', progressPercent: 98 } })
+        await vi.advanceTimersByTimeAsync(5000)
+      })
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      expect(screen.queryByLabelText(en['memory.settings.storagePostgresUrl'])).toBeNull()
+      expect(getEngineStatus).toHaveBeenCalledOnce()
+      expect(getLocalModelStatus).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses only model progress during reindex and refreshes diagnostics once after completion', async () => {
+    const status = DEFAULT_STUB_ENGINE_STATUS
+    const running: MemoryExplorerEngineStatus['localModel'] = {
+      ...status.localModel,
+      reindex: {
+        jobId: 'job-index', phase: 'running', fromTier: 'tier0_zero_download', toTier: 'tier1_eco',
+        fromSpaceId: null, toSpaceId: null, processedItems: 1, totalItems: 2, percent: 50,
+        startedAt: '2026-12-01T00:00:00.000Z', completedAt: null, error: null,
+      },
+    }
+    const getEngineStatus = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: { ...status, localModel: running } })
+      .mockResolvedValueOnce({ ok: true, value: status })
+    const getLocalModelStatus = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: running })
+      .mockResolvedValueOnce({ ok: true, value: status.localModel })
+    const port = makeStubKnowledgePort({ getEngineStatus, getLocalModelStatus })
+    vi.useFakeTimers()
+    try {
+      await act(async () => { render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(getEngineStatus).toHaveBeenCalledOnce()
+      expect(getLocalModelStatus).toHaveBeenCalledOnce()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(screen.queryByRole('progressbar')).toBeNull()
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(getLocalModelStatus).toHaveBeenCalledTimes(2)
+      expect(getEngineStatus).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects invalid PostgreSQL pool sizes and forgets a probe when its target changes', async () => {
+    const probe = Promise.withResolvers<{ ok: true; value: { ok: boolean; detail: string; sanitizedHostDisplay: string } }>()
+    const port = makeStubKnowledgePort({ testPostgresConnection: vi.fn(() => probe.promise) })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByLabelText(en['memory.settings.storagePostgres']))
+    const url = screen.getByLabelText(en['memory.settings.storagePostgresUrl'])
+    const pool = screen.getByLabelText(en['memory.settings.storagePostgresPool'])
+    fireEvent.change(url, { target: { value: 'postgresql://db.example.test/one' } })
+    const test = screen.getByRole('button', { name: en['memory.settings.testConnection'] })
+    const save = screen.getByRole('button', { name: en['memory.settings.saveStorage'] })
+    for (const value of ['0', '1.5', '129']) {
+      fireEvent.change(pool, { target: { value } })
+      expect(test.hasAttribute('disabled')).toBe(true)
+      expect(save.hasAttribute('disabled')).toBe(true)
+    }
+    fireEvent.change(pool, { target: { value: '12' } })
+    fireEvent.click(test)
+    fireEvent.change(url, { target: { value: 'postgresql://db.example.test/two' } })
+    await act(async () => { probe.resolve({ ok: true, value: { ok: true, detail: 'ok', sanitizedHostDisplay: 'db.example.test/one' } }) })
+    expect(document.querySelector('[data-postgres-test-result]')).toBeNull()
+  })
+
+  it('uses the new PostgreSQL URL without carrying over the previous database’s SSL and pool options', async () => {
+    const status: MemoryExplorerEngineStatus = {
+      ...DEFAULT_STUB_ENGINE_STATUS, storageMode: 'postgres', postgresConfigured: true,
+      postgresSslMode: 'disable', postgresMaxPoolSize: 8,
+    }
+    const port = makeStubKnowledgePort({
+      getEngineStatus: vi.fn(async () => ({ ok: true as const, value: status })),
+      updateEngineSettings: vi.fn(async () => ({ ok: true as const, value: { ...status, postgresSslMode: 'verify-full' as const } })),
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    const ssl = await screen.findByLabelText(en['memory.settings.storagePostgresSsl']) as HTMLSelectElement
+    const pool = screen.getByLabelText(en['memory.settings.storagePostgresPool']) as HTMLInputElement
+    expect(ssl.value).toBe('disable')
+    expect(pool.value).toBe('8')
+    const url = 'postgresql://db.example.test/two?sslmode=verify-full'
+    fireEvent.change(screen.getByLabelText(en['memory.settings.storagePostgresUrl']), { target: { value: url } })
+    expect(ssl.value).toBe('')
+    expect(pool.value).toBe('')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['memory.settings.testConnection'] })) })
+    expect(port.testPostgresConnection).toHaveBeenCalledWith({ connectionString: url }, expect.any(AbortSignal))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['memory.settings.saveStorage'] })) })
+    expect(port.updateEngineSettings).toHaveBeenCalledWith(
+      { storageMode: 'postgres', postgresUrl: url }, expect.any(AbortSignal),
+    )
+    expect(ssl.value).toBe('verify-full')
+  })
+
+  it('rejects failed backup receipts and restores that cannot confirm the deletion barrier', async () => {
+    const port = makeStubKnowledgePort({
+      createBackup: vi.fn(async () => ({
+        ok: true as const,
+        value: { ok: false, backupPath: '/invalid.sqlite', bytes: 0, tombstonesCount: 0, createdAt: '', detail: 'internal details' },
+      })),
+      restoreBackup: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          ok: true, readBarrierLifted: false, factsPurgedByTombstones: 0,
+          restoredAt: '', restoredFromPath: '/invalid.sqlite', detail: 'internal details',
+        },
+      })),
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.settings.createBackup'] }))
+    expect(await screen.findByText(en['memory.settings.backupError'])).toBeTruthy()
+    const path = screen.getByLabelText(en['memory.settings.restorePathLabel']) as HTMLInputElement
+    expect(path.value).toBe('')
+    fireEvent.change(path, { target: { value: '/tmp/test.sqlite' } })
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.restoreAction'] }))
+    expect(await screen.findByText(en['memory.settings.restoreError'])).toBeTruthy()
+    expect(port.restoreBackup).toHaveBeenCalledWith({ backupPath: '/tmp/test.sqlite', replayTombstones: true }, expect.any(AbortSignal))
+    expect(document.body.textContent).not.toContain('internal details')
+    expect(document.body.textContent).not.toContain('Backup restored.')
+  })
+
+  it('activates installed tiers and reports checksum and activation failures without a success toast', async () => {
+    const status: MemoryExplorerEngineStatus = {
+      ...DEFAULT_STUB_ENGINE_STATUS,
+      localModel: {
+        ...DEFAULT_STUB_ENGINE_STATUS.localModel,
+        tiers: [{
+          tier: 'tier1_eco', installed: true, verified: false, diskMb: 380, ramMb: 512, recommended: true, eligible: true,
+        }],
+      },
+    }
+    const manageLocalModel = vi.fn()
+      .mockResolvedValueOnce({ ok: true, value: status })
+      .mockResolvedValueOnce({ ok: true, value: status })
+      .mockResolvedValueOnce({ ok: true, value: {
+        ...status, localModel: { ...status.localModel, state: 'error', errorMessage: 'Asset checksum mismatch' },
+      } })
+    const port = makeStubKnowledgePort({
+      getEngineStatus: vi.fn(async () => ({ ok: true as const, value: status })),
+      manageLocalModel,
+    })
+    render(<MemorySettingsSection port={port} lease={new AbortController().signal} t={t} />)
+    fireEvent.click(await screen.findByRole('button', { name: en['memory.settings.verifyPack'] }))
+    expect(await screen.findByText(en['memory.settings.packError'])).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en['memory.settings.activateTier'] })) })
+    expect(screen.queryByText(en['memory.toast.localModelUpdated'])).toBeNull()
+    expect(screen.getByText(en['memory.settings.packError'])).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.activateTier'] }))
+    expect(await screen.findByText('Asset checksum mismatch')).toBeTruthy()
+    expect(manageLocalModel).toHaveBeenLastCalledWith(
+      { action: 'download', tier: 'tier1_eco', provisionRuntimeIfMissing: true },
+      expect.any(AbortSignal),
+    )
+    expect(screen.queryByText(en['memory.toast.localModelUpdated'])).toBeNull()
+  })
+
+  it('clears credentials after switching storage and reloads the workspace on the newly active backend', async () => {
+    const updateEngineSettings = vi.fn(async () => ({
+      ok: true as const,
+      value: { ...DEFAULT_STUB_ENGINE_STATUS, storageMode: 'postgres' as const, postgresConfigured: true },
+    }))
+    const port = makeStubKnowledgePort({ updateEngineSettings }, { snapshot: baseSnapshot })
+    render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
+    await screen.findByText(baseFact.statement)
+    fireEvent.click(screen.getByRole('button', { name: en['memory.nav.settings'] }))
+    fireEvent.click(await screen.findByLabelText(en['memory.settings.storagePostgres']))
+    const input = screen.getByLabelText(en['memory.settings.storagePostgresUrl']) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'postgresql://test:test@db.example.test/one' } })
+    const before = vi.mocked(port.listMemories).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.saveStorage'] }))
+    await waitFor(() => { expect(input.value).toBe('') })
+    expect(updateEngineSettings).toHaveBeenCalledWith(
+      { storageMode: 'postgres', postgresUrl: 'postgresql://test:test@db.example.test/one' },
+      expect.any(AbortSignal),
+    )
+    expect(vi.mocked(port.listMemories).mock.calls.length).toBeGreaterThan(before)
+    fireEvent.click(screen.getByRole('tab', { name: en['memory.settings.tabEngine'] }))
+    expect(screen.queryByRole('button', { name: en['memory.settings.createBackup'] })).toBeNull()
+    expect(screen.getByText(en['memory.settings.embeddedOnly'])).toBeTruthy()
+  })
+
+  it('refreshes a mounted workspace after a standalone restore only on the same member lease', async () => {
+    const lease = new AbortController().signal
+    const port = makeStubKnowledgePort({
+      restoreBackup: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          ok: true, readBarrierLifted: true, factsPurgedByTombstones: 0,
+          restoredAt: '', restoredFromPath: '/tmp/data.sqlite', detail: 'Backup restored',
+        },
+      })),
+    }, { snapshot: baseSnapshot })
+    const other = makeStubKnowledgePort({}, { snapshot: baseSnapshot })
+    render(<MemoryExplorer port={port} lease={lease} t={t} />)
+    render(<MemoryExplorer port={other} lease={new AbortController().signal} t={t} />)
+    render(<MemorySettingsSection port={port} lease={lease} t={t} />)
+    await waitFor(() => { expect(screen.getAllByText(baseFact.statement)).toHaveLength(2) })
+    const path = await screen.findByLabelText(en['memory.settings.restorePathLabel'])
+    fireEvent.change(path, { target: { value: '/tmp/data.sqlite' } })
+    const before = vi.mocked(port.listMemories).mock.calls.length
+    const unrelated = vi.mocked(other.listMemories).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: en['memory.settings.restoreAction'] }))
+    await screen.findAllByText(t('memory.toast.backupRestored', { purged: 0 }))
+    expect(screen.queryByText('Backup restored')).toBeNull()
+    expect(port.listMemories).toHaveBeenCalledTimes(before + 1)
+    expect(other.listMemories).toHaveBeenCalledTimes(unrelated)
+  })
+
+  it('releases the object URL and reports download dispatch failure instead of success', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { throw new Error('blocked') })
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    try {
+      render(<MemorySettingsSection port={makeStubKnowledgePort()} lease={new AbortController().signal} t={t} />)
+      fireEvent.click(await screen.findByRole('button', { name: en['memory.toolbar.exportJson'] }))
+      expect(await screen.findByText(en['memory.settings.exportError'])).toBeTruthy()
+      expect(revoke).toHaveBeenCalledOnce()
+      expect(screen.queryByText(/Exported .* memories/)).toBeNull()
+    } finally {
+      click.mockRestore()
+      revoke.mockRestore()
+    }
   })
 })

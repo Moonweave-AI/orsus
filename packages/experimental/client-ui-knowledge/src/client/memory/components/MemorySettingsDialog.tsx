@@ -9,19 +9,8 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { Modal } from '@moonweaveai/orsus-client-ui-primitives'
-import type {
-  MemoryExplorerBackupResult,
-  MemoryExplorerClientAcl,
-  MemoryExplorerClientAnalytics,
-  MemoryExplorerDoctorRemediationAction,
-  MemoryExplorerDoctorReport,
-  MemoryExplorerEngineStatus,
-  MemoryExplorerLocalModelActionRequest,
-  MemoryExplorerRestoreResult,
-  MemoryExplorerTestPostgresRequest,
-  MemoryExplorerTestPostgresResult,
-  MemoryExplorerUpdateEngineSettingsRequest,
-} from '../../../types.ts'
+import type { MemoryExplorerClientAcl, MemoryExplorerClientAnalytics } from '../../../types.ts'
+import type { MemoryEngineSettings } from '../state/engine-settings.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import {
   DEFAULT_GRAPH_PHYSICS,
@@ -30,7 +19,7 @@ import {
   type GraphNodeScale,
   type GraphPhysicsPrefs,
 } from '../state/model.ts'
-import { DEFAULT_ENGINE_STATUS, MemoryEnginePanels } from './MemoryEnginePanels.tsx'
+import { MemoryBackupPanel, MemoryEnginePanels } from './MemoryEnginePanels.tsx'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemorySettingsDialog}. */
@@ -41,7 +30,7 @@ export interface MemorySettingsDialogProps {
   readonly physics: GraphPhysicsPrefs
   readonly clientAcls: readonly MemoryExplorerClientAcl[]
   readonly clientAnalytics: readonly MemoryExplorerClientAnalytics[]
-  readonly engineStatus?: MemoryExplorerEngineStatus | null | undefined
+  readonly engine: MemoryEngineSettings
   readonly onClose: () => void
   readonly onUpdateAppearance: (patch: Partial<GraphAppearancePrefs>) => void
   readonly onUpdatePhysics: (patch: Partial<GraphPhysicsPrefs>) => void
@@ -50,15 +39,6 @@ export interface MemorySettingsDialogProps {
   readonly onConsolidate: () => void
   readonly onExport: (format: 'json' | 'markdown') => void
   readonly onSetClientAcl: (clientId: string, patch: { paused?: boolean; canRead?: boolean; canWrite?: boolean }) => void
-  readonly onUpdateEngineSettings?: ((patch: MemoryExplorerUpdateEngineSettingsRequest) => Promise<void>) | undefined
-  readonly onTestPostgresConnection?: (
-    (request: MemoryExplorerTestPostgresRequest) => Promise<MemoryExplorerTestPostgresResult | null>
-  ) | undefined
-  readonly onManageLocalModel?: ((action: MemoryExplorerLocalModelActionRequest) => Promise<void>) | undefined
-  readonly onRunEngineDoctor?: (() => Promise<MemoryExplorerDoctorReport | null>) | undefined
-  readonly onRepairEngine?: ((action: MemoryExplorerDoctorRemediationAction) => Promise<void>) | undefined
-  readonly onCreateBackup?: (() => Promise<MemoryExplorerBackupResult | null>) | undefined
-  readonly onRestoreBackup?: ((backupPath: string) => Promise<MemoryExplorerRestoreResult | null>) | undefined
   readonly onOpenOrsusModelSettings?: (() => void) | undefined
 }
 
@@ -85,7 +65,7 @@ export function MemorySettingsDialog({
   physics,
   clientAcls,
   clientAnalytics,
-  engineStatus,
+  engine,
   onClose,
   onUpdateAppearance,
   onUpdatePhysics,
@@ -94,55 +74,15 @@ export function MemorySettingsDialog({
   onConsolidate,
   onExport,
   onSetClientAcl,
-  onUpdateEngineSettings,
-  onTestPostgresConnection,
-  onManageLocalModel,
-  onRunEngineDoctor,
-  onRepairEngine,
-  onCreateBackup,
-  onRestoreBackup,
   onOpenOrsusModelSettings,
 }: MemorySettingsDialogProps): ReactElement {
   const [tab, setTab] = useState<'runtime' | 'engine' | 'graph' | 'clients'>('runtime')
-  const status = engineStatus ?? DEFAULT_ENGINE_STATUS
-
-  const [creatingBackup, setCreatingBackup] = useState(false)
-  const [lastBackup, setLastBackup] = useState<MemoryExplorerBackupResult | null>(null)
-  const [restorePathDraft, setRestorePathDraft] = useState('')
-  const [restoringBackup, setRestoringBackup] = useState(false)
-  const [lastRestore, setLastRestore] = useState<MemoryExplorerRestoreResult | null>(null)
 
   const clientIds = [...new Set([
     ...clientAcls.map(c => c.clientId),
     ...clientAnalytics.map(c => c.clientId),
   ])]
   const aclById = new Map(clientAcls.map(c => [c.clientId, c]))
-
-  const handleBackup = async (): Promise<void> => {
-    if (onCreateBackup === undefined || creatingBackup) return
-    setCreatingBackup(true)
-    try {
-      const res = await onCreateBackup()
-      if (res !== null) {
-        setLastBackup(res)
-        setRestorePathDraft(res.backupPath)
-      }
-    } finally {
-      setCreatingBackup(false)
-    }
-  }
-
-  const handleRestore = async (): Promise<void> => {
-    const trimmed = restorePathDraft.trim()
-    if (onRestoreBackup === undefined || restoringBackup || trimmed.length === 0) return
-    setRestoringBackup(true)
-    try {
-      const res = await onRestoreBackup(trimmed)
-      if (res !== null) setLastRestore(res)
-    } finally {
-      setRestoringBackup(false)
-    }
-  }
 
   return (
     <Modal
@@ -199,13 +139,8 @@ export function MemorySettingsDialog({
         <div className={css.settingsScroll} data-memory-engine-settings="">
           <MemoryEnginePanels
             t={t}
-            status={status}
+            engine={engine}
             idPrefix="mem"
-            onUpdateEngineSettings={onUpdateEngineSettings}
-            onTestPostgresConnection={onTestPostgresConnection}
-            onManageLocalModel={onManageLocalModel}
-            onRunEngineDoctor={onRunEngineDoctor}
-            onRepairEngine={onRepairEngine}
             onOpenOrsusModelSettings={onOpenOrsusModelSettings === undefined
               ? undefined
               : () => {
@@ -367,49 +302,7 @@ export function MemorySettingsDialog({
             </div>
           </section>
 
-          <section className={css.inspSection} data-settings-section="backup-restore">
-            <span className={css.formLabel}>{t('memory.settings.backupHeading')}</span>
-            <p className={css.inspSub}>{t('memory.settings.backupDesc')}</p>
-            <div className={css.actionRow}>
-              <button
-                type="button"
-                className={css.actionBtn}
-                disabled={creatingBackup || onCreateBackup === undefined}
-                onClick={() => { void handleBackup() }}
-              >
-                {creatingBackup ? t('memory.settings.creatingBackup') : t('memory.settings.createBackup')}
-              </button>
-            </div>
-            {lastBackup !== null && (
-              <p className={`${css.inspSub} ${css.propMono}`} role="status">{lastBackup.backupPath}</p>
-            )}
-            <div className={css.inlineForm}>
-              <label className={css.filterLabel} htmlFor="mem-restore-path">
-                {t('memory.settings.restorePathLabel')}
-              </label>
-              <input
-                id="mem-restore-path"
-                type="text"
-                className={css.inspEditInput}
-                value={restorePathDraft}
-                placeholder={t('memory.settings.restorePathPlaceholder')}
-                onChange={(e) => { setRestorePathDraft(e.target.value) }}
-              />
-              <div className={css.actionRow}>
-                <button
-                  type="button"
-                  className={`${css.actionBtn} ${css.actionBtnAccent}`}
-                  disabled={restoringBackup || restorePathDraft.trim().length === 0 || onRestoreBackup === undefined}
-                  onClick={() => { void handleRestore() }}
-                >
-                  {restoringBackup ? t('memory.settings.restoringAction') : t('memory.settings.restoreAction')}
-                </button>
-              </div>
-              {lastRestore !== null && (
-                <p className={css.inspSub} role="status">{lastRestore.detail}</p>
-              )}
-            </div>
-          </section>
+          <MemoryBackupPanel t={t} engine={engine} idPrefix="mem" />
         </div>
       )}
 

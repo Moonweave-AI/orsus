@@ -11,6 +11,7 @@ import type { MemoryExplorerMentalModel, MemoryExplorerMentalModelKind } from '.
 import type { KnowledgeKey } from '../../locales.ts'
 import type { KnowledgeTranslate } from '../../QuestionMode.tsx'
 import { MemoryIcon, type MemoryIconName } from '../design/icons.tsx'
+import { formatDateTime } from '../state/local-time.ts'
 import css from './MemoryWorkspace.module.css'
 
 /** Props for {@link MemoryMentalModelsView}. */
@@ -46,12 +47,6 @@ const KIND_ICONS: Readonly<Record<MemoryExplorerMentalModelKind, MemoryIconName>
   topic: 'layers',
   entity: 'brain-circuit',
   environment: 'code',
-}
-
-function formatShortTimestamp(iso: string): string {
-  const ts = Date.parse(iso)
-  if (!Number.isFinite(ts)) return iso
-  return new Date(ts).toISOString().slice(0, 16).replace('T', ' ')
 }
 
 /**
@@ -230,7 +225,7 @@ export function MemoryMentalModelsView({
                       observations: item.sourceObservationCount,
                     })}
                   </span>
-                  <span className={`${css.inspSub} ${css.propMono}`}>{formatShortTimestamp(item.updatedAt)}</span>
+                  <span className={`${css.inspSub} ${css.propMono}`}>{formatDateTime(item.updatedAt)}</span>
                 </div>
               </article>
             ))}
