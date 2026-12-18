@@ -71,6 +71,11 @@ export function verifyNoSecretsOrPlaceholderDigests(options: {
   readonly textEntries: ReadonlyArray<{ readonly path: string; readonly text: string }>
 }): { readonly digestsChecked: number; readonly filesScanned: number }
 
+export function readArchiveEntry(
+  archive: { readonly readFile: (path: string) => Promise<Buffer> },
+  entryPath: string,
+): Promise<Buffer | undefined>
+
 export function runCuaReleaseSmoke(cliOptions: {
   readonly targetDir?: string | undefined
   readonly appPath?: string | undefined
