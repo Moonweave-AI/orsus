@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-workspace-knowledge",
   "description": "Knowledge entity kinds and actions on the workspace domain: docs, files, editor tabs, notices, and doc comments",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

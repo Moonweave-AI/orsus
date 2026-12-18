@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-workspace-people",
   "description": "People and organization kinds of the workspace domain: members, agents, teams, roles, and spaces, with their lab actions",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

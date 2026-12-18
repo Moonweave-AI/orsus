@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-memory-embedded",
   "description": "Zero-Docker embedded node:sqlite storage, FTS5 BM25, space-isolated dense recall, bitemporal fact versioning, and deletion closure for Orsus Agent Memory",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-pack-design",
   "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

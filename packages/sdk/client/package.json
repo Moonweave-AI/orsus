@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-sdk-client",
   "description": "TypeScript client SDK for driving a Orsus runtime subprocess over stdio JSON-RPC: the OrsusHarness high-level turns API and the lower-level HarnessClient",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

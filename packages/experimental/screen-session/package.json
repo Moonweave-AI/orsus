@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-screen-session",
   "description": "Full-screen computer-use session Service Definition (ctx.screenSession), state machine, takeover timers, double-Esc chord, and fake display provider",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

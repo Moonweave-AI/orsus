@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-compaction",
   "description": "Abstract compaction service seam (ctx.compaction) for the Orsus",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

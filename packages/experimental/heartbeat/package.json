@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-heartbeat",
   "description": "Heartbeat v2: per-resident charter section, light-context ticks, silent acknowledgement, busy deferral, five agenda classes, and an idle budget",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

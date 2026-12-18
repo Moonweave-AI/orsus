@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-browser-use-env",
   "description": "Chromium runtime inside the environment bound to an Agent, with one browser context per Agent behind a Host loopback CDP endpoint",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },

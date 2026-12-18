@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-agent-loop-testkit",
   "description": "Prerequisite mounting, production AgentLoop drivers, Inbox stubs, a fake clock, a fake trigger source, and an in-memory storage domain for agent-loop and resident-agent tests",
-  "version": "0.1.0-beta.1",
+  "version": "0.2.0-beta.1",
   "publishConfig": {
     "access": "public"
   },
