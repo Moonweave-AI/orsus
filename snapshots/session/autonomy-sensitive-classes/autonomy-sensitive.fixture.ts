@@ -2,32 +2,32 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
 import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
 import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
 import type { Stage2ActionClass } from '../../../packages/experimental/autonomy/src/index.ts'
 import {
-  ResidentId, ResidentToolPolicySeat, type Charter, type ResidentBindingService, type ResidentCharterService,
+  AUTONOMY_VECTORS, ResidentId, ResidentToolPolicySeat, type Charter, type ResidentBindingService, type ResidentCharterService,
   type ResidentControlService, type ResidentService,
 } from '../../../packages/experimental/resident/src/index.ts'
 
 const residentId = ResidentId('resident-operator')
 const owner = 'fixture-owner'
 
-/** Level 4 everywhere, so only the action class asks. */
+/** Auto autonomy ("Approve for me"): Full access would run every sensitive class without asking. */
 const charter: Charter = {
   residentId, revision: 1, role: { title: 'Operator' }, purpose: 'Operate the owner\'s environments.', domains: [],
   accountabilities: [], duties: [],
-  autonomy: {
-    read: 4, 'write-domain': 4, task: 4, 'message-agent': 4, 'message-human': 4,
-    'external-send': 4, 'merge-deploy': 4, spend: 4, workforce: 4,
-  },
+  autonomy: { ...AUTONOMY_VECTORS.auto },
   budget: {}, scopes: [], escalation: [{ kind: 'human', principal: owner }], quietHours: [], presetId: 'default',
   personaPage: { spaceId: 'research', pageId: 'persona-operator' }, kpis: [],
 }
 
-/** Fixture tools; `environment` and `capability_request` and `campaign` are classed by the autonomy tool rules. */
-const tools: readonly { readonly name: string; readonly actionClass?: Stage2ActionClass }[] = [
+/**
+ * Fixture tools; `environment` and `capability_request` and `campaign` are classed by the autonomy tool rules.
+ * `image_generate` attests a write like the shipped media tool; its routine `media-generate` class counts as spend,
+ * which Auto autonomy holds at level 2, so it asks as well.
+ */
+const tools: readonly { readonly name: string; readonly actionClass?: Stage2ActionClass; readonly attested?: true }[] = [
   { name: 'environment' },
   { name: 'environment_destroy', actionClass: 'environment-destroy' },
   { name: 'egress_policy', actionClass: 'egress-widen' },
@@ -37,7 +37,7 @@ const tools: readonly { readonly name: string; readonly actionClass?: Stage2Acti
   { name: 'deploy_release', actionClass: 'deploy' },
   { name: 'hardware_flash', actionClass: 'hardware-flash' },
   { name: 'external_send', actionClass: 'external-send' },
-  { name: 'image_generate' },
+  { name: 'image_generate', attested: true },
 ]
 
 /** Services supplied by the shipped headless profile. */
@@ -45,10 +45,23 @@ export const inject = ['tools', 'sessions', 'storageDomain', 'workingDirectory',
 
 /**
  * Mount the resident binding, the stub tools, the inbox and the autonomy plugin; the owner approves every ask.
+ * The snapshot runs under the workspace-write preset, whose approval policy lets the owner answer through the inbox.
  * @param ctx - scenario Host.
  * @returns after autonomy is mounted.
  */
 export async function apply(ctx: Context): Promise<void> {
+  // Registered before the plugins mount, so the first model request already lists every fixture tool.
+  for (const { name, attested } of tools) {
+    const definition: ToolDefinition = {
+      name, description: `Fixture tool ${name}.`, parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
+      execute: () => Promise.resolve(`${name} ran`),
+    }
+    ctx.effect(function* () {
+      yield ctx.tools.register(definition)
+      if (attested === true) yield ctx.tools.attestEffect(definition, { plugin: 'autonomy-sensitive-fixture', effect: 'write' })
+    })
+  }
   const bindings: ResidentBindingService = { boundResidentId: () => residentId }
   const charters: Pick<ResidentCharterService, 'charterForSession'> = { charterForSession: () => charter }
   const residents: Pick<ResidentService, 'get'> = {
@@ -78,24 +91,10 @@ export async function apply(ctx: Context): Promise<void> {
       })
     })
     for (const { name, actionClass } of tools) {
-      const definition: ToolDefinition = {
-        name, description: `Fixture tool ${name}.`, parameters: {},
-        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
-        execute: () => Promise.resolve(`${name} ran`),
-      }
-      scope.effect(function* () {
-        yield scope.tools.register(definition)
-        if (actionClass !== undefined) yield scope.autonomy.declare(name, actionClass)
-      })
+      if (actionClass !== undefined) scope.effect(function* () { yield scope.autonomy.declare(name, actionClass) })
     }
   })
-  let asking = false
   ctx.on('agent/pre-step', ({ agent }, next) => {
-    // The headless profile never asks; this Session lets the owner answer through the inbox.
-    if (!asking) {
-      asking = true
-      setApprovalPolicy(agent.session, 'ask')
-    }
     const service = ctx.get('autonomy')
     const token = service?.turnToken(agent.session)
     if (token !== undefined) service?.noteInput(agent.session, token, 'verified')

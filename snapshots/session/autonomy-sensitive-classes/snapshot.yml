@@ -3,6 +3,7 @@ scenario: autonomy-sensitive-classes
 profile: headless
 composition: default
 recording: authored
+permission: workspace-write
 header:
   class: autonomy-sensitive-classes
   pin: true
