@@ -8805,6 +8805,9 @@ importers:
       '@moonweaveai/orsus-browser-use':
         specifier: workspace:*
         version: link:../../browser-use/browser-use
+      '@moonweaveai/orsus-experimental-browser-use-electron-tab':
+        specifier: workspace:*
+        version: link:../browser-use-electron-tab
       '@moonweaveai/orsus-experimental-browser-use-playwright-mcp':
         specifier: workspace:*
         version: link:../browser-use-playwright-mcp
@@ -10293,6 +10296,9 @@ importers:
       '@moonweaveai/orsus-experimental-workforce':
         specifier: workspace:*
         version: link:../workforce
+      '@moonweaveai/orsus-experimental-workspace-domain':
+        specifier: workspace:*
+        version: link:../workspace-domain
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -11077,6 +11083,9 @@ importers:
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      koffi:
+        specifier: 3.1.1
+        version: 3.1.1
       sharp:
         specifier: ^0.35.3
         version: 0.35.5(@types/node@22.20.1)
@@ -11096,6 +11105,9 @@ importers:
       '@moonweaveai/orsus-attachment-local':
         specifier: workspace:*
         version: link:../../attachment/attachment-local
+      '@moonweaveai/orsus-experimental-taint':
+        specifier: workspace:*
+        version: link:../taint
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
@@ -11111,6 +11123,9 @@ importers:
       '@moonweaveai/orsus-tools':
         specifier: workspace:*
         version: link:../../core/tools
+      '@moonweaveai/orsus-user-approval':
+        specifier: workspace:*
+        version: link:../../interaction/user-approval
       '@moonweaveai/orsus-user-questions':
         specifier: workspace:*
         version: link:../../interaction/user-questions
@@ -12956,16 +12971,28 @@ importers:
       mnemonist:
         specifier: 0.40.8
         version: 0.40.8
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
     devDependencies:
       '@moonweaveai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@moonweaveai/orsus-cua':
+        specifier: workspace:*
+        version: link:../cua
       '@moonweaveai/orsus-experimental-memory':
         specifier: workspace:*
         version: link:../memory
+      '@moonweaveai/orsus-experimental-screen-session':
+        specifier: workspace:*
+        version: link:../screen-session
       '@moonweaveai/orsus-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@moonweaveai/orsus-storage-domain':
+        specifier: workspace:*
+        version: link:../../storage/storage-domain
 
   packages/experimental/memory-sqlite:
     dependencies:
