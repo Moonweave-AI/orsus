@@ -18,6 +18,7 @@ import {
 import type { GlobalShortcutBackend } from '../src/global-shortcuts.ts'
 import {
   SCREEN_BAR_EXTENDED_IPC,
+  createIsolatedScreenBarApi,
   createScreenBarPreloadApi,
   type ScreenBarIpcRenderer,
   type ScreenBarVoiceEvent,
@@ -31,7 +32,7 @@ import {
   type ScreenDisplayFacade,
   type ScreenDisplayInfo,
 } from '../src/screen-bar-window.ts'
-import { SCREEN_BAR_URL } from '../src/screen-ipc.ts'
+import { SCREEN_BAR_IPC, SCREEN_BAR_URL } from '../src/screen-ipc.ts'
 import type { ScreenOverlayBrowserWindowLike } from '../src/screen-overlay-window.ts'
 import { DesktopScreenShell } from '../src/screen-shell.ts'
 
@@ -129,6 +130,23 @@ class FakeWindow implements ScreenBarBrowserWindowLike, ScreenOverlayBrowserWind
 }
 
 describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 audio', () => {
+  it('forwards PCM and the final marker across context isolation without advertising a transferable port', () => {
+    const send = vi.fn()
+    const postMessage = vi.fn()
+    const api = createIsolatedScreenBarApi({ send, postMessage, invoke: vi.fn(), on: vi.fn(), off: vi.fn() })
+    expect(api.audio.frames).not.toHaveProperty('attachPort')
+    const frame = { streamId: 7, sequence: 0, sampleRate: 16000, channels: 1 } as const
+    const end = { ...frame, sequence: 1, endOfStream: true }
+    const samples = new Int16Array([0, 123, -456, 0])
+    api.audio.frames.send(samples.subarray(1, 3), frame)
+    api.audio.frames.send(new Int16Array(0), end)
+    expect(send.mock.calls).toEqual([
+      [SCREEN_BAR_IPC.audioFrame, frame, new Uint8Array(samples.buffer, 2, 4)],
+      [SCREEN_BAR_IPC.audioFrame, end, new Uint8Array(0)],
+    ])
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
   it('transfers AudioWorklet MessagePort frames into binary OAF1 packets and cleans up port on hide/dispose', () => {
     const screen = new FakeScreen()
     const ipc = createFakeIpcMain()
@@ -169,6 +187,7 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
       postMessage,
     }
     const api = createScreenBarPreloadApi(rendererIpc)
+    bar.show()
     api.audio.frames.attachPort(channelPair.port2, { streamId: 3, sampleRate: 16000, channels: 1 })
     expect(postMessage).toHaveBeenCalledWith(
       SCREEN_BAR_EXTENDED_IPC.audioPort,
@@ -200,6 +219,9 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
 
     bar.hide()
     expect(closeSpy).toHaveBeenCalledOnce()
+    ipc.emit(SCREEN_BAR_EXTENDED_IPC.audioPort, { ...ownedEvent, ports: [mainPort] })
+    expect(closeSpy).toHaveBeenCalledTimes(2)
+    expect(startSpy).toHaveBeenCalledOnce()
 
     bar.dispose()
     expect(ipc.handlers.size).toBe(0)
@@ -284,6 +306,7 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
     expect(openedSettings).toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'])
 
     // Enabling polling while sheet is visible detects live permission grant and pushes update to renderer.
+    shell.openFromEntry()
     api.screen.state.setPermissionsSheetVisible(true)
     await vi.advanceTimersByTimeAsync(10)
     granted = true
@@ -312,6 +335,79 @@ describe('ScreenBarWindow CU-14 permissions, first-use & CU-15 MessagePort OAF1 
 
     shell.dispose()
     expect(ipc.handlers.size).toBe(0)
+  })
+
+  it('protects both Windows surfaces and keeps failed control commands actionable', () => {
+    const ipc = createFakeIpcMain()
+    const callbacks = new Map<string, () => void>()
+    let bar!: FakeWindow
+    let overlay!: FakeWindow
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'win32',
+      locale: 'zh-CN',
+      shortcutBackend: {
+        register: (accelerator, callback) => { callbacks.set(accelerator, callback); return true },
+        unregister: (accelerator) => { callbacks.delete(accelerator) },
+        isRegistered: accelerator => callbacks.has(accelerator),
+      },
+      screenFacade: new FakeScreen(),
+      ipcMainFacade: ipc.facade,
+      firstUseCompleted: true,
+      createBarWindow: (opts) => { bar = new FakeWindow(opts); return bar },
+      createOverlayWindow: (opts) => { overlay = new FakeWindow(opts); return overlay },
+      sendToHost: () => false,
+    })
+    shell.start()
+    expect(bar.setContentProtection).toHaveBeenCalledWith(true)
+    expect(overlay.setContentProtection).toHaveBeenCalledWith(true)
+    const owned = { sender: bar.webContents, senderFrame: bar.webContents.mainFrame }
+    for (const url of ['file:///unrelated.html', 'orsus-app://screen-overlay/index.html', 'orsus-app://screen-bar/other.html']) {
+      owned.senderFrame.url = url
+      expect(() => ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).toThrow(/unowned/)
+    }
+    owned.senderFrame.url = SCREEN_BAR_URL
+    expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).toMatchObject({ locale: 'zh', visible: false })
+    callbacks.get('Control+Alt+Space')?.()
+    expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'ready' } })
+    const unavailable = {
+      channel: SCREEN_BAR_EXTENDED_IPC.voiceEvent,
+      args: [{ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' }],
+    }
+    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    const working = { type: 'screen.state', state: { kind: 'working' }, sessionId: 's1', barVisible: true } as const
+    shell.handleHostMessage({ ...working, stopHint: true })
+    const beforeLocale = bar.sentMessages.length
+    shell.setLocale('en')
+    shell.setLocale('en')
+    expect(bar.sentMessages).toHaveLength(beforeLocale + 1)
+    expect(bar.sentMessages.at(-1)).toMatchObject({
+      channel: SCREEN_BAR_IPC.stateChanged, args: [{ locale: 'en', stopHint: true, sessionId: 's1', state: { kind: 'working' } }],
+    })
+    expect(bar.loadURL).toHaveBeenCalledOnce()
+    expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).toMatchObject({ stopHint: true })
+    shell.handleHostMessage(working)
+    expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).not.toHaveProperty('stopHint')
+    ipc.invoke(SCREEN_BAR_IPC.command, owned, { action: 'stop' })
+    expect(shell.inspect()).toMatchObject({ escapeRegistered: true, state: { kind: 'working' } })
+    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    // A running bar collapses to the orb only through the Host; without it the bar stays and reports the failure.
+    shell.toggleBarFromTray()
+    expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'working' } })
+    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    shell.handleHostMessage({ type: 'screen.overlay', activity: { kind: 'click', displayId: 1, point: { x: 2, y: 3 } } })
+    expect(overlay.isVisible()).toBe(true)
+    shell.stopFromTray()
+    expect(shell.inspect()).toMatchObject({ bar: { visible: true }, state: { kind: 'working' } })
+    expect(bar.sentMessages.at(-1)).toEqual(unavailable)
+    shell.handleHostMessage({ type: 'screen.voice', event: { kind: 'error', code: 'prompt-failed', message: 'prompt-failed' } })
+    expect(bar.sentMessages.at(-1)?.args[0]).toMatchObject({ kind: 'error', code: 'prompt-failed' })
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'finished', outcome: 'stopped' } })
+    shell.toggleBarFromTray()
+    shell.openFromEntry()
+    expect(ipc.invoke(SCREEN_BAR_IPC.stateGet, owned)).not.toHaveProperty('sessionId')
+    shell.dispose()
   })
 
   it('serves prebuilt bar assets with strict CSP when bundleDir is provided and falls back cleanly otherwise', async () => {

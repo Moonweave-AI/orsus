@@ -219,7 +219,9 @@ it.each([false, true])('unpacks platform ripgrep executables with external sourc
   input.config.asarUnpack = [...config.asarUnpack]
   await packageFixture(input)
   const archive = await readAsar(join(input.resources, 'app.asar'))
-  expect(archive.getFile(join('dsh', 'node_modules', '@vscode', 'ripgrep/lib/index.js')).unpacked).not.toBe(true)
+  const wrapper = join('dsh', 'node_modules', '@vscode', 'ripgrep/lib/index.js')
+  expect(archive.getFile(wrapper).unpacked).toBe(true)
+  expect(await readFile(join(input.resources, 'app.asar.unpacked', wrapper), 'utf8')).toBe('ripgrep fixture')
   for (const file of files) {
     const path = join('dsh', 'node_modules', '@vscode', file)
     expect(archive.getFile(path, false).unpacked).toBe(true)
@@ -244,7 +246,7 @@ it.each([false, true])('keeps the complete Office engine outside ASAR with exter
   await config.beforePack(input.context)
   await packageFixture(input)
   const archive = await readAsar(join(input.resources, 'app.asar'))
-  expect(archive.getFile(join('dsh', 'node_modules', '@deepseek-ai', 'libreoffice-kit-wasm', 'package.json')).unpacked).not.toBe(true)
+  expect(archive.getFile(join('dsh', 'node_modules', '@deepseek-ai', 'libreoffice-kit-wasm', 'package.json')).unpacked).toBe(true)
   for (const name of ['@deepseek-ai/libreoffice-kit', 'office-codec']) {
     expect(archive.getFile(join('dsh', 'node_modules', name, 'cli.js')).unpacked).toBe(true)
   }

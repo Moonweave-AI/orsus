@@ -15,26 +15,26 @@
   en: 05fd227f99ee535a
   zh: 60d7d62bc0026973
 /orsus-desktop/application-overview:
-  en: 35711af43d31d69e
-  zh: 87dcb479a2b054ae
+  en: 09b24f94e4aeff07
+  zh: 619da9b46fb88347
 /orsus-desktop/terminal-command:
   en: 5f2d25a1d8472647
   zh: 2acb5c5d7d1917e2
 /orsus-desktop/closing-the-window-and-quitting:
-  en: 123c8028b3c9fe23
-  zh: 7b431e3c13f26d93
+  en: 62c9f220477b6a80
+  zh: 8d0c971ffc52dc21
 /orsus-desktop/key-technical-decisions:
   en: ce0b3bd146c74dc0
   zh: 1a2562724bc30b7c
 /orsus-desktop/key-technical-decisions/bundled-workspace-dependencies:
-  en: 653f197033f2e676
-  zh: 265828ef5eeafbeb
+  en: e8488e0ce6556585
+  zh: 6128287a2e6bf124
 /orsus-desktop/bundled-command-runtime:
   en: 372297005b57a08b
   zh: 074a635ac17e4362
 /orsus-desktop/installation-ownership:
-  en: ce9db4debd273980
-  zh: 4dff7d36d872c418
+  en: 92b76bea00bbef02
+  zh: 461f3351aedfae44
 /orsus-desktop/installation-ownership/runtime-and-plugin-activation:
   en: e23366787245d789
   zh: a1451fde41fe9456
@@ -42,8 +42,8 @@
   en: 2f9cd01e5e7aa8b1
   zh: a82e955fe0b5125e
 /orsus-desktop/develop:
-  en: 0168dfabaacb41a0
-  zh: cfc39499e9368319
+  en: c9b348c7477914c8
+  zh: c7e1b069a6f0cf41
 /orsus-desktop/develop/startup-onboarding:
   en: ba1e794c9e044929
   zh: 6f1a60d9731dd2d2
@@ -57,8 +57,8 @@
   en: 10035243606f1b24
   zh: dc8427aaf4dc6943
 /orsus-desktop/updates:
-  en: 160f925f71066daf
-  zh: 90f5831d9af0bd7d
+  en: a1cbfafb46cc34e2
+  zh: e1371b5c2cec1e5c
 /orsus-desktop/updates/local-desktop-settings:
   en: 981a788a940ae2a4
   zh: f1eba641e8fcc4ec

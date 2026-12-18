@@ -4,6 +4,7 @@ import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@moonweaveai/orsus
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopFeedBridge } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type { DesktopBrowserBridge } from '@moonweaveai/orsus-client-ui-sidebar-browser/types'
+import type { ScreenLiveActivityWire, ScreenState } from './host-protocol.ts'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
@@ -46,6 +47,8 @@ export const DESKTOP_IPC = {
   screenOpen: 'orsus-desktop:screen-open',
   screenIsActive: 'orsus-desktop:screen-is-active',
   screenStateChanged: 'orsus-desktop:screen-state-changed',
+  screenStatus: 'orsus-desktop:screen-status',
+  screenStop: 'orsus-desktop:screen-stop',
   screenOpenPermissionSettings: 'orsus-desktop:screen-open-permission-settings',
 } as const
 
@@ -145,9 +148,34 @@ export interface DshDesktopProductApi {
   readonly screen: {
     open(detail?: { readonly source?: string; readonly sessionId?: string }): Promise<void>
     isActive(): Promise<boolean>
-    subscribe(listener: (state: { readonly active: boolean }) => void): () => void
+    /** @returns The current full-screen session status. */
+    status(): Promise<DesktopScreenStatus>
+    /** Stop the running full-screen session, as the tray's Stop does. */
+    stop(): Promise<void>
+    subscribe(listener: (state: DesktopScreenStateEvent) => void): () => void
     openPermissionSettings(kind: 'screen-recording' | 'accessibility' | 'input-monitoring' | 'microphone'): Promise<boolean>
   }
+}
+
+/**
+ * Full-screen session status shown inside the Orsus window, so a running session stays visible there too.
+ * `active` is true from `ready` until the session finishes; `running` is true while the agent is on the computer.
+ */
+export interface DesktopScreenStatus {
+  readonly active: boolean
+  readonly running: boolean
+  readonly phase: ScreenState['kind']
+  /** Whether the full bar, not only the orb, is on screen. */
+  readonly barExpanded: boolean
+  readonly sessionId?: string
+  readonly live?: ScreenLiveActivityWire
+}
+
+/** Event pushed to the Orsus window when the full-screen session changes or asks to open its conversation. */
+export interface DesktopScreenStateEvent {
+  readonly active: boolean
+  readonly openSessionId?: string
+  readonly status?: DesktopScreenStatus
 }
 
 /** Scheme of Desktop-owned application documents. */

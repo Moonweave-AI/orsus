@@ -12,6 +12,7 @@ import type {
   ScreenState,
 } from './host-protocol.ts'
 import { ScreenGlobalShortcuts, type GlobalShortcutBackend } from './global-shortcuts.ts'
+import type { ScreenBarDockConfigInput, ScreenBarDockTimers } from './screen-bar-dock.ts'
 import type { ScreenBarFirstUseState, ScreenBarVoiceEvent } from './screen-bar-preload.ts'
 import {
   ScreenBarWindow,
@@ -27,11 +28,19 @@ import {
 } from './screen-overlay-window.ts'
 import {
   createMacOSNativeHelperPermissionProbe,
+  createMacOSPermissionIdentity,
+  DEFAULT_PERMISSIONS_PROBE_TTL_MS,
   openScreenPermissionSettings,
   probeScreenPermissions,
   promptScreenPermission,
+  revealAppBundle,
+  SharedScreenPermissionProbe,
+  type CreateMacOSPermissionIdentityOptions,
   type ScreenPermissionsDependencies,
+  type ScreenPermissionsProbeOptions,
 } from './screen-permissions.ts'
+import type { DesktopScreenStatus } from './ipc.ts'
+import type { DesktopLocale } from './locale.ts'
 import type { DesktopTrayScreenSession } from './tray.ts'
 
 /** Diagnostic snapshot returned by {@link DesktopScreenShell.inspect} for desktop acceptance checks. */
@@ -49,6 +58,9 @@ export interface DesktopScreenShellInspection {
   readonly state: ScreenState
 }
 
+/** Session states in which the agent is on this computer; their bar or orb stays on screen in front of every window. */
+const RUNNING_KINDS: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused', 'review', 'teaching'])
+
 /** Structured timing sample emitted when `ORSUS_DESKTOP_TIMINGS=1` is active. */
 export interface DesktopScreenTimingEntry {
   readonly label: string
@@ -61,10 +73,16 @@ export interface DesktopScreenShellOptions {
   readonly barPreloadPath: string
   /** Absolute path to the compiled `screen-overlay-preload.cjs` bundle. */
   readonly overlayPreloadPath: string
+  /** Initial Desktop locale, including the resolved system-language fallback. */
+  readonly locale?: DesktopLocale['id']
   /** Optional initial bar toggle accelerator (defaults to `Control+Alt+Space`). */
   readonly accelerator?: string
   /** Optional layout geometry overrides for the floating screen bar. */
   readonly barLayout?: ScreenBarLayoutConfigInput
+  /** Hover docking timing overrides for the floating screen bar. */
+  readonly barDock?: ScreenBarDockConfigInput
+  /** Timer functions for hover docking; tests inject fake timers. */
+  readonly barDockTimers?: ScreenBarDockTimers
   /** Target OS platform; defaults to `process.platform`. */
   readonly platform?: NodeJS.Platform
   /** Optional `globalShortcut` facade for testing. */
@@ -81,14 +99,25 @@ export interface DesktopScreenShellOptions {
   readonly permissions?: ScreenPermissionsDependencies
   /** Polling interval in milliseconds while the onboarding permissions sheet is visible. */
   readonly permissionsPollIntervalMs?: number
+  /** Milliseconds a finished permission report is shared by all callers; defaults to 1000. */
+  readonly permissionsProbeTtlMs?: number
+  /**
+   * Running-bundle identity inputs for stale-grant detection on macOS; ignored when `permissions.identity` is supplied
+   * or the platform is not macOS.
+   */
+  readonly permissionIdentity?: CreateMacOSPermissionIdentityOptions
+  /** Reveal the running `.app` in Finder; defaults to Electron `shell.showItemInFolder`. */
+  readonly revealApp?: (bundlePath: string) => void
+  /** Relaunch Orsus after the user clicks "Quit and reopen"; defaults to no-op when omitted. */
+  readonly relaunchApp?: () => void
   /** Initial persisted first-use onboarding completion flag. */
   readonly firstUseCompleted?: boolean
   /** Receives first-use onboarding completion or `"Show again"` transitions. */
   readonly onFirstUseChange?: (state: ScreenBarFirstUseState) => void
   /** Clock used to timestamp forwarded events. */
   readonly now?: () => number
-  /** Forward one typed screen control message to the Desktop Host. */
-  readonly sendToHost: (message: DesktopToHostScreenMessage) => void
+  /** Forward one screen control message, returning false if the Host transport is unavailable. */
+  readonly sendToHost: (message: DesktopToHostScreenMessage) => boolean | void
   /** Forward one binary-framed PCM audio packet to the Desktop Host without JSON serialization. */
   readonly sendAudioFrame?: (packet: Uint8Array) => void
   /** Focus the primary desktop window when the bar requests opening the conversation. */
@@ -103,6 +132,8 @@ export interface DesktopScreenShellOptions {
   readonly onActiveChange?: (active: boolean) => void
   /** Synchronize tray screen-session controls when session activity or bar visibility changes. */
   readonly onTraySessionChange?: (session: DesktopTrayScreenSession) => void
+  /** Receives every change of the status shown inside the Orsus window. */
+  readonly onStatusChange?: (status: DesktopScreenStatus) => void
   /** Enable `[orsus-timing]` marks; defaults to `process.env.ORSUS_DESKTOP_TIMINGS === '1'`. */
   readonly timingsEnabled?: boolean
   /** Optional sink receiving timing entries when `timingsEnabled` is true. */
@@ -118,33 +149,48 @@ export class DesktopScreenShell {
   private readonly barWindow: ScreenBarWindow
   private readonly overlays: ScreenOverlayWindowManager
   private readonly permissionsDeps: ScreenPermissionsDependencies
+  private readonly permissionProbe: SharedScreenPermissionProbe
   private readonly now: () => number
-  private readonly sendToHost: (message: DesktopToHostScreenMessage) => void
+  private readonly sendToHost: (message: DesktopToHostScreenMessage) => boolean | void
   private readonly onOpenConversation: ((sessionId?: string) => void) | undefined
   private readonly onStepAsideMainWindow: (() => void) | undefined
   private readonly onRestoreMainWindow: (() => void) | undefined
   private readonly isPrimaryWindowVisible: (() => boolean) | undefined
   private readonly onActiveChange: ((active: boolean) => void) | undefined
   private readonly onTraySessionChange: ((session: DesktopTrayScreenSession) => void) | undefined
+  private readonly onStatusChange: ((status: DesktopScreenStatus) => void) | undefined
+  private lastStatusKey: string | undefined
   private readonly timingsEnabled: boolean
   private readonly onTiming: ((entry: DesktopScreenTimingEntry) => void) | undefined
   private state: ScreenState = { kind: 'idle' }
   private lastActive = false
   private disposed = false
+  private waitingForPermissions: boolean
 
   /** @param options - Preload paths, host message forwarders, and optional testing facades. */
   constructor(options: DesktopScreenShellOptions) {
+    this.waitingForPermissions = options.firstUseCompleted === true
     const targetPlatform = options.platform ?? process.platform
     const defaultNativeHelperProbe = targetPlatform === 'darwin'
       && options.permissions?.probeNativeHelper === undefined
       && options.permissions?.probeInputMonitoring === undefined
       ? createMacOSNativeHelperPermissionProbe()
       : undefined
+    const identity = targetPlatform === 'darwin' && options.permissions?.identity === undefined
+      && options.permissionIdentity !== undefined
+      ? createMacOSPermissionIdentity(options.permissionIdentity)
+      : undefined
     this.permissionsDeps = {
       ...(options.platform === undefined ? {} : { platform: options.platform }),
       ...options.permissions,
       ...(defaultNativeHelperProbe === undefined ? {} : { probeNativeHelper: defaultNativeHelperProbe }),
+      ...(identity === undefined ? {} : { identity }),
     }
+    this.permissionProbe = new SharedScreenPermissionProbe({
+      probe: () => probeScreenPermissions(this.permissionsDeps),
+      ttlMs: options.permissionsProbeTtlMs ?? DEFAULT_PERMISSIONS_PROBE_TTL_MS,
+      now: options.now ?? (() => Date.now()),
+    })
     this.now = options.now ?? (() => Date.now())
     this.sendToHost = options.sendToHost
     this.onOpenConversation = options.onOpenConversation
@@ -153,12 +199,17 @@ export class DesktopScreenShell {
     this.isPrimaryWindowVisible = options.isPrimaryWindowVisible
     this.onActiveChange = options.onActiveChange
     this.onTraySessionChange = options.onTraySessionChange
+    this.onStatusChange = options.onStatusChange
     this.timingsEnabled = options.timingsEnabled ?? (process.env.ORSUS_DESKTOP_TIMINGS === '1')
     this.onTiming = options.onTiming
 
     this.barWindow = new ScreenBarWindow({
       preloadPath: options.barPreloadPath,
+      ...(options.locale === undefined ? {} : { locale: options.locale === 'zh-CN' ? 'zh' : 'en' }),
       ...(options.barLayout === undefined ? {} : { layout: options.barLayout }),
+      ...(options.barDock === undefined ? {} : { dock: options.barDock }),
+      ...(options.barDockTimers === undefined ? {} : { dockTimers: options.barDockTimers }),
+      onPresentationChange: () => { this.syncTray() },
       ...(options.platform === undefined ? {} : { platform: options.platform }),
       ...(options.createBarWindow === undefined ? {} : { createWindow: options.createBarWindow }),
       ...(options.screenFacade === undefined ? {} : { screenFacade: options.screenFacade }),
@@ -166,30 +217,55 @@ export class DesktopScreenShell {
       now: this.now,
       onCommand: (message) => {
         if (message.command.action === 'openConversation') {
-          this.dismissBarForPrimaryWindow({ forwardToHost: false })
-          options.onOpenConversation?.(message.command.sessionId)
+          this.primaryWindowShown({ forwardToHost: false })
+          // Restore the primary window now. Only the Host acknowledgement selects a conversation.
+          if (this.forwardToHost(message)) options.onOpenConversation?.()
+          else options.onOpenConversation?.(message.command.sessionId)
+          return
         } else if (message.command.action === 'stop') {
-          this.applyLocalStop({ fromTray: false })
+          if (this.forwardToHost(message)) this.applyLocalStop({ fromTray: false })
+          return
+        } else if (message.command.action === 'hide' && this.holdSetupSession()) {
+          // The permission sheet was dismissed: keep the session resumable instead of closing it.
+          return
         } else if (
           message.command.action === 'hide'
           && (this.state.kind === 'ready' || this.state.kind === 'finished' || this.state.kind === 'idle')
         ) {
-          this.state = { kind: 'idle' }
-          this.shortcuts.updateScreenState('idle')
+          this.applyLocalStop({ fromTray: false })
+        } else if (message.command.action === 'hide') {
           this.overlays.updateState({ kind: 'idle' })
-          this.syncTray()
-          this.onRestoreMainWindow?.()
         }
         this.forwardToHost(message)
       },
       ...(options.sendAudioFrame === undefined ? {} : { onAudioFrame: options.sendAudioFrame }),
       onVisibilityChange: () => { this.syncTray() },
-      probePermissions: () => probeScreenPermissions(this.permissionsDeps),
-      openPermissionSettings: kind => openScreenPermissionSettings(kind, this.permissionsDeps),
-      promptPermission: kind => promptScreenPermission(kind, this.permissionsDeps),
+      onFocus: () => { void this.recheckPermissionsOnFocus() },
+      probePermissions: probeOptions => this.probeBarPermissions(probeOptions),
+      openPermissionSettings: kind => this.openPermissionSettings(kind),
+      promptPermission: async (kind) => {
+        const result = await promptScreenPermission(kind, this.permissionsDeps)
+        this.permissionProbe.invalidate()
+        return result
+      },
+      revealApp: () => {
+        const bundlePath = this.permissionsDeps.identity?.appBundlePath
+        if (bundlePath !== undefined) (options.revealApp ?? revealAppBundle)(bundlePath)
+      },
+      relaunchApp: () => { options.relaunchApp?.() },
       ...(options.permissionsPollIntervalMs === undefined ? {} : { permissionsPollIntervalMs: options.permissionsPollIntervalMs }),
       ...(options.firstUseCompleted === undefined ? {} : { firstUseCompleted: options.firstUseCompleted }),
-      ...(options.onFirstUseChange === undefined ? {} : { onFirstUseChange: options.onFirstUseChange }),
+      onFirstUseChange: (next) => {
+        if (!this.disposed && this.barWindow.isVisible && this.state.kind === 'ready') {
+          if (next.show) {
+            this.overlays.updateState({ kind: 'idle' })
+          } else if (next.completed) {
+            this.stepAsideMainWindow()
+            this.overlays.updateState(this.state)
+          }
+        }
+        options.onFirstUseChange?.(next)
+      },
     })
 
     this.overlays = new ScreenOverlayWindowManager({
@@ -204,9 +280,10 @@ export class DesktopScreenShell {
       ...(options.shortcutBackend === undefined ? {} : { backend: options.shortcutBackend }),
       now: this.now,
       onShortcut: (message) => {
+        if (message.id === 'toggle-bar' && this.barWindow.isVisible && this.toggleDockLocally()) return
         if (message.id === 'toggle-bar' && !this.barWindow.isVisible) {
           const startedAt = this.timingsEnabled ? process.hrtime.bigint() : undefined
-          this.barWindow.show()
+          this.revealBar()
           this.stepAsideMainWindow()
           if (startedAt !== undefined) {
             this.recordTiming('screen.shortcut-to-bar-show', startedAt)
@@ -218,6 +295,14 @@ export class DesktopScreenShell {
         this.forwardToHost({ type: 'screen.shortcut.status', status })
       },
     })
+  }
+
+  /**
+   * Apply the Desktop language to the existing bar, including when it is hidden.
+   * @param locale - Resolved Desktop language identifier.
+   */
+  setLocale(locale: DesktopLocale['id']): void {
+    this.barWindow.setLocale(locale === 'zh-CN' ? 'zh' : 'en')
   }
 
   /**
@@ -253,6 +338,8 @@ export class DesktopScreenShell {
       case 'screen.state': {
         const previousKind = this.state.kind
         const primaryVisible = this.isPrimaryWindowVisible?.() === true
+        const closingReadyBar = (previousKind === 'ready' || previousKind === 'finished')
+          && message.state.kind === 'idle' && this.barWindow.isVisible
         // Ignore stale finished broadcasts arriving after the user already returned to Orsus.
         if (primaryVisible && previousKind === 'idle' && message.state.kind === 'finished') {
           break
@@ -260,12 +347,15 @@ export class DesktopScreenShell {
         const startingFreshFromIdle = previousKind === 'idle'
           && message.state.kind !== 'idle'
           && message.state.kind !== 'finished'
-        const effectiveBarVisible = primaryVisible && !startingFreshFromIdle
-          ? false
-          : message.barVisible
+        const setup = message.state.kind === 'ready' && this.needsSetup
+        // A running session keeps its bar in front of the Orsus window; only a waiting bar yields to it.
+        const yieldsToPrimary = primaryVisible && !RUNNING_KINDS.has(message.state.kind)
+          && !startingFreshFromIdle && !(setup && this.barWindow.isVisible)
+        const effectiveBarVisible = yieldsToPrimary ? false : message.barVisible
         this.state = message.state
         this.shortcuts.updateScreenState(message.state.kind)
         this.barWindow.setState(message.state, {
+          focusInput: message.state.kind === 'ready' && !this.barWindow.isVisible,
           ...(message.sessionId === undefined ? {} : { sessionId: message.sessionId }),
           ...(message.displayId === undefined ? {} : { displayId: message.displayId }),
           ...(effectiveBarVisible === undefined ? {} : { barVisible: effectiveBarVisible }),
@@ -274,15 +364,18 @@ export class DesktopScreenShell {
           ...(message.stopHint === undefined ? {} : { stopHint: message.stopHint }),
           ...(message.shortcutLabel === undefined ? {} : { shortcutLabel: message.shortcutLabel }),
           ...(message.voiceProvider === undefined ? {} : { voiceProvider: message.voiceProvider }),
+          ...(message.live === undefined ? {} : { live: message.live }),
         })
         this.overlays.updateState(
-          effectiveBarVisible === false ? { kind: 'idle' } : message.state,
+          this.barWindow.isVisible && !setup ? message.state : { kind: 'idle' },
           message.displayId,
           message.agentName,
         )
         this.syncTray()
         if (startingFreshFromIdle && effectiveBarVisible !== false) {
           this.stepAsideMainWindow()
+        } else if (closingReadyBar && !primaryVisible) {
+          this.onRestoreMainWindow?.()
         }
         break
       }
@@ -293,27 +386,28 @@ export class DesktopScreenShell {
         this.showFirstUseAgain()
         break
       case 'screen.open-conversation':
-        this.dismissBarForPrimaryWindow({ forwardToHost: false })
+        this.primaryWindowShown({ forwardToHost: false })
         this.onOpenConversation?.(message.sessionId)
         break
       case 'screen.overlay':
+        if (message.activity.point !== undefined) this.barWindow.noteAgentPointer()
         if (message.state !== undefined) {
           this.state = message.state
           this.shortcuts.updateScreenState(message.state.kind)
           this.barWindow.setState(message.state)
           this.syncTray()
         }
-        if (!(this.isPrimaryWindowVisible?.() === true && !this.barWindow.isVisible)) {
+        if (this.barWindow.isVisible && this.isActive && !this.isShowingSetup) {
           this.overlays.updateActivity(message.activity, message.state)
+        } else if (message.state !== undefined) {
+          this.overlays.updateState({ kind: 'idle' })
         }
         break
       case 'screen.shortcut.configure': {
         const status = this.shortcuts.configure(message.accelerator)
-        this.forwardToHost({
-          type: 'screen.shortcut.status',
-          ...(message.requestId === undefined ? {} : { requestId: message.requestId }),
-          status,
-        })
+        if (message.requestId !== undefined) {
+          this.forwardToHost({ type: 'screen.shortcut.status', requestId: message.requestId, status })
+        }
         break
       }
       case 'screen.permissions.query':
@@ -343,7 +437,6 @@ export class DesktopScreenShell {
     if (!this.disposed && !this.barWindow.isVisible) {
       this.barWindow.show()
     }
-    if (!this.disposed) this.stepAsideMainWindow()
     return next
   }
 
@@ -352,25 +445,33 @@ export class DesktopScreenShell {
     return !this.disposed && this.state.kind !== 'idle' && this.state.kind !== 'finished'
   }
 
+  /** Whether the agent is on this computer (`working`, `paused`, `review`, or `teaching`). */
+  get isRunning(): boolean {
+    return !this.disposed && RUNNING_KINDS.has(this.state.kind)
+  }
+
+  /** @returns The status shown inside the Orsus window. */
+  status(): DesktopScreenStatus {
+    const live = this.isRunning ? this.barWindow.liveActivity : undefined
+    const sessionId = this.barWindow.snapshot().sessionId
+    return {
+      active: this.isActive,
+      running: this.isRunning,
+      phase: this.disposed ? 'idle' : this.state.kind,
+      barExpanded: !this.disposed && this.barWindow.isVisible && !this.barWindow.isCompact,
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(live === undefined ? {} : { live }),
+    }
+  }
+
   /**
    * Open or reveal the floating screen bar from a product UI entry point (sidebar, composer, ⌘K, or Settings).
-   * Reveals the bar immediately, steps aside the main Orsus window to the tray, and forwards a typed `'open'` command.
+   * Keeps the workspace accessible until first-use setup is complete.
    * @param detail - Optional source label and bound work Session identifier.
    */
   openFromEntry(detail?: { readonly source?: string; readonly sessionId?: string }): void {
     if (this.disposed) return
-    if (this.state.kind === 'idle' || this.state.kind === 'finished') {
-      this.state = { kind: 'ready' }
-      this.shortcuts.updateScreenState('ready')
-      this.barWindow.setState({ kind: 'ready' }, {
-        ...(detail?.sessionId === undefined ? {} : { sessionId: detail.sessionId }),
-        barVisible: true,
-        focusInput: true,
-      })
-      this.syncTray()
-    } else if (!this.barWindow.isVisible) {
-      this.barWindow.show({ focusInput: this.state.kind === 'ready' || this.state.kind === 'teaching' })
-    }
+    this.revealBar(detail?.sessionId)
     this.stepAsideMainWindow()
     this.forwardToHost({
       type: 'screen.command',
@@ -388,19 +489,38 @@ export class DesktopScreenShell {
    * @param kind - Target permission identifier.
    * @returns Whether the OS accepted the Settings deep link.
    */
-  openPermissionSettings(kind: ScreenPermissionKind): Promise<boolean> {
-    return openScreenPermissionSettings(kind, this.permissionsDeps)
+  async openPermissionSettings(kind: ScreenPermissionKind): Promise<boolean> {
+    const opened = await openScreenPermissionSettings(kind, this.permissionsDeps)
+    this.permissionProbe.invalidate()
+    return opened
   }
 
   /**
-   * Immediately dismiss the top-docked bar and full-screen overlays whenever the user returns to the
-   * primary Orsus workspace window (via bar `"Show in Orsus"`, `"Open conversation"`, Dock, or Tray).
-   * Closes idle/ready/finished sessions back to `'idle'` and hides the bar for running sessions so the
-   * floating top window never lingers over Orsus.
+   * Re-check permissions once when Orsus regains focus or activation, so a grant made in System Settings shows
+   * without a manual re-check. Skipped unless the permission sheet is open; concurrent calls share one probe.
+   * @returns Resolves after the report was pushed to the bar, or immediately when skipped.
+   */
+  async recheckPermissionsOnFocus(): Promise<void> {
+    if (this.disposed || !this.barWindow.isVisible || !this.barWindow.firstUseState.show) return
+    try {
+      this.barWindow.pushPermissionsReport(await this.permissionProbe.get({ force: true }))
+    } catch (error) {
+      console.warn('screen shell: focus permission re-check failed', error)
+    }
+  }
+
+  /**
+   * Handle the person returning to the primary Orsus window (bar `"Show in Orsus"`, `"Open conversation"`, Dock,
+   * or Tray). A running session keeps its bar or orb on screen in front of every window. A `ready` or `finished`
+   * bar closes back to `'idle'`, and a setup sheet hides.
    * @param options - Set `forwardToHost: false` when already dispatching a command to the Host.
    */
-  dismissBarForPrimaryWindow(options: { readonly forwardToHost?: boolean } = {}): void {
+  primaryWindowShown(options: { readonly forwardToHost?: boolean } = {}): void {
     if (this.disposed) return
+    if (this.isRunning) {
+      this.keepRunningBarOnScreen()
+      return
+    }
     const wasVisible = this.barWindow.isVisible
     const previousKind = this.state.kind
     if (wasVisible) this.barWindow.hide()
@@ -408,28 +528,58 @@ export class DesktopScreenShell {
     if (previousKind === 'ready' || previousKind === 'finished') {
       this.state = { kind: 'idle' }
       this.shortcuts.updateScreenState('idle')
+      this.barWindow.setState(this.state, { barVisible: false, orbMode: false })
       this.syncTray()
       if (options.forwardToHost !== false) {
         this.forwardToHost({ type: 'screen.command', command: { action: 'hide' }, timestamp: this.now() })
       }
       return
     }
-    if (previousKind !== 'idle') {
-      this.syncTray()
-      if (wasVisible && options.forwardToHost !== false) {
-        this.forwardToHost({ type: 'screen.command', command: { action: 'hide' }, timestamp: this.now() })
-      }
+    this.syncTray()
+  }
+
+  /**
+   * Bring back the bar of a running session after the primary Orsus window closes, hides, or minimizes, so the
+   * session never ends up with no bar and no orb.
+   */
+  primaryWindowHidden(): void {
+    if (this.isRunning) this.keepRunningBarOnScreen()
+  }
+
+  private keepRunningBarOnScreen(): void {
+    if (!this.barWindow.isVisible) {
+      this.barWindow.show()
+      this.overlays.updateState(this.state)
     }
+    this.syncTray()
+  }
+
+  /**
+   * Toggle between the icon and the full bar without a Host change when hover alone caused the difference between
+   * the explicit collapsed flag and what is on screen.
+   * @returns Whether the toggle was handled here.
+   */
+  private toggleDockLocally(): boolean {
+    if (this.barWindow.isCompact === this.barWindow.isOrbMode) return false
+    if (this.barWindow.isCompact) this.barWindow.expandDock()
+    else this.barWindow.collapseDock()
+    return true
   }
 
   /** Toggle bar visibility from the system tray menu and inform the Host. */
   toggleBarFromTray(): void {
     if (this.disposed) return
-    if (this.barWindow.isVisible) {
-      this.barWindow.hide()
-      this.forwardToHost({ type: 'screen.command', command: { action: 'hide' }, timestamp: this.now() })
+    if (this.barWindow.isVisible && this.isRunning) {
+      // A running bar collapses to its icon or opens from it; it never leaves the screen.
+      if (this.toggleDockLocally()) return
+      const action = this.barWindow.isCompact ? 'show' : 'hide'
+      this.forwardToHost({ type: 'screen.command', command: { action }, timestamp: this.now() })
+    } else if (this.barWindow.isVisible) {
+      const restore = this.state.kind === 'ready' || this.state.kind === 'finished'
+      this.primaryWindowShown()
+      if (restore) this.onRestoreMainWindow?.()
     } else {
-      this.barWindow.show()
+      this.revealBar()
       this.stepAsideMainWindow()
       this.forwardToHost({ type: 'screen.command', command: { action: 'show' }, timestamp: this.now() })
     }
@@ -438,16 +588,19 @@ export class DesktopScreenShell {
   /** Request immediate stop of the active screen session from the system tray menu. */
   stopFromTray(): void {
     if (this.disposed) return
-    this.applyLocalStop({ fromTray: true })
-    this.forwardToHost({ type: 'screen.command', command: { action: 'stop' }, timestamp: this.now() })
+    if (this.forwardToHost({ type: 'screen.command', command: { action: 'stop' }, timestamp: this.now() })) {
+      this.applyLocalStop({ fromTray: true })
+    }
   }
 
   /**
    * Run the cross-platform OS permission probe without triggering interactive prompts.
+   * All callers share one in-flight probe and its short-lived result.
+   * @param options - `force` bypasses the shared result cache.
    * @returns Structured permissions report for the active OS.
    */
-  probePermissions(): Promise<ScreenPermissionsReport> {
-    return probeScreenPermissions(this.permissionsDeps)
+  probePermissions(options: ScreenPermissionsProbeOptions = {}): Promise<ScreenPermissionsReport> {
+    return this.permissionProbe.get(options)
   }
 
   /**
@@ -494,10 +647,11 @@ export class DesktopScreenShell {
   ): Promise<void> {
     if (query.prompt !== undefined) {
       await promptScreenPermission(query.prompt, this.permissionsDeps)
+      this.permissionProbe.invalidate()
     } else if (query.openSettings !== undefined) {
-      await openScreenPermissionSettings(query.openSettings, this.permissionsDeps)
+      await this.openPermissionSettings(query.openSettings)
     }
-    const report = await probeScreenPermissions(this.permissionsDeps)
+    const report = await this.permissionProbe.get()
     if (this.disposed) return
     this.barWindow.pushPermissionsReport(report)
     this.forwardToHost({
@@ -520,10 +674,20 @@ export class DesktopScreenShell {
     try {
       this.onTraySessionChange?.({
         active: !this.disposed && this.state.kind !== 'idle',
-        barVisible: !this.disposed && this.barWindow.isVisible,
+        barVisible: !this.disposed && this.barWindow.isVisible && !this.barWindow.isCompact,
       })
     } catch (error) {
       console.error('screen shell: tray listener failed', error)
+    }
+    if (this.onStatusChange === undefined) return
+    const status = this.status()
+    const key = JSON.stringify(status)
+    if (key === this.lastStatusKey) return
+    this.lastStatusKey = key
+    try {
+      this.onStatusChange(status)
+    } catch (error) {
+      console.error('screen shell: status listener failed', error)
     }
   }
 
@@ -545,7 +709,70 @@ export class DesktopScreenShell {
     this.syncTray()
   }
 
+  private revealBar(sessionId?: string): void {
+    if (this.state.kind === 'idle' || this.state.kind === 'finished') {
+      this.state = { kind: 'ready' }
+      this.shortcuts.updateScreenState('ready')
+      this.barWindow.setState({ kind: 'ready' }, {
+        ...(sessionId === undefined ? {} : { sessionId }),
+        barVisible: true,
+        focusInput: true,
+      })
+      this.syncTray()
+    } else if (!this.barWindow.isVisible) {
+      this.barWindow.show({ focusInput: this.state.kind === 'ready' || this.state.kind === 'teaching' })
+    }
+    // The person asked for the bar, so it stays open until the pointer has visited it.
+    this.barWindow.expandDock()
+  }
+
+  /**
+   * Hide the bar without ending the session while the permission sheet is open.
+   * @returns `true` when the dismissal was kept local to the bar.
+   */
+  private holdSetupSession(): boolean {
+    if (this.state.kind !== 'ready' || !this.barWindow.firstUseState.show) return false
+    this.barWindow.hide()
+    this.overlays.updateState({ kind: 'idle' })
+    this.syncTray()
+    return true
+  }
+
+  private async probeBarPermissions(options: ScreenPermissionsProbeOptions = {}): Promise<ScreenPermissionsReport> {
+    let report: ScreenPermissionsReport
+    try {
+      report = await this.probePermissions(options)
+    } catch (error) {
+      if (!this.disposed && !this.barWindow.firstUseState.show) this.barWindow.showFirstUseAgain()
+      throw error
+    }
+    if (this.disposed) return report
+    const pending = this.waitingForPermissions
+    this.waitingForPermissions = false
+    const missing = report.status === 'unavailable' || report.permissions.some(
+      entry => entry.required && entry.status !== 'granted' && entry.status !== 'not-required',
+    )
+    if (missing && !this.barWindow.firstUseState.show) {
+      this.barWindow.showFirstUseAgain()
+    } else if (pending && this.state.kind === 'ready' && this.barWindow.isVisible && !this.needsSetup) {
+      this.stepAsideMainWindow()
+      this.overlays.updateState(this.state)
+    }
+    return report
+  }
+
+  private get needsSetup(): boolean {
+    return this.waitingForPermissions || this.barWindow.firstUseState.show
+  }
+
+  /** Whether the bar is checking or requesting permissions over the workspace. */
+  get isShowingSetup(): boolean {
+    return this.barWindow.isVisible && this.needsSetup
+      && (this.state.kind === 'ready' || this.state.kind === 'idle')
+  }
+
   private stepAsideMainWindow(): void {
+    if (!this.barWindow.isVisible || this.isShowingSetup) return
     try {
       this.onStepAsideMainWindow?.()
     } catch (error) {
@@ -553,11 +780,18 @@ export class DesktopScreenShell {
     }
   }
 
-  private forwardToHost(message: DesktopToHostScreenMessage): void {
+  private forwardToHost(message: DesktopToHostScreenMessage): boolean {
     try {
-      this.sendToHost(message)
+      if (this.sendToHost(message) !== false) return true
     } catch (error) {
       console.error('screen shell: failed forwarding message to Host', error)
     }
+    if (message.type === 'screen.shortcut' || message.type === 'screen.command') {
+      if (message.type === 'screen.command' && message.command.action === 'stop' && !this.barWindow.isVisible) {
+        this.barWindow.show()
+      }
+      this.barWindow.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' })
+    }
+    return false
   }
 }

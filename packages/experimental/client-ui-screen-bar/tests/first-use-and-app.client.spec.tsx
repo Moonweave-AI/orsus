@@ -7,6 +7,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { ScreenBarVoiceCapture } from '../src/client/audio-worklet.ts'
 import { mountScreenBarApp } from '../src/client/bar-entry.tsx'
 import { ScreenBarApp } from '../src/client/ScreenBarApp.tsx'
 import { createScreenBarPreferencesStore } from '../src/client/store.ts'
@@ -21,6 +22,7 @@ import type {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -38,6 +40,7 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
   const prompted: ScreenBarPermissionKind[] = []
   const pollingEvents: boolean[] = []
   const refreshSpy = vi.fn(async () => permissions)
+  const counters = { revealed: 0, relaunched: 0, stopped: 0 }
 
   const bridge: ScreenBarPreloadBridge = {
     screen: {
@@ -48,6 +51,10 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
           return () => { stateListeners.delete(listener) }
         },
         setContentHeight: vi.fn(),
+        setOrbMode: vi.fn(),
+        expandDock: vi.fn(),
+        collapseDock: vi.fn(),
+        setDockHold: vi.fn(),
         requestFocus: vi.fn(async () => true),
         getPermissions: async () => permissions,
         subscribePermissions: (listener) => {
@@ -67,7 +74,7 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
       },
       command: {
         send: vi.fn(async (text: string) => { sent.push(text) }),
-        stop: vi.fn(async () => {}),
+        stop: vi.fn(async () => { counters.stopped++ }),
         pin: vi.fn(async () => {}),
         hide: vi.fn(async () => {}),
         show: vi.fn(async () => {}),
@@ -85,6 +92,14 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
           return permissions
         }),
         refreshPermissions: refreshSpy,
+        revealApp: vi.fn(async () => {
+          counters.revealed++
+          return permissions
+        }),
+        relaunchApp: vi.fn(async () => {
+          counters.relaunched++
+          return permissions
+        }),
         completeFirstUse: vi.fn(async () => {
           firstUse = { completed: true, show: false }
           for (const listener of firstUseListeners) listener(firstUse)
@@ -110,6 +125,9 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
     prompted,
     pollingEvents,
     refreshSpy,
+    get revealed() { return counters.revealed },
+    get relaunched() { return counters.relaunched },
+    get stopped() { return counters.stopped },
     pushState(next: ScreenBarStateSnapshot) {
       snapshot = next
       for (const listener of stateListeners) listener(next)
@@ -131,9 +149,10 @@ function createMockBridge(initialSnapshot: ScreenBarStateSnapshot, initialPermis
 const MISSING_MACOS_PERMS: ScreenBarPermissionsReport = {
   platform: 'darwin',
   status: 'missing-permissions',
+  appBundlePath: '/Applications/Orsus.app',
   permissions: [
     { kind: 'screen-recording', status: 'denied', required: true },
-    { kind: 'accessibility', status: 'denied', required: true },
+    { kind: 'accessibility', status: 'denied', required: true, stale: true },
     { kind: 'input-monitoring', status: 'unknown', required: false },
     { kind: 'microphone', status: 'not-determined', required: false },
   ],
@@ -151,6 +170,73 @@ const READY_MACOS_PERMS: ScreenBarPermissionsReport = {
 }
 
 describe('CU-14 First-use onboarding sheet and live permissions', () => {
+  it('uses the Desktop locale on first load and switches in place without reconnecting or claiming to listen', async () => {
+    const ready = { visible: true, snapPosition: 'center', state: { kind: 'ready', inputMode: 'voice' } } as const
+    const mock = createMockBridge({ ...ready, locale: 'zh' }, MISSING_MACOS_PERMS)
+    const subscribe = vi.spyOn(mock.bridge.screen.state, 'subscribe')
+    const subscribeVoice = vi.spyOn(mock.bridge.screen.state, 'subscribeVoice')
+    render(<ScreenBarApp bridge={mock.bridge} locale="en" disableAudioCapture />)
+    await act(async () => { await Promise.resolve() })
+    expect(document.documentElement.lang).toBe('zh-CN')
+    expect(screen.getByText('在你的屏幕上使用 Orsus')).toBeTruthy()
+    const input = screen.getByRole('textbox') as HTMLInputElement
+    expect(input.placeholder).toBe('输入要 Orsus 做的事')
+    fireEvent.change(input, { target: { value: 'Draft' } })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' }) })
+    act(() => { mock.pushState({ ...ready, locale: 'en' }) })
+    expect(document.documentElement.lang).toBe('en')
+    expect(screen.getByText('Use Orsus on your screen')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('Screen control is unavailable')
+    expect(screen.getByRole('textbox')).toBe(input)
+    expect(input.value).toBe('Draft')
+    expect(input.placeholder).toBe('Type what Orsus should do')
+    expect(screen.getByRole('region', { name: 'System permissions' }).tabIndex).toBe(0)
+    expect(subscribe).toHaveBeenCalledOnce()
+    expect(subscribeVoice).toHaveBeenCalledOnce()
+    expect(mock.pollingEvents).toEqual([true])
+  })
+
+  it('keeps the microphone off while dismissing setup and shows setup on the next open', async () => {
+    const ready = { visible: true, snapPosition: 'center', state: { kind: 'ready', inputMode: 'voice' } } as const
+    const mock = createMockBridge({ ...ready, locale: 'en' }, READY_MACOS_PERMS)
+    const hide = vi.spyOn(mock.bridge.screen.command, 'hide')
+    const start = vi.spyOn(ScreenBarVoiceCapture.prototype, 'start').mockResolvedValue(undefined)
+    render(<ScreenBarApp bridge={mock.bridge} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Not now' }))
+    await act(async () => { await Promise.resolve() })
+    expect(hide).toHaveBeenCalledOnce()
+    expect(start).not.toHaveBeenCalled()
+    act(() => { mock.pushState({ ...ready, visible: false }) })
+    act(() => { mock.pushState(ready) })
+    expect(screen.getByRole('button', { name: 'Not now' })).toBeTruthy()
+    expect(start).not.toHaveBeenCalled()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(hide).toHaveBeenCalledTimes(2)
+  })
+
+  it('announces listening only after capture starts and keeps the live microphone across language changes', async () => {
+    const ready = { visible: true, snapPosition: 'center', state: { kind: 'ready', inputMode: 'voice' } } as const
+    const mock = createMockBridge({ ...ready, locale: 'en' }, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    const permission = Promise.withResolvers<boolean>()
+    const start = vi.spyOn(ScreenBarVoiceCapture.prototype, 'start').mockImplementation(async () => { await permission.promise })
+    const active = vi.spyOn(ScreenBarVoiceCapture.prototype, 'isActive', 'get').mockReturnValue(true)
+    const dispose = vi.spyOn(ScreenBarVoiceCapture.prototype, 'dispose').mockResolvedValue(undefined)
+    const view = render(<ScreenBarApp bridge={mock.bridge} />)
+    await act(async () => { await Promise.resolve() })
+    expect(start).toHaveBeenCalledOnce()
+    expect(active).not.toHaveBeenCalled()
+    expect(screen.getByPlaceholderText('Type what Orsus should do')).toBeTruthy()
+    await act(async () => { permission.resolve(true) })
+    expect(screen.getByPlaceholderText('Listening… say or type what Orsus should do')).toBeTruthy()
+    act(() => { mock.pushState({ ...ready, locale: 'zh' }) })
+    expect(screen.getByPlaceholderText('在听… 说出或输入要 Orsus 做的事')).toBeTruthy()
+    expect(start).toHaveBeenCalledOnce()
+    expect(dispose).not.toHaveBeenCalled()
+    view.unmount()
+    expect(dispose).toHaveBeenCalledOnce()
+  })
+
   it('shows all 4 live permission rows, opens Settings deep links, polls while visible, gates Start, and supports Show again', async () => {
     vi.useFakeTimers()
     const store = createScreenBarPreferencesStore({ initialFirstUseCompleted: false })
@@ -181,22 +267,38 @@ describe('CU-14 First-use onboarding sheet and live permissions', () => {
     expect(startButton.disabled).toBe(true)
     expect(mock.pollingEvents).toContain(true)
 
-    // Clicking Open Settings on Screen Recording and Allow on Accessibility dispatches OS actions.
+    // Each missing permission opens its exact pane; Accessibility also raises the system prompt first.
     const openButtons = screen.getAllByRole('button', { name: 'Open Settings' })
     fireEvent.click(openButtons[0]!)
     expect(mock.openedSettings).toEqual(['screen-recording'])
-
-    const allowButtons = screen.getAllByRole('button', { name: 'Allow' })
-    fireEvent.click(allowButtons[0]!)
+    fireEvent.click(openButtons[1]!)
     expect(mock.prompted).toEqual(['accessibility'])
 
-    // Live polling ticks re-check permissions on interval.
+    // The running bundle path and the stale-entry instructions are visible with Finder and relaunch actions.
+    expect(screen.getByText('This copy of Orsus: /Applications/Orsus.app')).toBeTruthy()
+    expect(screen.getByText(/already listed and on but still does not work/u)).toBeTruthy()
+    expect(screen.getByText('Add again')).toBeTruthy()
+    expect(screen.getByText(/An earlier build of Orsus was allowed/u)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show Orsus in Finder' }))
+    expect(mock.revealed).toBe(1)
+    expect(mock.relaunched).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Quit and reopen' }))
+    expect(mock.relaunched).toBe(1)
+
+    // The renderer reads once on mount; main pushes later changes, so no renderer interval re-checks.
     const initialRefreshes = mock.refreshSpy.mock.calls.length
     await act(async () => {
-      vi.advanceTimersByTime(500)
+      vi.advanceTimersByTime(5000)
       await Promise.resolve()
     })
-    expect(mock.refreshSpy.mock.calls.length).toBeGreaterThan(initialRefreshes)
+    expect(mock.refreshSpy.mock.calls.length).toBe(initialRefreshes)
+
+    // Cancel ends the session; Not now only hides the sheet.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel and end' }))
+    expect(mock.stopped).toBe(1)
+
+    act(() => { mock.pushVoice({ kind: 'final', text: 'Late command', startMs: 0, endMs: 800 }) })
+    expect(mock.sent).toEqual([])
 
     // Once OS grants arrive, Start unlocks and completes first-use onboarding, stopping polling.
     act(() => { mock.pushPermissions(READY_MACOS_PERMS) })
@@ -253,15 +355,19 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     expect(mock.sent).toEqual([])
 
     act(() => { vi.advanceTimersByTime(600) })
-    expect(mock.sent).toEqual(['Export Q4 deck as PDF'])
+    expect(mock.sent).toEqual([])
     expect(speculativeEvents).toEqual([{ kind: 'start', text: 'Export Q4 deck as PDF' }])
 
     // Matching final commits cleanly without duplicating submission.
     act(() => {
       mock.pushVoice({ kind: 'final', text: 'Export Q4 deck as PDF.', startMs: 0, endMs: 1200 })
     })
-    expect(mock.sent).toEqual(['Export Q4 deck as PDF'])
+    expect(mock.sent).toEqual(['Export Q4 deck as PDF.'])
     expect(speculativeEvents.at(-1)).toEqual({ kind: 'commit', text: 'Export Q4 deck as PDF.' })
+
+    act(() => { mock.pushVoice({ kind: 'error', code: 'prompt-failed', message: 'internal' }) })
+    expect(screen.getByRole('alert').textContent).toContain('Check the conversation')
+    expect(screen.queryByText('internal')).toBeNull()
 
     // Mid-run voice steering during working streams the spoken correction directly into the active session.
     act(() => {
@@ -279,7 +385,106 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
     act(() => {
       mock.pushVoice({ kind: 'final', text: 'Also cc Sam', startMs: 1500, endMs: 2100 })
     })
-    expect(mock.sent).toEqual(['Export Q4 deck as PDF', 'Also cc Sam'])
+    expect(mock.sent).toEqual(['Export Q4 deck as PDF.', 'Also cc Sam'])
+  })
+
+  it('does not echo window size acknowledgements or reopen a finished task when expanding', async () => {
+    const initial: ScreenBarStateSnapshot = {
+      visible: true, snapPosition: 'center', agentName: 'Ledger',
+      state: { kind: 'working', step: { label: 'Reading', stepIndex: 1 } },
+    }
+    const mock = createMockBridge(initial, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    const hideCommand = vi.spyOn(mock.bridge.screen.command, 'hide')
+    const showCommand = vi.spyOn(mock.bridge.screen.command, 'show')
+    const changeSize = vi.spyOn(mock.bridge.screen.state, 'setOrbMode')
+    render(<ScreenBarApp bridge={mock.bridge} locale="en" disableAudioCapture />)
+    const hide = await screen.findByRole('button', { name: /^Hide/ })
+    fireEvent.click(hide)
+    expect(hideCommand).toHaveBeenCalledOnce()
+    act(() => { mock.pushState({ ...initial, orbMode: true }) })
+    fireEvent.click(screen.getByRole('button', { name: /Point at or click to open/ }))
+    expect(showCommand).toHaveBeenCalledOnce()
+    for (const orbMode of [false, true, false]) act(() => { mock.pushState({ ...initial, orbMode }) })
+    expect(changeSize).not.toHaveBeenCalled()
+    expect(hideCommand).toHaveBeenCalledOnce()
+    expect(showCommand).toHaveBeenCalledOnce()
+    const finished: ScreenBarStateSnapshot = { ...initial, state: { kind: 'finished', outcome: 'done' } }
+    act(() => { mock.pushState(finished) })
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse to icon' }))
+    act(() => { mock.pushState({ ...finished, orbMode: true }) })
+    fireEvent.click(screen.getByRole('button', { name: /Point at or click to open/ }))
+    expect(changeSize).toHaveBeenCalledTimes(2)
+    expect(changeSize).toHaveBeenNthCalledWith(1, true)
+    expect(changeSize).toHaveBeenNthCalledWith(2, false)
+    expect(showCommand).toHaveBeenCalledOnce()
+  })
+
+  it('opens a hover-docked icon locally, holds the bar while typing, and opens on heard speech', async () => {
+    const initial: ScreenBarStateSnapshot = {
+      visible: true, snapPosition: 'center', agentName: 'Ledger', docked: false,
+      state: { kind: 'working', step: { label: 'Reading', stepIndex: 1 } },
+    }
+    const mock = createMockBridge({ ...initial, state: { kind: 'ready', inputMode: 'voice' } }, READY_MACOS_PERMS)
+    mock.pushFirstUse({ completed: true, show: false })
+    const expandDock = vi.spyOn(mock.bridge.screen.state, 'expandDock')
+    const collapseDock = vi.spyOn(mock.bridge.screen.state, 'collapseDock')
+    const setDockHold = vi.spyOn(mock.bridge.screen.state, 'setDockHold')
+    const showCommand = vi.spyOn(mock.bridge.screen.command, 'show')
+    const hideCommand = vi.spyOn(mock.bridge.screen.command, 'hide')
+    render(<ScreenBarApp bridge={mock.bridge} locale="en" disableAudioCapture />)
+    const input = await screen.findByRole('textbox')
+    await vi.waitFor(() => { expect(setDockHold).toHaveBeenCalled() })
+
+    // A draft or a focused input holds the open bar; the ready input starts focused.
+    fireEvent.blur(input)
+    expect(setDockHold).toHaveBeenLastCalledWith(false)
+    fireEvent.change(input, { target: { value: 'also cc Sam' } })
+    expect(setDockHold).toHaveBeenLastCalledWith(true)
+    fireEvent.change(input, { target: { value: '' } })
+    expect(setDockHold).toHaveBeenLastCalledWith(false)
+    fireEvent.focus(input)
+    expect(setDockHold).toHaveBeenLastCalledWith(true)
+    fireEvent.blur(input)
+    expect(setDockHold).toHaveBeenLastCalledWith(false)
+    act(() => { mock.pushState(initial) })
+
+    // Hover-docked: the icon and the in-bar shortcut open it without a Host command.
+    act(() => { mock.pushState({ ...initial, docked: true }) })
+    const icon = screen.getByRole('button', { name: 'Ledger is working · Point at or click to open (⌃⌥Space)' })
+    expect(icon.getAttribute('data-dock-status')).toBe('working')
+    fireEvent.click(icon)
+    fireEvent.keyDown(window, { ctrlKey: true, altKey: true, code: 'Space' })
+    expect(expandDock).toHaveBeenCalledTimes(2)
+    expect(showCommand).not.toHaveBeenCalled()
+
+    // Interim speech opens the icon so the words are visible.
+    act(() => { mock.pushVoice({ kind: 'partial', text: 'Stop after this' }) })
+    expect(expandDock).toHaveBeenCalledTimes(3)
+
+    // Collapsed explicitly and opened by hover: the shortcut docks it locally.
+    act(() => { mock.pushState({ ...initial, orbMode: true, docked: false }) })
+    expect(screen.getByRole('button', { name: /^Hide/ })).toBeTruthy()
+    fireEvent.keyDown(window, { ctrlKey: true, altKey: true, code: 'Space' })
+    expect(collapseDock).toHaveBeenCalledOnce()
+    expect(hideCommand).not.toHaveBeenCalled()
+  })
+
+  it('keeps provider failures local and allows a typed retry', async () => {
+    const mock = createMockBridge(
+      { visible: true, snapPosition: 'center', state: { kind: 'ready', inputMode: 'voice' } },
+      READY_MACOS_PERMS,
+    )
+    mock.pushFirstUse({ completed: true, show: false })
+    render(<ScreenBarApp bridge={mock.bridge} disableAudioCapture />)
+    await act(async () => { await Promise.resolve() })
+    act(() => { mock.pushVoice({ kind: 'error', code: 'speech-stream-unavailable', message: 'backend detail' }) })
+    expect(screen.getByRole('alert').textContent).toContain('Type your request')
+    expect(screen.queryByText(/backend detail/)).toBeNull()
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: 'Open the folder' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(mock.sent).toEqual(['Open the folder'])
   })
 
   it('mounts cleanly as a standalone bar document via mountScreenBarApp', () => {

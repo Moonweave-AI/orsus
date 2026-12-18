@@ -19,6 +19,8 @@ import {
   type ScreenOverlayUpdatePayload,
 } from './screen-ipc.ts'
 import type { ScreenDisplayFacade, ScreenDisplayInfo } from './screen-bar-window.ts'
+import { ScreenWindowLevelController, type ScreenWindowLevel } from './screen-window-level.ts'
+import { screenWindowTrace, type ScreenWindowTrace } from './screen-window-trace.ts'
 
 /** Minimal `BrowserWindow` surface controlled by {@link ScreenOverlayWindowManager}. */
 export interface ScreenOverlayBrowserWindowLike {
@@ -33,8 +35,11 @@ export interface ScreenOverlayBrowserWindowLike {
   isDestroyed(): boolean
   setBounds(bounds: ScreenOverlayBounds): void
   setIgnoreMouseEvents(ignore: boolean): void
-  setAlwaysOnTop(flag: boolean, level?: 'screen-saver'): void
-  setVisibleOnAllWorkspaces(visible: boolean, options?: { readonly visibleOnFullScreen?: boolean }): void
+  setAlwaysOnTop(flag: boolean, level?: ScreenWindowLevel): void
+  setVisibleOnAllWorkspaces(
+    visible: boolean,
+    options?: { readonly visibleOnFullScreen?: boolean; readonly skipTransformProcessType?: boolean },
+  ): void
   setContentProtection(enable: boolean): void
   loadURL(url: string): Promise<void>
 }
@@ -59,6 +64,8 @@ export interface ScreenOverlayWindowManagerOptions {
   /** Injectable `screen` module facade; defaults to Electron's `screen`. */
   readonly screenFacade?: ScreenDisplayFacade
   /** Optional listener notified when a display is added, removed, or resized. */
+  /** Window trace sink; defaults to the process-wide trace enabled by `ORSUS_SCREEN_WINDOW_TRACE=1`. */
+  readonly windowTrace?: ScreenWindowTrace
   readonly onDisplayChange?: (change: { readonly kind: 'added' | 'removed' | 'metrics-changed'; readonly displayId: number }) => void
 }
 
@@ -191,6 +198,7 @@ interface CachedGlowGradients {
 interface OverlayEntry {
   display: ScreenDisplayInfo
   readonly window: ScreenOverlayBrowserWindowLike
+  readonly level: ScreenWindowLevelController
   visible: boolean
 }
 
@@ -914,18 +922,22 @@ export class ScreenOverlayCanvasRenderer {
   }
 }
 
-function isAllowedOverlayUrl(candidate: string, expectedOrigin: string): boolean {
+function isAllowedOverlayUrl(candidate: string, expectedHref: string): boolean {
   try {
-    return new URL(candidate).origin === expectedOrigin
+    return new URL(candidate).href === expectedHref
   } catch (_error) {
-    // Reject malformed URLs before comparing origins.
+    // Custom schemes can share an opaque origin with unrelated documents.
     return false
   }
 }
 
+/**
+ * Whether the full-display overlay is shown. `ready` (waiting for the person) and `idle`/`finished` show it only
+ * when marks are drawn, so an idle session never covers the display.
+ */
 function overlayShouldBeVisible(state: ScreenState, activity: ScreenOverlayActivity): boolean {
   if (state.kind === 'teaching') return true
-  if (state.kind === 'working' || state.kind === 'paused' || state.kind === 'review' || state.kind === 'ready') return true
+  if (state.kind === 'working' || state.kind === 'paused' || state.kind === 'review') return true
   return (activity.marks?.length ?? 0) > 0
 }
 
@@ -1420,10 +1432,11 @@ export class ScreenOverlayWindowManager {
   private readonly platform: NodeJS.Platform
   private readonly preloadPath: string
   private readonly documentUrl: string
-  private readonly documentOrigin: string
+  private readonly documentHref: string
   private readonly createWindow: (options: BrowserWindowConstructorOptions) => ScreenOverlayBrowserWindowLike
   private readonly screenFacade: ScreenDisplayFacade
   private readonly onDisplayChange: ScreenOverlayWindowManagerOptions['onDisplayChange']
+  private readonly windowTrace: ScreenWindowTrace
   private readonly entries = new Map<number, OverlayEntry>()
   private readonly handleDisplayAdded: (...args: unknown[]) => void
   private readonly handleDisplayRemoved: (...args: unknown[]) => void
@@ -1439,10 +1452,11 @@ export class ScreenOverlayWindowManager {
     this.platform = options.platform ?? process.platform
     this.preloadPath = options.preloadPath
     this.documentUrl = options.documentUrl ?? SCREEN_OVERLAY_URL
-    this.documentOrigin = new URL(this.documentUrl).origin
+    this.documentHref = new URL(this.documentUrl).href
     this.createWindow = options.createWindow ?? (windowOptions => new BrowserWindow(windowOptions))
     this.screenFacade = options.screenFacade ?? screen
     this.onDisplayChange = options.onDisplayChange
+    this.windowTrace = options.windowTrace ?? screenWindowTrace
 
     for (const display of this.screenFacade.getAllDisplays()) {
       this.createOverlayForDisplay(display)
@@ -1525,19 +1539,7 @@ export class ScreenOverlayWindowManager {
     }
     if (state.kind === 'idle' || state.kind === 'finished') {
       this.activity = { kind: 'idle' }
-    } else if (state.kind === 'working' && this.activity.point === undefined && (this.activity.marks?.length ?? 0) === 0) {
-      const targetDisplayId = this.activeDisplayId ?? this.screenFacade.getPrimaryDisplay().id
-      const targetEntry = this.entries.get(targetDisplayId)
-      if (targetEntry !== undefined) {
-        this.activity = {
-          kind: 'idle',
-          point: {
-            x: Math.round(targetEntry.display.bounds.width * 0.5),
-            y: Math.round(Math.min(targetEntry.display.bounds.height * 0.26, 220)),
-          },
-          agentName: this.agentName,
-        }
-      }
+      this.activeDisplayId = undefined
     }
     this.syncOverlays()
   }
@@ -1558,6 +1560,8 @@ export class ScreenOverlayWindowManager {
     if (state !== undefined) this.state = state
     if (activity.displayId !== undefined) this.activeDisplayId = activity.displayId
     this.syncOverlays()
+    // Repainting state or resizing a display must not replay the click ripple.
+    if (this.activity.kind === 'click') this.activity = { ...this.activity, kind: 'move' }
   }
 
   /** Destroy every overlay window and detach all display-change listeners; idempotent. */
@@ -1569,7 +1573,10 @@ export class ScreenOverlayWindowManager {
     this.screenFacade.off('display-metrics-changed', this.handleDisplayMetricsChanged)
     for (const entry of this.entries.values()) {
       entry.visible = false
-      if (!entry.window.isDestroyed()) entry.window.destroy()
+      if (!entry.window.isDestroyed()) {
+        entry.level.restore(entry.window)
+        entry.window.destroy()
+      }
     }
     this.entries.clear()
   }
@@ -1590,11 +1597,12 @@ export class ScreenOverlayWindowManager {
       transparent: true,
       frame: false,
       focusable: false,
-      skipTaskbar: true,
+      skipTaskbar: this.platform !== 'darwin',
       hasShadow: false,
       resizable: false,
       movable: false,
-      ...(this.platform === 'darwin' ? { enableLargerThanScreen: true } : {}),
+      // A macOS panel also draws over another app's full-screen Space.
+      ...(this.platform === 'darwin' ? { enableLargerThanScreen: true, type: 'panel' } : {}),
       webPreferences: {
         preload: this.preloadPath,
         contextIsolation: true,
@@ -1604,18 +1612,20 @@ export class ScreenOverlayWindowManager {
       },
     })
     window.setIgnoreMouseEvents(true)
-    window.setAlwaysOnTop(true, 'screen-saver')
     if (this.platform === 'darwin') {
-      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     }
     window.setContentProtection(true)
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', (event, url) => {
-      if (!isAllowedOverlayUrl(url, this.documentOrigin)) event.preventDefault()
+      if (!isAllowedOverlayUrl(url, this.documentHref)) event.preventDefault()
     })
-    const entry: OverlayEntry = { display, window, visible: false }
+    const entry: OverlayEntry = { display, window, level: new ScreenWindowLevelController(), visible: false }
     this.entries.set(display.id, entry)
-    void window.loadURL(this.documentUrl).catch((error: unknown) => {
+    void window.loadURL(this.documentUrl).then(() => {
+      // The first activity may have arrived before the canvas subscribed.
+      if (!this.disposed && entry.visible && this.entries.get(display.id) === entry) this.syncOverlays()
+    }).catch((error: unknown) => {
       if (!this.disposed) console.warn(`screen overlay: failed loading document for display ${display.id}`, error)
     })
   }
@@ -1625,12 +1635,33 @@ export class ScreenOverlayWindowManager {
     if (entry === undefined) return
     this.entries.delete(displayId)
     entry.visible = false
-    if (!entry.window.isDestroyed()) entry.window.destroy()
+    if (!entry.window.isDestroyed()) {
+      entry.level.restore(entry.window)
+      entry.window.destroy()
+    }
+  }
+
+  private traceEntry(entry: OverlayEntry, event: string): void {
+    if (!this.windowTrace.enabled) return
+    this.windowTrace.record({
+      at: Date.now(),
+      role: 'overlay',
+      event,
+      level: entry.level.level ?? 'normal',
+      visible: entry.visible,
+      focused: false,
+      focusable: false,
+      bounds: entry.display.bounds,
+      stateKind: this.state.kind,
+    })
   }
 
   private syncOverlays(): void {
     const targetDisplayId = this.activeDisplayId ?? this.screenFacade.getPrimaryDisplay().id
     const visible = overlayShouldBeVisible(this.state, this.activity)
+    const displayState: ScreenState = this.state.kind === 'review'
+      ? { kind: 'review', approval: this.state.approval }
+      : this.state
     for (const entry of this.entries.values()) {
       if (entry.window.isDestroyed()) continue
       const isTarget = visible && entry.display.id === targetDisplayId
@@ -1638,19 +1669,25 @@ export class ScreenOverlayWindowManager {
       const payload: ScreenOverlayUpdatePayload = {
         displayId: entry.display.id,
         scaleFactor: entry.display.scaleFactor,
-        state: isTarget ? this.state : { kind: 'idle' },
+        state: isTarget ? displayState : { kind: 'idle' },
         activity: isTarget ? this.activity : { kind: 'idle' },
       }
       entry.window.webContents.send(SCREEN_OVERLAY_IPC.update, payload)
       if (isTarget) {
+        const raised = entry.level.apply(entry.window, this.state)
         if (!entry.visible) {
           entry.window.showInactive()
           entry.window.setBounds(entry.display.bounds)
           entry.visible = true
+          this.traceEntry(entry, 'show')
+        } else if (raised) {
+          this.traceEntry(entry, 'level')
         }
       } else if (entry.visible) {
         entry.window.hide()
+        entry.level.restore(entry.window)
         entry.visible = false
+        this.traceEntry(entry, 'hide')
       }
     }
   }

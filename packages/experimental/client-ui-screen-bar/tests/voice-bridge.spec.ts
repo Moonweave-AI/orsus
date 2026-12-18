@@ -103,5 +103,9 @@ describe('Host ScreenVoiceStreamBridge over OAF1 binary audio -> ctx.speechToTex
 
     expect(() => resolveScreenBarConfig({ speculativeStableMs: 10 })).toThrow(/speculativeStableMs/)
     expect(() => resolveScreenBarConfig({ defaultAgentName: '   ' })).toThrow(/defaultAgentName/)
+    expect(resolveScreenBarConfig({}).liveTextMaxChars).toBe(280)
+    expect(resolveScreenBarConfig({ liveTextMaxChars: 40 }).liveTextMaxChars).toBe(40)
+    expect(() => resolveScreenBarConfig({ liveTextMaxChars: 39 })).toThrow(/liveTextMaxChars/)
+    expect(() => resolveScreenBarConfig({ liveTextMaxChars: 2001 })).toThrow(/liveTextMaxChars/)
   })
 })

@@ -1,9 +1,10 @@
 /** Cross-platform OS permission probes, live macOS native helper probing, polling, and Settings deep links. */
 
 import { spawn } from 'node:child_process'
-import { constants as fsConstants } from 'node:fs'
-import { access } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { constants as fsConstants, createReadStream } from 'node:fs'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { shell, systemPreferences } from 'electron'
 import type {
@@ -34,6 +35,9 @@ export const DEFAULT_NATIVE_PERMISSION_PROBE_TIMEOUT_MS = 2500
 
 /** Default live permission re-check polling interval in milliseconds while the onboarding sheet is visible. */
 export const DEFAULT_PERMISSIONS_POLL_INTERVAL_MS = 1000
+
+/** Default milliseconds a finished permission report is shared by all callers before the next probe may run. */
+export const DEFAULT_PERMISSIONS_PROBE_TTL_MS = 1000
 
 /** Structured flags returned by the macOS native helper `checkScreenPermissions` RPC. */
 export interface MacOSNativePermissionsSnapshot {
@@ -134,6 +138,62 @@ export interface ScreenPermissionsDependencies {
   readonly probeNativeHelper?: MacOSNativeHelperProbe | null
   readonly detectWindowsElevation?: WindowsTargetElevationDetector
   readonly probeLinuxPortals?: LinuxPortalProbe
+  /**
+   * macOS identity of the running Orsus bundle. Enables stale-grant detection and the bundle path shown to the user;
+   * omitted in tests and on other platforms.
+   */
+  readonly identity?: MacOSPermissionIdentity
+}
+
+/** Permission kinds whose grant is bound to the code identity of the running Orsus bundle. */
+export type MacOSIdentityBoundPermission = 'accessibility' | 'screen-recording'
+
+/** Code-identity digest of the build that last held each identity-bound grant. */
+export type MacOSLastGrantedDigests = Readonly<Partial<Record<MacOSIdentityBoundPermission, string>>>
+
+/**
+ * Code identity of the running Orsus bundle, the process macOS asks the user to authorize.
+ * Ad hoc signed builds get a new identity on every rebuild, which orphans the earlier System Settings entry.
+ */
+export interface MacOSPermissionIdentity {
+  /** Absolute path of the running `.app` bundle (or the executable when it is not inside a bundle). */
+  readonly appBundlePath: string
+  /** @returns Digest identifying the running build; computed once and cached. */
+  currentDigest(): Promise<string>
+  /** @returns Digests recorded the last time each permission was observed granted. */
+  readLastGranted(): Promise<MacOSLastGrantedDigests>
+  /**
+   * Record that `kind` was observed granted by the build with `digest`.
+   * @param kind - Identity-bound permission.
+   * @param digest - Digest from {@link MacOSPermissionIdentity.currentDigest}.
+   */
+  recordGranted(kind: MacOSIdentityBoundPermission, digest: string): Promise<void>
+}
+
+/** Options for {@link createMacOSPermissionIdentity}. */
+export interface CreateMacOSPermissionIdentityOptions {
+  /** Absolute path of the running main executable (`app.getPath('exe')`). */
+  readonly executablePath: string
+  /** Absolute `userData` directory that holds the grant record. */
+  readonly userDataPath: string
+  /** Extra text mixed into the digest, such as the application version. */
+  readonly salt?: string
+}
+
+/** Options for {@link SharedScreenPermissionProbe.get}. */
+export interface ScreenPermissionsProbeOptions {
+  /** Skip the TTL cache. A probe already in flight is still shared; a forced call queues at most one follow-up probe. */
+  readonly force?: boolean
+}
+
+/** Options configuring {@link SharedScreenPermissionProbe}. */
+export interface SharedScreenPermissionProbeOptions {
+  /** The underlying probe; each call may spawn a native helper. */
+  readonly probe: () => Promise<ScreenPermissionsReport>
+  /** Milliseconds a finished report is reused; defaults to {@link DEFAULT_PERMISSIONS_PROBE_TTL_MS}. */
+  readonly ttlMs?: number
+  /** Clock override for tests. */
+  readonly now?: () => number
 }
 
 /** Options configuring {@link ScreenPermissionsPoller}. */
@@ -409,13 +469,112 @@ export function screenPermissionSettingsUrl(
   return MACOS_PERMISSION_SETTINGS_URLS[kind]
 }
 
+/**
+ * Resolve the `.app` bundle that contains a macOS executable.
+ * @param executablePath - Absolute path such as `/Applications/Orsus.app/Contents/MacOS/Orsus`.
+ * @returns The outermost `.app` directory, or `executablePath` when it is not inside a bundle.
+ */
+export function resolveAppBundlePath(executablePath: string): string {
+  const match = /^(.*?\.app)(?:\/|$)/u.exec(executablePath)
+  return match?.[1] ?? executablePath
+}
+
+/**
+ * Create the identity record for the running bundle. The digest covers the main executable and
+ * `Contents/_CodeSignature/CodeResources`, so every rebuild or re-signing changes it. Hashing streams the files
+ * asynchronously once per process.
+ * @param options - Executable path, `userData` directory, and optional salt.
+ * @returns Identity reading and writing `screen-permission-grants.json` in `userData`.
+ */
+export function createMacOSPermissionIdentity(options: CreateMacOSPermissionIdentityOptions): MacOSPermissionIdentity {
+  const appBundlePath = resolveAppBundlePath(options.executablePath)
+  const recordPath = join(options.userDataPath, 'screen-permission-grants.json')
+  let digest: Promise<string> | undefined
+  let record: Promise<Partial<Record<MacOSIdentityBoundPermission, string>>> | undefined
+
+  async function hashFile(hash: ReturnType<typeof createHash>, path: string): Promise<void> {
+    for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+  }
+
+  async function computeDigest(): Promise<string> {
+    const hash = createHash('sha256')
+    hash.update(options.salt ?? '')
+    await hashFile(hash, options.executablePath)
+    try {
+      await hashFile(hash, join(appBundlePath, 'Contents', '_CodeSignature', 'CodeResources'))
+    } catch (error) {
+      // Unsigned development builds have no signature resources; the executable hash alone identifies them.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    return hash.digest('hex')
+  }
+
+  async function loadRecord(): Promise<Partial<Record<MacOSIdentityBoundPermission, string>>> {
+    let raw: string
+    try {
+      raw = await readFile(recordPath, 'utf8')
+    } catch (error) {
+      // A missing record means no grant was observed yet.
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      throw error
+    }
+    const parsed: unknown = JSON.parse(raw)
+    const result: Partial<Record<MacOSIdentityBoundPermission, string>> = {}
+    if (typeof parsed === 'object' && parsed !== null) {
+      const fields = parsed as Record<string, unknown>
+      if (typeof fields.accessibility === 'string') result.accessibility = fields.accessibility
+      if (typeof fields['screen-recording'] === 'string') result['screen-recording'] = fields['screen-recording']
+    }
+    return result
+  }
+
+  return {
+    appBundlePath,
+    currentDigest: () => digest ??= computeDigest(),
+    readLastGranted: () => record ??= loadRecord(),
+    async recordGranted(kind, value) {
+      const current = await (record ??= loadRecord())
+      if (current[kind] === value) return
+      current[kind] = value
+      await mkdir(dirname(recordPath), { recursive: true })
+      await writeFile(recordPath, `${JSON.stringify(current)}\n`)
+    },
+  }
+}
+
+async function resolveIdentityFlags(
+  identity: MacOSPermissionIdentity | undefined,
+  granted: Readonly<Record<MacOSIdentityBoundPermission, boolean>>,
+): Promise<Readonly<Record<MacOSIdentityBoundPermission, boolean>>> {
+  const stale = { accessibility: false, 'screen-recording': false }
+  if (identity === undefined) return stale
+  try {
+    const [digest, recorded] = await Promise.all([identity.currentDigest(), identity.readLastGranted()])
+    for (const kind of ['accessibility', 'screen-recording'] as const) {
+      const previous = recorded[kind]
+      if (granted[kind]) {
+        if (previous !== digest) await identity.recordGranted(kind, digest)
+      } else {
+        stale[kind] = previous !== undefined && previous !== digest
+      }
+    }
+  } catch (error) {
+    // The identity record only refines the instructions; the grant status itself is unaffected.
+    console.warn('screen permissions: code identity record unavailable', error)
+  }
+  return stale
+}
+
 async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies): Promise<ScreenPermissionsReport> {
   const preferences = dependencies.systemPreferences ?? systemPreferences
-  let screenStatus: ScreenPermissionStatus = preferences.getMediaAccessStatus('screen')
-  let accessibilityGranted = preferences.isTrustedAccessibilityClient(false)
+  // The Electron main process is the responsible process the user authorizes; only its own answers decide status.
+  const screenStatus: ScreenPermissionStatus = preferences.getMediaAccessStatus('screen')
+  const accessibilityGranted = preferences.isTrustedAccessibilityClient(false)
   const microphoneStatus = readMacOSMicrophonePermissionStatus(preferences)
   let inputMonitoringStatus: ScreenPermissionStatus = 'unknown'
   let inputMonitoringDetail: string | undefined = 'native helper probe unavailable'
+  let helperScreenStatus: ScreenPermissionStatus | undefined
+  let helperAccessibilityStatus: ScreenPermissionStatus | undefined
 
   if (dependencies.probeInputMonitoring !== undefined) {
     try {
@@ -432,9 +591,9 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
       try {
         const snapshot = await helperProbe()
         if (snapshot !== undefined) {
-          if (snapshot.screenRecording) screenStatus = 'granted'
-          else if (screenStatus === 'unknown') screenStatus = 'denied'
-          if (snapshot.accessibility) accessibilityGranted = true
+          // The helper daemon has its own code identity: its results are diagnostics and never upgrade the app's status.
+          helperScreenStatus = snapshot.screenRecording ? 'granted' : 'denied'
+          helperAccessibilityStatus = snapshot.accessibility ? 'granted' : 'denied'
           inputMonitoringStatus = snapshot.listenEvent ? 'granted' : 'denied'
           inputMonitoringDetail = undefined
         }
@@ -445,18 +604,27 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
     }
   }
 
+  const stale = await resolveIdentityFlags(dependencies.identity, {
+    accessibility: accessibilityGranted,
+    'screen-recording': screenStatus === 'granted',
+  })
+
   const permissions: ScreenPermissionEntry[] = [
     {
       kind: 'screen-recording',
       status: screenStatus,
       required: true,
       settingsUrl: MACOS_PERMISSION_SETTINGS_URLS['screen-recording'],
+      ...(stale['screen-recording'] ? { stale: true } : {}),
+      ...(helperScreenStatus === undefined ? {} : { helperStatus: helperScreenStatus }),
     },
     {
       kind: 'accessibility',
       status: accessibilityGranted ? 'granted' : 'denied',
       required: true,
       settingsUrl: MACOS_PERMISSION_SETTINGS_URLS.accessibility,
+      ...(stale.accessibility ? { stale: true } : {}),
+      ...(helperAccessibilityStatus === undefined ? {} : { helperStatus: helperAccessibilityStatus }),
     },
     {
       kind: 'input-monitoring',
@@ -477,6 +645,7 @@ async function probeMacOSPermissions(dependencies: ScreenPermissionsDependencies
     platform: 'darwin',
     status: ready ? 'ready' : 'missing-permissions',
     permissions,
+    ...(dependencies.identity === undefined ? {} : { appBundlePath: dependencies.identity.appBundlePath }),
   }
 }
 
@@ -632,7 +801,9 @@ export async function promptScreenPermission(
   switch (kind) {
     case 'accessibility': {
       const granted = preferences.isTrustedAccessibilityClient(true)
-      return { status: granted ? 'granted' : 'denied', openedSettings: false }
+      // The system prompt is not shown for a stale entry, so the exact pane is always opened as well.
+      const openedSettings = granted ? false : await openScreenPermissionSettings(kind, dependencies)
+      return { status: granted ? 'granted' : 'denied', openedSettings }
     }
     case 'microphone': {
       const granted = await requestMacOSMicrophonePermission(preferences)
@@ -648,6 +819,74 @@ export async function promptScreenPermission(
 }
 
 /**
+ * Show the running Orsus bundle in Finder so the user can identify and drag the exact copy being authorized.
+ * @param bundlePath - Absolute bundle path from {@link MacOSPermissionIdentity.appBundlePath}.
+ * @param reveal - Finder reveal function; defaults to Electron `shell.showItemInFolder`.
+ */
+export function revealAppBundle(bundlePath: string, reveal: (path: string) => void = (path) => { shell.showItemInFolder(path) }): void {
+  reveal(bundlePath)
+}
+
+/**
+ * Probe cache shared by every permission caller (poller, IPC, host queries, actions, window fallback).
+ * Concurrent callers join one in-flight probe; finished reports are reused for the TTL unless forced.
+ */
+export class SharedScreenPermissionProbe {
+  private readonly probe: () => Promise<ScreenPermissionsReport>
+  private readonly ttlMs: number
+  private readonly now: () => number
+  private inFlight: Promise<ScreenPermissionsReport> | undefined
+  private queued: Promise<ScreenPermissionsReport> | undefined
+  private cached: { readonly report: ScreenPermissionsReport; readonly at: number } | undefined
+
+  /** @param options - Underlying probe, TTL, and clock. */
+  constructor(options: SharedScreenPermissionProbeOptions) {
+    const ttlMs = options.ttlMs ?? DEFAULT_PERMISSIONS_PROBE_TTL_MS
+    if (!Number.isFinite(ttlMs) || ttlMs < 0) {
+      throw new Error('screen permissions probe: ttlMs must be a non-negative finite number')
+    }
+    this.probe = options.probe
+    this.ttlMs = ttlMs
+    this.now = options.now ?? (() => Date.now())
+  }
+
+  /**
+   * Read the permissions report.
+   * @param options - `force` bypasses the TTL cache.
+   * @returns A cached, in-flight, or fresh report.
+   */
+  get(options: ScreenPermissionsProbeOptions = {}): Promise<ScreenPermissionsReport> {
+    if (this.inFlight !== undefined) {
+      if (options.force !== true) return this.inFlight
+      // A change made after the running probe started needs one more probe; all forced callers share it.
+      this.queued ??= this.inFlight.catch(() => undefined).then(() => this.start())
+      return this.queued
+    }
+    if (options.force !== true && this.cached !== undefined && this.now() - this.cached.at < this.ttlMs) {
+      return Promise.resolve(this.cached.report)
+    }
+    return this.start()
+  }
+
+  /** Drop the cached report so the next call probes again. */
+  invalidate(): void {
+    this.cached = undefined
+  }
+
+  private start(): Promise<ScreenPermissionsReport> {
+    this.queued = undefined
+    const run = this.probe().then((report) => {
+      this.cached = { report, at: this.now() }
+      return report
+    }).finally(() => {
+      if (this.inFlight === run) this.inFlight = undefined
+    })
+    this.inFlight = run
+    return run
+  }
+}
+
+/**
  * Live permission re-check poller active solely while the first-use or permissions sheet is visible.
  * Coalesces overlapping ticks and emits only when the structured permissions report changes.
  */
@@ -657,6 +896,7 @@ export class ScreenPermissionsPoller {
   private readonly onChange: (report: ScreenPermissionsReport) => void
   private timer: ReturnType<typeof setInterval> | undefined
   private inFlight = false
+  private generation = 0
   private lastSerialized: string | undefined
   private disposed = false
 
@@ -683,8 +923,10 @@ export class ScreenPermissionsPoller {
     }, this.intervalMs)
   }
 
-  /** Stop periodic polling cleanly while allowing future restarts. */
+  /** Invalidate in-flight reports and refresh the next sheet even if permissions have not changed. */
   stop(): void {
+    this.generation++
+    this.lastSerialized = undefined
     if (this.timer !== undefined) {
       clearInterval(this.timer)
       this.timer = undefined
@@ -697,10 +939,11 @@ export class ScreenPermissionsPoller {
    */
   async pollOnce(): Promise<ScreenPermissionsReport | undefined> {
     if (this.isDisposed() || this.inFlight) return undefined
+    const generation = this.generation
     this.inFlight = true
     try {
       const report = await this.runProbe()
-      if (this.isDisposed()) return undefined
+      if (this.isDisposed() || generation !== this.generation) return undefined
       const serialized = JSON.stringify(report)
       if (serialized !== this.lastSerialized) {
         this.lastSerialized = serialized
@@ -712,6 +955,7 @@ export class ScreenPermissionsPoller {
       return undefined
     } finally {
       this.inFlight = false
+      if (this.isRunning && generation !== this.generation) void this.pollOnce()
     }
   }
 

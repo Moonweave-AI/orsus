@@ -1,4 +1,4 @@
-/** Windows system tray: the always-present way back to a hidden window, active screen controls, and explicit quit entry. */
+/** System tray and menu bar: the always-present way back to a hidden window, active screen controls, and explicit quit entry. */
 
 import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from 'electron'
 import type { DesktopLocale } from './locale.ts'
@@ -29,7 +29,7 @@ export interface DesktopTrayOptions {
   readonly macTitle?: string
 }
 
-/** Tray icon present for the whole run on Windows and dynamically during full-screen sessions on macOS/Linux. */
+/** Tray icon present throughout the macOS and Windows application lifetime and during full-screen sessions on Linux. */
 export class DesktopTray {
   private tray: Tray | undefined
   private screenSession: DesktopTrayScreenSession = { active: false, barVisible: false }
@@ -47,7 +47,7 @@ export class DesktopTray {
     }
     const tray = new Tray(image)
     this.tray = tray
-    tray.on('click', () => { options.open() })
+    if (options.templateImage !== true) tray.on('click', () => { options.open() })
     this.relabel()
   }
 

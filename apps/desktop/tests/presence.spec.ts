@@ -39,22 +39,15 @@ describe('desktop OS presence probes', () => {
     expect(simpleFullscreen).toEqual({ fullscreen: true, appName: 'Orsus' })
   })
 
-  it('probes macOS foreground fullscreen state without throwing on errors', async () => {
+  it('never spawns an Apple Events probe on macOS when another app is foreground', async () => {
     const execProbe = vi.fn(async () => 'Keynote\ttrue\n')
-    const active = await readForegroundWindowState({
+    const result = await readForegroundWindowState({
       focusedWindow: null,
       platform: 'darwin',
       execProbe,
     })
-    expect(active).toEqual({ fullscreen: true, appName: 'Keynote' })
-    expect(execProbe).toHaveBeenCalledWith('osascript', ['-e', expect.stringContaining('AXFullScreen')], 800)
-
-    const failing = await readForegroundWindowState({
-      focusedWindow: null,
-      platform: 'darwin',
-      execProbe: async () => { throw new Error('Accessibility denied') },
-    })
-    expect(failing).toEqual({ fullscreen: false })
+    expect(result).toEqual({ fullscreen: false })
+    expect(execProbe).not.toHaveBeenCalled()
   })
 
   it('probes Windows and Linux foreground fullscreen state cleanly', async () => {

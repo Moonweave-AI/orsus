@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This experimental dual-face package provides the floating 560 px full-screen control bar (`ScreenBar`, `ScreenBarApp`), attached `<= 360 px` review card (`ReviewCard`), first-use permissions sheet (`FirstUseSheet`), and Skydive-grade streaming voice pipeline (`ScreenBarVoiceCapture`, `SpeculativeVoiceController`, `ScreenVoiceStreamBridge`). All product copy lives in typed English and Chinese dictionaries (`locales.ts`), styling consumes canonical `--dsw-*` theme tokens, and binary `OAF1` frames stream 16 kHz 20 ms PCM audio into Host `ctx.speechToText.openStream`.
+The floating bar receives the Desktop language with the session state. Changing the language preserves the voice connection and any pending review. This experimental dual-face package provides the floating 560 px full-screen control bar (`ScreenBar`, `ScreenBarApp`), attached `<= 360 px` review card (`ReviewCard`), first-use permissions sheet (`FirstUseSheet`), and streaming voice pipeline (`ScreenBarVoiceCapture`, `SpeculativeVoiceController`, `ScreenVoiceStreamBridge`). All product copy lives in typed English and Chinese dictionaries (`locales.ts`), styling consumes canonical `--dsw-*` theme tokens, and binary `OAF1` frames stream 16 kHz 20 ms PCM audio into Host `ctx.speechToText.openStream`.
 
 ## Table of Contents
 
@@ -25,7 +25,19 @@ This experimental dual-face package provides the floating 560 px full-screen con
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount `mountScreenBarApp` inside the dedicated Electron `orsus-app://screen-bar/` window, where `window.orsusScreenBar` supplies state snapshots, commands, live OS permission probes, first-use onboarding state, and binary audio framing without loading the primary client store. The bar renders `ready`, `teaching`, `working`, `paused`, `review`, `finished`, and collapsed orb modes while preserving focus discipline: it never steals focus from the user's active desktop app during `working`, `paused`, or `finished`, and `Escape` never approves or denies a pending review. Dragging the grip handle snaps the pill to top-left, top-center, or top-right using CSS transforms. Call `createScreenBarPreferencesStore().showFirstUseAgain()` from Settings or the bar help button to reopen the first-use onboarding and live permissions sheet.
+The standard first-use sheet shows each permission beside its purpose. Narrow windows put the purpose below the permission. The content scrolls independently of the actions. Closing the sheet or choosing Not now returns to the workspace without starting voice capture. Setup appears again on the next open.
+
+AudioWorklet supplies PCM frames to the renderer. A sink that directly accepts a MessagePort can use a dedicated channel. The isolated Desktop preload exposes the binary frame sender only.
+
+The Host finishes the screen task after the bound Session publishes its turn end. A stopped or replaced task cannot finish its successor.
+
+Mount `mountScreenBarApp` inside the dedicated Electron `orsus-app://screen-bar/` window, where `window.orsusScreenBar` supplies state snapshots, commands, live OS permission probes, first-use onboarding state, and binary audio framing without loading the primary client store. The bar renders `ready`, `teaching`, `working`, `paused`, `review`, `finished`, and collapsed icon modes while preserving focus discipline: it never steals focus from the user's active desktop app during `working`, `paused`, or `finished`, and `Escape` never approves or denies a pending review. Dragging the grip handle snaps the pill to top-left, top-center, or top-right using CSS transforms. Call `createScreenBarPreferencesStore().showFirstUseAgain()` from Settings or the bar help button to reopen the first-use onboarding and live permissions sheet.
+
+During a task, hiding the bar keeps the compact icon visible. The renderer draws the icon whenever the snapshot reports `docked`, which the Desktop window also sets while the pointer is away from the bar. Clicking an icon that rests only because the pointer is away, or pressing the toggle shortcut, asks the window to open it without a Host command; otherwise the renderer sends a single hide or show command for each user action. The renderer reports a draft, a focused input, a drag, or interim speech through `setDockHold`, and interim speech opens a resting icon. Applying a window update never requests another resize. Expanding a completed task leaves it completed.
+
+While the agent works or is paused, the caption shows the task and two rows under the pill show the agent's latest thought and latest computer operation. The Host takes the thought from the bound Session's latest assistant message, preferring reasoning over answer text, and keeps its last `liveTextMaxChars` characters (default 280, range 40–2000). It takes the operation from `cua/activity`. A new turn clears both. A finished, ready, or closed task drops them. On macOS the bar is a panel window, so it stays in front of other apps' full-screen Spaces. Opening the conversation or the Orsus window does not hide a running task's bar.
+
+The Host binds a Session Controller agent to the selected display. Typed prompts and final transcripts start a turn or steer a running turn. A stable partial transcript only updates the preview. The bar can decide a pending computer action only for a Session it created, with matching live review details. Other reviews open in the conversation. Stop cancels the turn. After an uncertain send, check the conversation before retrying.
 
 -----
 
@@ -35,7 +47,7 @@ Mount `mountScreenBarApp` inside the dedicated Electron `orsus-app://screen-bar/
 <details>
 <summary>Maintainer details — click to expand</summary>
 
-The Host face (`src/index.ts`, `tsconfig.host.json`) exports validated Schemastery configuration (`resolveScreenBarConfig`), the binary `OAF1` codec (`oaf1.ts`), and `ScreenVoiceStreamBridge`, which decodes `OAF1` frames and pipes mono PCM-16 samples into `ctx.speechToText.openStream` while forwarding provider location (`host-local` vs `cloud`) and incremental transcript events. The Client face (`src/client/index.ts`, `tsconfig.client.json`) registers the `screen-bar` locale namespace and provides `Pcm20msFramer` / `ScreenBarVoiceCapture` (`AudioWorklet` -> `MessagePort` transfer + 30 Hz RMS waveform), `SpeculativeVoiceController` (600 ms stable-partial speculative start with clean cancellation, mid-run steering, and `⌘D` push-to-talk/toggle), and pure React presentation components styled exclusively via `--dsw-*` CSS tokens.
+The Host face (`src/index.ts`, `tsconfig.host.json`) exports validated Schemastery configuration (`resolveScreenBarConfig`), the binary `OAF1` codec (`oaf1.ts`), and `ScreenVoiceStreamBridge`, which decodes `OAF1` frames and pipes mono PCM-16 samples into `ctx.speechToText.openStream` while forwarding provider location (`host-local` vs `cloud`) and incremental transcript events. The Client face (`src/client/index.ts`, `tsconfig.client.json`) registers the `screen-bar` locale namespace and provides `Pcm20msFramer` / `ScreenBarVoiceCapture` (`AudioWorklet` -> `MessagePort` transfer + 30 Hz RMS waveform), `SpeculativeVoiceController` (600 ms stable transcript preview, mid-run steering, and `⌘D` push-to-talk/toggle), and pure React presentation components styled exclusively via `--dsw-*` CSS tokens.
 
 </details>
 
@@ -61,7 +73,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Standalone Electron bar bundle staging into `serveScreenBarDocument({ bundleDir })` and desktop profile registration require host desktop build wiring.
+- Screen control requires a registered display provider. Voice input also requires a streaming speech provider and microphone access.
 
 -----
 

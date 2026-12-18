@@ -6,6 +6,7 @@ import {
   MAX_SCREEN_AUDIO_FRAME_BYTES,
   SCREEN_AUDIO_FRAME_HEADER_BYTES,
   SCREEN_AUDIO_FRAME_MAGIC,
+  SCREEN_LIVE_TEXT_MAX_CHARS,
   ScreenAudioFrameDecoder,
   ScreenAudioFrameError,
   decodeScreenAudioFrame,
@@ -204,6 +205,54 @@ describe('host-protocol screen messages and binary audio framing', () => {
     expect(parseHostToDesktopScreenMessage({ type: 'screen.shortcut.configure', accelerator: 42 })).toBeUndefined()
   })
 
+  it('accepts bounded live progress on screen.state and rejects the whole message when it is malformed', () => {
+    const base = { type: 'screen.state', sessionId: 's1', state: { kind: 'working' }, barVisible: true } as const
+    const live = { task: 'Email Yuki', thought: 'Send is at the top right.', operation: { kind: 'click', target: 'Send' } } as const
+    expect(parseHostToDesktopScreenMessage({ ...base, live })).toEqual({ ...base, live })
+    expect(parseHostToDesktopScreenMessage({ ...base, live: { operation: { kind: 'look' } } }))
+      .toEqual({ ...base, live: { operation: { kind: 'look' } } })
+    expect(parseHostToDesktopScreenMessage({ ...base, live: { thought: 'x'.repeat(SCREEN_LIVE_TEXT_MAX_CHARS) } })).toBeDefined()
+    expect(parseHostToDesktopScreenMessage({ ...base, live: { thought: 'x'.repeat(SCREEN_LIVE_TEXT_MAX_CHARS + 1) } })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ ...base, live: { thought: '' } })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ ...base, live: { operation: { kind: 'teleport' } } })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ ...base, live: { operation: { kind: 'click', target: 7 } } })).toBeUndefined()
+    expect(parseHostToDesktopScreenMessage({ ...base, live: 'thinking' })).toBeUndefined()
+  })
+
+  it('delivers only review evidence bound to the current approval and normalizes teaching marks', () => {
+    const review = {
+      approvalId: 'a1', question: 'Send?', appName: 'Mail', targetLabel: 'Send', canDecide: true,
+      whatGoesOut: { summary: 'Draft', recipients: ['Yuki'], fileName: 'deck.pdf', recipientFromUntrustedPage: true },
+    }
+    const wire = {
+      type: 'screen.state', agentName: 'Agent', sessionId: 's1',
+      state: { kind: 'review', approval: 'a1', review },
+    }
+    expect(parseHostToDesktopScreenMessage(wire)).toEqual(wire)
+    for (const invalid of [
+      { ...review, approvalId: 'previous' },
+      { ...review, canDecide: 'yes' },
+      { ...review, whatGoesOut: { summary: 'Draft', recipients: [123] } },
+    ]) {
+      expect(parseHostToDesktopScreenMessage({ ...wire, state: { ...wire.state, review: invalid } })).toBeUndefined()
+    }
+    const mark = { n: 1, x: 10, y: 20, label: 'Save' }
+    const teaching = { kind: 'teaching', question: 'Where?', answer: 'Here', followUpPrompt: 'Next?' }
+    expect(parseHostToDesktopScreenMessage({
+      type: 'screen.state', state: { ...teaching, marks: [{ ...mark, w: 30, h: 40 }] },
+    })).toEqual({ type: 'screen.state', state: { ...teaching, marks: [{ ...mark, width: 30, height: 40 }] } })
+    for (const state of [
+      { kind: 'working', step: { label: 'Clicking', stepIndex: 2 } },
+      { kind: 'paused', by: 'manual', pinned: true, since: 1, resumeAfterMs: 900 },
+      { kind: 'finished', outcome: 'done', unverifiedInputNotice: 'Unverified' },
+    ]) {
+      const message = { type: 'screen.state', state }
+      expect(parseHostToDesktopScreenMessage(message)).toEqual(message)
+    }
+    const error = { type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' } }
+    expect(parseHostToDesktopScreenMessage(error)).toEqual(error)
+  })
+
   it('frames PCM audio as compact raw binary packets without JSON stringification and decodes split/coalesced streams', () => {
     const samplesA = new Int16Array([0, 1234, -5678, 32767, -32768])
     const samplesB = new Int16Array([42, -42])
@@ -379,7 +428,11 @@ describe('DesktopScreenShell coordination', () => {
     expect(shortcutCallbacks.size).toBe(0)
   })
 
-  it('steps aside the main window to tray when full-screen CUA opens and restores it when closing ready/finished bar', () => {
+  it.each([
+    { firstUseCompleted: false, probeFails: false },
+    { firstUseCompleted: true, probeFails: false },
+    { firstUseCompleted: true, probeFails: true },
+  ])('keeps the workspace until permissions are confirmed (completed=$firstUseCompleted, error=$probeFails)', async ({ firstUseCompleted, probeFails }) => {
     const display: ScreenDisplayInfo = {
       id: 1,
       bounds: { x: 0, y: 0, width: 1440, height: 900 },
@@ -427,7 +480,21 @@ describe('DesktopScreenShell coordination', () => {
 
     const onStepAsideMainWindow = vi.fn()
     const onRestoreMainWindow = vi.fn()
+    const sendToHost = vi.fn()
+    let granted = false
     const shell = new DesktopScreenShell({
+      firstUseCompleted,
+      permissions: {
+        probeInputMonitoring: () => 'granted',
+        systemPreferences: {
+          getMediaAccessStatus: () => {
+            if (probeFails && !granted) throw new Error('query failed')
+            return granted ? 'granted' : 'denied'
+          },
+          askForMediaAccess: async () => false,
+          isTrustedAccessibilityClient: () => true,
+        },
+      },
       barPreloadPath: '/app/lib/screen-bar-preload.cjs',
       overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
       platform: 'darwin',
@@ -436,19 +503,47 @@ describe('DesktopScreenShell coordination', () => {
       ipcMainFacade,
       createBarWindow: (opts) => { barWin = makeWindow(opts); return barWin },
       createOverlayWindow: makeWindow,
-      sendToHost: vi.fn(),
+      sendToHost,
       onStepAsideMainWindow,
       onRestoreMainWindow,
+      isPrimaryWindowVisible: () => onStepAsideMainWindow.mock.calls.length === 0,
     })
 
-    // Opening from entry point steps aside main window immediately and reveals top bar.
+    const focus = vi.spyOn(barWin, 'focus')
+    const ownedEvent = { sender: barWin.webContents, senderFrame: barWin.webContents.mainFrame }
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'ready' }, barVisible: true })
+    expect(onStepAsideMainWindow).not.toHaveBeenCalled()
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(focus).toHaveBeenCalledOnce()
+    const probe = ipcHandlers.get('orsus-screen-bar:permissions-get')?.(ownedEvent)
+    if (probeFails) await expect(probe).rejects.toThrow('query failed')
+    else await probe
+    expect(shell.isShowingSetup).toBe(true)
+    expect(onStepAsideMainWindow).not.toHaveBeenCalled()
+    // Dismissing the permission sheet hides the bar but keeps the session resumable; the Host is not told to close it.
+    ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'hide' })
+    expect(shell.inspect().state.kind).toBe('ready')
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(sendToHost).not.toHaveBeenCalledWith(expect.objectContaining({ command: { action: 'hide' } }))
+    // The explicit cancel ends it.
+    ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'stop' })
+    expect(shell.inspect().state.kind).toBe('idle')
+    expect(sendToHost).toHaveBeenCalledWith(expect.objectContaining({ command: { action: 'stop' } }))
+    onRestoreMainWindow.mockClear()
+
     shell.openFromEntry({ source: 'sidebar' })
-    expect(onStepAsideMainWindow).toHaveBeenCalledTimes(1)
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'ready' }, barVisible: true })
     expect(shell.inspect().bar.visible).toBe(true)
     expect(shell.inspect().state).toEqual({ kind: 'ready' })
+    expect(onStepAsideMainWindow).not.toHaveBeenCalled()
+    granted = true
+    await ipcHandlers.get('orsus-screen-bar:permissions-get')?.(ownedEvent)
+    expect(onStepAsideMainWindow).not.toHaveBeenCalled()
+    ipcHandlers.get('orsus-screen-bar:first-use')?.(ownedEvent, { action: 'complete' })
+    expect(onStepAsideMainWindow).toHaveBeenCalledTimes(1)
+    // A ready session waiting for the person draws no full-display overlay.
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
 
-    // Closing the ready bar via renderer hide command transitions back to idle and restores main window.
-    const ownedEvent = { sender: barWin.webContents, senderFrame: barWin.webContents.mainFrame }
     ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'hide' })
     expect(shell.inspect().state).toEqual({ kind: 'idle' })
     expect(onRestoreMainWindow).toHaveBeenCalledTimes(1)
@@ -456,14 +551,21 @@ describe('DesktopScreenShell coordination', () => {
     // While working, hiding the bar keeps the session active in tray WITHOUT popping main window back up.
     shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true })
     expect(onStepAsideMainWindow).toHaveBeenCalledTimes(2)
+    expect(shell.inspect().overlays[0]?.visible).toBe(true)
     ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'hide' })
     expect(shell.inspect().state).toEqual({ kind: 'working' })
     expect(onRestoreMainWindow).toHaveBeenCalledTimes(1)
 
+    // A global shortcut that closes a ready bar receives an idle acknowledgement from the Host.
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'ready' }, barVisible: true })
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'idle' }, barVisible: false })
+    expect(onRestoreMainWindow).toHaveBeenCalledTimes(2)
+    expect(shell.inspect().bar.visible).toBe(false)
+
     shell.dispose()
   })
 
-  it('applies local-first stop and hides the top bar immediately when returning to Orsus without late re-popping', () => {
+  it('applies local-first stop, closes a finished bar for Orsus, and keeps a running bar in front of every window', async () => {
     const display: ScreenDisplayInfo = {
       id: 1,
       bounds: { x: 0, y: 0, width: 1440, height: 900 },
@@ -487,6 +589,7 @@ describe('DesktopScreenShell coordination', () => {
     const onOpenConversation = vi.fn(() => { primaryVisible = true })
     const onStepAsideMainWindow = vi.fn(() => { primaryVisible = false })
     const onRestoreMainWindow = vi.fn(() => { primaryVisible = true })
+    const onStatusChange = vi.fn()
 
     const shell = new DesktopScreenShell({
       barPreloadPath: '/app/lib/screen-bar-preload.cjs',
@@ -500,15 +603,27 @@ describe('DesktopScreenShell coordination', () => {
       now: () => 500,
       sendToHost: (msg) => { sent.push(msg) },
       onOpenConversation,
+      firstUseCompleted: true,
+      permissions: {
+        probeInputMonitoring: () => 'granted',
+        systemPreferences: {
+          getMediaAccessStatus: () => 'granted',
+          askForMediaAccess: async () => false,
+          isTrustedAccessibilityClient: () => true,
+        },
+      },
       onStepAsideMainWindow,
       onRestoreMainWindow,
       isPrimaryWindowVisible: () => primaryVisible,
+      onStatusChange,
     })
 
     const ownedEvent = { sender: barWin.webContents, senderFrame: barWin.webContents.mainFrame }
 
     // 1. Open -> working -> renderer Stop immediately transitions to finished/stopped locally.
     shell.openFromEntry({ source: 'sidebar' })
+    expect(primaryVisible).toBe(true)
+    await ipcHandlers.get('orsus-screen-bar:permissions-get')?.(ownedEvent)
     expect(primaryVisible).toBe(false)
     shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'working', step: { label: 'Clicking' } }, barVisible: true })
     expect(shell.inspect().bar.visible).toBe(true)
@@ -524,28 +639,46 @@ describe('DesktopScreenShell coordination', () => {
     ipcHandlers.get('orsus-screen-bar:command')?.(ownedEvent, { action: 'openConversation', sessionId: 's1' })
     expect(shell.inspect().bar.visible).toBe(false)
     expect(shell.inspect().state).toEqual({ kind: 'idle' })
-    expect(onOpenConversation).toHaveBeenCalledWith('s1')
+    expect(onOpenConversation).toHaveBeenCalledWith()
     expect(primaryVisible).toBe(true)
+    shell.handleHostMessage({ type: 'screen.open-conversation', sessionId: 's1' })
+    expect(onOpenConversation).toHaveBeenLastCalledWith('s1')
+    expect(onOpenConversation).toHaveBeenCalledTimes(2)
 
     shell.handleHostMessage({ type: 'screen.state', sessionId: 's1', state: { kind: 'finished', outcome: 'stopped' }, barVisible: true })
     expect(shell.inspect().bar.visible).toBe(false)
     expect(shell.inspect().state).toEqual({ kind: 'idle' })
 
-    // 3. Returning to Orsus via Dock/app activate while working dismisses bar & overlays and suppresses in-flight working re-show.
+    // 3. Returning to Orsus via Dock/app activate while working keeps the bar and overlays, and later updates still show.
     shell.openFromEntry({ source: 'sidebar' })
-    shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working', step: { label: 'Typing' } }, barVisible: true })
+    const live = { task: 'Email Yuki', thought: 'The Send button is at the top right.', operation: { kind: 'click', target: 'Send' } } as const
+    shell.handleHostMessage({
+      type: 'screen.state', sessionId: 's2', state: { kind: 'working', step: { label: 'Typing' } }, barVisible: true, live,
+    })
     expect(shell.inspect().bar.visible).toBe(true)
     expect(shell.inspect().overlays[0]?.visible).toBe(true)
+    expect(onStatusChange).toHaveBeenLastCalledWith({
+      active: true, running: true, phase: 'working', barExpanded: true, sessionId: 's2', live,
+    })
 
     primaryVisible = true
-    shell.dismissBarForPrimaryWindow()
-    expect(shell.inspect().bar.visible).toBe(false)
-    expect(shell.inspect().overlays[0]?.visible).toBe(false)
-    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'hide' }, timestamp: 500 })
+    const sentBeforeReturn = sent.length
+    shell.primaryWindowShown()
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(true)
+    expect(sent).toHaveLength(sentBeforeReturn)
 
     shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working', step: { label: 'Still typing' } }, barVisible: true })
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.status().live).toEqual(live)
+
+    // Closing the Orsus window brings back a running bar that is off screen.
+    shell.handleHostMessage({ type: 'screen.state', sessionId: 's2', state: { kind: 'working' }, barVisible: false })
     expect(shell.inspect().bar.visible).toBe(false)
-    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    primaryVisible = false
+    shell.primaryWindowHidden()
+    expect(shell.inspect().bar.visible).toBe(true)
+    expect(shell.inspect().overlays[0]?.visible).toBe(true)
 
     // 4. Tray stop transitions directly to idle, hides bar/overlays, and restores main window.
     primaryVisible = false
@@ -554,6 +687,124 @@ describe('DesktopScreenShell coordination', () => {
     expect(shell.inspect().bar.visible).toBe(false)
     expect(onRestoreMainWindow).toHaveBeenCalled()
     expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'stop' }, timestamp: 500 })
+
+    shell.dispose()
+  })
+
+  it('opens and collapses a hover-docked bar locally from the shortcut and tray, and reports the icon as not expanded', () => {
+    const display: ScreenDisplayInfo = {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 24, width: 1440, height: 876 },
+      scaleFactor: 2,
+    }
+    const AWAY = { x: 5, y: 800 }
+    const ON_ICON = { x: 700, y: 60 }
+    let pointer: { readonly x: number; readonly y: number } = AWAY
+    class PointerScreenFacade extends EventEmitter implements ScreenDisplayFacade {
+      getPrimaryDisplay(): ScreenDisplayInfo { return display }
+      getAllDisplays(): readonly ScreenDisplayInfo[] { return [display] }
+      getCursorScreenPoint(): { readonly x: number; readonly y: number } { return pointer }
+    }
+    const shortcutCallbacks = new Map<string, () => void>()
+    const shortcutBackend: GlobalShortcutBackend = {
+      register: (acc, cb) => { shortcutCallbacks.set(acc, cb); return true },
+      unregister: (acc) => { shortcutCallbacks.delete(acc) },
+      isRegistered: acc => shortcutCallbacks.has(acc),
+    }
+    let now = 1_000
+    let poll: (() => void) | undefined
+    const tick = (next: { readonly x: number; readonly y: number }): void => {
+      pointer = next
+      now += 100
+      poll?.()
+    }
+    const sent: DesktopToHostScreenMessage[] = []
+    const trayUpdates: { active: boolean; barVisible: boolean }[] = []
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/app/lib/screen-bar-preload.cjs',
+      overlayPreloadPath: '/app/lib/screen-overlay-preload.cjs',
+      platform: 'darwin',
+      shortcutBackend,
+      screenFacade: new PointerScreenFacade(),
+      ipcMainFacade: { handle: vi.fn(), removeHandler: vi.fn(), on: vi.fn(), off: vi.fn() },
+      createBarWindow: createFakeScreenWindow,
+      createOverlayWindow: createFakeScreenWindow,
+      now: () => now,
+      barDock: { expandDelayMs: 0, collapseDelayMs: 0, agentQuietMs: 500 },
+      barDockTimers: {
+        setInterval: (callback) => { poll = callback; return 'poll' },
+        clearInterval: () => { poll = undefined },
+      },
+      sendToHost: (message) => { sent.push(message) },
+      onTraySessionChange: (next) => { trayUpdates.push(next) },
+      firstUseCompleted: true,
+    })
+    shell.start()
+    const toggleShortcut = (): void => { shortcutCallbacks.get('Control+Alt+Space')?.() }
+
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, displayId: 1 })
+    expect(shell.status().barExpanded).toBe(true)
+    tick(AWAY)
+    expect(shell.status().barExpanded).toBe(false)
+    expect(trayUpdates.at(-1)).toEqual({ active: true, barVisible: false })
+
+    // The shortcut opens a hover-docked icon without a Host message.
+    const sentBefore = sent.length
+    toggleShortcut()
+    expect(shell.status().barExpanded).toBe(true)
+    expect(sent).toHaveLength(sentBefore)
+    // On the full bar, the shortcut goes to the Host as before.
+    toggleShortcut()
+    expect(sent.at(-1)).toMatchObject({ type: 'screen.shortcut', id: 'toggle-bar' })
+
+    // Explicitly collapsed: the tray asks the Host to show the bar.
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, orbMode: true })
+    expect(shell.status().barExpanded).toBe(false)
+    shell.toggleBarFromTray()
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'show' }, timestamp: now })
+
+    // Opened by hover while collapsed explicitly: the tray and the shortcut collapse it locally.
+    tick(AWAY)
+    tick(ON_ICON)
+    expect(shell.status().barExpanded).toBe(true)
+    const sentBeforeLocal = sent.length
+    shell.toggleBarFromTray()
+    expect(shell.status().barExpanded).toBe(false)
+    tick(AWAY)
+    tick(ON_ICON)
+    toggleShortcut()
+    expect(shell.status().barExpanded).toBe(false)
+    expect(sent).toHaveLength(sentBeforeLocal)
+
+    // A hover-docked icon opens from the tray locally; an open bar asks the Host to hide it.
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true, orbMode: false })
+    tick(ON_ICON)
+    tick(AWAY)
+    expect(shell.status().barExpanded).toBe(false)
+    shell.toggleBarFromTray()
+    expect(shell.status().barExpanded).toBe(true)
+    shell.toggleBarFromTray()
+    expect(sent.at(-1)).toEqual({ type: 'screen.command', command: { action: 'hide' }, timestamp: now })
+
+    // An agent click near the icon does not open it.
+    tick(ON_ICON)
+    tick(AWAY)
+    expect(shell.status().barExpanded).toBe(false)
+    shell.handleHostMessage({ type: 'screen.overlay', activity: { kind: 'click', point: { x: 700, y: 60 }, label: 'Send' } })
+    tick(ON_ICON)
+    expect(shell.status().barExpanded).toBe(false)
+    now += 500
+    tick(ON_ICON)
+    expect(shell.status().barExpanded).toBe(true)
+
+    // Showing the task from the Orsus sidebar opens the icon and keeps it open until the pointer visits it.
+    tick(AWAY)
+    expect(shell.status().barExpanded).toBe(false)
+    shell.openFromEntry({ source: 'sidebar' })
+    expect(shell.status().barExpanded).toBe(true)
+    tick(AWAY)
+    expect(shell.status().barExpanded).toBe(true)
 
     shell.dispose()
   })

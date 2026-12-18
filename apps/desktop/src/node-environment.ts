@@ -1,6 +1,15 @@
-/** Electron Node-mode startup, with private shell launchers scoped to package installation. */
+/** Desktop Host runtime and Electron launchers for package installation. */
 
-import { delimiter } from 'node:path'
+import { delimiter, join } from 'node:path'
+
+/**
+ * The standalone Node runtime supplies the authenticated TLS-PSK streams used by remote helpers.
+ * @param root - Materialized primary runtime distributed with Desktop.
+ * @returns Absolute path to its Node executable.
+ */
+export function desktopHostNode(root: string): string {
+  return join(root, 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')
+}
 
 /**
  * Select Electron's Node mode and the shell launcher used by package scripts.

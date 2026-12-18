@@ -1,7 +1,6 @@
 /**
- * 16 kHz / 20 ms mono PCM-16 `AudioWorklet` capture pipeline with zero-copy `MessagePort`
- * transfer to the desktop preload binary `OAF1` channel and 30 Hz waveform level reporting.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/audio-worklet
+ * The worklet transfers 20 ms PCM frames to the renderer. Isolated preloads receive binary frames
+ * and the end marker over one IPC channel. Same-world sinks can accept a dedicated port.
  */
 
 import type { SpeechSampleRate } from '@moonweaveai/orsus-experimental-speech-to-text/types'
@@ -352,31 +351,14 @@ export class ScreenBarVoiceCapture {
           channels: 1,
         }
         const channel = new MessageChannel()
-        const isElectronAppOrigin = typeof window !== 'undefined'
-          && typeof window.postMessage === 'function'
-          && window.location?.protocol === 'orsus-app:'
-        if (isElectronAppOrigin) {
-          try {
-            window.postMessage(
-              { type: 'orsus-screen-bar:attach-audio-port', config: portConfig },
-              window.location.origin,
-              [channel.port2],
-            )
-            this.relayPort = channel.port1
-          } catch (_error) {
-            channel.port1.close()
-            channel.port2.close()
-            this.relayPort = undefined
-          }
-        } else {
-          try {
-            this.sink.attachPort(channel.port2, portConfig)
-            this.relayPort = channel.port1
-          } catch (_error) {
-            channel.port1.close()
-            channel.port2.close()
-            this.relayPort = undefined
-          }
+        try {
+          this.sink.attachPort(channel.port2, portConfig)
+          this.relayPort = channel.port1
+        } catch (_error) {
+          // The sink still accepts binary frames when its port cannot be transferred.
+          channel.port1.close()
+          channel.port2.close()
+          this.relayPort = undefined
         }
       }
 

@@ -110,13 +110,12 @@ export class ScreenGlobalShortcuts {
 
   /**
    * Replace the full-screen toggle shortcut at runtime.
-   * Never silently selects a fallback accelerator when registration fails.
+   * Keeps the existing binding if the requested accelerator is unavailable.
    * @param accelerator - Electron accelerator string requested by Settings or the Host.
    * @returns Structured registration status reporting either success or the conflict reason.
    */
   configure(accelerator: string): ScreenShortcutRegistrationStatus {
     const requested = accelerator.trim()
-    this.configuredAccelerator = requested
     if (this.disposed) {
       return this.publishStatus({
         accelerator: requested,
@@ -125,19 +124,17 @@ export class ScreenGlobalShortcuts {
         reason: 'shortcut manager is disposed',
       })
     }
-    if (requested.length === 0) {
-      this.unregisterToggle()
+    if (requested.length === 0 || /^esc(?:ape)?$/iu.test(requested)) {
       return this.publishStatus({
         accelerator: requested,
         registered: false,
         conflict: true,
-        reason: 'accelerator must not be empty',
+        reason: requested.length === 0 ? 'accelerator must not be empty' : 'Escape is reserved for stopping screen control',
       })
     }
     if (this.registeredToggleAccelerator === requested && this.backend.isRegistered(requested)) {
       return this.publishStatus({ accelerator: requested, registered: true, conflict: false })
     }
-    this.unregisterToggle()
     try {
       const ok = this.backend.register(requested, () => {
         if (this.disposed || this.registeredToggleAccelerator !== requested) return
@@ -156,6 +153,8 @@ export class ScreenGlobalShortcuts {
           reason: 'shortcut is already registered by another application',
         })
       }
+      if (this.registeredToggleAccelerator !== requested) this.unregisterToggle()
+      this.configuredAccelerator = requested
       this.registeredToggleAccelerator = requested
       return this.publishStatus({ accelerator: requested, registered: true, conflict: false })
     } catch (error) {

@@ -25,6 +25,7 @@ const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioSampleRate: 16000,
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
+  liveTextMaxChars: 280,
 }
 
 afterEach(() => {
@@ -191,6 +192,30 @@ describe('ScreenBar states and accessibility', () => {
     externalButton.remove()
   })
 
+  it('shows the task as the caption and the latest thought and operation under the pill while working or paused', () => {
+    const working: ScreenBarState = { kind: 'working', step: { label: 'Send' } }
+    const live = { task: 'Email Yuki the deck', thought: 'Send is at the top right.', operation: { kind: 'click', target: 'Send' } } as const
+    const view = render(<ScreenBar {...buildProps({ state: working, live })} />)
+    expect(screen.getByText('Email Yuki the deck')).toBeTruthy()
+    const group = screen.getByRole('group', { name: 'Latest progress' })
+    expect(group.querySelector('[data-live="thought"]')?.textContent).toBe('ThinkingSend is at the top right.')
+    expect(group.querySelector('[data-live="operation"]')?.textContent).toBe('DoingClick “Send”')
+
+    view.rerender(<ScreenBar {...buildProps({ state: working })} />)
+    expect(screen.getByText('Send')).toBeTruthy()
+    const empty = screen.getByRole('group', { name: 'Latest progress' })
+    expect(empty.querySelector('[data-live="thought"]')?.textContent).toBe('ThinkingThinking…')
+    expect(empty.querySelector('[data-live="operation"]')?.textContent).toBe('DoingNo action yet')
+
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'working' } })} />)
+    expect(screen.getByText('Starting…')).toBeTruthy()
+
+    const paused: ScreenBarState = { kind: 'paused', by: 'mouse', pinned: true, since: 0 }
+    view.rerender(<ScreenBar {...buildProps({ state: paused, live: { operation: { kind: 'look' } }, t: createScreenBarTranslator('zh') })} />)
+    const zh = screen.getByRole('group', { name: '最新进展' })
+    expect(zh.querySelector('[data-live="operation"]')?.textContent).toBe('操作查看屏幕')
+  })
+
   it('renders paused state with 2.5 s countdown ring, Stay paused / Resume controls, reduced-motion text, and non-stealing focus', () => {
     vi.useFakeTimers()
     let clock = 10_000
@@ -300,6 +325,10 @@ describe('ScreenBar states and accessibility', () => {
     expect(screen.getByText(/Q4 Review\.pdf/)).toBeTruthy()
     expect(screen.getByRole('alert').textContent).toContain('This recipient came from the page')
 
+    expect(document.activeElement?.getAttribute('data-screen-bar-review')).toBe('appr-42')
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true, repeat: true })
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true, isComposing: true })
+
     // Safety invariant: single Escape and rapid double Escape MUST NEVER approve, deny, stop, or close.
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -383,9 +412,59 @@ describe('ScreenBar states and accessibility', () => {
         })}
       />,
     )
-    const orb = screen.getByRole('button', { name: /显示控制栏/ })
+    const orb = screen.getByRole('button', { name: /指向或点按展开/ })
     fireEvent.click(orb)
     expect(onExpandOrb).toHaveBeenCalledOnce()
+  })
+
+  it('shows the dock icon status, badge, and latest operation for each dockable state', () => {
+    const view = render(<ScreenBar {...buildProps({ state: { kind: 'working' }, orbMode: true })} />)
+    const label = (): string => screen.getByRole('button', { name: /Point at or click to open/ }).getAttribute('aria-label') ?? ''
+    const status = (): string | null => screen.getByRole('button', { name: /Point at or click to open/ }).getAttribute('data-dock-status')
+    expect(label()).toBe('Ledger is working · Point at or click to open (⌃⌥Space)')
+    expect(view.container.querySelector('[data-badge]')).toBeNull()
+
+    view.rerender(<ScreenBar {...buildProps({
+      state: { kind: 'working' },
+      orbMode: true,
+      agentName: '  ',
+      live: { operation: { kind: 'click', target: 'Send' } },
+    })} />)
+    expect(label()).toMatch(/^Orsus is working · .*Send.* · Point at or click to open \(⌃⌥Space\)$/)
+
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'paused', by: 'manual', pinned: false, since: 0 }, orbMode: true, live: { operation: { kind: 'scroll' } } })} />)
+    expect(status()).toBe('paused')
+    expect(label()).toMatch(/^Paused · you have control · /)
+
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'teaching', marks: [] }, orbMode: true, live: { operation: { kind: 'click', target: 'Send' } } })} />)
+    expect(label()).toBe('Ledger is showing you · Point at or click to open (⌃⌥Space)')
+    expect(status()).toBe('teaching')
+
+    for (const [outcome, text] of [['done', 'Finished'], ['stopped', 'Stopped'], ['failed', 'Task could not finish']] as const) {
+      view.rerender(<ScreenBar {...buildProps({ state: { kind: 'finished', outcome }, orbMode: true })} />)
+      expect(status()).toBe(outcome)
+      expect(label().startsWith(text)).toBe(true)
+    }
+
+    view.rerender(<ScreenBar {...buildProps({ orbMode: true })} />)
+    expect(label()).toBe('Ledger · Point at or click to open (⌃⌥Space)')
+  })
+
+  it('reports focus in the teaching and typed steering inputs as a dock hold', () => {
+    const onHoldChange = vi.fn()
+    const view = render(<ScreenBar {...buildProps({ state: { kind: 'teaching', marks: [] }, onHoldChange })} />)
+    for (const state of [{ kind: 'teaching', marks: [] }, { kind: 'working' }] as const) {
+      view.rerender(<ScreenBar {...buildProps({ state, inputMode: 'text', onHoldChange })} />)
+      const input = screen.getByRole('textbox')
+      fireEvent.focus(input)
+      expect(onHoldChange).toHaveBeenLastCalledWith(true)
+      fireEvent.blur(input)
+      expect(onHoldChange).toHaveBeenLastCalledWith(false)
+    }
+    // Resting as the icon drops the focus hold even without a blur event.
+    fireEvent.focus(screen.getByRole('textbox'))
+    view.rerender(<ScreenBar {...buildProps({ state: { kind: 'working' }, inputMode: 'text', orbMode: true, onHoldChange })} />)
+    expect(onHoldChange).toHaveBeenLastCalledWith(false)
   })
 })
 

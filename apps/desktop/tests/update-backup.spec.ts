@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   LAST_UPDATE_ROLLBACK_FILE,
@@ -40,6 +41,35 @@ async function makeHome(): Promise<string> {
 }
 
 describe('pre-update atomic backup snapshot and boot-crash auto-rollback', () => {
+  it('rolls back the active memory database, including committed WAL pages, alongside a legacy store', async () => {
+    const home = await makeHome()
+    const path = join(home, 'memory', 'agent-memory.sqlite')
+    await writeFile(join(home, 'memory.sqlite'), 'historical')
+    const db = new DatabaseSync(path)
+    try {
+      db.exec(`PRAGMA journal_mode = WAL;
+        CREATE TABLE imported (statement TEXT);
+        INSERT INTO imported VALUES ('已保存');`)
+      const created = await createPreUpdateBackup({ dshHome: home, fromVersion: '0.1.0', toVersion: '0.2.0' })
+      expect(created.manifest.files.map(file => file.relativePath)).toEqual(expect.arrayContaining([
+        'memory/agent-memory.sqlite', 'memory/agent-memory.sqlite-wal', 'memory/agent-memory.sqlite-shm',
+        'memory/memory.sqlite', 'memory.sqlite',
+      ]))
+      db.exec('DROP TABLE imported')
+    } finally {
+      db.close()
+    }
+    await markPendingUpdateFailed(home, 'interrupted migration')
+    expect((await beginPendingUpdateVerification(home)).status).toBe('restored')
+    const restored = new DatabaseSync(path)
+    try {
+      expect(restored.prepare('SELECT statement FROM imported').get()?.['statement']).toBe('已保存')
+      expect(restored.prepare('PRAGMA integrity_check').get()?.['integrity_check']).toBe('ok')
+    } finally {
+      restored.close()
+    }
+  })
+
   it('creates a checksum-verified snapshot and writes pending-update-verification.json', async () => {
     const home = await makeHome()
     const created = await createPreUpdateBackup({

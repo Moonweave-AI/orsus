@@ -33,6 +33,10 @@ server.listen(0, '127.0.0.1', () => {
   process.send({ type: 'ready', url: 'http://127.0.0.1:' + server.address().port + '/?token=fixture' })
 })
 process.on('message', message => {
+  if (message.type === 'boot-injections') {
+    process.send({ type: 'boot-injections', requestId: message.requestId, injections: [{ rev: message.requestId }] })
+    return
+  }
   if (message.type === 'update-tasks') {
     process.send({ type: 'update-tasks', requestId: message.requestId, active: message.action === 'lock' })
     return
@@ -253,6 +257,15 @@ describe('desktop host process', () => {
     await host.stop(true)
   })
 
+  it('collects new plugin revisions for each renderer boot and refuses a stopped Host', async () => {
+    const host = hostProcess(projectWithHost())
+    await host.start()
+    await expect(host.bootInjections()).resolves.toEqual([{ rev: 1 }])
+    await expect(host.bootInjections()).resolves.toEqual([{ rev: 2 }])
+    await host.stop(true)
+    await expect(host.bootInjections()).rejects.toThrow('desktop web: Host is unavailable')
+  })
+
   it('correlates task inspections and admission changes over private IPC', async () => {
     const host = hostProcess(projectWithHost())
     await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')
@@ -365,11 +378,11 @@ describe('desktop host process', () => {
     const profile = mkdtempSync(join(tmpdir(), 'desktop-external-profile-'))
     roots.push(profile)
     const host = hostProcess(runtime, profile, undefined, {
-      ...process.env, NODE_OPTIONS: '--no-warnings', NODE_PATH: '/custom', NPM_CONFIG_REGISTRY: 'https://registry.example.test/',
+      ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '--no-warnings', NODE_PATH: '/custom', NPM_CONFIG_REGISTRY: 'https://registry.example.test/',
     })
     const { url } = await host.start()
     const response = await fetch(url)
-    expect(await response.json()).toEqual({ runtime, profile, cwd: realpathSync(profile), nodePath: '/custom', registry: 'https://registry.example.test/', nodeOptions: '--no-warnings', runAsNode: '1', internals: true })
+    expect(await response.json()).toEqual({ runtime, profile, cwd: realpathSync(profile), nodePath: '/custom', registry: 'https://registry.example.test/', nodeOptions: '--no-warnings', internals: true })
   })
 
   it('spawns the Host in $ORSUS_HOME/workspaces/default when the profile lives under profiles/', async () => {
@@ -389,6 +402,7 @@ describe('desktop host process', () => {
 
   it.each([
     ["process.send({ type: 'fatal', message: 'startup failed' }); process.disconnect()", 'startup failed'],
+    ["process.send({ type: 'boot-injections', requestId: 1, injections: {} })", 'invalid IPC event'],
     ["process.send({ type: 'ready', url: 4 })", 'invalid IPC event'],
     ["process.send({ type: 'fatal', message: 'startup failed', diagnostic: 42 })", 'invalid IPC event'],
     ['process.exit(0)', 'host stopped'],

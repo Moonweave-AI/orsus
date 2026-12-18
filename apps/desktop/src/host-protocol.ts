@@ -26,17 +26,53 @@ export interface ScreenMark {
 export interface ScreenStepCaption {
   readonly label: string
   readonly detail?: string
+  readonly stepIndex?: number
+}
+
+/** Review evidence attached to the same pending approval as the floating card. */
+export interface ScreenReviewCard {
+  readonly approvalId: string
+  readonly question: string
+  readonly appName?: string
+  readonly targetLabel?: string
+  readonly whatGoesOut: {
+    readonly summary: string
+    readonly recipients?: readonly string[]
+    readonly fileName?: string
+    readonly recipientFromUntrustedPage?: boolean
+  }
+  readonly canDecide: boolean
+  readonly viewerName?: string
+  readonly targetCenterRatioX?: number
 }
 
 /** Snapshot of the full-screen session state mirrored to the bar, overlay, tray, and shortcut manager. */
 export type ScreenState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'ready'; readonly inputMode?: 'voice' | 'text' }
-  | { readonly kind: 'teaching'; readonly marks: readonly ScreenMark[]; readonly inputMode?: 'voice' | 'text' }
+  | {
+    readonly kind: 'teaching'
+    readonly marks: readonly ScreenMark[]
+    readonly inputMode?: 'voice' | 'text'
+    readonly question?: string
+    readonly answer?: string
+    readonly followUpPrompt?: string
+  }
   | { readonly kind: 'working'; readonly step?: ScreenStepCaption }
-  | { readonly kind: 'paused'; readonly by: 'mouse' | 'keyboard' | 'manual'; readonly pinned: boolean; readonly since: number }
-  | { readonly kind: 'review'; readonly approval: string }
-  | { readonly kind: 'finished'; readonly outcome: 'done' | 'stopped' | 'failed'; readonly summary?: string }
+  | {
+    readonly kind: 'paused'
+    readonly by: 'mouse' | 'keyboard' | 'manual'
+    readonly pinned: boolean
+    readonly since: number
+    readonly resumeAfterMs?: number
+  }
+  | { readonly kind: 'review'; readonly approval: string; readonly review?: ScreenReviewCard }
+  | {
+    readonly kind: 'finished'
+    readonly outcome: 'done' | 'stopped' | 'failed'
+    readonly summary?: string
+    readonly unverifiedInputNotice?: string
+  }
 
 /** Visual activity kinds rendered by the per-display screen overlay canvas. */
 export type ScreenOverlayActivityKind = 'idle' | 'move' | 'click' | 'type' | 'drag' | 'scroll' | 'annotate'
@@ -94,6 +130,13 @@ export interface ScreenPermissionEntry {
   readonly required: boolean
   readonly settingsUrl?: string
   readonly detail?: string
+  /**
+   * macOS only: the app is not trusted although an earlier build of this app recorded a grant, so the stored
+   * System Settings entry belongs to a different code identity and must be removed and added again.
+   */
+  readonly stale?: boolean
+  /** macOS diagnostic: result reported by the `dsh-cua-native` helper, which has a different code identity and never changes `status`. */
+  readonly helperStatus?: ScreenPermissionStatus
 }
 
 /** Linux display server session kind derived from `XDG_SESSION_TYPE`. */
@@ -120,6 +163,8 @@ export type ScreenPermissionsReport =
     readonly platform: 'darwin'
     readonly status: 'ready' | 'missing-permissions'
     readonly permissions: readonly ScreenPermissionEntry[]
+    /** Absolute path of the running `.app` bundle (or executable when not inside a bundle) the user must authorize. */
+    readonly appBundlePath?: string
   }
   | {
     readonly platform: 'win32'
@@ -216,6 +261,33 @@ export type ScreenVoiceEventWire =
   | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
   | { readonly kind: 'error'; readonly code: string; readonly message: string }
 
+/** Kind of the latest computer operation; each surface names it in its own language. */
+export type ScreenOperationKind =
+  | 'click'
+  | 'type'
+  | 'key'
+  | 'scroll'
+  | 'move'
+  | 'drag'
+  | 'open'
+  | 'focus'
+  | 'look'
+  | 'select'
+  | 'other'
+
+/** Latest task, thought, and computer operation of the agent working on this computer. */
+export interface ScreenLiveActivityWire {
+  /** Request the person sent from the bar for the current task. */
+  readonly task?: string
+  /** End of the latest model reasoning or visible text. */
+  readonly thought?: string
+  /** Latest computer operation and the label of its target control. */
+  readonly operation?: { readonly kind: ScreenOperationKind; readonly target?: string }
+}
+
+/** Most characters accepted in one live task, thought, or operation target text. */
+export const SCREEN_LIVE_TEXT_MAX_CHARS = 2000
+
 /** Host-to-Main message publishing the latest full-screen session state. */
 export interface ScreenStateMessage {
   readonly type: 'screen.state'
@@ -228,6 +300,8 @@ export interface ScreenStateMessage {
   readonly stopHint?: boolean
   readonly shortcutLabel?: string
   readonly voiceProvider?: ScreenVoiceProviderWire
+  /** Latest progress of the bound work Session. */
+  readonly live?: ScreenLiveActivityWire
 }
 
 /** Host-to-Main message publishing a live streaming voice transcript or provider event. */
@@ -308,6 +382,13 @@ export interface AgentTabOpenMessage {
   readonly blockedSites?: readonly string[]
 }
 
+/** Clear an agent's persisted browsing data after all tabs for its partition have closed. */
+export interface AgentTabClearPartitionMessage {
+  readonly type: 'agentTab.clearPartition'
+  readonly requestId: number
+  readonly partitionKey: string
+}
+
 /** Host-to-Main request to close and destroy one agent browser tab. */
 export interface AgentTabCloseMessage {
   readonly type: 'agentTab.close'
@@ -345,6 +426,7 @@ export interface AgentTabReparentMessage {
 /** Union of all agent browser tab messages sent from the Host to Electron main. */
 export type HostToDesktopAgentTabMessage =
   | AgentTabOpenMessage
+  | AgentTabClearPartitionMessage
   | AgentTabCloseMessage
   | AgentTabCdpCommandMessage
   | AgentTabSetVisibilityMessage
@@ -395,6 +477,13 @@ export interface AgentTabReparentedMessage {
   readonly mode: AgentTabReparentMode
 }
 
+/** Confirms that Electron finished clearing the isolated browser partition. */
+export interface AgentTabPartitionClearedMessage {
+  readonly type: 'agentTab.partitionCleared'
+  readonly requestId: number
+  readonly partitionKey: string
+}
+
 /** Main-to-Host structured error for a failed agent browser tab operation. */
 export interface AgentTabErrorMessage {
   readonly type: 'agentTab.error'
@@ -411,6 +500,7 @@ export type DesktopToHostAgentTabMessage =
   | AgentTabCdpResponseMessage
   | AgentTabCdpEventMessage
   | AgentTabReparentedMessage
+  | AgentTabPartitionClearedMessage
   | AgentTabErrorMessage
 
 /** Supported streaming PCM sample rates in Hz. */
@@ -455,6 +545,7 @@ const VALID_SNAP_POSITIONS = new Set<string>(['left', 'center', 'right'])
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 const VALID_PERMISSION_STATUSES = new Set<string>(['granted', 'denied', 'not-determined', 'restricted', 'not-required', 'unknown'])
 const VALID_OVERLAY_KINDS = new Set<string>(['idle', 'move', 'click', 'type', 'drag', 'scroll', 'annotate'])
+const VALID_OPERATION_KINDS = new Set<string>(['click', 'type', 'key', 'scroll', 'move', 'drag', 'open', 'focus', 'look', 'select', 'other'])
 
 /** Machine-readable failure codes for binary audio frame encoding and decoding. */
 export type ScreenAudioFrameErrorCode =
@@ -514,10 +605,14 @@ function parseSnapPosition(value: unknown): ScreenBarSnapPosition | undefined {
 
 function parseScreenMark(value: unknown): ScreenMark | undefined {
   if (!isRecord(value)) return undefined
+  // ScreenSession uses w/h while the renderer and overlay use width/height.
+  const compact = value.width === undefined && value.height === undefined
+  const width = compact ? value.w : value.width
+  const height = compact ? value.h : value.height
   if (!isSafeNonNegativeInt(value.n) || !isFiniteNumber(value.x) || !isFiniteNumber(value.y)
-    || !isFiniteNumber(value.width) || !isFiniteNumber(value.height) || value.width < 0 || value.height < 0
+    || !isFiniteNumber(width) || !isFiniteNumber(height) || width < 0 || height < 0
     || typeof value.label !== 'string') return undefined
-  return { n: value.n, x: value.x, y: value.y, width: value.width, height: value.height, label: value.label }
+  return { n: value.n, x: value.x, y: value.y, width, height, label: value.label }
 }
 
 function parseScreenMarks(value: unknown): readonly ScreenMark[] | undefined {
@@ -549,6 +644,40 @@ function parseInputMode(value: unknown): { ok: true; value?: 'voice' | 'text' } 
   return { ok: false }
 }
 
+function optionalText(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string'
+}
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string')
+}
+
+function parseReview(value: unknown, approval: string): ScreenReviewCard | undefined {
+  if (!isRecord(value) || value.approvalId !== approval || typeof value.question !== 'string'
+    || typeof value.canDecide !== 'boolean' || !optionalText(value.appName) || !optionalText(value.targetLabel)
+    || !optionalText(value.viewerName)) return undefined
+  const { whatGoesOut, targetCenterRatioX } = value
+  if (targetCenterRatioX !== undefined && (!isFiniteNumber(targetCenterRatioX)
+    || targetCenterRatioX < 0 || targetCenterRatioX > 1)) return undefined
+  if (!isRecord(whatGoesOut) || typeof whatGoesOut.summary !== 'string' || !optionalText(whatGoesOut.fileName)) return undefined
+  const { recipients, recipientFromUntrustedPage } = whatGoesOut
+  if (recipients !== undefined && !isTextList(recipients)) return undefined
+  if (recipientFromUntrustedPage !== undefined && typeof recipientFromUntrustedPage !== 'boolean') return undefined
+  return {
+    approvalId: approval, question: value.question, canDecide: value.canDecide,
+    ...(value.appName === undefined ? {} : { appName: value.appName }),
+    ...(value.targetLabel === undefined ? {} : { targetLabel: value.targetLabel }),
+    ...(value.viewerName === undefined ? {} : { viewerName: value.viewerName }),
+    ...(targetCenterRatioX === undefined ? {} : { targetCenterRatioX }),
+    whatGoesOut: {
+      summary: whatGoesOut.summary,
+      ...(recipients === undefined ? {} : { recipients }),
+      ...(whatGoesOut.fileName === undefined ? {} : { fileName: whatGoesOut.fileName }),
+      ...(recipientFromUntrustedPage === undefined ? {} : { recipientFromUntrustedPage }),
+    },
+  }
+}
+
 /**
  * Validate a wire `ScreenState` value.
  * @param value - Untrusted candidate payload.
@@ -567,37 +696,53 @@ export function parseScreenState(value: unknown): ScreenState | undefined {
     case 'teaching': {
       const marks = parseScreenMarks(value.marks)
       const mode = parseInputMode(value.inputMode)
-      if (marks === undefined || !mode.ok) return undefined
-      return mode.value === undefined
-        ? { kind: 'teaching', marks }
-        : { kind: 'teaching', marks, inputMode: mode.value }
+      if (marks === undefined || !mode.ok || !optionalText(value.question)
+        || !optionalText(value.answer) || !optionalText(value.followUpPrompt)) return undefined
+      return {
+        kind: 'teaching', marks,
+        ...(mode.value === undefined ? {} : { inputMode: mode.value }),
+        ...(value.question === undefined ? {} : { question: value.question }),
+        ...(value.answer === undefined ? {} : { answer: value.answer }),
+        ...(value.followUpPrompt === undefined ? {} : { followUpPrompt: value.followUpPrompt }),
+      }
     }
     case 'working': {
       if (value.step === undefined) return { kind: 'working' }
       if (!isRecord(value.step) || typeof value.step.label !== 'string'
-        || (value.step.detail !== undefined && typeof value.step.detail !== 'string')) return undefined
+        || !optionalText(value.step.detail)
+        || (value.step.stepIndex !== undefined && !isSafeNonNegativeInt(value.step.stepIndex))) return undefined
       return {
         kind: 'working',
-        step: value.step.detail === undefined
-          ? { label: value.step.label }
-          : { label: value.step.label, detail: value.step.detail },
+        step: {
+          label: value.step.label,
+          ...(value.step.detail === undefined ? {} : { detail: value.step.detail }),
+          ...(value.step.stepIndex === undefined ? {} : { stepIndex: value.step.stepIndex }),
+        },
       }
     }
     case 'paused': {
       if ((value.by !== 'mouse' && value.by !== 'keyboard' && value.by !== 'manual')
         || typeof value.pinned !== 'boolean' || !isFiniteNumber(value.since)) return undefined
-      return { kind: 'paused', by: value.by, pinned: value.pinned, since: value.since }
+      if (value.resumeAfterMs !== undefined && !isSafeNonNegativeInt(value.resumeAfterMs)) return undefined
+      return {
+        kind: 'paused', by: value.by, pinned: value.pinned, since: value.since,
+        ...(value.resumeAfterMs === undefined ? {} : { resumeAfterMs: value.resumeAfterMs }),
+      }
     }
     case 'review': {
       if (typeof value.approval !== 'string' || value.approval.length === 0) return undefined
-      return { kind: 'review', approval: value.approval }
+      if (value.review === undefined) return { kind: 'review', approval: value.approval }
+      const review = parseReview(value.review, value.approval)
+      return review === undefined ? undefined : { kind: 'review', approval: value.approval, review }
     }
     case 'finished': {
       if ((value.outcome !== 'done' && value.outcome !== 'stopped' && value.outcome !== 'failed')
-        || (value.summary !== undefined && typeof value.summary !== 'string')) return undefined
-      return value.summary === undefined
-        ? { kind: 'finished', outcome: value.outcome }
-        : { kind: 'finished', outcome: value.outcome, summary: value.summary }
+        || !optionalText(value.summary) || !optionalText(value.unverifiedInputNotice)) return undefined
+      return {
+        kind: 'finished', outcome: value.outcome,
+        ...(value.summary === undefined ? {} : { summary: value.summary }),
+        ...(value.unverifiedInputNotice === undefined ? {} : { unverifiedInputNotice: value.unverifiedInputNotice }),
+      }
     }
     default:
       return undefined
@@ -689,12 +834,17 @@ function parsePermissionEntry(value: unknown): ScreenPermissionEntry | undefined
     || typeof value.required !== 'boolean') return undefined
   if (value.settingsUrl !== undefined && typeof value.settingsUrl !== 'string') return undefined
   if (value.detail !== undefined && typeof value.detail !== 'string') return undefined
+  if (value.stale !== undefined && typeof value.stale !== 'boolean') return undefined
+  if (value.helperStatus !== undefined
+    && (typeof value.helperStatus !== 'string' || !VALID_PERMISSION_STATUSES.has(value.helperStatus))) return undefined
   return {
     kind,
     status: value.status as ScreenPermissionStatus,
     required: value.required,
     ...(value.settingsUrl === undefined ? {} : { settingsUrl: value.settingsUrl }),
     ...(value.detail === undefined ? {} : { detail: value.detail }),
+    ...(value.stale === undefined ? {} : { stale: value.stale }),
+    ...(value.helperStatus === undefined ? {} : { helperStatus: value.helperStatus as ScreenPermissionStatus }),
   }
 }
 
@@ -716,7 +866,13 @@ function parsePermissionsReport(value: unknown): ScreenPermissionsReport | undef
   switch (value.platform) {
     case 'darwin':
       if (value.status !== 'ready' && value.status !== 'missing-permissions') return undefined
-      return { platform: 'darwin', status: value.status, permissions }
+      if (value.appBundlePath !== undefined && typeof value.appBundlePath !== 'string') return undefined
+      return {
+        platform: 'darwin',
+        status: value.status,
+        permissions,
+        ...(value.appBundlePath === undefined ? {} : { appBundlePath: value.appBundlePath }),
+      }
     case 'win32': {
       if (value.status !== 'not-required' || value.message !== 'nothing to grant') return undefined
       let elevation: WindowsElevationStatus | undefined
@@ -828,6 +984,31 @@ export function parseDesktopToHostScreenMessage(value: unknown): DesktopToHostSc
   }
 }
 
+function isLiveText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= SCREEN_LIVE_TEXT_MAX_CHARS
+}
+
+function parseLiveActivityWire(value: unknown): ScreenLiveActivityWire | undefined {
+  if (!isRecord(value)) return undefined
+  if (value.task !== undefined && !isLiveText(value.task)) return undefined
+  if (value.thought !== undefined && !isLiveText(value.thought)) return undefined
+  let operation: ScreenLiveActivityWire['operation']
+  if (value.operation !== undefined) {
+    const raw = value.operation
+    if (!isRecord(raw) || typeof raw.kind !== 'string' || !VALID_OPERATION_KINDS.has(raw.kind)) return undefined
+    if (raw.target !== undefined && !isLiveText(raw.target)) return undefined
+    operation = {
+      kind: raw.kind as ScreenOperationKind,
+      ...(raw.target === undefined ? {} : { target: raw.target }),
+    }
+  }
+  return {
+    ...(value.task === undefined ? {} : { task: value.task }),
+    ...(value.thought === undefined ? {} : { thought: value.thought }),
+    ...(operation === undefined ? {} : { operation }),
+  }
+}
+
 function parseVoiceProviderWire(value: unknown): ScreenVoiceProviderWire | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.name !== 'string') return undefined
   if (value.location !== 'host-local' && value.location !== 'cloud') return undefined
@@ -880,6 +1061,8 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
       if (value.shortcutLabel !== undefined && typeof value.shortcutLabel !== 'string') return undefined
       const voiceProvider = value.voiceProvider === undefined ? undefined : parseVoiceProviderWire(value.voiceProvider)
       if (value.voiceProvider !== undefined && voiceProvider === undefined) return undefined
+      const live = value.live === undefined ? undefined : parseLiveActivityWire(value.live)
+      if (value.live !== undefined && live === undefined) return undefined
       return {
         type: 'screen.state',
         ...(value.sessionId === undefined ? {} : { sessionId: value.sessionId }),
@@ -891,6 +1074,7 @@ export function parseHostToDesktopScreenMessage(value: unknown): HostToDesktopSc
         ...(value.stopHint === undefined ? {} : { stopHint: value.stopHint }),
         ...(value.shortcutLabel === undefined ? {} : { shortcutLabel: value.shortcutLabel }),
         ...(voiceProvider === undefined ? {} : { voiceProvider }),
+        ...(live === undefined ? {} : { live }),
       }
     }
     case 'screen.voice': {
@@ -991,6 +1175,9 @@ export function parseHostToDesktopAgentTabMessage(value: unknown): HostToDesktop
         ...(blockedSites === undefined ? {} : { blockedSites }),
       }
     }
+    case 'agentTab.clearPartition':
+      if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.partitionKey) || !value.partitionKey.trim()) return undefined
+      return { type: 'agentTab.clearPartition', requestId: value.requestId, partitionKey: value.partitionKey }
     case 'agentTab.close':
       if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.tabId)) return undefined
       return { type: 'agentTab.close', requestId: value.requestId, tabId: value.tabId }
@@ -1046,6 +1233,9 @@ export function parseHostToDesktopAgentTabMessage(value: unknown): HostToDesktop
 export function parseDesktopToHostAgentTabMessage(value: unknown): DesktopToHostAgentTabMessage | undefined {
   if (!isRecord(value) || typeof value.type !== 'string') return undefined
   switch (value.type) {
+    case 'agentTab.partitionCleared':
+      if (!isSafeNonNegativeInt(value.requestId) || !isNonEmptyString(value.partitionKey) || !value.partitionKey.trim()) return undefined
+      return { type: 'agentTab.partitionCleared', requestId: value.requestId, partitionKey: value.partitionKey }
     case 'agentTab.opened':
       if (!isSafeNonNegativeInt(value.requestId)
         || !isNonEmptyString(value.tabId)
@@ -1111,7 +1301,7 @@ export function parseDesktopToHostAgentTabMessage(value: unknown): DesktopToHost
     case 'agentTab.error': {
       const requestId = parseOptionalRequestId(value.requestId)
       if (!requestId.ok
-        || !isNonEmptyString(value.tabId)
+        || !(isNonEmptyString(value.tabId) || (value.tabId === '' && value.code === 'PARTITION_CLEAR_FAILED' && requestId.value !== undefined))
         || !isNonEmptyString(value.code)
         || typeof value.message !== 'string') return undefined
       return {

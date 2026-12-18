@@ -115,7 +115,16 @@ function pngDimensions(png: Buffer): { width: number; height: number } {
 }
 
 async function main(): Promise<void> {
-  const entries = await renderTrayIconEntries(await readFile(TRAY_ICON_PATHS.source))
+  const source = await readFile(TRAY_ICON_PATHS.source)
+  const entries = await renderTrayIconEntries(source)
+  // AppKit tints the alpha mask. Exclude the opaque application tile.
+  const mark = source.toString('utf8').match(/<g id="tray-glyph">([\s\S]+)<\/g>/u)?.[1]
+  if (mark === undefined) throw new Error('Missing menu bar glyph')
+  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="168 168 688 688">${mark}</svg>`)
+  for (const scale of [1, 2]) {
+    const png = await sharp(svg).resize(18 * scale).png().toBuffer()
+    await writeFile(new URL(`../resources/trayTemplate${scale === 1 ? '' : '@2x'}.png`, import.meta.url), png)
+  }
   await writeFile(TRAY_ICON_PATHS.output, packIco(entries))
   console.info(`tray icon: wrote ${TRAY_ICON_PATHS.output} with ${entries.map(entry => String(entry.size)).join(', ')} px bitmaps`)
 }

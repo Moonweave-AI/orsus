@@ -17,12 +17,19 @@ import {
   type ScreenBarCommand,
   type ScreenBarSnapPosition,
   type ScreenCommandMessage,
+  type ScreenLiveActivityWire,
   type ScreenOverlayBounds,
   type ScreenPermissionKind,
   type ScreenPermissionsReport,
   type ScreenState,
   type ScreenVoiceProviderWire,
 } from './host-protocol.ts'
+import {
+  ScreenBarDock,
+  resolveScreenBarDockConfig,
+  type ScreenBarDockConfigInput,
+  type ScreenBarDockTimers,
+} from './screen-bar-dock.ts'
 import type { ScreenBarFirstUseState, ScreenBarVoiceEvent } from './screen-bar-preload.ts'
 import {
   SCREEN_BAR_HOST,
@@ -36,7 +43,11 @@ import {
   probeScreenPermissions,
   promptScreenPermission,
   ScreenPermissionsPoller,
+  SharedScreenPermissionProbe,
+  type ScreenPermissionsProbeOptions,
 } from './screen-permissions.ts'
+import { ScreenWindowLevelController, type ScreenWindowLevel } from './screen-window-level.ts'
+import { screenWindowTrace, type ScreenWindowTrace } from './screen-window-trace.ts'
 
 const EXTENDED_BAR_IPC = {
   permissionsGet: 'orsus-screen-bar:permissions-get',
@@ -51,9 +62,15 @@ const EXTENDED_BAR_IPC = {
   dragMove: 'orsus-screen-bar:drag-move',
   dragEnd: 'orsus-screen-bar:drag-end',
   orbMode: 'orsus-screen-bar:orb-mode',
+  dockExpand: 'orsus-screen-bar:dock-expand',
+  dockCollapse: 'orsus-screen-bar:dock-collapse',
+  dockHold: 'orsus-screen-bar:dock-hold',
 } as const
 
 const SCREEN_BAR_ORB_SIZE = 56
+
+/** States in which the bar rests as its icon unless the pointer is on it. */
+const DOCKABLE_KINDS: ReadonlySet<ScreenState['kind']> = new Set(['working', 'paused', 'finished'])
 
 const VALID_PERMISSION_KINDS = new Set<string>(['screen-recording', 'accessibility', 'input-monitoring', 'microphone'])
 
@@ -102,6 +119,8 @@ export interface ScreenDisplayInfo {
 export interface ScreenDisplayFacade {
   getPrimaryDisplay(): ScreenDisplayInfo
   getAllDisplays(): readonly ScreenDisplayInfo[]
+  /** Pointer position in screen coordinates; without it the bar docks only when collapsed explicitly. */
+  getCursorScreenPoint?(): { readonly x: number; readonly y: number }
   on(event: 'display-added' | 'display-removed' | 'display-metrics-changed', listener: (...args: unknown[]) => void): unknown
   off(event: 'display-added' | 'display-removed' | 'display-metrics-changed', listener: (...args: unknown[]) => void): unknown
 }
@@ -122,9 +141,16 @@ export interface ScreenBarBrowserWindowLike {
   destroy(): void
   isDestroyed(): boolean
   isVisible(): boolean
+  isFocused?(): boolean
+  isFocusable?(): boolean
+  /** Subscribes to window `focus`; absent in minimal test doubles. */
+  on?(event: 'focus', listener: () => void): unknown
   setBounds(bounds: ScreenOverlayBounds): void
-  setAlwaysOnTop(flag: boolean, level?: 'screen-saver'): void
-  setVisibleOnAllWorkspaces(visible: boolean, options?: { readonly visibleOnFullScreen?: boolean }): void
+  setAlwaysOnTop(flag: boolean, level?: ScreenWindowLevel): void
+  setVisibleOnAllWorkspaces(
+    visible: boolean,
+    options?: { readonly visibleOnFullScreen?: boolean; readonly skipTransformProcessType?: boolean },
+  ): void
   setContentProtection(enable: boolean): void
   loadURL(url: string): Promise<void>
 }
@@ -154,6 +180,8 @@ export interface ServeScreenBarDocumentOptions {
 export interface ScreenBarWindowOptions {
   /** Absolute path to the compiled `screen-bar-preload.cjs` bundle. */
   readonly preloadPath: string
+  /** Initial UI dictionary from Desktop preferences. */
+  readonly locale?: 'en' | 'zh'
   /** Optional document URL override (for example `client-ui-screen-bar`); defaults to {@link SCREEN_BAR_URL}. */
   readonly documentUrl?: string
   /** Optional layout geometry overrides resolved via {@link resolveScreenBarLayoutConfig}. */
@@ -175,7 +203,15 @@ export interface ScreenBarWindowOptions {
   /** Receives bar visibility changes so tray labels stay synchronized. */
   readonly onVisibilityChange?: (visible: boolean) => void
   /** Live permission probe called for the onboarding sheet and polling ticks. */
-  readonly probePermissions?: () => Promise<ScreenPermissionsReport>
+  readonly probePermissions?: (options?: ScreenPermissionsProbeOptions) => Promise<ScreenPermissionsReport>
+  /** Show the running app bundle in Finder (macOS permission instructions). */
+  readonly revealApp?: () => void
+  /** Quit and reopen Orsus after the user asks, so a Screen Recording grant takes effect. */
+  readonly relaunchApp?: () => void
+  /** Called when the bar window gains focus. */
+  readonly onFocus?: () => void
+  /** Window trace sink; defaults to the process-wide trace enabled by `ORSUS_SCREEN_WINDOW_TRACE=1`. */
+  readonly windowTrace?: ScreenWindowTrace
   /** Open OS Settings pane for one permission kind. */
   readonly openPermissionSettings?: (kind: ScreenPermissionKind) => Promise<boolean>
   /** Trigger native OS permission prompt for Accessibility or Microphone. */
@@ -186,6 +222,12 @@ export interface ScreenBarWindowOptions {
   readonly firstUseCompleted?: boolean
   /** Receives first-use onboarding completion or `"Show again"` transitions. */
   readonly onFirstUseChange?: (state: ScreenBarFirstUseState) => void
+  /** Hover docking timing overrides. */
+  readonly dock?: ScreenBarDockConfigInput
+  /** Timer functions for hover docking; tests inject fake timers. */
+  readonly dockTimers?: ScreenBarDockTimers
+  /** Called after the bar opens from or rests as its icon because of the pointer. */
+  readonly onPresentationChange?: () => void
 }
 
 function assertPositiveFinite(value: number, name: string): number {
@@ -259,7 +301,9 @@ function stateAllowsFocus(state: ScreenState, focusInput: boolean): boolean {
       return true
     case 'ready':
     case 'teaching':
-      return focusInput || state.inputMode === 'text'
+      // Only an explicit request (shortcut, sidebar entry, or a click into the text field) may take focus;
+      // a state change alone must not steal focus from the app the person is typing in.
+      return focusInput
     case 'working':
     case 'paused':
     case 'finished':
@@ -268,11 +312,11 @@ function stateAllowsFocus(state: ScreenState, focusInput: boolean): boolean {
   }
 }
 
-function isAllowedBarDocumentUrl(candidate: string, expectedOrigin: string): boolean {
+function isAllowedBarDocumentUrl(candidate: string, expectedHref: string): boolean {
   try {
-    return new URL(candidate).origin === expectedOrigin
+    return new URL(candidate).href === expectedHref
   } catch (_error) {
-    // Reject malformed URLs before comparing origins.
+    // Custom schemes can share an opaque origin with unrelated documents.
     return false
   }
 }
@@ -281,12 +325,14 @@ function isPermissionKind(value: unknown): value is ScreenPermissionKind {
   return typeof value === 'string' && VALID_PERMISSION_KINDS.has(value)
 }
 
-function parsePermissionAction(value: unknown): { readonly action: 'refresh' }
+function parsePermissionAction(value: unknown): { readonly action: 'refresh' | 'reveal-app' | 'relaunch' }
   | { readonly action: 'open-settings' | 'prompt'; readonly kind: ScreenPermissionKind }
   | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const record = value as Record<string, unknown>
-  if (record.action === 'refresh') return { action: 'refresh' }
+  if (record.action === 'refresh' || record.action === 'reveal-app' || record.action === 'relaunch') {
+    return { action: record.action }
+  }
   if ((record.action === 'open-settings' || record.action === 'prompt') && isPermissionKind(record.kind)) {
     return { action: record.action, kind: record.kind }
   }
@@ -414,6 +460,7 @@ export function serveScreenBarDocument(
  */
 export class ScreenBarWindow {
   private readonly layout: ScreenBarLayoutConfig
+  private locale: 'en' | 'zh' | undefined
   private readonly platform: NodeJS.Platform
   private readonly screenFacade: ScreenDisplayFacade
   private readonly ipcMainFacade: ScreenBarIpcMainFacade
@@ -421,13 +468,17 @@ export class ScreenBarWindow {
   private readonly onCommand: ((message: ScreenCommandMessage) => void) | undefined
   private readonly onAudioFrame: ((packet: Uint8Array) => void) | undefined
   private readonly onVisibilityChange: ((visible: boolean) => void) | undefined
-  private readonly probePermissionsFn: () => Promise<ScreenPermissionsReport>
+  private readonly probePermissionsFn: (options?: ScreenPermissionsProbeOptions) => Promise<ScreenPermissionsReport>
+  private readonly revealAppFn: (() => void) | undefined
+  private readonly relaunchAppFn: (() => void) | undefined
+  private readonly windowTrace: ScreenWindowTrace
+  private readonly levelController = new ScreenWindowLevelController()
   private readonly openPermissionSettingsFn: (kind: ScreenPermissionKind) => Promise<boolean>
   private readonly promptPermissionFn: (kind: ScreenPermissionKind) => Promise<unknown>
   private readonly onFirstUseChange: ((state: ScreenBarFirstUseState) => void) | undefined
   private readonly permissionsPoller: ScreenPermissionsPoller
   private readonly documentUrl: string
-  private readonly documentOrigin: string
+  private readonly documentHref: string
   private readonly snapByDisplay = new Map<number, ScreenBarSnapPosition>()
   private readonly handleAudioFrameIpc: (event: IpcMainEvent, metadata: unknown, bytes: unknown) => void
   private readonly handleAudioPortIpc: (event: IpcMainEvent) => void
@@ -435,6 +486,11 @@ export class ScreenBarWindow {
   private readonly handlePermissionsPollIpc: (event: IpcMainEvent, active: unknown) => void
   private readonly handleDragMoveIpc: (event: IpcMainEvent, payload: unknown) => void
   private readonly handleOrbModeIpc: (event: IpcMainEvent, orbMode: unknown) => void
+  private readonly handleDockExpandIpc: (event: IpcMainEvent) => void
+  private readonly handleDockCollapseIpc: (event: IpcMainEvent) => void
+  private readonly handleDockHoldIpc: (event: IpcMainEvent, held: unknown) => void
+  private readonly dock: ScreenBarDock
+  private readonly onPresentationChange: (() => void) | undefined
   private readonly handleDisplayMetricsChanged: (...args: unknown[]) => void
   private readonly handleDisplayRemoved: (...args: unknown[]) => void
   private activeAudioPort: ScreenBarAudioPortLike | undefined
@@ -447,6 +503,7 @@ export class ScreenBarWindow {
   private stopHint: boolean | undefined
   private shortcutLabel: string | undefined
   private voiceProvider: ScreenVoiceProviderWire | undefined
+  private live: ScreenLiveActivityWire | undefined
   private displayId: number
   private sheetHeight = 0
   private visible = false
@@ -456,6 +513,7 @@ export class ScreenBarWindow {
   /** @param options - Preload path, layout config, platform/window facades, permissions probes, and host callbacks. */
   constructor(options: ScreenBarWindowOptions) {
     this.layout = resolveScreenBarLayoutConfig(options.layout)
+    this.locale = options.locale
     this.platform = options.platform ?? process.platform
     this.screenFacade = options.screenFacade ?? screen
     this.ipcMainFacade = options.ipcMainFacade ?? ipcMain
@@ -463,7 +521,14 @@ export class ScreenBarWindow {
     this.onCommand = options.onCommand
     this.onAudioFrame = options.onAudioFrame
     this.onVisibilityChange = options.onVisibilityChange
-    this.probePermissionsFn = options.probePermissions ?? (() => probeScreenPermissions({ platform: this.platform }))
+    const fallbackProbe = new SharedScreenPermissionProbe({
+      probe: () => probeScreenPermissions({ platform: this.platform }),
+      now: this.now,
+    })
+    this.probePermissionsFn = options.probePermissions ?? (probeOptions => fallbackProbe.get(probeOptions))
+    this.revealAppFn = options.revealApp
+    this.relaunchAppFn = options.relaunchApp
+    this.windowTrace = options.windowTrace ?? screenWindowTrace
     this.openPermissionSettingsFn = options.openPermissionSettings
       ?? (kind => openScreenPermissionSettings(kind, { platform: this.platform }))
     this.promptPermissionFn = options.promptPermission ?? (kind => promptScreenPermission(kind, { platform: this.platform }))
@@ -472,15 +537,25 @@ export class ScreenBarWindow {
     this.firstUse = { completed, show: !completed }
     this.permissionsPoller = new ScreenPermissionsPoller({
       intervalMs: options.permissionsPollIntervalMs ?? DEFAULT_PERMISSIONS_POLL_INTERVAL_MS,
-      probe: () => this.probePermissionsFn(),
+      probe: () => this.probePermissionsFn({ force: true }),
       onChange: (report) => { this.pushPermissionsReport(report) },
     })
     this.documentUrl = options.documentUrl ?? SCREEN_BAR_URL
-    this.documentOrigin = new URL(this.documentUrl).origin
+    this.documentHref = new URL(this.documentUrl).href
 
     const primary = this.screenFacade.getPrimaryDisplay()
     this.displayId = primary.id
     this.currentBounds = computeScreenBarBounds(primary, 'center', 0, this.layout)
+    this.onPresentationChange = options.onPresentationChange
+    const readCursor = this.screenFacade.getCursorScreenPoint?.bind(this.screenFacade)
+    this.dock = new ScreenBarDock({
+      config: resolveScreenBarDockConfig(options.dock),
+      ...(readCursor === undefined ? {} : { cursorPoint: readCursor }),
+      bounds: () => this.currentBounds,
+      now: this.now,
+      ...(options.dockTimers === undefined ? {} : { timers: options.dockTimers }),
+      onChange: () => { this.applyDockPresentation() },
+    })
 
     const createWindow = options.createWindow ?? (windowOptions => new BrowserWindow(windowOptions))
     const window = createWindow({
@@ -492,9 +567,11 @@ export class ScreenBarWindow {
       frame: false,
       transparent: true,
       resizable: false,
-      skipTaskbar: true,
+      skipTaskbar: this.platform !== 'darwin',
       hasShadow: false,
       focusable: true,
+      // A macOS panel joins every Space, including another app's full-screen Space, and takes key focus without activating Orsus.
+      ...(this.platform === 'darwin' ? { type: 'panel' } : {}),
       webPreferences: {
         preload: options.preloadPath,
         contextIsolation: true,
@@ -503,14 +580,22 @@ export class ScreenBarWindow {
         webSecurity: true,
       },
     })
-    window.setAlwaysOnTop(true, 'screen-saver')
     if (this.platform === 'darwin') {
-      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     }
     window.setContentProtection(true)
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', (event, url) => {
-      if (!isAllowedBarDocumentUrl(url, this.documentOrigin)) event.preventDefault()
+      if (!isAllowedBarDocumentUrl(url, this.documentHref)) event.preventDefault()
+    })
+    window.on?.('focus', () => {
+      if (this.disposed) return
+      this.traceWindow('focus')
+      try {
+        options.onFocus?.()
+      } catch (error) {
+        console.error('screen bar: focus listener failed', error)
+      }
     })
     this.window = window
 
@@ -540,8 +625,12 @@ export class ScreenBarWindow {
         await this.openPermissionSettingsFn(parsed.kind)
       } else if (parsed.action === 'prompt') {
         await this.promptPermissionFn(parsed.kind)
+      } else if (parsed.action === 'reveal-app') {
+        this.revealAppFn?.()
+      } else if (parsed.action === 'relaunch') {
+        this.relaunchAppFn?.()
       }
-      const report = await this.probePermissionsFn()
+      const report = await this.probePermissionsFn({ force: true })
       this.pushPermissionsReport(report)
       return report
     })
@@ -570,6 +659,10 @@ export class ScreenBarWindow {
       if (port === undefined) return
       this.closeActiveAudioPort()
       this.activeAudioPort = port
+      if (!this.visible) {
+        this.closeActiveAudioPort()
+        return
+      }
       port.on('message', (messageEvent) => {
         if (this.disposed || this.activeAudioPort !== port) return
         const data = messageEvent.data
@@ -586,7 +679,7 @@ export class ScreenBarWindow {
     }
     this.handlePermissionsPollIpc = (event, rawVisible: unknown) => {
       if (!this.isOwnedSender(event.sender, event.senderFrame)) return
-      if (rawVisible === true) {
+      if (rawVisible === true && this.visible) {
         this.permissionsPoller.start()
       } else if (rawVisible === false) {
         this.permissionsPoller.stop()
@@ -608,7 +701,23 @@ export class ScreenBarWindow {
     this.ipcMainFacade.on(SCREEN_BAR_IPC.contentHeight, this.handleContentHeightIpc)
     this.ipcMainFacade.on(EXTENDED_BAR_IPC.permissionsPoll, this.handlePermissionsPollIpc)
     this.ipcMainFacade.on(EXTENDED_BAR_IPC.dragMove, this.handleDragMoveIpc)
+    this.handleDockExpandIpc = (event) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      this.expandDock()
+    }
+    this.handleDockCollapseIpc = (event) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      this.collapseDock()
+    }
+    this.handleDockHoldIpc = (event, rawHeld: unknown) => {
+      if (!this.isOwnedSender(event.sender, event.senderFrame)) return
+      if (typeof rawHeld !== 'boolean') return
+      this.dock.hold(rawHeld)
+    }
     this.ipcMainFacade.on(EXTENDED_BAR_IPC.orbMode, this.handleOrbModeIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.dockExpand, this.handleDockExpandIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.dockCollapse, this.handleDockCollapseIpc)
+    this.ipcMainFacade.on(EXTENDED_BAR_IPC.dockHold, this.handleDockHoldIpc)
 
     this.handleDisplayMetricsChanged = (...args: unknown[]) => {
       const display = args[1] as ScreenDisplayInfo | undefined
@@ -644,6 +753,18 @@ export class ScreenBarWindow {
   /** Latest session state mirrored to the bar window. */
   get currentState(): ScreenState { return this.state }
 
+  /** Latest task, thought, and operation mirrored to the bar window. */
+  get liveActivity(): ScreenLiveActivityWire | undefined { return this.live }
+
+  /** Whether the person or Host collapsed the bar to its icon. */
+  get isOrbMode(): boolean { return this.orbMode === true }
+
+  /** Whether the bar currently rests as its icon, collapsed explicitly or because the pointer is elsewhere. */
+  get isCompact(): boolean { return this.dock.docked }
+
+  /** Whether pointer reads for hover docking are running. */
+  get isTrackingPointer(): boolean { return this.dock.isTracking }
+
   /** Current first-use onboarding completion and visibility state. */
   get firstUseState(): ScreenBarFirstUseState { return this.firstUse }
 
@@ -663,21 +784,34 @@ export class ScreenBarWindow {
   }
 
   /**
+   * Refresh translated labels in place without reopening the window or changing focus.
+   * @param locale - Active Desktop dictionary.
+   */
+  setLocale(locale: 'en' | 'zh'): void {
+    if (this.disposed || this.locale === locale) return
+    this.locale = locale
+    this.pushState()
+  }
+
+  /**
    * Return the current state snapshot exposed to the bar renderer and inspection handle.
    * @returns Immutable bar state snapshot.
    */
   snapshot(): ScreenBarStateSnapshot {
     return {
+      ...(this.locale === undefined ? {} : { locale: this.locale }),
       ...(this.sessionId === undefined ? {} : { sessionId: this.sessionId }),
       displayId: this.displayId,
       visible: this.visible,
       snapPosition: this.snapPositionForDisplay(this.displayId),
       state: this.state,
       ...(this.orbMode === undefined ? {} : { orbMode: this.orbMode }),
+      docked: this.dock.docked,
       ...(this.agentName === undefined ? {} : { agentName: this.agentName }),
       ...(this.stopHint === undefined ? {} : { stopHint: this.stopHint }),
       ...(this.shortcutLabel === undefined ? {} : { shortcutLabel: this.shortcutLabel }),
       ...(this.voiceProvider === undefined ? {} : { voiceProvider: this.voiceProvider }),
+      ...(this.live === undefined ? {} : { live: this.live }),
     }
   }
 
@@ -690,12 +824,15 @@ export class ScreenBarWindow {
     const window = this.liveWindow()
     if (window === undefined) return
     if (options.displayId !== undefined) this.moveToDisplay(options.displayId)
-    window.showInactive()
+    this.levelController.apply(window, this.state)
     const changed = !this.visible
     this.visible = true
+    if (this.syncDock()) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    window.showInactive()
     if (stateAllowsFocus(this.state, options.focusInput === true)) {
       window.focus()
     }
+    this.traceWindow('show')
     this.pushState()
     if (changed) this.notifyVisibility(true)
   }
@@ -707,8 +844,11 @@ export class ScreenBarWindow {
     this.permissionsPoller.stop()
     this.closeActiveAudioPort()
     window.hide()
+    this.levelController.restore(window)
     const changed = this.visible
     this.visible = false
+    if (this.syncDock()) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    this.traceWindow('hide')
     this.pushState()
     if (changed) this.notifyVisibility(false)
   }
@@ -717,7 +857,8 @@ export class ScreenBarWindow {
    * Update the bar's session state, optional display/visibility, and focus discipline.
    * Never calls `focus()` while `working`, `paused`, `finished`, or `idle`.
    * @param nextState - Next full-screen session state.
-   * @param options - Optional session id, display id, visibility toggle, and text-input focus flag.
+   * @param options - Optional session id, display id, visibility toggle, text-input focus flag, and live progress.
+   *   Live progress stays until the next one arrives, the session changes, or it returns to `ready`, `finished`, or `idle`.
    */
   setState(
     nextState: ScreenState,
@@ -731,22 +872,31 @@ export class ScreenBarWindow {
       readonly stopHint?: boolean
       readonly shortcutLabel?: string
       readonly voiceProvider?: ScreenVoiceProviderWire
+      readonly live?: ScreenLiveActivityWire
     } = {},
   ): void {
+    const previous = this.state
     this.state = nextState
-    if (options.sessionId !== undefined) this.sessionId = options.sessionId
-    else if (nextState.kind === 'idle') this.sessionId = undefined
-    const prevOrbMode = this.orbMode === true
-    if (options.orbMode !== undefined) this.orbMode = options.orbMode
-    else if (nextState.kind !== 'working') this.orbMode = undefined
-    const nextOrbMode = this.orbMode === true
-    if (options.agentName !== undefined) this.agentName = options.agentName
-    if (options.stopHint !== undefined) this.stopHint = options.stopHint
-    else if (nextState.kind === 'idle' || nextState.kind === 'finished') this.stopHint = undefined
+    const fresh = nextState.kind === 'ready' && (previous.kind === 'idle' || previous.kind === 'finished')
+    const sessionChanged = options.sessionId !== undefined && options.sessionId !== this.sessionId
+    if (options.live !== undefined) this.live = options.live
+    else if (nextState.kind === 'idle' || nextState.kind === 'ready' || nextState.kind === 'finished' || sessionChanged) this.live = undefined
+    if (nextState.kind === 'idle' || fresh || options.sessionId !== undefined) this.sessionId = options.sessionId
+    if (nextState.kind === 'review' || this.firstUse.show) this.orbMode = false
+    else if (options.orbMode !== undefined) this.orbMode = options.orbMode
+    else if (nextState.kind !== 'working' && nextState.kind !== 'paused' && nextState.kind !== 'teaching') this.orbMode = undefined
+    const compactChanged = this.syncDock()
+    if (nextState.kind === 'idle' || fresh || options.agentName !== undefined) this.agentName = options.agentName
+    this.stopHint = options.stopHint
     if (options.shortcutLabel !== undefined) this.shortcutLabel = options.shortcutLabel
     if (options.voiceProvider !== undefined) this.voiceProvider = options.voiceProvider
-    if (options.displayId !== undefined) this.moveToDisplay(options.displayId)
-    else if (prevOrbMode !== nextOrbMode) this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    if (options.displayId !== undefined && this.displayId !== options.displayId) {
+      const display = this.resolveDisplay(options.displayId)
+      this.displayId = display.id
+      this.repositionOnDisplay(display)
+    } else if (compactChanged) {
+      this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    }
 
     if (options.barVisible === true && !this.visible) {
       this.show(options.focusInput === undefined ? {} : { focusInput: options.focusInput })
@@ -757,7 +907,11 @@ export class ScreenBarWindow {
       return
     }
     const window = this.liveWindow()
-    if (window !== undefined && this.visible && stateAllowsFocus(nextState, options.focusInput === true)) {
+    if (window !== undefined && this.visible && this.levelController.apply(window, nextState)) this.traceWindow('level')
+    const focusChanged = previous.kind !== nextState.kind || !stateAllowsFocus(previous, false)
+      || (previous.kind === 'review' && nextState.kind === 'review' && previous.approval !== nextState.approval)
+    if (window !== undefined && this.visible && (focusChanged || options.focusInput === true)
+      && stateAllowsFocus(nextState, options.focusInput === true)) {
       window.focus()
     }
     this.pushState()
@@ -803,6 +957,8 @@ export class ScreenBarWindow {
   completeFirstUse(): ScreenBarFirstUseState {
     this.firstUse = { completed: true, show: false }
     this.permissionsPoller.stop()
+    // Setup forces the full bar, so completing it starts pointer reads without changing the layout.
+    this.syncDock()
     this.pushFirstUse()
     this.notifyFirstUse(this.firstUse)
     return this.firstUse
@@ -814,6 +970,11 @@ export class ScreenBarWindow {
    */
   showFirstUseAgain(): ScreenBarFirstUseState {
     this.firstUse = { completed: this.firstUse.completed, show: true }
+    this.setOrbMode(false)
+    if (this.syncDock()) {
+      this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+      this.pushState()
+    }
     this.pushFirstUse()
     this.notifyFirstUse(this.firstUse)
     return this.firstUse
@@ -857,9 +1018,33 @@ export class ScreenBarWindow {
     const effective = enabled && this.state.kind !== 'review' && !this.firstUse.show
     if ((this.orbMode === true) === effective) return this.currentBounds
     this.orbMode = effective ? true : false
+    this.syncDock()
     this.repositionOnDisplay(this.resolveDisplay(this.displayId))
     this.pushState()
     return this.currentBounds
+  }
+
+  /** Open the bar from its icon now, or keep the open bar, until the pointer has entered it and left again. */
+  expandDock(): void {
+    if (this.disposed) return
+    const wasDocked = this.dock.docked
+    this.dock.expand()
+    if (wasDocked) this.applyDockPresentation()
+  }
+
+  /**
+   * Rest the open bar as its icon now. Used when the bar was collapsed explicitly and then opened by hover, so the
+   * explicit collapsed flag is already set.
+   */
+  collapseDock(): void {
+    if (this.disposed || this.dock.docked) return
+    this.dock.dock()
+    this.applyDockPresentation()
+  }
+
+  /** Record an agent pointer action so that it does not open the bar from its icon. */
+  noteAgentPointer(): void {
+    this.dock.noteAgentPointer()
   }
 
   /**
@@ -874,7 +1059,7 @@ export class ScreenBarWindow {
     this.displayId = display.id
     const width = this.activeLayout().pillWidth
     const effectiveWidth = Math.min(width, Math.max(1, Math.round(display.workArea.width)))
-    const height = this.activeLayout().pillHeight + (this.orbMode === true ? 0 : this.sheetHeight)
+    const height = this.activeLayout().pillHeight + (this.dock.docked ? 0 : this.sheetHeight)
     const minX = Math.round(display.workArea.x)
     const maxX = Math.max(minX, Math.round(display.workArea.x + display.workArea.width - effectiveWidth))
     const x = Math.max(minX, Math.min(maxX, Math.round(screenX - grabOffsetX)))
@@ -930,11 +1115,15 @@ export class ScreenBarWindow {
     if (this.disposed) return
     this.disposed = true
     this.visible = false
+    this.dock.dispose()
     this.permissionsPoller.dispose()
     this.closeActiveAudioPort()
     const window = this.window
     this.window = undefined
-    if (window !== undefined && !window.isDestroyed()) window.destroy()
+    if (window !== undefined && !window.isDestroyed()) {
+      this.levelController.restore(window)
+      window.destroy()
+    }
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.stateGet)
     this.ipcMainFacade.removeHandler(SCREEN_BAR_IPC.command)
     this.ipcMainFacade.removeHandler(EXTENDED_BAR_IPC.focusRequest)
@@ -948,11 +1137,15 @@ export class ScreenBarWindow {
     this.ipcMainFacade.off(EXTENDED_BAR_IPC.permissionsPoll, this.handlePermissionsPollIpc)
     this.ipcMainFacade.off(EXTENDED_BAR_IPC.dragMove, this.handleDragMoveIpc)
     this.ipcMainFacade.off(EXTENDED_BAR_IPC.orbMode, this.handleOrbModeIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.dockExpand, this.handleDockExpandIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.dockCollapse, this.handleDockCollapseIpc)
+    this.ipcMainFacade.off(EXTENDED_BAR_IPC.dockHold, this.handleDockHoldIpc)
     this.screenFacade.off('display-metrics-changed', this.handleDisplayMetricsChanged)
     this.screenFacade.off('display-removed', this.handleDisplayRemoved)
   }
 
   private forwardRawAudioFrame(rawMetadata: unknown, rawBytes: unknown): void {
+    if (!this.visible) return
     const metadata = parseScreenAudioFrameMetadata(rawMetadata)
     if (metadata === undefined) return
     const pcmBytes = rawBytes instanceof Uint8Array
@@ -980,6 +1173,22 @@ export class ScreenBarWindow {
     }
   }
 
+  private traceWindow(event: string): void {
+    if (!this.windowTrace.enabled) return
+    const window = this.liveWindow()
+    this.windowTrace.record({
+      at: this.now(),
+      role: 'bar',
+      event,
+      level: this.levelController.level ?? 'normal',
+      visible: this.visible,
+      focused: window?.isFocused?.(),
+      focusable: window?.isFocusable?.(),
+      bounds: this.currentBounds,
+      stateKind: this.state.kind,
+    })
+  }
+
   private liveWindow(): ScreenBarBrowserWindowLike | undefined {
     if (this.disposed || this.window === undefined || this.window.isDestroyed()) return undefined
     return this.window
@@ -999,7 +1208,7 @@ export class ScreenBarWindow {
   }
 
   private activeLayout(): ScreenBarLayoutConfig {
-    if (this.orbMode === true && this.state.kind !== 'review' && !this.firstUse.show) {
+    if (this.dock.docked) {
       return {
         ...this.layout,
         pillWidth: SCREEN_BAR_ORB_SIZE,
@@ -1017,6 +1226,29 @@ export class ScreenBarWindow {
     this.currentBounds = computeScreenBarBounds(display, snap, effectiveSheet, effectiveLayout)
     const window = this.liveWindow()
     if (window !== undefined) window.setBounds(this.currentBounds)
+  }
+
+  /**
+   * Re-apply the dock's eligibility and the explicit collapsed flag.
+   * @returns Whether the bar changed between its icon and the full bar.
+   */
+  private syncDock(): boolean {
+    const before = this.dock.docked
+    const collapsed = this.orbMode === true
+    const eligible = this.visible && this.state.kind !== 'review' && !this.firstUse.show
+      && (collapsed || DOCKABLE_KINDS.has(this.state.kind))
+    this.dock.update(eligible, collapsed)
+    return before !== this.dock.docked
+  }
+
+  private applyDockPresentation(): void {
+    this.repositionOnDisplay(this.resolveDisplay(this.displayId))
+    this.pushState()
+    try {
+      this.onPresentationChange?.()
+    } catch (error) {
+      console.error('screen bar: presentation listener failed', error)
+    }
   }
 
   private pushState(): void {
@@ -1040,6 +1272,12 @@ export class ScreenBarWindow {
   }
 
   private applyRendererCommand(command: ScreenBarCommand): void {
+    if ((command.action === 'approve' || command.action === 'deny')
+      && (!this.visible || this.state.kind !== 'review' || this.state.approval !== command.approvalId
+        || this.state.review?.canDecide !== true || this.state.review.approvalId !== command.approvalId)) {
+      this.pushVoiceEvent({ kind: 'error', code: 'review-unavailable', message: 'review-unavailable' })
+      return
+    }
     if (command.action === 'snapPosition') {
       this.setSnapPosition(command.position, command.displayId ?? this.displayId)
     } else if (command.action === 'hide' || command.action === 'openConversation') {
@@ -1068,7 +1306,7 @@ export class ScreenBarWindow {
       && sender === window.webContents
       && senderFrame !== null
       && senderFrame === window.webContents.mainFrame
-      && isAllowedBarDocumentUrl(senderFrame.url, this.documentOrigin)
+      && isAllowedBarDocumentUrl(senderFrame.url, this.documentHref)
   }
 
   private assertOwnedSender(sender: unknown, senderFrame: { readonly url: string } | null): void {

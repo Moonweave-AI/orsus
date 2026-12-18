@@ -452,7 +452,7 @@ interface ManagedAgentTab {
   readonly workspaceDir: string
   readonly policy: AgentTabNavigationPolicy
   readonly view: AgentTabViewLike
-  readonly targetId: string
+  targetId: string
   parentMode: AgentTabReparentMode
   parentWindow: AgentTabBrowserWindowLike
   visible: boolean
@@ -487,10 +487,12 @@ export class DesktopAgentTabViews {
   private readonly electron: AgentTabElectronFactory
   private readonly ensureDirectory: (dirPath: string) => void
   private readonly configuredPartitions = new Set<string>()
+  private readonly clearingPartitions = new Set<string>()
   private readonly tabs = new Map<string, ManagedAgentTab>()
   private readonly tabsByWebContents = new Map<unknown, ManagedAgentTab>()
   private readonly tabsByWebContentsId = new Map<number, ManagedAgentTab>()
   private hiddenHostWindow: AgentTabBrowserWindowLike | undefined
+  private hostGeneration = 0
   private disposed = false
 
   /** @param options - Host URL resolver, dock window provider, IPC sender, and optional Electron factory. */
@@ -516,6 +518,19 @@ export class DesktopAgentTabViews {
    * @returns Completion once the message has been handled and any reply sent.
    */
   async handleHostMessage(message: HostToDesktopAgentTabMessage): Promise<void> {
+    if (message.type === 'agentTab.clearPartition') {
+      const { requestId, partitionKey } = message
+      const generation = this.hostGeneration
+      const cleared = await this.clearPartitionStorage(partitionKey).catch(() => false)
+      if (generation !== this.hostGeneration || this.disposed) return
+      this.sendToHost(cleared
+        ? { type: 'agentTab.partitionCleared', requestId, partitionKey }
+        : {
+          type: 'agentTab.error', requestId, tabId: '', code: 'PARTITION_CLEAR_FAILED',
+          message: 'Close the agent’s browser tabs and retry clearing its browsing data.',
+        })
+      return
+    }
     if (this.disposed) {
       if ('requestId' in message) {
         this.sendToHost({
@@ -569,15 +584,21 @@ export class DesktopAgentTabViews {
   /**
    * Clear persistent cookies and storage for one isolated agent partition (BT-3 settings action).
    * @param partitionKey - Agent or resident partition key hashed to `persist:agent-<24 hex>`.
-   * @returns `true` once cleared, or `false` when the session adapter does not expose `clearStorageData`.
+   * @returns True after Electron confirms removal. An active tab, pending clear or missing storage adapter prevents removal.
    */
   async clearPartitionStorage(partitionKey: string): Promise<boolean> {
     if (this.disposed) return false
     const partition = agentTabPartitionName(partitionKey)
+    if (this.clearingPartitions.has(partition) || [...this.tabs.values()].some(tab => tab.partition === partition)) return false
     const session = this.electron.sessionFromPartition(partition)
     if (typeof session.clearStorageData !== 'function') return false
-    await session.clearStorageData()
-    return true
+    this.clearingPartitions.add(partition)
+    try {
+      await session.clearStorageData()
+      return true
+    } finally {
+      this.clearingPartitions.delete(partition)
+    }
   }
 
   /**
@@ -630,6 +651,7 @@ export class DesktopAgentTabViews {
    * @param reason - Machine-readable closure reason emitted to the Host if connected.
    */
   closeAll(reason = 'reset'): void {
+    this.hostGeneration++
     for (const tab of [...this.tabs.values()]) {
       this.teardownTab(tab, undefined, reason)
     }
@@ -658,7 +680,7 @@ export class DesktopAgentTabViews {
       width: this.defaultWidth,
       height: this.defaultHeight,
       focusable: false,
-      skipTaskbar: true,
+      skipTaskbar: process.platform !== 'darwin',
       webPreferences: {
         backgroundThrottling: false,
         sandbox: true,
@@ -731,6 +753,10 @@ export class DesktopAgentTabViews {
     })
   }
 
+  private isCurrent(tab: ManagedAgentTab): boolean {
+    return !this.disposed && !tab.closed && this.tabs.get(tab.tabId) === tab
+  }
+
   private async openTab(message: AgentTabOpenMessage): Promise<void> {
     if (this.tabs.has(message.tabId)) {
       this.sendToHost({
@@ -772,6 +798,13 @@ export class DesktopAgentTabViews {
       return
     }
 
+    if (this.clearingPartitions.has(partition)) {
+      this.sendToHost({
+        type: 'agentTab.error', requestId: message.requestId, tabId: message.tabId, code: 'PARTITION_BUSY',
+        message: 'Agent browser data is being cleared. Retry after it finishes.',
+      })
+      return
+    }
     this.configurePartitionSessionOnce(partition)
     const hiddenWindow = this.ensureHiddenHostWindow()
     const view = this.electron.createWebContentsView({
@@ -842,25 +875,13 @@ export class DesktopAgentTabViews {
       return
     }
 
-    let targetId = `agent-tab-${message.tabId}`
-    try {
-      const targetInfoReply: unknown = await wc.debugger.sendCommand('Target.getTargetInfo')
-      if (isRecord(targetInfoReply) && isRecord(targetInfoReply.targetInfo)
-        && typeof targetInfoReply.targetInfo.targetId === 'string'
-        && targetInfoReply.targetInfo.targetId.length > 0) {
-        targetId = targetInfoReply.targetInfo.targetId
-      }
-    } catch (_probeError) {
-      // Keep deterministic fallback targetId when Target.getTargetInfo is unavailable before first navigation.
-    }
-
     const tab: ManagedAgentTab = {
       tabId: message.tabId,
       partition,
       workspaceDir: message.workspaceDir,
       policy,
       view,
-      targetId,
+      targetId: `agent-tab-${message.tabId}`,
       parentMode: 'hidden',
       parentWindow: hiddenWindow,
       visible: false,
@@ -874,7 +895,7 @@ export class DesktopAgentTabViews {
     this.tabsByWebContentsId.set(wc.id, tab)
 
     wc.debugger.on('message', (_event, method, params, sessionId) => {
-      if (tab.closed || this.disposed) return
+      if (!this.isCurrent(tab)) return
       const normalizedParams = isRecord(params) ? params : undefined
       this.sendToHost({
         type: 'agentTab.cdpEvent',
@@ -885,18 +906,30 @@ export class DesktopAgentTabViews {
       })
     })
     wc.debugger.on('detach', (_event, reason) => {
-      if (tab.closed || this.disposed) return
+      if (!this.isCurrent(tab)) return
       this.teardownTab(tab, undefined, `debugger-detached:${reason}`)
     })
     wc.once('destroyed', () => {
-      if (tab.closed || this.disposed) return
+      if (!this.isCurrent(tab)) return
       this.teardownTab(tab, undefined, 'webcontents-destroyed')
     })
 
     try {
+      const targetInfoReply: unknown = await wc.debugger.sendCommand('Target.getTargetInfo')
+      if (isRecord(targetInfoReply) && isRecord(targetInfoReply.targetInfo)
+        && typeof targetInfoReply.targetInfo.targetId === 'string'
+        && targetInfoReply.targetInfo.targetId.length > 0) {
+        tab.targetId = targetInfoReply.targetInfo.targetId
+      }
+    } catch (_probeError) {
+      // Keep deterministic fallback targetId when Target.getTargetInfo is unavailable before first navigation.
+    }
+
+    if (!this.isCurrent(tab)) return
+    try {
       await wc.loadURL(initialUrl)
     } catch (loadError) {
-      if (!tab.closed && !this.disposed) {
+      if (this.isCurrent(tab)) {
         this.teardownTab(tab, undefined, 'initial-load-failed', false)
         this.sendToHost({
           type: 'agentTab.error',
@@ -909,7 +942,7 @@ export class DesktopAgentTabViews {
       return
     }
 
-    if (tab.closed || this.disposed) return
+    if (!this.isCurrent(tab)) return
     this.sendToHost({
       type: 'agentTab.opened',
       requestId: message.requestId,
@@ -974,7 +1007,7 @@ export class DesktopAgentTabViews {
         message.params,
         message.sessionId,
       )
-      if (this.disposed) return
+      if (!this.isCurrent(tab)) return
       this.sendToHost({
         type: 'agentTab.cdpResponse',
         requestId: message.requestId,
@@ -982,7 +1015,7 @@ export class DesktopAgentTabViews {
         result: isRecord(raw) ? raw : {},
       })
     } catch (error) {
-      if (this.disposed) return
+      if (!this.isCurrent(tab)) return
       this.sendToHost({
         type: 'agentTab.cdpResponse',
         requestId: message.requestId,
@@ -1003,9 +1036,8 @@ export class DesktopAgentTabViews {
       tab.bounds = { ...message.bounds }
       tab.view.setBounds(tab.bounds)
     }
-    if (tab.parentMode === 'dock') {
-      tab.view.setVisible(message.visible)
-    }
+    // A returned login view must be composited again inside its hidden parent.
+    if (tab.parentMode === 'dock' || message.visible) tab.view.setVisible(message.visible)
   }
 
   private reparentTab(message: AgentTabReparentMessage): void {

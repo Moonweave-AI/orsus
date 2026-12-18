@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-此实验性双面（Host/Client）包提供 560 px 悬浮全屏控制栏（`ScreenBar`、`ScreenBarApp`）、不超过 360 px 的附着确认卡片（`ReviewCard`）、首次使用权限引导面板（`FirstUseSheet`）及流式语音管线（`ScreenBarVoiceCapture`、`SpeculativeVoiceController`、`ScreenVoiceStreamBridge`）。全部界面文案由中英类型字典（`locales.ts`）管理，样式仅消费规范 `--dsw-*` 主题令牌，并通过二进制 `OAF1` 帧将 16 kHz 20 ms PCM 音频流送至 Host 的 `ctx.speechToText.openStream`。
+浮条随会话状态接收桌面端的语言设置。更改语言时保留语音连接和待审核操作。此实验性双面（Host/Client）包提供 560 px 悬浮全屏控制栏（`ScreenBar`、`ScreenBarApp`）、不超过 360 px 的附着确认卡片（`ReviewCard`）、首次使用权限引导面板（`FirstUseSheet`）及流式语音管线（`ScreenBarVoiceCapture`、`SpeculativeVoiceController`、`ScreenVoiceStreamBridge`）。全部界面文案由中英类型字典（`locales.ts`）管理，样式仅消费规范 `--dsw-*` 主题令牌，并通过二进制 `OAF1` 帧将 16 kHz 20 ms PCM 音频流送至 Host 的 `ctx.speechToText.openStream`。
 
 ## 目录
 
@@ -25,7 +25,19 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-在专用的 Electron `orsus-app://screen-bar/` 窗口中挂载 `mountScreenBarApp`，由 `window.orsusScreenBar` 提供状态快照、命令转发、实时系统权限探测、首次使用引导状态与二进制音频通道，无需加载完整客户端 Store。控制栏完整支持 `ready`、`teaching`、`working`、`paused`、`review`、`finished` 与悬浮球模式，并严格遵守焦点规范：在 `working`、`paused`、`finished` 状态下绝不抢夺用户当前桌面应用的焦点，且 `Escape` 绝不会批准或拒绝待确认项。拖动左侧把手可通过 CSS transform 将控制栏吸附至屏幕顶部左、中、右三个位置。设置页或控制栏帮助按钮可调用 `createScreenBarPreferencesStore().showFirstUseAgain()` 重新打开首次权限引导。
+首次使用时，标准宽度的面板并排显示权限名称和用途。窄窗口将用途换到下一行。滚动说明时，底部操作按钮保持可见。关闭面板或选择“以后再说”会返回工作区，麦克风保持关闭。下次打开时仍会显示权限面板。
+
+AudioWorklet 向渲染进程提供 PCM 帧。能直接接收 MessagePort 的音频接收端可使用专用通道。桌面端的隔离预加载脚本仅提供二进制帧发送接口。
+
+绑定的会话发布回合结束事件后，主机才结束屏幕任务。已停止或被替换的任务不会结束后续任务。
+
+在专用的 Electron `orsus-app://screen-bar/` 窗口中挂载 `mountScreenBarApp`，由 `window.orsusScreenBar` 提供状态快照、命令转发、实时系统权限探测、首次使用引导状态与二进制音频通道，无需加载完整客户端 Store。控制栏完整支持 `ready`、`teaching`、`working`、`paused`、`review`、`finished` 与图标模式，并严格遵守焦点规范：在 `working`、`paused`、`finished` 状态下绝不抢夺用户当前桌面应用的焦点，且 `Escape` 绝不会批准或拒绝待确认项。拖动左侧把手可通过 CSS transform 将控制栏吸附至屏幕顶部左、中、右三个位置。设置页或控制栏帮助按钮可调用 `createScreenBarPreferencesStore().showFirstUseAgain()` 重新打开首次权限引导。
+
+任务进行中隐藏控制栏会保留可见的小图标。快照报告 `docked` 时渲染进程绘制图标；指针离开控制栏时，桌面窗口也会设置该字段。图标仅因指针离开而显示时，点击图标或按切换快捷键会请求窗口直接展开，不发送 Host 命令；其他情况下每次用户操作只发送一次隐藏或展开命令。渲染进程通过 `setDockHold` 报告草稿、输入框焦点、拖动或语音中间结果，语音中间结果还会展开图标。渲染进程应用窗口更新时不会再次请求调整大小。展开已结束的任务仍显示完成状态。
+
+智能体工作或暂停时，标题显示任务，输入栏下方两行显示智能体最新的思考与最新的电脑操作。Host 从绑定会话最新的助手消息中取思考内容（优先推理内容，其次回答文本），并保留末尾 `liveTextMaxChars` 个字符（默认 280，范围 40–2000）；操作取自 `cua/activity`。新的回合会清空两者，任务结束、回到就绪或关闭时也会清除。在 macOS 上控制栏是面板窗口，因此会停留在其他应用全屏空间的最前面。打开对话或 Orsus 窗口不会隐藏进行中任务的控制栏。
+
+Host 通过 Session Controller 将智能体绑定到所选显示器。输入文本或语音识别的最终结果可启动或调整任务，稳定的中间转写仅用于预览。控制栏只能对自己创建的会话中仍待确认、且详情与当前请求相符的电脑操作作出决定。其他请求请在对话中查看。停止任务会取消当前轮次。若无法确定发送结果，请先检查对话再重试。
 
 -----
 
@@ -35,7 +47,7 @@ kind: "package-reference"
 <details>
 <summary>维护者信息 — 点击展开</summary>
 
-Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验的配置解析（`resolveScreenBarConfig`）、二进制 `OAF1` 编解码器（`oaf1.ts`）以及 `ScreenVoiceStreamBridge`——负责解码 `OAF1` 帧并将单声道 PCM-16 样本送入 `ctx.speechToText.openStream`，同时向控制栏回传识别服务位置（`host-local` 或 `cloud`）与增量转写事件。Client 侧（`src/client/index.ts`、`tsconfig.client.json`）注册 `screen-bar` 词典命名空间，并提供 `Pcm20msFramer` / `ScreenBarVoiceCapture`（`AudioWorklet` -> `MessagePort` 零拷贝传输与 30 Hz RMS 声波）、`SpeculativeVoiceController`（600 ms 稳定部分转写推测启动及续说取消、运行中语音转向与 `⌘D` 长按/切换快捷键）以及仅使用 `--dsw-*` CSS 令牌的纯 React 展示组件。
+Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验的配置解析（`resolveScreenBarConfig`）、二进制 `OAF1` 编解码器（`oaf1.ts`）以及 `ScreenVoiceStreamBridge`——负责解码 `OAF1` 帧并将单声道 PCM-16 样本送入 `ctx.speechToText.openStream`，同时向控制栏回传识别服务位置（`host-local` 或 `cloud`）与增量转写事件。Client 侧（`src/client/index.ts`、`tsconfig.client.json`）注册 `screen-bar` 词典命名空间，并提供 `Pcm20msFramer` / `ScreenBarVoiceCapture`（`AudioWorklet` -> `MessagePort` 零拷贝传输与 30 Hz RMS 声波）、`SpeculativeVoiceController`（600 ms 稳定转写预览、运行中语音转向与 `⌘D` 长按/切换快捷键）以及仅使用 `--dsw-*` CSS 令牌的纯 React 展示组件。
 
 </details>
 
@@ -61,7 +73,7 @@ Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 独立 Electron 控制栏产物注入 `serveScreenBarDocument({ bundleDir })` 与桌面 Profile 注册需配合桌面端构建接入。
+- 屏幕控制需要已注册的显示器服务。语音输入还需要流式语音识别服务和麦克风权限。
 
 -----
 

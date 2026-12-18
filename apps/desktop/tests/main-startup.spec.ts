@@ -139,6 +139,7 @@ const harness = await vi.hoisted(async () => {
     }
   }
   class FakeHost {
+    readonly bootInjections = vi.fn(async (): Promise<readonly unknown[]> => [])
     readonly updateTasks = vi.fn(async (_action: 'inspect' | 'lock' | 'unlock') => false)
     readonly inspectQuit = vi.fn(async () => ({ activeTasks: false, scheduledTasks: false }))
     readonly sendScreenMessage = vi.fn(() => true)
@@ -162,6 +163,7 @@ const harness = await vi.hoisted(async () => {
   }
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true,
+    setActivationPolicy: vi.fn(),
     name: 'Desktop test',
     whenReady: () => Promise.resolve(),
     getLocale: (): string => 'en-US',
@@ -315,14 +317,18 @@ vi.mock('../src/background-notice.ts', () => ({ DesktopBackgroundNotice: class {
 } }))
 vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
   start() { return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const } }
+  setLocale() {}
   barWebContents() { return undefined }
   handleHostMessage() {}
-  dismissBarForPrimaryWindow() {}
+  primaryWindowShown() {}
+  primaryWindowHidden() {}
+  status() { return { active: false, running: false, phase: 'idle' as const, barExpanded: false } }
   openFromEntry() {}
   showFirstUseAgain() { return { completed: false, show: true } }
   openPermissionSettings() { return Promise.resolve(true) }
   toggleBarFromTray() {}
   stopFromTray() {}
+  recheckPermissionsOnFocus() { return Promise.resolve() }
   probePermissions() { return Promise.resolve({ platform: 'win32' as const, status: 'not-required' as const, message: 'nothing to grant' as const, permissions: [] }) }
   inspect() {
     return {
@@ -509,7 +515,8 @@ describe('desktop main startup', () => {
     harness.app.isPackaged = packaged
     await readyForUpdate()
     const host = harness.hosts[0]!
-    expect(host.node).toBe(process.execPath)
+    expect(host.node).toBe(join(host.primaryRuntime!, 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node'))
+    expect(host.runtime).toBe(packaged ? join('desktop-test-app.unpacked', 'dsh') : 'test-runtime')
     expect(host.primaryRuntime).toBe(packaged
       ? join('desktop-test-resources', 'runtime', 'primary-runtime') : 'test-primary-runtime')
     expect(host.packageManager).toMatchObject({
@@ -1229,6 +1236,10 @@ describe('desktop main startup', () => {
     expect(settled).toBe(false)
     harness.hosts[0]!.ready.resolve()
     await expect(boot).resolves.toEqual({ injections: [], streamBaseUrl: 'http://127.0.0.1:3080' })
+    harness.hosts[0]!.bootInjections.mockResolvedValueOnce([{ rev: 'rebuilt' }])
+    await expect(handler({ senderFrame: { url: 'orsus-app://app/' } })).resolves.toEqual({
+      injections: [{ rev: 'rebuilt' }], streamBaseUrl: 'http://127.0.0.1:3080',
+    })
     expect(harness.windows[0]!.urls).toEqual(['orsus-app://app/'])
   })
 
@@ -1424,7 +1435,9 @@ describe('desktop main startup', () => {
     vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
     await readyWorkspace()
     const window = harness.windows[0]!
-    expect(harness.trays).toHaveLength(0)
+    expect(harness.app.setActivationPolicy).toHaveBeenCalledWith('regular')
+    expect(harness.trays).toHaveLength(1)
+    expect(harness.trays[0]!.image).toEqual({ path: join('desktop-test-resources', 'trayTemplate.png') })
     window.fullscreen = true
     window.close()
     expect(window.setFullScreen).toHaveBeenCalledWith(false)
@@ -2390,8 +2403,8 @@ describe('desktop main startup', () => {
     await Promise.all([retry, secondRetry, harness.navigated.promise])
     expect(harness.applyRelease).toHaveBeenCalledTimes(1)
     expect(harness.hosts[0]).toMatchObject({
-      node: process.execPath,
-      runtime: join(harness.app.getAppPath(), 'dsh'),
+      node: join('desktop-test-resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),
+      runtime: join(`${harness.app.getAppPath()}.unpacked`, 'dsh'),
       primaryRuntime: join('desktop-test-resources', 'runtime', 'primary-runtime'),
       profile: 'desktop-test-profile',
     })
@@ -2413,7 +2426,7 @@ describe('desktop main startup', () => {
     harness.prepared.resolve()
     await harness.hostStarted.promise
     const project = join(harness.app.getAppPath(), '.desktop-build', 'development', 'project')
-    expect(harness.hosts[0]).toMatchObject({ node: process.execPath, runtime: project,
+    expect(harness.hosts[0]).toMatchObject({ node: join('test-primary-runtime', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node'), runtime: project,
       primaryRuntime: 'test-primary-runtime', profile: 'desktop-test-profile' })
     expect(harness.applyRelease).toHaveBeenCalledOnce()
     harness.hosts[0]!.ready.resolve()

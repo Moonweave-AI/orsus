@@ -1,16 +1,23 @@
 import { EventEmitter } from 'node:events'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MACOS_PERMISSION_SETTINGS_URLS,
   ScreenPermissionsPoller,
+  SharedScreenPermissionProbe,
   createMacOSNativeHelperPermissionProbe,
+  createMacOSPermissionIdentity,
   invokeMacOSNativePermissionCheck,
   openScreenPermissionSettings,
   probeScreenPermissions,
   promptScreenPermission,
+  resolveAppBundlePath,
   resolveLinuxSessionType,
   resolveMacOSNativeHelperPath,
+  revealAppBundle,
   screenPermissionSettingsUrl,
   type MacOSScreenSystemPreferences,
   type NativePermissionHelperProcess,
@@ -298,9 +305,9 @@ describe('screen permissions', () => {
     })
     expect(kill).toHaveBeenCalled()
 
-    // Wiring live probeNativeHelper reflects real Input Monitoring and elevates Screen Recording/Accessibility status.
+    // A positive helper result is a diagnostic only: the app's own denial decides status.
     const mac = createMacPreferences({
-      getMediaAccessStatus: mediaType => mediaType === 'screen' ? 'unknown' : 'granted',
+      getMediaAccessStatus: mediaType => mediaType === 'screen' ? 'denied' : 'granted',
       isTrustedAccessibilityClient: () => false,
     })
     const liveReport = await probeScreenPermissions({
@@ -310,10 +317,10 @@ describe('screen permissions', () => {
     })
     expect(liveReport).toMatchObject({
       platform: 'darwin',
-      status: 'ready',
+      status: 'missing-permissions',
       permissions: [
-        { kind: 'screen-recording', status: 'granted', required: true },
-        { kind: 'accessibility', status: 'granted', required: true },
+        { kind: 'screen-recording', status: 'denied', required: true, helperStatus: 'granted' },
+        { kind: 'accessibility', status: 'denied', required: true, helperStatus: 'granted' },
         { kind: 'input-monitoring', status: 'granted', required: false },
         { kind: 'microphone', status: 'granted', required: false },
       ],
@@ -326,6 +333,134 @@ describe('screen permissions', () => {
       checkExecutable: async () => false,
     })
     expect(await absentProbe()).toBeUndefined()
+  })
+
+  it('marks a denied permission stale when an earlier build recorded a grant, and records the current build when granted', async () => {
+    const recorded: Partial<Record<'accessibility' | 'screen-recording', string>> = { accessibility: 'old-build' }
+    const recordGranted = vi.fn(async (kind: 'accessibility' | 'screen-recording', digest: string) => { recorded[kind] = digest })
+    const identity = {
+      appBundlePath: '/Applications/Orsus.app',
+      currentDigest: async () => 'new-build',
+      readLastGranted: async () => ({ ...recorded }),
+      recordGranted,
+    }
+    const denied = createMacPreferences({
+      getMediaAccessStatus: () => 'granted',
+      isTrustedAccessibilityClient: () => false,
+    })
+    const report = await probeScreenPermissions({ platform: 'darwin', systemPreferences: denied.preferences, identity })
+    expect(report).toMatchObject({ appBundlePath: '/Applications/Orsus.app' })
+    expect(report.permissions.find(entry => entry.kind === 'accessibility')).toMatchObject({ status: 'denied', stale: true })
+    expect(report.permissions.find(entry => entry.kind === 'screen-recording')?.stale).toBeUndefined()
+    expect(recordGranted).toHaveBeenCalledExactlyOnceWith('screen-recording', 'new-build')
+
+    // Denied with no earlier recorded grant is not stale; granting records this build.
+    delete recorded.accessibility
+    const fresh = await probeScreenPermissions({ platform: 'darwin', systemPreferences: denied.preferences, identity })
+    expect(fresh.permissions.find(entry => entry.kind === 'accessibility')?.stale).toBeUndefined()
+    const granted = createMacPreferences()
+    await probeScreenPermissions({ platform: 'darwin', systemPreferences: granted.preferences, identity })
+    expect(recordGranted).toHaveBeenCalledWith('accessibility', 'new-build')
+  })
+
+  it('persists the code identity digest in userData and changes it when the executable changes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orsus-perm-identity-'))
+    try {
+      const app = join(dir, 'Orsus.app', 'Contents', 'MacOS')
+      await mkdir(app, { recursive: true })
+      const exe = join(app, 'Orsus')
+      await writeFile(exe, 'build-one')
+      const userData = join(dir, 'userData')
+      const first = createMacOSPermissionIdentity({ executablePath: exe, userDataPath: userData })
+      expect(first.appBundlePath).toBe(join(dir, 'Orsus.app'))
+      const digestOne = await first.currentDigest()
+      await first.recordGranted('accessibility', digestOne)
+      await writeFile(exe, 'build-two')
+      const second = createMacOSPermissionIdentity({ executablePath: exe, userDataPath: userData })
+      expect(await second.readLastGranted()).toEqual({ accessibility: digestOne })
+      expect(await second.currentDigest()).not.toBe(digestOne)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('opens the exact Accessibility pane when the system prompt does not grant', async () => {
+    const openExternal = vi.fn(async () => {})
+    const denied = createMacPreferences({ isTrustedAccessibilityClient: () => false })
+    expect(await promptScreenPermission('accessibility', {
+      platform: 'darwin', systemPreferences: denied.preferences, openExternal,
+    })).toEqual({ status: 'denied', openedSettings: true })
+    expect(openExternal).toHaveBeenCalledWith(MACOS_PERMISSION_SETTINGS_URLS.accessibility)
+  })
+
+  it('resolves the running bundle from the executable path', () => {
+    expect(resolveAppBundlePath('/Applications/Orsus.app/Contents/MacOS/Orsus')).toBe('/Applications/Orsus.app')
+    expect(resolveAppBundlePath('/tmp/electron')).toBe('/tmp/electron')
+  })
+
+  it('shares one probe across concurrent and rapid callers and spawns the helper once', async () => {
+    let now = 0
+    const helper = vi.fn(async () => ({ screenRecording: true, accessibility: true, listenEvent: true, sessionLocked: false }))
+    const mac = createMacPreferences()
+    const shared = new SharedScreenPermissionProbe({
+      probe: () => probeScreenPermissions({ platform: 'darwin', systemPreferences: mac.preferences, probeNativeHelper: helper }),
+      ttlMs: 1000,
+      now: () => now,
+    })
+    await Promise.all(Array.from({ length: 12 }, () => shared.get()))
+    expect(helper).toHaveBeenCalledTimes(1)
+    now = 400
+    await Promise.all(Array.from({ length: 12 }, () => shared.get()))
+    expect(helper).toHaveBeenCalledTimes(1)
+    now = 1200
+    await shared.get()
+    expect(helper).toHaveBeenCalledTimes(2)
+    // Forced calls: the first starts a probe; the others share one follow-up instead of one probe each.
+    const forced = await Promise.all([shared.get({ force: true }), shared.get({ force: true }), shared.get({ force: true })])
+    expect(forced).toHaveLength(3)
+    expect(helper).toHaveBeenCalledTimes(4)
+    shared.invalidate()
+    await shared.get()
+    expect(helper).toHaveBeenCalledTimes(5)
+  })
+
+  it('does not cache a failed probe', async () => {
+    const probe = vi.fn()
+      .mockRejectedValueOnce(new Error('probe failed'))
+      .mockResolvedValue({ platform: 'unsupported', status: 'unavailable', message: 'x', permissions: [] })
+    const shared = new SharedScreenPermissionProbe({ probe })
+    await expect(shared.get()).rejects.toThrow('probe failed')
+    await expect(shared.get()).resolves.toMatchObject({ platform: 'unsupported' })
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(() => new SharedScreenPermissionProbe({ probe, ttlMs: -1 })).toThrow('ttlMs')
+  })
+
+  it('reveals the exact bundle path', () => {
+    const reveal = vi.fn()
+    revealAppBundle('/Applications/Orsus.app', reveal)
+    expect(reveal).toHaveBeenCalledExactlyOnceWith('/Applications/Orsus.app')
+  })
+
+  it('ignores a late permission result and refreshes the reopened sheet without overlapping probes', async () => {
+    vi.useFakeTimers()
+    const pending = Promise.withResolvers<boolean>()
+    const onChange = vi.fn()
+    let calls = 0
+    const probe = vi.fn(async () => {
+      const granted = ++calls === 1 ? await pending.promise : true
+      return { platform: 'darwin', status: granted ? 'ready' : 'missing-permissions', permissions: [] } as const
+    })
+    const poller = new ScreenPermissionsPoller({ probe, onChange })
+    poller.start()
+    poller.stop()
+    poller.start()
+    expect(probe).toHaveBeenCalledOnce()
+    pending.resolve(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(onChange).toHaveBeenCalledOnce()
+    expect(onChange).toHaveBeenCalledWith({ platform: 'darwin', status: 'ready', permissions: [] })
+    poller.dispose()
   })
 
   it('polls live permission changes while visible, deduplicates identical reports, and stops cleanly', async () => {

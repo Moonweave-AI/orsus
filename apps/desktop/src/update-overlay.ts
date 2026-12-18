@@ -27,7 +27,7 @@ export class DesktopUpdateOverlays {
     const window = new BrowserWindow({
       parent, modal: nativeModal || process.platform !== 'darwin', show: false, frame: false, transparent: true,
       ...parent.getContentBounds(), resizable: false, minimizable: false, maximizable: false,
-      skipTaskbar: true, hasShadow: false, title,
+      skipTaskbar: process.platform !== 'darwin', hasShadow: false, title,
       webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
     })
     const inputState = this.inputStates.get(parent) ?? { revision: 0, active: 0, get blocked() { return this.active > 0 } }

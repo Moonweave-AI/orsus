@@ -7,7 +7,7 @@ import { encodeOaf1Frame } from '../src/oaf1.ts'
 import type { ScreenBarSpeechServiceFacade } from '../src/voice-bridge.ts'
 
 function emitRoot(ctx: Context, name: string, payload: unknown): void {
-  const bus: { emit(eventName: string, data: unknown): void } = ctx.root as never
+  const bus: { emit(eventName: string, data: unknown): void } = ctx.root
   bus.emit(name, payload)
 }
 
@@ -43,6 +43,36 @@ function createFakeChannel(): {
 }
 
 describe('DesktopScreenHostBridge', () => {
+  it('cancels pending display preparation when the bar closes and permits another open', async () => {
+    const ctx = new Context()
+    const ipc = createFakeChannel()
+    const open = vi.fn(async () => ({ id: 'active' }))
+    let pending: AbortSignal | undefined
+    ctx.provide('sessionController' as never, { create: async () => ({ sessionId: 'temporary' }) } as never)
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({}),
+      list: () => [],
+      resolveWithModelCheck: async (_request: object, signal: AbortSignal) => {
+        if (pending === undefined) {
+          pending = signal
+          await new Promise<void>((resolve) => { signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+        }
+        return { session: 'temporary' }
+      },
+      open,
+    } as never)
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel })
+    const command = (action: string) => { ipc.dispatchIncoming({ type: 'screen.command', command: { action } }) }
+    command('open')
+    await vi.waitFor(() => { expect(pending).toBeDefined() })
+    command('hide')
+    expect(pending?.aborted).toBe(true)
+    command('open')
+    await vi.waitFor(() => { expect(open).toHaveBeenCalledOnce() })
+    await bridge.dispose()
+    await ctx.fiber.dispose()
+  })
+
   it('opens screen session on toggle-bar, dispatches prompts, pins, stops, resolves approvals, and cleans up on dispose', async () => {
     const ctx = new Context()
 
@@ -51,26 +81,32 @@ describe('DesktopScreenHostBridge', () => {
     const decisions: Array<{ readonly id: string; readonly decision: string }> = []
     let activeSession: {
       id: string
-      session: string
+      spec: { session: string }
       state: Record<string, unknown>
       hidden: boolean
     } | undefined
-    let registeredProvider: unknown
-
-    ctx.provide('sessions' as never, {
-      get: (id: string) => id === 'sess-1' ? {
-        prompt: (parts: unknown, mode?: string) => { prompts.push({ parts, mode }) },
-        abort: aborted,
-      } : undefined,
+    const act = { app: { name: 'Calendar' }, action: 'click', targetLabel: 'Save', whatGoesOut: { summary: 'Save event' } }
+    const create = vi.fn(async () => ({ sessionId: 'sess-1' }))
+    ctx.provide('sessionController' as never, {
+      create,
+      prompt: async (request: { sessionId: string; content: unknown; mode: string }) => {
+        expect(request.sessionId).toBe('sess-1')
+        prompts.push({ parts: request.content, mode: request.mode })
+        return { accepted: true }
+      },
+      cancel: aborted,
     } as never)
-
+    const pending = [{ sessionId: 'sess-1', toolName: 'cua', requestId: 'appr-1', computerAct: act }]
     ctx.provide('approval' as never, {
-      decide: (id: string, outcome: { readonly decision: string }) => {
-        decisions.push({ id, decision: outcome.decision })
+      listPending: () => pending,
+      resolvePending: (id: string, decision: string) => {
+        decisions.push({ id, decision })
+        return true
       },
     } as never)
 
     const resolveReview = vi.fn()
+    const finish = vi.fn()
     const stop = vi.fn(async () => {
       if (activeSession !== undefined) {
         activeSession = { ...activeSession, state: { kind: 'finished', outcome: 'stopped' } }
@@ -81,14 +117,10 @@ describe('DesktopScreenHostBridge', () => {
     })
 
     ctx.provide('screenSession' as never, {
-      displayProvider: () => registeredProvider,
-      registerDisplayProvider: (provider: unknown) => {
-        registeredProvider = provider
-        return () => { registeredProvider = undefined }
-      },
-      resolve: (request: Record<string, unknown>) => ({ session: request.session ?? 'sess-1' }),
+      displayProvider: () => ({}),
+      resolveWithModelCheck: async (request: Record<string, unknown>) => ({ session: request.session ?? 'sess-1' }),
       open: async (spec: { readonly session: string }) => {
-        activeSession = { id: 'screen-1', session: spec.session, state: { kind: 'ready' }, hidden: false }
+        activeSession = { id: 'screen-1', spec, state: { kind: 'ready' }, hidden: false }
         emitRoot(ctx, 'screen/state', {
           id: 'screen-1',
           session: spec.session,
@@ -99,7 +131,7 @@ describe('DesktopScreenHostBridge', () => {
         return { id: 'screen-1', session: spec.session }
       },
       list: () => activeSession === undefined ? [] : [activeSession],
-      findBySession: (sessionId: string) => activeSession?.session === sessionId ? activeSession : undefined,
+      findBySession: (sessionId: string) => activeSession?.spec.session === sessionId ? activeSession : undefined,
       startWorking: (_id: string, step?: { readonly label: string }) => {
         if (activeSession !== undefined) {
           activeSession = { ...activeSession, state: { kind: 'working', step } }
@@ -115,6 +147,7 @@ describe('DesktopScreenHostBridge', () => {
         if (activeSession !== undefined) activeSession = { ...activeSession, hidden }
       },
       escPress: async () => 'hint',
+      finish,
       resolveReview,
       stop,
       close,
@@ -125,12 +158,12 @@ describe('DesktopScreenHostBridge', () => {
     expect(bridge.connected).toBe(true)
     expect(ipc.listenerCount()).toBe(1)
 
-    // 1. Global shortcut opens a ready screen session (registering fallback display provider).
+    // The shortcut opens the screen against a controller-owned work Session.
     ipc.dispatchIncoming({ type: 'screen.shortcut', id: 'toggle-bar', accelerator: 'Control+Alt+Space', timestamp: 1 })
     await vi.waitFor(() => {
       expect(ipc.sent.some(m => (m as Record<string, unknown>).type === 'screen.state')).toBe(true)
     })
-    expect(registeredProvider).toBeDefined()
+    expect(create).toHaveBeenCalledOnce()
 
     // 2. Sending prompt starts working and dispatches prompt to the bound work Session.
     ipc.dispatchIncoming({
@@ -140,6 +173,25 @@ describe('DesktopScreenHostBridge', () => {
     })
     await vi.waitFor(() => { expect(prompts).toHaveLength(1) })
     expect(prompts[0]).toEqual({ parts: [{ type: 'text', text: 'Export deck to PDF' }], mode: 'queue' })
+
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text: 'Only the first page' } })
+    await vi.waitFor(() => { expect(prompts[1]?.mode).toBe('steer') })
+    const bus: { emit(event: string, session: { id: string }, data: object): void } = ctx.root
+    const ended = { type: 'turn/end', data: { reason: { kind: 'completed' } } }
+    bus.emit('session/event', { id: 'another' }, ended)
+    await Promise.resolve()
+    expect(finish).not.toHaveBeenCalled()
+    bus.emit('session/event', { id: 'sess-1' }, ended)
+    expect(finish).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(finish).toHaveBeenCalledWith('screen-1', 'done')
+    const working = activeSession
+    if (!working) throw new Error('Missing active screen session')
+    bus.emit('session/event', { id: 'sess-1' }, ended)
+    activeSession = { ...working, id: 'screen-2' }
+    await Promise.resolve()
+    expect(finish).toHaveBeenCalledOnce()
+    activeSession = working
 
     // 3. cua/activity forwards overlay cursor/bounds to Electron Main.
     emitRoot(ctx, 'cua/activity', {
@@ -178,16 +230,44 @@ describe('DesktopScreenHostBridge', () => {
       },
     })
 
-    // 4. Approve command resolves shared approval and exits review.
-    activeSession = { id: 'screen-1', session: 'sess-1', state: { kind: 'review', approval: 'appr-1' }, hidden: false }
+    // The guard owns the state transition after the shared decision settles.
+    activeSession = { id: 'screen-1', spec: { session: 'sess-1' }, state: { kind: 'review', approval: 'appr-1' }, hidden: false }
+    const approve = (approvalId: string) => {
+      ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'approve', approvalId } })
+    }
+    approve('appr-1')
+    expect(decisions).toEqual([])
+    const request = {
+      agent: { id: 'sess-1' }, requestId: 'appr-1', toolName: 'cua', computerAct: act,
+    }
+    await ctx.waterfall('approval/request', request as never, async () => 'unavailable' as const)
+    expect(ipc.sent.at(-1)).toMatchObject({
+      state: { review: { canDecide: true, whatGoesOut: act.whatGoesOut } },
+    })
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'show' } })
+    await vi.waitFor(() => { expect(ipc.sent.at(-1)).toMatchObject({ state: { review: { canDecide: true } } }) })
+    approve('expired')
+    expect(decisions).toEqual([])
     ipc.dispatchIncoming({
       type: 'screen.command',
       command: { action: 'approve', approvalId: 'appr-1' },
       timestamp: 3,
     })
     await vi.waitFor(() => { expect(decisions).toHaveLength(1) })
-    expect(decisions[0]).toEqual({ id: 'appr-1', decision: 'allow' })
-    expect(resolveReview).toHaveBeenCalledWith('screen-1', 'appr-1', { decision: 'allow' })
+    approve('appr-1')
+    expect(decisions).toEqual([{ id: 'appr-1', decision: 'allowed-once' }])
+    const replay = () => ctx.waterfall('approval/request', request as never, async () => 'unavailable' as const)
+    await replay()
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'deny', approvalId: 'appr-1' } })
+    expect(decisions.at(-1)?.decision).toBe('rejected')
+    await replay()
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'pin', pinned: true } })
+    expect(decisions.at(-1)?.decision).toBe('cancelled')
+    await replay()
+    pending.length = 0
+    approve('appr-1')
+    expect(decisions).toHaveLength(3)
+    expect(resolveReview).not.toHaveBeenCalled()
 
     // 5. Stop aborts active turn and stops screen session.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'stop' }, timestamp: 4 })
@@ -202,10 +282,10 @@ describe('DesktopScreenHostBridge', () => {
     expect(ipc.sent).toContainEqual({ type: 'screen.first-use.reset' })
     expect(ipc.sent).toContainEqual({ type: 'screen.shortcut.configure', accelerator: 'Control+Alt+K' })
 
-    // 7. Dispose removes IPC listener and releases fallback provider.
+    // Dispose releases the IPC listener.
     await bridge.dispose()
     expect(ipc.listenerCount()).toBe(0)
-    expect(registeredProvider).toBeUndefined()
+    expect(aborted).toHaveBeenCalledWith({ sessionId: 'sess-1' })
   })
 
   it('streams OAF1 screen.audio packets into ctx.speechToText.openStream and returns screen.voice events', async () => {
@@ -232,7 +312,7 @@ describe('DesktopScreenHostBridge', () => {
             for (const event of events) yield event
           })(),
           [Symbol.asyncDispose]: async () => {},
-        } as never
+        }
       },
     }
     ctx.provide('speechToText' as never, fakeSpeech as never)
@@ -263,51 +343,49 @@ describe('DesktopScreenHostBridge', () => {
     await bridge.dispose()
   })
 
-  it('registers fallback displayUnderPointer, handles object escPress hints, suppresses close-induced finished flashes, and recovers after stop', async () => {
+  it('requires a real display provider, handles object escPress hints, suppresses close-induced finished flashes, and recovers after stop', async () => {
     const ctx = new Context()
 
     const prompts: string[] = []
     let nextId = 1
     let activeSession: {
       id: string
-      session: string
+      spec: { session: string }
       state: { readonly kind: string; readonly [key: string]: unknown }
       hidden: boolean
     } | undefined
-    let registeredProvider: { displayUnderPointer?(): unknown; listDisplays?(): unknown[] } | undefined
+    const provider: { current?: { displayUnderPointer(): unknown } } = {}
 
-    ctx.provide('sessions' as never, {
-      get: (id: string) => id === 'sess-1' ? {
-        prompt: (parts: readonly { readonly text: string }[]) => { prompts.push(parts[0]?.text ?? '') },
-        abort: vi.fn(),
-      } : undefined,
+    ctx.provide('sessionController' as never, {
+      create: async () => ({ sessionId: 'sess-1' }),
+      prompt: async (request: { content: readonly { text: string }[] }) => {
+        prompts.push(request.content[0]?.text ?? '')
+        return { accepted: true }
+      },
+      cancel: vi.fn(),
     } as never)
 
     ctx.provide('screenSession' as never, {
-      displayProvider: () => registeredProvider,
-      registerDisplayProvider: (provider: { displayUnderPointer?(): unknown; listDisplays?(): unknown[] }) => {
-        registeredProvider = provider
-        return () => { registeredProvider = undefined }
-      },
-      resolve: (request: Record<string, unknown>) => {
-        if (typeof registeredProvider?.displayUnderPointer !== 'function') {
+      displayProvider: () => provider.current,
+      resolveWithModelCheck: async (request: Record<string, unknown>) => {
+        if (typeof provider.current?.displayUnderPointer !== 'function') {
           throw new TypeError('provider.displayUnderPointer is not a function')
         }
-        return { session: request.session ?? 'sess-1', display: registeredProvider.displayUnderPointer() }
+        return { session: request.session ?? 'sess-1', display: provider.current.displayUnderPointer() }
       },
       open: async (spec: { readonly session: string }) => {
         const id = `screen-${nextId++}`
-        activeSession = { id, session: spec.session, state: { kind: 'ready' }, hidden: false }
+        activeSession = { id, spec, state: { kind: 'ready' }, hidden: false }
         emitRoot(ctx, 'screen/state', { id, session: spec.session, state: { kind: 'ready' }, hidden: false })
         return { id, session: spec.session }
       },
       list: () => activeSession === undefined ? [] : [activeSession],
-      findBySession: (sessionId: string) => activeSession?.session === sessionId ? activeSession : undefined,
+      findBySession: (sessionId: string) => activeSession?.spec.session === sessionId ? activeSession : undefined,
       startWorking: (id: string, step?: { readonly label: string }) => {
         if (activeSession === undefined || activeSession.id !== id) throw new Error('missing session')
         if (activeSession.state.kind === 'finished') throw new Error('Cannot enter "working" from state "finished"')
         activeSession = { ...activeSession, state: { kind: 'working', step } }
-        emitRoot(ctx, 'screen/state', { id, session: activeSession.session, state: activeSession.state, hidden: activeSession.hidden })
+        emitRoot(ctx, 'screen/state', { id, session: activeSession.spec.session, state: activeSession.state, hidden: activeSession.hidden })
       },
       pin: vi.fn(),
       setHidden: (_id: string, hidden: boolean) => {
@@ -317,7 +395,7 @@ describe('DesktopScreenHostBridge', () => {
       stop: async (id: string) => {
         if (activeSession !== undefined && activeSession.id === id) {
           activeSession = { ...activeSession, state: { kind: 'finished', outcome: 'stopped' } }
-          emitRoot(ctx, 'screen/state', { id, session: activeSession.session, state: activeSession.state, hidden: false })
+          emitRoot(ctx, 'screen/state', { id, session: activeSession.spec.session, state: activeSession.state, hidden: false })
         }
       },
       close: async (id: string) => {
@@ -325,7 +403,7 @@ describe('DesktopScreenHostBridge', () => {
           // Real ScreenSessionService emits a transient finished state before removing the entry.
           emitRoot(ctx, 'screen/state', {
             id,
-            session: activeSession.session,
+            session: activeSession.spec.session,
             state: { kind: 'finished', outcome: 'stopped' },
             hidden: false,
           })
@@ -337,11 +415,14 @@ describe('DesktopScreenHostBridge', () => {
     const ipc = createFakeChannel()
     const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, defaultAgentName: 'Orsus' })
 
-    // 1. Open succeeds using fallback provider's displayUnderPointer().
-    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' }, timestamp: 1 })
-    await vi.waitFor(() => {
-      expect(registeredProvider?.displayUnderPointer?.()).toMatchObject({ id: 'display-primary' })
-    })
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' } })
+    await vi.waitFor(() => { expect(ipc.sent).toContainEqual({
+      type: 'screen.voice', event: { kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' },
+    }) })
+    expect(activeSession).toBeUndefined()
+    provider.current = { displayUnderPointer: () => ({ id: 'display-primary' }) }
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' } })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })
 
     // 2. Send -> Working -> Escape returns { kind: 'hint' } object -> stopHint: true forwarded.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text: 'First task' }, timestamp: 2 })
@@ -360,16 +441,29 @@ describe('DesktopScreenHostBridge', () => {
     expect(activeSession?.id).toBe('screen-2')
     expect(activeSession?.state.kind).toBe('working')
 
-    // 4. openConversation while working hides the bar (barVisible: false) and emits screen.open-conversation.
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'hide' }, timestamp: 5 })
+    await vi.waitFor(() => {
+      expect(ipc.sent.at(-1)).toMatchObject({ type: 'screen.state', barVisible: true, orbMode: true })
+    })
+    emitRoot(ctx, 'screen/state', { id: 'screen-2', session: 'sess-1', state: activeSession?.state, hidden: true })
+    expect(ipc.sent.at(-1)).toMatchObject({ type: 'screen.state', barVisible: true, orbMode: true })
+    ipc.dispatchIncoming({ type: 'screen.shortcut', id: 'toggle-bar', accelerator: 'Control+Alt+Space', timestamp: 5 })
+    await vi.waitFor(() => {
+      expect(ipc.sent.at(-1)).toMatchObject({ type: 'screen.state', barVisible: true, orbMode: false })
+    })
+    expect(activeSession?.id).toBe('screen-2')
+
+    // 4. openConversation while working keeps the bar on screen and only asks for the conversation.
     const beforeOpenConv = ipc.sent.length
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'openConversation' }, timestamp: 6 })
     await vi.waitFor(() => {
       expect(ipc.sent.slice(beforeOpenConv)).toContainEqual({ type: 'screen.open-conversation', sessionId: 'sess-1' })
     })
-    expect(ipc.sent.slice(beforeOpenConv)).toContainEqual(expect.objectContaining({
+    expect(ipc.sent.slice(beforeOpenConv)).not.toContainEqual(expect.objectContaining({
       type: 'screen.state',
       barVisible: false,
     }))
+    expect(activeSession?.hidden).toBe(false)
 
     // 5. Hide/openConversation on ready/finished closes quietly WITHOUT flashing barVisible: true finished.
     ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'newTask' }, timestamp: 7 })
@@ -392,5 +486,157 @@ describe('DesktopScreenHostBridge', () => {
     }))
 
     await bridge.dispose()
+  })
+
+  it('publishes the task, latest thought, and latest operation of a running screen session with its state', async () => {
+    const ctx = new Context()
+    let activeSession: {
+      id: string
+      spec: { session: string }
+      state: { readonly kind: string; readonly [key: string]: unknown }
+      hidden: boolean
+    } | undefined
+    const emitScreen = (): void => {
+      if (activeSession === undefined) return
+      emitRoot(ctx, 'screen/state', {
+        id: activeSession.id, session: activeSession.spec.session, state: activeSession.state, hidden: activeSession.hidden,
+      })
+    }
+    const emitSessionEvent = (type: string, data: unknown): void => {
+      const bus: { emit(eventName: string, session: unknown, event: unknown): void } = ctx.root
+      bus.emit('session/event', { id: 'sess-1' }, { type, data })
+    }
+    ctx.provide('sessionController' as never, {
+      create: async () => ({ sessionId: 'sess-1' }),
+      prompt: async () => ({ accepted: true }),
+      cancel: vi.fn(),
+    } as never)
+    ctx.provide('screenSession' as never, {
+      displayProvider: () => ({ displayUnderPointer: () => ({ id: 'display-primary' }) }),
+      resolveWithModelCheck: async () => ({ session: 'sess-1', display: { id: 'display-primary' } }),
+      open: async (spec: { readonly session: string }) => {
+        activeSession = { id: 'screen-1', spec, state: { kind: 'ready' }, hidden: false }
+        emitScreen()
+        return { id: 'screen-1', session: spec.session }
+      },
+      list: () => activeSession === undefined ? [] : [activeSession],
+      findBySession: (sessionId: string) => activeSession?.spec.session === sessionId ? activeSession : undefined,
+      startWorking: (_id: string, step?: { readonly label: string }) => {
+        if (activeSession === undefined) return
+        activeSession = { ...activeSession, state: { kind: 'working', step } }
+        emitScreen()
+      },
+      updateStep: (_id: string, step: { readonly label: string }) => {
+        if (activeSession === undefined) return
+        activeSession = { ...activeSession, state: { kind: 'working', step } }
+        emitScreen()
+      },
+      pin: vi.fn(),
+      setHidden: (_id: string, hidden: boolean) => {
+        if (activeSession !== undefined) activeSession = { ...activeSession, hidden }
+      },
+      escPress: async () => ({ kind: 'none' }),
+      stop: async () => {},
+      finish: (_id: string, outcome: string) => {
+        if (activeSession === undefined) return
+        activeSession = { ...activeSession, state: { kind: 'finished', outcome } }
+        emitScreen()
+      },
+      close: async () => { activeSession = undefined },
+    } as never)
+
+    const ipc = createFakeChannel()
+    const bridge = new DesktopScreenHostBridge(ctx, { channel: ipc.channel, defaultAgentName: 'Orsus', liveTextMaxChars: 40 })
+    const lastState = () => ipc.sent.filter(m => (m as { readonly type?: string }).type === 'screen.state').at(-1)
+
+    // Activity and Session events before a screen session exists change nothing.
+    emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'click', targetLabel: 'Send' })
+    emitSessionEvent('turn/start', {})
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Early.' } })
+    expect(ipc.sent.filter(m => (m as { readonly type?: string }).type === 'screen.state')).toEqual([])
+
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'open' } })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('ready') })
+    expect(lastState()).not.toHaveProperty('live')
+
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'send', text: '  Email   Yuki the deck  ' }, timestamp: 2 })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('working') })
+    expect(lastState()).toMatchObject({ sessionId: 'sess-1', live: { task: 'Email Yuki the deck' } })
+
+    // Reasoning wins over the answer text, and long text keeps its end.
+    emitSessionEvent('assistant/message', {
+      message: { role: 'assistant', content: [
+        { type: 'reasoning', text: 'I opened Mail first. The Send button sits at the top right of the draft window.' },
+        { type: 'text', text: 'Sending now.' },
+      ] },
+    })
+    expect(lastState()).toMatchObject({
+      live: { task: 'Email Yuki the deck', thought: '…s at the top right of the draft window.' },
+    })
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Checking the recipients.' } })
+    expect(lastState()).toMatchObject({ live: { thought: 'Checking the recipients.' } })
+    // Messages without readable text keep the previous thought.
+    const beforeUnreadable = ipc.sent.length
+    emitSessionEvent('assistant/message', { message: 'not a message' })
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 7 } })
+    emitSessionEvent('assistant/message', 'not data')
+    expect(ipc.sent).toHaveLength(beforeUnreadable)
+
+    // An operation updates the step and publishes once with it; annotations are not operations.
+    const before = ipc.sent.length
+    emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'click', targetLabel: ' Send ', x: 4, y: 5, agentName: 'Orsus' })
+    const states = ipc.sent.slice(before).filter(m => (m as { readonly type?: string }).type === 'screen.state')
+    expect(states).toHaveLength(1)
+    expect(states[0]).toMatchObject({
+      state: { kind: 'working', step: { label: 'Send' } },
+      live: { task: 'Email Yuki the deck', thought: 'Checking the recipients.', operation: { kind: 'click', target: 'Send' } },
+    })
+    emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'annotate', targetLabel: 'Note' })
+    expect(lastState()).toMatchObject({ live: { operation: { kind: 'click', target: 'Send' } } })
+    emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'screenshot' })
+    expect(lastState()).toMatchObject({ live: { operation: { kind: 'look' } } })
+    expect((lastState() as { readonly live: { readonly operation: object } }).live.operation).not.toHaveProperty('target')
+
+    // A new turn keeps the task and drops the previous thought and operation.
+    emitSessionEvent('turn/start', {})
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } })
+    expect(lastState()).toMatchObject({ live: { task: 'Email Yuki the deck', thought: 'Done.' } })
+    expect((lastState() as { readonly live: object }).live).not.toHaveProperty('operation')
+
+    // Hidden running sessions collapse to the orb instead of leaving the screen.
+    ipc.dispatchIncoming({ type: 'screen.command', command: { action: 'hide' }, timestamp: 3 })
+    await vi.waitFor(() => { expect(lastState()).toMatchObject({ barVisible: true, orbMode: true }) })
+
+    // A paused session publishes an operation directly, without a step update.
+    activeSession = { ...activeSession!, state: { kind: 'paused', by: 'mouse', pinned: true, since: 1 } }
+    emitScreen()
+    emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'typeText', targetLabel: 'To' })
+    expect(lastState()).toMatchObject({
+      state: { kind: 'paused' }, barVisible: true, orbMode: true, live: { operation: { kind: 'type', target: 'To' } },
+    })
+    activeSession = { ...activeSession, state: { kind: 'working' } }
+    emitScreen()
+
+    // Finishing drops the live progress.
+    emitSessionEvent('turn/end', { reason: { kind: 'completed' } })
+    await vi.waitFor(() => { expect(activeSession?.state.kind).toBe('finished') })
+    expect(lastState()).not.toHaveProperty('live')
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Late text.' } })
+    expect(lastState()).not.toHaveProperty('live')
+
+    // A session that becomes running again starts with empty progress.
+    activeSession = { ...activeSession, state: { kind: 'teaching', marks: [] } }
+    emitScreen()
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'Here is the menu.' } })
+    expect(lastState()).toMatchObject({ state: { kind: 'teaching' }, live: { thought: 'Here is the menu.' } })
+    expect((lastState() as { readonly live: object }).live).toEqual({ thought: 'Here is the menu.' })
+    emitSessionEvent('turn/start', {})
+    emitRoot(ctx, 'cua/activity', { sessionId: 'sess-1', method: 'getState' })
+    expect((lastState() as { readonly live: object }).live).toEqual({ operation: { kind: 'look' } })
+
+    await bridge.dispose()
+    const afterDispose = ipc.sent.length
+    emitSessionEvent('assistant/message', { message: { role: 'assistant', content: 'After dispose.' } })
+    expect(ipc.sent).toHaveLength(afterDispose)
   })
 })

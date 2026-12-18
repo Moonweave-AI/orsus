@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import yaml from 'js-yaml'
 import { afterEach, describe, expect, it } from 'vitest'
-import { convergeDevelopmentHome, detectHistoricalDevelopmentHomes } from '../scripts/dev.ts'
+import { convergeDevelopmentHome, detectHistoricalDevelopmentHomes, prepareDevelopmentLocations } from '../scripts/dev.ts'
 
 const created: string[] = []
 
@@ -19,6 +19,34 @@ afterEach(() => {
 })
 
 describe('convergeDevelopmentHome', () => {
+  it('imports historical records only for the standard instance and leaves isolated credentials untouched', () => {
+    const root = makeTempDir('orsus-dev-isolated-')
+    const directory = join(root, 'development')
+    const source = join(root, 'previous')
+    const options = { repositoryRoot: root, candidateHomes: [source] }
+    mkdirSync(join(source, 'sessions'), { recursive: true })
+    writeFileSync(join(source, 'sessions', 'session'), 'historical')
+    writeFileSync(join(source, '.credentials.yaml'), yaml.dump({ version: 1, records: {}, refs: { TEST: 'fixture' } }))
+    for (const environment of [
+      { ORSUS_HOME: join(root, 'test-home') },
+      { ORSUS_DESKTOP_USER_DATA_DIR: join(root, 'test-user-data') },
+    ]) {
+      const { home, isolated } = prepareDevelopmentLocations(directory, environment, options)
+      expect(isolated).toBe(true)
+      expect(existsSync(join(home, 'sessions'))).toBe(false)
+      expect(existsSync(join(home, '.credentials.yaml'))).toBe(false)
+      const own = yaml.dump({ version: 1, records: {}, refs: { CANTILUNE_API_KEY: 'local-fixture' } })
+      writeFileSync(join(home, '.credentials.yaml'), own)
+      prepareDevelopmentLocations(directory, environment, options)
+      expect(readFileSync(join(home, '.credentials.yaml'), 'utf8')).toBe(own)
+      expect(existsSync(join(home, '.credentials.yaml.bak'))).toBe(false)
+    }
+    const standard = prepareDevelopmentLocations(directory, {}, options)
+    expect(standard.isolated).toBe(false)
+    expect(readFileSync(join(standard.home, 'sessions', 'session'), 'utf8')).toBe('historical')
+    expect(existsSync(join(standard.home, '.credentials.yaml'))).toBe(true)
+  })
+
   it('discovers parent checkout dev home from .worktrees alongside ~/.orsus, ~/.dsh, and ~/.cantilune', () => {
     const sandbox = makeTempDir('dsh-dev-discover-')
     const mainRepo = join(sandbox, 'repo')

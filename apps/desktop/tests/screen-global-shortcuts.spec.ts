@@ -112,7 +112,7 @@ describe('ScreenGlobalShortcuts', () => {
     manager.dispose()
   })
 
-  it('reports empty or throwing accelerators as structured conflicts and clears previous binding', () => {
+  it('keeps the working shortcut on invalid changes and reserves Escape for stopping', () => {
     const fake = createFakeBackend({
       throwsOn: new Map([['Invalid+Key', new Error('bad accelerator syntax')]]),
     })
@@ -130,8 +130,8 @@ describe('ScreenGlobalShortcuts', () => {
       conflict: true,
       reason: 'bad accelerator syntax',
     })
-    expect(fake.callbacks.size).toBe(0)
-    expect(fake.unregisteredOrder).toEqual(['Control+Alt+Space'])
+    expect(fake.callbacks.has('Control+Alt+Space')).toBe(true)
+    expect(fake.unregisteredOrder).toEqual([])
 
     const empty = manager.configure('   ')
     expect(empty).toEqual({
@@ -140,8 +140,11 @@ describe('ScreenGlobalShortcuts', () => {
       conflict: true,
       reason: 'accelerator must not be empty',
     })
-    expect(fake.callbacks.size).toBe(0)
+    expect(manager.configure('Esc')).toMatchObject({ registered: false, conflict: true })
+    expect(manager.configure('Escape')).toMatchObject({ registered: false, conflict: true })
+    expect([...fake.callbacks.keys()]).toEqual(['Control+Alt+Space'])
     manager.dispose()
+    expect(fake.callbacks.size).toBe(0)
   })
 
   it('reconfigures the toggle accelerator at runtime cleanly', () => {

@@ -29,6 +29,7 @@ import {
   Mic,
   MicOff,
   Minus,
+  Pause,
   Play,
   Square,
   X,
@@ -36,6 +37,8 @@ import {
 import type {
   ResolvedScreenBarConfig,
   ScreenBarInputMode,
+  ScreenBarLiveActivity,
+  ScreenBarOperation,
   ScreenBarPermissionKind,
   ScreenBarPermissionsReport,
   ScreenBarReviewCardData,
@@ -70,8 +73,12 @@ export interface ScreenBarVoiceStatus {
 
 /** Props accepted by {@link ScreenBar}. */
 export interface ScreenBarProps {
+  /** Localized command failure, visible across task states. */
+  readonly commandError?: string | undefined
   /** Current full-screen session state. */
   readonly state: ScreenBarState
+  /** Latest task, thought, and operation, shown under the pill while the agent works or is paused. */
+  readonly live?: ScreenBarLiveActivity | undefined
   /** Remembered horizontal snap position (`left`, `center`, or `right`). */
   readonly snapPosition: ScreenBarSnapPosition
   /** Agent display name shown in avatar and localized copy. */
@@ -80,7 +87,7 @@ export interface ScreenBarProps {
   readonly t: ScreenBarTranslate
   /** Validated timing and framerate configuration. */
   readonly config: ResolvedScreenBarConfig
-  /** True when the bar is collapsed to the floating orb. */
+  /** True when the bar rests as its dock icon, collapsed explicitly or because the pointer is elsewhere. */
   readonly orbMode?: boolean
   /** True when the single-Escape stop chord hint is active. */
   readonly stopHint?: boolean
@@ -114,8 +121,10 @@ export interface ScreenBarProps {
   readonly onClose: () => void
   /** Collapse the bar to the floating orb. */
   readonly onCollapseOrb: () => void
-  /** Expand from the floating orb back to the full bar. */
+  /** Expand from the dock icon back to the full bar. */
   readonly onExpandOrb: () => void
+  /** Report whether a draft, focused input, drag, or interim speech must keep the open bar from docking. */
+  readonly onHoldChange?: (held: boolean) => void
   /** Open the backing conversation in the main Orsus window. */
   readonly onOpenConversation: () => void
   /** Start a fresh task from `finished`. */
@@ -138,6 +147,10 @@ export interface ScreenBarProps {
   readonly onPromptPermission: (kind: ScreenBarPermissionKind) => void
   /** Trigger an immediate live permission re-check. */
   readonly onRefreshPermissions: () => void
+  /** Show the running Orsus app in Finder (macOS permission setup). */
+  readonly onRevealApp?: () => void
+  /** Quit and reopen Orsus after the person asks (macOS Screen Recording takes effect on relaunch). */
+  readonly onRelaunchApp?: () => void
   /** Inform main process whether live permission polling should run. */
   readonly onPermissionsPollingChange?: (active: boolean) => void
   /** Complete first-use onboarding (`"Start"`). */
@@ -153,6 +166,18 @@ export interface ScreenBarProps {
 const SNAP_ORDER: readonly ScreenBarSnapPosition[] = ['left', 'center', 'right']
 const RING_RADIUS = 11
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+
+/**
+ * Name one computer operation in the bar's language.
+ * @param operation - Latest operation, or `undefined` before the first one.
+ * @param t - Bar translator.
+ * @returns Localized operation line.
+ */
+export function describeScreenBarOperation(operation: ScreenBarOperation | undefined, t: ScreenBarTranslate): string {
+  if (operation === undefined) return t('bar.liveNoOperation')
+  const verb = t(`bar.op.${operation.kind}`)
+  return operation.target === undefined ? verb : t('bar.operationTarget', { verb, target: operation.target })
+}
 
 function assertNeverState(value: never): never {
   throw new Error(`screen-bar: unexpected state ${String(value)}`)
@@ -177,6 +202,29 @@ function nextSnapForKey(current: ScreenBarSnapPosition, direction: -1 | 1): Scre
   return SNAP_ORDER[next] ?? 'center'
 }
 
+/** Status line and corner badge of the dock icon. */
+interface DockStatus {
+  readonly status: string
+  readonly badge?: 'paused' | 'done' | 'stopped' | 'failed'
+}
+
+function describeDockStatus(state: ScreenBarState, agent: string, t: ScreenBarTranslate): DockStatus {
+  switch (state.kind) {
+    case 'working':
+      return { status: t('bar.dockWorking', { agent }) }
+    case 'paused':
+      return { status: t('bar.dockPaused'), badge: 'paused' }
+    case 'teaching':
+      return { status: t('bar.dockTeaching', { agent }) }
+    case 'finished':
+      if (state.outcome === 'done') return { status: t('bar.finishedDone'), badge: 'done' }
+      if (state.outcome === 'stopped') return { status: t('bar.finishedStopped'), badge: 'stopped' }
+      return { status: t('bar.finishedFailed'), badge: 'failed' }
+    default:
+      return { status: agent }
+  }
+}
+
 /**
  * Pure presentation and interaction controller for the floating full-screen control bar.
  * Never steals keyboard focus during `working`, `paused`, `finished`, or `idle`, and never lets
@@ -186,6 +234,7 @@ function nextSnapForKey(current: ScreenBarSnapPosition, direction: -1 | 1): Scre
  */
 export function ScreenBar({
   state,
+  live,
   snapPosition,
   agentName,
   t,
@@ -198,6 +247,7 @@ export function ScreenBar({
   focusInput = false,
   showFirstUse = false,
   permissionsReport,
+  commandError,
   reducedMotion,
   now = () => Date.now(),
   onSubmit,
@@ -219,17 +269,21 @@ export function ScreenBar({
   onOpenPermissionSettings,
   onPromptPermission,
   onRefreshPermissions,
+  onRevealApp,
+  onRelaunchApp,
   onPermissionsPollingChange,
   onCompleteFirstUse,
   onDismissFirstUse,
   onShowFirstUseAgain,
   onSheetHeightChange,
+  onHoldChange,
 }: ScreenBarProps) {
   const isReduced = reducedMotion ?? detectReducedMotion()
   const resolvedShortcut = shortcutLabel ?? t('bar.shortcutToggleDefault')
   const [draft, setDraft] = useState('')
   const [dragDx, setDragDx] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const [inputFocused, setInputFocused] = useState(false)
   const [localEscHint, setLocalEscHint] = useState(false)
   const [pauseProgress, setPauseProgress] = useState(0)
   const [pauseRemainingSec, setPauseRemainingSec] = useState(() => Math.ceil(config.pauseResumeMs / 1000))
@@ -251,6 +305,16 @@ export function ScreenBar({
       inputRef.current?.focus()
     }
   }, [focusInput, inputMode, onboardingVisible, orbMode, state.kind])
+
+  // The text field unmounts while the bar rests as its icon, so it no longer holds focus.
+  useEffect(() => {
+    if (orbMode) setInputFocused(false)
+  }, [orbMode])
+
+  const held = !orbMode && (draft.trim().length > 0 || inputFocused || dragging || voice.interimText.trim().length > 0)
+  useEffect(() => {
+    onHoldChange?.(held)
+  }, [held, onHoldChange])
 
   // Clear stale draft when transitioning to finished or idle.
   useEffect(() => {
@@ -286,10 +350,8 @@ export function ScreenBar({
   useEffect(() => {
     if (onSheetHeightChange === undefined) return
     const host = sheetHostRef.current
-    if (host === null || orbMode) {
-      onSheetHeightChange(0)
-      return
-    }
+    // The icon layout ignores the sheet; keeping the last height lets the bar reopen at its full size at once.
+    if (orbMode || host === null) return
     const emitHeight = (): void => {
       const rawHeight = Math.ceil(host.getBoundingClientRect().height)
       const measured = rawHeight > 0 ? Math.min(360, rawHeight + 16) : 0
@@ -300,7 +362,7 @@ export function ScreenBar({
     const observer = new ResizeObserver(emitHeight)
     observer.observe(host)
     return () => { observer.disconnect() }
-  }, [onSheetHeightChange, onboardingVisible, orbMode, state])
+  }, [commandError, onSheetHeightChange, onboardingVisible, orbMode, state])
 
   // Cleanup double-Esc hint timer on unmount.
   useEffect(() => () => {
@@ -347,6 +409,7 @@ export function ScreenBar({
   }, [config.stopChordMs, now, onClose, onDismissFirstUse, onStop, onboardingVisible, state.kind])
 
   const submitPrompt = (raw: string): void => {
+    if (onboardingVisible) return
     const trimmed = raw.trim()
     if (trimmed.length === 0) return
     setDraft('')
@@ -431,6 +494,19 @@ export function ScreenBar({
   const effectiveInputValue = draft.length > 0 ? draft : voice.interimText
   const canSendText = effectiveInputValue.trim().length > 0
 
+  const liveSheet = (
+    <div className={css.sheet} data-kind="live" role="group" aria-label={t('bar.liveLabel')}>
+      <div className={css.liveRow} data-live="thought">
+        <span className={css.liveTag}>{t('bar.liveThought')}</span>
+        <span className={css.liveThought}>{live?.thought ?? t('bar.liveThinking')}</span>
+      </div>
+      <div className={css.liveRow} data-live="operation">
+        <span className={css.liveTag}>{t('bar.liveOperation')}</span>
+        <span className={css.liveOperation}>{describeScreenBarOperation(live?.operation, t)}</span>
+      </div>
+    </div>
+  )
+
   const defaultSuggestions: readonly ScreenBarSuggestion[] = [
     { id: 'teach', kind: 'teach', prompt: t('bar.suggestionTeach') },
     { id: 'do', kind: 'do', prompt: t('bar.suggestionDo') },
@@ -490,6 +566,13 @@ export function ScreenBar({
   )
 
   if (orbMode && state.kind !== 'review' && !onboardingVisible) {
+    const dock = describeDockStatus(state, trimmedAgentName.length > 0 ? trimmedAgentName : config.defaultAgentName, t)
+    const detail = (state.kind === 'working' || state.kind === 'paused') && live?.operation !== undefined
+      ? describeScreenBarOperation(live.operation, t)
+      : undefined
+    const dockLabel = detail === undefined
+      ? t('bar.dockLabel', { status: dock.status, shortcut: resolvedShortcut })
+      : t('bar.dockLabelDetail', { status: dock.status, detail, shortcut: resolvedShortcut })
     return (
       <div className={css.stage}>
         <div
@@ -500,14 +583,23 @@ export function ScreenBar({
         >
           <button
             type="button"
-            className={css.orbButton}
+            className={css.dockTile}
             data-screen-bar-orb="true"
-            data-working={state.kind === 'working' ? 'true' : 'false'}
-            aria-label={t('bar.orbShow', { shortcut: resolvedShortcut, agent: agentName })}
-            title={t('bar.orbShow', { shortcut: resolvedShortcut, agent: agentName })}
+            data-dock-status={dock.badge ?? state.kind}
+            aria-label={dockLabel}
+            title={dockLabel}
             onClick={onExpandOrb}
           >
-            <span aria-hidden="true">{avatarGlyph}</span>
+            <span className={css.dockGlyph} aria-hidden="true">{avatarGlyph}</span>
+            {dock.badge !== undefined && (
+              <span className={css.dockBadge} data-badge={dock.badge} aria-hidden="true">
+                {dock.badge === 'paused' && <Pause size={9} strokeWidth={2.5} />}
+                {dock.badge === 'done' && <Check size={9} strokeWidth={2.75} />}
+                {dock.badge === 'stopped' && <Square size={7} strokeWidth={2.75} />}
+                {dock.badge === 'failed' && <AlertCircle size={10} strokeWidth={2.5} />}
+              </span>
+            )}
+            {state.kind === 'working' && <span className={css.dockDot} aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -521,7 +613,7 @@ export function ScreenBar({
   switch (state.kind) {
     case 'idle':
     case 'ready': {
-      const placeholder = inputMode === 'voice'
+      const placeholder = inputMode === 'voice' && voice.listening
         ? t('bar.placeholderListening', { agent: agentName })
         : t('bar.placeholderTyping', { agent: agentName })
       const suggestions = state.kind === 'ready' && state.suggestions !== undefined && state.suggestions.length > 0
@@ -540,6 +632,8 @@ export function ScreenBar({
             aria-label={placeholder}
             onChange={(event) => { setDraft(event.target.value) }}
             onKeyDown={handleInputKeyDown}
+            onFocus={() => { setInputFocused(true) }}
+            onBlur={() => { setInputFocused(false) }}
           />
           {voice.speculativeText !== undefined && (
             <span className={css.speculativeBadge} data-speculative-active="true">
@@ -608,7 +702,7 @@ export function ScreenBar({
     }
 
     case 'teaching': {
-      const placeholder = inputMode === 'voice'
+      const placeholder = inputMode === 'voice' && voice.listening
         ? t('bar.placeholderListening', { agent: agentName })
         : t('bar.placeholderTyping', { agent: agentName })
       const followUp = state.followUpPrompt ?? t('bar.suggestionDo')
@@ -625,6 +719,8 @@ export function ScreenBar({
             aria-label={placeholder}
             onChange={(event) => { setDraft(event.target.value) }}
             onKeyDown={handleInputKeyDown}
+            onFocus={() => { setInputFocused(true) }}
+            onBlur={() => { setInputFocused(false) }}
           />
           {cloudSpeechBadge}
           {canSendText ? (
@@ -717,7 +813,7 @@ export function ScreenBar({
           ? voice.interimText
           : state.heardEcho !== undefined
             ? state.heardEcho.text
-            : state.step?.label ?? t('bar.starting')
+            : live?.task ?? state.step?.label ?? t('bar.starting')
       const showUserTag = !activeEscHint && (voice.interimText.length > 0 || state.heardEcho?.speaker === 'user')
       const showAgentTag = !activeEscHint && voice.interimText.length === 0 && state.heardEcho?.speaker === 'agent'
       pillContent = (
@@ -733,6 +829,8 @@ export function ScreenBar({
               aria-label={t('bar.placeholderSteer', { agent: agentName })}
               onChange={(event) => { setDraft(event.target.value) }}
               onKeyDown={handleInputKeyDown}
+              onFocus={() => { setInputFocused(true) }}
+              onBlur={() => { setInputFocused(false) }}
             />
           ) : (
             <div
@@ -811,6 +909,7 @@ export function ScreenBar({
           </button>
         </>
       )
+      sheetContent = liveSheet
       break
     }
 
@@ -888,16 +987,17 @@ export function ScreenBar({
           </button>
         </>
       )
+      sheetContent = liveSheet
       break
     }
 
     case 'review': {
       pillTone = 'review'
-      const fallbackReview: ScreenBarReviewCardData = state.review ?? {
+      const fallbackReview: ScreenBarReviewCardData = state.review?.approvalId === state.approval ? state.review : {
         approvalId: state.approval,
         question: t('bar.reviewBarTitle'),
         whatGoesOut: { summary: t('bar.reviewBarTitle') },
-        canDecide: true,
+        canDecide: false,
       }
       pillContent = (
         <>
@@ -1050,16 +1150,19 @@ export function ScreenBar({
         >
           {pillContent}
         </div>
-        <div ref={sheetHostRef} style={{ width: '100%' }}>
+        <div ref={sheetHostRef} className={css.sheetHost}>
+          {commandError && <div role="alert" className={css.untrustedNotice}>{commandError}</div>}
           {onboardingVisible ? (
             <FirstUseSheet
               agentName={agentName}
               permissionsReport={permissionsReport}
               t={t}
-              pollIntervalMs={config.permissionsPollMs}
               onOpenPermissionSettings={onOpenPermissionSettings}
               onPromptPermission={onPromptPermission}
               onRefreshPermissions={onRefreshPermissions}
+              {...(onRevealApp === undefined ? {} : { onRevealApp })}
+              {...(onRelaunchApp === undefined ? {} : { onRelaunchApp })}
+              onCancel={onStop}
               {...(onPermissionsPollingChange === undefined ? {} : { onPollingActiveChange: onPermissionsPollingChange })}
               onNotNow={onDismissFirstUse}
               onStart={onCompleteFirstUse}

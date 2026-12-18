@@ -44,7 +44,8 @@ export async function smokePreparedRuntime(
       throw error
     })
     process.stdout.write(stdout)
-    await smokeDesktopRuntime(root, node, descriptor, environment, resourcesRuntime, options)
+    const hostRoot = archive === undefined ? root : join(`${archive}.unpacked`, 'dsh')
+    await smokeDesktopRuntime(hostRoot, node, descriptor, environment, resourcesRuntime, options)
   } finally {
     await rm(cache, { recursive: true, force: true })
   }

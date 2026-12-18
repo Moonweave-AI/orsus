@@ -342,7 +342,7 @@ describe('DesktopAgentTabViews', () => {
     expect(h.hostWindows[0]!.options).toMatchObject({
       show: false,
       focusable: false,
-      skipTaskbar: true,
+      skipTaskbar: process.platform !== 'darwin',
       webPreferences: {
         backgroundThrottling: false,
         sandbox: true,
@@ -711,6 +711,7 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
         allowedSites: ['example.com'],
         blockedSites: ['bad.example.com'],
       },
+      { type: 'agentTab.clearPartition', requestId: 7, partitionKey: 'agent-2' },
       { type: 'agentTab.close', requestId: 2, tabId: 't1' },
       { type: 'agentTab.cdpCommand', requestId: 3, tabId: 't1', method: 'Page.navigate', params: { url: 'https://example.com' }, sessionId: 's1' },
       { type: 'agentTab.setVisibility', tabId: 't1', visible: true, bounds: { x: 0, y: 0, width: 800, height: 600 } },
@@ -721,6 +722,8 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
     }
 
     const invalidHostPayloads: unknown[] = [
+      { type: 'agentTab.clearPartition', requestId: 8, partitionKey: '  ' },
+      { type: 'agentTab.clearPartition', requestId: -1, partitionKey: 'agent-2' },
       null,
       { type: 'agentTab.open', requestId: -1, tabId: 't1', partitionKey: 'p', workspaceDir: '/ws' },
       { type: 'agentTab.open', requestId: 1, tabId: '', partitionKey: 'p', workspaceDir: '/ws' },
@@ -735,6 +738,8 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
     }
 
     const validDesktopMessages: DesktopToHostAgentTabMessage[] = [
+      { type: 'agentTab.partitionCleared', requestId: 7, partitionKey: 'agent-2' },
+      { type: 'agentTab.error', requestId: 8, tabId: '', code: 'PARTITION_CLEAR_FAILED', message: 'Failed' },
       { type: 'agentTab.opened', requestId: 1, tabId: 't1', targetId: 'tgt-1', partition: 'persist:agent-0123456789abcdef01234567', url: 'about:blank', title: '' },
       { type: 'agentTab.closed', requestId: 2, tabId: 't1', reason: 'closed' },
       { type: 'agentTab.cdpResponse', requestId: 3, tabId: 't1', result: { value: 42 } },
@@ -912,6 +917,10 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
     })
     expect(view.bounds).toEqual({ x: 0, y: 0, width: 1280, height: 800 })
     expect(h.manager.inspect()[0]).toMatchObject({ parentMode: 'hidden', visible: false, inputLocked: false })
+    expect(view.visible).toBe(false)
+    await h.manager.handleHostMessage({ type: 'agentTab.setVisibility', tabId: 'tab-signin', visible: true })
+    expect(view.visible).toBe(true)
+    expect(h.manager.inspect()[0]).toMatchObject({ parentMode: 'hidden', visible: true, inputLocked: false })
 
     await h.manager.handleHostMessage({
       type: 'agentTab.cdpCommand',
@@ -927,10 +936,50 @@ describe('agentTab host protocol validators and DesktopHostProcess IPC', () => {
       result: {},
     })
 
-    // Clearing partition storage clears only the targeted agent partition.
-    const cleared = await h.manager.clearPartitionStorage('agent-signin')
-    expect(cleared).toBe(true)
+    const clear = { type: 'agentTab.clearPartition', requestId: 27, partitionKey: 'agent-signin' } as const
+    await h.manager.handleHostMessage(clear)
+    expect(h.sent.at(-1)).toMatchObject({ type: 'agentTab.error', code: 'PARTITION_CLEAR_FAILED' })
     const partition = agentTabPartitionName('agent-signin')
+    expect(h.sessions.get(partition)?.clearStorageCalls).toBe(0)
+    await h.manager.handleHostMessage({ type: 'agentTab.close', requestId: 28, tabId: 'tab-signin' })
+    await h.manager.handleHostMessage({ ...clear, requestId: 29 })
+    expect(h.sent.at(-1)).toEqual({ type: 'agentTab.partitionCleared', requestId: 29, partitionKey: 'agent-signin' })
     expect(h.sessions.get(partition)?.clearStorageCalls).toBe(1)
+  })
+
+  it('keeps a close during target discovery from reopening the tab or navigating a destroyed view', async () => {
+    const h = createHarness()
+    const open = h.manager.handleHostMessage({
+      type: 'agentTab.open', requestId: 1, tabId: 'pending', partitionKey: 'a', workspaceDir: '/workspace',
+      initialUrl: 'https://example.com',
+    })
+    await h.manager.handleHostMessage({ type: 'agentTab.close', requestId: 2, tabId: 'pending' })
+    await open
+    expect(h.manager.inspect()).toEqual([])
+    expect(h.views[0]?.webContents.destroyed).toBe(true)
+    expect(h.views[0]?.webContents.currentUrl).toBe('about:blank')
+    expect(h.sent).toEqual([{ type: 'agentTab.closed', requestId: 2, tabId: 'pending', reason: 'closed' }])
+  })
+
+  it('isolates clearing from concurrent opens and drops stale completion after a host restart', async () => {
+    const h = createHarness()
+    const clear = { type: 'agentTab.clearPartition', requestId: 1, partitionKey: 'a' } as const
+    const open = { type: 'agentTab.open', requestId: 2, tabId: 'first', partitionKey: 'a', workspaceDir: '/workspace' } as const
+    const pending = h.manager.handleHostMessage(clear)
+    await h.manager.handleHostMessage(open)
+    expect(h.sent[0]).toMatchObject({ type: 'agentTab.error', code: 'PARTITION_BUSY' })
+    h.manager.closeAll()
+    await pending
+    expect(h.sent).toHaveLength(1)
+    await h.manager.handleHostMessage({ ...open, tabId: 'second', partitionKey: 'b' })
+    expect(h.sent.at(-1)).toMatchObject({ type: 'agentTab.opened', tabId: 'second' })
+    const session = h.sessions.get(agentTabPartitionName('a'))!
+    vi.spyOn(session, 'clearStorageData').mockRejectedValueOnce(new Error('personal path'))
+    await h.manager.handleHostMessage(clear)
+    expect(h.sent.at(-1)).toMatchObject({ type: 'agentTab.error', requestId: 1, code: 'PARTITION_CLEAR_FAILED' })
+    expect(JSON.stringify(h.sent)).not.toContain('personal path')
+    await h.manager.handleHostMessage(clear)
+    expect(h.sent.at(-1)).toMatchObject({ type: 'agentTab.partitionCleared', requestId: 1 })
+    expect(h.sessions.get(agentTabPartitionName('b'))?.clearStorageCalls).toBe(0)
   })
 })

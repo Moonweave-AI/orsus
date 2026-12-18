@@ -30,6 +30,10 @@ Desktop 在原生应用中运行 Harness 工作区。本参考文档说明应用
 
 ## 应用概览
 
+浮条及其权限面板跟随桌面端语言设置。切换语言时保留当前会话。屏幕快捷键重新绑定发生冲突时，桌面端保留原快捷键。浮条提示 Host 断开，并且只接受与当前审批编号匹配的审核操作。支持进程排除的截屏方式会排除 Electron 进程。Windows 保护浮条和覆盖层窗口，并在屏幕任务活动期间保护主窗口。检查系统权限时，工作区保持可见，全屏覆盖层保持隐藏。即使旧版本已完成设置，缺少必要权限时仍会重新打开权限面板。
+
+智能体浏览器标签页使用独立的持久分区。清除某个智能体的浏览数据前须先关闭它的标签页。清理完成前，Electron 拒绝为该分区新开标签页。在打开过程中关闭标签页会阻止后续导航。
+
 [信息流面板](../../packages/client/ui-feed/README.zh.md)内置了部分 OpenCLI 适配器，使用相互隔离、保留登录状态的平台窗口。窗口不具有 Node 或应用预加载脚本访问权限；读取使用可终止的工作线程和私有页面连接，无需安装浏览器扩展。 来源有独立的登录页面时，信息流会打开并验证所选流程的官方页面；另一个流程已验证的会话不会使当前流程显示为已登录。各来源的选择参数与正文范围见[采集器参考](../../packages/workspace/feed-collector/README.zh.md#use-this-package)。 原生账号控件用于验证受支持的平台账号，并单独获取本机数据访问授权。
 
 登录 Threads 后，打开榜单流即可按搜索页的原顺序读取「Trending Now」热门话题。此信息流要求 Threads 已为当前连接的账号开放该功能。平台提供话题摘要时，可打开已采集的话题阅读。
@@ -62,7 +66,7 @@ Blind 核验已登录账号和站内 For You 排序后，读取推荐信息流�
 
 桌面埋点遵循[产品采集策略](../../packages/client/product-analytics/README.zh.md)及其动态应用配置，不包含 Web 使用情况。安装更新会等待该操作的本地埋点接收请求结束，再锁定 API 准入并停止 Host。接收请求的时限为一秒，失败不会阻止安装，也不等待收集端完成发送。
 
-桌面应用是完整 dsh Web 应用外的一层 Electron 壳。Electron RunAsNode 子进程启动共享 profile runner，Electron 立即从 `orsus-app://app/` 加载打包内的 Web 入口。共享加载页等待 Host 启动注入，然后在同一文档中启动客户端。Electron 将应用 HTTP 请求转发给已认证的 Web Host，转发时丢弃描述 Node fetch 连接而非资源本身的响应头（`transfer-encoding`、`connection`、`keep-alive`），并把插件 bundle 响应标记为 `no-store`，因为其每次启动都变化的 revision 只会在 Chromium 磁盘缓存中累积；WebSocket 流连接到该 Host，仅为归属的应用窗口附加凭据。Node IPC 承载启动注入、就绪与关闭。Desktop 默认监听系统分配的端口，因此不会与 Web 的 `3080` 或系统保留端口冲突；可通过 `webserver.config.port` patch 覆盖。
+桌面应用是完整 dsh Web 应用外的一层 Electron 壳。Electron RunAsNode 子进程启动共享 profile runner，Electron 立即从 `orsus-app://app/` 加载打包内的 Web 入口。共享加载页等待 Host 启动注入，然后在同一文档中启动客户端。Electron 将应用 HTTP 请求转发给已认证的 Web Host，转发时丢弃描述 Node fetch 连接而非资源本身的响应头（`transfer-encoding`、`connection`、`keep-alive`），并把插件 bundle 响应标记为 `no-store`，因为其每次启动都变化的 revision 只会在 Chromium 磁盘缓存中累积；WebSocket 流连接到该 Host，仅为归属的应用窗口附加凭据。Node IPC 承载启动注入、就绪与关闭。Desktop 默认监听系统分配的端口，因此不会与 Web 的 `3080` 或系统保留端口冲突；可通过 `webserver.config.port` patch 覆盖。每次渲染进程启动或重新加载时，桌面端都通过私有 IPC 向当前 Host 请求插件版本。若等待期间 Host 已更换，桌面端会拒绝该响应。
 
 Desktop 绑定 `127.0.0.1`，即 Electron 为就绪 URL 与 WebSocket 凭据过滤器拨号的地址。WebSocket 流按 Host 监听器使用 `ws:` 或 `wss:`；附加凭据要求 authority 与 scheme 均匹配。
 
@@ -78,7 +82,9 @@ Desktop Host 的 Platform API 请求与更新策略请求用相同的 Platform �
 
 服务端判定账号凭据失效后，工作区仍保持打开，用户可以通过本地化页内提示重新登录。未配置官方 API Key 时，主动退出会返回 Welcome 并确认退出。
 
-桌面麦克风访问仅允许主 `orsus-app://app` 页面发起的音频请求。macOS 使用系统麦克风授权、随包用途说明，以及主应用与 Helper 签名中的 `com.apple.security.device.audio-input` 权限。
+只有应用持有的 `orsus-app://app` 和 `orsus-app://screen-bar` 窗口的主框架能请求麦克风音频。隔离的控制栏通过同一个二进制进程间通道发送 20 毫秒 PCM 帧和流结束标记。 macOS 使用系统麦克风授权、随包用途说明，以及主应用与 Helper 签名中的 `com.apple.security.device.audio-input` 权限。点击“打开对话”会立即恢复工作区，收到主机返回的会话标识后选中对应屏幕任务。智能体工作、暂停、等待审核或讲解期间，显示、隐藏、最小化或关闭主窗口都不会隐藏控制栏；主窗口隐藏时会把已隐藏的控制栏重新显示出来。在 macOS 上，控制栏和覆盖层是面板窗口，会停留在其他应用全屏空间的最前面，且不会激活 Orsus。主窗口通过 `orsusDesktop.screen.status()` 与状态变化事件获得屏幕阶段、控制栏状态与最新进展，并可通过 `orsusDesktop.screen.stop()` 停止任务。
+
+智能体工作或暂停期间，以及任务结束后，只要指针不在控制栏上，控制栏就停在顶部位置，显示为 56×56 的图标。图标显示智能体，并以角标标出暂停或结果；其无障碍标签说明当前状态和最新操作。指针在图标上停留 150 毫秒后展开为完整控制栏；指针离开后 900 毫秒收回为图标，但用户正在输入、输入框有焦点、拖动把手或说话时不会收回。点击图标、切换快捷键、托盘命令或在 Orsus 侧栏中显示任务会立即展开，这样展开的控制栏在指针进入过之前保持展开。智能体执行指针操作后的 1.2 秒内，悬停不会展开图标。仅在控制栏可以收成图标时，主进程每 100 毫秒读取一次指针位置。审核、设置、就绪和讲解状态不会因悬停收成图标；显示图标时，`orsusDesktop.screen.status().barExpanded` 为 false。Electron 无法报告指针位置时（例如部分 Wayland 会话），请点击图标展开控制栏。
 
 按 F12（多媒体功能键键盘上为 Fn+F12）、macOS 的 Command+Option+I 或 Windows 的 Ctrl+Shift+I，可切换当前获得焦点的应用页面的 DevTools，打包版本同样支持。这些原生快捷键通过隐藏的应用菜单项注册。更新遮罩和打包版本的内嵌浏览器禁用 DevTools。
 
@@ -97,6 +103,8 @@ macOS 安装会创建 `/usr/local/bin/dsh`；目录权限需要时，系统会�
 ## 关闭窗口与退出
 
 关闭主窗口（macOS 的关闭按钮和 ⌘W；Windows 的 ×、Alt+F4 和任务栏"关闭窗口"）会隐藏窗口；Windows 首次隐藏前需要确认。页面和 Host 继续运行，任务不受影响，下次显示时仍是原来的文档，会话、草稿和滚动位置都保留；macOS 全屏窗口先退出全屏再隐藏。macOS 通过 Dock 图标、再次启动或 `orsus://open` 找回窗口，Windows 通过托盘找回。最小化行为不变。进入工作区前关闭欢迎窗口，Windows 上走退出流程，macOS 上应用留在 Dock 中且没有窗口。
+
+macOS 在程序运行期间保留 Orsus 的 Dock 图标和菜单栏模板图标。两者均可重新打开主窗口。
 
 Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单击显示并聚焦窗口，右键菜单提供壳语言下的"打开 Orsus"和"退出 Orsus"。首次隐藏前复用更新弹窗，显示“正在运行的任务不会中断，可在系统托盘中重新打开窗口”和“确认”按钮。确认后隐藏窗口，并在 Electron userData 下写入 `background-close-confirmed`；Esc、关闭弹窗或加载失败均保持主窗口可见，不记录确认。重复关闭请求会聚焦已有壳弹窗。覆盖更新保留标记，卸载删除标记。旧的 `background-notice-shown` 标记不会跳过此确认。关闭窗口不发送系统通知。托盘位图是 `resources/tray-windows.ico`，由 `pnpm run render:tray-icon` 从 `resources/icon-windows.svg` 按 16、20、24、32、40、48、64 像素分别渲染，打包为 `resources/tray.ico`。macOS 不提供菜单栏图标。
 
@@ -149,8 +157,8 @@ Desktop/SDK 共享运行时构建器在复制或签名产物前，裁剪 NumPy �
 | 决策 | 原因 | 直接结果 |
 |---|---|---|
 | 发布身份 | 桌面壳 API、Web 客户端、后端与插件依赖图作为一个组合完成验证；独立版本会产生未经验证的组合，并让更新可用性含糊不清。 | Electron 与 `@moonweaveai/orsus` 始终使用同一精确版本。即使桌面壳代码不变，升级 dsh 也必须发布新 Desktop 版本。 |
-| 运行时 | 应用必须能够在没有系统 Node.js 或 pnpm 的机器上运行。 | dsh 通过设置 `ELECTRON_RUN_AS_NODE=1` 和 `--expose-internals` 的 Electron 运行，所有包操作都使用内置 pnpm。包管理器配置和 Host 环境遵循用户设置。包脚本通过 `node` shell 启动器转发给 Electron。 |
-| 包来源 | 即使离线，启动时安装核心依赖也会增加开销。 | `app.asar/dsh` 携带完整生产依赖树；profile 只安装外部插件。 |
+| 运行时 | 应用必须能够在没有系统 Node.js 或 pnpm 的机器上运行。 | Desktop Host 使用随包提供的独立 Node.js 和 `--expose-internals` 运行，所有包操作都使用内置 pnpm。包管理器配置和 Host 环境遵循用户设置。包脚本通过 `node` shell 启动器转发给 Electron。 |
+| 包来源 | 即使离线，启动时安装核心依赖也会增加开销。 | `app.asar.unpacked/dsh` 携带完整生产依赖树；profile 只安装外部插件。 |
 | 状态归属 | 共享可执行依赖图会让 CLI（命令行界面）与 Desktop 相互改变 dsh、Cordis、插件或原生模块版本，而两个桌面进程还可能争用同一个 profile。 | Electron 在访问任何 profile 前获取进程生命周期单实例锁，并独占 `$ORSUS_HOME/profiles/desktop` 及其包管理器状态。CLI 与 Desktop 共享 `$ORSUS_HOME` 下受支持的产品数据，但绝不共享可执行包、插件激活、锁文件或 `node_modules`。 |
 | 传输 | Web 服务与认证共享一套实现。 | Electron 加载打包的 Web 资源；Host 提供启动注入和经过认证的 API。 |
 | 插件变更 | Desktop 与 Web 需要一致的安装和激活行为。 | 主应用使用共享 Web 插件管理器和内置 pnpm。 |
@@ -174,7 +182,7 @@ Welcome 加载共享 Toast 的配色和阴影变量，挂载在 body 下的通�
 
 ## 安装归属
 
-Electron 拥有 `$ORSUS_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm 安装的包；`dsh.profile.bundles` 包含内置 bundle，后接已启用插件。签名应用从 `resources/app.asar/dsh` 提供 dsh、私有 Desktop Host 及其生产依赖。打包应用选择 runtime profile 解析，不创建包链接；开发 profile 使用文件系统链接。宿主与插件在同一个 Electron Node 模式进程中执行；Desktop 不启用 `--preserve-symlinks`。CLI 不能启动此 profile。Desktop 内置命令可在应用退出后管理其插件；npm 安装的 dsh 不能修改它。
+Electron 拥有 `$ORSUS_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm 安装的包；`dsh.profile.bundles` 包含内置 bundle，后接已启用插件。签名应用从 `resources/app.asar.unpacked/dsh` 提供 dsh、私有 Desktop Host 及其生产依赖。打包应用选择 runtime profile 解析，不创建包链接；开发 profile 使用文件系统链接。宿主与插件在同一个随包提供的 Node.js 进程中执行；Desktop 不启用 `--preserve-symlinks`。CLI 不能启动此 profile。Desktop 内置命令可在应用退出后管理其插件；npm 安装的 dsh 不能修改它。
 
 应用 preload 只向 `orsus-app://app` 文档暴露启动就绪、致命启动失败上报、原生目录选择、用于 composer 路径引用的 `__ORSUS_HOST_PATHS__` 桥接和租约范围内的 Browser 桥接。同一个 preload 通过 `orsusDesktop.deviceInfo()` 转发主进程采集的机器描述，按 `name=value` 字段以 `; ` 分隔：`platform`、`os`、`app_arch`（应用二进制实际运行的架构，模拟运行时与硬件架构不同）、`cpu` 和 `memory_gib`（物理内存总量，GiB，保留一位小数）。取值不可用时省略对应字段。该描述不包含主机名、用户名或序列号。产品页面还获得 Desktop 标记、更新展示数据和打开原生确认的操作，不能选择安装产物或授权安装。插件管理使用 Web 应用经过认证的 HTTP API；Electron 在 `orsus-app://shell/` 本地提供更新弹窗文档和资源，不依赖 Host 就绪。Electron 不提供插件管理 IPC 或独立管理页面。任何渲染进程都不会获得文件系统访问、原始 Electron IPC、shell 或任意 pnpm 参数。
 
@@ -230,7 +238,7 @@ macOS 和 Linux 从图形界面启动的程序只继承会话管理器提供的�
 pnpm run dev:desktop
 ```
 
-开发实例默认在 `apps/desktop/.desktop-build/development` 下用 `home`、`project` 和 `electron-user-data` 分别保存 Harness 状态、一次性 npm 项目和 Electron 浏览器数据。自定义 `ORSUS_HOME` 或 `ORSUS_DESKTOP_USER_DATA_DIR` 会选择独立开发实例，其 npm 项目和未指定的数据目录位于 `development/instances/<id>` 下。显式指定默认数据路径仍使用标准实例。Renderer DevTools 默认自动打开。Main、Renderer 和 dsh Host 调试端口依次为 9229、9222 和 9230。若要同时运行两个带调试功能的实例，请分别用 `ORSUS_DESKTOP_MAIN_INSPECT_PORT`、`ORSUS_DESKTOP_RENDERER_DEBUG_PORT` 与 `ORSUS_DESKTOP_HOST_INSPECT_PORT` 指定不同的端口。设置 `ORSUS_DESKTOP_OPEN_DEVTOOLS=0` 可保持独立的 Renderer 调试窗口关闭。
+开发实例默认在 `apps/desktop/.desktop-build/development` 下用 `home`、`project` 和 `electron-user-data` 分别保存 Harness 状态、一次性 npm 项目和 Electron 浏览器数据。自定义 `ORSUS_HOME` 或 `ORSUS_DESKTOP_USER_DATA_DIR` 会选择独立开发实例，其 npm 项目和未指定的数据目录位于 `development/instances/<id>` 下。启动器不会向独立实例导入其他主目录的会话、附件、设置和凭据。显式指定默认数据路径仍使用标准实例。Renderer DevTools 默认自动打开。Main、Renderer 和 dsh Host 调试端口依次为 9229、9222 和 9230。若要同时运行两个带调试功能的实例，请分别用 `ORSUS_DESKTOP_MAIN_INSPECT_PORT`、`ORSUS_DESKTOP_RENDERER_DEBUG_PORT` 与 `ORSUS_DESKTOP_HOST_INSPECT_PORT` 指定不同的端口。设置 `ORSUS_DESKTOP_OPEN_DEVTOOLS=0` 可保持独立的 Renderer 调试窗口关闭。
 
 显式构建完成后，`start:desktop` 会重新生成一次性项目，并跳过构建直接启动已有产物：
 
@@ -302,6 +310,8 @@ Windows 卸载程序会随应用一起删除 Electron 用户数据目录（`%APP
 <a id="updates"></a>
 
 ## 更新
+
+Host 停止后，更新前快照会保存 `memory/agent-memory.sqlite`、仍存在的旧版 `memory/memory.sqlite` 或 `memory.sqlite` 以及这些数据库的 SQLite WAL 和共享内存文件。首次启动失败后，桌面端会校验快照中的文件，再将它们恢复。
 
 Windows 下载完成后的更新确认说明应用会在安装期间关闭、完成后自动打开，并提示期间不要重复启动。安装器携带 `--updated` 重启应用并直接打开工作区时，壳会将主窗口前置并聚焦一次，不启用永久置顶。启动进入欢迎页时会清除此请求，使后续登录保留正常的激活行为。普通启动和其他平台不执行此前置步骤。
 

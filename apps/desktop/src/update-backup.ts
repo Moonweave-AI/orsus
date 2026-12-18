@@ -1,6 +1,7 @@
 /** Atomic pre-update user-data backup snapshots, retention pruning, and boot-crash auto-rollback. */
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 
@@ -24,9 +25,15 @@ export const PRE_UPDATE_BACKUP_TARGETS = [
   'storages/orsus.sqlite',
   'storages/orsus.sqlite-wal',
   'storages/orsus.sqlite-shm',
+  'memory/agent-memory.sqlite',
+  'memory/agent-memory.sqlite-wal',
+  'memory/agent-memory.sqlite-shm',
   'memory/memory.sqlite',
   'memory/memory.sqlite-wal',
   'memory/memory.sqlite-shm',
+  'memory.sqlite',
+  'memory.sqlite-wal',
+  'memory.sqlite-shm',
   '.credentials.yaml',
   'settings.json',
   'cordis.patch.yml',
@@ -114,8 +121,12 @@ function isSafeRelativePath(value: string): boolean {
   return value.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..')
 }
 
-function sha256Hex(buffer: Buffer): string {
-  return createHash('sha256').update(buffer).digest('hex')
+async function checksumFile(path: string): Promise<Pick<UpdateBackupFileEntry, 'bytes' | 'sha256'>> {
+  const input = createReadStream(path)
+  const chunks: AsyncIterable<Buffer> = input
+  const hash = createHash('sha256')
+  for await (const chunk of chunks) hash.update(chunk)
+  return { bytes: input.bytesRead, sha256: hash.digest('hex') }
 }
 
 function digestsEqual(expected: string, actual: string): boolean {
@@ -344,12 +355,7 @@ export async function createPreUpdateBackup(options: CreatePreUpdateBackupOption
       await mkdir(dirname(stagedTarget), { recursive: true, mode: 0o700 })
       await copyFile(sourcePath, stagedTarget)
       if (process.platform !== 'win32') await chmod(stagedTarget, 0o600)
-      const bytes = await readFile(stagedTarget)
-      files.push({
-        relativePath: rel,
-        sha256: sha256Hex(bytes),
-        bytes: bytes.byteLength,
-      })
+      files.push({ relativePath: rel, ...await checksumFile(stagedTarget) })
     }
 
     const manifest: UpdateBackupManifest = {
@@ -399,8 +405,8 @@ export async function verifyUpdateBackupSnapshot(backupDir: string): Promise<Upd
   const manifest = parseManifest(raw)
   for (const entry of manifest.files) {
     const filePath = join(resolve(backupDir), ...entry.relativePath.split('/'))
-    const contents = await readFile(filePath)
-    if (contents.byteLength !== entry.bytes || !digestsEqual(entry.sha256, sha256Hex(contents))) {
+    const contents = await checksumFile(filePath)
+    if (contents.bytes !== entry.bytes || !digestsEqual(entry.sha256, contents.sha256)) {
       throw new Error(`update backup: checksum mismatch while verifying ${entry.relativePath}`)
     }
   }

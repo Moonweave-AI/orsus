@@ -310,8 +310,12 @@ export function verifySpeechManifest(rawManifest) {
     ['transducer.encoder', rawManifest.transducer.encoder],
     ['transducer.decoder', rawManifest.transducer.decoder],
     ['transducer.joiner', rawManifest.transducer.joiner],
+    ['transducer.fp32Output.decoder', rawManifest.transducer.fp32Output?.decoder],
+    ['transducer.fp32Output.joiner', rawManifest.transducer.fp32Output?.joiner],
     ['transducer.tokens', rawManifest.transducer.tokens],
     ['vad', rawManifest.vad],
+    ['finalRecognizer.model', rawManifest.finalRecognizer?.model],
+    ['finalRecognizer.tokens', rawManifest.finalRecognizer?.tokens],
   ]
   for (const [label, artifact] of artifacts) {
     assert.ok(artifact && typeof artifact === 'object', `cua-release-smoke: missing speech artifact ${label}`)

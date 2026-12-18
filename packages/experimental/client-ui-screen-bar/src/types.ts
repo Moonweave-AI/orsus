@@ -58,6 +58,40 @@ export interface ScreenBarHeardEcho {
   readonly text: string
 }
 
+/** Kind of the latest computer operation, derived from the `cua` method so each surface names it in its own language. */
+export type ScreenBarOperationKind =
+  | 'click'
+  | 'type'
+  | 'key'
+  | 'scroll'
+  | 'move'
+  | 'drag'
+  | 'open'
+  | 'focus'
+  | 'look'
+  | 'select'
+  | 'other'
+
+/** Latest computer operation of the working agent. */
+export interface ScreenBarOperation {
+  readonly kind: ScreenBarOperationKind
+  /** Accessible label of the targeted control, when the provider resolved one. */
+  readonly target?: string
+}
+
+/**
+ * Latest progress of the agent on this computer, shown under the bar and inside the Orsus window.
+ * Each text is whitespace-collapsed and clipped to the configured `liveTextMaxChars`.
+ */
+export interface ScreenBarLiveActivity {
+  /** Request the person sent from the bar for the current task. */
+  readonly task?: string
+  /** End of the latest model reasoning, or of its visible text when the step returned no reasoning. */
+  readonly thought?: string
+  /** Latest computer operation. */
+  readonly operation?: ScreenBarOperation
+}
+
 /** Review evidence presented in the attached review card beneath the floating pill. */
 export interface ScreenBarReviewCardData {
   /** Approval request identifier shared with the Human Inbox. */
@@ -149,6 +183,10 @@ export interface ScreenBarPermissionEntry {
   readonly required: boolean
   readonly settingsUrl?: string
   readonly detail?: string
+  /** macOS: an earlier build of Orsus was allowed but this build is not; the old Settings entry must be removed and added again. */
+  readonly stale?: boolean
+  /** macOS diagnostic from the native helper; never used to decide whether Orsus may proceed. */
+  readonly helperStatus?: ScreenBarPermissionStatus
 }
 
 /** Windows UIPI target-elevation status when an elevated window blocks input. */
@@ -172,6 +210,8 @@ export type ScreenBarPermissionsReport =
     readonly platform: 'darwin'
     readonly status: 'ready' | 'missing-permissions'
     readonly permissions: readonly ScreenBarPermissionEntry[]
+    /** Absolute path of the running Orsus `.app` the person must allow in System Settings. */
+    readonly appBundlePath?: string
   }
   | {
     readonly platform: 'win32'
@@ -231,18 +271,28 @@ export interface ScreenBarFirstUseState {
 
 /** State snapshot mirrored from the Electron bar window preload into the bar UI. */
 export interface ScreenBarStateSnapshot {
+  /** Resolved Desktop UI dictionary for both initial and live snapshots. */
+  readonly locale?: 'en' | 'zh'
   readonly sessionId?: string
   readonly displayId?: number
   readonly visible: boolean
   readonly snapPosition: ScreenBarSnapPosition
   readonly state: ScreenBarState
+  /** Set when the person or Host collapsed the bar to its icon. */
   readonly orbMode?: boolean
+  /**
+   * Whether the bar rests as its icon, collapsed explicitly or because the pointer is elsewhere. When absent, the
+   * icon follows `orbMode`.
+   */
+  readonly docked?: boolean
   readonly stopHint?: boolean
   readonly stopHintExpiresAt?: number
   readonly agentName?: string
   readonly agentId?: string
   readonly shortcutLabel?: string
   readonly voiceProvider?: ScreenBarSpeechProviderMeta
+  /** Latest task, thought, and operation of the bound work Session. */
+  readonly live?: ScreenBarLiveActivity
 }
 
 /** Sandboxed preload bridge exposed on `window.orsusScreenBar` or injected in tests. */
@@ -260,6 +310,12 @@ export interface ScreenBarPreloadBridge {
       subscribeFirstUse?(listener: (state: ScreenBarFirstUseState) => void): () => void
       subscribeVoice?(listener: (event: ScreenBarVoiceEvent) => void): () => void
       setOrbMode?(orbMode: boolean): void
+      /** Open the bar from its icon now. */
+      expandDock?(): void
+      /** Rest the open bar as its icon now when it is already collapsed explicitly. */
+      collapseDock?(): void
+      /** Keep the open bar from resting as its icon while the person types, drags, or speaks. */
+      setDockHold?(held: boolean): void
     }
     readonly command: {
       send(text: string): Promise<void>
@@ -277,13 +333,15 @@ export interface ScreenBarPreloadBridge {
       openPermissionSettings?(kind: ScreenBarPermissionKind): Promise<ScreenBarPermissionsReport>
       promptPermission?(kind: ScreenBarPermissionKind): Promise<ScreenBarPermissionsReport>
       refreshPermissions?(): Promise<ScreenBarPermissionsReport>
+      revealApp?(): Promise<ScreenBarPermissionsReport>
+      relaunchApp?(): Promise<ScreenBarPermissionsReport>
       completeFirstUse?(): Promise<void>
       showFirstUseAgain?(): Promise<void>
     }
   }
   readonly audio: {
     readonly frames: {
-      send(frame: ArrayBuffer | Int16Array, metadata: ScreenBarAudioFrameMetadata): void
+      send(this: void, frame: ArrayBuffer | Int16Array, metadata: ScreenBarAudioFrameMetadata): void
       attachPort?(port: MessagePort, config?: ScreenBarAudioPortConfig): void
     }
   }
@@ -315,6 +373,8 @@ export interface ResolvedScreenBarConfig {
   readonly audioFrameMs: number
   /** Default agent display name when a snapshot omits `agentName`. */
   readonly defaultAgentName: string
+  /** Most characters of each live task or thought text sent to the bar and the Orsus window (default 280). */
+  readonly liveTextMaxChars: number
 }
 
 /** Optional overrides supplied to `resolveScreenBarConfig`. */

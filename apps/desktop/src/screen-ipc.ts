@@ -3,6 +3,7 @@
 import type {
   ScreenAudioFrameMetadata,
   ScreenBarSnapPosition,
+  ScreenLiveActivityWire,
   ScreenOverlayActivity,
   ScreenState,
   ScreenVoiceProviderWire,
@@ -36,16 +37,22 @@ export const SCREEN_OVERLAY_IPC = {
 
 /** Snapshot delivered to the screen bar renderer. */
 export interface ScreenBarStateSnapshot {
+  /** UI dictionary selected by Desktop, including changes made while the bar is open. */
+  readonly locale?: 'en' | 'zh'
   readonly sessionId?: string
   readonly displayId?: number
   readonly visible: boolean
   readonly snapPosition: ScreenBarSnapPosition
   readonly state: ScreenState
   readonly orbMode?: boolean
+  /** Whether the bar rests as its icon, collapsed explicitly or because the pointer is elsewhere. */
+  readonly docked: boolean
   readonly agentName?: string
   readonly stopHint?: boolean
   readonly shortcutLabel?: string
   readonly voiceProvider?: ScreenVoiceProviderWire
+  /** Latest task, thought, and operation of the bound work Session. */
+  readonly live?: ScreenLiveActivityWire
 }
 
 /** Narrow sandboxed API exposed by `screen-bar-preload.ts` to the bar renderer. */
@@ -70,7 +77,7 @@ export interface ScreenBarPreloadApi {
   }
   readonly audio: {
     readonly frames: {
-      send(frame: ArrayBuffer | Int16Array, metadata: ScreenAudioFrameMetadata): void
+      send(this: void, frame: ArrayBuffer | Int16Array, metadata: ScreenAudioFrameMetadata): void
     }
   }
 }

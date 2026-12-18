@@ -49,6 +49,7 @@ async function main(): Promise<void> {
   let stopping: Promise<void> | undefined
   const isStopping = (): boolean => stopping !== undefined
   const control: {
+    bootInjections?: () => readonly unknown[]
     updateTasks?: ReturnType<typeof installDesktopUpdateTaskControl>
     quitInspection?: ReturnType<typeof installDesktopQuitInspection>
   } = {}
@@ -66,6 +67,22 @@ async function main(): Promise<void> {
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
     if (message.type === 'shutdown') { void stop(); return }
+    if (message.type === 'boot-injections') {
+      if (!('requestId' in message) || !Number.isSafeInteger(message.requestId)) return
+      const reply = { type: 'boot-injections', requestId: message.requestId }
+      void (async () => {
+        let injections: readonly unknown[]
+        try {
+          if (stopping !== undefined || control.bootInjections === undefined) throw new Error('desktop web: Host is unavailable')
+          injections = control.bootInjections()
+        } catch (error) {
+          await send({ ...reply, injections: [], error: error instanceof Error ? error.message : String(error) })
+          return
+        }
+        await send({ ...reply, injections })
+      })().catch((error: unknown) => { console.error(error) })
+      return
+    }
     if (message.type === 'quit-inspection') {
       if (!('requestId' in message) || !Number.isSafeInteger(message.requestId)) return
       const requestId = message.requestId
@@ -107,6 +124,7 @@ async function main(): Promise<void> {
     }
   }
   if (isStopping()) return
+  control.bootInjections = () => ctx.webServer.collectIndexInjections()
   control.updateTasks = installDesktopUpdateTaskControl(ctx)
   control.quitInspection = installDesktopQuitInspection(ctx)
   installDesktopUpdateStatusEndpoint(ctx)

@@ -36,20 +36,6 @@ export interface ForegroundWindowProbeOptions {
 
 const DEFAULT_PROBE_TIMEOUT_MS = 800
 
-const MACOS_FOREGROUND_SCRIPT = [
-  'tell application "System Events"',
-  '  set frontApp to first application process whose frontmost is true',
-  '  set appName to name of frontApp',
-  '  set isFull to false',
-  '  try',
-  '    if (count of windows of frontApp) > 0 then',
-  '      set isFull to value of attribute "AXFullScreen" of window 1 of frontApp',
-  '    end if',
-  '  end try',
-  '  return appName & (ASCII character 9) & (isFull as text)',
-  'end tell',
-].join('\n')
-
 const WINDOWS_FOREGROUND_SCRIPT = [
   'Add-Type -TypeDefinition @"',
   'using System;',
@@ -148,7 +134,8 @@ export function readSystemIdleTime(getIdleTime: () => number): number {
  * Safely determine whether the active foreground window is currently fullscreen
  * without stealing focus or throwing on permission or platform errors.
  * Uses Electron's focused `BrowserWindow` directly when Orsus is active, and
- * falls back to a bounded-timeout OS probe when another application is foreground.
+ * falls back to a bounded-timeout OS probe on Windows and Linux when another application is foreground;
+ * macOS never spawns a probe.
  * @param options - Focused Electron window, platform, and optional probe overrides.
  * @returns Fullscreen status and optional foreground application name.
  */
@@ -170,10 +157,9 @@ export async function readForegroundWindowState(
     const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS
     const execProbe = options.execProbe ?? defaultExecProbe
 
-    if (platform === 'darwin') {
-      const stdout = await execProbe('osascript', ['-e', MACOS_FOREGROUND_SCRIPT], timeoutMs)
-      return parseTabOutput(stdout)
-    }
+    // macOS has no Apple Events probe: sending events to System Events triggers Automation prompts and
+    // denials in the signed app. Another application being foreground reports as not fullscreen.
+    if (platform === 'darwin') return { fullscreen: false }
 
     if (platform === 'win32') {
       const stdout = await execProbe(

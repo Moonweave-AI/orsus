@@ -16,9 +16,11 @@ import type {
 import { ScreenBarVoiceCapture } from './audio-worklet.ts'
 import {
   createScreenBarTranslator,
+  type ScreenBarKey,
   type ScreenBarLocaleId,
   type ScreenBarTranslate,
 } from './locales.ts'
+import { hasRequiredScreenPermissions } from './FirstUseSheet.tsx'
 import { ScreenBar } from './ScreenBar.tsx'
 import { SpeculativeVoiceController, type SpeculativeVoiceSnapshot } from './speculative-voice.ts'
 import {
@@ -40,6 +42,7 @@ export const CLIENT_DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioSampleRate: 16000,
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
+  liveTextMaxChars: 280,
 }
 
 /**
@@ -61,6 +64,7 @@ export function resolveClientScreenBarConfig(input: ScreenBarConfigInput = {}): 
     audioSampleRate: input.audioSampleRate ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.audioSampleRate,
     audioFrameMs: input.audioFrameMs ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.audioFrameMs,
     defaultAgentName: input.defaultAgentName ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName,
+    liveTextMaxChars: input.liveTextMaxChars ?? CLIENT_DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars,
   }
 }
 
@@ -68,7 +72,7 @@ export function resolveClientScreenBarConfig(input: ScreenBarConfigInput = {}): 
 export interface ScreenBarAppProps {
   /** Sandboxed preload bridge (`window.orsusScreenBar` in Electron, or a fake bridge in tests). */
   readonly bridge: ScreenBarPreloadBridge
-  /** Active UI locale (`'en'` or `'zh'`); ignored when `t` is supplied directly. */
+  /** Fallback UI locale for snapshots without a Desktop language. */
   readonly locale?: ScreenBarLocaleId
   /** Optional externally bound translator from `ctx.locale`. */
   readonly t?: ScreenBarTranslate
@@ -85,7 +89,7 @@ export interface ScreenBarAppProps {
 }
 
 const DEFAULT_SNAPSHOT: ScreenBarStateSnapshot = {
-  visible: true,
+  visible: false,
   snapPosition: 'center',
   state: { kind: 'ready', inputMode: 'voice' },
 }
@@ -107,7 +111,6 @@ export function ScreenBarApp({
   onSpeculativeChange,
 }: ScreenBarAppProps) {
   const config = useMemo(() => resolveClientScreenBarConfig(rawConfig), [rawConfig])
-  const t = useMemo(() => externalTranslate ?? createScreenBarTranslator(locale), [externalTranslate, locale])
   const internalStore = useMemo(
     () => externalStore ?? createScreenBarPreferencesStore({
       ...(typeof window === 'undefined' ? {} : { storage: window.localStorage }),
@@ -117,9 +120,18 @@ export function ScreenBarApp({
   )
 
   const [snapshot, setSnapshot] = useState<ScreenBarStateSnapshot>(initialSnapshot ?? DEFAULT_SNAPSHOT)
-  const [orbMode, setOrbMode] = useState(initialSnapshot?.orbMode ?? false)
+  const language = snapshot.locale ?? locale
+  const t = useMemo(() => externalTranslate ?? createScreenBarTranslator(language), [externalTranslate, language])
+  useEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
+  }, [language])
+  const collapsed = snapshot.orbMode === true
+  const iconShown = snapshot.docked ?? collapsed
   const [permissionsReport, setPermissionsReport] = useState<ScreenBarPermissionsReport | undefined>(undefined)
   const [firstUse, setFirstUse] = useState(() => internalStore.getSnapshot().firstUse)
+  const [commandError, setCommandError] = useState<ScreenBarKey>()
+  const [listening, setListening] = useState(false)
+  const [firstUseReady, setFirstUseReady] = useState(bridge.screen.state.getFirstUse === undefined)
   const [audioLevel, setAudioLevel] = useState(0)
   const [voiceSnapshot, setVoiceSnapshot] = useState<SpeculativeVoiceSnapshot>({
     interimText: '',
@@ -139,30 +151,36 @@ export function ScreenBarApp({
   const speculativeCallbackRef = useRef(onSpeculativeChange)
   speculativeCallbackRef.current = onSpeculativeChange
 
+  const send = useCallback((text: string) => {
+    setCommandError(undefined)
+    void bridge.screen.command.send(text).catch(() => { setCommandError('bar.promptFailed') })
+  }, [bridge])
+
+  const voiceAllowed = useRef(false)
   const voiceController = useMemo(() => new SpeculativeVoiceController({
     config,
     callbacks: {
       onSpeculativeStart: (text) => {
         speculativeCallbackRef.current?.({ kind: 'start', text })
-        void bridge.screen.command.send(text)
       },
       onSpeculativeCancel: (previousText) => {
         speculativeCallbackRef.current?.({ kind: 'cancel', text: previousText })
       },
       onSpeculativeCommit: (text) => {
         speculativeCallbackRef.current?.({ kind: 'commit', text })
+        send(text)
       },
       onSubmit: (text) => {
-        void bridge.screen.command.send(text)
+        send(text)
       },
       onSteer: (text) => {
-        void bridge.screen.command.send(text)
+        send(text)
       },
       onChange: (next) => {
         setVoiceSnapshot(next)
       },
     },
-  }), [bridge, config])
+  }), [config, send])
 
   useEffect(() => () => { voiceController.dispose() }, [voiceController])
 
@@ -177,45 +195,75 @@ export function ScreenBarApp({
   // Subscribe to preload screen state, first-use state, permissions, and voice transcript events.
   useEffect(() => {
     let active = true
+    let receivedState = false
+    let prior: ScreenBarStateSnapshot | undefined
+    let receivedPermissions = false
+    let receivedFirstUse = false
     void bridge.screen.state.get().then((initial) => {
-      if (!active) return
+      if (!active || receivedState) return
+      prior = initial
       setSnapshot(initial)
-      if (initial.orbMode !== undefined) setOrbMode(initial.orbMode)
       if (initial.voiceProvider !== undefined) {
         voiceController.handleVoiceEvent({ kind: 'provider', provider: initial.voiceProvider })
       }
     }).catch(() => undefined)
 
     const unsubState = bridge.screen.state.subscribe((next) => {
+      receivedState = true
       setSnapshot(next)
-      if (next.orbMode !== undefined) setOrbMode(next.orbMode)
-      if (next.state.kind !== 'working') setOrbMode(false)
+      if (next.state.kind === 'ready' && (prior?.state.kind !== 'ready' || !prior.visible || next.sessionId !== prior.sessionId)) {
+        setCommandError(undefined)
+      }
+      prior = next
       if (next.voiceProvider !== undefined) {
         voiceController.handleVoiceEvent({ kind: 'provider', provider: next.voiceProvider })
       }
     })
 
     const unsubVoice = bridge.screen.state.subscribeVoice?.((event) => {
+      if (event.kind === 'error') {
+        if (event.code === 'prompt-failed') {
+          setCommandError('bar.promptFailed')
+          return
+        }
+        if (event.code === 'screen-unavailable') {
+          setCommandError('bar.screenUnavailable')
+          return
+        }
+        if (event.code === 'review-unavailable') {
+          setCommandError('bar.reviewUnavailable')
+          return
+        }
+        voiceController.setInputMode('text')
+        voiceController.handleVoiceEvent(event)
+        return
+      }
+      if (event.kind !== 'provider' && !voiceAllowed.current) return
       voiceController.handleVoiceEvent(event)
     })
 
     const unsubPerms = bridge.screen.state.subscribePermissions?.((report) => {
+      receivedPermissions = true
       setPermissionsReport(report)
     })
 
     if (bridge.screen.state.getPermissions !== undefined) {
       void bridge.screen.state.getPermissions().then((report) => {
-        if (active) setPermissionsReport(report)
+        if (active && !receivedPermissions) setPermissionsReport(report)
       }).catch(() => undefined)
     }
 
     const unsubFirstUse = bridge.screen.state.subscribeFirstUse?.((next) => {
+      receivedFirstUse = true
       internalStore.syncFirstUse(next)
+      setFirstUseReady(true)
     })
 
     if (bridge.screen.state.getFirstUse !== undefined) {
       void bridge.screen.state.getFirstUse().then((next) => {
-        if (active) internalStore.syncFirstUse(next)
+        if (!active || receivedFirstUse) return
+        internalStore.syncFirstUse(next)
+        setFirstUseReady(true)
       }).catch(() => undefined)
     }
 
@@ -228,24 +276,35 @@ export function ScreenBarApp({
     }
   }, [bridge, internalStore, voiceController])
 
+  const mode = snapshot.state.kind === 'ready' || snapshot.state.kind === 'teaching' ? snapshot.state.inputMode : undefined
+  useEffect(() => {
+    if (mode) voiceController.setInputMode(mode)
+  }, [mode, voiceController])
+
   // Mirror bar state kind into SpeculativeVoiceController.
   useEffect(() => {
     voiceController.setBarStateKind(snapshot.state.kind)
   }, [snapshot.state.kind, voiceController])
 
   // Manage AudioWorklet microphone capture lifecycle according to visibility, state, and voice mode.
-  const shouldListen = !disableAudioCapture
-    && snapshot.visible
-    && !orbMode
+  const canReceiveVoice = snapshot.visible
+    && !collapsed
+    && firstUseReady
     && !firstUse.show
-    && voiceSnapshot.inputMode === 'voice'
+    && (permissionsReport !== undefined || bridge.screen.state.getPermissions === undefined)
+    && hasRequiredScreenPermissions(permissionsReport)
+    && !permissionsReport?.permissions.some(row => row.kind === 'microphone' && (row.status === 'denied' || row.status === 'restricted'))
     && (snapshot.state.kind === 'ready' || snapshot.state.kind === 'teaching' || snapshot.state.kind === 'working')
+
+  voiceAllowed.current = canReceiveVoice
+  const shouldListen = !disableAudioCapture && canReceiveVoice && voiceSnapshot.inputMode === 'voice'
 
   useEffect(() => {
     if (!shouldListen) {
       const existing = captureRef.current
       captureRef.current = undefined
       if (existing !== undefined) void existing.dispose()
+      setListening(false)
       setAudioLevel(0)
       return
     }
@@ -259,29 +318,57 @@ export function ScreenBarApp({
         setAudioLevel(level)
         voiceController.updateAudioEnergy(level)
       },
-      onError: (code, message) => {
-        voiceController.handleVoiceEvent({ kind: 'error', code, message })
+      onError: (code) => {
+        if (captureRef.current !== capture) return
+        voiceController.setInputMode('text')
+        setListening(false)
+        voiceController.handleVoiceEvent({ kind: 'error', code, message: code })
       },
     })
     captureRef.current = capture
-    void capture.start()
+    void capture.start().then(() => {
+      if (captureRef.current === capture) setListening(capture.isActive)
+    })
     return () => {
       if (captureRef.current === capture) captureRef.current = undefined
       void capture.dispose()
     }
   }, [bridge.audio.frames, config.audioFrameMs, config.audioSampleRate, config.waveformFps, shouldListen, voiceController])
 
-  // Synchronize compact orb window sizing with Electron main process whenever orbMode toggles.
+  // Incoming snapshots acknowledge a resize. Only user actions can request another one.
+  const requestOrb = useCallback((enabled: boolean): void => {
+    // When hover alone separates the icon from the explicit collapsed flag, the toggle stays in the bar window.
+    if (enabled === collapsed) {
+      if (enabled) bridge.screen.state.collapseDock?.()
+      else bridge.screen.state.expandDock?.()
+      return
+    }
+    const kind = snapshot.state.kind
+    if (kind === 'working' || kind === 'paused' || kind === 'teaching') {
+      if (enabled) void bridge.screen.command.hide()
+      else void bridge.screen.command.show()
+    } else if (snapshot.state.kind === 'finished') {
+      // A completed task has no live session to show or hide.
+      if (bridge.screen.state.setOrbMode) bridge.screen.state.setOrbMode(enabled)
+      else setSnapshot(current => ({ ...current, orbMode: enabled }))
+    }
+  }, [bridge, collapsed, snapshot.state.kind])
+
+  // Speech heard while the bar rests as its icon opens it so the person sees the words.
   useEffect(() => {
-    bridge.screen.state.setOrbMode?.(orbMode)
-  }, [bridge, orbMode])
+    if (snapshot.docked === true && !collapsed && voiceSnapshot.interimText.trim() !== '') bridge.screen.state.expandDock?.()
+  }, [bridge, collapsed, snapshot.docked, voiceSnapshot.interimText])
+
+  const handleHoldChange = useCallback((held: boolean): void => {
+    bridge.screen.state.setDockHold?.(held)
+  }, [bridge])
 
   // Global keyboard shortcuts inside the bar window: ⌘D push-to-talk / toggle and ⌃⌥Space orb toggle.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.ctrlKey && event.altKey && event.code === 'Space') {
         event.preventDefault()
-        setOrbMode(prev => !prev)
+        if (!event.repeat) requestOrb(!iconShown)
         return
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
@@ -300,7 +387,7 @@ export function ScreenBarApp({
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [voiceController])
+  }, [iconShown, requestOrb, voiceController])
 
   const handleOpenPermissionSettings = useCallback((kind: Parameters<NonNullable<ScreenBarPreloadBridge['screen']['command']['openPermissionSettings']>>[0]) => {
     void bridge.screen.command.openPermissionSettings?.(kind).then((report) => {
@@ -324,28 +411,44 @@ export function ScreenBarApp({
     }).catch(() => undefined)
   }, [bridge])
 
+  const handleRevealApp = useCallback(() => {
+    void bridge.screen.command.revealApp?.().then((report) => {
+      setPermissionsReport(report)
+    }).catch(() => undefined)
+  }, [bridge])
+
+  const handleRelaunchApp = useCallback(() => {
+    void bridge.screen.command.relaunchApp?.().catch(() => undefined)
+  }, [bridge])
+
   const handlePermissionsPollingChange = useCallback((active: boolean) => {
     bridge.screen.state.setPermissionsSheetVisible?.(active)
   }, [bridge])
 
   const handleCompleteFirstUse = useCallback(() => {
-    internalStore.completeFirstUse()
-    void bridge.screen.command.completeFirstUse?.().catch(() => undefined)
+    const completion = bridge.screen.command.completeFirstUse?.()
+    if (!completion) {
+      internalStore.completeFirstUse()
+      return
+    }
+    void completion.then(() => {
+      internalStore.completeFirstUse()
+      setCommandError(undefined)
+    }).catch(() => { setCommandError('bar.screenUnavailable') })
   }, [bridge, internalStore])
 
   const handleDismissFirstUse = useCallback(() => {
-    internalStore.dismissFirstUseTemporarily()
-    void bridge.screen.command.hide().catch(() => undefined)
-  }, [bridge, internalStore])
+    // Keep setup active until the window is hidden. Clearing it here can start microphone capture.
+    void bridge.screen.command.hide().catch(() => { setCommandError('bar.screenUnavailable') })
+  }, [bridge])
 
   const handleShowFirstUseAgain = useCallback(() => {
     internalStore.showFirstUseAgain()
     void bridge.screen.command.showFirstUseAgain?.().catch(() => undefined)
   }, [bridge, internalStore])
 
-  const handleIllDoIt = useCallback((approvalId: string) => {
-    void bridge.screen.command.pin(true).catch(() => undefined)
-    void bridge.screen.command.deny(approvalId).catch(() => undefined)
+  const handleIllDoIt = useCallback(() => {
+    void bridge.screen.command.pin(true).catch(() => { setCommandError('bar.reviewUnavailable') })
   }, [bridge])
 
   const handleSheetHeightChange = useCallback((height: number) => {
@@ -378,28 +481,30 @@ export function ScreenBarApp({
   return (
     <ScreenBar
       state={snapshot.state}
+      live={snapshot.live}
+      commandError={commandError === undefined ? undefined : t(commandError)}
       snapPosition={snapshot.snapPosition}
       agentName={snapshot.agentName ?? config.defaultAgentName}
       t={t}
       config={config}
-      orbMode={orbMode}
+      orbMode={iconShown}
       stopHint={snapshot.stopHint === true}
       {...(snapshot.shortcutLabel === undefined ? {} : { shortcutLabel: snapshot.shortcutLabel })}
       inputMode={voiceSnapshot.inputMode}
       voice={{
-        listening: voiceSnapshot.inputMode === 'voice',
+        listening: shouldListen && listening,
         level: audioLevel,
         interimText: voiceSnapshot.interimText,
         ...(voiceSnapshot.speculativeText === undefined ? {} : { speculativeText: voiceSnapshot.speculativeText }),
         ...(activeProvider === undefined ? {} : { provider: activeProvider }),
-        ...(voiceSnapshot.errorMessage === undefined ? {} : { errorMessage: voiceSnapshot.errorMessage }),
+        ...(voiceSnapshot.errorMessage === undefined ? {} : { errorMessage: t('bar.voiceRetry') }),
       }}
       focusInput={snapshot.state.kind === 'ready' || snapshot.state.kind === 'teaching'}
       showFirstUse={firstUse.show}
       {...(permissionsReport === undefined ? {} : { permissionsReport })}
       onSubmit={(text) => {
         voiceController.reset()
-        void bridge.screen.command.send(text)
+        send(text)
       }}
       onDismissTeaching={() => {
         void bridge.screen.command.newTask()
@@ -418,13 +523,9 @@ export function ScreenBarApp({
         voiceController.reset()
         void bridge.screen.command.hide()
       }}
-      onCollapseOrb={() => {
-        setOrbMode(true)
-      }}
-      onExpandOrb={() => {
-        setOrbMode(false)
-        void bridge.screen.command.show()
-      }}
+      onCollapseOrb={() => { requestOrb(true) }}
+      onExpandOrb={() => { requestOrb(false) }}
+      onHoldChange={handleHoldChange}
       onOpenConversation={() => {
         void bridge.screen.command.openConversation(snapshot.sessionId)
       }}
@@ -449,6 +550,8 @@ export function ScreenBarApp({
       onOpenPermissionSettings={handleOpenPermissionSettings}
       onPromptPermission={handlePromptPermission}
       onRefreshPermissions={handleRefreshPermissions}
+      {...(bridge.screen.command.revealApp === undefined ? {} : { onRevealApp: handleRevealApp })}
+      {...(bridge.screen.command.relaunchApp === undefined ? {} : { onRelaunchApp: handleRelaunchApp })}
       onPermissionsPollingChange={handlePermissionsPollingChange}
       onCompleteFirstUse={handleCompleteFirstUse}
       onDismissFirstUse={handleDismissFirstUse}

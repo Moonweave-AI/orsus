@@ -126,7 +126,11 @@ describe('cua-release-smoke (DP-5)', () => {
     )) as Record<string, unknown>
     const ok = verifySpeechManifest(realManifest)
     expect(ok.version).toBe(1)
-    expect(ok.assetCount).toBe(5)
+    expect(ok.assetCount).toBe(9)
+    expect(() => verifySpeechManifest({ ...realManifest, finalRecognizer: {} })).toThrow(/finalRecognizer.model/)
+    const missing = structuredClone(realManifest) as { transducer: { fp32Output?: object } }
+    delete missing.transducer.fp32Output
+    expect(() => verifySpeechManifest(missing)).toThrow(/fp32Output.decoder/)
 
     const badManifest = structuredClone(realManifest) as { vad: { sha256: string } }
     badManifest.vad.sha256 = 'not-a-valid-sha256'

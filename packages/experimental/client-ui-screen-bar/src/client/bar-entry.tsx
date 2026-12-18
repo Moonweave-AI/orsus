@@ -14,7 +14,7 @@ import type { ScreenBarPreferencesStore } from './store.ts'
 export interface MountScreenBarAppOptions {
   /** Preload bridge; defaults to `window.orsusScreenBar`. */
   readonly bridge?: ScreenBarPreloadBridge
-  /** Active UI locale; defaults to `'zh'` for Chinese navigator languages and `'en'` otherwise. */
+  /** Fallback locale when the Desktop snapshot has no preference. Defaults to the browser language. */
   readonly locale?: ScreenBarLocaleId
   /** Optional validated timing/audio overrides. */
   readonly config?: ScreenBarConfigInput

@@ -52,15 +52,10 @@ export function ReviewCard({
   onIllDoIt,
   onDetails,
 }: ReviewCardProps) {
-  const allowButtonRef = useRef<HTMLButtonElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
-    if (review.canDecide) {
-      allowButtonRef.current?.focus()
-    } else {
-      containerRef.current?.focus()
-    }
+    containerRef.current?.focus()
   }, [approvalId, review.canDecide])
 
   useEffect(() => {
@@ -71,7 +66,7 @@ export function ReviewCard({
         event.stopPropagation()
         return
       }
-      if (!review.canDecide || isEditableTarget(event.target)) return
+      if (!review.canDecide || event.repeat || event.isComposing || isEditableTarget(event.target)) return
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault()
         onApprove(approvalId)
@@ -95,7 +90,7 @@ export function ReviewCard({
       className={css.reviewCard}
       role="dialog"
       aria-label={t('bar.reviewCardGroup')}
-      tabIndex={review.canDecide ? undefined : -1}
+      tabIndex={-1}
       data-screen-bar-review={approvalId}
     >
       <div className={css.reviewHeader}>
@@ -142,7 +137,6 @@ export function ReviewCard({
       {review.canDecide ? (
         <div className={css.actionRow}>
           <button
-            ref={allowButtonRef}
             type="button"
             className={css.actionButton}
             data-variant="primary"

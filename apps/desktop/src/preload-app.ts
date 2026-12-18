@@ -2,7 +2,14 @@
 
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@moonweaveai/orsus-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation, type ForegroundWindowState } from './ipc.ts'
+import {
+  DESKTOP_IPC,
+  SCHEME,
+  type DesktopScreenStatus,
+  type DesktopUpdatePresentation,
+  type DshDesktopProductApi,
+  type ForegroundWindowState,
+} from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
@@ -71,8 +78,10 @@ function createProductApi(): DshDesktopProductApi {
     screen: {
       open: detail => ipcRenderer.invoke(DESKTOP_IPC.screenOpen, detail) as Promise<void>,
       isActive: () => ipcRenderer.invoke(DESKTOP_IPC.screenIsActive) as Promise<boolean>,
+      status: () => ipcRenderer.invoke(DESKTOP_IPC.screenStatus) as Promise<DesktopScreenStatus>,
+      stop: () => ipcRenderer.invoke(DESKTOP_IPC.screenStop) as Promise<void>,
       subscribe(listener) {
-        const handle = (_event: Electron.IpcRendererEvent, state: { readonly active: boolean }): void => { listener(state) }
+        const handle = (_event: Electron.IpcRendererEvent, state: Parameters<typeof listener>[0]): void => { listener(state) }
         ipcRenderer.on(DESKTOP_IPC.screenStateChanged, handle)
         return () => { ipcRenderer.off(DESKTOP_IPC.screenStateChanged, handle) }
       },

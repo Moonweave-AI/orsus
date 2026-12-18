@@ -34,6 +34,8 @@ export interface ScreenBarPluginConfig {
   readonly audioFrameMs: number
   /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
   readonly defaultAgentName: string
+  /** Most characters of each live task or thought text sent to the bar and the Orsus window. */
+  readonly liveTextMaxChars: number
 }
 
 /** Default configuration values matching design budgets and voice endpointing specs. */
@@ -50,6 +52,7 @@ export const DEFAULT_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioSampleRate: 16000,
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
+  liveTextMaxChars: 280,
 }
 
 /** Schemastery schema validating deployment overrides from `cordis.yml`. */
@@ -66,6 +69,7 @@ export const Config: z<ScreenBarPluginConfig> = z.object({
   audioSampleRate: z.union([z.const(16000), z.const(24000), z.const(48000)]).default(DEFAULT_SCREEN_BAR_CONFIG.audioSampleRate),
   audioFrameMs: z.number().min(10).max(100).default(DEFAULT_SCREEN_BAR_CONFIG.audioFrameMs),
   defaultAgentName: z.string().min(1).default(DEFAULT_SCREEN_BAR_CONFIG.defaultAgentName),
+  liveTextMaxChars: z.natural().min(40).max(2000).default(DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars),
 })
 
 const VALID_SAMPLE_RATES = new Set<number>([16000, 24000, 48000])
@@ -155,5 +159,11 @@ export function resolveScreenBarConfig(input: ScreenBarConfigInput = {}): Resolv
       'audioFrameMs',
     ),
     defaultAgentName,
+    liveTextMaxChars: Math.round(assertRange(
+      input.liveTextMaxChars ?? DEFAULT_SCREEN_BAR_CONFIG.liveTextMaxChars,
+      40,
+      2000,
+      'liveTextMaxChars',
+    )),
   }
 }

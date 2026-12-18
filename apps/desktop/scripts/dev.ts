@@ -410,6 +410,24 @@ export function convergeDevelopmentHome(
 }
 
 /**
+ * Prepare the development home. Only the standard instance imports historical files and credentials.
+ * @param directory - Standard development directory for this checkout.
+ * @param environment - Harness and Electron storage overrides.
+ * @param options - Sources for the standard instance.
+ * @returns Resolved development instance directories.
+ */
+export function prepareDevelopmentLocations(
+  directory: string,
+  environment: NodeJS.ProcessEnv,
+  options: DevelopmentHomeConvergenceOptions,
+): DevelopmentLocations {
+  const locations = resolveDevelopmentLocations(directory, environment)
+  if (locations.isolated) mkdirSync(locations.home, { recursive: true, mode: 0o700 })
+  else convergeDevelopmentHome(locations.home, options)
+  return locations
+}
+
+/**
  * Wire the workspace's experimental org-system profile into the development desktop profile.
  * Preserves existing user-added bundles, `cordis.patch.yml`, and `pnpm-workspace.yaml`.
  * @param home - Development Harness home (`ORSUS_HOME`).
@@ -595,8 +613,7 @@ async function main(): Promise<void> {
       { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }).trim(),
     pnpmVersion,
   }
-  const locations = resolveDevelopmentLocations(DEVELOPMENT_ROOT, process.env)
-  convergeDevelopmentHome(locations.home, { repositoryRoot: REPOSITORY_ROOT })
+  const locations = prepareDevelopmentLocations(DEVELOPMENT_ROOT, process.env, { repositoryRoot: REPOSITORY_ROOT })
   const projectDir = join(locations.directory, 'project')
   const targetBuild = resolveDesktopBuildTarget()
   prepareDevelopmentProject({

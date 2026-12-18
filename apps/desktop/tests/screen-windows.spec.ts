@@ -33,6 +33,15 @@ import {
   type DesktopScreenTimingEntry,
 } from '../src/screen-shell.ts'
 import {
+  SCREEN_WINDOW_LEVEL_BY_STATE,
+  screenWindowLevelForState,
+} from '../src/screen-window-level.ts'
+import {
+  createScreenWindowTraceFromEnv,
+  SCREEN_WINDOW_TRACE_ENV,
+  ScreenWindowTrace,
+} from '../src/screen-window-trace.ts'
+import {
   ScreenOverlayWindowManager,
   serveScreenOverlayDocument,
   type ScreenOverlayBrowserWindowLike,
@@ -151,7 +160,7 @@ const DISPLAY_SECONDARY: ScreenDisplayInfo = {
 }
 
 describe('ScreenBarWindow', () => {
-  it('pre-creates one hidden frameless transparent window with content protection and screen-saver level', () => {
+  it('pre-creates one hidden frameless transparent window with content protection and no always-on-top level until shown', () => {
     const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
     const ipc = createFakeIpcMain()
     const created: FakeBrowserWindow[] = []
@@ -172,11 +181,12 @@ describe('ScreenBarWindow', () => {
     expect(win.options).toMatchObject({
       width: DEFAULT_SCREEN_BAR_PILL_WIDTH,
       height: DEFAULT_SCREEN_BAR_PILL_HEIGHT,
+      type: 'panel',
       show: false,
       frame: false,
       transparent: true,
       resizable: false,
-      skipTaskbar: true,
+      skipTaskbar: false,
       hasShadow: false,
       focusable: true,
       webPreferences: {
@@ -187,8 +197,8 @@ describe('ScreenBarWindow', () => {
         webSecurity: true,
       },
     })
-    expect(win.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver')
-    expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true })
+    expect(win.setAlwaysOnTop).not.toHaveBeenCalled()
+    expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     expect(win.setContentProtection).toHaveBeenCalledWith(true)
     expect(win.loadedUrls).toEqual([SCREEN_BAR_URL])
     expect(bar.isVisible).toBe(false)
@@ -206,7 +216,7 @@ describe('ScreenBarWindow', () => {
     expect(screen.listenerCount('display-removed')).toBe(0)
   })
 
-  it('uses showInactive and never steals focus while working or paused, focusing only for ready/teaching text input or review', () => {
+  it('uses showInactive and never steals focus while working or paused, focusing only for explicit ready/teaching input requests or review', () => {
     const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
     const ipc = createFakeIpcMain()
     let win!: FakeBrowserWindow
@@ -221,6 +231,7 @@ describe('ScreenBarWindow', () => {
       },
     })
     expect(win.setVisibleOnAllWorkspaces).not.toHaveBeenCalled()
+    expect(win.options).not.toHaveProperty('type')
 
     // Opening in idle/voice-ready uses showInactive and does not steal focus.
     bar.show()
@@ -240,20 +251,22 @@ describe('ScreenBarWindow', () => {
 
     // Transitioning into review focuses the bar so ⌘↵ / D shortcuts work.
     bar.setState({ kind: 'review', approval: 'appr-1' })
+    bar.setState({ kind: 'review', approval: 'appr-1' })
     expect(win.focus).toHaveBeenCalledTimes(1)
 
-    // Transitioning into ready text input or teaching text input focuses the bar.
+    // A ready or teaching state change alone never focuses the bar, even in text input mode.
     bar.setState({ kind: 'ready', inputMode: 'text' })
-    expect(win.focus).toHaveBeenCalledTimes(2)
-    bar.setState({ kind: 'teaching', marks: [], inputMode: 'voice' })
-    expect(win.focus).toHaveBeenCalledTimes(2)
+    expect(win.focus).toHaveBeenCalledTimes(1)
+    bar.setState({ kind: 'teaching', marks: [], inputMode: 'text' })
+    expect(win.focus).toHaveBeenCalledTimes(1)
+    // An explicit request (click into the text field) does.
     expect(bar.requestInputFocus()).toBe(true)
-    expect(win.focus).toHaveBeenCalledTimes(3)
+    expect(win.focus).toHaveBeenCalledTimes(2)
 
     // Finished state never steals focus.
     bar.setState({ kind: 'finished', outcome: 'done' }, { focusInput: true })
     expect(bar.requestInputFocus()).toBe(false)
-    expect(win.focus).toHaveBeenCalledTimes(3)
+    expect(win.focus).toHaveBeenCalledTimes(2)
 
     bar.dispose()
   })
@@ -346,9 +359,24 @@ describe('ScreenBarWindow', () => {
     expect(Object.keys(api.screen)).toEqual(['state', 'command'])
     expect(Object.keys(api.audio)).toEqual(['frames'])
 
-    expect(await api.screen.state.get()).toMatchObject({ visible: false, state: { kind: 'idle' } })
+    expect(await api.screen.state.get()).toMatchObject({ visible: false, state: { kind: 'idle' }, docked: false })
+    // Without an eligible state the dock messages change nothing.
+    api.screen.state.expandDock()
+    api.screen.state.collapseDock()
+    api.screen.state.setDockHold(true)
+    api.screen.state.setDockHold(false)
+    expect(bar.isCompact).toBe(false)
+    bar.show()
     await api.screen.command.send('Open calendar')
     await api.screen.command.snapPosition('right')
+    const evidence = { question: 'Send?', whatGoesOut: { summary: 'Calendar' }, canDecide: true }
+    bar.setState({ kind: 'review', approval: 'appr-7' })
+    await api.screen.command.approve('appr-7')
+    bar.setState({ kind: 'review', approval: 'appr-7', review: { ...evidence, approvalId: 'appr-7', canDecide: false } })
+    await api.screen.command.approve('appr-7')
+    bar.setState({ kind: 'review', approval: 'appr-7', review: { ...evidence, approvalId: 'appr-7' } })
+    await api.screen.command.approve('appr-7')
+    bar.setState({ kind: 'review', approval: 'appr-8', review: { ...evidence, approvalId: 'appr-8' } })
     await api.screen.command.approve('appr-7')
     await api.screen.command.deny('appr-8')
     await api.screen.command.pin(true)
@@ -368,6 +396,9 @@ describe('ScreenBarWindow', () => {
     ])
 
     const pcm = new Int16Array([100, -250, 32767, -32768])
+    api.audio.frames.send(pcm, { streamId: 5, sequence: 0, sampleRate: 16000, channels: 1 })
+    expect(packets).toHaveLength(0)
+    bar.show()
     api.audio.frames.send(pcm, { streamId: 5, sequence: 1, sampleRate: 16000, channels: 1 })
     expect(packets).toHaveLength(1)
     const decoded = decodeScreenAudioFrame(packets[0]!)
@@ -422,12 +453,157 @@ describe('ScreenBarWindow', () => {
     expect(bar.bounds).toEqual({ x: 3904, y: 8, width: 560, height: 56 })
 
     // Collapsing to orb mode shrinks window to 56x56 snapped to top-right so rest of top edge is click-through.
+    bar.show()
     bar.setState({ kind: 'working' })
     expect(bar.setOrbMode(true)).toEqual({ x: 4408, y: 8, width: 56, height: 56 })
     // Expanding restores full 560px width.
     expect(bar.setOrbMode(false)).toEqual({ x: 3904, y: 8, width: 560, height: 56 })
 
     bar.dispose()
+  })
+
+  it('rests as a 56x56 icon while the pointer is away and opens to the full bar on hover, hold, or request', () => {
+    class PointerScreenFacade extends FakeScreenFacade {
+      point = { x: 0, y: 900 }
+      getCursorScreenPoint(): { readonly x: number; readonly y: number } { return this.point }
+    }
+    const screen = new PointerScreenFacade([DISPLAY_PRIMARY])
+    const ipc = createFakeIpcMain()
+    let now = 10_000
+    let poll: (() => void) | undefined
+    const presentationChanges = vi.fn()
+    let win!: FakeBrowserWindow
+    const bar = new ScreenBarWindow({
+      preloadPath: '/app/lib/screen-bar-preload.cjs',
+      firstUseCompleted: true,
+      screenFacade: screen,
+      ipcMainFacade: ipc.facade,
+      now: () => now,
+      dock: { pollMs: 100, expandDelayMs: 0, collapseDelayMs: 0, agentQuietMs: 500 },
+      dockTimers: {
+        setInterval: (callback) => { poll = callback; return 'poll' },
+        clearInterval: () => { poll = undefined },
+      },
+      onPresentationChange: presentationChanges,
+      createWindow: (options) => {
+        win = new FakeBrowserWindow(options)
+        return win
+      },
+    })
+    const ownedEvent = { sender: win.webContents, senderFrame: win.webContents.mainFrame }
+    const unownedEvent = { sender: {}, senderFrame: { url: 'https://evil.example/' } }
+    const tick = (point: { readonly x: number; readonly y: number }): void => {
+      screen.point = point
+      now += 100
+      poll?.()
+    }
+    const ICON = { x: 932, y: 40, width: 56, height: 56 }
+    const FULL = { x: 680, y: 40, width: 560, height: 56 }
+    const ON_BAR = { x: 950, y: 60 }
+    const AWAY = { x: 10, y: 900 }
+
+    bar.show()
+    bar.setState({ kind: 'ready' })
+    expect(bar.isTrackingPointer).toBe(false)
+    bar.setState({ kind: 'working' })
+    expect(bar.isTrackingPointer).toBe(true)
+    expect(bar.bounds).toEqual(FULL)
+
+    tick(AWAY)
+    expect(bar.isCompact).toBe(true)
+    expect(bar.bounds).toEqual(ICON)
+    expect(bar.snapshot()).toMatchObject({ docked: true })
+    expect(win.webContents.send).toHaveBeenLastCalledWith(SCREEN_BAR_IPC.stateChanged, expect.objectContaining({ docked: true }))
+    expect(presentationChanges).toHaveBeenCalledOnce()
+
+    tick(ON_BAR)
+    expect(bar.isCompact).toBe(false)
+    expect(bar.bounds).toEqual(FULL)
+    expect(bar.snapshot()).toMatchObject({ docked: false })
+
+    // Agent pointer actions do not open the icon until the quiet period ends.
+    tick(AWAY)
+    bar.noteAgentPointer()
+    tick(ON_BAR)
+    expect(bar.isCompact).toBe(true)
+    now += 500
+    tick(ON_BAR)
+    expect(bar.isCompact).toBe(false)
+
+    // A draft or focused input holds the open bar; malformed and unowned hold messages are ignored.
+    ipc.emit('orsus-screen-bar:dock-hold', ownedEvent, true)
+    ipc.emit('orsus-screen-bar:dock-hold', ownedEvent, 'yes')
+    ipc.emit('orsus-screen-bar:dock-hold', unownedEvent, false)
+    tick(AWAY)
+    expect(bar.isCompact).toBe(false)
+    ipc.emit('orsus-screen-bar:dock-hold', ownedEvent, false)
+    tick(AWAY)
+    expect(bar.isCompact).toBe(true)
+
+    // Clicking the icon opens it and keeps it open until the pointer has visited the bar.
+    ipc.emit('orsus-screen-bar:dock-expand', unownedEvent)
+    expect(bar.isCompact).toBe(true)
+    ipc.emit('orsus-screen-bar:dock-expand', ownedEvent)
+    expect(bar.isCompact).toBe(false)
+    tick(AWAY)
+    expect(bar.isCompact).toBe(false)
+    bar.expandDock()
+    expect(bar.bounds).toEqual(FULL)
+
+    // An explicit collapse stays an icon under the pointer; hover after leaving opens it; collapse docks it again.
+    expect(bar.setOrbMode(true)).toEqual(ICON)
+    tick(ON_BAR)
+    expect(bar.isCompact).toBe(true)
+    tick(AWAY)
+    tick(ON_BAR)
+    expect(bar.isCompact).toBe(false)
+    expect(bar.isOrbMode).toBe(true)
+    ipc.emit('orsus-screen-bar:dock-collapse', unownedEvent)
+    expect(bar.isCompact).toBe(false)
+    ipc.emit('orsus-screen-bar:dock-collapse', ownedEvent)
+    expect(bar.isCompact).toBe(true)
+    bar.collapseDock()
+    expect(bar.dragAlongTopRail(980, 28)).toMatchObject({ width: 56, height: 56 })
+    expect(bar.setOrbMode(false)).toEqual(FULL)
+    tick(ON_BAR)
+    tick(AWAY)
+    expect(bar.isCompact).toBe(true)
+
+    // Setup and hidden bars never dock.
+    bar.showFirstUseAgain()
+    expect(bar.isCompact).toBe(false)
+    expect(bar.isTrackingPointer).toBe(false)
+    bar.completeFirstUse()
+    expect(bar.isTrackingPointer).toBe(true)
+    tick(AWAY)
+    expect(bar.isCompact).toBe(true)
+    bar.hide()
+    expect(bar.isCompact).toBe(false)
+    expect(bar.isTrackingPointer).toBe(false)
+    bar.show()
+    expect(bar.isTrackingPointer).toBe(true)
+    bar.setOrbMode(true)
+    bar.hide()
+    expect(bar.bounds).toEqual(FULL)
+    bar.show()
+    expect(bar.bounds).toEqual(ICON)
+
+    // A failing presentation listener does not stop the window from changing layout.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    presentationChanges.mockImplementationOnce(() => { throw new Error('tray') })
+    tick(AWAY)
+    tick(ON_BAR)
+    expect(bar.bounds).toEqual(FULL)
+    expect(error).toHaveBeenCalledWith('screen bar: presentation listener failed', expect.any(Error))
+    error.mockRestore()
+
+    bar.dispose()
+    expect(bar.isTrackingPointer).toBe(false)
+    expect(ipc.listeners.get('orsus-screen-bar:dock-expand')?.size).toBe(0)
+    expect(ipc.listeners.get('orsus-screen-bar:dock-collapse')?.size).toBe(0)
+    expect(ipc.listeners.get('orsus-screen-bar:dock-hold')?.size).toBe(0)
+    bar.expandDock()
+    bar.collapseDock()
   })
 })
 
@@ -460,7 +636,7 @@ describe('ScreenOverlayWindowManager', () => {
         transparent: true,
         frame: false,
         focusable: false,
-        skipTaskbar: true,
+        skipTaskbar: false,
         hasShadow: false,
         webPreferences: {
           preload: '/app/lib/screen-overlay-preload.cjs',
@@ -471,8 +647,8 @@ describe('ScreenOverlayWindowManager', () => {
         },
       })
       expect(win.setIgnoreMouseEvents).toHaveBeenCalledWith(true)
-      expect(win.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver')
-      expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true })
+      expect(win.setAlwaysOnTop).not.toHaveBeenCalled()
+      expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
       expect(win.setContentProtection).toHaveBeenCalledWith(true)
       expect(win.loadedUrls).toEqual([SCREEN_OVERLAY_URL])
     }
@@ -484,6 +660,7 @@ describe('ScreenOverlayWindowManager', () => {
     )
     expect(created[0]!.showInactive).not.toHaveBeenCalled()
     expect(created[1]!.showInactive).toHaveBeenCalledTimes(1)
+    expect(created[1]!.setAlwaysOnTop).toHaveBeenCalledWith(true, 'status')
     const lastSend = created[1]!.webContents.send.mock.lastCall
     expect(lastSend?.[0]).toBe(SCREEN_OVERLAY_IPC.update)
     const sentPayload = lastSend?.[1] as ScreenOverlayUpdatePayload
@@ -492,6 +669,17 @@ describe('ScreenOverlayWindowManager', () => {
       state: { kind: 'working' },
       activity: { kind: 'click', label: 'Submit', point: { x: 400, y: 300 } },
     })
+
+    // State refreshes preserve the latest cursor without replaying click ripples.
+    manager.updateState({ kind: 'working', step: { label: 'Submitted' } })
+    expect(created[1]!.webContents.send.mock.lastCall?.[1]).toMatchObject({
+      activity: { kind: 'move', point: { x: 400, y: 300 } },
+    })
+    manager.updateState({
+      kind: 'review', approval: 'a1',
+      review: { approvalId: 'a1', question: 'Send?', whatGoesOut: { summary: 'Private' }, canDecide: true },
+    })
+    expect(created[1]!.webContents.send.mock.lastCall?.[1]).not.toHaveProperty('state.review')
 
     // Display added creates a third overlay.
     const thirdDisplay: ScreenDisplayInfo = {
@@ -528,6 +716,10 @@ describe('ScreenOverlayWindowManager', () => {
     // Returning to idle hides all overlays.
     manager.updateState({ kind: 'idle' })
     expect(manager.snapshots().every(item => !item.visible)).toBe(true)
+
+    manager.updateState({ kind: 'working' })
+    expect(created[0]!.webContents.send.mock.lastCall?.[1]).not.toHaveProperty('activity.point')
+    manager.updateState({ kind: 'idle' })
 
     // Overlay canvas HTML uses requestAnimationFrame and respects prefers-reduced-motion without React.
     const response = serveScreenOverlayDocument(new Request(SCREEN_OVERLAY_URL))
@@ -618,5 +810,150 @@ describe('ScreenOverlayWindowManager', () => {
     } finally {
       infoSpy.mockRestore()
     }
+  })
+})
+
+describe('screen window level policy', () => {
+  const alwaysOnTopLevels = (...windows: FakeBrowserWindow[]): unknown[] =>
+    windows.flatMap(win => win.setAlwaysOnTop.mock.calls.map((call: readonly unknown[]): unknown => call.length === 1 ? call[0] : call[1]))
+
+  it('maps every session state to floating except working, which uses status', () => {
+    const kinds = ['idle', 'ready', 'teaching', 'working', 'paused', 'review', 'finished'] as const
+    expect(Object.fromEntries(kinds.map(kind => [kind, SCREEN_WINDOW_LEVEL_BY_STATE[kind]]))).toEqual({
+      idle: 'floating', ready: 'floating', teaching: 'floating', working: 'status',
+      paused: 'floating', review: 'floating', finished: 'floating',
+    })
+    expect(screenWindowLevelForState({ kind: 'working' })).toBe('status')
+    expect(screenWindowLevelForState({ kind: 'ready' })).toBe('floating')
+  })
+
+  it('shows no overlay in ready unless marks exist, raises it while working, and lowers it when finished', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    const created: FakeBrowserWindow[] = []
+    const manager = new ScreenOverlayWindowManager({
+      preloadPath: '/p', platform: 'darwin', screenFacade: screen,
+      createWindow: (options) => { const win = new FakeBrowserWindow(options); created.push(win); return win },
+    })
+    const overlay = created[0]!
+    manager.updateState({ kind: 'ready' })
+    expect(overlay.showInactive).not.toHaveBeenCalled()
+    expect(manager.snapshots()[0]?.visible).toBe(false)
+
+    manager.updateActivity({ kind: 'annotate', marks: [{ n: 1, x: 1, y: 1, width: 2, height: 2, label: 'a' }] }, { kind: 'ready' })
+    expect(overlay.showInactive).toHaveBeenCalledTimes(1)
+    expect(alwaysOnTopLevels(overlay)).toEqual(['floating'])
+
+    manager.updateActivity({ kind: 'idle' }, { kind: 'ready' })
+    expect(manager.snapshots()[0]?.visible).toBe(false)
+
+    manager.updateState({ kind: 'working' })
+    expect(manager.snapshots()[0]?.visible).toBe(true)
+    expect(alwaysOnTopLevels(overlay).at(-1)).toBe('status')
+
+    manager.updateState({ kind: 'finished', outcome: 'done' })
+    expect(manager.snapshots()[0]?.visible).toBe(false)
+    expect(overlay.hide).toHaveBeenCalled()
+    expect(alwaysOnTopLevels(overlay).at(-1)).toBe(false)
+    expect(alwaysOnTopLevels(overlay)).not.toContain('screen-saver')
+    manager.dispose()
+  })
+
+  it('raises the bar only while working, lowers it on every other state and on hide, and never uses screen-saver', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    let win!: FakeBrowserWindow
+    const bar = new ScreenBarWindow({
+      preloadPath: '/p', platform: 'darwin', screenFacade: screen, ipcMainFacade: createFakeIpcMain().facade,
+      createWindow: (options) => { win = new FakeBrowserWindow(options); return win },
+    })
+    bar.setState({ kind: 'ready' }, { barVisible: true })
+    expect(win.focus).not.toHaveBeenCalled()
+    expect(alwaysOnTopLevels(win)).toEqual(['floating'])
+    bar.setState({ kind: 'working' })
+    expect(alwaysOnTopLevels(win).at(-1)).toBe('status')
+    bar.setState({ kind: 'review', approval: 'a' })
+    expect(alwaysOnTopLevels(win).at(-1)).toBe('floating')
+    bar.setState({ kind: 'working' })
+    bar.hide()
+    expect(alwaysOnTopLevels(win).at(-1)).toBe(false)
+    bar.show()
+    expect(alwaysOnTopLevels(win).at(-1)).toBe('status')
+    bar.dispose()
+    expect(alwaysOnTopLevels(win).at(-1)).toBe(false)
+    expect(alwaysOnTopLevels(win)).not.toContain('screen-saver')
+    expect(alwaysOnTopLevels(win)).not.toContain('pop-up-menu')
+  })
+
+  it('hides the overlay and bar on stop, failure, cancel, and quit', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    const windows: FakeBrowserWindow[] = []
+    const sendToHost = vi.fn()
+    const shell = new DesktopScreenShell({
+      barPreloadPath: '/tmp/bar.cjs', overlayPreloadPath: '/tmp/overlay.cjs', platform: 'win32', firstUseCompleted: true,
+      shortcutBackend: { register: () => true, unregister: () => {}, isRegistered: () => false },
+      screenFacade: screen, ipcMainFacade: createFakeIpcMain().facade,
+      createBarWindow: (options) => { const win = new FakeBrowserWindow(options); windows.push(win); return win },
+      createOverlayWindow: (options) => { const win = new FakeBrowserWindow(options); windows.push(win); return win },
+      sendToHost,
+    })
+    const [bar, overlay] = windows as [FakeBrowserWindow, FakeBrowserWindow]
+    const start = (): void => {
+      shell.handleHostMessage({ type: 'screen.state', state: { kind: 'working' }, barVisible: true })
+      expect(shell.inspect().overlays[0]?.visible).toBe(true)
+    }
+    start()
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'finished', outcome: 'stopped' }, barVisible: true })
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(alwaysOnTopLevels(overlay).at(-1)).toBe(false)
+    expect(alwaysOnTopLevels(bar).at(-1)).toBe('floating')
+
+    start()
+    shell.handleHostMessage({ type: 'screen.state', state: { kind: 'finished', outcome: 'failed' }, barVisible: true })
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+
+    start()
+    shell.stopFromTray()
+    expect(shell.inspect().overlays[0]?.visible).toBe(false)
+    expect(shell.inspect().bar.visible).toBe(false)
+    expect(alwaysOnTopLevels(bar).at(-1)).toBe(false)
+
+    start()
+    shell.dispose()
+    expect(overlay.destroy).toHaveBeenCalled()
+    expect(bar.destroy).toHaveBeenCalled()
+    expect(alwaysOnTopLevels(overlay).at(-1)).toBe(false)
+    expect(alwaysOnTopLevels(bar).at(-1)).toBe(false)
+  })
+
+  it('records privacy-safe window traces in a bounded ring buffer only when enabled', () => {
+    const screen = new FakeScreenFacade([DISPLAY_PRIMARY])
+    const off = new ScreenWindowTrace({ enabled: false })
+    const on = new ScreenWindowTrace({ enabled: true, capacity: 3 })
+    const manager = new ScreenOverlayWindowManager({
+      preloadPath: '/p', platform: 'darwin', screenFacade: screen, windowTrace: off,
+      createWindow: options => new FakeBrowserWindow(options),
+    })
+    manager.updateState({ kind: 'working' })
+    expect(off.entries()).toEqual([])
+    manager.dispose()
+
+    const traced = new ScreenOverlayWindowManager({
+      preloadPath: '/p', platform: 'darwin', screenFacade: screen, windowTrace: on,
+      createWindow: options => new FakeBrowserWindow(options),
+    })
+    for (let i = 0; i < 5; i++) {
+      traced.updateState({ kind: 'working', step: { label: 'secret title' } })
+      traced.updateState({ kind: 'finished', outcome: 'done' })
+    }
+    const entries = on.entries()
+    expect(entries).toHaveLength(3)
+    expect(entries.every(entry => entry.role === 'overlay')).toBe(true)
+    expect(JSON.stringify(entries)).not.toContain('secret title')
+    expect(Object.keys(entries[0]!).sort()).toEqual(
+      ['at', 'bounds', 'event', 'focusable', 'focused', 'level', 'role', 'stateKind', 'visible'],
+    )
+    expect(() => new ScreenWindowTrace({ enabled: true, capacity: 0 })).toThrow('capacity')
+    expect(createScreenWindowTraceFromEnv({ [SCREEN_WINDOW_TRACE_ENV]: '1' }).enabled).toBe(true)
+    expect(createScreenWindowTraceFromEnv({}).enabled).toBe(false)
+    traced.dispose()
   })
 })

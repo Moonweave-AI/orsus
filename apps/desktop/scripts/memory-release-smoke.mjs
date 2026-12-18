@@ -382,6 +382,13 @@ function seedLegacyV8Sqlite(filePath, residentId) {
       .run('legacy-fact-1', 0, 'Orsus', 'orsus')
     db.prepare('INSERT INTO fact_entities (fact_id, position, entity, entity_key) VALUES (?, ?, ?, ?)')
       .run('legacy-fact-2', 0, '发布安装包', '发布安装包')
+    db.prepare(`
+      INSERT INTO facts (
+        id, resident, statement, valid_from, source_session, source_seq, trust, created_at,
+        scope_layer, scope_id, kind, tags_json, paused_at, metadata_json, access_count
+      ) VALUES ('legacy-global', ?, 'Preferred theme 🌕', ?, 'ses-legacy-1', 3, 'untrusted', ?,
+         'global', 'smoke:local', 'preference', '["theme"]', ?, '{"device":"desktop"}', 5)
+    `).run(residentId, now - 10_000, now - 10_000, new Date(now - 5_000).toISOString())
   } finally {
     db.close()
   }
@@ -491,7 +498,7 @@ export async function runMemoryReleaseSmoke(cliOptions = {}) {
     try {
       firstMigration = await migrateLegacyMemorySqlite(legacyPath, migStorage, { tenantId: 'default' })
       assert.equal(firstMigration.alreadyMigrated, false)
-      assert.equal(firstMigration.factsMigrated, 2)
+      assert.equal(firstMigration.factsMigrated, 3)
       assert.ok(firstMigration.backupPath && existsSync(firstMigration.backupPath), 'backup-first .bak file must exist')
       const migratedStorageFacts = await migStorage.listFacts({
         tenant_id: 'default',
@@ -528,6 +535,22 @@ export async function runMemoryReleaseSmoke(cliOptions = {}) {
       })
       const liveEngine = liveCtx.get('memoryEngine')
       assert.ok(liveEngine)
+      const globalScope = { layer: 'global', id: 'smoke:local' }
+      const preferences = await liveCtx.memory.listFacts({
+        resident, scopes: [globalScope], kinds: ['preference'], tags: ['theme'], pausedOnly: true, limit: 10,
+      })
+      assert.equal(preferences.items.length, 1, 'legacy preferences must be readable under their original global scope')
+      const preference = preferences.items[0]
+      assert.equal(preference.trust, 'untrusted')
+      assert.deepEqual(preference.metadata, { device: 'desktop' })
+      assert.equal(preference.accessCount, 5)
+      assert.deepEqual(preference.source, { session: 'ses-legacy-1', seq: 3 })
+      assert.equal(preference.paused, true)
+      assert.equal(preference.archivedAt, undefined)
+      const history = await liveEngine.getBitemporalHistory(resident, preference.id, { scope: globalScope })
+      assert.equal(history.versions[0].sourceCitations[0].excerpt, preference.statement)
+      await liveCtx.memory.pauseFact(resident, preference.id, false, 'orsus', [globalScope])
+      await liveCtx.memory.setFactPinned(resident, 'legacy-fact-1', false)
       const now = new Date()
       survivorFactId = await liveCtx.memory.remember({
         resident,
@@ -608,6 +631,13 @@ export async function runMemoryReleaseSmoke(cliOptions = {}) {
       assert.ok(restartEngine, 'restart must provide ctx.memoryEngine')
 
       const afterRestart = await restartCtx.memory.listFacts({ resident, limit: 20 })
+      assert.equal(afterRestart.items.find(item => item.id === 'legacy-fact-1')?.pinned, false)
+      assert.equal(afterRestart.items.some(item => item.id === 'legacy-global'), false)
+      const restoredPreferences = await restartCtx.memory.listFacts({
+        resident, scopes: [{ layer: 'global', id: 'smoke:local' }], includePaused: false, limit: 10,
+      })
+      assert.equal(restoredPreferences.items[0]?.id, 'legacy-global')
+      assert.equal(restoredPreferences.items[0]?.paused, false)
       assert.equal(afterRestart.items.some(f => f.id === survivorFactId), true, 'survivor fact must persist across restart')
       assert.equal(afterRestart.items.some(f => f.id === zhFactId), true, 'multilingual fact must persist across restart')
       assert.equal(afterRestart.items.some(f => f.id === deleteFactId), false, 'deleted fact must not return after restart')

@@ -8,6 +8,7 @@ import { serveBeRealWidget } from './bereal-widget.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { desktopHostNode } from './node-environment.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import {
@@ -45,7 +46,14 @@ import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { registerDesktopFeedIpc } from './feed-ipc.ts'
-import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
+import {
+  DESKTOP_IPC,
+  SCHEME,
+  assertDesktopSender,
+  type DesktopScreenStateEvent,
+  type DesktopScreenStatus,
+  type DesktopUpdateState,
+} from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import { claimDesktopSingleInstance, extractDeepLinkUrl } from './single-instance.ts'
@@ -242,7 +250,9 @@ async function resolveDevelopmentPrimaryRuntime(appRoot: string, dsh: string): P
   }
   // Older canonical macOS launchers identify the development app without recording its runtime path.
   const { schemaVersion, platform, arch, release } = readDesktopRuntime(dsh)
-  if (schemaVersion !== 1 || platform !== 'darwin' || arch !== process.arch || (arch !== 'arm64' && arch !== 'x64')) {
+  // The descriptor reader forwards the on-disk schema unchanged, including unsupported versions.
+  const diskVersion: number = schemaVersion
+  if (diskVersion !== 1 || platform !== 'darwin' || arch !== process.arch || (arch !== 'arm64' && arch !== 'x64')) {
     throw new Error('dsh desktop: incompatible development runtime descriptor. Run pnpm run start:desktop to prepare it.')
   }
   const directory = join(appRoot, '.desktop-build', 'targets', `mac-${arch}`, 'runtime', 'primary-runtime')
@@ -505,7 +515,7 @@ async function main(): Promise<void> {
   let mainWindowSteppedAsideForScreen = false
   let screenShell: DesktopScreenShell | undefined
   let agentTabViews: DesktopAgentTabViews | undefined
-  let activeAgentTabHost: DesktopHostProcess | undefined
+  let activeDesktopHost: DesktopHostProcess | undefined
   /**
    * The operating system is ending the session: the quit skips its confirmation. Windows sets it
    * on the definitive session-end message. macOS sets it on the power-off notification, which
@@ -558,8 +568,8 @@ async function main(): Promise<void> {
         return win === undefined ? undefined : adaptElectronWindowForAgentTab(win)
       },
       sendToHost: (message) => {
-        if (activeAgentTabHost !== undefined) {
-          activeAgentTabHost.sendAgentTabMessage(message)
+        if (activeDesktopHost !== undefined) {
+          activeDesktopHost.sendAgentTabMessage(message)
         } else {
           backend.host?.sendAgentTabMessage(message)
         }
@@ -572,7 +582,6 @@ async function main(): Promise<void> {
     timeoutMs: 30000, maxItems: 30, maxBytes: 16777216, maxReads: 4,
   })
   let feedAdmission = false
-  let injections: readonly unknown[] = []
   let welcomeBackend: DesktopWelcomeBackend | undefined
   let reportedLaunch = false
   let analyticsEnabled = false
@@ -619,7 +628,8 @@ async function main(): Promise<void> {
     const hostInspectPort = developmentHostInspectPort(development)
     let acceptingHostFeeds = true
     const hostFeedsAllowed = () => acceptingHostFeeds && !isQuitting() && !shuttingDown && updateState.phase !== 'installing'
-    const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject,
+    const hostRoot = development ? resources.dsh : join(`${app.getAppPath()}.unpacked`, 'dsh')
+    const host = new DesktopHostProcess(desktopHostNode(primaryRuntime), hostRoot, activeProject,
       hostInspectPort, {
         ...hostEnvironment,
         ORSUS_CLIENT_VERSION: desktopClientVersion(),
@@ -641,11 +651,18 @@ async function main(): Promise<void> {
       }, (screenMessage) => {
         screenShell?.handleHostMessage(screenMessage)
       }, (agentTabMessage) => {
+        if (host !== activeDesktopHost) return
         void ensureAgentTabViews().handleHostMessage(agentTabMessage).catch((error: unknown) => {
+          if ('requestId' in agentTabMessage && 'tabId' in agentTabMessage && host === activeDesktopHost) {
+            host.sendAgentTabMessage({
+              type: 'agentTab.error', requestId: agentTabMessage.requestId, tabId: agentTabMessage.tabId,
+              code: 'TAB_OPERATION_FAILED', message: locale.messages.agentTabActionFailed,
+            })
+          }
           console.error('desktop agent tab handler failed', error)
         })
       })
-    activeAgentTabHost = host
+    activeDesktopHost = host
     return {
       start: async () => {
         const ready = await host.start()
@@ -659,8 +676,6 @@ async function main(): Promise<void> {
           queuedDeepLink = undefined
           handleDeepLink(pending)
         }
-        if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
-        injections = ready.injections
         welcomeBackend = await connectDesktopWelcome(ready.url, (input, init) => net.fetch(input, init), async () => (await session.defaultSession.cookies.get({ url: ready.url })).map(cookie => `${cookie.name}=${cookie.value}`).join('; '))
         analyticsEnabled = await welcomeBackend.analyticsEnabled().catch(() => false)
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
@@ -727,8 +742,10 @@ async function main(): Promise<void> {
       stop: async () => {
         acceptingHostFeeds = false
         feedAdmission = false
-        agentTabViews?.closeAll('host-stopped')
-        if (activeAgentTabHost === host) activeAgentTabHost = undefined
+        if (activeDesktopHost === host) {
+          agentTabViews?.closeAll('host-stopped')
+          activeDesktopHost = undefined
+        }
         await Promise.all([feedBrowser.releaseAll(), doubanAuth.releaseAll()])
         analyticsEnabled = false
         stopAccount?.()
@@ -1005,7 +1022,10 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.boot, async (event) => {
     assertDesktopSender(event, ['app'])
     await startup
-    if (backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
+    const host = activeDesktopHost
+    if (host === undefined || backend.host === undefined || hostUrl === undefined) throw new Error('Desktop Host is unavailable')
+    const injections = await host.bootInjections()
+    if (host !== activeDesktopHost) throw new Error('Desktop Host changed during startup')
     return { injections, streamBaseUrl: new URL(hostUrl).origin }
   })
 
@@ -1086,6 +1106,7 @@ async function main(): Promise<void> {
     const current = resolveDesktopStartupLocale(next, systemLanguages)
     if (current.id === locale.id) return
     locale = current
+    screenShell?.setLocale(locale.id)
     platformView.notifyLocaleChanged()
     windowsLanguage = locale.id
     refreshApplicationMenu()
@@ -1122,6 +1143,14 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.screenIsActive, (event) => {
     assertProductSender(event)
     return screenShell?.isActive ?? false
+  })
+  ipcMain.handle(DESKTOP_IPC.screenStatus, (event): DesktopScreenStatus => {
+    assertProductSender(event)
+    return screenShell?.status() ?? { active: false, running: false, phase: 'idle', barExpanded: false }
+  })
+  ipcMain.handle(DESKTOP_IPC.screenStop, (event) => {
+    assertProductSender(event)
+    screenShell?.stopFromTray()
   })
   ipcMain.handle(DESKTOP_IPC.screenOpenPermissionSettings, (event, rawKind: unknown) => {
     assertProductSender(event)
@@ -1362,27 +1391,24 @@ async function main(): Promise<void> {
     screenTray?.relabel()
   }
   refreshApplicationMenu()
-  const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
-  const resolveScreenTrayIconPath = (): string => {
-    const candidates: readonly [string, ...string[]] = process.platform === 'darwin'
-      ? [
-        join(app.getAppPath(), 'resources', 'icon-macos.png'),
-        join(process.resourcesPath, 'icon-macos.png'),
-        join(app.getAppPath(), 'resources', 'icon.png'),
-        join(process.resourcesPath, 'icon.png'),
-      ]
-      : [
-        join(app.getAppPath(), 'resources', 'icon.png'),
-        join(process.resourcesPath, 'icon.png'),
-      ]
-    return candidates.find(candidate => existsSync(candidate)) ?? candidates[0]
+  const trayIconPath = process.platform === 'darwin'
+    ? join(development ? join(app.getAppPath(), 'resources') : process.resourcesPath, 'trayTemplate.png')
+    : development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
+  // A macOS accessory activation policy hides the whole application from the Dock.
+  const ensureAppPresence = (): void => {
+    if (process.platform !== 'darwin') return
+    app.setActivationPolicy('regular')
+    if (app.dock !== undefined && !app.dock.isVisible()) {
+      void app.dock.show().catch((error: unknown) => { console.warn('desktop Dock: unavailable', error) })
+    }
   }
+  ensureAppPresence()
   const ensureScreenTray = (): DesktopTray | undefined => {
     if (tray !== undefined) return tray
     if (screenTray !== undefined) return screenTray
     try {
       screenTray = new DesktopTray({
-        iconPath: resolveScreenTrayIconPath(),
+        iconPath: development ? join(app.getAppPath(), 'resources', 'icon.png') : join(process.resourcesPath, 'icon.png'),
         locale: currentDesktopLocale,
         open: () => { focusPrimaryWindow() },
         quit: () => { app.quit() },
@@ -1390,7 +1416,6 @@ async function main(): Promise<void> {
           toggleBar: () => { screenShell?.toggleBarFromTray() },
           stop: () => { screenShell?.stopFromTray() },
         },
-        ...(process.platform === 'darwin' ? { templateImage: true, macTitle: currentDesktopLocale().messages.aboutProduct } : {}),
       })
     } catch (error) {
       console.warn('desktop screen tray: unavailable', error)
@@ -1401,10 +1426,10 @@ async function main(): Promise<void> {
     screenTray?.dispose()
     screenTray = undefined
   }
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' || process.platform === 'darwin') {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
-      tray = new DesktopTray({ iconPath: trayIconPath, locale: currentDesktopLocale,
+      tray = new DesktopTray({ iconPath: trayIconPath, templateImage: process.platform === 'darwin', locale: currentDesktopLocale,
         open: () => { focusPrimaryWindow() }, quit: () => { app.quit() },
         screen: {
           toggleBar: () => { screenShell?.toggleBarFromTray() },
@@ -1526,12 +1551,14 @@ async function main(): Promise<void> {
   }
   const createMainWindow = (): BrowserWindow => {
     const window = createWindow(appPreload, false, true)
+    if (process.platform === 'win32' && screenShell?.isActive) window.setContentProtection(true)
     mainWindow = window
     const feedOwner = window.webContents
     feedOwner.once('destroyed', () => { void feedBrowser.releaseOwner(feedOwner).catch(console.error) })
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
+    window.on('focus', () => { void screenShell?.recheckPermissionsOnFocus() })
     // Closing hides on macOS and Windows: the page and the Host keep running, and the next show resumes the same document.
     // Linux ships without a tray or dock reopen affordance, so closing the window quits the application.
     window.on('close', (event) => {
@@ -1545,8 +1572,12 @@ async function main(): Promise<void> {
       else backgroundNotice.close(hide)
     })
     window.on('show', () => {
-      if (enteredWorkspace) screenShell?.dismissBarForPrimaryWindow()
+      ensureAppPresence()
+      if (enteredWorkspace) screenShell?.primaryWindowShown()
     })
+    // A running full-screen session must not lose its bar when the Orsus window closes, hides, or minimizes.
+    window.on('hide', () => { screenShell?.primaryWindowHidden() })
+    window.on('minimize', () => { screenShell?.primaryWindowHidden() })
     if (process.platform === 'win32') {
       // Shutdown, restart, and log-off must not wait on a confirmation. query-session-end is only a
       // question that another application can veto without any follow-up message, so it does not count.
@@ -1750,6 +1781,7 @@ async function main(): Promise<void> {
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
     locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
+    screenShell?.setLocale(locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
     if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
@@ -1761,9 +1793,10 @@ async function main(): Promise<void> {
     }
   }
   focusPrimaryWindow = () => {
+    ensureAppPresence()
     if (isQuitting()) return
     mainWindowSteppedAsideForScreen = false
-    if (enteredWorkspace) screenShell?.dismissBarForPrimaryWindow()
+    if (enteredWorkspace) screenShell?.primaryWindowShown()
     if (isMandatory()) { mandatoryUI?.focus(); return }
     const window = welcomeWindow ?? mainWindow
     if (window === undefined || window.isDestroyed()) {
@@ -1807,8 +1840,13 @@ async function main(): Promise<void> {
     handleDeepLink(url)
   })
 
+  if (process.platform === 'darwin') {
+    // Returning from System Settings re-checks screen permissions once; the shell coalesces concurrent probes.
+    app.on('did-become-active', () => { void screenShell?.recheckPermissionsOnFocus() })
+  }
   app.on('activate', (_event, hasVisibleWindows) => {
-    if (!hasVisibleWindows || mainWindowSteppedAsideForScreen) focusPrimaryWindow()
+    if (!hasVisibleWindows || mainWindowSteppedAsideForScreen || screenShell?.isShowingSetup) focusPrimaryWindow()
+    else ensureAppPresence()
   })
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
@@ -1882,9 +1920,20 @@ async function main(): Promise<void> {
     const screenFirstUseMarker = join(app.getPath('userData'), 'screen-first-use-completed')
     try {
       screenShell = new DesktopScreenShell({
+        locale: locale.id,
         barPreloadPath: fileURLToPath(new URL('./screen-bar-preload.cjs', import.meta.url)),
         overlayPreloadPath: fileURLToPath(new URL('./screen-overlay-preload.cjs', import.meta.url)),
         barLayout: { topMargin: 8 },
+        permissionIdentity: {
+          executablePath: app.getPath('exe'),
+          userDataPath: app.getPath('userData'),
+          salt: app.getVersion(),
+        },
+        // Runs only after the person clicks "Quit and reopen" in the permissions sheet.
+        relaunchApp: () => {
+          app.relaunch()
+          quitWithoutConfirmation()
+        },
         firstUseCompleted: existsSync(screenFirstUseMarker),
         onFirstUseChange: (next) => {
           void (next.completed
@@ -1892,16 +1941,21 @@ async function main(): Promise<void> {
             : unlink(screenFirstUseMarker)
           ).catch(() => undefined)
         },
-        sendToHost: (message) => { backend.host?.sendScreenMessage(message) },
+        sendToHost: message => backend.host?.sendScreenMessage(message) ?? false,
         sendAudioFrame: (packet) => {
-          backend.host?.sendScreenMessage({
-            type: 'screen.audio',
-            dataBase64: Buffer.from(packet).toString('base64'),
-          })
+          if (!backend.host?.sendScreenMessage({ type: 'screen.audio', dataBase64: Buffer.from(packet).toString('base64') })) {
+            screenShell?.pushVoiceEvent({ kind: 'error', code: 'screen-unavailable', message: 'screen-unavailable' })
+          }
         },
-        onOpenConversation: () => {
+        onOpenConversation: (sessionId) => {
           mainWindowSteppedAsideForScreen = false
           focusPrimaryWindow()
+          if (sessionId && enteredWorkspace && mainWindow && !mainWindow.isDestroyed() && !isMandatory()) {
+            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, {
+              active: screenShell?.isActive ?? false,
+              openSessionId: sessionId,
+            })
+          }
         },
         onStepAsideMainWindow: () => {
           const activeTray = ensureScreenTray()
@@ -1919,8 +1973,14 @@ async function main(): Promise<void> {
         },
         isPrimaryWindowVisible: () => mainWindow !== undefined && !mainWindow.isDestroyed() && mainWindow.isVisible(),
         onActiveChange: (active) => {
+          if (process.platform === 'win32' && mainWindow !== undefined && !mainWindow.isDestroyed()) {
+            mainWindow.setContentProtection(active)
+          }
+        },
+        onStatusChange: (status) => {
           if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, { active })
+            const event: DesktopScreenStateEvent = { active: status.active, status }
+            mainWindow.webContents.send(DESKTOP_IPC.screenStateChanged, event)
           }
         },
         onTraySessionChange: (next) => {

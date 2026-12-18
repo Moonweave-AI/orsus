@@ -22,6 +22,7 @@ const TEST_SCREEN_BAR_CONFIG: ResolvedScreenBarConfig = {
   audioSampleRate: 16000,
   audioFrameMs: 20,
   defaultAgentName: 'Orsus',
+  liveTextMaxChars: 280,
 }
 
 function createFakeVoiceClock(startMs = 1_000) {

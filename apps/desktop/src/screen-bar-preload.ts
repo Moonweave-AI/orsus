@@ -30,10 +30,10 @@ export const SCREEN_BAR_EXTENDED_IPC = {
   dragMove: 'orsus-screen-bar:drag-move',
   dragEnd: 'orsus-screen-bar:drag-end',
   orbMode: 'orsus-screen-bar:orb-mode',
+  dockExpand: 'orsus-screen-bar:dock-expand',
+  dockCollapse: 'orsus-screen-bar:dock-collapse',
+  dockHold: 'orsus-screen-bar:dock-hold',
 } as const
-
-/** Same-origin `window.postMessage` tag used to transfer a live `MessagePort` across `contextIsolation`. */
-export const SCREEN_BAR_AUDIO_PORT_WINDOW_MESSAGE = 'orsus-screen-bar:attach-audio-port'
 
 /** First-use onboarding visibility state synchronized between main process, Settings, and bar. */
 export interface ScreenBarFirstUseState {
@@ -86,11 +86,19 @@ export interface ScreenBarExtendedPreloadApi extends ScreenBarPreloadApi {
       subscribeFirstUse(listener: (state: ScreenBarFirstUseState) => void): () => void
       subscribeVoice(listener: (event: ScreenBarVoiceEvent) => void): () => void
       setOrbMode(orbMode: boolean): void
+      /** Open the bar from its icon now. */
+      expandDock(): void
+      /** Rest the open bar as its icon now when it is already collapsed explicitly. */
+      collapseDock(): void
+      /** Keep the open bar from resting as its icon while the person types, drags, or speaks. */
+      setDockHold(held: boolean): void
     }
     readonly command: ScreenBarPreloadApi['screen']['command'] & {
       openPermissionSettings(kind: ScreenPermissionKind): Promise<ScreenPermissionsReport>
       promptPermission(kind: ScreenPermissionKind): Promise<ScreenPermissionsReport>
       refreshPermissions(): Promise<ScreenPermissionsReport>
+      revealApp(): Promise<ScreenPermissionsReport>
+      relaunchApp(): Promise<ScreenPermissionsReport>
       completeFirstUse(): Promise<void>
       showFirstUseAgain(): Promise<void>
       dragMove(screenX: number, grabOffsetX: number): void
@@ -179,6 +187,15 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
         setOrbMode: (orbMode: boolean) => {
           ipc.send(SCREEN_BAR_EXTENDED_IPC.orbMode, orbMode)
         },
+        expandDock: () => {
+          ipc.send(SCREEN_BAR_EXTENDED_IPC.dockExpand)
+        },
+        collapseDock: () => {
+          ipc.send(SCREEN_BAR_EXTENDED_IPC.dockCollapse)
+        },
+        setDockHold: (held: boolean) => {
+          ipc.send(SCREEN_BAR_EXTENDED_IPC.dockHold, held)
+        },
       },
       command: {
         send: text => sendCommand({ action: 'send', text }),
@@ -199,6 +216,10 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
           ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'prompt', kind }) as Promise<ScreenPermissionsReport>,
         refreshPermissions: () =>
           ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'refresh' }) as Promise<ScreenPermissionsReport>,
+        revealApp: () =>
+          ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'reveal-app' }) as Promise<ScreenPermissionsReport>,
+        relaunchApp: () =>
+          ipc.invoke(SCREEN_BAR_EXTENDED_IPC.permissionsAction, { action: 'relaunch' }) as Promise<ScreenPermissionsReport>,
         completeFirstUse: async () => {
           await ipc.invoke(SCREEN_BAR_EXTENDED_IPC.firstUse, { action: 'complete' })
         },
@@ -223,8 +244,7 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
               ipc.postMessage(SCREEN_BAR_EXTENDED_IPC.audioPort, config ?? {}, [port])
               return
             } catch (error) {
-              // Under contextIsolation, MessagePort crossing contextBridge loses its MessagePort prototype;
-              // re-throw so the renderer falls back to same-origin window.postMessage or binary IPC.
+              // Only a live port can deliver frames locally if transfer fails.
               if (typeof (port as Partial<MessagePort>).addEventListener !== 'function') {
                 throw error
               }
@@ -241,19 +261,19 @@ export function createScreenBarPreloadApi(ipc: ScreenBarIpcRenderer = ipcRendere
   }
 }
 
+/**
+ * Expose binary IPC to the isolated renderer. Its worklet port belongs to a different JavaScript world.
+ * @param ipc - transport owned by the screen bar preload.
+ * @returns state, commands and the frame sender used for both audio and end-of-stream packets.
+ */
+export function createIsolatedScreenBarApi(ipc: ScreenBarIpcRenderer): Pick<ScreenBarExtendedPreloadApi, 'screen'> & Pick<ScreenBarPreloadApi, 'audio'> {
+  const { screen, audio } = createScreenBarPreloadApi(ipc)
+  return { screen, audio: { frames: { send: audio.frames.send } } }
+}
+
 if (typeof location !== 'undefined'
   && location.protocol === 'orsus-app:'
   && location.hostname === SCREEN_BAR_HOST
   && process.isMainFrame) {
-  contextBridge.exposeInMainWorld('orsusScreenBar', createScreenBarPreloadApi())
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('message', (event) => {
-      if (event.source !== window || event.ports.length === 0) return
-      const payload = event.data as { readonly type?: unknown; readonly config?: unknown } | null
-      if (payload === null || typeof payload !== 'object' || payload.type !== SCREEN_BAR_AUDIO_PORT_WINDOW_MESSAGE) return
-      const port = event.ports[0]
-      if (port === undefined) return
-      ipcRenderer.postMessage(SCREEN_BAR_EXTENDED_IPC.audioPort, payload.config ?? {}, [port])
-    })
-  }
+  contextBridge.exposeInMainWorld('orsusScreenBar', createIsolatedScreenBarApi(ipcRenderer))
 }

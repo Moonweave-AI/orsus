@@ -41,7 +41,16 @@ describe('installer preparation preserves application dependencies', () => {
       const aboutIcon = config.extraResources.find(resource => resource.to === 'icon.png')
       expect(aboutIcon).toBeDefined()
       expect(readFileSync(aboutIcon!.from)).toEqual(readFileSync(new URL('../resources/icon-windows.png', import.meta.url)))
-      // Only the Windows package carries the tray bitmaps; macOS keeps the Dock.
+      expect(config.asarUnpack).toContain('**/dsh/**/*')
+      for (const name of ['trayTemplate.png', 'trayTemplate@2x.png']) {
+        const template = config.extraResources.find(resource => resource.to === name)
+        if (platform === 'darwin') {
+          expect(template).toBeDefined()
+          expect(readFileSync(template!.from)).toEqual(readFileSync(new URL(`../resources/${name}`, import.meta.url)))
+        } else {
+          expect(template).toBeUndefined()
+        }
+      }
       const trayIcon = config.extraResources.find(resource => resource.to === 'tray.ico')
       if (platform === 'win32') {
         expect(readFileSync(trayIcon!.from)).toEqual(readFileSync(new URL('../resources/tray-windows.ico', import.meta.url)))

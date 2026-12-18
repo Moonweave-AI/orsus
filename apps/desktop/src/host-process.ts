@@ -10,7 +10,6 @@ import {
 } from '@moonweaveai/orsus-feed-collector/desktop-provider'
 import type { DesktopFeedReadResult, DesktopFeedSource } from '@moonweaveai/orsus-feed-collector/desktop-types'
 import type { FeedFlow, FeedSourceId } from '@moonweaveai/orsus-feed-collector/types'
-import { desktopNodeEnvironment } from './node-environment.ts'
 import {
   parseHostToDesktopAgentTabMessage,
   parseHostToDesktopScreenMessage,
@@ -43,6 +42,11 @@ type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | { reado
   readonly type: 'update-tasks'
   readonly requestId: number
   readonly active: boolean
+  readonly error?: string
+} | {
+  readonly type: 'boot-injections'
+  readonly requestId: number
+  readonly injections: readonly unknown[]
   readonly error?: string
 } | {
   readonly type: 'quit-inspection'
@@ -167,6 +171,9 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'update-tasks':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.active === 'boolean'
         && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'boot-injections':
+      return Number.isSafeInteger(candidate.requestId) && Array.isArray(candidate.injections)
+        && (candidate.error === undefined || typeof candidate.error === 'string')
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
         && (candidate.runningAgents === undefined || (typeof candidate.runningAgents === 'number'
@@ -221,7 +228,7 @@ export class DesktopHostFatalError extends Error {
   get diagnostic(): string | undefined { return this.#diagnostic }
 }
 
-/** One Web backend running under the Electron executable in Node mode. */
+/** One Web backend running under the bundled Node executable. */
 export class DesktopHostProcess {
   private child: ChildProcess | undefined
   private readyResolve!: (ready: DesktopHostReady) => void
@@ -243,7 +250,7 @@ export class DesktopHostProcess {
   }>()
 
   /**
-   * @param node - Absolute Electron executable in Node mode.
+   * @param node - Absolute standalone Node executable.
    * @param runtimeDir - Immutable packages carried by the current application.
    * @param projectDir - Desktop plugin profile and child working directory.
    * @param inspectPort - Optional loopback inspector port for workspace development.
@@ -281,6 +288,12 @@ export class DesktopHostProcess {
     if (this.child !== undefined) return this.readyPromise
     const entry = join(this.runtimeDir, 'node_modules', '@moonweaveai', 'orsus-desktop-host', 'lib', 'index.js')
     const cwd = defaultDesktopWorkspaceDir(this.projectDir)
+    const env = { ...this.environment }
+    delete env.ELECTRON_RUN_AS_NODE
+    if (this.onScreenMessage !== undefined) {
+      env.ORSUS_CUA_DISABLE_OVERLAY = '1'
+      env.ORSUS_EXCLUDED_PIDS = [process.pid, env.ORSUS_EXCLUDED_PIDS].filter(Boolean).join(',')
+    }
     const child = spawn(this.node, [
       '--expose-internals',
       ...(this.inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(this.inspectPort)}`]),
@@ -292,13 +305,7 @@ export class DesktopHostProcess {
       ...this.feedHandlers === undefined ? [] : [DESKTOP_FEED_IPC_ARGUMENT],
     ], {
       cwd,
-      env: desktopNodeEnvironment(
-        this.node,
-        undefined,
-        this.onScreenMessage === undefined
-          ? this.environment
-          : { ORSUS_CUA_DISABLE_OVERLAY: '1', ...this.environment },
-      ),
+      env,
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     this.child = child
@@ -451,13 +458,23 @@ export class DesktopHostProcess {
       ...(response.runningAgents === undefined ? {} : { runningAgents: response.runningAgents }) }
   }
 
+  /**
+   * Read the current plugin revisions at each navigation, including reloads after a rebuild.
+   * @returns Injections belonging to the running Host.
+   */
+  async bootInjections(): Promise<readonly unknown[]> {
+    const response = await this.control({ type: 'boot-injections' }, 10_000, 'desktop web: loading plugin list timed out')
+    if (response.type !== 'boot-injections') throw new Error('desktop web: Host answered with a different control response')
+    return response.injections
+  }
+
   private async control(
-    request: { readonly type: 'update-tasks'; readonly action: 'inspect' | 'lock' | 'unlock' } | { readonly type: 'quit-inspection' },
+    request: { readonly type: 'update-tasks'; readonly action: 'inspect' | 'lock' | 'unlock' } | { readonly type: 'quit-inspection' | 'boot-injections' },
     deadlineMs: number, deadlineMessage: string,
   ): Promise<DesktopHostControlResponse> {
     const child = this.child
     if (child === undefined || !child.connected || this.failureReported || this.stopping) {
-      throw new Error(`${request.type === 'update-tasks' ? 'desktop update' : 'desktop quit'}: Host is unavailable`)
+      throw new Error(`${request.type === 'update-tasks' ? 'desktop update' : request.type === 'boot-injections' ? 'desktop web' : 'desktop quit'}: Host is unavailable`)
     }
     const requestId = this.nextControlId++
     let timer: ReturnType<typeof setTimeout> | undefined
