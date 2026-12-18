@@ -24,6 +24,7 @@ describe('resolveConfig', () => {
   })
 
   it.each([
+    [{ useAgentTabForHost: true }, 'allowHostWorld'],
     [{ profileDir: 'relative/profile' }, 'profileDir'],
     [{ policyDir: '/' }, 'policyDir'],
     [{ policyDir: 'policies' }, 'policyDir'],

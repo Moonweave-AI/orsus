@@ -231,6 +231,16 @@ export class CdpTabScope {
   /** Latest tracked page URL of this tab. */
   get url(): string { return this.currentUrl }
 
+  /**
+   * Update the address and title advertised to this client.
+   * @param url - Main page address observed by the Desktop tab.
+   * @param title - Current title reported in the navigation history.
+   */
+  updatePage(url: string, title: string): void {
+    this.currentUrl = url
+    this.currentTitle = title
+  }
+
   /** Latest tracked document title of this tab. */
   get title(): string { return this.currentTitle }
 

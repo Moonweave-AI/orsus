@@ -35,6 +35,7 @@
   "peerDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-agent": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-electron-tab": "workspace:*",
     "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
     "@moonweaveai/orsus-experimental-environment": "workspace:*",
     "@moonweaveai/orsus-mcp-client": "workspace:*",
@@ -45,6 +46,9 @@
     "@moonweaveai/orsus-tools": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@moonweaveai/orsus-experimental-browser-use-electron-tab": {
+      "optional": true
+    },
     "@moonweaveai/orsus-tools": {
       "optional": true
     }
@@ -54,6 +58,7 @@
     "@moonweaveai/orsus-agent": "workspace:*",
     "@moonweaveai/orsus-agent-loop-testkit": "workspace:*",
     "@moonweaveai/orsus-browser-use": "workspace:*",
+    "@moonweaveai/orsus-experimental-browser-use-electron-tab": "workspace:*",
     "@moonweaveai/orsus-experimental-browser-use-playwright-mcp": "workspace:*",
     "@moonweaveai/orsus-experimental-browser-use-runtime": "workspace:*",
     "@moonweaveai/orsus-experimental-environment": "workspace:*",

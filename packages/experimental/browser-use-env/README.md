@@ -54,7 +54,9 @@ const browser: BrowserEndpoint = await ctx.browserEnvironment.open(agent)
 const { contextId } = await browser.ready()
 ```
 
-`open()` fails with `BROWSER_ENV_NOT_BOUND` when the Agent has no environment binding and `BROWSER_ENV_UNSUPPORTED` when it is bound to the Host's own world. `run(agent, signal, operation)` runs operations of one Agent in order while other Agents proceed. Pass the full private `browser.endpoint` URL to an attach client and keep it out of logs and tool output.
+`open()` reports `BROWSER_ENV_NOT_BOUND` for missing bindings. Host bindings require `allowHostWorld`. On Desktop, enabling `useAgentTabForHost` selects the Agent’s isolated tab through `agentBrowserTabs`. If the service is unavailable, the request fails. Switching browser modes cancels outstanding Host commands. Containers and remote environments retain their own Chromium instances.
+
+`run(agent, signal, operation)` serializes operations per Agent. With `requireBearerAuth`, clients must send the bearer credential in the Authorization header. Keep endpoints and credentials out of logs and tool results.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -86,15 +88,15 @@ const { contextId } = await browser.ready()
 
 #### What the model sees
 
-Nothing changes in tool names, schemas, or prompt text: the mounted provider keeps its own tool names, for example `browser_navigate` from Playwright MCP. Its browser tools operate on pages that live inside the Agent's environment; their results are ordinary tool results. After a human takes over the browser and returns control, the summary this package produces is logged in the `returned` record of `computer/takeover` and shown to the next step by the environment view.
+With `registerTools`, `browser_navigate`, `browser_snapshot`, `browser_click` and `browser_type` return the page address without query or fragment, title and visible text. Navigation waits for document commit and DOM readiness. Typing refuses sensitive fields and requests human sign-in on a built-in tab. During takeover the Agent waits for the user to return control. The `returned` record of `computer/takeover` carries the summary.
 
 #### Token effect
 
-No effect on a request without a takeover. A returned takeover adds at most `summaryMaxChars` characters (2000 by default) to the steps of one turn.
+Page summaries contain up to 12,000 characters per tool result. A returned takeover adds up to `summaryMaxChars` characters (2000 by default).
 
 #### KV Cache effect
 
-This package appends or modifies no model-visible messages itself; the environment view shows the summary as request context, which changes the context block once at the return and once when the turn ends.
+Tool results append to the session. The environment view adds the takeover summary to request context on return and removes it at turn end.
 
 ## Known Limitations and Deferred Work
 
@@ -105,7 +107,6 @@ This package appends or modifies no model-visible messages itself; the environme
 - **Shared environment and browser profile.** A process running in the environment can access the raw Chromium listener. Gateway filtering applies to connections through the Host endpoint. Agent-specific cookies and storage end when the Agent's context closes.
 - **The image must carry the policy file.** An image without `policyDir/policyFileName` (the `env-gui` image has it) fails every start with `BROWSER_ENV_POLICY`; the runtime does not install one. Chromium runs with `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` under `profileDir`, which must lie on a writable volume: the default `/workspace/.chromium-profile` needs the workspace volume of the Docker provider.
 - **The `env-gui` display and `browser` services are separate.** This runtime starts Chromium itself; use `display` for a headed browser on an existing virtual display, and do not start the image's own `browser` service on the same profile.
-- **The Host environment is refused.** A Host-bound Agent keeps the providers' own launch mode.
 - **The package's own end-to-end test uses a test-only runtime.** `browser-environment.e2e.ts` starts a Chromium image through `docker exec`; the real-binding run is the four-resident probe in `packages/experimental/environment/tests/gate-s1`.
 
 <a id="dev-note"></a>

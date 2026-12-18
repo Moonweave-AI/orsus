@@ -34,6 +34,16 @@ export interface BrowserReady {
 export interface BrowserEndpoint {
   /** Private HTTP debugging URL on Host loopback. Keep its full path when attaching a client. */
   readonly endpoint: string
+  /** Direct authenticated page socket for a single isolated Desktop tab. */
+  readonly wsEndpoint?: string
+  /** Reject stale or human-controlled tabs before sending a command or returning its result. */
+  assertControl?(): void
+  /**
+   * Request human sign-in when a tool detects a sensitive field.
+   * @param signal - cancel the request.
+   * @returns completion once the tab has been handed to its owner.
+   */
+  requestSignIn?(signal: AbortSignal): Promise<void>
   /** Per-instance bearer secret required in `Authorization: Bearer <secret>` when `requireBearerAuth` is enabled. */
   readonly bearerSecret?: string | undefined
   /**

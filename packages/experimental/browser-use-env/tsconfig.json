@@ -18,6 +18,7 @@
     { "path": "../../subprocess/subprocess" },
     { "path": "../../util/time" },
     { "path": "../../util/values" },
+    { "path": "../browser-use-electron-tab" },
     { "path": "../browser-use-runtime" },
     { "path": "../environment" }
   ]

@@ -127,6 +127,11 @@ const SSO_PATH_RE = /\/(oauth2?|saml2?|oidc|sso|authorize|login\/oauth|signin|si
  * CDP methods that mutate page input, focus, or DOM values and MUST be locked out during human sign-in handoff.
  */
 export const TAB_TAKEOVER_LOCKED_METHODS: ReadonlySet<string> = new Set([
+  'Page.navigate',
+  'Page.navigateToHistoryEntry',
+  'Page.reload',
+  'Page.captureScreenshot',
+  'Page.startScreencast',
   'Runtime.evaluate',
   'Runtime.callFunctionOn',
   'DOM.setAttributeValue',
@@ -310,6 +315,7 @@ export async function inspectTabAuthSurface(
   signal: AbortSignal,
   fallbackOrigin?: string,
 ): Promise<AuthSurfaceDetection> {
+  signal.throwIfAborted()
   let detectedOrigin = fallbackOrigin
   try {
     const evalReply = await bridge.sendCdpCommand(
@@ -319,6 +325,7 @@ export async function inspectTabAuthSurface(
       undefined,
       signal,
     )
+    signal.throwIfAborted()
     const resultObj = isRecord(evalReply.result) ? evalReply.result : undefined
     const meta = isRecord(resultObj?.value) ? resultObj.value as DomAuthMetadata : undefined
     if (meta !== undefined) {
@@ -327,6 +334,7 @@ export async function inspectTabAuthSurface(
       if (domHit.detected) return domHit
     }
   } catch (_domUnavailable) {
+    signal.throwIfAborted()
     // Fall through to Accessibility inspection when DOM evaluation is unavailable.
   }
 
@@ -338,11 +346,13 @@ export async function inspectTabAuthSurface(
       undefined,
       signal,
     )
+    signal.throwIfAborted()
     if (Array.isArray(axReply.nodes)) {
       const axHit = detectAuthSurfaceFromAxNodes(axReply.nodes as readonly AxNodeLike[], detectedOrigin)
       if (axHit.detected) return axHit
     }
   } catch (_axUnavailable) {
+    signal.throwIfAborted()
     // Accessibility domain may be disabled on blank/uninitialized tabs.
   }
 

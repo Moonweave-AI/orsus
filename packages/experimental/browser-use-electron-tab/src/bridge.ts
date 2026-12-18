@@ -167,6 +167,7 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
   private readonly channel: HostIpcChannel | undefined
   private readonly pending = new Map<number, PendingIpcCall>()
   private readonly eventListeners = new Map<string, Set<(event: ElectronTabCdpEvent) => void>>()
+  private readonly closedListeners = new Map<string, () => void>()
   private nextRequestId = 1
   private disposed = false
   private readonly onMessageBound: (message: unknown) => void
@@ -196,7 +197,7 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
       ...(request.blockedSites === undefined ? {} : { blockedSites: request.blockedSites }),
     }), signal)
     if (!isRecord(reply)
-      || typeof reply.tabId !== 'string'
+      || reply.type !== 'agentTab.opened' || reply.tabId !== request.tabId
       || typeof reply.targetId !== 'string'
       || typeof reply.partition !== 'string'
       || typeof reply.url !== 'string'
@@ -210,6 +211,29 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
       url: reply.url,
       title: reply.title,
     }
+  }
+
+  /**
+   * Wait for Desktop to confirm that storage and cache have been cleared.
+   * @param partitionKey - Agent partition with no open tabs.
+   * @returns Completion after Electron has cleared site data and cache.
+   */
+  async clearPartition(partitionKey: string): Promise<void> {
+    const reply = await this.request('', requestId => ({ type: 'agentTab.clearPartition', requestId, partitionKey }))
+    if (!isRecord(reply) || reply.type !== 'agentTab.partitionCleared' || reply.partitionKey !== partitionKey) {
+      throw new AgentBrowserTabError('Desktop did not confirm partition cleanup.', 'AGENT_TAB_PARTITION_CLEAR_FAILED')
+    }
+  }
+
+  /**
+   * Observe native tab closure independently of requests from the Host.
+   * @param tabId - Watched tab.
+   * @param listener - Called when Desktop closes the tab unexpectedly.
+   * @returns Disposer for the listener.
+   */
+  onClosed(tabId: string, listener: () => void): () => void {
+    this.closedListeners.set(tabId, listener)
+    return () => { this.closedListeners.delete(tabId) }
   }
 
   async closeTab(tabId: string, signal?: AbortSignal): Promise<void> {
@@ -278,6 +302,7 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
       this.pending.delete(requestId)
       call.reject(closed)
     }
+    this.closedListeners.clear()
     this.eventListeners.clear()
     return Promise.resolve()
   }
@@ -358,6 +383,7 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
         for (const listener of [...listeners]) listener(event)
         return
       }
+      case 'agentTab.partitionCleared':
       case 'agentTab.opened':
       case 'agentTab.reparented': {
         if (typeof raw.requestId !== 'number') return
@@ -369,6 +395,7 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
           this.settle(raw.requestId, true, undefined)
         }
         if (typeof raw.tabId === 'string') {
+          if (raw.requestId === undefined) this.closedListeners.get(raw.tabId)?.()
           const reason = typeof raw.reason === 'string' ? raw.reason : 'closed'
           this.rejectPendingForTab(raw.tabId, new AgentBrowserTabError(`Agent tab "${raw.tabId}" closed (${reason}).`, 'AGENT_TAB_CLOSED'))
         }
@@ -386,7 +413,8 @@ export class HostIpcElectronTabBridge implements ElectronTabBridge {
       case 'agentTab.error': {
         if (typeof raw.requestId !== 'number') return
         const message = typeof raw.message === 'string' ? raw.message : 'Agent tab operation failed.'
-        const code = raw.code === 'NAVIGATION_BLOCKED' ? 'AGENT_TAB_NAVIGATION_BLOCKED' : 'AGENT_TAB_OPEN_FAILED'
+        const code = raw.code === 'PARTITION_CLEAR_FAILED' ? 'AGENT_TAB_PARTITION_CLEAR_FAILED'
+          : raw.code === 'NAVIGATION_BLOCKED' ? 'AGENT_TAB_NAVIGATION_BLOCKED' : 'AGENT_TAB_OPEN_FAILED'
         this.settle(raw.requestId, false, new AgentBrowserTabError(message, code))
         return
       }
@@ -562,7 +590,7 @@ export class FakeElectronTabBridge implements ElectronTabBridge {
         tab.url = url
         tab.title = `Page: ${url}`
         this.emitCdpEvent(tabId, 'Page.frameNavigated', {
-          frame: { id: 'main-frame', url, securityOrigin: URL.canParse(url) ? new URL(url).origin : '://' },
+          frame: { id: 'main-frame', loaderId: 'loader-1', url, securityOrigin: URL.canParse(url) ? new URL(url).origin : '://' },
         })
         return { frameId: 'main-frame', loaderId: 'loader-1' }
       }

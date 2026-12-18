@@ -195,6 +195,17 @@ export class AgentTabCdpGateway {
     return this.latestUrl
   }
 
+  /**
+   * Publish the latest navigation to every client attached to the tab.
+   * @param url - Main page URL observed independently of the agent CDP client.
+   * @param title - Document title when the browser history supplies one.
+   */
+  updatePage(url: string, title?: string): void {
+    if (title !== undefined || url !== this.latestUrl) this.latestTitle = title ?? ''
+    this.latestUrl = url
+    for (const scope of this.scopes) scope.updatePage(url, this.latestTitle)
+  }
+
   /** Latest tracked document title of this tab. */
   get title(): string {
     return this.latestTitle
@@ -367,6 +378,7 @@ export class AgentTabCdpGateway {
     }
 
     const unsubscribeEvents = this.options.bridge.onCdpEvent(this.tabId, (event) => {
+      if (this.inputLocked || event.method === 'Page.screencastFrame') return
       const delivered = scope.fromBridgeEvent(event)
       this.latestUrl = scope.url
       this.latestTitle = scope.title
@@ -407,6 +419,10 @@ export class AgentTabCdpGateway {
         if (this.options.beforeAuthSensitiveInput !== undefined
           && isTabAuthSensitiveInputCommand(decision.method, decision.params)) {
           const detected = await this.options.beforeAuthSensitiveInput(decision.method, signal)
+          signal.throwIfAborted()
+          if (this.inputLocked && !detected?.detected) {
+            throw new AgentBrowserTabError('Agent input paused for sign-in.', 'AGENT_TAB_TAKEOVER_ACTIVE')
+          }
           if (detected?.detected === true) {
             const origin = detected.siteOrigin ?? 'this site'
             const kind = detected.kind ?? 'password'

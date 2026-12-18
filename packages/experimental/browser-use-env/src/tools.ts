@@ -8,6 +8,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { ToolDefinition, ToolRunContext } from '@moonweaveai/orsus-tools'
+import { on } from 'node:events'
 import { WebSocket, type RawData } from 'ws'
 import type { BrowserEnvironmentService } from './index.ts'
 import type { BrowserEndpoint } from './session.ts'
@@ -102,23 +103,29 @@ async function fetchVersionWsUrl(endpoint: BrowserEndpoint, signal: AbortSignal)
   const headers: Record<string, string> = endpoint.bearerSecret === undefined
     ? {}
     : { authorization: `Bearer ${endpoint.bearerSecret}` }
-  const response = await fetch(`${base}/json/version`, { headers, signal })
+  if (endpoint.wsEndpoint !== undefined) return { wsUrl: endpoint.wsEndpoint, headers }
+  const response = await fetch(`${base}/json/version`, { headers, signal, redirect: 'error' })
   if (!response.ok) {
     const detail = await readHttpErrorDetail(response)
     throw new Error(detail === ''
-      ? `CDP HTTP ${response.status} for ${base}/json/version`
-      : `CDP HTTP ${response.status} for ${base}/json/version: ${detail}`)
+      ? `CDP HTTP ${response.status} for browser discovery`
+      : `CDP HTTP ${response.status} for browser discovery: ${detail}`)
   }
   const body = await response.json() as { readonly webSocketDebuggerUrl?: unknown }
   if (typeof body.webSocketDebuggerUrl !== 'string' || body.webSocketDebuggerUrl === '') {
     throw new Error('Browser CDP endpoint did not return webSocketDebuggerUrl.')
+  }
+  const socket = URL.parse(body.webSocketDebuggerUrl)
+  if (socket?.protocol !== 'ws:' || socket.host !== new URL(base).host || socket.username || socket.password) {
+    throw new Error('Browser discovery returned an untrusted socket address.')
   }
   return { wsUrl: body.webSocketDebuggerUrl, headers }
 }
 
 async function openBrowserCdpSocket(endpoint: BrowserEndpoint, signal: AbortSignal): Promise<WebSocket> {
   const { wsUrl, headers } = await fetchVersionWsUrl(endpoint, signal)
-  const ws = new WebSocket(wsUrl, { headers, perMessageDeflate: false })
+  signal.throwIfAborted()
+  const ws = new WebSocket(wsUrl, { headers, perMessageDeflate: false, handshakeTimeout: CDP_TIMEOUT_MS })
   await new Promise<void>((resolve, reject) => {
     const onAbort = (): void => { ws.terminate(); reject(new Error('Browser CDP connection aborted.')) }
     signal.addEventListener('abort', onAbort, { once: true })
@@ -136,6 +143,7 @@ async function sendCdpRequest(
   sessionId: string | undefined,
   signal: AbortSignal,
 ): Promise<Record<string, unknown>> {
+  signal.throwIfAborted()
   return await new Promise<Record<string, unknown>>((resolve, reject) => {
     const timer = setTimeout(() => { cleanup(); reject(new Error(`CDP ${method} timed out.`)) }, CDP_TIMEOUT_MS)
     const onAbort = (): void => { cleanup(); reject(new Error(`CDP ${method} aborted.`)) }
@@ -149,8 +157,14 @@ async function sendCdpRequest(
         }
         if (msg.id !== id) return
         cleanup()
-        if (msg.error !== undefined) reject(new Error(msg.error.message ?? `CDP ${method} failed.`))
-        else resolve(msg.result ?? {})
+        if (msg.error !== undefined) {
+          const failure = method === 'Input.insertText'
+            ? 'Browser input failed. Check whether the page needs human sign-in before trying again.'
+            : msg.error.message ?? `CDP ${method} failed.`
+          reject(new Error(failure))
+        } else if (msg.result?.['exceptionDetails'] !== undefined) {
+          reject(new Error('Browser script failed. Check the selector and page state.'))
+        } else resolve(msg.result ?? {})
       } catch (error: unknown) {
         // Ignore unrelated or malformed CDP event frames while waiting for matching request id.
         void error
@@ -170,47 +184,115 @@ async function sendCdpRequest(
   })
 }
 
+async function attachPage(browserCall: CdpCallFn): Promise<string> {
+  const targetsResult = await browserCall('Target.getTargets')
+  const targetInfos = Array.isArray(targetsResult['targetInfos'])
+    ? targetsResult['targetInfos'] as readonly { readonly targetId?: unknown; readonly type?: unknown }[]
+    : []
+  let targetId = targetInfos.find(
+    t => t.type === 'page' && typeof t.targetId === 'string' && t.targetId !== '',
+  )?.targetId as string | undefined
+  if (targetId === undefined) {
+    const created = await browserCall('Target.createTarget', { url: 'about:blank' })
+    if (typeof created['targetId'] === 'string' && created['targetId'] !== '') {
+      targetId = created['targetId']
+    }
+  }
+  if (targetId === undefined) throw new Error('No attachable browser page target found.')
+  const attached = await browserCall('Target.attachToTarget', { targetId, flatten: true })
+  const sessionId = typeof attached['sessionId'] === 'string' ? attached['sessionId'] : undefined
+  if (sessionId === undefined || sessionId === '') {
+    throw new Error('Failed to attach CDP session to browser page target.')
+  }
+  return sessionId
+}
+
+type PageCall = (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>
+
+type PageAction = { url: string } | { selector: string }
+
+async function clickElement(call: PageCall, selector: string): Promise<boolean> {
+  const clicked = await call('Runtime.evaluate', {
+    expression: `(() => {
+      const el = document.querySelector(${JSON.stringify(selector)})
+      if (!el || el.matches(':disabled') || typeof el.click !== 'function') return false
+      let navigation
+      const requested = event => { navigation = event }
+      window.navigation?.addEventListener('navigate', requested)
+      try {
+        el.click()
+      } finally {
+        window.navigation?.removeEventListener('navigate', requested)
+      }
+      return navigation && !navigation.defaultPrevented && !navigation.destination.sameDocument
+        ? 'navigating' : true
+    })()`,
+    returnByValue: true,
+  })
+  const status = asArgsRecord(clicked['result'])['value']
+  if (status === 'navigating') return true
+  if (status !== true) throw new Error('Element not found or disabled.')
+  return false
+}
+
+// A navigation may commit either before or after the initiating command returns.
+async function applyPageAction(ws: WebSocket, signal: AbortSignal, call: PageCall, action: PageAction): Promise<void> {
+  const events = on(ws, 'message', { signal: AbortSignal.any([signal, AbortSignal.timeout(CDP_TIMEOUT_MS)]), close: ['close'] })
+  try {
+    let loader: unknown
+    if ('url' in action) {
+      const result = await call('Page.navigate', { url: action.url })
+      if (result['errorText'] || result['isDownload']) throw new Error('Browser navigation failed to open a document.')
+      loader = result['loaderId']
+      if (loader === undefined) return
+    } else if (!await clickElement(call, action.selector)) {
+      return
+    }
+    for await (const [data] of events) {
+      const event = JSON.parse(frameToString(data as RawData)) as {
+        method?: string
+        params?: { frame?: { loaderId?: string; parentId?: string } }
+      }
+      const frame = event.params?.frame
+      if (event.method === 'Page.frameNavigated' && frame && !frame.parentId && (loader === undefined || frame.loaderId === loader)) return
+    }
+    throw new Error('The browser closed before navigation completed.')
+  } finally {
+    await events.return?.()
+  }
+}
+
 async function withPageCdp<R>(
   service: BrowserEnvironmentService,
   agent: Agent,
   signal: AbortSignal,
-  fn: (pageCall: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>) => Promise<R>,
+  fn: (pageCall: PageCall, act: (action: PageAction) => Promise<void>, requestSignIn: () => Promise<void>) => Promise<R>,
 ): Promise<R> {
   return await service.run(agent, signal, async (endpoint, runSignal) => {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       let ws: WebSocket | undefined
+      let dispatched = false
       try {
         ws = await openBrowserCdpSocket(endpoint, runSignal)
         let nextId = 1
         const activeWs = ws
-        const browserCall: CdpCallFn = (method, params = {}, sessionId) =>
-          sendCdpRequest(activeWs, nextId++, method, params, sessionId, runSignal)
-        const targetsResult = await browserCall('Target.getTargets')
-        const targetInfos = Array.isArray(targetsResult['targetInfos'])
-          ? targetsResult['targetInfos'] as readonly { readonly targetId?: unknown; readonly type?: unknown }[]
-          : []
-        let targetId = targetInfos.find(
-          t => t.type === 'page' && typeof t.targetId === 'string' && t.targetId !== '',
-        )?.targetId as string | undefined
-        if (targetId === undefined) {
-          const created = await browserCall('Target.createTarget', { url: 'about:blank' })
-          if (typeof created['targetId'] === 'string' && created['targetId'] !== '') {
-            targetId = created['targetId']
-          }
+        const browserCall: CdpCallFn = async (method, params = {}, sessionId) => {
+          endpoint.assertControl?.()
+          const result = await sendCdpRequest(activeWs, nextId++, method, params, sessionId, runSignal)
+          endpoint.assertControl?.()
+          return result
         }
-        if (targetId === undefined) throw new Error('No attachable browser page target found.')
-        const attached = await browserCall('Target.attachToTarget', { targetId, flatten: true })
-        const sessionId = typeof attached['sessionId'] === 'string' ? attached['sessionId'] : undefined
-        if (sessionId === undefined || sessionId === '') {
-          throw new Error('Failed to attach CDP session to browser page target.')
-        }
+        const sessionId = endpoint.wsEndpoint === undefined ? await attachPage(browserCall) : undefined
         const pageCall = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
           browserCall(method, params, sessionId)
         await pageCall('Page.enable')
         await pageCall('Runtime.enable')
-        return await fn(pageCall)
+        dispatched = true
+        return await fn(pageCall, action => applyPageAction(activeWs, runSignal, pageCall, action), async () => {
+          await endpoint.requestSignIn?.(runSignal)
+        })
       } catch (error) {
-        if (attempt === 0 && !runSignal.aborted && isRecoverableCdpError(error)) {
+        if (!dispatched && attempt === 0 && !runSignal.aborted && isRecoverableCdpError(error)) {
           await endpoint.recover?.()
           continue
         }
@@ -225,10 +307,14 @@ async function withPageCdp<R>(
 }
 
 async function readPageSummary(
-  pageCall: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>,
+  pageCall: PageCall,
 ): Promise<string> {
   const evalResult = await pageCall('Runtime.evaluate', {
-    expression: 'JSON.stringify({ url: location.href, title: document.title, text: (document.body?.innerText || "").slice(0, 10000) })',
+    expression: `(async () => {
+      if (document.readyState === 'loading') await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+      return JSON.stringify({ url: location.origin === 'null' ? location.protocol : location.origin + location.pathname, title: document.title, text: (document.body?.innerText || "").slice(0, 10000) })
+    })()`,
+    awaitPromise: true,
     returnByValue: true,
   })
   const raw = (evalResult['result'] as { readonly value?: unknown } | undefined)?.value
@@ -279,9 +365,10 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
           if (!/^https?:\/\//iu.test(url)) {
             throw new Error('url must start with http:// or https://')
           }
-          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall) => {
-            await pageCall('Page.navigate', { url })
-            await new Promise(resolve => setTimeout(resolve, 1200))
+          const parsed = URL.parse(url)
+          if (!parsed || parsed.username || parsed.password) throw new Error('Use a valid browser URL without credentials.')
+          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall, act) => {
+            await act({ url })
             return await readPageSummary(pageCall)
           })
           return { summary }
@@ -322,12 +409,8 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
         async execute(args, context) {
           const selector = stringField(asArgsRecord(args), 'selector').trim()
           if (selector === '') throw new Error('selector must be a non-empty CSS selector')
-          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall) => {
-            await pageCall('Runtime.evaluate', {
-              expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('Element not found'); el.click(); return true; })()`,
-              returnByValue: true,
-            })
-            await new Promise(resolve => setTimeout(resolve, 500))
+          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall, act) => {
+            await act({ selector })
             return await readPageSummary(pageCall)
           })
           return { summary }
@@ -353,12 +436,29 @@ export function registerBrowserTools(ctx: Context, service: BrowserEnvironmentSe
           const record = asArgsRecord(args)
           const selector = stringField(record, 'selector').trim()
           if (selector === '') throw new Error('selector must be a non-empty CSS selector')
-          const text = stringField(record, 'text')
-          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall) => {
-            await pageCall('Runtime.evaluate', {
-              expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('Element not found'); el.focus(); el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`,
+          const text = record['text']
+          if (typeof text !== 'string') throw new Error('text must be a string.')
+          const summary = await withPageCdp(service, requireAgent(context), context.signal, async (pageCall, _act, requestSignIn) => {
+            const focused = await pageCall('Runtime.evaluate', {
+              expression: `(() => {
+                const el = document.querySelector(${JSON.stringify(selector)})
+                if (!el || !el.matches('input, textarea') || el.matches(':disabled') || el.readOnly) return false
+                if (el.type === 'password' || /password|one-time-code|cc-/i.test(el.autocomplete)) return 'sensitive'
+                if (!['text', 'textarea', 'email', 'tel', 'url', 'search', 'number'].includes(el.type)) return false
+                el.focus()
+                if (document.activeElement !== el) return false
+                el.select()
+                return document.activeElement === el
+              })()`,
               returnByValue: true,
             })
+            const status = asArgsRecord(focused['result'])['value']
+            if (status === 'sensitive') {
+              await requestSignIn()
+              throw new Error('Wait for the user to complete this sensitive field in the browser.')
+            }
+            if (status !== true) throw new Error('Element not found or not editable.')
+            await pageCall('Input.insertText', { text })
             return await readPageSummary(pageCall)
           })
           return { summary }

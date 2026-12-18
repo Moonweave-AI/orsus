@@ -5,12 +5,13 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import BrowserUseRegistry from '@moonweaveai/orsus-browser-use'
 import { BrowserUseProviderName } from '@moonweaveai/orsus-browser-use/brand'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket, type RawData } from 'ws'
 import {
   AGENT_TAB_PARTITION_PREFIX,
   BROWSER_USE_PROVIDER_NAME,
   FakeElectronTabBridge,
+  ScreencastController,
   agentTabPartitionName,
   checkSiteNavigationPolicy,
   createAgentBrowserTabsPlugin,
@@ -134,11 +135,12 @@ function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
   return members as T
 }
 
-function makeFakeAgent(id: string): Agent {
+function makeFakeAgent(id: string, append = vi.fn()): Agent {
   const agentCtx = new Context()
   return fakeOf<Agent>({
     id: brandString<SessionId>(id),
     ctx: agentCtx,
+    session: { header: { cwd: '/tmp/tab-workspace' }, append },
   })
 }
 
@@ -193,6 +195,8 @@ describe('browser-use-electron-tab relay security, target isolation, and screenc
     hostLoopbackUrl?: string
     screencastMaxFps?: number
     now?: () => number
+    history?: () => Record<string, unknown>
+    defaultPlacement?: boolean
   } = {}) {
     const ctx = new Context()
     cleanups.push(async () => { await ctx.fiber.dispose() })
@@ -200,13 +204,16 @@ describe('browser-use-electron-tab relay security, target isolation, and screenc
     const agents = new Map<SessionId, Agent>()
     mountAgentRegistry(ctx, agents)
     const bridge = new FakeElectronTabBridge({
+      onCommand: (_tab, method) => method === 'Page.getNavigationHistory' ? options.history?.() : undefined,
       ...(options.hostLoopbackUrl === undefined ? {} : { hostLoopbackUrl: options.hostLoopbackUrl }),
     })
     const pluginFiber = await ctx.plugin(createAgentBrowserTabsPlugin({
       bridge,
-      resolvePlacement: agent => ({
-        partitionKey: `resident-${agent.id}`,
-        workspaceDir: `/tmp/ws-${agent.id}`,
+      ...(options.defaultPlacement ? {} : {
+        resolvePlacement: (agent: Agent) => ({
+          partitionKey: `resident-${agent.id}`,
+          workspaceDir: `/tmp/ws-${agent.id}`,
+        }),
       }),
       hostLoopbackUrl: () => options.hostLoopbackUrl,
       now: options.now,
@@ -367,6 +374,184 @@ describe('browser-use-electron-tab relay security, target isolation, and screenc
     const cookiesReply = await client.call('Storage.getCookies', {})
     const cookies = (cookiesReply.result as { cookies: Array<{ name: string; domain: string }> }).cookies
     expect(cookies.map(c => c.name)).toEqual(['session', 'shared'])
+  })
+
+  it('cancels one waiting viewer without interrupting another viewer opening the same tab', async () => {
+    const { ctx, agents, bridge } = await setupPlugin()
+    const agent = makeFakeAgent('opening-agent')
+    agents.set(agent.id, agent)
+    const started = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    const openTab = bridge.openTab.bind(bridge)
+    const opening = vi.spyOn(bridge, 'openTab').mockImplementationOnce(async (request) => {
+      started.resolve(undefined)
+      await resume.promise
+      return openTab(request)
+    })
+    const first = new AbortController()
+    const wait = ctx.agentBrowserTabs.open(agent, first.signal)
+    await started.promise
+    const other = ctx.agentBrowserTabs.open(agent)
+    first.abort()
+    await expect(wait).rejects.toMatchObject({ name: 'AbortError' })
+    resume.resolve(undefined)
+    const handle = await other
+    expect(opening).toHaveBeenCalledTimes(1)
+    expect(ctx.agentBrowserTabs.inspect(agent)).toBe(handle)
+  })
+
+  it('routes human input only to this live tab and checks history, direct URLs, and cancellation', async () => {
+    const { ctx, agents, bridge } = await setupPlugin({
+      history: () => ({
+        currentIndex: 1,
+        entries: [
+          { id: 10, url: 'https://denied.test/' },
+          { id: 11, url: 'https://allowed.test/', title: 'Current' },
+          { id: 12, url: 'https://allowed.test/next' },
+        ],
+      }),
+      sitePolicy: { mode: 'denylist', deny: ['denied.test'] },
+    })
+    const agent = makeFakeAgent('dock-agent')
+    agents.set(agent.id, agent)
+    const tab = await ctx.agentBrowserTabs.open(agent)
+    const signal = new AbortController().signal
+    expect(tab.canGoBack).toBe(true)
+    expect(tab.canGoForward).toBe(true)
+    expect(tab.title).toBe('Current')
+    const onPage = vi.fn()
+    const onClosed = vi.fn()
+    tab.subscribePage(onPage)
+    tab.onClosed(onClosed)
+    await expect(tab.sendDockInput({ type: 'browser-nav', action: 'back' }, signal)).rejects.toMatchObject({ code: 'AGENT_TAB_NAVIGATION_BLOCKED' })
+    await expect(tab.sendDockInput({ type: 'navigate', url: 'file:///tmp' }, signal)).rejects.toMatchObject({ code: 'AGENT_TAB_NAVIGATION_BLOCKED' })
+    await expect(tab.sendDockInput({ type: 'select-tab', targetId: 'foreign' }, signal)).rejects.toMatchObject({ code: 'AGENT_TAB_CDP_REFUSED' })
+    await expect(tab.sendDockInput({ type: 'text', text: 'discard' }, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' })
+    await tab.sendDockInput({ type: 'browser-nav', action: 'forward' }, signal)
+    expect(bridge.commands.at(-1)).toMatchObject({ method: 'Page.navigateToHistoryEntry', params: { entryId: 12 } })
+    await tab.sendDockInput({ type: 'navigate', url: 'https://allowed.test/home' }, signal)
+    expect(tab.url).toBe('https://allowed.test/home')
+    expect(onPage).toHaveBeenCalled()
+    await tab.sendDockInput({ type: 'key', action: 'down', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, modifiers: 0 }, signal)
+    await tab.sendDockInput({ type: 'pointer', action: 'down', x: 5, y: 10, button: 'left', modifiers: 0, clicks: 1 }, signal)
+    await tab.sendDockInput({ type: 'wheel', x: 5, y: 10, deltaX: 0, deltaY: 12, modifiers: 0 }, signal)
+    await tab.sendDockInput({ type: 'text', text: '你好' }, signal)
+    expect(bridge.commands.slice(-4)).toMatchObject([
+      { method: 'Input.dispatchKeyEvent', params: { type: 'rawKeyDown', windowsVirtualKeyCode: 13 } },
+      { method: 'Input.dispatchMouseEvent', params: { type: 'mousePressed', x: 5, clickCount: 1 } },
+      { method: 'Input.dispatchMouseEvent', params: { type: 'mouseWheel', deltaY: 12 } },
+      { method: 'Input.insertText', params: { text: '你好' } },
+    ])
+    await ctx.agentBrowserTabs.close(agent)
+    expect(onClosed).toHaveBeenCalledTimes(1)
+    const replacement = await ctx.agentBrowserTabs.open(agent)
+    await tab.setVisibility(true)
+    expect(replacement.screencastRunning).toBe(false)
+    await expect(tab.sendDockInput({ type: 'text', text: 'discard' }, signal)).rejects.toMatchObject({ code: 'AGENT_TAB_CLOSED' })
+  })
+
+  it('uses the bound resident partition and workspace and keeps native sign-in hidden across session switches', async () => {
+    const { ctx, agents, bridge } = await setupPlugin({ defaultPlacement: true })
+    ctx.provide('residentBindings', { boundResidentId: () => 'resident-one' } as never)
+    const append = vi.fn()
+    const agent = makeFakeAgent('session-id', append)
+    agents.set(agent.id, agent)
+    const tab = await ctx.agentBrowserTabs.open(agent)
+    expect(tab.partitionKey).toBe('resident-one')
+    expect(bridge.tabs.get(tab.tabId)?.workspaceDir).toBe('/tmp/tab-workspace')
+    const bounds = { x: 12, y: 20, width: 400, height: 500 }
+    await tab.setVisibility(true)
+    const [a, b] = await Promise.all([tab.beginSignInHandoff({ bounds }), tab.beginSignInHandoff()])
+    expect(a.takeoverId).toBe(b.takeoverId)
+    expect(append).toHaveBeenCalledTimes(1)
+    await tab.setVisibility(false)
+    expect(bridge.tabs.get(tab.tabId)?.parentMode).toBe('hidden')
+    expect(tab.inputLocked).toBe(true)
+    await expect(tab.sendDockInput({ type: 'text', text: 'discard' }, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'AGENT_TAB_TAKEOVER_ACTIVE' })
+    await tab.setVisibility(true)
+    expect(tab.screencastRunning).toBe(false)
+    expect(bridge.tabs.get(tab.tabId)?.parentMode).toBe('hidden')
+    await tab.updateDockBounds(bounds)
+    expect(bridge.tabs.get(tab.tabId)?.parentMode).toBe('dock')
+    vi.spyOn(bridge, 'reparentTab').mockRejectedValueOnce(new Error('native view busy'))
+    await expect(tab.completeSignInHandoff()).rejects.toThrow('native view busy')
+    expect(tab.signInState.active).toBe(true)
+    expect(tab.inputLocked).toBe(true)
+    await tab.setVisibility(false)
+    await tab.completeSignInHandoff()
+    expect(tab.screencastRunning).toBe(false)
+    expect(tab.inputLocked).toBe(false)
+  })
+
+  it('wakes a stalled macOS view only while observed and never publishes the compositor probe', async () => {
+    const { ctx, agents, bridge } = await setupPlugin()
+    const agent = makeFakeAgent('suspended-page')
+    agents.set(agent.id, agent)
+    const { tabId } = await ctx.agentBrowserTabs.open(agent)
+    const preview = new ScreencastController({
+      tabId, bridge, wakeHiddenView: true,
+      settings: { maxFps: 5, quality: 70, maxWidth: 1280, maxHeight: 800, format: 'jpeg', commandTimeoutMs: 5000 },
+    })
+    const frames: string[] = []
+    const probes = () => bridge.commands.filter(c => c.method === 'Page.captureScreenshot')
+    vi.useFakeTimers()
+    try {
+      const unsubscribe = preview.subscribe(frame => frames.push(frame.data))
+      await preview.setVisibility(true)
+      await vi.advanceTimersByTimeAsync(150)
+      bridge.emitCdpEvent(tabId, 'Page.screencastFrame', { sessionId: 1, data: 'normal' })
+      await vi.advanceTimersByTimeAsync(199)
+      expect(probes()).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(probes()).toMatchObject([{ params: { captureBeyondViewport: false } }])
+      expect(probes()[0]?.params).not.toHaveProperty('clip')
+      expect(frames).toEqual(['normal'])
+      await preview.setVisibility(false)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(probes()).toHaveLength(1)
+      await preview.setVisibility(true)
+      await vi.advanceTimersByTimeAsync(201)
+      expect(probes()).toHaveLength(2)
+      unsubscribe()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(probes()).toHaveLength(2)
+    } finally {
+      await preview.dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('retains only the last frame of a burst and drops pending frames on collapse', async () => {
+    const { ctx, agents, bridge } = await setupPlugin({ screencastMaxFps: 5 })
+    const agent = makeFakeAgent('frame-agent')
+    agents.set(agent.id, agent)
+    const tab = await ctx.agentBrowserTabs.open(agent)
+    const frames: string[] = []
+    tab.subscribeScreencast(frame => frames.push(frame.data))
+    const emit = (sessionId: number): void => {
+      bridge.emitCdpEvent(tab.tabId, 'Page.screencastFrame', { sessionId, data: String(sessionId) })
+    }
+    await tab.setVisibility(true)
+    vi.useFakeTimers()
+    try {
+      emit(1)
+      emit(2)
+      emit(3)
+      expect(frames).toEqual(['1'])
+      vi.advanceTimersByTime(200)
+      expect(frames).toEqual(['1', '3'])
+      emit(4)
+      await tab.setVisibility(false)
+      await tab.setVisibility(true)
+      emit(5)
+      vi.advanceTimersByTime(200)
+      await Promise.resolve()
+      expect(frames).toEqual(['1', '3', '5'])
+      expect(bridge.tabs.get(tab.tabId)?.ackedFrameSessions).toEqual([1, 2, 3, 4, 5])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('guarantees 0 fps while collapsed and resumes/paces screencast only while visible', async () => {

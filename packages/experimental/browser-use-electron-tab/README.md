@@ -47,6 +47,7 @@ Every setting has a validated default resolved through `resolveConfig()`. Config
 Callers open and manage per-Agent tabs through `ctx.agentBrowserTabs`:
 
 ```ts
+import type {} from '@moonweaveai/orsus-experimental-browser-use-electron-tab'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { Context } from '@moonweaveai/cordis'
 
@@ -54,12 +55,14 @@ declare const ctx: Context
 declare const agent: Agent
 
 const tab = await ctx.agentBrowserTabs.open(agent)
-await ctx.agentBrowserTabs.setScreencastVisibility(agent, true)
-await ctx.agentBrowserTabs.setScreencastVisibility(agent, false)
+await tab.setVisibility(true)
+await tab.setVisibility(false)
 await ctx.agentBrowserTabs.close(agent)
 ```
 
 Pass `tab.endpoint` with `Authorization: Bearer ${tab.bearerSecret}` to header-capable CDP clients, or `tab.tokenizedEndpoint` (`/cdp/<secret>`) to URL-only attach clients such as Playwright MCP. Keep bearer secrets out of logs and tool output.
+
+A bound resident retains its partition across workspace changes. Unbound sessions have separate partitions. Only the authorized dock owner may call `sendDockInput`. Site policy applies to direct and history navigation. The toolbar uses `subscribePage` to refresh the URL, title, `canGoBack` and `canGoForward` even on static pages. `onClosed` signals the viewer to disconnect. During sign-in only the native view accepts input. Closing the dock hides that view and keeps the tab locked until hand-back. Returning control restores the preview if still visible. Frame pacing keeps the latest pending frame and discards it on collapse. Storage cleanup requires Desktop confirmation.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -68,7 +71,7 @@ Pass `tab.endpoint` with `Authorization: Bearer ${tab.bearerSecret}` to header-c
 
 **Single-target CDP relay.** Desktop main attaches `webContents.debugger.attach('1.3')` per tab and relays `agentTab.cdpCommand` and `agentTab.cdpEvent` over the typed Desktop Host IPC protocol without ever enabling `--remote-debugging-port`. On the Host side, `AgentTabCdpGateway` binds `127.0.0.1:listenPort`, enforces loopback `Host` headers, rejects `Origin` headers with `403`, rejects missing or wrong bearer tokens with `401`, and serves `/json/version`, `/json/list`, and `/devtools/page/<targetId>` strictly for that tab. `CdpTabScope` refuses `Browser.close`, `Browser.crash`, `Target.createBrowserContext`, `Target.disposeBrowserContext`, `Target.createTarget`, foreign `Target.attachToTarget` and `Target.closeTarget`, foreign-origin `Storage.getCookies`, and blocked `Page.navigate` targets.
 
-**Visibility-gated screencast.** `ScreencastController` defaults to collapsed (`visible: false`, `0 fps`). Expanding the dock invokes `Page.startScreencast` with configured quality and dimensions and paces delivered frames in memory up to `screencastMaxFps`. Collapsing immediately invokes `Page.stopScreencast` and drops any trailing frames after acknowledging them, guaranteeing zero frames emitted while collapsed and zero frame files written to disk.
+**Visibility-gated screencast.** On macOS, a hidden window can stop painting. After one missing frame interval with a visible subscriber, the controller requests a repaint at the current viewport size. Only regular screencast frames reach the preview. Collapse, sign-in and final unsubscribe stop the requests. `ScreencastController` defaults to collapsed (`visible: false`, `0 fps`). Expanding the dock invokes `Page.startScreencast` with configured quality and dimensions and paces delivered frames in memory up to `screencastMaxFps`. Collapsing immediately invokes `Page.stopScreencast` and drops any trailing frames after acknowledging them, guaranteeing zero frames emitted while collapsed and zero frame files written to disk.
 
 **Lifecycle, sign-in handoff, and reparenting.** Per-Agent tab ownership is serialized by `SessionResources` from `@moonweaveai/orsus-experimental-browser-use-runtime`. Agent disposal, explicit `close(agent)`, or plugin teardown stops screencasts, closes the loopback gateway, closes the Electron tab, and releases `ctx.browserUse` only after owned resources finish closing. `inspectAuthSurface()` inspects DOM metadata and CDP accessibility roles (`input[type=password]`, `autocomplete="current-password"`, `one-time-code`, WebAuthn, and SSO cues) without reading or logging typed credential values. `beginSignInHandoff(bounds)` reparents the live `WebContentsView` into the primary window dock rect (`'dock'`), locks out agent CDP input (`Input.*`, `Runtime.evaluate`, `Runtime.callFunctionOn`, and DOM mutation/focus methods return `AGENT_TAB_TAKEOVER_ACTIVE`) in both the Host gateway and Desktop main process, and focuses the view for native IME, passkeys, and password managers. `completeSignInHandoff()` detaches the view back offscreen (`'hidden'`) and re-enables agent CDP input. `getSitePolicy()`, `updateSitePolicy()`, and `clearPartition()` manage live site rules and per-Agent browser storage resets.
 
@@ -100,7 +103,7 @@ None. This package does not modify system prompts, request context, or tool sche
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Desktop-only default bridge.** `HostIpcElectronTabBridge` requires the Electron Desktop Host IPC channel (`process.send`). Headless or standalone Web runs must supply an alternate `ElectronTabBridge` or choose another browser-use provider.
-- **Interactive sign-in dock controls live in the dock UI.** `beginSignInHandoff`, `completeSignInHandoff`, and `agentTab.reparent` (`'dock'` and `'hidden'`) own main-process reparenting and CDP input lockout, while the Computer Dock banner, bounds sync, and `computer/takeover` session logging live in `@moonweaveai/orsus-experimental-client-ui-environment-view`.
+- **Interactive sign-in controls.** The takeover service or the tab runtime records `computer/takeover` in the session. `beginSignInHandoff`, `completeSignInHandoff`, and `agentTab.reparent` (`'dock'` and `'hidden'`) own main-process reparenting and CDP input lockout, while the Computer Dock banner and bounds sync live in `@moonweaveai/orsus-experimental-client-ui-environment-view`.
 - **Single page target per tab.** Popups and `Target.createTarget` are denied by design so each Agent tab stays confined to one auditable `WebContentsView`.
 
 <a id="dev-note"></a>

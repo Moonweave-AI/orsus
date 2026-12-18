@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import { createAgentBrowserTabsPlugin, FakeElectronTabBridge } from '@moonweaveai/orsus-experimental-browser-use-electron-tab'
+import { ToolRuntime, type ToolRunContext } from '@moonweaveai/orsus-tools'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import {
@@ -52,13 +54,13 @@ describe('browser environment runtime', () => {
   const agents = new Map<string, Agent>()
 
   function agentOf(id: string, place: Place | null = { environmentId: env('env-a'), isolation: 'container' }): Agent {
-    const agent = fakeOf<Agent>({ id: sid(id), ctx: new Context() })
+    const agent = fakeOf<Agent>({ id: sid(id), ctx: new Context(), session: { header: { cwd: rig.dir }, append: vi.fn() } })
     agents.set(id, agent)
     if (place !== null) places.set(agent, place)
     return agent
   }
 
-  async function mount(): Promise<void> {
+  async function mount(desktop = false): Promise<void> {
     const inputLeases = new InputLeaseController(systemClock)
     const supervisedBrowsers = new SupervisedBrowserRegistry()
     ctx.provide('agents', fakeOf<Context['agents']>({ get: (id: SessionId) => agents.get(id) }))
@@ -75,6 +77,7 @@ describe('browser environment runtime', () => {
         token: Parameters<InputLeaseController['endExclusiveInput']>[1],
       ) => inputLeases.endExclusiveInput(id, token),
       isInputBlocked: (id: EnvironmentId) => inputLeases.isInputBlocked(id),
+      isTargetInputBlocked: inputLeases.isTargetInputBlocked.bind(inputLeases),
       activeInputCount: (id: EnvironmentId) => inputLeases.activeInputCount(id),
       registerSupervisedBrowser: (browser: Parameters<SupervisedBrowserRegistry['register']>[0]) => supervisedBrowsers.register(browser),
       getSupervisedBrowser: (id: EnvironmentId, owner?: EnvironmentOwner) => supervisedBrowsers.get(id, owner),
@@ -97,6 +100,7 @@ describe('browser environment runtime', () => {
         return Promise.resolve(world.world)
       },
     }), Config({
+      allowHostWorld: desktop, useAgentTabForHost: desktop, requireBearerAuth: desktop, registerTools: desktop,
       chromiumCommand: 'fake-chromium', cdpPort: rig.config.cdpPort, pollIntervalMs: 5, startTimeoutMs: 2000, stopGraceMs: 500,
       policyDir: rig.config.policyDir, profileDir: rig.config.profileDir,
     }))
@@ -146,6 +150,69 @@ describe('browser environment runtime', () => {
     await clientA.send('Target.createTarget', { url: 'http://127.0.0.1/' })
     expect((await clientB.send('Target.getTargets')).targetInfos).toEqual([])
     await Promise.all([clientA.close(), clientB.close()])
+  })
+
+  it('uses the authorized Desktop tab, blocks sign-in input and cancels pending commands on mode changes', async () => {
+    await ctx.fiber.dispose()
+    ctx = new Context()
+    await mount(true)
+    const host = agentOf('host-agent', { environmentId: env('host'), isolation: 'same-world' })
+    const browser = ctx.browserEnvironment
+    expect(browser.hostBrowserMode?.()).toBe('builtin-tab')
+    await expect(browser.run(host, signal(), async () => false)).rejects.toMatchObject({ code: 'BROWSER_ENV_UNSUPPORTED' })
+    expect(worlds.size).toBe(0)
+    ctx.provide('systemPrompt', fakeOf<Context['systemPrompt']>({
+      getSectionOrder: () => 50, section: () => () => {}, tools: () => () => {},
+    }))
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(BrowserUseRegistry)
+    const bridge = new FakeElectronTabBridge({
+      onCommand(tab, method, params) {
+        if (method === 'Input.insertText') return {}
+        if (method !== 'Runtime.evaluate') return undefined
+        const expression = String(params?.expression)
+        if (expression.includes('document.querySelector(')) {
+          return { result: { value: expression.includes('#secret') ? 'sensitive' : true } }
+        }
+        if (expression.includes('document.readyState')) {
+          return { result: { value: JSON.stringify({ url: tab.url, title: tab.title, text: 'Shared tab' }) } }
+        }
+        return undefined
+      },
+    })
+    await ctx.plugin(createAgentBrowserTabsPlugin({ bridge }), { requireBearerAuth: true })
+    const tab = await ctx.agentBrowserTabs.open(host)
+    const endpoint = await browser.open(host)
+    expect(endpoint.wsEndpoint).toBe(tab.wsEndpoint)
+    expect(await browser.run(host, signal(), handle => handle.ready())).toEqual({ contextId: tab.partition, environmentId: 'host' })
+    const execute = async (name: string, args: Record<string, string>) => {
+      const tool = ctx.tools.get(name)
+      if (!tool) throw new Error('Browser tool missing')
+      return await tool.execute(args, fakeOf<ToolRunContext>({ callId: name, agent: host, signal: signal() }))
+    }
+    await execute('browser_navigate', { url: 'https://example.org/' })
+    await execute('browser_click', { selector: '#go' })
+    await execute('browser_type', { selector: '#entry', text: 'hello' })
+    expect(bridge.commands.some(command => command.method === 'Input.insertText' && command.params?.text === 'hello')).toBe(true)
+    expect(bridge.commands.every(command => command.tabId === tab.tabId && command.sessionId === undefined)).toBe(true)
+    await expect(execute('browser_type', { selector: '#secret', text: 'should-never-reach-tab' })).rejects.toThrow('sensitive field')
+    expect(JSON.stringify(bridge.commands)).not.toContain('should-never-reach-tab')
+    expect(tab.inputLocked).toBe(true)
+    await expect(execute('browser_snapshot', {})).rejects.toMatchObject({ code: 'BROWSER_ENV_POLICY' })
+    expect(ctx.environments.activeInputCount(env('host'))).toBe(0)
+    await tab.completeSignInHandoff()
+    await expect(execute('browser_snapshot', {})).resolves.toHaveProperty('summary', expect.stringContaining('Shared tab'))
+    const isolated = await browser.open(agentOf('isolated'))
+    expect(isolated.wsEndpoint).toBeUndefined()
+    await expect(browser.run(host, signal(), async (_handle, active) => {
+      browser.setHostBrowserMode?.('external-browser')
+      expect(active.aborted).toBe(true)
+    })).rejects.toMatchObject({ code: 'BROWSER_ENV_REBOUND' })
+    await expect(endpoint.ready()).rejects.toMatchObject({ code: 'BROWSER_ENV_REBOUND' })
+    expect((await browser.open(host)).wsEndpoint).toBeUndefined()
+    browser.setHostBrowserMode?.('builtin-tab')
+    expect((await browser.open(host)).wsEndpoint).toBe(tab.wsEndpoint)
+    expect(worlds.size).toBe(0)
   })
 
   it('runs separate browsers for Agents bound to separate environments', async () => {

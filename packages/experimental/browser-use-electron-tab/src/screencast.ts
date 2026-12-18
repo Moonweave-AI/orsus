@@ -34,6 +34,8 @@ export interface ScreencastControllerOptions {
   readonly tabId: string
   readonly bridge: ElectronTabBridge
   readonly settings: ScreencastSettings
+  /** Keep Chromium painting an attached preview on platforms that suspend hidden windows. */
+  readonly wakeHiddenView?: boolean
   readonly now?: (() => number) | undefined
   readonly warn?: ((message: string, error?: unknown) => void) | undefined
 }
@@ -52,12 +54,17 @@ export class ScreencastController {
   private readonly settings: ScreencastSettings
   private readonly now: () => number
   private readonly warn: ((message: string, error?: unknown) => void) | undefined
+  private readonly wakeHiddenView: boolean
+  private wakeTimer: ReturnType<typeof setTimeout> | undefined
+  private wakeRequest: AbortController | undefined
   private readonly subscribers = new Set<(frame: ScreencastFrame) => void>()
   private readonly unsubscribeEvents: () => void
   private visible = false
   private running = false
   private disposed = false
   private lastEmittedAtMs = -Infinity
+  private pending: ScreencastFrame | undefined
+  private timer: ReturnType<typeof setTimeout> | undefined
   private transitionTail: Promise<void> = Promise.resolve()
 
   /** @param options - Tab identifier, Electron bridge, validated screencast settings, and optional clock/logger. */
@@ -65,6 +72,7 @@ export class ScreencastController {
     this.tabId = options.tabId
     this.bridge = options.bridge
     this.settings = options.settings
+    this.wakeHiddenView = options.wakeHiddenView === true
     this.now = options.now ?? (() => Date.now())
     this.warn = options.warn
     this.unsubscribeEvents = this.bridge.onCdpEvent(this.tabId, (event) => {
@@ -85,7 +93,11 @@ export class ScreencastController {
    */
   subscribe(listener: (frame: ScreencastFrame) => void): () => void {
     this.subscribers.add(listener)
-    return () => { this.subscribers.delete(listener) }
+    this.scheduleWake()
+    return () => {
+      this.subscribers.delete(listener)
+      if (this.subscribers.size === 0) this.stopWake()
+    }
   }
 
   /**
@@ -98,6 +110,10 @@ export class ScreencastController {
   setVisibility(visible: boolean, bounds?: ElectronTabBounds): Promise<void> {
     if (this.disposed) return Promise.resolve()
     this.visible = visible
+    if (!visible) {
+      this.stopWake()
+      this.cancelPending()
+    } else this.scheduleWake()
     this.bridge.setVisibility(this.tabId, visible, bounds)
     const step = this.transitionTail.then(async () => {
       if (this.disposed) return
@@ -133,6 +149,8 @@ export class ScreencastController {
     if (this.disposed) return
     this.disposed = true
     this.visible = false
+    this.stopWake()
+    this.cancelPending()
     this.unsubscribeEvents()
     this.subscribers.clear()
     await this.transitionTail
@@ -152,6 +170,33 @@ export class ScreencastController {
       everyNthFrame: 1,
     }, undefined, signal)
     this.running = true
+    this.scheduleWake()
+  }
+
+  private stopWake(): void {
+    clearTimeout(this.wakeTimer)
+    this.wakeTimer = undefined
+    this.wakeRequest?.abort()
+  }
+
+  // Hidden macOS views can suspend requestAnimationFrame. Never clip a compositor
+  // refresh: Chromium also applies clip dimensions to the concurrent screencast.
+  private scheduleWake(): void {
+    if (!this.wakeHiddenView || !this.visible || !this.running || this.disposed || this.subscribers.size === 0 || this.wakeRequest) return
+    clearTimeout(this.wakeTimer)
+    this.wakeTimer = setTimeout(() => {
+      const controller = new AbortController()
+      this.wakeRequest = controller
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(this.settings.commandTimeoutMs)])
+      void this.bridge.sendCdpCommand(this.tabId, 'Page.captureScreenshot', {
+        format: 'jpeg', fromSurface: true, quality: 0, captureBeyondViewport: false,
+      }, undefined, signal).catch((error: unknown) => {
+        if (!controller.signal.aborted) this.warn?.('Could not refresh the hidden browser preview.', error)
+      }).finally(() => {
+        this.wakeRequest = undefined
+        this.scheduleWake()
+      })
+    }, Math.ceil(1000 / this.settings.maxFps))
   }
 
   private async sendStopScreencast(): Promise<void> {
@@ -182,9 +227,10 @@ export class ScreencastController {
     // Collapsed or disposed tabs guarantee 0 fps emitted.
     if (!this.visible || this.disposed) return
 
+    this.scheduleWake()
     const nowMs = this.now()
     const minIntervalMs = 1000 / this.settings.maxFps
-    if (nowMs - this.lastEmittedAtMs < minIntervalMs) return
+    if (this.subscribers.size === 0) return
 
     const data = event.params.data
     if (typeof data !== 'string' || data.length === 0) return
@@ -199,7 +245,6 @@ export class ScreencastController {
       ? metadata.timestamp
       : nowMs
 
-    this.lastEmittedAtMs = nowMs
     const frame: ScreencastFrame = {
       tabId: this.tabId,
       data,
@@ -209,8 +254,36 @@ export class ScreencastController {
       timestamp,
       sessionId,
     }
+    const remaining = minIntervalMs - (nowMs - this.lastEmittedAtMs)
+    if (remaining > 0) {
+      this.pending = frame
+      this.timer ??= setTimeout(() => {
+        const latest = this.pending
+        this.cancelPending()
+        if (latest !== undefined) this.deliver(latest)
+      }, Math.ceil(remaining))
+      return
+    }
+    this.cancelPending()
+    this.deliver(frame)
+  }
+
+  private cancelPending(): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.pending = undefined
+    this.lastEmittedAtMs = -Infinity
+  }
+
+  private deliver(frame: ScreencastFrame): void {
+    this.lastEmittedAtMs = this.now()
     for (const subscriber of [...this.subscribers]) {
-      subscriber(frame)
+      if (!this.visible || this.disposed) break
+      try {
+        subscriber(frame)
+      } catch (error) {
+        this.warn?.('Browser preview subscriber failed.', error)
+      }
     }
   }
 }

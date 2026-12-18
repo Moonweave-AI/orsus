@@ -58,6 +58,8 @@ export interface Config {
   requireBearerAuth: boolean
   /** When `true`, allow launching a managed local Chromium when the Agent is bound to the Host (`same-world`) environment. */
   allowHostWorld: boolean
+  /** Route authorized Host bindings through the Agent’s Desktop tab by default. */
+  useAgentTabForHost: boolean
   /**
    * When `true`, register attested CDP browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`).
    */
@@ -97,6 +99,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   summaryRequestTimeoutMs: positiveInt().default(5000),
   requireBearerAuth: z.boolean().default(false),
   allowHostWorld: z.boolean().default(false),
+  useAgentTabForHost: z.boolean().default(false),
   registerTools: z.boolean().default(false),
 })
 
@@ -111,6 +114,9 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/u
  * @throws Error naming the first invalid field.
  */
 export function resolveConfig(config: Config): Readonly<Config> {
+  if (config.useAgentTabForHost && !config.allowHostWorld) {
+    throw new BrowserEnvironmentError('useAgentTabForHost requires allowHostWorld.', 'BROWSER_ENV_POLICY')
+  }
   if (!ABSOLUTE_POSIX.test(config.profileDir) || config.profileDir === '/') {
     throw new Error('browser-use-env: profileDir must be an absolute POSIX path inside the environment other than "/"')
   }

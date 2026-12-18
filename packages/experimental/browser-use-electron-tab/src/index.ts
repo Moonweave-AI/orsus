@@ -17,6 +17,7 @@ import {
   type ElectronTabReparentMode,
 } from './bridge.ts'
 import { Config, resolveConfig, type ConfigInput, type ResolvedConfig, type SitePolicyConfig, type SitePolicyConfigInput } from './config.ts'
+import { DockPage, type DockInput } from './dock-input.ts'
 import { AgentBrowserTabError } from './errors.ts'
 import { AgentTabCdpGateway } from './gateway.ts'
 import { toElectronSitePolicy } from './policy.ts'
@@ -31,6 +32,7 @@ import {
 } from './signin-handoff.ts'
 import type {} from '@moonweaveai/orsus-browser-use'
 
+export type { DockInput } from './dock-input.ts'
 export { AgentBrowserTabError } from './errors.ts'
 export type { AgentBrowserTabErrorCode } from './errors.ts'
 export { Config, resolveConfig } from './config.ts'
@@ -134,6 +136,29 @@ export interface AgentBrowserTabPlacement {
 
 /** Live handle representing one Agent's isolated Electron browser tab and its scoped CDP relay. */
 export interface AgentBrowserTabHandle {
+  /** Stable storage key used for partition cleanup. */
+  readonly partitionKey: string
+  /** Whether this page has a previous history entry. */
+  readonly canGoBack: boolean
+  /** Whether this page has a later history entry. */
+  readonly canGoForward: boolean
+  /**
+   * Route authenticated human input to this tab outside native sign-in.
+   * @param input - Browser event from the dock owner.
+   * @param signal - Cancellation on disconnect or loss of the input lease.
+   * @returns Completion after Chromium accepts the event.
+   */
+  sendDockInput(input: DockInput, signal: AbortSignal): Promise<void>
+  /**
+   * @param listener - Receives page metadata changes even when Chromium has no new preview frame.
+   * @returns Disposer for the subscription.
+   */
+  subscribePage(listener: () => void): () => void
+  /**
+   * @param listener - Releases a dock connection when the tab closes.
+   * @returns Disposer for the subscription.
+   */
+  onClosed(listener: () => void): () => void
   /** Unique logical tab identifier managed by Desktop main. */
   readonly tabId: string
   /** Single CDP target identifier exposed by the scoped gateway. */
@@ -195,7 +220,7 @@ export interface AgentBrowserTabHandle {
    */
   completeSignInHandoff(options?: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult>
   /**
-   * Update the primary-window dock rect bounds while the tab is reparented into `'dock'` mode.
+   * Restore or resize the native sign-in view for the active dock owner.
    * @param bounds - Updated dock rect in logical DIPs.
    * @param signal - Optional cancellation signal.
    * @returns Completion once bounds are forwarded.
@@ -270,7 +295,7 @@ export interface AgentBrowserTabsService {
    */
   updateSitePolicy(policy: SitePolicyConfigInput): SitePolicyConfig
   /**
-   * Close open tabs using `partitionKey` and invoke the optional partition storage cleanup hook.
+   * Close matching tabs and require confirmation from the injected cleanup hook or Desktop main.
    * @param partitionKey - Agent or resident partition key to reset.
    * @returns Completion once tabs closed and storage cleared.
    */
@@ -294,7 +319,7 @@ declare module '@moonweaveai/cordis' {
 export interface AgentBrowserTabsPluginOptions {
   /** Injectable Electron tab bridge; defaults to {@link HostIpcElectronTabBridge}. */
   readonly bridge?: ElectronTabBridge | undefined
-  /** Resolves an Agent's partition key and bound workspace directory; defaults to `agent.id` and `process.cwd()`. */
+  /** Defaults to the bound resident or session for the partition key and the session workspace for downloads. */
   readonly resolvePlacement?: ((agent: Agent) => AgentBrowserTabPlacement) | undefined
   /** Returns the authenticated Orsus Host loopback URL that agent tabs may never request. */
   readonly hostLoopbackUrl?: (() => string | undefined) | undefined
@@ -364,7 +389,6 @@ interface ActiveSignInRecord {
   readonly startedAt: number
   readonly viaTakeoverService: boolean
   readonly leaseToken: string | undefined
-  readonly wasScreencastRunning: boolean
   reparentedToDock: boolean
   kind: AuthSurfaceDetection['kind']
   siteOrigin: string | undefined
@@ -377,12 +401,17 @@ interface ActiveTabResources {
   readonly gateway: AgentTabCdpGateway
   readonly screencast: ScreencastController
   readonly handle: AgentBrowserTabHandle
+  readonly unwatch: () => void
+  previewVisible: boolean
+  transition: Promise<void>
   signIn: ActiveSignInRecord | undefined
 }
 
 class AgentTabSessionSlot {
   private active: ActiveTabResources | undefined
   private opening: Promise<ActiveTabResources> | undefined
+  private openingController: AbortController | undefined
+  private openingPartition: string | undefined
   private closing: Promise<void> | undefined
   private disposed = false
 
@@ -402,7 +431,7 @@ class AgentTabSessionSlot {
   }
 
   currentPartitionKey(): string | undefined {
-    return this.active?.partitionKey
+    return this.active?.partitionKey ?? this.openingPartition
   }
 
   async ensureOpen(signal?: AbortSignal): Promise<AgentBrowserTabHandle> {
@@ -410,12 +439,30 @@ class AgentTabSessionSlot {
     signal?.throwIfAborted()
     if (this.closing !== undefined) await this.closing
     this.assertNotDisposed()
+    signal?.throwIfAborted()
     if (this.active !== undefined) return this.active.handle
-    const current = this.opening ??= this.openFresh(signal).finally(() => {
-      if (this.opening === current) this.opening = undefined
-    })
-    const opened = await current
-    return opened.handle
+    if (this.opening === undefined) {
+      const placement = this.resolvePlacement(this.agent)
+      this.openingPartition = placement.partitionKey
+      this.openingController = new AbortController()
+      this.opening = this.openFresh(placement, this.openingController.signal).finally(() => {
+        this.opening = undefined
+        this.openingController = undefined
+        this.openingPartition = undefined
+      })
+    }
+    // Opening belongs to this session. Canceling one viewer must not disconnect another.
+    const canceled = Promise.withResolvers<never>()
+    const abort = (): void => { canceled.reject(signal?.reason) }
+    signal?.addEventListener('abort', abort, { once: true })
+    try {
+      const opened = await Promise.race([this.opening, canceled.promise])
+      signal?.throwIfAborted()
+      if (this.currentHandle() !== opened.handle || this.closing) throw new AgentBrowserTabError('Browser tab closed.', 'AGENT_TAB_CLOSED')
+      return opened.handle
+    } finally {
+      signal?.removeEventListener('abort', abort)
+    }
   }
 
   private assertNotDisposed(): void {
@@ -425,9 +472,20 @@ class AgentTabSessionSlot {
   }
 
   async setVisibility(visible: boolean, bounds?: ElectronTabBounds): Promise<void> {
-    if (this.active === undefined) return
-    if (this.active.signIn?.reparentedToDock === true) return
-    await this.active.screencast.setVisibility(visible, bounds)
+    const resources = this.active
+    if (resources === undefined) return
+    resources.previewVisible = visible
+    if (!visible && resources.gateway.inputLocked) {
+      await this.serialize(resources, async () => {
+        const active = resources.signIn
+        if (active?.reparentedToDock !== true) return
+        await this.bridge.reparentTab(resources.tabId, 'hidden')
+        active.reparentedToDock = false
+        emitSignInState(this.ctx, this.signInStateOf(resources))
+      })
+      return
+    }
+    if (!resources.gateway.inputLocked) await resources.screencast.setVisibility(visible, bounds)
   }
 
   private signInStateOf(resources: ActiveTabResources): AgentTabSignInHandoffState {
@@ -454,6 +512,20 @@ class AgentTabSessionSlot {
   }
 
   async beginSignIn(resources: ActiveTabResources, options: BeginSignInHandoffOptions = {}): Promise<AgentTabSignInHandoffState> {
+    return this.serialize(resources, () => this.startHandoff(resources, options))
+  }
+
+  private serialize<T>(resources: ActiveTabResources, task: () => Promise<T>): Promise<T> {
+    const result = resources.transition.then(() => {
+      if (this.active !== resources) throw new AgentBrowserTabError('Browser tab closed.', 'AGENT_TAB_CLOSED')
+      return task()
+    })
+    resources.transition = result.then(() => undefined, () => undefined)
+    return result
+  }
+
+  private async startHandoff(resources: ActiveTabResources, options: BeginSignInHandoffOptions): Promise<AgentTabSignInHandoffState> {
+    options.signal?.throwIfAborted()
     const existing = resources.signIn
     if (existing !== undefined) {
       if (options.bounds !== undefined) {
@@ -470,9 +542,8 @@ class AgentTabSessionSlot {
     }
 
     const nowMs = this.now?.() ?? Date.now()
-    const wasScreencastRunning = resources.screencast.isRunning
     resources.gateway.setInputLocked(true, 'signin')
-    if (wasScreencastRunning) {
+    if (resources.screencast.isVisible) {
       await resources.screencast.setVisibility(false).catch(() => undefined)
     }
 
@@ -481,47 +552,61 @@ class AgentTabSessionSlot {
     let viaTakeoverService = false
     let leaseToken: string | undefined
 
-    const takeoverService = resolveEnvironmentTakeover(this.ctx)
-    if (takeoverService !== undefined) {
-      const record = takeoverService.start(this.agent, 'browser', undefined, {
-        target: 'tab',
-        reason: 'signin',
-        tabId: resources.tabId,
-      })
-      takeoverId = record.id
-      startedAt = record.startedAt
-      viaTakeoverService = true
-    } else {
-      const leaseBackend = resolveEnvironmentLeaseBackend(this.ctx)
-      if (leaseBackend?.beginTargetExclusiveInput !== undefined) {
-        const lease = await leaseBackend.beginTargetExclusiveInput(
-          { kind: 'tab', tabId: resources.tabId },
+    try {
+      const takeoverService = resolveEnvironmentTakeover(this.ctx)
+      if (takeoverService !== undefined) {
+        const record = takeoverService.start(this.agent, 'browser', undefined, {
+          target: 'tab',
+          reason: 'signin',
+          tabId: resources.tabId,
+        })
+        takeoverId = record.id
+        startedAt = record.startedAt
+        viaTakeoverService = true
+      } else {
+        const leaseBackend = resolveEnvironmentLeaseBackend(this.ctx)
+        if (leaseBackend?.beginTargetExclusiveInput !== undefined) {
+          const lease = await leaseBackend.beginTargetExclusiveInput(
+            { kind: 'tab', tabId: resources.tabId },
+            takeoverId,
+            { reason: 'signin' },
+          )
+          leaseToken = lease.token
+        }
+        const startedPayload = {
+          phase: 'started' as const,
           takeoverId,
-          { reason: 'signin' },
-        )
-        leaseToken = lease.token
+          target: 'tab' as const,
+          reason: 'signin' as const,
+          startedAt,
+          surface: 'browser' as const,
+        }
+        const session = this.agent.session as { append(type: string, data: Record<string, unknown>): unknown }
+        session.append('computer/takeover', startedPayload)
+        const emitter = this.ctx as Context & { emit(name: string, sessionId: string, data: Record<string, unknown>): void }
+        emitter.emit('computer/takeover', this.agent.id, startedPayload)
       }
-      const startedPayload = {
-        phase: 'started' as const,
-        takeoverId,
-        target: 'tab' as const,
-        reason: 'signin' as const,
-        startedAt,
-        surface: 'browser' as const,
+    } catch (error) {
+      if (leaseToken !== undefined) {
+        resolveEnvironmentLeaseBackend(this.ctx)?.endTargetExclusiveInput?.({ kind: 'tab', tabId: resources.tabId }, leaseToken, 'released')
       }
-      const session = this.agent.session as { append(type: string, data: Record<string, unknown>): unknown }
-      session.append('computer/takeover', startedPayload)
-      const emitter = this.ctx as Context & { emit(name: string, sessionId: string, data: Record<string, unknown>): void }
-      emitter.emit('computer/takeover', this.agent.id, startedPayload)
+      resources.gateway.setInputLocked(false)
+      if (this.active === resources && resources.previewVisible) {
+        await resources.screencast.setVisibility(true).catch((reason: unknown) => {
+          this.warn('Could not restore browser preview.', reason)
+        })
+      }
+      throw error
     }
 
     let reparentedToDock = false
-    try {
-      await this.bridge.reparentTab(resources.tabId, 'dock', options.bounds, options.signal)
-      reparentedToDock = true
-    } catch (_dockUnavailable) {
-      // Dock reparenting is optional when running headless or in Web mode; lockout and takeover still hold.
-      reparentedToDock = false
+    if (resources.previewVisible || options.bounds !== undefined) {
+      try {
+        await this.bridge.reparentTab(resources.tabId, 'dock', options.bounds, options.signal)
+        reparentedToDock = true
+      } catch (error) {
+        this.warn('Sign-in pending until a native dock view becomes available.', error)
+      }
     }
 
     const siteOrigin = options.detection?.siteOrigin ?? (
@@ -532,7 +617,6 @@ class AgentTabSessionSlot {
       startedAt,
       viaTakeoverService,
       leaseToken,
-      wasScreencastRunning,
       reparentedToDock,
       kind: options.detection?.kind,
       siteOrigin,
@@ -547,6 +631,11 @@ class AgentTabSessionSlot {
     resources: ActiveTabResources,
     options: CompleteSignInHandoffOptions = {},
   ): Promise<CompleteSignInHandoffResult> {
+    return this.serialize(resources, () => this.finishHandoff(resources, options))
+  }
+
+  private async finishHandoff(resources: ActiveTabResources, options: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult> {
+    options.signal?.throwIfAborted()
     const returnReason = options.returnReason ?? 'human'
     const active = resources.signIn
     if (active === undefined) {
@@ -556,22 +645,18 @@ class AgentTabSessionSlot {
         returnReason,
       }
     }
-    resources.signIn = undefined
-
-    if (active.reparentedToDock) {
-      await this.bridge.reparentTab(resources.tabId, 'hidden', undefined, options.signal).catch((error: unknown) => {
-        this.warn(`Agent browser tab "${resources.tabId}" failed to return offscreen after sign-in.`, error)
-      })
+    if (active.reparentedToDock && this.active === resources) {
+      await this.bridge.reparentTab(resources.tabId, 'hidden', undefined, options.signal)
+      active.reparentedToDock = false
     }
-
-    resources.gateway.setInputLocked(false)
 
     const endedAt = this.now?.() ?? Date.now()
     const durationMs = Math.max(0, endedAt - active.startedAt)
 
     if (active.viaTakeoverService) {
       const takeoverService = resolveEnvironmentTakeover(this.ctx)
-      await takeoverService?.returnControl(this.agent.id, returnReason)
+      if (takeoverService === undefined) throw new AgentBrowserTabError('Sign-in controller unavailable.', 'AGENT_TAB_BRIDGE_UNAVAILABLE')
+      await takeoverService.returnControl(this.agent.id, returnReason)
     } else {
       const returnedPayload = {
         phase: 'returned' as const,
@@ -594,7 +679,9 @@ class AgentTabSessionSlot {
       }
     }
 
-    if (active.wasScreencastRunning) {
+    resources.signIn = undefined
+    resources.gateway.setInputLocked(false)
+    if (this.active === resources && resources.previewVisible) {
       await resources.screencast.setVisibility(true).catch(() => undefined)
     }
 
@@ -613,15 +700,18 @@ class AgentTabSessionSlot {
       const config = this.getConfig()
       const inflight = this.opening
       if (inflight !== undefined) {
+        this.openingController?.abort(new AgentBrowserTabError('Browser tab closed while opening.', 'AGENT_TAB_CLOSED'))
         await inflight.catch(() => undefined)
       }
       const active = this.active
       this.active = undefined
       if (active === undefined) return
+      active.unwatch()
+      await active.transition
       const errors: unknown[] = []
       if (active.signIn !== undefined) {
         try {
-          await this.completeSignIn(active, { returnReason: 'released' })
+          await this.finishHandoff(active, { returnReason: 'released' })
         } catch (error) {
           errors.push(error)
         }
@@ -644,21 +734,24 @@ class AgentTabSessionSlot {
     await this.closeCurrent()
   }
 
-  private async openFresh(signal?: AbortSignal): Promise<ActiveTabResources> {
+  private async openFresh(placement: AgentBrowserTabPlacement, signal: AbortSignal): Promise<ActiveTabResources> {
     const config = this.getConfig()
-    const placement = this.resolvePlacement(this.agent)
     const tabId = `agent-tab-${this.agent.id}-${randomBytes(6).toString('hex')}`
     const siteFields = toElectronSitePolicy(config.sitePolicy)
-    const openSignal = signal === undefined
-      ? AbortSignal.timeout(config.commandTimeoutMs)
-      : AbortSignal.any([signal, AbortSignal.timeout(config.commandTimeoutMs)])
+    const openSignal = AbortSignal.any([signal, AbortSignal.timeout(config.commandTimeoutMs)])
     const opened = await this.bridge.openTab({
       tabId,
       partitionKey: placement.partitionKey,
       workspaceDir: placement.workspaceDir,
       ...(placement.initialUrl === undefined ? {} : { initialUrl: placement.initialUrl }),
       ...siteFields,
-    }, openSignal)
+    }, openSignal).catch((error: unknown) => {
+      if (openSignal.aborted || (error instanceof AgentBrowserTabError && error.code === 'AGENT_TAB_COMMAND_TIMEOUT')) {
+        void this.bridge.closeTab(tabId, AbortSignal.timeout(config.commandTimeoutMs))
+          .catch((reason: unknown) => { this.warn('Could not close canceled browser tab.', reason) })
+      }
+      throw error
+    })
 
     let gateway: AgentTabCdpGateway | undefined
     let screencast: ScreencastController | undefined
@@ -684,6 +777,7 @@ class AgentTabSessionSlot {
             ? new URL(activeRes.gateway.url).origin
             : undefined
           const detection = await inspectTabAuthSurface(this.bridge, opened.tabId, cmdSignal, fallbackOrigin)
+          cmdSignal.throwIfAborted()
           if (detection.detected && activeRes !== undefined) {
             await this.beginSignIn(activeRes, { detection, signal: cmdSignal })
           }
@@ -693,6 +787,7 @@ class AgentTabSessionSlot {
       })
       screencast = new ScreencastController({
         tabId: opened.tabId,
+        wakeHiddenView: process.platform === 'darwin',
         bridge: this.bridge,
         settings: {
           maxFps: config.screencastMaxFps,
@@ -712,17 +807,58 @@ class AgentTabSessionSlot {
       throw error
     }
 
-    if (this.disposed) {
+    if (this.disposed || signal.aborted) {
       await screencast.dispose().catch(() => undefined)
       await gateway.close().catch(() => undefined)
       await this.bridge.closeTab(opened.tabId, AbortSignal.timeout(config.commandTimeoutMs)).catch(() => undefined)
+      signal.throwIfAborted()
       throw new AgentBrowserTabError('Agent browser tab session closed while opening.', 'AGENT_TAB_CLOSED')
     }
 
     const activeGateway = gateway
     const activeScreencast = screencast
     const readSignInState = (): AgentTabSignInHandoffState => this.signInStateOf(resources)
+    const pageListeners = new Set<() => void>()
+    const closedListeners = new Set<() => void>()
+    const notify = (listeners: Set<() => void>): void => {
+      for (const listener of [...listeners]) {
+        try {
+          listener()
+        } catch (error) {
+          this.warn('Browser tab listener failed.', error)
+        }
+      }
+    }
+    const page = new DockPage({
+      bridge: this.bridge,
+      tabId: opened.tabId,
+      targetId: opened.targetId,
+      timeoutMs: config.commandTimeoutMs,
+      policy: () => this.getConfig().sitePolicy,
+      loopbackUrl: this.hostLoopbackUrl?.(),
+      assertInput: () => {
+        if (this.active !== resources) throw new AgentBrowserTabError('Browser tab closed.', 'AGENT_TAB_CLOSED')
+        if (activeGateway.inputLocked) throw new AgentBrowserTabError('Use the native sign-in page.', 'AGENT_TAB_TAKEOVER_ACTIVE')
+      },
+      update: (url, title) => {
+        activeGateway.updatePage(url, title)
+        notify(pageListeners)
+      },
+      warn: this.warn,
+    })
     const handle: AgentBrowserTabHandle = {
+      partitionKey: placement.partitionKey,
+      get canGoBack() { return page.canGoBack },
+      get canGoForward() { return page.canGoForward },
+      sendDockInput: (input, inputSignal) => page.send(input, inputSignal),
+      subscribePage: (listener) => {
+        pageListeners.add(listener)
+        return () => { pageListeners.delete(listener) }
+      },
+      onClosed: (listener) => {
+        closedListeners.add(listener)
+        return () => { closedListeners.delete(listener) }
+      },
       tabId: opened.tabId,
       targetId: opened.targetId,
       partition: opened.partition,
@@ -736,7 +872,7 @@ class AgentTabSessionSlot {
       get screencastRunning(): boolean { return activeScreencast.isRunning },
       get inputLocked(): boolean { return activeGateway.inputLocked },
       get signInState(): AgentTabSignInHandoffState { return readSignInState() },
-      setVisibility: (visible, bounds) => this.setVisibility(visible, bounds),
+      setVisibility: (visible, bounds) => this.active === resources ? this.setVisibility(visible, bounds) : Promise.resolve(),
       reparent: (mode, bounds, reparentSignal) => this.bridge.reparentTab(opened.tabId, mode, bounds, reparentSignal),
       inspectAuthSurface: (inspectSignal) => {
         const effectiveSignal = inspectSignal ?? AbortSignal.timeout(config.commandTimeoutMs)
@@ -745,13 +881,31 @@ class AgentTabSessionSlot {
       },
       beginSignInHandoff: handoffOptions => this.beginSignIn(resources, handoffOptions),
       completeSignInHandoff: handoffOptions => this.completeSignIn(resources, handoffOptions),
-      updateDockBounds: async (bounds, boundsSignal) => {
-        if (resources.signIn?.reparentedToDock !== true) return
+      updateDockBounds: (bounds, boundsSignal) => this.serialize(resources, async () => {
+        const active = resources.signIn
+        if (active === undefined) return
         await this.bridge.reparentTab(opened.tabId, 'dock', bounds, boundsSignal)
-      },
+        if (!active.reparentedToDock) {
+          active.reparentedToDock = true
+          emitSignInState(this.ctx, this.signInStateOf(resources))
+        }
+      }),
       subscribeScreencast: listener => activeScreencast.subscribe(listener),
     }
+    const unwatch = page.watch()
+    const offClosed = this.bridge instanceof HostIpcElectronTabBridge
+      ? this.bridge.onClosed(opened.tabId, () => { if (this.active === resources) void this.closeCurrent() })
+      : undefined
     const resources: ActiveTabResources = {
+      unwatch: () => {
+        unwatch()
+        offClosed?.()
+        pageListeners.clear()
+        notify(closedListeners)
+        closedListeners.clear()
+      },
+      previewVisible: false,
+      transition: Promise.resolve(),
       tabId: opened.tabId,
       partitionKey: placement.partitionKey,
       gateway: activeGateway,
@@ -790,6 +944,15 @@ export function apply(ctx: Context, config: ConfigInput = {}): void {
   start(ctx, config, {})
 }
 
+function partitionOwner(ctx: Context, agent: Agent): string {
+  const bindings: unknown = ctx.get('residentBindings' as string)
+  if (typeof bindings === 'object' && bindings !== null && 'boundResidentId' in bindings && typeof bindings.boundResidentId === 'function') {
+    const id = (bindings.boundResidentId as (sessionId: Agent['id']) => unknown)(agent.id)
+    if (typeof id === 'string' && id.length > 0) return id
+  }
+  return agent.id
+}
+
 function start(ctx: Context, input: ConfigInput | Config, options: AgentBrowserTabsPluginOptions): void {
   let config = resolveConfig(input)
   const getConfig = (): ResolvedConfig => config
@@ -802,8 +965,8 @@ function start(ctx: Context, input: ConfigInput | Config, options: AgentBrowserT
     commandTimeoutMs: config.commandTimeoutMs,
   })
   const resolvePlacement = options.resolvePlacement ?? ((agent: Agent): AgentBrowserTabPlacement => ({
-    partitionKey: agent.id,
-    workspaceDir: process.cwd(),
+    partitionKey: partitionOwner(ctx, agent),
+    workspaceDir: agent.session.header.cwd ?? process.cwd(),
   }))
   const slots = new Map<Agent, AgentTabSessionSlot>()
   let resources!: SessionResources<AgentTabSessionSlot>
@@ -902,7 +1065,9 @@ function start(ctx: Context, input: ConfigInput | Config, options: AgentBrowserT
           await slot.closeCurrent()
         }
       }
-      await options.clearPartitionStorage?.(targetKey)
+      if (options.clearPartitionStorage) return options.clearPartitionStorage(targetKey)
+      if (bridge instanceof HostIpcElectronTabBridge) return bridge.clearPartition(targetKey)
+      throw new AgentBrowserTabError('Partition cleanup requires the Desktop bridge.', 'AGENT_TAB_BRIDGE_UNAVAILABLE')
     },
     async close(agent) {
       const slot = slots.get(agent)

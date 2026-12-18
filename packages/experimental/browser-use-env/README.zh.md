@@ -54,7 +54,9 @@ const browser: BrowserEndpoint = await ctx.browserEnvironment.open(agent)
 const { contextId } = await browser.ready()
 ```
 
-智能体没有环境绑定时，`open()` 以 `BROWSER_ENV_NOT_BOUND` 失败。绑定到宿主机自身世界时，`open()` 以 `BROWSER_ENV_UNSUPPORTED` 失败。`run(agent, signal, operation)` 按顺序执行同一智能体的操作，其他智能体并行进行。向附加客户端传入完整的私密 `browser.endpoint` URL，并避免将其写入日志或工具输出。
+缺少绑定时，`open()` 会报告 `BROWSER_ENV_NOT_BOUND`。宿主机绑定需要显式开启 `allowHostWorld`。桌面端同时启用 `useAgentTabForHost` 后，内置模式通过 `agentBrowserTabs` 连接智能体自己的隔离标签页。服务不可用时请求失败。切换浏览器模式会取消正在执行的宿主机命令，容器和远端仍使用各自环境里的 Chromium。
+
+`run(agent, signal, operation)` 按智能体串行执行操作。启用 `requireBearerAuth` 后，客户端通过 Authorization 请求头发送 Bearer 凭据。端点和凭据均不得写入日志或工具输出。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -86,15 +88,15 @@ const { contextId } = await browser.ready()
 
 #### 模型看到什么
 
-工具名称、schema 和提示文本均无变化：所挂载的提供方保留自己的工具名称，例如 Playwright MCP 的 `browser_navigate`。其浏览器工具操作位于智能体环境内的页面；其结果是普通工具结果。人接管浏览器并返回控制权后，本包生成的摘要记录在 `computer/takeover` 的 `returned` 记录中，并由环境视图展示给下一步。
+开启 `registerTools` 后，`browser_navigate`、`browser_snapshot`、`browser_click` 和 `browser_type` 返回页面地址、标题和可见文本。地址省略查询参数和片段。导航等待文档提交和 DOM 加载。输入工具拒绝敏感字段，在内置标签页请求用户登录。人工接管期间，智能体须等待用户交还控制权。交还摘要记录在 `computer/takeover` 的 `returned` 记录中。
 
 #### Token 影响
 
-没有接管的请求不受影响。一次接管返回后，在一个回合的各步骤中至多增加 `summaryMaxChars` 个字符（默认 2000）。
+每次工具调用返回的页面摘要最多包含 12000 个字符。接管交还摘要最多包含 `summaryMaxChars` 个字符（默认 2000）。
 
 #### KV 缓存影响
 
-本包自身不追加或修改任何模型可见消息；摘要由环境视图作为请求上下文展示，上下文块在返回时和回合结束时各变化一次。
+工具结果追加到会话记录。环境视图会在交还时展示摘要，并在回合结束时移除这一请求上下文。
 
 ## 已知限制与延后工作
 
@@ -105,7 +107,6 @@ const { contextId } = await browser.ready()
 - **共享环境和浏览器 profile。** 环境内的进程可访问 Chromium 自身的调试监听端口。网关过滤仅作用于通过宿主机端点建立的连接。智能体的 Cookie 和存储随其上下文关闭而消失。
 - **镜像必须自带策略文件。** 没有 `policyDir/policyFileName` 的镜像（`env-gui` 镜像有）每次启动都以 `BROWSER_ENV_POLICY` 失败；运行时不会安装策略。Chromium 以位于 `profileDir` 下的 `XDG_CONFIG_HOME` 与 `XDG_CACHE_HOME` 运行，`profileDir` 必须位于可写卷上：默认的 `/workspace/.chromium-profile` 需要 Docker 提供方的工作区卷。
 - **`env-gui` 的显示器与 `browser` 服务相互独立。** 本运行时自行启动 Chromium；已有虚拟显示器上的有头浏览器请使用 `display`，且不要在同一 profile 上启动镜像自带的 `browser` 服务。
-- **拒绝宿主机环境。** 绑定到宿主机的智能体保持提供方自身的启动模式。
 - **本包自己的端到端测试使用仅用于测试的运行时。** `browser-environment.e2e.ts` 通过 `docker exec` 启动 Chromium 镜像；真实绑定的运行是 `packages/experimental/environment/tests/gate-s1` 中的四常驻智能体探针。
 
 <a id="dev-note"></a>

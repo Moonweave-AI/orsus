@@ -88,12 +88,16 @@ describe.skipIf(!hasRealHostBrowser)('browser-use-env real host Chromium smoke',
     const html = [
       '<!doctype html><html><head><meta charset="utf-8"><title>Orsus Real Browser Smoke</title></head>',
       '<body><h1>Hello Real Chromium CDP</h1><p id="status">Initial State</p>',
+      '<input id="entry" value="replace" oninput="document.getElementById(\'status\').textContent=this.value">',
+      '<input id="secret" type="password">',
+      '<a id="next" href="/next?token=private#sensitive">Next</a>',
       '<button id="go" onclick="document.getElementById(\'status\').textContent=\'Clicked via CDP!\'">Trigger</button>',
       '</body></html>',
     ].join('')
-    const server: Server = createServer((_req, res) => {
+    const server: Server = createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=UTF-8' })
-      res.end(html)
+      if (req.url?.startsWith('/next')) setTimeout(() => res.end(html), 100)
+      else res.end(html)
     })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
     const pageUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
@@ -172,10 +176,11 @@ describe.skipIf(!hasRealHostBrowser)('browser-use-env real host Chromium smoke',
     const nav = ctx.tools.get('browser_navigate')
     const snap = ctx.tools.get('browser_snapshot')
     const click = ctx.tools.get('browser_click')
+    const type = ctx.tools.get('browser_type')
     expect(nav).toBeDefined()
     expect(snap).toBeDefined()
     expect(click).toBeDefined()
-    if (nav === undefined || snap === undefined || click === undefined) throw new Error('browser tools not registered')
+    if (nav === undefined || snap === undefined || click === undefined || type === undefined) throw new Error('browser tools not registered')
 
     const execCtx = () => ({ callId: 'smoke', signal: new AbortController().signal, agent }) as Parameters<typeof nav.execute>[1]
 
@@ -190,6 +195,20 @@ describe.skipIf(!hasRealHostBrowser)('browser-use-env real host Chromium smoke',
 
     const clickResult = await click.execute({ selector: '#go' }, execCtx()) as { summary: string }
     expect(clickResult.summary).toContain('Clicked via CDP!')
+
+    await expect(click.execute({ selector: '#missing' }, execCtx())).rejects.toThrow('Element not found')
+    const typed = await type.execute({ selector: '#entry', text: 'Orsus 实测' }, execCtx()) as { summary: string }
+    expect(typed.summary).toContain('Orsus 实测')
+    expect(typed.summary).not.toContain('replace')
+    await expect(type.execute({ selector: '#secret', text: 'dummy' }, execCtx())).rejects.toThrow('sensitive field')
+
+    for (let i = 0; i < 3; i += 1) {
+      const next = await click.execute({ selector: '#next' }, execCtx()) as { summary: string }
+      expect(next.summary).toContain(pageUrl + 'next')
+      expect(next.summary).not.toContain('private')
+      expect(next.summary).not.toContain('sensitive')
+      await nav.execute({ url: pageUrl }, execCtx())
+    }
 
     // Simulate Chromium crashing between tool calls and verify transparent recovery with a new process.
     const firstBrowser = children[0]

@@ -8,6 +8,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
+import type { AgentBrowserTabHandle, AgentBrowserTabsService } from '@moonweaveai/orsus-experimental-browser-use-electron-tab'
 import { SessionResources } from '@moonweaveai/orsus-experimental-browser-use-runtime'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -52,13 +53,26 @@ export type { TakeoverFacts, TakeoverObservation, TakeoverSummarySeam } from './
 export { isTakeoverSummarySeam } from './takeover-summary.ts'
 export type { BrowserProbe, CookieFact, ProbeOpener } from './takeover-probe.ts'
 
+type HostBrowserMode = 'builtin-tab' | 'external-browser'
+
 /** Service Definition of `ctx.browserEnvironment`. */
 export interface BrowserEnvironmentService {
   /**
-   * Open the Agent's browser endpoint. The call binds a loopback listener; Chromium starts on first use.
+   * Read the current browser choice for authorized Host bindings.
+   * @returns the active mode shared by the Dock and tools.
+   */
+  hostBrowserMode?(): HostBrowserMode
+  /**
+   * Change the browser used for subsequent Host operations and cancel outstanding Host commands.
+   * @param mode - explicit user choice.
+   * @throws BrowserEnvironmentError when Desktop tabs are unavailable or disabled.
+   */
+  setHostBrowserMode?(mode: HostBrowserMode): void
+  /**
+   * Open the Agent's current browser endpoint. An authorized Host binding may use a Desktop tab.
    * @param agent - exact live Agent that owns the endpoint.
    * @param signal - stops this caller waiting; the endpoint stays Agent-owned.
-   * @returns the endpoint, the same one for every call while the Agent lives.
+   * @returns the endpoint for this binding and browser mode.
    * @throws BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.
    */
   open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>
@@ -144,7 +158,18 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     browser => ctx.environments.registerSupervisedBrowser(browser),
   )
   const sessions = new Map<SessionId, AgentBrowserSession>()
-  const place = (agent: Agent): BrowserPlacement => {
+  let mode: HostBrowserMode = config.useAgentTabForHost ? 'builtin-tab' : 'external-browser'
+  const calls = new Map<AbortController, { id: SessionId; host: boolean }>()
+  const rebound = (): BrowserEnvironmentError =>
+    new BrowserEnvironmentError('The browser binding changed. Inspect the current page before continuing.', 'BROWSER_ENV_REBOUND')
+  const desktopTabs = (): AgentBrowserTabsService => {
+    const tabs = ctx.get('agentBrowserTabs')
+    if (!config.useAgentTabForHost || tabs === undefined) {
+      throw new BrowserEnvironmentError('The built-in browser requires the Desktop Agent tab service.', 'BROWSER_ENV_UNSUPPORTED')
+    }
+    return tabs
+  }
+  const place = (agent: Agent): BrowserPlacement & { host: boolean; tab: boolean } => {
     const binding = ctx.environmentBindings.current(agent)
     if (binding === undefined) {
       throw new BrowserEnvironmentError(
@@ -155,18 +180,57 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     if (binding.data.isolation === 'same-world' && !config.allowHostWorld) {
       throw new BrowserEnvironmentError('The browser runs only inside an isolated environment; the Agent is bound to the Host environment.', 'BROWSER_ENV_UNSUPPORTED')
     }
+    const host = binding.data.isolation === 'same-world'
     return {
+      host,
+      tab: host && mode === 'builtin-tab',
       environmentId: binding.data.environmentId,
       workspace: binding.data.workspacePath,
       owner: binding.data.owner,
       agentId: agent.id,
     }
   }
+  const tabEndpoint = (agent: Agent, placement: BrowserPlacement, tab: AgentBrowserTabHandle): BrowserEndpoint => {
+    const check = (): void => {
+      const current = place(agent)
+      if (!current.tab || current.environmentId !== placement.environmentId || desktopTabs().inspect(agent) !== tab) throw rebound()
+      if (tab.inputLocked || ctx.environments.isTargetInputBlocked({ kind: 'tab', tabId: tab.tabId })) {
+        throw new BrowserEnvironmentError('Wait for the user to return control of this browser tab.', 'BROWSER_ENV_POLICY')
+      }
+    }
+    check()
+    if (config.requireBearerAuth && !tab.bearerSecret) {
+      throw new BrowserEnvironmentError('Enable bearer authentication on the Desktop Agent tab.', 'BROWSER_ENV_POLICY')
+    }
+    return {
+      endpoint: tab.endpoint,
+      bearerSecret: tab.bearerSecret,
+      wsEndpoint: tab.wsEndpoint,
+      assertControl: check,
+      ready() {
+        return Promise.resolve().then(() => {
+          check()
+          return { environmentId: placement.environmentId, contextId: tab.partition }
+        })
+      },
+      async requestSignIn(signal) {
+        check()
+        await tab.beginSignInHandoff({ signal })
+      },
+    }
+  }
   const resources = new SessionResources<AgentBrowserSession>(ctx, {
     label: name,
     exclusive: false,
     async open(agent) {
-      const session = await AgentBrowserSession.open({ place: () => place(agent), pool, config, warn })
+      const session = await AgentBrowserSession.open({
+        place: () => {
+          const placement = place(agent)
+          if (placement.tab) throw rebound()
+          return placement
+        },
+        pool, config, warn,
+      })
       sessions.set(agent.id, session)
       return {
         value: session,
@@ -178,25 +242,63 @@ function start(ctx: Context, input: Config, options: BrowserEnvironmentPluginOpt
     },
   })
   const service: BrowserEnvironmentService = {
-    open: (agent, signal) => resources.get(agent, signal),
+    hostBrowserMode: () => mode,
+    setHostBrowserMode(next) {
+      if (next === 'builtin-tab') desktopTabs()
+      if (mode === next) return
+      mode = next
+      for (const [controller, call] of calls) {
+        if (call.host) controller.abort(rebound())
+      }
+      for (const [id, session] of sessions) {
+        const agent = ctx.agents.get(id)
+        if (agent && ctx.environmentBindings.current(agent)?.data.isolation === 'same-world') void session.reset()
+      }
+    },
+    async open(agent, signal) {
+      if (!config.useAgentTabForHost) return await resources.get(agent, signal)
+      const placement = place(agent)
+      if (!placement.tab) return await resources.get(agent, signal)
+      const tab = await desktopTabs().open(agent, signal)
+      return tabEndpoint(agent, placement, tab)
+    },
     run: async (agent, signal, operation) => {
       const placement = place(agent)
       const guard = ctx.environments.acquireInputLease(placement.environmentId, {
         provider: 'browser',
         holderId: agent.id,
       })
+      const controller = new AbortController()
+      calls.set(controller, { id: agent.id, host: placement.host })
+      const active = AbortSignal.any([signal, controller.signal])
       try {
-        return await resources.run(agent, signal, (session, combined) => operation(session, combined))
+        if (placement.tab) {
+          return await desktopTabs().run(agent, active, (tab, combined) => {
+            combined.throwIfAborted()
+            return operation(tabEndpoint(agent, placement, tab), combined)
+          })
+        }
+        return await resources.run(agent, active, (session, combined) => {
+          combined.throwIfAborted()
+          const current = place(agent)
+          if (current.tab || current.environmentId !== placement.environmentId) throw rebound()
+          return operation(session, combined)
+        })
       } finally {
+        calls.delete(controller)
         guard.release()
       }
     },
   }
   ctx.effect(function* () {
     yield ctx.on('environment/changed', (sessionId) => {
+      for (const [controller, call] of calls) {
+        if (call.id === sessionId) controller.abort(rebound())
+      }
       void sessions.get(sessionId)?.reset()
     })
     yield async () => {
+      for (const controller of calls.keys()) controller.abort()
       await resources.dispose()
       await pool.dispose()
     }

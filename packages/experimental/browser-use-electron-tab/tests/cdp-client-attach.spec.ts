@@ -324,6 +324,10 @@ describe('CDP client attach end-to-end (HTTP /json/version + WebSocket + Playwri
               tabId: record.tabId,
               mode: record.mode,
             })
+          } else if (record.type === 'agentTab.clearPartition') {
+            emitter.emit('message', record.partitionKey === 'busy'
+              ? { type: 'agentTab.error', requestId: record.requestId, tabId: '', code: 'PARTITION_CLEAR_FAILED', message: 'Busy' }
+              : { type: 'agentTab.partitionCleared', requestId: record.requestId, partitionKey: record.partitionKey })
           } else if (record.type === 'agentTab.close') {
             emitter.emit('message', {
               type: 'agentTab.closed',
@@ -362,12 +366,16 @@ describe('CDP client attach end-to-end (HTTP /json/version + WebSocket + Playwri
     bridge.setVisibility('ipc-tab', true, { x: 0, y: 0, width: 800, height: 600 })
     await bridge.reparentTab('ipc-tab', 'dock', { x: 0, y: 0, width: 800, height: 600 })
     await bridge.closeTab('ipc-tab')
+    await bridge.clearPartition('resident-ipc')
+    await expect(bridge.clearPartition('busy')).rejects.toMatchObject({ code: 'AGENT_TAB_PARTITION_CLEAR_FAILED' })
     expect(sentToMain.map(m => m.type)).toEqual([
       'agentTab.open',
       'agentTab.cdpCommand',
       'agentTab.setVisibility',
       'agentTab.reparent',
       'agentTab.close',
+      'agentTab.clearPartition',
+      'agentTab.clearPartition',
     ])
   })
 })
