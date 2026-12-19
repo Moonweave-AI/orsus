@@ -404,23 +404,45 @@ function resolveHomeDir(override?: string): string {
   return resolve(!existsSync(primary) && existsSync(legacy) ? legacy : primary)
 }
 
+function outcomeReason(reason: unknown): string {
+  if (typeof reason === 'string' && reason.trim() !== '') return reason.trim()
+  if (reason instanceof Error && reason.message.trim() !== '') return reason.message.trim()
+  return 'workspace action refused'
+}
+
 async function clearSkillDisabledOverride(skillSlug: string, orsusHome?: string): Promise<string> {
   const skillsDir = join(resolveHomeDir(orsusHome), 'skills')
   const filePath = join(skillsDir, '.disabled.json')
   if (!existsSync(filePath)) return filePath
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
-    const list = Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === 'string')
-      : typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)
-        ? parsed.disabled.filter((item): item is string => typeof item === 'string')
-        : []
-    const next = list.filter(name => name !== skillSlug)
-    if (next.length !== list.length) {
-      await writeFile(filePath, `${JSON.stringify(next.sort((a, b) => a.localeCompare(b)), null, 2)}\n`, 'utf8')
-    }
-  } catch (_err) {
-    // Malformed override file does not block writing a canonical skill.
+    parsed = JSON.parse(await readFile(filePath, 'utf8'))
+  } catch (err) {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: 'Could not read the existing skill disabled-overrides file (.disabled.json); refusing to overwrite it.',
+      zh: '无法读取现有的技能禁用覆盖文件（.disabled.json），已拒绝覆盖。',
+    }, err)
+  }
+  let list: string[]
+  if (Array.isArray(parsed) && parsed.every((item): item is string => typeof item === 'string')) {
+    list = parsed
+  } else if (
+    typeof parsed === 'object'
+    && parsed !== null
+    && 'disabled' in parsed
+    && Array.isArray(parsed.disabled)
+    && parsed.disabled.every((item): item is string => typeof item === 'string')
+  ) {
+    list = parsed.disabled
+  } else {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: 'The existing skill disabled-overrides file (.disabled.json) has an invalid format; refusing to overwrite it.',
+      zh: '现有的技能禁用覆盖文件（.disabled.json）格式无效，已拒绝覆盖。',
+    })
+  }
+  const next = list.filter(name => name !== skillSlug)
+  if (next.length !== list.length) {
+    await writeFile(filePath, `${JSON.stringify(next.sort((a, b) => a.localeCompare(b)), null, 2)}\n`, 'utf8')
   }
   return filePath
 }
@@ -511,6 +533,11 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         if (outcome.ok) {
           return { packageName: request.entry.name, version: request.entry.version }
         }
+        const reason = outcomeReason(outcome.reason)
+        throw installFailure('CAPABILITY_INSTALL_FAILED', {
+          en: `Workspace rejected installing MCP server ${request.entry.name}@${request.entry.version}: ${reason}.`,
+          zh: `工作区拒绝安装 MCP 服务器 ${request.entry.name}@${request.entry.version}：${reason}。`,
+        })
       }
       const editor = ports.configEditor()
       if (editor !== undefined) {
@@ -572,6 +599,11 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           if (outcome.ok) {
             return { packageName: entry.name, version: entry.version }
           }
+          const reason = outcomeReason(outcome.reason)
+          throw installFailure('CAPABILITY_INSTALL_FAILED', {
+            en: `Workspace rejected installing skill ${entry.name}@${entry.version} from source: ${reason}.`,
+            zh: `工作区拒绝从来源安装技能 ${entry.name}@${entry.version}：${reason}。`,
+          })
         }
         const loaded = await ports.skills()?.get?.(entry.name)
         const body = loaded?.content?.trim() || entry.description || `Instructions for ${skillSlug}.`
@@ -587,6 +619,11 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
           return { packageName: entry.name, version: entry.version }
         }
+        const reason = outcomeReason(outcome.reason)
+        throw installFailure('CAPABILITY_INSTALL_FAILED', {
+          en: `Workspace rejected installing skill ${entry.name}@${entry.version} via ${actionName}: ${reason}.`,
+          zh: `工作区拒绝通过 ${actionName} 安装技能 ${entry.name}@${entry.version}：${reason}。`,
+        })
       }
 
       const loaded = await ports.skills()?.get?.(entry.name)
@@ -615,9 +652,10 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         body,
         '',
       ].join('\n')
+      const disabledFile = await clearSkillDisabledOverride(skillSlug, home)
+      signal.throwIfAborted()
       await mkdir(skillDir, { recursive: true })
       await writeFile(skillPath, markdown, 'utf8')
-      const disabledFile = await clearSkillDisabledOverride(skillSlug, home)
       signal.throwIfAborted()
       ports.emitSkillReload(skillPath)
       ports.emitSkillReload(disabledFile)

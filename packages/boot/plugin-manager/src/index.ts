@@ -1,8 +1,8 @@
 /** Current-profile plugin and bundle management over shared dsh plugin operations. */
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { readFile, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, realpath, rm } from 'node:fs/promises'
+import { isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { withFileLock, writeFileAtomic } from '@moonweaveai/orsus-atomic-write'
 import { Context } from '@moonweaveai/cordis'
@@ -552,7 +552,13 @@ export class PluginManager extends TypertRemoteService {
         if (!existsSync(parsed.path)) return refused('not-a-package', 'the path does not exist')
         let read: object
         try {
-          read = JSON.parse(await readFile(join(parsed.path, 'package.json'), 'utf8')) as object
+          const rootReal = await realpath(parsed.path)
+          const pkgReal = await realpath(join(parsed.path, 'package.json'))
+          const rel = relative(rootReal, pkgReal)
+          if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+            return refused('not-a-package', 'package.json escapes the package directory')
+          }
+          read = JSON.parse(await readFile(pkgReal, 'utf8')) as object
         } catch (error) {
           return refused('not-a-package', `no readable package.json at the path: ${messageOf(error)}`)
         }

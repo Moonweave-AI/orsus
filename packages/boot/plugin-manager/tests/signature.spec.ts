@@ -46,3 +46,23 @@ it('names the publisher whose configured key cannot be imported', () => {
   const other = generateKeyPairSync('x25519').publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
   expect(() => importPublisherKeys({ dh: other })).toThrow(/not an ed25519 key/u)
 })
+
+it('verifies orsus metadata alongside legacy dsh metadata and never lets an empty orsus block mask tampered dsh', () => {
+  const signed = sign(null, Buffer.from(permissionsSigningPayload('pkg', '1.0.0', PERMISSIONS), 'utf8'), pair.privateKey).toString('base64')
+  const validSig = { publisher: 'acme', algorithm: 'ed25519', value: signed }
+  expect(hasInvalidSignature({ name: 'pkg', version: '1.0.0', orsus: { permissions: PERMISSIONS, permissionsSignature: validSig } }, keys)).toBe(false)
+  expect(hasInvalidSignature({ name: 'pkg', version: '1.0.0', orsus: { permissions: { ...PERMISSIONS, secrets: true }, permissionsSignature: validSig } }, keys)).toBe(true)
+  expect(hasInvalidSignature({ name: 'pkg', version: '1.0.0', orsus: { permissions: { effect: 'root' }, permissionsSignature: validSig } }, keys)).toBe(true)
+  expect(hasInvalidSignature({
+    name: 'pkg',
+    version: '1.0.0',
+    orsus: {},
+    dsh: { permissions: { ...PERMISSIONS, secrets: true }, permissionsSignature: validSig },
+  }, keys)).toBe(true)
+  expect(hasInvalidSignature({
+    name: 'pkg',
+    version: '1.0.0',
+    orsus: { permissions: PERMISSIONS, permissionsSignature: validSig },
+    dsh: { permissions: { ...PERMISSIONS, secrets: true }, permissionsSignature: validSig },
+  }, keys)).toBe(true)
+})

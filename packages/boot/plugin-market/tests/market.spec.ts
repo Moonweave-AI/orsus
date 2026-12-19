@@ -641,3 +641,32 @@ it('registers external GitHub marketplace catalogs via registerMarketplaceCatalo
   expect(duplicate.alreadyRegistered).toBe(true)
   expect(saved).toHaveLength(1)
 })
+
+it('preserves pinned npm install targets on format-1 entries even when homepage is a GitHub URL', async () => {
+  serve(json(index([
+    entry(
+      '@acme/pinned-plugin',
+      { homepage: 'https://github.com/acme/pinned-plugin' },
+      [release('2.3.4', { source: { type: 'npm', registry: 'https://registry.example/' } })],
+    ),
+  ])))
+  const { market } = await mount()
+  const page = await read(market, URL_A)
+  expect(page.entries[0]?.versions[0]?.install).toEqual({
+    spec: '@acme/pinned-plugin@2.3.4',
+    registry: 'https://registry.example/',
+  })
+  const single = await market.entry(URL_A, '@acme/pinned-plugin')
+  expect(single?.versions[0]?.install).toEqual({
+    spec: '@acme/pinned-plugin@2.3.4',
+    registry: 'https://registry.example/',
+  })
+})
+
+it('rejects path traversal in registerMarketplaceCatalog subpaths', async () => {
+  const { market } = await mount({ indexes: [] })
+  await expect(market.registerMarketplaceCatalog({ source: 'openai/plugins', subpath: '../../etc' }))
+    .rejects.toMatchObject({ code: 'plugin-market/invalid-index-url' })
+  await expect(market.registerMarketplaceCatalog({ source: 'https://github.com/openai/plugins/tree/main/a/%2e%2e/b' }))
+    .rejects.toMatchObject({ code: 'plugin-market/invalid-index-url' })
+})

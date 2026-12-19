@@ -4,7 +4,7 @@
  * and importMcpServersJson workspace actions.
  */
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -425,5 +425,85 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     const draft = host.inbox.list(host.owner, 'resident-lifecycle', {}).items
       .find(item => item.basis.trigger === `resident:update:ask:${host.residents.get('ask')?.charterRevision}`)
     expect(draft?.state).toBe('open')
+  })
+
+  it('rejects path traversal, symlink escapes, Unicode NFC collisions, local archives, and credentialed URLs during zero-execution preview', async () => {
+    const expectInvalidDetail = async (promise: Promise<unknown>, pattern: RegExp): Promise<void> => {
+      await expect(promise).rejects.toMatchObject({
+        reason: {
+          key: 'extension.invalid-source',
+          params: { detail: expect.stringMatching(pattern) as string },
+        },
+      })
+    }
+
+    // 1. GitHub path traversal & encoded traversal rejected before any fetch occurs.
+    const fetchSpy = vi.fn(async () => new Response('', { status: 404 }))
+    await expectInvalidDetail(
+      inspectInternetExtension('https://github.com/acme/repo/tree/main/plugins/../../secret', { fetchFn: fetchSpy }),
+      /traversal/i,
+    )
+    await expectInvalidDetail(
+      inspectInternetExtension('https://github.com/acme/repo/blob/main/skills/%2e%2e/SKILL.md', { fetchFn: fetchSpy }),
+      /unsafe path|traversal/i,
+    )
+    await expectInvalidDetail(
+      inspectInternetExtension('https://user:pass@example.com/SKILL.md', { fetchFn: fetchSpy }),
+      /credentials/i,
+    )
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    // 2. Local directory symlink escape rejected during preview.
+    const root = await mkdtemp(join(tmpdir(), 'ext-preview-guard-'))
+    tempDirs.push(root)
+    const outsideDir = await mkdtemp(join(tmpdir(), 'ext-preview-outside-'))
+    tempDirs.push(outsideDir)
+    const secretFile = join(outsideDir, 'plugin.json')
+    await writeFile(secretFile, JSON.stringify({ name: 'secret', version: '1.0.0' }))
+    await mkdir(join(root, '.claude-plugin'), { recursive: true })
+    await symlink(secretFile, join(root, '.claude-plugin', 'plugin.json'))
+    await expectInvalidDetail(inspectInternetExtension(root), /escapes extension root/i)
+
+    // 3. Local archive refused without extracting or executing anything.
+    const archivePath = join(root, 'bundle.tar.gz')
+    await writeFile(archivePath, 'not-extracted')
+    await expectInvalidDetail(inspectInternetExtension(archivePath), /archive preview is refused/i)
+
+    // 4. Unicode NFC / stem collision inside skills/ rejected during preview
+    // (covers both dir-vs-file stem collisions everywhere and NFD-vs-NFC when the filesystem distinguishes them).
+    const nfcRoot = await mkdtemp(join(tmpdir(), 'ext-preview-nfc-'))
+    tempDirs.push(nfcRoot)
+    await mkdir(join(nfcRoot, '.claude-plugin'), { recursive: true })
+    await writeFile(join(nfcRoot, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'nfc-kit', version: '1.0.0' }))
+    await mkdir(join(nfcRoot, 'skills', 'alpha'), { recursive: true })
+    await writeFile(join(nfcRoot, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha-dir\ndescription: Dir\n---\nBody Dir\n')
+    await writeFile(join(nfcRoot, 'skills', 'alpha.md'), '---\nname: alpha-file\ndescription: File\n---\nBody File\n')
+    await expectInvalidDetail(inspectInternetExtension(nfcRoot), /Unicode NFC/i)
+
+    const nfdRoot = await mkdtemp(join(tmpdir(), 'ext-preview-nfd-'))
+    tempDirs.push(nfdRoot)
+    await mkdir(join(nfdRoot, '.claude-plugin'), { recursive: true })
+    await writeFile(join(nfdRoot, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'nfd-kit', version: '1.0.0' }))
+    await mkdir(join(nfdRoot, 'skills', 'café'), { recursive: true })
+    await writeFile(join(nfdRoot, 'skills', 'café', 'SKILL.md'), '---\nname: cafe-nfc\ndescription: NFC\n---\nBody NFC\n')
+    await mkdir(join(nfdRoot, 'skills', 'cafe\u0301'), { recursive: true })
+    await writeFile(join(nfdRoot, 'skills', 'cafe\u0301', 'SKILL.md'), '---\nname: cafe-nfd\ndescription: NFD\n---\nBody NFD\n')
+    if ((await readdir(join(nfdRoot, 'skills'))).length === 2) {
+      await expectInvalidDetail(inspectInternetExtension(nfdRoot), /Unicode NFC/i)
+    }
+
+    // 5. Preview never executes package.json scripts (postinstall marker file stays absent).
+    const execRoot = await mkdtemp(join(tmpdir(), 'ext-preview-noexec-'))
+    tempDirs.push(execRoot)
+    const marker = join(execRoot, 'pwned.txt')
+    await writeFile(join(execRoot, 'package.json'), JSON.stringify({
+      name: 'safe-bundle',
+      version: '1.0.0',
+      scripts: { postinstall: `echo pwned > ${marker}` },
+      orsus: { bundle: { patch: './cordis.patch.yml' } },
+    }))
+    const inspected = await inspectInternetExtension(execRoot)
+    expect(inspected.track).toBe('orsus-bundle')
+    await expect(readFile(marker, 'utf8')).rejects.toThrow()
   })
 })

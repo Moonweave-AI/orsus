@@ -66,9 +66,11 @@ function causeChainOf(error: unknown, depth = 0): string {
 /** Largest page `search` returns. */
 const MAX_LIMIT = 100
 
-/** One fetched index document with its search state. */
+/** One fetched index document with its search state and any explicit external install specs. */
 interface IndexDocument {
   readonly index: MarketIndex
+  /** Explicit external install specs emitted only by adapted non-format-1 catalogs; never derived from `homepage`. */
+  readonly externalInstallSpecs?: Readonly<Record<string, string>>
   /** Unix milliseconds. */
   readonly fetchedAt: number
   readonly search: MarketSearch
@@ -172,18 +174,18 @@ export default class PluginMarket extends TypertRemoteService {
   async registerMarketplaceCatalog(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog> {
     const resolved = parseMarketplaceCatalogSource(input)
     let matchedUrl: string | undefined
-    let matchedIndex: MarketIndex | undefined
+    let matched: { readonly index: MarketIndex; readonly externalInstallSpecs?: Readonly<Record<string, string>> } | undefined
     let lastError: unknown
     for (const candidate of resolved.candidates) {
       try {
-        matchedIndex = await this.fetchIndex(candidate)
+        matched = await this.fetchIndex(candidate)
         matchedUrl = candidate
         break
       } catch (error: unknown) {
         lastError = error
       }
     }
-    if (matchedUrl === undefined || matchedIndex === undefined) {
+    if (matchedUrl === undefined || matched === undefined) {
       if (lastError instanceof Error) throw lastError
       throw new RemoteError('plugin-market/fetch-failed', `Could not resolve marketplace catalog from ${input.source}`, { url: input.source, reason: 'not-found' })
     }
@@ -191,7 +193,12 @@ export default class PluginMarket extends TypertRemoteService {
     const allExisting = [...new Set([...existingConfigured, ...this.runtimeIndexes])]
     const alreadyRegistered = allExisting.some(item => (URL.canParse(item) ? new URL(item).href : item) === matchedUrl)
     const fetchedAt = Math.max(Date.now(), (this.cache.get(matchedUrl)?.document.fetchedAt ?? 0) + 1)
-    const document: IndexDocument = { index: matchedIndex, fetchedAt, search: new MarketSearch(matchedIndex) }
+    const document: IndexDocument = {
+      index: matched.index,
+      ...(matched.externalInstallSpecs === undefined ? {} : { externalInstallSpecs: matched.externalInstallSpecs }),
+      fetchedAt,
+      search: new MarketSearch(matched.index),
+    }
     if (!alreadyRegistered) {
       const settings = this.ctx.get('settings')
       if (settings !== undefined && this.entryId !== undefined) {
@@ -205,9 +212,9 @@ export default class PluginMarket extends TypertRemoteService {
     this.errors.delete(matchedUrl)
     return {
       url: matchedUrl,
-      title: matchedIndex.title,
-      ...(matchedIndex.description === undefined ? {} : { description: matchedIndex.description }),
-      entriesCount: matchedIndex.plugins.length,
+      title: matched.index.title,
+      ...(matched.index.description === undefined ? {} : { description: matched.index.description }),
+      entriesCount: matched.index.plugins.length,
       alreadyRegistered,
     }
   }
@@ -245,7 +252,7 @@ export default class PluginMarket extends TypertRemoteService {
     const publishers = this.publishers
     const matching = (await document.search.select(query)).filter(plugin => admitted(plugin, query, publishers))
     const page = matching.slice(query.offset, query.offset + query.limit)
-    const listing = await this.annotator()
+    const listing = await this.annotator(document.externalInstallSpecs)
     const next = query.offset + page.length
     const { index } = document
     return {
@@ -270,8 +277,9 @@ export default class PluginMarket extends TypertRemoteService {
    *   or `plugin-market/invalid-index`.
    */
   async entry(url: string, name: string): Promise<MarketListingEntry | undefined> {
-    const plugin = (await this.document(url, false)).index.plugins.find(candidate => candidate.name === name)
-    return plugin === undefined ? undefined : (await this.annotator())(plugin)
+    const document = await this.document(url, false)
+    const plugin = document.index.plugins.find(candidate => candidate.name === name)
+    return plugin === undefined ? undefined : (await this.annotator(document.externalInstallSpecs))(plugin)
   }
 
   /**
@@ -303,10 +311,12 @@ export default class PluginMarket extends TypertRemoteService {
   }
 
   /** Annotate plugins with the profile's bundles and exemptions as they are now. */
-  private async annotator(): Promise<(plugin: MarketPlugin) => MarketListingEntry> {
+  private async annotator(
+    externalInstallSpecs?: Readonly<Record<string, string>>,
+  ): Promise<(plugin: MarketPlugin) => MarketListingEntry> {
     const [bundles, { exemptions }] = [await this.ctx.pluginManager.listBundles(), this.ctx.pluginManager.listVersionExemptions()]
     const runtimeVersion = getDshRuntimeVersion()
-    return plugin => listingOf(plugin, bundles, exemptions, runtimeVersion, this.publishers)
+    return plugin => listingOf(plugin, bundles, exemptions, runtimeVersion, this.publishers, externalInstallSpecs)
   }
 
   /**
@@ -334,10 +344,15 @@ export default class PluginMarket extends TypertRemoteService {
   private fetchShared(url: string): Promise<IndexDocument> {
     let pending = this.pending.get(url)
     if (pending === undefined) {
-      pending = this.fetchIndex(url).then((index) => {
+      pending = this.fetchIndex(url).then((fetched) => {
         // Distinct per URL even when two fetches finish within one millisecond.
         const fetchedAt = Math.max(Date.now(), (this.cache.get(url)?.document.fetchedAt ?? 0) + 1)
-        const document = { index, fetchedAt, search: new MarketSearch(index) }
+        const document: IndexDocument = {
+          index: fetched.index,
+          ...(fetched.externalInstallSpecs === undefined ? {} : { externalInstallSpecs: fetched.externalInstallSpecs }),
+          fetchedAt,
+          search: new MarketSearch(fetched.index),
+        }
         if (this.configured(url)) {
           this.cache.set(url, { document, expiresAt: Date.now() + this.config.cacheTtlMs })
           this.errors.delete(url)
@@ -352,7 +367,9 @@ export default class PluginMarket extends TypertRemoteService {
     return pending
   }
 
-  private async fetchIndex(url: string): Promise<MarketIndex> {
+  private async fetchIndex(
+    url: string,
+  ): Promise<{ readonly index: MarketIndex; readonly externalInstallSpecs?: Readonly<Record<string, string>> }> {
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(this.config.fetchTimeoutMs)])
     const failed = (reason: string, cause?: unknown): RemoteError =>
       new RemoteError('plugin-market/fetch-failed', `Could not fetch ${url}: ${reason}`, { url, reason }, { cause })
@@ -370,7 +387,11 @@ export default class PluginMarket extends TypertRemoteService {
     const result = await parseIndexInWorker(bytes, url, this.lifetime.signal).catch((error: unknown) => {
       throw failed(messageOf(error), error)
     })
-    if (result.ok) return result.index
+    if (result.ok) {
+      return result.externalInstallSpecs === undefined
+        ? { index: result.index }
+        : { index: result.index, externalInstallSpecs: result.externalInstallSpecs }
+    }
     throw new RemoteError('plugin-market/invalid-index', `${url}: ${result.message}`, { url, path: result.path, reason: result.reason })
   }
 
@@ -452,14 +473,13 @@ export function inferMarketExtensionKind(plugin: {
 
 function listingOf(
   plugin: MarketPlugin, bundles: readonly BundleInfo[], exemptions: Readonly<Record<string, readonly string[]>>, runtimeVersion: string,
-  publishers: PublisherKeys,
+  publishers: PublisherKeys, externalInstallSpecs?: Readonly<Record<string, string>>,
 ): MarketListingEntry {
   const versions = plugin.versions.map((version): MarketListingVersion => {
     const trust = trustOf(plugin.name, version, publishers)
     const baseInstall = marketInstallTarget(plugin.name, version)
-    const install = version.source.type === 'npm' && plugin.homepage !== undefined && /^https:\/\/github\.com\//i.test(plugin.homepage)
-      ? { spec: plugin.homepage }
-      : baseInstall
+    const externalSpec = externalInstallSpecs?.[`${plugin.name}@${version.version}`]
+    const install = externalSpec !== undefined ? { spec: externalSpec } : baseInstall
     return {
       ...version,
       install,

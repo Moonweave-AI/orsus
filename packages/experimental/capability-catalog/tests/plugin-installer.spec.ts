@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
@@ -450,6 +450,95 @@ describe('plugin installer install', () => {
         expect(diskContent).toContain('# Checklist\nRun tests.')
         expect(reloaded).toContain(diskPath)
         expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1')
+      } finally {
+        await rm(tempHome, { recursive: true, force: true })
+      }
+    })
+
+    it('fails loudly without direct configEditor or disk SKILL.md dual-writes when workspaceDomain.act refuses', async () => {
+      const tempHome = await mkdtemp(join(tmpdir(), 'cap-no-fallback-'))
+      try {
+        const addEntry = vi.fn(async () => undefined)
+        const grantMcpServer = vi.fn(async () => undefined)
+        const mcpInstaller = createMcpInstaller({
+          workspaceDomain: () => ({ act: async () => ({ ok: false, reason: 'policy denied' }) }),
+          configEditor: () => ({ entries: () => [], addEntry, removeEntry: async () => undefined }),
+          skills: () => undefined,
+          emitSkillReload: vi.fn(),
+          defaultSpaceId: () => 'space-1',
+          defaultApproverId: () => 'owner-1',
+          residentGrants: () => ({ grantPlugins: async () => undefined, grantMcpServer, grantSkill: async () => undefined }),
+        })
+        const mcpEntry: CapabilityEntry = {
+          ...ENTRY,
+          id: capabilityEntryId('mcp-server', '@acme/mcp-linear', '1.0.0'),
+          kind: 'mcp-server',
+          name: '@acme/mcp-linear',
+          version: '1.0.0',
+          digest: undefined,
+          installTarget: { spec: 'https://mcp.linear.app/mcp' },
+        }
+        await expect(mcpInstaller.install(requestOf('agent', mcpEntry), new AbortController().signal))
+          .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED', message: expect.stringContaining('policy denied') as string })
+        expect(addEntry).not.toHaveBeenCalled()
+        expect(grantMcpServer).not.toHaveBeenCalled()
+
+        const emitSkillReload = vi.fn()
+        const grantSkill = vi.fn(async () => undefined)
+        const skillInstaller = createSkillInstaller({
+          workspaceDomain: () => ({ act: async () => ({ ok: false, reason: 'denied by guard' }) }),
+          configEditor: () => undefined,
+          skills: () => ({ get: async () => ({ content: '# Body', description: 'Desc' }) }),
+          emitSkillReload,
+          defaultSpaceId: () => 'space-1',
+          defaultApproverId: () => 'owner-1',
+          residentGrants: () => ({ grantPlugins: async () => undefined, grantMcpServer: async () => undefined, grantSkill }),
+          orsusHome: () => tempHome,
+        })
+        const skillEntry: CapabilityEntry = {
+          ...ENTRY,
+          id: capabilityEntryId('skill', 'guarded-skill', '1.0.0'),
+          kind: 'skill',
+          name: 'guarded-skill',
+          version: '1.0.0',
+          digest: undefined,
+        }
+        await expect(skillInstaller.install(requestOf('agent', skillEntry), new AbortController().signal))
+          .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED', message: expect.stringContaining('denied by guard') as string })
+        await expect(readFile(join(tempHome, 'skills', 'guarded-skill', 'SKILL.md'), 'utf8')).rejects.toThrow()
+        expect(emitSkillReload).not.toHaveBeenCalled()
+        expect(grantSkill).not.toHaveBeenCalled()
+      } finally {
+        await rm(tempHome, { recursive: true, force: true })
+      }
+    })
+
+    it('fails closed when standalone .disabled.json is malformed instead of clobbering overrides', async () => {
+      const tempHome = await mkdtemp(join(tmpdir(), 'cap-disabled-json-'))
+      try {
+        const skillsDir = join(tempHome, 'skills')
+        await mkdir(skillsDir, { recursive: true })
+        await writeFile(join(skillsDir, '.disabled.json'), '{not-json', 'utf8')
+        const installer = createSkillInstaller({
+          workspaceDomain: () => undefined,
+          configEditor: () => undefined,
+          skills: () => ({ get: async () => ({ content: '# Body', description: 'Desc' }) }),
+          emitSkillReload: vi.fn(),
+          defaultSpaceId: () => undefined,
+          defaultApproverId: () => undefined,
+          orsusHome: () => tempHome,
+        })
+        const skillEntry: CapabilityEntry = {
+          ...ENTRY,
+          id: capabilityEntryId('skill', 'alpha-skill', '1.0.0'),
+          kind: 'skill',
+          name: 'alpha-skill',
+          version: '1.0.0',
+          digest: undefined,
+        }
+        await expect(installer.install(requestOf('agent', skillEntry), new AbortController().signal))
+          .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED' })
+        expect(await readFile(join(skillsDir, '.disabled.json'), 'utf8')).toBe('{not-json')
       } finally {
         await rm(tempHome, { recursive: true, force: true })
       }
