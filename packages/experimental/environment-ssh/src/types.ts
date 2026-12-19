@@ -121,7 +121,7 @@ export interface SshProfileUpsertInput {
   readonly helperHash?: string | undefined
   /** Optional known host fingerprint metadata. */
   readonly knownHostFingerprint?: string | undefined
-  /** Host key verification policy; defaults to `'accept-new'`. */
+  /** Host key verification policy; defaults to `'yes'`. */
   readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined
   /** Optional SSH agent forwarding toggle. */
   readonly forwardAgent?: boolean | undefined
@@ -163,6 +163,16 @@ export interface SshConfigImportOptions {
   readonly overwrite?: boolean | undefined
 }
 
+/** Structured warning produced when `~/.ssh/config` contains ignored execution or invalid directives. */
+export interface SshConfigWarning {
+  /** 1-based line number in the OpenSSH config file. */
+  readonly line: number
+  /** Lowercased directive keyword (for example `'localcommand'`, `'proxycommand'`, or `'match'`). */
+  readonly directive: string
+  /** Reason the directive was omitted or rejected. */
+  readonly reason: string
+}
+
 /** Outcome returned by `sshProfiles.importSshConfig`. */
 export interface SshConfigImportResult {
   /** Profiles newly created or updated during the import. */
@@ -171,6 +181,8 @@ export interface SshConfigImportResult {
   readonly skipped: readonly string[]
   /** Resolved path of the SSH config file that was read. */
   readonly sourcePath: string
+  /** Structured warnings for ignored execution directives or rejected invalid fields. */
+  readonly warnings?: readonly SshConfigWarning[] | undefined
 }
 
 /** Request payload accepted by `sshProfiles.testConnection`. */

@@ -84,7 +84,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **Link ownership.** Each link owns one `SshConnection` in a private Cordis context, so any number of aliases coexist without sharing the Host's `ctx.ssh` slot. The provider owns every link it opens and disposes them when the plugin disposes; records stay persisted. An environment persisted as `running` before a process restart reconnects on its next `connect()`.
 
-**Probe.** `probe()` reports `available` on Linux and macOS clients, the platforms `@moonweaveai/orsus-ssh` supports, and does not contact any host. Reachability is checked by `start()`.
+**Probe.** `probe()` reports `available` on Linux, macOS, and Windows clients (the platforms `@moonweaveai/orsus-ssh` supports) and does not contact any host. Reachability is checked by `start()`.
 
 **Accounting.** `stats()` reports the memory allocated in the spec while running and zero CPU seconds; the remote host's real usage is not sampled. An environment with GPUs also reports `gpuSeconds`, the requested GPU count times the seconds since it started (since the process restart for a record persisted as running), which the environment service meters as GPU time.
 
@@ -117,9 +117,9 @@ This package appends or modifies no model-visible messages, so an existing promp
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The alias is carried by the image reference.** `EnvironmentSpec` has no provider-specific field, so the `ssh/<alias>@sha256:0…0` reference is the binding. A dedicated spec field needs an `environment` package change.
-- **A lost SSH session is not repaired.** `@moonweaveai/orsus-ssh` connections do not reconnect, so after a dropped session requests fail until the environment is suspended and leased again. An environment whose first start failed is `failed` and is bound again with a new record.
+- **Reconnect never replays irreversible operations.** Dynamic profiles default to `autoReconnect: true` for the control link, but in-flight requests whose transport drops fail rather than replaying automatically. Re-handshaking always re-verifies `helperHash`.
 - **No snapshots, volumes, or isolation.** `snapshot()` and `restore()` fail with `ENVIRONMENT_UNSUPPORTED_OPERATION`, `keepVolumes` has no meaning, and the egress `network` posture is recorded but not enforced on a remote host.
-- **Binding is not mounted yet.** The `environment-binding` preset row that mounts the filesystem, subprocess, and sandbox providers over this connection ships in a follow-up work package.
+- **Dynamic profiles require explicit opt-in for non-strict host-key checking.** `upsertProfile`, `importSshConfig`, `testConnection`, and `listRemoteDirectories` default to `strictHostKeyChecking: 'yes'`; deleting or renaming a profile immediately releases active helper links for the old alias.
 - **One helper session per environment.** Two environments bound to the same alias open two SSH sessions.
 
 <a id="dev-note"></a>

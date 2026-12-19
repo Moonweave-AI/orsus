@@ -179,6 +179,7 @@ export function buildSshArgs(options: SshArgOptions): string[] {
   const keepalive = options.keepaliveSeconds ?? 10
   const keepaliveCount = options.keepaliveCountMax ?? 3
   args.push(
+    '-o', 'PermitLocalCommand=no',
     '-o', `StrictHostKeyChecking=${strict}`,
     '-o', `ForwardAgent=${forwardAgent}`,
     '-o', 'ClearAllForwardings=yes',

@@ -121,6 +121,16 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
+   * Release and dispose active helper links for every instance bound to `alias`.
+   * @param alias - SSH alias whose active links should be closed.
+   * @returns resolution once matching instances have released their links.
+   */
+  async releaseAlias(alias: string): Promise<void> {
+    const targets = [...this.instances.values()].filter(instance => instance.alias === alias)
+    await Promise.allSettled(targets.map(instance => this.release(instance)))
+  }
+
+  /**
    * Inspect the current link state of a configured alias or dynamic profile.
    * @param alias - SSH alias name.
    * @returns current lifecycle state (`'disconnected'` when no link is active).

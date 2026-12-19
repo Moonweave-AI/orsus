@@ -84,7 +84,7 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 
 **链路所有权。** 每条链路在私有 Cordis 上下文中拥有一个 `SshConnection`，因此任意数量的别名可共存，而不占用 Host 的 `ctx.ssh` 槽位。提供方拥有它打开的每条链路，并在插件释放时一并释放；记录保持持久。进程重启前持久为 `running` 的环境会在下一次 `connect()` 时重新连接。
 
-**探测。** `probe()` 在 Linux 与 macOS 客户端（`@moonweaveai/orsus-ssh` 支持的平台）上报告 `available`，不联系任何主机。可达性由 `start()` 检查。
+**探测。** `probe()` 在 Linux、macOS 与 Windows 客户端（`@moonweaveai/orsus-ssh` 支持的平台）上报告 `available`，不联系任何主机。可达性由 `start()` 检查。
 
 **用量统计。** `stats()` 在运行时报告规格中分配的内存与零 CPU 秒；不采样远端主机的真实用量。带 GPU 的环境还会报告 `gpuSeconds`，即请求的 GPU 数量乘以自启动以来的秒数（对持久为运行中的记录，自进程重启起算），环境服务将其计为 GPU 时间。
 
@@ -117,9 +117,9 @@ const connection = lease.connection // { kind: 'remote-helper', transport: 'ssh'
 <a id="known-limitations-and-deferred-work"></a>
 
 - **别名由镜像引用携带。** `EnvironmentSpec` 没有提供方专属字段，因此 `ssh/<alias>@sha256:0…0` 引用即绑定本身。增加专用规格字段需要修改 `environment` 包。
-- **丢失的 SSH 会话不会被修复。** `@moonweaveai/orsus-ssh` 连接不会重连，因此会话断开后请求持续失败，直到环境被挂起并重新租用。首次启动失败的环境为 `failed`，需用新记录重新绑定。
+- **重连绝不重放不可逆操作。** 动态配置默认启用控制链路 `autoReconnect: true`，但传输断开时的在途请求直接失败，绝不自动重放。每次重新握手都会重新校验 `helperHash`。
 - **无快照、卷或隔离。** `snapshot()` 与 `restore()` 以 `ENVIRONMENT_UNSUPPORTED_OPERATION` 失败，`keepVolumes` 无意义，出站 `network` 姿态仅被记录，不在远端主机上强制执行。
-- **尚未挂载绑定。** 在此连接之上挂载文件系统、子进程与沙箱提供方的 `environment-binding` 预设行，随后续工作包交付。
+- **动态配置默认严格校验主机密钥。** `upsertProfile`、`importSshConfig`、`testConnection` 与 `listRemoteDirectories` 默认 `strictHostKeyChecking: 'yes'`；删除或重命名配置会立即释放旧别名的活跃辅助程序链路。
 - **每个环境一个辅助程序会话。** 绑定到同一别名的两个环境会打开两个 SSH 会话。
 
 <a id="dev-note"></a>
