@@ -91,7 +91,7 @@ export interface DeliverFloorTurnRequest {
   readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
 
-const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }
+const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 }
 const DAY_MS = 86_400_000
 const MAX_REACTION_EMOJI = 16
 const MAX_REACTIONS_PER_MESSAGE = 8

@@ -45,9 +45,12 @@ export interface Config extends BusLimits {}
 /** Config input as written in cordis.yml. Absent fields take the defaults. */
 export type ConfigInput = Partial<Config>
 
+/** Default maximum agent-to-agent handoff hop count shared across agent-bus and space-chat. */
+export const DEFAULT_MAX_HOP = 6
+
 /** Loader config validator. */
 export const Config: z<ConfigInput, Config> = z.object({
-  maxHop: z.number().step(1).min(1).default(6),
+  maxHop: z.number().step(1).min(1).default(DEFAULT_MAX_HOP),
   perThreadTokenBudget: z.number().step(1).min(1).default(200_000),
   perPairMessagesPerHour: z.number().step(1).min(1).default(30),
 })
@@ -61,6 +64,91 @@ export function assertBusConfig(config: BusLimits): void {
   assertPositiveInteger('maxHop', config.maxHop)
   assertPositiveInteger('perThreadTokenBudget', config.perThreadTokenBudget)
   assertPositiveInteger('perPairMessagesPerHour', config.perPairMessagesPerHour)
+}
+
+/** Failed session observation retained for ordered replay recovery. */
+export interface SessionEventGap {
+  readonly session: BusSessionRef
+  readonly event: SessionEvent
+  readonly error: unknown
+}
+
+/** Per-session FIFO event watcher that retains failed observations for replay recovery. */
+export interface OrderedSessionEventWatcher {
+  /** Enqueue one committed session event in FIFO order for its session. */
+  enqueue(session: BusSessionRef, event: SessionEvent): void
+  /** Return retained failed observations in arrival order. */
+  gaps(): readonly SessionEventGap[]
+  /** Replay retained failed observations in order, keeping only items that still fail. */
+  replayGaps(): Promise<number>
+  /** Wait for all currently queued observations to settle. */
+  drain(): Promise<void>
+  /** Clear pending queue handles and retained gap entries during plugin disposal. */
+  clear(): void
+}
+
+const MAX_RETAINED_EVENT_GAPS = 1000
+
+/**
+ * Create a per-session FIFO watcher over `observe` so concurrent session events never run out of order
+ * and rejected observations remain replayable instead of vanishing silently.
+ * @param observe - async bus observation handler.
+ * @param report - receives each rejected observation error.
+ * @param maxGaps - maximum retained failure gaps before dropping the oldest entry.
+ * @returns ordered watcher handle.
+ */
+export function createOrderedSessionEventWatcher(
+  observe: (session: BusSessionRef, event: SessionEvent) => Promise<void>,
+  report: (error: unknown) => void,
+  maxGaps = MAX_RETAINED_EVENT_GAPS,
+): OrderedSessionEventWatcher {
+  const tails = new Map<string, Promise<void>>()
+  const retained: SessionEventGap[] = []
+  const recordGap = (gap: SessionEventGap): void => {
+    retained.push(gap)
+    if (retained.length > maxGaps) retained.shift()
+  }
+  const runOne = async (session: BusSessionRef, event: SessionEvent): Promise<void> => {
+    try {
+      await observe(session, event)
+    } catch (error: unknown) {
+      recordGap({ session, event, error })
+      report(error)
+    }
+  }
+  return {
+    enqueue(session, event) {
+      const key = String(session.id)
+      const prev = tails.get(key) ?? Promise.resolve()
+      const next = prev.then(() => runOne(session, event))
+      tails.set(key, next)
+      void next.finally(() => {
+        if (tails.get(key) === next) tails.delete(key)
+      })
+    },
+    gaps: () => [...retained],
+    async replayGaps(): Promise<number> {
+      const snapshot = retained.splice(0, retained.length)
+      let replayed = 0
+      for (const gap of snapshot) {
+        try {
+          await observe(gap.session, gap.event)
+          replayed += 1
+        } catch (error: unknown) {
+          recordGap({ session: gap.session, event: gap.event, error })
+          report(error)
+        }
+      }
+      return replayed
+    },
+    async drain(): Promise<void> {
+      await Promise.allSettled([...tails.values()])
+    },
+    clear(): void {
+      tails.clear()
+      retained.length = 0
+    },
+  }
 }
 
 /**
@@ -149,16 +237,21 @@ async function start(ctx: Context, config: Config, options: AgentBusPluginOption
   const directory = ctx.inject(['org'], (scope) => {
     scope.effect(() => bus.registerDirectory(orgBusDirectory(scope.org)), 'agent-bus.org-directory')
   })
+  const watcher = createOrderedSessionEventWatcher(
+    (item, recorded) => bus.observe(item, recorded),
+    (error) => { ctx.logger.error(error) },
+  )
   ctx.effect(function* () {
     yield () => threads.close()
     yield () => envelopes.close()
     yield ctx.on('session/event', (session, event) => {
-      watchSessionEvent((item, recorded) => bus.observe(item, recorded), session, event, (error) => {
-        ctx.logger.error(error)
-      })
+      watcher.enqueue(session, event)
     })
     yield ctx.provide('agentBus', bus)
-    yield () => { bus.stop() }
+    yield () => {
+      watcher.clear()
+      bus.stop()
+    }
     yield () => { void directory.dispose() }
   }, 'agent-bus.service')
 }

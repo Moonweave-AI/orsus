@@ -103,8 +103,8 @@ describe('space-chat', () => {
   })
 
   it('accepts empty config at load', () => {
-    expect(Config({})).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 })
-    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }) }).not.toThrow()
+    expect(Config({})).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 })
+    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 }) }).not.toThrow()
     expect(SPACE_CHAT_ERROR_CODES).toContain('task-owner-seam')
     expect(escalateTarget(
       [{ kind: 'human', principal: 'ada' }],
@@ -1116,7 +1116,7 @@ describe('space-chat', () => {
     const ctx = new Context()
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
@@ -1201,6 +1201,7 @@ describe('space-chat', () => {
       openThread: () => Promise.resolve({
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
+      get: () => undefined,
       list: () => [],
       onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
@@ -1320,6 +1321,7 @@ describe('space-chat', () => {
       openThread: () => Promise.resolve({
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
+      get: () => undefined,
       list: () => [],
       onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
@@ -1414,7 +1416,7 @@ describe('space-chat', () => {
     const clock = createFakeClock(new Date('2026-11-12T18:00:00.000Z'))
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     ctx.provide('humanInbox', {
       post: (item: NewInboxItem) => Promise.resolve({
         ...item, id: InboxItemId('in-1'), state: 'open' as const, createdAt: 1, basis: item.basis ?? {},
@@ -1564,6 +1566,7 @@ describe('space-chat', () => {
       openThread: () => Promise.resolve({
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
+      get: () => undefined,
       list: () => [],
       onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)
@@ -1659,7 +1662,7 @@ describe('space-chat', () => {
       },
       freeze: () => Promise.reject(new Error('unused')),
     } as Partial<AgentBusService> as AgentBusService
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const reads = await ctx.storageDomain.open(chatReadDomainSpec)
@@ -1741,7 +1744,7 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const reads = await ctx.storageDomain.open(chatReadDomainSpec)
@@ -1818,7 +1821,7 @@ describe('space-chat', () => {
     await mountMemoryStorageDomain(ctx)
     const human = { kind: 'human' as const, principal: 'ada' }
     const agent = { kind: 'agent' as const, resident: ResidentId('resident-a') }
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')), list: () => [], onChange: () => () => {} } as Partial<ResidentService> as ResidentService)
     const channels = await ctx.storageDomain.open(chatChannelDomainSpec)
     const messages = await ctx.storageDomain.open(chatMessageDomainSpec)
     const reads = await ctx.storageDomain.open(chatReadDomainSpec)
@@ -1874,6 +1877,7 @@ describe('space-chat', () => {
       openThread: () => Promise.resolve({
         id: SessionId('sess-a'), status: 'idle', steer: () => {}, followup: () => {},
       } as Partial<Agent> as Agent),
+      get: () => undefined,
       list: () => [],
       onChange: () => () => {},
     } as Partial<ResidentService> as ResidentService)

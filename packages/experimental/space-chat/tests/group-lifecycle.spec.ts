@@ -79,7 +79,7 @@ describe('hop cap', () => {
   it('lowers the cap for one group, bounded by the configured cap', async () => {
     const h = await boot()
     const channel = await group(h)
-    await expect(h.chat.updateGroup(channel.id, { maxHops: 5 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
+    await expect(h.chat.updateGroup(channel.id, { maxHops: 7 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     await expect(h.chat.updateGroup(channel.id, { maxHops: 0 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     await expect(h.chat.updateGroup(channel.id, { maxHops: 1.5 }, h.human)).rejects.toMatchObject({ code: 'group-invalid' })
     expect((await h.chat.updateGroup(channel.id, { maxHops: 1 }, h.human)).group?.maxHops).toBe(1)

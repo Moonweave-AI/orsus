@@ -27,7 +27,7 @@ export interface DynamicAgentAssignment {
   readonly objective: string
 }
 
-/** Dynamic plan output consumed by `collab-coordinator`. */
+/** Dynamic plan output consumed by `mission-scheduler`. */
 export interface DynamicPlanResult {
   readonly summary: string
   readonly assignments: readonly DynamicAgentAssignment[]

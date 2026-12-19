@@ -4,12 +4,14 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session/types'
 import type { CollabWaveSnapshot, CollabWaveStep } from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
-  createCollabCoordinator,
+  createMissionScheduler,
   lookupCollabCoordinator,
+} from '../src/mission-scheduler.ts'
+import {
   planCollabWave,
   splitRequestIntoSlices,
   validateWaveDag,
-} from '../src/collab-coordinator.ts'
+} from '../src/wave-planner.ts'
 import type { CommsContext } from '../src/core.ts'
 import { RevisionBook } from '../src/revisions.ts'
 import { workspaceCommsSpec } from '../src/schema.ts'
@@ -37,7 +39,7 @@ async function attachCoordinator(host: Host) {
     now: () => host.clock.now().getTime(),
     limits: { historyWindow: 200, inboxWindow: 500 },
   }
-  const coordinator = createCollabCoordinator(host.ctx, c)
+  const coordinator = createMissionScheduler(host.ctx, c)
   return {
     coordinator,
     dispose: () => {

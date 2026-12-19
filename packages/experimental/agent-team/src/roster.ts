@@ -547,6 +547,7 @@ export class TeamRoster {
       ? () => undefined
       : bindSessionOrgResident(this.ctx, childId, member.residentId)
 
+    let initialMessageId: MessageId
     try {
       const started = await this.ctx.subagents.startActivation({
         delivery: 'parent',
@@ -561,6 +562,7 @@ export class TeamRoster {
         },
         signal,
       })
+      initialMessageId = started.messageId
       await this.checkpointInitialPrompt(childId, started.messageId, signal)
     } catch (error: unknown) {
       releaseResidentBinding()
@@ -607,7 +609,7 @@ export class TeamRoster {
       }
       throw conflict
     }
-    return { member: this.memberView(active) }
+    return { member: this.memberView(active), initialMessageId }
   }
 
   /** Flush the accepted initial inbox item before the Lead can commit `active`. */
