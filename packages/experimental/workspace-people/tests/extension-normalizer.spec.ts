@@ -422,9 +422,12 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       source: 'npx -y @modelcontextprotocol/server-github',
     }, host.agent('full'), true)).rejects.toThrow(/Human approval/i)
     expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).not.toContain('github')
+    const rev = host.residents.get('ask')?.charterRevision
     const draft = host.inbox.list(host.owner, 'resident-lifecycle', {}).items
-      .find(item => item.basis.trigger === `resident:update:ask:${host.residents.get('ask')?.charterRevision}`)
+      .find(item => item.basis.trigger?.startsWith(`resident:update:ask:${rev}:`) && item.body.includes('github'))
     expect(draft?.state).toBe('open')
+    expect(draft?.basis.trigger).toMatch(/^resident:update:ask:\d+:[0-9a-f]{64}$/)
+    expect(draft?.body).toContain('github')
   })
 
   it('rejects path traversal, symlink escapes, Unicode NFC collisions, local archives, and credentialed URLs during zero-execution preview', async () => {

@@ -14,6 +14,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
+const UPDATE_DIGEST = 'a'.repeat(64)
+const UPDATE_TRIGGER = `resident:update:agent-1:2:${UPDATE_DIGEST}`
+
 function setup(bound = true) {
   const ctx = new Context()
   roots.push(ctx)
@@ -21,8 +24,8 @@ function setup(bound = true) {
   const persona = { spaceId: 'org-space', pageId: 'analyst-persona' }
   const item: HumanInboxItem = {
     id: InboxItemId('approval-1'), kind: 'draft', state: 'approved', section: 'resident-lifecycle',
-    to: [owner.principal], from: owner, title: 'Analyst', body: 'resident:update:agent-1:2', createdAt: 10,
-    basis: { trigger: 'resident:update:agent-1:2' },
+    to: [owner.principal], from: owner, title: 'Analyst', body: UPDATE_TRIGGER, createdAt: 10,
+    basis: { trigger: UPDATE_TRIGGER },
   }
   const request: ApprovalRef = { ...owner, requestId: item.id, at: new Date(20) }
   const audit: InboxAuditEntry = { seq: 2, itemId: item.id, actor: owner, action: 'approved', at: 20 }
@@ -158,7 +161,7 @@ describe('direct agent management verification', () => {
 })
 
 describe('agent-origin approvals', () => {
-  const brief = (fixture: ReturnType<typeof setup>, trigger = 'resident:update:agent-1:2') => {
+  const brief = (fixture: ReturnType<typeof setup>, trigger = UPDATE_TRIGGER) => {
     const from = { kind: 'agent', resident: ResidentId('agent-2') } as const
     fixture.values.item = {
       ...fixture.values.item, kind: 'brief', state: 'open', from, basis: { trigger },
@@ -194,7 +197,9 @@ describe('agent-origin approvals', () => {
     expect(fixture.verify()).toBe('request-not-granted')
     brief(fixture)
     expect(fixture.verify({ ...fixture.request, at: new Date(99) })).toBe('request-not-granted')
-    brief(fixture, 'resident:update:agent-1:9')
+    brief(fixture, `resident:update:agent-1:9:${UPDATE_DIGEST}`)
+    expect(fixture.verify()).toBe('request-not-granted')
+    brief(fixture, 'resident:update:agent-1:2')
     expect(fixture.verify()).toBe('request-not-granted')
     brief(fixture)
     fixture.values.item = { ...fixture.values.item, from: { kind: 'agent', resident: ResidentId('ghost') } }
@@ -322,9 +327,13 @@ describe('agent-origin approvals', () => {
     expect(resolvers.some(resolver => resolver.verifyApproval !== undefined)).toBe(true)
 
     const bridge = createResidentGrantBridge(ctx)
-    await bridge.grantPlugins(['@test/plugin'], persona.spaceId)
+    await bridge.grantPlugins(['@test/plugin'], persona.spaceId, { approverId: owner.principal })
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ section: 'resident-lifecycle', basis: { trigger: 'resident:update:agent-1:2' } })
+    expect(items[0]).toMatchObject({
+      section: 'resident-lifecycle',
+      basis: { trigger: expect.stringMatching(/^resident:update:agent-1:2:[0-9a-f]{64}$/) as string },
+    })
+    expect(items[0]?.body).toContain('@test/plugin')
     expect(amended).toBe(0)
 
     // Wrong section, legacy trigger format, and fake agent actor must all be rejected by real verifyApproval.
@@ -344,7 +353,7 @@ describe('agent-origin approvals', () => {
     // Authentic human approval settles the real grant end-to-end.
     items[0] = { ...draft, state: 'approved' }
     audits.push({ seq: 4, itemId: draft.id, actor: owner, action: 'approved', at: 300 })
-    await bridge.grantPlugins(['@test/plugin'], persona.spaceId)
+    await bridge.grantPlugins(['@test/plugin'], persona.spaceId, { approverId: owner.principal })
     expect(amended).toBe(1)
     expect(resident.charter.capabilities.plugins).toContain('@test/plugin')
     expect(resident.charter.capabilities.pluginPermissions['@test/plugin']).toBe('write')

@@ -192,14 +192,7 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
         throw new Error(`no interpreter is configured for "${extname(args.script)}" scripts`)
       }
 
-      const lookup = { cwd: await ctx.workingDirectory.ensure(agent, exec.signal), signal: exec.signal, scope: agent }
-      const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === args.name)
-      if (summary === undefined || !isModelInvocable(summary)) throw new Error(`skill "${args.name}" is unknown or no longer available`)
-      const text = await ctx.skills.readResource(args.name, args.script, lookup)
-      if (text === undefined) throw new Error(`skill "${args.name}" has no script "${args.script}"`)
-
-      const hostRuntime = ctx.get('subprocess')
-      const placement = ctx.get('mcpPlacement')
+      // Register before any async retrieval so disabling the skill mid-lookup aborts before spawn.
       const disableController = new AbortController()
       let runsForSkill = activeRuns.get(args.name)
       if (runsForSkill === undefined) {
@@ -210,6 +203,15 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
       const combinedSignal = AbortSignal.any([exec.signal, disableController.signal])
       let target: McpPlacementTarget | undefined
       try {
+        const lookup = { cwd: await ctx.workingDirectory.ensure(agent, combinedSignal), signal: combinedSignal, scope: agent }
+        const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === args.name)
+        if (summary === undefined || !isModelInvocable(summary)) throw new Error(`skill "${args.name}" is unknown or no longer available`)
+        const text = await ctx.skills.readResource(args.name, args.script, lookup)
+        if (text === undefined) throw new Error(`skill "${args.name}" has no script "${args.script}"`)
+        combinedSignal.throwIfAborted()
+
+        const hostRuntime = ctx.get('subprocess')
+        const placement = ctx.get('mcpPlacement')
         target = placement === undefined
           ? undefined
           : await placement.open({ owner: agent, serverName: `skill:${args.name}`, signal: combinedSignal })
@@ -233,6 +235,7 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
         const confinement = onHost
           ? await confineHostRun(ctx, args, exec, argv)
           : inEnvironment(args, argv)
+        combinedSignal.throwIfAborted()
         return await runScript(runtime, cwd, confinement, stdinText, settings, combinedSignal, onHost)
       } finally {
         runsForSkill.delete(disableController)

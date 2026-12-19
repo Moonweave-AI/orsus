@@ -9,7 +9,8 @@ import {
   type AgentCapabilityConfig, type AutonomyMode, type CharterEnvironment, type PluginPermission, type ResidentView,
 } from '@moonweaveai/orsus-experimental-resident'
 import {
-  agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, DIRECT_HUMAN_GRANT_PREFIX, type AgentPluginPermission,
+  agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, charterAmendmentDigest, DIRECT_HUMAN_GRANT_PREFIX,
+  type AgentPluginPermission,
 } from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SemanticField, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -342,7 +343,9 @@ export async function amendWithApproval(
     return
   }
   const human = { kind: 'human' as const, principal: approverId }
-  const trigger = agentApprovalTrigger('update', agent.id, agent.charterRevision)
+  const amendmentDigest = charterAmendmentDigest(amendment)
+  const trigger = agentApprovalTrigger('update', agent.id, agent.charterRevision, amendmentDigest)
+  const amendmentSummary = `${trigger}\n${JSON.stringify({ residentId: agent.id, revision: agent.charterRevision, amendmentDigest, amendment })}`
   let existing = undefined
   if (typeof ctx.humanInbox.list === 'function') {
     for (let offset = 0; existing === undefined; offset += 200) {
@@ -356,7 +359,8 @@ export async function amendWithApproval(
   }
   if (existing === undefined) {
     const posted = await ctx.humanInbox.post({
-      kind: 'draft', from: human, to: [approverId], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
+      kind: 'draft', from: human, to: [approverId], title: agent.name, body: amendmentSummary,
+      section: AGENT_APPROVAL_SECTION, basis: { trigger },
     })
     throw new Error(`Human approval required in Inbox (${posted.id}) before amending charter for '${agent.id}'.`)
   }

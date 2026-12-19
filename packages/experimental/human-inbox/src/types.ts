@@ -60,14 +60,51 @@ export const AGENT_APPROVAL_SECTION = 'resident-lifecycle'
 /** A direct agent management operation that records a human decision. */
 export type AgentOperation = 'create' | 'update' | 'archive' | 'restore'
 
+/** Lowercase SHA-256 hex digest bound onto a lifecycle update approval trigger. */
+const AMENDMENT_DIGEST_RE = /^[0-9a-f]{64}$/
+
+/**
+ * Serialize a JSON-compatible value deterministically with sorted object keys and `undefined` object fields omitted.
+ * @param value - JSON-compatible value (including `Date`, which serializes as its ISO string).
+ * @returns canonical JSON text suitable for stable content hashing across processes and browsers.
+ */
+export function canonicalizeJson(value: unknown): string {
+  if (value instanceof Date) return JSON.stringify(value.toISOString())
+  if (value === null || typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') {
+    return JSON.stringify(value)
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(item => (item === undefined ? 'null' : canonicalizeJson(item))).join(',')}]`
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([, entryValue]) => entryValue !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalizeJson(entryValue)}`).join(',')}}`
+  }
+  throw new TypeError(`Cannot canonicalize value of type ${typeof value}`)
+}
+
 /**
  * Build the Inbox trigger of one direct agent management decision.
  * @param operation - approved operation.
  * @param residentId - approved agent.
  * @param revision - charter revision an update replaces.
+ * @param amendmentDigest - lowercase SHA-256 hex digest of the canonical amendment payload for `update` operations.
  * @returns the trigger stored in the approval item.
  */
-export function agentApprovalTrigger(operation: AgentOperation, residentId: string, revision?: number): string {
+export function agentApprovalTrigger(
+  operation: AgentOperation,
+  residentId: string,
+  revision?: number,
+  amendmentDigest?: string,
+): string {
+  if (amendmentDigest !== undefined) {
+    if (operation !== 'update' || revision === undefined || !AMENDMENT_DIGEST_RE.test(amendmentDigest)) {
+      throw new Error('agentApprovalTrigger amendmentDigest requires operation="update", a revision, and a 64-char lowercase hex SHA-256 digest')
+    }
+    return `resident:update:${residentId}:${revision}:${amendmentDigest}`
+  }
   return `resident:${operation}:${residentId}${revision === undefined ? '' : `:${revision}`}`
 }
 

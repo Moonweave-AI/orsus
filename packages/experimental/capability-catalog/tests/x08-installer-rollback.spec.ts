@@ -25,7 +25,7 @@ afterEach(async () => {
 })
 
 function requestOf(scope: InstallRequest['scope'] = 'agent', entry: CapabilityEntry = ENTRY): InstallRequest {
-  return { entry, scope, agent: fakeAgent().agent }
+  return { entry, scope, agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-1' } }
 }
 
 function fakeOf<T>(members: { [K in keyof T]?: unknown }): T {
@@ -197,5 +197,39 @@ describe('X08 canonical installer rollback and validation', () => {
     await expect(installer.install(requestOf('agent', freshEntry), new AbortController().signal))
       .rejects.toThrow('inbox offline')
     await expect(readFile(join(skillsDir, 'fresh-skill', 'SKILL.md'), 'utf8')).rejects.toThrow()
+  })
+
+  it('rolls back placed bundle and overlay when manager.scopedRows throws (Q02-11)', async () => {
+    const removals: string[] = []
+    const overlays: Array<{ rows: unknown[] } | undefined> = []
+    const manager = fakeOf<PluginManagerPort>({
+      listBundles: () => Promise.resolve([]),
+      installBundle: async (spec: string) => ({
+        changed: true, application: 'applied', stage: 'enable', target: spec, bundle: 'diagram-kit', version: '2.1.0',
+      }),
+      removeBundle: async (name: string) => { removals.push(name); return { changed: true, application: 'applied' } },
+      setBundleEnabled: async () => ({ changed: true, application: 'applied' }),
+      cancelInstall: async () => ({ status: 'cancelled' }),
+      verifyBundlePin: () => true,
+      scopedRows: () => { throw new Error('scopedRows unreadable') },
+    })
+    const presets = fakeOf<PresetPort>({
+      overlay: async (_ctx: unknown, next: { rows: unknown[] } | undefined) => { overlays.push(next) },
+    })
+    const installer = createPluginInstaller({
+      manager: () => manager,
+      presets: () => presets,
+      grantResidents: vi.fn(async () => undefined),
+    })
+    await expect(installer.install(requestOf('agent'), new AbortController().signal))
+      .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED' })
+    expect(removals).toEqual(['diagram-kit'])
+    expect(overlays.at(-1)).toBeUndefined()
+
+    // Deployment scope also propagates scopedRows failure and rolls back placed bundle instead of swallowing it.
+    removals.length = 0
+    await expect(installer.install(requestOf('deployment'), new AbortController().signal))
+      .rejects.toThrow('scopedRows unreadable')
+    expect(removals).toEqual(['diagram-kit'])
   })
 })

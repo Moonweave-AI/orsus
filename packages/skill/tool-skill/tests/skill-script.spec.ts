@@ -640,6 +640,23 @@ describe('skill_script on the Host under the sandbox policy', () => {
     expect(result.text).toContain('disabled')
     await mounted.ctx.fiber.dispose()
   })
+
+  it('aborts before spawn when skill/disabled-change fires during async script retrieval (Q02-09)', async () => {
+    const host = fakeRuntime({ stdout: 'should-not-run' })
+    const mounted = await mount({ placement: 'none', hostRuntime: host })
+    mounted.ctx.provide('sandboxPolicy', fakePolicy({ mode: 'danger-full-access', protection: 'absent' }))
+    const readResource = mounted.ctx.skills.readResource.bind(mounted.ctx.skills)
+    vi.spyOn(mounted.ctx.skills, 'readResource').mockImplementation(async (...args) => {
+      const text = await readResource(...args)
+      mounted.ctx.emit('skill/disabled-change', new Set(['owner-skill']))
+      return text
+    })
+    const result = await run(mounted, script)
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('disabled')
+    expect(host.spawned).toEqual([])
+    await mounted.ctx.fiber.dispose()
+  })
 })
 
 describe('skill_script placement world', () => {

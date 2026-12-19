@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { brandString } from '@moonweaveai/orsus-brand'
-import { AGENT_APPROVAL_SECTION, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-human-inbox'
+import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, canonicalizeJson } from '@moonweaveai/orsus-experimental-human-inbox'
 import type { PluginInstallRequestId } from '@moonweaveai/orsus-plugin-manager'
 import type { Context } from '@moonweaveai/cordis'
 import { installFailure, type CapabilityError } from './errors.ts'
@@ -108,6 +108,12 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
     },
     install: (request, signal) => serial(async () => {
       signal.throwIfAborted()
+      if (request.approver === undefined) {
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `Installing plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
+          zh: `安装插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
+        })
+      }
       const manager = ports.manager()
       const presets = ports.presets()
       if (manager === undefined || (request.scope === 'agent' && presets === undefined)) {
@@ -161,15 +167,11 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         enabledExisting = true
       }
       if (ports.grantResidents !== undefined) {
-        const declaredTargets = new Set<string>([name])
         try {
+          const declaredTargets = new Set<string>([name])
           for (const row of manager.scopedRows(name)) {
             if (typeof row.name === 'string' && row.name !== '') declaredTargets.add(row.name)
           }
-        } catch (_scopedErr) {
-          // Some test stubs omit scopedRows on deployment-only bundles; the package name still grants cleanly.
-        }
-        try {
           await ports.grantResidents([...declaredTargets], request)
         } catch (error: unknown) {
           if (request.scope === 'agent') {
@@ -327,11 +329,19 @@ export interface ConfigEditorPort {
   removeEntry(id: string): Promise<void>
 }
 
+/** Explicit approver and resident targeting passed into {@link ResidentGrantPort}. */
+export interface ResidentGrantScope {
+  /** Authenticated human principal who approved this install call. */
+  readonly approverId?: string
+  /** Requesting resident/agent id when the install is limited to `scope: 'agent'`. */
+  readonly residentId?: string
+}
+
 /** Structural subset of `ctx.residents` used to grant installed plugin targets, MCP servers, and skills to active Residents. */
 export interface ResidentGrantPort {
-  grantPlugins(targets: readonly string[], spaceId?: string): Promise<void>
-  grantMcpServer(serverName: string, spaceId?: string): Promise<void>
-  grantSkill(skillSlug: string, spaceId?: string): Promise<void>
+  grantPlugins(targets: readonly string[], spaceId?: string, scope?: ResidentGrantScope): Promise<void>
+  grantMcpServer(serverName: string, spaceId?: string, scope?: ResidentGrantScope): Promise<void>
+  grantSkill(skillSlug: string, spaceId?: string, scope?: ResidentGrantScope): Promise<void>
 }
 
 /** Shared lazy Host ports for canonical MCP server and skill installers. */
@@ -514,6 +524,12 @@ function buildCanonicalMcpSpec(request: InstallRequest): {
         config: { transport: 'streamable-http', serverName, url: safeUrl, failOnStartupError: false },
       }
     }
+    if (/^[a-z][a-z0-9+.-]+:/i.test(explicitSpec)) {
+      throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+        en: `Unsupported MCP server URL spec "${explicitSpec}": URL scheme must use https:// (or http:// for localhost).`,
+        zh: `不支持的 MCP 服务器 URL 规格 “${explicitSpec}”：协议必须使用 https://（本地可使用 http://）。`,
+      })
+    }
     const tokens = explicitSpec.split(/\s+/).filter(Boolean)
     const head = tokens[0]?.toLowerCase()
     if (head === 'npx' || head === 'uvx') {
@@ -567,21 +583,31 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
     async install(request, signal): Promise<InstalledPackage> {
       signal.throwIfAborted()
       const { source, config, serverName } = buildCanonicalMcpSpec(request)
+      if (request.approver === undefined) {
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `Installing MCP server ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
+          zh: `安装 MCP 服务器 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
+        })
+      }
+      const approverId = request.approver.id
+      const grantScope: ResidentGrantScope = request.scope === 'deployment'
+        ? { approverId }
+        : { approverId, residentId: request.agent.id }
       const workspace = ports.workspaceDomain()
       const spaceId = ports.defaultSpaceId()
-      const approverId = ports.defaultApproverId()
       if (workspace !== undefined && spaceId !== undefined) {
-        const actor = approverId !== undefined
-          ? { kind: 'human' as const, id: approverId, spaceId }
-          : { kind: 'agent' as const, id: request.agent.id, spaceId }
+        const actor = { kind: 'human' as const, id: approverId, spaceId }
         const outcome = await workspace.act(
           'installExtensionFromSource',
-          { source, name: serverName, grantAgents: true },
+          { source, name: serverName, grantAgents: request.scope === 'deployment' },
           actor,
           { force: true },
         )
         signal.throwIfAborted()
         if (outcome.ok) {
+          if (request.scope === 'agent') {
+            await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId, grantScope)
+          }
           return { packageName: request.entry.name, version: request.entry.version }
         }
         const reason = outcomeReason(outcome.reason)
@@ -591,36 +617,38 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const editor = ports.configEditor()
+      if (editor === undefined) {
+        throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+          en: `Cannot persist MCP server ${request.entry.name}@${request.entry.version}: neither workspaceDomain nor configEditor is available.`,
+          zh: `无法持久化安装 MCP 服务器 ${request.entry.name}@${request.entry.version}：workspaceDomain 与 configEditor 均不可用。`,
+        })
+      }
       const entryId = `mcp-${serverName}`
       let previousEntry: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> } | undefined
       let removedPrevious = false
       let addedEntry = false
       try {
-        if (editor !== undefined) {
-          const existing = editor.entries().find(item => item.options.id === entryId || item.options.config?.['serverName'] === serverName)
-          if (existing !== undefined) {
-            previousEntry = {
-              id: existing.options.id,
-              name: existing.options.name,
-              ...(existing.options.config === undefined ? {} : { config: { ...existing.options.config } }),
-            }
-            await editor.removeEntry(existing.options.id)
-            removedPrevious = true
+        const existing = editor.entries().find(item => item.options.id === entryId || item.options.config?.['serverName'] === serverName)
+        if (existing !== undefined) {
+          previousEntry = {
+            id: existing.options.id,
+            name: existing.options.name,
+            ...(existing.options.config === undefined ? {} : { config: { ...existing.options.config } }),
           }
-          await editor.addEntry({ id: entryId, name: MCP_CLIENT_MODULE, config })
-          addedEntry = true
+          await editor.removeEntry(existing.options.id)
+          removedPrevious = true
         }
+        await editor.addEntry({ id: entryId, name: MCP_CLIENT_MODULE, config })
+        addedEntry = true
         signal.throwIfAborted()
-        await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId)
+        await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId, grantScope)
       } catch (error: unknown) {
-        if (editor !== undefined) {
-          if (addedEntry) {
-            await restoreActivation(serverName, () => editor.removeEntry(entryId))
-          }
-          if (removedPrevious && previousEntry !== undefined) {
-            const snapshot = previousEntry
-            await restoreActivation(serverName, () => editor.addEntry(snapshot))
-          }
+        if (addedEntry) {
+          await restoreActivation(serverName, () => editor.removeEntry(entryId))
+        }
+        if (removedPrevious && previousEntry !== undefined) {
+          const snapshot = previousEntry
+          await restoreActivation(serverName, () => editor.addEntry(snapshot))
         }
         throw error
       }
@@ -652,25 +680,35 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
     async install(request, signal): Promise<InstalledPackage> {
       signal.throwIfAborted()
       const { entry } = request
+      if (request.approver === undefined) {
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `Installing skill ${entry.name}@${entry.version} requires an authenticated human approver.`,
+          zh: `安装技能 ${entry.name}@${entry.version} 需要已验证的人类审批人身份。`,
+        })
+      }
+      const approverId = request.approver.id
+      const grantScope: ResidentGrantScope = request.scope === 'deployment'
+        ? { approverId }
+        : { approverId, residentId: request.agent.id }
       const skillSlug = sanitizeSkillSlug(entry.name)
       const workspace = ports.workspaceDomain()
       const spaceId = ports.defaultSpaceId()
-      const approverId = ports.defaultApproverId()
       const externalSpec = entry.installTarget?.spec.trim()
 
       if (workspace !== undefined && spaceId !== undefined) {
-        const actor = approverId !== undefined
-          ? { kind: 'human' as const, id: approverId, spaceId }
-          : { kind: 'agent' as const, id: request.agent.id, spaceId }
+        const actor = { kind: 'human' as const, id: approverId, spaceId }
         if (externalSpec !== undefined && externalSpec !== '') {
           const outcome = await workspace.act(
             'installExtensionFromSource',
-            { source: externalSpec, name: skillSlug, grantAgents: true },
+            { source: externalSpec, name: skillSlug, grantAgents: request.scope === 'deployment' },
             actor,
             { force: true },
           )
           signal.throwIfAborted()
           if (outcome.ok) {
+            if (request.scope === 'agent') {
+              await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId, grantScope)
+            }
             return { packageName: entry.name, version: entry.version }
           }
           const reason = outcomeReason(outcome.reason)
@@ -690,7 +728,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const outcome = await workspace.act(actionName, payload, actor, { force: true })
         signal.throwIfAborted()
         if (outcome.ok) {
-          await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
+          await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId, grantScope)
           return { packageName: entry.name, version: entry.version }
         }
         const reason = outcomeReason(outcome.reason)
@@ -719,7 +757,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         `  source: ${JSON.stringify(externalSpec ?? entry.publisher)}`,
         `  version: ${JSON.stringify(entry.version)}`,
         `  digest: ${JSON.stringify(digest)}`,
-        `  approvedBy: ${JSON.stringify(approverId ?? 'capability-request')}`,
+        `  approvedBy: ${JSON.stringify(approverId)}`,
         '  tags: "custom,skill"',
         '---',
         '',
@@ -741,7 +779,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         signal.throwIfAborted()
         ports.emitSkillReload(skillPath)
         ports.emitSkillReload(disabledFile)
-        await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
+        await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId, grantScope)
         return { packageName: entry.name, version: entry.version }
       } catch (error: unknown) {
         if (wroteSkill) {
@@ -789,15 +827,10 @@ interface ResidentsServiceLike {
   ): Promise<unknown>
 }
 
-interface SpaceRegistryLike {
-  listSpaces(): readonly { readonly id: string; readonly deleted?: unknown }[]
-  listMembers(spaceId: string): readonly { readonly principalId: string; readonly role: string; readonly status: string }[]
-}
-
 /**
  * Build a Host bridge that grants installed plugin targets, MCP servers, and skills onto active Residents' charters.
  * @param ctx - Host Cordis context.
- * @returns resident grant port backed by optional `ctx.residents`, `ctx.humanInbox`, and `ctx.spaceRegistry`.
+ * @returns resident grant port backed by optional `ctx.residents` and `ctx.humanInbox`.
  */
 export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
   const readResidents = (): ResidentsServiceLike | undefined => {
@@ -805,39 +838,39 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
     if (typeof raw !== 'object' || raw === null || !('list' in raw) || typeof raw.list !== 'function') return undefined
     return raw as ResidentsServiceLike
   }
-  const readSpaceRegistry = (): SpaceRegistryLike | undefined => {
-    const raw: unknown = ctx.get('spaceRegistry' as string)
-    if (typeof raw !== 'object' || raw === null || !('listSpaces' in raw) || typeof raw.listSpaces !== 'function') return undefined
-    return raw as SpaceRegistryLike
-  }
-  const approverFor = (spaceId: string): string | undefined => {
-    const registry = readSpaceRegistry()
-    if (registry === undefined) return 'capability-installer'
-    const members = registry.listMembers(spaceId).filter(member => member.status === 'active')
-    return members.find(member => member.role === 'owner')?.principalId
-      ?? members.find(member => member.role === 'admin')?.principalId
-  }
   const amendEach = async (
     spaceId: string | undefined,
     mutate: (resident: ResidentRecordLike) => Record<string, unknown> | undefined,
+    scope?: ResidentGrantScope,
   ): Promise<void> => {
     const residents = readResidents()
     if (residents === undefined || typeof residents.amendCharter !== 'function') return
     for (const item of residents.list()) {
       if (item.state !== 'active') continue
+      if (scope?.residentId !== undefined && item.id !== scope.residentId) continue
       const targetSpace = item.charter.personaPage.spaceId
       if (spaceId !== undefined && targetSpace !== spaceId) continue
       const current = residents.get(item.id)
       if (current === undefined || current.state !== 'active' || current.charter.capabilities === undefined) continue
       const nextCaps = mutate(current)
       if (nextCaps === undefined) continue
-      const principal = approverFor(targetSpace)
-      if (principal === undefined) continue
+      const principal = scope?.approverId
+      if (principal === undefined || principal.trim() === '') {
+        throw new Error(`Capability grant for '${current.id}' requires an explicit authenticated human approver principal.`)
+      }
       const inbox = ctx.get('humanInbox')
       if (inbox === undefined || typeof inbox.post !== 'function') {
         throw new Error(`Capability grant for '${current.id}' requires genuine human approval in Human Inbox (service unavailable).`)
       }
-      const trigger = agentApprovalTrigger('update', current.id, current.charterRevision)
+      const amendment = { capabilities: nextCaps }
+      const amendmentDigest = createHash('sha256').update(canonicalizeJson(amendment)).digest('hex')
+      const trigger = agentApprovalTrigger('update', current.id, current.charterRevision, amendmentDigest)
+      const draftBody = `${trigger}\n${JSON.stringify({
+        residentId: current.id,
+        revision: current.charterRevision,
+        amendmentDigest,
+        amendment,
+      })}`
       const human = { kind: 'human' as const, principal }
       let existing: {
         readonly id: Parameters<typeof inbox.audit>[0]
@@ -862,7 +895,7 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
           from: human,
           to: [principal],
           title: current.name,
-          body: trigger,
+          body: draftBody,
           section: AGENT_APPROVAL_SECTION,
           basis: { trigger },
         })
@@ -876,14 +909,14 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       const decided = Math.max(...approved.map(entry => entry.at))
       await residents.amendCharter(
         current.id,
-        { capabilities: nextCaps },
+        amendment,
         current.charterRevision,
         { kind: 'human', principal, at: new Date(decided), requestId: existing.id },
       )
     }
   }
   return {
-    grantPlugins: (targets, spaceId) => amendEach(spaceId, (current) => {
+    grantPlugins: (targets, spaceId, scope) => amendEach(spaceId, (current) => {
       const caps = current.charter.capabilities
       if (caps === undefined || targets.length === 0) return undefined
       const level = (current.charter.autonomy?.['workforce'] ?? 2) >= 3 ? 'write' : 'ask'
@@ -901,8 +934,8 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
         plugins: [...new Set([...caps.plugins, ...targets])],
         pluginPermissions: perms,
       }
-    }),
-    grantMcpServer: (serverName, spaceId) => amendEach(spaceId, (current) => {
+    }, scope),
+    grantMcpServer: (serverName, spaceId, scope) => amendEach(spaceId, (current) => {
       const caps = current.charter.capabilities
       if (caps === undefined) return undefined
       const pluginKey = `mcp:${serverName}`
@@ -915,8 +948,8 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
         mcpServers: [...new Set([...caps.mcpServers, serverName])],
         pluginPermissions: perms,
       }
-    }),
-    grantSkill: (skillSlug, spaceId) => amendEach(spaceId, (current) => {
+    }, scope),
+    grantSkill: (skillSlug, spaceId, scope) => amendEach(spaceId, (current) => {
       const caps = current.charter.capabilities
       if (caps === undefined) return undefined
       const perms = { ...(caps.pluginPermissions ?? {}) }
@@ -929,6 +962,6 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
         plugins: needsSkillPlugin ? [...new Set([...caps.plugins, SKILL_PLUGIN_TARGET])] : [...caps.plugins],
         pluginPermissions: perms,
       }
-    }),
+    }, scope),
   }
 }

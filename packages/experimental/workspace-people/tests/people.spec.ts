@@ -528,9 +528,10 @@ describe('autonomy', () => {
     expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ todo: 'write' })
     const approvePendingFor = async (id: string) => {
       const target = residents.get(id)!
-      const trigger = `resident:update:${id}:${target.charterRevision}`
+      const prefix = `resident:update:${id}:${target.charterRevision}:`
       const item = inbox.list(owner, 'resident-lifecycle', {}).items
-        .find(entry => entry.basis.trigger === trigger)
+        .find(entry => entry.basis.trigger?.startsWith(prefix))
+      expect(item?.basis.trigger).toMatch(new RegExp(`^resident:update:${id}:${target.charterRevision}:[0-9a-f]{64}$`))
       expect(item?.state).toBe('open')
       await inbox.decide(item!.id, 'approved', { kind: 'human', principal: owner })
     }

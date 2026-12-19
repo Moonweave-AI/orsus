@@ -1,4 +1,7 @@
 /** Task extension traffic through the real SDK and ToolRuntime, without sockets or subprocesses. */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { InMemoryTransport, specTypeSchemas, Client, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/client'
@@ -7,8 +10,14 @@ import ToolRuntime from '@moonweaveai/orsus-tools'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { apply, Config } from '../src/index.ts'
 import { startConnection, resolveReconnectPolicy } from '../src/connection.ts'
-import { installTasks, resolveTaskPolicy, TASKS_EXTENSION } from '../src/tasks.ts'
+import { createFileUnreconciledTaskStore, installTasks, resolveTaskPolicy, TASKS_EXTENSION } from '../src/tasks.ts'
 import { renderTaskToolResult } from '../src/tools.ts'
+
+function tempLedgerPath(): { dir: string; file: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-tasks-ledger-'))
+  onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
+  return { dir, file: join(dir, 'tasks.json') }
+}
 
 const { mockTransport } = vi.hoisted(() => ({ mockTransport: vi.fn<() => Transport>() }))
 vi.mock('../src/transport.ts', () => ({ createTransport: mockTransport }))
@@ -60,10 +69,11 @@ async function fixture(
   }
   await serverTransport.start()
   onTestFinished(() => serverTransport.close())
+  const { file } = tempLedgerPath()
   const handle = startConnection(ctx, {
     transport: 'stdio', serverName: 'tasks', command: '', args: [], env: {}, cwd: '',
     toolCallTimeoutMs: options.timeout ?? 5000, taskPollIntervalMs: 1, failOnStartupError: true,
-  }, resolveReconnectPolicy({ enabled: false }, 'tasks'))
+  }, resolveReconnectPolicy({ enabled: false }, 'tasks'), undefined, createFileUnreconciledTaskStore(file))
   onTestFinished(() => handle.dispose())
   expect(await handle.ready).toEqual({})
   const execute = (signal = new AbortController().signal) => ctx.tools.execute({
@@ -189,6 +199,7 @@ async function adapter(options: {
   onTestFinished(() => ctx.fiber.dispose())
   const client = new Client({ name: 'tasks-adapter-test', version: '1' })
   vi.spyOn(client, 'getServerCapabilities').mockReturnValue({ extensions: { [TASKS_EXTENSION]: {} } })
+  const { file } = tempLedgerPath()
   const controllerHandle = installTasks({
     ctx,
     client,
@@ -197,6 +208,7 @@ async function adapter(options: {
     policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'tasks'),
     requestTimeoutMs: 100,
     renderResult: renderTaskToolResult,
+    unreconciledStore: createFileUnreconciledTaskStore(file),
     reportCancelFailure: report,
   })
   const stop = () => controllerHandle.dispose()
@@ -327,5 +339,55 @@ describe('Tasks polling configuration', () => {
       toolCallTimeoutMs: 1000, failOnStartupError: false, taskPollIntervalMs,
     })).rejects.toThrow('taskPollIntervalMs')
     expect(() => Config({ transport: 'stdio', serverName: 'tasks', command: 'fixture', taskPollIntervalMs })).toThrow()
+  })
+})
+
+describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
+  it('persists unknown outcomes across restart/new controller, blocks re-dispatch until cleared, and fails closed on corrupt ledger', async () => {
+    const { file } = tempLedgerPath()
+    const firstStore = createFileUnreconciledTaskStore(file)
+    firstStore.record({
+      serverName: 'srv',
+      rawName: 'deploy',
+      taskId: 'task-42',
+      createdAt: '2026-07-28T00:00:00Z',
+      ttlMs: null,
+      reason: 'disconnect',
+      recordedAt: 1_700_000_000_000,
+    })
+    expect(readFileSync(file, 'utf8')).toContain('task-42')
+
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const client = new Client({ name: 'restarted-client', version: '1' })
+    const callToolSpy = vi.spyOn(client, 'callTool')
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    onTestFinished(() => serverTransport.close())
+    const restarted = installTasks({
+      ctx,
+      client,
+      transport: clientTransport,
+      serverName: 'srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 10 }, 'srv'),
+      requestTimeoutMs: 100,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: createFileUnreconciledTaskStore(file),
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => restarted.dispose())
+    expect(restarted.listUnreconciledTasks()).toHaveLength(1)
+    await expect(restarted.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } },
+      {},
+      { signal: new AbortController().signal, callId: ToolCallId('retry-1') },
+      100,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'task-42' })
+    expect(callToolSpy).not.toHaveBeenCalled()
+
+    expect(restarted.clearUnreconciledTask('task-42')).toBe(true)
+    expect(restarted.listUnreconciledTasks()).toEqual([])
+
+    writeFileSync(file, '{not-json', 'utf8')
+    expect(() => createFileUnreconciledTaskStore(file).list('srv')).toThrow(/Failed to read unreconciled MCP task ledger/)
   })
 })

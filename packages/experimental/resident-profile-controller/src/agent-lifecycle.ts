@@ -29,6 +29,7 @@ import { KeyedSerializer } from './keyed-serializer.ts'
 import {
   AGENT_APPROVAL_SECTION,
   agentApprovalTrigger,
+  charterAmendmentDigest,
   DIRECT_HUMAN_GRANT_PREFIX,
   DirectHumanGrantStore,
   type AgentOperation,
@@ -239,8 +240,12 @@ export class AgentLifecycle {
       if (request.model !== undefined && request.model !== current?.model) this.requireModel(request.model)
       const capabilities = this.nextCapabilities(current, resolvedRequest)
       actor.recheck()
+      const amendmentDigest = charterAmendmentDigest({
+        ...(request.name === undefined ? {} : { name: request.name }),
+        ...(capabilities === undefined ? {} : { capabilities }),
+      })
       const grant = await this.approve(actor,
-        agentApprovalTrigger('update', residentId, request.expectedRevision), resident.name)
+        agentApprovalTrigger('update', residentId, request.expectedRevision, amendmentDigest), resident.name)
       try {
         actor.recheck()
         const updated = await this.translate(residentId, () => this.ctx.residents.rename(residentId,

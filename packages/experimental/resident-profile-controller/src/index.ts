@@ -23,7 +23,7 @@ import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typ
 import { activityReader } from './agent-activity.ts'
 import { registerAgentDirectory } from './agent-directory.ts'
 import {
-  agentApprovalTrigger, DIRECT_HUMAN_GRANT_PREFIX, DirectHumanGrantStore, registerCharterAccess,
+  agentApprovalTrigger, charterAmendmentDigest, DIRECT_HUMAN_GRANT_PREFIX, DirectHumanGrantStore, registerCharterAccess,
 } from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
@@ -74,7 +74,9 @@ export * from './config.ts'
 export type { AgentLifecycleService, AgentManagementService, AgentManager, OwnerCreateAgentRequest } from './agent-lifecycle-service.ts'
 export { PERMISSION_PRESET_IDS, permissionPresets } from './permission-presets.ts'
 export { CAPABILITY_PLUGIN_MAP, KNOWN_AGENT_CAPABILITY_PLUGINS, capabilityOfPlugin, expandCapabilityPermissions } from './plugin-catalog.ts'
-export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
+export {
+  AGENT_APPROVAL_SECTION, agentApprovalTrigger, charterAmendmentDigest, verifyCharterAmendmentTrigger, type AgentOperation,
+} from './charter-access.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
@@ -517,7 +519,10 @@ export class ResidentProfileController extends TypertRemoteService {
       amendCharter: async (manager, residentId, expectedRevision, amendment) => {
         const actor = this.managerActor(manager)
         const resident = this.sameSpace(actor, residentId)
-        const grant = this.directGrants.issue(actor.principal, agentApprovalTrigger('update', resident.id, expectedRevision))
+        const grant = this.directGrants.issue(
+          actor.principal,
+          agentApprovalTrigger('update', resident.id, expectedRevision, charterAmendmentDigest(amendment)),
+        )
         try {
           actor.recheck()
           return await this.refreshing(actor, this.ctx.residents.amendCharter(resident.id, amendment, expectedRevision, grant.ref))

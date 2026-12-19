@@ -1,10 +1,11 @@
 /** Resolve charter references and bind grants to the recorded human Inbox decisions. */
 
+import { createHash } from 'node:crypto'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import {
-  AGENT_APPROVAL_SECTION, InboxItemId, agentApprovalTrigger,
+  AGENT_APPROVAL_SECTION, canonicalizeJson, InboxItemId, agentApprovalTrigger,
   type AgentOperation, type HumanInboxItem,
 } from '@moonweaveai/orsus-experimental-human-inbox'
 import {
@@ -24,7 +25,28 @@ export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation }
 export type ApprovedAgentPage = (operation: Exclude<AgentOperation, 'update'>, residentId: ResidentId) => PageRef | undefined
 
 const AGENT_TRIGGER = /^resident:(create|archive|restore):([^:]+)$/
-const AGENT_UPDATE_TRIGGER = /^resident:update:([^:]+):([1-9]\d*)$/
+const AGENT_UPDATE_TRIGGER = /^resident:update:([^:]+):([1-9]\d*)(?::([0-9a-f]{64}))?$/
+
+/**
+ * Compute the lowercase SHA-256 hex digest of a charter amendment payload for approval trigger binding.
+ * @param amendment - exact charter amendment payload submitted to `amendCharter`.
+ * @returns 64-character lowercase hex SHA-256 digest.
+ */
+export function charterAmendmentDigest(amendment: unknown): string {
+  return createHash('sha256').update(canonicalizeJson(amendment)).digest('hex')
+}
+
+/**
+ * Verify that an update approval trigger binds the exact canonical charter amendment payload.
+ * @param trigger - trigger string stored on the approval draft or grant.
+ * @param amendment - exact charter amendment payload being applied.
+ * @returns `true` only when `trigger` carries a 64-char SHA-256 digest matching `amendment`.
+ */
+export function verifyCharterAmendmentTrigger(trigger: string, amendment: unknown): boolean {
+  const match = AGENT_UPDATE_TRIGGER.exec(trigger)
+  if (match === null || match[3] === undefined) return false
+  return match[3] === charterAmendmentDigest(amendment)
+}
 
 /** Request ID prefix identifying a single-use direct human manager grant (never a Human Inbox item). */
 export const DIRECT_HUMAN_GRANT_PREFIX = 'direct-human:'
@@ -201,6 +223,7 @@ function agentTriggerMatches(
 ): boolean {
   const update = AGENT_UPDATE_TRIGGER.exec(trigger)
   if (update !== null) {
+    if (update[3] === undefined) return false
     const resident = ctx.residents.get(ResidentId(String(update[1])))
     return resident !== undefined && String(resident.charterRevision) === update[2]
       && samePage(resident.charter.personaPage, persona)

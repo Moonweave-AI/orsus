@@ -87,12 +87,12 @@ describe('legacy resident permission backfill', () => {
     const { ctx, resident, amendCharter, inbox, owner } = await fixture()
     const legacy = resident('legacy', 'Legacy')
     legacy.charter.capabilities = { model: 'mock/mock', systemPrompt: '', skills: [], mcpServers: [], plugins: [], pluginPermissions: {} }
-    const trigger = `resident:update:legacy:${legacy.charterRevision}`
-    const item = await inbox.post({
-      kind: 'draft', from: { kind: 'human', principal: owner }, to: [owner],
-      title: 'Legacy', body: trigger, section: 'resident-lifecycle', basis: { trigger },
-    })
-    await inbox.decide(item.id, 'approved', { kind: 'human', principal: owner })
+    // First pass posts the digest-bound approval draft; approve it before verifying refusal logging.
+    await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(0)
+    const draft = inbox.list(owner, 'resident-lifecycle', {}).items
+      .find(entry => entry.basis.trigger?.startsWith(`resident:update:legacy:${legacy.charterRevision}:`))
+    expect(draft?.basis.trigger).toMatch(/^resident:update:legacy:\d+:[0-9a-f]{64}$/)
+    await inbox.decide(draft!.id, 'approved', { kind: 'human', principal: owner })
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
     const refusal = new Error('revision conflict')
     amendCharter.mockRejectedValueOnce(refusal)

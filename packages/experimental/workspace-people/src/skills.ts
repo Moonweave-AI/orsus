@@ -5,9 +5,9 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/skills
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
@@ -182,8 +182,35 @@ export function readDisabledSkillOverrides(orsusHome?: string): Set<string> {
   }
 }
 
+function parseDisabledListStrict(raw: string, path: string): Set<string> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error: unknown) {
+    throw new Error(`Disabled skills override file "${path}" is malformed JSON; refusing to overwrite existing overrides.`, { cause: error })
+  }
+  let list: unknown[]
+  if (Array.isArray(parsed)) {
+    list = parsed
+  } else if (typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)) {
+    list = parsed.disabled
+  } else {
+    throw new Error(`Disabled skills override file "${path}" has an invalid format; refusing to overwrite existing overrides.`)
+  }
+  if (!list.every((item): item is string => typeof item === 'string')) {
+    throw new Error(`Disabled skills override file "${path}" contains non-string entries; refusing to overwrite existing overrides.`)
+  }
+  const out = new Set<string>()
+  for (const item of list) {
+    const trimmed = item.trim()
+    if (trimmed !== '') out.add(trimmed)
+  }
+  return out
+}
+
 /**
  * Update `$ORSUS_HOME/skills/.disabled.json` to mark one skill disabled or re-enabled.
+ * Fails closed when an existing `.disabled.json` is unreadable or malformed so prior disables are never erased.
  * @param skillSlug - skill name/slug to toggle.
  * @param disabled - `true` to disable, `false` to re-enable.
  * @param orsusHome - optional explicit home directory override.
@@ -197,20 +224,23 @@ export async function writeDisabledSkillOverride(
   const path = disabledOverridesPath(orsusHome)
   let current = new Set<string>()
   if (existsSync(path)) {
-    try {
-      current = parseDisabledList(await readFile(path, 'utf8'))
-    } catch (_error: unknown) {
-      // Unreadable file will be replaced cleanly below.
-      current = new Set<string>()
-    }
+    current = parseDisabledListStrict(await readFile(path, 'utf8'), path)
   }
   const had = current.has(skillSlug)
   if (disabled === had) return
   if (disabled) current.add(skillSlug)
   else current.delete(skillSlug)
-  await mkdir(resolveOrsusSkillsDir(orsusHome), { recursive: true })
+  const dir = resolveOrsusSkillsDir(orsusHome)
+  await mkdir(dir, { recursive: true })
   const sorted = [...current].sort((a, b) => a.localeCompare(b))
-  await writeFile(path, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
+  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+  try {
+    await writeFile(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
+    await rename(tmpPath, path)
+  } catch (error: unknown) {
+    await rm(tmpPath, { force: true })
+    throw error
+  }
 }
 
 function yamlQuote(value: string): string {

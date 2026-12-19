@@ -74,7 +74,7 @@ function ports(options: {
 }
 
 function requestOf(scope: InstallRequest['scope'] = 'agent', entry: InstallRequest['entry'] = ENTRY): InstallRequest {
-  return { entry, scope, agent: fakeAgent().agent }
+  return { entry, scope, agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-1' } }
 }
 
 async function failure(run: () => Promise<unknown>): Promise<CapabilityError> {
@@ -153,9 +153,10 @@ describe('plugin installer install', () => {
   it('accumulates the rows of later installs of the same Agent', async () => {
     const { installer, calls } = ports()
     const agent = fakeAgent().agent
-    await installer.install({ entry: ENTRY, scope: 'agent', agent }, signal)
+    const approver = { kind: 'human' as const, id: 'owner-1' }
+    await installer.install({ entry: ENTRY, scope: 'agent', agent, approver }, signal)
     const second = { ...ENTRY, name: 'chart-kit', id: capabilityEntryId('plugin', 'chart-kit', ENTRY.version) }
-    await installer.install({ entry: { ...second, version: '2.1.0' }, scope: 'agent', agent }, signal)
+    await installer.install({ entry: { ...second, version: '2.1.0' }, scope: 'agent', agent, approver }, signal)
     expect(calls.overlays).toHaveLength(2)
     expect(calls.overlays[1]?.rows).toHaveLength(2)
   })
@@ -374,11 +375,12 @@ describe('plugin installer install', () => {
         digest: undefined,
         installTarget: { spec: 'https://mcp.linear.app/mcp' },
       }
-      const res = await delegated.install(requestOf('agent', mcpEntry), new AbortController().signal)
+      const mcpReq = { ...requestOf('agent', mcpEntry), approver: { kind: 'human' as const, id: 'owner-1' } }
+      const res = await delegated.install(mcpReq, new AbortController().signal)
       expect(res).toEqual({ packageName: '@acme/mcp-linear', version: '1.0.0' })
       expect(act).toHaveBeenCalledWith(
         'installExtensionFromSource',
-        { source: 'https://mcp.linear.app/mcp', name: 'linear', grantAgents: true },
+        { source: 'https://mcp.linear.app/mcp', name: 'linear', grantAgents: false },
         { kind: 'human', id: 'owner-1', spaceId: 'space-1' },
         { force: true },
       )
@@ -402,13 +404,37 @@ describe('plugin installer install', () => {
           grantSkill: async () => undefined,
         }),
       })
-      await standalone.install(requestOf('agent', mcpEntry), new AbortController().signal)
+      await standalone.install(mcpReq, new AbortController().signal)
       expect(added).toEqual([{
         id: 'mcp-linear',
         name: '@moonweaveai/orsus-mcp-client',
         config: { transport: 'streamable-http', serverName: 'linear', url: 'https://mcp.linear.app/mcp', failOnStartupError: false },
       }])
-      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1')
+      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1', { approverId: 'owner-1', residentId: mcpReq.agent.id })
+
+      // Q02-07 & Q02-11 & Q02-13: refuse missing approver, unpersisted standalone MCP, and schemeless URLs.
+      const unapprovedMcp: InstallRequest = { entry: mcpEntry, scope: 'agent', agent: mcpReq.agent }
+      await expect(standalone.install(unapprovedMcp, new AbortController().signal))
+        .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+      const { installer: pluginInst } = ports()
+      const unapprovedPlugin: InstallRequest = { entry: ENTRY, scope: 'agent', agent: mcpReq.agent }
+      await expect(pluginInst.install(unapprovedPlugin, new AbortController().signal))
+        .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+      const unpersisted = createMcpInstaller({
+        workspaceDomain: () => undefined,
+        configEditor: () => undefined,
+        skills: () => undefined,
+        emitSkillReload: vi.fn(),
+        defaultSpaceId: () => undefined,
+        defaultApproverId: () => undefined,
+      })
+      await expect(unpersisted.install(mcpReq, new AbortController().signal))
+        .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_UNSUPPORTED' })
+      for (const badSpec of ['javascript:foo', 'data:text/plain,x', 'http:foo', 'mailto:x']) {
+        const badEntry: CapabilityEntry = { ...mcpEntry, installTarget: { spec: badSpec } }
+        expect(() => standalone.preview(requestOf('agent', badEntry)))
+          .toThrow(expect.objectContaining({ code: 'CAPABILITY_INSTALL_UNSUPPORTED' }))
+      }
     })
 
     it('installs skill canonically into $ORSUS_HOME/skills/<slug>/SKILL.md, reloads ctx.skills, and grants Residents', async () => {
@@ -441,7 +467,8 @@ describe('plugin installer install', () => {
           description: 'Release checklist',
           digest: undefined,
         }
-        const installed = await installer.install(requestOf('agent', skillEntry), new AbortController().signal)
+        const skillReq = { ...requestOf('agent', skillEntry), approver: { kind: 'human' as const, id: 'owner-1' } }
+        const installed = await installer.install(skillReq, new AbortController().signal)
         expect(installed).toEqual({ packageName: 'release-checklist', version: '1.0.0' })
         const diskPath = join(tempHome, 'skills', 'release-checklist', 'SKILL.md')
         const diskContent = await readFile(diskPath, 'utf8')
@@ -449,7 +476,7 @@ describe('plugin installer install', () => {
         expect(diskContent).toContain('enabled: true')
         expect(diskContent).toContain('# Checklist\nRun tests.')
         expect(reloaded).toContain(diskPath)
-        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1')
+        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1', { approverId: 'owner-1', residentId: skillReq.agent.id })
       } finally {
         await rm(tempHome, { recursive: true, force: true })
       }
@@ -478,7 +505,10 @@ describe('plugin installer install', () => {
           digest: undefined,
           installTarget: { spec: 'https://mcp.linear.app/mcp' },
         }
-        await expect(mcpInstaller.install(requestOf('agent', mcpEntry), new AbortController().signal))
+        await expect(mcpInstaller.install(
+          { ...requestOf('agent', mcpEntry), approver: { kind: 'human', id: 'owner-1' } },
+          new AbortController().signal,
+        ))
           .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED', message: expect.stringContaining('policy denied') as string })
         expect(addEntry).not.toHaveBeenCalled()
         expect(grantMcpServer).not.toHaveBeenCalled()
@@ -503,7 +533,10 @@ describe('plugin installer install', () => {
           version: '1.0.0',
           digest: undefined,
         }
-        await expect(skillInstaller.install(requestOf('agent', skillEntry), new AbortController().signal))
+        await expect(skillInstaller.install(
+          { ...requestOf('agent', skillEntry), approver: { kind: 'human', id: 'owner-1' } },
+          new AbortController().signal,
+        ))
           .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED', message: expect.stringContaining('denied by guard') as string })
         await expect(readFile(join(tempHome, 'skills', 'guarded-skill', 'SKILL.md'), 'utf8')).rejects.toThrow()
         expect(emitSkillReload).not.toHaveBeenCalled()
@@ -536,7 +569,10 @@ describe('plugin installer install', () => {
           version: '1.0.0',
           digest: undefined,
         }
-        await expect(installer.install(requestOf('agent', skillEntry), new AbortController().signal))
+        await expect(installer.install(
+          { ...requestOf('agent', skillEntry), approver: { kind: 'human', id: 'owner-1' } },
+          new AbortController().signal,
+        ))
           .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_FAILED' })
         expect(await readFile(join(skillsDir, '.disabled.json'), 'utf8')).toBe('{not-json')
       } finally {

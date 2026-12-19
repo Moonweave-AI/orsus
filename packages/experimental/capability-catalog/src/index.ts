@@ -20,6 +20,7 @@ import type {} from '@moonweaveai/orsus-experimental-environment-images'
 import type {} from '@moonweaveai/orsus-plugin-market'
 import type {} from '@moonweaveai/orsus-skill'
 import { ApprovalLedger } from './approvals.ts'
+import { installFailure } from './errors.ts'
 import { CapabilityInstallations } from './install-service.ts'
 import type { CapabilityInstallService } from './install-types.ts'
 import { createPackInstaller, type ResolvedPackOverlay } from './pack-installer.ts'
@@ -393,7 +394,22 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
-      grantResidents: (targets, request) => residentGrants.grantPlugins(targets, request.scope === 'deployment' ? undefined : canonicalPorts.defaultSpaceId()),
+      grantResidents: (targets, request) => {
+        if (request.approver === undefined) {
+          return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+            en: `Granting plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
+            zh: `授权插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
+          }))
+        }
+        return residentGrants.grantPlugins(
+          targets,
+          request.scope === 'deployment' ? undefined : canonicalPorts.defaultSpaceId(),
+          {
+            approverId: request.approver.id,
+            ...(request.scope === 'deployment' ? {} : { residentId: request.agent.id }),
+          },
+        )
+      },
     }))
     yield installs.registerDefaultInstaller(createPackInstaller({
       presets: () => ctx.get('agentPresets'),
