@@ -276,9 +276,7 @@ async function runScript(
   try {
     const handle = runtime.spawn({
       argv: confinement.argv, cwd, graceMs: settings.graceMs, signal: AbortSignal.any([signal, deadline.signal]),
-      stdio: text === undefined
-        ? { stdout: collect, stderr: collect }
-        : { stdin: { data: text }, stdout: collect, stderr: collect },
+      stdio: { stdin: text === undefined ? 'ignore' : { data: text }, stdout: collect, stderr: collect },
     })
     const outcome = await handle.done
     signal.throwIfAborted()

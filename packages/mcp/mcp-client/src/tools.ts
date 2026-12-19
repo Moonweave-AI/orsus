@@ -144,6 +144,7 @@ export async function syncTools(
       )
     }
     const taskController = hasTasksExtension ? opts.taskController : undefined
+    const advisoryHints = extractAdvisoryHints(tool.annotations)
     definitions.set(publicName, createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
@@ -151,7 +152,7 @@ export async function syncTools(
       description: tool.description ?? '',
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
-      advisoryHints: extractAdvisoryHints(tool.annotations),
+      ...advisoryHints === undefined ? {} : { advisoryHints },
       taskRequired: tool.execution?.taskSupport === 'required' && !hasTasksExtension,
       call: (args, execution) => client.callTool(
         { name: tool.name, arguments: args },

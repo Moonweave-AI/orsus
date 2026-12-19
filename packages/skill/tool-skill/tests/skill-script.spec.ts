@@ -408,7 +408,7 @@ describe('skill_script on the Host under the sandbox policy', () => {
     const scriptPath = join(mounted.owner, 'owner-skill', 'scripts', 'check.py')
     expect(mounted.confined[0]).toMatchObject({ argv: ['python3', scriptPath, 'x'], policy: { mode: 'read-only', sessionId: mounted.agent.id } })
     expect(host.spawned[0]?.argv).toEqual(['sandbox-run', 'read-only', 'python3', scriptPath, 'x'])
-    expect(host.spawned[0]?.stdio.stdin).toBeUndefined()
+    expect(host.spawned[0]?.stdio.stdin).toBe('ignore')
     await mounted.ctx.fiber.dispose()
   })
 
