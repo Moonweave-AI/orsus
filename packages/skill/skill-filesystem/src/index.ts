@@ -295,10 +295,10 @@ export class FileSystemSkillProvider implements SkillProvider {
    */
   async list(options: SkillLookupOptions): Promise<SkillCandidate[] | SkillProviderObservation> {
     const diagnostics: SkillDiagnostic[] = []
-    const roots = await this.roots(options.cwd, diagnostics)
-    let complete = true
+    const rootScan = await this.roots(options.cwd, diagnostics)
+    let complete = rootScan.complete
     try {
-      await this.watchManager.observeRoots(roots)
+      await this.watchManager.observeRoots(rootScan.watchRoots)
     } catch (error) {
       if (this.disposal !== undefined) throw error
       complete = false
@@ -318,10 +318,13 @@ export class FileSystemSkillProvider implements SkillProvider {
     const disabled = disabledState.disabled
     const candidates: SkillCandidate[] = []
     const winners = new Map<string, SkillCandidate>()
-    const approved = roots.some(root => root.thirdParty === true) ? await this.approvedDigests() : new Map<string, string>()
-    for (const root of roots) {
+    const approved = rootScan.scanRoots.some(root => root.thirdParty === true)
+      ? await this.approvedDigests()
+      : new Map<string, string>()
+    const scanState = { incomplete: false }
+    for (const root of rootScan.scanRoots) {
       const third = root.thirdParty === true ? this.discovery(approved) : undefined
-      for (const skill of await discoverRoot(root, this.ctx, this.name, third, this.maxBodyBytes, diagnostics)) {
+      for (const skill of await discoverRoot(root, this.ctx, this.name, third, this.maxBodyBytes, diagnostics, scanState)) {
         if (skill.state !== 'admitted' || disabled.has(skill.candidate.name)) continue
         const prior = winners.get(skill.candidate.name)
         if (prior !== undefined) {
@@ -339,6 +342,7 @@ export class FileSystemSkillProvider implements SkillProvider {
         candidates.push(skill.candidate)
       }
     }
+    if (scanState.incomplete) complete = false
     this.lastDiagnostics = diagnostics
     return complete ? candidates : { candidates, complete }
   }
@@ -364,7 +368,11 @@ export class FileSystemSkillProvider implements SkillProvider {
     }
     if (disabledState.disabled.has(candidate.name)) return undefined
     const locator = candidate.locator as LocalLocator
-    if (await isStagedOrUnverifiablePath(locator.directory) || await isStagedOrUnverifiablePath(locator.path)) {
+    if (
+      await screenStagedOrUnverifiablePath(locator.directory) !== 'clean'
+      || await screenStagedOrUnverifiablePath(locator.path) !== 'clean'
+    ) {
+      this.invalidate()
       return undefined
     }
     const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
@@ -385,7 +393,10 @@ export class FileSystemSkillProvider implements SkillProvider {
     }
     for (const item of loadDiagnostics) this.recordDiagnostic(item)
     if (parsed === undefined) return undefined
-    if (await isStagedOrUnverifiablePath(parsed.path)) return undefined
+    if (await screenStagedOrUnverifiablePath(parsed.path) !== 'clean') {
+      this.invalidate()
+      return undefined
+    }
     return {
       ...specExtras(parsed.spec),
       ...candidate.publication !== undefined ? { publication: candidate.publication } : {},
@@ -414,7 +425,11 @@ export class FileSystemSkillProvider implements SkillProvider {
     assertResourcePath(relativePath)
     const locator = candidate.locator as LocalLocator
     if (!locator.bundle) return undefined
-    if (await isStagedOrUnverifiablePath(locator.directory) || await isStagedOrUnverifiablePath(locator.path)) {
+    if (
+      await screenStagedOrUnverifiablePath(locator.directory) !== 'clean'
+      || await screenStagedOrUnverifiablePath(locator.path) !== 'clean'
+    ) {
+      this.invalidate()
       return undefined
     }
     const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
@@ -422,7 +437,10 @@ export class FileSystemSkillProvider implements SkillProvider {
     // The approved bytes are the bytes served: a file replaced after the digest check cannot reach the caller.
     if (snapshot !== undefined) return snapshot.files.get(relativePath)?.toString('utf8')
     const base = await realpath(locator.directory)
-    if (await isStagedOrUnverifiablePath(base)) return undefined
+    if (await screenStagedOrUnverifiablePath(base) !== 'clean') {
+      this.invalidate()
+      return undefined
+    }
     let target: string
     try {
       target = await realpath(join(base, ...relativePath.split('/')))
@@ -430,7 +448,10 @@ export class FileSystemSkillProvider implements SkillProvider {
       if (isAbsentPathError(error)) return undefined
       throw error
     }
-    if (await isStagedOrUnverifiablePath(target)) return undefined
+    if (await screenStagedOrUnverifiablePath(target) !== 'clean') {
+      this.invalidate()
+      return undefined
+    }
     if (!target.startsWith(base + sep)) {
       throw new Error(`skill resource path "${relativePath}" leaves the skill directory through a link`)
     }
@@ -607,7 +628,11 @@ export class FileSystemSkillProvider implements SkillProvider {
     return this.trustedProjectRoots.has(resolved)
   }
 
-  private async roots(cwd: string | undefined, diagnostics?: SkillDiagnostic[]): Promise<SkillRoot[]> {
+  private async roots(cwd: string | undefined, diagnostics?: SkillDiagnostic[]): Promise<{
+    readonly scanRoots: SkillRoot[]
+    readonly watchRoots: SkillRoot[]
+    complete: boolean
+  }> {
     const roots: SkillRoot[] = []
     if (this.includeDefaultRoots && cwd !== undefined) {
       const projectRoot = await findProjectRoot(resolve(cwd), optionalFileSystem(this.ctx))
@@ -638,7 +663,20 @@ export class FileSystemSkillProvider implements SkillProvider {
     if (this.bundledSkillDir !== undefined) {
       roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
     }
-    return roots.filter(root => !isStagedTrashRoot(root.path))
+    const scanRoots: SkillRoot[] = []
+    const watchRoots: SkillRoot[] = []
+    let complete = true
+    for (const root of roots) {
+      const verdict = screenStagedTrashRoot(root.path)
+      if (verdict === 'staged') continue
+      watchRoots.push(root)
+      if (verdict === 'error') {
+        complete = false
+        continue
+      }
+      scanRoots.push(root)
+    }
+    return { scanRoots, watchRoots, complete }
   }
 }
 
@@ -1226,6 +1264,7 @@ async function listBundleChildNames(root: SkillRoot, bundleDir: string, ctx: Con
 async function discoverRoot(
   root: SkillRoot, ctx: Context, provider: string, third?: ThirdPartyDiscovery,
   maxBodyBytes = DEFAULT_MAX_BODY_BYTES, diagnostics?: SkillDiagnostic[],
+  scanState?: { incomplete: boolean },
 ): Promise<DiscoveredSkill[]> {
   const skills: DiscoveredSkill[] = []
   const entries = await listSkillRootEntries(root, ctx)
@@ -1255,11 +1294,17 @@ async function discoverRoot(
       locator = { path: entry.path, directory: root.path, bundle: false }
     }
     if (locator === undefined) continue
-    if (
-      isUnderDisabledDir(locator.path)
-      || await isStagedOrUnverifiablePath(entry.path)
-      || await isStagedOrUnverifiablePath(locator.path)
-    ) continue
+    if (isUnderDisabledDir(locator.path)) continue
+    const entryVerdict = await screenStagedOrUnverifiablePath(entry.path)
+    if (entryVerdict !== 'clean') {
+      if (entryVerdict === 'error' && scanState !== undefined) scanState.incomplete = true
+      continue
+    }
+    const manifestVerdict = await screenStagedOrUnverifiablePath(locator.path)
+    if (manifestVerdict !== 'clean') {
+      if (manifestVerdict === 'error' && scanState !== undefined) scanState.incomplete = true
+      continue
+    }
     const parsed = await parseSkillFile(
       locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator),
       maxBodyBytes, provider, diagnostics, locator.bundle ? locator.directory : undefined,
@@ -1748,33 +1793,29 @@ function hasStagedTrashSegment(filePath: string): boolean {
   return filePath.split(/[\\/]/).some(segment => segment === '.skills-trash-staging' || segment.startsWith('.trash-tmp-'))
 }
 
-function isStagedTrashRoot(rootPath: string): boolean {
-  if (hasStagedTrashSegment(rootPath)) return true
+function screenStagedTrashRoot(rootPath: string): 'clean' | 'absent' | 'staged' | 'error' {
+  if (hasStagedTrashSegment(rootPath)) return 'staged'
   try {
-    return hasStagedTrashSegment(realpathSync(rootPath))
+    return hasStagedTrashSegment(realpathSync(rootPath)) ? 'staged' : 'clean'
   } catch (error: unknown) {
-    // Non-existent roots may be watched until created; any non-ENOENT error fails closed.
-    return !isAbsentSkillPathError(error)
+    // Only confirmed ENOENT denotes an absent watchable root; ENOTDIR/EIO/EACCES fail closed and mark incomplete.
+    return hasErrorCode(error, 'ENOENT') ? 'absent' : 'error'
   }
 }
 
-function isStagedTrashPath(filePath: string): boolean {
-  if (hasStagedTrashSegment(filePath)) return true
+async function screenStagedOrUnverifiablePath(filePath: string): Promise<'clean' | 'staged' | 'error'> {
+  if (hasStagedTrashSegment(filePath)) return 'staged'
   try {
-    return hasStagedTrashSegment(realpathSync(filePath))
-  } catch (_realpathError: unknown) {
-    // Fail closed when target resolution cannot verify the path is outside trash staging.
-    return true
+    if (hasStagedTrashSegment(realpathSync(filePath))) return 'staged'
+  } catch (error: unknown) {
+    // Fail closed when sync target resolution cannot verify the path is outside trash staging.
+    return hasErrorCode(error, 'ENOENT') ? 'staged' : 'error'
   }
-}
-
-async function isStagedOrUnverifiablePath(filePath: string): Promise<boolean> {
-  if (isStagedTrashPath(filePath)) return true
   try {
-    return hasStagedTrashSegment(await realpath(filePath))
-  } catch (_realpathError: unknown) {
+    return hasStagedTrashSegment(await realpath(filePath)) ? 'staged' : 'clean'
+  } catch (error: unknown) {
     // Fail closed whenever async resolution cannot verify the target is outside trash staging.
-    return true
+    return hasErrorCode(error, 'ENOENT') ? 'staged' : 'error'
   }
 }
 

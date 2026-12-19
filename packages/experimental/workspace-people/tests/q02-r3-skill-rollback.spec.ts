@@ -294,6 +294,27 @@ describe('Q02-R3 skill rollback safety under late ENOSPC', () => {
     writeHook.onReadFile = undefined
     expect(await readFile(join(stagingDir, raceName, 'precious.txt'), 'utf8')).toBe('unmarked-replacement')
 
+    // Pre-marker inode swap during awaited .disabled.json write must NOT certify or delete the replacement dir.
+    expect(await host.act('createSkill', { name: 'swap-pre-marker', desc: ['换', 'SwapPre'], body: 'orig', on: false }, admin)).toMatchObject({ ok: true })
+    let swappedStaged = false
+    let replacedDirPath = ''
+    writeHook.handler = async (target) => {
+      if (!swappedStaged && target.includes('.disabled.json.tmp-')) {
+        swappedStaged = true
+        const candidates = readdirSync(stagingDir).filter(name => name.startsWith('swap-pre-marker-'))
+        if (candidates.length === 1) {
+          replacedDirPath = join(stagingDir, candidates[0]!)
+          await rename(replacedDirPath, join(tempHome, 'orig-swap-pre-marker'))
+          await mkdir(replacedDirPath, { recursive: true })
+          await writeFile(join(replacedDirPath, 'keep.txt'), 'replacement-inode', 'utf8')
+        }
+      }
+    }
+    expect(await host.act('deleteSkill', { id: 'swap-pre-marker' }, admin)).toMatchObject({ ok: true })
+    writeHook.handler = undefined
+    expect(swappedStaged).toBe(true)
+    expect(await readFile(join(replacedDirPath, 'keep.txt'), 'utf8')).toBe('replacement-inode')
+
     // Pre-planted symlink staging root must be refused without touching the target directory.
     const symHome = await mkdtemp(join(tmpdir(), 'orsus-q02-r5-sym-'))
     tempDirs.push(symHome)

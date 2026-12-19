@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -160,148 +160,151 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         ],
       }
     },
-    install: (request, signal) => serial(async () => {
-      signal.throwIfAborted()
+    install: (request, signal) => {
+      if (signal.aborted) return Promise.reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)))
       if (request.approver === undefined) {
-        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+        return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
           en: `Installing plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
           zh: `安装插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
-        })
+        }))
       }
-      // Snapshot approver before any await so caller-side mutations cannot redirect grants or drafts.
+      // Snapshot approver synchronously before queue admission so same-turn caller mutations cannot redirect drafts.
       const pinnedRequest: InstallRequest = {
         ...request,
         approver: Object.freeze({ kind: request.approver.kind, id: request.approver.id }),
       }
-      const manager = ports.manager()
-      const presets = ports.presets()
-      if (manager === undefined || (pinnedRequest.scope === 'agent' && presets === undefined)) {
-        throw installFailure('CAPABILITY_INSTALL_FAILED', {
-          en: 'The plugin manager or the agent preset registry is not available; nothing was installed.',
-          zh: '插件管理器或智能体预设注册表不可用，未安装任何内容。',
-        })
-      }
-      const { name, version, digest } = pinnedRequest.entry
-      const grantKey = grantKeyOf(pinnedRequest)
-      // Enforce pending-grant version/pin equality before selecting any activation or reuse branch.
-      const pendingGrant = pendingGrants.get(grantKey)
-      if (pendingGrant !== undefined && (pendingGrant.version !== version || pendingGrant.digest !== digest)) {
-        throw mismatch(name, 'the pending grant was created for a different version or content pin')
-      }
-      // Resolve and pin the unique owning resident and space before placing bundles or mounting overlays.
-      let resolvedOwner: ResolvedAgentOwner | undefined
-      if (pinnedRequest.scope === 'agent') {
-        if (typeof ports.resolveAgentSpace !== 'function') {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of ${name} requires an owner resolver for session '${pinnedRequest.agent.id}'.`,
-            zh: `智能体范围安装 ${name} 需要为会话 '${pinnedRequest.agent.id}' 提供所属常驻智能体解析器。`,
+      return serial(async () => {
+        signal.throwIfAborted()
+        const manager = ports.manager()
+        const presets = ports.presets()
+        if (manager === undefined || (pinnedRequest.scope === 'agent' && presets === undefined)) {
+          throw installFailure('CAPABILITY_INSTALL_FAILED', {
+            en: 'The plugin manager or the agent preset registry is not available; nothing was installed.',
+            zh: '插件管理器或智能体预设注册表不可用，未安装任何内容。',
           })
         }
-        resolvedOwner = ports.resolveAgentSpace(pinnedRequest.agent.id)
-        if (resolvedOwner === undefined) {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of ${name} requires an unambiguous active resident owner for session '${pinnedRequest.agent.id}'.`,
-            zh: `智能体范围安装 ${name} 需要为会话 '${pinnedRequest.agent.id}' 解析出唯一的活跃常驻智能体。`,
-          })
+        const { name, version, digest } = pinnedRequest.entry
+        const grantKey = grantKeyOf(pinnedRequest)
+        // Enforce pending-grant version/pin equality before selecting any activation or reuse branch.
+        const pendingGrant = pendingGrants.get(grantKey)
+        if (pendingGrant !== undefined && (pendingGrant.version !== version || pendingGrant.digest !== digest)) {
+          throw mismatch(name, 'the pending grant was created for a different version or content pin')
         }
-      }
-      const own = mounted.get(pinnedRequest.agent)?.has(name) === true
-      const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
-      signal.throwIfAborted()
-      if (own || existing?.enabled === true) {
-        if (ports.grantResidents !== undefined && (pendingGrant !== undefined || (existing?.enabled === true && !own))) {
-          if (existing === undefined || existing.version !== version) {
-            throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
-              en: `The installed ${name} is version ${existing?.version ?? 'unknown'}, not the approved ${version}; nothing changed.`,
-              zh: `已安装的 ${name} 版本为 ${existing?.version ?? '未知'}，不是获批的 ${version}，未做任何更改。`,
+        // Resolve and pin the unique owning resident and space before placing bundles or mounting overlays.
+        let resolvedOwner: ResolvedAgentOwner | undefined
+        if (pinnedRequest.scope === 'agent') {
+          if (typeof ports.resolveAgentSpace !== 'function') {
+            throw installFailure('CAPABILITY_SCOPE_DENIED', {
+              en: `Agent-scoped install of ${name} requires an owner resolver for session '${pinnedRequest.agent.id}'.`,
+              zh: `智能体范围安装 ${name} 需要为会话 '${pinnedRequest.agent.id}' 提供所属常驻智能体解析器。`,
             })
           }
-          if (pendingGrant !== undefined) {
-            if (digest !== undefined && !manager.verifyBundlePin(name, digest)) {
-              throw mismatch(name, 'the installed package is not the pinned content')
+          resolvedOwner = ports.resolveAgentSpace(pinnedRequest.agent.id)
+          if (resolvedOwner === undefined) {
+            throw installFailure('CAPABILITY_SCOPE_DENIED', {
+              en: `Agent-scoped install of ${name} requires an unambiguous active resident owner for session '${pinnedRequest.agent.id}'.`,
+              zh: `智能体范围安装 ${name} 需要为会话 '${pinnedRequest.agent.id}' 解析出唯一的活跃常驻智能体。`,
+            })
+          }
+        }
+        const own = mounted.get(pinnedRequest.agent)?.has(name) === true
+        const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
+        signal.throwIfAborted()
+        if (own || existing?.enabled === true) {
+          if (ports.grantResidents !== undefined && (pendingGrant !== undefined || (existing?.enabled === true && !own))) {
+            if (existing === undefined || existing.version !== version) {
+              throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
+                en: `The installed ${name} is version ${existing?.version ?? 'unknown'}, not the approved ${version}; nothing changed.`,
+                zh: `已安装的 ${name} 版本为 ${existing?.version ?? '未知'}，不是获批的 ${version}，未做任何更改。`,
+              })
             }
-          } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
-            throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
+            if (pendingGrant !== undefined) {
+              if (digest !== undefined && !manager.verifyBundlePin(name, digest)) {
+                throw mismatch(name, 'the installed package is not the pinned content')
+              }
+            } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
+              throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
+            }
+            const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), pinnedRequest, resolvedOwner)
+            if (outcome?.status === 'pending-approval') {
+              pendingGrants.set(grantKey, { version, digest })
+              throw pendingApprovalError(name, version, outcome.pendingDraftIds)
+            }
+            if (pendingGrant !== undefined || (outcome !== undefined && outcome.amendedCount > 0)) {
+              pendingGrants.delete(grantKey)
+              return { packageName: name, version: existing.version }
+            }
           }
-          const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), pinnedRequest, resolvedOwner)
-          if (outcome?.status === 'pending-approval') {
-            pendingGrants.set(grantKey, { version, digest })
-            throw pendingApprovalError(name, version, outcome.pendingDraftIds)
-          }
-          if (pendingGrant !== undefined || (outcome !== undefined && outcome.amendedCount > 0)) {
-            pendingGrants.delete(grantKey)
-            return { packageName: name, version: existing.version }
-          }
+          throw installFailure('CAPABILITY_ALREADY_INSTALLED', {
+            en: `${name} is already available to this Agent; use its tools directly.`,
+            zh: `${name} 已对该智能体可用，请直接使用它的工具。`,
+          })
         }
-        throw installFailure('CAPABILITY_ALREADY_INSTALLED', {
-          en: `${name} is already available to this Agent; use its tools directly.`,
-          zh: `${name} 已对该智能体可用，请直接使用它的工具。`,
-        })
-      }
-      const placed = existing === undefined
-      const rollback = async (): Promise<void> => {
-        if (!placed) return
-        await restoreActivation(name, async () => {
-          const removed = await manager.removeBundle(name)
-          if (changeFailed(removed)) throw new Error(removed.error?.code ?? removed.application)
-        })
-      }
-      let installedVersion = existing?.version
-      if (placed) {
-        installedVersion = await place(manager, pinnedRequest, signal)
-      } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
-        throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
-      }
-      if (installedVersion !== version) {
-        await rollback()
-        throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
-          en: `The installed ${name} is version ${installedVersion ?? 'unknown'}, not the approved ${version}; it was removed and nothing changed.`,
-          zh: `已安装的 ${name} 版本为 ${installedVersion ?? '未知'}，不是获批的 ${version}，已移除，未做任何更改。`,
-        })
-      }
-      // A cancellation that came too late for the package manager still leaves the profile as it was.
-      if (signal.aborted) {
-        await rollback()
-        throw signal.reason
-      }
-      const previousMounted = mounted.get(pinnedRequest.agent)
-      let enabledExisting = false
-      if (pinnedRequest.scope === 'agent') {
-        await mount(manager, presets as PresetPort, pinnedRequest, mounted, rollback, signal)
-      } else if (!placed) {
-        await enableExisting(manager, name, signal)
-        enabledExisting = true
-      }
-      if (ports.grantResidents !== undefined) {
-        let grantOutcome: ResidentGrantOutcome | void
-        try {
-          grantOutcome = await ports.grantResidents(declaredTargetsOf(manager, name), pinnedRequest, resolvedOwner)
-        } catch (error: unknown) {
-          if (pinnedRequest.scope === 'agent') {
-            const restored = previousMounted === undefined ? undefined : { isolate: [], rows: [...previousMounted.values()].flat() }
-            if (previousMounted === undefined) mounted.delete(pinnedRequest.agent)
-            else mounted.set(pinnedRequest.agent, previousMounted)
-            await restoreActivation(
-              name,
-              () => (presets as PresetPort).overlay(pinnedRequest.agent.ctx, restored, CAPABILITY_OVERLAY_LAYER),
-            )
-          } else if (enabledExisting) {
-            await restoreActivation(name, async () => {
-              const disabled = await manager.setBundleEnabled(name, false)
-              if (changeFailed(disabled)) throw new Error(disabled.error?.code ?? disabled.application)
-            })
-          }
+        const placed = existing === undefined
+        const rollback = async (): Promise<void> => {
+          if (!placed) return
+          await restoreActivation(name, async () => {
+            const removed = await manager.removeBundle(name)
+            if (changeFailed(removed)) throw new Error(removed.error?.code ?? removed.application)
+          })
+        }
+        let installedVersion = existing?.version
+        if (placed) {
+          installedVersion = await place(manager, pinnedRequest, signal)
+        } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
+          throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
+        }
+        if (installedVersion !== version) {
           await rollback()
-          throw error
+          throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
+            en: `The installed ${name} is version ${installedVersion ?? 'unknown'}, not the approved ${version}; it was removed and nothing changed.`,
+            zh: `已安装的 ${name} 版本为 ${installedVersion ?? '未知'}，不是获批的 ${version}，已移除，未做任何更改。`,
+          })
         }
-        if (grantOutcome?.status === 'pending-approval') {
-          pendingGrants.set(grantKey, { version, digest })
-          throw pendingApprovalError(name, version, grantOutcome.pendingDraftIds)
+        // A cancellation that came too late for the package manager still leaves the profile as it was.
+        if (signal.aborted) {
+          await rollback()
+          throw signal.reason
         }
-        pendingGrants.delete(grantKey)
-      }
-      return { packageName: name, version }
-    }),
+        const previousMounted = mounted.get(pinnedRequest.agent)
+        let enabledExisting = false
+        if (pinnedRequest.scope === 'agent') {
+          await mount(manager, presets as PresetPort, pinnedRequest, mounted, rollback, signal)
+        } else if (!placed) {
+          await enableExisting(manager, name, signal)
+          enabledExisting = true
+        }
+        if (ports.grantResidents !== undefined) {
+          let grantOutcome: ResidentGrantOutcome | void
+          try {
+            grantOutcome = await ports.grantResidents(declaredTargetsOf(manager, name), pinnedRequest, resolvedOwner)
+          } catch (error: unknown) {
+            if (pinnedRequest.scope === 'agent') {
+              const restored = previousMounted === undefined ? undefined : { isolate: [], rows: [...previousMounted.values()].flat() }
+              if (previousMounted === undefined) mounted.delete(pinnedRequest.agent)
+              else mounted.set(pinnedRequest.agent, previousMounted)
+              await restoreActivation(
+                name,
+                () => (presets as PresetPort).overlay(pinnedRequest.agent.ctx, restored, CAPABILITY_OVERLAY_LAYER),
+              )
+            } else if (enabledExisting) {
+              await restoreActivation(name, async () => {
+                const disabled = await manager.setBundleEnabled(name, false)
+                if (changeFailed(disabled)) throw new Error(disabled.error?.code ?? disabled.application)
+              })
+            }
+            await rollback()
+            throw error
+          }
+          if (grantOutcome?.status === 'pending-approval') {
+            pendingGrants.set(grantKey, { version, digest })
+            throw pendingApprovalError(name, version, grantOutcome.pendingDraftIds)
+          }
+          pendingGrants.delete(grantKey)
+        }
+        return { packageName: name, version }
+      })
+    },
   }
 }
 
@@ -419,7 +422,7 @@ export interface WorkspaceDomainInstallPort {
     input: Record<string, unknown>,
     actor: { readonly kind: 'human' | 'agent'; readonly id: string; readonly spaceId: string },
     options?: { readonly force?: boolean },
-  ): Promise<{ readonly ok: boolean; readonly reason?: unknown }>
+  ): Promise<{ readonly ok: boolean; readonly reason?: unknown; readonly value?: unknown }>
   get?(
     kind: string,
     id: string,
@@ -516,14 +519,20 @@ const SERVER_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/
 const SKILL_PLUGIN_TARGET = '@moonweaveai/orsus-tool-skill'
 
 function sanitizeMcpServerName(raw: string): string {
-  const stripped = raw
+  let stripped = raw
     .trim()
     .replace(/^mcp:/i, '')
     .replace(/^@[^/]+\//, '')
     .replace(/^[^/]+\//, '')
-    .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
-    .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
     .replace(/@[^/]+$/, '')
+  // Loop prefix/suffix stripping identically to workspace-people so repeated normalization is idempotent.
+  let prev: string
+  do {
+    prev = stripped
+    stripped = stripped
+      .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
+      .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
+  } while (stripped !== prev)
   const cleaned = stripped.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
   if (cleaned !== '' && SERVER_NAME_RE.test(cleaned)) return cleaned.toLowerCase()
   const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
@@ -531,8 +540,102 @@ function sanitizeMcpServerName(raw: string): string {
 }
 
 function sanitizeSkillSlug(raw: string): string {
-  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/g, '')
   return cleaned !== '' ? cleaned : 'skill'
+}
+
+interface SkillDirSnapshot {
+  readonly skillDir: string
+  readonly hadSkillMd: boolean
+  readonly priorSkillText: string | undefined
+  readonly disabledPath: string
+  readonly priorDisabledText: string | undefined
+}
+
+async function captureSkillDirSnapshot(home: string, skillSlug: string): Promise<SkillDirSnapshot | undefined> {
+  const skillDir = join(home, 'skills', skillSlug)
+  if (!existsSync(skillDir)) return undefined
+  const skillMd = join(skillDir, 'SKILL.md')
+  const hadSkillMd = existsSync(skillMd)
+  const priorSkillText = hadSkillMd ? await readFile(skillMd, 'utf8') : undefined
+  const disabledPath = join(home, 'skills', '.disabled.json')
+  const priorDisabledText = existsSync(disabledPath) ? await readFile(disabledPath, 'utf8') : undefined
+  return { skillDir, hadSkillMd, priorSkillText, disabledPath, priorDisabledText }
+}
+
+function extractInstalledReceiptIds(
+  value: unknown,
+  field: 'installedMcpServers' | 'installedSkills' | 'installedBundles',
+): string[] {
+  if (typeof value !== 'object' || value === null || !(field in value)) return []
+  const raw = (value as Record<string, unknown>)[field]
+  if (!Array.isArray(raw)) return []
+  const ids: string[] = []
+  for (let i = 0; i < raw.length; i += 1) {
+    const item: unknown = raw[i]
+    if (typeof item === 'string' && item !== '') {
+      ids.push(item)
+    } else if (typeof item === 'object' && item !== null && 'id' in item && typeof item.id === 'string' && item.id !== '') {
+      ids.push(item.id)
+    }
+  }
+  return ids
+}
+
+async function verifyRollbackStagingRoot(home: string, stagingRoot: string): Promise<boolean> {
+  await mkdir(stagingRoot, { recursive: true })
+  const stat = await lstat(stagingRoot)
+  if (stat.isSymbolicLink() || !stat.isDirectory()) return false
+  const [realHome, realStaging] = await Promise.all([realpath(home), realpath(stagingRoot)])
+  return realStaging === join(realHome, '.skills-trash-staging')
+}
+
+/**
+ * Undo a workspace skill creation without deleting unrelated pre-existing files inside the skill directory.
+ * When `snapshot` is absent, deletes cleanly via `deleteSkill`. When `snapshot` is present, parks the directory
+ * inside the verified unmarked staging root while `deleteSkill` removes the workspace row, then restores all
+ * unrelated files and only reverts `SKILL.md` and `.disabled.json`.
+ */
+async function rollbackWorkspaceSkill(
+  workspace: WorkspaceDomainInstallPort,
+  actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
+  skillId: string,
+  home: string,
+  snapshot: SkillDirSnapshot | undefined,
+): Promise<void> {
+  if (snapshot === undefined || !existsSync(snapshot.skillDir)) {
+    const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
+    if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+    return
+  }
+  const stagingRoot = join(home, '.skills-trash-staging')
+  if (!await verifyRollbackStagingRoot(home, stagingRoot)) {
+    throw new Error(`Skill rollback staging root "${stagingRoot}" is not a real directory contained within "${home}"; preserving existing files.`)
+  }
+  const holdDir = join(stagingRoot, `.rollback-hold-${randomUUID()}`)
+  await rename(snapshot.skillDir, holdDir)
+  let deleteError: Error | undefined
+  try {
+    const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
+    if (!undo.ok) deleteError = new Error(outcomeReason(undo.reason))
+  } catch (error: unknown) {
+    deleteError = error instanceof Error ? error : new Error(String(error))
+  } finally {
+    await rename(holdDir, snapshot.skillDir)
+    const skillMd = join(snapshot.skillDir, 'SKILL.md')
+    if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
+      await writeFile(skillMd, snapshot.priorSkillText, 'utf8')
+    } else if (!snapshot.hadSkillMd) {
+      await rm(skillMd, { force: true })
+    }
+    if (snapshot.priorDisabledText !== undefined) {
+      const currentDisabled = existsSync(snapshot.disabledPath) ? await readFile(snapshot.disabledPath, 'utf8') : undefined
+      if (currentDisabled !== snapshot.priorDisabledText) {
+        await writeFile(snapshot.disabledPath, snapshot.priorDisabledText, 'utf8')
+      }
+    }
+  }
+  if (deleteError !== undefined) throw deleteError
 }
 
 function resolveHomeDir(override?: string): string {
@@ -707,7 +810,7 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const approverId = request.approver.id
-      const grants = ports.residentGrants()
+      const grants = typeof ports.residentGrants === 'function' ? ports.residentGrants() : undefined
       const workspace = ports.workspaceDomain()
       let spaceId = ports.defaultSpaceId()
       let grantScope: ResidentGrantScope = { approverId }
@@ -744,15 +847,31 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         signal.throwIfAborted()
         if (outcome.ok) {
           if (agentGrants !== undefined) {
+            const committedMcpIds = extractInstalledReceiptIds(outcome.value, 'installedMcpServers')
+            const committedBundleIds = extractInstalledReceiptIds(outcome.value, 'installedBundles')
+            const committedSkillIds = extractInstalledReceiptIds(outcome.value, 'installedSkills')
+            const targetMcpIds = committedMcpIds.length > 0 ? committedMcpIds : [connectorId]
+            const targetServerName = targetMcpIds[0]?.replace(/^mcp:/, '') ?? serverName
+            const home = resolveHomeDir(ports.orsusHome?.())
             let grantOutcome: ResidentGrantOutcome | void
             try {
-              grantOutcome = await agentGrants.grantMcpServer(serverName, spaceId, grantScope)
+              grantOutcome = await agentGrants.grantMcpServer(targetServerName, spaceId, grantScope)
             } catch (error: unknown) {
-              if (!existedBefore) {
-                await restoreActivation(serverName, async () => {
-                  const undo = await workspace.act('removePlugin', { id: connectorId }, actor, { force: true })
+              for (const id of targetMcpIds) {
+                if (id === connectorId && existedBefore) continue
+                await restoreActivation(id, async () => {
+                  const undo = await workspace.act('removePlugin', { id }, actor, { force: true })
                   if (!undo.ok) throw new Error(outcomeReason(undo.reason))
                 })
+              }
+              for (const bundleId of committedBundleIds) {
+                await restoreActivation(bundleId, async () => {
+                  const undo = await workspace.act('removePlugin', { id: bundleId }, actor, { force: true })
+                  if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+                })
+              }
+              for (const skillId of committedSkillIds) {
+                await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, undefined))
               }
               throw error
             }
@@ -840,7 +959,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       }
       const approverId = request.approver.id
       const skillSlug = sanitizeSkillSlug(entry.name)
-      const grants = ports.residentGrants()
+      const grants = typeof ports.residentGrants === 'function' ? ports.residentGrants() : undefined
       const workspace = ports.workspaceDomain()
       let spaceId = ports.defaultSpaceId()
       let grantScope: ResidentGrantScope = { approverId }
@@ -868,8 +987,10 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
 
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
+        const home = resolveHomeDir(ports.orsusHome?.())
         if (externalSpec !== undefined && externalSpec !== '') {
           const existedBefore = workspace.get?.('skill', skillSlug, actor) !== undefined
+          const priorSnapshot = existedBefore ? undefined : await captureSkillDirSnapshot(home, skillSlug)
           const outcome = await workspace.act(
             'installExtensionFromSource',
             { source: externalSpec, name: skillSlug, grantAgents: request.scope === 'deployment' },
@@ -879,13 +1000,23 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           signal.throwIfAborted()
           if (outcome.ok) {
             if (agentGrants !== undefined) {
+              const committedSkillIds = extractInstalledReceiptIds(outcome.value, 'installedSkills')
+              const committedMcpIds = extractInstalledReceiptIds(outcome.value, 'installedMcpServers')
+              const committedBundleIds = extractInstalledReceiptIds(outcome.value, 'installedBundles')
+              const targetSkillIds = committedSkillIds.length > 0 ? committedSkillIds : [skillSlug]
+              const primarySkillId = targetSkillIds[0] ?? skillSlug
               let grantOutcome: ResidentGrantOutcome | void
               try {
-                grantOutcome = await agentGrants.grantSkill(skillSlug, spaceId, grantScope)
+                grantOutcome = await agentGrants.grantSkill(primarySkillId, spaceId, grantScope)
               } catch (error: unknown) {
-                if (!existedBefore) {
-                  await restoreActivation(skillSlug, async () => {
-                    const undo = await workspace.act('deleteSkill', { id: skillSlug }, actor, { force: true })
+                for (const skillId of targetSkillIds) {
+                  if (skillId === skillSlug && existedBefore) continue
+                  const snap = skillId === skillSlug ? priorSnapshot : undefined
+                  await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, snap))
+                }
+                for (const pluginId of [...committedMcpIds, ...committedBundleIds]) {
+                  await restoreActivation(pluginId, async () => {
+                    const undo = await workspace.act('removePlugin', { id: pluginId }, actor, { force: true })
                     if (!undo.ok) throw new Error(outcomeReason(undo.reason))
                   })
                 }
@@ -906,21 +1037,25 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const desc = entry.description || loaded?.description || `Skill ${skillSlug}`
         const existing = workspace.get?.('skill', skillSlug, actor)
         const actionName = existing === undefined ? 'createSkill' : 'updateSkill'
+        const priorSnapshot = actionName === 'createSkill' ? await captureSkillDirSnapshot(home, skillSlug) : undefined
         const payload = existing === undefined
           ? { name: skillSlug, desc: [desc, desc], body, on: true, from: entry.publisher }
           : { id: skillSlug, desc: [desc, desc], body, on: true }
         const outcome = await workspace.act(actionName, payload, actor, { force: true })
         signal.throwIfAborted()
         if (outcome.ok) {
+          const createdSkillId = actionName === 'createSkill' && typeof outcome.value === 'string' && outcome.value !== ''
+            ? outcome.value
+            : skillSlug
           let grantOutcome: ResidentGrantOutcome | void
           try {
-            grantOutcome = await grants?.grantSkill(skillSlug, spaceId, grantScope)
+            grantOutcome = await grants?.grantSkill(createdSkillId, spaceId, grantScope)
           } catch (error: unknown) {
             if (actionName === 'createSkill') {
-              await restoreActivation(skillSlug, async () => {
-                const undo = await workspace.act('deleteSkill', { id: skillSlug }, actor, { force: true })
-                if (!undo.ok) throw new Error(outcomeReason(undo.reason))
-              })
+              await restoreActivation(
+                createdSkillId,
+                () => rollbackWorkspaceSkill(workspace, actor, createdSkillId, home, priorSnapshot),
+              )
             }
             throw error
           }

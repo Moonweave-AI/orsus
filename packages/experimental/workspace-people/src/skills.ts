@@ -178,18 +178,22 @@ async function writeTrashCommittedMarker(
   stagingRoot: string,
   stagedTrashDir: string,
   entryName: string,
+  expectedId: { readonly dev: string; readonly ino: string },
 ): Promise<{ readonly markerPath: string; readonly dev: string; readonly ino: string } | undefined> {
   try {
-    const stat = await lstat(stagedTrashDir, { bigint: true })
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined
-    const dev = stat.dev.toString()
-    const ino = stat.ino.toString()
+    if (!await matchesCommittedDirectory(stagedTrashDir, expectedId.dev, expectedId.ino)) return undefined
     const markerPath = join(stagingRoot, trashMarkerName(entryName))
-    const payload: CommittedTrashMarker = { kind: TRASH_MARKER_KIND, version: 2, entry: entryName, dev, ino }
+    const payload: CommittedTrashMarker = {
+      kind: TRASH_MARKER_KIND,
+      version: 2,
+      entry: entryName,
+      dev: expectedId.dev,
+      ino: expectedId.ino,
+    }
     await writeFile(markerPath, `${JSON.stringify(payload)}\n`, 'utf8')
-    return { markerPath, dev, ino }
+    return { markerPath, dev: expectedId.dev, ino: expectedId.ino }
   } catch (_markerWriteError: unknown) {
-    // Without a committed marker bound to directory identity, later sweeps intentionally leave the entry untouched.
+    // Without a committed marker bound to original directory identity, later sweeps leave the entry untouched.
     return undefined
   }
 }
@@ -1076,7 +1080,17 @@ function registerSkillActions(
         ? [{ slug: id, disabled: false }]
         : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
       let stagedRootId: VerifiedStagingRoot | undefined
+      let sourceDirId: { readonly dev: string; readonly ino: string } | undefined
       if (dirExisted) {
+        // Capture the original source directory (dev, ino) BEFORE staging or awaiting override writes.
+        try {
+          const preStat = await lstat(skillDir, { bigint: true })
+          if (!preStat.isSymbolicLink() && preStat.isDirectory()) {
+            sourceDirId = { dev: preStat.dev.toString(), ino: preStat.ino.toString() }
+          }
+        } catch (_preStatError: unknown) {
+          sourceDirId = undefined
+        }
         await mkdir(stagingRoot, { recursive: true })
         stagedRootId = await verifyStagingRoot(homeDir, stagingRoot)
         if (stagedRootId === undefined) {
@@ -1096,21 +1110,24 @@ function registerSkillActions(
           }
           throw error
         }
-        if (dirExisted && stagedRootId !== undefined) {
-          const marker = await writeTrashCommittedMarker(stagingRoot, stagedTrashDir, stagedEntryName)
-          if (marker !== undefined) {
-            try {
-              const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
-              if (
-                latestRoot !== undefined
-                && sameRootId(stagedRootId, latestRoot)
-                && await matchesCommittedDirectory(stagedTrashDir, marker.dev, marker.ino)
-              ) {
-                await rm(stagedTrashDir, { recursive: true, force: true })
-                await rm(marker.markerPath, { force: true })
+        if (dirExisted && stagedRootId !== undefined && sourceDirId !== undefined) {
+          const preMarkerRoot = await verifyStagingRoot(homeDir, stagingRoot)
+          if (preMarkerRoot !== undefined && sameRootId(stagedRootId, preMarkerRoot)) {
+            const marker = await writeTrashCommittedMarker(stagingRoot, stagedTrashDir, stagedEntryName, sourceDirId)
+            if (marker !== undefined) {
+              try {
+                const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
+                if (
+                  latestRoot !== undefined
+                  && sameRootId(stagedRootId, latestRoot)
+                  && await matchesCommittedDirectory(stagedTrashDir, marker.dev, marker.ino)
+                ) {
+                  await rm(stagedTrashDir, { recursive: true, force: true })
+                  await rm(marker.markerPath, { force: true })
+                }
+              } catch (cleanupError: unknown) {
+                ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
               }
-            } catch (cleanupError: unknown) {
-              ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
             }
           }
         }

@@ -774,11 +774,7 @@ export class SkillRegistry extends Service {
     throwIfAborted(options.signal)
     const match = collected.entries.get(name)
     if (match?.provider.readResource === undefined) return undefined
-    const text = await waitWithAbort(match.provider.readResource(match.candidate, relativePath, options), options.signal)
-    if (text === undefined) {
-      this.invalidateEntry(match)
-    }
-    return text
+    return await waitWithAbort(match.provider.readResource(match.candidate, relativePath, options), options.signal)
   }
 
   /**

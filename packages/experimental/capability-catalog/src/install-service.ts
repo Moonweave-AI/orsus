@@ -231,10 +231,11 @@ export class CapabilityInstallations implements CapabilityInstallService {
       approvedBy: approver.id, reason: plan.reason,
     }
     agent.session.append('capability/installed', data, { ignorable: true })
+    const frozenApproval: InstallApproval = Object.freeze({ ...approval, approver })
     let writing: Promise<void> | undefined
     return {
       data,
-      audit: () => (writing ??= this.#startAudit(data, approval)),
+      audit: () => (writing ??= this.#startAudit(data, frozenApproval)),
     }
   }
 

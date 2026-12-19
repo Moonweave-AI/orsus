@@ -104,4 +104,55 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
       await ctx.fiber.dispose()
     }
   })
+
+  it('marks ENOTDIR and transient EIO as incomplete so healthy skills recover without cache poisoning and avoids cache thrash on missing optional resources', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'skill-r7-recover-'))
+    tempDirs.push(home)
+    const dshHome = join(home, '.orsus')
+    const skillsDir = join(dshHome, 'skills')
+    const goodDir = join(skillsDir, 'healthy')
+    await mkdir(join(goodDir, 'references'), { recursive: true })
+    await writeFile(join(goodDir, 'SKILL.md'), '---\nname: healthy\ndescription: Healthy\n---\n\nHealthy body\n', 'utf8')
+    await writeFile(join(goodDir, 'references', 'ok.txt'), 'ok', 'utf8')
+
+    // 1. Sync ENOTDIR on root fails closed (no scan) and marks incomplete so next call recovers.
+    fsHook.failRealpathSync = target => (target === skillsDir ? Object.assign(new Error('ENOTDIR: simulated'), { code: 'ENOTDIR' }) : undefined)
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    try {
+      const snap1 = await ctx.skills.snapshot()
+      expect(snap1.skills).toEqual([])
+      expect(snap1.complete).toBe(false)
+
+      // Recovery works automatically without explicit invalidation.
+      fsHook.failRealpathSync = undefined
+      const snap2 = await ctx.skills.snapshot()
+      expect(snap2.complete).toBe(true)
+      expect(snap2.skills.map(item => item.name)).toEqual(['healthy'])
+
+      // 2. Resource-first lookup on a retargeted alias returns undefined.
+      const stagedDir = join(dshHome, '.skills-trash-staging', 'healthy-staged')
+      await mkdir(join(stagedDir, 'references'), { recursive: true })
+      await writeFile(join(stagedDir, 'references', 'ok.txt'), 'staged-secret', 'utf8')
+      const healthyAlias = join(skillsDir, 'healthy-alias')
+      await symlink(goodDir, healthyAlias)
+      ctx.emit('skill-filesystem/reload', healthyAlias)
+      // Missing optional resource on a healthy skill does NOT emit skills/change.
+      let changeCount = 0
+      ctx.on('skills/change', () => { changeCount += 1 })
+      expect(await ctx.skills.readResource('healthy', 'references/does-not-exist.txt')).toBeUndefined()
+      expect(changeCount).toBe(0)
+
+      // Transient EIO on entry marks scan incomplete and recovers automatically on next lookup without another reload.
+      fsHook.failRealpathSync = target => (target.includes('healthy') ? Object.assign(new Error('EIO: transient'), { code: 'EIO' }) : undefined)
+      ctx.emit('skill-filesystem/reload', goodDir)
+      const snapEio = await ctx.skills.snapshot()
+      expect(snapEio.complete).toBe(false)
+      fsHook.failRealpathSync = undefined
+      expect((await ctx.skills.snapshot()).skills.map(item => item.name)).toContain('healthy')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })
