@@ -216,6 +216,12 @@ export class CapabilityInstallations implements CapabilityInstallService {
       signal.removeEventListener('abort', abort)
       this.#lifetime.signal.removeEventListener('abort', abort)
     }
+    if (installed.version !== current.version) {
+      throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
+        en: `Installer reported version ${installed.version} for ${current.id}, not the approved ${current.version}; installation was not recorded.`,
+        zh: `安装器为 ${current.id} 返回了版本 ${installed.version}，与获批的 ${current.version} 不一致，未记录安装。`,
+      })
+    }
     const data: CapabilityInstalledData = {
       entry: current.id, kind: current.kind, name: current.name, version: current.version, digest: current.digest ?? null,
       publisher: current.publisher, scope: reviewed.scope, preset: reviewed.preset ?? null, environment: reviewed.environmentId ?? null,

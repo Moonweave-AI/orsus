@@ -7,7 +7,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
@@ -464,6 +464,54 @@ export async function removeCanonicalSkillDir(skillSlug: string, orsusHome?: str
   await rm(canonicalSkillDir(skillSlug, orsusHome), { recursive: true, force: true })
 }
 
+/**
+ * Restore only the `SKILL.md` file (and remove `skillDir` only if newly created and empty) after a failed override write.
+ * Never recursively removes a pre-existing directory that may hold unrelated skill files.
+ * @param skillDir - canonical `$ORSUS_HOME/skills/<slug>` directory path.
+ * @param skillFile - canonical `SKILL.md` file path.
+ * @param dirExistedBefore - whether `skillDir` existed before the failed write.
+ * @param priorSkillText - previous `SKILL.md` contents, or `undefined` when absent before the write.
+ */
+export async function rollbackWrittenSkillFile(
+  skillDir: string,
+  skillFile: string,
+  dirExistedBefore: boolean,
+  priorSkillText: string | undefined,
+): Promise<void> {
+  if (priorSkillText !== undefined) {
+    await writeFile(skillFile, priorSkillText, 'utf8')
+    return
+  }
+  await rm(skillFile, { force: true })
+  if (!dirExistedBefore) {
+    try {
+      await rmdir(skillDir)
+    } catch (_rmdirError: unknown) {
+      // Preserve directory when non-empty (unrelated concurrent files) or already removed.
+    }
+  }
+}
+
+/**
+ * Restore raw `.disabled.json` bytes only when the file changed relative to its pre-operation snapshot,
+ * avoiding a redundant write that could mask the original persistence error.
+ * @param disabledFile - absolute path to `.disabled.json`.
+ * @param priorDisabledText - raw bytes before the operation, or `undefined` when absent before the operation.
+ */
+export async function restoreDisabledOverridesIfChanged(
+  disabledFile: string,
+  priorDisabledText: string | undefined,
+): Promise<void> {
+  if (priorDisabledText === undefined) {
+    if (existsSync(disabledFile)) await rm(disabledFile, { force: true })
+    return
+  }
+  const currentText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
+  if (currentText !== priorDisabledText) {
+    await writeFile(disabledFile, priorDisabledText, 'utf8')
+  }
+}
+
 function emitSkillFilesystemReload(ctx: PeopleEnv['ctx'], changedPath?: string): void {
   ;(ctx as { emit(name: string, ...args: unknown[]): void }).emit('skill-filesystem/reload', changedPath)
 }
@@ -855,19 +903,37 @@ function registerSkillActions(
       await writeDisabledSkillOverride(overrideKey, !active)
       emitSkillFilesystemReload(ctx, disabledOverridesPath())
     } else if (storedRow.trashed === true) {
-      // Validate overrides before removing the canonical directory so corrupt state leaves disk untouched.
+      // Validate overrides and stage the directory aside so a late override failure restores disk state intact.
       await assertDisabledSkillOverridesReadable()
+      const skillDir = canonicalSkillDir(id)
+      const disabledFile = disabledOverridesPath()
+      const priorDisabledText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
+      const dirExisted = existsSync(skillDir)
+      const stagedTrashDir = join(resolveOrsusSkillsDir(), `.trash-tmp-${randomUUID()}`)
+      if (dirExisted) {
+        await rename(skillDir, stagedTrashDir)
+      }
+      try {
+        await writeDisabledSkillOverride(id, false)
+        if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, false)
+      } catch (error: unknown) {
+        if (dirExisted) {
+          await rename(stagedTrashDir, skillDir)
+        }
+        await restoreDisabledOverridesIfChanged(disabledFile, priorDisabledText)
+        throw error
+      }
+      if (dirExisted) {
+        await rm(stagedTrashDir, { recursive: true, force: true })
+      }
       registrar.setMeta(row.spaceId, id, {
         ...priorMeta,
         ...metaPatch,
         fullBody,
         enabled: false,
       })
-      await removeCanonicalSkillDir(id)
-      await writeDisabledSkillOverride(id, false)
-      if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, false)
-      emitSkillFilesystemReload(ctx, canonicalSkillDir(id))
-      emitSkillFilesystemReload(ctx, disabledOverridesPath())
+      emitSkillFilesystemReload(ctx, skillDir)
+      emitSkillFilesystemReload(ctx, disabledFile)
     } else {
       // Validate overrides before writing SKILL.md so corrupt state cannot produce a partial canonical write.
       await assertDisabledSkillOverridesReadable()
@@ -891,9 +957,12 @@ function registerSkillActions(
             keywords: ['skill'],
           })
       const frontmatterDesc = storedRow.desc[1].trim() || storedRow.desc[0].trim() || storedRow.name[1].trim() || id
-      const skillFile = join(canonicalSkillDir(id), 'SKILL.md')
-      const hadSkillFile = existsSync(skillFile)
-      const priorSkillText = hadSkillFile ? await readFile(skillFile, 'utf8') : undefined
+      const skillDir = canonicalSkillDir(id)
+      const skillFile = join(skillDir, 'SKILL.md')
+      const dirExistedBefore = existsSync(skillDir)
+      const priorSkillText = existsSync(skillFile) ? await readFile(skillFile, 'utf8') : undefined
+      const disabledFile = disabledOverridesPath()
+      const priorDisabledText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
       const written = await writeCanonicalSkillFile({
         slug: id,
         description: frontmatterDesc,
@@ -909,9 +978,10 @@ function registerSkillActions(
         await writeDisabledSkillOverride(id, !active)
         if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, !active)
       } catch (error: unknown) {
-        if (priorSkillText !== undefined) await writeFile(skillFile, priorSkillText, 'utf8')
-        else await removeCanonicalSkillDir(id)
+        await rollbackWrittenSkillFile(skillDir, skillFile, dirExistedBefore, priorSkillText)
+        await restoreDisabledOverridesIfChanged(disabledFile, priorDisabledText)
         emitSkillFilesystemReload(ctx, written.path)
+        emitSkillFilesystemReload(ctx, disabledFile)
         throw error
       }
       registrar.setMeta(row.spaceId, id, {

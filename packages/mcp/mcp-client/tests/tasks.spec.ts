@@ -511,4 +511,76 @@ describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
     )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'fg-task-1' })
     expect(retryWireCalls).toBe(0)
   })
+
+  it('cancels pending requests and invokes prior onclose even when ledger persistence throws ENOSPC (NOTE-MCP-ONCLOSE-FINALLY)', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const warns: string[] = []
+    ctx.logger.warn = (message: unknown) => { warns.push(String(message)) }
+    const client = new Client({ name: 'enospc-client', version: '1' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    serverTransport.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'initialize') {
+        void serverTransport.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            protocolVersion: '2025-11-25',
+            capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } },
+            serverInfo: { name: 'enospc-srv', version: '1' },
+          },
+        })
+        return
+      }
+      if (message.method === 'tools/call') {
+        void serverTransport.send({ jsonrpc: '2.0', id: message.id, result: { ...base, taskId: 'enospc-task', resultType: 'task' } })
+        return
+      }
+      if (message.method === 'tasks/get') {
+        void serverTransport.close()
+      }
+    }
+    await serverTransport.start()
+    await client.connect(clientTransport)
+    let priorClosed = false
+    const origOnclose = clientTransport.onclose
+    clientTransport.onclose = () => {
+      priorClosed = true
+      origOnclose?.()
+    }
+    const controller = installTasks({
+      ctx,
+      client,
+      transport: clientTransport,
+      serverName: 'enospc-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'enospc-srv'),
+      requestTimeoutMs: 1000,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: {
+        list: () => [],
+        hasUnreconciled: () => undefined,
+        record: () => { throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) },
+        clear: () => false,
+      },
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => controller.dispose())
+
+    await expect(controller.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } },
+      {},
+      {
+        signal: new AbortController().signal,
+        callId: ToolCallId('enospc-1'),
+        rootCallId: ToolCallId('enospc-1'),
+        token: Symbol('enospc-1') as ToolExecutionToken,
+        name: 'deploy',
+        arguments: {},
+      },
+      1000,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'enospc-task' })
+    expect(priorClosed).toBe(true)
+    expect(warns.some(message => message.includes('ENOSPC'))).toBe(true)
+  })
 })
