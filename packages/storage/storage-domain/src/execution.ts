@@ -345,6 +345,12 @@ export async function executeIdempotentCommand<S extends ExecutionDomainSpec>(
     const idempotencyTable = scopedExecTx(tx, 'idempotency', ctx.spaceId)
     const existing = idempotencyTable.get(ctx.idempotencyKey)
     if (existing !== undefined) {
+      if (existing.orgId !== ctx.orgId) {
+        throw new AuthorityError(
+          'scope-mismatch',
+          `idempotencyKey '${ctx.idempotencyKey}' belongs to org '${existing.orgId}', not '${ctx.orgId}'`,
+        )
+      }
       if (existing.requestDigest !== requestDigest) {
         throw new ExecutionError(
           'idempotency-conflict',
@@ -368,11 +374,25 @@ export async function executeIdempotentCommand<S extends ExecutionDomainSpec>(
     const liveRevocations = [...revocationsTable.values(), ...(snapshot.extraRevocations ?? [])]
     const leaseTable = scopedExecTx(tx, 'task_leases', ctx.spaceId)
     const activeTask = taskId === undefined ? undefined : leaseTable.get(taskId)
-    if (activeTask !== undefined && (activeTask.state === 'cancel_requested' || activeTask.state === 'terminal')) {
-      throw new ExecutionError(
-        activeTask.state === 'terminal' ? 'task-terminal' : 'invalid-transition',
-        `task '${activeTask.taskId}' is '${activeTask.state}' and cannot execute commands`,
-      )
+    if (activeTask !== undefined) {
+      if (activeTask.orgId !== ctx.orgId) {
+        throw new AuthorityError(
+          'scope-mismatch',
+          `task '${activeTask.taskId}' belongs to org '${activeTask.orgId}', not '${ctx.orgId}'`,
+        )
+      }
+      if (activeTask.state === 'external_outcome_unknown') {
+        throw new ExecutionError(
+          'reconciliation-required',
+          `task '${activeTask.taskId}' has external_outcome_unknown and cannot execute commands until reconciled`,
+        )
+      }
+      if (activeTask.state === 'cancel_requested' || activeTask.state === 'terminal') {
+        throw new ExecutionError(
+          activeTask.state === 'terminal' ? 'task-terminal' : 'invalid-transition',
+          `task '${activeTask.taskId}' is '${activeTask.state}' and cannot execute commands`,
+        )
+      }
     }
     const liveLease = activeTask !== undefined && activeTask.leaseId !== null && activeTask.leaseExpiresAt !== null
       ? { leaseId: activeTask.leaseId, fencingToken: activeTask.fencingToken, expiresAt: activeTask.leaseExpiresAt }
@@ -582,6 +602,7 @@ export async function reconcileUnknownCommand<S extends ExecutionDomainSpec>(
     }
     const outboxEventIds = existing.receipt.status === 'rejected' ? [] : existing.receipt.outboxEventIds
     const outboxTable = scopedExecTx(tx, 'outbox', input.spaceId)
+    const acksTable = scopedExecTx(tx, 'outbox_acks', input.spaceId)
     for (const eventId of outboxEventIds) {
       const event = outboxTable.get(eventId)
       if (event === undefined) continue
@@ -594,11 +615,12 @@ export async function reconcileUnknownCommand<S extends ExecutionDomainSpec>(
           deliveredBy: input.reconciledBy,
         })
       } else {
-        outboxTable.put(eventId, {
-          ...event,
-          status: 'pending',
-          lastError: input.note,
-        })
+        // Supersede the unapplied outbox record alongside deleting the idempotency entry so an
+        // explicit retry emits a single clean event without firing the stale pre-reconciliation row.
+        outboxTable.delete(eventId)
+        for (const [ackKey, ack] of [...acksTable.entries()]) {
+          if (ack.eventId === eventId) acksTable.delete(ackKey)
+        }
       }
     }
 
@@ -666,11 +688,13 @@ export interface OutboxDeliverySummary {
 }
 
 /**
- * Deliver pending space-scoped outbox events once per consumer identity.
- * Acknowledgments commit only after `handler` succeeds, so crashes replay safely
- * without duplicating acknowledged events. Throwing {@link ExternalOutcomeUnknownError}
- * marks the event (and its idempotency entry) `external_outcome_unknown` and stops
- * automatic replay until reconciled.
+ * Deliver pending space-scoped outbox events once and persist consumer acknowledgments.
+ * Skips events already marked `'delivered'` (including those resolved via
+ * `'confirmed-applied'` reconciliation) or `'external_outcome_unknown'`, plus events
+ * already acknowledged by `consumerId`. Acknowledgments commit only after `handler`
+ * succeeds, so crashes replay safely without duplicating delivered events. Throwing
+ * {@link ExternalOutcomeUnknownError} marks the event (and its idempotency entry)
+ * `external_outcome_unknown` and stops automatic replay until reconciled.
  * @param domain - open execution domain.
  * @param input - space scope, stable consumer id, clock, and idempotent delivery handler.
  * @returns summary of delivered, skipped, unknown-outcome, and failed events.
@@ -697,6 +721,10 @@ export async function deliverPendingOutbox<S extends ExecutionDomainSpec>(
 
   for (const event of pending) {
     if (event.status === 'external_outcome_unknown') continue
+    if (event.status === 'delivered') {
+      skippedAcked.push(event.eventId)
+      continue
+    }
     const ackKey = scopedKey(input.consumerId, event.eventId)
     if (acks.get(ackKey) !== undefined) {
       skippedAcked.push(event.eventId)
@@ -803,8 +831,22 @@ export async function acquireOrRenewLease<S extends ExecutionDomainSpec>(
       return created
     }
 
+    if (existing.orgId !== input.orgId) {
+      throw new AuthorityError(
+        'scope-mismatch',
+        `task '${input.taskId}' belongs to org '${existing.orgId}', not '${input.orgId}'`,
+      )
+    }
+
     if (existing.state === 'terminal') {
       throw new ExecutionError('task-terminal', `task '${input.taskId}' is already terminal`)
+    }
+
+    if (existing.state === 'external_outcome_unknown') {
+      throw new ExecutionError(
+        'reconciliation-required',
+        `task '${input.taskId}' has external_outcome_unknown and cannot be leased until reconciled`,
+      )
     }
 
     const active = existing.leaseExpiresAt !== null && existing.leaseExpiresAt > input.nowMs

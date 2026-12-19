@@ -494,7 +494,20 @@ describe('idempotent execution, transactional outbox, revocation, and reconcilia
     })
     expect(replayAfterReconcile).toMatchObject({ status: 'applied', replayed: true, resourceVersion: 7 })
 
-    // confirmed-not-applied clears the blocked idempotency entry so an explicit retry can run cleanly.
+    // Reconciled confirmed-applied marks outbox delivered; deliverPendingOutbox must NOT re-invoke handler.
+    const confirmedHandler = vi.fn(async () => {})
+    const afterConfirmed = await deliverPendingOutbox(domain, {
+      spaceId: activeCtx.spaceId,
+      consumerId: 'stripe-adapter-second',
+      deliveredBy: PrincipalId('worker-2'),
+      nowMs: 1_420,
+      handler: confirmedHandler,
+    })
+    expect(afterConfirmed.skippedAcked).toContain('evt-ext')
+    expect(confirmedHandler).not.toHaveBeenCalled()
+
+    // confirmed-not-applied clears both the blocked idempotency entry and the stale outbox row
+    // so an explicit retry emits only its fresh event without firing stale evt-retry.
     const retryCtx = makeCtx({ idempotencyKey: IdempotencyKey('idem-retry') })
     await executeIdempotentCommand({
       domain,
@@ -528,6 +541,15 @@ describe('idempotent execution, transactional outbox, revocation, and reconcilia
       note: 'provider confirmed absent',
       nowMs: 1_600,
     })
+    const staleEvents: string[] = []
+    await deliverPendingOutbox(domain, {
+      spaceId: retryCtx.spaceId,
+      consumerId: 'mail-adapter',
+      deliveredBy: PrincipalId('worker-1'),
+      nowMs: 1_610,
+      handler: async (event) => { staleEvents.push(event.eventId) },
+    })
+    expect(staleEvents).toEqual([])
     const retried = await executeIdempotentCommand({
       domain,
       ctx: retryCtx,
@@ -539,9 +561,37 @@ describe('idempotent execution, transactional outbox, revocation, and reconcilia
         activeGrant: makeGrant(),
       },
       snapshot: { targetDigest: TargetDigest('sha256:s3'), policyRevision: retryCtx.policyRevision, resourceVersion: retryCtx.resourceVersion, nowMs: 1_650 },
-      mutate: () => ({ result: { sent: true }, nextResourceVersion: ResourceVersion(3), outboxEvents: [] }),
+      mutate: () => ({
+        result: { sent: true },
+        nextResourceVersion: ResourceVersion(3),
+        outboxEvents: [{ eventId: OutboxEventId('evt-retry-v2'), topic: 'mail.send', payload: {} }],
+      }),
     })
     expect(retried).toMatchObject({ status: 'applied', applied: true, replayed: false, resourceVersion: 3 })
+    const retriedEvents: string[] = []
+    await deliverPendingOutbox(domain, {
+      spaceId: retryCtx.spaceId,
+      consumerId: 'mail-adapter',
+      deliveredBy: PrincipalId('worker-1'),
+      nowMs: 1_660,
+      handler: async (event) => { retriedEvents.push(event.eventId) },
+    })
+    expect(retriedEvents).toEqual(['evt-retry-v2'])
+
+    // Cross-org collision inside the same spaceId fails closed with scope-mismatch.
+    await expect(executeIdempotentCommand({
+      domain,
+      ctx: makeCtx({ orgId: OrgId('org-other'), idempotencyKey: retryCtx.idempotencyKey }),
+      payload: { op: 'notify' },
+      expected: {
+        targetDigest: TargetDigest('sha256:s3'),
+        policyRevision: retryCtx.policyRevision,
+        resourceVersion: retryCtx.resourceVersion,
+        activeGrant: makeGrant({ orgId: OrgId('org-other') }),
+      },
+      snapshot: { targetDigest: TargetDigest('sha256:s3'), policyRevision: retryCtx.policyRevision, resourceVersion: retryCtx.resourceVersion, nowMs: 1_670 },
+      mutate: () => ({ result: null, nextResourceVersion: ResourceVersion(4), outboxEvents: [] }),
+    })).rejects.toMatchObject({ name: 'AuthorityError', code: 'scope-mismatch' })
   })
 })
 
@@ -622,7 +672,7 @@ describe('long-task state machine, generational leases, and cancellation propaga
       mutate: () => ({ result: null, nextResourceVersion: ResourceVersion(2), outboxEvents: [] }),
     })).rejects.toMatchObject({ name: 'ExecutionError', code: 'invalid-transition' })
 
-    // Transition cancel_requested -> external_outcome_unknown -> direct transition rejected -> reconcileTaskOutcome -> terminal.
+    // Transition cancel_requested -> external_outcome_unknown -> direct transition, lease takeover, and command execution all blocked.
     const unknown = await transitionTask(domain, {
       spaceId, taskId, leaseId: LeaseId('lease-2'), fencingToken: FencingToken(2), expectedSeq: TaskSeq(6), to: 'external_outcome_unknown', nowMs: 2_300,
     })
@@ -630,6 +680,33 @@ describe('long-task state machine, generational leases, and cancellation propaga
     await expect(transitionTask(domain, {
       spaceId, taskId, leaseId: LeaseId('lease-2'), fencingToken: FencingToken(2), expectedSeq: TaskSeq(7), to: 'terminal', nowMs: 2_350,
     })).rejects.toMatchObject({ code: 'reconciliation-required' })
+    await expect(acquireOrRenewLease(domain, {
+      orgId, spaceId, taskId, holderId: PrincipalId('worker-3'), leaseId: LeaseId('lease-3'), ttlMs: 1_000, nowMs: 9_000,
+    })).rejects.toMatchObject({ code: 'reconciliation-required' })
+    await expect(acquireOrRenewLease(domain, {
+      orgId: OrgId('org-other'), spaceId, taskId, holderId: PrincipalId('worker-3'), leaseId: LeaseId('lease-3'), ttlMs: 1_000, nowMs: 9_000,
+    })).rejects.toMatchObject({ name: 'AuthorityError', code: 'scope-mismatch' })
+    await expect(executeIdempotentCommand({
+      domain,
+      ctx: makeCtx({ idempotencyKey: IdempotencyKey('idem-after-unknown') }),
+      payload: { step: 3 },
+      expected: {
+        targetDigest: TargetDigest('sha256:c1'),
+        policyRevision: PolicyRevision('pol-1'),
+        resourceVersion: ResourceVersion(1),
+        leaseId: LeaseId('lease-2'),
+        fencingToken: FencingToken(2),
+        activeGrant: makeGrant(),
+      },
+      snapshot: {
+        targetDigest: TargetDigest('sha256:c1'),
+        policyRevision: PolicyRevision('pol-1'),
+        resourceVersion: ResourceVersion(1),
+        nowMs: 2_360,
+      },
+      taskId,
+      mutate: () => ({ result: null, nextResourceVersion: ResourceVersion(2), outboxEvents: [] }),
+    })).rejects.toMatchObject({ name: 'ExecutionError', code: 'reconciliation-required' })
 
     const terminal = await reconcileTaskOutcome(domain, {
       spaceId, taskId, reconciledBy: PrincipalId('ops-1'), sourceTrust: 'verified', note: 'remote subprocess confirmed killed', nowMs: 2_400,
