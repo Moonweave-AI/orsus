@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from 'node:fs'
-import { lstat, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
@@ -22,8 +22,8 @@ import {
 } from './plugins.ts'
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, assertDisabledSkillOverridesReadable, canonicalSkillDir,
-  disabledOverridesPath, formatCanonicalSkillMarkdown, removeCanonicalSkillDir,
-  resolveOrsusHomeDir, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
+  disabledOverridesPath, formatCanonicalSkillMarkdown, restoreDisabledOverridesIfChanged,
+  resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
   writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
 import {
@@ -1747,11 +1747,14 @@ async function installNormalizedSkills(
         approvedBy: actor.id,
       })
 
-    // Validate disabled overrides before mutating SKILL.md, and roll back disk state if override writing fails.
+    // Validate disabled overrides before mutating SKILL.md, and roll back only resources created or replaced here.
     await assertDisabledSkillOverridesReadable(orsusHome)
     const skillDir = canonicalSkillDir(plan.slug, orsusHome)
     const existingSkillFile = join(skillDir, 'SKILL.md')
+    const dirExistedBefore = existsSync(skillDir)
     const priorSkillText = existsSync(existingSkillFile) ? await readFile(existingSkillFile, 'utf8') : undefined
+    const disabledFile = disabledOverridesPath(orsusHome)
+    const priorDisabledText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
     const written = await writeCanonicalSkillFile({
       slug: plan.slug,
       description: plan.description,
@@ -1767,8 +1770,8 @@ async function installNormalizedSkills(
     try {
       await writeDisabledSkillOverride(plan.slug, false, orsusHome)
     } catch (error: unknown) {
-      if (priorSkillText !== undefined) await writeFile(existingSkillFile, priorSkillText, 'utf8')
-      else await removeCanonicalSkillDir(plan.slug, orsusHome)
+      await rollbackWrittenSkillFile(skillDir, existingSkillFile, dirExistedBefore, priorSkillText)
+      await restoreDisabledOverridesIfChanged(disabledFile, priorDisabledText)
       throw error
     }
 

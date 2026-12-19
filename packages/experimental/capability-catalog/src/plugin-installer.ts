@@ -104,7 +104,7 @@ function assertGrantCompleted(outcome: ResidentGrantOutcome | void, name: string
  */
 export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityInstaller {
   const mounted = new WeakMap<Agent, Map<string, OverlayRows>>()
-  const pendingGrants = new Set<string>()
+  const pendingGrants = new Map<string, { readonly version: string; readonly digest: string | undefined }>()
   let pending: Promise<unknown> = Promise.resolve()
   // The package and overlay layer can be shared by concurrent calls. A rollback must finish before the next install.
   const serial = (work: () => Promise<InstalledPackage>): Promise<InstalledPackage> => {
@@ -165,16 +165,32 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
       signal.throwIfAborted()
       if (own || existing?.enabled === true) {
-        if (ports.grantResidents !== undefined && (pendingGrants.has(grantKey) || (existing?.enabled === true && !own))) {
-          const hadPending = pendingGrants.has(grantKey)
+        const pendingGrant = pendingGrants.get(grantKey)
+        if (ports.grantResidents !== undefined && (pendingGrant !== undefined || (existing?.enabled === true && !own))) {
+          if (existing === undefined || existing.version !== version) {
+            throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
+              en: `The installed ${name} is version ${existing?.version ?? 'unknown'}, not the approved ${version}; nothing changed.`,
+              zh: `已安装的 ${name} 版本为 ${existing?.version ?? '未知'}，不是获批的 ${version}，未做任何更改。`,
+            })
+          }
+          if (pendingGrant !== undefined) {
+            if (pendingGrant.version !== version || pendingGrant.digest !== digest) {
+              throw mismatch(name, 'the pending grant was created for a different version or content pin')
+            }
+            if (digest !== undefined && !manager.verifyBundlePin(name, digest)) {
+              throw mismatch(name, 'the installed package is not the pinned content')
+            }
+          } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
+            throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
+          }
           const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), request)
           if (outcome?.status === 'pending-approval') {
-            pendingGrants.add(grantKey)
+            pendingGrants.set(grantKey, { version, digest })
             throw pendingApprovalError(name, version, outcome.pendingDraftIds)
           }
-          if (hadPending || (outcome !== undefined && outcome.amendedCount > 0)) {
+          if (pendingGrant !== undefined || (outcome !== undefined && outcome.amendedCount > 0)) {
             pendingGrants.delete(grantKey)
-            return { packageName: name, version }
+            return { packageName: name, version: existing.version }
           }
         }
         throw installFailure('CAPABILITY_ALREADY_INSTALLED', {
@@ -236,7 +252,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
           throw error
         }
         if (grantOutcome?.status === 'pending-approval') {
-          pendingGrants.add(grantKey)
+          pendingGrants.set(grantKey, { version, digest })
           throw pendingApprovalError(name, version, grantOutcome.pendingDraftIds)
         }
         pendingGrants.delete(grantKey)
@@ -393,6 +409,7 @@ export interface ResidentGrantScope {
 
 /** Structural subset of `ctx.residents` used to grant installed plugin targets, MCP servers, and skills to active Residents. */
 export interface ResidentGrantPort {
+  resolveAgentSpace?(sessionId: string): { readonly residentId: string; readonly spaceId: string }
   grantPlugins(targets: readonly string[], spaceId?: string, scope?: ResidentGrantScope): Promise<ResidentGrantOutcome | void>
   grantMcpServer(serverName: string, spaceId?: string, scope?: ResidentGrantScope): Promise<ResidentGrantOutcome | void>
   grantSkill(skillSlug: string, spaceId?: string, scope?: ResidentGrantScope): Promise<ResidentGrantOutcome | void>
@@ -651,7 +668,12 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         ? { approverId }
         : { approverId, sessionId: request.agent.id }
       const workspace = ports.workspaceDomain()
-      const spaceId = ports.defaultSpaceId()
+      let spaceId = ports.defaultSpaceId()
+      if (request.scope === 'agent') {
+        // Resolve the session's owning resident and space before any workspace or config mutation.
+        const resolved = ports.residentGrants?.()?.resolveAgentSpace?.(request.agent.id)
+        if (resolved !== undefined) spaceId = resolved.spaceId
+      }
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
         const outcome = await workspace.act(
@@ -755,7 +777,12 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         : { approverId, sessionId: request.agent.id }
       const skillSlug = sanitizeSkillSlug(entry.name)
       const workspace = ports.workspaceDomain()
-      const spaceId = ports.defaultSpaceId()
+      let spaceId = ports.defaultSpaceId()
+      if (request.scope === 'agent') {
+        // Resolve the session's owning resident and space before any workspace or SKILL.md mutation.
+        const resolved = ports.residentGrants?.()?.resolveAgentSpace?.(request.agent.id)
+        if (resolved !== undefined) spaceId = resolved.spaceId
+      }
       const externalSpec = entry.installTarget?.spec.trim()
 
       if (workspace !== undefined && spaceId !== undefined) {
@@ -966,6 +993,9 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
   ): Promise<ResidentGrantOutcome> => {
     const residents = readResidents()
     if (residents === undefined || typeof residents.amendCharter !== 'function') {
+      if (scope?.residentId !== undefined || scope?.sessionId !== undefined) {
+        throw new Error('Capability grant for an agent-scoped resident requires residents service with amendCharter.')
+      }
       return { status: 'granted', amendedCount: 0, pendingDraftIds: [] }
     }
     let amendedCount = 0
@@ -1017,6 +1047,7 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
           title: current.name,
           body: draftBody,
           section: AGENT_APPROVAL_SECTION,
+          spaceId: current.charter.personaPage.spaceId,
           basis: { trigger },
         })
         pendingDraftIds.push(created.id)
@@ -1049,6 +1080,22 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
     }
   }
   return {
+    resolveAgentSpace(sessionId: string): { readonly residentId: string; readonly spaceId: string } {
+      const residents = readResidents()
+      if (residents === undefined) {
+        throw new Error(`Capability grant session '${sessionId}' cannot be resolved because residents service is unavailable.`)
+      }
+      const matches = resolveTargetResidents(residents, undefined, { sessionId })
+      const first = matches[0]
+      if (first === undefined) {
+        throw new Error(`Capability grant session '${sessionId}' did not resolve to any active resident.`)
+      }
+      const targetSpace = first.charter.personaPage.spaceId
+      if (matches.some(match => match.charter.personaPage.spaceId !== targetSpace)) {
+        throw new Error(`Capability grant session '${sessionId}' belongs to active residents in multiple spaces.`)
+      }
+      return { residentId: first.id, spaceId: targetSpace }
+    },
     grantPlugins: (targets, spaceId, scope) => amendEach(spaceId, (current) => {
       const caps = current.charter.capabilities
       if (caps === undefined || targets.length === 0) return undefined

@@ -597,18 +597,23 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   transport.onclose = () => {
     stopped = true
     stopping = true
-    if (!disposing) {
-      for (const entry of foregroundTasks.values()) {
-        if (entry.disconnectRecorded) continue
-        entry.disconnectRecorded = true
-        if (entry.call !== undefined) entry.call.disconnectedTaskId = entry.seed.taskId
-        recordOutcomeUnknown(entry.seed, entry.rawName, 'disconnect')
+    try {
+      if (!disposing) {
+        for (const entry of foregroundTasks.values()) {
+          if (entry.disconnectRecorded) continue
+          entry.disconnectRecorded = true
+          if (entry.call !== undefined) entry.call.disconnectedTaskId = entry.seed.taskId
+          recordOutcomeUnknown(entry.seed, entry.rawName, 'disconnect')
+        }
       }
+    } catch (error: unknown) {
+      ctx.logger.warn(`mcp-client(${serverName}): failed to persist disconnect outcome: ${String(error)}`)
+    } finally {
+      for (const { controller } of requests.values()) controller.abort()
+      for (const driver of backgroundDrivers) driver.abort('disconnect')
+      disconnected.abort()
+      close?.()
     }
-    for (const { controller } of requests.values()) controller.abort()
-    for (const driver of backgroundDrivers) driver.abort('disconnect')
-    disconnected.abort()
-    close?.()
   }
 
   function validateTaskSeed(

@@ -441,4 +441,201 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       await rm(tempHome, { recursive: true, force: true })
     }
   })
+
+  it('routes agent-scoped MCP/skill installs to owning Space B before mutation and stamps draft spaceId (Q02-07, Q02-R2-GRANT-COMPLETION)', async () => {
+    const agentB = fakeAgent().agent
+    const sessB = agentB.id
+    const ctx = new Context()
+    const resB = {
+      id: 'res-b',
+      name: 'Bea',
+      state: 'active',
+      charterRevision: 1,
+      charter: {
+        personaPage: { spaceId: 'sp-b', pageId: 'pg-b' },
+        autonomy: { workforce: 3 },
+        capabilities: { skills: [], plugins: [], mcpServers: [], pluginPermissions: {} },
+      },
+    }
+    ctx.provide('residents' as never, {
+      list: () => [resB],
+      get: (id: string) => (id === 'res-b' ? resB : undefined),
+      threads: (id: string) => (id === 'res-b' ? [{ sessionId: sessB }] : []),
+      amendCharter: vi.fn(),
+    } as never)
+    const posted: Array<{ spaceId?: string; body: string }> = []
+    ctx.provide('humanInbox' as never, {
+      list: () => ({ items: posted, total: posted.length }),
+      post: vi.fn(async (draft: { spaceId?: string; body: string }) => {
+        posted.push(draft)
+        return { id: 'draft-b', state: 'open', ...draft }
+      }),
+      audit: () => [],
+    } as never)
+
+    const bridge = createResidentGrantBridge(ctx)
+    const actSpaces: string[] = []
+    const workspace = {
+      act: vi.fn(async (_name: string, _input: Record<string, unknown>, actor: { spaceId: string }) => {
+        actSpaces.push(actor.spaceId)
+        return { ok: true }
+      }),
+      get: () => undefined,
+    }
+    const mcpInstaller = createMcpInstaller({
+      workspaceDomain: () => workspace,
+      configEditor: () => undefined,
+      skills: () => undefined,
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      residentGrants: () => bridge,
+    })
+    await expect(mcpInstaller.install({
+      entry: {
+        ...ENTRY,
+        id: capabilityEntryId('mcp-server', '@acme/mcp-b', '1.0.0'),
+        kind: 'mcp-server',
+        name: '@acme/mcp-b',
+        digest: undefined,
+        installTarget: { spec: 'https://b.example/mcp' },
+      },
+      scope: 'agent',
+      agent: agentB,
+      approver: { kind: 'human', id: 'owner-b' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+    expect(actSpaces).toEqual(['sp-b'])
+    expect(posted).toHaveLength(1)
+    expect(posted[0]?.spaceId).toBe('sp-b')
+
+    const skillInstaller = createSkillInstaller({
+      workspaceDomain: () => workspace,
+      configEditor: () => undefined,
+      skills: () => ({ get: async () => ({ content: '# B skill', description: 'B' }) }),
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      residentGrants: () => bridge,
+    })
+    await expect(skillInstaller.install({
+      entry: {
+        ...ENTRY,
+        id: capabilityEntryId('skill', 'skill-b', '1.0.0'),
+        kind: 'skill',
+        name: 'skill-b',
+        digest: undefined,
+      },
+      scope: 'agent',
+      agent: agentB,
+      approver: { kind: 'human', id: 'owner-b' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+    expect(actSpaces).toEqual(['sp-b', 'sp-b'])
+    expect(posted[1]?.spaceId).toBe('sp-b')
+
+    // Missing residents service fails closed before any workspace mutation on agent scope.
+    const emptyCtx = new Context()
+    const emptyBridge = createResidentGrantBridge(emptyCtx)
+    const untouchedAct = vi.fn(async () => ({ ok: true }))
+    const failMcp = createMcpInstaller({
+      workspaceDomain: () => ({ act: untouchedAct }),
+      configEditor: () => undefined,
+      skills: () => undefined,
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      residentGrants: () => emptyBridge,
+    })
+    await expect(failMcp.install({
+      entry: {
+        ...ENTRY,
+        id: capabilityEntryId('mcp-server', '@acme/mcp-miss', '1.0.0'),
+        kind: 'mcp-server',
+        name: '@acme/mcp-miss',
+        digest: undefined,
+        installTarget: { spec: 'https://miss.example/mcp' },
+      },
+      scope: 'agent',
+      agent: agentB,
+      approver: { kind: 'human', id: 'owner-b' },
+    }, new AbortController().signal)).rejects.toThrow(/residents service is unavailable/i)
+    expect(untouchedAct).not.toHaveBeenCalled()
+    await expect(emptyBridge.grantPlugins(['@test/plugin'], undefined, { approverId: 'owner-b', sessionId: sessB }))
+      .rejects.toThrow(/residents service with amendCharter/i)
+  })
+
+  it('rejects pending-grant retry when requested version or content pin differs from installed bundle (Q02-R3-GRANT-RETRY-VERSION)', async () => {
+    const pinA = `git:${'a'.repeat(40)}`
+    const pinB = `git:${'b'.repeat(40)}`
+    const amendCharter = vi.fn(async () => undefined)
+    const installedVersion = '1.0.0'
+    const installedPin = pinA
+    let placed = false
+    const manager: PluginManagerPort = {
+      listBundles: async () => placed
+        ? [{
+          name: 'diagram-kit',
+          installed: true,
+          enabled: true,
+          version: installedVersion,
+          official: false,
+          availability: 'profile',
+          optional: false,
+          removable: true,
+          rows: [],
+          overrides: [],
+          profileOverrides: [],
+        }]
+        : [],
+      installBundle: async (spec: string) => {
+        placed = true
+        return { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: 'diagram-kit', version: installedVersion }
+      },
+      removeBundle: async () => ({ changed: true, application: 'applied', stage: 'remove', target: 'diagram-kit' }),
+      setBundleEnabled: async () => ({ changed: true, application: 'applied', stage: 'enable', target: 'diagram-kit' }),
+      cancelInstall: async () => ({ status: 'cancelled' }),
+      verifyBundlePin: (_name, pin) => pin === installedPin,
+      scopedRows: () => [{ id: 'row-1', name: 'diagram-kit-plugin' }],
+    }
+    let approved = false
+    const installer = createPluginInstaller({
+      manager: () => manager,
+      presets: () => undefined,
+      grantResidents: async () => {
+        if (!approved) return { status: 'pending-approval', amendedCount: 0, pendingDraftIds: ['draft-v1'] }
+        await amendCharter()
+        return { status: 'granted', amendedCount: 1, pendingDraftIds: [] }
+      },
+    })
+    const agent = fakeAgent().agent
+    const reqV1 = {
+      entry: { ...ENTRY, id: capabilityEntryId('plugin', 'diagram-kit', '1.0.0'), version: '1.0.0', digest: pinA },
+      scope: 'deployment' as const,
+      agent,
+      approver: { kind: 'human' as const, id: 'owner-1' },
+    }
+    await expect(installer.install(reqV1, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+    approved = true
+
+    const reqV2 = {
+      ...reqV1,
+      entry: { ...ENTRY, id: capabilityEntryId('plugin', 'diagram-kit', '2.0.0'), version: '2.0.0', digest: pinA },
+    }
+    await expect(installer.install(reqV2, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
+    expect(amendCharter).not.toHaveBeenCalled()
+
+    const reqChangedPin = {
+      ...reqV1,
+      entry: { ...ENTRY, id: capabilityEntryId('plugin', 'diagram-kit', '1.0.0'), version: '1.0.0', digest: pinB },
+    }
+    await expect(installer.install(reqChangedPin, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
+    expect(amendCharter).not.toHaveBeenCalled()
+
+    // Exact matching version and pin completes cleanly.
+    await expect(installer.install(reqV1, new AbortController().signal))
+      .resolves.toEqual({ packageName: 'diagram-kit', version: '1.0.0' })
+    expect(amendCharter).toHaveBeenCalledOnce()
+  })
 })

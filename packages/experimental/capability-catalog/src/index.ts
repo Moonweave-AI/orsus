@@ -389,12 +389,17 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
       approvals.clear()
     }
     yield ctx.provide('capabilityInstalls', installs)
+    const hasResidentSurface = (): boolean => (
+      ctx.get('residents' as string) !== undefined
+      || ctx.get('workspaceDomain' as string) !== undefined
+    )
     const residentGrants = createResidentGrantBridge(ctx)
-    const canonicalPorts = createCanonicalPorts(ctx, residentGrants)
+    const canonicalPorts = createCanonicalPorts(ctx, residentGrants, hasResidentSurface)
     yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
       grantResidents: (targets, request) => {
+        if (!hasResidentSurface()) return Promise.resolve(undefined)
         if (request.approver === undefined) {
           return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
             en: `Granting plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
@@ -429,7 +434,11 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
   }, 'capability-catalog.service')
 }
 
-function createCanonicalPorts(ctx: Context, residentGrants: ReturnType<typeof createResidentGrantBridge>): CanonicalInstallerPorts {
+function createCanonicalPorts(
+  ctx: Context,
+  residentGrants: ReturnType<typeof createResidentGrantBridge>,
+  hasResidentSurface: () => boolean,
+): CanonicalInstallerPorts {
   const readWorkspaceDomain = (): WorkspaceDomainInstallPort | undefined => {
     const raw: unknown = ctx.get('workspaceDomain' as string)
     if (typeof raw !== 'object' || raw === null || !('act' in raw) || typeof raw.act !== 'function') return undefined
@@ -468,7 +477,7 @@ function createCanonicalPorts(ctx: Context, residentGrants: ReturnType<typeof cr
     },
     defaultSpaceId,
     defaultApproverId,
-    residentGrants: () => residentGrants,
+    residentGrants: () => (hasResidentSurface() ? residentGrants : undefined),
   }
 }
 
