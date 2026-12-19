@@ -429,6 +429,39 @@ describe('DesktopPool with the environment display', () => {
     expect(closedWhenReopened).toBe(1)
     await rig.pool.dispose()
   })
+
+  it('defers idle stop while an approval hold is active and re-arms once released', async () => {
+    const rig = createRig()
+    await drive(rig, useOnce(rig))
+    const releaseA = rig.pool.hold(ENVIRONMENT, 'pending-approval')
+    const releaseB = rig.pool.hold(ENVIRONMENT, 'takeover')
+    expect(rig.pool.holdCount(ENVIRONMENT)).toBe(2)
+
+    await rig.clock.advance(rig.config.idleStopMs + 600_000)
+    expect(rig.worlds[0]?.closed).toBe(0)
+
+    releaseA()
+    releaseA()
+    expect(rig.pool.holdCount(ENVIRONMENT)).toBe(1)
+    await rig.clock.advance(rig.config.idleStopMs + 100)
+    expect(rig.worlds[0]?.closed).toBe(0)
+
+    releaseB()
+    expect(rig.pool.holdCount(ENVIRONMENT)).toBe(0)
+    await rig.clock.advance(rig.config.idleStopMs)
+    await drive(rig, Promise.resolve())
+    expect(rig.worlds[0]?.closed).toBe(1)
+    await rig.pool.dispose()
+  })
+
+  it('still stops a held stack unconditionally on pool dispose', async () => {
+    const rig = createRig()
+    await drive(rig, useOnce(rig))
+    const release = rig.pool.hold(ENVIRONMENT, 'pending-approval')
+    await rig.pool.dispose()
+    expect(rig.worlds[0]?.closed).toBe(1)
+    release()
+  })
 })
 
 describe('planStack with a shared display', () => {

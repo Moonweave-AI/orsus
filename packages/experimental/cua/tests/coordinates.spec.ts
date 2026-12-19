@@ -115,3 +115,28 @@ it('maps fullDisplay coordinates in absolute pixels and relative thousandths and
   expect(() => coordinates.parameters(Request.parse({ method: 'click', params: { x: 10, y: 10 } }))).toThrow('SCREENSHOT_REQUIRED')
   expect(coordinates.parameters(Request.parse({ method: 'click', params: { x: 500, y: 500, relative: true } }))).toEqual({ x: 640, y: 360 })
 })
+
+it('rejects pointer coordinates with STALE_SNAPSHOT on display, DPR (scaleFactor), or generation drift', () => {
+  const coordinates = new CuaCoordinates()
+  coordinates.screenshot(handle, 7, window().bounds, { width: 640, height: 480 }, {
+    displayId: 'disp-1',
+    scaleFactor: 1,
+    generation: 3,
+  })
+  expect(coordinates.parameters(call('click', { x: 100, y: 100 }), {
+    displayId: 'disp-1',
+    scaleFactor: 1,
+    generation: 3,
+  })).toMatchObject({ x: 100, y: 100 })
+  expect(() => coordinates.parameters(call('click', { x: 100, y: 100 }), { displayId: 'disp-2' })).toThrow('STALE_SNAPSHOT')
+  expect(() => coordinates.parameters(call('click', { x: 100, y: 100 }), { scaleFactor: 2 })).toThrow('STALE_SNAPSHOT')
+  expect(() => coordinates.parameters(call('click', { x: 100, y: 100 }), { generation: 4 })).toThrow('STALE_SNAPSHOT')
+
+  coordinates.observe(handle, [window()], undefined, { displayId: 'disp-1', scaleFactor: 2, generation: 3 })
+  expect(() => coordinates.parameters(call('click', { x: 100, y: 100 }))).toThrow('STALE_SNAPSHOT')
+
+  coordinates.screenshotDisplay('ext-1', { width: 1440, height: 900 }, { width: 1440, height: 900 }, { scaleFactor: 1, generation: 5 })
+  coordinates.observeDisplay('ext-1', { width: 1440, height: 900 }, { scaleFactor: 2, generation: 5 })
+  expect(() => coordinates.parameters(Request.parse({ method: 'click', params: { displayId: 'ext-1', x: 10, y: 10 } })))
+    .toThrow('STALE_SNAPSHOT')
+})
