@@ -30,7 +30,7 @@ async function group(h: ChatHarness): Promise<ChatChannel> {
 
 describe('createGroup', () => {
   it('reports the configured limits', async () => {
-    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 })
+    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 })
   })
 
   it('stores trimmed rules with the creator first and a durable group scope', async () => {
@@ -409,6 +409,8 @@ describe('handoffs', () => {
     expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('needs-you')
     await h.bus.send(h.agentB, { to: h.agentA, act: 'inform', content: 'again', threadId: first.thread.id })
     await h.bus.send(h.agentA, { to: h.agentB, act: 'inform', content: 'again', threadId: first.thread.id })
+    await h.bus.send(h.agentB, { to: h.agentA, act: 'inform', content: 'again', threadId: first.thread.id })
+    await h.bus.send(h.agentA, { to: h.agentB, act: 'inform', content: 'again', threadId: first.thread.id })
     await h.bus.send(h.agentB, { to: h.agentA, act: 'inform', content: 'again', threadId: first.thread.id }).catch(() => undefined)
     expect(h.chat.handoffs(channel.id, h.human)[0]?.state).toBe('capped')
     const other = await h.bus.openThread(h.agentB, { topic: 'other', participants: [h.agentA, h.agentB], budgetRef: 'b' })
@@ -433,7 +435,7 @@ describe('handoff edge cases', () => {
     h.ctx.logger.error = ((error: unknown) => { reported.push(error) }) as never
     const frozen = h.bus.freeze.bind(h.bus)
     h.bus.freeze = () => Promise.reject(new Error('bus down'))
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < 6; index++) {
       await h.bus.send(h.agentA, { to: h.agentB, act: 'inform', content: 'more', threadId: thread.id }).catch(() => undefined)
     }
     await new Promise(resolve => setTimeout(resolve, 20))
@@ -458,11 +460,11 @@ describe('handoff edge cases', () => {
     h.bus.freeze = () => Promise.reject(new Error('bus down'))
     const thread = await h.bus.openThread(h.agentA, { topic: 'long', participants: [h.agentA, h.agentB], budgetRef: 'b' })
     await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'q', threadId: thread.id })
-    for (let index = 0; index < 2; index++) {
+    for (let index = 0; index < 3; index++) {
       await h.bus.send(h.agentB, { to: h.agentA, act: 'accept', content: 'a', threadId: thread.id })
       await h.bus.send(h.agentA, { to: h.agentB, act: 'request', content: 'q', threadId: thread.id })
     }
-    expect(h.chat.handoffs(channel.id, h.human)[0]).toMatchObject({ state: 'capped', hops: 5 })
+    expect(h.chat.handoffs(channel.id, h.human)[0]).toMatchObject({ state: 'capped', hops: 7 })
   })
 
   it('keeps version 1 channel rows readable', () => {
@@ -509,7 +511,7 @@ describe('identity grounding and AC3 context curation', () => {
 
 describe('config', () => {
   it('rejects limits outside their range', () => {
-    const valid = { maxGroupRecipients: 6, maxHandoffHops: 4, groupRetentionDays: 30 }
+    const valid = { maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 }
     expect(() => { assertSpaceChatConfig({ ...valid, groupRetentionDays: 0 }) }).toThrow(/groupRetentionDays/)
     expect(() => { assertSpaceChatConfig({ ...valid, maxGroupRecipients: 1 }) }).toThrow(/maxGroupRecipients/)
     expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 0, groupRetentionDays: 30 }) }).toThrow(/maxHandoffHops/)

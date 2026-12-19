@@ -384,12 +384,7 @@ export class TeamService extends Service {
         signal: request.signal,
       })
       this.activity.notify(membership.id)
-      const synthetic = createUserMessage({
-        content,
-        source: { kind: 'agent-message', form: 'relay', senderSessionId: caller.id },
-      })
-      void spawned
-      return { messageId: synthetic.id }
+      return { messageId: spawned.initialMessageId }
     }
     if (target.id === caller.id) throw new TeamError('a Team member cannot message itself', 'TEAM_SELF_MESSAGE')
     const content = [

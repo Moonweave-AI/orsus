@@ -11,7 +11,7 @@ import {
   type EntityFilter, type EntityPage, type EntitySummary, type SemanticField, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
-import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
+import { lookupCollabCoordinator, type CollabCoordinatorHandle } from './mission-scheduler.ts'
 import {
   entityHref, entityOf, guard, humanTitle, idOf, isRetired, looksLikeOpaqueId, nameOf, pageOf, plain, putPatch,
   refOf, refuse, whereText, type CommsContext,
@@ -556,8 +556,9 @@ export function registerMessages(c: CommsContext, workspace: WorkspaceDomainServ
           const posted = await postChat({ routed: false, deferDelivery: true })
           await guard(() => c.chat.markRead(ChannelId(conv), posted.message.id, humanRef))
           await c.floorController?.stopChannel(ChannelId(conv), humanRef)
-          await c.missionScheduler?.stopChannel(ChannelId(conv))
-          if (collab !== undefined && isCollabHandle(collab)) {
+          if (c.missionScheduler !== undefined) {
+            await c.missionScheduler.stopChannel(ChannelId(conv))
+          } else if (collab !== undefined && isCollabHandle(collab)) {
             collab.abortThreadWave(conv, 'Stopped by user.')
           }
           const id = posted.message.id

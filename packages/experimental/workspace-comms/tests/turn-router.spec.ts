@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { SessionId } from '@moonweaveai/orsus-session/types'
-import { lookupCollabCoordinator } from '../src/collab-coordinator.ts'
+import { lookupCollabCoordinator } from '../src/mission-scheduler.ts'
 import { isCollaborativeTaskPrompt, routeGroupTurn, type RoomAgentProfile } from '../src/turn-router.ts'
 import { setup } from './harness.ts'
 

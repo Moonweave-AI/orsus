@@ -340,6 +340,8 @@ export interface SpawnTeammateRequest extends OrgMemberIdentity {
 /** Result after one teammate reaches a durable active or failed edge. */
 export interface SpawnTeammateResult {
   readonly member: TeamMemberView
+  /** Accepted initial prompt message id returned by the subagent runtime. */
+  readonly initialMessageId: MessageId
 }
 
 /** Input for one direct peer-message attempt. */

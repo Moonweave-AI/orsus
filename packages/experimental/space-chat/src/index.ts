@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type {} from '@moonweaveai/orsus-experimental-resident'
-import type {} from '@moonweaveai/orsus-experimental-agent-bus'
+import { DEFAULT_MAX_HOP } from '@moonweaveai/orsus-experimental-agent-bus'
 import type {} from '@moonweaveai/orsus-experimental-duty'
 import type {} from '@moonweaveai/orsus-space'
 import type { BusEnvelope } from './types.ts'
@@ -60,10 +60,10 @@ export interface Config {
 /** Config input as written in cordis.yml. */
 export type ConfigInput = Partial<Config>
 
-/** Loader config validator. */
+/** Loader config validator. Default `maxHandoffHops` aligns with agent-bus {@link DEFAULT_MAX_HOP}. */
 export const Config: z<ConfigInput, Config> = z.object({
   maxGroupRecipients: z.number().step(1).min(2).max(12).default(6),
-  maxHandoffHops: z.number().step(1).min(1).max(20).default(4),
+  maxHandoffHops: z.number().step(1).min(1).max(20).default(DEFAULT_MAX_HOP),
   groupRetentionDays: z.number().step(1).min(1).max(365).default(30),
 })
 
@@ -79,6 +79,90 @@ export function assertSpaceChatConfig(config: Config): void {
   check('maxGroupRecipients', config.maxGroupRecipients, 2, 12)
   check('maxHandoffHops', config.maxHandoffHops, 1, 20)
   check('groupRetentionDays', config.groupRetentionDays, 1, 365)
+}
+
+/** Failed bus-envelope projection retained for ordered replay recovery. */
+export interface EnvelopeProjectionGap {
+  readonly envelope: BusEnvelope
+  readonly error: unknown
+}
+
+/** Per-thread FIFO projection watcher retaining failed envelopes for replay recovery. */
+export interface OrderedProjectionWatcher {
+  /** Enqueue one committed bus envelope in FIFO order for its thread. */
+  enqueue(envelope: BusEnvelope): void
+  /** Return retained failed projections in arrival order. */
+  gaps(): readonly EnvelopeProjectionGap[]
+  /** Replay retained failed projections in order, keeping only items that still fail. */
+  replayGaps(): Promise<number>
+  /** Wait for all queued projections to settle. */
+  drain(): Promise<void>
+  /** Clear pending queues and retained gap entries during plugin disposal. */
+  clear(): void
+}
+
+const MAX_RETAINED_PROJECTION_GAPS = 1000
+
+/**
+ * Create a per-thread FIFO watcher over `project` so concurrent bus envelopes stay ordered
+ * and rejected projections remain replayable instead of vanishing silently.
+ * @param project - async chat projection handler.
+ * @param report - receives each rejected projection error.
+ * @param maxGaps - maximum retained failure gaps before dropping the oldest entry.
+ * @returns ordered projection watcher handle.
+ */
+export function createOrderedProjectionWatcher(
+  project: (envelope: BusEnvelope) => Promise<void>,
+  report: (error: unknown) => void,
+  maxGaps = MAX_RETAINED_PROJECTION_GAPS,
+): OrderedProjectionWatcher {
+  const tails = new Map<string, Promise<void>>()
+  const retained: EnvelopeProjectionGap[] = []
+  const recordGap = (gap: EnvelopeProjectionGap): void => {
+    retained.push(gap)
+    if (retained.length > maxGaps) retained.shift()
+  }
+  const runOne = async (envelope: BusEnvelope): Promise<void> => {
+    try {
+      await project(envelope)
+    } catch (error: unknown) {
+      recordGap({ envelope, error })
+      report(error)
+    }
+  }
+  return {
+    enqueue(envelope) {
+      const key = String(envelope.threadId)
+      const prev = tails.get(key) ?? Promise.resolve()
+      const next = prev.then(() => runOne(envelope))
+      tails.set(key, next)
+      void next.finally(() => {
+        if (tails.get(key) === next) tails.delete(key)
+      })
+    },
+    gaps: () => [...retained],
+    async replayGaps(): Promise<number> {
+      const snapshot = retained.splice(0, retained.length)
+      let replayed = 0
+      for (const gap of snapshot) {
+        try {
+          await project(gap.envelope)
+          replayed += 1
+        } catch (error: unknown) {
+          recordGap({ envelope: gap.envelope, error })
+          report(error)
+        }
+      }
+      return replayed
+    },
+    async drain(): Promise<void> {
+      await Promise.allSettled([...tails.values()])
+    },
+    clear(): void {
+      tails.clear()
+      retained.length = 0
+    },
+  }
 }
 
 /**
@@ -284,17 +368,22 @@ async function start(ctx: Context, config: Config, options: SpaceChatPluginOptio
   )
   await chat.purgeExpiredGroups()
   await chat.retireArchivedAgents()
+  const projectionWatcher = createOrderedProjectionWatcher(
+    item => chat.projectEnvelope(item),
+    (error) => { ctx.logger.error(error) },
+  )
   ctx.effect(function* () {
     yield ctx.agentBus.onEnvelope((envelope) => {
-      watchProjection(item => chat.projectEnvelope(item), envelope, (error) => {
-        ctx.logger.error(error)
-      })
+      projectionWatcher.enqueue(envelope)
     })
     yield ctx.residents.onChange((change) => {
       if (change.kind === 'archived') return chat.retireArchivedAgents().then(() => undefined)
       return undefined
     })
     yield ctx.provide('spaceChat', chat)
-    yield () => { chat.stop() }
+    yield () => {
+      projectionWatcher.clear()
+      chat.stop()
+    }
   }, 'space-chat.service')
 }

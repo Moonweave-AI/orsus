@@ -176,7 +176,8 @@ describe('mission-scheduler', () => {
       residents: { get: (id: string) => ({ id, name: ROSTER.find(r => r.resident === id)?.name ?? id, state: 'active', charter: { personaPage: { spaceId: 'sp-1' } } }) },
       registry: { getPrincipal: () => undefined, listMembers: () => [], listSpaces: () => [] },
       revs: { bump: () => 1 },
-      workspace: { announce: vi.fn() },
+      inbox: { onChange: () => () => {} },
+      workspace: { announce: vi.fn(), registerAction: () => () => {} },
       now: () => 1000,
     } as never as CommsContext
 

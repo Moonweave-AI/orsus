@@ -15,20 +15,37 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-agent'
 import { z } from 'zod'
 import { deliverToAgent } from '@moonweaveai/orsus-experimental-agent-bus'
-import type { MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import type { InboxChange, MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId, TopicKey } from '@moonweaveai/orsus-experimental-resident/types'
 import {
   ChannelId, SpaceChat,
   type ChatDelivery, type ChatFloorState, type ChatMessageId, type ChatMissionDirective, type ChatRef,
 } from '@moonweaveai/orsus-experimental-space-chat'
+import {
+  EntityId,
+  type ActionDefinition, type ActorRef, type CollabCoordinatorService, type CollabDispatchRequest,
+  type CollabHumanDecision, type CollabHumanVerdict, type CollabWaveListener, type CollabWaveMode,
+  type CollabWavePlan, type CollabWaveSnapshot, type CollabWaveStep, type ExecuteWorkNodeRequest,
+  type ResumeHumanStepRequest, type WorkNodeStatus, type WorkspaceDomainService,
+} from '@moonweaveai/orsus-experimental-workspace-domain'
 import { createUserMessage } from '@moonweaveai/orsus-llm'
 import type { Session } from '@moonweaveai/orsus-session'
 import type { SessionEvent, SessionId } from '@moonweaveai/orsus-session/types'
-import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
+import { canTransitionTaskState, FencingToken, type TaskState } from '@moonweaveai/orsus-storage-domain'
+import { extractAssistantText } from './chat-reply-bridge.ts'
+import { bumpPatch, nameOf, plain, refuse, spacesOf, type CommsContext } from './core.ts'
+import { planDynamicWorkSlices } from './dynamic-planner.ts'
 import { GROUP_KIND } from './groups.ts'
 import { invokeCoordinatorJson, resolveCoordinatorModel } from './llm-json.ts'
-import type { RoomAgentProfile } from './turn-router.ts'
+import type { SwarmTimelineQuery, SwarmTimelineResult } from './swarm-history.ts'
+import { filterCuratedTurns, type RecentRoomTurn, type RoomAgentProfile } from './turn-router.ts'
 import type { GroupActiveWave, GroupFloorQueue, GroupWaveStepView } from './types.ts'
+import {
+  COLLAB_INBOX_TRIGGER_PREFIX, MAX_FANOUT_AGENTS, MAX_STEP_SUMMARY_CHARS, MAX_STORED_WAVES,
+  actorRawId, computeWaveStatus, isSettledStepStatus, isTerminalWaveStatus, planCollabWave,
+  snapshotOf, stepPlanFields, toGroupActiveWave, toMemberRef, truncateText, validateWaveDag,
+  type InternalStepState, type InternalWaveRecord, type SessionStepBinding,
+} from './wave-planner.ts'
 
 /** Ground-truth delta obligation required from one dispatched mission turn. */
 export type MissionExpectedDelta = 'chat-reply' | 'tool-grounded-findings' | 'space-artifact'
@@ -138,27 +155,79 @@ export interface StartMissionRequest {
   readonly beforeDeliver?: ((resident: ResidentId) => void) | undefined
 }
 
-/** Live handle of the Cybernetic Blackboard Mission Scheduler. */
+/** Extended dispatch options used by internal message routing to link a stored chat message. */
+export interface CollabDispatchOptions {
+  /** Stored chat message id whose `runs` array records each delivered step. */
+  readonly sourceMessageId?: ChatMessageId | undefined
+}
+
+/** Live collaboration wave handle served by the unified coordinator returned by {@link createMissionScheduler}. */
+export interface CollabCoordinatorHandle extends CollabCoordinatorService {
+  /**
+   * Plan and dispatch a collaboration wave with optional message-linkage metadata.
+   * @param req - collaboration dispatch request.
+   * @param options - optional stored message id linkage.
+   * @returns wave snapshot after initial ready steps are dispatched.
+   */
+  dispatch(req: CollabDispatchRequest, options?: CollabDispatchOptions): Promise<CollabWaveSnapshot>
+  /**
+   * Read per-resident delivery outcomes produced by the initial dispatch of `waveId`.
+   * @param waveId - wave identifier.
+   * @returns recorded delivery outcomes, or an empty list when none exist.
+   */
+  deliveriesForWave(waveId: string): readonly ChatDelivery[]
+  /**
+   * Record an agent's public channel reply text as summary context for its running step in that channel.
+   * @param channelId - channel where the agent posted.
+   * @param residentId - resident id of the posting agent.
+   * @param text - message content posted by the agent.
+   */
+  observeAgentMessage(channelId: string, residentId: string, text: string): void
+  /**
+   * Immediately stop any active non-terminal wave running on `threadId`.
+   * @param threadId - channel or thread id.
+   * @param reason - optional stop reason recorded on cancelled steps.
+   * @returns true when an active wave was stopped.
+   */
+  abortThreadWave(threadId: string, reason?: string): boolean
+  /**
+   * Query the durable Swarm timeline for one Space when `swarmHistory` is mounted.
+   * @param query - time-window and pagination options.
+   * @returns historical bounds, downsampled activity buckets, and paginated records, or undefined when unavailable.
+   */
+  querySwarmTimeline?(query: SwarmTimelineQuery): SwarmTimelineResult
+  /** Remove every event subscription, workspace action, and tracked state. */
+  dispose(): void
+}
+
+/** Live handle of the unified Cybernetic Blackboard & DAG Wave Coordinator. */
 export interface MissionScheduler {
-  /** Start a new mission on `request.channelId`, superseding any prior running mission. */
+  /** Start a new mission on `request.channelId`, superseding any prior running mission or wave. */
   startMission(request: StartMissionRequest): Promise<readonly ChatDelivery[]>
   /** Whether replies from `resident` in `channelId` should be buffered until `turn/end` delta verification. */
   shouldBufferTurn(channelId: string, resident: string): boolean
   /** Record a verified Space/workspace tool side effect observed during a live session. */
   observeToolResult(sessionId: string, channelId: ChannelId, resident: ResidentId, toolName: string, data: unknown): void
-  /** Verify a settled mission turn, triggering up to 2 in-place self-healing retries or releasing verified output. */
+  /** Verify a settled mission turn, rejecting stale fencing tokens without mutating blackboard state. */
   handleTurnSettled(
     sessionId: string,
     channelId: ChannelId,
     resident: ResidentId,
     bufferedText: string,
     metrics: TurnExecutionMetrics,
+    fencingToken?: FencingToken,
   ): Promise<MissionTurnSettlement>
   /** Clear the active tick when the dispatched Resident turn ends with an error or interruption. */
-  handleTurnFailed(sessionId: string, channelId: ChannelId, resident: ResidentId, detail: string): void
+  handleTurnFailed(
+    sessionId: string,
+    channelId: ChannelId,
+    resident: ResidentId,
+    detail: string,
+    fencingToken?: FencingToken,
+  ): void
   /** Advance the channel's mission after a published reply has committed to `spaceChat`. */
   advanceAfterPublish(channelId: ChannelId): Promise<void>
-  /** Immediately halt any active mission in `channelId`. */
+  /** Immediately halt any active mission and collaboration wave in `channelId`. */
   stopChannel(channelId: ChannelId): Promise<readonly string[]>
   /** Active wave view projected onto the `group` entity for live UI capsules. */
   activeWave(channelId: string): GroupActiveWave | undefined
@@ -166,8 +235,24 @@ export interface MissionScheduler {
   floorQueue(channelId: string): GroupFloorQueue | undefined
   /** Active blackboard for inspection/testing. */
   blackboard(channelId: string): MissionBlackboard | undefined
-  /** Dispose timers and state. */
+  /** Current monotonic fencing token issued for `channelId`, if any dispatch or stop occurred. */
+  currentFencingToken(channelId: string): FencingToken | undefined
+  /** Dispose timers, listeners, actions, and state. */
   dispose(): void
+}
+
+/** Combined single coordinator handle implementing both mission scheduling and DAG wave coordination. */
+export type UnifiedMissionCoordinator = MissionScheduler & CollabCoordinatorHandle
+
+const ACTIVE_COORDINATORS = new WeakMap<WorkspaceDomainService, UnifiedMissionCoordinator>()
+
+/**
+ * Look up the active unified coordinator attached to a workspace domain, if any.
+ * @param workspace - workspace domain service.
+ * @returns the mounted coordinator handle, or undefined when none is registered.
+ */
+export function lookupCollabCoordinator(workspace: WorkspaceDomainService): UnifiedMissionCoordinator | undefined {
+  return ACTIVE_COORDINATORS.get(workspace)
 }
 
 const MAX_MISSION_TICKS = 8
@@ -911,6 +996,7 @@ interface ActiveMissionTick {
   readonly expectedDelta: MissionExpectedDelta
   readonly roleLabel: string
   readonly microDirective: string
+  readonly fencingToken: FencingToken
   sessionId?: string | undefined
   retries: number
   readonly turnArtifacts: VerifiedArtifact[]
@@ -919,20 +1005,115 @@ interface ActiveMissionTick {
 
 interface ChannelMissionState {
   epoch: number
+  fencingToken: FencingToken
+  abortController: AbortController
   blackboard: MissionBlackboard
   activeTick?: ActiveMissionTick | undefined
   beforeDeliver?: ((resident: ResidentId) => void) | undefined
 }
 
+interface LiveWaveRecord extends InternalWaveRecord {
+  readonly fencingToken: FencingToken
+  readonly abortController: AbortController
+}
+
+interface LiveSessionStepBinding extends SessionStepBinding {
+  readonly fencingToken: FencingToken
+}
+
+const respondCollabStepInput = z.object({
+  waveId: z.string().min(1),
+  stepId: z.string().min(1),
+  verdict: z.enum(['confirm', 'revise', 'abort']),
+  note: z.string().optional(),
+})
+
+function missionStatusToTaskState(status: MissionBlackboard['status']): TaskState {
+  return status === 'running' ? 'running' : 'terminal'
+}
+
+function waveStatusToTaskState(status: WorkNodeStatus): TaskState {
+  switch (status) {
+    case 'todo':
+      return 'queued'
+    case 'running':
+    case 'verifying':
+      return 'running'
+    case 'input-required':
+      return 'waiting_input_or_approval'
+    case 'done':
+    case 'failed':
+    case 'stopped':
+      return 'terminal'
+  }
+}
+
+function canTransitionWaveStatus(current: WorkNodeStatus, next: WorkNodeStatus): boolean {
+  return canTransitionTaskState(waveStatusToTaskState(current), waveStatusToTaskState(next))
+}
+
+function countDistinctAgentSteps(steps: readonly CollabWaveStep[]): number {
+  const seen = new Set<string>()
+  for (const step of steps) {
+    if (step.assignee.kind === 'agent') seen.add(step.assignee.resident)
+  }
+  return seen.size
+}
+
+function assertWithinFanoutCap(agentCount: number, label: string): void {
+  if (agentCount > MAX_FANOUT_AGENTS) {
+    throw new Error(`${label} fanout exceeds maximum of ${MAX_FANOUT_AGENTS} distinct agents (got ${agentCount}).`)
+  }
+}
+
 /**
- * Create the Cybernetic Blackboard Mission Scheduler bound to `ctx` and `c`.
+ * Create the unified Cybernetic Blackboard & DAG Wave Coordinator bound to `ctx` and `c`.
+ * Enforces one active coordinator per workspace, per-channel mutual exclusion between
+ * blackboard missions and DAG waves, monotonic fencing tokens, terminal-state immutability,
+ * abort propagation, and fanout caps.
  * @param ctx - Host Cordis context.
  * @param c - communication context.
- * @returns live {@link MissionScheduler} handle.
+ * @returns live {@link UnifiedMissionCoordinator} handle.
  */
-export function createMissionScheduler(ctx: Context, c: CommsContext): MissionScheduler {
+export function createMissionScheduler(ctx: Context, c: CommsContext): UnifiedMissionCoordinator {
   const channels = new Map<string, ChannelMissionState>()
+  const channelFencingTokens = new Map<string, number>()
+  const channelAbortControllers = new Map<string, AbortController>()
+  const waves = new Map<string, LiveWaveRecord>()
+  const threadActiveWave = new Map<string, string>()
+  const sessionBindings = new Map<string, LiveSessionStepBinding[]>()
+  const listeners = new Set<CollabWaveListener>()
+  let waveCounter = 0
   let disposed = false
+
+  const nextFencingToken = (channelId: string): FencingToken => {
+    const next = (channelFencingTokens.get(channelId) ?? 0) + 1
+    channelFencingTokens.set(channelId, next)
+    return FencingToken(next)
+  }
+
+  const abortChannelController = (channelId: string, reason: string): void => {
+    const controller = channelAbortControllers.get(channelId)
+    if (controller !== undefined && !controller.signal.aborted) {
+      controller.abort(reason)
+    }
+  }
+
+  const resetAbortController = (channelId: string, reason = 'Superseded.'): AbortController => {
+    abortChannelController(channelId, reason)
+    const controller = new AbortController()
+    channelAbortControllers.set(channelId, controller)
+    return controller
+  }
+
+  const transitionMissionStatus = (blackboard: MissionBlackboard, next: MissionBlackboard['status']): boolean => {
+    if (blackboard.status === next) return true
+    if (!canTransitionTaskState(missionStatusToTaskState(blackboard.status), missionStatusToTaskState(next))) {
+      return false
+    }
+    blackboard.status = next
+    return true
+  }
 
   const clearTimer = (state: ChannelMissionState): void => {
     if (state.activeTick?.timer !== undefined) {
@@ -941,17 +1122,34 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
     }
   }
 
+  const announceChannel = (channelId: ChannelId, spaceId: string): void => {
+    if (disposed) return
+    const patch = bumpPatch(c, GROUP_KIND, channelId)
+    const sponsor = channels.get(channelId)?.blackboard.sponsorHuman
+    const channel = sponsor === undefined ? undefined : c.chat.channel(channelId, sponsor)
+    const spaces = channel === undefined ? [spaceId] : spacesOf(c, channel.members)
+    for (const space of spaces) c.workspace.announce(space, [patch])
+  }
+
+  const isRunningState = (state: ChannelMissionState, expectedEpoch: number, expectedToken: FencingToken): boolean =>
+    !disposed
+    && state.epoch === expectedEpoch
+    && state.fencingToken === expectedToken
+    && !state.abortController.signal.aborted
+    && state.blackboard.status === 'running'
+
   const armTickWatchdog = (
     channelId: ChannelId,
     state: ChannelMissionState,
     expectedEpoch: number,
+    expectedToken: FencingToken,
     tick: ActiveMissionTick,
   ): void => {
     clearTimer(state)
     tick.timer = setTimeout(() => {
-      if (disposed || state.epoch !== expectedEpoch || state.activeTick !== tick) return
+      if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) return
       if (isTickWaitingApproval(ctx, c, channelId, tick.resident, tick.sessionId)) {
-        armTickWatchdog(channelId, state, expectedEpoch, tick)
+        armTickWatchdog(channelId, state, expectedEpoch, expectedToken, tick)
         return
       }
       state.activeTick = undefined
@@ -965,27 +1163,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         artifactIds: [],
       })
       announceChannel(channelId, state.blackboard.spaceId)
-      void pumpNextTick(channelId, expectedEpoch)
+      void pumpNextTick(channelId, expectedEpoch, expectedToken)
     }, MISSION_WATCHDOG_MS)
     if (typeof tick.timer.unref === 'function') tick.timer.unref()
-  }
-
-  const stopProgressListener = ctx.on('session/event', (session: Session, event: SessionEvent) => {
-    if (disposed || !MISSION_PROGRESS_EVENTS.has(event.type)) return
-    for (const [channelId, state] of channels.entries()) {
-      if (state.activeTick !== undefined && state.activeTick.sessionId === session.id) {
-        armTickWatchdog(ChannelId(channelId), state, state.epoch, state.activeTick)
-      }
-    }
-  })
-
-  const announceChannel = (channelId: ChannelId, spaceId: string): void => {
-    if (disposed) return
-    const patch = bumpPatch(c, GROUP_KIND, channelId)
-    const sponsor = channels.get(channelId)?.blackboard.sponsorHuman
-    const channel = sponsor === undefined ? undefined : c.chat.channel(channelId, sponsor)
-    const spaces = channel === undefined ? [spaceId] : spacesOf(c, channel.members)
-    for (const space of spaces) c.workspace.announce(space, [patch])
   }
 
   const enrichArtifactFromSpace = (artifact: VerifiedArtifact): VerifiedArtifact => {
@@ -1028,7 +1208,10 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
     list.push(enriched)
   }
 
-  const buildDirective = (blackboard: MissionBlackboard, command: Extract<SchedulerCommand, { readonly op: 'dispatch' }>): ChatMissionDirective => {
+  const buildDirective = (
+    blackboard: MissionBlackboard,
+    command: Extract<SchedulerCommand, { readonly op: 'dispatch' }>,
+  ): ChatMissionDirective => {
     const existingSpaceDocs = command.expectedDelta === 'space-artifact'
       ? listActiveSpaceDocs(ctx, c, blackboard.spaceId)
       : []
@@ -1052,25 +1235,26 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
     }
   }
 
-  const isRunningState = (state: ChannelMissionState, expectedEpoch: number): boolean =>
-    !disposed && state.epoch === expectedEpoch && state.blackboard.status === 'running'
+  const canPumpTick = (state: ChannelMissionState, expectedEpoch: number, expectedToken: FencingToken): boolean =>
+    isRunningState(state, expectedEpoch, expectedToken) && state.activeTick === undefined
 
-  const canPumpTick = (state: ChannelMissionState, expectedEpoch: number): boolean =>
-    isRunningState(state, expectedEpoch) && state.activeTick === undefined
-
-  const pumpNextTick = async (channelId: ChannelId, expectedEpoch: number): Promise<ChatDelivery[]> => {
+  const pumpNextTick = async (
+    channelId: ChannelId,
+    expectedEpoch: number,
+    expectedToken: FencingToken,
+  ): Promise<ChatDelivery[]> => {
     const state = channels.get(channelId)
-    if (state === undefined || !canPumpTick(state, expectedEpoch)) {
+    if (state === undefined || !canPumpTick(state, expectedEpoch, expectedToken)) {
       return []
     }
 
     const deliveries: ChatDelivery[] = []
-    while (canPumpTick(state, expectedEpoch)) {
+    while (canPumpTick(state, expectedEpoch, expectedToken)) {
       const command = await decideNextTick(ctx, c, state.blackboard)
-      if (!isRunningState(state, expectedEpoch)) break
+      if (!isRunningState(state, expectedEpoch, expectedToken)) break
 
       if (command.op !== 'dispatch') {
-        state.blackboard.status = 'completed'
+        transitionMissionStatus(state.blackboard, 'completed')
         state.blackboard.updatedAt = c.now()
         announceChannel(channelId, state.blackboard.spaceId)
         break
@@ -1088,6 +1272,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         expectedDelta: command.expectedDelta,
         roleLabel: command.roleLabel,
         microDirective: command.microDirective,
+        fencingToken: expectedToken,
         retries: 0,
         turnArtifacts: [],
       }
@@ -1133,6 +1318,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         }
       } catch (error: unknown) {
         ctx.logger.warn(`workspace-comms: mission dispatch for ${command.agentId} in ${channelId} failed: ${String(error)}`)
+        if (!isRunningState(state, expectedEpoch, expectedToken)) break
         state.activeTick = undefined
         state.blackboard.findings.push({
           seq: state.blackboard.findings.length + 1,
@@ -1147,12 +1333,12 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       }
 
       deliveries.push(delivery)
-      if (!isRunningState(state, expectedEpoch)) break
+      if (!isRunningState(state, expectedEpoch, expectedToken)) break
 
       if (delivery.status === 'delivered') {
         tick.sessionId = delivery.sessionId
         c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
-        armTickWatchdog(channelId, state, expectedEpoch, tick)
+        armTickWatchdog(channelId, state, expectedEpoch, expectedToken, tick)
         break
       }
 
@@ -1171,32 +1357,892 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
     return deliveries
   }
 
-  return {
-    async startMission(request: StartMissionRequest): Promise<readonly ChatDelivery[]> {
-      if (disposed) return []
-      const previous = channels.get(request.channelId)
-      const nextEpoch = (previous?.epoch ?? 0) + 1
-      if (previous !== undefined) {
-        clearTimer(previous)
-        const prevSessionId = previous.activeTick?.sessionId
-        previous.activeTick = undefined
-        previous.blackboard.status = 'stopped'
-        if (prevSessionId !== undefined) {
+  const stopMissionInternal = (channelId: ChannelId, reason: string): string[] => {
+    const state = channels.get(channelId)
+    if (state === undefined) return []
+    clearTimer(state)
+    state.abortController.abort(reason)
+    const stopped: string[] = []
+    if (state.activeTick !== undefined) {
+      stopped.push(state.activeTick.resident)
+      const sessionId = state.activeTick.sessionId
+      state.activeTick = undefined
+      if (sessionId !== undefined) {
+        const liveAgent = ctx.get('agents')?.get(sessionId as SessionId)
+        if (liveAgent !== undefined) {
           try {
-            ctx.get('agents')?.get(prevSessionId as SessionId)?.cancel({ kind: 'user' })
+            liveAgent.cancel({ kind: 'user' })
           } catch (error: unknown) {
-            // Live agent may already have ended or been disposed before superseding.
-            void error
+            ctx.logger.warn(`workspace-comms: cancelling mission agent ${sessionId} failed: ${String(error)}`)
           }
         }
       }
+    }
+    if (transitionMissionStatus(state.blackboard, 'stopped')) {
+      state.epoch += 1
+      state.fencingToken = nextFencingToken(channelId)
+      state.blackboard.updatedAt = c.now()
+      announceChannel(channelId, state.blackboard.spaceId)
+    }
+    return stopped
+  }
 
+  const abortThreadWave = (threadId: string, reason = 'Stopped by user.'): boolean => {
+    let stoppedAny = false
+    const now = c.now()
+    for (const wave of waves.values()) {
+      if (wave.threadId !== threadId || isTerminalWaveStatus(wave.status)) continue
+      if (!wave.abortController.signal.aborted) {
+        wave.abortController.abort(reason)
+      }
+      for (const step of wave.steps) {
+        if (step.sessionId !== undefined) unbindSession(step.sessionId, wave.waveId, step.stepId)
+        if (!isSettledStepStatus(step.status)) {
+          step.status = 'stopped'
+          step.endedAt = now
+          step.resultSummary = reason
+        }
+      }
+      if (canTransitionWaveStatus(wave.status, 'stopped')) {
+        wave.status = 'stopped'
+      }
+      wave.updatedAt = now
+      if (threadActiveWave.get(threadId) === wave.waveId) {
+        threadActiveWave.delete(threadId)
+      }
+      nextFencingToken(threadId)
+      emitWave(wave)
+      stoppedAny = true
+    }
+    return stoppedAny
+  }
+
+  const resolveActorName = (actor: ActorRef): string => nameOf(c, actorRawId(actor))
+
+  const roleHintOf = (residentId: string): string | undefined => {
+    const view = c.residents.get(ResidentId(residentId))
+    if (view === undefined) return undefined
+    const parts = [
+      view.charter.role?.title ?? '',
+      view.charter.purpose,
+      ...view.charter.accountabilities,
+      ...view.charter.domains.map(domain => typeof domain === 'string' ? domain : domain.id),
+    ].filter(part => part.trim() !== '')
+    return parts.length === 0 ? undefined : parts.join(' ')
+  }
+
+  const emitWave = (wave: LiveWaveRecord): CollabWaveSnapshot => {
+    if (!isTerminalWaveStatus(wave.status)) {
+      const nextStatus = computeWaveStatus(wave.steps)
+      if (wave.status === nextStatus || canTransitionWaveStatus(wave.status, nextStatus)) {
+        wave.status = nextStatus
+      }
+    }
+    wave.updatedAt = c.now()
+    if (isTerminalWaveStatus(wave.status) && threadActiveWave.get(wave.threadId) === wave.waveId) {
+      threadActiveWave.delete(wave.threadId)
+    }
+    const snap = snapshotOf(wave)
+    c.swarmHistory?.recordCollabWave(snap)
+    for (const listener of listeners) {
+      try {
+        listener(snap)
+      } catch (error: unknown) {
+        ctx.logger.warn(`workspace-comms: collab wave listener failed: ${String(error)}`)
+      }
+    }
+    return snap
+  }
+
+  const storeWave = (record: LiveWaveRecord): void => {
+    waves.set(record.waveId, record)
+    if (!isTerminalWaveStatus(record.status)) {
+      threadActiveWave.set(record.threadId, record.waveId)
+    }
+    // Never delete completed waves from durable history; only bound the live in-memory map
+    // once durable `swarmHistory` owns historical retention.
+    if (c.swarmHistory !== undefined && waves.size > MAX_STORED_WAVES) {
+      for (const [candidateId, candidate] of waves.entries()) {
+        if (candidateId === record.waveId) continue
+        if (isTerminalWaveStatus(candidate.status)) {
+          waves.delete(candidateId)
+          if (waves.size <= MAX_STORED_WAVES) break
+        }
+      }
+    }
+  }
+
+  const humanNamesForChannel = (channelId: ChannelId, viewer: MemberRef): Record<string, string> => {
+    const channel = c.chat.channel(channelId, viewer)
+    if (channel === undefined) return {}
+    const map: Record<string, string> = {}
+    for (const member of channel.members) {
+      if (member.kind !== 'human') continue
+      const displayName = c.registry.getPrincipal(member.principal)?.displayName.trim()
+      map[member.principal] = displayName && displayName !== '' ? displayName : member.principal
+    }
+    return map
+  }
+
+  const waveLedgerOf = (wave: LiveWaveRecord) => wave.steps.map(step => ({
+    assigneeName: step.assigneeName ?? resolveActorName(step.assignee),
+    slice: step.objective,
+    status: step.status,
+  }))
+
+  const bindSession = (sessionId: string, binding: LiveSessionStepBinding): void => {
+    const list = sessionBindings.get(sessionId) ?? []
+    if (!list.some(item => item.waveId === binding.waveId && item.stepId === binding.stepId)) {
+      list.push(binding)
+      sessionBindings.set(sessionId, list)
+    }
+  }
+
+  const unbindSession = (sessionId: string, waveId: string, stepId: string): void => {
+    const list = sessionBindings.get(sessionId)
+    if (list === undefined) return
+    const next = list.filter(item => !(item.waveId === waveId && item.stepId === stepId))
+    if (next.length === 0) sessionBindings.delete(sessionId)
+    else sessionBindings.set(sessionId, next)
+  }
+
+  const buildUpstreamContext = (wave: LiveWaveRecord, step: InternalStepState): string => {
+    if (step.dependsOn.length === 0) return step.objective
+    const notes: string[] = []
+    for (const depId of step.dependsOn) {
+      const dep = wave.steps.find(candidate => candidate.stepId === depId)
+      if (dep === undefined) continue
+      const who = dep.assigneeName ?? resolveActorName(dep.assignee)
+      if (dep.assignee.kind === 'human' && dep.humanDecision !== undefined) {
+        const note = dep.humanDecision.note ?? dep.humanDecision.verdict
+        const line = `[Human Confirmation from ${who}]: (${dep.humanDecision.verdict}) ${note}`
+        if (!step.objective.includes(line)) notes.push(line)
+      } else if (dep.status === 'failed' || dep.status === 'stopped') {
+        const detail = dep.resultSummary?.trim() || dep.status
+        notes.push(`[Failed by ${who}]: ${detail}`)
+      } else if (dep.resultSummary !== undefined && dep.resultSummary.trim() !== '') {
+        notes.push(`[Completed by ${who}]: ${dep.resultSummary}`)
+      }
+    }
+    return notes.length === 0 ? step.objective : `${step.objective}\n\n${notes.join('\n')}`
+  }
+
+  const activateHumanGate = async (wave: LiveWaveRecord, step: InternalStepState): Promise<void> => {
+    if (step.assignee.kind !== 'human') return
+    step.status = 'input-required'
+    step.startedAt = c.now()
+    emitWave(wave)
+
+    const humanName = step.assigneeName ?? resolveActorName(step.assignee)
+    const upstreamSummaries = step.dependsOn
+      .map(depId => wave.steps.find(candidate => candidate.stepId === depId))
+      .filter((dep): dep is InternalStepState => dep !== undefined && (
+        (dep.resultSummary !== undefined && dep.resultSummary.trim() !== '')
+        || dep.status === 'failed'
+        || dep.status === 'stopped'
+      ))
+      .map((dep) => {
+        const who = dep.assigneeName ?? resolveActorName(dep.assignee)
+        if (dep.status === 'failed' || dep.status === 'stopped') {
+          return `- ${who} (${dep.status}): ${dep.resultSummary?.trim() || dep.status}`
+        }
+        return `- ${who}: ${dep.resultSummary}`
+      })
+
+    const promptBody = [
+      `@${humanName} ${step.humanPrompt ?? step.objective}`,
+      ...(upstreamSummaries.length === 0 ? [] : ['', 'Completed slices:', ...upstreamSummaries]),
+    ].join('\n')
+
+    const posterRef: MemberRef = wave.coordinatorAgentId !== ''
+      ? { kind: 'agent', resident: ResidentId(wave.coordinatorAgentId) }
+      : toMemberRef(wave.author)
+
+    // Post interactive elicitation notice into the channel when the thread maps to a space-chat channel.
+    const channelId = ChannelId(wave.threadId)
+    const channel = c.chat.channel(channelId, posterRef) ?? c.chat.channel(channelId, toMemberRef(wave.author))
+    if (channel !== undefined) {
+      const effectivePoster = channel.members.some(member =>
+        (posterRef.kind === 'agent' && member.kind === 'agent' && member.resident === posterRef.resident)
+        || (posterRef.kind === 'human' && member.kind === 'human' && member.principal === posterRef.principal))
+        ? posterRef
+        : toMemberRef(wave.author)
+      const elicitationRef = { kind: 'signal' as const, id: `elicitation:${wave.waveId}:${step.stepId}` }
+      try {
+        if (c.chat instanceof SpaceChat) {
+          await c.chat.postMessage(effectivePoster, {
+            channelId,
+            content: promptBody,
+            refs: [elicitationRef],
+            deliver: false,
+          })
+        } else {
+          await c.chat.postMessage(effectivePoster, {
+            channelId,
+            content: promptBody,
+            refs: [elicitationRef],
+          })
+        }
+        const patch = bumpPatch(c, GROUP_KIND, wave.threadId)
+        for (const space of spacesOf(c, channel.members)) {
+          c.workspace.announce(space, [patch])
+        }
+      } catch (error: unknown) {
+        ctx.logger.warn(`workspace-comms: failed to post collab elicitation for ${wave.waveId}/${step.stepId}: ${String(error)}`)
+      }
+    }
+
+    // Post an open Human Inbox approval item linked by basis.trigger.
+    try {
+      const item = await c.inbox.post({
+        kind: 'approval',
+        to: [step.assignee.principal],
+        from: posterRef,
+        title: step.title,
+        body: promptBody,
+        section: 'collab-wave',
+        basis: { trigger: `${COLLAB_INBOX_TRIGGER_PREFIX}${wave.waveId}:${step.stepId}` },
+      })
+      step.inboxItemId = item.id
+    } catch (error: unknown) {
+      ctx.logger.warn(`workspace-comms: failed to post collab inbox item for ${wave.waveId}/${step.stepId}: ${String(error)}`)
+    }
+  }
+
+  const executeAgentStep = async (
+    wave: LiveWaveRecord,
+    step: InternalStepState,
+    ledger: readonly { readonly assigneeName: string; readonly slice: string; readonly status: string }[],
+    isInitial: boolean,
+  ): Promise<void> => {
+    if (step.assignee.kind !== 'agent') return
+    const resident = ResidentId(step.assignee.resident)
+    const authorRef = toMemberRef(wave.author)
+    if (disposed || wave.abortController.signal.aborted || isTerminalWaveStatus(wave.status)) {
+      return
+    }
+    const channelId = ChannelId(wave.threadId)
+    const channel = c.chat.channel(channelId, authorRef) ?? c.chat.channel(channelId, { kind: 'agent', resident })
+    if (channel === undefined) {
+      return
+    }
+    const content = buildUpstreamContext(wave, step)
+    const humanNames = humanNamesForChannel(channelId, authorRef)
+    const agentSteps = wave.steps.filter(item => item.assignee.kind === 'agent')
+    const stepIndex = agentSteps.indexOf(step)
+    const floorState: ChatFloorState | undefined = agentSteps.length >= 2 && stepIndex !== -1
+      ? {
+        turnPosition: stepIndex + 1,
+        turnTotal: agentSteps.length,
+        previousSpeakers: agentSteps
+          .slice(0, stepIndex)
+          .filter(item => item.status === 'done')
+          .map(item => item.assigneeName ?? resolveActorName(item.assignee)),
+        upcomingSpeakers: agentSteps
+          .slice(stepIndex + 1)
+          .filter(item => item.status === 'todo')
+          .map(item => item.assigneeName ?? resolveActorName(item.assignee)),
+        allowPass: false,
+        isFinalTurn: stepIndex === agentSteps.length - 1,
+      }
+      : undefined
+    let delivery: ChatDelivery
+    try {
+      if (c.chat instanceof SpaceChat) {
+        delivery = await c.chat.deliverStep({
+          channelId,
+          resident,
+          author: authorRef,
+          content,
+          ...(wave.sourceMessageId === undefined ? {} : { messageId: wave.sourceMessageId }),
+          assignedSlice: step.objective,
+          waveLedger: ledger,
+          humanNames,
+          ...(floorState === undefined ? {} : { floorState }),
+        })
+      } else {
+        const posted = await c.chat.postMessage(authorRef, {
+          channelId,
+          content,
+          route: [resident],
+        })
+        delivery = posted.deliveries.find(item => item.resident === resident)
+          ?? { status: 'skipped', resident, reason: 'unavailable' }
+      }
+    } catch (error: unknown) {
+      step.status = 'failed'
+      step.endedAt = c.now()
+      step.resultSummary = error instanceof Error ? error.message : String(error)
+      emitWave(wave)
+      return
+    }
+
+    if (isInitial) wave.initialDeliveries.push(delivery)
+
+    if (delivery.status === 'delivered') {
+      step.sessionId = delivery.sessionId
+      bindSession(delivery.sessionId, {
+        waveId: wave.waveId,
+        stepId: step.stepId,
+        resident: step.assignee.resident,
+        fencingToken: wave.fencingToken,
+      })
+      c.onDelivered?.(channelId, delivery.resident, delivery.sessionId)
+      emitWave(wave)
+      return
+    }
+    if (delivery.status === 'failed') {
+      step.status = 'failed'
+      step.endedAt = c.now()
+      step.resultSummary = delivery.message
+      emitWave(wave)
+      return
+    }
+    step.status = delivery.reason === 'unavailable' ? 'failed' : 'stopped'
+    step.endedAt = c.now()
+    step.resultSummary = delivery.detail ?? delivery.reason
+    emitWave(wave)
+  }
+
+  const advanceWave = async (waveId: string, isInitial = false): Promise<CollabWaveSnapshot> => {
+    const wave = waves.get(waveId)
+    if (wave === undefined) {
+      throw new Error(`Unknown collab wave "${waveId}".`)
+    }
+    if (disposed || wave.abortController.signal.aborted || isTerminalWaveStatus(wave.status)) {
+      return snapshotOf(wave)
+    }
+    const stepById = new Map(wave.steps.map(step => [step.stepId, step] as const))
+    // Cascade-settle unreachable downstream steps whose upstream dependencies all failed or stopped.
+    let cascaded = true
+    while (cascaded) {
+      cascaded = false
+      for (const step of wave.steps) {
+        if (step.status !== 'todo' || step.dependsOn.length === 0) continue
+        const depStatuses = step.dependsOn.map(depId => stepById.get(depId)?.status ?? 'stopped')
+        if (!depStatuses.every(isSettledStepStatus)) continue
+        if (depStatuses.some(status => status === 'done')) continue
+        step.status = depStatuses.some(status => status === 'failed') ? 'failed' : 'stopped'
+        step.endedAt = c.now()
+        step.resultSummary = 'Skipped because all prerequisite steps failed or stopped.'
+        cascaded = true
+      }
+    }
+
+    const ready = wave.steps.filter((step) => {
+      if (step.status !== 'todo') return false
+      if (step.dependsOn.length === 0) return true
+      const depStatuses = step.dependsOn.map(depId => stepById.get(depId)?.status ?? 'stopped')
+      return depStatuses.every(isSettledStepStatus) && depStatuses.some(status => status === 'done')
+    })
+
+    if (ready.length === 0) {
+      return emitWave(wave)
+    }
+
+    const readyHumans = ready.filter(step => step.assignee.kind === 'human')
+    const readyAgents = ready.filter(step => step.assignee.kind === 'agent')
+
+    // Mark ready agent steps running up front so the shared ledger shows every concurrent slice cleanly.
+    const startedAt = c.now()
+    for (const step of readyAgents) {
+      step.status = 'running'
+      step.startedAt = startedAt
+    }
+    const ledger = waveLedgerOf(wave)
+    if (readyAgents.length > 0) {
+      emitWave(wave)
+    }
+
+    await Promise.all([
+      ...readyHumans.map(step => activateHumanGate(wave, step)),
+      ...readyAgents.map(step => executeAgentStep(wave, step, ledger, isInitial)),
+    ])
+
+    return emitWave(wave)
+  }
+
+  const settleAgentStep = (
+    wave: LiveWaveRecord,
+    step: InternalStepState,
+    status: 'done' | 'failed' | 'stopped',
+    summary?: string,
+  ): void => {
+    if (step.status !== 'running' || isTerminalWaveStatus(wave.status)) return
+    const settledSessionId = step.sessionId
+    if (settledSessionId !== undefined) unbindSession(settledSessionId, wave.waveId, step.stepId)
+    step.status = status
+    step.endedAt = c.now()
+    if (summary !== undefined && summary.trim() !== '') {
+      step.resultSummary = truncateText(summary, MAX_STEP_SUMMARY_CHARS)
+    }
+    emitWave(wave)
+    const pendingReply = settledSessionId === undefined ? undefined : c.awaitPendingReply?.(settledSessionId)
+    const runAdvance = (): void => {
+      if (disposed || wave.abortController.signal.aborted || isTerminalWaveStatus(wave.status)) return
+      void advanceWave(wave.waveId).catch((error: unknown) => {
+        ctx.logger.warn(`workspace-comms: failed to advance collab wave ${wave.waveId}: ${String(error)}`)
+      })
+    }
+    if (pendingReply !== undefined) {
+      void pendingReply.finally(runAdvance)
+    } else {
+      runAdvance()
+    }
+  }
+
+  const onWaveSessionEvent = (session: Session, event: SessionEvent): void => {
+    if (disposed) return
+    const binding = sessionBindings.get(session.id)?.[0]
+    if (binding === undefined) return
+    const wave = waves.get(binding.waveId)
+    const step = wave?.steps.find(candidate => candidate.stepId === binding.stepId)
+    if (
+      wave === undefined
+      || step === undefined
+      || step.status !== 'running'
+      || isTerminalWaveStatus(wave.status)
+      || wave.abortController.signal.aborted
+      || binding.fencingToken !== wave.fencingToken
+    ) {
+      unbindSession(session.id, binding.waveId, binding.stepId)
+      return
+    }
+    const eventType: string = event.type
+    if (eventType === 'assistant/message') {
+      const data = event.data as { readonly message?: unknown } | undefined
+      const text = extractAssistantText(data?.message)
+      if (text !== '') {
+        step.resultSummary = truncateText(text, MAX_STEP_SUMMARY_CHARS)
+        emitWave(wave)
+      }
+      return
+    }
+    if (eventType === 'turn/end') {
+      const data = event.data as { readonly reason?: { readonly kind?: string; readonly error?: unknown } } | undefined
+      const kind = data?.reason?.kind
+      if (kind === 'error') {
+        const err = data?.reason?.error
+        const detail = err instanceof Error ? err.message : typeof err === 'string' ? err : 'Turn ended with error'
+        settleAgentStep(wave, step, 'failed', detail)
+        return
+      }
+      if (kind === 'aborted' || kind === 'interrupted') {
+        settleAgentStep(wave, step, 'stopped', `Turn ${kind}`)
+        return
+      }
+      settleAgentStep(wave, step, 'done')
+      return
+    }
+    if (eventType === 'turn/error') {
+      const data = event.data as { readonly error?: unknown; readonly message?: unknown } | undefined
+      const raw = data?.error ?? data?.message
+      const detail = raw instanceof Error ? raw.message : typeof raw === 'string' ? raw : 'Turn error'
+      settleAgentStep(wave, step, 'failed', detail)
+    }
+  }
+
+  const resumeHumanStep = async (req: ResumeHumanStepRequest): Promise<CollabWaveSnapshot> => {
+    const wave = waves.get(req.waveId)
+    if (wave === undefined) refuse('collab.wave-not-found', { waveId: req.waveId })
+    if (isTerminalWaveStatus(wave.status)) refuse('collab.step-not-waiting', { stepId: req.stepId, status: wave.status })
+    const step = wave.steps.find(candidate => candidate.stepId === req.stepId)
+    if (step === undefined) refuse('collab.step-not-found', { stepId: req.stepId })
+    if (step.assignee.kind !== 'human') refuse('collab.step-not-human', { stepId: req.stepId })
+    if (step.assignee.principal !== req.actor.id) refuse('collab.actor-mismatch', { stepId: req.stepId })
+    if (step.status !== 'input-required') refuse('collab.step-not-waiting', { stepId: req.stepId, status: step.status })
+
+    const now = c.now()
+    const trimmedNote = req.note?.trim()
+    const decision: CollabHumanDecision = {
+      verdict: req.verdict,
+      ...(trimmedNote === undefined || trimmedNote === '' ? {} : { note: trimmedNote }),
+      by: req.actor.id,
+      at: now,
+    }
+    step.humanDecision = decision
+    step.endedAt = now
+
+    if (step.inboxItemId !== undefined) {
+      const item = c.inbox.get(step.inboxItemId)
+      if (item !== undefined && item.state === 'open') {
+        try {
+          await c.inbox.decide(
+            step.inboxItemId,
+            req.verdict === 'abort' ? 'rejected' : 'approved',
+            { kind: 'human', principal: req.actor.id },
+            trimmedNote,
+          )
+        } catch (error: unknown) {
+          // The inbox item may already be settled concurrently; step state stays authoritative.
+          void error
+        }
+      }
+    }
+
+    if (req.verdict === 'abort') {
+      step.status = 'stopped'
+      step.resultSummary = trimmedNote && trimmedNote !== '' ? trimmedNote : 'Aborted by human'
+      for (const remaining of wave.steps) {
+        if (remaining.status === 'todo' || remaining.status === 'input-required') {
+          remaining.status = 'stopped'
+          remaining.endedAt = now
+        }
+      }
+      return emitWave(wave)
+    }
+
+    step.status = 'done'
+    step.resultSummary = trimmedNote && trimmedNote !== ''
+      ? truncateText(trimmedNote, MAX_STEP_SUMMARY_CHARS)
+      : req.verdict === 'confirm' ? 'Confirmed' : 'Revision requested'
+
+    const humanName = step.assigneeName ?? resolveActorName(step.assignee)
+    const noteBody = trimmedNote && trimmedNote !== ''
+      ? trimmedNote
+      : req.verdict === 'confirm' ? 'Confirmed to proceed.' : 'Please revise based on feedback.'
+    const confirmationLine = `[Human Confirmation from ${humanName}]: (${req.verdict}) ${noteBody}`
+
+    for (const downstream of wave.steps) {
+      if (downstream.dependsOn.includes(step.stepId) && !downstream.objective.includes(confirmationLine)) {
+        downstream.objective = `${downstream.objective}\n${confirmationLine}`
+      }
+    }
+
+    emitWave(wave)
+    return advanceWave(wave.waveId)
+  }
+
+  const onInboxChange = (change: InboxChange): void => {
+    if (disposed || change.type !== 'decided') return
+    const trigger = change.item.basis.trigger
+    if (typeof trigger !== 'string' || !trigger.startsWith(COLLAB_INBOX_TRIGGER_PREFIX)) return
+    const rest = trigger.slice(COLLAB_INBOX_TRIGGER_PREFIX.length)
+    const sep = rest.indexOf(':')
+    if (sep <= 0) return
+    const waveId = rest.slice(0, sep)
+    const stepId = rest.slice(sep + 1)
+    const wave = waves.get(waveId)
+    const step = wave?.steps.find(candidate => candidate.stepId === stepId)
+    if (wave === undefined || step === undefined || step.status !== 'input-required' || step.assignee.kind !== 'human') return
+    const decidedBy = change.item.decision?.by
+    if (decidedBy?.kind !== 'human' || decidedBy.principal !== step.assignee.principal) return
+    const verdict: CollabHumanVerdict = change.item.state === 'rejected' ? 'abort' : 'confirm'
+    void resumeHumanStep({
+      waveId,
+      stepId,
+      actor: { kind: 'human', id: decidedBy.principal, spaceId: wave.spaceId },
+      verdict,
+    }).catch((error: unknown) => {
+      ctx.logger.warn(`workspace-comms: failed to resume collab step from inbox decision: ${String(error)}`)
+    })
+  }
+
+  const planWave = (req: CollabDispatchRequest): CollabWavePlan => planCollabWave(req, {
+    resolveName: resolveActorName,
+    nextId: () => `${++waveCounter}-${randomUUID().slice(0, 6)}`,
+    roleHint: roleHintOf,
+  })
+
+  const createWaveRecord = (
+    plan: CollabWavePlan,
+    meta: {
+      readonly spaceId: string
+      readonly threadId: string
+      readonly sourceKind: CollabWaveSnapshot['sourceKind']
+      readonly sourceId: string
+      readonly sourceLabel: string
+      readonly author: ActorRef
+      readonly sourceMessageId?: ChatMessageId | undefined
+    },
+  ): LiveWaveRecord => {
+    const now = c.now()
+    const steps: InternalStepState[] = plan.steps.map(step => ({
+      ...stepPlanFields(step),
+      status: 'todo',
+    }))
+    const fencingToken = nextFencingToken(meta.threadId)
+    const abortController = resetAbortController(meta.threadId)
+    return {
+      waveId: plan.waveId,
+      spaceId: meta.spaceId,
+      threadId: meta.threadId,
+      sourceKind: meta.sourceKind,
+      sourceId: meta.sourceId,
+      sourceLabel: meta.sourceLabel,
+      mode: plan.mode,
+      coordinatorAgentId: plan.coordinatorAgentId,
+      summary: plan.summary,
+      synthesisMode: plan.synthesisMode,
+      author: meta.author,
+      ...(meta.sourceMessageId === undefined ? {} : { sourceMessageId: meta.sourceMessageId }),
+      steps,
+      initialDeliveries: [],
+      status: steps.length === 0 ? 'done' : 'running',
+      createdAt: now,
+      updatedAt: now,
+      fencingToken,
+      abortController,
+    }
+  }
+
+  const enrichPlanDynamically = async (plan: CollabWavePlan, req: CollabDispatchRequest): Promise<CollabWavePlan> => {
+    if (plan.mode !== 'parallel-split') return plan
+    if (ctx.get('llm') === undefined) return plan
+    const synthStepId = plan.synthesisMode === 'coordinator-synthesis' ? plan.steps.at(-1)?.stepId : undefined
+    const workerSteps = plan.steps.filter(step => step.assignee.kind === 'agent' && step.stepId !== synthStepId)
+    if (workerSteps.length < 2) return plan
+    const workerStepIds = new Set(workerSteps.map(step => step.stepId))
+
+    const agents: RoomAgentProfile[] = workerSteps.map((step) => {
+      const resident = (step.assignee as Extract<ActorRef, { kind: 'agent' }>).resident
+      return {
+        resident,
+        name: step.assigneeName ?? resolveActorName(step.assignee),
+        role: roleHintOf(resident),
+      }
+    })
+
+    const authorRef = toMemberRef(req.author)
+    const channelId = ChannelId(req.threadId)
+    const channel = c.chat.channel(channelId, authorRef)
+    const groupName = channel?.group?.name ?? req.sourceLabel ?? req.threadId
+    const groupOutcome = channel?.group?.outcome ?? ''
+    let recentContext: string | undefined
+    if (channel !== undefined) {
+      const recentRaw: RecentRoomTurn[] = c.chat.messages(channelId, authorRef)
+        .filter(msg => msg.deleted === undefined && msg.content.trim() !== '')
+        .slice(-8)
+        .map(msg => ({
+          authorKind: msg.author.kind,
+          authorId: msg.author.kind === 'agent' ? msg.author.resident : msg.author.principal,
+          authorName: msg.author.kind === 'agent' ? nameOf(c, msg.author.resident) : nameOf(c, msg.author.principal),
+          text: msg.content,
+        }))
+      const curated = filterCuratedTurns(recentRaw).slice(-6)
+      if (curated.length > 0) {
+        recentContext = curated
+          .map(turn => `[${turn.authorKind === 'agent' ? 'Agent' : 'Human'}: ${turn.authorName}] ${truncateText(turn.text, 220)}`)
+          .join('\n')
+      }
+    }
+
+    const dynamic = await planDynamicWorkSlices(ctx, c, {
+      text: req.text,
+      groupName,
+      groupOutcome,
+      agents,
+      ...(recentContext === undefined ? {} : { recentContext }),
+    })
+    if (dynamic === undefined) return plan
+
+    const byResident = new Map(dynamic.assignments.map(item => [item.resident, item] as const))
+    const nextSteps: CollabWaveStep[] = plan.steps.map((step) => {
+      if (step.stepId === synthStepId) {
+        return {
+          ...step,
+          objective: `Synthesize the team's findings for: ${truncateText(dynamic.summary, 180)}. Integrate complementary evidence and source URLs from teammates, reconcile overlaps or gaps, and present one cohesive final answer in the user's language without mentioning internal workflow tags.`,
+        }
+      }
+      if (!workerStepIds.has(step.stepId) || step.assignee.kind !== 'agent') return step
+      const matched = byResident.get(step.assignee.resident)
+      if (matched === undefined) return step
+      const agentName = step.assigneeName ?? resolveActorName(step.assignee)
+      return {
+        ...step,
+        title: truncateText(`${agentName}: ${matched.title}`, 64),
+        objective: matched.objective,
+      }
+    })
+
+    let synthesisMode = plan.synthesisMode
+    if (dynamic.wantsSynthesis && plan.coordinatorAgentId !== '' && synthesisMode !== 'coordinator-synthesis') {
+      const coordinatorRef: ActorRef = { kind: 'agent', resident: plan.coordinatorAgentId }
+      const coordinatorName = resolveActorName(coordinatorRef)
+      const lastWorker = workerSteps.at(-1)
+      const tailDep = req.executionOrder === 'sequential' && lastWorker !== undefined
+        ? [lastWorker.stepId]
+        : workerSteps.map(step => step.stepId)
+      nextSteps.push({
+        stepId: `step-${nextSteps.length + 1}`,
+        title: `Synthesize results (${coordinatorName})`,
+        assignee: coordinatorRef,
+        assigneeName: coordinatorName,
+        objective: `Synthesize the team's findings for: ${truncateText(dynamic.summary, 180)}. Integrate complementary evidence and source URLs from teammates, reconcile overlaps or gaps, and present one cohesive final answer in the user's language without mentioning internal workflow tags.`,
+        dependsOn: tailDep,
+      })
+      synthesisMode = 'coordinator-synthesis'
+    }
+
+    return {
+      ...plan,
+      summary: truncateText(dynamic.summary, 120),
+      steps: validateWaveDag(nextSteps),
+      synthesisMode,
+    }
+  }
+
+  const dispatch = async (req: CollabDispatchRequest, options?: CollabDispatchOptions): Promise<CollabWaveSnapshot> => {
+    const plan = await enrichPlanDynamically(planWave(req), req)
+    assertWithinFanoutCap(countDistinctAgentSteps(plan.steps), 'collab wave')
+    // Mutual exclusion per channel: starting a DAG wave halts any running mission or prior wave.
+    stopMissionInternal(ChannelId(req.threadId), 'Superseded by collaboration wave.')
+    abortThreadWave(req.threadId, 'Superseded by collaboration wave.')
+    const record = createWaveRecord(plan, {
+      spaceId: req.spaceId,
+      threadId: req.threadId,
+      sourceKind: req.threadKind,
+      sourceId: req.parentWorkNodeId ?? req.threadId,
+      sourceLabel: req.sourceLabel ?? req.threadId,
+      author: req.author,
+      ...(options?.sourceMessageId === undefined ? {} : { sourceMessageId: options.sourceMessageId }),
+    })
+    storeWave(record)
+    emitWave(record)
+    return advanceWave(record.waveId, true)
+  }
+
+  const executeWorkNode = async (req: ExecuteWorkNodeRequest): Promise<CollabWaveSnapshot> => {
+    const threadId = req.threadId ?? req.sourceId
+    let plan: CollabWavePlan
+    if (req.steps !== undefined && req.steps.length > 0) {
+      const ordered = validateWaveDag(req.steps)
+      const hasHuman = ordered.some(step => step.assignee.kind === 'human')
+      const agentSteps = ordered.filter(step => step.assignee.kind === 'agent')
+      const mode: CollabWaveMode = hasHuman
+        ? 'mixed-human-agent-dag'
+        : agentSteps.length <= 1 ? 'direct-single' : 'parallel-split'
+      const firstAgent = agentSteps[0]?.assignee
+      const coordinatorAgentId = req.leadAgentId ?? (firstAgent?.kind === 'agent' ? firstAgent.resident : '')
+      plan = {
+        waveId: `wave-${++waveCounter}-${randomUUID().slice(0, 6)}`,
+        mode,
+        coordinatorAgentId,
+        summary: truncateText(req.title || req.objective, 120),
+        steps: ordered,
+        synthesisMode: 'per-member',
+      }
+    } else {
+      plan = planWave({
+        spaceId: req.spaceId,
+        threadId,
+        threadKind: req.sourceKind,
+        author: req.author,
+        text: req.objective,
+        mentionedActors: req.assignees,
+        roomRoster: req.assignees,
+        ...(req.leadAgentId === undefined ? {} : { leadAgentId: req.leadAgentId }),
+        ...(req.workspaceDir === undefined ? {} : { workspaceDir: req.workspaceDir }),
+        parentWorkNodeId: req.parentWorkNodeId ?? req.sourceId,
+        sourceLabel: req.sourceLabel,
+      })
+    }
+    assertWithinFanoutCap(countDistinctAgentSteps(plan.steps), 'work node wave')
+    stopMissionInternal(ChannelId(threadId), 'Superseded by collaboration wave.')
+    abortThreadWave(threadId, 'Superseded by collaboration wave.')
+    const record = createWaveRecord(plan, {
+      spaceId: req.spaceId,
+      threadId,
+      sourceKind: req.sourceKind,
+      sourceId: req.sourceId,
+      sourceLabel: req.sourceLabel,
+      author: req.author,
+    })
+    storeWave(record)
+    emitWave(record)
+    return advanceWave(record.waveId, true)
+  }
+
+
+  const activeWaveForThread = (threadId: string): CollabWaveSnapshot | undefined => {
+    const activeId = threadActiveWave.get(threadId)
+    if (activeId !== undefined) {
+      const wave = waves.get(activeId)
+      if (wave !== undefined && !isTerminalWaveStatus(wave.status)) return snapshotOf(wave)
+    }
+    let latest: LiveWaveRecord | undefined
+    for (const wave of waves.values()) {
+      if (wave.threadId === threadId && !isTerminalWaveStatus(wave.status)) {
+        if (latest === undefined || wave.updatedAt >= latest.updatedAt) latest = wave
+      }
+    }
+    return latest === undefined ? undefined : snapshotOf(latest)
+  }
+
+  const stops: Array<() => void> = [
+    ctx.on('session/event', (session: Session, event: SessionEvent) => {
+      if (disposed) return
+      if (MISSION_PROGRESS_EVENTS.has(event.type)) {
+        for (const [channelId, state] of channels.entries()) {
+          if (
+            state.activeTick !== undefined
+            && state.activeTick.sessionId === session.id
+            && state.blackboard.status === 'running'
+          ) {
+            armTickWatchdog(ChannelId(channelId), state, state.epoch, state.fencingToken, state.activeTick)
+          }
+        }
+      }
+      onWaveSessionEvent(session, event)
+    }),
+    c.workspace.registerAction('respondCollabStep', {
+      authority: 'routine',
+      input: respondCollabStepInput,
+      plan(input, actor) {
+        if (actor.kind !== 'human') refuse('collab.human-required')
+        const wave = waves.get(input.waveId)
+        if (wave === undefined) refuse('collab.wave-not-found', { waveId: input.waveId })
+        const step = wave.steps.find(candidate => candidate.stepId === input.stepId)
+        if (step === undefined) refuse('collab.step-not-found', { stepId: input.stepId })
+        if (step.assignee.kind !== 'human' || step.assignee.principal !== actor.id) {
+          refuse('collab.actor-mismatch', { stepId: input.stepId })
+        }
+        if (step.status !== 'input-required') {
+          refuse('collab.step-not-waiting', { stepId: input.stepId, status: step.status })
+        }
+        const humanActor = { kind: 'human' as const, id: actor.id, spaceId: actor.spaceId }
+        return {
+          target: { kind: GROUP_KIND, id: EntityId(wave.threadId), label: step.title },
+          text: { key: 'collab.step.responded', params: { verdict: input.verdict } },
+          async apply() {
+            const snapshot = await resumeHumanStep({
+              waveId: input.waveId,
+              stepId: input.stepId,
+              actor: humanActor,
+              verdict: input.verdict,
+              ...(input.note === undefined ? {} : { note: input.note }),
+            })
+            return {
+              value: plain(snapshot),
+              patches: [bumpPatch(c, GROUP_KIND, wave.threadId)],
+            }
+          },
+        }
+      },
+    } satisfies ActionDefinition<z.infer<typeof respondCollabStepInput>>),
+  ]
+
+  const inbox = ctx.get('humanInbox') ?? c.inbox
+  stops.push(inbox.onChange(onInboxChange))
+
+  const { swarmHistory } = c
+  const handle: UnifiedMissionCoordinator = {
+    async startMission(request: StartMissionRequest): Promise<readonly ChatDelivery[]> {
+      if (disposed) return []
       const { members, leadAgentId } = parseMissionRoster(
         request.userGoal,
         request.roster,
         request.explicitTargets,
         request.defaultLeadId,
       )
+      assertWithinFanoutCap(members.length, 'mission')
+      // Mutual exclusion per channel: starting a mission halts any active DAG wave or prior mission.
+      abortThreadWave(request.channelId, 'Superseded by mission.')
+      stopMissionInternal(request.channelId, 'Superseded by mission.')
+      const previous = channels.get(request.channelId)
+      const nextEpoch = (previous?.epoch ?? 0) + 1
+      const fencingToken = nextFencingToken(request.channelId)
+      const abortController = resetAbortController(request.channelId)
       const requiresSpaceArtifact = requiresSpaceArtifactIntent(request.userGoal)
       const requiresResearch = requiresSpaceArtifact || RESEARCH_TASK_PATTERN.test(request.userGoal)
       const blackboard: MissionBlackboard = {
@@ -1223,12 +2269,14 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       }
       const state: ChannelMissionState = {
         epoch: nextEpoch,
+        fencingToken,
+        abortController,
         blackboard,
         ...(request.beforeDeliver === undefined ? {} : { beforeDeliver: request.beforeDeliver }),
       }
       channels.set(request.channelId, state)
       announceChannel(request.channelId, request.spaceId)
-      return await pumpNextTick(request.channelId, nextEpoch)
+      return await pumpNextTick(request.channelId, nextEpoch, fencingToken)
     },
 
     shouldBufferTurn(channelId: string, resident: string): boolean {
@@ -1281,20 +2329,28 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       resident: ResidentId,
       bufferedText: string,
       metrics: TurnExecutionMetrics,
+      fencingToken?: FencingToken,
     ): Promise<MissionTurnSettlement> {
       const state = channels.get(channelId)
-      if (state === undefined || state.blackboard.status !== 'running') {
+      if (fencingToken !== undefined && (state === undefined || state.fencingToken !== fencingToken)) {
+        return { action: 'drop' }
+      }
+      if (state === undefined || state.blackboard.status !== 'running' || state.abortController.signal.aborted) {
         return { action: 'publish', text: bufferedText, refs: [] }
       }
       const tick = state.activeTick
       if (tick === undefined || tick.resident !== resident) {
         return { action: 'publish', text: bufferedText, refs: [] }
       }
+      if (tick.fencingToken !== state.fencingToken || (fencingToken !== undefined && tick.fencingToken !== fencingToken)) {
+        return { action: 'drop' }
+      }
       if (tick.sessionId !== undefined && tick.sessionId !== sessionId) {
         return { action: 'publish', text: bufferedText, refs: [] }
       }
+      const expectedEpoch = state.epoch
+      const expectedToken = state.fencingToken
 
-      // Refresh artifact body state directly from SpaceRegistry before verifying.
       for (let i = 0; i < state.blackboard.verifiedArtifacts.length; i += 1) {
         const current = state.blackboard.verifiedArtifacts[i]
         if (current !== undefined) state.blackboard.verifiedArtifacts[i] = enrichArtifactFromSpace(current)
@@ -1324,11 +2380,15 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
             ?? (typeof ctx.residents.openThread === 'function'
               ? await ctx.residents.openThread(resident, TopicKey(`chat:${channelId}`))
               : undefined)
+          if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) {
+            return { action: 'drop' }
+          }
           if (liveAgent !== undefined) {
-            // Wait briefly for the ending turn's finally block to flip liveAgent.status from 'running' to 'idle'
-            // so followup() cleanly starts a new self-healing retry turn instead of throwing inside steer().
             for (let wait = 0; wait < 10 && liveAgent.status === 'running'; wait += 1) {
               await new Promise<void>(resolve => setTimeout(resolve, 15))
+              if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) {
+                return { action: 'drop' }
+              }
             }
             const retryMsg = createUserMessage({
               content: [{ type: 'text', text: check.correctivePrompt }],
@@ -1354,6 +2414,9 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         }
       }
 
+      if (!isRunningState(state, expectedEpoch, expectedToken) || state.activeTick !== tick) {
+        return { action: 'drop' }
+      }
       clearTimer(state)
       state.activeTick = undefined
 
@@ -1370,7 +2433,7 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
         })
         state.blackboard.updatedAt = c.now()
         announceChannel(channelId, state.blackboard.spaceId)
-        void pumpNextTick(channelId, state.epoch)
+        void pumpNextTick(channelId, expectedEpoch, expectedToken)
         return { action: 'drop' }
       }
 
@@ -1404,17 +2467,25 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       announceChannel(channelId, state.blackboard.spaceId)
 
       if (cleanText === '' && pageRefs.length === 0) {
-        void pumpNextTick(channelId, state.epoch)
+        void pumpNextTick(channelId, expectedEpoch, expectedToken)
         return { action: 'drop' }
       }
       return { action: 'publish', text: cleanText, refs: pageRefs }
     },
 
-    handleTurnFailed(sessionId: string, channelId: ChannelId, resident: ResidentId, detail: string): void {
+    handleTurnFailed(
+      sessionId: string,
+      channelId: ChannelId,
+      resident: ResidentId,
+      detail: string,
+      fencingToken?: FencingToken,
+    ): void {
       const state = channels.get(channelId)
-      if (state === undefined || state.blackboard.status !== 'running') return
+      if (fencingToken !== undefined && (state === undefined || state.fencingToken !== fencingToken)) return
+      if (state === undefined || state.blackboard.status !== 'running' || state.abortController.signal.aborted) return
       const tick = state.activeTick
       if (tick === undefined || tick.resident !== resident) return
+      if (tick.fencingToken !== state.fencingToken || (fencingToken !== undefined && tick.fencingToken !== fencingToken)) return
       if (tick.sessionId !== undefined && tick.sessionId !== sessionId) return
       clearTimer(state)
       state.activeTick = undefined
@@ -1436,66 +2507,49 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       if (disposed || state === undefined || state.blackboard.status !== 'running' || state.activeTick !== undefined) {
         return
       }
-      await pumpNextTick(channelId, state.epoch)
+      await pumpNextTick(channelId, state.epoch, state.fencingToken)
     },
 
     stopChannel(channelId: ChannelId): Promise<readonly string[]> {
-      const state = channels.get(channelId)
-      if (state === undefined) return Promise.resolve([])
-      clearTimer(state)
-      const stopped: string[] = []
-      if (state.activeTick !== undefined) {
-        stopped.push(state.activeTick.resident)
-        const sessionId = state.activeTick.sessionId
-        state.activeTick = undefined
-        if (sessionId !== undefined) {
-          const liveAgent = ctx.get('agents')?.get(sessionId as SessionId)
-          if (liveAgent !== undefined) {
-            try {
-              liveAgent.cancel({ kind: 'user' })
-            } catch (error: unknown) {
-              ctx.logger.warn(`workspace-comms: cancelling mission agent ${sessionId} failed: ${String(error)}`)
-            }
-          }
-        }
-      }
-      state.epoch += 1
-      state.blackboard.status = 'stopped'
-      state.blackboard.updatedAt = c.now()
-      announceChannel(channelId, state.blackboard.spaceId)
-      return Promise.resolve(stopped)
+      const stoppedMission = stopMissionInternal(channelId, 'Stopped by user.')
+      abortThreadWave(channelId, 'Stopped by user.')
+      abortChannelController(channelId, 'Stopped by user.')
+      return Promise.resolve(stoppedMission)
     },
 
     activeWave(channelId: string): GroupActiveWave | undefined {
       const state = channels.get(channelId)
-      if (state === undefined || state.blackboard.status !== 'running') return undefined
-      const { blackboard, activeTick } = state
-      const spokenIds = new Set(blackboard.findings.map(item => item.agentId))
-      const steps: GroupWaveStepView[] = blackboard.roster.map((member, index) => {
-        const isRunning = activeTick?.resident === member.id
-        const isDone = !isRunning && spokenIds.has(member.id)
+      if (state !== undefined && state.blackboard.status === 'running') {
+        const { blackboard, activeTick } = state
+        const spokenIds = new Set(blackboard.findings.map(item => item.agentId))
+        const steps: GroupWaveStepView[] = blackboard.roster.map((member, index) => {
+          const isRunning = activeTick?.resident === member.id
+          const isDone = !isRunning && spokenIds.has(member.id)
+          return {
+            stepId: `mission-step-${index + 1}`,
+            title: member.stance === 'standby' ? `${member.name} (handoff)` : member.name,
+            assigneeKind: 'agent',
+            assigneeId: member.id,
+            assigneeName: member.name,
+            objective: isRunning ? activeTick.microDirective : (member.clause ?? blackboard.userGoal.slice(0, 120)),
+            status: isRunning ? 'running' : isDone ? 'done' : 'todo',
+            dependsOn: [],
+          }
+        })
+        const artifactBadge = blackboard.verifiedArtifacts.length > 0
+          ? ` · ${blackboard.verifiedArtifacts.length} Space doc`
+          : ''
         return {
-          stepId: `mission-step-${index + 1}`,
-          title: member.stance === 'standby' ? `${member.name} (handoff)` : member.name,
-          assigneeKind: 'agent',
-          assigneeId: member.id,
-          assigneeName: member.name,
-          objective: isRunning ? activeTick.microDirective : (member.clause ?? blackboard.userGoal.slice(0, 120)),
-          status: isRunning ? 'running' : isDone ? 'done' : 'todo',
-          dependsOn: [],
+          waveId: blackboard.missionId,
+          mode: 'parallel-split',
+          summary: `${blackboard.userGoal.slice(0, 80)}${artifactBadge}`,
+          status: 'running',
+          steps,
+          updatedAt: blackboard.updatedAt,
         }
-      })
-      const artifactBadge = blackboard.verifiedArtifacts.length > 0
-        ? ` · ${blackboard.verifiedArtifacts.length} Space doc`
-        : ''
-      return {
-        waveId: blackboard.missionId,
-        mode: 'parallel-split',
-        summary: `${blackboard.userGoal.slice(0, 80)}${artifactBadge}`,
-        status: 'running',
-        steps,
-        updatedAt: blackboard.updatedAt,
       }
+      const wave = activeWaveForThread(channelId)
+      return wave === undefined ? undefined : toGroupActiveWave(wave)
     },
 
     floorQueue(channelId: string): GroupFloorQueue | undefined {
@@ -1520,11 +2574,82 @@ export function createMissionScheduler(ctx: Context, c: CommsContext): MissionSc
       return channels.get(channelId)?.blackboard
     },
 
+    currentFencingToken(channelId: string): FencingToken | undefined {
+      const raw = channelFencingTokens.get(channelId)
+      return raw === undefined ? undefined : FencingToken(raw)
+    },
+
+    planWave,
+    dispatch,
+    resumeHumanStep,
+    executeWorkNode,
+    activeWaveForThread,
+    listWaves(spaceId?: string): readonly CollabWaveSnapshot[] {
+      const merged = new Map<string, CollabWaveSnapshot>()
+      if (c.swarmHistory !== undefined) {
+        for (const persisted of c.swarmHistory.listCollabWaves(spaceId)) {
+          merged.set(persisted.waveId, persisted)
+        }
+      }
+      for (const wave of waves.values()) {
+        if (spaceId === undefined || wave.spaceId === spaceId) {
+          merged.set(wave.waveId, snapshotOf(wave))
+        }
+      }
+      return [...merged.values()]
+        .sort((left, right) => right.createdAt - left.createdAt || right.updatedAt - left.updatedAt)
+    },
+    ...(swarmHistory === undefined
+      ? {}
+      : {
+        querySwarmTimeline(query: SwarmTimelineQuery): SwarmTimelineResult {
+          return swarmHistory.querySwarmTimeline(query)
+        },
+      }),
+    onWaveChange(listener: CollabWaveListener): () => void {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    deliveriesForWave(waveId: string): readonly ChatDelivery[] {
+      return waves.get(waveId)?.initialDeliveries ?? []
+    },
+    observeAgentMessage(channelId: string, residentId: string, text: string): void {
+      if (disposed || text.trim() === '') return
+      for (const wave of waves.values()) {
+        if (wave.threadId !== channelId || isTerminalWaveStatus(wave.status) || wave.abortController.signal.aborted) continue
+        const running = wave.steps.find(step =>
+          step.status === 'running' && step.assignee.kind === 'agent' && step.assignee.resident === residentId)
+        if (running !== undefined) {
+          running.resultSummary = truncateText(text, MAX_STEP_SUMMARY_CHARS)
+          emitWave(wave)
+        }
+      }
+    },
+    abortThreadWave,
+
     dispose(): void {
       disposed = true
-      stopProgressListener()
-      for (const state of channels.values()) clearTimer(state)
+      if (ACTIVE_COORDINATORS.get(c.workspace) === handle) {
+        ACTIVE_COORDINATORS.delete(c.workspace)
+      }
+      for (const stop of stops) stop()
+      for (const state of channels.values()) {
+        clearTimer(state)
+        state.abortController.abort('Coordinator disposed.')
+      }
+      for (const controller of channelAbortControllers.values()) {
+        if (!controller.signal.aborted) controller.abort('Coordinator disposed.')
+      }
       channels.clear()
+      channelAbortControllers.clear()
+      channelFencingTokens.clear()
+      listeners.clear()
+      sessionBindings.clear()
+      threadActiveWave.clear()
+      waves.clear()
     },
   }
+
+  ACTIVE_COORDINATORS.set(c.workspace, handle)
+  return handle
 }

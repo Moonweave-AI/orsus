@@ -12,7 +12,6 @@ import {
   EntityId, type EntityFilter, type EntityPage, type EntitySummary, type WorkspaceActor,
   type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
-import { lookupCollabCoordinator } from './collab-coordinator.ts'
 import {
   entityHref, entityOf, guard, humanTitle, idOf, isActivePerson, isRetired, nameOf, pageOf, personRef, plain, putPatch,
   refOf, refuse, resolveFromEntities, whereText, type CommsContext,
@@ -538,7 +537,6 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
               ? []
               : await c.missionScheduler.stopChannel(channel.id)
             const stopped = [...new Set([...floorStopped, ...missionStopped])]
-            lookupCollabCoordinator(c.workspace)?.abortThreadWave(channel.id, 'Stopped by user.')
             return {
               value: { stopped: [...stopped] },
               patches: [putPatch(c, GROUP_KIND, channel.id, actor.spaceId)],

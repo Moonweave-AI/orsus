@@ -27,13 +27,12 @@ import {
   type ResidentView,
 } from '@moonweaveai/orsus-experimental-resident'
 import type {} from '@moonweaveai/orsus-experimental-space-chat'
-import type { CollabWaveSnapshot, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
+import type { WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type {} from '@moonweaveai/orsus-user-questions'
 import { grantSettled, registerAllowances } from './allowances.ts'
 import { createChatReplyBridge, type ChatReplyBridge } from './chat-reply-bridge.ts'
-import { createCollabCoordinator, type CollabCoordinatorHandle } from './collab-coordinator.ts'
 import { bumpPatch, nameOf, spacesOf, type CommsContext } from './core.ts'
 import { registerDomainInboxFeed } from './domain-inbox-feed.ts'
 import { createFloorController, type FloorController } from './floor-controller.ts'
@@ -41,7 +40,7 @@ import { GROUP_KIND, registerGroups } from './groups.ts'
 import { registerInbox } from './inbox.ts'
 import { createJitProvisioner, type JitProvisioner } from './jit-provisioner.ts'
 import { registerMessages } from './messages.ts'
-import { createMissionScheduler, type MissionScheduler } from './mission-scheduler.ts'
+import { createMissionScheduler, type UnifiedMissionCoordinator } from './mission-scheduler.ts'
 import { createProactiveChatTools } from './proactive-tools.ts'
 import { registerScheduleReminderPolicy } from './reminder-policy.ts'
 import { RevisionBook } from './revisions.ts'
@@ -54,7 +53,6 @@ import {
   type SwarmTeamEventType,
 } from './swarm-history.ts'
 import { watchChanges } from './sync.ts'
-import type { GroupActiveWave } from './types.ts'
 
 export * from './types.ts'
 export { workspaceCommsSpec } from './schema.ts'
@@ -65,9 +63,13 @@ export { INBOX_KIND } from './inbox.ts'
 export { ALLOWANCE_KIND, CAPABILITIES } from './allowances.ts'
 export { createChatReplyBridge, extractAssistantText, type ChatReplyBridge, type ChatSessionRoute } from './chat-reply-bridge.ts'
 export {
-  createCollabCoordinator, lookupCollabCoordinator, planCollabWave, splitRequestIntoSlices, validateWaveDag,
-  type CollabCoordinatorHandle, type CollabDispatchOptions, type PlanCollabWaveOptions, type SplitRequestResult,
-} from './collab-coordinator.ts'
+  lookupCollabCoordinator,
+  type CollabCoordinatorHandle, type CollabDispatchOptions, type UnifiedMissionCoordinator,
+} from './mission-scheduler.ts'
+export {
+  MAX_FANOUT_AGENTS, planCollabWave, splitRequestIntoSlices, toGroupActiveWave, validateWaveDag,
+  type PlanCollabWaveOptions, type SplitRequestResult,
+} from './wave-planner.ts'
 export {
   filterCuratedTurns, isCollaborativeTaskPrompt, roomAgentProfilesOf, routeGroupTurn,
   type GroupTurnRouteDecision, type GroupTurnRouteKind, type GroupTurnRouteRequest, type RecentRoomTurn, type RoomAgentProfile,
@@ -631,29 +633,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     }
   }
 
-  const toGroupActiveWave = (wave: CollabWaveSnapshot): GroupActiveWave => ({
-    waveId: wave.waveId,
-    mode: wave.mode,
-    summary: wave.summary,
-    status: wave.status,
-    updatedAt: wave.updatedAt,
-    steps: wave.steps.map(step => ({
-      stepId: step.stepId,
-      title: step.title,
-      assigneeKind: step.assignee.kind,
-      assigneeId: step.assignee.kind === 'human' ? step.assignee.principal : step.assignee.resident,
-      ...(step.assigneeName === undefined ? {} : { assigneeName: step.assigneeName }),
-      objective: step.objective,
-      status: step.status,
-      ...(step.humanPrompt === undefined ? {} : { humanPrompt: step.humanPrompt }),
-      dependsOn: step.dependsOn,
-    })),
-  })
-
   let replyBridge: ChatReplyBridge | undefined
-  let collabCoordinator: CollabCoordinatorHandle | undefined
   let floorController: FloorController | undefined
-  let missionScheduler: MissionScheduler | undefined
+  let missionScheduler: UnifiedMissionCoordinator | undefined
   let jitProvisioner: JitProvisioner | undefined
   const syncChatPermissions = (channelId: string, residentIds: readonly string[]): void => {
     const residentsService = ctx.get('residents')
@@ -696,12 +678,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     },
     typingAgents: channelId => replyBridge?.typingAgents(channelId) ?? [],
     liveActivities: channelId => replyBridge?.liveActivities(channelId) ?? [],
-    activeWave: (channelId) => {
-      const missionWave = missionScheduler?.activeWave(channelId)
-      if (missionWave !== undefined) return missionWave
-      const wave = collabCoordinator?.activeWaveForThread(channelId)
-      return wave === undefined ? undefined : toGroupActiveWave(wave)
-    },
+    activeWave: channelId => missionScheduler?.activeWave(channelId),
     floorQueue: channelId => missionScheduler?.floorQueue(channelId) ?? floorController?.snapshot(channelId),
     get floorController() { return floorController },
     get missionScheduler() { return missionScheduler },
@@ -961,24 +938,19 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerSessions(c, c.workspace, { onRenameSession })
     yield registerInbox(c, c.workspace)
     yield registerAllowances(c, c.workspace)
-    collabCoordinator = createCollabCoordinator(ctx, c)
-    yield ctx.provide('collabCoordinator', collabCoordinator)
-    yield collabCoordinator.onWaveChange((wave) => {
-      if (closed) return
-      if (wave.sourceKind === 'group' || wave.sourceKind === 'dm') {
-        c.workspace.announce(wave.spaceId, [bumpPatch(c, GROUP_KIND, wave.sourceId)])
-      }
-    })
-    yield () => {
-      collabCoordinator?.dispose()
-      collabCoordinator = undefined
-    }
     floorController = createFloorController(ctx, c)
     yield () => {
       floorController?.dispose()
       floorController = undefined
     }
     missionScheduler = createMissionScheduler(ctx, c)
+    yield ctx.provide('collabCoordinator', missionScheduler)
+    yield missionScheduler.onWaveChange((wave) => {
+      if (closed) return
+      if (wave.sourceKind === 'group' || wave.sourceKind === 'dm') {
+        c.workspace.announce(wave.spaceId, [bumpPatch(c, GROUP_KIND, wave.sourceId)])
+      }
+    })
     yield () => {
       missionScheduler?.dispose()
       missionScheduler = undefined

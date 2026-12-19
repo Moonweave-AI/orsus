@@ -8,7 +8,7 @@ import { SpaceChat } from '@moonweaveai/orsus-experimental-space-chat'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import { Session, SessionId } from '@moonweaveai/orsus-session'
 import { WorkspaceActionInvalid } from '@moonweaveai/orsus-experimental-workspace-domain'
-import { lookupCollabCoordinator } from '../src/collab-coordinator.ts'
+import { lookupCollabCoordinator } from '../src/mission-scheduler.ts'
 import { workspaceCommsSpec } from '../src/schema.ts'
 import { setup, type Host } from './harness.ts'
 
