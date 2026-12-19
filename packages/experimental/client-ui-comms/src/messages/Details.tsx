@@ -58,7 +58,8 @@ export function Details(props: DetailsProps) {
   const isGroup = group.kind === 'group'
   const peer = dmPeer(group, self)
   const person = peer === undefined ? undefined : dir.person(peer)
-  const full = group.members.length >= MAX_MEMBERS
+  const maxMembers = group.maxMembers ?? MAX_MEMBERS
+  const full = group.members.length >= maxMembers
   const lead = leadOf(group)
   const agentCount = group.members.filter(id => !dir.human(id)).length
   const [menuFor, setMenuFor] = useState<string | undefined>(undefined)
@@ -116,7 +117,7 @@ export function Details(props: DetailsProps) {
       {isGroup && (
         <section>
           <h3>
-            {t('members')}<span className={`${css.tnum} ${css.c4}`}>{group.members.length}/{MAX_MEMBERS}</span><span className={css.grow} />
+            {t('members')}<span className={`${css.tnum} ${css.c4}`}>{group.members.length}/{maxMembers}</span><span className={css.grow} />
             <IconButton icon={IconPlusOutlineRegular} size="xs" disabled={full} onClick={onInvite}
               label={full ? t('fullRemoveOneFirst') : t('addMember')} />
           </h3>

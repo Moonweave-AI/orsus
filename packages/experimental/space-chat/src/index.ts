@@ -60,9 +60,15 @@ export interface Config {
 /** Config input as written in cordis.yml. */
 export type ConfigInput = Partial<Config>
 
+/** Default maximum recipients besides the creator in one group (6 total members per C21). */
+export const DEFAULT_MAX_GROUP_RECIPIENTS = 5
+
+/** Default maximum total members in one group, including its creator (`C21`). */
+export const DEFAULT_MAX_GROUP_MEMBERS = DEFAULT_MAX_GROUP_RECIPIENTS + 1
+
 /** Loader config validator. Default `maxHandoffHops` aligns with agent-bus {@link DEFAULT_MAX_HOP}. */
 export const Config: z<ConfigInput, Config> = z.object({
-  maxGroupRecipients: z.number().step(1).min(2).max(12).default(6),
+  maxGroupRecipients: z.number().step(1).min(2).max(12).default(DEFAULT_MAX_GROUP_RECIPIENTS),
   maxHandoffHops: z.number().step(1).min(1).max(20).default(DEFAULT_MAX_HOP),
   groupRetentionDays: z.number().step(1).min(1).max(365).default(30),
 })

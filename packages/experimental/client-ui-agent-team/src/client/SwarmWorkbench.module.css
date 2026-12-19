@@ -10,8 +10,8 @@
 }
 
 .auiRoot {
-  --aui-tray: color-mix(in srgb, var(--dsx-surface, var(--dsw-bg-canvas, #ffffff)) 94%, var(--dsw-text-1, #000000) 6%);
-  --aui-surface: var(--dsw-bg-raised, var(--dsx-surface, #ffffff));
+  --aui-tray: color-mix(in srgb, var(--dsw-bg-surface) 94%, var(--dsw-text-1, #000000) 6%);
+  --aui-surface: var(--dsw-bg-raised);
   --aui-surface-2: color-mix(in srgb, var(--aui-surface) 96%, var(--dsw-text-1, #000000) 4%);
   --aui-border: var(--dsw-border-subtle, var(--dsw-alias-border-l2, rgba(128, 128, 144, 0.18)));
   --aui-border-strong: var(--dsw-border-default, var(--dsw-alias-border-l1, rgba(128, 128, 144, 0.3)));
@@ -275,14 +275,14 @@
 }
 
 .btnPrimary {
-  background: var(--dsx-accent-fill, var(--dsw-alias-state-business-primary, #3b82f6));
+  background: var(--dsw-accent);
   border-color: transparent;
   color: #ffffff;
 }
 
 .btnPrimary:hover:not(:disabled) {
   filter: brightness(1.06);
-  background: var(--dsx-accent-fill, var(--dsw-alias-state-business-primary, #3b82f6));
+  background: var(--dsw-accent);
 }
 
 .btnQuiet {

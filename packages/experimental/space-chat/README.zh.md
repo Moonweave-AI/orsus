@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用此包
 
-群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 6）限制收件人数。群组的 `replyMode`（`lead` 或 `mention`）决定谁回复未提及任何人的消息，`maxHops` 可调低交接上限。群组还可指定 `humanLead`，即作为标签领导群组的人类成员；智能体回复仍遵循 `replyMode`。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。
+群组有名称、明确目标和主导智能体：不含提及的消息交给主导智能体，`@agent` 与回复交给被点名或被引用的智能体，智能体之间的交接由总线线程推导并在 `maxHandoffHops` 处停止，审批、密钥和草稿不会进入群组。`maxGroupRecipients`（2 到 12，默认 5，即含创建者共 6 名成员）限制收件人数。群组的 `replyMode`（`lead` 或 `mention`）决定谁回复未提及任何人的消息，`maxHops` 可调低交接上限。群组还可指定 `humanLead`，即作为标签领导群组的人类成员；智能体回复仍遵循 `replyMode`。删除的群组在 `groupRetentionDays`（1 到 365，默认 30）内可恢复。置顶、隐藏和静音标记按成员存于 `chat_preference`。
 
 将此包与 `ctx.residents`、`ctx.agentBus` 和 `ctx.storageDomain` 一起挂载。`ctx.duties` 和 `ctx.spaceRegistry` 是可选的。
 

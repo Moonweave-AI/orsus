@@ -36,7 +36,8 @@ export interface AddMemberProps {
  * @returns the popover.
  */
 export function AddMember({ t, dir, group, note, onInvite, onClose }: AddMemberProps) {
-  const full = group.members.length >= MAX_MEMBERS
+  const maxMembers = group.maxMembers ?? MAX_MEMBERS
+  const full = group.members.length >= maxMembers
   const candidates = useMemo(
     () => dir.all.filter(person => person.status === 'active' && !group.members.includes(person.id)),
     [dir.all, group.members],
@@ -52,7 +53,7 @@ export function AddMember({ t, dir, group, note, onInvite, onClose }: AddMemberP
     >
       <div className={css.row} style={{ marginBottom: 6 }}>
         <span className={`${css.popLabel} ${css.grow}`} style={{ padding: 0 }}>
-          {t('members2', { length: group.members.length, MAX_MEMBERS })}
+          {t('members2', { length: group.members.length, MAX_MEMBERS: maxMembers })}
         </span>
         <IconButton icon={IconCloseOutlineRegular} size="xs" label={t('close')} onClick={onClose} />
       </div>

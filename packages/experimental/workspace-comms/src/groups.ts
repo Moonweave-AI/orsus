@@ -86,6 +86,7 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
   const liveActivities = live ? (c.liveActivities?.(channel.id) ?? []) : []
   const activeWave = live ? c.activeWave?.(channel.id) : undefined
   const floorQueue = live ? c.floorQueue?.(channel.id) : undefined
+  const maxMembers = c.chat.groupLimits().maxGroupRecipients + 1
   return entityOf(c, GROUP_KIND, channel.id, {
     kind: dm ? 'dm' : 'group',
     name: group?.name ?? channel.topic ?? (peer === undefined ? channel.id : nameOf(c, idOf(peer))),
@@ -96,6 +97,7 @@ function groupEntity(c: CommsContext, channel: ChatChannel, view: View, trashed:
     by: group?.createdBy !== undefined ? idOf(group.createdBy) : (!dm ? firstMember : undefined),
     replyMode: group?.replyMode ?? (group === undefined ? undefined : 'lead'),
     maxHops: group?.maxHops,
+    maxMembers,
     left: (channel.left ?? []).map(item => idOf(item.member)),
     trashed,
     readOnly: peer !== undefined && isRetired(c, idOf(peer)),
@@ -245,6 +247,12 @@ export function registerGroups(c: CommsContext, workspace: WorkspaceDomainServic
       plan(input, actor) {
         for (const person of input.members) if (!isActivePerson(c, person)) refuse('group.inactive-person')
         const people = [...new Set(input.members.filter(person => person !== actor.id))]
+        const maxRecipients = c.chat.groupLimits().maxGroupRecipients
+        if (people.length > maxRecipients) {
+          refuse('chat.members-invalid', {
+            detail: `A group holds at most ${maxRecipients + 1} members (${maxRecipients} recipients besides its creator).`,
+          })
+        }
         const agentLead = input.lead !== undefined && personRef(c, input.lead).kind === 'agent' ? input.lead : people.find(person => personRef(c, person).kind === 'agent')
         const humanLead = input.lead !== undefined && personRef(c, input.lead).kind === 'human' && input.lead !== actor.id ? input.lead : undefined
         const useNativeGroup = actor.kind === 'human' && agentLead !== undefined && people.length >= 2
