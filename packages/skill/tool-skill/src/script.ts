@@ -10,7 +10,8 @@
  * @module @moonweaveai/orsus-tool-skill/script
  */
 
-import { extname } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { extname, isAbsolute, join, relative } from 'node:path'
 import type { Context } from '@moonweaveai/cordis'
 import type { McpPlacementTarget } from '@moonweaveai/orsus-mcp-client'
 import { ESCALATION_TARGETS, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription } from '@moonweaveai/orsus-sandbox'
@@ -42,6 +43,7 @@ export interface ResolvedScripts {
   readonly graceMs: number
   readonly maxOutputBytes: number
   readonly interpreters: ReadonlyMap<string, readonly string[]>
+  readonly customInterpreters: ReadonlySet<string>
 }
 
 /** First line of a result from a run without Harness secret read protection. */
@@ -49,12 +51,22 @@ const UNPROTECTED_RESULT_NOTICE = '[Harness secret read protection is absent for
 const DEFAULT_TIMEOUT_MS = 60_000
 const DEFAULT_GRACE_MS = 2_000
 const DEFAULT_MAX_OUTPUT_BYTES = 65_536
-/** POSIX interpreters that read the program from stdin. Windows Hosts configure their own. */
+/** POSIX interpreters that read the program from stdin (used for isolated environments and default config display). */
 const DEFAULT_INTERPRETERS: Record<string, string[]> = {
   '.sh': ['sh', '-s', '--'],
   '.py': ['python3', '-'],
   '.js': ['node', '-'],
   '.mjs': ['node', '-'],
+}
+/** Host file-path interpreters so bundled scripts can import sibling modules and read `references/` / `assets/`. */
+const DEFAULT_HOST_INTERPRETERS: Record<string, string[]> = {
+  '.sh': ['sh'],
+  '.py': ['python3'],
+  '.js': ['node'],
+  '.mjs': ['node'],
+  '.ps1': ['pwsh', '-NoProfile', '-File'],
+  '.cmd': ['cmd.exe', '/c'],
+  '.bat': ['cmd.exe', '/c'],
 }
 
 /**
@@ -71,13 +83,14 @@ export function resolveScripts(config: ScriptsConfig | undefined): ResolvedScrip
   for (const [field, value] of [['timeoutMs', timeoutMs], ['graceMs', graceMs], ['maxOutputBytes', maxOutputBytes]] as const) {
     if (!Number.isInteger(value) || value < 1) throw new Error(`tool-skill: scripts.${field} must be a positive integer`)
   }
+  const customInterpreters = new Set(Object.keys(config.interpreters ?? {}))
   const interpreters = new Map<string, readonly string[]>()
   for (const [extension, argv] of Object.entries({ ...DEFAULT_INTERPRETERS, ...config.interpreters })) {
     if (!/^\.[a-z0-9]+$/u.test(extension)) throw new Error(`tool-skill: scripts.interpreters key "${extension}" must be a lowercase extension such as ".py"`)
     if (argv.length === 0 || argv[0] === '') throw new Error(`tool-skill: scripts.interpreters["${extension}"] needs a program`)
     interpreters.set(extension, argv)
   }
-  return { timeoutMs, graceMs, maxOutputBytes, interpreters }
+  return { timeoutMs, graceMs, maxOutputBytes, interpreters, customInterpreters }
 }
 
 const OUTPUT = {
@@ -103,6 +116,18 @@ const OUTPUT = {
   },
 } as const
 
+async function resolveHostScriptPath(bundleDir: string, scriptRel: string): Promise<string> {
+  const baseReal = await realpath(bundleDir)
+  const scriptReal = await realpath(join(baseReal, ...scriptRel.split('/')))
+  const rel = relative(baseReal, scriptReal)
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(`skill script "${scriptRel}" escapes its bundle directory`)
+  }
+  const info = await stat(scriptReal)
+  if (!info.isFile()) throw new Error(`skill script "${scriptRel}" must be a regular file`)
+  return scriptReal
+}
+
 /**
  * Build the `skill_script` tool.
  * @param ctx - plugin context used for the skill registry, working directory, placement, and Host subprocess lookup.
@@ -111,6 +136,16 @@ const OUTPUT = {
  */
 export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDefinition {
   observeHostSandboxModes(ctx)
+  const activeRuns = new Map<string, Set<AbortController>>()
+  ctx.on('skill/disabled-change', (disabledNames) => {
+    for (const disabledName of disabledNames) {
+      const controllers = activeRuns.get(disabledName)
+      if (controllers === undefined) continue
+      for (const controller of controllers) {
+        controller.abort(new Error(`skill "${disabledName}" was disabled while script was running`))
+      }
+    }
+  }, { global: true })
   return defineTool({
     name: 'skill_script',
     description: 'Run a script bundled with a skill, in the environment this agent works in. '
@@ -150,8 +185,12 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
       if (!isSkillName(args.name)) throw new Error(`invalid skill name "${args.name}"`)
       if (!args.script.startsWith('scripts/')) throw new Error('script paths start with "scripts/"')
       assertResourcePath(args.script)
-      const argv0 = settings.interpreters.get(extname(args.script).toLowerCase())
-      if (argv0 === undefined) throw new Error(`no interpreter is configured for "${extname(args.script)}" scripts`)
+      const ext = extname(args.script).toLowerCase()
+      const stdinArgv0 = settings.interpreters.get(ext)
+      const hostArgv0 = settings.customInterpreters.has(ext) ? stdinArgv0 : DEFAULT_HOST_INTERPRETERS[ext]
+      if (stdinArgv0 === undefined && hostArgv0 === undefined) {
+        throw new Error(`no interpreter is configured for "${extname(args.script)}" scripts`)
+      }
 
       const lookup = { cwd: await ctx.workingDirectory.ensure(agent, exec.signal), signal: exec.signal, scope: agent }
       const summary = (await ctx.skills.list(lookup)).find(skill => skill.name === args.name)
@@ -161,24 +200,43 @@ export function skillScriptTool(ctx: Context, settings: ResolvedScripts): ToolDe
 
       const hostRuntime = ctx.get('subprocess')
       const placement = ctx.get('mcpPlacement')
+      const disableController = new AbortController()
+      let runsForSkill = activeRuns.get(args.name)
+      if (runsForSkill === undefined) {
+        runsForSkill = new Set()
+        activeRuns.set(args.name, runsForSkill)
+      }
+      runsForSkill.add(disableController)
+      const combinedSignal = AbortSignal.any([exec.signal, disableController.signal])
       let target: McpPlacementTarget | undefined
       try {
         target = placement === undefined
           ? undefined
-          : await placement.open({ owner: agent, serverName: `skill:${args.name}`, signal: exec.signal })
+          : await placement.open({ owner: agent, serverName: `skill:${args.name}`, signal: combinedSignal })
         const runtime: SubprocessRuntime | undefined = target?.subprocess ?? hostRuntime
         if (runtime === undefined) throw new Error('skill_script needs a subprocess runtime or an environment placement')
         const onHost = target === undefined || target.world === 'host'
         if (onHost && summary.publication !== undefined) {
           throw new Error(`skill "${args.name}" is third-party; its scripts run only inside an isolated environment`)
         }
-        const argv = [...argv0, ...args.args ?? []]
+        let argv: string[]
+        let stdinText: string | undefined = text
+        if (onHost && summary.resourceBase?.kind === 'directory' && hostArgv0 !== undefined && !settings.customInterpreters.has(ext)) {
+          const scriptPath = await resolveHostScriptPath(summary.resourceBase.path, args.script)
+          argv = [...hostArgv0, scriptPath, ...args.args ?? []]
+          stdinText = undefined
+        } else {
+          if (stdinArgv0 === undefined) throw new Error(`no interpreter is configured for "${extname(args.script)}" scripts`)
+          argv = [...stdinArgv0, ...args.args ?? []]
+        }
         const cwd = target?.workspace ?? lookup.cwd
         const confinement = onHost
           ? await confineHostRun(ctx, args, exec, argv)
           : inEnvironment(args, argv)
-        return await runScript(runtime, cwd, confinement, text, settings, exec.signal, onHost)
+        return await runScript(runtime, cwd, confinement, stdinText, settings, combinedSignal, onHost)
       } finally {
+        runsForSkill.delete(disableController)
+        if (runsForSkill.size === 0) activeRuns.delete(args.name)
         await target?.close()
       }
     },
@@ -209,7 +267,7 @@ interface ScriptResult {
 }
 
 async function runScript(
-  runtime: SubprocessRuntime, cwd: string, confinement: HostConfinement, text: string, settings: ResolvedScripts,
+  runtime: SubprocessRuntime, cwd: string, confinement: HostConfinement, text: string | undefined, settings: ResolvedScripts,
   signal: AbortSignal, onHost: boolean,
 ): Promise<ScriptResult> {
   const deadline = new AbortController()
@@ -218,7 +276,9 @@ async function runScript(
   try {
     const handle = runtime.spawn({
       argv: confinement.argv, cwd, graceMs: settings.graceMs, signal: AbortSignal.any([signal, deadline.signal]),
-      stdio: { stdin: { data: text }, stdout: collect, stderr: collect },
+      stdio: text === undefined
+        ? { stdout: collect, stderr: collect }
+        : { stdin: { data: text }, stdout: collect, stderr: collect },
     })
     const outcome = await handle.done
     signal.throwIfAborted()

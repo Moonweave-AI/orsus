@@ -25,6 +25,7 @@ import {
   BUNDLED_SKILL_RANK,
   assertResourcePath,
   parseSkillSpec,
+  type SkillDiagnostic,
   type SkillPendingReview,
   type SkillPublication,
   type SkillReviewDecision,
@@ -65,9 +66,12 @@ const DEFAULT_WATCH_POLL_INTERVAL_MS = 100
 const DEFAULT_WATCH_MAX_PROJECTS = 128
 const DEFAULT_THIRD_PARTY_MAX_FILES = 256
 const DEFAULT_THIRD_PARTY_MAX_BYTES = 8 * 1024 * 1024
+const DEFAULT_MAX_BODY_BYTES = 128 * 1024
+const MAX_STATIC_REF_FILES = 64
 const DISABLED_DIR_NAME = '.disabled'
 const DISABLED_OVERRIDES_FILE = '.disabled.json'
 const EMPTY_DISABLED_SET: ReadonlySet<string> = new Set()
+const REF_PATH_RE = /(?:\]\(([^)\s#]+)(?:#[^)\s]*)?\)|`((?:references|scripts|assets)\/[^`\s]+)`)/gu
 
 export const name = 'skill-filesystem'
 export const inject = ['skills']
@@ -111,6 +115,12 @@ export interface Config {
   thirdPartyMaxFiles?: number
   /** Most bytes a third-party skill directory may hold in total. */
   thirdPartyMaxBytes?: number
+  /** Maximum UTF-8 bytes allowed for a loaded `SKILL.md` instruction body (defaults to 128 KiB). */
+  maxBodyBytes?: number
+  /** Explicitly trusted project roots whose `.orsus/skills`, `.dsh/skills`, and `.agents/skills` may load. */
+  trustedProjectRoots?: string[]
+  /** Opt-in override trusting all discovered project roots when the host manages workspace trust externally. */
+  trustProjectRoots?: boolean
   /** Bundled skill root; defaults to `$ORSUS_BUNDLED_SKILL_DIR` when default roots are included, otherwise mounts none. */
   bundledSkillDir?: string
 }
@@ -126,6 +136,9 @@ export const Config: Schema<Config> = z.object({
   reviewKeyPath: z.string(),
   thirdPartyMaxFiles: z.number().default(DEFAULT_THIRD_PARTY_MAX_FILES),
   thirdPartyMaxBytes: z.number().default(DEFAULT_THIRD_PARTY_MAX_BYTES),
+  maxBodyBytes: z.number().default(DEFAULT_MAX_BODY_BYTES),
+  trustedProjectRoots: z.array(z.string()).default([]),
+  trustProjectRoots: z.boolean().default(false),
   watch: z.boolean().default(true),
   watchUsePolling: z.boolean().default(false),
   watchStabilityThresholdMs: z.number().default(DEFAULT_WATCH_STABILITY_THRESHOLD_MS),
@@ -134,6 +147,10 @@ export const Config: Schema<Config> = z.object({
   watchFollowSymlinks: z.boolean().default(true),
   bundledSkillDir: z.string(),
 })
+
+type DisabledOverridesState =
+  | { readonly ok: true; readonly disabled: ReadonlySet<string> }
+  | { readonly ok: false; readonly filePath: string; readonly reason: string }
 
 interface SkillRoot {
   path: string
@@ -219,6 +236,11 @@ export class FileSystemSkillProvider implements SkillProvider {
   private readonly ledger: ReviewLedger
   private readonly digests = new DigestCache()
   private readonly digestLimits: DigestLimits
+  private readonly maxBodyBytes: number
+  private readonly trustProjectRoots: boolean
+  private readonly trustedProjectRoots: ReadonlySet<string>
+  private lastDiagnostics: SkillDiagnostic[] = []
+  private pendingDisabledNotify: Promise<void> | undefined
   private disposal: Promise<void> | undefined
 
   constructor(
@@ -232,6 +254,10 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.agentsHome = resolveAgentsHome(config.agentsHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
     this.thirdPartySkillDirs = (config.thirdPartySkillDirs ?? []).map(root => resolve(root))
+    this.maxBodyBytes = config.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
+    assertPositiveInteger('maxBodyBytes', this.maxBodyBytes)
+    this.trustProjectRoots = config.trustProjectRoots === true
+    this.trustedProjectRoots = new Set((config.trustedProjectRoots ?? []).map(root => resolve(root)))
     const reviewHome = canonicalReviewPath(this.dshHome)
     this.ledger = new ReviewLedger(
       resolveReviewFile(reviewHome, 'reviewLedgerPath', config.reviewLedgerPath ?? join(this.dshHome, 'skill-reviews.jsonl')),
@@ -254,13 +280,22 @@ export class FileSystemSkillProvider implements SkillProvider {
   }
 
   /**
+   * Return structured diagnostics from the most recent discovery and load pass.
+   * @returns snapshot copy of captured diagnostics.
+   */
+  diagnostics(): readonly SkillDiagnostic[] {
+    return [...this.lastDiagnostics]
+  }
+
+  /**
    * Discover local skill summaries for a cwd-sensitive workspace.
    * @param options - lookup options; `cwd` selects the project roots to scan.
    * @returns local provider candidates with stable root ranks; watcher startup
    *   failure returns readable candidates as an incomplete observation.
    */
   async list(options: SkillLookupOptions): Promise<SkillCandidate[] | SkillProviderObservation> {
-    const roots = await this.roots(options.cwd)
+    const diagnostics: SkillDiagnostic[] = []
+    const roots = await this.roots(options.cwd, diagnostics)
     let complete = true
     try {
       await this.watchManager.observeRoots(roots)
@@ -268,17 +303,43 @@ export class FileSystemSkillProvider implements SkillProvider {
       if (this.disposal !== undefined) throw error
       complete = false
     }
-    const disabled = await this.readDisabledOverrides(options.signal)
+    const disabledState = await this.readDisabledOverrides(options.signal)
+    if (!disabledState.ok) {
+      diagnostics.push({
+        code: 'disabled-store-corrupt',
+        provider: this.name,
+        severity: 'error',
+        path: disabledState.filePath,
+        message: `Disabled overrides unreadable (${disabledState.reason}); failing closed and withholding local skills.`,
+      })
+      this.lastDiagnostics = diagnostics
+      return { candidates: [], complete: false }
+    }
+    const disabled = disabledState.disabled
     const candidates: SkillCandidate[] = []
+    const winners = new Map<string, SkillCandidate>()
     const approved = roots.some(root => root.thirdParty === true) ? await this.approvedDigests() : new Map<string, string>()
     for (const root of roots) {
       const third = root.thirdParty === true ? this.discovery(approved) : undefined
-      for (const skill of await discoverRoot(root, this.ctx, this.name, third)) {
-        if (skill.state === 'admitted' && !disabled.has(skill.candidate.name)) {
-          candidates.push(skill.candidate)
+      for (const skill of await discoverRoot(root, this.ctx, this.name, third, this.maxBodyBytes, diagnostics)) {
+        if (skill.state !== 'admitted' || disabled.has(skill.candidate.name)) continue
+        const prior = winners.get(skill.candidate.name)
+        if (prior !== undefined) {
+          diagnostics.push({
+            code: 'shadowed',
+            provider: this.name,
+            severity: 'warning',
+            skillName: skill.candidate.name,
+            ...(skill.candidate.path === undefined ? {} : { path: skill.candidate.path }),
+            message: `Skill "${skill.candidate.name}" from ${skill.candidate.source} is shadowed by higher-precedence ${prior.source}.`,
+          })
+        } else {
+          winners.set(skill.candidate.name, skill.candidate)
         }
+        candidates.push(skill.candidate)
       }
     }
+    this.lastDiagnostics = diagnostics
     return complete ? candidates : { candidates, complete }
   }
 
@@ -286,18 +347,40 @@ export class FileSystemSkillProvider implements SkillProvider {
    * Load a complete local skill body from the candidate's file locator.
    * @param candidate - the winning candidate returned by this provider.
    * @param options - lookup options whose signal cancels filesystem reads.
-   * @returns the full local skill, or `undefined` if the file disappeared or is disabled.
+   * @returns the full local skill, or `undefined` if the file disappeared, is disabled, or `.disabled.json` is corrupt.
    */
   async get(candidate: SkillCandidate, options: SkillLookupOptions): Promise<SkillDefinition | undefined> {
-    const disabled = await this.readDisabledOverrides(options.signal)
-    if (disabled.has(candidate.name)) return undefined
+    const disabledState = await this.readDisabledOverrides(options.signal)
+    if (!disabledState.ok) {
+      this.recordDiagnostic({
+        code: 'disabled-store-corrupt',
+        provider: this.name,
+        severity: 'error',
+        path: disabledState.filePath,
+        skillName: candidate.name,
+        message: `Disabled overrides unreadable (${disabledState.reason}); refusing to load "${candidate.name}".`,
+      })
+      return undefined
+    }
+    if (disabledState.disabled.has(candidate.name)) return undefined
     const locator = candidate.locator as LocalLocator
     const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
     if (snapshot === 'withheld') return undefined
     const strict = specOptions(candidate.source === 'third-party', locator)
+    const loadDiagnostics: SkillDiagnostic[] = []
     const parsed = snapshot === undefined
-      ? await parseSkillFile(locator.path, this.ctx, options.signal, candidate.source === 'bundled', strict)
-      : parseSkillSource(this.ctx, snapshotSkillText(snapshot, candidate.path as string), strict)
+      ? await parseSkillFile(
+        locator.path, this.ctx, options.signal, candidate.source === 'bundled', strict,
+        this.maxBodyBytes, this.name, loadDiagnostics, locator.bundle ? locator.directory : undefined,
+      )
+      : parseSkillSource(
+        this.ctx, snapshotSkillText(snapshot, candidate.path as string), strict,
+        this.maxBodyBytes, this.name, loadDiagnostics,
+      )
+    if (parsed !== undefined && locator.bundle && snapshot === undefined) {
+      await checkSkillReferences(locator.directory, parsed.content, parsed.name, this.name, loadDiagnostics)
+    }
+    for (const item of loadDiagnostics) this.recordDiagnostic(item)
     if (parsed === undefined) return undefined
     return {
       ...specExtras(parsed.spec),
@@ -454,21 +537,38 @@ export class FileSystemSkillProvider implements SkillProvider {
     const overridePath = resolve(join(this.dshHome, 'skills', DISABLED_OVERRIDES_FILE))
     if (changedPath !== undefined && resolve(changedPath) === overridePath) {
       this.watchManager.invalidateForReload(undefined, this.knownSharedRootPaths())
+      this.pendingDisabledNotify = this.notifyDisabledChange()
       return
     }
     this.watchManager.invalidateForReload(changedPath, this.knownSharedRootPaths())
   }
 
-  private async readDisabledOverrides(signal?: AbortSignal): Promise<ReadonlySet<string>> {
+  private recordDiagnostic(entry: SkillDiagnostic): void {
+    this.lastDiagnostics = [...this.lastDiagnostics, entry]
+  }
+
+  private async notifyDisabledChange(): Promise<void> {
+    try {
+      const state = await this.readDisabledOverrides()
+      if (state.ok) {
+        this.ctx.emit('skill/disabled-change', state.disabled)
+      }
+    } catch (error) {
+      this.ctx.logger.warn(`skill-filesystem: failed to broadcast disabled-skill change: ${errorMessage(error)}`)
+    }
+  }
+
+  private async readDisabledOverrides(signal?: AbortSignal): Promise<DisabledOverridesState> {
     const filePath = join(this.dshHome, 'skills', DISABLED_OVERRIDES_FILE)
     try {
       const raw = await readFile(filePath, { encoding: 'utf8', signal })
       return parseDisabledOverridesJson(raw, filePath, this.ctx)
     } catch (error) {
       signal?.throwIfAborted()
-      if (isAbsentPathError(error)) return EMPTY_DISABLED_SET
-      this.ctx.logger.warn(`skill-filesystem: failed to read ${filePath}: ${errorMessage(error)}`)
-      return EMPTY_DISABLED_SET
+      if (isAbsentPathError(error)) return { ok: true, disabled: EMPTY_DISABLED_SET }
+      const reason = errorMessage(error)
+      this.ctx.logger.error(`skill-filesystem: failed to read ${filePath}: ${reason}`)
+      return { ok: false, filePath, reason }
     }
   }
 
@@ -485,19 +585,38 @@ export class FileSystemSkillProvider implements SkillProvider {
    * @returns a shared promise that settles when every watcher reaches quiescence.
    */
   dispose(): Promise<void> {
-    this.disposal ??= this.watchManager.dispose()
+    this.disposal ??= (async () => {
+      await this.pendingDisabledNotify
+      await this.watchManager.dispose()
+    })()
     return this.disposal
   }
 
-  private async roots(cwd: string | undefined): Promise<SkillRoot[]> {
+  private isProjectRootTrusted(projectRoot: string): boolean {
+    if (this.trustProjectRoots) return true
+    const resolved = resolve(projectRoot)
+    return this.trustedProjectRoots.has(resolved)
+  }
+
+  private async roots(cwd: string | undefined, diagnostics?: SkillDiagnostic[]): Promise<SkillRoot[]> {
     const roots: SkillRoot[] = []
     if (this.includeDefaultRoots && cwd !== undefined) {
       const projectRoot = await findProjectRoot(resolve(cwd), optionalFileSystem(this.ctx))
-      roots.push(
-        { path: join(projectRoot, '.orsus/skills'), source: 'project-dsh', rank: PROJECT_ORSUS_RANK, projectRoot },
-        { path: join(projectRoot, '.dsh/skills'), source: 'project-dsh', rank: PROJECT_LEGACY_DSH_RANK, projectRoot },
-        { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, projectRoot },
-      )
+      if (this.isProjectRootTrusted(projectRoot)) {
+        roots.push(
+          { path: join(projectRoot, '.orsus/skills'), source: 'project-orsus', rank: PROJECT_ORSUS_RANK, projectRoot },
+          { path: join(projectRoot, '.dsh/skills'), source: 'project-dsh', rank: PROJECT_LEGACY_DSH_RANK, projectRoot },
+          { path: join(projectRoot, '.agents/skills'), source: 'project-agents', rank: PROJECT_AGENTS_RANK, projectRoot },
+        )
+      } else {
+        diagnostics?.push({
+          code: 'project-root-untrusted',
+          provider: this.name,
+          severity: 'warning',
+          path: projectRoot,
+          message: `Skipped project skill roots under untrusted workspace "${projectRoot}".`,
+        })
+      }
     }
     roots.push(...this.customSkillDirs.map(path => ({ path, source: 'custom' as const, rank: CUSTOM_RANK })))
     roots.push(...this.thirdPartyRoots())
@@ -1082,22 +1201,55 @@ async function publicationOf(
   }
 }
 
+async function listBundleChildNames(root: SkillRoot, bundleDir: string, ctx: Context): Promise<string[] | undefined> {
+  const fs = optionalFileSystem(ctx)
+  try {
+    if (fs !== undefined && root.trustedHost !== true) {
+      return (await fsListDir(fs, bundleDir)).map(entry => entry.name)
+    }
+    return await readdir(bundleDir, { encoding: 'utf8' })
+  } catch (error) {
+    if (isAbsentSkillPathError(error)) return undefined
+    throw error
+  }
+}
+
 async function discoverRoot(
   root: SkillRoot, ctx: Context, provider: string, third?: ThirdPartyDiscovery,
+  maxBodyBytes = DEFAULT_MAX_BODY_BYTES, diagnostics?: SkillDiagnostic[],
 ): Promise<DiscoveredSkill[]> {
   const skills: DiscoveredSkill[] = []
   const entries = await listSkillRootEntries(root, ctx)
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (root.skipSystem && entry.name === '.system') continue
     if (entry.name === DISABLED_DIR_NAME || entry.name === DISABLED_OVERRIDES_FILE) continue
-    const locator: LocalLocator | undefined = entry.type === 'directory'
-      ? { path: join(entry.path, 'SKILL.md'), directory: entry.path, bundle: true }
-      : entry.type === 'file' && entry.name.endsWith('.md') && third === undefined
-        ? { path: entry.path, directory: root.path, bundle: false }
-        : undefined
+    let locator: LocalLocator | undefined
+    if (entry.type === 'directory') {
+      const childNames = await listBundleChildNames(root, entry.path, ctx)
+      if (childNames === undefined) continue
+      if (!childNames.includes('SKILL.md')) {
+        if (childNames.some(name => name.toLowerCase() === 'skill.md')) {
+          diagnostics?.push({
+            code: 'skill-md-case-mismatch',
+            provider,
+            severity: 'error',
+            path: entry.path,
+            skillName: entry.name,
+            message: `Skipped "${entry.path}": manifest file must be exact uppercase "SKILL.md".`,
+          })
+        }
+        continue
+      }
+      locator = { path: join(entry.path, 'SKILL.md'), directory: entry.path, bundle: true }
+    } else if (entry.type === 'file' && entry.name.endsWith('.md') && third === undefined) {
+      locator = { path: entry.path, directory: root.path, bundle: false }
+    }
     if (locator === undefined) continue
     if (isUnderDisabledDir(locator.path)) continue
-    const parsed = await parseSkillFile(locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator))
+    const parsed = await parseSkillFile(
+      locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator),
+      maxBodyBytes, provider, diagnostics, locator.bundle ? locator.directory : undefined,
+    )
     if (parsed === undefined) continue
     const publication = third === undefined ? undefined : await publicationOf(parsed, locator.directory, third, ctx)
     if (third !== undefined && publication === undefined) continue
@@ -1174,13 +1326,35 @@ async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context): Prom
 async function parseSkillFile(
   path: string, ctx: Context, signal: AbortSignal | undefined, trustedHost: boolean,
   options: { strict: boolean; directoryName: string | undefined },
+  maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
+  provider = 'filesystem',
+  diagnostics?: SkillDiagnostic[],
+  bundleDir?: string,
 ): Promise<ParsedSkill | undefined> {
   const raw = await readSkillText(ctx, path, signal, trustedHost)
   signal?.throwIfAborted()
   if (raw === undefined) {
     return undefined
   }
-  return parseSkillSource(ctx, raw, options)
+  if (bundleDir !== undefined) {
+    try {
+      const baseReal = await realpath(bundleDir)
+      const fileReal = await realpath(raw.path)
+      if (!fileReal.startsWith(baseReal + sep)) {
+        diagnostics?.push({
+          code: 'external-symlink',
+          provider,
+          severity: 'warning',
+          path: raw.path,
+          ...(options.directoryName === undefined ? {} : { skillName: options.directoryName }),
+          message: `Skill manifest "${raw.path}" resolves outside its bundle directory "${bundleDir}".`,
+        })
+      }
+    } catch (_error) {
+      // Non-node virtual paths (e.g. ctx.fs fixtures) may not resolve through host realpath().
+    }
+  }
+  return parseSkillSource(ctx, raw, options, maxBodyBytes, provider, diagnostics)
 }
 
 /**
@@ -1194,30 +1368,47 @@ function snapshotSkillText(snapshot: SkillDirectorySnapshot, path: string): Skil
 /** Parse already-read skill text; `path` in the logs and result is `raw.path`. */
 function parseSkillSource(
   ctx: Context, raw: SkillText, options: { strict: boolean; directoryName: string | undefined },
+  maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
+  provider = 'filesystem',
+  diagnostics?: SkillDiagnostic[],
 ): ParsedSkill | undefined {
   const path = raw.path
   let parsed
   try {
     parsed = parseFrontmatter(raw.content)
   } catch (error) {
-    ctx.logger.warn(`skill file ${path} ignored: invalid YAML frontmatter: ${errorMessage(error)}`)
+    const message = `invalid YAML frontmatter: ${errorMessage(error)}`
+    ctx.logger.warn(`skill file ${path} ignored: ${message}`)
+    diagnostics?.push({ code: 'malformed', provider, severity: 'error', path, message })
     return undefined
   }
   if (!parsed) {
     ctx.logger.warn(`skill file ${path} ignored: missing YAML frontmatter`)
+    diagnostics?.push({ code: 'malformed', provider, severity: 'error', path, message: 'missing YAML frontmatter' })
     return undefined
   }
   const spec = parseSkillSpec(parsed.data, options)
   if (!spec.ok) {
-    ctx.logger.warn(`skill file ${path} ignored: ${spec.errors.join('; ')}`)
+    const message = spec.errors.join('; ')
+    ctx.logger.warn(`skill file ${path} ignored: ${message}`)
+    diagnostics?.push({ code: 'malformed', provider, severity: 'error', path, message })
     return undefined
   }
   for (const warning of spec.warnings) ctx.logger.warn(`skill file ${path}: ${warning}`)
+  const body = parsed.body.trim()
+  if (Buffer.byteLength(body, 'utf8') > maxBodyBytes) {
+    const message = `skill body exceeds maxBodyBytes (${String(maxBodyBytes)})`
+    ctx.logger.warn(`skill file ${path} ignored: ${message}`)
+    diagnostics?.push({ code: 'body-too-large', provider, severity: 'error', path, skillName: spec.fields.name, message })
+    return undefined
+  }
   let enabledFlag: boolean | undefined
   try {
     enabledFlag = frontmatterBoolean(parsed.data, 'enabled')
   } catch (error) {
-    ctx.logger.warn(`skill file ${path} ignored: invalid enabled frontmatter: ${errorMessage(error)}`)
+    const message = `invalid enabled frontmatter: ${errorMessage(error)}`
+    ctx.logger.warn(`skill file ${path} ignored: ${message}`)
+    diagnostics?.push({ code: 'malformed', provider, severity: 'error', path, skillName: spec.fields.name, message })
     return undefined
   }
   if (enabledFlag === false) return undefined
@@ -1225,7 +1416,9 @@ function parseSkillSource(
   try {
     invocation = parseInvocationPolicy(parsed.data)
   } catch (error) {
-    ctx.logger.warn(`skill file ${path} ignored: invalid invocation frontmatter: ${errorMessage(error)}`)
+    const message = `invalid invocation frontmatter: ${errorMessage(error)}`
+    ctx.logger.warn(`skill file ${path} ignored: ${message}`)
+    diagnostics?.push({ code: 'malformed', provider, severity: 'error', path, skillName: spec.fields.name, message })
     return undefined
   }
   return {
@@ -1236,8 +1429,109 @@ function parseSkillSource(
     invocation,
     ...spec.fields.metadata !== undefined ? { metadata: { ...spec.fields.metadata } } : {},
     path: raw.path,
-    content: parsed.body.trim(),
+    content: body,
   }
+}
+
+function extractRelativeRefs(markdown: string): string[] {
+  const refs = new Set<string>()
+  for (const match of markdown.matchAll(REF_PATH_RE)) {
+    const raw = (match[1] ?? match[2] ?? '').trim()
+    if (raw === '' || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('#')) continue
+    refs.add(raw)
+  }
+  return [...refs]
+}
+
+async function checkSkillReferences(
+  bundleDir: string, body: string, skillName: string, provider: string, diagnostics: SkillDiagnostic[],
+): Promise<void> {
+  let baseReal: string
+  try {
+    baseReal = await realpath(bundleDir)
+  } catch (_error) {
+    // Non-existent or virtual bundle dir cannot be statically checked on the host filesystem.
+    return
+  }
+  const visited = new Set<string>()
+  const visiting = new Set<string>()
+  let inspectedFiles = 0
+
+  const walk = async (currentFile: string, text: string): Promise<void> => {
+    const currentDir = dirname(currentFile)
+    for (const ref of extractRelativeRefs(text)) {
+      if (isAbsolute(ref) || ref.startsWith('..') || ref.includes('\\')) {
+        diagnostics.push({
+          code: 'missing-resource',
+          provider,
+          severity: 'warning',
+          skillName,
+          path: ref,
+          message: `Skill "${skillName}" references disallowed or escaping path "${ref}".`,
+        })
+        continue
+      }
+      const candidate = resolve(ref.startsWith('references/') || ref.startsWith('scripts/') || ref.startsWith('assets/')
+        ? baseReal
+        : currentDir, ref)
+      let targetReal: string
+      try {
+        targetReal = await realpath(candidate)
+      } catch (_error) {
+        diagnostics.push({
+          code: 'missing-resource',
+          provider,
+          severity: 'warning',
+          skillName,
+          path: ref,
+          message: `Skill "${skillName}" references missing resource "${ref}".`,
+        })
+        continue
+      }
+      if (!targetReal.startsWith(baseReal + sep)) {
+        diagnostics.push({
+          code: 'external-symlink',
+          provider,
+          severity: 'warning',
+          skillName,
+          path: ref,
+          message: `Skill "${skillName}" reference "${ref}" escapes its bundle directory.`,
+        })
+        continue
+      }
+      if (targetReal.toLowerCase().endsWith('.md')) {
+        if (visiting.has(targetReal)) {
+          diagnostics.push({
+            code: 'reference-cycle',
+            provider,
+            severity: 'warning',
+            skillName,
+            path: relative(baseReal, targetReal),
+            message: `Skill "${skillName}" contains a reference cycle involving "${relative(baseReal, targetReal)}".`,
+          })
+          continue
+        }
+        if (visited.has(targetReal) || inspectedFiles >= MAX_STATIC_REF_FILES) continue
+        inspectedFiles += 1
+        visiting.add(targetReal)
+        try {
+          const nested = await readFile(targetReal, 'utf8')
+          await walk(targetReal, nested)
+        } catch (_error) {
+          // Unreadable nested markdown resource already surfaces via missing-resource when read.
+        } finally {
+          visiting.delete(targetReal)
+          visited.add(targetReal)
+        }
+      }
+    }
+  }
+
+  const entryKey = join(baseReal, 'SKILL.md')
+  visiting.add(entryKey)
+  await walk(entryKey, body)
+  visiting.delete(entryKey)
+  visited.add(entryKey)
 }
 
 function optionalFileSystem(ctx: Context): FileSystem | undefined {
@@ -1436,25 +1730,30 @@ function isUnderDisabledDir(filePath: string): boolean {
   return filePath.split(/[\\/]/).includes(DISABLED_DIR_NAME)
 }
 
-function parseDisabledOverridesJson(raw: string, filePath: string, ctx: Context): ReadonlySet<string> {
+function parseDisabledOverridesJson(raw: string, filePath: string, ctx: Context): DisabledOverridesState {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
   } catch (error) {
-    ctx.logger.warn(`skill-filesystem: ignoring malformed ${filePath}: ${errorMessage(error)}`)
-    return EMPTY_DISABLED_SET
+    const reason = `malformed JSON: ${errorMessage(error)}`
+    ctx.logger.error(`skill-filesystem: failed to parse ${filePath}: ${reason}`)
+    return { ok: false, filePath, reason }
   }
   const list = Array.isArray(parsed)
     ? parsed
     : typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)
       ? parsed.disabled
       : undefined
-  if (list === undefined) return EMPTY_DISABLED_SET
+  if (list === undefined || !list.every((item): item is string => typeof item === 'string')) {
+    const reason = 'expected string[] or { disabled: string[] }'
+    ctx.logger.error(`skill-filesystem: invalid format in ${filePath}: ${reason}`)
+    return { ok: false, filePath, reason }
+  }
   const disabled = new Set<string>()
   for (const item of list) {
-    if (typeof item === 'string' && item.trim() !== '') disabled.add(item.trim())
+    if (item.trim() !== '') disabled.add(item.trim())
   }
-  return disabled
+  return { ok: true, disabled }
 }
 
 function errorMessage(error: unknown): string {

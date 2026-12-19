@@ -39,7 +39,44 @@ export function isSkillName(name: string): boolean {
 }
 
 /** Origin bucket for a skill contribution. The value is prompt-visible metadata, not precedence by itself. */
-export type SkillSource = 'project-dsh' | 'project-agents' | 'runtime' | 'user-dsh' | 'user-agents' | 'custom' | 'bundled' | (string & {})
+export type SkillSource =
+  | 'project-orsus'
+  | 'project-dsh'
+  | 'project-agents'
+  | 'runtime'
+  | 'user-dsh'
+  | 'user-agents'
+  | 'custom'
+  | 'bundled'
+  | (string & {})
+
+/** Diagnostic code reported by skill providers or the registry during discovery and loading. */
+export type SkillDiagnosticCode =
+  | 'disabled-store-corrupt'
+  | 'project-root-untrusted'
+  | 'skill-md-case-mismatch'
+  | 'body-too-large'
+  | 'missing-resource'
+  | 'reference-cycle'
+  | 'external-symlink'
+  | 'shadowed'
+  | 'malformed'
+
+/** Structured discovery or loading diagnostic distinguishing absent skills from blocked/invalid ones. */
+export interface SkillDiagnostic {
+  /** Machine-readable diagnostic classification. */
+  readonly code: SkillDiagnosticCode
+  /** Provider name that emitted the diagnostic. */
+  readonly provider: string
+  /** Whether the issue merely warns or blocks/omits the skill or root. */
+  readonly severity: 'warning' | 'error'
+  /** Affected skill name when known. */
+  readonly skillName?: string
+  /** Affected file or directory path when known. */
+  readonly path?: string
+  /** Human-readable explanation. */
+  readonly message: string
+}
 
 /** Optional provider-specific base used by loaded skill bodies to resolve relative resources. */
 export type SkillResourceBase =
@@ -316,6 +353,11 @@ export interface SkillProvider {
   readonly review?: (
     decision: SkillReviewDecision, reviewer: SkillReviewer, options: SkillLookupOptions,
   ) => Promise<SkillReviewRecord | undefined>
+  /**
+   * Return the latest structured diagnostics observed by this provider (malformed, shadowed, untrusted, or corrupt state).
+   * @returns diagnostic entries captured during the most recent discovery/load pass.
+   */
+  readonly diagnostics?: () => readonly SkillDiagnostic[]
 }
 
 type ReviewProvider = SkillProvider & Required<Pick<SkillProvider, 'pendingReviews' | 'review'>>
@@ -436,6 +478,13 @@ declare module '@moonweaveai/cordis' {
      * @param record - the durable review record.
      */
     'skills/reviewed'(record: SkillReviewRecord): void
+
+    /**
+     * A provider's disabled-skill override set changed; active executions matching disabled names abort.
+     * @mode emit
+     * @param disabledNames - current disabled skill names.
+     */
+    'skill/disabled-change'(disabledNames: ReadonlySet<string>): void
   }
 }
 
@@ -736,6 +785,26 @@ export class SkillRegistry extends Service {
       pending.push(...await waitWithAbort(provider.pendingReviews(options), options.signal))
     }
     return pending.sort((a, b) => compareCodePoints(a.name, b.name))
+  }
+
+  /**
+   * Collect structured diagnostics from every provider visible to `scope`.
+   * @param scope - optional viewing scope selecting provider layers; omitted reads the global layer.
+   * @returns aggregated diagnostics in provider order.
+   */
+  diagnostics(scope?: ScopeKey): SkillDiagnostic[] {
+    const out: SkillDiagnostic[] = []
+    const seen = new Set<string>()
+    for (const layer of [this.layers.global, ...this.layers.chainLayers(scope)]) {
+      for (const entry of layer.providers.values()) {
+        if (seen.has(entry.provider.name)) continue
+        seen.add(entry.provider.name)
+        if (entry.provider.diagnostics !== undefined) {
+          out.push(...entry.provider.diagnostics())
+        }
+      }
+    }
+    return out
   }
 
   /**
