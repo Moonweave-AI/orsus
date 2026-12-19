@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { InMemoryTransport, specTypeSchemas, Client, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/client'
 import SystemPrompt from '@moonweaveai/orsus-system-prompt'
-import ToolRuntime from '@moonweaveai/orsus-tools'
+import ToolRuntime, { type ToolExecutionToken } from '@moonweaveai/orsus-tools'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { apply, Config } from '../src/index.ts'
 import { startConnection, resolveReconnectPolicy } from '../src/connection.ts'
@@ -379,7 +379,14 @@ describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
     await expect(restarted.callTool(
       { name: 'deploy', inputSchema: { type: 'object' } },
       {},
-      { signal: new AbortController().signal, callId: ToolCallId('retry-1') },
+      {
+        signal: new AbortController().signal,
+        callId: ToolCallId('retry-1'),
+        rootCallId: ToolCallId('retry-1'),
+        token: Symbol('retry-1') as ToolExecutionToken,
+        name: 'deploy',
+        arguments: {},
+      },
       100,
     )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'task-42' })
     expect(callToolSpy).not.toHaveBeenCalled()

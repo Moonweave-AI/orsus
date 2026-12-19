@@ -532,6 +532,7 @@ describe('workspace-comms session model sync', () => {
     prevInbox.post = async (draft) => {
       const entry: HumanInboxItem = {
         ...draft,
+        basis: draft.basis ?? {},
         id: InboxItemId(`draft-${items.length + 1}`),
         state: 'open',
         createdAt: 100,

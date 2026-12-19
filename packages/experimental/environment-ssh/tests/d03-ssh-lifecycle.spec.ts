@@ -150,6 +150,7 @@ describe('D03 SSH config and profile lifecycle hardening', () => {
       network: { posture: 'balanced' },
       resources: { cpus: 1, memoryMiB: 512, gpus: 0 },
       idleSuspendMinutes: 5,
+      guiIdleStopMinutes: 10,
       destroyAfterDays: 30,
     }, EnvironmentId('env-ssh-d03-delete'))
     await provider.start(instanceId)
