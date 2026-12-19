@@ -50,7 +50,8 @@
   border-radius: var(--dsw-radius-12);
   background: var(--dsw-specific-menu);
   backdrop-filter: var(--dsw-menu-backdrop-filter);
-  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-shadow-popover);
 }
