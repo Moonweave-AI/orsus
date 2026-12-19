@@ -1,5 +1,14 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import {
+  AGENT_APPROVAL_SECTION,
+  agentApprovalTrigger,
+  canonicalizeJson,
+  InboxItemId,
+  type HumanInboxItem,
+  type InboxAuditEntry,
+} from '@moonweaveai/orsus-experimental-human-inbox'
 import { AUTONOMY_VECTORS, latestSessionModelSelection, ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { Session, SessionId } from '@moonweaveai/orsus-session'
@@ -481,5 +490,117 @@ describe('workspace-comms session model sync', () => {
     expect(host.changes.at(-1)?.patches).toMatchObject([{ kind: 'session', id: workId, op: 'put' }])
     // Did NOT echo back to sessionController.rename.
     expect(renameCalls).toHaveLength(1)
+  })
+
+  it('binds a SHA-256 amendment digest on the model/selection amendCharter fallback and ignores mismatched digests', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    setResidentModel(host, 'scout', 'deepseek/deepseek-v4.1-flash')
+    const view = host.residents.get(ResidentId('scout'))!
+    const sessionId = SessionId('fallback-digest-session')
+    const session = Session.create(sessionId)
+    const bound = await host.act(actor, 'bindSessionAgent', { sessionId, agent: 'scout' })
+    expect(bound.ok).toBe(true)
+
+    const items: HumanInboxItem[] = []
+    const audits: InboxAuditEntry[] = []
+    const amendCharter = vi.fn(async () => view)
+    const residents = host.ctx.get('residents') as { amendCharter?: unknown }
+    const previousAmend = residents.amendCharter
+    residents.amendCharter = amendCharter
+    const prevAct = host.ctx.workspaceDomain.act.bind(host.ctx.workspaceDomain)
+    vi.spyOn(host.ctx.workspaceDomain, 'act').mockImplementation(async (action, input, who) => {
+      if (action === 'updateAgent') {
+        return { ok: false, status: 'invalid', reason: { key: 'act.unknown-action', params: {} } }
+      }
+      return await prevAct(action, input, who)
+    })
+    const prevInbox = host.ctx.humanInbox as {
+      list: typeof host.ctx.humanInbox.list
+      post: typeof host.ctx.humanInbox.post
+      audit?: typeof host.ctx.humanInbox.audit
+    }
+    const previousList = prevInbox.list
+    const previousPost = prevInbox.post
+    const previousAudit = prevInbox.audit
+    prevInbox.list = (_principal, section, opts) => {
+      const filtered = items.filter(entry => entry.section === section)
+      const offset = opts?.offset ?? 0
+      const limit = opts?.limit ?? 200
+      return { items: filtered.slice(offset, offset + limit), total: filtered.length, limit }
+    }
+    prevInbox.post = async (draft) => {
+      const entry: HumanInboxItem = {
+        ...draft,
+        id: InboxItemId(`draft-${items.length + 1}`),
+        state: 'open',
+        createdAt: 100,
+      }
+      items.push(entry)
+      return entry
+    }
+    prevInbox.audit = id => audits.filter(entry => entry.itemId === id)
+    try {
+      const nextModel = 'openai/gpt-5'
+      const amendment = { capabilities: { ...view.charter.capabilities, model: nextModel } }
+      const expectedDigest = createHash('sha256').update(canonicalizeJson(amendment)).digest('hex')
+      const expectedTrigger = agentApprovalTrigger('update', view.id, view.charterRevision, expectedDigest)
+
+      // Seed an approved draft at the same revision with a DIFFERENT digest; it must NOT authorize the model change.
+      const wrongDigest = 'b'.repeat(64)
+      items.push({
+        id: InboxItemId('wrong-draft'),
+        kind: 'draft',
+        state: 'approved',
+        section: AGENT_APPROVAL_SECTION,
+        from: { kind: 'human', principal: host.owner },
+        to: [host.owner],
+        title: view.name,
+        body: 'wrong',
+        createdAt: 10,
+        basis: { trigger: agentApprovalTrigger('update', view.id, view.charterRevision, wrongDigest) },
+      })
+      audits.push({
+        seq: 1, itemId: InboxItemId('wrong-draft'), action: 'approved',
+        actor: { kind: 'human', principal: host.owner }, at: 20,
+      })
+
+      host.ctx.emit('session/event', session, {
+        seq: 1, time: 1, type: 'model/selection', data: { provider: 'openai', model: 'gpt-5' },
+      } as never)
+      await vi.waitFor(() => { expect(items).toHaveLength(2) })
+      expect(amendCharter).not.toHaveBeenCalled()
+      expect(items[1]).toMatchObject({
+        kind: 'draft',
+        section: AGENT_APPROVAL_SECTION,
+        basis: { trigger: expectedTrigger },
+      })
+      expect(items[1]?.body).toContain(expectedDigest)
+      expect(items[1]?.body).toContain(nextModel)
+
+      // Approving the digest-matched draft authorizes the exact amendment.
+      const matched = items[1]!
+      items[1] = { ...matched, state: 'approved' }
+      audits.push({
+        seq: 2, itemId: matched.id, action: 'approved',
+        actor: { kind: 'human', principal: host.owner }, at: 30,
+      })
+      host.ctx.emit('session/event', session, {
+        seq: 2, time: 2, type: 'model/selection', data: { provider: 'openai', model: 'gpt-5' },
+      } as never)
+      await vi.waitFor(() => { expect(amendCharter).toHaveBeenCalledTimes(1) })
+      expect(amendCharter).toHaveBeenCalledWith(
+        view.id,
+        amendment,
+        view.charterRevision,
+        { kind: 'human', principal: host.owner, at: new Date(30), requestId: matched.id },
+      )
+    } finally {
+      prevInbox.list = previousList
+      prevInbox.post = previousPost
+      if (previousAudit === undefined) delete prevInbox.audit
+      else prevInbox.audit = previousAudit
+      residents.amendCharter = previousAmend
+    }
   })
 })

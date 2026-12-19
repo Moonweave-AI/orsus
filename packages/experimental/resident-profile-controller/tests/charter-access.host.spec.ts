@@ -7,14 +7,15 @@ import { InboxItemId, type HumanInboxItem, type InboxAuditEntry } from '@moonwea
 import { ResidentId, type ApprovalRef, type CharterResolver } from '@moonweaveai/orsus-experimental-resident'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
 import { createResidentGrantBridge } from '../../capability-catalog/src/plugin-installer.ts'
-import { registerCharterAccess } from '../src/charter-access.ts'
+import { charterAmendmentDigest, registerCharterAccess } from '../src/charter-access.ts'
 
 const roots: Context[] = []
 afterEach(async () => {
   await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose()))
 })
 
-const UPDATE_DIGEST = 'a'.repeat(64)
+const UPDATE_AMENDMENT = { capabilities: { model: 'provider/m1' } }
+const UPDATE_DIGEST = charterAmendmentDigest(UPDATE_AMENDMENT)
 const UPDATE_TRIGGER = `resident:update:agent-1:2:${UPDATE_DIGEST}`
 
 function setup(bound = true) {
@@ -69,16 +70,18 @@ function setup(bound = true) {
   ctx.provide('agentPresets', { list: () => Promise.resolve([{ id: 'resident' }, { id: 'unusable', broken: 'Bad preset' }]) } as never)
   ctx.provide('skills', { list: () => Promise.resolve([{ name: 'review' }]) } as never)
   const mount = () => ctx.plugin({ apply: registerCharterAccess })
-  const verify = (approval: ApprovalRef = request, page = persona) =>
-    resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(approval, page)
+  const verify = (approval: ApprovalRef = request, page = persona, amendment: unknown = UPDATE_AMENDMENT) =>
+    resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(approval, page, amendment)
   return { values, resolvers, mount, verify, request, persona }
 }
 
 describe('resident charter verification', () => {
-  it('accepts the owner decision for the exact persona and the revision it replaces', async () => {
+  it('accepts the owner decision for the exact persona, revision, and amendment digest', async () => {
     const fixture = setup()
     await fixture.mount()
     expect(fixture.verify()).toBe('accepted')
+    expect(fixture.verify(fixture.request, fixture.persona, { capabilities: { model: 'provider/other' } })).toBe('request-not-granted')
+    expect(fixture.resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(fixture.request, fixture.persona)).toBe('request-not-granted')
     fixture.values.revision = 3
     expect(fixture.verify()).toBe('request-not-granted')
     fixture.values.revision = 2
@@ -261,8 +264,8 @@ describe('agent-origin approvals', () => {
     const audits: InboxAuditEntry[] = []
     const resolvers: CharterResolver[] = []
     let amended = 0
-    const verify = (approval: ApprovalRef) =>
-      resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(approval, persona)
+    const verify = (approval: ApprovalRef, amendment?: unknown) =>
+      resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(approval, persona, amendment)
     ctx.provide('residents', {
       list: () => [resident],
       get: (id: string) => id === resident.id ? resident : undefined,
@@ -277,7 +280,7 @@ describe('agent-origin approvals', () => {
         approval: ApprovalRef,
       ) => {
         if (rev !== resident.charterRevision) throw new Error('revision mismatch')
-        const verdict = verify(approval)
+        const verdict = verify(approval, patch)
         if (verdict !== 'accepted') throw new Error(`charter approval rejected: ${JSON.stringify(verdict)}`)
         if (patch.capabilities !== undefined) resident.charter.capabilities = patch.capabilities
         resident.charterRevision += 1
@@ -340,15 +343,15 @@ describe('agent-origin approvals', () => {
     const draft = items[0]!
     items.push({ ...draft, id: InboxItemId('bad-section'), state: 'approved', section: 'agent-approval' })
     audits.push({ seq: 1, itemId: InboxItemId('bad-section'), actor: owner, action: 'approved', at: 200 })
-    expect(verify({ ...owner, requestId: 'bad-section', at: new Date(200) })).toBeUndefined()
+    expect(verify({ ...owner, requestId: 'bad-section', at: new Date(200) }, { capabilities: resident.charter.capabilities })).toBeUndefined()
 
     items.push({ ...draft, id: InboxItemId('bad-trigger'), state: 'approved', basis: { trigger: 'agent:update:agent-1:r2' } })
     audits.push({ seq: 2, itemId: InboxItemId('bad-trigger'), actor: owner, action: 'approved', at: 200 })
-    expect(verify({ ...owner, requestId: 'bad-trigger', at: new Date(200) })).toBe('request-not-granted')
+    expect(verify({ ...owner, requestId: 'bad-trigger', at: new Date(200) }, { capabilities: resident.charter.capabilities })).toBe('request-not-granted')
 
     items.push({ ...draft, id: InboxItemId('fake-agent'), state: 'approved', from: { kind: 'agent', resident: ResidentId('ghost') } })
     audits.push({ seq: 3, itemId: InboxItemId('fake-agent'), actor: owner, action: 'approved', at: 200 })
-    expect(verify({ ...owner, requestId: 'fake-agent', at: new Date(200) })).toBe('request-not-granted')
+    expect(verify({ ...owner, requestId: 'fake-agent', at: new Date(200) }, { capabilities: resident.charter.capabilities })).toBe('request-not-granted')
 
     // Authentic human approval settles the real grant end-to-end.
     items[0] = { ...draft, state: 'approved' }

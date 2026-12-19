@@ -225,7 +225,8 @@ export class ResidentRegistry implements ResidentService, ResidentCharterService
     const base = this.amendableCharter(id, expectedRevision)
     if (base !== undefined) {
       const next = parseRecord(charterSchema, { ...base, ...patch, residentId: id, revision: base.revision + 1 })
-      await this.validator.checkAmendment(base, next, approval)
+      const amendment = name === undefined ? patch : { name, ...patch }
+      await this.validator.checkAmendment(base, next, approval, amendment)
     }
     const view = await this.domain.transaction((tx) => {
       const now = Date.now()

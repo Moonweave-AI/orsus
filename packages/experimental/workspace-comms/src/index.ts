@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-comms
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { systemClock } from '@moonweaveai/orsus-util-time'
@@ -13,7 +13,12 @@ import { SessionId } from '@moonweaveai/orsus-session/types'
 import { installModelSelection, type Agent } from '@moonweaveai/orsus-agent'
 import type {} from '@moonweaveai/orsus-experimental-agent-bus'
 import type {} from '@moonweaveai/orsus-experimental-autonomy'
-import type {} from '@moonweaveai/orsus-experimental-human-inbox'
+import {
+  AGENT_APPROVAL_SECTION,
+  agentApprovalTrigger,
+  canonicalizeJson,
+  type HumanInboxItem,
+} from '@moonweaveai/orsus-experimental-human-inbox'
 import {
   autonomyVectorOf,
   latestSessionModelSelection,
@@ -826,17 +831,30 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
             const residentsService = ctx.get('residents')
             if (typeof residentsService?.amendCharter === 'function' && view.charter.capabilities !== undefined) {
               const human = { kind: 'human' as const, principal: managerActor.id }
-              const trigger = `resident:update:${view.id}:${view.charterRevision}`
-              const existing = typeof ctx.humanInbox.list === 'function'
-                ? ctx.humanInbox.list(managerActor.id, 'resident-lifecycle', { offset: 0, limit: 200 }).items.find(
-                  entry => entry.basis.trigger === trigger && entry.kind === 'draft'
-                    && entry.from.kind === 'human' && entry.from.principal === managerActor.id,
-                )
-                : undefined
+              const amendment = { capabilities: { ...view.charter.capabilities, model: nextModel } }
+              const amendmentDigest = createHash('sha256').update(canonicalizeJson(amendment)).digest('hex')
+              const trigger = agentApprovalTrigger('update', view.id, view.charterRevision, amendmentDigest)
+              const draftBody = `${trigger}\n${JSON.stringify({
+                residentId: view.id,
+                revision: view.charterRevision,
+                amendmentDigest,
+                amendment,
+              })}`
+              let existing: HumanInboxItem | undefined
+              if (typeof ctx.humanInbox.list === 'function') {
+                for (let offset = 0; existing === undefined; offset += 200) {
+                  const page = ctx.humanInbox.list(managerActor.id, AGENT_APPROVAL_SECTION, { offset, limit: 200 })
+                  existing = page.items.find(
+                    entry => entry.basis.trigger === trigger && entry.kind === 'draft'
+                      && entry.from.kind === 'human' && entry.from.principal === managerActor.id,
+                  )
+                  if (offset + 200 >= page.total || page.items.length === 0) break
+                }
+              }
               if (existing === undefined) {
                 await ctx.humanInbox.post({
-                  kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: trigger, section: 'resident-lifecycle',
-                  spaceId: managerActor.spaceId, basis: { trigger },
+                  kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: draftBody,
+                  section: AGENT_APPROVAL_SECTION, spaceId: managerActor.spaceId, basis: { trigger },
                 })
                 return
               }
@@ -850,7 +868,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
               const decided = Math.max(...approvedEntries)
               await residentsService.amendCharter(
                 view.id,
-                { capabilities: { ...view.charter.capabilities, model: nextModel } },
+                amendment,
                 view.charterRevision,
                 { ...human, at: new Date(decided), requestId: existing.id },
               )

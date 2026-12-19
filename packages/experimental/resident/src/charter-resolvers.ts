@@ -55,9 +55,14 @@ export interface CharterResolver {
    * that principal. Agent and automation principals never qualify.
    * @param approval - the approval supplied with the operation.
    * @param personaPage - persona page of the resident the operation changes.
+   * @param amendment - exact amendment payload for charter update approvals.
    * @returns the verdict; anything but `accepted` refuses the operation.
    */
-  verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | undefined | Promise<ApprovalVerdict | undefined>
+  verifyApproval?(
+    approval: ApprovalRef,
+    personaPage: PageRef,
+    amendment?: unknown,
+  ): ApprovalVerdict | undefined | Promise<ApprovalVerdict | undefined>
 }
 
 /**
@@ -115,13 +120,18 @@ export class CharterResolvers {
    * Judge an approval across all resolvers that implement the check.
    * @param approval - the approval supplied with the operation.
    * @param personaPage - persona page of the resident the operation changes.
+   * @param amendment - exact amendment payload for charter update approvals.
    * @returns `accepted` when every answering resolver accepts, otherwise the first rejecting verdict.
    * @throws CharterVerificationFailed when no resolver implements the check or one fails.
    */
-  async verifyApproval(approval: ApprovalRef, personaPage: PageRef): Promise<ApprovalVerdict> {
+  async verifyApproval(approval: ApprovalRef, personaPage: PageRef, amendment?: unknown): Promise<ApprovalVerdict> {
     let answered = false
     for (const resolver of [...this.resolvers]) {
-      const verdict = await guarded('approval', () => resolver.verifyApproval?.(approval, personaPage))
+      const verdict = await guarded('approval', () => (
+        amendment === undefined
+          ? resolver.verifyApproval?.(approval, personaPage)
+          : resolver.verifyApproval?.(approval, personaPage, amendment)
+      ))
       if (verdict === undefined) continue
       answered = true
       if (verdict !== 'accepted') return verdict
