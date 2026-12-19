@@ -139,7 +139,7 @@ export function GraphView({ t, workspace, people, roles, teams, selected, onOpen
               const b = byId.get(edge.b) as GraphNode
               const nx = -(b.y - a.y) * 0.06
               const ny = (b.x - a.x) * 0.06
-              return <path key={edge.a + edge.b} className={css.gedge} data-kind={edge.kind} data-dim={neighbours !== null && !edgeOn(edge)} d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 + nx},${(a.y + b.y) / 2 + ny} ${b.x},${b.y}`} />
+              return <path key={`${edge.kind}:${edge.a}->${edge.b}`} className={css.gedge} data-kind={edge.kind} data-dim={neighbours !== null && !edgeOn(edge)} d={`M${a.x},${a.y} Q${(a.x + b.x) / 2 + nx},${(a.y + b.y) / 2 + ny} ${b.x},${b.y}`} />
             })}
           </g>
         </svg>

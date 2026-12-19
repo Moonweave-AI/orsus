@@ -27,6 +27,14 @@ describe('buildGraph and settle', () => {
     expect(graph.edges.filter(edge => edge.kind === 'owns')).toHaveLength(1)
   })
 
+  it('keeps a member holding multiple roles as one node with both holder edges', () => {
+    const multiRoles = [roles[0]!, { ...roles[1]!, id: 'r-second', name: 'Deputy', holder: roles[0]!.holder }]
+    const graph = buildGraph('Acme', active, multiRoles, teams, 'role:')
+    const holderId = `m:${roles[0]!.holder}`
+    expect(graph.nodes.filter(node => node.id === holderId)).toHaveLength(1)
+    expect(graph.edges.filter(edge => edge.kind === 'holder' && edge.b === holderId)).toHaveLength(2)
+  })
+
   it('settles to finite positions, separates overlapping nodes, and keeps pinned nodes in place', () => {
     const graph = buildGraph('Acme', active, roles, teams, 'role:')
     const stacked = graph.nodes.slice(1, 3)

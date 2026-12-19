@@ -776,7 +776,15 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
     if (q !== '' && !node.label.toLowerCase().includes(q)) return true
     return false
   }
-  const none = filtered && view === 'chart' && !roles.some(role => matches(filters.q.trim().toLowerCase(), role.name)) && free(active, filters).length === 0
+  const chartQuery = filters.q.trim().toLowerCase()
+  const chartHasMatchingRole = roles.some((role) => {
+    if (filters.team !== 'all' && role.team !== filters.team) return false
+    const holder = people.find(item => item.id === role.holder)
+    if (filters.kind !== 'all' && holder !== undefined && holder.kind !== filters.kind) return false
+    const team = teams.find(item => item.id === role.team)
+    return matches(chartQuery, role.name, holder?.name ?? '', team?.name ?? '')
+  })
+  const none = filtered && view === 'chart' && !chartHasMatchingRole && free(active, filters).length === 0
   let body: ReactNode
   if (model.status === 'error') body = <ErrorState title={t('error.title')} desc={t('error.desc')} retryLabel={t('retry')} onRetry={() => { commands.reload() }} />
   else if (model.status === 'loading') body = <OrgSkeleton label={t('loading')} />

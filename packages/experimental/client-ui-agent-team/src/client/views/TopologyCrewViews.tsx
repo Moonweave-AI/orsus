@@ -82,18 +82,20 @@ function HumanGateBanner({
           <span className={css.trunc}>{gate.humanPrompt}</span>
         )}
       </div>
-      <button
-        type="button"
-        className={css.gateConfirmBtn}
-        data-human-gate-confirm="true"
-        disabled={confirming}
-        onClick={(event) => {
-          event.stopPropagation()
-          confirm()
-        }}
-      >
-        {confirming ? t('gate.confirming') : t('gate.confirmNow')}
-      </button>
+      {onConfirmHumanGate !== undefined && (
+        <button
+          type="button"
+          className={css.gateConfirmBtn}
+          data-human-gate-confirm="true"
+          disabled={confirming}
+          onClick={(event) => {
+            event.stopPropagation()
+            confirm()
+          }}
+        >
+          {confirming ? t('gate.confirming') : t('gate.confirmNow')}
+        </button>
+      )}
     </div>
   )
 }
@@ -108,6 +110,7 @@ function AgentGovernanceButton({
   const [adopting, setAdopting] = useState(false)
   if (isPreview || agent.actorKind === 'human') return null
   if (agent.residentId !== undefined) {
+    if (onConfigureAgent === undefined) return null
     return (
       <button
         type="button"
@@ -115,13 +118,14 @@ function AgentGovernanceButton({
         data-agent-action="configure"
         onClick={(event) => {
           event.stopPropagation()
-          onConfigureAgent?.(agent)
+          onConfigureAgent(agent)
         }}
       >
         {t('agent.permissionsConfig')}
       </button>
     )
   }
+  if (onAdoptAgent === undefined) return null
   return (
     <button
       type="button"
@@ -130,7 +134,7 @@ function AgentGovernanceButton({
       disabled={adopting}
       onClick={(event) => {
         event.stopPropagation()
-        if (onAdoptAgent === undefined || adopting) return
+        if (adopting) return
         setAdopting(true)
         void Promise.resolve(onAdoptAgent(agent))
           .catch(() => undefined)

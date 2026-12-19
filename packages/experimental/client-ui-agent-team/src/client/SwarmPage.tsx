@@ -231,10 +231,8 @@ export function SwarmPage({
   useHarnessFleet,
   timelineActions,
   harnessFleetActions,
-  createSwarmSession,
   openOrgPage,
   openSession,
-  decideApproval,
   setScope,
   setActiveView,
   setActiveMode,
@@ -245,7 +243,6 @@ export function SwarmPage({
   const [localScope, setLocalScope] = useState<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const [localUi, setLocalUi] = useState<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
   const [previewEnabled, setPreviewEnabled] = useState(false)
-  const [creating, setCreating] = useState(false)
 
   const org = useOrg?.(state => state) ?? EMPTY_ORG_SNAPSHOT
   const spaceScope = useSpaceScope?.(state => state) ?? EMPTY_SWARM_SPACE_SCOPE
@@ -383,6 +380,7 @@ export function SwarmPage({
   )
 
   const displayedModel = previewEnabled && previewModel !== null ? previewModel : mergedLiveModel
+  const headerCounts = displayedModel.orgCounts
   const hasHistory = timeline !== undefined && (timeline.totalSpans > 0 || timeline.totalWaves > 0)
   const hasAnyLiveData = displayedModel.agents.length > 0
     || displayedModel.owners.length > 0
@@ -391,21 +389,8 @@ export function SwarmPage({
     || displayedModel.waves.length > 0
     || hasHistory
 
-  const handleNewSwarmSession = async (): Promise<void> => {
-    if (creating) return
-    setCreating(true)
-    try {
-      await createSwarmSession({
-        ...scope.teamId === undefined ? {} : { teamId: scope.teamId },
-        ...scope.agentIds === undefined ? {} : { agentIds: scope.agentIds },
-      })
-    } finally {
-      setCreating(false)
-    }
-  }
-
   return (
-    <div className={`${css.auiRoot} ${css.page}`} data-swarm-page>
+    <div className={`${css.auiRoot} ${css.page}`} data-swarm-page data-readonly-monitor="true">
       <header className={css.pageHeader}>
         <div className={css.pageHeading}>
           <div className={css.pageTitleRow}>
@@ -414,10 +399,10 @@ export function SwarmPage({
           </div>
           <p className={css.pageSummary}>
             {t('page.summary', {
-              members: String(liveModel.orgCounts.members),
-              teams: String(liveModel.orgCounts.teams),
-              agents: String(liveModel.orgCounts.agents),
-              runs: String(liveModel.orgCounts.activeRuns),
+              members: String(headerCounts.members),
+              teams: String(headerCounts.teams),
+              agents: String(headerCounts.agents),
+              runs: String(headerCounts.activeRuns),
             })}
           </p>
         </div>
@@ -436,14 +421,6 @@ export function SwarmPage({
             onClick={openOrgPage}
           >
             {t('page.manageOrg')} ↗
-          </button>
-          <button
-            type="button"
-            className={`${css.btn} ${css.btnPrimary}`}
-            disabled={creating}
-            onClick={() => { void handleNewSwarmSession() }}
-          >
-            + {t('page.newSwarmSession')}
           </button>
         </div>
       </header>
@@ -541,12 +518,10 @@ export function SwarmPage({
             onExitPreview={() => { setPreviewEnabled(false) }}
             {...!previewEnabled && timeline !== undefined ? { timeline } : {}}
             {...!previewEnabled && timelineActions !== undefined ? { timelineActions } : {}}
-            {...decideApproval === undefined ? {} : { onDecideApproval: decideApproval }}
+            readOnly
             onOpenAgent={(agent) => {
               if (activeRunId !== null && agent.sessionId !== undefined) {
                 openSession(activeRunId, agent.sessionId)
-              } else if (agent.residentId !== undefined) {
-                void createSwarmSession({ agentIds: [agent.residentId] })
               }
             }}
           />
