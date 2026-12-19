@@ -115,6 +115,8 @@ interface ApprovalReceipt {
   readonly pluginEscalation: PluginEscalation | undefined
   /** Whether an L0/L1 autonomy level was escalated to on-demand human approval. */
   readonly levelEscalated: boolean
+  /** Whether a static policy `ask` rule forced fresh approval regardless of permission mode. */
+  readonly staticAsk?: boolean
   consumed: boolean
 }
 
@@ -699,8 +701,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     },
     sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
   ): Promise<PreToolDecision | undefined> {
-    // A sink decision is made on this call's own arguments, and an untrusted L1 escalation does not reuse non-draft allowances.
-    const covered = sinkAsk === undefined && !(levelEscalated && untrusted)
+    // A sink decision or static `ask` rule is decided on this call alone; untrusted L1 escalations skip non-draft allowances.
+    const staticAsk = riskMeta.rule.startsWith('static-ask:')
+    const covered = sinkAsk === undefined && !staticAsk && !(levelEscalated && untrusted)
       ? await coverByAllowance(exec, agent, resident, where)
       : undefined
     if (covered === 'covered') return undefined
@@ -728,8 +731,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         }
       }
     }
-    const mustPromptFresh = sinkAsk !== undefined || riskMeta.rule.startsWith('mandatory-human:')
-    // A mandatory human confirmation or sink call needs a fresh decision of its own: no allowance or charter grant may follow from it.
+    const mustPromptFresh = sinkAsk !== undefined || riskMeta.rule.startsWith('mandatory-human:') || staticAsk
+    // Mandatory confirmations, static `ask` rules, and sink calls require a fresh decision with no standing grant.
     const claim = inbox?.describeApproval({
       sessionId: agent.id, callId: exec.callId, toolName: exec.name, arguments: argumentsJson,
       ...mustPromptFresh ? { freshApproval: true } : { pluginId: access.lease.plugin },
@@ -767,21 +770,21 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           && latestCharter.revision !== grant.revision
           && permissionModeOf(agent, latestCharter) === 'full'
         // A human decision via the inbox item (or inline UI settled through it) satisfies the claim;
-        // widening permissions to full while waiting satisfies non-sink calls, while sink calls require a human decision of this call.
+        // widening permissions to full while waiting satisfies non-sink, non-static-ask calls only.
         const humanDecided = claim === undefined ? true : claim.approved()
-        const satisfied = sinkAsk === undefined
+        const satisfied = sinkAsk === undefined && !staticAsk
           ? humanDecided || sandboxNowFull || charterWidened
           : humanDecided
         if (satisfied) {
           const decision = claim !== undefined && claim.approved() ? claim.decision?.() : undefined
           if (sinkAsk !== undefined) service.noteSinkApproved(exec)
-          if (decision !== undefined && sinkAsk === undefined) {
+          if (decision !== undefined && sinkAsk === undefined && !staticAsk) {
             const charterClass = service.actionClassPolicy(actionClass).charterClass
             await applyDecisionScope(decision, exec, agent, resident, access, grant, charterClass, pluginEscalation)
             if ((decision.scope === 'session' || decision.scope === 'always') && riskMeta.tier === 2 && riskMeta.patternKey !== undefined) {
               service.rememberSessionPattern(agent.id, riskMeta.patternKey)
             }
-          } else if (sinkAsk === undefined && replyScope !== 'once') {
+          } else if (sinkAsk === undefined && !staticAsk && replyScope !== 'once') {
             if (riskMeta.tier < 3 && riskMeta.patternKey !== undefined) {
               service.rememberSessionPattern(agent.id, riskMeta.patternKey)
             }
@@ -861,10 +864,15 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (stage2 !== undefined && stage2Policy?.kind === 'never') {
       return deny('AUTONOMY_NEVER_CLASS', `Not allowed: '${exec.name}' (${stage2}) is never done by an agent; the owner completes it.`)
     }
+    const lease = definition === undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
     const isMcp = definition?.mcpServer !== undefined || exec.name.startsWith('mcp__') || exec.name.startsWith('connector_')
-    const readOnlyUnattested = isMcp
-      && definition !== undefined
-      && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true })
+    const attestedWrite = lease?.effect === 'write'
+    // Advisory MCP annotations and tool names never prove read-only behavior; only an explicit read lease does.
+    const readOnlyUnattested = !attestedWrite && (
+      lease?.effect === 'read'
+      || (!isMcp && definition !== undefined
+        && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true }))
+    )
 
     const assessmentInput: RiskAssessmentInput = {
       toolName: exec.name,
@@ -873,8 +881,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       tool: definition,
       actionClass: stage2,
       stage2PolicyKind: stage2Policy?.kind,
+      effect: lease?.effect,
       isReadOnlyUnattested: readOnlyUnattested,
-      unattested: isMcp,
+      unattested: isMcp && lease === undefined,
     }
     const decision = await service.riskPolicy.evaluate({
       sessionId: agent.id,
@@ -908,9 +917,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       return next()
     }
 
+    const staticAsk = decision.rule.startsWith('static-ask:')
     // Consult session remembered patterns and durable Work Session allowances before prompting
-    // (Tier 0-2 only; Tier 3 stays strictly gated).
-    if (decision.assessment.tier < 3 && approvalService?.effectivePolicy(agent.session) !== 'never') {
+    // (Tier 0-2 only; Tier 3 and static `ask` rules stay strictly gated).
+    if (!staticAsk && decision.assessment.tier < 3 && approvalService?.effectivePolicy(agent.session) !== 'never') {
       const rememberedMatch = service.riskPolicy.matchRemembered(agent.id, assessmentInput, decision.assessment)
       const allowanceMatch = rememberedMatch === undefined
         ? config.workAllowances?.findCovering({
@@ -946,7 +956,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
     const promptReason = escalationReasonOf(exec.name, decision)
     if (approvalService !== undefined && hasOpenTurn(agent.session)) {
-      const canRememberScope = decision.assessment.tier < 3
+      const canRememberScope = !staticAsk && decision.assessment.tier < 3
       const approvalReq: ApprovalRequest = {
         agent,
         requestId: ApprovalRequestId(randomUUID()),
@@ -1246,17 +1256,20 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && evaluation.taskLevel === undefined
       && evaluation.capLevel === undefined
 
+    const staticAsk = riskDecision.action === 'ask' && riskDecision.rule.startsWith('static-ask:')
     const askNeedsRiskPrompt = !tier0LocalRead
       && (riskDecision.assessment.tier > 0 || riskDecision.assessment.usesInternet || (!isFallbackRead && level === 2))
-    const askByMode = fullBypass
-      ? false
-      : (autoApprovedTier01 || autoApprovedTier2)
+    const askByMode = staticAsk
+      ? true
+      : fullBypass
         ? false
-        : riskDecision.action === 'ask'
-          ? true
-          : mode === 'ask'
-            ? (scopeApprovalReason !== undefined || askNeedsRiskPrompt)
-            : (scopeApprovalReason !== undefined || unattestedMutation || (!isFallbackRead && level === 2))
+        : (autoApprovedTier01 || autoApprovedTier2)
+          ? false
+          : riskDecision.action === 'ask'
+            ? true
+            : mode === 'ask'
+              ? (scopeApprovalReason !== undefined || askNeedsRiskPrompt)
+              : (scopeApprovalReason !== undefined || unattestedMutation || (!isFallbackRead && level === 2))
 
     const unclassifiedFallbackOnly = taintSinkAsk?.sink === 'unclassified-tool'
       && exec.origin !== 'mcp-app'
@@ -1265,7 +1278,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && (riskDecision.assessment.tier <= 1 || riskDecision.source === 'auto-review')
     effectiveSinkAsk = mandatoryAsk ?? (unclassifiedFallbackOnly ? undefined : taintSinkAsk)
 
-    const approve = !byApprovedContinuation && (effectiveSinkAsk !== undefined || (preCovered
+    const approve = !byApprovedContinuation && (effectiveSinkAsk !== undefined || staticAsk || (preCovered
       ? false
       : fullBypass
         ? false
@@ -1319,12 +1332,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       approved: approve || preCovered || autoApprovedTier01 || autoApprovedTier2 || tier0LocalRead,
       pluginEscalation,
       levelEscalated: levelEscalated || preCovered,
+      ...(staticAsk ? { staticAsk: true } : {}),
       consumed: false,
     })
     if (approve || (mode === 'auto' && riskDecision.action === 'allow' && riskDecision.assessment.tier <= 2)) {
       authorizeSandboxBypass(agent, exec, approve)
     }
-    if (effectiveSinkAsk === undefined) return next()
+    if (effectiveSinkAsk === undefined && !staticAsk) return next()
     const decided = await downstreamOf()
     return decided.kind === 'ask' ? { kind: 'allow' } : decided
   }, { prepend: true })
@@ -1390,9 +1404,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const readOnly = isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, evalUnattested.classification)
       const access = unattestedAccessOf(exec.name, definition, readOnly)
       const revisionChanged = receipt.revision !== charter.revision
-      const latestPermits = latestMode === 'full'
-        || (evalUnattested.effectiveLevel >= 2 && (receipt.approved || (readOnly && latestMode !== 'ask')))
-        || (receipt.approved && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel)
+      const latestPermits = receipt.staticAsk === true
+        ? receipt.approved
+        : (latestMode === 'full'
+          || (evalUnattested.effectiveLevel >= 2 && (receipt.approved || (readOnly && latestMode !== 'ask')))
+          || (receipt.approved && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel))
       if (receipt.consumed
         || receipt.access.effect !== access.effect
         || receipt.call !== callOf(exec, argumentsOf(exec))
@@ -1423,10 +1439,12 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       return undefined
     }
     const revisionChanged = receipt.revision !== charter.revision
-    const latestPermits = latestFullBypass
-      || (evaluation.effectiveLevel >= 2 && receipt.approved)
-      || evaluation.effectiveLevel >= 3
-      || (receipt.approved && evaluation.effectiveLevel >= receipt.evaluation.effectiveLevel)
+    const latestPermits = receipt.staticAsk === true
+      ? receipt.approved
+      : (latestFullBypass
+        || (evaluation.effectiveLevel >= 2 && receipt.approved)
+        || evaluation.effectiveLevel >= 3
+        || (receipt.approved && evaluation.effectiveLevel >= receipt.evaluation.effectiveLevel))
     if (receipt.consumed
       || receipt.access.lease.lease !== lease.lease
       || receipt.access.effect !== access.effect

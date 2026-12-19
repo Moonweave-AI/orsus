@@ -53,6 +53,8 @@ export interface CompressedUiNode {
   readonly rawRole: string
   /** Accessible name or label. */
   readonly name: string
+  /** Optional platform automation identifier (`AXIdentifier`, `AutomationId`, `data-testid`). */
+  readonly identifier?: string | undefined
   /** Current control value or text content when non-empty. */
   readonly value?: string | undefined
   /** Sorted accessibility state tokens. */
@@ -273,6 +275,7 @@ export function assignStableShortIds(
     const actions = [...new Set((node.actions ?? []).map(action => action.trim()).filter(Boolean))].sort()
     const interactive = isInteractiveNode(role, actions, states)
     const labelAnchor = node.identifier?.trim() || name || (role === 'text' ? (value?.slice(0, 32) ?? '') : '')
+    const identifier = node.identifier?.trim() || undefined
     const segment = labelAnchor.length > 0 ? `${role}:${labelAnchor}` : role
     const semanticPath = [...ancestorStack.map(entry => entry.segment), segment].join('/')
     ancestorStack.push({ depth, segment })
@@ -291,6 +294,7 @@ export function assignStableShortIds(
       role,
       rawRole: node.role,
       name,
+      ...(identifier === undefined ? {} : { identifier }),
       ...(value === undefined ? {} : { value }),
       states,
       actions,
@@ -450,6 +454,7 @@ const AX_LINE_PATTERN = new RegExp(
     '^(\\s*)(?:-\\s+)?\\[(\\d+)\\]\\s+([^\\s"]+(?:\\s+[^\\s"]+)*?)',
     '(?:\\s+"((?:\\\\.|[^"\\\\])*)")?',
     '(?:\\s*=\\s*"((?:\\\\.|[^"\\\\])*)")?',
+    '(?:\\s+id:(?:"((?:\\\\.|[^"\\\\])*)"|([^\\s{}@]+)))?',
     '(?:\\s+\\{([^}]*)\\})?',
     '(?:\\s+actions:\\s*([^@]+?))?',
     '(?:\\s+@(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?),(\\d+(?:\\.\\d+)?),(\\d+(?:\\.\\d+)?))?\\s*$',
@@ -481,12 +486,14 @@ export function parseAxTreeText(treeText: string): RawUiNode[] {
     const role = (match[3] ?? 'element').trim()
     const name = match[4] !== undefined ? unescapeQuoted(match[4]) : ''
     const value = match[5] !== undefined ? unescapeQuoted(match[5]) : undefined
-    const statesText = match[6]
-    const actionsText = match[7]
-    const bx = match[8]
-    const by = match[9]
-    const bw = match[10]
-    const bh = match[11]
+    const rawIdentifier = match[6] !== undefined ? unescapeQuoted(match[6]) : match[7]
+    const identifier = rawIdentifier !== undefined && rawIdentifier.trim().length > 0 ? rawIdentifier.trim() : undefined
+    const statesText = match[8]
+    const actionsText = match[9]
+    const bx = match[10]
+    const by = match[11]
+    const bw = match[12]
+    const bh = match[13]
     const bounds: UiBounds | undefined = bx !== undefined && by !== undefined && bw !== undefined && bh !== undefined
       ? { x: Number(bx), y: Number(by), width: Number(bw), height: Number(bh) }
       : undefined
@@ -495,6 +502,7 @@ export function parseAxTreeText(treeText: string): RawUiNode[] {
       depth: Math.floor(indent.length / 2),
       role,
       name,
+      ...(identifier === undefined ? {} : { identifier }),
       ...(value === undefined ? {} : { value }),
       ...(statesText === undefined ? {} : { states: statesText.split(',').map(s => s.trim()).filter(Boolean) }),
       ...(actionsText === undefined ? {} : { actions: actionsText.split(',').map(a => a.trim()).filter(Boolean) }),

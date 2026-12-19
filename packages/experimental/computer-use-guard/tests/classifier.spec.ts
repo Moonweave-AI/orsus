@@ -420,4 +420,22 @@ describe('sensitive classification and stricter-class-wins precedence', () => {
       target: { app: { name: 'Google Chrome' }, title: 'Send documentation' },
     }), DEFAULT_CONFIG)).toEqual({ kind: 'routine' })
   })
+
+  it('Q02-05: fails closed on direct text entry with secure axIdentifier or missing focus metadata', () => {
+    for (const action of ['typeText', 'paste', 'setValue'] as const) {
+      expect(classifyCuaAction(actionOf({
+        action,
+        target: { app: { name: 'Safari' }, role: 'AXTextField', axIdentifier: 'login-password' },
+      }), DEFAULT_CONFIG)).toMatchObject({ kind: 'never', code: 'NEVER_SECURE_FIELD' })
+
+      const unverified = classifyCuaAction(actionOf({
+        action,
+        target: { app: { name: 'Safari' } },
+      }), DEFAULT_CONFIG)
+      expect(unverified.kind).toBe('sensitive')
+      if (unverified.kind === 'sensitive') {
+        expect(unverified.triggers).toContainEqual({ kind: 'unverified-text-target' })
+      }
+    }
+  })
 })

@@ -403,6 +403,7 @@ export function classifyCuaAction(
   }
 
   // 4. NEVER_SECURE_FIELD: typing, pasting, or setting values in secure/password fields.
+  let unverifiedTextTarget = false
   if (SECURE_INPUT_ACTIONS.has(input.action)) {
     const roleTexts = nonEmptyStrings([input.target.role, input.target.axIdentifier])
     const matchedSecureRole = roleTexts.find(value => matchesSecureRole(value, config.secureFieldRoles))
@@ -413,6 +414,9 @@ export function classifyCuaAction(
         `Entering text into secure field "${controlLabel}" (${descriptor}) is never permitted.`,
         'Please sign in or enter the secret yourself, then hand control back.',
       )
+    }
+    if (input.target.isSecureField === undefined && roleTexts.length === 0) {
+      unverifiedTextTarget = true
     }
   }
 
@@ -470,6 +474,9 @@ export function classifyCuaAction(
 
   // Sensitive classification — stricter class always wins over declaredIntent: 'none' or omitted.
   const triggers: SensitiveTrigger[] = []
+  if (unverifiedTextTarget) {
+    triggers.push({ kind: 'unverified-text-target' })
+  }
 
   // S1. Declared committing intent ('send' | 'submit' | 'delete' | 'publish').
   if (input.declaredIntent !== undefined && input.declaredIntent !== 'none') {
@@ -559,6 +566,9 @@ function primaryIntent(triggers: readonly SensitiveTrigger[]): string {
   }
   for (const trigger of triggers) {
     if (trigger.kind === 'popup-install') return 'grant'
+  }
+  for (const trigger of triggers) {
+    if (trigger.kind === 'unverified-text-target') return 'input'
   }
   return 'commit'
 }

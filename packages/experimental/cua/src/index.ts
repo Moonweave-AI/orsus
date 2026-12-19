@@ -814,6 +814,11 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           ? cachedBefore?.nodes.find(node => node.elementIndex === rawParams.elementIndex)
           : undefined
       )
+      const isDirectFocusAction = request.method === 'typeText' || request.method === 'paste' || request.method === 'pressKey'
+      const focusedNode = matchedNode === undefined && isDirectFocusAction
+        ? cachedBefore?.nodes.find(node => node.states.includes('focused'))
+        : undefined
+      const effectiveNode = matchedNode ?? focusedNode
       if (isCuaInputAction(request)) {
         const displayIdValue = typeof rawParams.displayId === 'string' ? rawParams.displayId : undefined
         const storedApp = appKey !== undefined ? appIdentities.get(agent)?.get(appKey) : undefined
@@ -824,7 +829,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const windowRecord = appKey !== undefined && windowIdValue !== undefined
           ? lastWindows.get(agent)?.get(appKey)?.find(win => win.windowId === windowIdValue)
           : undefined
-        const targetBounds: CuaBounds | undefined = matchedNode?.bounds
+        const targetBounds: CuaBounds | undefined = effectiveNode?.bounds
           ?? (typeof rawParams.fromX === 'number' && typeof rawParams.fromY === 'number'
             && typeof rawParams.toX === 'number' && typeof rawParams.toY === 'number'
             ? {
@@ -836,13 +841,23 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
             : typeof rawParams.x === 'number' && typeof rawParams.y === 'number'
               ? { x: rawParams.x, y: rawParams.y, width: 0, height: 0 }
               : windowRecord?.bounds ?? replayGuardHint?.bounds)
-        const targetRole = matchedNode?.role ?? replayGuardHint?.role
-        const targetTitle = matchedNode?.name || replayGuardHint?.title || windowRecord?.title || storedApp?.name
+        const isTextEntryAction = request.method === 'typeText' || request.method === 'paste' || request.method === 'setValue'
+        const targetRole = isTextEntryAction
+          ? (effectiveNode?.rawRole || effectiveNode?.role)
+          : (effectiveNode?.role ?? replayGuardHint?.role)
+        const targetAxIdentifier = effectiveNode?.identifier
+        const targetIsSecure = effectiveNode !== undefined
+          ? (effectiveNode.states.some(state => /^(?:secure|password|protected)$/iu.test(state))
+            || /secure|password/iu.test(effectiveNode.rawRole))
+          : undefined
+        const targetTitle = effectiveNode?.name || replayGuardHint?.title || windowRecord?.title || storedApp?.name
         const beforeTarget: CuaBeforeActionTarget = {
           app: appIdentity,
           ...(targetRole === undefined ? {} : { role: targetRole }),
           ...(targetTitle === undefined || targetTitle.length === 0 ? {} : { title: targetTitle }),
           ...(targetBounds === undefined ? {} : { bounds: targetBounds }),
+          ...(targetAxIdentifier === undefined ? {} : { axIdentifier: targetAxIdentifier }),
+          ...(targetIsSecure === undefined ? {} : { isSecureField: targetIsSecure }),
         }
         const parsedIntent = CuaActionIntentSchema.safeParse(rawParams.intent)
         const effectiveIntent = parsedIntent.success ? parsedIntent.data : replayGuardHint?.declaredIntent

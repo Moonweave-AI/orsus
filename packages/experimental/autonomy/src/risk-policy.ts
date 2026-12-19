@@ -2239,10 +2239,10 @@ export class RiskPolicyEvaluator {
       }
     }
 
-    // 11. Unattested tools (including unattested MCP and connector tools).
+    // 11. External MCP/connector tools and unattested tools.
     const isMcp = input.tool?.mcpServer !== undefined || toolName.startsWith('mcp__') || toolName.startsWith('connector_')
-    if (input.unattested === true || (isMcp && input.unattested !== false)) {
-      if (input.isReadOnlyUnattested === true || input.effect === 'read' || actionClass === 'read') {
+    if (input.unattested === true || isMcp) {
+      if (input.effect !== 'write' && (input.isReadOnlyUnattested === true || input.effect === 'read' || actionClass === 'read')) {
         const reason = `Read-only external or MCP tool ('${toolName}').`
         return {
           tier: 1,
@@ -2268,7 +2268,7 @@ export class RiskPolicyEvaluator {
     }
 
     // 12. Attested read effect or read action class -> Tier 0.
-    if (input.effect === 'read' || actionClass === 'read') {
+    if (input.effect !== 'write' && (input.effect === 'read' || actionClass === 'read')) {
       const internet = isInternetToolCall(toolName, input.arguments, input.tool)
       const reason = `Read-only tool ('${toolName}').`
       return {

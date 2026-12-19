@@ -96,6 +96,9 @@ export type SensitiveTrigger =
     readonly recipients: readonly string[]
     readonly reason: string
   }
+  | {
+    readonly kind: 'unverified-text-target'
+  }
 
 /** Closed classification outcome returned by {@link classifyCuaAction}. */
 export type GuardClassification =

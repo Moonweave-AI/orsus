@@ -812,4 +812,65 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
       demotionEligible: true,
     })
   })
+
+  it('Q02-05: forwards focused secure-field state, rawRole, and axIdentifier on direct typeText/paste and omits unverified focus', async () => {
+    let tree = '[0] AXWindow "Sign In" @0,0,400,300\n  [1] AXSecureTextField "Password" id:login-password {focused} @20,80,200,28'
+    const observed: CuaBeforeAction[] = []
+    const h = await setupCuaHarness({
+      nativeHandler: (call) => {
+        if (call.method === 'getApp') {
+          return {
+            appHandle: 'app-mail',
+            pid: 4242,
+            name: 'Mail',
+            bundleId: 'com.apple.mail',
+            authorization: { ...MAIL_GRANT, persistable: true },
+          }
+        }
+        if (call.method === 'getState') {
+          return {
+            appHandle: 'app-mail',
+            pid: 4242,
+            windowId: 10,
+            focusedWindowId: 10,
+            snapshotId: 'snap-focus',
+            tree,
+            windows: [{ windowId: 10, pid: 4242, appName: 'Mail', title: 'Sign In', bounds: { x: 0, y: 0, width: 400, height: 300 }, isOnScreen: true, onCurrentSpace: true }],
+            truncated: false,
+          }
+        }
+        return { dispatched: true, verified: false }
+      },
+    })
+    h.ctx.on('cua/before-action', async (action, next): Promise<CuaBeforeActionResult> => {
+      observed.push(action)
+      return next()
+    })
+
+    expect((await h.execTool('cua', { method: 'getApp', params: { selector: 'Mail' } })).isError).toBe(false)
+    // Direct typeText before any getState omits role/axIdentifier/isSecureField so the guard fails closed.
+    expect((await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'abc' } })).isError).toBe(false)
+    expect(observed[0]?.target.role).toBeUndefined()
+    expect(observed[0]?.target.axIdentifier).toBeUndefined()
+    expect(observed[0]?.target.isSecureField).toBeUndefined()
+
+    // Focused AXSecureTextField forwards rawRole, axIdentifier, and isSecureField: true for both typeText and paste.
+    expect((await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })).isError).toBe(false)
+    expect((await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'secret' } })).isError).toBe(false)
+    expect((await h.execTool('cua', { method: 'paste', params: { appHandle: 'app-mail', text: 'secret' } })).isError).toBe(false)
+    expect(observed[1]?.target).toMatchObject({ role: 'AXSecureTextField', axIdentifier: 'login-password', isSecureField: true })
+    expect(observed[2]?.target).toMatchObject({ role: 'AXSecureTextField', axIdentifier: 'login-password', isSecureField: true })
+
+    // Focused normal AXTextField reports non-secure metadata.
+    tree = '[0] AXWindow "Compose" @0,0,400,300\n  [1] AXTextField "Subject" id:subject-line {focused} @20,80,200,28'
+    expect((await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })).isError).toBe(false)
+    expect((await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'Hello' } })).isError).toBe(false)
+    expect(observed[3]?.target).toMatchObject({ role: 'AXTextField', axIdentifier: 'subject-line', isSecureField: false })
+
+    // Focused node flagged secure via state token also sets isSecureField: true.
+    tree = '[0] AXWindow "Vault" @0,0,400,300\n  [1] AXTextField "PIN" {focused,secure} @20,80,200,28'
+    expect((await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })).isError).toBe(false)
+    expect((await h.execTool('cua', { method: 'paste', params: { appHandle: 'app-mail', text: '1234' } })).isError).toBe(false)
+    expect(observed[4]?.target).toMatchObject({ role: 'AXTextField', isSecureField: true })
+  })
 })

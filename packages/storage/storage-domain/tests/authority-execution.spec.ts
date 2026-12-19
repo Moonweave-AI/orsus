@@ -45,6 +45,7 @@ import {
   domainTable,
   executeIdempotentCommand,
   executionTables,
+  findMatchingRevocation,
   intersectAuthority,
   markExternalOutcomeUnknown,
   parseAuthorityGrant,
@@ -276,6 +277,22 @@ describe('authority context, delegation intersection, and pre-execute verificati
       policyRevision: PolicyRevision('pol-1'),
     }
     expect(verifyPreExecute(ctx, expected, { ...baseSnapshot, revocations: [rev] })).toMatchObject({ ok: false, code: 'revoked' })
+
+    // Q02-02: activeGrant.principalId must match executing actor (even when humanApproved is true),
+    // and direct revocation checks match the grant holder principal too.
+    const grantForA = makeGrant({ principalId: PrincipalId('principal-a'), humanApproved: true })
+    const actorB = makeCtx({ actorPrincipalId: PrincipalId('principal-b') })
+    expect(verifyPreExecute(actorB, { ...expected, requireHumanApproval: true, activeGrant: grantForA }, baseSnapshot))
+      .toMatchObject({ ok: false, code: 'principal-mismatch' })
+    const revokedA: RevocationRecord = { ...rev, revocationId: RevocationId('rev-a'), principalId: PrincipalId('principal-a') }
+    expect(verifyPreExecute(actorB, { ...expected, requireHumanApproval: true, activeGrant: grantForA }, {
+      ...baseSnapshot,
+      revocations: [revokedA],
+    })).toMatchObject({ ok: false, code: 'principal-mismatch' })
+    expect(findMatchingRevocation(actorB, [revokedA], undefined, grantForA.principalId)).toEqual(revokedA)
+    const actorA = makeCtx({ actorPrincipalId: PrincipalId('principal-a') })
+    expect(verifyPreExecute(actorA, { ...expected, requireHumanApproval: true, activeGrant: grantForA }, baseSnapshot))
+      .toEqual({ ok: true })
   })
 
   it('produces order-independent canonical JSON and request digests', () => {

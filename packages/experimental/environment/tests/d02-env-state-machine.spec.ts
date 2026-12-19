@@ -33,7 +33,6 @@ function unavailableProvider(kind: 'apple-container' | 'docker'): {
       start: vi.fn(async () => {}),
       stop: vi.fn(async () => {}),
       pause: vi.fn(async () => {}),
-      resume: vi.fn(async () => {}),
       remove: vi.fn(async () => {}),
       connect: vi.fn(async () => { throw new Error(`${kind} connect should not run`) }),
       stats: vi.fn(async () => ({ running: false, cpuSeconds: 0, memoryMiB: 0 })),

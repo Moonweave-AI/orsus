@@ -6,7 +6,8 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { EnvironmentError, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
-import type { RemoteHelperPtcLaunch, SshConnectionStateChange } from '@moonweaveai/orsus-ssh'
+import type { RemoteHelperPtcLaunch } from '@moonweaveai/orsus-remote-helper'
+import type { SshConnectionStateChange } from '@moonweaveai/orsus-ssh'
 import { SshEnvironmentProvider, sshImageRef, type SshHelperLink, type SshHelperLinkFactory } from '../src/index.ts'
 import { GPU_ALIAS, GPU_CONFIG } from './support.ts'
 

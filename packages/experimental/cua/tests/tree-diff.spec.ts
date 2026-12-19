@@ -99,4 +99,18 @@ describe('L3 tree compression and stable short IDs', () => {
     expect(unchanged.stateChanged).toBe(false)
     expect(unchanged.stateHash).toBe(computeTreeStateHash(after))
   })
+
+  it('preserves RawUiNode.identifier through parseAxTreeText and assignStableShortIds', () => {
+    const parsed = parseAxTreeText([
+      '[0] AXWindow "Sign In" @0,0,400,300',
+      '  [1] AXTextField "Secret" id:login-password {focused,secure} @20,80,200,28',
+      '  [2] AXTextField "Search" id:"header search" {enabled} @20,20,200,28',
+    ].join('\n'))
+    expect(parsed[1]?.identifier).toBe('login-password')
+    expect(parsed[1]?.states).toEqual(['focused', 'secure'])
+    expect(parsed[2]?.identifier).toBe('header search')
+    const compressed = assignStableShortIds(parsed)
+    expect(compressed.find(node => node.name === 'Secret')?.identifier).toBe('login-password')
+    expect(compressed.find(node => node.name === 'Search')?.identifier).toBe('header search')
+  })
 })

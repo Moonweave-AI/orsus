@@ -151,6 +151,8 @@ function matchedRuleOf(triggers: readonly SensitiveTrigger[]): string {
       return `computer-use-guard:popup:${first.matchedTerm}`
     case 'untrusted-recipient':
       return 'computer-use-guard:untrusted-recipient'
+    case 'unverified-text-target':
+      return 'computer-use-guard:unverified-text-target'
     default:
       return assertNever(first)
   }

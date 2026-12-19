@@ -67,6 +67,8 @@ export interface CuaBeforeActionTarget {
   readonly title?: string | undefined
   /** Target bounding rectangle in coordinates when resolved. */
   readonly bounds?: CuaBounds | undefined
+  /** Platform accessibility identifier (such as `AXIdentifier`, `AutomationId`, or `data-testid`) when resolved. */
+  readonly axIdentifier?: string | undefined
   /** Whether accessibility inspection identified the target or focused control as a secure password/credential field. */
   readonly isSecureField?: boolean | undefined
 }

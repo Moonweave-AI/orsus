@@ -76,16 +76,16 @@ describe('M05 unified EngineStatusSnapshot diagnostics', () => {
   it('tracks lastSuccessAt on SessionFlushLifecycleController after a completed flush', async () => {
     const lifecycle = new SessionFlushLifecycleController({
       executeFlush: () => Promise.resolve({
+        scope: { layer: 'agent', id: ResidentId('ada') },
+        sessionId: 'sess-1',
         memcellsCount: 0,
         addedFactsCount: 0,
         updatedFactsCount: 0,
         extendedFactsCount: 0,
         invalidatedFactsCount: 0,
         unresolvedTransitionCount: 0,
-        unresolvedTransitionWindows: [],
         sessionUnresolvedTransitionCount: 0,
-        edgesCreated: 0,
-        edgesInvalidated: 0,
+        retainProjection: { status: 'complete' },
       }),
       listObservedNamespaces: () => [],
       namespaceToScope: () => ({ layer: 'agent', id: ResidentId('ada') }),
@@ -104,16 +104,16 @@ describe('M05 unified EngineStatusSnapshot diagnostics', () => {
       { layer: 'agent', id: ResidentId('ada') },
       'sess-1',
       {
+        scope: { layer: 'agent', id: ResidentId('ada') },
+        sessionId: 'sess-1',
         memcellsCount: 1,
         addedFactsCount: 1,
         updatedFactsCount: 0,
         extendedFactsCount: 0,
         invalidatedFactsCount: 0,
         unresolvedTransitionCount: 0,
-        unresolvedTransitionWindows: [],
         sessionUnresolvedTransitionCount: 0,
-        edgesCreated: 0,
-        edgesInvalidated: 0,
+        retainProjection: { status: 'complete' },
       },
     )
     expect(lifecycle.getLastSuccessAt()).toBe('2026-12-19T12:34:56.000Z')
