@@ -18,8 +18,8 @@ import { resolveChannelsConfig, Config, type ConfigInput, type ResolvedChannelsC
 import { createDiscordAdapter, createDiscordWebhook } from './discord.ts'
 import { createEmailAdapter, EMAIL_ADAPTER_ID, type EmailCursorStore } from './email.ts'
 import { fetchHttpClient } from './http-client.ts'
-import { createQqAdapter, createQqWebhook } from './qq.ts'
-import { openChannelIdentityDomain, openChannelThreadDomain } from './schema.ts'
+import { createQqAdapter, createQqWebhook, QQ_ADAPTER_ID, type QqSequenceStore } from './qq.ts'
+import { openChannelIdentityDomain, openChannelThreadDomain, type ChannelThreadDomain } from './schema.ts'
 import { ChannelServiceImpl } from './service.ts'
 import { createSlackAdapter, createSlackWebhook } from './slack.ts'
 import { createTelegramAdapter, createTelegramWebhook } from './telegram.ts'
@@ -32,7 +32,8 @@ import type {
   InboundChannelMessage,
   MailTransport,
 } from './types.ts'
-import { createWecomWechatAdapter, createWecomWechatWebhook } from './wecom-wechat.ts'
+import { createWecomWechatAdapter, createWecomWechatWebhook, WECOM_WECHAT_ADAPTER_ID } from './wecom-wechat.ts'
+import type { WebhookDedupStore } from './webhook-http.ts'
 
 export * from './ids.ts'
 export type * from './types.ts'
@@ -135,15 +136,113 @@ interface WebhookPlan {
   readonly handler: (request: IncomingMessage, response: ServerResponse) => Promise<void>
 }
 
+const DURABLE_DEDUP_MAX_ENTRIES = 1_000
+const QQ_SEQ_MAX = 2_147_483_000
+
+function createDurableDedupStore(
+  domain: ChannelThreadDomain,
+  key: string,
+  clock: Clock,
+  pendingWrites: Set<Promise<void>>,
+  warn: (message: string) => void,
+): WebhookDedupStore {
+  const table = domain.table('cursors')
+  const entries = new Map<string, number>()
+  const raw = table.get(key)?.cursor
+  if (raw !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'number' && Number.isFinite(item[1])) {
+            entries.set(item[0], item[1])
+          }
+        }
+      }
+    } catch (_corruptCursor) {
+      warn(`channels: ignored unreadable durable dedup cursor '${key}'`)
+    }
+  }
+  const persist = (): void => {
+    const serialized = JSON.stringify([...entries.entries()])
+    const write = table.put(key, { cursor: serialized, updatedAt: clock.now().getTime() }).catch(() => {
+      warn(`channels: failed to persist durable dedup cursor '${key}'`)
+    })
+    pendingWrites.add(write)
+    void write.finally(() => { pendingWrites.delete(write) })
+  }
+  const prune = (nowMs: number): void => {
+    for (const [id, expiresAt] of entries) {
+      if (expiresAt <= nowMs) entries.delete(id)
+    }
+    while (entries.size >= DURABLE_DEDUP_MAX_ENTRIES) {
+      const oldest = entries.keys().next().value
+      if (oldest === undefined) break
+      entries.delete(oldest)
+    }
+  }
+  return {
+    has(messageId: string, nowMs: number): boolean {
+      const expiresAt = entries.get(messageId)
+      if (expiresAt === undefined) return false
+      if (expiresAt <= nowMs) {
+        entries.delete(messageId)
+        persist()
+        return false
+      }
+      return true
+    },
+    add(messageId: string, expiresAtMs: number): void {
+      if (!entries.has(messageId) && entries.size >= DURABLE_DEDUP_MAX_ENTRIES) prune(clock.now().getTime())
+      entries.delete(messageId)
+      entries.set(messageId, expiresAtMs)
+      persist()
+    },
+    delete(messageId: string): void {
+      if (!entries.delete(messageId)) return
+      persist()
+    },
+  }
+}
+
+function createDurableSequenceStore(
+  domain: ChannelThreadDomain,
+  key: string,
+  clock: Clock,
+  pendingWrites: Set<Promise<void>>,
+  warn: (message: string) => void,
+): QqSequenceStore {
+  const table = domain.table('cursors')
+  const saved = Number(table.get(key)?.cursor)
+  let last = Number.isInteger(saved) && saved > 0 ? saved : Math.max(0, Math.floor(clock.now().getTime() / 1000))
+  return {
+    next(_msgId: string, nowSeconds: number): number {
+      const candidate = Math.max(0, last, nowSeconds)
+      const nextValue = (candidate % QQ_SEQ_MAX) + 1
+      last = nextValue
+      const write = table.put(key, { cursor: String(nextValue), updatedAt: clock.now().getTime() }).catch(() => {
+        warn(`channels: failed to persist durable sequence cursor '${key}'`)
+      })
+      pendingWrites.add(write)
+      void write.finally(() => { pendingWrites.delete(write) })
+      return nextValue
+    },
+  }
+}
+
 function webhookPlans(
   resolved: ResolvedChannelsConfig,
   ctx: Context,
   options: ChannelsPluginOptions,
+  threadDomain: ChannelThreadDomain,
+  isActive: () => boolean,
+  pendingWrites: Set<Promise<void>>,
   ingest: (adapter: string, message: InboundChannelMessage) => Promise<unknown>,
 ): readonly WebhookPlan[] {
   const { clock, httpClient: http } = options
   const credentials = ctx.credentials
   const logger = ctx.logger
+  const warn = (message: string): void => { logger.warn(message) }
   const plans: WebhookPlan[] = []
   const { telegram, wecomWechat, qq, slack, discord } = resolved
   if (telegram !== undefined) {
@@ -155,19 +254,22 @@ function webhookPlans(
     })
   }
   if (wecomWechat !== undefined) {
+    const dedupStore = createDurableDedupStore(threadDomain, `dedup:${WECOM_WECHAT_ADAPTER_ID}`, clock, pendingWrites, warn)
     plans.push({
-      adapter: createWecomWechatAdapter({ config: wecomWechat, credentials, http, clock }),
+      adapter: createWecomWechatAdapter({ config: wecomWechat, credentials, http, clock, isActive }),
       principals: wecomWechat.principals,
       path: wecomWechat.path,
-      handler: createWecomWechatWebhook({ config: wecomWechat, credentials, clock, ingest, logger }),
+      handler: createWecomWechatWebhook({ config: wecomWechat, credentials, clock, ingest, logger, dedupStore, isActive }),
     })
   }
   if (qq !== undefined) {
+    const sequenceStore = createDurableSequenceStore(threadDomain, `seq:${QQ_ADAPTER_ID}`, clock, pendingWrites, warn)
+    const dedupStore = createDurableDedupStore(threadDomain, `dedup:${QQ_ADAPTER_ID}`, clock, pendingWrites, warn)
     plans.push({
-      adapter: createQqAdapter({ config: qq, credentials, http, clock }),
+      adapter: createQqAdapter({ config: qq, credentials, http, clock, sequenceStore, isActive }),
       principals: qq.principals,
       path: qq.path,
-      handler: createQqWebhook({ config: qq, credentials, clock, ingest, logger }),
+      handler: createQqWebhook({ config: qq, credentials, clock, ingest, logger, dedupStore, isActive }),
     })
   }
   if (slack !== undefined) {
@@ -223,7 +325,17 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     },
     warn: (message, error) => { ctx.logger.warn(message, error) },
   })
-  const plans = webhookPlans(resolved, ctx, options, (adapter, message) => service.ingest(adapter, message))
+  let active = true
+  const pendingWrites = new Set<Promise<void>>()
+  const plans = webhookPlans(
+    resolved,
+    ctx,
+    options,
+    threadDomain,
+    () => active,
+    pendingWrites,
+    (adapter, message) => service.ingest(adapter, message),
+  )
   const cursors: EmailCursorStore = {
     read: () => threadDomain.table('cursors').get(EMAIL_ADAPTER_ID)?.cursor,
     write: cursor => threadDomain.table('cursors').put(EMAIL_ADAPTER_ID, { cursor, updatedAt: options.clock.now().getTime() }),
@@ -246,7 +358,9 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     if (resolved.email !== undefined) await service.syncPrincipals(EMAIL_ADAPTER_ID, resolved.email.principals)
     ctx.effect(function* () {
       yield async () => {
+        active = false
         await service.dispose()
+        await Promise.allSettled([...pendingWrites])
         await threadDomain.close()
         await identityDomain.close()
       }
@@ -264,7 +378,9 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
       })
     }
   } catch (error: unknown) {
+    active = false
     await service.dispose()
+    await Promise.allSettled([...pendingWrites])
     await threadDomain.close()
     await identityDomain.close()
     throw error

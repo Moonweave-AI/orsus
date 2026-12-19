@@ -357,13 +357,15 @@ describe('WeCom callback messages', () => {
     expect((await postMessage(f, messageXml())).status).toBe(503)
   })
 
-  it('acknowledges a message that admission refuses and reports other failures as retryable', async () => {
+  it('acknowledges quickly before async admission and logs permanent refusals and unexpected failures without leaking secrets', async () => {
     const refused = await fixture({ ingest: async () => { throw new ChannelError('too big', 'CHANNEL_MESSAGE_REJECTED') } })
     expect((await postMessage(refused, messageXml())).status).toBe(200)
+    await new Promise(resolve => setTimeout(resolve, 10))
     expect(refused.logger.warnings).toEqual(['channels: wecom-wechat message was not admitted (CHANNEL_MESSAGE_REJECTED)'])
 
     const broken = await fixture({ ingest: async () => { throw new Error(`boom ${SECRET}`) } })
-    expect((await postMessage(broken, messageXml())).status).toBe(503)
+    expect((await postMessage(broken, messageXml())).status).toBe(200)
+    await new Promise(resolve => setTimeout(resolve, 10))
     expect(broken.logger.warnings).toEqual(['channels: wecom-wechat webhook failed (unexpected error)'])
     expect(JSON.stringify(broken.logger.warnings)).not.toContain(SECRET)
   })
