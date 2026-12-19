@@ -307,7 +307,7 @@ export class TaintServiceImpl extends Service implements TaintService {
       }
     }
 
-    const parentId = (session.header as { readonly parentId?: string }).parentId
+    const parentId = session.header.parentSession
     if (parentId !== undefined) {
       const sessions = (this.hostCtx as {
         get?: (key: string) => { readonly get?: (id: string) => Session | undefined } | undefined
@@ -350,7 +350,7 @@ export class TaintServiceImpl extends Service implements TaintService {
     const decision = this.decide(exec)
     if (decision === undefined) return undefined
     if (decision.policy === 'refuse') return { policy: 'refuse' }
-    return { policy: 'approve', ...this.askText(exec, decision) }
+    return { policy: 'approve', sink: decision.sink, ...this.askText(exec, decision) }
   }
 
   private askText(exec: ToolExecution, decision: SinkDecision): Required<Pick<SinkAsk, 'reason' | 'displayReason'>> {

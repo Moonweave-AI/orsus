@@ -341,6 +341,8 @@ export interface AutonomyInboxPort {
 export interface SinkAsk {
   /** `refuse` denies the call without a prompt; `approve` needs a human decision on this call. */
   readonly policy: 'refuse' | 'approve'
+  /** Sink class reported by the taint gate (for example `'external-send'` or `'unclassified-tool'`). */
+  readonly sink?: string
   /** Audited approval reason; set with `approve`. */
   readonly reason?: string
   /** Localized prompt text; set with `approve`. */

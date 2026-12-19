@@ -7,6 +7,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
 import {
   ApprovalRequestId,
+  computeTargetFingerprint,
   hasOpenTurn,
   type ApprovalRequest,
   type ApprovalRiskLevel,
@@ -750,6 +751,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         riskReason: riskMeta.riskReason,
         impactScope: riskMeta.impactScope,
         matchedRule: riskMeta.rule,
+        targetFingerprint: computeTargetFingerprint(exec.name, exec.arguments),
         // Without a capability and plugin the approval surface offers no standing grant for this call.
         ...(pluginId === undefined || mustPromptFresh ? {} : { pluginId }),
         ...(mustPromptFresh ? { freshApproval: true } : { capability: exec.name }),
@@ -1042,8 +1044,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && !(declared.kind === 'class' && declared.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, declared))
       ? declaredClass
       : undefined
-    const sensitiveAsk = sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass)
-    const ownAsk = sensitiveAsk ?? ((mode === 'full' && exec.origin !== 'mcp-app') ? undefined : taintAsk)
+    const mandatoryAsk = sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass)
+    const taintSinkAsk = (mode === 'full' && exec.origin !== 'mcp-app') ? undefined : taintAsk
+    let effectiveSinkAsk: SinkAsk | undefined = mandatoryAsk ?? taintSinkAsk
     // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the
     // tool's reason. The rest of the waterfall runs only once autonomy has no refusal of its own left.
     let downstream: PreToolDecision | undefined
@@ -1057,15 +1060,15 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     const sinkAskNow = (): SinkAsk | undefined => {
       const toolAsk = downstream?.kind === 'ask' ? downstream : undefined
-      return ownAsk === undefined || toolAsk === undefined ? ownAsk : {
-        ...ownAsk,
+      return effectiveSinkAsk === undefined || toolAsk === undefined ? effectiveSinkAsk : {
+        ...effectiveSinkAsk,
         ...toolAsk.reason === undefined ? {} : { reason: toolAsk.reason },
         ...toolAsk.displayReason === undefined ? {} : { displayReason: toolAsk.displayReason },
       }
     }
     /** Refusals that need no other listener, then the refusal of the waterfall itself; undefined when the call may be asked about. */
     const refusalBeforeAsk = async (argumentsJson: string, where: string): Promise<PreToolDecision | undefined> => {
-      if (ownAsk === undefined) return undefined
+      if (effectiveSinkAsk === undefined) return undefined
       if (service.inbox() === undefined && !canPromptOnDemand(agent.session)) {
         return deny('AUTONOMY_NO_INBOX', `Not executed: ${where} needs a human approval, and no inbox is available.`)
       }
@@ -1114,7 +1117,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       }
     }
     let preCovered = false
-    if (mode !== 'full' && level === 1 && admitted === undefined && definition !== undefined && ownAsk === undefined
+    if (mode !== 'full' && level === 1 && admitted === undefined && definition !== undefined && effectiveSinkAsk === undefined
       && (!evaluation.untrusted || hasApprovedDraftAllowance(exec, agent, evaluation.residentId))) {
       const covered = await coverByAllowance(exec, agent, evaluation.residentId, where)
       if (covered === 'covered') {
@@ -1197,7 +1200,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       },
       agent,
       exec,
-      reviewer: mode === 'auto' && ownAsk === undefined && !levelEscalated ? contextualReviewerOf() : undefined,
+      reviewer: mode === 'auto' && mandatoryAsk === undefined
+        && (taintSinkAsk === undefined || taintSinkAsk.sink === 'unclassified-tool')
+        && !levelEscalated
+        ? contextualReviewerOf()
+        : undefined,
       signal: exec.signal,
     })
     if (riskDecision.action === 'deny') {
@@ -1251,7 +1258,14 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
             ? (scopeApprovalReason !== undefined || askNeedsRiskPrompt)
             : (scopeApprovalReason !== undefined || unattestedMutation || (!isFallbackRead && level === 2))
 
-    const approve = !byApprovedContinuation && (ownAsk !== undefined || (preCovered
+    const unclassifiedFallbackOnly = taintSinkAsk?.sink === 'unclassified-tool'
+      && exec.origin !== 'mcp-app'
+      && !unattestedMutation
+      && riskDecision.action === 'allow'
+      && (riskDecision.assessment.tier <= 1 || riskDecision.source === 'auto-review')
+    effectiveSinkAsk = mandatoryAsk ?? (unclassifiedFallbackOnly ? undefined : taintSinkAsk)
+
+    const approve = !byApprovedContinuation && (effectiveSinkAsk !== undefined || (preCovered
       ? false
       : fullBypass
         ? false
@@ -1310,7 +1324,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (approve || (mode === 'auto' && riskDecision.action === 'allow' && riskDecision.assessment.tier <= 2)) {
       authorizeSandboxBypass(agent, exec, approve)
     }
-    if (ownAsk === undefined) return next()
+    if (effectiveSinkAsk === undefined) return next()
     const decided = await downstreamOf()
     return decided.kind === 'ask' ? { kind: 'allow' } : decided
   }, { prepend: true })

@@ -33,11 +33,12 @@ export function ApprovalRequestId(id: string): ApprovalRequestId {
 export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
 /** Every {@link ApprovalDecisionSource}, for validation of untrusted source strings. */
-export const APPROVAL_DECISION_SOURCES = ['inbox', 'allowance', 'autonomy-level', 'policy', 'auto-policy', 'auto-review'] as const
+export const APPROVAL_DECISION_SOURCES = ['inbox', 'inline', 'allowance', 'autonomy-level', 'policy', 'auto-policy', 'auto-review'] as const
 
 /**
- * What produced an approval decision: a human deciding an inbox item, a stored allowance, the agent's autonomy
- * level, the session approval policy, the deterministic smart auto-approval policy, or contextual auto-review.
+ * What produced an approval decision: a human deciding an inbox item, an inline conversation UI approval,
+ * a stored allowance, the agent's autonomy level, the session approval policy, the deterministic smart
+ * auto-approval policy, or contextual auto-review.
  */
 export type ApprovalDecisionSource = (typeof APPROVAL_DECISION_SOURCES)[number]
 
@@ -186,6 +187,10 @@ export interface PendingApprovalSnapshot {
   readonly agentId?: string
   /** Computer-action crop and "what goes out" metadata shared by review cards and the Human Inbox. */
   readonly computerAct?: ComputerActApprovalPayload
+  /** Canonical digest binding approval to exact action name and arguments (payload-mutation invalidation). */
+  readonly targetFingerprint?: string
+  /** Policy revision active when this approval request was created. */
+  readonly policyRevision?: number
 }
 
 /** Client-safe payload declared for the approval answerer waterfall. */
@@ -231,6 +236,10 @@ export interface ApprovalRequestEvent {
   readonly agentId?: string
   /** Computer-action crop and "what goes out" metadata shared by review cards and the Human Inbox; wire-ephemeral. */
   readonly computerAct?: ComputerActApprovalPayload
+  /** Canonical digest binding approval to exact action name and arguments (payload-mutation invalidation). */
+  readonly targetFingerprint?: string
+  /** Policy revision active when this approval request was created. */
+  readonly policyRevision?: number
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

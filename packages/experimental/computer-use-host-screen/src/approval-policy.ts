@@ -118,7 +118,11 @@ export function cuaCallFactsOf(ctx: Context, call: Pick<SinkCall, 'agent' | 'inp
   }
 }
 
-/** The sink description of a call that needs a decision, naming the action and where it happens. */
+/**
+ * The sink description of a call that needs a decision, naming the action and where it happens.
+ * @param facts - parsed CUA call metadata including method, target host/desktop, and scope labels.
+ * @returns bilingual sink description shown in the approval prompt.
+ */
 export function describeCuaAction(facts: CuaCallFacts): SinkDescription {
   const [en, zh] = ACTION_PHRASES[facts.method]
   const place = facts.target.kind === 'host'

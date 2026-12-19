@@ -2173,7 +2173,7 @@ export function registerPlugins(env: PeopleEnv, catalog: Catalog): () => void {
             await bump(env.domain, space.id, PLUGIN_KIND, row.id)
           }
           if (isDisposed()) return
-          const actor: WorkspaceActor = { kind: 'human', id: 'system', spaceId: space.id }
+          const actor: WorkspaceActor = { kind: 'agent', id: 'system', spaceId: space.id }
           const patches = rows.map(row => putPatch(PLUGIN_KIND, entityOf(env, actor, row, catalog)))
           if (patches.length > 0) env.ctx.workspaceDomain.announce(space.id, patches)
         }

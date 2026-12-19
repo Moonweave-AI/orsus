@@ -149,7 +149,11 @@ export function registerApprovalAnswerer(
         void uiPromise.catch(() => undefined)
         const decided = inbox.get(item.id)?.decision
         if (decided !== undefined && decided.by.kind === 'human') {
-          ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox' })
+          ctx.get('approval')?.noteDecision(req, {
+            by: decided.by.principal,
+            source: 'inbox',
+            ...(decided.scope === undefined ? {} : { scope: decided.scope }),
+          })
         }
         if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
           return 'unavailable'
@@ -171,7 +175,11 @@ export function registerApprovalAnswerer(
         const fallback = await inboxPromise
         const decided = inbox.get(item.id)?.decision
         if (decided !== undefined && decided.by.kind === 'human') {
-          ctx.get('approval')?.noteDecision(req, { by: decided.by.principal, source: 'inbox' })
+          ctx.get('approval')?.noteDecision(req, {
+            by: decided.by.principal,
+            source: 'inbox',
+            ...(decided.scope === undefined ? {} : { scope: decided.scope }),
+          })
         }
         if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
           return 'unavailable'
@@ -192,10 +200,14 @@ export function registerApprovalAnswerer(
         return first.outcome
       }
 
-      const decidedBy = sessionOwner(ctx) ?? to[0]
-      await inbox.settleToolApproval(item.id, first.outcome, decidedBy)
-      if ((first.outcome === 'allowed-once' || first.outcome === 'rejected') && decidedBy !== undefined) {
-        ctx.get('approval')?.noteDecision(req, { by: decidedBy, source: 'inbox' })
+      const inlineOwner = sessionOwner(ctx)
+      const settleBy = inlineOwner ?? to[0]
+      await inbox.settleToolApproval(item.id, first.outcome, settleBy)
+      if (first.outcome === 'allowed-once' || first.outcome === 'rejected') {
+        ctx.get('approval')?.noteDecision(req, {
+          ...(inlineOwner === undefined ? {} : { by: inlineOwner }),
+          source: 'inline',
+        })
       }
       return first.outcome
     } catch (error) {

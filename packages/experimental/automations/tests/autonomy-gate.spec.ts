@@ -74,5 +74,24 @@ describe('automation autonomy gate', () => {
       () => ({ get: () => ({ charter: { autonomy: { 'external-send': 0 } } }) }),
     )
     await expect(real.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
+
+    const seenByKind: unknown[] = []
+    const classified = createAutomationAutonomy(
+      () => ({
+        decideExternal: (input: unknown) => {
+          seenByKind.push(input)
+          return { outcome: 'allow' }
+        },
+      }),
+      () => ({ get: () => ({ charter: { autonomy: { read: 4, 'external-send': 1 } } }) }),
+    )
+    await classified.decide(request({ action: { kind: 'http', method: 'GET', url: 'https://example.com/status' } }))
+    await classified.decide(request({ action: { kind: 'http', method: 'POST', url: 'https://example.com/hook' } }))
+    await classified.decide(request({
+      action: { kind: 'mcp-call', server: 'srv', tool: 'send', args: {} },
+    }))
+    expect(seenByKind[0]).toMatchObject({ actionClass: 'read', authorizerLevel: 4 })
+    expect(seenByKind[1]).toMatchObject({ actionClass: 'external-send', authorizerLevel: 1 })
+    expect(seenByKind[2]).toMatchObject({ actionClass: 'external-send', authorizerLevel: 1 })
   })
 })
