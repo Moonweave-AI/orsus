@@ -102,6 +102,8 @@ export interface GroupFields {
   readonly replyMode?: 'lead' | 'mention'
   /** Handoffs per message before the group freezes the thread. */
   readonly maxHops?: number
+  /** Authoritative maximum total members allowed in a group (including creator). */
+  readonly maxMembers?: number
   /** Person ids of members who left and keep read access. */
   readonly left: readonly string[]
   /** True while a deleted group waits for restore. */

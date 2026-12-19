@@ -91,7 +91,7 @@ export interface DeliverFloorTurnRequest {
   readonly sponsorHuman?: Extract<MemberRef, { kind: 'human' }> | undefined
 }
 
-const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 }
+const TEST_LIMITS: SpaceChatLimits = { maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 }
 const DAY_MS = 86_400_000
 const MAX_REACTION_EMOJI = 16
 const MAX_REACTIONS_PER_MESSAGE = 8
@@ -219,8 +219,12 @@ export class SpaceChat implements SpaceChatService {
     this.assertRunning()
     const channel = this.requireGroup(channelId, actor)
     if (isMember(channel, member)) return channel
-    if (channel.members.length > this.limits.maxGroupRecipients) {
-      throw new SpaceChatError('members-invalid', `A group holds at most ${this.limits.maxGroupRecipients} recipients besides its creator.`)
+    const maxMembers = this.limits.maxGroupRecipients + 1
+    if (channel.members.length >= maxMembers) {
+      throw new SpaceChatError(
+        'members-invalid',
+        `A group holds at most ${maxMembers} members (${this.limits.maxGroupRecipients} recipients besides its creator).`,
+      )
     }
     const left = channel.left?.filter(item => memberKey(item.member) !== memberKey(member))
     const { left: _previous, ...rest } = channel

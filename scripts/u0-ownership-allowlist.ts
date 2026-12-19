@@ -588,24 +588,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-agent-team/src/client/SwarmComposerChip.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-agent-team/src/client/SwarmWorkbench.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-agent-team/src/client/TeamPanel.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-command-palette/src/client/CommandPalette.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--ds-font-family-ui, --dsx-cat-indigo-text, --dsx-cat-sky-text) pending Z01 retirement',
@@ -619,26 +601,8 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   {
     rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-comms/src/inbox/Inbox.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-comms/src/messages/ChannelApprovalBar.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-comms/src/messages/Messages.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-comms/src/session/SessionPanel.module.css',
-    deleteInTask: 'A05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in A05',
+    deleteInTask: 'L08',
+    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate when L08 moves inbox into client-ui-home-inbox',
   },
   {
     rule: 'U0-G04',
@@ -765,12 +729,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'duplicate-writer:packages/experimental/automations/src/legacy.ts',
     deleteInTask: 'W04',
     reason: 'duplicate or legacy automation writer (B07 cap.work.automations-and-customize)',
-  },
-  {
-    rule: 'U0-G06',
-    key: 'duplicate-writer:packages/experimental/workspace-comms/src/swarm-history.ts',
-    deleteInTask: 'A05',
-    reason: 'parallel swarm-history SQLite writer (B07 cap.org.comms-and-messages)',
   },
   {
     rule: 'U0-G06',

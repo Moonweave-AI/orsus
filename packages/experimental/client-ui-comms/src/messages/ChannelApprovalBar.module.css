@@ -3,12 +3,12 @@
 .sessionDockWrap {
   width: 100%;
   box-sizing: border-box;
-  padding: 0 var(--dsh-composer-side-clearance) 8px;
+  padding: 0 16px 8px;
 }
 
 .sessionDockInner {
   width: 100%;
-  max-width: var(--dsh-composer-card-max-width);
+  max-width: 952px;
   margin: 0 auto;
   box-sizing: border-box;
 }

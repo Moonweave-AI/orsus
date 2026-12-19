@@ -30,7 +30,7 @@ async function group(h: ChatHarness): Promise<ChatChannel> {
 
 describe('createGroup', () => {
   it('reports the configured limits', async () => {
-    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 })
+    expect((await boot()).chat.groupLimits()).toEqual({ maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 })
   })
 
   it('stores trimmed rules with the creator first and a durable group scope', async () => {
@@ -75,12 +75,12 @@ describe('membership', () => {
     await expect(h.chat.updateGroup(dm.id, {}, h.human)).rejects.toMatchObject({ code: 'not-group' })
   })
 
-  it('refuses a seventh recipient', async () => {
+  it('refuses a sixth recipient beyond the 6-seat group cap', async () => {
     const h = await boot()
     const people = Array.from({ length: 6 }, (_, index) => ({ kind: 'human' as const, principal: `p${index}` }))
-    const channel = await h.chat.createGroup(h.human, { name: 'Big', outcome: 'x', lead, members: [h.agentA, ...people.slice(0, 4)] })
-    const full = await h.chat.addMember(channel.id, people[5]!, h.human)
-    expect(full.members).toHaveLength(7)
+    const channel = await h.chat.createGroup(h.human, { name: 'Big', outcome: 'x', lead, members: [h.agentA, ...people.slice(0, 3)] })
+    const full = await h.chat.addMember(channel.id, people[4]!, h.human)
+    expect(full.members).toHaveLength(6)
     await expect(h.chat.addMember(channel.id, bo, h.human)).rejects.toMatchObject({ code: 'members-invalid' })
   })
 })
@@ -511,9 +511,9 @@ describe('identity grounding and AC3 context curation', () => {
 
 describe('config', () => {
   it('rejects limits outside their range', () => {
-    const valid = { maxGroupRecipients: 6, maxHandoffHops: 6, groupRetentionDays: 30 }
+    const valid = { maxGroupRecipients: 5, maxHandoffHops: 6, groupRetentionDays: 30 }
     expect(() => { assertSpaceChatConfig({ ...valid, groupRetentionDays: 0 }) }).toThrow(/groupRetentionDays/)
     expect(() => { assertSpaceChatConfig({ ...valid, maxGroupRecipients: 1 }) }).toThrow(/maxGroupRecipients/)
-    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 6, maxHandoffHops: 0, groupRetentionDays: 30 }) }).toThrow(/maxHandoffHops/)
+    expect(() => { assertSpaceChatConfig({ maxGroupRecipients: 5, maxHandoffHops: 0, groupRetentionDays: 30 }) }).toThrow(/maxHandoffHops/)
   })
 })

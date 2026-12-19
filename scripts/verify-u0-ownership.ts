@@ -543,7 +543,7 @@ function checkSourceAndAssetRules(root: string, files: readonly string[], findin
   }
 }
 
-function checkRetiredPackagesAndWriters(files: readonly string[], findings: U0Violation[]): void {
+function checkRetiredPackagesAndWriters(root: string, files: readonly string[], findings: U0Violation[]): void {
   if (files.some(rel => rel.startsWith('packages/experimental/memory-sqlite/'))) {
     findings.push({
       rule: 'U0-G06',
@@ -553,12 +553,31 @@ function checkRetiredPackagesAndWriters(files: readonly string[], findings: U0Vi
     })
   }
   const duplicateWriters = [
-    ['packages/experimental/workspace-comms/src/swarm-history.ts', 'parallel SQLite writer overlapping messages service'],
     ['packages/experimental/workspace-work/src/automations.ts', 'duplicate automation writer overlapping ctx.automations'],
     ['packages/experimental/workspace-work/src/legacy-space-reconcile.ts', 'legacy space reconcile writer'],
     ['packages/experimental/automations/src/legacy.ts', 'legacy automations compatibility writer'],
   ] as const
   const fileSet = new Set(files)
+  const swarmHistoryPath = 'packages/experimental/workspace-comms/src/swarm-history.ts'
+  const sqliteWriteRe = new RegExp(
+    [
+      '\\b(?:node:sqlite|better-sqlite3?)\\s*[\'"]',
+      '\\bnew\\s+DatabaseSync\\b',
+      '\\b(?:INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM|CREATE\\s+TABLE|DROP\\s+TABLE|ALTER\\s+TABLE|REPLACE\\s+INTO)\\b',
+    ].join('|'),
+    'iu',
+  )
+  if (fileSet.has(swarmHistoryPath)) {
+    const text = safeReadText(root, swarmHistoryPath)
+    if (text !== undefined && sqliteWriteRe.test(text)) {
+      findings.push({
+        rule: 'U0-G06',
+        key: `duplicate-writer:${swarmHistoryPath}`,
+        path: swarmHistoryPath,
+        message: 'swarm-history.ts must remain a storage-domain projection with read-only SQLite backfill only',
+      })
+    }
+  }
   for (const [path, detail] of duplicateWriters) {
     if (fileSet.has(path)) {
       findings.push({
@@ -723,7 +742,7 @@ export function checkU0Ownership(root: string, options: U0CheckOptions = {}): U0
   checkManifestRules(root, files, findings)
   checkServiceProviders(root, files, findings)
   checkSourceAndAssetRules(root, files, findings)
-  checkRetiredPackagesAndWriters(files, findings)
+  checkRetiredPackagesAndWriters(root, files, findings)
   checkPolicyInvariants(root, files, findings)
 
   const seenFindingKeys = new Set<string>()

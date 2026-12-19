@@ -439,4 +439,21 @@ describe('group liveActivities, activeWave, and chat-reply-bridge streaming tele
     expect(host.domain.query('group', {}, inSpaceB).items.map(item => item.id)).toEqual([dmBId])
     expect(host.domain.get('group', dmAId as never, inSpaceB)).toBeUndefined()
   })
+
+  it('exposes maxMembers = 6 and enforces the 6-seat cap on human-only groups without fabricating an AI lead', async () => {
+    const host = await setup()
+    const extras = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6']
+    for (const id of extras) await host.registry.setMember(host.space.id, id, 'member')
+    const actor = host.human(host.owner)
+    const tooMany = await host.act(actor, 'createGroup', { name: 'Too Big', members: extras })
+    expect(tooMany).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'chat.members-invalid' } })
+
+    const exactSix = await host.act(actor, 'createGroup', { name: 'Six Humans', members: extras.slice(0, 5) })
+    expect(exactSix.ok).toBe(true)
+    const id = (exactSix as { value: string }).value
+    const entity = host.domain.get('group', id as never, actor)
+    expect(entity).toMatchObject({ kind: 'group', maxMembers: 6 })
+    expect((entity?.['members'] as readonly string[])).toHaveLength(6)
+    expect(entity?.['lead']).toBe(host.owner)
+  })
 })

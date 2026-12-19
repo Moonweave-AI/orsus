@@ -15,7 +15,7 @@
   border: 1px solid transparent;
   border-radius: var(--dsw-radius-8, 8px);
   background: transparent;
-  color: var(--dsx-text-2, var(--dsw-text-2));
+  color: var(--dsw-text-2);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
@@ -25,7 +25,7 @@
 }
 
 .chip:hover {
-  background: var(--dsx-hover, var(--dsw-state-hover));
+  background: var(--dsw-state-hover);
   color: var(--dsw-text-1);
 }
 
@@ -72,7 +72,7 @@
   width: 288px;
   padding: 4px;
   border-radius: var(--dsw-radius-16, 16px);
-  background: color-mix(in srgb, var(--dsx-surface, var(--dsw-bg-canvas, #ffffff)) 92%, var(--dsw-text-1, #000000) 8%);
+  background: color-mix(in srgb, var(--dsw-bg-surface) 92%, var(--dsw-text-1, #000000) 8%);
   box-shadow: 0 0 0 1px var(--dsw-border-default, rgba(128, 128, 144, 0.24)), 0 12px 32px rgba(0, 0, 0, 0.18);
 }
 
@@ -82,7 +82,7 @@
   gap: 10px;
   padding: 12px;
   border-radius: var(--dsw-radius-12, 12px);
-  background: var(--dsw-bg-raised, var(--dsx-surface, #ffffff));
+  background: var(--dsw-bg-raised);
   box-shadow: 0 0 0 1px var(--dsw-border-subtle, rgba(128, 128, 144, 0.16));
 }
 

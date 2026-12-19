@@ -40,6 +40,8 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
       })),
     [dir.all, self, t],
   )
+  const maxMembers = groups.find(item => item.maxMembers !== undefined)?.maxMembers ?? MAX_MEMBERS
+  const maxRecipients = Math.max(2, maxMembers - 1)
   const group = to.length > 1
   const generated = to.slice(0, 3).map(id => dir.name(id)).join(t('copy')) + (to.length > 3 ? t('copy3') : '')
   const name = typed ?? generated
@@ -73,7 +75,7 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
             searchPlaceholder={t('searchAgentsOrPeople')}
             emptyLabel={t('noMatchingAgents')}
             agentBadgeLabel={t('agent')}
-            onChange={(ids) => { setTo(ids.slice(0, MAX_MEMBERS)) }}
+            onChange={(ids) => { setTo(ids.slice(0, maxRecipients)) }}
           />
           {to.length > 0 && (
             <div className={css.toField}>
@@ -105,7 +107,7 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
             {first !== undefined && (
               <div className={`${css.caption} ${css.c3}`}>
                 {t('wasAddedFirstAndLeads', { p1: dir.name(first) })}{' '}
-                <span className={css.tnum}>{to.length}/{MAX_MEMBERS}</span>
+                <span className={css.tnum}>{to.length + 1}/{maxMembers}</span>
               </div>
             )}
           </div>
