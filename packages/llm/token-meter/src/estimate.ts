@@ -91,12 +91,14 @@ export function estimateMessage(message: Message): number {
 }
 
 /**
- * Price the tool-schema part of a canonical request envelope — the envelope's
- * only priced field, since the system prompt is a surface node.
+ * Price the active tool-schema part of a canonical request envelope — the
+ * envelope's only priced field, since the system prompt is a surface node.
+ * Deferred tool declarations (`deferLoading: true`) are excluded until loaded.
  * @param header - canonical envelope, or undefined before any request.
- * @returns heuristic tool-schema tokens; 0 when absent or empty.
+ * @returns heuristic active tool-schema tokens; 0 when absent, empty, or all deferred.
  */
 export function estimateToolsTokens(header: EpochHeader | undefined): number {
-  if (header?.tools === undefined || header.tools.length === 0) return 0
-  return Math.ceil(JSON.stringify(header.tools).length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
+  const activeTools = header?.tools?.filter(tool => tool.deferLoading !== true)
+  if (activeTools === undefined || activeTools.length === 0) return 0
+  return Math.ceil(JSON.stringify(activeTools).length / CHARS_PER_TOKEN) + BLOCK_OVERHEAD
 }

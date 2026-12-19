@@ -37,6 +37,45 @@ describe('ContextMeter', () => {
     expect(contextOccupancy({ contextWindow: 128_000 })).toBeNull()
     expect(contextOccupancy(undefined)).toBeNull()
     expect(contextOccupancy({ pressureTokens: 300_000, contextWindow: 128_000 })?.percent).toBe(100)
+    expect(contextOccupancy({ pressureTokens: 32_000, contextWindow: 0 })).toBeNull()
+    expect(contextOccupancy({ pressureTokens: 32_000, contextWindow: -1 })).toBeNull()
+    expect(contextOccupancy({ pressureTokens: Number.NaN, contextWindow: 128_000 })).toBeNull()
+    expect(contextOccupancy({ pressureTokens: -500, contextWindow: 128_000 }))
+      .toEqual({ percent: 0, usedTokens: 0, contextWindow: 128_000 })
+  })
+
+  it('splits nonzero filesTokens disjointly out of messageTokens without double-counting', () => {
+    const view = meter({
+      contextPressure: { pressureTokens: 60_000, contextWindow: 128_000 },
+      contextBreakdown: { systemTokens: 1_000, toolsTokens: 4_000, messageTokens: 55_000, filesTokens: 20_000 },
+    })
+    fireEvent.click(view.getByRole('button', { name: '上下文已用 47%' }))
+    const panel = view.queryByRole('dialog')!
+    expect(panel.getElementsByClassName(segmentClass)).toHaveLength(4)
+    expect(panel.textContent).toContain('文件~20K')
+    expect(panel.textContent).toContain('对话消息~35K')
+    expect(panel.textContent).not.toContain('对话消息~55K')
+  })
+
+  it('recalculates occupancy immediately across model-window switches', () => {
+    let values: Record<string, unknown> = {
+      contextPressure: { pressureTokens: 32_000, contextWindow: 128_000 },
+      contextBreakdown: BREAKDOWN,
+    }
+    const view = render(<ContextMeter useProjection={(key: string) => values[key]} t={t} />)
+    expect(view.getByRole('button', { name: '上下文已用 25%' })).toBeTruthy()
+    values = {
+      contextPressure: { pressureTokens: 32_000, contextWindow: 32_000 },
+      contextBreakdown: BREAKDOWN,
+    }
+    view.rerender(<ContextMeter useProjection={(key: string) => values[key]} t={t} />)
+    expect(view.getByRole('button', { name: '上下文已用 100%' })).toBeTruthy()
+    values = {
+      contextPressure: { pressureTokens: 32_000, contextWindow: 256_000 },
+      contextBreakdown: BREAKDOWN,
+    }
+    view.rerender(<ContextMeter useProjection={(key: string) => values[key]} t={t} />)
+    expect(view.getByRole('button', { name: '上下文已用 13%' })).toBeTruthy()
   })
 
   it('renders nothing until both pressure and capacity are known', () => {

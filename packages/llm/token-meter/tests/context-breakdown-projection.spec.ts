@@ -566,11 +566,15 @@ describe('shared estimator', () => {
     }))).toBe(Math.ceil((4 + JSON.stringify(image).length) / 4) + 4)
   })
 
-  it('prices the envelope tool schemas and absent tools to zero', () => {
+  it('prices the envelope tool schemas, excludes deferred tools, and prices absent tools to zero', () => {
     expect(estimateToolsTokens(undefined)).toBe(0)
     expect(estimateToolsTokens({ config: CONFIG, tools: [] })).toBe(0)
     expect(estimateToolsTokens({ config: CONFIG, tools: TOOLS }))
       .toBe(Math.ceil(JSON.stringify(TOOLS).length / 4) + 4)
+    const deferredTool = { name: 'lazy_search', description: 'Deferred tool', parameters: { type: 'object' }, deferLoading: true as const }
+    expect(estimateToolsTokens({ config: CONFIG, tools: [deferredTool] })).toBe(0)
+    expect(estimateToolsTokens({ config: CONFIG, tools: [...TOOLS, deferredTool] }))
+      .toBe(estimateToolsTokens({ config: CONFIG, tools: TOOLS }))
   })
 
   it('counts read tool results as file tokens inside the message tokens and shrinks them pro rata on compaction', async () => {
