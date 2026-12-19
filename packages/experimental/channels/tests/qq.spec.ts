@@ -240,13 +240,15 @@ describe('QQ callback events', () => {
     expect((await f.fetch({ method: 'POST', body: new Uint8Array([0xff, 0xfe]) })).status).toBe(400)
   })
 
-  it('acknowledges a message that admission refuses and reports other failures as retryable', async () => {
+  it('acknowledges quickly before async admission and logs permanent refusals and unexpected failures without leaking secrets', async () => {
     const refused = await fixture({ ingest: async () => { throw new ChannelError('too big', 'CHANNEL_MESSAGE_REJECTED') } })
     expect((await post(refused, eventBody())).status).toBe(200)
+    await new Promise(resolve => setTimeout(resolve, 10))
     expect(refused.logger.warnings).toEqual(['channels: qq message was not admitted (CHANNEL_MESSAGE_REJECTED)'])
 
     const broken = await fixture({ ingest: async () => { throw new Error(`boom ${APP_SECRET}`) } })
-    expect((await post(broken, eventBody())).status).toBe(503)
+    expect((await post(broken, eventBody())).status).toBe(200)
+    await new Promise(resolve => setTimeout(resolve, 10))
     expect(broken.logger.warnings).toEqual(['channels: qq webhook failed (unexpected error)'])
     expect(JSON.stringify(broken.logger.warnings)).not.toContain(APP_SECRET)
   })

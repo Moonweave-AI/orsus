@@ -111,6 +111,54 @@ describe('F04 desktop feed storage safety', () => {
     expect(valid.fetchCalls.every(call => call.init?.redirect === 'error')).toBe(true)
   })
 
+  it('rejects non-HTTPS, credentialed, or spoofed iCloud Mail service URLs', async () => {
+    const icloudSource = wave2B19Feeds.find(item => item.sourceName === 'iCloud Mail')
+    const command = icloudSource?.commands.F2
+    if (command?.driver !== 'local') throw new Error('iCloud Mail F2 local reader not found')
+    let capturedScript = ''
+    const fakePage = {
+      goto: vi.fn(async () => undefined),
+      evaluate: vi.fn(async (script: unknown) => {
+        capturedScript = String(script)
+        return { result: [] }
+      }),
+    }
+    await command.read({ page: fakePage as never, args: {}, fetch: globalThis.fetch })
+
+    const run = async (mailUrl: string): Promise<{ result: unknown; calls: Array<{ url: string; init: RequestInit | undefined }> }> => {
+      const calls: Array<{ url: string; init: RequestInit | undefined }> = []
+      const fakeFetch = vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init })
+        if (url === 'https://setup.icloud.com/setup/ws/1/validate') {
+          return { ok: true, status: 200, json: async () => ({ dsInfo: { dsid: '123' }, webservices: { mail: { url: mailUrl } } }) }
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ result: [] }) }
+      })
+      const result = await (runInNewContext(capturedScript, {
+        document: { documentElement: { getAttribute: () => '1' } },
+        fetch: fakeFetch,
+        URL,
+        encodeURIComponent,
+      }) as Promise<unknown>)
+      return { result, calls }
+    }
+
+    for (const badUrl of [
+      'https://evil.com/.icloud.com',
+      'https://user:pass@p01-mailws.icloud.com',
+      'http://p01-mailws.icloud.com',
+    ]) {
+      const outcome = await run(badUrl)
+      expect(outcome.result, badUrl).toEqual({ error: 'session' })
+      expect(outcome.calls, badUrl).toHaveLength(1)
+    }
+
+    const ok = await run('https://p01-mailws.icloud.com/')
+    expect(ok.result).toEqual({ result: [] })
+    expect(ok.calls).toHaveLength(2)
+    expect(ok.calls.every(call => call.init?.redirect === 'error')).toBe(true)
+  })
+
   it('keeps all 22 target-site storage readers read-only and origin-scoped with guarded parsing', async () => {
     for (const rel of STORAGE_READER_FILES) {
       const text = await readFile(resolve(REPO_ROOT, rel), 'utf8')
