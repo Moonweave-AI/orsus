@@ -1,6 +1,6 @@
 /**
  * Single source of truth for resolving the 5-layer unified memory scope hierarchy
- * (`global`, `space`, `project`, `agent`, `session`) across `memory-sqlite`, `tool-memory`,
+ * (`global`, `space`, `project`, `agent`, `session`) across `memory-embedded`, `memory-pipeline`, `tool-memory`,
  * `resident`, and `client-ui-knowledge`.
  *
  * @module @moonweaveai/orsus-experimental-memory/scope-resolver

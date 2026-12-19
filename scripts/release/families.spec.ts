@@ -119,7 +119,6 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-media-cloud',
       '@moonweaveai/orsus-experimental-media-comfyui',
       '@moonweaveai/orsus-experimental-media',
-      '@moonweaveai/orsus-experimental-memory-sqlite',
       '@moonweaveai/orsus-experimental-memory',
       '@moonweaveai/orsus-experimental-messages-profile',
       '@moonweaveai/orsus-experimental-messages',

@@ -52,11 +52,13 @@ function createDeterministicTestModelPort(): MemoryModelPort {
     async generateJson(input) {
       const payload = input.task_type === 'retain_window'
         ? { claims: [], blocked: [] }
-        : input.task_type === 'recall_reflect'
-          ? { status: 'sufficient', known_summary: '', missing_gaps: [], follow_up_queries: [], focus_entities: [] }
-          : input.task_type === 'reflect_scope' || input.task_type === 'reflect_entity' || input.task_type === 'reflect_topic'
-            ? { title: 'Test Profile', content: 'Test reflection summary.' }
-            : { memories: [], relations: [], operations: [] }
+        : input.task_type === 'resolve_query_time'
+          ? { mode: 'current', start_utc: null, end_utc: null }
+          : input.task_type === 'recall_reflect'
+            ? { status: 'sufficient', known_summary: '', missing_gaps: [], follow_up_queries: [], focus_entities: [] }
+            : input.task_type === 'reflect_scope' || input.task_type === 'reflect_entity' || input.task_type === 'reflect_topic'
+              ? { title: 'Test Profile', content: 'Test reflection summary.' }
+              : { memories: [], relations: [], operations: [] }
       return {
         data: payload,
         model_run: {

@@ -486,7 +486,9 @@ function checkSourceAndAssetRules(root: string, files: readonly string[], findin
       if (/navId\s*:\s*['"]spaces['"]|id\s*:\s*['"]spaces['"]/.test(text)) {
         spacesNavOwners.add(rel)
       }
-      if (text.includes(MEMORY_SQLITE_PKG) && rel !== 'apps/desktop/src/core-package-set.ts'
+      if (text.includes(MEMORY_SQLITE_PKG)
+        && rel !== 'apps/desktop/src/core-package-set.ts'
+        && rel !== 'apps/desktop/scripts/memory-release-smoke.mjs'
         && !rel.startsWith('packages/experimental/memory-sqlite/')) {
         findings.push({
           rule: 'U0-G06',

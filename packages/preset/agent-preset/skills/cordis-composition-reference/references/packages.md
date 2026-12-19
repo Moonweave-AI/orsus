@@ -248,7 +248,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-media` | yes | Provider-backed image and speech generation service with image_generate, image_edit and speech_synthesize tools |
 | `@moonweaveai/orsus-experimental-media-comfyui` | yes | Media provider that runs ComfyUI workflow templates on a server inside a GPU environment |
 | `@moonweaveai/orsus-experimental-memory-pipeline` | yes | Experimental LLM-native Orsus Agent Memory engine, REST API, multi-agent procedural contracts, and Cordis plugin |
-| `@moonweaveai/orsus-experimental-memory-sqlite` | yes | Experimental SQLite provider for ctx.memory: valid-time facts, entities, episodes, FTS5 recall, and an optional vector index |
 | `@moonweaveai/orsus-experimental-messages` | yes | Experimental local message stream: authorized import, durable journal, and read-only query tools |
 | `@moonweaveai/orsus-experimental-objectives` | yes | Objective tree: objectives, participants, and key results whose values follow bound records |
 | `@moonweaveai/orsus-experimental-org` | yes | Circles, roles, assignments, and integrative decision records |

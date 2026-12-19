@@ -85,7 +85,7 @@ Promotion requires a named product role, documented public behavior and limitati
 | [`client-workspace-store`](client-workspace-store/README.md) | Browser entity cache of the workspace domain with change stream, actions, and undo | `ctx.workspaceStore` |
 | [`client-ui-knowledge`](client-ui-knowledge/README.md) | Command-palette questions with citations the asker can read, saved as a page or a task | `ctx.knowledgePage` |
 | [`memory`](memory/README.md) | Resident memory Service Definition: valid-time facts, trust levels, and as-of recall | `ctx.memory` |
-| [`memory-sqlite`](memory-sqlite/README.md) | SQLite provider for `ctx.memory`: valid-time facts, FTS5 recall, nightly consolidation, optional vector index | `ctx.memory` |
+| [`memory-embedded`](memory-embedded/README.md) | Embedded `node:sqlite` storage engine for OrsusMem (`ctx.memory`): FTS5 recall, bitemporal history, and legacy v8 migration | `ctx.memory` |
 | [`duty`](duty/README.md) | Duty admission pipeline, trigger sources, quiet hours gating, and admission ledger | `ctx.duties` |
 | [`heartbeat`](heartbeat/README.md) | Per-resident ticks from a charter `heartbeat` section with light context, silent acknowledgement, busy deferral, five agenda classes, and an idle budget | `ctx.heartbeat` |
 | [`user-model`](user-model/README.md) | The owner's stated preferences, routines inferred untrusted until a human confirms them, interruption boundaries, and logged personalization context in resident memory | `ctx.userModel` |
