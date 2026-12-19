@@ -46,6 +46,7 @@ const MESSAGES = [
 function mount(patch: {
   groups?: KindView<GroupEntity>
   messages?: readonly MessageEntity[]
+  people?: KindView<PersonEntity>
   act?: ActFn
   reload?: () => void
   externalSources?: MessagesPageProps['externalSources']
@@ -57,7 +58,7 @@ function mount(patch: {
     self: SELF,
     useGroups: bindSnapshotSelector(createSnapshotStore(patch.groups ?? view(GROUPS))),
     useMessages: bindSnapshotSelector(createSnapshotStore(view(patch.messages ?? MESSAGES))),
-    usePeople: bindSnapshotSelector(createSnapshotStore(view(PEOPLE))),
+    usePeople: bindSnapshotSelector(createSnapshotStore(patch.people ?? view(PEOPLE))),
     act,
     reload,
     ...(patch.externalSources === undefined ? {} : { externalSources: patch.externalSources }),
@@ -492,5 +493,36 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     await waitFor(() => {
       expect(actFn).toHaveBeenCalledWith('stopChannelAgents', { conv: 'q4' })
     })
+  })
+
+  it('restores focus to the thread trigger when closing ThreadPanel and renders long group details cleanly', async () => {
+    const longOutcome = 'Deliver'.repeat(30)
+    const longName = 'VeryLongAgentName'.repeat(5)
+    mount({
+      groups: view([group('q4', { name: 'Q4 close', outcome: longOutcome, members: [SELF, 'atlas'] })]),
+      messages: [...MESSAGES, message('r1', { replyTo: 'm1', from: 'scout', text: 'Thread reply', at: 1_700_000_090_000 })],
+      people: view([
+        person(SELF, 'Mika', 'human'),
+        person('atlas', longName, 'agent'),
+      ]),
+    })
+
+    // Open thread from its trigger button, then close it and confirm focus returns.
+    const opener = screen.getByRole('button', { name: new RegExp(en.replies.replace('{length}', '1')) })
+    opener.focus()
+    fireEvent.click(opener)
+    const threadDialog = screen.getByRole('complementary', { name: en.thread })
+    expect(threadDialog).toBeTruthy()
+    fireEvent.click(within(threadDialog).getByRole('button', { name: en.close }))
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener)
+    })
+
+    // Open group details with long outcome and member name; verify both render cleanly.
+    fireEvent.click(screen.getByRole('button', { name: en.details }))
+    const details = screen.getAllByRole('complementary', { name: en.details }).find(el => el.tagName === 'ASIDE')
+    expect(details).toBeTruthy()
+    expect(details?.textContent).toContain(longOutcome)
+    expect(details?.textContent).toContain(longName)
   })
 })

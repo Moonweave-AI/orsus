@@ -76,7 +76,7 @@ export function Details(props: DetailsProps) {
               {t('outcome')}<span className={css.grow} />
               <IconButton icon={IconEditOutlineRegular} label={t('editOutcome')} size="xs" onClick={onEditOutcome} />
             </h3>
-            <p className={`${css.uiReg} ${css.c1}`} style={{ lineHeight: '20px', margin: 0 }}>
+            <p className={`${css.uiReg} ${css.c1}`} style={{ lineHeight: '20px', margin: 0, overflowWrap: 'anywhere' }}>
               {group.outcome !== undefined && group.outcome !== ''
                 ? <EntityRichText text={group.outcome} />
                 : <span className={css.c3}>{t('noOutcomeYetUseThe')}</span>}
@@ -127,9 +127,9 @@ export function Details(props: DetailsProps) {
             return (
               <div className={css.mrow} key={id}>
                 <PersonAvatar dir={dir} id={id} size={28} />
-                <span className={`${css.grow} ${css.col}`}>
-                  <span className={`${css.nm} ${css.row} ${css.gap1}`}>
-                    {dir.name(id)}{isLead && <Badge v="accent">{t('lead2')}</Badge>}
+                <span className={`${css.grow} ${css.col}`} style={{ minWidth: 0 }}>
+                  <span className={`${css.nm} ${css.row} ${css.gap1}`} style={{ minWidth: 0 }}>
+                    <span className={css.trunc}>{dir.name(id)}</span>{isLead && <Badge v="accent">{t('lead2')}</Badge>}
                     {id === self && <span className={`${css.c3} ${css.caption}`}>{t('you2')}</span>}
                   </span>
                   <span className={`${css.rl} ${css.trunc}`}>{dir.human(id) ? t('member') : t('agent')}</span>
