@@ -8,8 +8,8 @@
  */
 
 import { randomBytes, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { link, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import {
@@ -42,7 +42,31 @@ export function kindOfName(name: string): FileKind {
 }
 
 const TEXT_KINDS: ReadonlySet<FileKind> = new Set(['md', 'html', 'text', 'csv'])
-const ILLEGAL_NAME = /[\\/:*?"<>|\0]/
+const ILLEGAL_NAME = /[\x00-\x1f\\/:*?"<>|]/
+const MAX_NAME_BYTES = 255
+
+const canonicalNameKey = (name: string): string => name.normalize('NFC').toLowerCase()
+
+async function writeFileAtomic(path: string, body: string): Promise<void> {
+  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+  try {
+    await writeFile(tmpPath, body)
+    await rename(tmpPath, path)
+  } catch (error) {
+    await rm(tmpPath, { force: true })
+    throw error
+  }
+}
+
+async function writeNewFileAtomic(path: string, body: string): Promise<void> {
+  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+  try {
+    await writeFile(tmpPath, body)
+    await link(tmpPath, path)
+  } finally {
+    await rm(tmpPath, { force: true })
+  }
+}
 
 /** Serializes the file actions of one Host so a disk change and its rows never interleave. */
 class Queue {
@@ -130,10 +154,14 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     for (let index = 0; index < out.length; index += 1) out.push(...rows.filter(row => row.parentId === out[index]!.id))
     return out
   }
-  const siblingTaken = (spaceId: string, parentId: string | null, name: string, except?: string): boolean =>
-    rowsOf(spaceId).some(row => row.trashed === undefined && row.parentId === parentId && row.id !== except && row.name.toLowerCase() === name.toLowerCase())
+  const siblingTaken = (spaceId: string, parentId: string | null, name: string, except?: string): boolean => {
+    const key = canonicalNameKey(name)
+    return rowsOf(spaceId).some(row =>
+      row.trashed === undefined && row.parentId === parentId && row.id !== except && canonicalNameKey(row.name) === key)
+  }
   const assertName = (name: string): void => {
-    if (name.trim() === '' || name === '.' || name === '..' || ILLEGAL_NAME.test(name) || name === '.git' || name === ports.limits.trashDirectory) {
+    if (name.trim() === '' || name === '.' || name === '..' || ILLEGAL_NAME.test(name)
+      || Buffer.byteLength(name, 'utf8') > MAX_NAME_BYTES || name === '.git' || name === ports.limits.trashDirectory) {
       throw invalid('file.bad-name')
     }
   }
@@ -146,7 +174,10 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   const entity = (row: FileRecord, root: string | undefined, withBody: boolean): WorkspaceEntity => {
     let body: string | undefined
     if (withBody && root !== undefined && row.trashed === undefined && TEXT_KINDS.has(row.kind) && row.size <= ports.limits.maxInlineBytes) {
-      try { body = readFileSync(locate(root, row), 'utf8') } catch (error) { if (errorCode(error) !== 'ENOENT') throw error }
+      const targetPath = locate(root, row)
+      try {
+        if (!lstatSync(targetPath).isSymbolicLink()) body = readFileSync(targetPath, 'utf8')
+      } catch (error) { if (errorCode(error) !== 'ENOENT') throw error }
     }
     return {
       id: EntityId(row.id),
@@ -502,8 +533,10 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
     throw invalid('file.bad-name')
   }
 
-  const findLiveSibling = (spaceId: string, parentId: string | null, name: string): FileRecord | undefined =>
-    rowsOf(spaceId).find(row => row.trashed === undefined && row.parentId === parentId && row.name.toLowerCase() === name.toLowerCase())
+  const findLiveSibling = (spaceId: string, parentId: string | null, name: string): FileRecord | undefined => {
+    const key = canonicalNameKey(name)
+    return rowsOf(spaceId).find(row => row.trashed === undefined && row.parentId === parentId && canonicalNameKey(row.name) === key)
+  }
 
   const sk = workspace.schemaKit
   const spaceFilesLockKey = (_input: unknown, actor: WorkspaceActor): readonly string[] => [`space_files:${actor.spaceId}`]
@@ -538,6 +571,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
   const writeFields = {
     id: fileIdRef,
     body: sk.prose({ aliases: ['content', 'text'], description: 'New file content.' }),
+    expectedRev: sk.optional(sk.number({ description: 'Optional expected file revision; refuses with file.version-conflict on mismatch.' })),
   }
   const writeInput = sk.object(writeFields, { description: 'Write text content to an existing file.' })
   type WriteInput = InferObject<typeof writeFields>
@@ -653,7 +687,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
               const existingPath = locate(directory, existingLeaf)
               await assertPlain(existingPath)
               const priorBody = await textOf(directory, existingLeaf)
-              await writeFile(existingPath, body)
+              await writeFileAtomic(existingPath, body)
               const next: FileRecord = {
                 ...existingLeaf,
                 size: bodyBytes(body),
@@ -699,9 +733,9 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
                 } catch (error) {
                   if (errorCode(error) !== 'ENOENT') throw error
                 }
-                await writeFile(leafPath, body)
+                await writeFileAtomic(leafPath, body)
               } else {
-                await writeFile(leafPath, body, { flag: 'wx' })
+                await writeNewFileAtomic(leafPath, body)
               }
             } catch (error) {
               if (error instanceof WorkspaceActionInvalid) throw error
@@ -791,6 +825,9 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'file.moved', params: { name: before.name } },
           apply: () => queue.run(async () => {
             const current = live(input.id, actor)
+            assertParent(actor.spaceId, input.parent, actor)
+            if (input.parent !== null && subtree(actor.spaceId, current.id).some(row => row.id === input.parent)) throw invalid('file.into-itself')
+            if (siblingTaken(actor.spaceId, input.parent, current.name, current.id)) throw invalid('file.exists')
             const from = locate(directory, current)
             await assertPlain(from)
             const next: FileRecord = { ...current, parentId: input.parent, rev: current.rev + 1 }
@@ -814,6 +851,7 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
       plan(input, actor) {
         const before = live(input.id, actor)
         if (before.kind === 'folder') throw invalid('file.is-folder')
+        if (input.expectedRev !== undefined && before.rev !== input.expectedRev) throw invalid('file.version-conflict')
         if (bodyBytes(input.body) > ports.limits.maxInlineBytes) throw invalid('file.too-large')
         const directory = rootOf(actor)
         let prior: string | undefined
@@ -822,10 +860,11 @@ export function mountFiles(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'file.written', params: { name: before.name } },
           apply: () => queue.run(async () => {
             const current = live(input.id, actor)
+            if (input.expectedRev !== undefined && current.rev !== input.expectedRev) throw invalid('file.version-conflict')
             const path = locate(directory, current)
             await assertPlain(path)
             prior = await textOf(directory, current)
-            await writeFile(path, input.body)
+            await writeFileAtomic(path, input.body)
             const next: FileRecord = {
               ...current, size: bodyBytes(input.body), mod: ports.now(), rev: current.rev + 1, ...actor.kind === 'agent' ? { by: actor.id } : {},
             }

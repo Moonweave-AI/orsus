@@ -565,7 +565,11 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
       },
     )
     host.ctx.on('approval/request', (req) => {
-      asked.push({ toolName: req.toolName, matchedRule: req.matchedRule, freshApproval: req.freshApproval })
+      asked.push({
+        toolName: req.toolName,
+        ...(req.matchedRule === undefined ? {} : { matchedRule: req.matchedRule }),
+        ...(req.freshApproval === undefined ? {} : { freshApproval: req.freshApproval }),
+      })
       return Promise.resolve(outcome)
     }, { prepend: true })
     const agent = agentOf('chat:resident-full-static', host.ctx)

@@ -106,12 +106,18 @@ function postQqMessage(port: number, nowSec: number, id: string): Promise<Respon
   })
 }
 
+function boundPort(ctx: Context): number {
+  const port = ctx.webServer.port
+  if (port === undefined) throw new Error('Expected bound webServer port')
+  return port
+}
+
 function spyThreadCursors(
   ctx: Context,
   onPut: (
     key: string,
     row: { cursor: string; updatedAt: number },
-    write: (key: string, row: { cursor: string; updatedAt: number }) => Promise<void>,
+    write: () => Promise<void>,
   ) => Promise<void>,
   onClose?: () => void,
 ): void {
@@ -121,7 +127,11 @@ function spyThreadCursors(
     if (spec.name !== channelThreadDomainSpec.name) return domain
     const cursorTable = domain.table('cursors')
     const rawPut = cursorTable.put.bind(cursorTable)
-    vi.spyOn(cursorTable, 'put').mockImplementation((key, row) => onPut(key, row, rawPut))
+    vi.spyOn(cursorTable, 'put').mockImplementation((key, row) => onPut(
+      key,
+      row as { cursor: string; updatedAt: number },
+      () => rawPut(key, row),
+    ))
     const rawTable = domain.table.bind(domain)
     vi.spyOn(domain, 'table').mockImplementation((name) => {
       if (name === 'cursors') return cursorTable
@@ -406,7 +416,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
     }
 
     const firstCtx = await boot()
-    const firstPort = firstCtx.webServer.port
+    const firstPort = boundPort(firstCtx)
     expect((await postQqMessage(firstPort, nowSec, 'qq-durable-1')).status).toBe(200)
     await waitFor(() => (delivered.some(e => e.origin.ref === 'qq-durable-1') ? true : undefined))
     const qqThread = firstCtx.channels.threads('qq')[0]
@@ -416,7 +426,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
 
     // Restart over the same durable storage domain: replay suppressed & msg_seq strictly increases.
     const secondCtx = await boot()
-    const secondPort = secondCtx.webServer.port
+    const secondPort = boundPort(secondCtx)
     expect((await postQqMessage(secondPort, nowSec, 'qq-durable-1')).status).toBe(200)
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(delivered.filter(e => e.origin.ref === 'qq-durable-1')).toHaveLength(1)
@@ -482,7 +492,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
           gate = seqGate.promise
         }
         return gate
-          .then(() => write(key, row))
+          .then(() => write())
           .finally(() => { inFlight.set(key, (inFlight.get(key) ?? 1) - 1) })
       },
       () => {
@@ -524,7 +534,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
       },
     }))
 
-    const port = ctx.webServer.port
+    const port = boundPort(ctx)
     expect((await postQqMessage(port, nowSec, 'qq-fifo-1')).status).toBe(200)
     expect((await postQqMessage(port, nowSec, 'qq-fifo-2')).status).toBe(200)
     await waitFor(() => (delivered.length === 2 ? true : undefined))
@@ -558,12 +568,12 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
       warnings.push(String(args[0]))
     })
     await mountMemoryStorageDomain(ctx2, { media })
-    spyThreadCursors(ctx2, (key, row, write) => {
+    spyThreadCursors(ctx2, (key, _row, write) => {
       if (key === 'dedup:qq' && throwNextDedup) {
         throwNextDedup = false
         throw new Error('sync disk failure')
       }
-      return write(key, row)
+      return write()
     })
     await ctx2.plugin(ApprovalService)
     await ctx2.plugin(WebServer, { host: '127.0.0.1', port: 0 })
@@ -586,7 +596,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
       },
     }))
     throwNextDedup = true
-    expect((await postQqMessage(ctx2.webServer.port, nowSec, 'qq-sync-err')).status).toBe(200)
+    expect((await postQqMessage(boundPort(ctx2), nowSec, 'qq-sync-err')).status).toBe(200)
     await waitFor(() => (warnings.some(msg => msg.includes("failed to persist durable dedup cursor 'dedup:qq'")) ? true : undefined))
     await ctx2.fiber.dispose()
   })
@@ -766,7 +776,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
         },
       }))
 
-      const port = ctx.webServer.port
+      const port = boundPort(ctx)
       const ts = String(nowSec)
       expect((await postQqMessage(port, nowSec, `qq-seed-${seqValue}`)).status).toBe(200)
       await waitFor(() => (delivered.some(e => e.origin.ref === `qq-seed-${seqValue}`) ? true : undefined))

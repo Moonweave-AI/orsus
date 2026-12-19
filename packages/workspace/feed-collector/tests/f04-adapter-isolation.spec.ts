@@ -111,6 +111,7 @@ describe('F04 Feed adapter isolation and revocation', () => {
     expect(await mailbox.accountKey()).toBeTruthy()
     expect(await mailbox.disconnect()).toBe(true)
     expect(await mailbox.accountKey()).toBeNull()
-    expect(store.records.get('feed-collector/gmx')?.payload).toEqual({ version: 1, disconnected: true })
+    const gmxRecord = store.records.get('feed-collector/gmx')
+    expect(gmxRecord?.kind === 'grant' ? gmxRecord.payload : undefined).toEqual({ version: 1, disconnected: true })
   })
 })
