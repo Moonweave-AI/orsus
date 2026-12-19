@@ -9773,6 +9773,9 @@ importers:
       '@moonweaveai/orsus-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@moonweaveai/orsus-experimental-environment-ssh':
+        specifier: workspace:*
+        version: link:../environment-ssh
       '@moonweaveai/orsus-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
@@ -9834,9 +9837,6 @@ importers:
       '@moonweaveai/orsus-experimental-environment':
         specifier: workspace:*
         version: link:../environment
-      '@moonweaveai/orsus-experimental-environment-ssh':
-        specifier: workspace:*
-        version: link:../environment-ssh
       '@moonweaveai/orsus-experimental-human-inbox':
         specifier: workspace:*
         version: link:../human-inbox

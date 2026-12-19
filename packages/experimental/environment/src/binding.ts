@@ -232,7 +232,7 @@ export function formatEnvironment(data: EnvironmentBoundData | undefined): strin
   ]
   if (data.degradedReason !== undefined) {
     lines.push(
-      `Status: degraded to Host (${data.degradedReason}); start Docker Desktop, Colima, or OrbStack and run /environment rebind to upgrade.`,
+      `Status: degraded to Host (${data.degradedReason}); start Podman, Apple container, Docker Engine, Colima, or OrbStack and run /environment rebind to upgrade.`,
     )
   }
   return lines.join('\n')

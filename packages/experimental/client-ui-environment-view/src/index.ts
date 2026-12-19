@@ -13,6 +13,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { WorldOpener } from '@moonweaveai/orsus-experimental-browser-use-env'
 import type { EnvironmentBinding, EnvironmentSnapshotId } from '@moonweaveai/orsus-experimental-environment'
+import { parseSshConfig, type ParsedSshConfigEntry } from '@moonweaveai/orsus-experimental-environment-ssh'
 import { Remote, RemoteError, TypertRemoteService, type PeerId, type RemoteStream } from '@moonweaveai/orsus-typert-protocol'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
@@ -82,64 +83,6 @@ export interface EnvironmentViewOptions {
 const HIGH_WATER_FRAMES = 256
 const DEFAULT_HOST_SEARXNG_URL = 'http://127.0.0.1:8080'
 const SSH_CONFIG_CACHE_TTL_MS = 60_000
-
-interface DiscoveredSshConfigHost {
-  readonly alias: string
-  readonly hostName?: string | undefined
-}
-
-let sshConfigCache: { readonly hosts: readonly DiscoveredSshConfigHost[]; readonly at: number } | undefined
-
-function parseSshConfigHosts(raw: string): readonly DiscoveredSshConfigHost[] {
-  const results: DiscoveredSshConfigHost[] = []
-  const seen = new Set<string>()
-  let currentAliases: string[] = []
-  let currentHostName: string | undefined
-  const flush = (): void => {
-    for (const alias of currentAliases) {
-      if (seen.has(alias)) continue
-      seen.add(alias)
-      results.push({ alias, ...(currentHostName === undefined ? {} : { hostName: currentHostName }) })
-    }
-    currentAliases = []
-    currentHostName = undefined
-  }
-  for (const rawLine of raw.split(/\r?\n/u)) {
-    const line = rawLine.replace(/#.*$/u, '').trim()
-    if (line === '') continue
-    const match = /^([A-Za-z]+)(?:\s*=|\s+)(.+)$/u.exec(line)
-    if (match === null) continue
-    const key = match[1]?.toLowerCase()
-    const value = match[2]?.trim() ?? ''
-    if (key === 'host') {
-      flush()
-      currentAliases = value.split(/\s+/u).filter(token =>
-        token !== '' && !token.includes('*') && !token.includes('?') && !token.startsWith('!'))
-    } else if (key === 'hostname' && currentHostName === undefined && value !== '') {
-      currentHostName = value
-    }
-  }
-  flush()
-  return results
-}
-
-function discoverSshConfigHosts(): readonly DiscoveredSshConfigHost[] {
-  if (process.env['VITEST'] === 'true') return []
-  const now = Date.now()
-  if (sshConfigCache !== undefined && now - sshConfigCache.at < SSH_CONFIG_CACHE_TTL_MS) {
-    return sshConfigCache.hosts
-  }
-  try {
-    const content = readFileSync(join(homedir(), '.ssh', 'config'), 'utf8')
-    const hosts = parseSshConfigHosts(content)
-    sshConfigCache = { hosts, at: now }
-    return hosts
-  } catch (_missingOrUnreadable) {
-    // Missing or unreadable ~/.ssh/config is normal on hosts without SSH config.
-    sshConfigCache = { hosts: [], at: now }
-    return []
-  }
-}
 
 /** What a connected surface offers the input pump. */
 interface Surface {
@@ -279,6 +222,7 @@ export default class EnvironmentViewController extends TypertRemoteService {
   private readonly attached = new Map<ViewId, AttachedView>()
   private readonly hostBindings = new WeakMap<Agent, Promise<void>>()
   private readonly pointerReleases = new WeakMap<TakeoverRecord, () => Promise<void>>()
+  private sshConfigCache: { readonly hosts: readonly ParsedSshConfigEntry[]; readonly at: number } | undefined
   private viewers = 0
 
   /**
@@ -296,7 +240,10 @@ export default class EnvironmentViewController extends TypertRemoteService {
     this.computerUseSettings = new ComputerUseSettingsCoordinator(ctx, () => {
       for (const reconnect of this.hostBrowserViews) reconnect()
     })
-    ctx.effect(() => () => { this.desks.dispose() }, 'environmentView.desks')
+    ctx.effect(() => () => {
+      this.desks.dispose()
+      this.sshConfigCache = undefined
+    }, 'environmentView.desks')
     this.vnc = options.vnc ?? relayVncOpener(options.worlds ?? leasedDesktopWorld(ctx), {
       relayCommand: config.relayCommand, port: config.vncPort, graceMs: config.stopGraceMs,
     })
@@ -726,8 +673,8 @@ export default class EnvironmentViewController extends TypertRemoteService {
       }
     }
 
-    // Auto-discover ~/.ssh/config hosts so users can 1-click connect without manual setup.
-    for (const hostEntry of discoverSshConfigHosts()) {
+    // Auto-discover ~/.ssh/config hosts via the canonical environment-ssh parser (instance-scoped cache).
+    for (const hostEntry of this.discoverSshConfigHosts()) {
       if (listedSshAliases.has(hostEntry.alias)) continue
       listedSshAliases.add(hostEntry.alias)
       targets.push({
@@ -757,6 +704,24 @@ export default class EnvironmentViewController extends TypertRemoteService {
       dockerRunning,
       ...(activeEnvId === undefined ? { activeTargetId: 'host' } : { activeTargetId: activeEnvId }),
       ...(cuaTelemetry === undefined ? {} : { cuaTelemetry }),
+    }
+  }
+
+  private discoverSshConfigHosts(): readonly ParsedSshConfigEntry[] {
+    if (process.env['VITEST'] === 'true') return []
+    const now = this.clock.now().getTime()
+    if (this.sshConfigCache !== undefined && now - this.sshConfigCache.at < SSH_CONFIG_CACHE_TTL_MS) {
+      return this.sshConfigCache.hosts
+    }
+    try {
+      const content = readFileSync(join(homedir(), '.ssh', 'config'), 'utf8')
+      const hosts = parseSshConfig(content)
+      this.sshConfigCache = { hosts, at: now }
+      return hosts
+    } catch (_missingOrUnreadable) {
+      // Missing or unreadable ~/.ssh/config is normal on hosts without SSH config.
+      this.sshConfigCache = { hosts: [], at: now }
+      return []
     }
   }
 

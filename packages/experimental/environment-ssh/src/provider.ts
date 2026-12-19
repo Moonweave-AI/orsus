@@ -6,8 +6,10 @@
 
 import {
   abortErrorOf,
+  cancelOpenFlight,
   EnvironmentError,
   gateHelperConnection,
+  isCurrentOpenGeneration,
   openSingleFlight,
   type EnvironmentId,
   type EnvironmentProvider,
@@ -17,6 +19,7 @@ import {
   type ProviderCreateResult,
   type RemoteHelperConnection,
 } from '@moonweaveai/orsus-experimental-environment'
+import type { FencingToken } from '@moonweaveai/orsus-storage-domain'
 import type { SshConnectionStateChange, SshSecretResolver } from '@moonweaveai/orsus-ssh'
 import { aliasConnectionOf, sshAliasOfImage, type SshAliasConfig } from './alias.ts'
 import type { SshHelperLink, SshHelperLinkFactory, SshProfileLinkFactory } from './link.ts'
@@ -43,6 +46,8 @@ interface SshInstance {
   opening: Promise<SshHelperLink> | undefined
   /** Cancels `opening` when the instance is released. */
   openAbort: AbortController | undefined
+  /** Monotonic fencing generation rejecting late settlements or errors from canceled opens. */
+  generation?: FencingToken | undefined
   readonly connections: Set<() => void>
 }
 
@@ -421,7 +426,11 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
         { environmentId: instance.id, provider: this.kind },
       )
     }
-    return openSingleFlight(instance, openSignal => this.openOnce(instance, staticConfig, dynamic, openSignal), signal)
+    return openSingleFlight(
+      instance,
+      (openSignal, generation) => this.openOnce(instance, staticConfig, dynamic, openSignal, generation),
+      signal,
+    )
   }
 
   private async openOnce(
@@ -429,8 +438,11 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
     staticConfig: SshAliasConfig | undefined,
     dynamic: DynamicProfileEntry | undefined,
     signal: AbortSignal,
+    generation: FencingToken,
   ): Promise<SshHelperLink> {
-    this.setState(instance.alias, { state: 'connecting' })
+    if (isCurrentOpenGeneration(instance, generation)) {
+      this.setState(instance.alias, { state: 'connecting' })
+    }
     try {
       let link: SshHelperLink
       if (staticConfig !== undefined) {
@@ -440,20 +452,25 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
       } else {
         throw new Error(`No dynamic SSH link factory is configured for profile '${instance.alias}'`)
       }
-      if (signal.aborted) {
+      if (signal.aborted || !isCurrentOpenGeneration(instance, generation)) {
         await link.dispose()
         throw this.releasedWhileOpening(instance)
       }
       instance.link = link
       this.setState(instance.alias, { state: 'connected' })
       instance.detachLinkState = link.onStateChange?.((change) => {
-        if (instance.link === link) this.setState(instance.alias, change)
+        if (instance.link === link && isCurrentOpenGeneration(instance, generation)) {
+          this.setState(instance.alias, change)
+        }
       })
       return link
     } catch (error: unknown) {
-      const err = error instanceof Error ? error : new Error(String(error))
-      this.setState(instance.alias, { state: 'disconnected', error: err })
-      if (signal.aborted) throw this.releasedWhileOpening(instance)
+      const isCurrent = isCurrentOpenGeneration(instance, generation)
+      if (isCurrent) {
+        const err = error instanceof Error ? error : new Error(String(error))
+        this.setState(instance.alias, { state: 'disconnected', error: err })
+      }
+      if (signal.aborted || !isCurrent) throw this.releasedWhileOpening(instance)
       throw new EnvironmentError(
         `SSH alias '${instance.alias}' did not verify its helper: ${error instanceof Error ? error.message : String(error)}`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
@@ -465,10 +482,11 @@ export class SshEnvironmentProvider implements EnvironmentProvider {
   private async release(instance: SshInstance): Promise<void> {
     instance.running = false
     for (const close of [...instance.connections]) close()
-    instance.openAbort?.abort(new Error('SSH environment instance was released.'))
     const pending = instance.opening
+    const releaseGen = cancelOpenFlight(instance, new Error('SSH environment instance was released.'))
     // A cancelled or failed open already reported its error to the callers waiting on it.
     if (pending !== undefined) await pending.catch(() => undefined)
+    if (!isCurrentOpenGeneration(instance, releaseGen)) return
     instance.detachLinkState?.()
     instance.detachLinkState = undefined
     const link = instance.link
