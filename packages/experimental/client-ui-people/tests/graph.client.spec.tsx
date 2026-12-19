@@ -2,6 +2,8 @@
 /** Org graph: layout of the nodes, and the canvas interactions. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { brandString } from '@moonweaveai/orsus-brand'
+import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { buildGraph, settle, step } from '../src/client/graph-layout.ts'
 import { GraphView } from '../src/client/Graph.tsx'
 import { people, roles, t, teams } from './support.client.tsx'
@@ -28,9 +30,10 @@ describe('buildGraph and settle', () => {
   })
 
   it('keeps a member holding multiple roles as one node with both holder edges', () => {
-    const multiRoles = [roles[0]!, { ...roles[1]!, id: 'r-second', name: 'Deputy', holder: roles[0]!.holder }]
+    const firstHolder = roles[0]!.holder
+    const multiRoles = [roles[0]!, { ...roles[1]!, id: brandString<EntityId>('r-second'), name: 'Deputy', ...(firstHolder === undefined ? {} : { holder: firstHolder }) }]
     const graph = buildGraph('Acme', active, multiRoles, teams, 'role:')
-    const holderId = `m:${roles[0]!.holder}`
+    const holderId = `m:${firstHolder}`
     expect(graph.nodes.filter(node => node.id === holderId)).toHaveLength(1)
     expect(graph.edges.filter(edge => edge.kind === 'holder' && edge.b === holderId)).toHaveLength(2)
   })
