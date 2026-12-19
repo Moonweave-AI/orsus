@@ -278,7 +278,10 @@ export function AddFromInternetDialog({
   const [preview, setPreview] = useState<ExtensionInspectionPreview | null>(null)
   const [inspecting, setInspecting] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<Extract<Outcome, { readonly ok: false }> | null>(null)
+  const [failure, setFailure] = useState<{
+    readonly action: 'inspect' | 'install' | 'rollback'
+    readonly outcome: Extract<Outcome, { readonly ok: false }>
+  } | null>(null)
 
   const heuristicTrack = useMemo(() => quickDetectExtensionTrack(source), [source])
   const effectiveTrack = preview?.track ?? heuristicTrack
@@ -297,12 +300,12 @@ export function AddFromInternetDialog({
     void onInspect(trimmed).then((outcome) => {
       setInspecting(false)
       if (!outcome.ok) {
-        setFailure(outcome)
+        setFailure({ action: 'inspect', outcome })
         return
       }
       const parsed = readInspectionPreview(outcome.value)
       if (parsed === undefined) {
-        setFailure({ ok: false, key: 'reason.extension.invalid-source' })
+        setFailure({ action: 'inspect', outcome: { ok: false, key: 'reason.extension.invalid-source' } })
         return
       }
       setPreview(parsed)
@@ -335,24 +338,27 @@ export function AddFromInternetDialog({
     void onInstall(payload).then((outcome) => {
       setBusy(false)
       if (outcome.ok) onClose()
-      else setFailure(outcome)
+      else setFailure({ action: 'install', outcome })
     })
   }
 
   const runRollback = (): void => {
-    const rollback = failure?.rollback
+    const rollback = failure?.outcome.rollback
     if (rollback === undefined || busy || inspecting) return
     setBusy(true)
     void rollback().then((outcome) => {
       setBusy(false)
       if (outcome.ok) setFailure(null)
-      else setFailure(outcome)
+      else setFailure({ action: 'rollback', outcome })
     })
   }
 
-  const needsApproval = failure !== null && (failure.key === 'reason.CAPABILITY_APPROVAL_REQUIRED' || failure.key === 'reason.pending')
-  const digestMismatch = failure?.key === 'reason.CAPABILITY_DIGEST_MISMATCH'
-  const showRetry = failure !== null && !digestMismatch && (failure.retryable === true || needsApproval)
+  const failedOutcome = failure?.outcome ?? null
+  const needsApproval = failedOutcome !== null && (failedOutcome.key === 'reason.CAPABILITY_APPROVAL_REQUIRED' || failedOutcome.key === 'reason.pending')
+  const digestMismatch = failedOutcome?.key === 'reason.CAPABILITY_DIGEST_MISMATCH'
+  const showRetry = failure !== null && failure.action !== 'rollback' && !digestMismatch && (failure.outcome.retryable === true || needsApproval)
+  const retryHandler = failure?.action === 'inspect' ? runInspect : submit
+  const retryDisabled = failure?.action === 'inspect' ? source.trim() === '' || inspecting || busy : !valid || inspecting
 
   return (
     <Dialog
@@ -375,23 +381,23 @@ export function AddFromInternetDialog({
       )}
     >
       <div className={css.form}>
-        {failure !== null && (
+        {failedOutcome !== null && (
           <div className={css.banner} data-v="danger" role="alert">
             <I icon={IconWarningTriangleOutlineRegular} size={14} />
-            <span>{t(failure.key)}</span>
-            {failure.draftId !== undefined && <Badge v="outline">{t('pendingDraftRef', { id: failure.draftId })}</Badge>}
+            <span>{t(failedOutcome.key)}</span>
+            {failedOutcome.draftId !== undefined && <Badge v="outline">{t('pendingDraftRef', { id: failedOutcome.draftId })}</Badge>}
             {needsApproval && (
               onOpenInbox !== undefined
-                ? <Button size="xs" v="secondary" onClick={() => { onOpenInbox(failure.draftId) }}>{t('openInboxAction')}</Button>
+                ? <Button size="xs" v="secondary" onClick={() => { onOpenInbox(failedOutcome.draftId) }}>{t('openInboxAction')}</Button>
                 : <span className={css.caption}>{t('openInboxHint')}</span>
             )}
             {digestMismatch && (
               <Button size="xs" v="secondary" disabled={inspecting || busy} onClick={runInspect}>{t('reinspectSource')}</Button>
             )}
             {showRetry && (
-              <Button size="xs" v="secondary" disabled={!valid || inspecting} onClick={submit}>{t('retry')}</Button>
+              <Button size="xs" v="secondary" disabled={retryDisabled} onClick={retryHandler}>{t('retry')}</Button>
             )}
-            {failure.rollback !== undefined && (
+            {failedOutcome.rollback !== undefined && (
               <Button size="xs" v="secondary" disabled={busy || inspecting} onClick={runRollback}>{t('rollbackAction')}</Button>
             )}
           </div>
