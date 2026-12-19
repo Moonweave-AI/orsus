@@ -220,10 +220,11 @@ function applyChildOverrides(childCtx: Context, composition: ChildComposition): 
 /** Policy seeded onto a child session's log at the delegation boundary. */
 export interface DelegatedPolicyOverrides {
   /**
-   * The parent's current preset identity when it runs in Auto or Full access;
-   * the child keeps it together with the parent's effective approval policy.
+   * The parent's current preset identity (`read-only`, `workspace-write`, `auto`,
+   * or `danger-full-access`); the child keeps it together with the parent's
+   * effective approval policy.
    */
-  readonly permissionPreset: 'auto' | 'danger-full-access' | undefined
+  readonly permissionPreset: 'read-only' | 'workspace-write' | 'auto' | 'danger-full-access' | undefined
   /** The parent session's explicit sandbox-mode override, or `undefined` without one. */
   readonly sandboxMode: SandboxMode | undefined
   /**

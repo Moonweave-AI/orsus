@@ -711,7 +711,7 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
         readonly state: string
         readonly kind: string
         readonly from: { readonly kind: string; readonly principal?: string }
-        readonly basis: { readonly trigger?: string }
+        readonly basis: { readonly trigger?: string | undefined }
       } | undefined
       if (typeof inbox.list === 'function') {
         for (let offset = 0; existing === undefined; offset += 200) {

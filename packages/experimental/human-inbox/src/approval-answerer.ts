@@ -8,14 +8,21 @@ import { residentBindingForSession, type ResidentBindingService, type ResidentSe
 import type { PrincipalId, ResidentId, ResidentView } from '@moonweaveai/orsus-experimental-resident/types'
 import type { SessionId } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-space'
-import type { ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
+import type { ApprovalDecisionScope, ApprovalOutcome, ApprovalRequestEvent } from '@moonweaveai/orsus-user-approval/types'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { organizationApprovers, sessionOwner } from './decision-routing.ts'
 import { InboxUrgencyRejected } from './errors.ts'
 import type { HumanInboxProvider } from './service.ts'
+import type { InboxDecisionScope } from './types.ts'
 
 /** Process-shared marker set by `@moonweaveai/orsus-acp` when an ACP client answers an approval request. */
 const ACP_APPROVAL_ORIGIN = Symbol.for('@moonweaveai/orsus-acp/approval-origin')
+
+function toApprovalDecisionScope(scope: InboxDecisionScope | undefined): ApprovalDecisionScope | undefined {
+  // ApprovalDecisionScope omits `'hour'`; omit it rather than widening an expiring 1-hour inbox grant to `'session'`.
+  if (scope === undefined || scope === 'hour') return undefined
+  return scope
+}
 
 function isAcpApprovalOrigin(req: ApprovalRequestEvent): boolean {
   return Reflect.get(req, ACP_APPROVAL_ORIGIN) === 'acp'
@@ -149,10 +156,11 @@ export function registerApprovalAnswerer(
         void uiPromise.catch(() => undefined)
         const decided = inbox.get(item.id)?.decision
         if (decided !== undefined && decided.by.kind === 'human') {
+          const approvalScope = toApprovalDecisionScope(decided.scope)
           ctx.get('approval')?.noteDecision(req, {
             by: decided.by.principal,
             source: 'inbox',
-            ...(decided.scope === undefined ? {} : { scope: decided.scope }),
+            ...(approvalScope === undefined ? {} : { scope: approvalScope }),
           })
         }
         if (first.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
@@ -175,10 +183,11 @@ export function registerApprovalAnswerer(
         const fallback = await inboxPromise
         const decided = inbox.get(item.id)?.decision
         if (decided !== undefined && decided.by.kind === 'human') {
+          const approvalScope = toApprovalDecisionScope(decided.scope)
           ctx.get('approval')?.noteDecision(req, {
             by: decided.by.principal,
             source: 'inbox',
-            ...(decided.scope === undefined ? {} : { scope: decided.scope }),
+            ...(approvalScope === undefined ? {} : { scope: approvalScope }),
           })
         }
         if (fallback.outcome === 'allowed-once' && (owningSession() !== resident || currentOwner() === undefined)) {
