@@ -762,11 +762,60 @@ export class MemoryPipeline {
   }
 
   /**
+   * Manually retry one failed or cancelled durable job on the shared `jobs` queue.
+   * @param principal - server-authenticated principal.
+   * @param jobId - durable job identifier.
+   * @returns updated durable job record in `pending` status.
+   */
+  async retryJob(principal: PrincipalContext, jobId: string): Promise<MemoryJobRecord> {
+    return this.transitionJob(principal, jobId, 'retry')
+  }
+
+  /**
+   * Manually cancel one pending, retrying, or running durable job on the shared `jobs` queue.
+   * @param principal - server-authenticated principal.
+   * @param jobId - durable job identifier.
+   * @returns updated durable job record in `cancelled` status.
+   */
+  async cancelJob(principal: PrincipalContext, jobId: string): Promise<MemoryJobRecord> {
+    return this.transitionJob(principal, jobId, 'cancel')
+  }
+
+  private async transitionJob(
+    principal: PrincipalContext,
+    jobId: string,
+    action: 'retry' | 'cancel',
+  ): Promise<MemoryJobRecord> {
+    if (this.storage.transitionJobStatus === undefined) {
+      throw new MemoryPipelineError({
+        code: 'DEPENDENCY_UNAVAILABLE',
+        message: 'Manual job transitions are not supported by the active storage adapter',
+      })
+    }
+    const job = await this.storage.transitionJobStatus({
+      tenant_id: principal.tenant_id,
+      job_id: jobId,
+      namespaces: principal.allowed_namespaces,
+      action,
+      now_iso: this.#deps.now().toISOString(),
+    })
+    if (job === null) {
+      throw new MemoryPipelineError({
+        code: 'NOT_FOUND',
+        message: `Job "${jobId}" not found`,
+      })
+    }
+    return job
+  }
+
+  /**
    * Report DB, model, and index readiness without exposing internal credentials (`GET /v1/health/ready`).
+   * Pass `principal` to include authorized unfinished derivation job counts without leaking cross-tenant state.
+   * @param principal - optional authenticated principal scoping `pending_derivation_jobs`.
    * @returns structured component readiness report.
    */
-  async checkHealth(): Promise<HealthReadinessReport> {
-    const [dbHealth, modelHealth] = await Promise.all([
+  async checkHealth(principal?: PrincipalContext): Promise<HealthReadinessReport> {
+    const [dbHealth, modelHealth, pendingJobs] = await Promise.all([
       this.storage.checkHealth().catch((err: unknown) => ({
         ready: false,
         index_ready: false,
@@ -777,23 +826,35 @@ export class MemoryPipeline {
         degraded: true,
         detail: err instanceof Error ? err.message : 'models_unavailable',
       })),
+      principal !== undefined && this.storage.countPendingJobs !== undefined
+        ? this.storage.countPendingJobs({
+          tenant_id: principal.tenant_id,
+          namespaces: principal.allowed_namespaces,
+        }).catch(() => undefined)
+        : Promise.resolve(undefined),
     ])
+    const modelsUnavailable = !modelHealth.ready || modelHealth.degraded === true
     const status: HealthReadinessReport['status'] = !dbHealth.ready
       ? 'not_ready'
-      : !modelHealth.ready || modelHealth.degraded === true || !dbHealth.index_ready
+      : modelsUnavailable || !dbHealth.index_ready
         ? 'degraded'
         : 'ready'
 
     return {
       status,
       pipeline_version: this.config.pipeline_version,
+      raw_events_retained: dbHealth.ready,
+      ...(pendingJobs === undefined ? {} : { pending_derivation_jobs: pendingJobs }),
       components: {
         database: {
           ready: dbHealth.ready,
           ...('latency_ms' in dbHealth && dbHealth.latency_ms !== undefined ? { latency_ms: dbHealth.latency_ms } : {}),
           ...(dbHealth.detail === undefined ? {} : { detail: dbHealth.detail }),
         },
-        models: modelHealth,
+        models: {
+          ...modelHealth,
+          code: modelsUnavailable ? 'MODEL_UNAVAILABLE' : 'OK',
+        },
         indexes: {
           ready: dbHealth.index_ready,
           detail: dbHealth.index_ready ? 'bm25_and_dense_ready' : 'index_degraded',

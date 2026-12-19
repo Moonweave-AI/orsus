@@ -938,9 +938,18 @@ export interface AgentHandoffArtifact {
 export interface HealthReadinessReport {
   readonly status: 'ready' | 'degraded' | 'not_ready'
   readonly pipeline_version: string
+  /** True when durable storage can still serve retained raw events and text even if models are unavailable. */
+  readonly raw_events_retained?: boolean | undefined
+  /** Unfinished (`pending`/`running`/`retry`) derivation jobs within the caller's authorized scope, when requested. */
+  readonly pending_derivation_jobs?: number | undefined
   readonly components: {
     readonly database: { readonly ready: boolean; readonly latency_ms?: number | undefined; readonly detail?: string | undefined }
-    readonly models: { readonly ready: boolean; readonly degraded?: boolean | undefined; readonly detail?: string | undefined }
+    readonly models: {
+      readonly ready: boolean
+      readonly degraded?: boolean | undefined
+      readonly code?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
+      readonly detail?: string | undefined
+    }
     readonly indexes: { readonly ready: boolean; readonly detail?: string | undefined }
   }
   readonly checked_at: string

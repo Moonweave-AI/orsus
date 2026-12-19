@@ -2564,7 +2564,7 @@ export class EmbeddedMemoryStorage {
       this.#db
         .prepare(
           `UPDATE session_state
-           SET next_segment_start_seq = ?, provisional_span_json = ?, version = version + 1, updated_at = ?
+           SET next_segment_start_seq = MAX(next_segment_start_seq, ?), provisional_span_json = ?, version = version + 1, updated_at = ?
            WHERE tenant_id = ? AND namespace = ? AND session_id = ?`,
         )
         .run(
@@ -6126,6 +6126,80 @@ export class EmbeddedMemoryStorage {
   }
 
   /**
+   * Count unfinished background derivation jobs (`pending`, `running`, or `retry`) in authorized namespaces.
+   * @param input - Authenticated tenant and readable namespaces. An empty list returns `0`.
+   * @returns Count of unfinished durable jobs visible to `input.namespaces`.
+   */
+  async countPendingJobs(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+  }): Promise<number> {
+    this.#assertOpen()
+    if (input.namespaces.length === 0) return 0
+    const placeholders = sqlPlaceholders(input.namespaces.length)
+    const row = queryOneRow(
+      this.#db,
+      `SELECT COUNT(*) AS count FROM jobs
+       WHERE tenant_id = ? AND namespace IN (${placeholders}) AND status IN ('pending', 'running', 'retry')`,
+      input.tenant_id,
+      ...input.namespaces,
+    )
+    return colNumber(row?.['count'], 0)
+  }
+
+  /**
+   * Atomically retry or cancel one durable job inside the single `jobs` queue, fencing out stale workers.
+   * @param input - Tenant, job identifier, authorized namespaces, lifecycle action, and timestamp.
+   * @returns Updated job record, or `null` when absent or outside `input.namespaces`.
+   */
+  async transitionJobStatus(input: {
+    readonly tenant_id: string
+    readonly job_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly action: 'retry' | 'cancel'
+    readonly now_iso: string
+  }): Promise<MemoryJobRecord | null> {
+    this.#assertOpen()
+    if (input.namespaces.length === 0) return null
+    return this.runInTransaction(() => {
+      const row = queryOneRow(this.#db, 'SELECT * FROM jobs WHERE tenant_id = ? AND job_id = ?', input.tenant_id, input.job_id)
+      if (row === undefined || !input.namespaces.some(namespace => namespace === row['namespace'])) return null
+      const current = this.#mapJobRow(row)
+      if (input.action === 'cancel') {
+        if (current.status === 'cancelled') return current
+        if (current.status !== 'pending' && current.status !== 'retry' && current.status !== 'running') {
+          throw new EmbeddedMemoryError(
+            'VERSION_CONFLICT',
+            `Cannot cancel job "${current.job_id}" in terminal status "${current.status}"`,
+            { job_id: current.job_id, status: current.status },
+          )
+        }
+        this.#db.prepare(
+          `UPDATE jobs
+           SET status = 'cancelled', leased_until = NULL, lease_owner = NULL, fence = fence + 1, updated_at = ?
+           WHERE tenant_id = ? AND job_id = ?`,
+        ).run(input.now_iso, input.tenant_id, input.job_id)
+      } else {
+        if (current.status !== 'retry' && current.status !== 'dead' && current.status !== 'cancelled') {
+          throw new EmbeddedMemoryError(
+            'VERSION_CONFLICT',
+            `Cannot retry job "${current.job_id}" in status "${current.status}"`,
+            { job_id: current.job_id, status: current.status },
+          )
+        }
+        this.#db.prepare(
+          `UPDATE jobs
+           SET status = 'pending', available_at = ?, attempts = 0, leased_until = NULL, lease_owner = NULL,
+               last_error = NULL, fence = fence + 1, updated_at = ?
+           WHERE tenant_id = ? AND job_id = ?`,
+        ).run(input.now_iso, input.now_iso, input.tenant_id, input.job_id)
+      }
+      const updated = queryOneRow(this.#db, 'SELECT * FROM jobs WHERE tenant_id = ? AND job_id = ?', input.tenant_id, input.job_id)
+      return updated === undefined ? null : this.#mapJobRow(updated)
+    })
+  }
+
+  /**
    * Update retention status (`active` | `archived`) on a fact, episode, or procedure.
    * @param tenantId - Tenant identifier.
    * @param memoryId - Target fact, episode, or procedure ID.
@@ -7185,14 +7259,44 @@ export class EmbeddedMemoryStorage {
       )
     }
     this.runInTransaction(() => {
+      const existing = queryOneRow(
+        this.#db,
+        'SELECT * FROM embedding_spaces WHERE tenant_id = ? AND embedding_space_id = ?',
+        space.tenant_id,
+        space.embedding_space_id,
+      )
+      if (existing !== undefined) {
+        const mismatches: string[] = []
+        if (colString(existing['model_id']) !== space.model_id) mismatches.push('model_id')
+        if (colString(existing['model_revision']) !== space.model_revision) mismatches.push('model_revision')
+        if (colString(existing['tokenizer_revision']) !== space.tokenizer_revision) mismatches.push('tokenizer_revision')
+        if (colNumber(existing['dimensions'], -1) !== space.dimensions) mismatches.push('dimensions')
+        if (colString(existing['pooling']) !== space.pooling) mismatches.push('pooling')
+        if ((colNumber(existing['normalize'], -1) === 1) !== space.normalize) mismatches.push('normalize')
+        if (colString(existing['query_template_version']) !== space.query_template_version) {
+          mismatches.push('query_template_version')
+        }
+        if (colString(existing['document_template_version']) !== space.document_template_version) {
+          mismatches.push('document_template_version')
+        }
+        if (mismatches.length > 0) {
+          throw new EmbeddedMemoryError(
+            'EMBEDDING_SPACE_ERROR',
+            `Embedding space "${space.embedding_space_id}" already exists with incompatible fields (${mismatches.join(', ')}); register a new versioned embedding_space_id`,
+            { embedding_space_id: space.embedding_space_id, mismatches },
+          )
+        }
+        this.#db
+          .prepare('UPDATE embedding_spaces SET status = ? WHERE tenant_id = ? AND embedding_space_id = ?')
+          .run(space.status, space.tenant_id, space.embedding_space_id)
+        return
+      }
       this.#db
         .prepare(
           `INSERT INTO embedding_spaces (
              tenant_id, embedding_space_id, model_id, model_revision, tokenizer_revision, dimensions,
              pooling, normalize, query_template_version, document_template_version, status, created_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (tenant_id, embedding_space_id)
-           DO UPDATE SET status = excluded.status`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           space.tenant_id,

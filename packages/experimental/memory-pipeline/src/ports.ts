@@ -740,6 +740,21 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
     readonly namespaces: readonly QualifiedNamespace[]
   }): Promise<MemoryJobRecord | null>
 
+  /** Optional count of unfinished (`pending`, `running`, `retry`) derivation jobs in authorized namespaces. */
+  countPendingJobs?(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+  }): Promise<number>
+
+  /** Optional atomic manual retry/cancel transition on the shared durable `jobs` queue. */
+  transitionJobStatus?(input: {
+    readonly tenant_id: string
+    readonly job_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly action: 'retry' | 'cancel'
+    readonly now_iso: string
+  }): Promise<MemoryJobRecord | null>
+
   /** Update retention status (`active` | `archived`) on a memory object. */
   setRetentionStatus(tenantId: string, memoryId: string, status: 'active' | 'archived'): Promise<void>
 
