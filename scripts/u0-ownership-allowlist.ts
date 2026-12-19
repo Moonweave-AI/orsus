@@ -785,12 +785,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     reason: 'legacy space reconcile writer (B07 cap.work.space-and-objects)',
   },
   {
-    rule: 'U0-G07',
-    key: 'standalone-lockfile:services/feed-auth/package-lock.json',
-    deleteInTask: 'F03',
-    reason: 'standalone feed-auth lockfile pending OWN-FEED-AUTH workspace integration',
-  },
-  {
     rule: 'U0-G08',
     key: 'script-dsh-fallback:scripts/browser-bundled-externals.ts',
     deleteInTask: 'Z01',
