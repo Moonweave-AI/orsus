@@ -22,6 +22,8 @@ import type {
   InboundChannelMessage,
 } from './types.ts'
 import {
+  createAsyncWebhookQueue,
+  createMemoryDedupStore,
   guardWebhook,
   HttpRefusal,
   parseDecimal,
@@ -29,7 +31,9 @@ import {
   readBoundedBody,
   requireMethod,
   respondJson,
+  waitWithClock,
   withinReplayWindow,
+  type WebhookDedupStore,
 } from './webhook-http.ts'
 
 /** Instance name of the QQ bot adapter. */
@@ -67,26 +71,7 @@ export interface QqSequenceStore {
 }
 
 /** Persistent or bounded in-memory deduplication store keyed by QQ `messageId`. */
-export interface QqDedupStore {
-  /**
-   * Check whether a `messageId` is already recorded and unexpired.
-   * @param messageId - QQ event message id.
-   * @param nowMs - current Unix epoch milliseconds.
-   * @returns `true` when the message should be suppressed as a duplicate.
-   */
-  has(messageId: string, nowMs: number): boolean
-  /**
-   * Record a `messageId` until `expiresAtMs`.
-   * @param messageId - QQ event message id.
-   * @param expiresAtMs - expiration timestamp in Unix epoch milliseconds.
-   */
-  add(messageId: string, expiresAtMs: number): void
-  /**
-   * Forget a `messageId` after a transient unexpected admission failure so platform retries can succeed.
-   * @param messageId - QQ event message id.
-   */
-  delete(messageId: string): void
-}
+export type QqDedupStore = WebhookDedupStore
 
 function createMemorySequenceStore(initialNowSeconds: number): QqSequenceStore {
   const perMessage = new Map<string, number>()
@@ -107,61 +92,10 @@ function createMemorySequenceStore(initialNowSeconds: number): QqSequenceStore {
   }
 }
 
-function createMemoryDedupStore(maxEntries: number, clock: Clock): QqDedupStore {
-  const seen = new Map<string, number>()
-  const prune = (nowMs: number): void => {
-    for (const [id, expiresAt] of seen) {
-      if (expiresAt <= nowMs) seen.delete(id)
-    }
-    while (seen.size >= maxEntries) {
-      const oldest = seen.keys().next().value
-      if (oldest === undefined) break
-      seen.delete(oldest)
-    }
-  }
-  return {
-    has(messageId: string, nowMs: number): boolean {
-      const expiresAt = seen.get(messageId)
-      if (expiresAt === undefined) return false
-      if (expiresAt <= nowMs) {
-        seen.delete(messageId)
-        return false
-      }
-      return true
-    },
-    add(messageId: string, expiresAtMs: number): void {
-      if (!seen.has(messageId) && seen.size >= maxEntries) prune(clock.now().getTime())
-      seen.delete(messageId)
-      seen.set(messageId, expiresAtMs)
-    },
-    delete(messageId: string): void {
-      seen.delete(messageId)
-    },
-  }
-}
-
 function parseQqErrorCode(body: string): number | undefined {
   const parsed = parseJson(body)
   if (typeof parsed !== 'object' || parsed === null || !('code' in parsed)) return undefined
   return typeof parsed.code === 'number' && Number.isInteger(parsed.code) ? parsed.code : undefined
-}
-
-function waitWithClock(clock: Clock, delayMs: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new ChannelError('QQ message send was aborted during retry backoff', 'CHANNEL_SEND_FAILED'))
-      return
-    }
-    const onAbort = (): void => {
-      clock.clearTimeout(timer)
-      reject(new ChannelError('QQ message send was aborted during retry backoff', 'CHANNEL_SEND_FAILED'))
-    }
-    const timer = clock.setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, delayMs)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
 }
 
 /** Dependencies of {@link createQqAdapter}. */
@@ -255,7 +189,7 @@ export function createQqAdapter(options: QqAdapterOptions): ChannelAdapter {
         const rateLimited = response.status === 429 || (errCode !== undefined && QQ_RATE_LIMIT_CODES.has(errCode))
         if (rateLimited && attempt < maxRetries) {
           const delayMs = retryBaseDelayMs * (2 ** attempt)
-          if (delayMs > 0) await waitWithClock(clock, delayMs, signal)
+          if (delayMs > 0) await waitWithClock(clock, delayMs, signal, 'QQ message send was aborted during retry backoff')
           continue
         }
         if (rateLimited) {
@@ -345,71 +279,16 @@ export function createQqWebhook(
   const dedup = options.dedupStore ?? createMemoryDedupStore(DEFAULT_DEDUP_MAX_ENTRIES, options.clock)
   const dedupTtlMs = Math.max(1, options.dedupTtlSeconds ?? DEFAULT_DEDUP_TTL_SECONDS) * 1000
   const maxPending = Math.max(1, options.maxPendingIngest ?? DEFAULT_MAX_PENDING_INGEST)
-  let pendingCount = 0
-  let queue: Promise<void> = Promise.resolve()
-
-  const safeWarn = (message: string): void => {
-    try {
-      options.logger.warn(message)
-    } catch (_loggerError) {
-      // Logger failures must never stall the async admission queue or leak pending slots.
-    }
-  }
-
-  const safeDeleteDedup = (messageId: string): void => {
-    try {
-      dedup.delete(messageId)
-    } catch (_dedupError) {
-      safeWarn('channels: qq dedup release failed (unexpected error)')
-    }
-  }
-
-  const notifySettled = (messageId: string, status: 'admitted' | 'rejected' | 'error'): void => {
-    if (options.onAsyncSettled === undefined) return
-    try {
-      options.onAsyncSettled({ messageId, status })
-    } catch (_callbackError) {
-      safeWarn('channels: qq async settlement callback failed (unexpected error)')
-    }
-  }
-
-  const enqueueIngest = (message: InboundChannelMessage, nowMs: number): boolean => {
-    if (dedup.has(message.messageId, nowMs)) return true
-    if (pendingCount >= maxPending) return false
-    dedup.add(message.messageId, nowMs + dedupTtlMs)
-    pendingCount += 1
-    const run = async (): Promise<void> => {
-      let status: 'admitted' | 'rejected' | 'error' = 'error'
-      try {
-        if (options.isActive?.() === false) {
-          safeDeleteDedup(message.messageId)
-          safeWarn('channels: qq webhook skipped (adapter unbound)')
-          status = 'rejected'
-        } else {
-          await options.ingest(QQ_ADAPTER_ID, message)
-          status = 'admitted'
-        }
-      } catch (error) {
-        if (
-          error instanceof ChannelError
-          && (error.code === 'CHANNEL_MESSAGE_REJECTED' || error.code === 'CHANNEL_MESSAGE_INVALID')
-        ) {
-          status = 'rejected'
-          safeWarn(`channels: qq message was not admitted (${error.code})`)
-        } else {
-          // Transient errors (including retryable ChannelError codes) free dedup so QQ retries can recover.
-          status = 'error'
-          safeDeleteDedup(message.messageId)
-          safeWarn(`channels: qq webhook failed (${error instanceof ChannelError ? error.code : 'unexpected error'})`)
-        }
-      } finally {
-        pendingCount -= 1
-      }
-      notifySettled(message.messageId, status)
-    }
-    queue = queue.then(run, run)
-    return true
-  }
+  const queue = createAsyncWebhookQueue({
+    label: QQ_ADAPTER_ID,
+    dedup,
+    dedupTtlMs,
+    maxPending,
+    logger: options.logger,
+    ingest: options.ingest,
+    isActive: options.isActive,
+    onAsyncSettled: options.onAsyncSettled,
+  })
 
   return (request, response) => guardWebhook('qq', options.logger, response, async () => {
     requireMethod(request, response, 'POST')
@@ -418,6 +297,7 @@ export function createQqWebhook(
     if (secret === undefined || secret.value === '') throw new HttpRefusal(503, 'QQ bot secret is unavailable')
     const keys = qqKeyPairFromSecret(secret.value)
     const body = await readBoundedBody(request, options.config.maxBodyBytes)
+    if (options.isActive?.() === false) throw new HttpRefusal(503, 'QQ bot adapter is unbound')
     const now = options.clock.now().getTime()
     const timestampHeader = request.headersDistinct[TIMESTAMP_HEADER]
     const timestamp = timestampHeader?.length === 1 ? timestampHeader[0] : undefined
@@ -445,7 +325,7 @@ export function createQqWebhook(
     if (!payload.success) throw new HttpRefusal(400, 'request body is not a QQ callback')
     if (payload.data.op === OP_DISPATCH && payload.data.t === C2C_MESSAGE_CREATE) {
       const message = inboundOf(payload.data.d)
-      if (message !== undefined && !enqueueIngest(message, now)) {
+      if (message !== undefined && !queue.enqueue(message, now)) {
         throw new HttpRefusal(503, 'QQ inbound queue is full')
       }
     }
