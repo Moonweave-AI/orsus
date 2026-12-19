@@ -224,6 +224,25 @@ describe('authority context, delegation intersection, and pre-execute verificati
     }
 
     expect(verifyPreExecute(ctx, expected, baseSnapshot)).toEqual({ ok: true })
+    expect(verifyPreExecute(ctx, {
+      ...expected,
+      requireHumanApproval: true,
+      activeGrant: makeGrant({ humanApproved: false }),
+    }, baseSnapshot)).toMatchObject({ ok: false, code: 'human-approval-required' })
+    expect(verifyPreExecute(ctx, {
+      ...expected,
+      requireHumanApproval: true,
+      activeGrant: makeGrant({ humanApproved: true }),
+    }, baseSnapshot)).toEqual({ ok: true })
+    expect(verifyPreExecute(ctx, {
+      ...expected,
+      requireHumanApproval: false,
+      activeGrant: makeGrant({ humanApproved: false }),
+    }, baseSnapshot)).toEqual({ ok: true })
+    expect(verifyPreExecute(ctx, {
+      ...expected,
+      activeGrant: makeGrant({ humanApproved: false }),
+    }, baseSnapshot)).toEqual({ ok: true })
     expect(verifyPreExecute(makeCtx({ sourceTrust: 'untrusted' }), expected, baseSnapshot)).toMatchObject({ ok: false, code: 'untrusted-source' })
     expect(verifyPreExecute(ctx, expected, { ...baseSnapshot, nowMs: 10_001 })).toMatchObject({ ok: false, code: 'deadline-exceeded' })
     expect(verifyPreExecute(ctx, { ...expected, activeGrant: makeGrant({ expiresAt: 2_000 }) }, baseSnapshot)).toMatchObject({ ok: false, code: 'grant-expired' })

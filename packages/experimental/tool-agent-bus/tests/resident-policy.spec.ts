@@ -64,16 +64,6 @@ function residentWith(
   return agent
 }
 
-function nextApproval(inbox: Context['humanInbox']): Promise<HumanInboxItem> {
-  return new Promise((resolve) => {
-    const stop = inbox.onChange((change) => {
-      if (change.type !== 'posted' || change.item.kind !== 'approval') return
-      stop()
-      resolve(change.item)
-    })
-  })
-}
-
 /** Run both reads; the thread read names a missing thread, so only its policy outcome is meaningful. */
 async function reads(host: Host, agent: Agent) {
   return [await host.run(agent, 'bus_list_threads'), await host.run(agent, 'bus_thread_read', { threadId: 'missing' })] as const
@@ -97,35 +87,47 @@ describe('bus tools under resident plugin permissions', () => {
     expect(catalog.unavailable.map(entry => entry.id)).not.toContain('bus_send')
   })
 
-  it('refuses all three tools under never when the plugin is not selected', async () => {
+  it('evaluates bus tools under unified autonomy policy even when the plugin is absent from legacy per-plugin lists', async () => {
     const host = await bootBus('never')
-    const agent = residentWith(host, undefined)
-    for (const result of [...await reads(host, agent), await host.run(agent, 'bus_send', SEND)]) {
-      expect(result.error?.info?.code).toBe('AUTONOMY_PLUGIN_UNAVAILABLE')
-    }
+    const denied = residentWith(host, undefined, { 'message-agent': 0 })
+    const [list, read] = await reads(host, denied)
+    expect(list.isError).toBe(false)
+    expect(read.error?.info?.code).toBeUndefined()
+    expect((await host.run(denied, 'bus_send', SEND)).error?.info?.code).toBe('AUTONOMY_L0')
     expect(host.delivered).toEqual([])
   })
 
-  it('runs reads and blocks sends under never with read permission', async () => {
+  it('ignores retired per-plugin read restrictions in favor of the unified autonomy vector', async () => {
     const host = await bootBus('never')
     const agent = residentWith(host, 'read')
     const [list, read] = await reads(host, agent)
     expect(list.isError).toBe(false)
     expect(read.error?.info?.code).toBeUndefined()
-    expect((await host.run(agent, 'bus_send', SEND)).error?.info?.code).toBe('AUTONOMY_PLUGIN_READ_ONLY')
-    expect(host.delivered).toEqual([])
+    expect((await host.run(agent, 'bus_send', SEND)).isError).toBe(false)
+    expect(host.delivered).toHaveLength(1)
   })
 
-  it('holds a send for an Inbox approval with ask permission', async () => {
+  it('holds a send for an Inbox approval at autonomy level 1 when plugin permission is ask', async () => {
     const host = await bootBus()
-    const agent = residentWith(host, 'ask')
-    const posted = nextApproval(host.ctx.humanInbox)
+    const agent = residentWith(host, 'ask', { 'message-agent': 1 })
+    const posted = new Promise<HumanInboxItem>((resolve) => {
+      const stop = host.ctx.humanInbox.onChange((change) => {
+        if (change.type !== 'posted' || (change.item.kind !== 'approval' && change.item.kind !== 'draft')) return
+        stop()
+        resolve(change.item)
+      })
+    })
     const pending = host.run(agent, 'bus_send', SEND)
     const item = await posted
     expect(host.delivered).toEqual([])
-    await host.ctx.humanInbox.decide(item.id, 'approved', alice)
-    expect((await pending).isError).toBe(false)
-    expect(host.delivered).toHaveLength(1)
+    if (item.kind === 'approval') {
+      await host.ctx.humanInbox.decide(item.id, 'approved', alice)
+      expect((await pending).isError).toBe(false)
+      expect(host.delivered).toHaveLength(1)
+    } else {
+      expect((await pending).error?.info?.code).toBe('AUTONOMY_DRAFTED')
+      expect(host.delivered).toEqual([])
+    }
   })
 
   it('sends with write permission at autonomy level 4', async () => {

@@ -6,6 +6,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import { InboxItemId, type HumanInboxItem, type InboxAuditEntry } from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId, type ApprovalRef, type CharterResolver } from '@moonweaveai/orsus-experimental-resident'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
+import { createResidentGrantBridge } from '../../capability-catalog/src/plugin-installer.ts'
 import { registerCharterAccess } from '../src/charter-access.ts'
 
 const roots: Context[] = []
@@ -233,5 +234,119 @@ describe('agent-origin approvals', () => {
     await fixture.mount()
     fixture.values.persona = { spaceId: fixture.persona.spaceId, pageId: 'purged-persona-page' }
     expect(fixture.verify(fixture.request, fixture.values.persona)).toBe('accepted')
+  })
+
+  it('Q01-02: wires createResidentGrantBridge drafts through real registerCharterAccess approval verification', async () => {
+    const ctx = new Context()
+    roots.push(ctx)
+    const owner = { kind: 'human', principal: 'real-owner' } as const
+    const persona = { spaceId: 'org-space', pageId: 'analyst-persona' }
+    const resident = {
+      id: ResidentId('agent-1'),
+      name: 'Analyst',
+      state: 'active',
+      charterRevision: 2,
+      charter: {
+        personaPage: persona,
+        autonomy: { workforce: 3 },
+        capabilities: { plugins: [] as string[], mcpServers: [] as string[], pluginPermissions: {} as Record<string, string> },
+      },
+    }
+    const items: HumanInboxItem[] = []
+    const audits: InboxAuditEntry[] = []
+    const resolvers: CharterResolver[] = []
+    let amended = 0
+    const verify = (approval: ApprovalRef) =>
+      resolvers.find(resolver => resolver.verifyApproval !== undefined)?.verifyApproval?.(approval, persona)
+    ctx.provide('residents', {
+      list: () => [resident],
+      get: (id: string) => id === resident.id ? resident : undefined,
+      registerCharterResolver: (resolver: CharterResolver) => {
+        resolvers.push(resolver)
+        return () => { resolvers.splice(resolvers.indexOf(resolver), 1) }
+      },
+      amendCharter: async (
+        _id: string,
+        patch: { capabilities?: typeof resident.charter.capabilities },
+        rev: number,
+        approval: ApprovalRef,
+      ) => {
+        if (rev !== resident.charterRevision) throw new Error('revision mismatch')
+        const verdict = verify(approval)
+        if (verdict !== 'accepted') throw new Error(`charter approval rejected: ${JSON.stringify(verdict)}`)
+        if (patch.capabilities !== undefined) resident.charter.capabilities = patch.capabilities
+        resident.charterRevision += 1
+        amended += 1
+      },
+    } as never)
+    ctx.provide('residentCharters', {} as never)
+    ctx.provide('humanInbox', {
+      list: (_principal: string, section: string) => {
+        const filtered = items.filter(entry => entry.section === section)
+        return { items: filtered, total: filtered.length }
+      },
+      get: (id: string) => items.find(entry => entry.id === id),
+      audit: (id: string) => audits.filter(entry => entry.itemId === id),
+      post: async (draft: Omit<HumanInboxItem, 'id' | 'state' | 'createdAt'>) => {
+        const entry: HumanInboxItem = {
+          ...draft,
+          id: InboxItemId(`draft-${items.length + 1}`),
+          state: 'open',
+          createdAt: 100,
+        }
+        items.push(entry)
+        return entry
+      },
+    } as never)
+    ctx.provide('spaceRegistry', {
+      getPrincipal: (id: string) => id === owner.principal ? { id, kind: 'local-user' } : undefined,
+      getPage: (id: string) => id === persona.pageId
+        ? { id, spaceId: persona.spaceId, lifecycle: 'active', kind: 'content' }
+        : undefined,
+      listSpaces: () => [{ id: persona.spaceId }],
+      listMembers: (id: string) => id === persona.spaceId
+        ? [{ principalId: owner.principal, role: 'owner', status: 'active' }]
+        : [],
+      assertPageAction: () => undefined,
+      spaceById: (id: string) => id === persona.spaceId ? { id, kind: 'org' } : undefined,
+    } as never)
+    ctx.provide('localOrganizationSpace', {
+      readOwner: () => ({
+        kind: 'space-member',
+        spaceId: brandString(persona.spaceId),
+        principalId: brandString(owner.principal),
+      }),
+    })
+    ctx.provide('agentPresets', {} as never)
+    await ctx.plugin({ apply: registerCharterAccess })
+    expect(resolvers.some(resolver => resolver.verifyApproval !== undefined)).toBe(true)
+
+    const bridge = createResidentGrantBridge(ctx)
+    await bridge.grantPlugins(['@test/plugin'], persona.spaceId)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ section: 'resident-lifecycle', basis: { trigger: 'resident:update:agent-1:2' } })
+    expect(amended).toBe(0)
+
+    // Wrong section, legacy trigger format, and fake agent actor must all be rejected by real verifyApproval.
+    const draft = items[0]!
+    items.push({ ...draft, id: InboxItemId('bad-section'), state: 'approved', section: 'agent-approval' })
+    audits.push({ seq: 1, itemId: InboxItemId('bad-section'), actor: owner, action: 'approved', at: 200 })
+    expect(verify({ ...owner, requestId: 'bad-section', at: new Date(200) })).toBeUndefined()
+
+    items.push({ ...draft, id: InboxItemId('bad-trigger'), state: 'approved', basis: { trigger: 'agent:update:agent-1:r2' } })
+    audits.push({ seq: 2, itemId: InboxItemId('bad-trigger'), actor: owner, action: 'approved', at: 200 })
+    expect(verify({ ...owner, requestId: 'bad-trigger', at: new Date(200) })).toBe('request-not-granted')
+
+    items.push({ ...draft, id: InboxItemId('fake-agent'), state: 'approved', from: { kind: 'agent', resident: ResidentId('ghost') } })
+    audits.push({ seq: 3, itemId: InboxItemId('fake-agent'), actor: owner, action: 'approved', at: 200 })
+    expect(verify({ ...owner, requestId: 'fake-agent', at: new Date(200) })).toBe('request-not-granted')
+
+    // Authentic human approval settles the real grant end-to-end.
+    items[0] = { ...draft, state: 'approved' }
+    audits.push({ seq: 4, itemId: draft.id, actor: owner, action: 'approved', at: 300 })
+    await bridge.grantPlugins(['@test/plugin'], persona.spaceId)
+    expect(amended).toBe(1)
+    expect(resident.charter.capabilities.plugins).toContain('@test/plugin')
+    expect(resident.charter.capabilities.pluginPermissions['@test/plugin']).toBe('write')
   })
 })

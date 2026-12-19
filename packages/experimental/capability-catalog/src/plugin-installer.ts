@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { brandString } from '@moonweaveai/orsus-brand'
+import { AGENT_APPROVAL_SECTION, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-human-inbox'
 import type { PluginInstallRequestId } from '@moonweaveai/orsus-plugin-manager'
 import type { Context } from '@moonweaveai/cordis'
 import { installFailure, type CapabilityError } from './errors.ts'
@@ -704,7 +705,7 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       if (inbox === undefined || typeof inbox.post !== 'function') {
         throw new Error(`Capability grant for '${current.id}' requires genuine human approval in Human Inbox (service unavailable).`)
       }
-      const trigger = `agent:update:${current.id}:r${String(current.charterRevision)}`
+      const trigger = agentApprovalTrigger('update', current.id, current.charterRevision)
       const human = { kind: 'human' as const, principal }
       let existing: {
         readonly id: Parameters<typeof inbox.audit>[0]
@@ -715,7 +716,7 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       } | undefined
       if (typeof inbox.list === 'function') {
         for (let offset = 0; existing === undefined; offset += 200) {
-          const page = inbox.list(principal, 'agent-approval', { offset, limit: 200 })
+          const page = inbox.list(principal, AGENT_APPROVAL_SECTION, { offset, limit: 200 })
           existing = page.items.find(
             entry => entry.basis.trigger === trigger && entry.kind === 'draft'
               && entry.from.kind === 'human' && entry.from.principal === principal,
@@ -730,7 +731,7 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
           to: [principal],
           title: current.name,
           body: trigger,
-          section: 'agent-approval',
+          section: AGENT_APPROVAL_SECTION,
           basis: { trigger },
         })
         continue

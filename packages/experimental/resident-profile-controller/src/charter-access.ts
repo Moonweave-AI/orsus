@@ -3,18 +3,17 @@
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
-import { InboxItemId, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
+import {
+  AGENT_APPROVAL_SECTION, InboxItemId, agentApprovalTrigger,
+  type AgentOperation, type HumanInboxItem,
+} from '@moonweaveai/orsus-experimental-human-inbox'
 import {
   ResidentId, type ApprovalRef, type ApprovalVerdict, type CharterResolver, type PageRef, type ScopeRef,
 } from '@moonweaveai/orsus-experimental-resident'
 import type SpaceRegistry from '@moonweaveai/orsus-space'
 import { SpaceStateError } from '@moonweaveai/orsus-space'
 
-/** Human Inbox section holding the recorded decisions behind direct agent management. */
-export const AGENT_APPROVAL_SECTION = 'resident-lifecycle'
-
-/** A direct agent management operation that records a human decision. */
-export type AgentOperation = 'create' | 'update' | 'archive' | 'restore'
+export { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation }
 
 /**
  * Find the persona page an unfinished operation's approval is bound to.
@@ -26,17 +25,6 @@ export type ApprovedAgentPage = (operation: Exclude<AgentOperation, 'update'>, r
 
 const AGENT_TRIGGER = /^resident:(create|archive|restore):([^:]+)$/
 const AGENT_UPDATE_TRIGGER = /^resident:update:([^:]+):([1-9]\d*)$/
-
-/**
- * Build the Inbox trigger of one direct agent management decision.
- * @param operation - approved operation.
- * @param residentId - approved agent.
- * @param revision - charter revision an update replaces.
- * @returns the trigger stored in the approval item.
- */
-export function agentApprovalTrigger(operation: AgentOperation, residentId: string, revision?: number): string {
-  return `resident:${operation}:${residentId}${revision === undefined ? '' : `:${revision}`}`
-}
 
 /** Request ID prefix identifying a single-use direct human manager grant (never a Human Inbox item). */
 export const DIRECT_HUMAN_GRANT_PREFIX = 'direct-human:'

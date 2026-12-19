@@ -54,6 +54,23 @@ export const DECISION_KINDS: readonly InboxItemKind[] = ['approval', 'draft', 'r
 /** Inbox section of memory confirmation items; a human approval raises a remembered fact to `verified`. */
 export const MEMORY_CONFIRMATION_SECTION = 'memory-confirmation'
 
+/** Human Inbox section holding the recorded decisions behind direct agent management. */
+export const AGENT_APPROVAL_SECTION = 'resident-lifecycle'
+
+/** A direct agent management operation that records a human decision. */
+export type AgentOperation = 'create' | 'update' | 'archive' | 'restore'
+
+/**
+ * Build the Inbox trigger of one direct agent management decision.
+ * @param operation - approved operation.
+ * @param residentId - approved agent.
+ * @param revision - charter revision an update replaces.
+ * @returns the trigger stored in the approval item.
+ */
+export function agentApprovalTrigger(operation: AgentOperation, residentId: string, revision?: number): string {
+  return `resident:${operation}:${residentId}${revision === undefined ? '' : `:${revision}`}`
+}
+
 /**
  * Whether approving the item grants authority, so approver policies and urgency screening apply to it:
  * every `approval` and every memory confirmation.

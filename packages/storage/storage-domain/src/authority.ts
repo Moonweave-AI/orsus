@@ -227,6 +227,7 @@ export type AuthorityErrorCode =
   | 'budget-exceeded'
   | 'deadline-exceeded'
   | 'delegation-empty'
+  | 'human-approval-required'
 
 /** Typed failure raised by authority and pre-execute gates. */
 export class AuthorityError extends Error {
@@ -602,6 +603,8 @@ export interface ExpectedExecutionGate {
   readonly resourceVersion: ResourceVersion
   readonly leaseId?: LeaseId | undefined
   readonly fencingToken?: FencingToken | undefined
+  /** When `true`, {@link verifyPreExecute} requires `activeGrant.humanApproved === true`. */
+  readonly requireHumanApproval?: boolean | undefined
   readonly activeGrant: AuthorityGrant
 }
 
@@ -649,6 +652,13 @@ export function verifyPreExecute(
   }
   if (expected.activeGrant.expiresAt <= snapshot.nowMs) {
     return { ok: false, code: 'grant-expired', message: `grant expired at ${expected.activeGrant.expiresAt}` }
+  }
+  if (expected.requireHumanApproval === true && !expected.activeGrant.humanApproved) {
+    return {
+      ok: false,
+      code: 'human-approval-required',
+      message: `action '${ctx.action}' requires confirmed human approval on the active grant`,
+    }
   }
   if (expected.activeGrant.orgId !== ctx.orgId || expected.activeGrant.spaceId !== ctx.spaceId) {
     return { ok: false, code: 'scope-mismatch', message: 'active grant org/space does not match execution context' }

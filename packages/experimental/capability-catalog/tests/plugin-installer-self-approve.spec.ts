@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
+import { AGENT_APPROVAL_SECTION, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-human-inbox'
 import { createResidentGrantBridge } from '../src/plugin-installer.ts'
 
 describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
@@ -126,8 +127,8 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
           kind: 'draft',
           state: 'approved',
           from: { kind: 'human', principal: 'owner-1' },
-          section: 'agent-approval',
-          basis: { trigger: 'agent:update:res-3:r2' },
+          section: AGENT_APPROVAL_SECTION,
+          basis: { trigger: agentApprovalTrigger('update', 'res-3', 2) },
         }],
         total: 1,
       }),
