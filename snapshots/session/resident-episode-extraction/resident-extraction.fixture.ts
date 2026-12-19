@@ -8,6 +8,8 @@ import { extractionJobSchema } from '../../../packages/experimental/resident/src
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
 import { createEmbeddedMemoryTestPlugin } from '../../../packages/experimental/resident/tests/memory-fixture.ts'
 
+const FixtureMemory = createEmbeddedMemoryTestPlugin()
+
 /**
  * Drive the production resident and embedded OrsusMem plugins through the fixture's headless Host.
  * @param ctx - scenario Host.
@@ -19,7 +21,10 @@ export function apply(ctx: Context): void {
     started = true
     if (ctx.get('agentPresets') === undefined) await ctx.plugin(AgentPresets, { default: 'episode-fixture' })
     const presets = ctx.get('agentPresets')!
-    await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' })
+    await ctx.plugin(FixtureMemory, { path: ':memory:' })
+    // This legacy scenario sends `{ kind: 'user' }` without `ownerEntry: true`; keep it on the non-source-backed
+    // extraction path (see `resident-source-backed-extraction` for `supportsSourceBackedExtraction: true`).
+    Object.defineProperty(ctx.get('memory')!, 'supportsSourceBackedExtraction', { value: false, configurable: true })
     await presets.register({ id: 'episode-fixture', plugins: [] })
     const config = Config({
       episodeExtraction: { provider: agent.options.provider!, model: agent.options.model!, turnMinChars: 1 },

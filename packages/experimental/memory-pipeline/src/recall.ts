@@ -239,7 +239,7 @@ async function resolveDynamicTemporalTarget(
       }
       if (modeRaw === 'point' || modeRaw === 'interval') {
         if (startUtc !== null && endUtc !== null && Date.parse(endUtc) < Date.parse(startUtc)) {
-          return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 1, tokensUsed }
+          return { mode: 'current', window: { start_utc: referenceIso, end_utc: null }, modelCalls: 1, tokensUsed }
         }
         return { mode: modeRaw, window: { start_utc: startUtc, end_utc: endUtc }, modelCalls: 1, tokensUsed }
       }
@@ -247,15 +247,15 @@ async function resolveDynamicTemporalTarget(
         return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 1, tokensUsed }
       }
     }
-    return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 1, tokensUsed }
+    return { mode: 'current', window: { start_utc: referenceIso, end_utc: null }, modelCalls: 1, tokensUsed }
   } catch (error: unknown) {
     if (error instanceof MemoryPipelineError && error.code === 'LLM_NOT_CONFIGURED') {
       throw error
     }
     if (isLlmNotConfiguredError(error)) {
-      return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
+      return { mode: 'current', window: { start_utc: referenceIso, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
     }
-    return { mode: 'longitudinal', window: { start_utc: null, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
+    return { mode: 'current', window: { start_utc: referenceIso, end_utc: null }, modelCalls: 0, tokensUsed: 0 }
   }
 }
 
