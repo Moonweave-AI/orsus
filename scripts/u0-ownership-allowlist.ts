@@ -1102,10 +1102,4 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     deleteInTask: 'Z01',
     reason: 'legacy manifest.dsh fallback in gate/generator script (B07 cap.boot.single-launcher)',
   },
-  {
-    rule: 'U0-G10',
-    key: 'unclassified-override:packages/experimental/autonomy/src/enforcement.ts',
-    deleteInTask: 'P04',
-    reason: 'autonomy enforcement ownAsk unclassified-tool override (B07 cap.policy.taint-and-cua-guard)',
-  },
 ]

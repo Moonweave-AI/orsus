@@ -706,12 +706,23 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       }
       const trigger = `agent:update:${current.id}:r${String(current.charterRevision)}`
       const human = { kind: 'human' as const, principal }
-      const existing = typeof inbox.list === 'function'
-        ? inbox.list(principal, 'agent-approval', { offset: 0, limit: 200 }).items.find(
-          entry => entry.basis.trigger === trigger && entry.kind === 'draft'
-            && entry.from.kind === 'human' && entry.from.principal === principal,
-        )
-        : undefined
+      let existing: {
+        readonly id: Parameters<typeof inbox.audit>[0]
+        readonly state: string
+        readonly kind: string
+        readonly from: { readonly kind: string; readonly principal?: string }
+        readonly basis: { readonly trigger?: string }
+      } | undefined
+      if (typeof inbox.list === 'function') {
+        for (let offset = 0; existing === undefined; offset += 200) {
+          const page = inbox.list(principal, 'agent-approval', { offset, limit: 200 })
+          existing = page.items.find(
+            entry => entry.basis.trigger === trigger && entry.kind === 'draft'
+              && entry.from.kind === 'human' && entry.from.principal === principal,
+          )
+          if (offset + 200 >= page.total || page.items.length === 0) break
+        }
+      }
       if (existing === undefined) {
         await inbox.post({
           kind: 'draft',

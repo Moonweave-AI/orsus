@@ -189,7 +189,7 @@ function extractHumanPromptText(content: readonly { readonly type: string; reado
  * inside `ctx.effect()` so teardown releases all listeners and state cleanly.
  * @param ctx - Host Cordis context.
  * @param config - validated frozen {@link ResolvedGuardConfig}.
- * @param options - optional autonomy-mode resolver override.
+ * @param _options - reserved optional autonomy-mode resolver hook (mandatory human checks apply in all modes).
  * @returns disposer that removes all registered listeners.
  */
 export function registerComputerUseGuard(

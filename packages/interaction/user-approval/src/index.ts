@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-user-approval
  */
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { Context, Service } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -121,6 +121,31 @@ function originFields(origin: ApprovalDecisionOrigin | undefined): { by?: string
  * commit/replay boundary, so a bare event appended between turns is
  * indistinguishable from a crash tail and silently dropped on reload.
  */
+function canonicalizeForDigest(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeForDigest)
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value).sort()) {
+      const prop: unknown = Reflect.get(value, key)
+      if (prop !== undefined) out[key] = canonicalizeForDigest(prop)
+    }
+    return out
+  }
+  return value
+}
+
+/**
+ * Compute a deterministic SHA-256 fingerprint binding an approval to the exact tool name and payload.
+ * Changing any recipient, attachment, amount, target, account, or file argument yields a different digest.
+ * @param toolName - exact tool or action identifier.
+ * @param payload - structured arguments or target payload bound to the approval.
+ * @returns hex SHA-256 digest of the canonicalized JSON representation.
+ */
+export function computeTargetFingerprint(toolName: string, payload: unknown): string {
+  const encoded = JSON.stringify({ toolName, payload: canonicalizeForDigest(payload) })
+  return createHash('sha256').update(encoded).digest('hex')
+}
+
 /** Copy the optional presentation fields of a request, omitting absent keys. */
 function presentedFields(
   req: ApprovalRequest,
@@ -128,6 +153,7 @@ function presentedFields(
   ApprovalRequest,
   'callId' | 'reason' | 'displayReason' | 'actorName' | 'pluginId' | 'capability' | 'freshApproval'
   | 'riskTier' | 'riskLevel' | 'riskReason' | 'impactScope' | 'matchedRule' | 'agentId' | 'computerAct'
+  | 'targetFingerprint' | 'policyRevision'
 > {
   return {
     ...(req.callId === undefined ? {} : { callId: req.callId }),
@@ -144,6 +170,8 @@ function presentedFields(
     ...(req.matchedRule === undefined ? {} : { matchedRule: req.matchedRule }),
     ...(req.agentId === undefined ? {} : { agentId: req.agentId }),
     ...(req.computerAct === undefined ? {} : { computerAct: req.computerAct }),
+    ...(req.targetFingerprint === undefined ? {} : { targetFingerprint: req.targetFingerprint }),
+    ...(req.policyRevision === undefined ? {} : { policyRevision: req.policyRevision }),
   }
 }
 
@@ -338,21 +366,33 @@ export class ApprovalService extends Service {
   }
 
   /**
-   * Settle one in-flight approval request by id.
+   * Settle one in-flight approval request by id with single-consumption semantics.
+   * When `expected` supplies `targetFingerprint` or `policyRevision` and the pending request no longer matches,
+   * the request is invalidated (`'cancelled'` with source `'policy'`) and `false` is returned.
    * @param requestId - identifier of the pending request.
    * @param decision - decision outcome or structured reply with optional grant scope (`'once' | 'session' | 'always'`).
    * @param origin - optional decision origin recorded on `approval/decided`.
    * @param scope - optional grant scope overriding the default `'once'` when `decision` is a plain outcome string.
-   * @returns true when a matching in-flight request was settled; false otherwise.
+   * @param expected - optional payload fingerprint and policy revision guard preventing stale approvals.
+   * @returns true when a matching in-flight request was settled; false when absent, already settled, or invalidated.
    */
   resolvePending(
     requestId: ApprovalRequestId,
     decision: ApprovalOutcome | ApprovalDecisionReply,
     origin?: ApprovalDecisionOrigin,
     scope?: ApprovalDecisionScope,
+    expected?: { readonly targetFingerprint?: string; readonly policyRevision?: number },
   ): boolean {
     const entry = this.pending.get(requestId)
     if (entry === undefined) return false
+    if (expected?.targetFingerprint !== undefined && entry.req.targetFingerprint !== expected.targetFingerprint) {
+      entry.resolve('cancelled', { source: 'policy' })
+      return false
+    }
+    if (expected?.policyRevision !== undefined && entry.req.policyRevision !== expected.policyRevision) {
+      entry.resolve('cancelled', { source: 'policy' })
+      return false
+    }
     const normalized = normalizeAnswererResult(decision)
     const effectiveScope = normalizeScope(scope) ?? normalized.scope ?? normalizeScope(origin?.scope)
     entry.resolve(normalized.outcome, origin, effectiveScope)
@@ -656,6 +696,7 @@ export class ApprovalService extends Service {
       finish = (outcome, origin, scope) => {
         if (settled) return
         settled = true
+        this.pending.delete(id)
         if (origin !== undefined && !this.origins.has(req)) this.origins.set(req, origin)
         const effectiveScope = normalizeScope(scope) ?? normalizeScope(origin?.scope)
         if (effectiveScope !== undefined && !this.decisionScopes.has(req)) {

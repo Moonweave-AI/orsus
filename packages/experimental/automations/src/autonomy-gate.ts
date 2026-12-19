@@ -44,7 +44,12 @@ function levelOf(value: unknown): Level | undefined {
   return undefined
 }
 
-function authorizerLevel(residents: unknown, authorizer: string): Level | undefined {
+function actionClassOf(action: ExternalAction): 'read' | 'external-send' {
+  if (action.kind === 'http' && action.method === 'GET') return 'read'
+  return 'external-send'
+}
+
+function authorizerLevel(residents: unknown, authorizer: string, actionClass: 'read' | 'external-send'): Level | undefined {
   if (!isRecord(residents) || typeof residents.get !== 'function') return undefined
   let view: unknown
   try {
@@ -54,7 +59,7 @@ function authorizerLevel(residents: unknown, authorizer: string): Level | undefi
     return undefined
   }
   if (!isRecord(view) || !isRecord(view.charter) || !isRecord(view.charter.autonomy)) return undefined
-  return levelOf(view.charter.autonomy['external-send'])
+  return levelOf(view.charter.autonomy[actionClass])
 }
 
 function parseDecision(value: unknown): ExternalAutonomyDecision {
@@ -67,8 +72,8 @@ function parseDecision(value: unknown): ExternalAutonomyDecision {
 }
 
 /**
- * Build the policy the plugin installs. It calls `decideExternal` on `ctx.autonomy` and reads the
- * authorizer's `external-send` level when `ctx.residents` knows that principal.
+ * Build the policy the plugin installs. It classifies each external automation action from structured fields,
+ * calls `decideExternal` on `ctx.autonomy`, and reads the matching authorizer charter level when `ctx.residents` knows it.
  * @param autonomy - reads the current `ctx.autonomy` value.
  * @param residents - reads the current `ctx.residents` value.
  * @returns the policy.
@@ -80,13 +85,14 @@ export function createAutomationAutonomy(autonomy: () => unknown, residents: () 
       if (!isRecord(service) || typeof service.decideExternal !== 'function') {
         return { outcome: 'deny', detail: 'ctx.autonomy is not available' }
       }
+      const actionClass = actionClassOf(request.action)
       const decide = service.decideExternal
       const result: unknown = await decide.call(service, {
-        actionClass: 'external-send',
+        actionClass,
         trust: request.trust,
         standingApproval: request.standingApproval,
         freshApproval: request.freshApproval,
-        authorizerLevel: authorizerLevel(residents(), request.authorizer),
+        authorizerLevel: authorizerLevel(residents(), request.authorizer, actionClass),
       })
       return parseDecision(result)
     },
