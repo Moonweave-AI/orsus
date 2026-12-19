@@ -400,7 +400,7 @@ function icloudScript(guid: string): string {
     const mailUrl = mail && typeof mail.url === 'string' ? mail.url : ''
     let parsedMail
     try { parsedMail = new URL(mailUrl) } catch (_urlError) { return { error: 'session' } }
-    if (!dsid || parsedMail.protocol !== 'https:' || !parsedMail.hostname.endsWith('.icloud.com') || parsedMail.username !== '' || parsedMail.password !== '') {
+    if (!dsid || parsedMail.protocol !== 'https:' || !parsedMail.hostname.endsWith('.icloud.com') || parsedMail.hostname.length <= '.icloud.com'.length || parsedMail.username !== '' || parsedMail.password !== '') {
       return { error: 'session' }
     }
     const mailBase = parsedMail.origin + parsedMail.pathname.replace(/\\/$/, '')

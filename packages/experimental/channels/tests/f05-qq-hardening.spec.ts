@@ -250,4 +250,186 @@ describe('F05 QQ Bot hardening', () => {
     expect((err as ChannelError).message).toContain('504013')
     expect((err as ChannelError).message).not.toContain(APP_SECRET)
   })
+
+  it('exercises default dedup/sequence stores, retryable ChannelError recovery, onAsyncSettled isolation, abort backoff, and mid-flight unbind', async () => {
+    // 1. Default memory dedup (clock expiry) + onAsyncSettled throwing + CHANNEL_CLOSED retry + queued unbind.
+    const admitted: string[] = []
+    const settled: Array<{ messageId: string; status: string }> = []
+    const gate = Promise.withResolvers<undefined>()
+    let active = true
+    let closedAttempts = 0
+    const f = await platformFixture({ QQ_APP_ID: APP_ID, QQ_APP_SECRET: APP_SECRET }, '/qq', ({ h, api, credentials, logger }) => {
+      const config = configOf(api.baseUrl)
+      return {
+        adapter: createQqAdapter({ config, credentials, http: fetchHttpClient, clock: h.clock }),
+        principals: config.principals,
+        handler: createQqWebhook({
+          config,
+          credentials,
+          clock: h.clock,
+          dedupTtlSeconds: 60,
+          isActive: () => active,
+          onAsyncSettled: (entry) => {
+            settled.push(entry)
+            if (entry.messageId === 'msg-throw-cb') throw new Error('observer boom')
+          },
+          ingest: async (_adapter, message) => {
+            if (message.messageId === 'msg-gate') await gate.promise
+            if (message.messageId === 'msg-closed' && closedAttempts === 0) {
+              closedAttempts += 1
+              throw new ChannelError('closed', 'CHANNEL_CLOSED')
+            }
+            if (message.messageId === 'msg-rejected') {
+              throw new ChannelError('bad', 'CHANNEL_MESSAGE_REJECTED')
+            }
+            admitted.push(message.messageId)
+          },
+          logger,
+        }),
+      }
+    })
+
+    // Throwing observer does NOT delete dedup or poison subsequent events.
+    const throwCbBody = eventBody('msg-throw-cb')
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, throwCbBody), body: throwCbBody })).status).toBe(200)
+    await waitFor(() => (settled.some(s => s.messageId === 'msg-throw-cb') ? true : undefined))
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, throwCbBody), body: throwCbBody })).status).toBe(200)
+    const afterThrowBody = eventBody('msg-after-throw')
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, afterThrowBody), body: afterThrowBody })).status).toBe(200)
+    await waitFor(() => (settled.some(s => s.messageId === 'msg-after-throw') ? true : undefined))
+    expect(admitted).toEqual(['msg-throw-cb', 'msg-after-throw'])
+
+    // CHANNEL_CLOSED frees dedup for retry; CHANNEL_MESSAGE_REJECTED stays deduped until clock TTL expires.
+    const closedBody = eventBody('msg-closed')
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, closedBody), body: closedBody })).status).toBe(200)
+    await waitFor(() => (settled.some(s => s.messageId === 'msg-closed' && s.status === 'error') ? true : undefined))
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, closedBody), body: closedBody })).status).toBe(200)
+    await waitFor(() => (settled.some(s => s.messageId === 'msg-closed' && s.status === 'admitted') ? true : undefined))
+
+    const rejBody = eventBody('msg-rejected')
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, rejBody), body: rejBody })).status).toBe(200)
+    await waitFor(() => (settled.some(s => s.messageId === 'msg-rejected') ? true : undefined))
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, rejBody), body: rejBody })).status).toBe(200)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(settled.filter(s => s.messageId === 'msg-rejected')).toHaveLength(1)
+
+    // Unbind while queued skips ingest cleanly.
+    const gateBody = eventBody('msg-gate')
+    const queuedBody = eventBody('msg-queued-unbind')
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, gateBody), body: gateBody })).status).toBe(200)
+    expect((await f.fetch({ method: 'POST', headers: signedHeaders(f, queuedBody), body: queuedBody })).status).toBe(200)
+    active = false
+    gate.resolve(undefined)
+    await waitFor(() => (settled.some(s => s.messageId === 'msg-queued-unbind') ? true : undefined))
+    expect(admitted).not.toContain('msg-queued-unbind')
+
+    // 1b. Default memory dedup store respects clock-based TTL expiry (no Date.now() mixing).
+    let dedupNowMs = f.h.clock.now().getTime()
+    const skewedClock = { ...f.h.clock, now: () => new Date(dedupNowMs) }
+    let expiryHits = 0
+    const expirySettled: string[] = []
+    const expiryFixture = await platformFixture({ QQ_APP_ID: APP_ID, QQ_APP_SECRET: APP_SECRET }, '/qq', ({ api, credentials, logger }) => {
+      const config = configOf(api.baseUrl)
+      return {
+        adapter: createQqAdapter({ config, credentials, http: fetchHttpClient, clock: skewedClock }),
+        principals: config.principals,
+        handler: createQqWebhook({
+          config,
+          credentials,
+          clock: skewedClock,
+          dedupTtlSeconds: 60,
+          onAsyncSettled: (entry) => { expirySettled.push(entry.messageId) },
+          ingest: async () => { expiryHits += 1 },
+          logger,
+        }),
+      }
+    })
+    const ttlBody = eventBody('msg-ttl')
+    const ttlHeaders = (tsSeconds: number) => ({
+      'content-type': 'application/json',
+      'x-signature-timestamp': String(tsSeconds),
+      'x-signature-ed25519': signHex(pair.privateKey, `${String(tsSeconds)}${ttlBody}`),
+    })
+    expect((await expiryFixture.fetch({ method: 'POST', headers: ttlHeaders(Math.floor(dedupNowMs / 1000)), body: ttlBody })).status).toBe(200)
+    await waitFor(() => (expirySettled.length === 1 ? true : undefined))
+    // Before TTL expires (30s later): duplicate suppressed.
+    dedupNowMs += 30_000
+    expect((await expiryFixture.fetch({ method: 'POST', headers: ttlHeaders(Math.floor(dedupNowMs / 1000)), body: ttlBody })).status).toBe(200)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(expiryHits).toBe(1)
+    // After TTL expires (61s total): same id admitted again.
+    dedupNowMs += 31_000
+    expect((await expiryFixture.fetch({ method: 'POST', headers: ttlHeaders(Math.floor(dedupNowMs / 1000)), body: ttlBody })).status).toBe(200)
+    await waitFor(() => (expirySettled.length === 2 ? true : undefined))
+    expect(expiryHits).toBe(2)
+
+    // 2. Default memory sequence store handles negative clock skew; waitWithClock abort fires during non-zero backoff.
+    let skewMs = 0
+    const seqClock = { ...f.h.clock, now: () => new Date(f.h.clock.now().getTime() + skewMs) }
+    const defaultSeqs: number[] = []
+    const seqAdapter = createQqAdapter({
+      config: configOf(f.api.baseUrl),
+      credentials: f.credentials,
+      clock: seqClock,
+      retryBaseDelayMs: 50,
+      http: async (request) => {
+        if (request.url.endsWith('/app/getAppAccessToken')) {
+          return { status: 200, body: JSON.stringify({ access_token: ACCESS_TOKEN }) }
+        }
+        defaultSeqs.push((JSON.parse(request.body ?? '{}') as { msg_seq: number }).msg_seq)
+        return { status: 200, body: JSON.stringify({ id: 'ok' }) }
+      },
+    })
+    await seqAdapter.send({ conversationId: OWNER, recipient: { externalId: OWNER }, text: 'a', inReplyTo: 's1' }, new AbortController().signal)
+    skewMs = -10_000
+    await seqAdapter.send({ conversationId: OWNER, recipient: { externalId: OWNER }, text: 'b', inReplyTo: 's1' }, new AbortController().signal)
+    expect(defaultSeqs[1]).toBeGreaterThan(defaultSeqs[0] as number)
+
+    const abortController = new AbortController()
+    const abortingAdapter = createQqAdapter({
+      config: configOf(f.api.baseUrl),
+      credentials: f.credentials,
+      clock: f.h.clock,
+      retryBaseDelayMs: 5_000,
+      http: async (request) => {
+        if (request.url.endsWith('/app/getAppAccessToken')) {
+          return { status: 200, body: JSON.stringify({ access_token: ACCESS_TOKEN }) }
+        }
+        setTimeout(() => { abortController.abort() }, 10)
+        return { status: 429, body: JSON.stringify({ code: 40034100 }) }
+      },
+    })
+    await expect(abortingAdapter.send({
+      conversationId: OWNER,
+      recipient: { externalId: OWNER },
+      text: 'c',
+      inReplyTo: 's2',
+    }, abortController.signal)).rejects.toMatchObject({ code: 'CHANNEL_SEND_FAILED', message: expect.stringContaining('aborted') as string })
+
+    // Unbind during rate-limit retry stops before the retry HTTP call.
+    let sendActive = true
+    let retryCalls = 0
+    const unbindingAdapter = createQqAdapter({
+      config: configOf(f.api.baseUrl),
+      credentials: f.credentials,
+      clock: f.h.clock,
+      retryBaseDelayMs: 0,
+      isActive: () => sendActive,
+      http: async (request) => {
+        if (request.url.endsWith('/app/getAppAccessToken')) {
+          return { status: 200, body: JSON.stringify({ access_token: ACCESS_TOKEN }) }
+        }
+        retryCalls += 1
+        sendActive = false
+        return { status: 429, body: JSON.stringify({ code: 40034100 }) }
+      },
+    })
+    await expect(unbindingAdapter.send({
+      conversationId: OWNER,
+      recipient: { externalId: OWNER },
+      text: 'd',
+      inReplyTo: 's3',
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CHANNEL_CREDENTIAL_UNAVAILABLE' })
+    expect(retryCalls).toBe(1)
+  })
 })

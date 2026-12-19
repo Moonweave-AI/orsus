@@ -90,11 +90,11 @@ export interface QqDedupStore {
 
 function createMemorySequenceStore(initialNowSeconds: number): QqSequenceStore {
   const perMessage = new Map<string, number>()
-  let lastGlobal = initialNowSeconds
+  let lastGlobal = Math.max(0, initialNowSeconds)
   return {
     next(msgId: string, nowSeconds: number): number {
       const prev = perMessage.get(msgId) ?? lastGlobal
-      const candidate = Math.max(prev, nowSeconds)
+      const candidate = Math.max(0, prev, nowSeconds)
       const nextValue = (candidate % MAX_MSG_SEQ) + 1
       lastGlobal = nextValue
       perMessage.set(msgId, nextValue)
@@ -107,7 +107,7 @@ function createMemorySequenceStore(initialNowSeconds: number): QqSequenceStore {
   }
 }
 
-function createMemoryDedupStore(maxEntries: number): QqDedupStore {
+function createMemoryDedupStore(maxEntries: number, clock: Clock): QqDedupStore {
   const seen = new Map<string, number>()
   const prune = (nowMs: number): void => {
     for (const [id, expiresAt] of seen) {
@@ -130,7 +130,7 @@ function createMemoryDedupStore(maxEntries: number): QqDedupStore {
       return true
     },
     add(messageId: string, expiresAtMs: number): void {
-      if (seen.size >= maxEntries) prune(Date.now())
+      if (!seen.has(messageId) && seen.size >= maxEntries) prune(clock.now().getTime())
       seen.delete(messageId)
       seen.set(messageId, expiresAtMs)
     },
@@ -229,6 +229,9 @@ export function createQqAdapter(options: QqAdapterOptions): ChannelAdapter {
       const nowSeconds = Math.floor(clock.now().getTime() / 1000)
       const msgSeq = sequences.next(delivery.inReplyTo, nowSeconds)
       for (let attempt = 0; ; attempt += 1) {
+        if (options.isActive?.() === false) {
+          throw new ChannelError('QQ bot adapter is unbound', 'CHANNEL_CREDENTIAL_UNAVAILABLE')
+        }
         const response = await requestPlatform({
           http,
           clock,
@@ -339,11 +342,36 @@ function inboundOf(data: unknown): InboundChannelMessage | undefined {
 export function createQqWebhook(
   options: QqWebhookOptions,
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
-  const dedup = options.dedupStore ?? createMemoryDedupStore(DEFAULT_DEDUP_MAX_ENTRIES)
+  const dedup = options.dedupStore ?? createMemoryDedupStore(DEFAULT_DEDUP_MAX_ENTRIES, options.clock)
   const dedupTtlMs = Math.max(1, options.dedupTtlSeconds ?? DEFAULT_DEDUP_TTL_SECONDS) * 1000
   const maxPending = Math.max(1, options.maxPendingIngest ?? DEFAULT_MAX_PENDING_INGEST)
   let pendingCount = 0
   let queue: Promise<void> = Promise.resolve()
+
+  const safeWarn = (message: string): void => {
+    try {
+      options.logger.warn(message)
+    } catch (_loggerError) {
+      // Logger failures must never stall the async admission queue or leak pending slots.
+    }
+  }
+
+  const safeDeleteDedup = (messageId: string): void => {
+    try {
+      dedup.delete(messageId)
+    } catch (_dedupError) {
+      safeWarn('channels: qq dedup release failed (unexpected error)')
+    }
+  }
+
+  const notifySettled = (messageId: string, status: 'admitted' | 'rejected' | 'error'): void => {
+    if (options.onAsyncSettled === undefined) return
+    try {
+      options.onAsyncSettled({ messageId, status })
+    } catch (_callbackError) {
+      safeWarn('channels: qq async settlement callback failed (unexpected error)')
+    }
+  }
 
   const enqueueIngest = (message: InboundChannelMessage, nowMs: number): boolean => {
     if (dedup.has(message.messageId, nowMs)) return true
@@ -351,24 +379,35 @@ export function createQqWebhook(
     dedup.add(message.messageId, nowMs + dedupTtlMs)
     pendingCount += 1
     const run = async (): Promise<void> => {
+      let status: 'admitted' | 'rejected' | 'error' = 'error'
       try {
-        await options.ingest(QQ_ADAPTER_ID, message)
-        options.onAsyncSettled?.({ messageId: message.messageId, status: 'admitted' })
-      } catch (error) {
-        if (error instanceof ChannelError) {
-          options.logger.warn(`channels: qq message was not admitted (${error.code})`)
-          options.onAsyncSettled?.({ messageId: message.messageId, status: 'rejected' })
+        if (options.isActive?.() === false) {
+          safeDeleteDedup(message.messageId)
+          safeWarn('channels: qq webhook skipped (adapter unbound)')
+          status = 'rejected'
         } else {
-          // Transient unexpected failures free the dedup key so QQ's retry can recover the message.
-          dedup.delete(message.messageId)
-          options.logger.warn('channels: qq webhook failed (unexpected error)')
-          options.onAsyncSettled?.({ messageId: message.messageId, status: 'error' })
+          await options.ingest(QQ_ADAPTER_ID, message)
+          status = 'admitted'
+        }
+      } catch (error) {
+        if (
+          error instanceof ChannelError
+          && (error.code === 'CHANNEL_MESSAGE_REJECTED' || error.code === 'CHANNEL_MESSAGE_INVALID')
+        ) {
+          status = 'rejected'
+          safeWarn(`channels: qq message was not admitted (${error.code})`)
+        } else {
+          // Transient errors (including retryable ChannelError codes) free dedup so QQ retries can recover.
+          status = 'error'
+          safeDeleteDedup(message.messageId)
+          safeWarn(`channels: qq webhook failed (${error instanceof ChannelError ? error.code : 'unexpected error'})`)
         }
       } finally {
         pendingCount -= 1
       }
+      notifySettled(message.messageId, status)
     }
-    queue = queue.then(run)
+    queue = queue.then(run, run)
     return true
   }
 
