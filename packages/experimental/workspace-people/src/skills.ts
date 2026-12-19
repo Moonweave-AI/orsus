@@ -97,47 +97,106 @@ async function applyDisabledSkillOverrides(
   })
 }
 
-async function verifyStagingRoot(homeDir: string, stagingRoot: string): Promise<boolean> {
+interface VerifiedStagingRoot {
+  readonly dev: string
+  readonly ino: string
+  readonly realStaging: string
+}
+
+interface CommittedTrashMarker {
+  readonly kind: typeof TRASH_MARKER_KIND
+  readonly version: 2
+  readonly entry: string
+  readonly dev: string
+  readonly ino: string
+}
+
+/** Fixed-length SHA-256 marker basename keeping marker names well under 255-byte filesystem limits even for 200-char skill IDs. */
+function trashMarkerName(entryName: string): string {
+  const digest = createHash('sha256').update(entryName).digest('hex')
+  return `.${digest}${TRASH_COMMITTED_SUFFIX}`
+}
+
+function sameRootId(a: VerifiedStagingRoot, b: VerifiedStagingRoot): boolean {
+  return a.dev === b.dev && a.ino === b.ino && a.realStaging === b.realStaging
+}
+
+async function matchesCommittedDirectory(candidatePath: string, dev: string, ino: string): Promise<boolean> {
+  const entryStat = await lstat(candidatePath, { bigint: true })
+  return !entryStat.isSymbolicLink()
+    && entryStat.isDirectory()
+    && entryStat.dev.toString() === dev
+    && entryStat.ino.toString() === ino
+}
+
+async function verifyStagingRoot(homeDir: string, stagingRoot: string): Promise<VerifiedStagingRoot | undefined> {
   try {
-    const stat = await lstat(stagingRoot)
-    if (stat.isSymbolicLink() || !stat.isDirectory()) return false
+    const stat = await lstat(stagingRoot, { bigint: true })
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined
     const [realHome, realStaging] = await Promise.all([realpath(homeDir), realpath(stagingRoot)])
-    return realStaging === join(realHome, TRASH_STAGING_DIRNAME)
+    if (realStaging !== join(realHome, TRASH_STAGING_DIRNAME)) return undefined
+    return { dev: stat.dev.toString(), ino: stat.ino.toString(), realStaging }
   } catch (_statError: unknown) {
     // Missing or unreadable staging root cannot be verified safe for staging or deletion.
-    return false
+    return undefined
   }
 }
 
-async function isCommittedTrashMarker(markerPath: string, entryName: string): Promise<boolean> {
+async function readCommittedTrashMarker(markerPath: string, markerFileName: string): Promise<CommittedTrashMarker | undefined> {
   try {
     const stat = await lstat(markerPath)
-    if (stat.isSymbolicLink() || !stat.isFile()) return false
+    if (stat.isSymbolicLink() || !stat.isFile()) return undefined
     const parsed: unknown = JSON.parse(await readFile(markerPath, 'utf8'))
-    return typeof parsed === 'object'
-      && parsed !== null
-      && 'kind' in parsed && parsed.kind === TRASH_MARKER_KIND
-      && 'version' in parsed && parsed.version === 1
-      && 'entry' in parsed && parsed.entry === entryName
+    if (
+      typeof parsed !== 'object'
+      || parsed === null
+      || !('kind' in parsed) || parsed.kind !== TRASH_MARKER_KIND
+      || !('version' in parsed) || parsed.version !== 2
+      || !('entry' in parsed) || typeof parsed.entry !== 'string'
+      || parsed.entry === '' || parsed.entry === '.' || parsed.entry === '..'
+      || parsed.entry.includes('/') || parsed.entry.includes('\\')
+      || !('dev' in parsed) || typeof parsed.dev !== 'string' || !/^\d+$/.test(parsed.dev)
+      || !('ino' in parsed) || typeof parsed.ino !== 'string' || !/^\d+$/.test(parsed.ino)
+    ) {
+      return undefined
+    }
+    if (markerFileName !== trashMarkerName(parsed.entry)) return undefined
+    return {
+      kind: TRASH_MARKER_KIND,
+      version: 2,
+      entry: parsed.entry,
+      dev: parsed.dev,
+      ino: parsed.ino,
+    }
   } catch (_markerError: unknown) {
     // Missing, unreadable, or malformed markers leave the entry untouched.
-    return false
+    return undefined
   }
 }
 
-async function writeTrashCommittedMarker(stagedTrashDir: string, entryName: string): Promise<string | undefined> {
-  const markerPath = `${stagedTrashDir}${TRASH_COMMITTED_SUFFIX}`
+async function writeTrashCommittedMarker(
+  stagingRoot: string,
+  stagedTrashDir: string,
+  entryName: string,
+): Promise<{ readonly markerPath: string; readonly dev: string; readonly ino: string } | undefined> {
   try {
-    await writeFile(markerPath, `${JSON.stringify({ kind: TRASH_MARKER_KIND, version: 1, entry: entryName })}\n`, 'utf8')
-    return markerPath
+    const stat = await lstat(stagedTrashDir, { bigint: true })
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return undefined
+    const dev = stat.dev.toString()
+    const ino = stat.ino.toString()
+    const markerPath = join(stagingRoot, trashMarkerName(entryName))
+    const payload: CommittedTrashMarker = { kind: TRASH_MARKER_KIND, version: 2, entry: entryName, dev, ino }
+    await writeFile(markerPath, `${JSON.stringify(payload)}\n`, 'utf8')
+    return { markerPath, dev, ino }
   } catch (_markerWriteError: unknown) {
-    // Without a committed marker, later sweeps intentionally leave the entry untouched rather than risking unowned data.
+    // Without a committed marker bound to directory identity, later sweeps intentionally leave the entry untouched.
     return undefined
   }
 }
 
 async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<void> {
-  if (!await verifyStagingRoot(homeDir, stagingRoot)) return
+  const rootId = await verifyStagingRoot(homeDir, stagingRoot)
+  if (rootId === undefined) return
   let entries: string[]
   try {
     entries = await readdir(stagingRoot)
@@ -148,26 +207,28 @@ async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<
   const resolvedRoot = resolve(stagingRoot)
   const entrySet = new Set(entries)
   for (const name of entries) {
-    if (name.endsWith(TRASH_COMMITTED_SUFFIX)) {
-      const targetName = name.slice(0, -TRASH_COMMITTED_SUFFIX.length)
-      const markerPath = join(stagingRoot, name)
-      if (!entrySet.has(targetName) && await isCommittedTrashMarker(markerPath, targetName)) {
-        try {
-          await rm(markerPath, { force: true })
-        } catch (_rmMarkerError: unknown) {
-          // Retain orphaned marker until cleanup succeeds.
-        }
+    if (!name.endsWith(TRASH_COMMITTED_SUFFIX)) continue
+    const markerPath = join(stagingRoot, name)
+    const marker = await readCommittedTrashMarker(markerPath, name)
+    if (marker === undefined) continue
+    const candidatePath = join(stagingRoot, marker.entry)
+    if (dirname(resolve(candidatePath)) !== resolvedRoot) continue
+    if (activeTrashStagePaths.has(resolve(candidatePath))) continue
+    if (!entrySet.has(marker.entry)) {
+      try {
+        const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
+        if (latestRoot === undefined || !sameRootId(rootId, latestRoot)) return
+        await rm(markerPath, { force: true })
+      } catch (_rmMarkerError: unknown) {
+        // Retain orphaned marker until cleanup succeeds.
       }
       continue
     }
-    const candidatePath = join(stagingRoot, name)
-    if (dirname(resolve(candidatePath)) !== resolvedRoot) continue
-    if (activeTrashStagePaths.has(resolve(candidatePath))) continue
-    const markerPath = `${candidatePath}${TRASH_COMMITTED_SUFFIX}`
-    if (!await isCommittedTrashMarker(markerPath, name)) continue
     try {
-      const entryStat = await lstat(candidatePath)
-      if (entryStat.isSymbolicLink()) continue
+      if (!await matchesCommittedDirectory(candidatePath, marker.dev, marker.ino)) continue
+      const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
+      if (latestRoot === undefined || !sameRootId(rootId, latestRoot)) return
+      if (!await matchesCommittedDirectory(candidatePath, marker.dev, marker.ino)) continue
       await rm(candidatePath, { recursive: true, force: true })
       await rm(markerPath, { force: true })
     } catch (_rmError: unknown) {
@@ -1014,14 +1075,15 @@ function registerSkillActions(
       const overrideUpdates = skillNameSlug === id
         ? [{ slug: id, disabled: false }]
         : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
+      let stagedRootId: VerifiedStagingRoot | undefined
       if (dirExisted) {
         await mkdir(stagingRoot, { recursive: true })
-        if (!await verifyStagingRoot(homeDir, stagingRoot)) {
+        stagedRootId = await verifyStagingRoot(homeDir, stagingRoot)
+        if (stagedRootId === undefined) {
           throw new Error(`Skill trash staging root "${stagingRoot}" is not a real directory contained within "${homeDir}"; refusing to stage deletion.`)
         }
         activeTrashStagePaths.add(stagedKey)
       }
-      let markerPath: string | undefined
       try {
         if (dirExisted) {
           await rename(skillDir, stagedTrashDir)
@@ -1034,16 +1096,22 @@ function registerSkillActions(
           }
           throw error
         }
-        if (dirExisted) {
-          markerPath = await writeTrashCommittedMarker(stagedTrashDir, stagedEntryName)
-          try {
-            const entryStat = await lstat(stagedTrashDir)
-            if (!entryStat.isSymbolicLink()) {
-              await rm(stagedTrashDir, { recursive: true, force: true })
-              if (markerPath !== undefined) await rm(markerPath, { force: true })
+        if (dirExisted && stagedRootId !== undefined) {
+          const marker = await writeTrashCommittedMarker(stagingRoot, stagedTrashDir, stagedEntryName)
+          if (marker !== undefined) {
+            try {
+              const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
+              if (
+                latestRoot !== undefined
+                && sameRootId(stagedRootId, latestRoot)
+                && await matchesCommittedDirectory(stagedTrashDir, marker.dev, marker.ino)
+              ) {
+                await rm(stagedTrashDir, { recursive: true, force: true })
+                await rm(marker.markerPath, { force: true })
+              }
+            } catch (cleanupError: unknown) {
+              ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
             }
-          } catch (cleanupError: unknown) {
-            ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
           }
         }
       } finally {

@@ -62,11 +62,11 @@ export interface PluginInstallerPorts {
    */
   presets(): PresetPort | undefined
   /**
-   * Optional pre-mutation lookup returning the unique active Resident and Space that own `sessionId`.
+   * Required pre-mutation lookup returning the unique active Resident and Space that own `sessionId`.
    * @param sessionId - requesting agent session id.
-   * @returns unique owning `{ residentId, spaceId }`, or `undefined` when no resident surface is mounted.
+   * @returns unique owning `{ residentId, spaceId }`, or `undefined` when no resident surface is available.
    */
-  resolveAgentSpace?(sessionId: string): ResolvedAgentOwner | undefined
+  resolveAgentSpace(sessionId: string): ResolvedAgentOwner | undefined
   /**
    * Optional callback that grants declared plugin targets to active Residents after installation succeeds.
    * @param targets - declared plugin module/bundle targets installed by this request.
@@ -168,16 +168,21 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
           zh: `安装插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
         })
       }
+      // Snapshot approver before any await so caller-side mutations cannot redirect grants or drafts.
+      const pinnedRequest: InstallRequest = {
+        ...request,
+        approver: Object.freeze({ kind: request.approver.kind, id: request.approver.id }),
+      }
       const manager = ports.manager()
       const presets = ports.presets()
-      if (manager === undefined || (request.scope === 'agent' && presets === undefined)) {
+      if (manager === undefined || (pinnedRequest.scope === 'agent' && presets === undefined)) {
         throw installFailure('CAPABILITY_INSTALL_FAILED', {
           en: 'The plugin manager or the agent preset registry is not available; nothing was installed.',
           zh: '插件管理器或智能体预设注册表不可用，未安装任何内容。',
         })
       }
-      const { name, version, digest } = request.entry
-      const grantKey = grantKeyOf(request)
+      const { name, version, digest } = pinnedRequest.entry
+      const grantKey = grantKeyOf(pinnedRequest)
       // Enforce pending-grant version/pin equality before selecting any activation or reuse branch.
       const pendingGrant = pendingGrants.get(grantKey)
       if (pendingGrant !== undefined && (pendingGrant.version !== version || pendingGrant.digest !== digest)) {
@@ -185,16 +190,22 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       }
       // Resolve and pin the unique owning resident and space before placing bundles or mounting overlays.
       let resolvedOwner: ResolvedAgentOwner | undefined
-      if (request.scope === 'agent' && ports.resolveAgentSpace !== undefined) {
-        resolvedOwner = ports.resolveAgentSpace(request.agent.id)
+      if (pinnedRequest.scope === 'agent') {
+        if (typeof ports.resolveAgentSpace !== 'function') {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped install of ${name} requires an owner resolver for session '${pinnedRequest.agent.id}'.`,
+            zh: `智能体范围安装 ${name} 需要为会话 '${pinnedRequest.agent.id}' 提供所属常驻智能体解析器。`,
+          })
+        }
+        resolvedOwner = ports.resolveAgentSpace(pinnedRequest.agent.id)
         if (resolvedOwner === undefined) {
           throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of ${name} requires an unambiguous active resident owner for session '${request.agent.id}'.`,
-            zh: `智能体范围安装 ${name} 需要为会话 '${request.agent.id}' 解析出唯一的活跃常驻智能体。`,
+            en: `Agent-scoped install of ${name} requires an unambiguous active resident owner for session '${pinnedRequest.agent.id}'.`,
+            zh: `智能体范围安装 ${name} 需要为会话 '${pinnedRequest.agent.id}' 解析出唯一的活跃常驻智能体。`,
           })
         }
       }
-      const own = mounted.get(request.agent)?.has(name) === true
+      const own = mounted.get(pinnedRequest.agent)?.has(name) === true
       const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
       signal.throwIfAborted()
       if (own || existing?.enabled === true) {
@@ -212,7 +223,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
           } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
             throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
           }
-          const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), request, resolvedOwner)
+          const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), pinnedRequest, resolvedOwner)
           if (outcome?.status === 'pending-approval') {
             pendingGrants.set(grantKey, { version, digest })
             throw pendingApprovalError(name, version, outcome.pendingDraftIds)
@@ -237,7 +248,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       }
       let installedVersion = existing?.version
       if (placed) {
-        installedVersion = await place(manager, request, signal)
+        installedVersion = await place(manager, pinnedRequest, signal)
       } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
         throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
       }
@@ -253,10 +264,10 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         await rollback()
         throw signal.reason
       }
-      const previousMounted = mounted.get(request.agent)
+      const previousMounted = mounted.get(pinnedRequest.agent)
       let enabledExisting = false
-      if (request.scope === 'agent') {
-        await mount(manager, presets as PresetPort, request, mounted, rollback, signal)
+      if (pinnedRequest.scope === 'agent') {
+        await mount(manager, presets as PresetPort, pinnedRequest, mounted, rollback, signal)
       } else if (!placed) {
         await enableExisting(manager, name, signal)
         enabledExisting = true
@@ -264,13 +275,16 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       if (ports.grantResidents !== undefined) {
         let grantOutcome: ResidentGrantOutcome | void
         try {
-          grantOutcome = await ports.grantResidents(declaredTargetsOf(manager, name), request, resolvedOwner)
+          grantOutcome = await ports.grantResidents(declaredTargetsOf(manager, name), pinnedRequest, resolvedOwner)
         } catch (error: unknown) {
-          if (request.scope === 'agent') {
+          if (pinnedRequest.scope === 'agent') {
             const restored = previousMounted === undefined ? undefined : { isolate: [], rows: [...previousMounted.values()].flat() }
-            if (previousMounted === undefined) mounted.delete(request.agent)
-            else mounted.set(request.agent, previousMounted)
-            await restoreActivation(name, () => (presets as PresetPort).overlay(request.agent.ctx, restored, CAPABILITY_OVERLAY_LAYER))
+            if (previousMounted === undefined) mounted.delete(pinnedRequest.agent)
+            else mounted.set(pinnedRequest.agent, previousMounted)
+            await restoreActivation(
+              name,
+              () => (presets as PresetPort).overlay(pinnedRequest.agent.ctx, restored, CAPABILITY_OVERLAY_LAYER),
+            )
           } else if (enabledExisting) {
             await restoreActivation(name, async () => {
               const disabled = await manager.setBundleEnabled(name, false)
@@ -438,7 +452,7 @@ export interface ResidentGrantScope {
 
 /** Structural subset of `ctx.residents` used to grant installed plugin targets, MCP servers, and skills to active Residents. */
 export interface ResidentGrantPort {
-  resolveAgentSpace?(sessionId: string): { readonly residentId: string; readonly spaceId: string }
+  resolveAgentSpace(sessionId: string): ResolvedAgentOwner | undefined
   grantPlugins(targets: readonly string[], spaceId?: string, scope?: ResidentGrantScope): Promise<ResidentGrantOutcome | void>
   grantMcpServer(serverName: string, spaceId?: string, scope?: ResidentGrantScope): Promise<ResidentGrantOutcome | void>
   grantSkill(skillSlug: string, spaceId?: string, scope?: ResidentGrantScope): Promise<ResidentGrantOutcome | void>
@@ -486,10 +500,10 @@ export interface CanonicalInstallerPorts {
    */
   defaultApproverId(): string | undefined
   /**
-   * Optional resident charter grant bridge.
-   * @returns resident grant port, or `undefined`.
+   * Required resident charter grant bridge.
+   * @returns resident grant port, or `undefined` when unavailable.
    */
-  residentGrants?(): ResidentGrantPort | undefined
+  residentGrants(): ResidentGrantPort | undefined
   /**
    * Optional explicit `$ORSUS_HOME` override for tests.
    * @returns resolved home directory override, or `undefined`.
@@ -693,24 +707,34 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const approverId = request.approver.id
+      const grants = ports.residentGrants()
       const workspace = ports.workspaceDomain()
       let spaceId = ports.defaultSpaceId()
-      let resolvedOwner: ResolvedAgentOwner | undefined
+      let grantScope: ResidentGrantScope = { approverId }
+      let agentGrants: ResidentGrantPort | undefined
       if (request.scope === 'agent') {
         // Resolve and pin the session's owning resident and space before any workspace or config mutation.
-        const grants = ports.residentGrants?.()
-        if (grants?.resolveAgentSpace !== undefined) {
-          resolvedOwner = grants.resolveAgentSpace(request.agent.id)
-          spaceId = resolvedOwner.spaceId
+        if (grants === undefined || typeof grants.resolveAgentSpace !== 'function') {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped install of MCP server ${request.entry.name} requires an owner resolver for session '${request.agent.id}'.`,
+            zh: `智能体范围安装 MCP 服务器 ${request.entry.name} 需要为会话 '${request.agent.id}' 提供所属常驻智能体解析器。`,
+          })
         }
+        const resolvedOwner = grants.resolveAgentSpace(request.agent.id)
+        if (resolvedOwner === undefined) {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped install of MCP server ${request.entry.name} requires an active resident owner for session '${request.agent.id}'.`,
+            zh: `智能体范围安装 MCP 服务器 ${request.entry.name} 需要会话 '${request.agent.id}' 的活跃常驻智能体。`,
+          })
+        }
+        spaceId = resolvedOwner.spaceId
+        grantScope = { approverId, residentId: resolvedOwner.residentId }
+        agentGrants = grants
       }
-      const grantScope: ResidentGrantScope = request.scope === 'deployment'
-        ? { approverId }
-        : resolvedOwner !== undefined
-          ? { approverId, residentId: resolvedOwner.residentId }
-          : { approverId, sessionId: request.agent.id }
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
+        const connectorId = `mcp:${serverName}`
+        const existedBefore = workspace.get?.('plugin', connectorId, actor) !== undefined
         const outcome = await workspace.act(
           'installExtensionFromSource',
           { source, name: serverName, grantAgents: request.scope === 'deployment' },
@@ -719,12 +743,20 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         )
         signal.throwIfAborted()
         if (outcome.ok) {
-          if (request.scope === 'agent') {
-            assertGrantCompleted(
-              await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId, grantScope),
-              request.entry.name,
-              request.entry.version,
-            )
+          if (agentGrants !== undefined) {
+            let grantOutcome: ResidentGrantOutcome | void
+            try {
+              grantOutcome = await agentGrants.grantMcpServer(serverName, spaceId, grantScope)
+            } catch (error: unknown) {
+              if (!existedBefore) {
+                await restoreActivation(serverName, async () => {
+                  const undo = await workspace.act('removePlugin', { id: connectorId }, actor, { force: true })
+                  if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+                })
+              }
+              throw error
+            }
+            assertGrantCompleted(grantOutcome, request.entry.name, request.entry.version)
           }
           return { packageName: request.entry.name, version: request.entry.version }
         }
@@ -760,7 +792,7 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         await editor.addEntry({ id: entryId, name: MCP_CLIENT_MODULE, config })
         addedEntry = true
         signal.throwIfAborted()
-        grantOutcome = await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId, grantScope)
+        grantOutcome = await grants?.grantMcpServer(serverName, spaceId, grantScope)
       } catch (error: unknown) {
         if (addedEntry) {
           await restoreActivation(serverName, () => editor.removeEntry(entryId))
@@ -808,27 +840,36 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       }
       const approverId = request.approver.id
       const skillSlug = sanitizeSkillSlug(entry.name)
+      const grants = ports.residentGrants()
       const workspace = ports.workspaceDomain()
       let spaceId = ports.defaultSpaceId()
-      let resolvedOwner: ResolvedAgentOwner | undefined
+      let grantScope: ResidentGrantScope = { approverId }
+      let agentGrants: ResidentGrantPort | undefined
       if (request.scope === 'agent') {
         // Resolve and pin the session's owning resident and space before any workspace or SKILL.md mutation.
-        const grants = ports.residentGrants?.()
-        if (grants?.resolveAgentSpace !== undefined) {
-          resolvedOwner = grants.resolveAgentSpace(request.agent.id)
-          spaceId = resolvedOwner.spaceId
+        if (grants === undefined || typeof grants.resolveAgentSpace !== 'function') {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped install of skill ${entry.name} requires an owner resolver for session '${request.agent.id}'.`,
+            zh: `智能体范围安装技能 ${entry.name} 需要为会话 '${request.agent.id}' 提供所属常驻智能体解析器。`,
+          })
         }
+        const resolvedOwner = grants.resolveAgentSpace(request.agent.id)
+        if (resolvedOwner === undefined) {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped install of skill ${entry.name} requires an active resident owner for session '${request.agent.id}'.`,
+            zh: `智能体范围安装技能 ${entry.name} 需要会话 '${request.agent.id}' 的活跃常驻智能体。`,
+          })
+        }
+        spaceId = resolvedOwner.spaceId
+        grantScope = { approverId, residentId: resolvedOwner.residentId }
+        agentGrants = grants
       }
-      const grantScope: ResidentGrantScope = request.scope === 'deployment'
-        ? { approverId }
-        : resolvedOwner !== undefined
-          ? { approverId, residentId: resolvedOwner.residentId }
-          : { approverId, sessionId: request.agent.id }
       const externalSpec = entry.installTarget?.spec.trim()
 
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
         if (externalSpec !== undefined && externalSpec !== '') {
+          const existedBefore = workspace.get?.('skill', skillSlug, actor) !== undefined
           const outcome = await workspace.act(
             'installExtensionFromSource',
             { source: externalSpec, name: skillSlug, grantAgents: request.scope === 'deployment' },
@@ -837,12 +878,20 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           )
           signal.throwIfAborted()
           if (outcome.ok) {
-            if (request.scope === 'agent') {
-              assertGrantCompleted(
-                await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId, grantScope),
-                entry.name,
-                entry.version,
-              )
+            if (agentGrants !== undefined) {
+              let grantOutcome: ResidentGrantOutcome | void
+              try {
+                grantOutcome = await agentGrants.grantSkill(skillSlug, spaceId, grantScope)
+              } catch (error: unknown) {
+                if (!existedBefore) {
+                  await restoreActivation(skillSlug, async () => {
+                    const undo = await workspace.act('deleteSkill', { id: skillSlug }, actor, { force: true })
+                    if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+                  })
+                }
+                throw error
+              }
+              assertGrantCompleted(grantOutcome, entry.name, entry.version)
             }
             return { packageName: entry.name, version: entry.version }
           }
@@ -863,11 +912,19 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const outcome = await workspace.act(actionName, payload, actor, { force: true })
         signal.throwIfAborted()
         if (outcome.ok) {
-          assertGrantCompleted(
-            await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId, grantScope),
-            entry.name,
-            entry.version,
-          )
+          let grantOutcome: ResidentGrantOutcome | void
+          try {
+            grantOutcome = await grants?.grantSkill(skillSlug, spaceId, grantScope)
+          } catch (error: unknown) {
+            if (actionName === 'createSkill') {
+              await restoreActivation(skillSlug, async () => {
+                const undo = await workspace.act('deleteSkill', { id: skillSlug }, actor, { force: true })
+                if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+              })
+            }
+            throw error
+          }
+          assertGrantCompleted(grantOutcome, entry.name, entry.version)
           return { packageName: entry.name, version: entry.version }
         }
         const reason = outcomeReason(outcome.reason)
@@ -919,7 +976,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         signal.throwIfAborted()
         ports.emitSkillReload(skillPath)
         ports.emitSkillReload(disabledFile)
-        grantOutcome = await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId, grantScope)
+        grantOutcome = await grants?.grantSkill(skillSlug, spaceId, grantScope)
       } catch (error: unknown) {
         if (wroteSkill) {
           if (priorSkill === undefined) await rm(skillPath, { force: true })
@@ -977,10 +1034,16 @@ function resolveTargetResidents(
   if (scope?.residentId !== undefined) {
     const exact = residents.get(scope.residentId)
     if (exact === undefined || exact.state !== 'active') {
-      throw new Error(`Capability grant target resident '${scope.residentId}' is not active or does not exist.`)
+      throw installFailure('CAPABILITY_SCOPE_DENIED', {
+        en: `Capability grant target resident '${scope.residentId}' is not active or does not exist.`,
+        zh: `能力授权目标常驻智能体 '${scope.residentId}' 不存在或未处于活跃状态。`,
+      })
     }
     if (spaceId !== undefined && exact.charter.personaPage.spaceId !== spaceId) {
-      throw new Error(`Capability grant target resident '${scope.residentId}' is outside space '${spaceId}'.`)
+      throw installFailure('CAPABILITY_SCOPE_DENIED', {
+        en: `Capability grant target resident '${scope.residentId}' is outside space '${spaceId}'.`,
+        zh: `能力授权目标常驻智能体 '${scope.residentId}' 不属于空间 '${spaceId}'。`,
+      })
     }
     return [exact]
   }
@@ -992,15 +1055,24 @@ function resolveTargetResidents(
       const current = residents.get(item.id)
       if (current === undefined || current.state !== 'active') continue
       if (spaceId !== undefined && current.charter.personaPage.spaceId !== spaceId) {
-        throw new Error(`Capability grant session '${scope.sessionId}' belongs to resident '${current.id}' outside space '${spaceId}'.`)
+        throw installFailure('CAPABILITY_SCOPE_DENIED', {
+          en: `Capability grant session '${scope.sessionId}' belongs to resident '${current.id}' outside space '${spaceId}'.`,
+          zh: `能力授权会话 '${scope.sessionId}' 所属常驻智能体 '${current.id}' 不属于空间 '${spaceId}'。`,
+        })
       }
       matches.push(current)
     }
     if (matches.length > 1) {
-      throw new Error(`Capability grant session '${scope.sessionId}' matched multiple active residents (${matches.map(match => match.id).join(', ')}).`)
+      throw installFailure('CAPABILITY_SCOPE_DENIED', {
+        en: `Capability grant session '${scope.sessionId}' matched multiple active residents (${matches.map(match => match.id).join(', ')}).`,
+        zh: `能力授权会话 '${scope.sessionId}' 匹配到多个活跃常驻智能体（${matches.map(match => match.id).join(', ')}）。`,
+      })
     }
     if (matches.length === 1) return matches
-    throw new Error(`Capability grant session '${scope.sessionId}' did not resolve to any active resident thread.`)
+    throw installFailure('CAPABILITY_SCOPE_DENIED', {
+      en: `Capability grant session '${scope.sessionId}' did not resolve to any active resident thread.`,
+      zh: `能力授权会话 '${scope.sessionId}' 未解析到任何活跃常驻智能体线程。`,
+    })
   }
   const targets: ResidentRecordLike[] = []
   for (const item of residents.list()) {
@@ -1031,7 +1103,10 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
     const residents = readResidents()
     if (residents === undefined || typeof residents.amendCharter !== 'function') {
       if (scope?.residentId !== undefined || scope?.sessionId !== undefined) {
-        throw new Error('Capability grant for an agent-scoped resident requires residents service with amendCharter.')
+        throw installFailure('CAPABILITY_SCOPE_DENIED', {
+          en: 'Capability grant for an agent-scoped resident requires residents service with amendCharter.',
+          zh: '智能体范围的能力授权需要提供支持 amendCharter 的常驻智能体服务。',
+        })
       }
       return { status: 'granted', amendedCount: 0, pendingDraftIds: [] }
     }
@@ -1043,11 +1118,17 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       if (nextCaps === undefined) continue
       const principal = scope?.approverId
       if (principal === undefined || principal.trim() === '') {
-        throw new Error(`Capability grant for '${current.id}' requires an explicit authenticated human approver principal.`)
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `Capability grant for '${current.id}' requires an explicit authenticated human approver principal.`,
+          zh: `为 '${current.id}' 授权能力需要显式且已验证的人类审批人身份。`,
+        })
       }
       const inbox = ctx.get('humanInbox')
       if (inbox === undefined || typeof inbox.post !== 'function') {
-        throw new Error(`Capability grant for '${current.id}' requires genuine human approval in Human Inbox (service unavailable).`)
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `Capability grant for '${current.id}' requires genuine human approval in Human Inbox (service unavailable).`,
+          zh: `为 '${current.id}' 授权能力需要人工收件箱中的真实审批（服务不可用）。`,
+        })
       }
       const amendment = { capabilities: nextCaps }
       const amendmentDigest = createHash('sha256').update(canonicalizeJson(amendment)).digest('hex')
@@ -1120,16 +1201,25 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
     resolveAgentSpace(sessionId: string): { readonly residentId: string; readonly spaceId: string } {
       const residents = readResidents()
       if (residents === undefined) {
-        throw new Error(`Capability grant session '${sessionId}' cannot be resolved because residents service is unavailable.`)
+        throw installFailure('CAPABILITY_SCOPE_DENIED', {
+          en: `Capability grant session '${sessionId}' cannot be resolved because residents service is unavailable.`,
+          zh: `由于常驻智能体服务不可用，无法解析能力授权会话 '${sessionId}'。`,
+        })
       }
       const matches = resolveTargetResidents(residents, undefined, { sessionId })
       const first = matches[0]
       if (first === undefined) {
-        throw new Error(`Capability grant session '${sessionId}' did not resolve to any active resident.`)
+        throw installFailure('CAPABILITY_SCOPE_DENIED', {
+          en: `Capability grant session '${sessionId}' did not resolve to any active resident.`,
+          zh: `能力授权会话 '${sessionId}' 未解析到任何活跃常驻智能体。`,
+        })
       }
       const targetSpace = first.charter.personaPage.spaceId
       if (matches.some(match => match.charter.personaPage.spaceId !== targetSpace)) {
-        throw new Error(`Capability grant session '${sessionId}' belongs to active residents in multiple spaces.`)
+        throw installFailure('CAPABILITY_SCOPE_DENIED', {
+          en: `Capability grant session '${sessionId}' belongs to active residents in multiple spaces.`,
+          zh: `能力授权会话 '${sessionId}' 属于多个空间中的活跃常驻智能体。`,
+        })
       }
       return { residentId: first.id, spaceId: targetSpace }
     },

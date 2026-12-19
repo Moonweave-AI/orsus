@@ -746,7 +746,10 @@ export class SkillRegistry extends Service {
       match.provider.get(match.candidate, options),
       options.signal,
     )
-    if (definition === undefined) return undefined
+    if (definition === undefined) {
+      this.invalidateEntry(match)
+      return undefined
+    }
     validateDefinition(definition)
     if (definition.name !== match.candidate.name) {
       this.invalidateEntry(match)
@@ -771,7 +774,11 @@ export class SkillRegistry extends Service {
     throwIfAborted(options.signal)
     const match = collected.entries.get(name)
     if (match?.provider.readResource === undefined) return undefined
-    return await waitWithAbort(match.provider.readResource(match.candidate, relativePath, options), options.signal)
+    const text = await waitWithAbort(match.provider.readResource(match.candidate, relativePath, options), options.signal)
+    if (text === undefined) {
+      this.invalidateEntry(match)
+    }
+    return text
   }
 
   /**

@@ -9,7 +9,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -326,18 +326,32 @@ export function defaultUnreconciledTasksPath(serverName: string): string {
   return join(base, 'mcp', 'unreconciled-tasks', `${encodeURIComponent(serverName)}.json`)
 }
 
+function isEnoentError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
 /**
  * Create an atomic JSON-file-backed {@link McpUnreconciledTaskStore}.
- * Fails closed if an existing ledger file is unreadable or malformed so unknown remote outcomes are never forgotten.
+ * Fails closed if an existing ledger file is unreadable, inaccessible, or malformed so unknown remote outcomes are never forgotten.
  * @param filePath - absolute path where unresolved task records are stored.
  * @returns durable store safe across reconnects and process restarts.
  */
 export function createFileUnreconciledTaskStore(filePath: string): McpUnreconciledTaskStore {
   const loadAll = (): McpUnreconciledTask[] => {
-    if (!existsSync(filePath)) return []
+    let raw: string
+    try {
+      raw = readFileSync(filePath, 'utf8')
+    } catch (error: unknown) {
+      if (isEnoentError(error)) return []
+      throw new McpTaskError(
+        'MCP_TASK_OUTCOME_UNKNOWN',
+        `Failed to read unreconciled MCP task ledger at "${filePath}"; refusing to assume remote tasks settled`,
+        { cause: error },
+      )
+    }
     let parsed: unknown
     try {
-      parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+      parsed = JSON.parse(raw)
     } catch (error: unknown) {
       throw new McpTaskError(
         'MCP_TASK_OUTCOME_UNKNOWN',
@@ -365,7 +379,11 @@ export function createFileUnreconciledTaskStore(filePath: string): McpUnreconcil
   }
   const writeAll = (entries: readonly McpUnreconciledTask[]): void => {
     if (entries.length === 0) {
-      if (existsSync(filePath)) unlinkSync(filePath)
+      try {
+        unlinkSync(filePath)
+      } catch (error: unknown) {
+        if (!isEnoentError(error)) throw error
+      }
       return
     }
     mkdirSync(dirname(filePath), { recursive: true })
@@ -475,6 +493,9 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     disconnectRecorded: boolean
   }>()
   const store = options.unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(serverName))
+  // Validate the durable ledger on connect so malformed or inaccessible storage fails reconnect
+  // without copying healthy persisted records into supervisor memory.
+  store.list(serverName)
   // Supervisor memory holds ONLY records whose durable store.record() threw, so clearing durable records unblocks reconnects.
   const failedMemory = options.memoryUnreconciled ?? new Map<string, McpUnreconciledTask>()
 

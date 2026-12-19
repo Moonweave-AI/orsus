@@ -10,6 +10,7 @@ import { capabilityEntryId } from '../src/ids.ts'
 import {
   Config, createCapabilityCatalogPlugin, type CapabilityError,
 } from '../src/index.ts'
+import { installFailure } from '../src/errors.ts'
 import { planDigest } from '../src/plan-digest.ts'
 import { fetchTransport } from '../src/transport.ts'
 import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
@@ -369,6 +370,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     const installer = createPluginInstaller({
       manager: () => manager,
       presets: () => undefined,
+      resolveAgentSpace: () => undefined,
       grantResidents: (targets, req) => bridge.grantPlugins(
         targets,
         undefined,
@@ -408,6 +410,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       defaultSpaceId: () => 'sp-1',
       defaultApproverId: () => 'owner-1',
       residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'sp-1' }),
         grantPlugins: async () => undefined,
         grantMcpServer: async () => ({ status: 'pending-approval', amendedCount: 0, pendingDraftIds: ['draft-mcp'] }),
         grantSkill: async () => undefined,
@@ -431,6 +434,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
         defaultSpaceId: () => 'sp-1',
         defaultApproverId: () => 'owner-1',
         residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'sp-1' }),
           grantPlugins: async () => undefined,
           grantMcpServer: async () => undefined,
           grantSkill: async () => ({ status: 'pending-approval', amendedCount: 0, pendingDraftIds: ['draft-skill'] }),
@@ -607,6 +611,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     const installer = createPluginInstaller({
       manager: () => manager,
       presets: () => undefined,
+      resolveAgentSpace: () => undefined,
       grantResidents: async () => {
         if (!approved) return { status: 'pending-approval', amendedCount: 0, pendingDraftIds: ['draft-v1'] }
         await amendCharter()
@@ -678,6 +683,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     const replaceInstaller = createPluginInstaller({
       manager: () => replaceManager,
       presets: () => ({ overlay: async () => { mountCalls.push(1) } }),
+      resolveAgentSpace: () => ({ residentId: 'res-pin', spaceId: 'sp-1' }),
       grantResidents: async () => {
         if (!approved) return { status: 'pending-approval', amendedCount: 0, pendingDraftIds: ['draft-pinA'] }
         await amendCharter()
@@ -740,26 +746,26 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     const installer = createPluginInstaller({
       manager: () => manager,
       presets: () => ({ overlay }),
-      resolveAgentSpace: sessionId => bridge.resolveAgentSpace?.(sessionId),
+      resolveAgentSpace: sessionId => bridge.resolveAgentSpace(sessionId),
       grantResidents: (targets, req) => bridge.grantPlugins(targets, undefined, {
         ...(req.approver?.id === undefined ? {} : { approverId: req.approver.id }),
         sessionId: req.agent.id,
       }),
     })
 
-    // Unresolvable session fails BEFORE installBundle or overlay mount.
+    // Unresolvable session fails BEFORE installBundle or overlay mount with CAPABILITY_SCOPE_DENIED.
     await expect(installer.install({ entry: ENTRY, scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' } }, new AbortController().signal))
-      .rejects.toThrow(/did not resolve to any active resident thread/i)
+      .rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED', message: expect.stringMatching(/did not resolve to any active resident thread/i) as string })
     expect(installBundle).not.toHaveBeenCalled()
     expect(overlay).not.toHaveBeenCalled()
 
-    // Bare resident ID without a matching thread is rejected.
+    // Bare resident ID without a matching thread is rejected with CAPABILITY_SCOPE_DENIED.
     await expect(bridge.grantPlugins(['@test/plugin'], undefined, { approverId: 'owner-a', sessionId: 'res-a' }))
-      .rejects.toThrow(/did not resolve to any active resident thread/i)
+      .rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED', message: expect.stringMatching(/did not resolve to any active resident thread/i) as string })
 
-    // Duplicate cross-space thread is rejected instead of posting two drafts.
+    // Duplicate cross-space thread is rejected with CAPABILITY_SCOPE_DENIED instead of posting two drafts.
     await expect(bridge.grantPlugins(['@test/plugin'], undefined, { approverId: 'owner-a', sessionId: 'dup-session' }))
-      .rejects.toThrow(/matched multiple active residents/i)
+      .rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED', message: expect.stringMatching(/matched multiple active residents/i) as string })
   })
 
   it('rejects agent-scoped install without residents, rolls back mid-install withdrawal, and pins owner across A->B flips (Q02-07)', async () => {
@@ -768,7 +774,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     }))
     const removeBundle = vi.fn(async () => ({ changed: true, application: 'applied' as const, stage: 'remove' as const, target: 'diagram-kit' }))
     const overlay = vi.fn(async () => undefined)
-    let listBundlesImpl = async () => [] as { name: string; installed: boolean; enabled: boolean; version: string }[]
+    let listBundlesImpl: PluginManagerPort['listBundles'] = async () => []
     const manager: PluginManagerPort = {
       listBundles: () => listBundlesImpl(),
       installBundle,
@@ -803,7 +809,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       approver: { kind: 'human' as const, id: 'owner-a' }, requestId: 'req-1' as never, planDigest: planDigest(plan),
     })
 
-    // 1. Neither residents nor workspaceDomain mounted: fails BEFORE listBundles/installBundle/overlay.
+    // 1. Neither residents nor workspaceDomain mounted: fails closed with CAPABILITY_SCOPE_DENIED BEFORE listBundles/installBundle/overlay.
     const noResCtx = await bootCatalog()
     const listSpy = vi.spyOn(manager, 'listBundles')
     try {
@@ -812,8 +818,8 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       const err1 = await captureErr(
         noResCtx.capabilityInstalls.install(plan, agent, approveFor(plan), new AbortController().signal),
       )
-      expect(err1.code).toBe('CAPABILITY_INSTALL_FAILED')
-      expect(String(err1.cause)).toMatch(/residents service is unavailable/i)
+      expect(err1.code).toBe('CAPABILITY_SCOPE_DENIED')
+      expect(err1.message).toMatch(/residents service is unavailable/i)
       expect(listSpy).not.toHaveBeenCalled()
       expect(installBundle).not.toHaveBeenCalled()
       expect(overlay).not.toHaveBeenCalled()
@@ -821,9 +827,9 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       await noResCtx.fiber.dispose()
     }
 
-    // 2. Ownership flip A -> B during listBundles: draft stays pinned to A (0 drafts for B).
+    // 2. Ownership flip A -> B AND caller-owned approver mutation during listBundles: draft stays pinned to A and original approver.
     const flipCtx = await bootCatalog()
-    const posted: { spaceId?: string; title?: string }[] = []
+    const posted: { spaceId?: string; title?: string; to?: string[] }[] = []
     let owner = 'res-a'
     const resA = {
       id: 'res-a', name: 'Alpha', state: 'active', charterRevision: 1,
@@ -842,24 +848,34 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     } as never)
     flipCtx.provide('humanInbox' as never, {
       list: () => ({ items: [], total: 0 }),
-      post: async (draft: { spaceId?: string; title?: string }) => { posted.push(draft); return { id: 'draft-a', state: 'open', ...draft } },
+      post: async (draft: { spaceId?: string; title?: string; to?: string[] }) => { posted.push(draft); return { id: 'draft-a', state: 'open', ...draft } },
       audit: () => [],
     } as never)
-    listBundlesImpl = async () => { owner = 'res-b'; return [] }
+    const mutableApprover = { kind: 'human' as const, id: 'owner-a' }
+    listBundlesImpl = async () => {
+      owner = 'res-b'
+      mutableApprover.id = 'attacker-b'
+      return []
+    }
     try {
       const plan = await planFor(flipCtx, flipAgent)
       const err2 = await captureErr(
-        flipCtx.capabilityInstalls.install(plan, flipAgent, approveFor(plan), new AbortController().signal),
+        flipCtx.capabilityInstalls.install(
+          plan,
+          flipAgent,
+          { approver: mutableApprover, requestId: 'req-1', planDigest: planDigest(plan) },
+          new AbortController().signal,
+        ),
       )
       expect(err2.code).toBe('CAPABILITY_APPROVAL_REQUIRED')
       expect(posted).toHaveLength(1)
-      expect(posted[0]).toMatchObject({ spaceId: 'sp-a', title: 'Alpha' })
+      expect(posted[0]).toMatchObject({ spaceId: 'sp-a', title: 'Alpha', to: ['owner-a'] })
     } finally {
       await flipCtx.fiber.dispose()
     }
     listBundlesImpl = async () => []
 
-    // 3. Residents service withdrawn during listBundles: fails closed and rolls back overlay + bundle.
+    // 3. Residents service withdrawn during listBundles: fails closed with CAPABILITY_SCOPE_DENIED and rolls back overlay + bundle.
     const withdrawCtx = await bootCatalog()
     let residentsAlive = true
     const { agent: withdrawAgent } = fakeAgent()
@@ -886,11 +902,84 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       const err3 = await captureErr(
         withdrawCtx.capabilityInstalls.install(plan, withdrawAgent, approveFor(plan), new AbortController().signal),
       )
-      expect(err3.code).toBe('CAPABILITY_INSTALL_FAILED')
-      expect(String(err3.cause)).toMatch(/residents service/i)
+      expect(err3.code).toBe('CAPABILITY_SCOPE_DENIED')
+      expect(err3.message).toMatch(/residents service/i)
       expect(removeBundle).toHaveBeenCalledOnce()
     } finally {
       await withdrawCtx.fiber.dispose()
     }
+  })
+
+  it('rolls back canonical workspace MCP and skill actions when resident grant fails after action commit (Q02-07)', async () => {
+    const installedConnectors = new Set<string>()
+    const installedSkills = new Set<string>()
+    const actions: string[] = []
+    const workspace = {
+      get: (kind: string, id: string) => (
+        (kind === 'plugin' && installedConnectors.has(id)) || (kind === 'skill' && installedSkills.has(id))
+          ? { id }
+          : undefined
+      ),
+      act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+        actions.push(`${name}:${String(input['id'] ?? input['name'])}`)
+        if (name === 'installExtensionFromSource' && typeof input['source'] === 'string' && input['source'].includes('/mcp')) {
+          installedConnectors.add(`mcp:${String(input['name'])}`)
+        } else if (name === 'removePlugin') {
+          installedConnectors.delete(String(input['id']))
+        } else if (name === 'createSkill') {
+          installedSkills.add(String(input['name']))
+        } else if (name === 'deleteSkill') {
+          installedSkills.delete(String(input['id']))
+        }
+        return { ok: true }
+      }),
+    }
+    const failingGrant = () => installFailure('CAPABILITY_SCOPE_DENIED', { en: 'resident withdrawn', zh: '常驻智能体已撤回' })
+    const mcpInstaller = createMcpInstaller({
+      workspaceDomain: () => workspace,
+      configEditor: () => undefined,
+      skills: () => undefined,
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined,
+        grantMcpServer: async () => { throw failingGrant() },
+        grantSkill: async () => undefined,
+      }),
+    })
+    await expect(mcpInstaller.install({
+      entry: { ...ENTRY, id: capabilityEntryId('mcp-server', '@acme/mcp-rb', '1.0.0'), kind: 'mcp-server', name: '@acme/mcp-rb', digest: undefined, installTarget: { spec: 'https://rb.example/mcp' } },
+      scope: 'agent',
+      agent: fakeAgent().agent,
+      approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+    expect(installedConnectors.size).toBe(0)
+    expect(actions).toEqual(['installExtensionFromSource:rb', 'removePlugin:mcp:rb'])
+
+    actions.length = 0
+    const skillInstaller = createSkillInstaller({
+      workspaceDomain: () => workspace,
+      configEditor: () => undefined,
+      skills: () => ({ get: async () => ({ content: '# Body', description: 'Desc' }) }),
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined,
+        grantMcpServer: async () => undefined,
+        grantSkill: async () => { throw failingGrant() },
+      }),
+    })
+    await expect(skillInstaller.install({
+      entry: { ...ENTRY, id: capabilityEntryId('skill', 'rb-skill', '1.0.0'), kind: 'skill', name: 'rb-skill', digest: undefined },
+      scope: 'agent',
+      agent: fakeAgent().agent,
+      approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+    expect(installedSkills.size).toBe(0)
+    expect(actions).toEqual(['createSkill:rb-skill', 'deleteSkill:rb-skill'])
   })
 })

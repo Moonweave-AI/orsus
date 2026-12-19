@@ -1,7 +1,8 @@
 /** Late-ENOSPC rollback tests for canonical skill create, trash, and dual-override updates. */
 
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,12 +11,19 @@ import { setup, type Host } from './harness.ts'
 const writeHook = vi.hoisted(() => ({
   handler: undefined as ((path: string) => Error | Promise<void> | undefined) | undefined,
   rmHandler: undefined as ((path: string) => Error | undefined) | undefined,
+  onReadFile: undefined as ((path: string) => Promise<void> | undefined) | undefined,
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   return {
     ...actual,
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      const target = typeof args[0] === 'string' ? args[0] : ''
+      const hook = writeHook.onReadFile
+      if (hook !== undefined) await hook(target)
+      return actual.readFile(...args)
+    },
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
       const target = typeof args[0] === 'string' ? args[0] : ''
       const injected = writeHook.handler?.(target)
@@ -39,6 +47,7 @@ const originalOrsusHome = process.env.ORSUS_HOME
 beforeEach(async () => {
   writeHook.handler = undefined
   writeHook.rmHandler = undefined
+  writeHook.onReadFile = undefined
   const dir = await mkdtemp(join(tmpdir(), 'orsus-q02-r3-skill-'))
   tempDirs.push(dir)
   process.env.ORSUS_HOME = dir
@@ -47,6 +56,7 @@ beforeEach(async () => {
 afterEach(async () => {
   writeHook.handler = undefined
   writeHook.rmHandler = undefined
+  writeHook.onReadFile = undefined
   vi.restoreAllMocks()
   vi.useRealTimers()
   if (originalOrsusHome === undefined) delete process.env.ORSUS_HOME
@@ -212,8 +222,27 @@ describe('Q02-R3 skill rollback safety under late ENOSPC', () => {
     const committedDir = join(stagingDir, committedName)
     await mkdir(committedDir, { recursive: true })
     await writeFile(join(committedDir, 'SKILL.md'), 'old trashed', 'utf8')
-    const committedMarker = `${committedDir}.orsus-trash-committed`
-    await writeFile(committedMarker, `${JSON.stringify({ kind: 'orsus-skill-trash', version: 1, entry: committedName })}\n`, 'utf8')
+    const committedStat = await lstat(committedDir, { bigint: true })
+    const markerName = (entry: string) => `.${createHash('sha256').update(entry).digest('hex')}.orsus-trash-committed`
+    const committedMarker = join(stagingDir, markerName(committedName))
+    await writeFile(committedMarker, `${JSON.stringify({ kind: 'orsus-skill-trash', version: 2, entry: committedName, dev: committedStat.dev.toString(), ino: committedStat.ino.toString() })}\n`, 'utf8')
+
+    // Regular file occupying a former directory name with a valid v2 marker must NEVER be deleted.
+    const regName = 'replaced-with-file-9999'
+    const regPath = join(stagingDir, regName)
+    await writeFile(regPath, 'keep-regular-file', 'utf8')
+    const regStat = await lstat(regPath, { bigint: true })
+    const regMarker = join(stagingDir, markerName(regName))
+    await writeFile(regMarker, `${JSON.stringify({ kind: 'orsus-skill-trash', version: 2, entry: regName, dev: regStat.dev.toString(), ino: regStat.ino.toString() })}\n`, 'utf8')
+
+    // Replacement directory with mismatched inode must NEVER be deleted.
+    const swappedName = 'replaced-dir-inode-8888'
+    const swappedDir = join(stagingDir, swappedName)
+    await mkdir(swappedDir, { recursive: true })
+    await writeFile(join(swappedDir, 'SKILL.md'), 'keep-swapped-dir', 'utf8')
+    const swappedStat = await lstat(swappedDir, { bigint: true })
+    const swappedMarker = join(stagingDir, markerName(swappedName))
+    await writeFile(swappedMarker, `${JSON.stringify({ kind: 'orsus-skill-trash', version: 2, entry: swappedName, dev: swappedStat.dev.toString(), ino: (swappedStat.ino + 1n).toString() })}\n`, 'utf8')
 
     expect(await host.act('createSkill', { name: 'alpha-del', desc: ['甲', 'AlphaDel'], body: 'a', on: true }, admin))
       .toMatchObject({ ok: true, value: 'alpha-del' })
@@ -221,8 +250,49 @@ describe('Q02-R3 skill rollback safety under late ENOSPC', () => {
 
     expect(await readFile(unrelatedFile, 'utf8')).toBe('do not delete')
     expect(await readFile(inflightSkill, 'utf8')).toBe('rollback copy')
+    expect(await readFile(regPath, 'utf8')).toBe('keep-regular-file')
+    expect(await readFile(join(swappedDir, 'SKILL.md'), 'utf8')).toBe('keep-swapped-dir')
     expect(existsSync(committedDir)).toBe(false)
     expect(existsSync(committedMarker)).toBe(false)
+
+    // 200-char skill ID produces a bounded hashed marker basename (< 255 bytes) and cleans up cleanly after transient rm failure.
+    const longName = 'l'.repeat(200)
+    expect(await host.act('createSkill', { name: longName, desc: ['长', 'LongSkill'], body: 'long', on: true }, admin))
+      .toMatchObject({ ok: true })
+    writeHook.rmHandler = target => (target.includes('.skills-trash-staging')
+      ? Object.assign(new Error('EACCES: transient'), { code: 'EACCES' })
+      : undefined)
+    expect(await host.act('deleteSkill', { id: longName }, admin)).toMatchObject({ ok: true })
+    writeHook.rmHandler = undefined
+    const longMarkers = readdirSync(stagingDir).filter(name => name.endsWith('.orsus-trash-committed') && name !== markerName(regName) && name !== markerName(swappedName))
+    expect(longMarkers).toHaveLength(1)
+    expect(Buffer.byteLength(longMarkers[0]!, 'utf8')).toBeLessThan(255)
+    expect(await host.act('createSkill', { name: 'sweep-long', desc: ['清', 'SweepLong'], body: 's', on: true }, admin)).toMatchObject({ ok: true })
+    expect(await host.act('deleteSkill', { id: 'sweep-long' }, admin)).toMatchObject({ ok: true })
+    expect(existsSync(join(stagingDir, longMarkers[0]!))).toBe(false)
+
+    // Staging-root replacement after marker read must abort deletion and preserve the unmarked replacement directory.
+    const raceName = 'toctou-race-7777'
+    const raceDir = join(stagingDir, raceName)
+    await mkdir(raceDir, { recursive: true })
+    const raceStat = await lstat(raceDir, { bigint: true })
+    const raceMarker = join(stagingDir, markerName(raceName))
+    await writeFile(raceMarker, `${JSON.stringify({ kind: 'orsus-skill-trash', version: 2, entry: raceName, dev: raceStat.dev.toString(), ino: raceStat.ino.toString() })}\n`, 'utf8')
+    const movedOriginal = join(tempHome, '.skills-trash-staging-orig')
+    let swappedRoot = false
+    writeHook.onReadFile = async (target) => {
+      if (!swappedRoot && target === raceMarker) {
+        swappedRoot = true
+        await rename(stagingDir, movedOriginal)
+        await mkdir(stagingDir, { recursive: true })
+        await mkdir(join(stagingDir, raceName), { recursive: true })
+        await writeFile(join(stagingDir, raceName, 'precious.txt'), 'unmarked-replacement', 'utf8')
+      }
+    }
+    expect(await host.act('createSkill', { name: 'sweep-toctou', desc: ['竞', 'SweepToctou'], body: 't', on: true }, admin)).toMatchObject({ ok: true })
+    expect(await host.act('deleteSkill', { id: 'sweep-toctou' }, admin)).toMatchObject({ ok: true })
+    writeHook.onReadFile = undefined
+    expect(await readFile(join(stagingDir, raceName, 'precious.txt'), 'utf8')).toBe('unmarked-replacement')
 
     // Pre-planted symlink staging root must be refused without touching the target directory.
     const symHome = await mkdtemp(join(tmpdir(), 'orsus-q02-r5-sym-'))
