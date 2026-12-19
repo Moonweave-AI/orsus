@@ -56,6 +56,12 @@ export interface PluginInstallerPorts {
    */
   presets(): PresetPort | undefined
   /**
+   * Optional pre-mutation lookup returning the unique active Resident and Space that own `sessionId`.
+   * @param sessionId - requesting agent session id.
+   * @returns unique owning `{ residentId, spaceId }`, or `undefined` when no resident surface is mounted.
+   */
+  resolveAgentSpace?(sessionId: string): { readonly residentId: string; readonly spaceId: string } | undefined
+  /**
    * Optional callback that grants declared plugin targets to active Residents after installation succeeds.
    * @param targets - declared plugin module/bundle targets installed by this request.
    * @param request - the approved install request.
@@ -161,11 +167,19 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       }
       const { name, version, digest } = request.entry
       const grantKey = grantKeyOf(request)
+      // Enforce pending-grant version/pin equality before selecting any activation or reuse branch.
+      const pendingGrant = pendingGrants.get(grantKey)
+      if (pendingGrant !== undefined && (pendingGrant.version !== version || pendingGrant.digest !== digest)) {
+        throw mismatch(name, 'the pending grant was created for a different version or content pin')
+      }
+      // Resolve the unique owning resident and space before placing bundles or mounting overlays.
+      if (request.scope === 'agent' && ports.resolveAgentSpace !== undefined) {
+        ports.resolveAgentSpace(request.agent.id)
+      }
       const own = mounted.get(request.agent)?.has(name) === true
       const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
       signal.throwIfAborted()
       if (own || existing?.enabled === true) {
-        const pendingGrant = pendingGrants.get(grantKey)
         if (ports.grantResidents !== undefined && (pendingGrant !== undefined || (existing?.enabled === true && !own))) {
           if (existing === undefined || existing.version !== version) {
             throw installFailure('CAPABILITY_DIGEST_MISMATCH', {
@@ -174,9 +188,6 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
             })
           }
           if (pendingGrant !== undefined) {
-            if (pendingGrant.version !== version || pendingGrant.digest !== digest) {
-              throw mismatch(name, 'the pending grant was created for a different version or content pin')
-            }
             if (digest !== undefined && !manager.verifyBundlePin(name, digest)) {
               throw mismatch(name, 'the installed package is not the pinned content')
             }
@@ -955,15 +966,11 @@ function resolveTargetResidents(
       }
       matches.push(current)
     }
-    if (matches.length > 0) return matches
-    const fallback = residents.get(scope.sessionId)
-    if (fallback !== undefined && fallback.state === 'active') {
-      if (spaceId !== undefined && fallback.charter.personaPage.spaceId !== spaceId) {
-        throw new Error(`Capability grant target resident '${scope.sessionId}' is outside space '${spaceId}'.`)
-      }
-      return [fallback]
+    if (matches.length > 1) {
+      throw new Error(`Capability grant session '${scope.sessionId}' matched multiple active residents (${matches.map(match => match.id).join(', ')}).`)
     }
-    throw new Error(`Capability grant session '${scope.sessionId}' did not resolve to any active resident.`)
+    if (matches.length === 1) return matches
+    throw new Error(`Capability grant session '${scope.sessionId}' did not resolve to any active resident thread.`)
   }
   const targets: ResidentRecordLike[] = []
   for (const item of residents.list()) {

@@ -1223,6 +1223,7 @@ async function discoverRoot(
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (root.skipSystem && entry.name === '.system') continue
     if (entry.name === DISABLED_DIR_NAME || entry.name === DISABLED_OVERRIDES_FILE) continue
+    if (entry.name === '.skills-trash-staging' || entry.name.startsWith('.trash-tmp-')) continue
     let locator: LocalLocator | undefined
     if (entry.type === 'directory') {
       const childNames = await listBundleChildNames(root, entry.path, ctx)

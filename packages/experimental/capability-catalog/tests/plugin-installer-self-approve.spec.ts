@@ -637,5 +637,118 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     await expect(installer.install(reqV1, new AbortController().signal))
       .resolves.toEqual({ packageName: 'diagram-kit', version: '1.0.0' })
     expect(amendCharter).toHaveBeenCalledOnce()
+
+    // Disabled replacement bundle with pinB must NOT reuse a pending pinA grant even without an agent overlay (Q02-R3-GRANT-RETRY-VERSION).
+    approved = false
+    let replacedBundle = {
+      name: 'diagram-kit',
+      installed: true,
+      enabled: false,
+      version: '1.0.0',
+      official: false,
+      availability: 'profile' as const,
+      optional: false,
+      removable: true,
+      rows: [],
+      overrides: [],
+      profileOverrides: [],
+    }
+    const replacePin = { value: pinA }
+    const installCalls: string[] = []
+    const mountCalls: number[] = []
+    const replaceManager: PluginManagerPort = {
+      listBundles: async () => [replacedBundle],
+      installBundle: async (spec: string) => {
+        installCalls.push(spec)
+        return { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: 'diagram-kit', version: '1.0.0' }
+      },
+      removeBundle: async () => ({ changed: true, application: 'applied', stage: 'remove', target: 'diagram-kit' }),
+      setBundleEnabled: async () => ({ changed: true, application: 'applied', stage: 'enable', target: 'diagram-kit' }),
+      cancelInstall: async () => ({ status: 'cancelled' }),
+      verifyBundlePin: (_name, pin) => pin === replacePin.value,
+      scopedRows: () => [{ id: 'row-1', name: 'diagram-kit-plugin' }],
+    }
+    const replaceInstaller = createPluginInstaller({
+      manager: () => replaceManager,
+      presets: () => ({ overlay: async () => { mountCalls.push(1) } }),
+      grantResidents: async () => {
+        if (!approved) return { status: 'pending-approval', amendedCount: 0, pendingDraftIds: ['draft-pinA'] }
+        await amendCharter()
+        return { status: 'granted', amendedCount: 1, pendingDraftIds: [] }
+      },
+    })
+    const agentV1 = { ...reqV1, scope: 'agent' as const }
+    await expect(replaceInstaller.install(agentV1, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+    approved = true
+    replacePin.value = pinB
+    replacedBundle = { ...replacedBundle, enabled: false }
+    // Fresh agent object with the same session id mimics recreation after bundle replacement.
+    const recreatedSameSession = { ...agentV1, agent: { ...agentV1.agent }, entry: { ...agentV1.entry, digest: pinB } }
+    const mountsBefore = mountCalls.length
+    await expect(replaceInstaller.install(recreatedSameSession, new AbortController().signal))
+      .rejects.toMatchObject({ code: 'CAPABILITY_DIGEST_MISMATCH' })
+    expect(mountCalls.length).toBe(mountsBefore)
+    expect(installCalls).toEqual([])
+    expect(amendCharter).toHaveBeenCalledOnce()
+  })
+
+  it('validates plugin ownership before placement/mounting and rejects bare resident IDs or duplicate threads (Q02-07)', async () => {
+    const installBundle = vi.fn(async (spec: string) => ({
+      changed: true, application: 'applied' as const, stage: 'enable' as const, target: spec, bundle: 'diagram-kit', version: '2.1.0',
+    }))
+    const overlay = vi.fn(async () => undefined)
+    const manager: PluginManagerPort = {
+      listBundles: async () => [],
+      installBundle,
+      removeBundle: async () => ({ changed: true, application: 'applied', stage: 'remove', target: 'diagram-kit' }),
+      setBundleEnabled: async () => ({ changed: true, application: 'applied', stage: 'enable', target: 'diagram-kit' }),
+      cancelInstall: async () => ({ status: 'cancelled' }),
+      verifyBundlePin: () => true,
+      scopedRows: () => [],
+    }
+    const ctx = new Context()
+    const resA = {
+      id: 'res-a',
+      name: 'Alpha',
+      state: 'active',
+      charterRevision: 1,
+      charter: { personaPage: { spaceId: 'sp-a', pageId: 'pg-a' }, autonomy: { workforce: 3 }, capabilities: { plugins: [], mcpServers: [], pluginPermissions: {} } },
+    }
+    const resB = {
+      id: 'res-b',
+      name: 'Beta',
+      state: 'active',
+      charterRevision: 1,
+      charter: { personaPage: { spaceId: 'sp-b', pageId: 'pg-b' }, autonomy: { workforce: 3 }, capabilities: { plugins: [], mcpServers: [], pluginPermissions: {} } },
+    }
+    ctx.provide('residents' as never, {
+      list: () => [resA, resB],
+      get: (id: string) => (id === 'res-a' ? resA : id === 'res-b' ? resB : undefined),
+      // Duplicate thread across two residents, and NO thread matching bare 'res-a'.
+      threads: () => [{ sessionId: 'dup-session' }],
+      amendCharter: vi.fn(),
+    } as never)
+    const bridge = createResidentGrantBridge(ctx)
+    const installer = createPluginInstaller({
+      manager: () => manager,
+      presets: () => ({ overlay }),
+      resolveAgentSpace: sessionId => bridge.resolveAgentSpace?.(sessionId),
+      grantResidents: (targets, req) => bridge.grantPlugins(targets, undefined, { approverId: req.approver?.id, sessionId: req.agent.id }),
+    })
+
+    // Unresolvable session fails BEFORE installBundle or overlay mount.
+    await expect(installer.install({ entry: ENTRY, scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' } }, new AbortController().signal))
+      .rejects.toThrow(/did not resolve to any active resident thread/i)
+    expect(installBundle).not.toHaveBeenCalled()
+    expect(overlay).not.toHaveBeenCalled()
+
+    // Bare resident ID without a matching thread is rejected.
+    await expect(bridge.grantPlugins(['@test/plugin'], undefined, { approverId: 'owner-a', sessionId: 'res-a' }))
+      .rejects.toThrow(/did not resolve to any active resident thread/i)
+
+    // Duplicate cross-space thread is rejected instead of posting two drafts.
+    await expect(bridge.grantPlugins(['@test/plugin'], undefined, { approverId: 'owner-a', sessionId: 'dup-session' }))
+      .rejects.toThrow(/matched multiple active residents/i)
   })
 })

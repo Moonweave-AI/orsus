@@ -7,7 +7,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
@@ -38,6 +38,78 @@ export const KV_SKILL_BODY_MAX = 20_000
 
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024
 const DISABLED_OVERRIDES_FILENAME = '.disabled.json'
+// Staging directory lives outside $ORSUS_HOME/skills so failed cleanup never exposes trashed skills to discovery.
+const TRASH_STAGING_DIRNAME = '.skills-trash-staging'
+const disabledOverrideLocks = new Map<string, Promise<void>>()
+
+async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
+  const previous = disabledOverrideLocks.get(disabledFile) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  const tail = previous.then(() => gate)
+  disabledOverrideLocks.set(disabledFile, tail)
+  await previous
+  try {
+    return await work()
+  } finally {
+    release()
+    if (disabledOverrideLocks.get(disabledFile) === tail) {
+      disabledOverrideLocks.delete(disabledFile)
+    }
+  }
+}
+
+async function applyDisabledSkillOverrides(
+  entries: readonly { readonly slug: string; readonly disabled: boolean }[],
+  orsusHome?: string,
+): Promise<void> {
+  if (entries.length === 0) return
+  const path = disabledOverridesPath(orsusHome)
+  await withDisabledOverrideLock(path, async () => {
+    let current = new Set<string>()
+    if (existsSync(path)) {
+      current = parseDisabledListStrict(await readFile(path, 'utf8'), path)
+    }
+    let changed = false
+    for (const entry of entries) {
+      const had = current.has(entry.slug)
+      if (entry.disabled === had) continue
+      if (entry.disabled) current.add(entry.slug)
+      else current.delete(entry.slug)
+      changed = true
+    }
+    if (!changed) return
+    const dir = resolveOrsusSkillsDir(orsusHome)
+    await mkdir(dir, { recursive: true })
+    const sorted = [...current].sort((a, b) => a.localeCompare(b))
+    const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+    try {
+      await writeFile(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
+      await rename(tmpPath, path)
+    } catch (error: unknown) {
+      await rm(tmpPath, { force: true })
+      throw error
+    }
+  })
+}
+
+async function sweepTrashStaging(stagingRoot: string): Promise<void> {
+  if (!existsSync(stagingRoot)) return
+  let entries: string[]
+  try {
+    entries = await readdir(stagingRoot)
+  } catch (_readError: unknown) {
+    // Keep staging directory for a later retry when unreadable.
+    return
+  }
+  for (const name of entries) {
+    try {
+      await rm(join(stagingRoot, name), { recursive: true, force: true })
+    } catch (_rmError: unknown) {
+      // Leave unremovable staged entries outside discovery for future cleanup attempts.
+    }
+  }
+}
 
 /** Supplementary skill metadata read from or written to canonical `SKILL.md` frontmatter. */
 export interface SkillRuntimeMeta {
@@ -233,26 +305,7 @@ export async function writeDisabledSkillOverride(
   disabled: boolean,
   orsusHome?: string,
 ): Promise<void> {
-  const path = disabledOverridesPath(orsusHome)
-  let current = new Set<string>()
-  if (existsSync(path)) {
-    current = parseDisabledListStrict(await readFile(path, 'utf8'), path)
-  }
-  const had = current.has(skillSlug)
-  if (disabled === had) return
-  if (disabled) current.add(skillSlug)
-  else current.delete(skillSlug)
-  const dir = resolveOrsusSkillsDir(orsusHome)
-  await mkdir(dir, { recursive: true })
-  const sorted = [...current].sort((a, b) => a.localeCompare(b))
-  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
-  try {
-    await writeFile(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
-    await rename(tmpPath, path)
-  } catch (error: unknown) {
-    await rm(tmpPath, { force: true })
-    throw error
-  }
+  await applyDisabledSkillOverrides([{ slug: skillSlug, disabled }], orsusHome)
 }
 
 function yamlQuote(value: string): string {
@@ -489,26 +542,6 @@ export async function rollbackWrittenSkillFile(
     } catch (_rmdirError: unknown) {
       // Preserve directory when non-empty (unrelated concurrent files) or already removed.
     }
-  }
-}
-
-/**
- * Restore raw `.disabled.json` bytes only when the file changed relative to its pre-operation snapshot,
- * avoiding a redundant write that could mask the original persistence error.
- * @param disabledFile - absolute path to `.disabled.json`.
- * @param priorDisabledText - raw bytes before the operation, or `undefined` when absent before the operation.
- */
-export async function restoreDisabledOverridesIfChanged(
-  disabledFile: string,
-  priorDisabledText: string | undefined,
-): Promise<void> {
-  if (priorDisabledText === undefined) {
-    if (existsSync(disabledFile)) await rm(disabledFile, { force: true })
-    return
-  }
-  const currentText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
-  if (currentText !== priorDisabledText) {
-    await writeFile(disabledFile, priorDisabledText, 'utf8')
   }
 }
 
@@ -903,29 +936,36 @@ function registerSkillActions(
       await writeDisabledSkillOverride(overrideKey, !active)
       emitSkillFilesystemReload(ctx, disabledOverridesPath())
     } else if (storedRow.trashed === true) {
-      // Validate overrides and stage the directory aside so a late override failure restores disk state intact.
+      // Validate overrides and stage the directory outside skills/ so failed cleanup never rediscovers trashed skills.
       await assertDisabledSkillOverridesReadable()
       const skillDir = canonicalSkillDir(id)
       const disabledFile = disabledOverridesPath()
-      const priorDisabledText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
+      const stagingRoot = join(resolveOrsusHomeDir(), TRASH_STAGING_DIRNAME)
       const dirExisted = existsSync(skillDir)
-      const stagedTrashDir = join(resolveOrsusSkillsDir(), `.trash-tmp-${randomUUID()}`)
+      const stagedTrashDir = join(stagingRoot, `${id}-${randomUUID()}`)
+      const overrideUpdates = skillNameSlug === id
+        ? [{ slug: id, disabled: false }]
+        : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
       if (dirExisted) {
+        await mkdir(stagingRoot, { recursive: true })
         await rename(skillDir, stagedTrashDir)
       }
       try {
-        await writeDisabledSkillOverride(id, false)
-        if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, false)
+        await applyDisabledSkillOverrides(overrideUpdates)
       } catch (error: unknown) {
         if (dirExisted) {
           await rename(stagedTrashDir, skillDir)
         }
-        await restoreDisabledOverridesIfChanged(disabledFile, priorDisabledText)
         throw error
       }
       if (dirExisted) {
-        await rm(stagedTrashDir, { recursive: true, force: true })
+        try {
+          await rm(stagedTrashDir, { recursive: true, force: true })
+        } catch (cleanupError: unknown) {
+          ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
+        }
       }
+      await sweepTrashStaging(stagingRoot)
       registrar.setMeta(row.spaceId, id, {
         ...priorMeta,
         ...metaPatch,
@@ -962,7 +1002,9 @@ function registerSkillActions(
       const dirExistedBefore = existsSync(skillDir)
       const priorSkillText = existsSync(skillFile) ? await readFile(skillFile, 'utf8') : undefined
       const disabledFile = disabledOverridesPath()
-      const priorDisabledText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
+      const overrideUpdates = skillNameSlug === id
+        ? [{ slug: id, disabled: !active }]
+        : [{ slug: id, disabled: !active }, { slug: skillNameSlug, disabled: !active }]
       const written = await writeCanonicalSkillFile({
         slug: id,
         description: frontmatterDesc,
@@ -975,13 +1017,11 @@ function registerSkillActions(
         approvedBy: storedRow.by,
       })
       try {
-        await writeDisabledSkillOverride(id, !active)
-        if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, !active)
+        // Atomic single temp+rename commit guarantees .disabled.json is untouched if writing fails.
+        await applyDisabledSkillOverrides(overrideUpdates)
       } catch (error: unknown) {
         await rollbackWrittenSkillFile(skillDir, skillFile, dirExistedBefore, priorSkillText)
-        await restoreDisabledOverridesIfChanged(disabledFile, priorDisabledText)
         emitSkillFilesystemReload(ctx, written.path)
-        emitSkillFilesystemReload(ctx, disabledFile)
         throw error
       }
       registrar.setMeta(row.spaceId, id, {
@@ -995,7 +1035,7 @@ function registerSkillActions(
         enabled: active,
       })
       emitSkillFilesystemReload(ctx, written.path)
-      emitSkillFilesystemReload(ctx, disabledOverridesPath())
+      emitSkillFilesystemReload(ctx, disabledFile)
     }
 
     await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), storedRow.spaceId).put(id, storedRow) })

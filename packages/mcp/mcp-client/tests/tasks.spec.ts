@@ -10,7 +10,7 @@ import ToolRuntime, { type ToolExecutionToken } from '@moonweaveai/orsus-tools'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { apply, Config } from '../src/index.ts'
 import { startConnection, resolveReconnectPolicy } from '../src/connection.ts'
-import { createFileUnreconciledTaskStore, installTasks, resolveTaskPolicy, TASKS_EXTENSION } from '../src/tasks.ts'
+import { createFileUnreconciledTaskStore, installTasks, resolveTaskPolicy, TASKS_EXTENSION, type McpUnreconciledTask } from '../src/tasks.ts'
 import { renderTaskToolResult } from '../src/tools.ts'
 
 function tempLedgerPath(): { dir: string; file: string } {
@@ -582,5 +582,176 @@ describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
     )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'enospc-task' })
     expect(priorClosed).toBe(true)
     expect(warns.some(message => message.includes('ENOSPC'))).toBe(true)
+  })
+
+  it('blocks reconnect redispatch via shared memoryUnreconciled even when disk persistence throws ENOSPC (Q02-R4-MCP-RECONNECT)', async () => {
+    const sharedMemory = new Map<string, McpUnreconciledTask>()
+    const ctx1 = new Context()
+    onTestFinished(() => ctx1.fiber.dispose())
+    ctx1.logger.warn = () => undefined
+    const client1 = new Client({ name: 'rc-client-1', version: '1' })
+    const [clientTransport1, serverTransport1] = InMemoryTransport.createLinkedPair()
+    serverTransport1.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'initialize') {
+        void serverTransport1.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: { protocolVersion: '2025-11-25', capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } }, serverInfo: { name: 'rc-srv', version: '1' } },
+        })
+        return
+      }
+      if (message.method === 'tools/call') {
+        void serverTransport1.send({ jsonrpc: '2.0', id: message.id, result: { ...base, taskId: 'rc-task-1', resultType: 'task' } })
+        return
+      }
+      if (message.method === 'tasks/get') void serverTransport1.close()
+    }
+    await serverTransport1.start()
+    await client1.connect(clientTransport1)
+    const failingStore = {
+      list: () => [],
+      hasUnreconciled: () => undefined,
+      record: () => { throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) },
+      clear: () => false,
+    }
+    const gen1 = installTasks({
+      ctx: ctx1,
+      client: client1,
+      transport: clientTransport1,
+      serverName: 'rc-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'rc-srv'),
+      requestTimeoutMs: 1000,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: failingStore,
+      memoryUnreconciled: sharedMemory,
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => gen1.dispose())
+    await expect(gen1.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } },
+      {},
+      { signal: new AbortController().signal, callId: ToolCallId('rc-1'), rootCallId: ToolCallId('rc-1'), token: Symbol('rc-1') as ToolExecutionToken, name: 'deploy', arguments: {} },
+      1000,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'rc-task-1' })
+
+    // Reconnect generation sharing memoryUnreconciled still blocks redispatch with zero wire calls.
+    const ctx2 = new Context()
+    onTestFinished(() => ctx2.fiber.dispose())
+    const client2 = new Client({ name: 'rc-client-2', version: '1' })
+    const [clientTransport2, serverTransport2] = InMemoryTransport.createLinkedPair()
+    let reconnectWireCalls = 0
+    serverTransport2.onmessage = (message) => {
+      if ('method' in message && message.method === 'tools/call') reconnectWireCalls += 1
+    }
+    await serverTransport2.start()
+    onTestFinished(() => serverTransport2.close())
+    const gen2 = installTasks({
+      ctx: ctx2,
+      client: client2,
+      transport: clientTransport2,
+      serverName: 'rc-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'rc-srv'),
+      requestTimeoutMs: 1000,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: failingStore,
+      memoryUnreconciled: sharedMemory,
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => gen2.dispose())
+    await expect(gen2.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } },
+      {},
+      { signal: new AbortController().signal, callId: ToolCallId('rc-2'), rootCallId: ToolCallId('rc-2'), token: Symbol('rc-2') as ToolExecutionToken, name: 'deploy', arguments: {} },
+      1000,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'rc-task-1' })
+    expect(reconnectWireCalls).toBe(0)
+  })
+
+  it('contains ENOSPC per foreground task during concurrent close without unhandled rejections (Q02-R4-MCP-CONCURRENT-CLOSE)', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', onUnhandled)
+    onTestFinished(() => { process.off('unhandledRejection', onUnhandled) })
+
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const warns: string[] = []
+    ctx.logger.warn = (message: unknown) => { warns.push(String(message)) }
+    const client = new Client({ name: 'cc-client', version: '1' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    let getCount = 0
+    serverTransport.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'initialize') {
+        void serverTransport.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: { protocolVersion: '2025-11-25', capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } }, serverInfo: { name: 'cc-srv', version: '1' } },
+        })
+        return
+      }
+      if (message.method === 'tools/call') {
+        const taskId = `cc-task-${String(message.id)}`
+        void serverTransport.send({ jsonrpc: '2.0', id: message.id, result: { ...base, taskId, resultType: 'task' } })
+        return
+      }
+      if (message.method === 'tasks/get') {
+        getCount += 1
+        if (getCount === 2) void serverTransport.close()
+      }
+    }
+    await serverTransport.start()
+    await client.connect(clientTransport)
+    let priorClosed = false
+    const origOnclose = clientTransport.onclose
+    clientTransport.onclose = () => {
+      priorClosed = true
+      origOnclose?.()
+    }
+    const controller = installTasks({
+      ctx,
+      client,
+      transport: clientTransport,
+      serverName: 'cc-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'cc-srv'),
+      requestTimeoutMs: 1000,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: {
+        list: () => [],
+        hasUnreconciled: () => undefined,
+        record: () => { throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) },
+        clear: () => false,
+      },
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => controller.dispose())
+
+    const results = await Promise.allSettled([
+      controller.callTool(
+        { name: 'deploy-a', inputSchema: { type: 'object' } },
+        {},
+        { signal: new AbortController().signal, callId: ToolCallId('cc-a'), rootCallId: ToolCallId('cc-a'), token: Symbol('cc-a') as ToolExecutionToken, name: 'deploy-a', arguments: {} },
+        1000,
+      ),
+      controller.callTool(
+        { name: 'deploy-b', inputSchema: { type: 'object' } },
+        {},
+        { signal: new AbortController().signal, callId: ToolCallId('cc-b'), rootCallId: ToolCallId('cc-b'), token: Symbol('cc-b') as ToolExecutionToken, name: 'deploy-b', arguments: {} },
+        1000,
+      ),
+    ])
+    await new Promise((resolve) => { setTimeout(resolve, 25) })
+
+    expect(results.every(result => result.status === 'rejected')).toBe(true)
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        expect(result.reason).toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN' })
+      }
+    }
+    expect(priorClosed).toBe(true)
+    expect(controller.listUnreconciledTasks()).toHaveLength(2)
+    expect(warns.filter(message => message.includes('ENOSPC')).length).toBe(2)
+    expect(unhandled).toEqual([])
   })
 })
