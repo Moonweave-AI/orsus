@@ -396,40 +396,32 @@ describe('Goals browser plugin', () => {
 
     const routerOpen = vi.fn()
     const selectPanel = vi.fn()
-    stubServices(runtime, { entityRouter: { open: routerOpen }, layout: { selectPanel } })
+    const openProject = vi.fn(() => true)
+    stubServices(runtime, { entityRouter: { open: routerOpen }, layout: { selectPanel }, uiWorkOpenProject: openProject })
 
-    const events: Array<{ projectId?: string }> = []
-    const onOpenProject = (event: Event) => {
-      events.push((event as CustomEvent<{ projectId?: string }>).detail)
-    }
-    window.addEventListener('dsh:open-project', onOpenProject)
-    try {
-      const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
-      fireEvent.click(await slot.view.findByText('Accurate counts'))
-      // Active task count MUST be 6/6 (100%), NOT 6/8 or 6/10
-      expect((await slot.view.findAllByText(/6\/6/)).length).toBeGreaterThan(0)
-      expect(slot.view.queryByText(/6\/8/)).toBeNull()
-      expect(slot.view.queryByText(/6\/10/)).toBeNull()
+    const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
+    fireEvent.click(await slot.view.findByText('Accurate counts'))
+    // Active task count MUST be 6/6 (100%), NOT 6/8 or 6/10
+    expect((await slot.view.findAllByText(/6\/6/)).length).toBeGreaterThan(0)
+    expect(slot.view.queryByText(/6\/8/)).toBeNull()
+    expect(slot.view.queryByText(/6\/10/)).toBeNull()
 
-      // Clicking linked project navigates directly to that exact projectId
-      fireEvent.click(slot.view.getByRole('button', { name: /^Core Launch/ }))
-      expect(routerOpen).toHaveBeenCalledWith({ kind: 'project', id: 'proj-1' }, 'main')
-      expect(events).toEqual([{ projectId: 'proj-1' }])
+    // Clicking linked project navigates directly to that exact projectId
+    fireEvent.click(slot.view.getByRole('button', { name: /^Core Launch/ }))
+    expect(routerOpen).toHaveBeenCalledWith({ kind: 'project', id: 'proj-1' }, 'main')
+    expect(openProject).toHaveBeenCalledWith('proj-1')
 
-      // Delete goal returning in-use triggers force retry forwarding { force: true } to store.act
-      fake.store.act
-        .mockResolvedValueOnce({ ok: false, status: 'in-use', reason: { key: 'in-use' }, bindings: [{ kind: 'project', id: EntityId('proj-1'), why: 'goal.project', label: 'Core Launch' }] })
-        .mockResolvedValueOnce({ ok: true, value: null, id: ActivityId('a'), patches: [] })
-      fireEvent.click(slot.view.getByRole('button', { name: en.moreActions }))
-      fireEvent.click(await screen.findByRole('menuitem', { name: en.deleteEllipsis }))
-      fireEvent.click(await screen.findByRole('button', { name: en.delete }))
-      expect(await screen.findByText(en['delete.inUseTitle'].replace('{title}', 'Accurate counts'))).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: en['delete.forceConfirm'] }))
-      await vi.waitFor(() => {
-        expect(fake.store.act).toHaveBeenLastCalledWith('deleteGoal', { id: 'g-counts' }, { force: true })
-      })
-    } finally {
-      window.removeEventListener('dsh:open-project', onOpenProject)
-    }
+    // Delete goal returning in-use triggers force retry forwarding { force: true } to store.act
+    fake.store.act
+      .mockResolvedValueOnce({ ok: false, status: 'in-use', reason: { key: 'in-use' }, bindings: [{ kind: 'project', id: EntityId('proj-1'), why: 'goal.project', label: 'Core Launch' }] })
+      .mockResolvedValueOnce({ ok: true, value: null, id: ActivityId('a'), patches: [] })
+    fireEvent.click(slot.view.getByRole('button', { name: en.moreActions }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: en.deleteEllipsis }))
+    fireEvent.click(await screen.findByRole('button', { name: en.delete }))
+    expect(await screen.findByText(en['delete.inUseTitle'].replace('{title}', 'Accurate counts'))).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en['delete.forceConfirm'] }))
+    await vi.waitFor(() => {
+      expect(fake.store.act).toHaveBeenLastCalledWith('deleteGoal', { id: 'g-counts' }, { force: true })
+    })
   })
 })

@@ -1,4 +1,4 @@
-/** W02 shared work object model tests: dependency cycles, diamond unblock, DST day keys, and cross-view undo. */
+/** W02 shared work object model tests: dependency cycles, diamond unblock, UTC epoch day keys, and cross-view undo. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { assertNoTaskDependencyCycle, DAY_MS, dayOf } from '../src/index.ts'
@@ -9,7 +9,7 @@ afterEach(async () => {
   for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
 })
 
-describe('W02 dependency cycles, DST day keys, and cross-view undo', () => {
+describe('W02 dependency cycles, UTC day keys, and cross-view undo', () => {
   it('rejects self-dependencies and multi-hop blockedBy cycles while allowing valid diamond DAGs', async () => {
     const host = await setup()
     hosts.push(host)
@@ -73,17 +73,17 @@ describe('W02 dependency cycles, DST day keys, and cross-view undo', () => {
     }).toThrow()
   })
 
-  it('keeps UTC day keys monotonic across America/New_York spring-forward and fall-back DST transitions', () => {
-    // 2026-03-08 America/New_York spring-forward (23-hour local day) and 2026-11-01 fall-back (25-hour local day).
-    const springStart = Date.UTC(2026, 2, 7, 12, 0, 0)
-    const springDays = [0, 1, 2, 3].map(offset => dayOf(springStart + offset * DAY_MS))
-    const s0 = springDays[0] ?? 0
-    expect(springDays).toEqual([s0, s0 + 1, s0 + 2, s0 + 3])
+  it('keeps UTC epoch dayOf keys strictly monotonic across 86_400_000 ms steps (timezone recurrence lives in automations/schedule, W04)', () => {
+    // dayOf is pure UTC floor(ms / DAY_MS) and does not interpret local timezones or RRULE recurrence.
+    const marchStart = Date.UTC(2026, 2, 7, 12, 0, 0)
+    const marchDays = [0, 1, 2, 3].map(offset => dayOf(marchStart + offset * DAY_MS))
+    const m0 = marchDays[0] ?? 0
+    expect(marchDays).toEqual([m0, m0 + 1, m0 + 2, m0 + 3])
 
-    const fallStart = Date.UTC(2026, 9, 31, 12, 0, 0)
-    const fallDays = [0, 1, 2, 3].map(offset => dayOf(fallStart + offset * DAY_MS))
-    const f0 = fallDays[0] ?? 0
-    expect(fallDays).toEqual([f0, f0 + 1, f0 + 2, f0 + 3])
+    const novemberStart = Date.UTC(2026, 9, 31, 12, 0, 0)
+    const novemberDays = [0, 1, 2, 3].map(offset => dayOf(novemberStart + offset * DAY_MS))
+    const n0 = novemberDays[0] ?? 0
+    expect(novemberDays).toEqual([n0, n0 + 1, n0 + 2, n0 + 3])
   })
 
   it('synchronizes task, project, milestone, and calendar block creation with clean undo', async () => {
