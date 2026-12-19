@@ -304,9 +304,8 @@ function isDirectHumanManager(ctx: PeopleContext, actor: CharterApprovalCaller, 
 /**
  * Amend an agent's charter without ever synthesizing a Human Inbox approval.
  * A verified direct human manager (`actor.kind === 'human'` and active owner/admin in `spaceRegistry`) delegates to
- * `ctx.agentManagement.amendCharter` when mounted, or acquires and releases a digest-bound grant from the
- * `directHumanGrants` service, throwing fail-closed when neither is mounted. Non-human callers (agents, background
- * jobs, startup migrations) require a genuine pre-existing human-approved Inbox draft matching this revision;
+ * `ctx.agentManagement.amendCharter`, throwing fail-closed when it is unavailable. Non-human callers (agents,
+ * background jobs, startup migrations) require a genuine pre-existing human-approved Inbox draft matching this revision;
  * otherwise an open draft is posted and an error is thrown.
  * @param ctx - Host services.
  * @param agent - the agent as read now.
@@ -334,26 +333,7 @@ export async function amendWithApproval(
       )
       return
     }
-    const grantsRaw: unknown = (ctx as { get?(key: string): unknown }).get?.('directHumanGrants')
-    if (typeof grantsRaw === 'object' && grantsRaw !== null && 'issue' in grantsRaw && typeof grantsRaw.issue === 'function') {
-      const store = grantsRaw as {
-        issue(
-          principal: string,
-          trigger: string,
-        ): { readonly ref: Parameters<PeopleContext['residents']['amendCharter']>[3]; readonly release: () => void }
-      }
-      const grant = store.issue(
-        actor.id,
-        agentApprovalTrigger('update', agent.id, agent.charterRevision, charterAmendmentDigest(amendment)),
-      )
-      try {
-        await ctx.residents.amendCharter(agent.id, amendment, agent.charterRevision, grant.ref)
-      } finally {
-        grant.release()
-      }
-      return
-    }
-    throw new Error(`Direct human charter amendment for '${agent.id}' requires agentManagement or directHumanGrants service.`)
+    throw new Error(`Direct human charter amendment for '${agent.id}' requires agentManagement.amendCharter.`)
   }
   const human = { kind: 'human' as const, principal: approverId }
   const amendmentDigest = charterAmendmentDigest(amendment)
