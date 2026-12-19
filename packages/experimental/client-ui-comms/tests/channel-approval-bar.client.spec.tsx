@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import { isRuntimePermissionItem } from '@moonweaveai/orsus-experimental-workspace-comms/types'
+import { isRuntimePermissionItem } from '@moonweaveai/orsus-client-ui-approval/client'
 import type { InboxEntity } from '../src/kinds.ts'
 import { ChannelApprovalBar } from '../src/messages/ChannelApprovalBar.tsx'
 import { en } from '../src/messages/locales.ts'

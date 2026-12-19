@@ -46,6 +46,8 @@ export type {
 } from './approval-card.ts'
 export { classifyApproval, resolveApprovalRisk } from './risk.ts'
 export type { ApprovalAction, ApprovalRisk, ApprovalRiskTier } from './risk.ts'
+export { isRuntimePermissionItem, scopesOf } from './runtime-permission.ts'
+export type { AllowScope, ApprovalScopeCandidate, RuntimePermissionCandidate } from './runtime-permission.ts'
 
 /** Native decision card made available to authorized conversation presenters. */
 export interface ApprovalDecisionPresenter {

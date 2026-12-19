@@ -3,7 +3,7 @@
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import {
   isRuntimePermissionItem, scopesOf, type AllowScope,
-} from '@moonweaveai/orsus-experimental-workspace-comms/types'
+} from '@moonweaveai/orsus-client-ui-approval/client'
 import type { InboxEntity } from './kinds.ts'
 import type { CommsInboxKey, NS } from './locales.ts'
 
