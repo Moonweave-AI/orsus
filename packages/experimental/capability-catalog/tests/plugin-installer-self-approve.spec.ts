@@ -349,8 +349,11 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
         installed = true
         return { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: 'diagram-kit', version: '2.1.0' }
       },
-      removeBundle: async () => { installed = false; return { changed: true, application: 'applied' } },
-      setBundleEnabled: async () => ({ changed: true, application: 'applied' }),
+      removeBundle: async () => {
+        installed = false
+        return { changed: true, application: 'applied', stage: 'remove', target: 'diagram-kit' }
+      },
+      setBundleEnabled: async () => ({ changed: true, application: 'applied', stage: 'enable', target: 'diagram-kit' }),
       cancelInstall: async () => ({ status: 'cancelled' }),
       verifyBundlePin: () => true,
       scopedRows: () => [{ id: 'row-1', name: 'diagram-kit-plugin' }],
@@ -359,7 +362,11 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     const installer = createPluginInstaller({
       manager: () => manager,
       presets: () => undefined,
-      grantResidents: (targets, req) => bridge.grantPlugins(targets, undefined, { approverId: req.approver?.id }),
+      grantResidents: (targets, req) => bridge.grantPlugins(
+        targets,
+        undefined,
+        req.approver === undefined ? undefined : { approverId: req.approver.id },
+      ),
     })
     const req = { entry: ENTRY, scope: 'deployment' as const, agent: fakeAgent().agent, approver: { kind: 'human' as const, id: 'owner-1' } }
 
