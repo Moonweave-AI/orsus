@@ -294,7 +294,7 @@ export class SshProfilesService extends TypertRemoteService {
       ...(data.knownHostFingerprint !== undefined
         ? { knownHostFingerprint: data.knownHostFingerprint }
         : existing?.knownHostFingerprint !== undefined ? { knownHostFingerprint: existing.knownHostFingerprint } : {}),
-      strictHostKeyChecking: data.strictHostKeyChecking ?? existing?.strictHostKeyChecking ?? 'accept-new',
+      strictHostKeyChecking: data.strictHostKeyChecking ?? existing?.strictHostKeyChecking ?? 'yes',
       ...(data.forwardAgent !== undefined
         ? { forwardAgent: data.forwardAgent }
         : existing?.forwardAgent !== undefined ? { forwardAgent: existing.forwardAgent } : {}),
@@ -321,6 +321,7 @@ export class SshProfilesService extends TypertRemoteService {
 
     if (existing !== undefined && existing.alias !== validated.data.alias) {
       this.provider?.removeDynamicProfile(existing.alias)
+      await this.provider?.releaseAlias(existing.alias)
     }
     const saved = await this.store.put(validated.data)
     this.syncProfileToProvider(saved)
@@ -342,6 +343,7 @@ export class SshProfilesService extends TypertRemoteService {
     const deleted = await this.store.delete(id)
     if (deleted) {
       this.provider?.removeDynamicProfile(existing.alias)
+      await this.provider?.releaseAlias(existing.alias)
       if (existing.credentialRef !== undefined && existing.credentialRef.startsWith(MANAGED_REF_PREFIX)) {
         const credentials = this.ctx.get('credentials')
         if (credentials !== undefined && isCredentialRefName(existing.credentialRef)) {
@@ -393,13 +395,18 @@ export class SshProfilesService extends TypertRemoteService {
         ...(entry.proxyJump === undefined ? {} : { proxyJump: entry.proxyJump }),
         ...(entry.forwardAgent === undefined ? {} : { forwardAgent: entry.forwardAgent }),
         ...(entry.keepaliveSeconds === undefined ? {} : { keepaliveSeconds: entry.keepaliveSeconds }),
-        strictHostKeyChecking: entry.strictHostKeyChecking ?? 'accept-new',
+        strictHostKeyChecking: entry.strictHostKeyChecking ?? 'yes',
         autoReconnect: true,
         source: 'ssh-config',
       }, signal)
       imported.push(saved)
     }
-    return { imported, skipped, sourcePath: read.sourcePath }
+    return {
+      imported,
+      skipped,
+      sourcePath: read.sourcePath,
+      ...(read.warnings === undefined || read.warnings.length === 0 ? {} : { warnings: read.warnings }),
+    }
   }
 
   /**
@@ -447,7 +454,7 @@ export class SshProfilesService extends TypertRemoteService {
         username: normalized.username !== undefined && normalized.username.length > 0 ? normalized.username : undefined,
         identityFile: normalized.identityFile,
         proxyJump: normalized.proxyJump,
-        strictHostKeyChecking: normalized.strictHostKeyChecking ?? 'accept-new',
+        strictHostKeyChecking: normalized.strictHostKeyChecking ?? 'yes',
         forwardAgent: normalized.forwardAgent,
         keepaliveSeconds: normalized.keepaliveSeconds,
         helperPath: normalized.helperPath,
@@ -531,7 +538,7 @@ export class SshProfilesService extends TypertRemoteService {
         username: input.username !== undefined && input.username.length > 0 ? input.username : undefined,
         identityFile: input.identityFile,
         proxyJump: input.proxyJump,
-        strictHostKeyChecking: input.strictHostKeyChecking ?? 'accept-new',
+        strictHostKeyChecking: input.strictHostKeyChecking ?? 'yes',
         forwardAgent: input.forwardAgent,
         resolveSecret: this.secretResolverFor(input.credentialRef),
         platform: this.platform,

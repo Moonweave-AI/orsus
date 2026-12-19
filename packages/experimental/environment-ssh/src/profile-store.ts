@@ -5,7 +5,8 @@
  * @module @moonweaveai/orsus-experimental-environment-ssh/profile-store
  */
 
-import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { resolveOrsusHome } from '@moonweaveai/orsus-home-paths'
 import { defineDomain, domainTable, type Domain, type DomainFacility } from '@moonweaveai/orsus-storage-domain'
@@ -282,11 +283,18 @@ export class SshProfileStore {
     const dir = dirname(this.jsonPath)
     await mkdir(dir, { recursive: true })
     const payload = `${JSON.stringify({ version: 1, profiles: this.list() }, null, 2)}\n`
-    const tempPath = `${this.jsonPath}.${process.pid}.${Date.now()}.tmp`
-    await writeFile(tempPath, payload, { encoding: 'utf8', mode: 0o600 })
-    if (process.platform !== 'win32') {
-      await chmod(tempPath, 0o600).catch(() => {})
+    const tempPath = `${this.jsonPath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await writeFile(tempPath, payload, { encoding: 'utf8', mode: 0o600 })
+      if (process.platform !== 'win32') {
+        await chmod(tempPath, 0o600).catch(() => {})
+      }
+      await rename(tempPath, this.jsonPath)
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch((_rmError: unknown) => {
+        // Preserve the original write or rename error when temp cleanup fails.
+      })
+      throw error
     }
-    await rename(tempPath, this.jsonPath)
   }
 }

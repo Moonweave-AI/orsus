@@ -9,7 +9,21 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { SSH_ALIAS_PATTERN } from './alias.ts'
-import type { ParsedSshCommand, ParsedSshConfigEntry, SshHostKeyPolicy } from './types.ts'
+import type { ParsedSshCommand, ParsedSshConfigEntry, SshConfigWarning, SshHostKeyPolicy } from './types.ts'
+
+const BLOCKED_EXEC_DIRECTIVES = new Set([
+  'localcommand',
+  'proxycommand',
+  'knownhostscommand',
+  'permitlocalcommand',
+])
+const PROXY_JUMP_SAFE = /^[a-zA-Z0-9_][a-zA-Z0-9_.:@,-]*$/u
+const HOST_VALUE_SAFE = /^[a-zA-Z0-9][a-zA-Z0-9_.:[\]-]*$/u
+const USER_VALUE_SAFE = /^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/u
+
+function isSafeIdentityFile(value: string): boolean {
+  return value.length > 0 && !value.startsWith('-') && !/[\r\n\0]/u.test(value)
+}
 
 interface MutableDirectives {
   hostName?: string | undefined
@@ -134,22 +148,35 @@ function parseStrictHostKey(value: string): SshHostKeyPolicy | undefined {
   return undefined
 }
 
+/** Result returned by {@link parseSshConfigWithWarnings}. */
+export interface ParsedSshConfigResult {
+  /** Parsed concrete SSH host entries in declaration order. */
+  readonly entries: ParsedSshConfigEntry[]
+  /** Structured warnings for ignored execution directives or rejected invalid fields. */
+  readonly warnings: readonly SshConfigWarning[]
+}
+
 /**
- * Parse OpenSSH client configuration text into concrete host entries.
+ * Parse OpenSSH client configuration text into concrete host entries and structured warnings.
  * Supports `Host`, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`,
  * `ForwardAgent`, `ServerAliveInterval`, and `StrictHostKeyChecking`.
- * Ignores comments, `Match` blocks, and wildcard-only `Host *` entries while
- * applying OpenSSH first-match-wins inheritance from matching wildcard blocks.
+ * Ignores comments, `Match` blocks, wildcard-only `Host *` entries, and execution
+ * directives (`LocalCommand`, `ProxyCommand`, `KnownHostsCommand`, `PermitLocalCommand`,
+ * `Match exec`), emitting structured warnings for omitted execution or invalid directives.
  * @param text - raw contents of an OpenSSH config file.
  * @param homeDir - home directory used to expand `~/` in `IdentityFile`; defaults to `os.homedir()`.
- * @returns parsed concrete SSH host entries in declaration order.
+ * @returns parsed concrete SSH host entries and any warnings encountered.
  */
-export function parseSshConfig(text: string, homeDir: string = homedir()): ParsedSshConfigEntry[] {
+export function parseSshConfigWithWarnings(text: string, homeDir: string = homedir()): ParsedSshConfigResult {
   const blocks: HostBlock[] = []
+  const warnings: SshConfigWarning[] = []
   let activeBlock: HostBlock | undefined
   let inIgnoredMatch = false
 
-  for (const line of text.split(/\r?\n/u)) {
+  const lines = text.split(/\r?\n/u)
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const lineNumber = lineIndex + 1
+    const line = lines[lineIndex] ?? ''
     const parsed = splitDirective(line)
     if (parsed === undefined) continue
     const { keyword, value } = parsed
@@ -169,6 +196,18 @@ export function parseSshConfig(text: string, homeDir: string = homedir()): Parse
     if (keyword === 'match') {
       inIgnoredMatch = true
       activeBlock = undefined
+      if (/\bexec\b/iu.test(value)) {
+        warnings.push({ line: lineNumber, directive: 'match', reason: 'Match exec blocks are never executed or imported.' })
+      }
+      continue
+    }
+
+    if (BLOCKED_EXEC_DIRECTIVES.has(keyword)) {
+      warnings.push({
+        line: lineNumber,
+        directive: keyword,
+        reason: `Directive "${keyword}" is ignored during import because arbitrary command execution is disabled.`,
+      })
       continue
     }
 
@@ -179,10 +218,18 @@ export function parseSshConfig(text: string, homeDir: string = homedir()): Parse
 
     switch (keyword) {
       case 'hostname':
-        directives.hostName ??= scalar
+        if (HOST_VALUE_SAFE.test(scalar)) {
+          directives.hostName ??= scalar
+        } else {
+          warnings.push({ line: lineNumber, directive: keyword, reason: 'Invalid HostName value ignored.' })
+        }
         break
       case 'user':
-        directives.user ??= scalar
+        if (USER_VALUE_SAFE.test(scalar)) {
+          directives.user ??= scalar
+        } else {
+          warnings.push({ line: lineNumber, directive: keyword, reason: 'Invalid User value ignored.' })
+        }
         break
       case 'port': {
         const port = Number(scalar)
@@ -191,14 +238,22 @@ export function parseSshConfig(text: string, homeDir: string = homedir()): Parse
         }
         break
       }
-      case 'identityfile':
-        if (scalar.length > 0) {
-          directives.identityFile ??= expandTilde(scalar, homeDir)
+      case 'identityfile': {
+        const expanded = expandTilde(scalar, homeDir)
+        if (isSafeIdentityFile(expanded)) {
+          directives.identityFile ??= expanded
+        } else {
+          warnings.push({ line: lineNumber, directive: keyword, reason: 'Invalid IdentityFile value ignored.' })
         }
         break
+      }
       case 'proxyjump':
         if (scalar.length > 0 && scalar.toLowerCase() !== 'none') {
-          directives.proxyJump ??= scalar
+          if (PROXY_JUMP_SAFE.test(scalar)) {
+            directives.proxyJump ??= scalar
+          } else {
+            warnings.push({ line: lineNumber, directive: keyword, reason: 'Invalid ProxyJump value ignored.' })
+          }
         }
         break
       case 'forwardagent': {
@@ -237,7 +292,7 @@ export function parseSshConfig(text: string, homeDir: string = homedir()): Parse
   }
 
   // Apply OpenSSH first-match-wins semantics across all matching blocks (including wildcard defaults).
-  return concreteAliases.map((alias) => {
+  const entries = concreteAliases.map((alias) => {
     const merged: MutableDirectives = {}
     for (const block of blocks) {
       if (!blockAppliesToAlias(block.patterns, alias)) continue
@@ -263,6 +318,21 @@ export function parseSshConfig(text: string, homeDir: string = homedir()): Parse
       ...(merged.strictHostKeyChecking === undefined ? {} : { strictHostKeyChecking: merged.strictHostKeyChecking }),
     }
   })
+  return { entries, warnings }
+}
+
+/**
+ * Parse OpenSSH client configuration text into concrete host entries.
+ * Supports `Host`, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`,
+ * `ForwardAgent`, `ServerAliveInterval`, and `StrictHostKeyChecking`.
+ * Ignores comments, `Match` blocks, execution directives, and wildcard-only `Host *` entries
+ * while applying OpenSSH first-match-wins inheritance from matching wildcard blocks.
+ * @param text - raw contents of an OpenSSH config file.
+ * @param homeDir - home directory used to expand `~/` in `IdentityFile`; defaults to `os.homedir()`.
+ * @returns parsed concrete SSH host entries in declaration order.
+ */
+export function parseSshConfig(text: string, homeDir: string = homedir()): ParsedSshConfigEntry[] {
+  return parseSshConfigWithWarnings(text, homeDir).entries
 }
 
 /** Options accepted by {@link importLocalSshConfig}. */
@@ -279,20 +349,27 @@ export interface LocalSshConfigReadResult {
   readonly sourcePath: string
   /** Concrete host entries parsed from the file (empty when file does not exist). */
   readonly entries: readonly ParsedSshConfigEntry[]
+  /** Structured warnings for ignored execution directives or rejected invalid fields. */
+  readonly warnings?: readonly SshConfigWarning[] | undefined
 }
 
 /**
  * Read and parse the local user's `~/.ssh/config` file.
  * Returns an empty list cleanly when `~/.ssh/config` does not exist.
  * @param options - optional config file path and home directory overrides.
- * @returns the resolved source path and parsed concrete host entries.
+ * @returns the resolved source path, parsed concrete host entries, and any warnings.
  */
 export async function importLocalSshConfig(options: LocalSshConfigOptions = {}): Promise<LocalSshConfigReadResult> {
   const homeDir = options.homeDir ?? homedir()
   const sourcePath = options.configPath ?? join(homeDir, '.ssh', 'config')
   try {
     const content = await readFile(sourcePath, 'utf8')
-    return { sourcePath, entries: parseSshConfig(content, homeDir) }
+    const parsed = parseSshConfigWithWarnings(content, homeDir)
+    return {
+      sourcePath,
+      entries: parsed.entries,
+      ...(parsed.warnings.length === 0 ? {} : { warnings: parsed.warnings }),
+    }
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
       return { sourcePath, entries: [] }
@@ -551,10 +628,14 @@ export function parseSshCommandString(raw: string, homeDir: string = homedir()):
           if (parsedPort === undefined) return undefined
           port = parsedPort
         } else if (flag === 'i') {
-          identityFile = expandTilde(value, homeDir)
+          const expanded = expandTilde(value, homeDir)
+          if (!isSafeIdentityFile(expanded)) return undefined
+          identityFile = expanded
         } else if (flag === 'J') {
+          if (!PROXY_JUMP_SAFE.test(value)) return undefined
           proxyJump = value
         } else if (flag === 'l') {
+          if (!USER_VALUE_SAFE.test(value)) return undefined
           username = value
         }
       } else {
@@ -573,10 +654,14 @@ export function parseSshCommandString(raw: string, homeDir: string = homedir()):
               if (parsedPort === undefined) return undefined
               port = parsedPort
             } else if (shortFlag === 'i') {
-              identityFile = expandTilde(value, homeDir)
+              const expanded = expandTilde(value, homeDir)
+              if (!isSafeIdentityFile(expanded)) return undefined
+              identityFile = expanded
             } else if (shortFlag === 'J') {
+              if (!PROXY_JUMP_SAFE.test(value)) return undefined
               proxyJump = value
             } else if (shortFlag === 'l') {
+              if (!USER_VALUE_SAFE.test(value)) return undefined
               username = value
             }
             break

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-ssh` connects a POSIX Harness host to an installed helper on a POSIX SSH host. One deployment-owned OpenSSH alias supplies authentication and host identity; the paired filesystem, subprocess and sandbox providers use that connection. The connection verifies installed artifact digests before readiness; the helper owns remote cleanup when the connection closes or its lease expires.
+`@moonweaveai/orsus-ssh` connects a macOS, Linux, or Windows Harness host to an installed or bootstrapped helper on a POSIX SSH host. One deployment-owned OpenSSH alias or validated connection supplies authentication and host identity; the paired filesystem, subprocess and sandbox providers use that connection. The connection verifies installed artifact digests before readiness; the helper owns remote cleanup when the connection closes or its lease expires.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ Compose this service with [`fs-remote-helper`](../fs-remote-helper/README.md), [
 
 ### Deployment prerequisites
 
-Both endpoints require Linux or macOS. The local `ssh` command must support connection multiplexing and Unix-socket forwarding; the server must permit that forwarding. Configure the alias, credentials and known-host entry before startup: the service enables `BatchMode`, requires strict host-key checking, disables agent forwarding and adds no interactive authentication flow.
+The remote endpoint requires Linux or macOS; the local client supports Linux, macOS (using Unix-socket ControlMaster multiplexing), and Windows (`ssh.exe` with `stream-bridge` channels). Configure the alias, credentials and known-host entry before startup: the service enforces `PermitLocalCommand=no`, defaults to `StrictHostKeyChecking=yes` and `ForwardAgent=no`, clears unrequested forwardings (`ClearAllForwardings=yes`), and enables `BatchMode=yes` unless a lazy `resolveSecret` (`SSH_ASKPASS`) provider is supplied.
 
 Install an [SSH helper executable archive](../ssh-helper-runtime/README.md), or the built helper script with its matching Node dependencies. Keep the runtime outside the workspace and writable temporary roots. They must also remain outside a backend’s replaced temporary tree, such as bwrap’s private `/tmp`; the workspace may still be under `/tmp`. Digest verification detects an unexpected installed artifact after helper startup; it does not make writable deployment files safe to execute or authenticate a malicious SSH host.
 
@@ -59,7 +59,7 @@ The OpenSSH master carries private administrative RPC. Each program stream uses 
 
 Each stream reservation has a random 256-bit TLS pre-shared key carried only by administrative RPC. TLS authenticates both endpoints and protects every stream byte; the key is never sent as a stream preface. Socket directories are private (`0700`) and sockets use `0600`. Replacing a writable socket path cannot impersonate an endpoint or reveal the stream key; an attacker can still interrupt service or relay opaque TLS records.
 
-Connection disposal joins forwarding and cancellation subprocesses and partially established streams before removing local resources. Transport loss rejects pending operations and invalidates the connection. The helper starts managed cleanup on SSH EOF, termination signals or heartbeat expiry. A disconnected client cannot confirm the remote outcome; operations are never reconnected or replayed automatically.
+Connection disposal joins forwarding and cancellation subprocesses and partially established streams before removing local resources. Transport loss rejects pending operations and invalidates the active session. The helper starts managed cleanup on SSH EOF, termination signals or heartbeat expiry. When `autoReconnect` is enabled, `ReconnectingRemoteHelperConnection` reconnects only the control/administrative session with bounded exponential backoff; in-flight irreversible operations are never replayed automatically because their remote outcomes remain unknown until reconciled.
 
 Failed startup and process results release their reservations after native quiescence; the bounded completion cache preserves the original rejection for later result reads. Helper shutdown also joins endpoint and directory cleanup already in progress.
 
@@ -92,7 +92,8 @@ This provider contributes no request-prefix content. Its consumers own model-vis
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- No Windows endpoint, automatic provisioning, reconnect or replay is supplied.
+- In-flight irreversible operations are never auto-replayed across reconnects; callers must reconcile unknown outcomes explicitly.
+- Helper bootstrap targets POSIX (`linux`/`darwin`) remote hosts only.
 - Web workspace UI paths still assume host filesystem access; use headless or a custom composition whose consumers honor provider paths.
 - TLS stream keys do not protect against remote OS process-memory inspection or debugging. File-effect policy retains the selected sandbox backend’s limits.
 
