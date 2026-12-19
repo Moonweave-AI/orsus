@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { ActivityId, EntityId, WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { createWorkspaceStore } from '../src/client/store.ts'
+import type { LabelEntity } from '../src/client/types.ts'
 import { FakeRemote } from './fake-remote.client.ts'
 
-function label(id: string, name: string, rev = 1): WorkspaceEntity {
+function label(id: string, name: string, rev = 1): LabelEntity {
+  return { id: id as EntityId, rev, name, color: '#000000' }
+}
+
+function wireLabel(id: string, name: string, rev = 1): WorkspaceEntity {
   return { kind: 'label', id: id as EntityId, rev, name, color: '#000000' }
 }
 
@@ -16,7 +21,7 @@ describe('W01 workspace store switch isolation', () => {
     const leaseB = new AbortController()
 
     await store.attach(leaseA.signal)
-    fake.lists.set('label', [label('lbl-a', 'Space A Label', 1)])
+    fake.lists.set('label', [wireLabel('lbl-a', 'Space A Label', 1)])
     await store.load('label')
     expect(store.all('label').map(item => item.id)).toEqual(['lbl-a'])
 
@@ -31,7 +36,7 @@ describe('W01 workspace store switch isolation', () => {
 
     leaseA.abort()
     await store.attach(leaseB.signal)
-    fake.lists.set('label', [label('lbl-b', 'Space B Label', 1)])
+    fake.lists.set('label', [wireLabel('lbl-b', 'Space B Label', 1)])
     await store.refetch('label')
     expect(store.all('label').map(item => item.id)).toEqual(['lbl-b'])
 
@@ -39,9 +44,10 @@ describe('W01 workspace store switch isolation', () => {
       ok: true,
       value: {
         ok: true,
+        id: 'act-a' as ActivityId,
         value: null,
-        patches: [{ kind: 'label', id: 'lbl-a2' as EntityId, rev: 2, op: 'put', value: label('lbl-a2', 'Stale A', 2) }],
-        undo: { id: 'act-a' as ActivityId, label: 'Undo A' },
+        patches: [{ kind: 'label', id: 'lbl-a2' as EntityId, rev: 2, op: 'put', value: wireLabel('lbl-a2', 'Stale A', 2) }],
+        undo: { id: 'act-a' as ActivityId, label: { key: 'undo.a' } },
       },
     })
     const settled = await pendingAct
@@ -60,7 +66,7 @@ describe('W01 workspace store switch isolation', () => {
     const leaseB = new AbortController()
 
     await store.attach(leaseA.signal)
-    fake.lists.set('label', [label('lbl-a', 'Space A', 1)])
+    fake.lists.set('label', [wireLabel('lbl-a', 'Space A', 1)])
     await store.load('label')
 
     type UndoReturn = ReturnType<typeof fake.undo> extends infer R ? Awaited<R> : never
@@ -70,21 +76,22 @@ describe('W01 workspace store switch isolation', () => {
     const pendingUndo = store.undo('act-1' as ActivityId)
     leaseA.abort()
     await store.attach(leaseB.signal)
-    fake.lists.set('label', [label('lbl-b', 'Space B', 1)])
+    fake.lists.set('label', [wireLabel('lbl-b', 'Space B', 1)])
     await store.refetch('label')
 
     resolveUndo({
       ok: true,
       value: {
         ok: true,
+        id: 'act-undo-a' as ActivityId,
         value: null,
-        patches: [{ kind: 'label', id: 'lbl-a' as EntityId, rev: 3, op: 'put', value: label('lbl-a', 'Leaked Undo A', 3) }],
+        patches: [{ kind: 'label', id: 'lbl-a' as EntityId, rev: 3, op: 'put', value: wireLabel('lbl-a', 'Leaked Undo A', 3) }],
       },
     })
     await pendingUndo
     expect(store.all('label').map(item => item.id)).toEqual(['lbl-b'])
 
-    fake.undo = () => ({ ok: true, value: { ok: true, value: null, patches: [] } })
+    fake.undo = () => ({ ok: true, value: { ok: true, id: 'act-undo-b' as ActivityId, value: null, patches: [] } })
     await store.undo('act-1' as ActivityId)
     expect(fake.undos).toHaveLength(2)
     expect(fake.undos[1]?.requestId).not.toBe(fake.undos[0]?.requestId)

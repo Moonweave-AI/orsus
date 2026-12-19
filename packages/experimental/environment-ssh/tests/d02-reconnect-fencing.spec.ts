@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { EnvironmentError, EnvironmentId } from '@moonweaveai/orsus-experimental-environment'
-import type { SshConnectionStateChange } from '@moonweaveai/orsus-ssh'
+import type { RemoteHelperPtcLaunch, SshConnectionStateChange } from '@moonweaveai/orsus-ssh'
 import { SshEnvironmentProvider, sshImageRef, type SshHelperLink, type SshHelperLinkFactory } from '../src/index.ts'
 import { GPU_ALIAS, GPU_CONFIG } from './support.ts'
 
@@ -15,8 +15,17 @@ function fakeLink(label: string): SshHelperLink & { readonly disposed: ReturnTyp
   return {
     disposed,
     connection: {
-      ready: Promise.resolve(),
-      get ptcLaunch() { throw new Error('unused') },
+      ready: Promise.resolve({
+        protocol: 2 as const,
+        hash: 'a'.repeat(64),
+        kind: 'node-script' as const,
+        platform: 'linux' as const,
+        nodeVersion: 'v24.19.0',
+        executable: '/usr/bin/node',
+        root: '/tmp/remote-helper',
+        workspace: '/workspace',
+      }),
+      get ptcLaunch(): RemoteHelperPtcLaunch { throw new Error('unused') },
       request: async () => { throw new Error(`unexpected request on ${label}`) },
       connectStream: async () => { throw new Error(`unexpected stream on ${label}`) },
       dispose: async () => {},
@@ -35,6 +44,7 @@ function makeSpec(alias: string) {
     resources: { cpus: 2, memoryMiB: 1024, gpus: 0 },
     idleSuspendMinutes: 5,
     destroyAfterDays: 30,
+    guiIdleStopMinutes: 0,
   }
 }
 

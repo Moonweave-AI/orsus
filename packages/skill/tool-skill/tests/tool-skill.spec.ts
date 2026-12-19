@@ -51,14 +51,14 @@ async function writeSkill(root: string, name: string, description: string, body:
   await writeFile(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`)
 }
 
-async function setup(home: string, config: toolSkill.Config = {}): Promise<Context> {
+async function setup(home: string, config: toolSkill.Config = {}, trustedProjectRoots: string[] = []): Promise<Context> {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx, home)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SkillRegistry)
-  await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
+  await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, trustedProjectRoots })
   await ctx.plugin(toolSkill, config)
   return ctx
 }
@@ -806,7 +806,7 @@ describe('dsh-tool-skill', () => {
     const project = await tempDir('tool-project')
     await mkdir(join(project, '.git'), { recursive: true })
     await writeSkill(join(project, '.dsh/skills'), 'project-skill', 'Project skill', 'Project instructions.')
-    const ctx = await setup(home)
+    const ctx = await setup(home, {}, [project])
 
     const result = await ctx.tools.execute({
       signal: testToolSignal,

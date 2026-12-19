@@ -76,7 +76,7 @@ export function parseSkillSpec(data: Readonly<Record<string, unknown>>, options:
   }
 
   const description = data.description
-  if (typeof description !== 'string' || description.length === 0) {
+  if (typeof description !== 'string' || description.trim().length === 0) {
     errors.push('frontmatter requires a non-empty string "description"')
   } else if (description.length > SKILL_DESCRIPTION_MAX_LENGTH) {
     errors.push(`"description" is ${description.length} characters; the limit is ${SKILL_DESCRIPTION_MAX_LENGTH}`)
@@ -111,7 +111,7 @@ function optionalText(
 ): string | undefined {
   if (!Object.hasOwn(data, key)) return undefined
   const value = data[key]
-  if (typeof value === 'string' && value.length > 0) return value
+  if (typeof value === 'string' && value.trim().length > 0) return value
   problem(`"${key}" must be a non-empty string`)
   return undefined
 }

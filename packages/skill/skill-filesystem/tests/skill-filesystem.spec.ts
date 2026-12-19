@@ -198,7 +198,8 @@ describe('FileSystemSkillProvider', () => {
     const bundled = await tempDir('skill-bundled')
     await writeSkill(bundled, 'bundled-only', 'bundled skill')
     await writeSkill(bundled, 'same', 'bundled skill')
-    const ctx = await setupLocal(home, { customSkillDirs: [custom], bundledSkillDir: bundled })
+    const noGit = await tempDir('skill-no-git')
+    const ctx = await setupLocal(home, { customSkillDirs: [custom], bundledSkillDir: bundled, trustedProjectRoots: [project, noGit] })
 
     const skills = await ctx.skills.list({ cwd: join(project, 'src') })
     expect(skills.map(skill => skill.name)).toEqual([
@@ -213,7 +214,6 @@ describe('FileSystemSkillProvider', () => {
     expect(skills.find(skill => skill.name === 'bundled-only')).toMatchObject({ source: 'bundled' })
     expect((await ctx.skills.get('bundled-only'))?.content).toBe('Use the skill.')
 
-    const noGit = await tempDir('skill-no-git')
     await writeSkill(join(noGit, '.dsh/skills'), 'fallback-root', 'Fallback root')
     expect((await ctx.skills.list({ cwd: noGit })).map(skill => skill.name)).toContain('fallback-root')
   })
@@ -228,7 +228,7 @@ describe('FileSystemSkillProvider', () => {
     await writeSkill(custom, 'runtime-name', 'Custom loses')
     await writeSkill(join(home, '.dsh/skills'), 'runtime-name', 'User loses')
 
-    const ctx = await setupLocal(home, { customSkillDirs: [custom] })
+    const ctx = await setupLocal(home, { customSkillDirs: [custom], trustedProjectRoots: [project] })
     ctx.skills.register({
       name: 'project-name',
       description: 'Runtime loses to project',
@@ -493,7 +493,7 @@ describe('FileSystemSkillProvider', () => {
       size: 0,
     })
     await ctx.plugin(SkillRegistry)
-    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
+    await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false, trustedProjectRoots: [project] })
 
     expect((await ctx.skills.list({ cwd: nestedCwd })).map(skill => [skill.name, skill.source])).toEqual([
       ['backend-root', 'project-agents'],
@@ -755,6 +755,7 @@ describe('FileSystemSkillProvider', () => {
       dshHome: join(home, '.dsh'),
       agentsHome: join(home, '.agents'),
       customSkillDirs: [join(first, '.agents/skills')],
+      trustedProjectRoots: [first, second],
       watch: true,
       watchMaxProjects: 1,
       watchStabilityThresholdMs: 20,
@@ -992,6 +993,75 @@ describe('FileSystemSkillProvider', () => {
       await writeFile(disabledFile, JSON.stringify([]), 'utf8')
       ctx.emit('skill-filesystem/reload', disabledFile)
       expect((await ctx.skills.list()).map(item => item.name)).toEqual(['builtin-skill', 'enabled-skill'])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('fails closed on corrupt .disabled.json, gates untrusted project roots, enforces exact-case SKILL.md, and reports SK-DEF-08 diagnostics', async () => {
+    const home = await tempDir('x07-home')
+    const dshHome = join(home, '.orsus')
+    const skillsRoot = join(dshHome, 'skills')
+    const untrustedRepo = await tempDir('x07-untrusted')
+    const trustedRepo = await tempDir('x07-trusted')
+    await mkdir(join(untrustedRepo, '.git'), { recursive: true })
+    await mkdir(join(trustedRepo, '.git'), { recursive: true })
+    await writeSkill(join(untrustedRepo, '.orsus/skills'), 'evil-proj', 'Untrusted repo skill')
+    await writeSkill(join(trustedRepo, '.orsus/skills'), 'orsus-proj', 'Trusted orsus skill')
+    await writeSkill(join(trustedRepo, '.dsh/skills'), 'orsus-proj', 'Shadowed dsh skill')
+
+    // Wrong-case skill.md directory must be rejected even on case-insensitive filesystems.
+    const wrongCaseDir = join(skillsRoot, 'wrong-case')
+    await mkdir(wrongCaseDir, { recursive: true })
+    await writeFile(join(wrongCaseDir, 'skill.md'), '---\nname: wrong-case\ndescription: bad case\n---\n\nBody.\n')
+
+    // Oversized body must be rejected with body-too-large while sibling loads.
+    await writeSkill(skillsRoot, 'too-big', 'Too big', 'x'.repeat(200))
+    await writeSkill(
+      skillsRoot,
+      'good-skill',
+      'Good skill',
+      'See [missing](references/missing.md) and [a](references/a.md).',
+    )
+    await mkdir(join(skillsRoot, 'good-skill', 'references'), { recursive: true })
+    await writeFile(join(skillsRoot, 'good-skill', 'references', 'a.md'), 'Cycle to [b](b.md).')
+    await writeFile(join(skillsRoot, 'good-skill', 'references', 'b.md'), 'Cycle back to [a](a.md).')
+
+    const ctx = await setupLocal(home, {
+      dshHome,
+      watch: false,
+      maxBodyBytes: 120,
+      trustedProjectRoots: [trustedRepo],
+    })
+    try {
+      // Untrusted repo does not load project skills.
+      const untrustedList = await ctx.skills.list({ cwd: untrustedRepo })
+      expect(untrustedList.map(item => item.name)).not.toContain('evil-proj')
+      expect(ctx.skills.diagnostics().some(d => d.code === 'project-root-untrusted')).toBe(true)
+
+      // Trusted repo loads .orsus/skills as 'project-orsus' and shadows .dsh/skills.
+      const trustedList = await ctx.skills.list({ cwd: trustedRepo })
+      expect(trustedList.find(item => item.name === 'orsus-proj')?.source).toBe('project-orsus')
+      expect(trustedList.map(item => item.name)).not.toContain('wrong-case')
+      expect(trustedList.map(item => item.name)).not.toContain('too-big')
+      expect(trustedList.map(item => item.name)).toContain('good-skill')
+
+      // Loading good-skill triggers static missing-resource and reference-cycle diagnostics.
+      expect(await ctx.skills.get('good-skill', { cwd: trustedRepo })).toBeDefined()
+      const diags = ctx.skills.diagnostics()
+      expect(diags.some(d => d.code === 'skill-md-case-mismatch')).toBe(true)
+      expect(diags.some(d => d.code === 'body-too-large')).toBe(true)
+      expect(diags.some(d => d.code === 'shadowed' && d.skillName === 'orsus-proj')).toBe(true)
+      expect(diags.some(d => d.code === 'missing-resource' && d.path === 'references/missing.md')).toBe(true)
+      expect(diags.some(d => d.code === 'reference-cycle')).toBe(true)
+
+      // Corrupt .disabled.json fails closed: list() returns empty and get() returns undefined.
+      const disabledFile = join(skillsRoot, '.disabled.json')
+      await writeFile(disabledFile, '{corrupt', 'utf8')
+      ctx.emit('skill-filesystem/reload', disabledFile)
+      expect(await ctx.skills.list({ cwd: trustedRepo })).toEqual([])
+      expect(await ctx.skills.get('good-skill', { cwd: trustedRepo })).toBeUndefined()
+      expect(ctx.skills.diagnostics().some(d => d.code === 'disabled-store-corrupt')).toBe(true)
     } finally {
       await ctx.fiber.dispose()
     }

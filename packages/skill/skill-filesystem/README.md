@@ -47,6 +47,7 @@ Default roots are scanned in this provider's rank order:
 
 | Rank | Source | Path |
 |---|---|---|
+| 50 | `project-orsus` | `<projectRoot>/.orsus/skills` |
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
 | 300 | `custom` | `Config.customSkillDirs` |
@@ -54,7 +55,7 @@ Default roots are scanned in this provider's rank order:
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 700 | `third-party` | `Config.thirdPartySkillDirs`; invisible until a human approves the directory digest |
 
-The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$ORSUS_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600.
+Project roots load only when listed in `Config.trustedProjectRoots` (or when `Config.trustProjectRoots: true`), failing closed for untrusted repositories. The project root is the nearest ancestor containing `.git`; without one, the current cwd is used. The user DSH root skips its `.system` child. `includeDefaultRoots: false` omits the project and user rows plus the `$ORSUS_BUNDLED_SKILL_DIR` default so an isolated provider sees only its own configured roots; `bundledSkillDir` adds a bundled root at rank 600. A corrupt or unreadable `.disabled.json` fails closed and withholds local skills rather than re-enabling disabled ones.
 
 ### Mount and configure
 
