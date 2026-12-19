@@ -358,7 +358,11 @@ export class HumanInboxProvider implements HumanInboxService {
         ...input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt },
         ...risk === undefined ? {} : { risk },
         ...input.computerAct === undefined ? {} : { computerAct: input.computerAct },
-        continuation: { activationId, argumentsHash },
+        continuation: {
+          activationId,
+          argumentsHash,
+          ...suspension.toolDigest === undefined ? {} : { toolDigest: suspension.toolDigest },
+        },
       })
       if (!parsed.success) {
         const fields = parsed.error.issues.map(issue => issue.path.join('.')).join(', ')
@@ -379,6 +383,7 @@ export class HumanInboxProvider implements HumanInboxService {
         for (const [, item] of tx.table('items').entries()) {
           if (item.toolCall?.sessionId !== query.sessionId || item.toolCall.toolName !== query.toolName
             || item.continuation?.argumentsHash !== query.argumentsHash || continuationStateOf(item, now) !== 'ready') continue
+          if (query.toolDigest !== undefined && item.continuation.toolDigest !== query.toolDigest) continue
           const decider = item.decision?.by.kind === 'human' ? item.decision.by.principal : undefined
           if (decider === undefined) continue
           if (isGovernedApproval(item) && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider))) continue

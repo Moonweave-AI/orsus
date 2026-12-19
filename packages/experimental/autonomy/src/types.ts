@@ -284,6 +284,8 @@ export interface AutonomySuspension {
   readonly session: SessionId
   /** Whether the turn carried untrusted input, which the approver is told. */
   readonly untrusted: boolean
+  /** Optional SHA-256 (hex) digest binding the suspended tool definition and effect lease across restarts. */
+  readonly toolDigest?: string | undefined
 }
 
 /** Durable approvals for unattended activations. */
@@ -300,7 +302,12 @@ export interface AutonomyContinuationPort {
    * @returns the approval decision that admitted it, or undefined when none applies.
    */
   consume(
-    query: { readonly session: SessionId; readonly toolName: string; readonly argumentsHash: string },
+    query: {
+      readonly session: SessionId
+      readonly toolName: string
+      readonly argumentsHash: string
+      readonly toolDigest?: string | undefined
+    },
   ): Promise<AutonomyApprovalDecision | undefined>
 }
 

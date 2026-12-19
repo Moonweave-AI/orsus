@@ -272,6 +272,8 @@ export interface InboxContinuation {
   readonly activationId: InboxActivationId
   /** SHA-256 (hex) of the exact arguments JSON text of the pending call, computed by `argumentsHashOf` in the package entry point. */
   readonly argumentsHash: string
+  /** Optional SHA-256 (hex) digest binding the suspended tool definition and effect lease across restarts. */
+  readonly toolDigest?: string | undefined
   /** Epoch milliseconds after which an approval no longer lets the call run; set when a human approves. */
   readonly validUntil?: number | undefined
   /** Epoch milliseconds when the approved call was admitted to run; present means the single use is spent. */
@@ -303,6 +305,8 @@ export interface ToolSuspension {
   readonly item: NewInboxItem
   /** Identity of the suspended activation. */
   readonly activationId: InboxActivationId
+  /** Optional SHA-256 (hex) digest binding the suspended tool definition and effect lease across restarts. */
+  readonly toolDigest?: string | undefined
   /** The call, with its complete arguments JSON text. */
   readonly call: Pick<ToolApprovalDetail, 'sessionId' | 'toolName' | 'arguments'> & {
     readonly callId?: ToolApprovalDetail['callId'] | undefined
@@ -317,6 +321,8 @@ export interface ContinuationQuery {
   readonly toolName: string
   /** Hash of the arguments JSON text, computed by `argumentsHashOf` in the package entry point. */
   readonly argumentsHash: string
+  /** Optional SHA-256 (hex) digest binding the current tool definition and effect lease; mismatches refuse consumption. */
+  readonly toolDigest?: string | undefined
 }
 
 /** The one tool call an `approval` item decides. The decision applies to no other call. */

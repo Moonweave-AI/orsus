@@ -624,6 +624,34 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && expected.effect === actual.effect
   }
 
+  function canonicalValue(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonicalValue)
+    if (value !== null && typeof value === 'object') {
+      const sorted: Record<string, unknown> = {}
+      for (const key of Object.keys(value).sort()) {
+        const entry = (value as Readonly<Record<string, unknown>>)[key]
+        if (entry !== undefined) sorted[key] = canonicalValue(entry)
+      }
+      return sorted
+    }
+    return value
+  }
+
+  function toolDigestOf(
+    definition: Readonly<ToolDefinition> | undefined,
+    lease: ToolEffectLease | undefined,
+  ): string {
+    const serialized = JSON.stringify(canonicalValue({
+      name: definition?.name ?? null,
+      description: definition?.description ?? null,
+      mcpServer: definition?.mcpServer ?? null,
+      parameters: definition?.parameters ?? null,
+      plugin: lease?.plugin ?? null,
+      effect: lease?.effect ?? null,
+    }))
+    return createHash('sha256').update(serialized).digest('hex')
+  }
+
   /**
    * Admit a call through an approved continuation: an identical call that a human approved runs once, in the
    * activation or in the turn that woke it, only while the registered tool and effect lease match.
@@ -637,15 +665,16 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const fpKey = continuationKey(agent.id, exec.name, hash)
     const expectedFp = continuationFingerprints.get(fpKey)
     if (expectedFp !== undefined && !sameFingerprint(expectedFp, fingerprintOf(definition, lease))) {
-      continuationFingerprints.delete(fpKey)
+      // Keep the fingerprint intact so repeated calls against the swapped tool keep failing closed.
       return deny(
         'AUTONOMY_POLICY_DENIED',
         `Not executed: registered tool or effect lease for ${where} changed since approval; request a new approval.`,
       )
     }
+    const toolDigest = toolDigestOf(definition, lease)
     let admitted: AutonomyApprovalDecision | undefined
     try {
-      admitted = await continuations.consume({ session: agent.id, toolName: exec.name, argumentsHash: hash })
+      admitted = await continuations.consume({ session: agent.id, toolName: exec.name, argumentsHash: hash, toolDigest })
     } catch (error) {
       ctx.logger.warn(`autonomy: continuation lookup for '${exec.name}' failed: ${String(error)}`)
       return deny('AUTONOMY_SUSPEND_FAILED', `Not executed: ${where} needs a human approval, and the approval store could not be read.`)
@@ -698,6 +727,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       await continuations.suspend({
         residentId: held.resident, activation, toolName: exec.name, callId: exec.callId, arguments: held.argumentsJson,
         actionClass: held.actionClass, reason: held.reason, session: agent.id, untrusted: held.untrusted === true,
+        toolDigest: toolDigestOf(held.definition, held.lease),
       })
       continuationFingerprints.set(
         continuationKey(agent.id, exec.name, argumentsHashOf(held.argumentsJson)),
