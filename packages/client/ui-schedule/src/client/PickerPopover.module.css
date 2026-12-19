@@ -15,5 +15,6 @@
   box-shadow: var(--dsw-shadow-popover);
   /* Elevated surface: the scrolling columns take the l2 thumb tokens, as in
      every other menu card (see ui-theme styles/scrollbar.css). */
-  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
