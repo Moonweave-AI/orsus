@@ -643,6 +643,8 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
     readonly snapshotId: string
     readonly nodes: readonly CompressedUiNode[]
     readonly stateHash: string
+    /** Set after any mutating input action so direct text entry cannot trust stale focus until a fresh `getState`. */
+    readonly focusStale?: boolean
   }
   interface ReplayGuardHint {
     readonly role?: string | undefined
@@ -815,7 +817,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           : undefined
       )
       const isDirectFocusAction = request.method === 'typeText' || request.method === 'paste' || request.method === 'pressKey'
-      const focusedNode = matchedNode === undefined && isDirectFocusAction
+      const focusedNode = matchedNode === undefined && isDirectFocusAction && cachedBefore?.focusStale !== true
         ? cachedBefore?.nodes.find(node => node.states.includes('focused'))
         : undefined
       const effectiveNode = matchedNode ?? focusedNode
@@ -848,7 +850,8 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         const targetAxIdentifier = effectiveNode?.identifier
         const targetIsSecure = effectiveNode !== undefined
           ? (effectiveNode.states.some(state => /^(?:secure|password|protected)$/iu.test(state))
-            || /secure|password/iu.test(effectiveNode.rawRole))
+            || /secure|password/iu.test(effectiveNode.rawRole)
+            || (effectiveNode.subrole !== undefined && /secure|password/iu.test(effectiveNode.subrole)))
           : undefined
         const targetTitle = effectiveNode?.name || replayGuardHint?.title || windowRecord?.title || storedApp?.name
         const beforeTarget: CuaBeforeActionTarget = {
@@ -887,6 +890,20 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       let winningTier: ActionTier = typeof rawParams.elementIndex === 'number' ? 'L1' : 'L2'
       let actionLatencyMs = 0
 
+      const markFocusStale = (): void => {
+        const byApp = lastTrees.get(agent)
+        if (byApp === undefined) return
+        if (appKey !== undefined) {
+          const entry = byApp.get(appKey)
+          if (entry !== undefined && entry.focusStale !== true) {
+            byApp.set(appKey, { ...entry, focusStale: true })
+          }
+          return
+        }
+        for (const [key, entry] of byApp) {
+          if (entry.focusStale !== true) byApp.set(key, { ...entry, focusStale: true })
+        }
+      }
       if (routedActionMethods.has(method as RouterActionKind)) {
         const actionKind = method as RouterActionKind
         const startedAt = performance.now()
@@ -951,6 +968,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           verify: false,
         }
         const routed = await router.executeWithAdapters(routerRequest, { l1Adapter, l2Adapter }, signal)
+        markFocusStale()
         actionLatencyMs = Math.max(0, Math.round(performance.now() - startedAt))
         if (capturedError !== undefined) throw capturedError
         if (!routed.ok) {
@@ -1014,9 +1032,13 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
           verified: true,
         })
       } else {
-        result = method === 'paste'
-          ? await withFileLock(join(tmpdir(), 'dsh-cua-system-clipboard'), requestNative, { waitMs: config.timeoutMs, signal })
-          : await requestNative()
+        try {
+          result = method === 'paste'
+            ? await withFileLock(join(tmpdir(), 'dsh-cua-system-clipboard'), requestNative, { waitMs: config.timeoutMs, signal })
+            : await requestNative()
+        } finally {
+          if (isCuaInputAction(request) || method === 'getApp') markFocusStale()
+        }
       }
       if (method === 'getApp') {
         const prepared = AppResult.extend({ pid: AppResult.shape.pid.nullable() }).parse(result)
@@ -1077,7 +1099,7 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
         if (prior !== undefined && prior.nodes.length > 0 && compressed.length > 0) {
           verifyPostActionDiff(prior.nodes, compressed)
         }
-        byApp.set(state.appHandle, { snapshotId: state.snapshotId, nodes: compressed, stateHash })
+        byApp.set(state.appHandle, { snapshotId: state.snapshotId, nodes: compressed, stateHash, focusStale: false })
         const wantCompressed = (parsedParams as { readonly compressed?: boolean }).compressed === true
         if (wantCompressed && compressed.length > 0) {
           const compressedTree = renderCompressedTree(compressed)

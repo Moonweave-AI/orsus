@@ -45,16 +45,6 @@ const APPROVAL_REQUIRED = 'The resident needs a current approval for this tool i
 /** Sentinel lease identity stamped on receipts for registered tools that carry no explicit effect lease (e.g. MCP/plugin tools). */
 const UNATTESTED_LEASE = Symbol('autonomy.unattested')
 
-const READ_ONLY_TOOL_PATTERN = new RegExp(
-  '(?:^|__|_|-)(?:get|list|read|search|find|fetch|query|lookup|describe|inspect|show|view|check|status|ping|health)(?:$|__|_|-)',
-  'iu',
-)
-const MUTATING_TOOL_PATTERN = new RegExp(
-  '(?:^|__|_|-)(?:create|write|edit|update|delete|remove|drop|send|post|put|patch|exec|run|deploy|merge|push|set|add|insert|append|'
-  + 'modify|kill|stop|start|restart|archive|revoke|grant|invite|assign)(?:$|__|_|-)',
-  'iu',
-)
-
 /**
  * Build the lookup key identifying one live waiting tool approval so async Inbox approvals know whether a waiter already handled it.
  * @param sessionId - Session that owns the waiting tool call.
@@ -100,6 +90,7 @@ type PluginEscalation = 'AUTONOMY_PLUGIN_UNAVAILABLE' | 'AUTONOMY_PLUGIN_READ_ON
 
 interface ApprovalReceipt {
   readonly revision: number
+  readonly mode: PermissionMode
   readonly evaluation: AutonomyEvaluation
   readonly access: Access
   /** Resolved tool definition and body checked at the pre-execute gate. */
@@ -120,6 +111,14 @@ interface ApprovalReceipt {
   consumed: boolean
 }
 
+interface ContinuationToolFingerprint {
+  readonly definition: Readonly<ToolDefinition> | undefined
+  readonly execute: ToolDefinition['execute'] | undefined
+  readonly lease: ToolEffectLease['lease'] | undefined
+  readonly plugin: string | undefined
+  readonly effect: ToolEffect | undefined
+}
+
 /** Build a denial whose reason reaches the model and whose code reaches handlers. */
 function deny(code: AutonomyDenialCode, reason: string): PreToolDecision {
   return { kind: 'deny', reason, info: { name: AUTONOMY_DENIAL_NAME, code, reason } }
@@ -137,27 +136,14 @@ function mcpResourceServerOf(exec: ToolExecution): string | undefined {
     : undefined
 }
 
-/** Whether an unattested registered tool (e.g. an MCP or newly installed plugin tool) is read-only/idempotent. */
+/** Unattested tools are never inferred to be read-only from names, concurrency hints, or advisory annotations. */
 function isReadOnlyUnattestedTool(
-  toolName: string,
-  definition: Readonly<ToolDefinition>,
-  args: unknown,
-  classification: ActionClassification,
+  _toolName: string,
+  _definition: Readonly<ToolDefinition>,
+  _args: unknown,
+  _classification: ActionClassification,
 ): boolean {
-  if (classification.kind === 'class' && classification.actionClass === 'read') return true
-  try {
-    if (definition.isConcurrencySafe?.(args) === true) return true
-  } catch (_error: unknown) {
-    // A failing concurrency classifier falls back to conservative mutation handling.
-  }
-  if ('annotations' in definition) {
-    const raw = (definition as {
-      readonly annotations?: { readonly readOnlyHint?: boolean; readonly idempotentHint?: boolean; readonly destructiveHint?: boolean }
-    }).annotations
-    if (raw?.readOnlyHint === true) return true
-    if (raw?.idempotentHint === true && raw.destructiveHint !== true) return true
-  }
-  return READ_ONLY_TOOL_PATTERN.test(toolName) && !MUTATING_TOOL_PATTERN.test(toolName)
+  return false
 }
 
 /**
@@ -246,11 +232,10 @@ function recordOf(exec: ToolExecution, agent: Agent, evaluation: AutonomyEvaluat
  * write, such as an MCP tool without a declared class, may send anywhere and asks.
  */
 function keepsDefaultClassLevel(
-  exec: ToolExecution, definition: Readonly<ToolDefinition> | undefined, admitted: Access | undefined, lease: ToolEffectLease | undefined,
-  classification: ActionClassification,
+  _exec: ToolExecution, _definition: Readonly<ToolDefinition> | undefined, admitted: Access | undefined, lease: ToolEffectLease | undefined,
+  _classification: ActionClassification,
 ): boolean {
-  if (admitted !== undefined || lease !== undefined) return true
-  return definition !== undefined && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, classification)
+  return admitted !== undefined || lease !== undefined
 }
 
 /** Structural seam for optional `ctx.autoReview` mounted by `@moonweaveai/orsus-experimental-auto-review`. */
@@ -291,6 +276,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Level and charter revision of the latest admitted body that passed, which a later check may not fall below. */
   const entered = new WeakMap<Agent, Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>>()
   const activeWaits = config.activeWaits ?? new Set<string>()
+  const continuationFingerprints = new Map<string, ContinuationToolFingerprint>()
   const preApprovedCalls = new Set<string>()
   const releaseBypassByExec = new WeakMap<ToolExecution, () => void>()
 
@@ -613,23 +599,59 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
   }
 
+  function continuationKey(sessionId: string, toolName: string, argumentsHash: string): string {
+    return `${sessionId}\0${toolName}\0${argumentsHash}`
+  }
+
+  function fingerprintOf(
+    definition: Readonly<ToolDefinition> | undefined,
+    lease: ToolEffectLease | undefined,
+  ): ContinuationToolFingerprint {
+    return {
+      definition,
+      execute: definition?.execute,
+      lease: lease?.lease,
+      plugin: lease?.plugin,
+      effect: lease?.effect,
+    }
+  }
+
+  function sameFingerprint(expected: ContinuationToolFingerprint, actual: ContinuationToolFingerprint): boolean {
+    return expected.definition === actual.definition
+      && expected.execute === actual.execute
+      && expected.lease === actual.lease
+      && expected.plugin === actual.plugin
+      && expected.effect === actual.effect
+  }
+
   /**
    * Admit a call through an approved continuation: an identical call that a human approved runs once, in the
-   * activation or in the turn that woke it.
+   * activation or in the turn that woke it, only while the registered tool and effect lease match.
    * @returns the decision that admitted the call, a denial when the use cannot be read or logged, or undefined when none applies.
    */
   async function admitContinuation(
     continuations: AutonomyContinuationPort, exec: ToolExecution, agent: Agent, where: string, argumentsJson: string,
-    sinkAsk: SinkAsk | undefined,
+    sinkAsk: SinkAsk | undefined, definition: Readonly<ToolDefinition> | undefined, lease: ToolEffectLease | undefined,
   ): Promise<AutonomyApprovalDecision | PreToolDecision | undefined> {
+    const hash = argumentsHashOf(argumentsJson)
+    const fpKey = continuationKey(agent.id, exec.name, hash)
+    const expectedFp = continuationFingerprints.get(fpKey)
+    if (expectedFp !== undefined && !sameFingerprint(expectedFp, fingerprintOf(definition, lease))) {
+      continuationFingerprints.delete(fpKey)
+      return deny(
+        'AUTONOMY_POLICY_DENIED',
+        `Not executed: registered tool or effect lease for ${where} changed since approval; request a new approval.`,
+      )
+    }
     let admitted: AutonomyApprovalDecision | undefined
     try {
-      admitted = await continuations.consume({ session: agent.id, toolName: exec.name, argumentsHash: argumentsHashOf(argumentsJson) })
+      admitted = await continuations.consume({ session: agent.id, toolName: exec.name, argumentsHash: hash })
     } catch (error) {
       ctx.logger.warn(`autonomy: continuation lookup for '${exec.name}' failed: ${String(error)}`)
       return deny('AUTONOMY_SUSPEND_FAILED', `Not executed: ${where} needs a human approval, and the approval store could not be read.`)
     }
     if (admitted === undefined) return undefined
+    continuationFingerprints.delete(fpKey)
     try {
       ctx.get('approval')?.record(agent, {
         toolName: exec.name,
@@ -666,6 +688,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       readonly actionClass: AutonomyActionClass
       /** Whether the turn carried untrusted input; an external send held from such a turn is reported to the watchdog. */
       readonly untrusted?: boolean
+      readonly definition: Readonly<ToolDefinition> | undefined
+      readonly lease: ToolEffectLease | undefined
     },
   ): Promise<PreToolDecision> {
     const refusal = unreviewable(held.argumentsJson, held.where)
@@ -675,6 +699,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         residentId: held.resident, activation, toolName: exec.name, callId: exec.callId, arguments: held.argumentsJson,
         actionClass: held.actionClass, reason: held.reason, session: agent.id, untrusted: held.untrusted === true,
       })
+      continuationFingerprints.set(
+        continuationKey(agent.id, exec.name, argumentsHashOf(held.argumentsJson)),
+        fingerprintOf(held.definition, held.lease),
+      )
       if (held.untrusted === true && held.actionClass === 'external-send') {
         ctx.emit('autonomy/untrusted-send-drafted', held.resident, agent.id, exec.name)
       }
@@ -700,6 +728,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       readonly patternKey?: string | undefined
     },
     sinkAsk: SinkAsk | undefined, untrusted: boolean, levelEscalated: boolean,
+    definition: Readonly<ToolDefinition> | undefined,
   ): Promise<PreToolDecision | undefined> {
     // A sink decision or static `ask` rule is decided on this call alone; untrusted L1 escalations skip non-draft allowances.
     const staticAsk = riskMeta.rule.startsWith('static-ask:')
@@ -718,8 +747,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     if (unreviewableCall !== undefined) return unreviewableCall
     const actorName = ctx.residents.get(resident)?.name ?? resident
     const pluginId = access.lease.intrinsic ? undefined : access.lease.plugin
-    if (inbox?.continuations !== undefined) {
-      const admitted = await admitContinuation(inbox.continuations, exec, agent, where, argumentsJson, sinkAsk)
+    if (!staticAsk && inbox?.continuations !== undefined) {
+      const admitted = await admitContinuation(
+        inbox.continuations, exec, agent, where, argumentsJson, sinkAsk, definition,
+        access.lease.lease === UNATTESTED_LEASE ? undefined : access.lease,
+      )
       if (admitted !== undefined) return 'kind' in admitted ? admitted : undefined
       // Only unattended duty activations suspend to the inbox; interactive Work Sessions and `chat:` Resident sessions wait in-flight.
       if (isUnattendedActivation(agent.session, resident)) {
@@ -727,6 +759,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         if (activation !== undefined) {
           return suspendCall(inbox.continuations, exec, agent, activation, {
             where, reason, argumentsJson, resident, actionClass, untrusted,
+            definition, lease: access.lease.lease === UNATTESTED_LEASE ? undefined : access.lease,
           })
         }
       }
@@ -866,13 +899,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     const lease = definition === undefined ? undefined : ctx.tools.effectLease(definition, exec.arguments)
     const isMcp = definition?.mcpServer !== undefined || exec.name.startsWith('mcp__') || exec.name.startsWith('connector_')
-    const attestedWrite = lease?.effect === 'write'
-    // Advisory MCP annotations and tool names never prove read-only behavior; only an explicit read lease does.
-    const readOnlyUnattested = !attestedWrite && (
-      lease?.effect === 'read'
-      || (!isMcp && definition !== undefined
-        && isReadOnlyUnattestedTool(exec.name, definition, exec.arguments, { kind: 'class', actionClass: 'external-send', fallback: true }))
-    )
+    // Advisory MCP annotations, tool names, and unattested heuristics never prove read-only behavior; only an explicit read lease does.
+    const readOnlyUnattested = lease?.effect === 'read'
 
     const assessmentInput: RiskAssessmentInput = {
       toolName: exec.name,
@@ -1143,7 +1171,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const refusal = await refusalBeforeAsk(argumentsJson, where)
       if (refusal !== undefined) return refusal
       const sinkAsk = sinkAskNow()
-      const byContinuation = await admitContinuation(continuations, exec, agent, where, argumentsJson, sinkAsk)
+      const byContinuation = await admitContinuation(continuations, exec, agent, where, argumentsJson, sinkAsk, definition, lease)
       if (byContinuation !== undefined) {
         if ('kind' in byContinuation) return byContinuation
         preCovered = true
@@ -1155,6 +1183,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
             where, argumentsJson, resident: evaluation.residentId, actionClass: classification.actionClass,
             untrusted: evaluation.untrusted,
             reason: sinkAsk?.reason ?? `Approval needed to run '${exec.name}'.`,
+            definition, lease,
           })
         }
       }
@@ -1278,11 +1307,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       && (riskDecision.assessment.tier <= 1 || riskDecision.source === 'auto-review')
     effectiveSinkAsk = mandatoryAsk ?? (unclassifiedFallbackOnly ? undefined : taintSinkAsk)
 
-    const approve = !byApprovedContinuation && (effectiveSinkAsk !== undefined || staticAsk || (preCovered
+    const approve = staticAsk || (!byApprovedContinuation && (effectiveSinkAsk !== undefined || (preCovered
       ? false
       : fullBypass
         ? false
-        : (levelEscalated || askByMode)))
+        : (levelEscalated || askByMode))))
     const report = !preCovered && level === 3 && !fullBypass && (!stage2Workspace || unattended) && (mode !== 'ask' || service.inbox() !== undefined)
     if (autoApprovedTier2 && !approve) {
       recordAutoApproval(agent, exec, riskDecision)
@@ -1317,12 +1346,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
           rule: riskDecision.rule,
           patternKey: riskDecision.assessment.patternKey,
         },
-        sinkAsk, evaluation.untrusted, levelEscalated)
+        sinkAsk, evaluation.untrusted, levelEscalated, definition)
       if (refused !== undefined) return refused
     }
     const receiptAccess = { ...access, permission: grant.permission }
     approvals.set(exec, {
       revision: grant.revision,
+      mode,
       evaluation,
       access: receiptAccess,
       definition,
@@ -1405,7 +1435,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       const access = unattestedAccessOf(exec.name, definition, readOnly)
       const revisionChanged = receipt.revision !== charter.revision
       const latestPermits = receipt.staticAsk === true
-        ? receipt.approved
+        ? (receipt.approved
+          && evalUnattested.effectiveLevel > 0
+          && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel
+          && (receipt.mode !== 'full' || latestMode === 'full'))
         : (latestMode === 'full'
           || (evalUnattested.effectiveLevel >= 2 && (receipt.approved || (readOnly && latestMode !== 'ask')))
           || (receipt.approved && evalUnattested.effectiveLevel >= receipt.evaluation.effectiveLevel))
@@ -1440,7 +1473,10 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     }
     const revisionChanged = receipt.revision !== charter.revision
     const latestPermits = receipt.staticAsk === true
-      ? receipt.approved
+      ? (receipt.approved
+        && evaluation.effectiveLevel > 0
+        && evaluation.effectiveLevel >= receipt.evaluation.effectiveLevel
+        && (receipt.mode !== 'full' || latestMode === 'full'))
       : (latestFullBypass
         || (evaluation.effectiveLevel >= 2 && receipt.approved)
         || evaluation.effectiveLevel >= 3
@@ -1480,6 +1516,7 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   return () => {
     disposeEscalationBypass()
     preApprovedCalls.clear()
+    continuationFingerprints.clear()
     disposeGate()
     disposeReport()
     disposeResult()

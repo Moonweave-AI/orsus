@@ -379,6 +379,9 @@ export class HumanInboxProvider implements HumanInboxService {
         for (const [, item] of tx.table('items').entries()) {
           if (item.toolCall?.sessionId !== query.sessionId || item.toolCall.toolName !== query.toolName
             || item.continuation?.argumentsHash !== query.argumentsHash || continuationStateOf(item, now) !== 'ready') continue
+          const decider = item.decision?.by.kind === 'human' ? item.decision.by.principal : undefined
+          if (decider === undefined) continue
+          if (isGovernedApproval(item) && [...this.approverPolicies].some(policy => !policy(structuredClone(item), decider))) continue
           return this.store(tx, { ...item, continuation: { ...item.continuation, consumedAt: now } },
             { kind: 'system', source: 'continuation' }, now, 'the approved call was admitted to run', 'acted')
         }
