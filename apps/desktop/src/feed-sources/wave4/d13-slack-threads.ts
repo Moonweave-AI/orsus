@@ -24,9 +24,17 @@ async function slackThreads(page: Pick<IPage, 'evaluate'>, collect: boolean): Pr
     }
 
     function workspace(): { team: string; token: string } | undefined {
-      const raw = localStorage.getItem('localConfig_v2')
-      if (!raw || raw.length > maxBytes) return undefined
-      const teams = record(record(JSON.parse(raw))?.teams)
+      let raw: string | null
+      let parsed: unknown
+      try {
+        raw = localStorage.getItem('localConfig_v2')
+        if (!raw || raw.length > maxBytes) return undefined
+        parsed = JSON.parse(raw)
+      } catch (_storageError) {
+        // Blocked storage or malformed Slack workspace JSON resolves to signed-out state.
+        return undefined
+      }
+      const teams = record(record(parsed)?.teams)
       if (!teams) return undefined
       const configured = Object.keys(teams).filter(id => teamPattern.test(id))
       const active = /^\/client\/(T[A-Z0-9]{4,24})(?:\/|$)/.exec(location.pathname)?.[1]

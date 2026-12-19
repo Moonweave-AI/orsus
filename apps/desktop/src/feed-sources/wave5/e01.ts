@@ -146,7 +146,13 @@ function articles(body: unknown): readonly ParsedFeedItem[] {
 const readRecommendations: LocalFeedReader = async ({ page, actor, sessionFetch }) => {
   if (!page || !actor || !sessionFetch) throw new FeedAuthRequiredError()
   const session = await requireSession(page, actor)
-  const setting: unknown = await page.evaluate(() => localStorage.getItem('FEED_RECOM_SETTING_VAL'))
+  const setting: unknown = await page.evaluate((origin) => {
+    if (location.origin !== origin) return null
+    try { return localStorage.getItem('FEED_RECOM_SETTING_VAL') } catch (_storageError) {
+      // Sandboxed storage falls back to the default recommendation setting.
+      return null
+    }
+  }, new URL(INFORMATION).origin)
   if (setting !== null && setting !== 'cancel' && setting !== 'confirm') throw new Error('Invalid Tencent recommendation setting')
   const url = new URL(`${NEWS}/zxg/news/news_feed/query_column_yaowen_news_list`)
   url.search = signedNewsQuery(sessionFields(session, { limit: 20, refresh: 1, feed_recom: setting === 'cancel' ? 0 : 1, total_news_num: 0, top_num: 0 }))

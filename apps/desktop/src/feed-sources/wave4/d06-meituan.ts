@@ -92,7 +92,8 @@ const readRecommendations: LocalFeedReader = async ({ page, args }) => {
     async initialize(browser) {
       const selected = await browser.evaluate<unknown>(`(() => {
         if (location.href !== ${JSON.stringify(home)}) return false;
-        const choice = JSON.parse(localStorage.getItem('param') ?? '{}')?.pickedPOI;
+        let choice;
+        try { choice = JSON.parse(localStorage.getItem('param') ?? '{}')?.pickedPOI; } catch (_storageError) { return false; }
         return Boolean(choice?.poi && Number(choice.lat) && Number(choice.lng));
       })()`)
       if (selected !== true) throw new Error('Choose a delivery location in the Meituan browser first')

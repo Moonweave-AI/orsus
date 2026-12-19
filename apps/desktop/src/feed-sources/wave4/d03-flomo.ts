@@ -47,7 +47,13 @@ async function readMemoApi(page: IPage, slug: string, operation: MemoOperation):
   const result = await page.evaluate(async ({ url, origin, api, limit, operation }) => {
     if (location.origin !== origin || new URL(url).origin !== api) throw new Error('Unexpected Flomo browser origin')
     if (location.pathname === '/login') return { status: 401 }
-    const state: unknown = JSON.parse(localStorage.getItem('me') ?? 'null')
+    let state: unknown
+    try {
+      state = JSON.parse(localStorage.getItem('me') ?? 'null')
+    } catch (_storageError) {
+      // Blocked storage or malformed Flomo session JSON resolves to HTTP 401.
+      return { status: 401 }
+    }
     const token = state && typeof state === 'object' && 'access_token' in state ? state.access_token : undefined
     if (typeof token !== 'string' || !token || token.length > 8192) return { status: 401 }
     const response = await fetch(url, {
