@@ -311,7 +311,13 @@ export function ScreenBar({
     if (orbMode) setInputFocused(false)
   }, [orbMode])
 
-  const held = !orbMode && (draft.trim().length > 0 || inputFocused || dragging || voice.interimText.trim().length > 0)
+  const held = !orbMode && (
+    draft.trim().length > 0
+    || inputFocused
+    || dragging
+    || voice.interimText.trim().length > 0
+    || state.kind === 'review'
+  )
   useEffect(() => {
     onHoldChange?.(held)
   }, [held, onHoldChange])

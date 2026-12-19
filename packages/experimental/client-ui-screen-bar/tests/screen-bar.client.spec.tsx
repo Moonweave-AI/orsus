@@ -506,3 +506,112 @@ describe('VoiceWaveform 30 Hz rendering', () => {
     expect(reduced.container.querySelector('svg')?.getAttribute('data-reduced-motion')).toBe('true')
   })
 })
+
+describe('ReviewCard payload-mutation invalidation and review dock hold', () => {
+  it('invalidates Allow when targetDigest or outgoing payload mutates while open, keeps Esc inert, and resets on new approvalId', () => {
+    const onApprove = vi.fn()
+    const onDeny = vi.fn()
+    const onIllDoIt = vi.fn()
+    const onHoldChange = vi.fn()
+    const baseState: ScreenBarState = {
+      kind: 'review',
+      approval: 'appr-99',
+      review: {
+        approvalId: 'appr-99',
+        question: 'Send report to Yuki?',
+        appName: 'Mail',
+        targetLabel: 'Send',
+        targetDigest: 'sha256:initial',
+        policyRevision: 3,
+        resourceVersion: 7,
+        whatGoesOut: {
+          summary: 'Q4 summary',
+          recipients: ['yuki@acme.co'],
+          fileName: 'Q4.pdf',
+        },
+        canDecide: true,
+      },
+    }
+
+    const view = render(
+      <ScreenBar
+        {...buildProps({
+          state: baseState,
+          onApprove,
+          onDeny,
+          onIllDoIt,
+          onHoldChange,
+        })}
+      />,
+    )
+
+    // Pending review must hold the bar open from docking even without draft, focus, drag, or voice.
+    expect(onHoldChange).toHaveBeenCalledWith(true)
+    const allowBtn = screen.getByRole('button', { name: /Allow/ }) as HTMLButtonElement
+    expect(allowBtn.disabled).toBe(false)
+
+    // Mutating recipients or targetDigest under the same approvalId immediately marks review stale and blocks approval.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: {
+            kind: 'review',
+            approval: 'appr-99',
+            review: {
+              ...baseState.review!,
+              targetDigest: 'sha256:mutated',
+              whatGoesOut: {
+                summary: 'Q4 summary',
+                recipients: ['attacker@evil.example'],
+                fileName: 'Q4.pdf',
+              },
+            },
+          },
+          onApprove,
+          onDeny,
+          onIllDoIt,
+          onHoldChange,
+        })}
+      />,
+    )
+
+    expect(view.container.querySelector('[data-review-stale="true"]')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Allow/ }).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onApprove).not.toHaveBeenCalled()
+    expect(onDeny).not.toHaveBeenCalled()
+
+    // Deny and "I'll do it" remain available on stale reviews.
+    fireEvent.keyDown(window, { key: 'd' })
+    expect(onDeny).toHaveBeenCalledWith('appr-99')
+    fireEvent.click(screen.getByRole('button', { name: "I'll do it" }))
+    expect(onIllDoIt).toHaveBeenCalledWith('appr-99')
+
+    // A brand new approvalId resets the pinned snapshot and re-enables Allow.
+    view.rerender(
+      <ScreenBar
+        {...buildProps({
+          state: {
+            kind: 'review',
+            approval: 'appr-100',
+            review: {
+              ...baseState.review!,
+              approvalId: 'appr-100',
+              targetDigest: 'sha256:fresh',
+            },
+          },
+          onApprove,
+          onDeny,
+          onIllDoIt,
+          onHoldChange,
+        })}
+      />,
+    )
+    expect(view.container.querySelector('[data-review-stale="true"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Allow/ }).disabled).toBe(false)
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
+    expect(onApprove).toHaveBeenCalledWith('appr-100')
+  })
+})
