@@ -11,7 +11,7 @@
   border: 0;
   border-radius: var(--dsw-radius-8);
   background: transparent;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
@@ -38,7 +38,7 @@
 }
 .avatar img { width: 24px; height: 24px; max-width: 24px; object-fit: cover; border-radius: var(--dsw-radius-full); corner-shape: round; }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.chevron { margin-left: auto; flex: none; color: var(--dsx-text-3); }
+.chevron { margin-left: auto; flex: none; color: var(--dsw-text-3); }
 .menuList { width: 264px; }
 .identityHeader { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px; }
 .headerAvatar {
@@ -56,6 +56,6 @@
 }
 .headerAvatar img { width: 32px; height: 32px; max-width: 32px; object-fit: cover; border-radius: var(--dsw-radius-full); corner-shape: round; }
 .identityText { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.identityName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsx-text-1); }
-.identityMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsx-text-3); }
-.menuSep { height: 1px; margin: 4px 0; background: var(--dsx-border-subtle); }
+.identityName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsw-text-1); }
+.identityMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsw-text-3); }
+.menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); }

@@ -98,6 +98,8 @@ export function ShortcutReference({
   const [toast, setToast] = useState<{ text: string; error: boolean; seq: number } | null>(null)
   const mounted = useRef(true)
   const search = useRef<HTMLInputElement>(null)
+  const recordButtonRefs = useRef(new Map<string, HTMLButtonElement>())
+  const pendingRecordFocus = useRef<ShortcutCommandId | null>(null)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const dismissToast = useCallback(() => { setToast(null) }, [])
   const notify = useCallback((text: string, error = false): void => {
@@ -110,12 +112,33 @@ export function ShortcutReference({
     if (open && config.status === 'unreadable') notify(shortcutReadFailure(config, runtime, t), true)
   }, [open, config, runtime, notify, t])
   const closeEditor = (): void => {
+    const closingId = embedded ? target?.id ?? null : null
+    pendingRecordFocus.current = closingId
     setTarget(null)
+    if (closingId !== null) return
     const dialog = search.current?.closest<HTMLElement>('[role="dialog"]')
     /* v8 ignore next -- Editor callbacks run while its reference dialog and search input are mounted. */
     if (dialog != null) focusWithoutRing(dialog, { preventScroll: true })
     else search.current?.focus()
   }
+  useLayoutEffect(() => {
+    if (!embedded) {
+      pendingRecordFocus.current = null
+      return
+    }
+    if (target !== null || pendingRecordFocus.current === null) return
+    const id = pendingRecordFocus.current
+    pendingRecordFocus.current = null
+    const button = recordButtonRefs.current.get(id)
+    if (button != null && !button.disabled) {
+      focusWithoutRing(button, { preventScroll: true })
+      return
+    }
+    const dialog = search.current?.closest<HTMLElement>('[role="dialog"]')
+    /* v8 ignore next -- Embedded callbacks run while the host dialog or search input is mounted. */
+    if (dialog != null) focusWithoutRing(dialog, { preventScroll: true })
+    else search.current?.focus()
+  }, [embedded, target])
   const closeReference = (): void => {
     if (busy) return
     /* v8 ignore next -- The confirmation modal blocks the reference's close control. */
@@ -271,7 +294,12 @@ export function ShortcutReference({
                   : <>
                     {!embedded && <span className={css.rowActions}><ShortcutIcon kind="edit" /></span>}
                     {row.keys.length === 0 ? <span className={css.unbound}>{t('unbound')}</span> : <ShortcutKeys keys={row.keys} className={css.keyBadge} />}
-                    {embedded && <button type="button" className={css.recordButton}
+                    {embedded && <button
+                      ref={(element) => {
+                        if (element === null) recordButtonRefs.current.delete(row.id)
+                        else recordButtonRefs.current.set(row.id, element)
+                      }}
+                      type="button" className={css.recordButton}
                       aria-label={t('edit-label', { command: row.label })} disabled={busy || config.status !== 'ready'}
                       onClick={() => { setTarget(row) }}>{t('record-action')}</button>}
                   </>
