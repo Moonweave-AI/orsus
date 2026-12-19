@@ -112,6 +112,12 @@ export interface ScreenBarReviewCardData {
   readonly viewerName?: string
   /** Optional normalized horizontal target center `[0, 1]` used to dodge the review bar away from the marked control. */
   readonly targetCenterRatioX?: number
+  /** Optional K02 target digest pinned when this review opened. */
+  readonly targetDigest?: string
+  /** Optional K02 policy revision pinned when this review opened. */
+  readonly policyRevision?: number
+  /** Optional K02 resource version pinned when this review opened. */
+  readonly resourceVersion?: number
 }
 
 /** One verification check row displayed in the `finished` sheet. */

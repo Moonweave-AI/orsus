@@ -36,6 +36,22 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.closest('input, textarea, [contenteditable]') !== null
 }
 
+function reviewFingerprint(approvalId: string, review: ScreenBarReviewCardData): string {
+  return JSON.stringify({
+    approvalId,
+    question: review.question,
+    appName: review.appName ?? null,
+    targetLabel: review.targetLabel ?? null,
+    summary: review.whatGoesOut.summary,
+    recipients: review.whatGoesOut.recipients ?? null,
+    fileName: review.whatGoesOut.fileName ?? null,
+    recipientFromUntrustedPage: review.whatGoesOut.recipientFromUntrustedPage ?? false,
+    targetDigest: review.targetDigest ?? null,
+    policyRevision: review.policyRevision ?? null,
+    resourceVersion: review.resourceVersion ?? null,
+  })
+}
+
 /**
  * Floating review card for sensitive full-screen actions.
  * Acquires keyboard focus on mount for `⌘↵` / `D` and strictly guarantees `Esc` never decides.
@@ -53,6 +69,12 @@ export function ReviewCard({
   onDetails,
 }: ReviewCardProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const currentFingerprint = reviewFingerprint(approvalId, review)
+  const initialSnapshotRef = useRef<{ readonly approvalId: string; readonly fingerprint: string } | null>(null)
+  if (initialSnapshotRef.current === null || initialSnapshotRef.current.approvalId !== approvalId) {
+    initialSnapshotRef.current = { approvalId, fingerprint: currentFingerprint }
+  }
+  const isTargetStale = initialSnapshotRef.current.fingerprint !== currentFingerprint
 
   useEffect(() => {
     containerRef.current?.focus()
@@ -68,6 +90,10 @@ export function ReviewCard({
       }
       if (!review.canDecide || event.repeat || event.isComposing || isEditableTarget(event.target)) return
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        if (isTargetStale) {
+          event.preventDefault()
+          return
+        }
         event.preventDefault()
         onApprove(approvalId)
         return
@@ -79,7 +105,7 @@ export function ReviewCard({
     }
     window.addEventListener('keydown', handleKeyDown, { capture: true })
     return () => { window.removeEventListener('keydown', handleKeyDown, { capture: true }) }
-  }, [approvalId, onApprove, onDeny, review.canDecide])
+  }, [approvalId, isTargetStale, onApprove, onDeny, review.canDecide])
 
   const targetDescriptor = [review.appName, review.targetLabel].filter((part): part is string => Boolean(part)).join(' · ')
   const recipients = review.whatGoesOut.recipients ?? []
@@ -134,13 +160,21 @@ export function ReviewCard({
         </div>
       )}
 
+      {isTargetStale && (
+        <div className={css.untrustedNotice} role="alert" data-review-stale="true">
+          <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />
+          <span>{t('bar.reviewTargetChanged')}</span>
+        </div>
+      )}
+
       {review.canDecide ? (
         <div className={css.actionRow}>
           <button
             type="button"
             className={css.actionButton}
             data-variant="primary"
-            onClick={() => { onApprove(approvalId) }}
+            disabled={isTargetStale}
+            onClick={() => { if (!isTargetStale) onApprove(approvalId) }}
           >
             <span>{t('bar.reviewAllow')}</span>
             <kbd className={css.kbd}>{t('bar.shortcutAllow')}</kbd>
