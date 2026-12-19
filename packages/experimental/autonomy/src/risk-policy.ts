@@ -2242,7 +2242,7 @@ export class RiskPolicyEvaluator {
     // 11. External MCP/connector tools and unattested tools.
     const isMcp = input.tool?.mcpServer !== undefined || toolName.startsWith('mcp__') || toolName.startsWith('connector_')
     if (input.unattested === true || isMcp) {
-      if (input.effect !== 'write' && (input.isReadOnlyUnattested === true || input.effect === 'read' || actionClass === 'read')) {
+      if (input.effect === 'read') {
         const reason = `Read-only external or MCP tool ('${toolName}').`
         return {
           tier: 1,

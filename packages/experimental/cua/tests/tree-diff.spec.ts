@@ -113,4 +113,30 @@ describe('L3 tree compression and stable short IDs', () => {
     expect(compressed.find(node => node.name === 'Secret')?.identifier).toBe('login-password')
     expect(compressed.find(node => node.name === 'Search')?.identifier).toBe('header search')
   })
+
+  it('parses real Swift AXTextFormatter syntax (subrole, bare focused, id=, actions=[], bounds=[])', () => {
+    const parsed = parseAxTreeText([
+      '- [0] AXWindow "Sign In" bounds=[0,0,400,300]',
+      '  - [1] AXTextField subrole=AXSecureTextField focused valueWritable=true selectionWritable=true "Password" value="" id="login-password" actions=["Confirm"]',
+      '  - [2] AXTextField valueWritable=true selectionWritable=true "Subject" value="" id="subject-line"',
+    ].join('\n'))
+    expect(parsed[1]).toMatchObject({
+      index: 1,
+      role: 'AXTextField',
+      subrole: 'AXSecureTextField',
+      name: 'Password',
+      identifier: 'login-password',
+      states: ['focused'],
+      actions: ['Confirm'],
+    })
+    expect(parsed[2]).toMatchObject({
+      index: 2,
+      role: 'AXTextField',
+      name: 'Subject',
+      identifier: 'subject-line',
+    })
+    const compressed = assignStableShortIds(parsed)
+    expect(compressed.find(node => node.name === 'Password')?.subrole).toBe('AXSecureTextField')
+    expect(compressed.find(node => node.name === 'Password')?.identifier).toBe('login-password')
+  })
 })

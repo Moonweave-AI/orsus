@@ -161,11 +161,32 @@ export class TaintServiceImpl extends Service implements TaintService {
     this.egress = new EgressSignal(ctx)
   }
 
-  /** @inheritdoc */
-  stateOf(session: Session): TaintState {
+  private ownStateOf(session: Session): TaintState {
     const state = this.hostCtx.sessionProjections.stateOf(session, 'taint') ?? UNAVAILABLE_STATE
     const cause = this.unrecorded.get(session)
     return cause !== undefined && state.level !== 'untrusted' ? { level: 'untrusted', cause } : state
+  }
+
+  /** @inheritdoc */
+  stateOf(session: Session): TaintState {
+    const own = this.ownStateOf(session)
+    if (own.level === 'untrusted') return own
+    const sessions = (this.hostCtx as {
+      get?: (key: string) => { readonly get?: (id: string) => Session | undefined } | undefined
+    }).get?.('sessions')
+    const visited = new Set<Session>([session])
+    let current: Session = session
+    for (;;) {
+      const parentId: string | undefined = current.header.parentSession
+      if (parentId === undefined) break
+      const parent: Session | undefined = sessions?.get?.(parentId)
+      if (parent === undefined || visited.has(parent)) break
+      visited.add(parent)
+      const parentState = this.ownStateOf(parent)
+      if (parentState.level === 'untrusted') return parentState
+      current = parent
+    }
+    return own
   }
 
   /** @inheritdoc */
@@ -175,7 +196,7 @@ export class TaintServiceImpl extends Service implements TaintService {
 
   /** @inheritdoc */
   observe(session: Session, observation: TaintObservation): boolean {
-    if (observation.trust === 'verified' || !isLower(observation.trust, this.stateOf(session).level)) return false
+    if (observation.trust === 'verified' || !isLower(observation.trust, this.ownStateOf(session).level)) return false
     try {
       appendPluginRecord(session, TAINT_OBSERVED_TYPE, {
         trust: observation.trust, tool: observation.tool, callId: observation.callId, reason: observation.reason,
@@ -248,8 +269,9 @@ export class TaintServiceImpl extends Service implements TaintService {
    * (`danger-full-access`). Under Full permission, user-authorized `approve` sinks pass through without nagging
    * per-call prompts while `refuse` sinks and server-originated `mcp-app` calls stay gated.
    */
-  private isFullPermissionMode(session: Session, depth = 0): boolean {
-    if (depth > 4) return false
+  private isFullPermissionMode(session: Session, depth = 0, visited = new Set<Session>()): boolean {
+    if (depth > 4 || visited.has(session)) return false
+    visited.add(session)
     const permissionPresets = (this.hostCtx as {
       get?: (key: string) => { readonly current?: (s: Session) => string } | undefined
     }).get?.('permissionPresets')
@@ -314,7 +336,7 @@ export class TaintServiceImpl extends Service implements TaintService {
       }).get?.('sessions')
       const parent = sessions?.get?.(parentId)
       if (parent !== undefined && parent !== session) {
-        return this.isFullPermissionMode(parent, depth + 1)
+        return this.isFullPermissionMode(parent, depth + 1, visited)
       }
     }
     return false

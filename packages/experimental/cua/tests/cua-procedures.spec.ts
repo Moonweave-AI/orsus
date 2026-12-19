@@ -857,6 +857,7 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
     // Focused AXSecureTextField forwards rawRole, axIdentifier, and isSecureField: true for both typeText and paste.
     expect((await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })).isError).toBe(false)
     expect((await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'secret' } })).isError).toBe(false)
+    expect((await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })).isError).toBe(false)
     expect((await h.execTool('cua', { method: 'paste', params: { appHandle: 'app-mail', text: 'secret' } })).isError).toBe(false)
     expect(observed[1]?.target).toMatchObject({ role: 'AXSecureTextField', axIdentifier: 'login-password', isSecureField: true })
     expect(observed[2]?.target).toMatchObject({ role: 'AXSecureTextField', axIdentifier: 'login-password', isSecureField: true })
@@ -867,10 +868,16 @@ describe('MM-5 CUA procedural integration, guarded replay, and memoryEngine feed
     expect((await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'Hello' } })).isError).toBe(false)
     expect(observed[3]?.target).toMatchObject({ role: 'AXTextField', axIdentifier: 'subject-line', isSecureField: false })
 
-    // Focused node flagged secure via state token also sets isSecureField: true.
-    tree = '[0] AXWindow "Vault" @0,0,400,300\n  [1] AXTextField "PIN" {focused,secure} @20,80,200,28'
+    // Stale cached routine focus after mutating input (no fresh getState) omits focus metadata so guard fails closed.
+    expect((await h.execTool('cua', { method: 'typeText', params: { appHandle: 'app-mail', text: 'World' } })).isError).toBe(false)
+    expect(observed[4]?.target.role).toBeUndefined()
+    expect(observed[4]?.target.axIdentifier).toBeUndefined()
+    expect(observed[4]?.target.isSecureField).toBeUndefined()
+
+    // Focused Swift AXTextFormatter subrole=AXSecureTextField line sets isSecureField: true and axIdentifier.
+    tree = '- [0] AXWindow "Vault" bounds=[0,0,400,300]\n  - [1] AXTextField subrole=AXSecureTextField focused valueWritable=true selectionWritable=true "PIN" value="" id="vault-pin"'
     expect((await h.execTool('cua', { method: 'getState', params: { appHandle: 'app-mail', windowId: 10 } })).isError).toBe(false)
     expect((await h.execTool('cua', { method: 'paste', params: { appHandle: 'app-mail', text: '1234' } })).isError).toBe(false)
-    expect(observed[4]?.target).toMatchObject({ role: 'AXTextField', isSecureField: true })
+    expect(observed[5]?.target).toMatchObject({ role: 'AXTextField', axIdentifier: 'vault-pin', isSecureField: true })
   })
 })

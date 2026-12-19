@@ -74,4 +74,57 @@ describe('P04 taint parentSession and sink tag', () => {
       signal: new AbortController().signal,
     })).toMatchObject({ policy: 'approve', sink: 'external-send' })
   })
+
+  it('Q02-R2-TAINT: untainted child of a tainted workspace-write parent inherits parent taint', async () => {
+    const host = await bootHost({})
+    const { ctx } = host
+    const taint = ctx.taint as TaintServiceImpl
+    ctx.tools.register(defineContentToolFixture({
+      name: 'web_fetch',
+      description: 'Fetch URL',
+      parameters: {},
+      execute: () => Promise.resolve([{ type: 'text', text: 'fetched' }]),
+    }))
+    ctx.tools.register(defineContentToolFixture({
+      name: 'custom_local_probe',
+      description: 'Local probe tool',
+      parameters: {},
+      execute: () => Promise.resolve([{ type: 'text', text: 'ok' }]),
+    }))
+
+    const taintedParent = ctx.sessions.create(SessionId('r2-tainted-parent'))
+    taintedParent.append('permission/preset', { preset: 'workspace-write' })
+    taintedParent.append('turn/start', { turn: 1 })
+    expect(taint.observe(taintedParent, {
+      trust: 'untrusted',
+      tool: 'web_fetch',
+      callId: ToolCallId('parent-fetch'),
+      reason: 'result-rule',
+    })).toBe(true)
+
+    const untaintedChild = ctx.sessions.create(SessionId('r2-untainted-child'), {
+      meta: { parentSession: taintedParent.id },
+    })
+    untaintedChild.append('turn/start', { turn: 1 })
+    expect(taint.isTainted(untaintedChild)).toBe(true)
+    const childAgent = { id: untaintedChild.id, session: untaintedChild } as Partial<Agent> as Agent
+    expect(taint.sinkAsk({
+      agent: childAgent,
+      name: 'web_fetch',
+      callId: ToolCallId('child-send'),
+      rootCallId: ToolCallId('child-send'),
+      token: Symbol('child-send') as ToolExecution['token'],
+      arguments: { url: 'https://example.com' },
+      signal: new AbortController().signal,
+    })).toMatchObject({ policy: 'approve', sink: 'external-send' })
+    expect(taint.sinkAsk({
+      agent: childAgent,
+      name: 'custom_local_probe',
+      callId: ToolCallId('child-local'),
+      rootCallId: ToolCallId('child-local'),
+      token: Symbol('child-local') as ToolExecution['token'],
+      arguments: {},
+      signal: new AbortController().signal,
+    })).toMatchObject({ policy: 'approve', sink: 'unclassified-tool' })
+  })
 })

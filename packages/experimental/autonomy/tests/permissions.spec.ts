@@ -160,12 +160,12 @@ describe('unattested tools and body guard', () => {
     expect(own.ran).toHaveBeenCalledOnce()
   })
 
-  it('handles unattested MCP/plugin tools across ask, auto, and full modes instead of failing UNSUPPORTED', async () => {
+  it('handles MCP/plugin tools across ask, auto, and full modes requiring explicit read attestation for auto-run', async () => {
     const host = await bootPermissions()
-    const mcpRead = provide(host.ctx, 'mcp__docs__get_page', undefined)
+    const mcpRead = provide(host.ctx, 'mcp__docs__get_page', { plugin: 'mcp:docs', effect: 'read' })
     const mcpWrite = provide(host.ctx, 'mcp__docs__update_page', undefined)
 
-    // Auto mode: a read-only unattested tool auto-runs; a mutating one requires human approval.
+    // Auto mode: a read-attested tool auto-runs; an unattested/mutating one requires human approval.
     const autoAgent = residentWith(host, {
       ...granted({ [FS]: 'write' }),
       autonomy: AUTONOMY_VECTORS.auto,

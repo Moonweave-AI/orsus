@@ -80,6 +80,7 @@ function createContinuationPort(
           expiresAt: options.now() + options.ttlMs,
         },
         activationId: suspension.activation.id,
+        ...suspension.toolDigest === undefined ? {} : { toolDigest: suspension.toolDigest },
         call: {
           sessionId: SessionId(suspension.session), callId: suspension.callId, toolName: suspension.toolName,
           // The approval admits exactly this call, so it never becomes a standing allowance.
@@ -91,6 +92,7 @@ function createContinuationPort(
     async consume(query) {
       const item = await consumeContinuation.call(inbox, {
         sessionId: SessionId(query.session), toolName: query.toolName, argumentsHash: query.argumentsHash,
+        ...query.toolDigest === undefined ? {} : { toolDigest: query.toolDigest },
       })
       const decision = item?.decision
       if (item === undefined || decision === undefined || decision.by.kind !== 'human') return undefined

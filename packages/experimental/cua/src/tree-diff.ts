@@ -25,6 +25,8 @@ export interface RawUiNode {
   readonly depth?: number | undefined
   /** Raw OS or ARIA role name (for example `AXButton`, `push button`, `ControlType.Edit`). */
   readonly role: string
+  /** Optional platform subrole (for example macOS `AXSecureTextField` on an `AXTextField`). */
+  readonly subrole?: string | undefined
   /** Accessible label or title. */
   readonly name?: string | undefined
   /** Optional text content reported by the accessibility node. */
@@ -51,6 +53,8 @@ export interface CompressedUiNode {
   readonly role: string
   /** Original OS or ARIA role string preserved for diagnostics. */
   readonly rawRole: string
+  /** Optional platform subrole (for example macOS `AXSecureTextField`). */
+  readonly subrole?: string | undefined
   /** Accessible name or label. */
   readonly name: string
   /** Optional platform automation identifier (`AXIdentifier`, `AutomationId`, `data-testid`). */
@@ -276,6 +280,7 @@ export function assignStableShortIds(
     const interactive = isInteractiveNode(role, actions, states)
     const labelAnchor = node.identifier?.trim() || name || (role === 'text' ? (value?.slice(0, 32) ?? '') : '')
     const identifier = node.identifier?.trim() || undefined
+    const subrole = node.subrole?.trim() || undefined
     const segment = labelAnchor.length > 0 ? `${role}:${labelAnchor}` : role
     const semanticPath = [...ancestorStack.map(entry => entry.segment), segment].join('/')
     ancestorStack.push({ depth, segment })
@@ -293,6 +298,7 @@ export function assignStableShortIds(
       shortId,
       role,
       rawRole: node.role,
+      ...(subrole === undefined ? {} : { subrole }),
       name,
       ...(identifier === undefined ? {} : { identifier }),
       ...(value === undefined ? {} : { value }),
@@ -470,8 +476,170 @@ function unescapeQuoted(text: string): string {
   }
 }
 
+const AX_SWIFT_PREFIX = /^(\s*)-\s+(?:\[(\d+)\]\s+)?([^\s"]+)\s*(.*)$/u
+const AX_SWIFT_ATTR_MARKER = new RegExp(
+  '(?:^|\\s)(?:subrole=|valueWritable=|selectionWritable=|id=|actions=\\[|bounds=\\[|(?:focused|disabled|selected)(?:\\s|$))',
+  'u',
+)
+
+function parseQuotedAt(text: string, start: number): { readonly value: string; readonly end: number } | undefined {
+  if (text[start] !== '"') return undefined
+  let cursor = start + 1
+  while (cursor < text.length) {
+    const ch = text[cursor]
+    if (ch === '\\') {
+      cursor += 2
+      continue
+    }
+    if (ch === '"') {
+      return { value: unescapeQuoted(text.slice(start + 1, cursor)), end: cursor + 1 }
+    }
+    cursor += 1
+  }
+  return undefined
+}
+
+function parseBracketAt(text: string, start: number): { readonly content: string; readonly end: number } | undefined {
+  if (text[start] !== '[') return undefined
+  let cursor = start + 1
+  let inString = false
+  while (cursor < text.length) {
+    const ch = text[cursor]
+    if (inString) {
+      if (ch === '\\') {
+        cursor += 2
+        continue
+      }
+      if (ch === '"') inString = false
+      cursor += 1
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      cursor += 1
+      continue
+    }
+    if (ch === ']') {
+      return { content: text.slice(start, cursor + 1), end: cursor + 1 }
+    }
+    cursor += 1
+  }
+  return undefined
+}
+
+function parseSwiftAxLine(line: string): RawUiNode | undefined {
+  const prefix = AX_SWIFT_PREFIX.exec(line)
+  if (prefix === null) return undefined
+  const indent = prefix[1] ?? ''
+  const indexText = prefix[2]
+  const role = (prefix[3] ?? 'element').trim()
+  const rest = prefix[4] ?? ''
+  if (!AX_SWIFT_ATTR_MARKER.test(rest)) return undefined
+
+  let subrole: string | undefined
+  let name = ''
+  let value: string | undefined
+  let identifier: string | undefined
+  const states: string[] = []
+  const actions: string[] = []
+  let bounds: UiBounds | undefined
+
+  let cursor = 0
+  while (cursor < rest.length) {
+    while (cursor < rest.length && /\s/u.test(rest[cursor] ?? '')) cursor += 1
+    if (cursor >= rest.length) break
+
+    if (rest[cursor] === '"') {
+      const quoted = parseQuotedAt(rest, cursor)
+      if (quoted === undefined) break
+      if (name.length === 0) name = quoted.value
+      cursor = quoted.end
+      continue
+    }
+    if (rest.startsWith('= "', cursor)) {
+      const quoted = parseQuotedAt(rest, cursor + 2)
+      if (quoted === undefined) break
+      value = quoted.value
+      cursor = quoted.end
+      continue
+    }
+
+    let tokenEnd = cursor
+    while (tokenEnd < rest.length && !/\s/u.test(rest[tokenEnd] ?? '')) tokenEnd += 1
+    const rawToken = rest.slice(cursor, tokenEnd)
+    const eqIdx = rawToken.indexOf('=')
+    if (eqIdx === -1) {
+      if (rawToken === 'focused' || rawToken === 'disabled' || rawToken === 'selected') {
+        states.push(rawToken)
+      }
+      cursor = tokenEnd
+      continue
+    }
+
+    const key = rawToken.slice(0, eqIdx)
+    const valStart = cursor + eqIdx + 1
+    let valText: string
+    let nextCursor = tokenEnd
+    if (rest[valStart] === '"') {
+      const quoted = parseQuotedAt(rest, valStart)
+      if (quoted === undefined) break
+      valText = quoted.value
+      nextCursor = quoted.end
+    } else if (rest[valStart] === '[') {
+      const bracketed = parseBracketAt(rest, valStart)
+      if (bracketed === undefined) break
+      valText = bracketed.content
+      nextCursor = bracketed.end
+    } else {
+      valText = rawToken.slice(eqIdx + 1)
+    }
+
+    if (key === 'subrole' && valText.trim().length > 0) {
+      subrole = valText.trim()
+    } else if (key === 'id' && valText.trim().length > 0) {
+      identifier = valText.trim()
+    } else if (key === 'value' && valText !== 'unavailable') {
+      value = valText
+    } else if (key === 'selected' && valText === 'true') {
+      states.push('selected')
+    } else if (key === 'actions' && valText.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(valText)
+        if (Array.isArray(parsed)) {
+          for (const entry of parsed) {
+            if (typeof entry === 'string' && entry.trim().length > 0) actions.push(entry.trim())
+          }
+        }
+      } catch (_malformed) {
+        // Ignore malformed Swift action list and keep parsed focus/security metadata.
+      }
+    } else if (key === 'bounds' && valText.startsWith('[')) {
+      const coords = valText.slice(1, -1).split(',').map(part => Number(part.trim()))
+      if (coords.length === 4 && coords.every(num => Number.isFinite(num))) {
+        const [bx, by, bw, bh] = coords as [number, number, number, number]
+        bounds = { x: bx, y: by, width: bw, height: bh }
+      }
+    }
+    cursor = nextCursor
+  }
+
+  return {
+    ...(indexText === undefined ? {} : { index: Number(indexText) }),
+    depth: Math.floor(indent.length / 2),
+    role,
+    ...(subrole === undefined ? {} : { subrole }),
+    name,
+    ...(identifier === undefined ? {} : { identifier }),
+    ...(value === undefined ? {} : { value }),
+    ...(states.length === 0 ? {} : { states }),
+    ...(actions.length === 0 ? {} : { actions }),
+    ...(bounds === undefined ? {} : { bounds }),
+  }
+}
+
 /**
- * Parse rendered indented accessibility tree text (macOS AX or Linux AT-SPI2) into {@link RawUiNode} records.
+ * Parse rendered indented accessibility tree text (macOS AXTextFormatter, compact AX, or Linux AT-SPI2)
+ * into {@link RawUiNode} records.
  * @param treeText - formatted accessibility tree returned by `getState`.
  * @returns parsed raw nodes in document order.
  */
@@ -479,6 +647,11 @@ export function parseAxTreeText(treeText: string): RawUiNode[] {
   const nodes: RawUiNode[] = []
   for (const line of treeText.split('\n')) {
     if (line.trim() === '') continue
+    const swiftNode = parseSwiftAxLine(line)
+    if (swiftNode !== undefined) {
+      nodes.push(swiftNode)
+      continue
+    }
     const match = AX_LINE_PATTERN.exec(line)
     if (match === null) continue
     const indent = match[1] ?? ''

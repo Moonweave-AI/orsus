@@ -156,6 +156,7 @@ export const inboxItemSchema: z.ZodType<HumanInboxItem> = z.object({
   continuation: z.object({
     activationId: z.string().min(1).transform(value => brandString<InboxActivationId>(value)),
     argumentsHash: z.string().regex(/^[0-9a-f]{64}$/u),
+    toolDigest: z.string().regex(/^[0-9a-f]{64}$/u).optional(),
     validUntil: epochMs.optional(),
     consumedAt: epochMs.optional(),
   }).optional(),

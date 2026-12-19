@@ -658,4 +658,91 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
       rule: 'mode:auto:tier1:mcp-read',
     })
   })
+
+  it('Q02-01 r2: denies static-ask execution after charter downgrade from full rev 1 to read-only rev 2', async () => {
+    let preset: string = 'danger-full-access'
+    const host = await boot(
+      {
+        riskRules: [
+          { id: 'ask-bash', effect: 'ask', tool: 'bash', pattern: '*' },
+          { id: 'ask-unattested', effect: 'ask', tool: 'unattested_op', pattern: '*' },
+        ],
+      },
+      ['unattested_op'],
+      'native',
+      async (ctx) => {
+        await ctx.plugin(ApprovalService, { policy: 'auto' })
+        ctx.provide('permissionPresets' as never, { current: () => preset } as never)
+      },
+    )
+    const bashDef = host.ctx.tools.get('bash')!
+    host.ctx.tools.attestEffect(bashDef, { plugin: '@test/shell', effect: 'write' })
+    const agent = agentOf('chat:resident-downgrade', host.ctx)
+    host.bind(agent, { ...charter(AUTONOMY_VECTORS.full, 'res-down'), revision: 1 })
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    host.ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('allowed-once'), { prepend: true })
+    // Downstream listener downgrades the charter after human approval before the body guard runs.
+    host.ctx.on('tools/pre-execute', async (_exec, next) => {
+      preset = 'read-only'
+      host.bind(agent, {
+        ...charter({ read: 0, 'write-domain': 0, 'message-human': 0, 'external-send': 0, 'merge-deploy': 0, workforce: 0 }, 'res-down'),
+        revision: 2,
+      })
+      return next()
+    })
+
+    const attestedRes = await host.run(agent, 'bash', { command: 'echo ok' })
+    expect(attestedRes.isError).toBe(true)
+
+    preset = 'danger-full-access'
+    host.bind(agent, { ...charter(AUTONOMY_VECTORS.full, 'res-down'), revision: 3 })
+    const unattestedRes = await host.run(agent, 'unattested_op', {})
+    expect(unattestedRes.isError).toBe(true)
+    expect(host.calls).toEqual([])
+  })
+
+  it('Q02-04 r2: refuses unattested MCP read-classified tool and unattested resident get_* tool in Auto mode', async () => {
+    const asked: RecordedAsk[] = []
+    const host = await boot(
+      {},
+      ['get_status'],
+      'native',
+      async (ctx) => {
+        await ctx.plugin(ApprovalService, { policy: 'auto' })
+        ctx.provide('permissionPresets' as never, { current: () => 'workspace-write' } as never)
+      },
+    )
+    host.service.registerClassifier(({ toolName }) => (
+      toolName === 'mcp__srv__read_declared' ? { kind: 'class', actionClass: 'read' } : undefined
+    ))
+    host.ctx.tools.register({
+      name: 'mcp__srv__read_declared',
+      description: 'Unattested MCP tool with read classifier',
+      parameters: {},
+      mcpServer: 'srv',
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host.calls.push('mcp__srv__read_declared'); return Promise.resolve('ok') },
+    })
+    host.ctx.on('approval/request', (req) => {
+      asked.push({ toolName: req.toolName, riskTier: req.riskTier, impactScope: req.impactScope })
+      return Promise.resolve<ApprovalOutcome>('rejected')
+    }, { prepend: true })
+
+    // Ordinary Auto session: unattested MCP tool with explicit read classifier still escalates.
+    const ordinary = agentOf('work-unattested-read-cls', host.ctx)
+    ordinary.session.append('turn/start', { turn: 1 })
+    expect((await host.run(ordinary, 'mcp__srv__read_declared', {})).isError).toBe(true)
+
+    // Resident Auto session: unattested get_* tool still escalates instead of auto-running.
+    const resident = agentOf('chat:resident-unattested-get', host.ctx)
+    host.bind(resident, { ...charter(AUTONOMY_VECTORS.auto, 'res-get') })
+    resident.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(resident.session, turnToken(host.service, resident.session), 'verified')
+    expect((await host.run(resident, 'get_status', {})).isError).toBe(true)
+
+    expect(asked.map(item => item.toolName)).toEqual(['mcp__srv__read_declared', 'get_status'])
+    expect(host.calls).toEqual([])
+  })
 })
