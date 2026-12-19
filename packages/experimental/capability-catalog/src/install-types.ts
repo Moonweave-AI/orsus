@@ -25,6 +25,8 @@ export interface InstallRequest {
   readonly scope: CapabilityScope
   /** The requesting Agent. */
   readonly agent: Agent
+  /** Authenticated human principal recorded on the approved install call; absent during preview. */
+  readonly approver?: { readonly kind: 'human'; readonly id: string }
 }
 
 /** What an installer will change, written for the person who approves it. */

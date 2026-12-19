@@ -268,4 +268,28 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     expect(existsSync(join(tempHome, 'skills', 'audit-guide'))).toBe(false)
     expect((await host.ctx.skills.list()).map(item => item.name)).not.toContain('audit-guide')
   })
+
+  it('refuses to overwrite malformed or invalid .disabled.json during toggle (Q02-08)', async () => {
+    const { writeDisabledSkillOverride } = await import('../src/skills.ts')
+    const tempHome = process.env.ORSUS_HOME!
+    const skillsDir = join(tempHome, 'skills')
+    const disabledPath = join(skillsDir, '.disabled.json')
+    await mkdir(skillsDir, { recursive: true })
+
+    await writeFile(disabledPath, '{corrupt', 'utf8')
+    await expect(writeDisabledSkillOverride('new-skill', true, tempHome)).rejects.toThrow(/malformed JSON/i)
+    expect(await readFile(disabledPath, 'utf8')).toBe('{corrupt')
+
+    await writeFile(disabledPath, '{"other": true}', 'utf8')
+    await expect(writeDisabledSkillOverride('new-skill', true, tempHome)).rejects.toThrow(/invalid format/i)
+    expect(await readFile(disabledPath, 'utf8')).toBe('{"other": true}')
+
+    await writeFile(disabledPath, '["kept", 42]', 'utf8')
+    await expect(writeDisabledSkillOverride('new-skill', true, tempHome)).rejects.toThrow(/non-string/i)
+    expect(await readFile(disabledPath, 'utf8')).toBe('["kept", 42]')
+
+    await writeFile(disabledPath, '["kept"]\n', 'utf8')
+    await writeDisabledSkillOverride('new-skill', true, tempHome)
+    expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['kept', 'new-skill'])
+  })
 })

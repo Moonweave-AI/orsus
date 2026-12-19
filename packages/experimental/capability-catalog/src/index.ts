@@ -393,7 +393,14 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
-      grantResidents: (targets, request) => residentGrants.grantPlugins(targets, request.scope === 'deployment' ? undefined : canonicalPorts.defaultSpaceId()),
+      grantResidents: (targets, request) => residentGrants.grantPlugins(
+        targets,
+        request.scope === 'deployment' ? undefined : canonicalPorts.defaultSpaceId(),
+        {
+          ...(request.approver === undefined ? {} : { approverId: request.approver.id }),
+          ...(request.scope === 'deployment' ? {} : { residentId: request.agent.id }),
+        },
+      ),
     }))
     yield installs.registerDefaultInstaller(createPackInstaller({
       presets: () => ctx.get('agentPresets'),

@@ -37,8 +37,10 @@ import type {} from '@moonweaveai/orsus-tools'
 
 export { createMcpToolDefinition, publicToolName } from './tools.ts'
 export type { McpBackgroundResult, McpResult, McpToolDefinitionOptions } from './tools.ts'
-export { McpTaskError } from './tasks.ts'
-export type { McpTaskErrorCode, McpTaskErrorOptions, McpUnreconciledTask, ResolvedTaskPolicy, TaskPollConfig } from './tasks.ts'
+export { createFileUnreconciledTaskStore, defaultUnreconciledTasksPath, McpTaskError } from './tasks.ts'
+export type {
+  McpTaskErrorCode, McpTaskErrorOptions, McpUnreconciledTask, McpUnreconciledTaskStore, ResolvedTaskPolicy, TaskPollConfig,
+} from './tasks.ts'
 export type { McpTaskInputClaim, McpTaskInputRequest, McpTaskInputResponse } from './task-input.ts'
 export { RelayTunnel } from './relay.ts'
 export type { RelayEndpoint, RelaySocket, RelayTunnelOptions } from './relay.ts'

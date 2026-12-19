@@ -173,7 +173,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
         zh: `“${current.kind}”类能力的安装器已不可用，未安装任何内容。`,
       })
     }
-    const request = { entry: current, scope: plan.scope, agent }
+    const previewRequest = { entry: current, scope: plan.scope, agent }
     const requireApprovedDigest = (candidate: InstallPlan): void => {
       if (planDigest(candidate) !== approval.planDigest) {
         throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
@@ -183,8 +183,9 @@ export class CapabilityInstallations implements CapabilityInstallService {
       }
     }
     requireApprovedDigest({ ...plan, entry: current })
-    const reviewed = this.#preview(installer, request, plan.reason)
+    const reviewed = this.#preview(installer, previewRequest, plan.reason)
     requireApprovedDigest(reviewed)
+    const request: InstallRequest = { ...previewRequest, approver: approval.approver }
     const guard = new AbortController()
     const abort = (): void => { guard.abort(signal.aborted ? signal.reason : this.#lifetime.signal.reason) }
     signal.addEventListener('abort', abort, { once: true })

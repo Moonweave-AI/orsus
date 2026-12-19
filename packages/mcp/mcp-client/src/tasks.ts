@@ -9,6 +9,9 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   ProtocolError,
@@ -272,6 +275,122 @@ export interface TaskController {
   dispose(): Promise<void>
 }
 
+/** Durable store preserving unresolved MCP task outcomes across reconnects and process restarts. */
+export interface McpUnreconciledTaskStore {
+  /**
+   * Read every unresolved task record recorded for one server namespace.
+   * @param serverName - configured MCP server namespace.
+   * @returns unresolved task records awaiting reconciliation.
+   */
+  list(serverName: string): readonly McpUnreconciledTask[]
+  /**
+   * Persist one task record whose remote outcome became unknown.
+   * @param entry - frozen unreconciled task record.
+   */
+  record(entry: McpUnreconciledTask): void
+  /**
+   * Remove a reconciled task record after its remote state has been verified.
+   * @param serverName - configured MCP server namespace.
+   * @param taskId - remote MCP task identifier.
+   * @returns `true` if a persisted record existed and was removed.
+   */
+  clear(serverName: string, taskId: string): boolean
+  /**
+   * Look up any unresolved task record blocking re-dispatch of one raw tool name.
+   * @param serverName - configured MCP server namespace.
+   * @param rawName - remote MCP tool name.
+   * @returns the first matching unreconciled record, or `undefined`.
+   */
+  hasUnreconciled(serverName: string, rawName: string): McpUnreconciledTask | undefined
+}
+
+const unreconciledTaskSchema = z.object({
+  serverName: z.string(),
+  rawName: z.string(),
+  taskId: z.string(),
+  jobId: z.string().optional(),
+  createdAt: z.string(),
+  ttlMs: z.number().nullable(),
+  reason: z.enum(['disconnect', 'cancel-failed']),
+  recordedAt: z.number(),
+})
+
+/**
+ * Resolve the default durable file path for one MCP server's unreconciled task ledger.
+ * @param serverName - configured MCP server namespace.
+ * @returns path below `$ORSUS_HOME/mcp/unreconciled-tasks/`.
+ */
+export function defaultUnreconciledTasksPath(serverName: string): string {
+  const explicit = process.env['ORSUS_HOME']?.trim() || process.env['DSH_HOME']?.trim()
+  const base = explicit !== undefined && explicit !== '' ? explicit : join(homedir(), '.orsus')
+  return join(base, 'mcp', 'unreconciled-tasks', `${encodeURIComponent(serverName)}.json`)
+}
+
+/**
+ * Create an atomic JSON-file-backed {@link McpUnreconciledTaskStore}.
+ * Fails closed if an existing ledger file is unreadable or malformed so unknown remote outcomes are never forgotten.
+ * @param filePath - absolute path where unresolved task records are stored.
+ * @returns durable store safe across reconnects and process restarts.
+ */
+export function createFileUnreconciledTaskStore(filePath: string): McpUnreconciledTaskStore {
+  const loadAll = (): McpUnreconciledTask[] => {
+    if (!existsSync(filePath)) return []
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(readFileSync(filePath, 'utf8'))
+    } catch (error: unknown) {
+      throw new McpTaskError(
+        'MCP_TASK_OUTCOME_UNKNOWN',
+        `Failed to read unreconciled MCP task ledger at "${filePath}"; refusing to assume remote tasks settled`,
+        { cause: error },
+      )
+    }
+    const validated = z.array(unreconciledTaskSchema).safeParse(parsed)
+    if (!validated.success) {
+      throw new McpTaskError(
+        'MCP_TASK_OUTCOME_UNKNOWN',
+        `Unreconciled MCP task ledger at "${filePath}" has invalid format; refusing to assume remote tasks settled`,
+      )
+    }
+    return validated.data.map(entry => Object.freeze({
+      serverName: entry.serverName,
+      rawName: entry.rawName,
+      taskId: entry.taskId,
+      ...(entry.jobId === undefined ? {} : { jobId: entry.jobId as JobId }),
+      createdAt: entry.createdAt,
+      ttlMs: entry.ttlMs,
+      reason: entry.reason,
+      recordedAt: entry.recordedAt,
+    }))
+  }
+  const writeAll = (entries: readonly McpUnreconciledTask[]): void => {
+    if (entries.length === 0) {
+      if (existsSync(filePath)) unlinkSync(filePath)
+      return
+    }
+    mkdirSync(dirname(filePath), { recursive: true })
+    const tmpPath = `${filePath}.tmp-${process.pid}-${randomUUID()}`
+    writeFileSync(tmpPath, `${JSON.stringify(entries, null, 2)}\n`, 'utf8')
+    renameSync(tmpPath, filePath)
+  }
+  return {
+    list: serverName => loadAll().filter(entry => entry.serverName === serverName),
+    record(entry: McpUnreconciledTask): void {
+      const next = loadAll().filter(item => !(item.serverName === entry.serverName && item.taskId === entry.taskId))
+      next.push(entry)
+      writeAll(next)
+    },
+    clear(serverName: string, taskId: string): boolean {
+      const current = loadAll()
+      const next = current.filter(item => !(item.serverName === serverName && item.taskId === taskId))
+      if (next.length === current.length) return false
+      writeAll(next)
+      return true
+    },
+    hasUnreconciled: (serverName, rawName) => loadAll().find(item => item.serverName === serverName && item.rawName === rawName),
+  }
+}
+
 /** Options for {@link installTasks}. */
 export interface InstallTasksOptions {
   readonly ctx: Context
@@ -282,6 +401,8 @@ export interface InstallTasksOptions {
   readonly requestTimeoutMs: number
   readonly renderResult: RenderTaskResult
   readonly reportCancelFailure: (error: unknown) => void
+  /** Optional durable store persisting unresolved task outcomes across reconnects and restarts. */
+  readonly unreconciledStore?: McpUnreconciledTaskStore
   /** Optional durable sink notified whenever a task transitions to `external_outcome_unknown`. */
   readonly onOutcomeUnknown?: (record: McpUnreconciledTask) => void
   readonly now?: () => number
@@ -344,7 +465,11 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   const driving = new Set<string | number>()
   const pending = new Set<Promise<void>>()
   const backgroundDrivers = new Set<BackgroundDriver>()
+  const store = options.unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(serverName))
   const unreconciled = new Map<string, McpUnreconciledTask>()
+  for (const persisted of store.list(serverName)) {
+    unreconciled.set(persisted.taskId, persisted)
+  }
 
   function recordOutcomeUnknown(
     seed: z.infer<typeof seedSchema>,
@@ -363,6 +488,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       recordedAt: now(),
     })
     unreconciled.set(seed.taskId, record)
+    store.record(record)
     options.onOutcomeUnknown?.(record)
     return record
   }
@@ -857,6 +983,16 @@ export function installTasks(options: InstallTasksOptions): TaskController {
 
   return {
     async callTool(tool, args, execution, timeoutMs): Promise<McpCallOutcome> {
+      const blocked = [...unreconciled.values()].find(entry => entry.rawName === tool.name)
+        ?? store.hasUnreconciled(serverName, tool.name)
+      if (blocked !== undefined) {
+        throw new McpTaskError(
+          'MCP_TASK_OUTCOME_UNKNOWN',
+          `Cannot re-dispatch MCP tool "${tool.name}" on server "${serverName}": task "${blocked.taskId}" `
+            + `has an unresolved remote outcome (${blocked.reason}); reconcile and clear it before retrying`,
+          { taskId: blocked.taskId },
+        )
+      }
       const state: ActiveToolCall = { rawName: tool.name, execution }
       try {
         const result = await activeCall.run(state, () => client.callTool(
@@ -874,10 +1010,15 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       }
     },
     listUnreconciledTasks(): readonly McpUnreconciledTask[] {
-      return [...unreconciled.values()]
+      const merged = new Map<string, McpUnreconciledTask>()
+      for (const entry of store.list(serverName)) merged.set(entry.taskId, entry)
+      for (const [taskId, entry] of unreconciled) merged.set(taskId, entry)
+      return [...merged.values()]
     },
     clearUnreconciledTask(taskId: string): boolean {
-      return unreconciled.delete(taskId)
+      const memDeleted = unreconciled.delete(taskId)
+      const diskDeleted = store.clear(serverName, taskId)
+      return memDeleted || diskDeleted
     },
     async dispose(): Promise<void> {
       stopping = true

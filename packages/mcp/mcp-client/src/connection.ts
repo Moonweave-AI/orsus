@@ -25,7 +25,10 @@ import { createTransport } from './transport.ts'
 import { openEnvironmentTransport, resolvePlacement } from './placement.ts'
 import { scopeOf } from '@moonweaveai/orsus-scope'
 import { renderTaskToolResult, syncTools } from './tools.ts'
-import { installTasks, resolveTaskPolicy, TASKS_EXTENSION, type TaskController } from './tasks.ts'
+import {
+  createFileUnreconciledTaskStore, defaultUnreconciledTasksPath, installTasks, resolveTaskPolicy, TASKS_EXTENSION,
+  type McpUnreconciledTaskStore, type TaskController,
+} from './tasks.ts'
 import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
 
@@ -158,12 +161,18 @@ export interface ConnectionHandle extends ServerContext {
  * @param config - Resolved plugin config selecting the transport and server identity.
  * @param policy - Resolved reconnect policy from {@link resolveReconnectPolicy}.
  * @param authProvider - OAuth provider whose tokens a Streamable HTTP transport presents and refreshes.
+ * @param unreconciledStore - Optional durable store preserving unresolved task outcomes across reconnects and restarts.
  * @returns Handle with a `ready` promise for startup-await and a `dispose` for teardown.
  */
 export function startConnection(
-  ctx: Context, config: Config, policy: ResolvedReconnectPolicy, authProvider?: OAuthClientProvider,
+  ctx: Context,
+  config: Config,
+  policy: ResolvedReconnectPolicy,
+  authProvider?: OAuthClientProvider,
+  unreconciledStore?: McpUnreconciledTaskStore,
 ): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
+  const durableUnreconciledStore = unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(config.serverName))
   const protocol = resolveProtocolPolicy(config, label)
   const taskPolicy = resolveTaskPolicy(config, label)
   // `environment` placement opens each generation's transport through `ctx.mcpPlacement`.
@@ -384,6 +393,13 @@ export function startConnection(
         policy: taskPolicy,
         requestTimeoutMs: config.toolCallTimeoutMs,
         renderResult: renderTaskToolResult,
+        unreconciledStore: durableUnreconciledStore,
+        onOutcomeUnknown: (record) => {
+          ctx.logger.warn(
+            `${label}: task "${record.taskId}" (${record.rawName}) entered external_outcome_unknown (${record.reason}); `
+              + 're-dispatch is blocked until reconciled',
+          )
+        },
         reportCancelFailure: (error) => {
           ctx.logger.warn(`${label}: task cancellation failed; remote outcome is unknown: ${String(error)}`)
         },
