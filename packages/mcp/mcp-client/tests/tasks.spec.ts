@@ -754,4 +754,87 @@ describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
     expect(warns.filter(message => message.includes('ENOSPC')).length).toBe(2)
     expect(unhandled).toEqual([])
   })
+
+  it('keeps persisted records out of supervisor memory so clearing durable state unblocks reconnect (Q02-R5-MCP-RECONCILED-RECONNECT)', async () => {
+    const sharedMemory = new Map<string, McpUnreconciledTask>()
+    const persisted = new Map<string, McpUnreconciledTask>()
+    const durableStore = {
+      list: (serverName: string) => [...persisted.values()].filter(entry => entry.serverName === serverName),
+      hasUnreconciled: (serverName: string, rawName: string) => (
+        [...persisted.values()].find(entry => entry.serverName === serverName && entry.rawName === rawName)
+      ),
+      record: (record: McpUnreconciledTask) => { persisted.set(record.taskId, record) },
+      clear: (_serverName: string, taskId: string) => persisted.delete(taskId),
+    }
+    const ctx1 = new Context()
+    onTestFinished(() => ctx1.fiber.dispose())
+    const client1 = new Client({ name: 'rc-clear-1', version: '1' })
+    const [ct1, st1] = InMemoryTransport.createLinkedPair()
+    st1.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'initialize') {
+        void st1.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } }, serverInfo: { name: 'rc-clear', version: '1' } } })
+        return
+      }
+      if (message.method === 'tools/call') {
+        void st1.send({ jsonrpc: '2.0', id: message.id, result: { ...base, taskId: 'rc-clear-task-1', resultType: 'task' } })
+        return
+      }
+      if (message.method === 'tasks/get') void st1.close()
+    }
+    await st1.start()
+    await client1.connect(ct1)
+    const gen1 = installTasks({
+      ctx: ctx1, client: client1, transport: ct1, serverName: 'rc-clear',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'rc-clear'),
+      requestTimeoutMs: 1000, renderResult: renderTaskToolResult,
+      unreconciledStore: durableStore, memoryUnreconciled: sharedMemory,
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => gen1.dispose())
+    await expect(gen1.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } }, {},
+      { signal: new AbortController().signal, callId: ToolCallId('rc-c1'), rootCallId: ToolCallId('rc-c1'), token: Symbol('rc-c1') as ToolExecutionToken, name: 'deploy', arguments: {} },
+      1000,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'rc-clear-task-1' })
+
+    expect(persisted.size).toBe(1)
+    expect(sharedMemory.size).toBe(0)
+    // Public store clears reconciled durable record; reconnect generation must dispatch normally.
+    expect(durableStore.clear('rc-clear', 'rc-clear-task-1')).toBe(true)
+
+    const ctx2 = new Context()
+    onTestFinished(() => ctx2.fiber.dispose())
+    const client2 = new Client({ name: 'rc-clear-2', version: '1' })
+    const [ct2, st2] = InMemoryTransport.createLinkedPair()
+    let wireCalls = 0
+    st2.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'initialize') {
+        void st2.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } }, serverInfo: { name: 'rc-clear', version: '1' } } })
+        return
+      }
+      if (message.method === 'tools/call') {
+        wireCalls += 1
+        void st2.send({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'reconciled-ok' }] } })
+      }
+    }
+    await st2.start()
+    await client2.connect(ct2)
+    const gen2 = installTasks({
+      ctx: ctx2, client: client2, transport: ct2, serverName: 'rc-clear',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'rc-clear'),
+      requestTimeoutMs: 1000, renderResult: renderTaskToolResult,
+      unreconciledStore: durableStore, memoryUnreconciled: sharedMemory,
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => gen2.dispose())
+    const outcome = await gen2.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } }, {},
+      { signal: new AbortController().signal, callId: ToolCallId('rc-c2'), rootCallId: ToolCallId('rc-c2'), token: Symbol('rc-c2') as ToolExecutionToken, name: 'deploy', arguments: {} },
+      1000,
+    )
+    expect(outcome.kind).toBe('complete')
+    expect(wireCalls).toBe(1)
+  })
 })

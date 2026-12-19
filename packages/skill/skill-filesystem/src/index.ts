@@ -629,7 +629,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     if (this.bundledSkillDir !== undefined) {
       roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
     }
-    return roots
+    return roots.filter(root => !isStagedTrashPath(root.path))
   }
 }
 
@@ -1246,7 +1246,7 @@ async function discoverRoot(
       locator = { path: entry.path, directory: root.path, bundle: false }
     }
     if (locator === undefined) continue
-    if (isUnderDisabledDir(locator.path)) continue
+    if (isUnderDisabledDir(locator.path) || isStagedTrashPath(entry.path) || isStagedTrashPath(locator.path)) continue
     const parsed = await parseSkillFile(
       locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator),
       maxBodyBytes, provider, diagnostics, locator.bundle ? locator.directory : undefined,
@@ -1729,6 +1729,20 @@ function frontmatterBoolean(data: Record<string, unknown>, key: string): boolean
 
 function isUnderDisabledDir(filePath: string): boolean {
   return filePath.split(/[\\/]/).includes(DISABLED_DIR_NAME)
+}
+
+function hasStagedTrashSegment(filePath: string): boolean {
+  return filePath.split(/[\\/]/).some(segment => segment === '.skills-trash-staging' || segment.startsWith('.trash-tmp-'))
+}
+
+function isStagedTrashPath(filePath: string): boolean {
+  if (hasStagedTrashSegment(filePath)) return true
+  try {
+    return hasStagedTrashSegment(realpathSync(filePath))
+  } catch (_realpathError: unknown) {
+    // Absent or unreadable paths fall back to lexical segment screening above.
+    return false
+  }
 }
 
 function parseDisabledOverridesJson(raw: string, filePath: string, ctx: Context): DisabledOverridesState {

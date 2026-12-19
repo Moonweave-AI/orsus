@@ -43,6 +43,12 @@ export interface ResidentGrantOutcome {
   readonly pendingDraftIds: readonly string[]
 }
 
+/** Unique active Resident and Space owning an agent-scoped session, pinned before mutation. */
+export interface ResolvedAgentOwner {
+  readonly residentId: string
+  readonly spaceId: string
+}
+
 /** Services the installer reads when it runs; each read happens at call time so a service that unmounts later fails the install. */
 export interface PluginInstallerPorts {
   /**
@@ -60,14 +66,19 @@ export interface PluginInstallerPorts {
    * @param sessionId - requesting agent session id.
    * @returns unique owning `{ residentId, spaceId }`, or `undefined` when no resident surface is mounted.
    */
-  resolveAgentSpace?(sessionId: string): { readonly residentId: string; readonly spaceId: string } | undefined
+  resolveAgentSpace?(sessionId: string): ResolvedAgentOwner | undefined
   /**
    * Optional callback that grants declared plugin targets to active Residents after installation succeeds.
    * @param targets - declared plugin module/bundle targets installed by this request.
    * @param request - the approved install request.
+   * @param resolvedOwner - owning Resident and Space pinned before mutation for agent-scoped installs.
    * @returns grant outcome when reported, or `void` for legacy stubs that return nothing.
    */
-  grantResidents?(targets: readonly string[], request: InstallRequest): Promise<ResidentGrantOutcome | void>
+  grantResidents?(
+    targets: readonly string[],
+    request: InstallRequest,
+    resolvedOwner?: ResolvedAgentOwner,
+  ): Promise<ResidentGrantOutcome | void>
 }
 
 type OverlayRows = PresetOverlay['rows']
@@ -172,9 +183,16 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       if (pendingGrant !== undefined && (pendingGrant.version !== version || pendingGrant.digest !== digest)) {
         throw mismatch(name, 'the pending grant was created for a different version or content pin')
       }
-      // Resolve the unique owning resident and space before placing bundles or mounting overlays.
+      // Resolve and pin the unique owning resident and space before placing bundles or mounting overlays.
+      let resolvedOwner: ResolvedAgentOwner | undefined
       if (request.scope === 'agent' && ports.resolveAgentSpace !== undefined) {
-        ports.resolveAgentSpace(request.agent.id)
+        resolvedOwner = ports.resolveAgentSpace(request.agent.id)
+        if (resolvedOwner === undefined) {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped install of ${name} requires an unambiguous active resident owner for session '${request.agent.id}'.`,
+            zh: `智能体范围安装 ${name} 需要为会话 '${request.agent.id}' 解析出唯一的活跃常驻智能体。`,
+          })
+        }
       }
       const own = mounted.get(request.agent)?.has(name) === true
       const existing = (await manager.listBundles()).find(bundle => bundle.name === name && bundle.installed)
@@ -194,7 +212,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
           } else if (digest === undefined || !manager.verifyBundlePin(name, digest)) {
             throw mismatch(name, 'it is already in the profile and its content cannot be verified against the approved pin')
           }
-          const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), request)
+          const outcome = await ports.grantResidents(declaredTargetsOf(manager, name), request, resolvedOwner)
           if (outcome?.status === 'pending-approval') {
             pendingGrants.set(grantKey, { version, digest })
             throw pendingApprovalError(name, version, outcome.pendingDraftIds)
@@ -246,7 +264,7 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
       if (ports.grantResidents !== undefined) {
         let grantOutcome: ResidentGrantOutcome | void
         try {
-          grantOutcome = await ports.grantResidents(declaredTargetsOf(manager, name), request)
+          grantOutcome = await ports.grantResidents(declaredTargetsOf(manager, name), request, resolvedOwner)
         } catch (error: unknown) {
           if (request.scope === 'agent') {
             const restored = previousMounted === undefined ? undefined : { isolate: [], rows: [...previousMounted.values()].flat() }
@@ -675,16 +693,22 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const approverId = request.approver.id
-      const grantScope: ResidentGrantScope = request.scope === 'deployment'
-        ? { approverId }
-        : { approverId, sessionId: request.agent.id }
       const workspace = ports.workspaceDomain()
       let spaceId = ports.defaultSpaceId()
+      let resolvedOwner: ResolvedAgentOwner | undefined
       if (request.scope === 'agent') {
-        // Resolve the session's owning resident and space before any workspace or config mutation.
-        const resolved = ports.residentGrants?.()?.resolveAgentSpace?.(request.agent.id)
-        if (resolved !== undefined) spaceId = resolved.spaceId
+        // Resolve and pin the session's owning resident and space before any workspace or config mutation.
+        const grants = ports.residentGrants?.()
+        if (grants?.resolveAgentSpace !== undefined) {
+          resolvedOwner = grants.resolveAgentSpace(request.agent.id)
+          spaceId = resolvedOwner.spaceId
+        }
       }
+      const grantScope: ResidentGrantScope = request.scope === 'deployment'
+        ? { approverId }
+        : resolvedOwner !== undefined
+          ? { approverId, residentId: resolvedOwner.residentId }
+          : { approverId, sessionId: request.agent.id }
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
         const outcome = await workspace.act(
@@ -783,17 +807,23 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         })
       }
       const approverId = request.approver.id
-      const grantScope: ResidentGrantScope = request.scope === 'deployment'
-        ? { approverId }
-        : { approverId, sessionId: request.agent.id }
       const skillSlug = sanitizeSkillSlug(entry.name)
       const workspace = ports.workspaceDomain()
       let spaceId = ports.defaultSpaceId()
+      let resolvedOwner: ResolvedAgentOwner | undefined
       if (request.scope === 'agent') {
-        // Resolve the session's owning resident and space before any workspace or SKILL.md mutation.
-        const resolved = ports.residentGrants?.()?.resolveAgentSpace?.(request.agent.id)
-        if (resolved !== undefined) spaceId = resolved.spaceId
+        // Resolve and pin the session's owning resident and space before any workspace or SKILL.md mutation.
+        const grants = ports.residentGrants?.()
+        if (grants?.resolveAgentSpace !== undefined) {
+          resolvedOwner = grants.resolveAgentSpace(request.agent.id)
+          spaceId = resolvedOwner.spaceId
+        }
       }
+      const grantScope: ResidentGrantScope = request.scope === 'deployment'
+        ? { approverId }
+        : resolvedOwner !== undefined
+          ? { approverId, residentId: resolvedOwner.residentId }
+          : { approverId, sessionId: request.agent.id }
       const externalSpec = entry.installTarget?.spec.trim()
 
       if (workspace !== undefined && spaceId !== undefined) {

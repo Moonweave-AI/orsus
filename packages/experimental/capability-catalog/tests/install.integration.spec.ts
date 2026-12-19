@@ -81,6 +81,28 @@ async function boot(options: BootOptions = {}) {
     },
   }
   context.provide('profileContext', profile)
+  const testResidents = new Map<string, {
+    id: string
+    name: string
+    state: 'active'
+    charterRevision: number
+    charter: { personaPage: { spaceId: string; pageId: string } }
+  }>()
+  const testThreads = new Map<string, { sessionId: string }[]>()
+  const bindTestResident = (sessionId: string): void => {
+    const id = `res-${sessionId}`
+    testResidents.set(id, { id, name: id, state: 'active', charterRevision: 1, charter: { personaPage: { spaceId: 'sp-test', pageId: 'pg-test' } } })
+    testThreads.set(id, [{ sessionId }])
+  }
+  bindTestResident('requester')
+  bindTestResident('other')
+  bindTestResident('victim')
+  context.provide('residents' as never, {
+    list: () => [...testResidents.values()],
+    get: (id: string) => testResidents.get(id),
+    threads: (id: string) => testThreads.get(id) ?? [],
+    amendCharter: async () => undefined,
+  } as never)
   vi.spyOn(operations, 'readProfileRegistry').mockResolvedValue('https://registry.npmjs.org/')
   vi.spyOn(githubConnection, 'checkGithubConnection').mockResolvedValue(undefined)
   const pnpm = vi.spyOn(operations, 'runProfilePnpm')
