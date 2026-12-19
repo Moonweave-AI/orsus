@@ -45,6 +45,8 @@ export interface HarnessFleetViewProps {
   readonly timeline?: SwarmTimelineState | undefined
   /** Optional callback opening the durable Orsus Session backing a workspace run. */
   readonly onOpenSession?: ((sessionId: SessionId) => void) | undefined
+  /** Hide all dispatch, engine-config, steering, approval, and worktree mutation controls (monitor-only mode). */
+  readonly readOnly?: boolean | undefined
   /** Localized translator bound to `agent-team`. */
   readonly t: TranslateNS<typeof NS>
 }
@@ -226,6 +228,7 @@ function ChangesSplitPane({
   actions,
   onOpenSession,
   onClose,
+  readOnly,
   t,
 }: {
   readonly run: HarnessFleetRunRecord
@@ -236,6 +239,7 @@ function ChangesSplitPane({
   readonly actions?: HarnessFleetActions | undefined
   readonly onOpenSession?: ((sessionId: SessionId) => void) | undefined
   readonly onClose: () => void
+  readonly readOnly: boolean
   readonly t: TranslateNS<typeof NS>
 }) {
   const [activeTab, setActiveTab] = useState<'changes' | 'output'>('changes')
@@ -396,7 +400,7 @@ function ChangesSplitPane({
                   ))}
                 </div>
               )}
-              {isActive && actions !== undefined && (
+              {!readOnly && isActive && actions !== undefined && (
                 <form className={css.hfSteerForm} onSubmit={(e) => { void submitSteer(e) }}>
                   <input
                     type="text"
@@ -439,6 +443,7 @@ function WorkspaceRunCard({
   acceptingWinner,
   onAcceptWinner,
   busyWorktree,
+  readOnly,
 }: {
   readonly run: HarnessFleetRunRecord
   readonly engineName: string
@@ -454,14 +459,17 @@ function WorkspaceRunCard({
   readonly acceptingWinner?: boolean | undefined
   readonly onAcceptWinner?: (() => void) | undefined
   readonly busyWorktree?: boolean | undefined
+  readonly readOnly: boolean
 }) {
   const isActive = run.status === 'queued' || run.status === 'running' || run.status === 'paused'
-  const canAcceptSolo = run.fanOutId === undefined
+  const canAcceptSolo = !readOnly
+    && run.fanOutId === undefined
     && run.status === 'completed'
     && run.worktreePath !== undefined
     && run.worktreeResolution === undefined
     && actions?.acceptRunWorktree !== undefined
-  const canArchiveSolo = run.fanOutId === undefined
+  const canArchiveSolo = !readOnly
+    && run.fanOutId === undefined
     && run.worktreePath !== undefined
     && run.worktreeResolution === undefined
     && !isActive
@@ -559,7 +567,7 @@ function WorkspaceRunCard({
               {t('harness.card.acceptMerge')}
             </button>
           )}
-          {canAcceptWinner === true && onAcceptWinner !== undefined && (
+          {!readOnly && canAcceptWinner === true && onAcceptWinner !== undefined && (
             <button
               type="button"
               className={`${css.btn} ${css.btnPrimary}`}
@@ -581,7 +589,7 @@ function WorkspaceRunCard({
               {t('harness.card.archive')}
             </button>
           )}
-          {isActive && actions !== undefined && (
+          {!readOnly && isActive && actions !== undefined && (
             <button
               type="button"
               className={css.btnQuiet}
@@ -597,7 +605,7 @@ function WorkspaceRunCard({
   )
 }
 
-function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: HarnessFleetViewProps) {
+function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOnly = false, t }: HarnessFleetViewProps) {
   const [intent, setIntent] = useState<HarnessFleetCollaborationMode>('auto')
   const [prompt, setPrompt] = useState('')
   const [selectedEngine, setSelectedEngine] = useState<string>('auto')
@@ -852,14 +860,16 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
           <span className={`${css.pill} ${css.mono}`}>
             {t('harness.readySummary', { ready: String(readyEngines.length), total: String(state.harnesses.length) })}
           </span>
-          <button
-            type="button"
-            className={css.btn}
-            data-harness-engine-config="true"
-            onClick={() => { setEngineDrawerOpen(open => !open) }}
-          >
-            {t('harness.launcher.engineConfig')}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className={css.btn}
+              data-harness-engine-config="true"
+              onClick={() => { setEngineDrawerOpen(open => !open) }}
+            >
+              {t('harness.launcher.engineConfig')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -874,7 +884,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
       )}
 
       {/* Paradev / Paseo Clean Single-Bar Parallel Task Launcher */}
-      <section className={css.hfSection} aria-label={t('harness.title')}>
+      {!readOnly && <section className={css.hfSection} aria-label={t('harness.title')}>
         <div className={css.auiTray}>
           <form
             className={`${css.auiCard} ${css.hfLauncherCard}`}
@@ -1083,7 +1093,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
             </div>
           </form>
         </div>
-      </section>
+      </section>}
 
       {/* Pending Interactive Approvals (only when active) */}
       {state.pendingApprovals.length > 0 && (
@@ -1105,26 +1115,28 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
                       <strong>{approval.toolName}</strong>
                       <span className={css.pill}>{t('harness.approvals.risk', { level: approval.riskLevel })}</span>
                     </div>
-                    <div className={css.hfActionGroup}>
-                      <button
-                        type="button"
-                        className={`${css.btn} ${css.btnPrimary}`}
-                        disabled={actions?.resolveFleetApproval === undefined}
-                        data-approval-allow={approval.approvalId}
-                        onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'allow') }}
-                      >
-                        {t('harness.approvals.allow')}
-                      </button>
-                      <button
-                        type="button"
-                        className={css.btnQuiet}
-                        disabled={actions?.resolveFleetApproval === undefined}
-                        data-approval-deny={approval.approvalId}
-                        onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'deny') }}
-                      >
-                        {t('harness.approvals.deny')}
-                      </button>
-                    </div>
+                    {!readOnly && (
+                      <div className={css.hfActionGroup}>
+                        <button
+                          type="button"
+                          className={`${css.btn} ${css.btnPrimary}`}
+                          disabled={actions?.resolveFleetApproval === undefined}
+                          data-approval-allow={approval.approvalId}
+                          onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'allow') }}
+                        >
+                          {t('harness.approvals.allow')}
+                        </button>
+                        <button
+                          type="button"
+                          className={css.btnQuiet}
+                          disabled={actions?.resolveFleetApproval === undefined}
+                          data-approval-deny={approval.approvalId}
+                          onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'deny') }}
+                        >
+                          {t('harness.approvals.deny')}
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className={css.hfDiagnostic}>{approval.reason}</div>
                 </div>
@@ -1135,7 +1147,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
       )}
 
       {/* Discreet Engine Settings Drawer (Probe + Custom CLI Registration) */}
-      {engineDrawerOpen && (
+      {!readOnly && engineDrawerOpen && (
         <section
           className={css.auiTray}
           data-engine-config-drawer="true"
@@ -1377,6 +1389,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
                                 canAcceptWinner={canAccept}
                                 acceptingWinner={state.acceptingFanOutId === group.fanOutId}
                                 onAcceptWinner={() => { void actions?.acceptFanOutWinner(group.fanOutId, run.runId) }}
+                                readOnly={readOnly}
                               />
                             )
                           })}
@@ -1423,6 +1436,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
                         onOpenSession={onOpenSession}
                         t={t}
                         busyWorktree={state.busyWorktreeRunId === run.runId}
+                        readOnly={readOnly}
                       />
                     )
                   })}
@@ -1442,6 +1456,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, t }: H
             actions={actions}
             onOpenSession={onOpenSession}
             onClose={() => { setSelectedSplitRunId(null) }}
+            readOnly={readOnly}
             t={t}
           />
         )}

@@ -140,6 +140,8 @@ export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   readonly onModeChange?: (mode: 'swarm' | 'harnessFleet') => void
   /** Compact spacing for the docked Session Split-Pane drawer. */
   readonly compact?: boolean
+  /** Disable all launch, adoption, configuration, approval, steering, and worktree mutation controls (monitor-only). */
+  readonly readOnly?: boolean
 }
 
 function findMatchingWaveEntry(
@@ -248,6 +250,7 @@ export function SwarmWorkbench({
   onOpenFleetSession,
   initialMode = 'swarm',
   activeMode: controlledMode,
+  readOnly = false,
   onModeChange,
   compact = false,
 }: SwarmWorkbenchProps) {
@@ -610,6 +613,7 @@ export function SwarmWorkbench({
               actions={harnessFleetActions}
               {...timeline === undefined ? {} : { timeline }}
               {...onOpenFleetSession === undefined ? {} : { onOpenSession: onOpenFleetSession }}
+              readOnly={readOnly}
               t={t}
             />
           )
@@ -618,11 +622,11 @@ export function SwarmWorkbench({
             activeModel,
             t,
             onOpenAgent,
-            onDecideApproval,
-            handleConfigureAgent,
-            handleAdoptAgent,
+            readOnly ? undefined : onDecideApproval,
+            readOnly ? undefined : handleConfigureAgent,
+            readOnly ? undefined : handleAdoptAgent,
             handleNavigateSource,
-            handleConfirmHumanGate,
+            readOnly ? undefined : handleConfirmHumanGate,
             isHistoricalWindow,
           )}
       </section>

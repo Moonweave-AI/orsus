@@ -711,7 +711,8 @@ export function AgentLanesView({
                           ? [agent.roleTitle ?? t('actor.humanRole'), hasActiveAgentGate ? t('gate.awaitingHuman') : statusText].filter(Boolean).join(' · ')
                           : [agent.model, statusText].filter(Boolean).join(' · ')}
                       </span>
-                      {!model.isPreview && !isHumanActor && (
+                      {!model.isPreview && !isHumanActor
+                        && (isManagedOrg ? onConfigureAgent !== undefined : onAdoptAgent !== undefined) && (
                         <div className={css.laneAgentActions}>
                           {isManagedOrg ? (
                             <button
@@ -750,24 +751,26 @@ export function AgentLanesView({
                           <span className={`${css.statusDot} ${css.statusDotWaiting}`} style={{ display: 'inline-block', marginRight: 6 }} />
                           {waiting.title}
                         </span>
-                        <span className={css.inlineActions}>
-                          <button
-                            type="button"
-                            className={`${css.miniBtn} ${css.miniBtnApprove}`}
-                            disabled={pendingWaits.has(waiting.id)}
-                            onClick={() => { decideWait(waiting.id, 'approved') }}
-                          >
-                            {t('lanes.approve')}
-                          </button>
-                          <button
-                            type="button"
-                            className={css.miniBtn}
-                            disabled={pendingWaits.has(waiting.id)}
-                            onClick={() => { decideWait(waiting.id, 'denied') }}
-                          >
-                            {t('lanes.deny')}
-                          </button>
-                        </span>
+                        {onDecideApproval !== undefined && (
+                          <span className={css.inlineActions}>
+                            <button
+                              type="button"
+                              className={`${css.miniBtn} ${css.miniBtnApprove}`}
+                              disabled={pendingWaits.has(waiting.id)}
+                              onClick={() => { decideWait(waiting.id, 'approved') }}
+                            >
+                              {t('lanes.approve')}
+                            </button>
+                            <button
+                              type="button"
+                              className={css.miniBtn}
+                              disabled={pendingWaits.has(waiting.id)}
+                              onClick={() => { decideWait(waiting.id, 'denied') }}
+                            >
+                              {t('lanes.deny')}
+                            </button>
+                          </span>
+                        )}
                       </div>
                     ) : packed.items.length === 0 && hasActiveAgentGate ? (
                       <div className={css.laneWaitBlock} data-human-gate="true">
@@ -779,17 +782,19 @@ export function AgentLanesView({
                           <span className={css.gateStatusPill} data-human-gate-pill="true">
                             {t('gate.awaitingHuman')}
                           </span>
-                          <button
-                            type="button"
-                            className={css.gateConfirmBtn}
-                            data-human-gate-confirm="true"
-                            disabled={pendingGates.has(agentGateKey)}
-                            onClick={() => { triggerConfirmGate(agentGate.waveId, agentGate.stepId) }}
-                          >
-                            {pendingGates.has(agentGateKey)
-                              ? t('gate.confirming')
-                              : t('gate.confirmNow')}
-                          </button>
+                          {onConfirmHumanGate !== undefined && (
+                            <button
+                              type="button"
+                              className={css.gateConfirmBtn}
+                              data-human-gate-confirm="true"
+                              disabled={pendingGates.has(agentGateKey)}
+                              onClick={() => { triggerConfirmGate(agentGate.waveId, agentGate.stepId) }}
+                            >
+                              {pendingGates.has(agentGateKey)
+                                ? t('gate.confirming')
+                                : t('gate.confirmNow')}
+                            </button>
+                          )}
                         </span>
                       </div>
                     ) : packed.items.length === 0 ? (
@@ -862,18 +867,20 @@ export function AgentLanesView({
                               <span className={css.gateStatusPill} data-human-gate-pill="true">
                                 {t('gate.awaitingHuman')}
                               </span>
-                              <button
-                                type="button"
-                                className={css.gateConfirmBtn}
-                                data-human-gate-confirm="true"
-                                disabled={isGatePending}
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  triggerConfirmGate(gate.waveId, gate.stepId)
-                                }}
-                              >
-                                {isGatePending ? t('gate.confirming') : t('gate.confirmNow')}
-                              </button>
+                              {onConfirmHumanGate !== undefined && (
+                                <button
+                                  type="button"
+                                  className={css.gateConfirmBtn}
+                                  data-human-gate-confirm="true"
+                                  disabled={isGatePending}
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    triggerConfirmGate(gate.waveId, gate.stepId)
+                                  }}
+                                >
+                                  {isGatePending ? t('gate.confirming') : t('gate.confirmNow')}
+                                </button>
+                              )}
                             </div>
                           )
                         }

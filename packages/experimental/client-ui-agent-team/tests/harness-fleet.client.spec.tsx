@@ -682,4 +682,65 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
     fireEvent.click(tab as Element)
     expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
   })
+
+  it('hides all dispatch, config, approval, steering, and worktree mutation controls in readOnly monitor mode (U10)', () => {
+    const actions = makeActions()
+    const { fanOutId: _f0, ...solo0 } = SAMPLE_RUNS[0]!
+    const { fanOutId: _f1, ...solo1 } = SAMPLE_RUNS[1]!
+    const state: HarnessFleetState = {
+      ...EMPTY_HARNESS_FLEET_STATE,
+      connected: true,
+      harnesses: SAMPLE_HARNESSES,
+      runs: [
+        {
+          ...solo0,
+          runId: 'run-completed-wt',
+          status: 'completed',
+          worktreePath: '/tmp/wt-1',
+          worktreeBranch: 'feat/wt-1',
+          output: 'done',
+          outputPreview: 'done',
+        },
+        {
+          ...solo1,
+          runId: 'run-active',
+          status: 'running',
+          output: 'working',
+          outputPreview: 'working',
+        },
+      ],
+      fanOuts: SAMPLE_FANOUTS,
+      pendingApprovals: [{
+        approvalId: 'appr-1',
+        runId: 'run-active',
+        harnessId: 'claude-code',
+        toolName: 'bash',
+        reason: 'Needs review',
+        riskLevel: 'high',
+        requestedAt: 1,
+      }],
+    }
+    const { container } = render(<HarnessFleetView state={state} actions={actions} readOnly t={t} />)
+    expect(container.querySelector('[data-fleet-approval="appr-1"]')).not.toBeNull()
+    expect(container.querySelector('[data-workspace-card="run-completed-wt"]')).not.toBeNull()
+    for (const selector of [
+      '[data-harness-launcher]',
+      '[data-harness-engine-config]',
+      '[data-engine-config-drawer]',
+      '[data-approval-allow]',
+      '[data-approval-deny]',
+      '[data-run-accept-worktree]',
+      '[data-run-discard-worktree]',
+      '[data-run-cancel]',
+      '[data-accept-winner]',
+    ]) {
+      expect(container.querySelector(selector), selector).toBeNull()
+    }
+    // Opening Changes / Output split view remains read-only (no steer form).
+    fireEvent.click(container.querySelector('[data-card-view-changes="run-active"]') as Element)
+    expect(container.querySelector('[data-changes-split-view="run-active"]')).not.toBeNull()
+    fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
+    expect(container.querySelector('[data-steer-input]')).toBeNull()
+    expect(container.querySelector('[data-steer-submit]')).toBeNull()
+  })
 })

@@ -77,7 +77,9 @@ export function buildGraph(workspace: string, people: readonly PersonEntity[], r
       edges.push({ a: `t:${team.id}`, b: `r:${role.id}`, len: 128, k: 0.09, kind: 'role' })
       const holder = people.find(item => item.id === role.holder)
       if (holder === undefined) return
-      person(holder, { x: rx + Math.cos(roleAngle) * 90, y: ry + Math.sin(roleAngle) * 80 }, { team: team.id })
+      if (!nodes.some(node => node.id === `m:${holder.id}`)) {
+        person(holder, { x: rx + Math.cos(roleAngle) * 90, y: ry + Math.sin(roleAngle) * 80 }, { team: team.id })
+      }
       edges.push({ a: `r:${role.id}`, b: `m:${holder.id}`, len: 76, k: 0.16, kind: 'holder' })
     })
   })

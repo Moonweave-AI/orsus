@@ -1063,10 +1063,11 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     return { props, createSwarmSession, openOrgPage, openSession }
   }
 
-  it('shows live unified Org entities immediately without a trapped launcher form and navigates cleanly', async () => {
+  it('shows live unified Org entities as a strictly read-only monitor (U10) with atomic snapshot counts', async () => {
     const { props, createSwarmSession, openOrgPage } = makePageProps({})
-    render(<SwarmPage {...props} />)
+    const { container } = render(<SwarmPage {...props} />)
 
+    expect(container.querySelector('[data-readonly-monitor="true"]')).not.toBeNull()
     expect(screen.getByText(/3 members · 1 teams · 2 agents · 0 active runs/u)).toBeTruthy()
     expect(screen.getByText('Orsus Demo')).toBeTruthy()
     expect(screen.getByText('Nova')).toBeTruthy()
@@ -1075,15 +1076,37 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(en['page.manageOrg'], 'u') }))
     expect(openOrgPage).toHaveBeenCalledOnce()
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(en['page.newSwarmSession'], 'u') }))
-    })
-    expect(createSwarmSession).toHaveBeenCalledOnce()
+    // U10: No session launch, adoption, config, or approval mutation controls inside the Agent Cluster monitor.
+    expect(screen.queryByRole('button', { name: new RegExp(en['page.newSwarmSession'], 'u') })).toBeNull()
+    expect(createSwarmSession).not.toHaveBeenCalled()
+    for (const selector of [
+      '[data-agent-action="configure"]',
+      '[data-agent-action="adopt"]',
+      '[data-human-gate-confirm]',
+      '[data-harness-launcher]',
+      '[data-harness-engine-config]',
+      '[data-engine-config-drawer]',
+      '[data-run-accept-worktree]',
+      '[data-run-discard-worktree]',
+      '[data-run-cancel]',
+      '[data-steer-input]',
+      '[data-approval-allow]',
+      '[data-approval-deny]',
+    ]) {
+      expect(container.querySelector(selector), selector).toBeNull()
+    }
+
+    // Switching to Harness Fleet tab stays strictly read-only too (no launcher or engine-config controls).
+    fireEvent.click(container.querySelector('[data-page-tab="harness-fleet"]') as Element)
+    expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
+    expect(container.querySelector('[data-harness-launcher]')).toBeNull()
+    expect(container.querySelector('[data-harness-engine-config]')).toBeNull()
+    expect(container.querySelector('[data-engine-config-drawer]')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: en['page.previewToggle'] }))
     const workbench = document.querySelector('[data-swarm-workbench]')
     expect(workbench?.getAttribute('data-preview')).toBe('true')
-    expect(screen.getByRole('status').textContent).toContain(en['page.previewBanner'])
+    expect(screen.getAllByRole('status').some(node => node.textContent?.includes(en['page.previewBanner']))).toBe(true)
   })
 
   it('lists sessions that carry team activity as runs, newest first, and skips sessions without a team', () => {

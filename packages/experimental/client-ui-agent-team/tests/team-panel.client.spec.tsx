@@ -492,7 +492,7 @@ describe('TeamPanel', () => {
   it('clears Windows and macOS titlebar drag regions and disables app-region dragging on drawer controls', () => {
     const cssText = readFileSync(resolve(import.meta.dirname, '../src/client/TeamPanel.module.css'), 'utf8')
     expect(cssText).toMatch(/html\[data-windows-titlebar\]:not\(\[data-fullscreen\]\)\)\s*\.panel/)
-    expect(cssText).toContain('--dsh-windows-titlebar-height')
+    expect(cssText).toContain('--dsw-frame-chrome-top')
     expect(cssText).toMatch(/html\[data-platform='darwin'\]:not\(\[data-fullscreen\]\)\)\s*\.panel/)
     expect(cssText).toMatch(/\.drawerHeader\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
     expect(cssText).toMatch(/\.drawerSegBtn\s*\{[^}]*-webkit-app-region:\s*no-drag;/s)
