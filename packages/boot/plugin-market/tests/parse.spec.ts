@@ -18,3 +18,44 @@ it.each([
 ])('reports %s', (_label, body, failure) => {
   expect(parseIndexBody(body, URL_A)).toMatchObject({ ok: false, ...failure })
 })
+
+it('omits externalInstallSpecs for format-1 entries and drops unsafe external marketplace sources', () => {
+  const format1 = {
+    format: 1,
+    title: 'M',
+    plugins: [{
+      name: 'pinned',
+      homepage: 'https://github.com/acme/pinned',
+      versions: [{ version: '1.0.0', publishTimestamp: 1, source: { type: 'npm' } }],
+    }],
+  }
+  const f1 = parseIndexBody(bytes(JSON.stringify(format1)), URL_A)
+  expect(f1.ok && f1.externalInstallSpecs).toBeUndefined()
+
+  const external = {
+    name: 'Ext',
+    plugins: [
+      { name: 'safe-one', source: './plugins/safe-one', version: '1.2.3' },
+      { name: 'dot-dot', source: '../../etc/passwd', version: '1.0.0' },
+      { name: 'encoded', source: './plugins/%2e%2e/secret', version: '1.0.0' },
+      { name: 'backslash', source: 'plugins\\escape', version: '1.0.0' },
+      { name: 'creds', source: 'https://user:pass@evil.example/plugin', version: '1.0.0' },
+      { name: 'bad-obj', source: { repo: 'acme/repo', path: '../escape' }, version: '1.0.0' },
+      { name: 'cafe\u0301', source: './plugins/cafe-nfd', version: '1.0.0' },
+      { name: 'café', source: './plugins/cafe-nfc', version: '1.0.0' },
+    ],
+  }
+  const ext = parseIndexBody(
+    bytes(JSON.stringify(external)),
+    'https://raw.githubusercontent.com/acme/catalog/main/.claude-plugin/marketplace.json',
+  )
+  expect(ext.ok).toBe(true)
+  if (ext.ok) {
+    // sanitizePackageId folds NFC before stripping non-ASCII chars, so NFD 'cafe\u0301' and NFC 'café' deduplicate.
+    expect(ext.index.plugins.map(p => p.name)).toEqual(['safe-one', 'caf'])
+    expect(ext.externalInstallSpecs).toEqual({
+      'safe-one@1.2.3': 'https://github.com/acme/catalog/tree/main/plugins/safe-one',
+      'caf@1.0.0': 'https://github.com/acme/catalog/tree/main/plugins/cafe-nfd',
+    })
+  }
+})

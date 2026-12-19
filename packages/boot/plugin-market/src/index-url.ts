@@ -55,7 +55,28 @@ export function normalizeIndexUrl(text: string): string {
 
 function cleanSubpath(raw: string | undefined): string {
   if (raw === undefined) return ''
-  return raw.trim().replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
+  const trimmed = raw.trim()
+  if (/[\u0000-\u001f\u007f]/.test(trimmed) || trimmed.includes('\\') || /%(?:2e|2f|5c)/i.test(trimmed)) {
+    throw new RemoteError('plugin-market/invalid-index-url', `Marketplace subpath contains unsafe characters: ${raw}`, { url: raw, reason: 'path-traversal' })
+  }
+  if (trimmed.includes('%')) {
+    let decoded: string
+    try {
+      decoded = decodeURIComponent(trimmed)
+    } catch {
+      // Malformed percent-encoding cannot be validated for traversal segments.
+      throw new RemoteError('plugin-market/invalid-index-url', `Marketplace subpath has invalid encoding: ${raw}`, { url: raw, reason: 'path-traversal' })
+    }
+    if (/[\u0000-\u001f\u007f]/.test(decoded) || decoded.includes('\\') || decoded.split('/').includes('..')) {
+      throw new RemoteError('plugin-market/invalid-index-url', `Marketplace subpath must not traverse directories: ${raw}`, { url: raw, reason: 'path-traversal' })
+    }
+  }
+  const stripped = trimmed.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
+  if (stripped === '') return ''
+  if (stripped.split('/').some(seg => seg === '' || seg === '.' || seg === '..')) {
+    throw new RemoteError('plugin-market/invalid-index-url', `Marketplace subpath must not traverse directories: ${raw}`, { url: raw, reason: 'path-traversal' })
+  }
+  return stripped
 }
 
 function buildGithubCandidates(

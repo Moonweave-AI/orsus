@@ -47,11 +47,20 @@ it.each([
   { index: {} },
   { ok: true },
   { ok: true, index: null },
+  { ok: true, index: {}, externalInstallSpecs: ['bad'] },
+  { ok: true, index: {}, externalInstallSpecs: { 'a@1.0.0': 42 } },
   { ok: false, path: '$', reason: 'r' },
 ])('refuses the Worker message %j', async (message) => {
   const { result, worker } = start()
   worker.emit('message', message)
   await expect(result).rejects.toThrow('index parser reported an unexpected value')
+})
+
+it('accepts a valid externalInstallSpecs record alongside index', async () => {
+  const { result, worker } = start()
+  const payload = { ok: true, index: {}, externalInstallSpecs: { 'p@1.0.0': 'https://github.com/acme/p' } }
+  worker.emit('message', payload)
+  await expect(result).resolves.toEqual(payload)
 })
 
 it('rejects when the Worker fails or exits without a result', async () => {

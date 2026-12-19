@@ -27,30 +27,48 @@ export function importPublisherKeys(publishers: Readonly<Record<string, string>>
   return keys
 }
 
-/**
- * Decide whether a manifest carries a signature that fails against a trusted publisher's key. A manifest without
- * permissions or signature, or signed by a publisher outside the list, is not refused: only a signature that
- * claims a trusted publisher and does not verify, or cannot be read, means the package was altered.
- * @param manifest - the parsed `package.json`.
- * @param keys - trusted publisher keys.
- * @returns whether the installation must be refused.
- */
-export function hasInvalidSignature(manifest: object, keys: PublisherKeys): boolean {
-  const { name, version, dsh } = manifest as {
-    name?: unknown
-    version?: unknown
-    dsh?: { permissions?: unknown; permissionsSignature?: unknown }
-  }
-  const declared = dsh?.permissionsSignature
-  if (declared === undefined || dsh?.permissions === undefined || typeof name !== 'string' || typeof version !== 'string') return false
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function hasInvalidBlockSignature(
+  name: unknown,
+  version: unknown,
+  block: unknown,
+  keys: PublisherKeys,
+): boolean {
+  if (!isRecord(block)) return false
+  const declared = block['permissionsSignature']
+  const permissions = block['permissions']
+  if (declared === undefined || permissions === undefined || typeof name !== 'string' || typeof version !== 'string') return false
   try {
     const signature = parsePermissionsSignature(declared)
     const key = keys.get(signature.publisher)
     if (key === undefined) return false
-    const payload = Buffer.from(permissionsSigningPayload(name, version, parsePermissions(dsh.permissions)), 'utf8')
+    const payload = Buffer.from(permissionsSigningPayload(name, version, parsePermissions(permissions)), 'utf8')
     return !verify(null, payload, key, Buffer.from(signature.value, 'base64'))
   } catch {
     // An unreadable signature or permissions declaration cannot vouch for the package.
     return true
   }
+}
+
+/**
+ * Decide whether a manifest carries a signature in either `orsus` or legacy `dsh` metadata that fails against
+ * a trusted publisher's key. Each declared block is checked independently so an empty `orsus` object cannot
+ * mask a tampered `dsh` signature. A manifest without permissions or signature, or signed by a publisher
+ * outside the list, is not refused.
+ * @param manifest - the parsed `package.json`.
+ * @param keys - trusted publisher keys.
+ * @returns whether the installation must be refused.
+ */
+export function hasInvalidSignature(manifest: object, keys: PublisherKeys): boolean {
+  const { name, version, orsus, dsh } = manifest as {
+    name?: unknown
+    version?: unknown
+    orsus?: unknown
+    dsh?: unknown
+  }
+  return hasInvalidBlockSignature(name, version, orsus, keys)
+    || hasInvalidBlockSignature(name, version, dsh, keys)
 }

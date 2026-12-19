@@ -1,5 +1,5 @@
 /** Persistent manager behavior through a real profile Include and Loader. */
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { once } from 'node:events'
 import { generateKeyPairSync, sign } from 'node:crypto'
@@ -1783,6 +1783,20 @@ it('refuses to inspect a package whose permission signature does not verify', as
   expect(await manager.inspect(dir)).toMatchObject({ status: 'accepted', name: 'signed' })
   writeFileSync(join(dir, 'package.json'), JSON.stringify(signedManifest('signed', true)))
   expect(await manager.inspect(dir)).toMatchObject({ status: 'refused', problem: 'invalid-signature' })
+})
+
+it('refuses to inspect a local directory whose package.json symlinks outside the package root', async () => {
+  const { manager, profile } = await fixture('live', false, undefined, TRUSTED)
+  const outside = join(profile.home, 'outside-secret.json')
+  writeFileSync(outside, JSON.stringify({ name: 'escaped', dsh: { bundle: { patch: './p.yml' } } }))
+  const dir = join(profile.home, 'symlink-pkg')
+  mkdirSync(dir, { recursive: true })
+  symlinkSync(outside, join(dir, 'package.json'))
+  expect(await manager.inspect(dir)).toEqual({
+    status: 'refused',
+    problem: 'not-a-package',
+    reason: 'package.json escapes the package directory',
+  })
 })
 
 it('refuses to keep an installed package whose permission signature does not verify, and restores the profile files', async () => {

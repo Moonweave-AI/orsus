@@ -147,7 +147,7 @@ Registering the tools at start changes the tool list once. An install changes th
 <a id="known-limitations-and-deferred-work"></a>
 
 - **The `capability_index` storage domain is not used.** The snapshot lives in memory and is rebuilt at start, so a restart serves an empty index until the first refresh ends; persisting it needs a storage domain with its own acknowledgement.
-- **Only `plugin` entries install.** MCP servers, skills, environment images, and domain packs are refused as `CAPABILITY_INSTALL_UNSUPPORTED` until their installers register.
+- **Environment images do not install.** Default installers register for `plugin`, `pack`, `mcp-server`, and `skill` entries; other kinds are refused as `CAPABILITY_INSTALL_UNSUPPORTED`.
 - **An agent-scope install lasts for the process.** The package stays in the profile and `capability/installed` stays in the Session log as an ignorable audit entry, but nothing replays it: the preset overlay lives in memory, and remounting on resume would run plugin code without a fresh approval. After a resume, request the capability again; the package is already in the profile, so the request asks for approval, verifies the pin, and mounts it without installing.
 - **The Web client uses the generic tool card for both tools.** The host presenters and persisted result metadata exist, and the approval ask already carries the full diff in text, so a dedicated card would repeat it; a card is added when the approval view gains structured fields.
 - **The `agent` scope reaches presets, not environments.** Environment-scoped mounting waits for an environment installer.

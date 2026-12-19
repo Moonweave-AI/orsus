@@ -6,9 +6,8 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/extension-normalizer
  */
 
-import { existsSync } from 'node:fs'
-import { readdir, readFile, stat } from 'node:fs/promises'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
   EntityId, type EntityPatch, type WorkspaceActor, type WorkspaceEntity,
@@ -129,6 +128,9 @@ const DEFAULT_FETCH_TIMEOUT_MS = 10_000
 const MAX_FETCH_BYTES = 2 * 1024 * 1024
 const SKILL_NAME_MAX_LENGTH = 64
 const SKILL_DESCRIPTION_MAX_LENGTH = 1024
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/
+const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c)/i
+const LOCAL_ARCHIVE_RE = /\.(?:zip|tar|tgz|tar\.gz|gz|bz2|xz)$/i
 const GITHUB_WEB_RE = new RegExp(
   '^https?:\\/\\/(?:www\\.)?github\\.com\\/([a-z0-9_.-]+)\\/([a-z0-9_.-]+?)(?:\\.git)?'
   + '(?:\\/(tree|blob)\\/([^/#?]+)(?:\\/([^#?]+))?)?(?:#([^?]+))?(?:\\?.*)?\\/?$',
@@ -464,23 +466,132 @@ type FetchTextResult =
   | { readonly ok: true; readonly text: string; readonly contentType: string }
   | { readonly ok: false; readonly status?: number; readonly error: string }
 
+function hasUnsafePathChars(raw: string): boolean {
+  if (CONTROL_CHAR_RE.test(raw) || raw.includes('\\') || ENCODED_TRAVERSAL_RE.test(raw)) return true
+  if (raw.includes('%')) {
+    try {
+      const decoded = decodeURIComponent(raw)
+      if (CONTROL_CHAR_RE.test(decoded) || decoded.includes('\\') || decoded.split('/').includes('..')) return true
+    } catch {
+      // Malformed percent-encoding cannot be verified safe against traversal.
+      return true
+    }
+  }
+  return false
+}
+
+function assertSafeRelativePath(raw: string, label: string): string {
+  if (hasUnsafePathChars(raw)) {
+    throw invalid('extension.invalid-source', { detail: `${label} contains unsafe path characters or encoded traversal.` })
+  }
+  const stripped = raw.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
+  if (stripped === '') return ''
+  const segments = stripped.split('/')
+  if (segments.some(seg => seg === '' || seg === '.' || seg === '..')) {
+    throw invalid('extension.invalid-source', { detail: `${label} must not contain path traversal segments.` })
+  }
+  return segments.join('/')
+}
+
+function assertSafeGitRef(raw: string): string {
+  if (raw === '' || hasUnsafePathChars(raw) || raw.includes('?') || raw.includes('#') || raw.startsWith('/') || raw.endsWith('/')) {
+    throw invalid('extension.invalid-source', { detail: 'Git ref contains unsafe path characters.' })
+  }
+  if (raw.split('/').some(seg => seg === '' || seg === '.' || seg === '..')) {
+    throw invalid('extension.invalid-source', { detail: 'Git ref must not contain path traversal segments.' })
+  }
+  return raw
+}
+
+function assertSafeHttpUrl(raw: string): URL {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    // Unparseable URL string is reported with extension.invalid-source.
+    throw invalid('extension.invalid-source', { detail: `Invalid URL: ${raw}` })
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw invalid('extension.invalid-source', { detail: `Unsupported URL protocol: ${parsed.protocol}` })
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw invalid('extension.invalid-source', { detail: 'URLs carrying embedded credentials are not allowed during preview.' })
+  }
+  if (hasUnsafePathChars(parsed.pathname) || parsed.pathname.split('/').includes('..')) {
+    throw invalid('extension.invalid-source', { detail: 'URL path must not contain traversal segments or encoded separators.' })
+  }
+  return parsed
+}
+
+async function resolveContainedPath(rootReal: string, ...segments: readonly string[]): Promise<string | undefined> {
+  for (const segment of segments) {
+    if (segment === '' || segment === '.' || segment === '..' || CONTROL_CHAR_RE.test(segment) || segment.includes('\\') || segment.includes('/')) {
+      throw invalid('extension.invalid-source', { detail: 'Local path segment escapes the extension root.' })
+    }
+  }
+  const candidate = join(rootReal, ...segments)
+  let entryStat
+  try {
+    entryStat = await lstat(candidate)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined
+    throw invalid('extension.invalid-source', { detail: `Cannot inspect local path entry: ${candidate}` })
+  }
+  let resolved: string
+  try {
+    resolved = await realpath(candidate)
+  } catch {
+    // Broken symlinks or unreadable targets fail preview loudly instead of falling through.
+    throw invalid('extension.invalid-source', { detail: `Unresolvable symlink or entry inside extension root: ${segments.join('/')}` })
+  }
+  const rel = relative(rootReal, resolved)
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    throw invalid('extension.invalid-source', { detail: `Path escapes extension root: ${segments.join('/')}` })
+  }
+  void entryStat
+  return resolved
+}
+
+async function readContainedText(resolvedPath: string, label: string): Promise<string> {
+  const info = await stat(resolvedPath)
+  if (!info.isFile()) {
+    throw invalid('extension.invalid-source', { detail: `Expected ${label} to be a regular file.` })
+  }
+  if (info.size > MAX_FETCH_BYTES) {
+    throw invalid('extension.invalid-source', { detail: `${label} exceeded ${String(MAX_FETCH_BYTES)} bytes.` })
+  }
+  return await readFile(resolvedPath, 'utf8')
+}
+
 async function fetchTextSafe(
   url: string,
   options: NormalizerOptions,
   accept = 'text/plain, application/json, */*',
 ): Promise<FetchTextResult> {
+  try {
+    assertSafeHttpUrl(url)
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
   const fetchFn = options.fetchFn ?? globalThis.fetch
   const timeoutMs = options.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS
   try {
     const response = await fetchFn(url, {
       headers: { accept, 'user-agent': 'orsus-extension-normalizer' },
+      redirect: 'error',
+      credentials: 'omit',
       signal: AbortSignal.timeout(timeoutMs),
     })
     if (!response.ok) {
       return { ok: false, status: response.status, error: `HTTP ${String(response.status)}` }
     }
+    const declaredLength = Number(response.headers.get('content-length') ?? 0)
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_FETCH_BYTES) {
+      return { ok: false, error: `response exceeded ${String(MAX_FETCH_BYTES)} bytes` }
+    }
     const text = await response.text()
-    if (text.length > MAX_FETCH_BYTES) {
+    if (Buffer.byteLength(text, 'utf8') > MAX_FETCH_BYTES) {
       return { ok: false, error: `response exceeded ${String(MAX_FETCH_BYTES)} bytes` }
     }
     return { ok: true, text, contentType: response.headers.get('content-type') ?? '' }
@@ -531,8 +642,9 @@ function isClaudePluginManifest(manifest: Record<string, unknown>): boolean {
 }
 
 function githubRawUrl(owner: string, repo: string, ref: string, path: string): string {
-  const cleanPath = path.replace(/^\.\//, '').replace(/^\/+/, '')
-  return `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${cleanPath}`
+  const safeRef = assertSafeGitRef(ref)
+  const cleanPath = assertSafeRelativePath(path, 'GitHub path')
+  return `https://raw.githubusercontent.com/${owner}/${repo}/${safeRef}/${cleanPath}`
 }
 
 async function resolveGithubSkillRefs(
@@ -563,7 +675,8 @@ async function resolveGithubSkillRefs(
   }
 
   for (const rawRef of refs) {
-    const cleanRef = rawRef.replace(/^\.\//, '').replace(/^\/+|\/+$/g, '')
+    const cleanRef = assertSafeRelativePath(rawRef, 'Skill reference')
+    if (cleanRef === '') continue
     const fullRel = basePrefix !== '' && !cleanRef.startsWith(`${basePrefix}/`) && cleanRef !== basePrefix
       ? `${basePrefix}/${cleanRef}`
       : cleanRef
@@ -588,9 +701,11 @@ async function resolveGithubSkillRefs(
       for (const item of listing) {
         if (!isRecord(item)) continue
         const itemType = asString(item['type'])
-        const itemPath = asString(item['path'])
+        const rawItemPath = asString(item['path'])
         const itemName = asString(item['name'])
-        if (itemPath === undefined || itemName === undefined) continue
+        if (rawItemPath === undefined || itemName === undefined) continue
+        const itemPath = assertSafeRelativePath(rawItemPath, 'GitHub skill entry')
+        if (itemPath === '') continue
         if (itemType === 'file' && itemName.toLowerCase().endsWith('.md')) {
           const md = await fetchTextSafe(githubRawUrl(owner, repo, ref, itemPath), options)
           if (md.ok) addSkill(md.text, itemPath)
@@ -632,8 +747,9 @@ async function inspectClaudePluginOnGithub(
   if (isRecord(pluginJson['mcpServers'])) {
     mcpServers.push(...extractMcpServersFromRecord({ mcpServers: pluginJson['mcpServers'] }, category, name))
   } else if (typeof pluginJson['mcpServers'] === 'string') {
-    const mcpRel = basePrefix !== '' ? `${basePrefix}/${pluginJson['mcpServers'].replace(/^\.\//, '')}` : pluginJson['mcpServers'].replace(/^\.\//, '')
-    const mcpDoc = await fetchJsonSafe(githubRawUrl(owner, repo, ref, mcpRel), options)
+    const safeMcpPath = assertSafeRelativePath(pluginJson['mcpServers'], 'MCP manifest path')
+    const mcpRel = basePrefix !== '' && safeMcpPath !== '' ? `${basePrefix}/${safeMcpPath}` : safeMcpPath
+    const mcpDoc = mcpRel !== '' ? await fetchJsonSafe(githubRawUrl(owner, repo, ref, mcpRel), options) : undefined
     if (mcpDoc !== undefined) mcpServers.push(...extractMcpServersFromRecord(mcpDoc, category, name))
   } else {
     const defaultMcpPath = basePrefix !== '' ? `${basePrefix}/.mcp.json` : '.mcp.json'
@@ -683,19 +799,22 @@ async function inspectGithubRepo(
 ): Promise<ExtensionInspectionResult> {
   const warnings: string[] = []
   const cleanRepo = repo.replace(/\.git$/i, '')
+  if (explicitRef !== undefined) assertSafeGitRef(explicitRef)
+  const safeFilePath = filePath !== undefined ? assertSafeRelativePath(filePath, 'GitHub file path') : undefined
+  const safeSubpath = subpath !== undefined ? assertSafeRelativePath(subpath, 'GitHub subpath') : undefined
   const candidateRefs = explicitRef !== undefined ? [explicitRef] : ['main', 'master', 'HEAD']
 
   // Direct `/blob/<ref>/<filePath>` inspection.
-  if (filePath !== undefined) {
+  if (safeFilePath !== undefined && safeFilePath !== '') {
     const ref = explicitRef ?? 'main'
-    const rawUrl = githubRawUrl(owner, cleanRepo, ref, filePath)
-    const lowerFile = filePath.toLowerCase()
+    const rawUrl = githubRawUrl(owner, cleanRepo, ref, safeFilePath)
+    const lowerFile = safeFilePath.toLowerCase()
     if (lowerFile.endsWith('.md')) {
       const fetched = await fetchTextSafe(rawUrl, options)
       if (!fetched.ok) throw invalid('extension.fetch-failed', { detail: `Failed to fetch ${rawUrl}: ${fetched.error}` })
-      const inferredSlug = basename(filePath).toLowerCase() === 'skill.md'
-        ? basename(filePath.replace(/\/SKILL\.md$/i, '')) || cleanRepo
-        : basename(filePath, '.md')
+      const inferredSlug = basename(safeFilePath).toLowerCase() === 'skill.md'
+        ? basename(safeFilePath.replace(/\/SKILL\.md$/i, '')) || cleanRepo
+        : basename(safeFilePath, '.md')
       const plan = normalizeSkillMarkdown(fetched.text, { slug: inferredSlug, source: rawSource })
       return {
         track: 'skill',
@@ -715,8 +834,8 @@ async function inspectGithubRepo(
       throw invalid('extension.fetch-failed', { detail: `Failed to fetch JSON manifest from ${rawUrl}.` })
     }
     if (lowerFile.endsWith('plugin.json') || isClaudePluginManifest(jsonDoc)) {
-      const parentPrefix = filePath.includes('.claude-plugin/')
-        ? filePath.slice(0, filePath.indexOf('.claude-plugin/')).replace(/\/+$/, '')
+      const parentPrefix = safeFilePath.includes('.claude-plugin/')
+        ? safeFilePath.slice(0, safeFilePath.indexOf('.claude-plugin/')).replace(/\/+$/, '')
         : ''
       return await inspectClaudePluginOnGithub(owner, cleanRepo, ref, parentPrefix, jsonDoc, rawSource, options)
     }
@@ -742,7 +861,7 @@ async function inspectGithubRepo(
     }
   }
 
-  const prefix = subpath !== undefined && subpath !== '' ? subpath.replace(/^\/+|\/+$/g, '') : ''
+  const prefix = safeSubpath ?? ''
   const pathOf = (rel: string): string => prefix !== '' ? `${prefix}/${rel}` : rel
 
   for (const ref of candidateRefs) {
@@ -938,13 +1057,20 @@ function bundleInspectionFromPackageJson(
 }
 
 async function inspectLocalPath(rawSource: string, localPath: string): Promise<ExtensionInspectionResult> {
+  if (CONTROL_CHAR_RE.test(localPath)) {
+    throw invalid('extension.invalid-source', { detail: 'Local path contains unsafe control characters.' })
+  }
   const abs = resolve(localPath)
   const info = await stat(abs).catch(() => undefined)
   if (info === undefined) {
     throw invalid('extension.invalid-source', { detail: `Local path does not exist: ${abs}` })
   }
+  if (info.isFile() && LOCAL_ARCHIVE_RE.test(abs)) {
+    throw invalid('extension.invalid-source', { detail: 'Local archive preview is refused without extraction or execution.' })
+  }
   if (info.isFile() && abs.toLowerCase().endsWith('.md')) {
-    const content = await readFile(abs, 'utf8')
+    const resolvedFile = await realpath(abs)
+    const content = await readContainedText(resolvedFile, basename(abs))
     const plan = normalizeSkillMarkdown(content, { slug: basename(abs, '.md'), source: rawSource })
     return {
       track: 'skill',
@@ -959,9 +1085,13 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
       warnings: [],
     }
   }
-  const claudePluginPath = join(abs, '.claude-plugin', 'plugin.json')
-  if (existsSync(claudePluginPath)) {
-    const raw: unknown = JSON.parse(await readFile(claudePluginPath, 'utf8'))
+  if (!info.isDirectory()) {
+    throw invalid('extension.invalid-source', { detail: `No recognized Orsus bundle, Claude plugin, or SKILL.md found at ${abs}.` })
+  }
+  const rootReal = await realpath(abs)
+  const claudePluginPath = await resolveContainedPath(rootReal, '.claude-plugin', 'plugin.json')
+  if (claudePluginPath !== undefined) {
+    const raw: unknown = JSON.parse(await readContainedText(claudePluginPath, '.claude-plugin/plugin.json'))
     if (isRecord(raw)) {
       const name = asString(raw['name']) ?? basename(abs)
       const description = asString(raw['description']) ?? `Local Claude plugin from ${abs}`
@@ -971,21 +1101,49 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
       const mcpServers: NormalizedMcpServerPlan[] = []
       if (isRecord(raw['mcpServers'])) {
         mcpServers.push(...extractMcpServersFromRecord({ mcpServers: raw['mcpServers'] }, category, name))
-      } else if (existsSync(join(abs, '.mcp.json'))) {
-        const mcpDoc: unknown = JSON.parse(await readFile(join(abs, '.mcp.json'), 'utf8'))
-        if (isRecord(mcpDoc)) mcpServers.push(...extractMcpServersFromRecord(mcpDoc, category, name))
+      } else {
+        const mcpJsonPath = await resolveContainedPath(rootReal, '.mcp.json')
+        if (mcpJsonPath !== undefined) {
+          const mcpDoc: unknown = JSON.parse(await readContainedText(mcpJsonPath, '.mcp.json'))
+          if (isRecord(mcpDoc)) mcpServers.push(...extractMcpServersFromRecord(mcpDoc, category, name))
+        }
       }
       const skills: NormalizedSkillPlan[] = []
-      const skillsDir = join(abs, 'skills')
-      if (existsSync(skillsDir)) {
-        const entries = await readdir(skillsDir, { withFileTypes: true })
+      const skillsDir = await resolveContainedPath(rootReal, 'skills')
+      if (skillsDir !== undefined) {
+        const entries = (await readdir(skillsDir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))
+        const seenNames = new Map<string, string>()
+        const seenSlugs = new Map<string, string>()
+        const registerUnique = (map: Map<string, string>, rawKey: string, label: string): void => {
+          const key = rawKey.normalize('NFC').toLowerCase()
+          const prior = map.get(key)
+          if (prior !== undefined) {
+            throw invalid('extension.invalid-source', {
+              detail: `Duplicate skill identifier after Unicode NFC normalization: "${prior}" collides with "${label}".`,
+            })
+          }
+          map.set(key, label)
+        }
         for (const entry of entries) {
-          if (entry.isDirectory() && existsSync(join(skillsDir, entry.name, 'SKILL.md'))) {
-            const md = await readFile(join(skillsDir, entry.name, 'SKILL.md'), 'utf8')
-            skills.push(normalizeSkillMarkdown(md, { slug: entry.name, source: rawSource, version }))
-          } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-            const md = await readFile(join(skillsDir, entry.name), 'utf8')
-            skills.push(normalizeSkillMarkdown(md, { slug: basename(entry.name, '.md'), source: rawSource, version }))
+          const entryResolved = await resolveContainedPath(rootReal, 'skills', entry.name)
+          if (entryResolved === undefined) continue
+          const entryStat = await stat(entryResolved)
+          if (entryStat.isDirectory()) {
+            const skillMd = await resolveContainedPath(rootReal, 'skills', entry.name, 'SKILL.md')
+            if (skillMd !== undefined) {
+              registerUnique(seenNames, entry.name, entry.name)
+              const md = await readContainedText(skillMd, `skills/${entry.name}/SKILL.md`)
+              const plan = normalizeSkillMarkdown(md, { slug: entry.name, source: rawSource, version })
+              registerUnique(seenSlugs, plan.slug, entry.name)
+              skills.push(plan)
+            }
+          } else if (entryStat.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+            const stem = basename(entry.name, '.md')
+            registerUnique(seenNames, stem, entry.name)
+            const md = await readContainedText(entryResolved, `skills/${entry.name}`)
+            const plan = normalizeSkillMarkdown(md, { slug: stem, source: rawSource, version })
+            registerUnique(seenSlugs, plan.slug, entry.name)
+            skills.push(plan)
           }
         }
       }
@@ -1003,9 +1161,9 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
       }
     }
   }
-  const directSkillPath = join(abs, 'SKILL.md')
-  if (existsSync(directSkillPath)) {
-    const md = await readFile(directSkillPath, 'utf8')
+  const directSkillPath = await resolveContainedPath(rootReal, 'SKILL.md')
+  if (directSkillPath !== undefined) {
+    const md = await readContainedText(directSkillPath, 'SKILL.md')
     const plan = normalizeSkillMarkdown(md, { slug: basename(abs), source: rawSource })
     return {
       track: 'skill',
@@ -1020,9 +1178,9 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
       warnings: [],
     }
   }
-  const pkgPath = join(abs, 'package.json')
-  if (existsSync(pkgPath)) {
-    const pkg: unknown = JSON.parse(await readFile(pkgPath, 'utf8'))
+  const pkgPath = await resolveContainedPath(rootReal, 'package.json')
+  if (pkgPath !== undefined) {
+    const pkg: unknown = JSON.parse(await readContainedText(pkgPath, 'package.json'))
     if (isRecord(pkg) && hasOrsusBundlePatch(pkg)) {
       return bundleInspectionFromPackageJson(pkg, rawSource, `file:${abs}`)
     }
@@ -1218,12 +1376,7 @@ export async function inspectInternetExtension(
 
   // 4. Direct HTTP(S) URLs: raw SKILL.md, JSON manifests, tarballs, or Streamable HTTP/SSE MCP endpoints.
   if (/^https?:\/\//i.test(source)) {
-    let url: URL
-    try {
-      url = new URL(source)
-    } catch (_error) {
-      throw invalid('extension.invalid-source', { detail: `Invalid URL: ${source}` })
-    }
+    const url = assertSafeHttpUrl(source)
     const lowerPath = url.pathname.toLowerCase()
     if (/\.(?:tgz|tar\.gz)$/i.test(lowerPath)) {
       const base = basename(url.pathname).replace(/\.(?:tgz|tar\.gz)$/i, '')
