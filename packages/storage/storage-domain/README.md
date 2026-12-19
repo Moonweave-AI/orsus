@@ -103,6 +103,8 @@ The domain layer is a single implementation, not an abstracted seam: consumers d
 | [`src/spec.ts`](src/spec.ts) | Domain declarations: `defineDomain`, `domainTable`, descriptor projection |
 | [`src/domain.ts`](src/domain.ts) | Open-domain runtime: write chain, table and global handles, close |
 | [`src/scoped.ts`](src/scoped.ts) | Tenant-partitioned wrappers: `scopedKey`, `unscopeKey`, `scopedTable`, `scopedTxTable` |
+| [`src/authority.ts`](src/authority.ts) | Branded 17-field execution context, non-authorizing claim guards, delegation intersection, revocations, pre-execute checks, canonical digests, and structured receipts |
+| [`src/execution.ts`](src/execution.ts) | Atomic idempotent command execution, transactional outbox delivery/acknowledgments, `external_outcome_unknown` reconciliation, and generational task leases with cancellation propagation |
 | [`src/events.ts`](src/events.ts) | The `domain/changed` event vocabulary |
 | [`src/error.ts`](src/error.ts) | `DomainError` codes |
 

@@ -103,6 +103,8 @@ domain.table('workspaces').update(id, (r) => ({ ...r, path: newPath }))
 | [`src/spec.ts`](src/spec.ts) | 领域声明：`defineDomain`、`domainTable`、描述符投影 |
 | [`src/domain.ts`](src/domain.ts) | 已打开领域的运行时：写入链、表与全局句柄、关闭 |
 | [`src/scoped.ts`](src/scoped.ts) | 租户分区包装器：`scopedKey`、`unscopeKey`、`scopedTable`、`scopedTxTable` |
+| [`src/authority.ts`](src/authority.ts) | 品牌化的 17 字段执行上下文、非授权声明拦截、委派权限交集、吊销校验、执行前复检、规范化摘要与结构化回执 |
+| [`src/execution.ts`](src/execution.ts) | 原子幂等命令执行、事务性 outbox 投递与确认、`external_outcome_unknown` 对账，以及带取消传播的代际任务租约 |
 | [`src/events.ts`](src/events.ts) | `domain/changed` 事件词汇 |
 | [`src/error.ts`](src/error.ts) | `DomainError` 代码 |
 

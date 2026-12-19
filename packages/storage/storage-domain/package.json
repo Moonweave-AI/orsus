@@ -33,11 +33,14 @@
     "@moonweaveai/cordis": "workspace:~"
   },
   "dependencies": {
+    "@moonweaveai/orsus-brand": "workspace:*",
+    "@moonweaveai/orsus-util-values": "workspace:*",
     "@moonweaveai/schemastery": "workspace:~",
     "zod": "4.4.3"
   },
   "devDependencies": {
     "@moonweaveai/orsus-storage": "workspace:*",
+    "@moonweaveai/orsus-storage-sqlite": "workspace:*",
     "@moonweaveai/cordis": "workspace:~"
   }
 }
