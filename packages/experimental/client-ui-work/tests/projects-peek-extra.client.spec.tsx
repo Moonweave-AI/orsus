@@ -2,7 +2,7 @@
 /** Deep coverage for Peek, PeekParts (Subtasks, RelationsEditor, TaskRunCard, TaskComments, TaskAttachments), and TimelineView. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { NewProjectDialog } from '../src/client/projects/Flows.tsx'
 import { Peek } from '../src/client/projects/Peek.tsx'
 import { RelationsEditor, Subtasks, TaskAttachments, TaskComments, TaskRunCard } from '../src/client/projects/PeekParts.tsx'
@@ -47,12 +47,12 @@ describe('Peek & PeekParts', () => {
     const { model } = makeModel()
     const onPatch = vi.fn(); const onClose = vi.fn(); const onNav = vi.fn(); const onOpen = vi.fn(); const onMilestones = vi.fn()
     const view = render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={model.tasks[0]!} all={[...model.tasks]} onPatch={onPatch} onClose={onClose} onNav={onNav} onOpen={onOpen}
             onManageLabels={vi.fn()} onMilestones={onMilestones} menu={[{ id: 'm', label: 'Act', onSelect: vi.fn() }]} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     expect(screen.getByText(/dup/)).toBeTruthy()
     // Prev / Next / Copy
@@ -102,11 +102,11 @@ describe('Peek & PeekParts', () => {
     const { desc: _desc, ...t1Base } = model.tasks[1]!
     const bare = { ...t1Base, project: 'unknown-proj', due: null, milestone: null }
     view.rerender(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={bare} all={[...model.tasks]} onPatch={onPatch} onClose={onClose} onNav={onNav} onOpen={onOpen} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     expect(screen.getByText('unknown-proj')).toBeTruthy()
     expect(screen.getByText('Add labels')).toBeTruthy()
@@ -117,11 +117,11 @@ describe('Peek & PeekParts', () => {
   it('covers Subtasks add, escape, empty blur, toggle, reorder, convert to task, and delete with undo', async () => {
     const run = vi.fn(async () => okRes('CAN-88'))
     const { model } = makeModel({}, run)
-    const toasts: lab.LabToast[] = []
+    const toasts: kit.LabToast[] = []
     render(
-      <lab.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+      <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
         <WorkProvider model={model}><Subtasks task={model.tasks[0]!} /></WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     // Add: empty Enter closes, Escape closes, empty blur closes, non-empty Enter adds
     fireEvent.click(screen.getByLabelText('Add sub-task'))
@@ -232,7 +232,7 @@ describe('Peek & PeekParts', () => {
     const openDoc = vi.fn()
     const activeAgentTask = { ...model.tasks[0]!, status: 'todo' as const }
     const view = render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <TaskRunCard task={model.tasks[2]!} openDoc={openDoc} />
           <TaskRunCard task={activeAgentTask} openDoc={openDoc} />
@@ -240,7 +240,7 @@ describe('Peek & PeekParts', () => {
           <TaskComments task={model.tasks[0]!} />
           <TaskAttachments task={model.tasks[0]!} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     // Clickable readable and editable doc rows open the document
     fireEvent.click(screen.getByRole('button', { name: /November invoice list/ }))
@@ -281,12 +281,12 @@ describe('Peek & PeekParts', () => {
     await waitFor(() => { expect(run).toHaveBeenCalledWith(expect.objectContaining({ action: 'addAttachment' }), false) })
     // Empty comments & attachments states
     view.rerender(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <TaskComments task={model.tasks[2]!} />
           <TaskAttachments task={model.tasks[2]!} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     expect(screen.getByText(/No comments yet/i)).toBeTruthy()
     expect(screen.getByText(/Drop files here/i)).toBeTruthy()
@@ -313,11 +313,11 @@ describe('Peek & PeekParts', () => {
       { ...baseTask, id: 'CAN-4', status: 'done' as const, assignee: 'scout' },
     ]
     const view = render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={baseModel}>
           {tasks.map(task => <TaskRunCard key={task.id} task={task} />)}
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     expect(screen.getByText('CAN-1: Active session')).toBeTruthy()
     expect(screen.getByText(/CAN-2: Review session/)).toBeTruthy()
@@ -334,11 +334,11 @@ describe('Peek & PeekParts', () => {
     // NewProjectDialog allows selecting an Org Agent as Project Lead
     const onCreate = vi.fn()
     view.rerender(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={baseModel}>
           <NewProjectDialog onCreate={onCreate} onClose={vi.fn()} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     fireEvent.click(screen.getByRole('button', { name: /^Lead/ }))
     const atlasOpt = await screen.findByRole('option', { name: /Atlas/ })
@@ -419,11 +419,11 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
       patches: [{ kind: 'task', id: 'CAN-1' as never, rev: 2, op: 'put' as const }],
     }))
     const view = render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={taskV1} all={[taskV1]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
 
     // 1. Self-edit updates rev 1 -> 2 with lastBy='alice': must NEVER show ChangeNotice or blame historical Atlas edit.
@@ -434,11 +434,11 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
     await waitFor(() => { expect(onPatch).toHaveBeenCalled() })
     const taskV2Self = { ...taskV1, title: ['Updated by Alice', 'Updated by Alice'] as [string, string], rev: 2, lastBy: 'alice' }
     view.rerender(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={taskV2Self} all={[taskV2Self]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     expect(screen.queryByRole('status')).toBeNull()
     expect(activity).not.toHaveBeenCalled()
@@ -446,11 +446,11 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
     // 2. Even if rev bumps to 3 with lastBy='atlas' but items[0] is self, must NEVER skip items[0] to blame historical items[1].
     const taskV3StaleLog = { ...taskV2Self, rev: 3, lastBy: 'atlas' }
     view.rerender(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={taskV3StaleLog} all={[taskV3StaleLog]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     await waitFor(() => { expect(activity).toHaveBeenCalled() })
     expect(screen.queryByRole('status')).toBeNull()
@@ -476,11 +476,11 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
     })
     const taskV4Agent = { ...taskV3StaleLog, rev: 4, lastBy: 'atlas' }
     view.rerender(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={taskV4Agent} all={[taskV4Agent]} onPatch={onPatch} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     const banner = await screen.findByRole('status')
     expect(banner.textContent).toContain('Atlas')
@@ -497,11 +497,11 @@ describe('ChangeNotice and EntityRichText in Peek (P1-08 & P1-09)', () => {
     })
     const richTask = { ...model.tasks[0]!, desc: ['Review [Architecture](orsus://doc/doc-0) first', 'Review [Architecture](orsus://doc/doc-0) first'] as [string, string] }
     render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <Peek task={richTask} all={[richTask]} onPatch={vi.fn()} onClose={vi.fn()} onNav={vi.fn()} onOpen={vi.fn()} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     expect(document.body.textContent).not.toContain('orsus://doc/')
     expect(screen.getByText('Architecture')).toBeTruthy()

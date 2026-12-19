@@ -2,7 +2,7 @@
 /** Task detail peek: properties, description, sub-tasks, relations, navigation, and the actions menu. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { containerProps, milestone, project, task, TODAY } from './support.client.ts'
 
@@ -26,9 +26,9 @@ function mount() {
     project: ready([project()]), task: ready(tasks), label: ready(labels), view: ready([]), milestone: ready([milestone()]),
   })
   props.act.mockResolvedValue(applied('CAN-9'))
-  const toasts: lab.LabToast[] = []
+  const toasts: kit.LabToast[] = []
   render(
-    <lab.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><ProjectsContainer {...props} /></lab.LabToastContext.Provider>,
+    <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><ProjectsContainer {...props} /></kit.LabToastContext.Provider>,
   )
   fireEvent.click(document.querySelector('[data-row="CAN-1"]') as HTMLElement)
   return { props, toasts, peek: () => screen.getByRole('complementary', { name: 'Task details' }) }

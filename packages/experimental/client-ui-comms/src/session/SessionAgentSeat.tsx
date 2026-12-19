@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconPlusOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-api-session-controller/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -356,7 +356,7 @@ function useSelectedAgent(
   const overrides = useSyncExternalStore(selection.subscribe, selection.getSnapshot, selection.getSnapshot)
   const agents = activeAgentsOf(people)
   useEffect(() => {
-    lab.syncAgentLooks(agents)
+    kit.syncAgentLooks(agents)
   }, [agents])
   const current = resolveSessionAgent(overrides, sessionId, workSessions, people, options)
   return { agents, current }
@@ -432,7 +432,7 @@ function AgentPickerMenu({
             data-selected={selected || undefined}
             onClick={() => { onPick(agent.id) }}
           >
-            <lab.AgentAvatar live={false} agentId={agent.id} name={agent.name} size={20} />
+            <kit.AgentAvatar live={false} agentId={agent.id} name={agent.name} size={20} />
             <span className={css.agentOptionText}>
               <span className={css.agentOptionName}>{agent.name}</span>
               {meta !== '' && <span className={css.agentOptionMeta}>{meta}</span>}
@@ -526,7 +526,7 @@ function createAgentPicker(params: {
   }
 }
 
-function activityBadgeText(activity: lab.Activity, t: SessionTranslate): string | null {
+function activityBadgeText(activity: kit.Activity, t: SessionTranslate): string | null {
   switch (activity) {
     case 'thinking': return t('activityThinking')
     case 'reading': return t('activityReading')
@@ -554,7 +554,7 @@ export type WorkspaceAgentChipProps = Pick<PropsRuntime<'conversation.hero.agent
  */
 export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
   const { sessionId, useWorkSessions, usePeople, selection, onOpenPeople, onSyncSessionModel, t } = props
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
   const { agents, current } = useSelectedAgent(selection, sessionId, workSessions, people)
@@ -614,7 +614,7 @@ export function WorkspaceAgentChip(props: WorkspaceAgentChipProps): ReactNode {
         aria-expanded={open}
         onClick={() => { setOpen(prev => !prev) }}
       >
-        <lab.AgentAvatar live={false} agentId={active.id} name={active.name} size={20} presence={false} />
+        <kit.AgentAvatar live={false} agentId={active.id} name={active.name} size={20} presence={false} />
         <span className={css.agentChipName}>{active.name}</span>
         {active.role !== undefined && <span className={css.agentChipRole}>· {active.role}</span>}
         <IconChevronDownOutlineRegular size={12} className={css.agentChipChev} />
@@ -653,7 +653,7 @@ export function SessionHeroBrandMark(props: SessionHeroBrandMarkProps): ReactNod
   const { current } = useSelectedAgent(selection, sessionId, workSessions, people)
   const active = current ?? BUILTIN_SESSION_AGENT
   const edge = Math.max(size, 52)
-  const greet = (): void => { lab.emitAgentEvent(active.id, 'mention') }
+  const greet = (): void => { kit.emitAgentEvent(active.id, 'mention') }
   return (
     <span
       className={css.heroAvatarStage}
@@ -661,7 +661,7 @@ export function SessionHeroBrandMark(props: SessionHeroBrandMarkProps): ReactNod
       onMouseEnter={greet}
       onClick={greet}
     >
-      <lab.AgentAvatar live agentId={active.id} name={active.name} size={edge} presence />
+      <kit.AgentAvatar live agentId={active.id} name={active.name} size={edge} presence />
     </span>
   )
 }
@@ -698,7 +698,7 @@ export type SessionHeaderAgentProps = Pick<PropsRuntime<'conversation.session.he
  */
 export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
   const { sessionId, isBlank, useWorkSessions, usePeople, selection, onOpenPeople, onSyncSessionModel, resolveSubagentIdentity, t } = props
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const workSessions = useWorkSessions(view => view.items)
   const people = usePeople(items => items)
   const subagentIdentity = !isBlank && sessionId !== undefined ? resolveSubagentIdentity?.(sessionId, people) : undefined
@@ -741,7 +741,7 @@ export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
   if (!isBlank) {
     return (
       <span className={css.headerAgentStatic} data-header-agent={current.id}>
-        <lab.AgentAvatar live={false} agentId={current.id} name={current.name} size={18} presence={false} />
+        <kit.AgentAvatar live={false} agentId={current.id} name={current.name} size={18} presence={false} />
         <span>{current.name}</span>
       </span>
     )
@@ -769,7 +769,7 @@ export function SessionHeaderAgent(props: SessionHeaderAgentProps): ReactNode {
         aria-expanded={open}
         onClick={() => { setOpen(prev => !prev) }}
       >
-        <lab.AgentAvatar live={false} agentId={current.id} name={current.name} size={18} presence={false} />
+        <kit.AgentAvatar live={false} agentId={current.id} name={current.name} size={18} presence={false} />
         <span>{current.name}</span>
         <IconChevronDownOutlineRegular size={11} className={css.agentChipChev} />
       </button>
@@ -819,9 +819,9 @@ export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): 
   const active = subagentIdentity ?? current ?? BUILTIN_SESSION_AGENT
   const sameTurnPrevious = turn !== undefined ? turnPreviousSeq : previousSeq
   const isActive = isCurrentActiveTurn ?? (turn === undefined)
-  const snap = lab.useAgentActivity(isActive ? active.id : '')
+  const snap = kit.useAgentActivity(isActive ? active.id : '')
   if (sameTurnPrevious !== undefined) return null
-  const effectiveActivity: lab.Activity = isActive ? snap.activity : 'idle'
+  const effectiveActivity: kit.Activity = isActive ? snap.activity : 'idle'
   const statusLabel = isActive ? activityBadgeText(effectiveActivity, t) : null
   const clockLabel = formatTurnClock(time)
   const sessionSelectedModel = (liveModelSelection?.next ?? liveModelSelection?.lastUsed)?.model
@@ -833,7 +833,7 @@ export function SessionAssistantIdentity(props: SessionAssistantIdentityProps): 
       data-active-turn={isActive ? 'true' : 'false'}
     >
       <span className={css.assistantIdentityAvatar} data-act={effectiveActivity}>
-        <lab.AgentAvatar
+        <kit.AgentAvatar
           live={isActive}
           activity={effectiveActivity}
           agentId={active.id}

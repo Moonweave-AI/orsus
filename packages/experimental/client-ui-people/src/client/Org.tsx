@@ -5,7 +5,7 @@ import { Layers, MessageSquare, Pencil, Plus } from 'lucide-react'
 import {
   ConfirmDialog, IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular,
   IconListPenOutlineRegular, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
-  IconTrashOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, lab,
+  IconTrashOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -19,10 +19,10 @@ import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow, Skeleton } = lab
-const PencilIcon: lab.LabIcon = ({ size = 14 }) => <Pencil size={size} strokeWidth={1.5} aria-hidden="true" />
-const TeamsIcon: lab.LabIcon = ({ size = 14 }) => <Layers size={size} strokeWidth={1.5} aria-hidden="true" />
-const MessageIcon: lab.LabIcon = ({ size = 14 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
+const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow, Skeleton } = kit
+const PencilIcon: kit.LabIcon = ({ size = 14 }) => <Pencil size={size} strokeWidth={1.5} aria-hidden="true" />
+const TeamsIcon: kit.LabIcon = ({ size = 14 }) => <Layers size={size} strokeWidth={1.5} aria-hidden="true" />
+const MessageIcon: kit.LabIcon = ({ size = 14 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
 
 /** Event source that triggers opening the Invite dialog from another surface (such as SpaceSwitcher). */
 export interface InviteTrigger {
@@ -77,7 +77,7 @@ const presence = (person: PersonEntity): Presence => {
   if ((person.waiting?.length ?? 0) > 0) return 'waiting'
   return person.state ?? 'idle'
 }
-const agentActivityOf = (state: Presence, person: PersonEntity): lab.Activity => {
+const agentActivityOf = (state: Presence, person: PersonEntity): kit.Activity => {
   if (person.paused === true) return 'paused'
   if (state === 'working') return 'tool'
   if (state === 'thinking') return 'thinking'
@@ -87,7 +87,7 @@ const agentActivityOf = (state: Presence, person: PersonEntity): lab.Activity =>
 }
 const stateLabel = (t: PeopleT, state: Presence, person: PersonEntity): string => (person.paused === true ? t('state.paused') : state === 'none' ? '' : t(`state.${state}`))
 
-function toPickerItems(people: readonly PersonEntity[]): readonly lab.PersonPickerItem[] {
+function toPickerItems(people: readonly PersonEntity[]): readonly kit.PersonPickerItem[] {
   return people.map(person => ({
     id: person.id,
     name: person.name,

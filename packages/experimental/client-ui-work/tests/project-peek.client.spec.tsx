@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Context } from '@moonweaveai/cordis'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { apply, inject, PROJECTS_PANEL } from '../src/client/index.ts'
 import { containerProps, milestone, project, stateOf, t, task, TODAY } from './support.client.ts'
@@ -59,7 +59,7 @@ describe('ProjectPeek, bi-directional Goals, active task counts, and deep links 
     } as never)
     props.act.mockResolvedValue(applied())
     render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <ProjectsContainer
           {...props}
           onFocusProject={(listener) => {
@@ -67,7 +67,7 @@ describe('ProjectPeek, bi-directional Goals, active task counts, and deep links 
             return () => { focusProjectListener = undefined }
           }}
         />
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     return { props, triggerFocusProject: (pid: string) => { focusProjectListener?.(pid) } }
   }

@@ -65,17 +65,17 @@ export function Illustration({ variant, size = 140, label, className }: {
       width={size}
       height={size}
       viewBox="0 0 160 160"
-      style={{ '--ds-ill': `var(--dsx-cat-${h})`, '--ds-ill-ink': `var(--dsx-cat-${h}-text)`, '--ds-ill-tint': `var(--dsx-cat-${h}-tint)` } as CSSProperties}
+      style={{ '--dsw-ill': `var(--dsx-cat-${h})`, '--dsw-ill-ink': `var(--dsx-cat-${h}-text)`, '--ds-ill-tint': `var(--dsx-cat-${h}-tint)` } as CSSProperties}
       {...(label !== undefined ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       data-variant={variant}
     >
       <defs>
         <radialGradient id={`${id}-disc`} cx="50%" cy="38%" r="70%">
-          <stop offset="0" stopColor="var(--ds-ill)" stopOpacity="0.30" />
-          <stop offset="1" stopColor="var(--ds-ill)" stopOpacity="0.04" />
+          <stop offset="0" stopColor="var(--dsw-ill)" stopOpacity="0.30" />
+          <stop offset="1" stopColor="var(--dsw-ill)" stopOpacity="0.04" />
         </radialGradient>
         <linearGradient id={`${id}-moon`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="var(--ds-ill)" stopOpacity="0.9" />
+          <stop offset="0" stopColor="var(--dsw-ill)" stopOpacity="0.9" />
           <stop offset="1" stopColor="var(--dsx-cat-violet)" stopOpacity="0.9" />
         </linearGradient>
       </defs>
@@ -83,7 +83,7 @@ export function Illustration({ variant, size = 140, label, className }: {
       <circle className={css.ring} cx="80" cy="82" r="62" />
       <ellipse className={css.orbit} cx="80" cy="82" rx="76" ry="26" transform="rotate(-24 80 82)" />
       <circle cx="141" cy="56" r="7" fill={`url(#${id}-moon)`} />
-      <circle cx="19" cy="108" r="4" fill="var(--ds-ill)" fillOpacity="0.55" />
+      <circle cx="19" cy="108" r="4" fill="var(--dsw-ill)" fillOpacity="0.55" />
       <circle className={css.star} cx="30" cy="40" r="2" />
       <circle className={css.star} cx="128" cy="124" r="2.4" />
       <path className={css.spark} d="M118 28v8M114 32h8" />

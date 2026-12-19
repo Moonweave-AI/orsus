@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import {
   Dialog, IconCheckCircleOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
-  IconWarningTriangleOutlineRegular, Toast, lab,
+  IconWarningTriangleOutlineRegular, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { Outcome } from './controller.ts'
@@ -17,7 +17,7 @@ import css from './Settings.module.css'
 const {
   AgentAvatarPicker, Badge, Button, EmptyState, ErrorState, Field, I, Input, PersonAvatar, Segmented, SelectMenu,
   SettingCard, SettingItem, SettingSection, Skeleton,
-} = lab
+} = kit
 
 /** Services the registration injects. */
 export interface SettingsInjected {

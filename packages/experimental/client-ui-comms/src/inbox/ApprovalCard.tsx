@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf } from '@moonweaveai/orsus-client-ui-approval/client'
-import { EntityRichText, lab, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, kit, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from '../kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
@@ -70,13 +70,13 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
     <div className={css.apv} data-risk={risk === 'low' ? undefined : risk} role="group" aria-label={item.title}>
       <div className={css.apvHead}>
         <span className={css.tile}>
-          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <lab.PersonAvatar id={agent.id} kind="agent" name={agent.name} size={24} />}
+          {agent === undefined ? <IconShieldOutlineRegular size={16} /> : <kit.PersonAvatar id={agent.id} kind="agent" name={agent.name} size={24} />}
         </span>
         <div className={css.apvTitle}>
           <span className={css.strong}>{item.title}</span>
           {item.consequence !== undefined && <span className={css.caption}><EntityRichText text={item.consequence} /></span>}
         </div>
-        {risk !== undefined && <lab.Badge v={RISK_TONE[risk]}>{riskLabel(risk, t)}</lab.Badge>}
+        {risk !== undefined && <kit.Badge v={RISK_TONE[risk]}>{riskLabel(risk, t)}</kit.Badge>}
       </div>
       {rows.length > 0 && (
         <dl className={css.apvKv}>
@@ -90,21 +90,21 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
         </div>
       )}
       {card === undefined && item.toolCall?.arguments !== undefined && (
-        <div className={css.apvPre}><lab.CommandPreview>{item.toolCall.arguments}</lab.CommandPreview></div>
+        <div className={css.apvPre}><kit.CommandPreview>{item.toolCall.arguments}</kit.CommandPreview></div>
       )}
       <div className={css.apvFoot}>
         <span className={css.apvSplit}>
-          <lab.Button size="sm" v="primary" kbd="⌘↵" {...(busy ? { s: 'disabled' as const } : {})}
+          <kit.Button size="sm" v="primary" kbd="⌘↵" {...(busy ? { s: 'disabled' as const } : {})}
             onClick={() => { onAllow(defaultScope) }}>
             {item.repeatable ? t('allowSession') : t('allow')}
-          </lab.Button>
+          </kit.Button>
           {item.repeatable && (
-            <lab.Dropdown
+            <kit.Dropdown
               align="start"
               width={212}
               label={t('howLong')}
               trigger={p => (
-                <lab.Button
+                <kit.Button
                   ref={p.ref}
                   size="sm"
                   v="primary"
@@ -115,7 +115,7 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
                   onClick={p.onClick}
                 >
                   <IconChevronDownOutlineRegular size={14} />
-                </lab.Button>
+                </kit.Button>
               )}
             >
               {close => scopes.map(sc => (
@@ -129,18 +129,18 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
                   {scopeLabel(sc, t)}
                 </button>
               ))}
-            </lab.Dropdown>
+            </kit.Dropdown>
           )}
         </span>
         {item.repeatable && (
-          <lab.Button size="sm" v="secondary" {...(busy ? { s: 'disabled' as const } : {})}
+          <kit.Button size="sm" v="secondary" {...(busy ? { s: 'disabled' as const } : {})}
             onClick={() => { onAllow('always') }}>
             {t('alwaysAllow')}
-          </lab.Button>
+          </kit.Button>
         )}
         <span className={css.grow} />
-        <lab.Button size="sm" v="ghost" kbd="D" {...(busy ? { s: 'disabled' as const } : {})}
-          onClick={onDeny}>{t('deny')}</lab.Button>
+        <kit.Button size="sm" v="ghost" kbd="D" {...(busy ? { s: 'disabled' as const } : {})}
+          onClick={onDeny}>{t('deny')}</kit.Button>
       </div>
     </div>
   )

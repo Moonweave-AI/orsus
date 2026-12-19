@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf, type ApprovalCard } from '@moonweaveai/orsus-client-ui-approval/client'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { InboxEntity } from '../kinds.ts'
 import css from '../messages/ChannelApprovalBar.module.css'
@@ -224,7 +224,7 @@ export function InlineApprovalBar({
     <section className={css.bar} role="region" aria-label={labels.barAria} {...rootAttr}>
       <div className={css.header}>
         <span className={css.avatar} aria-hidden="true">
-          <lab.PersonAvatar id={current.agent} kind="agent" name={agentName} size={22} />
+          <kit.PersonAvatar id={current.agent} kind="agent" name={agentName} size={22} />
         </span>
         <div className={css.copy}>
           <div className={css.titleRow}>
@@ -287,28 +287,28 @@ export function InlineApprovalBar({
         </div>
       )}
       <div className={css.actions}>
-        <lab.Button size="xs" v="primary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('once') }}>
+        <kit.Button size="xs" v="primary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('once') }}>
           {labels.allowOnce}
-        </lab.Button>
+        </kit.Button>
         {allowMultiUse && (
-          <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('session') }}>
+          <kit.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('session') }}>
             {labels.allowSession}
-          </lab.Button>
+          </kit.Button>
         )}
         {!freshApproval && (
-          <lab.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
+          <kit.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
             {labels.allowAlways}
-          </lab.Button>
+          </kit.Button>
         )}
         {cards !== undefined && card?.takeover === true && takeover !== undefined && !expanded && (
-          <lab.Button size="xs" v="secondary" onClick={() => { takeover(current) }}>
+          <kit.Button size="xs" v="secondary" onClick={() => { takeover(current) }}>
             {cards.t('card.takeover')}
-          </lab.Button>
+          </kit.Button>
         )}
         <span className={css.spacer} />
-        <lab.Button size="xs" v="ghost" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void deny() }}>
+        <kit.Button size="xs" v="ghost" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void deny() }}>
           {labels.reject}
-        </lab.Button>
+        </kit.Button>
       </div>
       {failed && <p className={css.error} role="alert">{labels.failed}</p>}
     </section>

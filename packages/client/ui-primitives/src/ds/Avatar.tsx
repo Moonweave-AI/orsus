@@ -77,8 +77,8 @@ export function hueOf(name: string): number {
 export function Avatar({ kind, name, src, size = 28, status, state, stateLabel, artwork, live, className }: AvatarProps) {
   const hue = avatarHues[hueOf(name)] ?? 'indigo'
   const style = {
-    '--ds-avatar': `${size}px`,
-    ...(kind === 'human' ? { '--ds-av-bg': `var(--dsx-avatar-${hue})`, '--ds-av-fg': `var(--dsx-avatar-${hue}-text)` } : {}),
+    '--dsw-avatar': `${size}px`,
+    ...(kind === 'human' ? { '--dsw-av-bg': `var(--dsx-avatar-${hue})`, '--dsw-av-fg': `var(--dsx-avatar-${hue}-text)` } : {}),
   } as CSSProperties
   return (
     <span
@@ -120,7 +120,7 @@ export function AvatarStack({ people, max = 4, size = 24, className }: {
       className={clsx(css.stack, className)}
       role="group"
       aria-label={people.map(p => p.name).join(', ')}
-      style={{ '--ds-avatar': `${size}px` } as CSSProperties}
+      style={{ '--dsw-avatar': `${size}px` } as CSSProperties}
     >
       {shown.map((p, i) => <Avatar key={`${p.name}-${i}`} {...p} size={size} className={css.stacked} />)}
       {rest > 0 && <span className={css.more} data-size={size}>+{rest}</span>}

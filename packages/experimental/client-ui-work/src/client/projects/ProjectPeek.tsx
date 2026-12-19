@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { CalendarDays, Diamond, Target } from 'lucide-react'
-import { ConfirmDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { isActiveWorkTask } from '../model.ts'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { G } from './icons.tsx'
@@ -13,7 +13,7 @@ import { actions, useDo, useFmtDate, useName, usePersonOf, useT, useWork, type P
 import { projectIcon, StatusIcon, Who } from './parts.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 const HEALTH_META = {
   on: { tone: 'success' as const, labelKey: 'health.on' as const },
@@ -67,7 +67,7 @@ export function ProjectPeek({
   const fmt = useFmtDate()
   const name = useName()
   const personOf = usePersonOf()
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const archived = project.status === 'archived'
@@ -108,7 +108,7 @@ export function ProjectPeek({
     void d.act(() => actions.updateProject({ id: project.id, patch }), { ok: t('projectUpdated') })
   }
 
-  const menuItems: lab.MenuEntry[] = [
+  const menuItems: kit.MenuEntry[] = [
     { id: 'ms', label: t('milestones'), icon: Diamond, onSelect: () => { onMilestones(project) } },
     { type: 'sep' },
     {
@@ -135,31 +135,31 @@ export function ProjectPeek({
 
   return (
     <>
-      <lab.PeekFrame
+      <kit.PeekFrame
         onPrev={() => { onNav(-1) }}
         onNext={() => { onNav(1) }}
         onCopy={copyLink}
         onClose={onClose}
         actions={(
-          <lab.Menu
+          <kit.Menu
             align="end"
             label={t('projectActions')}
-            trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} />}
+            trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} />}
             items={menuItems}
           />
         )}
-        footer={<lab.KeyHintBar hints={[{ keys: ['Esc'], label: t('close') }]} />}
+        footer={<kit.KeyHintBar hints={[{ keys: ['Esc'], label: t('close') }]} />}
       >
         <div className={css['pj-peekbody']}>
           <div className={cx(css['col'])} style={{ gap: 0 }}>
             <div className={cx(css['row'], css['gap2'])}>
-              <span className={css['pj-picon']}><lab.I icon={projectIcon(project.id)} size={14} /></span>
+              <span className={css['pj-picon']}><kit.I icon={projectIcon(project.id)} size={14} /></span>
               <span className={cx(css['mono'], css['c3'], css['tnum'])}>{project.id}</span>
-              <lab.Badge v={healthMeta.tone} dot={healthMeta.tone}>{t(healthMeta.labelKey)}</lab.Badge>
-              {archived && <lab.Badge>{t('archived')}</lab.Badge>}
+              <kit.Badge v={healthMeta.tone} dot={healthMeta.tone}>{t(healthMeta.labelKey)}</kit.Badge>
+              {archived && <kit.Badge>{t('archived')}</kit.Badge>}
             </div>
 
-            <lab.InlineText
+            <kit.InlineText
               as="h2"
               className={cx(css['t-title'], css['pj-ptitle'])}
               value={project.name[0]}
@@ -174,9 +174,9 @@ export function ProjectPeek({
               }}
             />
 
-            <lab.PropertyGrid>
-              <lab.PropertyRow label={t('lead')}>
-                <lab.PersonPicker
+            <kit.PropertyGrid>
+              <kit.PropertyRow label={t('lead')}>
+                <kit.PersonPicker
                   people={pickerPeople}
                   value={project.lead}
                   onChange={(nextLead) => { updateProject({ lead: nextLead }) }}
@@ -189,15 +189,15 @@ export function ProjectPeek({
                       <span className={cx(css['row'], css['gap2'])}>
                         <Who id={project.lead} size={20} live />
                         <span>{leadPerson === undefined ? t('noLead') : name(leadPerson)}</span>
-                        {leadPerson?.kind === 'agent' && <lab.Badge>{t('agent2')}</lab.Badge>}
+                        {leadPerson?.kind === 'agent' && <kit.Badge>{t('agent2')}</kit.Badge>}
                       </span>
                     </button>
                   )}
                 />
-              </lab.PropertyRow>
+              </kit.PropertyRow>
 
-              <lab.PropertyRow label={t('members')}>
-                <lab.PersonPicker
+              <kit.PropertyRow label={t('members')}>
+                <kit.PersonPicker
                   people={pickerPeople}
                   multiple
                   value={project.members}
@@ -207,15 +207,15 @@ export function ProjectPeek({
                   trigger={({ ref, onClick, open }) => (
                     <button ref={ref} type="button" className={css['pj-ipval']} aria-haspopup="listbox" aria-expanded={open} disabled={ro} onClick={onClick}>
                       <span className={cx(css['row'], css['gap2'])}>
-                        {stackPeople.length > 0 && <lab.AvatarStack people={stackPeople} max={4} size={20} />}
+                        {stackPeople.length > 0 && <kit.AvatarStack people={stackPeople} max={4} size={20} />}
                         <span className={stackPeople.length > 0 ? css['c2'] : css['c3']}>{t('p1People', { p1: project.members.length })}</span>
                       </span>
                     </button>
                   )}
                 />
-              </lab.PropertyRow>
+              </kit.PropertyRow>
 
-              <lab.InlineProperty
+              <kit.InlineProperty
                 kind="select"
                 label={t('linkedGoal')}
                 value={project.goalId ?? 'none'}
@@ -232,7 +232,7 @@ export function ProjectPeek({
                 )}
               />
 
-              <lab.InlineProperty
+              <kit.InlineProperty
                 kind="select"
                 label={t('health')}
                 value={project.health}
@@ -242,10 +242,10 @@ export function ProjectPeek({
                   { id: 'off', label: t('attention') },
                 ]}
                 onChange={(nextHealth) => { updateProject({ health: nextHealth }) }}
-                display={<lab.Badge v={healthMeta.tone} dot={healthMeta.tone}>{t(healthMeta.labelKey)}</lab.Badge>}
+                display={<kit.Badge v={healthMeta.tone} dot={healthMeta.tone}>{t(healthMeta.labelKey)}</kit.Badge>}
               />
 
-              <lab.InlineProperty
+              <kit.InlineProperty
                 kind="date"
                 label={t('targetDate')}
                 value={isoOf(work.today, project.due)}
@@ -260,10 +260,10 @@ export function ProjectPeek({
                   </span>
                 )}
               />
-            </lab.PropertyGrid>
+            </kit.PropertyGrid>
 
             <h3 className={cx(css['pj-sh'], css['t-ui'], css['c1'])}>{t('description')}</h3>
-            <lab.InlineText
+            <kit.InlineText
               multiline
               className={cx(css['t-body'], css['c2'], css['pj-desc'])}
               value={project.description ?? ''}
@@ -292,9 +292,9 @@ export function ProjectPeek({
                 {t('projectTasksPreview')}
                 <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{activeTasks.length}</span>
               </h3>
-              <lab.Button size="xs" v="secondary" icon={G.external} onClick={() => { onViewTasks(project) }}>
+              <kit.Button size="xs" v="secondary" icon={G.external} onClick={() => { onViewTasks(project) }}>
                 {t('viewProjectTasks')}
-              </lab.Button>
+              </kit.Button>
             </div>
 
             {previewTasks.length === 0 ? (
@@ -318,7 +318,7 @@ export function ProjectPeek({
             )}
           </div>
         </div>
-      </lab.PeekFrame>
+      </kit.PeekFrame>
 
       {confirmDelete && (
         <ConfirmDialog

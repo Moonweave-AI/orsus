@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { CalendarDays, Plus, TriangleAlert } from 'lucide-react'
 import { ConfirmDialog, CreateDialog, PropertyPill, type DiscardLabels } from '@moonweaveai/orsus-client-ui-primitives'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Translate } from '../locales.ts'
 import { FieldPop, fieldSpec, prioLabel, statusLabel, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'
@@ -12,7 +12,7 @@ import { useFmtDate, useName, usePersonOf, useT, useWork, type Person, type Task
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 /**
  * Labels of the "discard unsaved changes" confirmation.
@@ -61,7 +61,7 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
   const names = d.labels.map(k => work.labels.find(y => y.id === k)?.name[0]).filter(Boolean).join(', ')
   return (
     <CreateDialog heading={t('newTask')} dirty={title !== '' || desc !== ''} discard={discardLabels(t)} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={onClose}
-      context={<FieldPop kind="project" task={d} onPatch={patch} render={({ ref, toggle, open }) => <PropertyPill ref={ref} icon={<lab.I icon={projectIcon(d.project)} size={14} />} label={t('project')} placeholder={t('inboxProject')} chevron aria-expanded={open} onClick={toggle}>{project?.name[0] ?? ''}</PropertyPill>} />}
+      context={<FieldPop kind="project" task={d} onPatch={patch} render={({ ref, toggle, open }) => <PropertyPill ref={ref} icon={<kit.I icon={projectIcon(d.project)} size={14} />} label={t('project')} placeholder={t('inboxProject')} chevron aria-expanded={open} onClick={toggle}>{project?.name[0] ?? ''}</PropertyPill>} />}
       title={title} onTitle={(v) => { setTitle(v); setErr(false); setDupOk(false) }} titlePlaceholder={t('taskTitle')} {...(err ? { titleError: t('giveTheTaskATitle') } : {})}
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionAnAgent')}
       more={more} onMore={setMore} moreLabel={t('createMore')} createLabel={t('createTask')} onCreate={submit}
@@ -122,7 +122,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
       {...(bad ? { titleError: title.trim() === '' ? t('aProjectNeedsAName') : t('aProjectWithThisNameExists') } : {})}
       desc={desc} onDesc={setDesc} descPlaceholder={t('addADescriptionWhatThe')} createLabel={t('createProject')} onCreate={submit} disabled={title.trim() === ''}
       pills={<>
-        <lab.PersonPicker
+        <kit.PersonPicker
           people={pickerPeople}
           value={lead}
           onChange={setLead}
@@ -131,7 +131,7 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
           ariaLabel={t('lead')}
           trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Who id={lead} size={16} />} label={t('lead')} placeholder={t('unassigned')} aria-expanded={open} onClick={onClick}>{lead === null ? '' : name(personOf(lead))}</PropertyPill>}
         />
-        <lab.PersonPicker
+        <kit.PersonPicker
           people={pickerPeople}
           multiple
           value={team}
@@ -171,10 +171,10 @@ export function taskRowMenuItems(
     labels: readonly { id: string; name: [string, string] }[]
     personOf: (id: string | null) => Person | undefined
   },
-): lab.MenuEntry[] {
+): kit.MenuEntry[] {
   const { t } = ctx
   const isAgent = ctx.personOf(task.assignee)?.kind === 'agent'
-  const field = (kind: FieldKind, label: string, icon: lab.LabIcon): lab.MenuEntry => {
+  const field = (kind: FieldKind, label: string, icon: kit.LabIcon): kit.MenuEntry => {
     const spec = fieldSpec(kind, task, ops.patch, ctx)
     return { type: 'submenu', id: kind, label, icon, items: spec.options.map(o => ({ id: o.id, label: o.label, checked: spec.value.includes(o.id), onSelect: () => { spec.set(o.id) } })) }
   }
@@ -188,7 +188,7 @@ export function taskRowMenuItems(
       type: 'submenu', id: 'labels', label: t('labels'), icon: G.tag,
       items: [
         ...ctx.labels.map((x):
-        lab.MenuEntry => ({ id: x.id, label: x.name[0], checked: task.labels.includes(x.id), onSelect:
+        kit.MenuEntry => ({ id: x.id, label: x.name[0], checked: task.labels.includes(x.id), onSelect:
           () => { ops.patch({ labels: task.labels.includes(x.id) ? task.labels.filter(y => y !== x.id) : [...task.labels, x.id] }) } })),
         ...(ops.manageLabels === undefined ? [] : [{ type: 'sep' } as const, { id: 'manage', label: t('manageLabels'), onSelect: ops.manageLabels }]),
       ],
@@ -227,7 +227,7 @@ export function taskDrawerMenuItems(
   task: Task,
   ops: TaskDrawerMenuOps,
   ctx: { readonly t: Translate; readonly personOf: (id: string | null) => Person | undefined },
-): lab.MenuEntry[] {
+): kit.MenuEntry[] {
   const { t } = ctx
   return [
     { id: 'dup', label: t('duplicate2'), icon: G.copy, onSelect: ops.dup },

@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-people/controller
  */
 
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ModelCatalog } from '@moonweaveai/orsus-api-remotes/client'
 import type { EntityBase, EntityOf, KindName, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -123,7 +123,7 @@ function readSpaceDefaultAutonomy(
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key and optional Host message that explain it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  const mapped = lab.mapStoreOutcome(
+  const mapped = kit.mapStoreOutcome(
     result,
     reasonKey,
     bindings => ({ ok: false as const, key: 'reason.in-use' as const, bindings: bindings.map(binding => binding.label ?? binding.id) }),
@@ -142,7 +142,7 @@ export function outcomeOf(result: StoreResult): Outcome {
  * @param reason - Host refusal text.
  * @returns `reason.<key>` for a known Host reason, otherwise the generic key.
  */
-export const reasonKey: (reason: I18nText) => PeopleKey = lab.knownReasonKey<PeopleKey>(REASONS, 'reason.generic')
+export const reasonKey: (reason: I18nText) => PeopleKey = kit.knownReasonKey<PeopleKey>(REASONS, 'reason.generic')
 
 /**
  * Resolve user-facing error copy from a failed outcome, preserving any Host message detail.
@@ -290,7 +290,7 @@ export class OrgController {
         }
         return { ...person, waiting: liveWaiting }
       })
-    lab.syncAgentLooks(syncedPeople)
+    kit.syncAgentLooks(syncedPeople)
     const required = [people, teams, roles]
     const pending = (view: Views[number]): boolean => view.status === 'idle' || (view.status === 'loading' && view.items.length === 0)
     const failed = (view: Views[number]): boolean => view.status === 'error' && view.items.length === 0

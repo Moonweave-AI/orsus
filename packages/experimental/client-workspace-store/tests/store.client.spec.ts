@@ -1,6 +1,6 @@
 /** Cache ordering, reload, reconnect, action results, undo, projections, and disposal against a scripted Remote. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActivityId, ApprovalItemId, EntityId, type ActResult, type EntityPatch, type WorkspaceChange, type WorkspaceEntity } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { createWorkspaceStore, type WorkspaceStore } from '../src/client/store.ts'
 import type { LabelEntity } from '../src/client/types.ts'
@@ -578,7 +578,7 @@ describe('agent avatar look sync', () => {
   })
 
   it('syncs loaded agent avatars, updates on patches, and clears on drop or Space switch', async () => {
-    const spy = vi.spyOn(lab, 'syncAgentLooks')
+    const spy = vi.spyOn(kit, 'syncAgentLooks')
     try {
       const remote = new FakeRemote()
       remote.lists.set('person', [

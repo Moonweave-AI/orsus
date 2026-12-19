@@ -47,6 +47,8 @@
   --dsw-leading-24: 32px;
   --dsw-leading-28: 36px;
   --dsw-leading-32: 40px;
+  --dsw-track-section: 0;
+  --dsw-font-features-num: 'cv11', 'ss03', 'tnum';
 
   /* Radius: 4 inline chips and checkboxes, 6 small controls, 8 controls and
    * cards, 12 panels, dialogs, and sheets, full for pills and avatars. */
@@ -119,6 +121,10 @@
   --dsw-z-popover-aux: 1110;
   --dsw-z-tooltip: 1150;
   --dsw-z-toast: 1200;
+}
+
+:root:lang(en) {
+  --dsw-track-section: -0.01em;
 }
 
 html[data-density='compact'],
@@ -268,6 +274,13 @@ body,
   --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #7a3fbb;
   --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
+  --dsw-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsw-accent) 88%, white) 0%, var(--dsw-accent) 100%);
+  --dsw-agent-fg: #6d28d9;
+  --dsw-agent-bg: #f5f3ff;
+  --dsw-agent-border: #7c3aed;
+  --dsw-cat-amber: #f59e0b;
+  --dsw-cat-rose: #f43f5e;
+  --dsw-cat-sky: #0ea5e9;
 
   /* Interaction and line roles aligned with Design Lab v7 light palette. */
   --dsw-state-hover: #e7eafb;
@@ -280,6 +293,12 @@ body,
 
   /* Shadows belong to floating layers only; cards and panels use a border. */
   --dsw-shadow-rgb: 14 20 50;
+  --dsw-elevation-xs: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 5%);
+  --dsw-elevation-sm: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 4%), 0 1px 3px rgb(var(--dsw-shadow-rgb) / 6%);
+  --dsw-elevation-md: 0 2px 4px -2px rgb(var(--dsw-shadow-rgb) / 6%), 0 4px 8px -2px rgb(var(--dsw-shadow-rgb) / 8%);
+  --dsw-elevation-lg: 0 12px 16px -4px rgb(var(--dsw-shadow-rgb) / 8%), 0 4px 6px -2px rgb(var(--dsw-shadow-rgb) / 3%);
+  --dsw-elevation-inset: inset 0 0 0 0 transparent;
+  --dsw-highlight-top: inset 0 1px 0 rgb(255 255 255 / 8%);
   --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 14%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 16%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 20%);
@@ -311,6 +330,9 @@ body[data-ds-dark-theme],
   --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #dab9ff;
   --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 20%, transparent);
+  --dsw-agent-fg: #c4b5fd;
+  --dsw-agent-bg: rgb(167 139 250 / 16%);
+  --dsw-agent-border: #a78bfa;
 
   --dsw-danger-fg: #ffb4ab;
   --dsw-danger-bg: rgb(255 180 171 / 12%);
@@ -338,6 +360,12 @@ body[data-ds-dark-theme],
   --dsw-scrim: rgb(0 3 14 / 66%);
 
   --dsw-shadow-rgb: 0 0 0;
+  --dsw-elevation-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --dsw-elevation-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 1px 3px rgb(0 0 0 / 30%);
+  --dsw-elevation-md: 0 2px 4px -2px rgb(0 0 0 / 50%), 0 4px 8px -2px rgb(0 0 0 / 40%);
+  --dsw-elevation-lg: 0 12px 16px -4px rgb(0 0 0 / 50%), 0 4px 6px -2px rgb(0 0 0 / 30%);
+  --dsw-elevation-inset: inset 0 1px 0 rgb(255 255 255 / 4%);
+  --dsw-highlight-top: inset 0 1px 0 rgb(255 255 255 / 4%);
   --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 55%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 35%);
   --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 60%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 35%);
   --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 70%);

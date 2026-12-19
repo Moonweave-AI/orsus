@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act as reactAct, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { KindView, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
@@ -148,7 +148,7 @@ describe('SessionAgentSeat', () => {
     const useEmpty = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(emptySessions)
     const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
 
-    lab.setAgentActivity('atlas', 'idle')
+    kit.setAgentActivity('atlas', 'idle')
     const makeChromeProps = (
       running: boolean,
       runningCalls: readonly { readonly callId: string; readonly name: string }[],
@@ -203,7 +203,7 @@ describe('SessionAgentSeat', () => {
       </div>,
     )
     expect(screen.queryByText('Reading')).toBeNull()
-    reactAct(() => { lab.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
+    reactAct(() => { kit.setAgentActivity(BUILTIN_SESSION_AGENT_ID, 'idle') })
   })
 
   it('renders 2-column headers on every distinct turn while isolating historical turns as static SVGs', () => {
@@ -220,7 +220,7 @@ describe('SessionAgentSeat', () => {
     const useBound = <T,>(select: (view: KindView<SessionEntity>) => T): T => select(boundSessions)
     const usePeople = <T,>(select: (items: readonly PersonEntity[]) => T): T => select(people)
 
-    reactAct(() => { lab.setAgentActivity('atlas', 'thinking') })
+    reactAct(() => { kit.setAgentActivity('atlas', 'thinking') })
     const { container } = render(
       <div>
         <div data-testid="turn-1">
@@ -279,13 +279,13 @@ describe('SessionAgentSeat', () => {
     expect(turn2.querySelector('[data-bot-live="true"]')).toBeTruthy()
     expect(within(turn2).getByText('Thinking')).toBeTruthy()
 
-    reactAct(() => { lab.emitAgentEvent('atlas', 'tool-start', { kind: 'run' }) })
+    reactAct(() => { kit.emitAgentEvent('atlas', 'tool-start', { kind: 'run' }) })
     expect(within(turn1).queryByText('Using a tool')).toBeNull()
     expect(turn1.querySelector('[data-react]')).toBeNull()
     expect(within(turn2).getByText('Using a tool')).toBeTruthy()
 
     expect(container.querySelectorAll('[data-session-assistant-identity="atlas"]')).toHaveLength(2)
-    reactAct(() => { lab.setAgentActivity('atlas', 'idle') })
+    reactAct(() => { kit.setAgentActivity('atlas', 'idle') })
   })
 
   it('eagerly binds the default Resident on blank session mount and attributes live streaming turns to session modelSelection', () => {

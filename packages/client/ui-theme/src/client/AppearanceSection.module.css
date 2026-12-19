@@ -17,7 +17,7 @@
 .subHeading { margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-3); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--dsw-space-3); margin: 0; padding: 0; list-style: none; }
 .card { display: flex; flex-direction: column; gap: var(--dsw-space-1); padding: var(--dsw-space-2); border: var(--dsw-border-width) solid var(--dsw-border-subtle); border-radius: var(--dsw-radius-8); background: var(--dsw-bg-surface); }
-.card[data-active] { border-color: var(--dsx-accent-fill); box-shadow: none; }
+.card[data-active] { border-color: var(--dsw-accent); box-shadow: none; }
 .pick { display: flex; flex-direction: column; gap: var(--dsw-space-1); padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .name { display: flex; align-items: center; justify-content: space-between; gap: var(--dsw-space-1); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); }
 .name em { color: var(--dsw-success-fg); font-style: normal; font-size: var(--dsw-font-size-12); }
@@ -25,7 +25,7 @@
 .card:hover .cardActions, .card:focus-within .cardActions { opacity: 1; }
 @media (pointer: coarse) { .cardActions { opacity: 1; } }
 .range { display: inline-flex; align-items: center; gap: var(--dsw-space-2); }
-.range input { accent-color: var(--dsx-accent-fill, currentColor); }
+.range input { accent-color: var(--dsw-accent, currentColor); }
 .notice { color: var(--dsw-success-fg); }
 .error { margin: 0; color: var(--dsw-danger-fg); font-size: var(--dsw-font-size-12); }
 .footer { display: flex; justify-content: flex-end; }

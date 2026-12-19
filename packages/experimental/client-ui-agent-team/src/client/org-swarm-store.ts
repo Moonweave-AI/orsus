@@ -2,7 +2,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type { WorkspaceSpaceScope } from '@moonweaveai/orsus-client-ui-workspace/client'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
@@ -549,7 +549,7 @@ export function createOrgSnapshotStore(ctx: ClientContext): SnapshotStore<OrgSna
       clearPendingTimer()
       if (next.people !== lastPeopleRef) {
         lastPeopleRef = next.people
-        lab.syncAgentLooks(next.people)
+        kit.syncAgentLooks(next.people)
       }
       lastEmitAt = Date.now()
       orgStore.set(next)

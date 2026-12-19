@@ -1,14 +1,14 @@
 /** Project cards: health, goal link, progress, people and the next milestone. */
 
 import { CalendarDays, Diamond, Pencil, Target, Users } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { isActiveWorkTask } from '../model.ts'
 import { projectIcon } from './parts.tsx'
 import { useFmtDate, useName, usePersonOf, useT, useWork, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 const HEALTH = { on: ['success', 'health.on'], risk: ['warning', 'health.risk'], off: ['danger', 'health.off'] } as const
 
@@ -55,9 +55,9 @@ ProjectCards({ tasks, onOpen, onViewTasks, onEdit, onMilestones, ro }:
           <div key={p.id} className={css['pj-pwrap']} data-archived={archived || undefined}>
             <button type="button" className={css['pj-pcard']} onClick={() => { onOpen(p) }} aria-label={p.name[0]}>
               <span className={cx(css['row'], css['gap3'])} style={{ width: '100%' }}>
-                <span className={css['pj-picon']}><lab.I icon={projectIcon(p.id)} size={16} /></span>
+                <span className={css['pj-picon']}><kit.I icon={projectIcon(p.id)} size={16} /></span>
                 <span className={cx(css['t-ui'], css['c1'], css['grow'], css['trunc'])} style={{ textAlign: 'left', fontSize: 14 }}>{p.name[0]}</span>
-                <span style={{ marginRight: 28 }}><lab.Badge v={tone} dot={tone}>{t(health)}</lab.Badge></span>
+                <span style={{ marginRight: 28 }}><kit.Badge v={tone} dot={tone}>{t(health)}</kit.Badge></span>
               </span>
               <span className={css['pj-goal']}><Target size={14} /><span className={cx(css['t-ui-reg'], css['trunc'], css['grow'])} style={{ textAlign: 'left' }}>{p.goal ? p.goal[0] : t('noGoalLinked')}</span><span className={cx(css['t-caption'], css['c3'], css['trunc'])}>{p.kr ? p.kr[0] : ''}</span></span>
               <span className={css['col']} style={{ width: '100%', gap: 6 }}>
@@ -66,7 +66,7 @@ ProjectCards({ tasks, onOpen, onViewTasks, onEdit, onMilestones, ro }:
               </span>
               <span className={cx(css['row'], css['gap3'], css['pj-pfoot'])}>
                 <span className={cx(css['row'], css['gap2'])}>
-                  <lab.AvatarStack people={stackPeople} max={4} size={20} />
+                  <kit.AvatarStack people={stackPeople} max={4} size={20} />
                   <span className={cx(css['t-caption'], css['c2'], css['row'], css['gap1'])}><Users size={12} />{t('p1People', { p1: p.members.length })}</span>
                 </span>
                 <span className={css['grow']} />
@@ -76,7 +76,7 @@ ProjectCards({ tasks, onOpen, onViewTasks, onEdit, onMilestones, ro }:
               <span className={css['sr']}>{name(personOf(p.lead))}</span>
             </button>
             <span className={css['pj-pmenu']} onClick={(e) => { e.stopPropagation() }}>
-              <lab.Menu align="end" label={t('projectActions')} trigger={({ ref, onClick }) => <lab.IconButton icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} ref={ref} />}
+              <kit.Menu align="end" label={t('projectActions')} trigger={({ ref, onClick }) => <kit.IconButton icon={G.more} size="xs" label={t('projectActions')} onClick={onClick} ref={ref} />}
                 items={[
                   { id: 'open', label: t('viewTasks'), icon: G.external, onSelect: () => { (onViewTasks ?? onOpen)(p) } },
                   { id: 'ms', label: t('milestones'), icon: Diamond, onSelect: () => { onMilestones(p) } },

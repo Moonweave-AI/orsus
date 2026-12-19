@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { brandString } from '@moonweaveai/orsus-brand'
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { OrgController, type ModelCatalogLoader } from './controller.ts'
 import { registerPeopleEntityAdapters } from './entity-adapters.ts'
 import { en, NS, zh, type PeopleKey } from './locales.ts'
@@ -51,7 +51,7 @@ export const inject = ['slots', 'locale', 'layout', 'breadcrumbs', 'workspaceSto
 function resolveActiveSpaceId(ctx: Context): string | undefined {
   if (typeof ctx.get !== 'function') return undefined
   for (const key of ['uiSpace', 'uiSpaceMembers'] as const) {
-    const svc: unknown = lab.optionalService(ctx, key)
+    const svc: unknown = kit.optionalService(ctx, key)
     if (typeof svc !== 'object' || svc === null) continue
     if ('getSnapshot' in svc && typeof svc.getSnapshot === 'function') {
       const snap: unknown = (svc as { getSnapshot(): unknown }).getSnapshot()
@@ -76,7 +76,7 @@ export function apply(ctx: Context): void {
   const t = ctx.locale.bind(NS)
   const loadCatalog: ModelCatalogLoader = async () => {
     const session = typeof ctx.get === 'function'
-      ? lab.optionalService(ctx, 'remote.session') as { modelCatalog(): ReturnType<ModelCatalogLoader> } | undefined
+      ? kit.optionalService(ctx, 'remote.session') as { modelCatalog(): ReturnType<ModelCatalogLoader> } | undefined
       : undefined
     if (session === undefined) return { ok: false }
     return await session.modelCatalog()
@@ -158,10 +158,10 @@ export function apply(ctx: Context): void {
   if (typeof ctx.provide === 'function') {
     ctx.effect(() => ctx.provide('uiPeopleOpenAgentProfile', openAgentProfile), 'client-ui-people: open agent profile')
   }
-  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
+  const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const openModelSettings = (): void => {
     const nav = typeof ctx.get === 'function'
-      ? lab.optionalService(ctx, 'settingsNavigation') as { readonly openSection?: (id: string) => void } | undefined
+      ? kit.optionalService(ctx, 'settingsNavigation') as { readonly openSection?: (id: string) => void } | undefined
       : undefined
     if (nav?.openSection !== undefined) {
       nav.openSection('models')

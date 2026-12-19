@@ -8,7 +8,7 @@ import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { memberPanel } from '../client/member-panel.ts'
@@ -207,8 +207,8 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   const store = ctx.workspaceStore
   const rawStore = store as { load(kind: string): Promise<void>; refetch(kind: string): Promise<void> }
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
-  const view: Source<HomeView> = lab.deriveSource(store.select(state => state.kinds.home), viewOf)
-  const proactiveView: Source<ProactiveView> = lab.deriveSource(store.select(state => state.kinds.proactive), proactiveViewOf)
+  const view: Source<HomeView> = kit.deriveSource(store.select(state => state.kinds.home), viewOf)
+  const proactiveView: Source<ProactiveView> = kit.deriveSource(store.select(state => state.kinds.proactive), proactiveViewOf)
   const locale = formatLocaleSource(ctx.locale)
   const run = async (action: string, input: JsonValue) => outcomeOf(await store.act(action, input))
   const kinds = (state: { readonly kinds: Readonly<Record<string, unknown>> }, key: string): unknown => state.kinds[key]
@@ -369,7 +369,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
 
   const layout = () => ctx.get('layout')
   const hasPanel = (id: string): boolean => ctx.slots.entries('main').some(entry => entry.options.key === id)
-  const openSignIn = lab.signInOpener(name => optionalService(ctx, name))
+  const openSignIn = kit.signInOpener(name => optionalService(ctx, name))
   const lookupInboxRecord = (id: string): HomeInboxRecord | undefined => {
     const storeWithView = store as { readonly view?: (kind: string) => HomeInboxKindCache | undefined }
     const direct = storeWithView.view?.('inbox')?.byId?.get(id)

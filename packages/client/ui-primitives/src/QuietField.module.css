@@ -12,7 +12,7 @@
   font: inherit;
   font-size: 13px;
   line-height: 20px;
-  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard), background-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard), background-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .field[data-size='sm'] {
@@ -43,7 +43,7 @@
 }
 
 .field[aria-invalid] {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsx-danger) 45%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-danger-fg) 45%, transparent);
 }
 
 .field:disabled {

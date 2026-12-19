@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import {
-  IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, lab,
+  IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeModel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
@@ -12,7 +12,7 @@ import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { SkillEntity } from './types.ts'
 import css from './Customize.module.css'
 
-const { Badge, Button, EmptyState, PageFrame, PersonAvatar, Switch } = lab
+const { Badge, Button, EmptyState, PageFrame, PersonAvatar, Switch } = kit
 
 const scopeLabel = (t: CustomizeT, scope: SkillEntity['scope']): string =>
   scope === 'space' ? t('space') : scope === 'personal' ? t('personal') : t('fromPlugin')

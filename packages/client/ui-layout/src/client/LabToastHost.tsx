@@ -6,7 +6,7 @@ import {
   IconInfoOutlineRegular,
   IconWarningOutlineRegular,
   IconWarningTriangleOutlineRegular,
-  lab,
+  kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './AppFrame.module.css'
 
@@ -15,12 +15,12 @@ const AUTO_DISMISS_MS = 4000
 
 interface QueuedToast {
   readonly id: number
-  readonly toast: lab.LabToast
+  readonly toast: kit.LabToast
 }
 
-function ToastIcon({ variant }: { readonly variant: lab.LabToast['v'] }) {
+function ToastIcon({ variant }: { readonly variant: kit.LabToast['v'] }) {
   switch (variant) {
-    case 'loading': return <lab.Spin />
+    case 'loading': return <kit.Spin />
     case 'success': return <IconCheckCircleOutlineRegular size={16} />
     case 'error': return <IconWarningOutlineRegular size={16} />
     case 'warning': return <IconWarningTriangleOutlineRegular size={16} />
@@ -34,7 +34,7 @@ function ToastIcon({ variant }: { readonly variant: lab.LabToast['v'] }) {
  * @returns the provider and toast stack.
  */
 export function LabToastHost({ children }: { readonly children: ReactNode }) {
-  const copy = lab.useLabCopy()
+  const copy = kit.useLabCopy()
   const [items, setItems] = useState<readonly QueuedToast[]>([])
   const nextId = useRef(0)
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
@@ -48,7 +48,7 @@ export function LabToastHost({ children }: { readonly children: ReactNode }) {
     setItems(prev => prev.filter(entry => entry.id !== id))
   }, [])
 
-  const push = useCallback<lab.LabToastPush>((toast) => {
+  const push = useCallback<kit.LabToastPush>((toast) => {
     const id = ++nextId.current
     setItems(prev => [...prev.slice(-2), { id, toast }])
     if (!toast.sticky && toast.v !== 'error' && toast.v !== 'loading') {
@@ -62,11 +62,11 @@ export function LabToastHost({ children }: { readonly children: ReactNode }) {
   }, [])
 
   return (
-    <lab.LabToastContext.Provider value={push}>
+    <kit.LabToastContext.Provider value={push}>
       {children}
       <div className={css.toastStack} aria-live="polite">
         {items.map((entry, index) => (
-          <lab.SwipeToast
+          <kit.SwipeToast
             key={entry.id}
             front={index === items.length - 1}
             depth={items.length - 1 - index}
@@ -85,7 +85,7 @@ export function LabToastHost({ children }: { readonly children: ReactNode }) {
                 {entry.toast.desc !== undefined && <div className={css.toastDesc}>{entry.toast.desc}</div>}
                 {entry.toast.action !== undefined && (
                   <div className={css.toastAction}>
-                    <lab.Button
+                    <kit.Button
                       size="xs"
                       v="secondary"
                       onClick={() => {
@@ -94,20 +94,20 @@ export function LabToastHost({ children }: { readonly children: ReactNode }) {
                       }}
                     >
                       {entry.toast.action}
-                    </lab.Button>
+                    </kit.Button>
                   </div>
                 )}
               </div>
-              <lab.IconButton
+              <kit.IconButton
                 icon={IconCloseOutlineRegular}
                 label={copy.close}
                 size="xs"
                 onClick={() => { dismiss(entry.id) }}
               />
             </div>
-          </lab.SwipeToast>
+          </kit.SwipeToast>
         ))}
       </div>
-    </lab.LabToastContext.Provider>
+    </kit.LabToastContext.Provider>
   )
 }

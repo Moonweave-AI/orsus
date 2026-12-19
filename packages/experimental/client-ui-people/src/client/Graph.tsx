@@ -2,16 +2,16 @@
 /** Relationship graph: workspace, teams, roles, and people as draggable nodes over a force layout. */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Maximize, Minus } from 'lucide-react'
-import { IconNetworkOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconNetworkOutlineRegular, IconPlusOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { buildGraph, settle, step, type GraphEdge, type GraphNode } from './graph-layout.ts'
 import { ROLE_PEEK_PREFIX } from './Peek.tsx'
 import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { IconButton, PersonAvatar } = lab
-const MinusIcon: lab.LabIcon = ({ size = 16 }) => <Minus size={size} strokeWidth={1.5} aria-hidden="true" />
-const MaximizeIcon: lab.LabIcon = ({ size = 16 }) => <Maximize size={size} strokeWidth={1.5} aria-hidden="true" />
+const { IconButton, PersonAvatar } = kit
+const MinusIcon: kit.LabIcon = ({ size = 16 }) => <Minus size={size} strokeWidth={1.5} aria-hidden="true" />
+const MaximizeIcon: kit.LabIcon = ({ size = 16 }) => <Maximize size={size} strokeWidth={1.5} aria-hidden="true" />
 
 /** Props of {@link GraphView}. */
 export interface GraphViewProps {

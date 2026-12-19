@@ -1,7 +1,7 @@
 /** Topology & Crew Affect-UI views: Agent Crew, Agent Fleet, Agent Graph, Agent Org Chart, and Agent Tree. */
 
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
 import type { SwarmAgentNode } from '../swarm-data.ts'
@@ -19,9 +19,9 @@ interface AgentGovernanceProps {
 
 function ActorAvatar({ agent, size }: { readonly agent: SwarmAgentNode; readonly size: number }) {
   if (agent.actorKind === 'human') {
-    return <lab.PersonAvatar id={agent.residentId ?? agent.id} kind="human" name={agent.displayName} size={size} />
+    return <kit.PersonAvatar id={agent.residentId ?? agent.id} kind="human" name={agent.displayName} size={size} />
   }
-  return <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={size} live={agent.status === 'running'} presence={false} />
+  return <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={size} live={agent.status === 'running'} presence={false} />
 }
 
 function ActorKindBadge({ agent, t }: { readonly agent: SwarmAgentNode; readonly t: TranslateNS<typeof NS> }) {
@@ -858,7 +858,7 @@ export function AgentGraphView({ model, t, onOpenAgent }: SwarmViewProps) {
             <div className={css.orbitRow}>
               {model.owners.map(owner => (
                 <div key={owner.id} ref={bindNodeRef(`owner:${owner.id}`)} data-graph-node={`owner:${owner.id}`} className={css.graphPillNode}>
-                  <lab.PersonAvatar id={owner.id} kind={owner.kind ?? 'human'} name={owner.name} size={22} />
+                  <kit.PersonAvatar id={owner.id} kind={owner.kind ?? 'human'} name={owner.name} size={22} />
                   <span>{owner.name}</span>
                   {owner.title !== undefined && <span className={css.muted}>· {owner.title}</span>}
                 </div>
@@ -1033,7 +1033,7 @@ export function AgentOrgChartView({ model, t, onOpenAgent, onConfigureAgent, onA
               {model.owners.map(owner => (
                 <div key={owner.id} className={css.auiTray}>
                   <div className={css.auiCard} style={{ padding: '8px 12px', flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <lab.PersonAvatar id={owner.id} kind={owner.kind ?? 'human'} name={owner.name} size={28} />
+                    <kit.PersonAvatar id={owner.id} kind={owner.kind ?? 'human'} name={owner.name} size={28} />
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
                       <strong style={{ fontSize: 13 }}>{owner.name}</strong>
                       <span className={css.muted}>{owner.teamsOwned.join(' · ') || owner.title || ''}</span>

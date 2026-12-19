@@ -8,7 +8,7 @@ import type {} from '@moonweaveai/orsus-api-remotes/client'
 import remote from '@moonweaveai/orsus-experimental-client-ui-knowledge/remote'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { IconDatabaseOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconDatabaseOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PaletteModeView } from '@moonweaveai/orsus-experimental-client-ui-command-palette/client'
 import { SessionId, SessionSeq } from '@moonweaveai/orsus-session/types'
 import { registerKnowledgeEntityAdapters, type KnowledgeEntityDestination } from './entity-adapters.tsx'
@@ -100,7 +100,7 @@ function isOptionalMainSlots(value: unknown): value is OptionalMainSlots {
 }
 
 function readOptionalSettingsNavigation(scope: Context): OptionalSettingsNavigation | undefined {
-  const candidate = lab.optionalService(scope, 'settingsNavigation')
+  const candidate = kit.optionalService(scope, 'settingsNavigation')
   if (typeof candidate !== 'object' || candidate === null) return undefined
   if (!('openSection' in candidate)) return undefined
   const openSection = candidate.openSection
@@ -109,7 +109,7 @@ function readOptionalSettingsNavigation(scope: Context): OptionalSettingsNavigat
 }
 
 function readOptionalLayoutNavigation(scope: Context): OptionalLayoutNavigation | undefined {
-  const candidate = lab.optionalService(scope, 'layout')
+  const candidate = kit.optionalService(scope, 'layout')
   if (typeof candidate !== 'object' || candidate === null) return undefined
   if (!('selectPanel' in candidate)) return undefined
   const selectPanel = candidate.selectPanel
@@ -269,7 +269,7 @@ export async function apply(ctx: Context): Promise<void> {
   // after bootClient's `loader.await()` finishes, so awaiting `slots.inject('main', ...)` would deadlock boot.
   ctx.inject(['remote.knowledgePage'], (panelScope) => {
     const knowledgePage = panelScope.remote.knowledgePage
-    const rawSlots: unknown = lab.optionalService(panelScope, 'slots')
+    const rawSlots: unknown = kit.optionalService(panelScope, 'slots')
     if (!isOptionalMainSlots(rawSlots)) return
     const slots = rawSlots
     if (typeof slots.inject !== 'function' || typeof slots.register !== 'function') return
@@ -283,7 +283,7 @@ export async function apply(ctx: Context): Promise<void> {
       await ctx.uiSpaceOpenSession(SessionId(sessionId), SessionSeq(seq), signal)
     }
     panelScope.inject(['layout'], (layoutScope) => {
-      const layout = lab.optionalService(layoutScope, 'layout')
+      const layout = kit.optionalService(layoutScope, 'layout')
       if (typeof layout !== 'object' || layout === null || !('panelInfo' in layout)) return
       const info = layout.panelInfo
       if (!isPanelInfo(info)) return

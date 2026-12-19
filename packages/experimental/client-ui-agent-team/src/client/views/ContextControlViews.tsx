@@ -8,7 +8,7 @@ import type {
   SwarmSpanSnapshot,
   TeamTaskView,
 } from '@moonweaveai/orsus-experimental-agent-team/client'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
 import { resolveSwarmAgent, type SwarmAgentNode, type SwarmViewModel } from '../swarm-data.ts'
@@ -106,7 +106,7 @@ export function AgentHandoffView({ model, t }: SwarmViewProps) {
           <article key={handoff.id} className={css.handoffRelay}>
             <div className={`${css.auiTray} ${css.handoffFrom}`}>
               <div className={`${css.auiCard} ${css.handoffAgentBox}`}>
-                <lab.AgentAvatar
+                <kit.AgentAvatar
                   agentId={fromAgent?.avatarSeed ?? handoff.fromAgent}
                   name={fromDisplay}
                   size={30}
@@ -180,7 +180,7 @@ export function AgentHandoffView({ model, t }: SwarmViewProps) {
 
             <div className={`${css.auiTray} ${css.handoffTo}`}>
               <div className={`${css.auiCard} ${css.handoffAgentBox}`}>
-                <lab.AgentAvatar
+                <kit.AgentAvatar
                   agentId={toAgent?.avatarSeed ?? handoff.toAgent}
                   name={toDisplay}
                   size={30}
@@ -439,7 +439,7 @@ export function MemoryGraphView({ model, t }: SwarmViewProps) {
             <div className={`${css.auiCard} ${css.memoryCenter}`}>
               {activeAgent !== undefined && (
                 <>
-                  <lab.AgentAvatar agentId={activeAgent.avatarSeed} name={activeAgent.displayName} size={40} live={activeAgent.status === 'running'} presence={false} />
+                  <kit.AgentAvatar agentId={activeAgent.avatarSeed} name={activeAgent.displayName} size={40} live={activeAgent.status === 'running'} presence={false} />
                   <strong style={{ fontSize: 14 }}>{activeAgent.displayName}</strong>
                   <span className={css.muted}>{activeAgent.roleTitle ?? activeAgent.model ?? t('role.lead')}</span>
                   {model.agents.length > 1 && (
@@ -641,7 +641,7 @@ export function AgentOverlapMapView({ model, t }: SwarmViewProps) {
             data-overlap-involved={involved ? 'true' : 'false'}
             className={involved ? css.graphPillNode : `${css.graphPillNode} ${css.overlapAgentDim}`}
           >
-            <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={22} live={agent.status === 'running'} presence={false} />
+            <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={22} live={agent.status === 'running'} presence={false} />
             <span className={css.trunc}>{agent.displayName}</span>
           </div>
         )

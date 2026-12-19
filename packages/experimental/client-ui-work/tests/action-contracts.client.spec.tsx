@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { schemaKit, type InputValidator, type WorkspaceDomainService } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { registerBlocks, registerProjects, registerTasks } from '@moonweaveai/orsus-experimental-workspace-work'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -114,9 +114,9 @@ describe('workspace-work schemaKit action contracts', () => {
     let opsRef!: ReturnType<typeof useDo>
     const Harness = () => { opsRef = useDo(); return <>{opsRef.node}</> }
     render(
-      <lab.LabToastContext.Provider value={() => {}}>
+      <kit.LabToastContext.Provider value={() => {}}>
         <WorkProvider model={model}><Harness /></WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
 
     // 1. deleteTask hits in-use, retries with { force: true } in options and NEVER in input.
@@ -154,9 +154,9 @@ describe('workspace-work schemaKit action contracts', () => {
     const project1 = model.projects[0]!
 
     const Wrap = ({ children }: { children: React.ReactNode }) => (
-      <lab.LabToastContext.Provider value={() => {}}>
+      <kit.LabToastContext.Provider value={() => {}}>
         <WorkProvider model={model}>{children}</WorkProvider>
-      </lab.LabToastContext.Provider>
+      </kit.LabToastContext.Provider>
     )
 
     // CancelTaskDialog -> in-use -> retry with force in options only.
@@ -215,11 +215,11 @@ describe('workspace-work schemaKit action contracts', () => {
       },
     )
     render(
-      <lab.LabToastContext.Provider value={() => {}}>
+      <kit.LabToastContext.Provider value={() => {}}>
         <WorkProvider model={calModel}>
           <CalendarView tasks={calModel.tasks} ops={{ open: () => {}, patch: () => {} }} peekId={null} mode="day" setMode={() => {}} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     fireEvent.click(screen.getByRole('button', { name: /Focus/ }))
     const dialog = screen.getByRole('dialog')

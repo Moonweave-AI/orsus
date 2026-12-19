@@ -19,7 +19,7 @@
 }
 
 .groupTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.presetSheet { --ds-sheet-w: 480px; }
+.presetSheet { --dsw-sheet-w: 480px; }
 .presetSheet > [data-dialog-trail] { display: none; }
 .authoringForm { display: flex; flex-direction: column; gap: 14px; }
 .authoringForm label { display: flex; flex-direction: column; gap: 6px; font: var(--dsx-type-ui); }

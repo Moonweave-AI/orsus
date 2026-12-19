@@ -3,14 +3,14 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, ExternalLink, Play, Square, Trash2, TriangleAlert } from 'lucide-react'
-import { QuietField, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { QuietField, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { fmtHour } from './CalendarView.tsx'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon, Who } from './parts.tsx'
 import { actions, displayBlockTitle, storeResultError, useDo, useFmtDate, useL, useName, usePersonOf, useT, useWork, type Block, type Result, type Task } from './model.tsx'
 import css from './projects.module.css'
 
-const { Button, IconButton, Segmented, Picker, SelectMenu, SettingRow, cx } = lab
+const { Button, IconButton, Segmented, Picker, SelectMenu, SettingRow, cx } = kit
 const KINDS = ['focus', 'meeting', 'run'] as const
 
 /** Props of {@link BlockDialog}. */
@@ -209,7 +209,7 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
         <SettingRow label={t('cal.type')} control={<Segmented variant="light" aria-label={t('cal.type')} value={b.kind} onChange={(k) => { if (!history) setB({ kind: k, who: k === 'run' ? (agents.find(a => a.id === b.who)?.id ?? agents[0]?.id ?? null) : me, state: k === 'run' ? 'planned' : undefined }) }} items={KINDS.map(k => ({ id: k, label: kindL[k] }))} />} />
         {b.kind === 'run' && (
           <SettingRow label={t('cal.agent')} control={(
-            <lab.PersonPicker
+            <kit.PersonPicker
               people={agents.map(a => ({
                 id: a.id,
                 name: nm(a),

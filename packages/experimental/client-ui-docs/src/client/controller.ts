@@ -6,7 +6,7 @@
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import type { EntityBase, EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -88,7 +88,7 @@ const REASONS = new Set<string>([
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  return lab.mapStoreOutcome(result, reasonKey)
+  return kit.mapStoreOutcome(result, reasonKey)
 }
 
 /**
@@ -96,7 +96,7 @@ export function outcomeOf(result: StoreResult): Outcome {
  * @param reason - Host refusal text.
  * @returns `reason.<key>` for a known Host reason, otherwise the generic key.
  */
-export const reasonKey: (reason: I18nText) => DocsKey = lab.knownReasonKey<DocsKey>(REASONS, 'reason.generic')
+export const reasonKey: (reason: I18nText) => DocsKey = kit.knownReasonKey<DocsKey>(REASONS, 'reason.generic')
 
 /**
  * Serialize one {@link DbViewEntity} into a JSON-safe payload for `saveDbViews`, preserving

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { ChevronDown, ListFilter, X } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { prioLabel, statusLabel } from './cells.tsx'
 import { LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
 import { useName, useT, useWork, type Prio, type Task } from './model.tsx'
@@ -37,7 +37,7 @@ function useGroupDefs(tasks: readonly Task[]) {
   return [
     { key: 'status' as FKey, label: t('status'), items: STATUSES.map(s => ({ id: s as string, label: statusLabel(t, s), lead: <StatusIcon status={s} size={14} />, n: count(x => x.status === s) })) },
     { key: 'assignee' as FKey, label: t('assignee'), items: [...work.people.map(p => ({ id: p.id, label: name(p), lead: <Who id={p.id} size={16} />, n: count(x => x.assignee === p.id) })), { id: 'none', label: t('unassigned'), lead: <Who id={null} size={16} />, n: count(x => !x.assignee) }] },
-    { key: 'project' as FKey, label: t('project'), items: work.projects.filter(p => p.status === 'active').map(p => ({ id: p.id, label: p.name[0], lead: <lab.I icon={projectIcon(p.id)} size={14} />, n: count(x => x.project === p.id) })) },
+    { key: 'project' as FKey, label: t('project'), items: work.projects.filter(p => p.status === 'active').map(p => ({ id: p.id, label: p.name[0], lead: <kit.I icon={projectIcon(p.id)} size={14} />, n: count(x => x.project === p.id) })) },
     { key: 'prio' as FKey, label: t('priority'), items: ([1, 2, 3, 4, 0] as Prio[]).map(p => ({ id: `${p}`, label: prioLabel(t, p), lead: <PrioIcon prio={p} size={14} />, n: count(x => x.prio === p) })) },
     { key: 'label' as FKey, label: t('labels'), items: work.labels.map(label => ({ id: label.id, label: label.name[0], lead: <LabelDot color={label.hue} />, n: count(x => x.labels.includes(label.id)) })) },
   ]
@@ -64,7 +64,7 @@ FilterChips({ tasks, filters, setFilters, extra }:
         const names = g.items.filter(item => filters[g.key].has(item.id)).map(item => item.label)
         return (
           <span key={g.key} className={css['pj-chip']} data-on="true">
-            <lab.Picker<string> multiple searchable width={280} ariaLabel={g.label} searchPlaceholder={t('filterBy')}
+            <kit.Picker<string> multiple searchable width={280} ariaLabel={g.label} searchPlaceholder={t('filterBy')}
               options={g.items.map(item => ({ id: item.id, label: item.label, art: item.lead, hint: String(item.n) }))}
               value={[...filters[g.key]]}
               onChange={(v) => { setFilters({ ...filters, [g.key]: new Set(v) }) }}
@@ -73,7 +73,7 @@ FilterChips({ tasks, filters, setFilters, extra }:
           </span>
         )
       })}
-      <lab.Picker<string> multiple searchable width={300} ariaLabel={t('addFilter')} searchPlaceholder={t('filterBy')} clearLabel={t('clearAll')}
+      <kit.Picker<string> multiple searchable width={300} ariaLabel={t('addFilter')} searchPlaceholder={t('filterBy')} clearLabel={t('clearAll')}
         options={defs.flatMap(g => g.items.map(item => ({ id: `${g.key}:${item.id}`, label: item.label, art: item.lead, hint: String(item.n), group: g.label })))} value={[...all]}
         onChange={(v) => {
           const next = emptyFilters()

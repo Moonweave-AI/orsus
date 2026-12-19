@@ -13,12 +13,12 @@ const TYPE_COLORS: Readonly<Record<TraditionalFileType, string>> = {
   excel: 'var(--dsw-static-green-500)',
   folder: 'var(--dsw-static-amber-400)',
   html: 'var(--dsw-static-orsus-500)',
-  image: 'var(--dsh-file-type-violet)',
+  image: 'var(--dsw-file-type-violet)',
   markdown: 'var(--dsw-static-orsus-500)',
   other: 'var(--dsw-static-neutral-bluish-300)',
   pdf: 'var(--dsw-static-red-600)',
   ppt: 'var(--dsw-static-amber-500)',
-  video: 'var(--dsh-file-type-violet)',
+  video: 'var(--dsw-file-type-violet)',
   word: 'var(--dsw-static-orsus-450)',
 }
 
@@ -27,12 +27,12 @@ describe('FileTypeIcon.module.css', () => {
     '%s has its own default color',
     (type, color) => {
       const rule = css.match(new RegExp(`\\.${type}\\s*\\{([^}]*)\\}`))?.[1]
-      expect(rule).toContain(`--dsh-file-type-default-color: ${color}`)
+      expect(rule).toContain(`--dsw-file-type-default-color: ${color}`)
     },
   )
 
   it('keeps one caller override and the supplied violet in named variables', () => {
-    expect(css).toContain('color: var(--dsh-file-type-icon-color, var(--dsh-file-type-default-color))')
-    expect(css).toContain('--dsh-file-type-violet: rgb(139, 118, 246)')
+    expect(css).toContain('color: var(--dsw-file-type-icon-color, var(--dsw-file-type-default-color))')
+    expect(css).toContain('--dsw-file-type-violet: rgb(139, 118, 246)')
   })
 })

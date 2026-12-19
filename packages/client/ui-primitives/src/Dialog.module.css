@@ -13,7 +13,7 @@
   max-height: none;
   overflow: hidden;
   background: var(--dsw-bg-elevated);
-  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
+  box-shadow: var(--dsw-shadow-dialog), var(--dsw-elevation-inset);
   animation: none;
 }
 
@@ -33,11 +33,11 @@
   gap: 12px;
   padding: 16px 16px 12px 20px;
   box-shadow: 0 1px 0 transparent;
-  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .header[data-edge] {
-  box-shadow: 0 1px 0 var(--dsx-hairline);
+  box-shadow: 0 1px 0 var(--dsw-border-subtle);
 }
 
 .heading {
@@ -110,11 +110,11 @@
   gap: 8px;
   padding: 12px 20px;
   box-shadow: 0 -1px 0 transparent;
-  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .footer[data-edge] {
-  box-shadow: 0 -1px 0 var(--dsx-hairline);
+  box-shadow: 0 -1px 0 var(--dsw-border-subtle);
 }
 
 .steps {
@@ -124,7 +124,7 @@
   margin: 0;
   padding: 0 20px 8px;
   list-style: none;
-  font: var(--dsx-type-meta);
+  font: var(--dsw-type-caption);
   color: var(--dsw-alias-label-tertiary);
 }
 

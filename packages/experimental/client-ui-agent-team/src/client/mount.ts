@@ -11,7 +11,7 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-client-ui-workspace/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   consumeSwarmWaveFocus,
   createOrgSnapshotStore,
@@ -662,7 +662,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   )
 
   ctx.inject(['breadcrumbs'], (withCrumbs) => {
-    const crumbs = lab.crumbSource(() => [
+    const crumbs = kit.crumbSource(() => [
       { id: `${SWARM_PANEL_ID}:group`, label: t('nav.group') },
       { id: SWARM_PANEL_ID, label: t('nav.swarm') },
     ])

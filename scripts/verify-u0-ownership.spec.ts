@@ -99,6 +99,9 @@ describe('verify-u0-ownership', () => {
       'packages/client/ui-widget/src/index.ts': "export const load = () => import('packages/client/ui-primitives/src/lab/Button.tsx')\n",
       'packages/core/bad-proto/src/index.ts': "import x from '../ui-v3/card.ts'\nexport { x }\n",
       'packages/core/bad-mem/src/index.ts': "import y from '../../memory-system/eval/run.ts'\nexport { y }\n",
+      'packages/client/ui-primitives/src/index.ts': "export * as lab from './kit/index.ts'\n",
+      'packages/client/ui-primitives/src/avatar/Avatar.tsx': 'export const Avatar = () => null\n',
+      'packages/client/ui-primitives/src/kit/Button.tsx': 'export const Button = () => null\n',
     })
     symlinkSync('../ui-v3/lab', join(root, 'packages/client/ui-widget/bad-link'))
     const result = checkU0Ownership(root, { allowlist: [] })
@@ -108,6 +111,9 @@ describe('verify-u0-ownership', () => {
     expect(g03).toContain('lab-import:packages/client/ui-widget/src/index.ts')
     expect(g03).toContain('forbidden-import:packages/core/bad-proto/src/index.ts')
     expect(g03).toContain('forbidden-import:packages/core/bad-mem/src/index.ts')
+    expect(g03).toContain('lab-export:packages/client/ui-primitives/src/index.ts')
+    expect(g03).toContain('dup-primitive:packages/client/ui-primitives/src/avatar/Avatar.tsx')
+    expect(g03).toContain('dup-primitive:packages/client/ui-primitives/src/kit/Button.tsx')
     expect(g03).toContain('forbidden-symlink:packages/client/ui-widget/bad-link')
   })
 

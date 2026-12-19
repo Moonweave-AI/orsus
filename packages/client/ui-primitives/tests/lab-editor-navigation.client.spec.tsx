@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lab } from '../src/index.ts'
+import { kit } from '../src/index.ts'
 
 const mkRect = (top: number, bottom: number, height: number): DOMRect => ({
   top, bottom, left: 0, right: 10, width: 10, height, x: 0, y: top, toJSON: () => ({}),
@@ -39,16 +39,16 @@ function setCaret(blockId: string, offset: number): void {
   act(() => { document.dispatchEvent(new Event('selectionchange')) })
 }
 
-function renderEditor(initial: lab.Block[], onChange?: (blocks: lab.Block[]) => void): HTMLElement {
+function renderEditor(initial: kit.Block[], onChange?: (blocks: kit.Block[]) => void): HTMLElement {
   function Host() {
     const [blocks, setBlocks] = useState(initial)
-    return <lab.BlockEditor value={blocks} onChange={(next) => { setBlocks(next); onChange?.(next) }} />
+    return <kit.BlockEditor value={blocks} onChange={(next) => { setBlocks(next); onChange?.(next) }} />
   }
   render(<Host />)
-  return screen.getByRole('textbox', { name: lab.en.document })
+  return screen.getByRole('textbox', { name: kit.en.document })
 }
 
-const prose: lab.Block[] = [
+const prose: kit.Block[] = [
   { id: 'a', type: 'p', text: 'Alpha' },
   { id: 'd', type: 'divider', text: '' },
   { id: 'b', type: 'p', text: 'Beta' },
@@ -82,7 +82,7 @@ describe('lab BlockEditor horizontal caret navigation', () => {
 })
 
 describe('lab BlockEditor vertical caret navigation', () => {
-  const lines: lab.Block[] = [
+  const lines: kit.Block[] = [
     { id: 'a', type: 'p', text: 'one\ntwo' },
     { id: 'b', type: 'p', text: 'three\nfour' },
   ]
@@ -141,7 +141,7 @@ describe('lab BlockEditor arrows with unusable selections', () => {
 
 describe('lab BlockEditor IME composition', () => {
   it('syncs the block text once composition ends', () => {
-    const changes: lab.Block[][] = []
+    const changes: kit.Block[][] = []
     renderEditor([{ id: 'a', type: 'p', text: 'x' }], (next) => { changes.push(next) })
     const block = textOf('a')
     setCaret('a', 1)
@@ -153,11 +153,11 @@ describe('lab BlockEditor IME composition', () => {
   })
 
   it('ignores composition that ends inside a special block', () => {
-    const changes: lab.Block[][] = []
+    const changes: kit.Block[][] = []
     function Host() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([{ id: 's', type: 'custom', text: '' }])
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 's', type: 'custom', text: '' }])
       return (
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={blocks}
           onChange={(next) => { setBlocks(next); changes.push(next) }}
           special={() => <input data-testid="inner" />}

@@ -9,7 +9,7 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type { KindName } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { createSnapshotStore, type SnapshotSelectorHook, type SnapshotStore } from '@moonweaveai/orsus-client-store'
-import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
 import { CalendarContainer, ProjectsContainer, WorkTaskPeekContainer, type ContainerProps } from './containers.tsx'
 import { registerWorkEntityAdapters } from './entity-adapters.tsx'
@@ -154,7 +154,7 @@ export function apply(ctx: ClientContext): void {
   )
   const weekStartsOnSunday = createSnapshotStore<boolean>(readDocWeekStartsSunday())
   ctx.inject(['weekStartPreference'], (scope) => {
-    const pref = lab.optionalService(scope, 'weekStartPreference') as {
+    const pref = kit.optionalService(scope, 'weekStartPreference') as {
       readonly value?: {
         readonly getSnapshot: () => string
         readonly subscribe: (listener: () => void) => () => void
@@ -359,7 +359,7 @@ export function apply(ctx: ClientContext): void {
           if (agent !== undefined) {
             await store.act('bindSessionAgent', { sessionId: resolvedSessionId, agent, title: request.title })
           }
-          const sessions = lab.optionalService(ctx, 'sessions') as {
+          const sessions = kit.optionalService(ctx, 'sessions') as {
             readonly list?: { readonly getSnapshot?: () => { readonly byId?: Readonly<Record<string, unknown>> } }
             readonly refresh?: () => Promise<unknown>
             readonly selectSession?: (id: string) => void
@@ -372,7 +372,7 @@ export function apply(ctx: ClientContext): void {
           }
           ctx.get('layout')?.selectPanel(null)
           sessions?.selectSession?.(resolvedSessionId)
-          const uiWorkspace = lab.optionalService(ctx, 'uiWorkspace') as {
+          const uiWorkspace = kit.optionalService(ctx, 'uiWorkspace') as {
             readonly openSession?: (id: string, options?: { readonly turnSeq?: number; readonly highlightText?: string }) => void
           } | undefined
           const turnSeq = request.turnSeq ?? (typeof taskRow?.sessionTurnSeq === 'number' ? taskRow.sessionTurnSeq : undefined)
@@ -414,8 +414,8 @@ export function apply(ctx: ClientContext): void {
         const sessionTitle = request.task !== '' && !request.title.startsWith(`${request.task}: `)
           ? `${request.task}: ${request.title}`
           : request.title
-        const opened = await lab.openSessionWithPrompt({
-          get: name => lab.optionalService(ctx, name),
+        const opened = await kit.openSessionWithPrompt({
+          get: name => kit.optionalService(ctx, name),
           ...(resolvedSessionId === undefined ? {} : { sessionId: resolvedSessionId }),
           title: sessionTitle,
           prompt: buildTaskPrompt(),
@@ -534,7 +534,7 @@ export function apply(ctx: ClientContext): void {
           return
         }
         ctx.get('layout')?.selectPanel(null)
-        const uiWorkspace = lab.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (id: string) => void } | undefined
+        const uiWorkspace = kit.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (id: string) => void } | undefined
         uiWorkspace?.openSession?.(sessionId)
       },
     }), 'client-ui-work: entity adapters')

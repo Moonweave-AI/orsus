@@ -15,7 +15,7 @@ import {
   GanttChart, Gauge, Hash, Layers, LayoutGrid, Link2, List, ListFilter, MoreHorizontal, Newspaper, Paperclip, Pencil,
   PieChart, Plus, Rows3, Search, Sigma, Table2, Tags, Trash2, TrendingUp, Type, Upload, User, X,
 } from 'lucide-react'
-import { ConfirmDialog, Dialog, EntityRichText, MenuSurface, QuietArea, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, EntityRichText, MenuSurface, QuietArea, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { serializeDbView, type DocsController, type Outcome } from './controller.ts'
 import { ChartDbView, DashboardDbView, FeedDbView, FormDbView, ListDbView, TimelineDbView } from './DatabaseViews.tsx'
@@ -32,7 +32,7 @@ import css from './Docs.module.css'
 const {
   Badge, Button, Check, EmptyState, I, IconButton, InlineProperty, InlineText, Menu, OverlayPanel,
   PersonAvatar, PersonPicker, Picker, Popover, PropertyGrid, PropertyRow, SelectMenu, useIndicator,
-} = lab
+} = kit
 
 /** Row peek display mode (kept exported for DbPage compatibility). */
 export type OpenMode = 'side' | 'center' | 'page'
@@ -640,7 +640,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
   const toggleIn = <T,>(list: readonly T[], value: T): readonly T[] =>
     list.includes(value) ? list.filter(x => x !== value) : [...list, value]
 
-  const pickerPeople: readonly lab.PersonPickerItem[] = useMemo(
+  const pickerPeople: readonly kit.PersonPickerItem[] = useMemo(
     () => people.map(p => ({
       id: p.id,
       name: p.name,
@@ -1319,7 +1319,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
     '36px',
   ].join(' ')
 
-  const colMenuItems = (col: DbPropertyEntity): lab.MenuEntry[] => {
+  const colMenuItems = (col: DbPropertyEntity): kit.MenuEntry[] => {
     const isCustom = !BUILTIN_COL_IDS.has(col.id)
     return [
       { id: 'rename', label: t('db.propRename'), icon: Pencil, onSelect: () => { setRenamingProp({ id: col.id, name: colLabel(col, t) }) } },

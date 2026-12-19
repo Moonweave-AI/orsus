@@ -2,14 +2,14 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Check, Merge, Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { LABEL_MAX } from './Labels.tsx'
 import { actions, useDo, useT, useWork, type Id, type Label } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 /** Colors offered for a label. */
 export const SWATCH_TOKENS = ['var(--dsx-cat-rose)', 'var(--dsx-cat-amber)', 'var(--dsx-cat-emerald)', 'var(--dsx-cat-sky)', 'var(--dsx-cat-violet)', 'var(--dsx-cat-indigo)', 'var(--dsx-cat-teal)', 'var(--dsx-cat-fuchsia)']
@@ -72,7 +72,7 @@ export function ManageLabelsDialog({ onClose, onShow }: { onClose: () => void; o
           <QuietField value={name} maxLength={LABEL_MAX + 20} onChange={(v) => { setName(v); setErr('') }} invalid={err !== ''} label={t('newLabelName')} placeholder={t('newLabelNameEnterTo')} size="sm" />
         </span>
         <Swatches value={hue} onChange={setHue} label={t('color')} />
-        <lab.Button v="primary" size="sm" icon={Plus} onClick={add}>{t('create')}</lab.Button>
+        <kit.Button v="primary" size="sm" icon={Plus} onClick={add}>{t('create')}</kit.Button>
       </div>
       {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert" style={{ margin: 0 }}><TriangleAlert size={12} />{err}</p>}
       <QuietField value={q} onChange={setQ} placeholder={t('searchLabels')} label={t('searchLabels')} size="sm" />
@@ -127,9 +127,9 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
     <div className={css['pj-lbrow']} role="listitem" data-label={x.id}>
       <div className={css['pj-lbmain']}>
         <button ref={dotRef} type="button" className={css['pj-lbdot']} aria-label={t('changeColor')} aria-expanded={colorOpen} onClick={() => { setColorOpen(o => !o) }}><LabelDot color={x.hue} /></button>
-        <lab.Popover anchor={dotRef} open={colorOpen} onClose={() => { setColorOpen(false) }} role="listbox" width={200} label={t('labelColor')}>
+        <kit.Popover anchor={dotRef} open={colorOpen} onClose={() => { setColorOpen(false) }} role="listbox" width={200} label={t('labelColor')}>
           <div className={css['pj-pad']}><Swatches value={x.hue} label={t('color')} onChange={(c) => { void d.act(() => actions['label.recolor']({ id: x.id, color: c })); setColorOpen(false) }} /></div>
-        </lab.Popover>
+        </kit.Popover>
         <span style={{ flex: 1, minWidth: 0, display: 'flex' }} onKeyDown={(e) => {
           // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 signals IME composition on WebKit/Electron.
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -139,16 +139,16 @@ function LabelRow({ def: x, uses, views, confirming, merging, setConfirm, setMer
           <QuietField value={name} label={t('labelName')} invalid={err !== ''} size="sm" onChange={(v) => { setName(v); setErr('') }} onBlur={commit} />
         </span>
         <span className={css['grow']} />
-        <lab.Button v="ghost" size="xs" disabled={uses === 0} onClick={onShow}>{t('tasks', { n: uses })}</lab.Button>
-        <lab.IconButton icon={G.merge} size="xs" label={t('mergeIntoAnotherLabel')} onClick={() => { setMerging(merging ? null : x.id); setConfirm(null) }} />
-        <lab.IconButton icon={G.trash} size="xs" label={t('deleteLabel')} onClick={() => { setConfirm(confirming ? null : x.id); setMerging(null) }} />
+        <kit.Button v="ghost" size="xs" disabled={uses === 0} onClick={onShow}>{t('tasks', { n: uses })}</kit.Button>
+        <kit.IconButton icon={G.merge} size="xs" label={t('mergeIntoAnotherLabel')} onClick={() => { setMerging(merging ? null : x.id); setConfirm(null) }} />
+        <kit.IconButton icon={G.trash} size="xs" label={t('deleteLabel')} onClick={() => { setConfirm(confirming ? null : x.id); setMerging(null) }} />
       </div>
       {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{err}</p>}
       {merging && (
         <div className={css['pj-lbpanel']} role="group" aria-label={t('merge')}>
           <span className={cx(css['t-ui-reg'], css['c2'])}>{t('mergeInto', { p1: x.name[0] })}</span>
           {work.labels.filter(o => o.id !== x.id).map(o => (
-            <lab.Chip key={o.id} onClick={() => { void merge(o) }}><LabelDot color={o.hue} />{o.name[0]}</lab.Chip>
+            <kit.Chip key={o.id} onClick={() => { void merge(o) }}><LabelDot color={o.hue} />{o.name[0]}</kit.Chip>
           ))}
           <span className={cx(css['t-caption'], css['c3'])}>{t('tasksAndSavedViewsSwitch')}</span>
         </div>

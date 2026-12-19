@@ -2,7 +2,7 @@
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { useCallback, useEffect, createElement, useSyncExternalStore, type ReactElement, type ComponentType } from 'react'
-import { Button, EmptyState, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, EmptyState, kit } from '@moonweaveai/orsus-client-ui-primitives'
 
 interface MemberPanelAccess {
   readonly memberAccess: Context['uiSpaceMemberAccess']
@@ -60,7 +60,7 @@ export function memberPanel<Props extends MemberScopedPanel>(
         })
       }
       const signIn = props.onSignIn ?? (spaces?.openSignIn === undefined ? undefined : () => { spaces.openSignIn() })
-      return createElement(lab.MemberSignInGate, {
+      return createElement(kit.MemberSignInGate, {
         message: signInMessage,
         ...(signIn === undefined ? {} : { onSignIn: signIn }),
       }) as ReactElement

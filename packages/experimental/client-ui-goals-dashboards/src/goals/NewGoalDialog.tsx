@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   CreateDialog, IconCalendarOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular,
-  PropertyPill, QuietField, lab,
+  PropertyPill, QuietField, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoDateOf, type GoalsTranslate } from './model.ts'
 import css from './Goals.module.css'
@@ -124,7 +124,7 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
       }}
       pills={(
         <>
-          <lab.PersonPicker
+          <kit.PersonPicker
             people={people}
             value={owner}
             allowUnassigned
@@ -138,9 +138,9 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
             trigger={({ ref, onClick, open }) => (
               <PropertyPill ref={ref}
                 icon={ownerPerson === undefined
-                  ? <lab.I icon={IconUserOutlineRegular} size={14} />
+                  ? <kit.I icon={IconUserOutlineRegular} size={14} />
                   : (
-                    <lab.PersonAvatar
+                    <kit.PersonAvatar
                       id={ownerPerson.id}
                       kind={ownerPerson.kind}
                       name={ownerPerson.name}
@@ -154,9 +154,9 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
               </PropertyPill>
             )}
           />
-          <lab.Dropdown align="start" width={220} label={t('endDate')}
+          <kit.Dropdown align="start" width={220} label={t('endDate')}
             trigger={({ ref, onClick, open }) => (
-              <PropertyPill ref={ref} icon={<lab.I icon={IconCalendarOutlineRegular} size={14} />} label={t('endDate')} placeholder={t('endDate')} aria-expanded={open} onClick={onClick}>
+              <PropertyPill ref={ref} icon={<kit.I icon={IconCalendarOutlineRegular} size={14} />} label={t('endDate')} placeholder={t('endDate')} aria-expanded={open} onClick={onClick}>
                 {end}
               </PropertyPill>
             )}>
@@ -166,8 +166,8 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
                   onChange={(event) => { setEnd(event.target.value); setErr(false) }} />
               </div>
             )}
-          </lab.Dropdown>
-          <lab.PersonPicker
+          </kit.Dropdown>
+          <kit.PersonPicker
             multiple
             people={candidates}
             value={picked}
@@ -175,7 +175,7 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
             agentBadgeLabel={t('agent')}
             onChange={setPicked}
             trigger={({ ref, onClick, open }) => (
-              <PropertyPill ref={ref} icon={<lab.I icon={IconUsersOutlineRegular} size={14} />} label={t('participants')} placeholder={t('participants')} aria-expanded={open} onClick={onClick}>
+              <PropertyPill ref={ref} icon={<kit.I icon={IconUsersOutlineRegular} size={14} />} label={t('participants')} placeholder={t('participants')} aria-expanded={open} onClick={onClick}>
                 {picked.length > 0 ? t('participants.count', { count: picked.length }) : undefined}
               </PropertyPill>
             )}

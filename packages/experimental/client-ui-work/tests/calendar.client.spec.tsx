@@ -3,7 +3,7 @@
 /** Calendar page over the store: month and week grids, filters, block dialog, drag and drop, and ICS. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { CalendarContainer } from '../src/client/containers.tsx'
 import { parseIcs, toIcs } from '../src/client/calendar/Ics.tsx'
 import { BlockDialog } from '../src/client/projects/BlockDialog.tsx'
@@ -45,8 +45,8 @@ const kinds = (extra: Parameters<typeof containerProps>[0] = {}): Parameters<typ
 function mount(extra: Parameters<typeof containerProps>[0] = {}) {
   const props = containerProps(kinds(extra))
   props.act.mockResolvedValue(applied())
-  const toasts: lab.LabToast[] = []
-  const view = render(<lab.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><CalendarContainer {...props} /></lab.LabToastContext.Provider>)
+  const toasts: kit.LabToast[] = []
+  const view = render(<kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><CalendarContainer {...props} /></kit.LabToastContext.Provider>)
   return { props, toasts, view }
 }
 
@@ -483,11 +483,11 @@ describe('calendar helpers', () => {
     const plannedBlock = { id: 'b-run-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
     const onClose = vi.fn()
     render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <WorkProvider model={model}>
           <BlockDialog block={plannedBlock} isNew={false} others={[plannedBlock]} tasks={[]} onSave={vi.fn()} onClose={onClose} />
         </WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
     await waitFor(() => {
@@ -520,11 +520,11 @@ describe('calendar helpers', () => {
       const draft = { id: 'b-new-1', title: ['Agent sweep', 'Agent sweep'] as [string, string], day: 0, from: 11, to: 12, who: 'scout', kind: 'run' as const, state: 'planned' as const }
       const onClose = vi.fn()
       render(
-        <lab.LabToastContext.Provider value={() => undefined}>
+        <kit.LabToastContext.Provider value={() => undefined}>
           <WorkProvider model={model}>
             <BlockDialog block={draft} isNew others={[]} tasks={[]} onSave={onSave} onClose={onClose} />
           </WorkProvider>
-        </lab.LabToastContext.Provider>,
+        </kit.LabToastContext.Provider>,
       )
       fireEvent.click(screen.getByRole('button', { name: 'Run now & open session' }))
       return { runMock, openTaskSession, onClose }

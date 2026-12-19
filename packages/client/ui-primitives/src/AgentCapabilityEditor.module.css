@@ -15,7 +15,7 @@
   padding: 8px;
   font: inherit;
   color: inherit;
-  background: var(--dsx-raised);
+  background: var(--dsw-bg-raised);
   border: 0.5px solid var(--dsw-alias-border-secondary);
   border-radius: var(--dsw-radius-md);
 }

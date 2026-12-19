@@ -5,7 +5,7 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { FilesKey } from './locales.ts'
@@ -48,7 +48,7 @@ export interface FileOfficePreview {
 }
 
 /** One toast the page shows. */
-export interface FilesToast extends lab.LabToast {
+export interface FilesToast extends kit.LabToast {
   readonly id: number
 }
 
@@ -133,7 +133,7 @@ export function runtime(): FilesRuntime {
  * @param toast - the notice.
  * @returns the id used to dismiss it early.
  */
-export function pushToast(toast: lab.LabToast): number {
+export function pushToast(toast: kit.LabToast): number {
   const id = nextToast++
   toasts = [...toasts, { ...toast, id }].slice(-3)
   toastListeners.forEach((listener) => { listener() })
@@ -183,9 +183,9 @@ export function FilesProvider({ t, children }: { t: Translate; children: ReactNo
     if (bound !== null) bound.t = t
   }, [t])
   if (bound !== null) bound.t = t
-  const copy = bound?.locale() === 'zh' ? lab.zh : lab.en
-  const push = useMemo<lab.LabToastPush>(() => (toast) => { pushToast(toast) }, [])
-  return <TContext.Provider value={t}><lab.LabCopyContext.Provider value={copy}><lab.LabToastContext.Provider value={push}>{children}</lab.LabToastContext.Provider></lab.LabCopyContext.Provider></TContext.Provider>
+  const copy = bound?.locale() === 'zh' ? kit.zh : kit.en
+  const push = useMemo<kit.LabToastPush>(() => (toast) => { pushToast(toast) }, [])
+  return <TContext.Provider value={t}><kit.LabCopyContext.Provider value={copy}><kit.LabToastContext.Provider value={push}>{children}</kit.LabToastContext.Provider></kit.LabCopyContext.Provider></TContext.Provider>
 }
 
 /**
@@ -200,6 +200,6 @@ export function useT(): Translate {
  * Read the toast push function of the page.
  * @returns an object with `push`.
  */
-export function useToasts(): { push: lab.LabToastPush } {
-  return useMemo(() => ({ push: (toast: lab.LabToast) => { pushToast(toast) } }), [])
+export function useToasts(): { push: kit.LabToastPush } {
+  return useMemo(() => ({ push: (toast: kit.LabToast) => { pushToast(toast) } }), [])
 }

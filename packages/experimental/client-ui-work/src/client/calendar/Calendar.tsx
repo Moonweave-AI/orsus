@@ -3,7 +3,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { CalendarClock, CalendarRange, ChevronDown, Diamond, History, ListChecks, ListFilter, MoreHorizontal, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActivityDialog, ApprovalBanners } from '../projects/Activity.tsx'
 import { CalendarView, type CalMode } from '../projects/CalendarView.tsx'
 import { CancelTaskDialog, MilestonesDialog } from '../projects/Dialogs.tsx'
@@ -15,7 +15,7 @@ import { actions, useDo, useL, useName, usePersonOf, useT, useWork, type Id, typ
 import css from '../projects/projects.module.css'
 import { IcsDialog } from './Ics.tsx'
 
-const { Button, EmptyState, IconButton, Menu, Popover, Switch, cx } = lab
+const { Button, EmptyState, IconButton, Menu, Popover, Switch, cx } = kit
 type Layer = 'due' | 'milestone' | 'own' | 'run'
 const LAYERS: readonly Layer[] = ['due', 'milestone', 'own', 'run']
 
@@ -68,7 +68,7 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
             <Popover anchor={filterRef} open={filterOpen} onClose={() => { setFilterOpen(false) }} role="listbox" width={280} align="end" label={t('cal.filter')}>
               <div className={css['pj-fpanel']}>
                 <span className={cx(css['t-caption-m'], css['c3'])}>{t('cal.project')}</span>
-                {projects.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={proj.has(p.id)} onChange={() => { toggle(proj, setProj, p.id) }} /><lab.I icon={projectIcon(p.id)} size={14} />{l(p.name)}</label>)}
+                {projects.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={proj.has(p.id)} onChange={() => { toggle(proj, setProj, p.id) }} /><kit.I icon={projectIcon(p.id)} size={14} />{l(p.name)}</label>)}
                 <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.people')}</span>
                 {work.people.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={who.has(p.id)} onChange={() => { toggle(who, setWho, p.id) }} /><Who id={p.id} size={16} />{nm(p)}</label>)}
                 <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.layers')}</span>
@@ -109,7 +109,7 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
             )}
           </div>
         </div>
-        <lab.OverlayPanel open={peeked !== undefined} onClose={() => { setPeekId(null) }} dockKey="peek.calendar" label={t('taskDetails')}>
+        <kit.OverlayPanel open={peeked !== undefined} onClose={() => { setPeekId(null) }} dockKey="peek.calendar" label={t('taskDetails')}>
           {peeked !== undefined && (
             <Peek key={peeked.id} task={peeked} all={tasks}
               onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}
@@ -129,7 +129,7 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
               onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }}
               openDoc={openDoc} />
           )}
-        </lab.OverlayPanel>
+        </kit.OverlayPanel>
         {del !== null && <DeleteTaskDialog tasks={tasks.filter(x => del.includes(x.id))} onClose={() => { setDel(null) }}
           onConfirm={() => { void d.remove(del); setPeekId(p => (p !== null && del.includes(p) ? null : p)) }} />}
         {cancel !== null && <CancelTaskDialog tasks={tasks.filter(x => cancel.includes(x.id))} onClose={() => { setCancel(null) }} />}

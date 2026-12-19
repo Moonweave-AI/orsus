@@ -33,6 +33,8 @@ const INDIRECTION_PREFIX = '--dsh-scrollbar-'
 const COLOUR_INDIRECTIONS = new Set([
   `${INDIRECTION_PREFIX}thumb`,
   `${INDIRECTION_PREFIX}thumb-hover`,
+  '--dsw-scrollbar-thumb',
+  '--dsw-scrollbar-thumb-hover',
 ])
 /** The one non-token rebind value: a surface that draws no thumb at all. */
 const HIDDEN_THUMB = 'transparent'
@@ -40,6 +42,8 @@ const HIDDEN_THUMB = 'transparent'
 const ELEVATED_REBIND = new Map([
   ['--dsh-scrollbar-thumb', '--dsw-alias-scrollbar-bg-l2'],
   ['--dsh-scrollbar-thumb-hover', '--dsw-alias-scrollbar-hover-l2'],
+  ['--dsw-scrollbar-thumb', '--dsw-alias-scrollbar-bg-l2'],
+  ['--dsw-scrollbar-thumb-hover', '--dsw-alias-scrollbar-hover-l2'],
 ].map(([property, token]) => [property!, `var(${token!})`]))
 
 /**
@@ -293,9 +297,9 @@ describe('scrollbar.css base-surface binding', () => {
     // rendering together, which only holds while both read the same variable.
     const thumbColor = declaration(scrollbarRules, 'scrollbar-color', 'body')
     expect(thumbColor).toBeDefined()
-    const indirection = varReferences(thumbColor!)[0]
-    expect(indirection).toBe(`${INDIRECTION_PREFIX}thumb`)
-    expect(varReferences(declaration(scrollbarRules, 'background', '::-webkit-scrollbar-thumb')!)).toEqual([indirection])
+    const indirections = varReferences(thumbColor!)
+    expect(indirections).toEqual(['--dsw-scrollbar-thumb', `${INDIRECTION_PREFIX}thumb`])
+    expect(varReferences(declaration(scrollbarRules, 'background', '::-webkit-scrollbar-thumb')!)).toEqual(indirections)
   })
 })
 
@@ -486,8 +490,14 @@ describe('elevated surface rebinds', () => {
     // A surface rebinding only the resting colour keeps the l1 hover colour,
     // so the elevation is wrong only while the pointer is over the thumb.
     for (const { file, rule } of rebindRules) {
-      const properties = rule.declarations.map(([property]) => property).filter(property => COLOUR_INDIRECTIONS.has(property))
-      expect(sorted(properties), `${file} ${rule.selectors.join(', ')}`).toEqual(sorted(COLOUR_INDIRECTIONS))
+      const properties = sorted(rule.declarations.map(([property]) => property).filter(property => COLOUR_INDIRECTIONS.has(property)))
+      const isCanonical = properties.length === 2
+        && properties[0] === '--dsw-scrollbar-thumb'
+        && properties[1] === '--dsw-scrollbar-thumb-hover'
+      const isLegacy = properties.length === 2
+        && properties[0] === `${INDIRECTION_PREFIX}thumb`
+        && properties[1] === `${INDIRECTION_PREFIX}thumb-hover`
+      expect(isCanonical || isLegacy, `${file} ${rule.selectors.join(', ')}: ${properties.join(', ')}`).toBe(true)
     }
   })
 

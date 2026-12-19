@@ -5,7 +5,7 @@
  */
 
 import { createSnapshotStore, type SnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ActivityFilter, ActivityId, ActivityPage, ActResult, EntityId, EntityPatch, UndoHandle, WorkspaceChange, WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -617,7 +617,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     }
     this.syncedAgentIds.clear()
     for (const id of nextSynced) this.syncedAgentIds.add(id)
-    if (entries.length > 0) lab.syncAgentLooks(entries)
+    if (entries.length > 0) kit.syncAgentLooks(entries)
   }
 
   private kindView(kind: string): KindView {

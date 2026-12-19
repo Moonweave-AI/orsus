@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act as reactAct, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { KindView, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { apply as applyClient, createSessionModelSync } from '../src/client/mount.tsx'
@@ -21,9 +21,9 @@ type SeatSessionId = NonNullable<Parameters<typeof WorkspaceAgentChip>[0]['sessi
 afterEach(() => {
   cleanup()
   reactAct(() => {
-    lab.setAgentActivity('test-role-2', 'idle')
-    lab.setAgentActivity('atlas', 'idle')
-    lab.setAgentActivity('scout', 'idle')
+    kit.setAgentActivity('test-role-2', 'idle')
+    kit.setAgentActivity('atlas', 'idle')
+    kit.setAgentActivity('scout', 'idle')
   })
 })
 
@@ -552,7 +552,7 @@ describe('syncActivity live session gating', () => {
   }
 
   function ActivityProbe({ agentId }: { readonly agentId: string }) {
-    const snap = lab.useAgentActivity(agentId)
+    const snap = kit.useAgentActivity(agentId)
     return <span data-testid={`activity-${agentId}`}>{snap.activity}</span>
   }
 

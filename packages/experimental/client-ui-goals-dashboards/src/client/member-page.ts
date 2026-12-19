@@ -1,6 +1,6 @@
 /** Reset one protected page when its verified member or permissions change. */
 import type { Context } from '@moonweaveai/cordis'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { useCallback, createElement, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 
 interface MemberScopedPage {
@@ -22,7 +22,7 @@ export function memberPage<Props extends MemberScopedPage>(
     const subscribe = useCallback((listener: () => void) => access.subscribe(listener), [access])
     const { revision, signal } = useSyncExternalStore(subscribe, () => access.getSnapshot())
     if (signal === undefined || signal.aborted) {
-      return createElement(lab.MemberSignInGate, {
+      return createElement(kit.MemberSignInGate, {
         message: signIn(),
         ...(onSignIn === undefined ? {} : { onSignIn }),
       })

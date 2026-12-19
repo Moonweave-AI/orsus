@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, lab, IconAlarmClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, kit, IconAlarmClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
 import { snoozePresets, type InboxTranslate } from './model.ts'
 import css from './Inbox.module.css'
 
@@ -40,9 +40,9 @@ export function SnoozeMenu({ now, label, t, onSnooze }: SnoozeMenuProps) {
     choose(at)
   }
   const presets = snoozePresets(now, t)
-  const items: lab.MenuEntry[] = [
+  const items: kit.MenuEntry[] = [
     { type: 'label', label: t('remindMe') },
-    ...presets.map((preset, idx): lab.MenuEntry => ({
+    ...presets.map((preset, idx): kit.MenuEntry => ({
       id: preset.id,
       label: preset.label,
       ...(idx === 0 ? { shortcut: 'H' } : {}),
@@ -61,24 +61,24 @@ export function SnoozeMenu({ now, label, t, onSnooze }: SnoozeMenuProps) {
   ]
   return (
     <span className={css.snooze}>
-      <lab.Menu align="end" width={224} label={label} items={items}
+      <kit.Menu align="end" width={224} label={label} items={items}
         trigger={menu => (
-          <lab.IconButton ref={menu.ref} icon={IconAlarmClockOutlineRegular} label={label} size="xs"
+          <kit.IconButton ref={menu.ref} icon={IconAlarmClockOutlineRegular} label={label} size="xs"
             aria-expanded={menu['aria-expanded']} onClick={menu.onClick} />
         )} />
       {custom && (
         <Dialog size="sm" title={t('pickDateAndTime')} closeLabel={t('close')} onClose={() => { setCustom(false) }}
           footer={(
             <>
-              <lab.Button size="sm" v="ghost" onClick={() => { setCustom(false) }}>{t('cancel')}</lab.Button>
-              <lab.Button size="sm" v="primary" onClick={apply}>{t('snooze')}</lab.Button>
+              <kit.Button size="sm" v="ghost" onClick={() => { setCustom(false) }}>{t('cancel')}</kit.Button>
+              <kit.Button size="sm" v="primary" onClick={apply}>{t('snooze')}</kit.Button>
             </>
           )}>
           <form className={css.snoozeCustom} onSubmit={(event) => { event.preventDefault(); apply() }}>
-            <lab.Field label={t('remindMeAt')} {...(error === undefined ? {} : { error })}>
+            <kit.Field label={t('remindMeAt')} {...(error === undefined ? {} : { error })}>
               <input className={css.dateInput} type="datetime-local" value={value}
                 onChange={(event) => { setValue(event.target.value); setError(undefined) }} />
-            </lab.Field>
+            </kit.Field>
           </form>
         </Dialog>
       )}

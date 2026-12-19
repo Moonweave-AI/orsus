@@ -68,7 +68,7 @@
 
 .mask {
   position: absolute;
-  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  inset: var(--dsw-frame-chrome-top, 0px) 0 0;
   background: var(--dsw-alias-bg-mask-1);
 }
 
@@ -79,7 +79,7 @@
   z-index: 1;
   display: flex;
   width: 1080px;
-  height: min(800px, calc(100vh - 2 * max(var(--dsw-space-6), var(--dsh-frame-overlay-top, var(--dsw-space-6)))));
+  height: min(800px, calc(100vh - 2 * max(var(--dsw-space-6), var(--dsw-frame-overlay-top, var(--dsw-space-6)))));
   max-width: calc(100vw - 2 * var(--dsw-space-6));
   border: var(--dsw-border-width) solid var(--dsw-border-default);
   border-radius: var(--dsw-radius-12);

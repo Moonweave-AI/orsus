@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   ConfirmDialog, EntityRichText, IconCheckCircleOutlineRegular, IconCloseOutlineRegular,
   IconLinkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
-  MenuSurface, QuietArea, QuietField, lab,
+  MenuSurface, QuietArea, QuietField, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity, UpdateGoalPatch, UpdateKeyResultPatch } from './entity.ts'
@@ -103,7 +103,7 @@ const HEALTH_TONE: Record<GoalCardHealth, 'success' | 'warning' | 'danger'> = {
  */
 export function HealthBadge({ t, health }: { readonly t: GoalsTranslate; readonly health: GoalCardHealth }): ReactNode {
   const tone = HEALTH_TONE[health]
-  return <lab.Badge v={tone} dot={tone}>{t(`health.${health}`)}</lab.Badge>
+  return <kit.Badge v={tone} dot={tone}>{t(`health.${health}`)}</kit.Badge>
 }
 
 /**
@@ -134,8 +134,8 @@ export function GoalBanners({
   return (
     <div className={css.banners}>
       {matched.slice(0, goalId === undefined ? 1 : 3).map(item => (
-        <lab.ApprovalBanner key={item.id} itemId={item.id}
-          actor={{ name: item.actorName, avatar: <lab.PersonAvatar id={item.actorId} kind="agent" name={item.actorName} avatar={item.actorAvatar} size={20} /> }}
+        <kit.ApprovalBanner key={item.id} itemId={item.id}
+          actor={{ name: item.actorName, avatar: <kit.PersonAvatar id={item.actorId} kind="agent" name={item.actorName} avatar={item.actorAvatar} size={20} /> }}
           text={item.title} />
       ))}
     </div>
@@ -155,9 +155,9 @@ function ActorLine({
   const label = person?.name ?? nameOf(id)
   return (
     <span className={`${css.row} ${css.gap2}`}>
-      <lab.PersonAvatar id={id} kind={person?.kind ?? 'human'} name={label} avatar={person?.avatar} online={person?.online} size={16} />
+      <kit.PersonAvatar id={id} kind={person?.kind ?? 'human'} name={label} avatar={person?.avatar} online={person?.online} size={16} />
       <span>{label}</span>
-      {person?.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
+      {person?.kind === 'agent' && <kit.Badge v="outline">{t('agent')}</kit.Badge>}
     </span>
   )
 }
@@ -199,20 +199,20 @@ function KRCard({
   return (
     <div className={css.krCard}>
       <div className={`${css.row} ${css.gap2}`}>
-        <lab.InlineText key={`n${rev}`} className={`${css.ui} ${css.c1} ${css.grow}`} value={kr.name}
+        <kit.InlineText key={`n${rev}`} className={`${css.ui} ${css.c1} ${css.grow}`} value={kr.name}
           ariaLabel={t('result.name')} readOnly={readOnly}
           onCommit={(value) => {
             const trimmed = value.trim()
             if (trimmed !== '' && trimmed !== kr.name) ops.updateKr(kr.id, { name: trimmed })
             setRev(r => r + 1)
           }} />
-        {kr.auto === true && <lab.Badge v="outline">{t('result.auto')}</lab.Badge>}
+        {kr.auto === true && <kit.Badge v="outline">{t('result.auto')}</kit.Badge>}
         <span className={`${css.ui} ${css.tnum} ${css.c1}`} style={{ width: 40, textAlign: 'right' }}>{pct(fraction)}</span>
         {!readOnly && (
           <>
-            <lab.IconButton icon={lab.IconArrowUp} size="xs" label={t('result.moveUp')} disabled={index === 0} onClick={() => { ops.moveKr(kr.id, -1) }} />
-            <lab.IconButton icon={lab.IconArrowDown} size="xs" label={t('result.moveDown')} disabled={index === count - 1} onClick={() => { ops.moveKr(kr.id, 1) }} />
-            <lab.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('result.delete', { name: kr.name })} onClick={() => { setAsking(true) }} />
+            <kit.IconButton icon={kit.IconArrowUp} size="xs" label={t('result.moveUp')} disabled={index === 0} onClick={() => { ops.moveKr(kr.id, -1) }} />
+            <kit.IconButton icon={kit.IconArrowDown} size="xs" label={t('result.moveDown')} disabled={index === count - 1} onClick={() => { ops.moveKr(kr.id, 1) }} />
+            <kit.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('result.delete', { name: kr.name })} onClick={() => { setAsking(true) }} />
           </>
         )}
       </div>
@@ -222,19 +222,19 @@ function KRCard({
       <div className={`${css.row} ${css.caption} ${css.c3} ${css.tnum}`} style={{ gap: 6 }}>
         <span>{display.isPercentScale ? fmtNumber(display.start) : `${fmtNumber(display.start)}${display.unit}`}</span>
         <span>→</span>
-        <lab.InlineText key={`t${rev}`} value={fmtNumber(display.target)} onCommit={commitNumber('target')}
+        <kit.InlineText key={`t${rev}`} value={fmtNumber(display.target)} onCommit={commitNumber('target')}
           ariaLabel={t('result.target')} className={css.krEditNum} readOnly={locked} />
         {display.unit !== '' && <span>{display.unit}</span>}
         <span className={css.grow} />
         <span>{t('result.now')}</span>
-        <lab.InlineText key={`c${rev}`} value={fmtNumber(display.current)} onCommit={commitNumber('current')}
+        <kit.InlineText key={`c${rev}`} value={fmtNumber(display.current)} onCommit={commitNumber('current')}
           ariaLabel={t('result.current')} className={`${css.krEditNum} ${css.ui} ${css.c1}`} readOnly={locked} />
         {display.unit !== '' && <span>{display.unit}</span>}
       </div>
       <div className={`${css.row} ${css.gap2} ${css.caption} ${css.c3}`}>
         {kr.updatedBy !== undefined && updaterName !== undefined && (
           <>
-            <lab.PersonAvatar
+            <kit.PersonAvatar
               id={kr.updatedBy}
               kind={updater?.kind ?? 'human'}
               name={updaterName}
@@ -270,7 +270,7 @@ export function GoalPeek({
   const [text, setText] = useState('')
   const [pickerIdx, setPickerIdx] = useState(0)
   const [pickerDismissed, setPickerDismissed] = useState(false)
-  const [ciAll, setCiAll] = lab.useRemembered<boolean>('goals.checkins', false)
+  const [ciAll, setCiAll] = kit.useRemembered<boolean>('goals.checkins', false)
   const [logAll, setLogAll] = useState(false)
   const [addingKr, setAddingKr] = useState(false)
   const [krName, setKrName] = useState('')
@@ -391,12 +391,12 @@ export function GoalPeek({
     const authorName = author?.name ?? nameOf(item.who)
     return (
       <div key={item.id} className={css.ci} data-draft={item.draft === true ? 'true' : undefined}>
-        <lab.PersonAvatar id={item.who} kind={author?.kind ?? 'human'} name={authorName} avatar={author?.avatar} online={author?.online} size={20} />
+        <kit.PersonAvatar id={item.who} kind={author?.kind ?? 'human'} name={authorName} avatar={author?.avatar} online={author?.online} size={20} />
         <div className={`${css.grow} ${css.col}`} style={{ gap: 4 }}>
           <div className={`${css.row} ${css.gap2}`}>
             <span className={`${css.ui} ${css.c1}`}>{authorName}</span>
-            {author?.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
-            {item.draft === true ? <lab.Badge v="warning">{t('checkIn.draft')}</lab.Badge> : <HealthBadge t={t} health={item.health} />}
+            {author?.kind === 'agent' && <kit.Badge v="outline">{t('agent')}</kit.Badge>}
+            {item.draft === true ? <kit.Badge v="warning">{t('checkIn.draft')}</kit.Badge> : <HealthBadge t={t} health={item.health} />}
             <span className={css.grow} />
             <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{agoText(t, item.at, now)}</span>
           </div>
@@ -405,13 +405,13 @@ export function GoalPeek({
             item.draft === true
               ? (
                 <div className={`${css.row} ${css.gap2}`}>
-                  <lab.Button size="xs" v="primary" onClick={() => { ops.publishCheckIn(item.id) }}>{t('checkIn.publish')}</lab.Button>
-                  <lab.Button size="xs" onClick={() => { ops.discardCheckIn(item.id) }}>{t('checkIn.discard')}</lab.Button>
+                  <kit.Button size="xs" v="primary" onClick={() => { ops.publishCheckIn(item.id) }}>{t('checkIn.publish')}</kit.Button>
+                  <kit.Button size="xs" onClick={() => { ops.discardCheckIn(item.id) }}>{t('checkIn.discard')}</kit.Button>
                 </div>
               )
               : (
                 <div className={css.row}>
-                  <lab.Button size="xs" v="ghost" onClick={() => { ops.deleteCheckIn(item.id) }}>{t('checkIn.delete')}</lab.Button>
+                  <kit.Button size="xs" v="ghost" onClick={() => { ops.deleteCheckIn(item.id) }}>{t('checkIn.delete')}</kit.Button>
                 </div>
               )
           )}
@@ -424,7 +424,7 @@ export function GoalPeek({
     <div className={css.peek}>
       <GoalBanners approvals={approvals} goalId={goal.id} />
       <div className={`${css.row} ${css.gap2}`} style={{ alignItems: 'flex-start' }}>
-        <lab.InlineText as="h3" className={`${css.peekTitle} ${css.grow}`} key={goal.id} value={goal.title}
+        <kit.InlineText as="h3" className={`${css.peekTitle} ${css.grow}`} key={goal.id} value={goal.title}
           readOnly={readOnly} ariaLabel={t('goalTitle')} placeholder={t('goalTitle')}
           onCommit={(value) => {
             const trimmed = value.trim().slice(0, 120)
@@ -435,7 +435,7 @@ export function GoalPeek({
       {readOnly && <div className={css.roBanner} role="status">{t('readonly.banner')}</div>}
 
       {editingDesc && !readOnly ? (
-        <lab.InlineText autoFocus multiline className={`${css.desc} ${css.uiReg} ${css.c2}`} key={`${goal.id}:desc`}
+        <kit.InlineText autoFocus multiline className={`${css.desc} ${css.uiReg} ${css.c2}`} key={`${goal.id}:desc`}
           value={goal.desc ?? ''} placeholder={t('goalDesc.placeholder')} ariaLabel={t('goalDesc')}
           onCancel={() => { setEditingDesc(false) }}
           onCommit={(value) => {
@@ -468,15 +468,15 @@ export function GoalPeek({
         </div>
       )}
 
-      <lab.PropertyGrid>
-        <lab.InlineProperty kind="select" label={t('filter.health')}
+      <kit.PropertyGrid>
+        <kit.InlineProperty kind="select" label={t('filter.health')}
           value={goal.confidence ?? (h === 'done' ? 'on' : h)}
           readOnly={h === 'done' || readOnly}
           options={(['on', 'risk', 'off'] as const).map(value => ({ id: value, label: t(`health.${value}`) }))}
           onChange={(value) => { ops.updateGoal({ confidence: value as GoalHealth }) }}
           display={<HealthBadge t={t} health={h} />} />
-        <lab.PropertyRow label={t('owner')}>
-          <lab.PersonPicker
+        <kit.PropertyRow label={t('owner')}>
+          <kit.PersonPicker
             people={people}
             value={goal.owner}
             allowUnassigned
@@ -503,21 +503,21 @@ export function GoalPeek({
                 {goal.owner !== null
                   ? (
                     <span className={`${css.row} ${css.gap2}`}>
-                      <lab.PersonAvatar id={goal.owner} kind={owner?.kind ?? 'human'} name={ownerName} avatar={owner?.avatar} online={owner?.online} size={20} />
+                      <kit.PersonAvatar id={goal.owner} kind={owner?.kind ?? 'human'} name={ownerName} avatar={owner?.avatar} online={owner?.online} size={20} />
                       <span className={css.trunc}>{ownerName}</span>
-                      {owner?.kind === 'agent' && <lab.Badge v="outline">{t('agent')}</lab.Badge>}
+                      {owner?.kind === 'agent' && <kit.Badge v="outline">{t('agent')}</kit.Badge>}
                     </span>
                   )
                   : <span className={css.c3}>{t('owner.none')}</span>}
               </button>
             )}
           />
-        </lab.PropertyRow>
-        <lab.PropertyRow label={t('participants')}>
+        </kit.PropertyRow>
+        <kit.PropertyRow label={t('participants')}>
           {(() => {
             const participantIds = goal.people.filter(id => id !== goal.owner)
             return (
-              <lab.PersonPicker
+              <kit.PersonPicker
                 multiple
                 people={people.filter(person => person.id !== goal.owner)}
                 value={participantIds}
@@ -543,7 +543,7 @@ export function GoalPeek({
                             const label = person?.name ?? nameOf(personId)
                             return (
                               <span key={personId} className={css.propChip}>
-                                <lab.PersonAvatar id={personId} kind={person?.kind ?? 'human'} name={label} avatar={person?.avatar} online={person?.online} size={16} />
+                                <kit.PersonAvatar id={personId} kind={person?.kind ?? 'human'} name={label} avatar={person?.avatar} online={person?.online} size={16} />
                                 <span>{label}</span>
                               </span>
                             )
@@ -556,8 +556,8 @@ export function GoalPeek({
               />
             )
           })()}
-        </lab.PropertyRow>
-        <lab.InlineProperty kind="date" label={t('due')} value={isoDateOf(goal.endsAt)} readOnly={readOnly || goal.state === 'achieved'}
+        </kit.PropertyRow>
+        <kit.InlineProperty kind="date" label={t('due')} value={isoDateOf(goal.endsAt)} readOnly={readOnly || goal.state === 'achieved'}
           onChange={(value) => { if (value !== null) ops.updateGoal({ end: value }) }}
           display={(
             <span className={css.tnum}>
@@ -565,10 +565,10 @@ export function GoalPeek({
               <span className={css.c3}>{' · '}{dueLeftText}</span>
             </span>
           )} />
-        <lab.PropertyRow label={t('createdBy')}>
+        <kit.PropertyRow label={t('createdBy')}>
           <ActorLine t={t} id={goal.by ?? goal.owner} personOf={personOf} nameOf={nameOf} />
-        </lab.PropertyRow>
-      </lab.PropertyGrid>
+        </kit.PropertyRow>
+      </kit.PropertyGrid>
 
       <div className={css.row} style={{ gap: 14, alignItems: 'flex-end', marginTop: 10 }}>
         <span className={`${css.bigPct} ${css.tnum}`}>{pct(fraction)}</span>
@@ -595,16 +595,16 @@ export function GoalPeek({
         return (
           <section className={css.agentCard} aria-label={t('agentSession.title')}>
             <div className={`${css.row} ${css.gap2}`}>
-              {targetAgent !== undefined && <lab.PersonAvatar id={targetAgent.id} kind="agent" name={targetAgent.name} avatar={targetAgent.avatar} online={targetAgent.online} size={24} />}
+              {targetAgent !== undefined && <kit.PersonAvatar id={targetAgent.id} kind="agent" name={targetAgent.name} avatar={targetAgent.avatar} online={targetAgent.online} size={24} />}
               <div className={`${css.col} ${css.grow}`} style={{ gap: 2 }}>
                 <span className={`${css.ui} ${css.c1}`}>{t('agentSession.title')}</span>
                 <span className={`${css.caption} ${css.c3}`}>
                   {targetAgent === undefined ? t('agentSession.descGeneric') : t('agentSession.desc', { agent: targetAgent.name })}
                 </span>
               </div>
-              <lab.Button size="sm" v={sessionId === undefined ? 'secondary' : 'ghost'} onClick={() => { ops.openAgentSession?.(targetAgentId) }}>
+              <kit.Button size="sm" v={sessionId === undefined ? 'secondary' : 'ghost'} onClick={() => { ops.openAgentSession?.(targetAgentId) }}>
                 {sessionId === undefined ? t('agentSession.advance') : t('agentSession.open')}
-              </lab.Button>
+              </kit.Button>
             </div>
           </section>
         )
@@ -613,7 +613,7 @@ export function GoalPeek({
       <section className={css.psec}>
         <div className={css.psecH}>
           <h4 className={`${css.ui} ${css.c1} ${css.grow}`}>{t('results')}</h4>
-          {!readOnly && <lab.Button size="xs" v="ghost" icon={IconPlusOutlineRegular} onClick={() => { setAddingKr(true) }}>{t('result.addShort')}</lab.Button>}
+          {!readOnly && <kit.Button size="xs" v="ghost" icon={IconPlusOutlineRegular} onClick={() => { setAddingKr(true) }}>{t('result.addShort')}</kit.Button>}
         </div>
         {addingKr && (
           <form className={css.krAdd} onSubmit={(event) => { event.preventDefault(); submitKr() }}>
@@ -631,8 +631,8 @@ export function GoalPeek({
             </div>
             {krErr !== null && <div className={`${css.caption} ${css.err}`} role="alert">{krErr}</div>}
             <div className={`${css.row} ${css.gap2}`}>
-              <lab.Button size="xs" v="primary" type="submit">{t('result.add')}</lab.Button>
-              <lab.Button size="xs" v="ghost" type="button" onClick={() => { setAddingKr(false); setKrErr(null) }}>{t('cancel')}</lab.Button>
+              <kit.Button size="xs" v="primary" type="submit">{t('result.add')}</kit.Button>
+              <kit.Button size="xs" v="ghost" type="button" onClick={() => { setAddingKr(false); setKrErr(null) }}>{t('cancel')}</kit.Button>
             </div>
           </form>
         )}
@@ -651,9 +651,9 @@ export function GoalPeek({
         <div className={css.psecH}>
           <h4 className={`${css.ui} ${css.c1} ${css.grow}`}>{t('projects')}</h4>
           {!readOnly && (
-            <lab.Dropdown align="end" width={280} label={t('projects.link')}
+            <kit.Dropdown align="end" width={280} label={t('projects.link')}
               trigger={({ ref, onClick, open, ...aria }) => (
-                <lab.Button size="xs" v="ghost" icon={IconLinkOutlineRegular} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>{t('projects.link')}</lab.Button>
+                <kit.Button size="xs" v="ghost" icon={IconLinkOutlineRegular} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>{t('projects.link')}</kit.Button>
               )}>
               {close => (
                 <>
@@ -686,7 +686,7 @@ export function GoalPeek({
                   )}
                 </>
               )}
-            </lab.Dropdown>
+            </kit.Dropdown>
           )}
         </div>
         {goal.projects.length === 0 && <p className={`${css.uiReg} ${css.c3}`}>{t('projects.empty')}</p>}
@@ -704,11 +704,11 @@ export function GoalPeek({
                 </span>
                 <span className={css.bar}><i style={{ width: info.total > 0 ? pct(info.done / info.total) : '0%' }} /></span>
                 <span className={`${css.caption} ${css.c3} ${css.tnum}`} style={{ width: 36, textAlign: 'right' }}>{info.done}/{info.total}</span>
-                {leadName !== undefined && <lab.PersonAvatar id={info.lead} kind={lead?.kind ?? 'human'} name={leadName} avatar={lead?.avatar} online={lead?.online} size={20} />}
+                {leadName !== undefined && <kit.PersonAvatar id={info.lead} kind={lead?.kind ?? 'human'} name={leadName} avatar={lead?.avatar} online={lead?.online} size={20} />}
               </button>
               {!readOnly && (
                 <span className={css.unlink}>
-                  <lab.IconButton icon={IconCloseOutlineRegular} size="xs" label={t('projects.unlink', { name: info.name })}
+                  <kit.IconButton icon={IconCloseOutlineRegular} size="xs" label={t('projects.unlink', { name: info.name })}
                     onClick={() => { ops.unlinkProject(projectId, info.name) }} />
                 </span>
               )}
@@ -723,7 +723,7 @@ export function GoalPeek({
         </div>
         {goal.state !== 'achieved' && !readOnly && (
           <div className={css.ciComposer}>
-            <lab.Segmented<GoalHealth> variant="light" aria-label={t('checkIn.health')} value={health} onChange={setHealth}
+            <kit.Segmented<GoalHealth> variant="light" aria-label={t('checkIn.health')} value={health} onChange={setHealth}
               items={(['on', 'risk', 'off'] as const).map(value => ({ id: value, label: t(`health.${value}`) }))} />
             <div
               onKeyDown={(event) => {
@@ -776,7 +776,7 @@ export function GoalPeek({
                     onMouseDown={(event) => { event.preventDefault(); applyPickerItem(item) }}
                   >
                     {item.person !== undefined && (
-                      <lab.PersonAvatar
+                      <kit.PersonAvatar
                         id={item.person.id}
                         kind={item.person.kind}
                         name={item.person.name}
@@ -794,21 +794,21 @@ export function GoalPeek({
             <div className={`${css.row} ${css.gap2}`}>
               <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{text.length}/1000</span>
               <span className={css.grow} />
-              <lab.Button size="sm" v="ghost" disabled={text.trim() === ''}
+              <kit.Button size="sm" v="ghost" disabled={text.trim() === ''}
                 onClick={() => { ops.postCheckIn(health, text.trim(), true); setText('') }}>
                 {t('checkIn.saveDraft')}
-              </lab.Button>
-              <lab.Button size="sm" disabled={text.trim() === ''}
+              </kit.Button>
+              <kit.Button size="sm" disabled={text.trim() === ''}
                 onClick={() => { ops.postCheckIn(health, text.trim(), false); setText('') }}>
                 {t('checkIn.post')}
-              </lab.Button>
+              </kit.Button>
             </div>
           </div>
         )}
         {goal.checkins.length === 0 && <p className={`${css.uiReg} ${css.c3}`} style={{ marginTop: 6 }}>{t('checkIns.empty')}</p>}
         <div style={{ marginTop: 6 }}>
           {goal.checkins.slice(0, 1).map(renderCheckIn)}
-          <lab.Collapse open={ciAll}>{goal.checkins.slice(1).map(renderCheckIn)}</lab.Collapse>
+          <kit.Collapse open={ciAll}>{goal.checkins.slice(1).map(renderCheckIn)}</kit.Collapse>
         </div>
         {goal.checkins.length > 1 && (
           <button type="button" className={css.more} aria-expanded={ciAll} onClick={() => { setCiAll(!ciAll) }}>

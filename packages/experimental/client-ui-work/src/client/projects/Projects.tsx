@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Bookmark, CalendarDays, Diamond, Download, History, Search, Tags, Trash2, TriangleAlert, Upload } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { BoardView } from './BoardView.tsx'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
 import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskDrawerMenuItems, taskRowMenuItems } from './Flows.tsx'
@@ -20,7 +20,7 @@ import { useFmtDate } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 type View = 'list' | 'board' | 'timeline'
 type Phase = 'ok' | 'loading' | 'empty' | 'error'
 
@@ -47,7 +47,7 @@ export function ProjectsPage({
 }) {
   const t = useT(); const work = useWork(); const d = useDo(); const name = useName(); const personOf = usePersonOf(); const fmt =
     useFmtDate()
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
   const projects = work.projects.filter(p => p.status !== 'trashed')
   const [tab, setTab] = useState<'tasks' | 'projects'>('tasks')
@@ -124,14 +124,14 @@ export function ProjectsPage({
   const current = work.views.find(v => v.id === activeView)
   const modified = current !== undefined && JSON.stringify(layoutOf(current)) !== JSON.stringify(cur)
   const menuCtx = { t, fmt, people: work.people, projects: work.projects.filter(p => p.status === 'active'), name, labels: work.labels, personOf }
-  const taskRowMenu = (x: Task): lab.MenuEntry[] => taskRowMenuItems(x, {
+  const taskRowMenu = (x: Task): kit.MenuEntry[] => taskRowMenuItems(x, {
     patch: (p) => { ops.patch(x.id, p) }, open: () => { setPeekId(x.id) }, run: () => { setPeekId(x.id) }, del: () => { setDel([x.id]) },
     dup: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) },
     cancel: () => { setCancel([x.id]) },
     archive: () => { void d.act(() => actions.archiveTask({ id: x.id }), { ok: t('taskArchived') }) },
     manageLabels: () => { setMore('labels') },
   }, menuCtx)
-  const taskDrawerMenu = (x: Task): lab.MenuEntry[] => taskDrawerMenuItems(x, {
+  const taskDrawerMenu = (x: Task): kit.MenuEntry[] => taskDrawerMenuItems(x, {
     dup: () => { ops.add(t('p1Copy', { p1: x.title[0] }), { project: x.project, status: x.status, assignee: x.assignee, labels: x.labels, prio: x.prio, due: x.due, start: x.start }) },
     cancel: () => { setCancel([x.id]) },
     archive: () => { void d.act(() => actions.archiveTask({ id: x.id }), { ok: t('taskArchived') }) },
@@ -155,7 +155,7 @@ export function ProjectsPage({
     setTab('tasks')
     setFilters({ ...emptyFilters(), project: new Set([p.id]) })
   }
-  const rowMenu = (target: HTMLElement): lab.MenuEntry[] => {
+  const rowMenu = (target: HTMLElement): kit.MenuEntry[] => {
     const id = target.closest('[data-row]')?.getAttribute('data-row')
     const x = id === null || id === undefined ? undefined : tasks.find(y => y.id === id)
     if (x === undefined) return [{ id: 'new', label: t('newTask'), icon: G.plus, shortcut: 'C', onSelect: () => { setDlg('task') } }]
@@ -168,8 +168,8 @@ export function ProjectsPage({
   const open = tasks.filter(x => x.status !== 'done' && x.status !== 'canceled').length
 
   const moreMenu = (
-    <lab.Menu align="end" label={t('moreMenu')} width={240}
-      trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="md" label={t('moreMenu')} onClick={onClick} />}
+    <kit.Menu align="end" label={t('moreMenu')} width={240}
+      trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="md" label={t('moreMenu')} onClick={onClick} />}
       items={[
         { id: 'labels', label: t('manageLabels'), icon: Tags, onSelect: () => { setMore('labels') } },
         { id: 'ms', label: t('milestones2'), icon: Diamond, onSelect: () => { setMsProject(projects.find(x => x.status === 'active')?.id ?? ''); setMore('milestones') } },
@@ -183,19 +183,19 @@ export function ProjectsPage({
   )
 
   const viewsMenu = (
-    <lab.Menu label={t('views')} width={260}
+    <kit.Menu label={t('views')} width={260}
       trigger={({ ref, onClick, open: isOpen }) => (
         <button ref={ref} type="button" className={css['pj-chip']} aria-expanded={isOpen} onClick={onClick}><Bookmark size={14} />{current === undefined ? t('views') : current.name[0]}{modified && <span className={css['c3']}>· {t('modified')}</span>}</button>
       )}
       items={[
         ...work.views.map((v):
-        lab.MenuEntry => ({ id: v.id, label: v.name[0], checked: v.id === activeView, onSelect: () => { applyView(v) } })),
+        kit.MenuEntry => ({ id: v.id, label: v.name[0], checked: v.id === activeView, onSelect: () => { applyView(v) } })),
         ...(work.views.length > 0 ? [{ type: 'sep' } as const] : []),
         ...(current !== undefined && modified ? [
           { id: 'update', label: t('updateViewWithCurrentSettings'), onSelect: () => { void d.act(() => actions.updateView({ id: current.id, patch: { layout: cur.view, group: cur.by, filters: cur.filters, q: cur.q } }), { ok: t('viewUpdated') }) } },
           { id: 'reset', label: t('resetToSavedView'), onSelect: () => { applyView(current) } },
         ] : []),
-        ...(view === 'list' ? [{ type: 'sep' } as const, ...groupOpts.map((g): lab.MenuEntry => ({ id: `g-${g.id}`, label: t('groupByP1', { p1: g.label }), checked: by === g.id, onSelect: () => { setBy(g.id as GroupBy); setSel(new Set()) } })), { type: 'sep' } as const] : []),
+        ...(view === 'list' ? [{ type: 'sep' } as const, ...groupOpts.map((g): kit.MenuEntry => ({ id: `g-${g.id}`, label: t('groupByP1', { p1: g.label }), checked: by === g.id, onSelect: () => { setBy(g.id as GroupBy); setSel(new Set()) } })), { type: 'sep' } as const] : []),
         { id: 'save', label: t('saveCurrentView'), onSelect: () => { setDlg('saveview') } },
         { id: 'manage', label: t('manageViews2'), onSelect: () => { setMore('views') } },
         ...(activeView === null ? [] : [{ id: 'none', label: t('leaveView'), onSelect: () => { setActiveView(null); setFilters(emptyFilters()); setQ('') } }]),
@@ -216,11 +216,11 @@ export function ProjectsPage({
             {tab === 'tasks' ? (
               <>
                 <button type="button" className={css['pj-plain']} style={{ alignSelf: 'center' }} onClick={() => { work.openCalendar?.() }}><CalendarDays size={14} />{t('openInCalendar')}</button>
-                <div style={{ alignSelf: 'center' }}><lab.Segmented collapse items={layouts} value={view} onChange={(v) => { setView(v); setComposing(null) }} /></div>
+                <div style={{ alignSelf: 'center' }}><kit.Segmented collapse items={layouts} value={view} onChange={(v) => { setView(v); setComposing(null) }} /></div>
                 <div style={{ alignSelf: 'center' }}>{moreMenu}</div>
-                <div style={{ alignSelf: 'center' }}><lab.Button v={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={G.plus} kbd="C" onClick={() => { setDlg('task') }}>{t('newTask')}</lab.Button></div>
+                <div style={{ alignSelf: 'center' }}><kit.Button v={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={G.plus} kbd="C" onClick={() => { setDlg('task') }}>{t('newTask')}</kit.Button></div>
               </>
-            ) : <div style={{ alignSelf: 'center' }}><lab.Button v="primary" size="sm" icon={G.plus} onClick={() => { setDlg('project') }}>{t('newProject')}</lab.Button></div>}
+            ) : <div style={{ alignSelf: 'center' }}><kit.Button v="primary" size="sm" icon={G.plus} onClick={() => { setDlg('project') }}>{t('newProject')}</kit.Button></div>}
           </div>
           {tab === 'tasks' && !empty && phase !== 'loading' && (
             <div className={css['pj-bar']}>
@@ -228,41 +228,41 @@ export function ProjectsPage({
               <span className={css['grow']} />
               {searchOpen || q !== ''
                 ? <label className={css['pj-search']}><Search size={14} /><input autoFocus value={q} onChange={(e) => { setQ(e.target.value) }} onBlur={() => { if (q === '') setSearchOpen(false) }} placeholder={t('searchTasks')} aria-label={t('searchTasks')} /></label>
-                : <lab.IconButton icon={G.search} size="md" label={t('searchTasks')} onClick={() => { setSearchOpen(true) }} />}
-              {view === 'timeline' && <lab.Segmented collapse value={zoom} onChange={setZoom} items={[{ id: 'week', label: t('weeks') }, { id: 'month', label: t('months') }]} />}
+                : <kit.IconButton icon={G.search} size="md" label={t('searchTasks')} onClick={() => { setSearchOpen(true) }} />}
+              {view === 'timeline' && <kit.Segmented collapse value={zoom} onChange={setZoom} items={[{ id: 'week', label: t('weeks') }, { id: 'month', label: t('months') }]} />}
             </div>
           )}
-          <lab.ContextMenu width={240} items={rowMenu}>
+          <kit.ContextMenu width={240} items={rowMenu}>
             <div className={css['pj-body']}>
               {tab === 'projects' ? <div className={css['pj-scroll']}><ProjectCards tasks={tasks} onEdit={setEditProj} onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }} onOpen={(p) => { setPeekProjectId(p.id) }} onViewTasks={viewProjectTasks} /></div>
                 : phase === 'loading' ? <SkeletonRows />
                   : phase === 'error' ? (
-                    <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('tasksDidNotLoadThe')}<span className={css['grow']} /><lab.Button size="xs" v="ghost" icon={G.refresh} onClick={onRetry}>{t('retry')}</lab.Button></div></div>
+                    <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('tasksDidNotLoadThe')}<span className={css['grow']} /><kit.Button size="xs" v="ghost" icon={G.refresh} onClick={onRetry}>{t('retry')}</kit.Button></div></div>
                   ) : empty ? (
                     <>
                       <div className={css['pj-emptyWrap']}>
-                        <lab.EmptyState icon={G.listChecks} title={t('noTasksYet')} desc={t('writeDownOneThingTo')} />
+                        <kit.EmptyState icon={G.listChecks} title={t('noTasksYet')} desc={t('writeDownOneThingTo')} />
                       </div>
-                      <lab.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
+                      <kit.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
                     </>
                   ) : visible.length === 0 ? (
                     <>
                       <div className={css['pj-emptyWrap']}>
-                        <lab.EmptyState icon={G.search} title={t('noTasksMatch')} desc={t('loosenTheFiltersOrClear')} action={<lab.Button onClick={() => { setFilters(emptyFilters()); setQ('') }}>{t('clearFilters')}</lab.Button>} />
+                        <kit.EmptyState icon={G.search} title={t('noTasksMatch')} desc={t('loosenTheFiltersOrClear')} action={<kit.Button onClick={() => { setFilters(emptyFilters()); setQ('') }}>{t('clearFilters')}</kit.Button>} />
                       </div>
-                      <lab.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
+                      <kit.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
                     </>
                   ) : view === 'list' ? <ListView tasks={visible} by={by} ops={ops} peekId={peekId} sel={sel} setSel={setSel} composing={composing} setComposing={setComposing} total={tasks.length} onManageLabels={() => { setMore('labels') }} />
                     : view === 'board' ? (
                       <>
                         <div className={cx(css['pj-scroll'], css['pj-scroll-x'])}><BoardView tasks={visible} ops={ops} peekId={peekId} composing={composing} setComposing={setComposing} /></div>
-                        <lab.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
+                        <kit.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
                       </>
                     ) : <TimelineView tasks={visible} ops={ops} peekId={peekId} zoom={zoom} />}
             </div>
-          </lab.ContextMenu>
+          </kit.ContextMenu>
         </div>
-        <lab.OverlayPanel open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
+        <kit.OverlayPanel open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
           {peeked !== undefined && (
             <Peek key={peeked.id} task={peeked} all={tasks}
               onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}
@@ -271,8 +271,8 @@ export function ProjectsPage({
               onMilestones={() => { setMsProject(peeked.project); setMore('milestones') }}
               openDoc={openDoc} />
           )}
-        </lab.OverlayPanel>
-        <lab.OverlayPanel open={peekedProject !== undefined && tab === 'projects'} onClose={() => { setPeekProjectId(null) }} dockKey="peek.project" label={t('projectDetails')}>
+        </kit.OverlayPanel>
+        <kit.OverlayPanel open={peekedProject !== undefined && tab === 'projects'} onClose={() => { setPeekProjectId(null) }} dockKey="peek.project" label={t('projectDetails')}>
           {peekedProject !== undefined && (
             <ProjectPeek
               key={peekedProject.id}
@@ -286,7 +286,7 @@ export function ProjectsPage({
               onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }}
             />
           )}
-        </lab.OverlayPanel>
+        </kit.OverlayPanel>
         {dlg === 'task' && <NewTaskDialog onClose={() => { setDlg(null) }} onCreate={(title, def) => { void d.create(title, def, { onId: setPeekId }) }} />}
         {dlg === 'project' && <NewProjectDialog onClose={() => { setDlg(null) }} onCreate={(p) => { void d.act(() => actions.createProject({ ...p }), { ok: t('createdProjectP1', { p1: p.name }) }).then((r) => { if (r.ok) setTab('projects') }) }} />}
         {dlg === 'saveview' && <SaveViewDialog draft={{ view: cur.view, by: cur.by, filters: cur.filters, q: cur.q }} onClose={() => { setDlg(null) }} onSaved={setActiveView} />}

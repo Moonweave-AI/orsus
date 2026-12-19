@@ -5,20 +5,20 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  height: var(--dsx-h-sm);
+  height: var(--dsw-control-h-sm);
   padding: 0 10px;
   border: none;
   border-radius: 999px;
   corner-shape: round;
-  font: var(--dsx-type-meta-strong);
+  font: var(--dsw-type-caption-strong);
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   white-space: nowrap;
   transition:
-    background-color var(--dsx-dur-instant) var(--dsx-ease-standard),
-    color var(--dsx-dur-instant) var(--dsx-ease-standard),
-    box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard);
+    background-color var(--dsw-dur-color) var(--dsw-ease-standard),
+    color var(--dsw-dur-color) var(--dsw-ease-standard),
+    box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .interactive {

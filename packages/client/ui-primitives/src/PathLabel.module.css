@@ -6,7 +6,7 @@
   justify-content: flex-end;
   min-width: 0;
   overflow: hidden;
-  font: var(--dsx-type-meta);
+  font: var(--dsw-type-caption);
   white-space: nowrap;
 }
 

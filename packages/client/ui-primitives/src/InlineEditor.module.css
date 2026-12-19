@@ -2,7 +2,7 @@
   box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--dsx-h-md);
+  min-height: var(--dsw-control-h-md);
   /* Six 20px text lines plus padding and border, then the editor scrolls. */
   max-height: 134px;
   margin: 0;
@@ -12,14 +12,14 @@
   outline: none;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-  font: var(--dsx-type-ui-regular);
+  font: var(--dsw-type-label-regular);
   overflow-y: auto;
   resize: none;
-  transition: border-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: border-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .editor:hover {
-  border-color: color-mix(in srgb, var(--dsx-ink) 28%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-text-1) 28%, transparent);
 }
 
 .editor:focus {

@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, lab } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit } from '../src/index.ts'
 
 const mkRect = (top: number, bottom: number, left: number, right: number, width: number, height: number): DOMRect => ({
   top, bottom, left, right, width, height, x: left, y: top, toJSON: () => ({}),
@@ -66,7 +66,7 @@ describe('lab InlineText', () => {
     document.execCommand = execSpy
 
     const { rerender } = render(
-      <lab.InlineText
+      <kit.InlineText
         value="Hello"
         onChange={onChange}
         onCommit={onCommit}
@@ -108,19 +108,19 @@ describe('lab InlineText', () => {
         Object.defineProperty(d, 'contentEditable', { get: () => 'true', set: () => undefined })
         return d
       }) as never)
-    rerender(<lab.InlineText value="Fallback1" ariaLabel="F1" />)
+    rerender(<kit.InlineText value="Fallback1" ariaLabel="F1" />)
     vi.spyOn(document, 'createElement')
       .mockImplementationOnce(((tag: string) => {
         const d = origCreate(tag)
         Object.defineProperty(d, 'contentEditable', { set: () => { throw new Error('unsupported') } })
         return d
       }) as never)
-    rerender(<lab.InlineText value="Fallback2" ariaLabel="F2" />)
+    rerender(<kit.InlineText value="Fallback2" ariaLabel="F2" />)
     vi.restoreAllMocks()
 
     // Multiline mode keeps newlines on paste and does not prevent Enter; autoFocus without selectAll
     rerender(
-      <lab.InlineText value="" onChange={onChange} multiline autoFocus ariaLabel="Notes" />,
+      <kit.InlineText value="" onChange={onChange} multiline autoFocus ariaLabel="Notes" />,
     )
     const multi = screen.getByRole('textbox', { name: 'Notes' })
     fireEvent.keyDown(multi, { key: 'Enter' })
@@ -128,13 +128,13 @@ describe('lab InlineText', () => {
     expect(execSpy).toHaveBeenCalledWith('insertText', false, 'x\ny')
 
     // Read-only mode
-    rerender(<lab.InlineText value="Fixed" readOnly ariaLabel="RO" />)
+    rerender(<kit.InlineText value="Fixed" readOnly ariaLabel="RO" />)
     expect(screen.getByRole('textbox', { name: 'RO' }).getAttribute('contenteditable')).toBe('false')
   })
 })
 
 describe('lab BlockEditor', () => {
-  const allKinds: lab.Block[] = [
+  const allKinds: kit.Block[] = [
     { id: 'b-p', type: 'p', text: 'Paragraph', agent: 'Atlas' },
     { id: 'b-h1', type: 'h1', text: 'H1' },
     { id: 'b-h2', type: 'h2', text: 'H2' },
@@ -152,10 +152,10 @@ describe('lab BlockEditor', () => {
   ]
 
   it('renders all block kinds, toggles todo, handles gutter menu, duplicate, delete and drag reorder', () => {
-    function Host({ init }: { init: lab.Block[] }) {
+    function Host({ init }: { init: kit.Block[] }) {
       const [blocks, setBlocks] = useState(init)
       return (
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={blocks}
           onChange={setBlocks}
           special={b => <div data-testid={`spec-${b.id}`}>Special</div>}
@@ -174,23 +174,23 @@ describe('lab BlockEditor', () => {
     expect(chk.getAttribute('aria-checked')).toBe('true')
 
     // Gutter menu: Turn into -> Todo and H1, Duplicate, Delete
-    const grips = screen.getAllByRole('button', { name: lab.en.dragOrOpenBlockMenu })
+    const grips = screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })
     fireEvent.click(grips[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.turnInto }))
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.kToDo }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.turnInto }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.kToDo }))
 
-    fireEvent.click(screen.getAllByRole('button', { name: lab.en.dragOrOpenBlockMenu })[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.turnInto }))
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.kHeading1 }))
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.turnInto }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.kHeading1 }))
 
-    fireEvent.click(screen.getAllByRole('button', { name: lab.en.dragOrOpenBlockMenu })[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.duplicate }))
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.duplicate }))
 
-    fireEvent.click(screen.getAllByRole('button', { name: lab.en.dragOrOpenBlockMenu })[0] as HTMLElement)
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.delete }))
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.delete }))
 
     // Drag and drop reorder: dragOver without drag, before drop, after drop, drop without target, dragOver outside row, self drop
-    const editor = screen.getByRole('textbox', { name: lab.en.document })
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
     const rows = document.querySelectorAll<HTMLElement>('[data-be-row]')
     const row1 = rows[1] as HTMLElement
     row1.getBoundingClientRect = () => mkRect(100, 140, 0, 200, 200, 40)
@@ -198,7 +198,7 @@ describe('lab BlockEditor', () => {
     fireEvent.dragOver(row1)
     fireEvent.drop(editor) // drag is null
     const dt = { effectAllowed: '', setData: vi.fn() }
-    const grip0 = screen.getAllByRole('button', { name: lab.en.dragOrOpenBlockMenu })[0] as HTMLElement
+    const grip0 = screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement
     fireEvent.dragStart(grip0, { dataTransfer: dt })
     fireEvent.dragOver(editor) // outside any row
     fireEvent.dragOver(row1, { clientY: 110 }) // before
@@ -206,7 +206,7 @@ describe('lab BlockEditor', () => {
     const freshRows = document.querySelectorAll<HTMLElement>('[data-be-row]')
     const freshRow1 = freshRows[1] as HTMLElement
     freshRow1.getBoundingClientRect = () => mkRect(100, 140, 0, 200, 200, 40)
-    const freshGrip0 = screen.getAllByRole('button', { name: lab.en.dragOrOpenBlockMenu })[0] as HTMLElement
+    const freshGrip0 = screen.getAllByRole('button', { name: kit.en.dragOrOpenBlockMenu })[0] as HTMLElement
     fireEvent.dragStart(freshGrip0, { dataTransfer: dt })
     act(() => { freshRow1.dispatchEvent(new MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 135 })) })
     fireEvent.drop(editor) // commit after
@@ -219,23 +219,23 @@ describe('lab BlockEditor', () => {
     // Delete on single-block editor resets to empty paragraph
     cleanup()
     function SingleHost() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([{ id: 'only', type: 'h1', text: 'Title' }])
-      return <lab.BlockEditor value={blocks} onChange={setBlocks} />
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 'only', type: 'h1', text: 'Title' }])
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} />
     }
     render(<SingleHost />)
-    fireEvent.click(screen.getByRole('button', { name: lab.en.dragOrOpenBlockMenu }))
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.delete }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.dragOrOpenBlockMenu }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.delete }))
     expect(document.querySelector('[data-be-row]')?.getAttribute('data-type')).toBe('p')
   })
 
   it('handles slash menu via initialSlashOpen, gutter +, keyboard nav, mouse choose and Escape', () => {
     Object.defineProperty(window, 'innerHeight', { value: 200, configurable: true })
     function SlashHost() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([{ id: 's1', type: 'p', text: 'First' }])
-      return <lab.BlockEditor value={blocks} onChange={setBlocks} initialSlashOpen />
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 's1', type: 'p', text: 'First' }])
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} initialSlashOpen />
     }
     render(<SlashHost />)
-    const editor = screen.getByRole('textbox', { name: lab.en.document })
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
     expect(screen.getByRole('listbox')).toBeTruthy()
 
     // ArrowDown, ArrowUp, unhandled key, mouseEnter, Tab to choose a todo block
@@ -253,7 +253,7 @@ describe('lab BlockEditor', () => {
     // Open slash menu via gutter + button with large innerHeight and 0x0 caret rect fallback, type '/d' to update cur.i
     Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true })
     Range.prototype.getBoundingClientRect = () => mkRect(0, 0, 0, 0, 0, 0)
-    const plusBtns = screen.getAllByRole('button', { name: lab.en.insertBelow })
+    const plusBtns = screen.getAllByRole('button', { name: kit.en.insertBelow })
     fireEvent.mouseDown(plusBtns[0] as HTMLElement)
     fireEvent.click(plusBtns[0] as HTMLElement)
     expect(screen.getByRole('listbox')).toBeTruthy()
@@ -263,25 +263,25 @@ describe('lab BlockEditor', () => {
     setCaret(slashRow.dataset['id'] as string, 2)
     fireEvent.input(editor)
     Range.prototype.getBoundingClientRect = () => mkRect(10, 26, 20, 30, 10, 16)
-    fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(lab.en.kDivider) }))
+    fireEvent.mouseDown(screen.getByRole('option', { name: new RegExp(kit.en.kDivider) }))
     expect(document.querySelector('[data-type="divider"]')).not.toBeNull()
 
     // Open slash menu again, choose H1 (non-todo prose) via Enter, then open and close with Escape
-    fireEvent.click(screen.getAllByRole('button', { name: lab.en.insertBelow })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.insertBelow })[0] as HTMLElement)
     fireEvent.keyDown(editor, { key: 'ArrowDown' })
     fireEvent.keyDown(editor, { key: 'Enter' })
-    fireEvent.click(screen.getAllByRole('button', { name: lab.en.insertBelow })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.insertBelow })[0] as HTMLElement)
     fireEvent.keyDown(editor, { key: 'Escape' })
     expect(screen.queryByRole('listbox')).toBeNull()
 
     cleanup()
-    render(<lab.BlockEditor value={[{ id: 'r1', type: 'p', text: 'RO' }]} onChange={() => undefined} readOnly initialSlashOpen />)
+    render(<kit.BlockEditor value={[{ id: 'r1', type: 'p', text: 'RO' }]} onChange={() => undefined} readOnly initialSlashOpen />)
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
   it('handles beforeinput editing: split, markdown shortcuts, paste, cut, backward/forward delete and input', () => {
     function EditHost() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([
+      const [blocks, setBlocks] = useState<kit.Block[]>([
         { id: 'e1', type: 'p', text: 'Hello world' },
         { id: 'e2', type: 'bullet', text: '' },
         { id: 'e2b', type: 'todo', text: '' },
@@ -293,10 +293,10 @@ describe('lab BlockEditor', () => {
         { id: 'e6b', type: 'p', text: '#' },
         { id: 'e7', type: 'p', text: 'after' },
       ])
-      return <lab.BlockEditor value={blocks} onChange={setBlocks} />
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} />
     }
     render(<EditHost />)
-    const editor = screen.getByRole('textbox', { name: lab.en.document })
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
 
     // 0. No-selection beforeinput & input + outside selection
     getSelection()?.removeAllRanges()
@@ -393,12 +393,12 @@ describe('lab BlockEditor', () => {
     // Test backward delete right after a divider + place() across multiple text nodes
     cleanup()
     function DivHost() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([
+      const [blocks, setBlocks] = useState<kit.Block[]>([
         { id: 'd0', type: 'p', text: 'Hello' },
         { id: 'd1', type: 'divider', text: '' },
         { id: 'd2', type: 'p', text: 'below' },
       ])
-      return <lab.BlockEditor value={blocks} onChange={setBlocks} />
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} />
     }
     render(<DivHost />)
     const d0Text = document.querySelector<HTMLElement>('[data-id="d0"] [data-be-text]') as HTMLElement
@@ -406,11 +406,11 @@ describe('lab BlockEditor', () => {
     d0Text.appendChild(document.createTextNode('Hel'))
     d0Text.appendChild(document.createTextNode('lo'))
     setCaret('d2', 0)
-    fireBeforeInput(screen.getByRole('textbox', { name: lab.en.document }), { inputType: 'deleteContentBackward' })
+    fireBeforeInput(screen.getByRole('textbox', { name: kit.en.document }), { inputType: 'deleteContentBackward' })
     expect(document.querySelector('[data-id="d1"]')).toBeNull()
     // Merge d2 into d0 whose DOM still has 2 text nodes -> place() walks past 'Hel' to 'lo'
     setCaret('d2', 0)
-    fireBeforeInput(screen.getByRole('textbox', { name: lab.en.document }), { inputType: 'deleteContentBackward' })
+    fireBeforeInput(screen.getByRole('textbox', { name: kit.en.document }), { inputType: 'deleteContentBackward' })
     expect(document.querySelector('[data-id="d2"]')).toBeNull()
   })
 
@@ -425,7 +425,7 @@ describe('lab BlockEditor', () => {
 
     const onMarkClick = vi.fn()
     const onRange = vi.fn()
-    const marks: lab.EditorMark[] = [
+    const marks: kit.EditorMark[] = [
       { id: 'm1', block: 'b1', from: 0, to: 5 },
       { id: 'm2', block: 'b1', from: 0, to: 5, detached: true },
       { id: 'm3', block: 'missing', from: 0, to: 2 },
@@ -435,7 +435,7 @@ describe('lab BlockEditor', () => {
     const { rerender, unmount } = render(
       <div>
         <div data-testid="outside">Out</div>
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={[{ id: 'b1', type: 'p', text: 'Hello world' }, { id: 'b2', type: 'p', text: 'Second' }]}
           onChange={() => undefined}
           marks={marks}
@@ -457,7 +457,7 @@ describe('lab BlockEditor', () => {
     setCaret('b1', 11, 'b2', 3)
     expect(onRange).toHaveBeenLastCalledWith(null)
     // Non-collapsed selection with input event -> syncSlash clears
-    fireEvent.input(screen.getByRole('textbox', { name: lab.en.document }))
+    fireEvent.input(screen.getByRole('textbox', { name: kit.en.document }))
 
     // onMarkClick via mocked caretRangeFromPoint (before clearing marks)
     const textNode = document.querySelector('[data-id="b1"] [data-be-text]')?.firstChild as Text
@@ -466,7 +466,7 @@ describe('lab BlockEditor', () => {
     hitRange.collapse(true)
     document.caretRangeFromPoint = vi.fn(() => hitRange)
 
-    fireEvent.click(screen.getByRole('textbox', { name: lab.en.document }), { clientX: 10, clientY: 10 })
+    fireEvent.click(screen.getByRole('textbox', { name: kit.en.document }), { clientX: 10, clientY: 10 })
     expect(onMarkClick).toHaveBeenCalledWith('m1')
 
     // Multiple text nodes in b1 -> covers rangeIn second-node loop & marks=undefined
@@ -477,7 +477,7 @@ describe('lab BlockEditor', () => {
     rerender(
       <div>
         <div data-testid="outside">Out</div>
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={[{ id: 'b1', type: 'p', text: 'Hello world' }, { id: 'b2', type: 'p', text: 'Second' }]}
           onChange={() => undefined}
           marks={[{ id: 'm-second', block: 'b1', from: 4, to: 8 }]}
@@ -489,7 +489,7 @@ describe('lab BlockEditor', () => {
     rerender(
       <div>
         <div data-testid="outside">Out</div>
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={[{ id: 'b1', type: 'p', text: 'Hello world' }, { id: 'b2', type: 'p', text: 'Second' }]}
           onChange={() => undefined}
           onMarkClick={onMarkClick}
@@ -510,13 +510,13 @@ describe('lab BlockEditor', () => {
     const onRange = vi.fn()
     const onChange = vi.fn()
     function Host() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([
+      const [blocks, setBlocks] = useState<kit.Block[]>([
         { id: 'c1', type: 'code', text: '```' },
         { id: 'p1', type: 'p', text: 'ab' },
         { id: 'p2', type: 'p', text: '' },
       ])
       return (
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={blocks}
           onChange={(next) => { onChange(next); setBlocks(next) }}
           onRange={onRange}
@@ -524,7 +524,7 @@ describe('lab BlockEditor', () => {
       )
     }
     render(<Host />)
-    const editor = screen.getByRole('textbox', { name: lab.en.document })
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
 
     // 1. split() returns early for a code block whose text before caret is ```
     setCaret('c1', 3)

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { MessageSquare, Plus } from 'lucide-react'
 import {
   ConfirmDialog, IconEllipsisOutlineRegular, IconNetworkOutlineRegular, IconSettingsOutlineRegular,
-  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, SidePeekContext, Toast, lab,
+  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, SidePeekContext, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -24,8 +24,8 @@ import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Badge, Button, Dropdown, IconButton, InlineText, KeyHintBar, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, SelectMenu, SettingRow } = lab
-const MessageIcon: lab.LabIcon = ({ size = 16 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
+const { Badge, Button, Dropdown, IconButton, InlineText, KeyHintBar, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, SelectMenu, SettingRow } = kit
+const MessageIcon: kit.LabIcon = ({ size = 16 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
 
 interface SidePeekEnvWithHeaderActions {
   readonly body: HTMLElement | null
@@ -91,7 +91,7 @@ export interface PeopleNotice {
   readonly undo?: (() => Promise<Outcome>) | undefined
 }
 
-function toPickerItems(people: readonly PersonEntity[]): readonly lab.PersonPickerItem[] {
+function toPickerItems(people: readonly PersonEntity[]): readonly kit.PersonPickerItem[] {
   return people.map(person => ({
     id: person.id,
     name: person.name,

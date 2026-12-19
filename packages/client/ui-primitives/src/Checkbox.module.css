@@ -4,7 +4,7 @@
   display: inline-flex;
   align-items: flex-start;
   gap: 8px;
-  font: var(--dsx-type-ui-regular);
+  font: var(--dsw-type-label-regular);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -20,13 +20,13 @@
   margin: 2px 0;
   border: 0;
   border-radius: var(--dsw-radius-xs);
-  background: var(--dsx-raised);
-  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-control-outline), var(--dsx-sh-xs);
+  background: var(--dsw-bg-raised);
+  box-shadow: inset 0 0 0 1.5px var(--dsw-alias-control-outline), var(--dsw-elevation-xs);
   cursor: inherit;
   transition:
-    background var(--dsx-dur-instant) var(--dsx-ease-standard),
-    box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard),
-    transform var(--dsx-dur-quick) var(--dsx-ease-pop);
+    background var(--dsw-dur-color) var(--dsw-ease-standard),
+    box-shadow var(--dsw-dur-color) var(--dsw-ease-standard),
+    transform var(--dsw-dur-move-fast) var(--dsw-ease-out);
 }
 
 .checkbox input::after {
@@ -36,18 +36,18 @@
   background: #ffffff;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.4l2.6 2.6L12 5.4'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
   clip-path: inset(0 100% 0 0);
-  transition: clip-path var(--dsx-dur-quick) var(--dsx-ease-out) 40ms;
+  transition: clip-path var(--dsw-dur-move-fast) var(--dsw-ease-out) 40ms;
 }
 
 .checkbox:hover input:not(:disabled):not(:checked) {
-  box-shadow: inset 0 0 0 1.5px var(--dsx-ink), var(--dsx-sh-xs);
+  box-shadow: inset 0 0 0 1.5px var(--dsw-text-1), var(--dsw-elevation-xs);
 }
 
 .checkbox input:checked {
-  background: var(--dsx-accent-grad);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsx-accent-fill) 70%, black), var(--dsx-hl), var(--dsx-sh-xs);
+  background: var(--dsw-accent-grad);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-accent) 70%, black), var(--dsw-highlight-top), var(--dsw-elevation-xs);
   transform: scale(1);
-  animation: ds-check-pop var(--dsx-dur-std) var(--dsx-ease-pop);
+  animation: ds-check-pop var(--dsw-dur-move) var(--dsw-ease-out);
 }
 
 .checkbox input:checked::after {

@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import {
   IconBranchOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular, IconShieldOutlineRegular,
-  lab, useDismissOnOutsidePointer,
+  kit, useDismissOnOutsidePointer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { CheckpointList, type CheckpointRequest } from './CheckpointList.tsx'
@@ -63,9 +63,9 @@ function statusLabel(t: SessionTranslate, status: SessionEntity['status']): stri
 function Loading({ t }: { readonly t: SessionTranslate }): ReactNode {
   return (
     <div className={css.loading} role="status" aria-busy="true" aria-label={t('loadingSession')}>
-      <lab.Skeleton w="60%" h={16} />
-      <lab.Skeleton w="40%" h={12} />
-      <lab.SkeletonRows n={3} label={t('loadingCheckpoints')} />
+      <kit.Skeleton w="60%" h={16} />
+      <kit.Skeleton w="40%" h={12} />
+      <kit.SkeletonRows n={3} label={t('loadingCheckpoints')} />
     </div>
   )
 }
@@ -118,11 +118,11 @@ function Header({ session, agent, viewer, allowances, t, onRename, onClose, onRe
           <span className={css.sep2} /><span>{new Date(session.created).toLocaleDateString()}</span>
         </div>
       </div>
-      <lab.IconButton icon={IconShieldOutlineRegular} label={t('allowances', { allowances })} pressed={grantsOpen}
+      <kit.IconButton icon={IconShieldOutlineRegular} label={t('allowances', { allowances })} pressed={grantsOpen}
         aria-expanded={grantsOpen} onClick={onGrants} />
       {closed
-        ? <lab.Button size="sm" icon={IconPlayOutlineRegular} disabled={viewer} onClick={onReopen}>{t('reopen')}</lab.Button>
-        : <lab.Button size="sm" icon={IconCloseOutlineRegular} disabled={viewer} onClick={onClose}>{t('endSession')}</lab.Button>}
+        ? <kit.Button size="sm" icon={IconPlayOutlineRegular} disabled={viewer} onClick={onReopen}>{t('reopen')}</kit.Button>
+        : <kit.Button size="sm" icon={IconCloseOutlineRegular} disabled={viewer} onClick={onClose}>{t('endSession')}</kit.Button>}
     </header>
   )
 }
@@ -141,7 +141,7 @@ export function SessionPanel(props: SessionPanelProps): ReactNode {
   if (error === true) {
     return (
       <div className={css.panel}>
-        <lab.ErrorState title={t('couldNotLoadTheSession')} desc={t('theSessionDataDidNot')}
+        <kit.ErrorState title={t('couldNotLoadTheSession')} desc={t('theSessionDataDidNot')}
           retryLabel={t('retry')} {...(onRetry === undefined ? {} : { onRetry })} />
       </div>
     )
@@ -149,7 +149,7 @@ export function SessionPanel(props: SessionPanelProps): ReactNode {
   if (session === undefined) {
     return (
       <div className={css.panel}>
-        <lab.EmptyState icon={IconBranchOutlineRegular} title={t('noSession')}
+        <kit.EmptyState icon={IconBranchOutlineRegular} title={t('noSession')}
           desc={t('pickASessionOrStart')} />
       </div>
     )

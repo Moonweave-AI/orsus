@@ -1,7 +1,7 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-store'
 import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -182,7 +182,7 @@ function WorkTaskPeekBody({
   const t = useT()
   const d = useDo()
   const personOf = usePersonOf()
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const [del, setDel] = useState(false)
   const [cancel, setCancel] = useState(false)
   const menu = taskDrawerMenuItems(task, {

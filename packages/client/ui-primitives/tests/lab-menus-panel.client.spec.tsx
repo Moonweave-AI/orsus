@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, lab } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -19,7 +19,7 @@ describe('lab Menu and ContextMenu', () => {
     const onSub = vi.fn()
     const onItem = vi.fn()
 
-    const entries: lab.MenuEntry[] = [
+    const entries: kit.MenuEntry[] = [
       { type: 'label', label: 'Edit' },
       { id: 'copy', label: 'Copy', icon: IconPlusOutlineRegular, shortcut: '⌘C', onSelect: onItem },
       { id: 'chk1', label: 'Checked', checked: true },
@@ -33,7 +33,7 @@ describe('lab Menu and ContextMenu', () => {
       { id: 'del', label: 'Delete', danger: true, disabled: true },
     ]
 
-    render(<lab.Menu label="Actions" align="end" numberKeys items={entries} trigger={p => <button type="button" {...p}>OpenMenu</button>} />)
+    render(<kit.Menu label="Actions" align="end" numberKeys items={entries} trigger={p => <button type="button" {...p}>OpenMenu</button>} />)
     fireEvent.click(screen.getByRole('button', { name: 'OpenMenu' }))
     expect(screen.getByText('Edit')).toBeTruthy()
     expect(screen.getByRole('separator')).toBeTruthy()
@@ -66,12 +66,12 @@ describe('lab Menu and ContextMenu', () => {
     const onRun = vi.fn()
     render(
       <>
-        <lab.ContextMenu items={[{ id: 'a', label: 'StaticAct', onSelect: onRun }]}>
+        <kit.ContextMenu items={[{ id: 'a', label: 'StaticAct', onSelect: onRun }]}>
           <div data-testid="ctx-static">StaticArea</div>
-        </lab.ContextMenu>
-        <lab.ContextMenu items={el => [{ id: 'b', label: `Lazy:${el.textContent}`, onSelect: onRun }]}>
+        </kit.ContextMenu>
+        <kit.ContextMenu items={el => [{ id: 'b', label: `Lazy:${el.textContent}`, onSelect: onRun }]}>
           <div data-testid="ctx-lazy">LazyArea</div>
-        </lab.ContextMenu>
+        </kit.ContextMenu>
       </>,
     )
 
@@ -92,7 +92,7 @@ describe('lab Menu and ContextMenu', () => {
 })
 
 describe('lab Picker', () => {
-  const options: lab.Opt<string>[] = [
+  const options: kit.Opt<string>[] = [
     { id: 'a', label: 'Alpha', group: 'G1', icon: IconPlusOutlineRegular, sub: 'First', hint: '1', mono: true },
     { id: 'b', label: 'Beta', group: 'G1', art: <span>B</span>, disabled: true, disabledReason: 'Unavailable' },
     { id: 'c', label: 'Gamma', group: 'G2' },
@@ -106,7 +106,7 @@ describe('lab Picker', () => {
     function MultiHost({ useSummary }: { useSummary?: boolean }) {
       const [val, setVal] = useState<string[]>([])
       return (
-        <lab.Picker
+        <kit.Picker
           value={val}
           onChange={setVal}
           options={options}
@@ -163,7 +163,7 @@ describe('lab Picker', () => {
   it('preserves Chip styling inside Picker footer without clobbering descendant buttons', () => {
     const onKind = vi.fn()
     render(
-      <lab.Picker
+      <kit.Picker
         value={['a']}
         onChange={vi.fn()}
         options={options}
@@ -172,8 +172,8 @@ describe('lab Picker', () => {
         clearLabel="Clear"
         footer={(
           <span role="group" aria-label="Relation">
-            <lab.Chip on onClick={() => { onKind('blockedBy') }}>Blocked by</lab.Chip>
-            <lab.Chip on={false} onClick={() => { onKind('relates') }}>Related</lab.Chip>
+            <kit.Chip on onClick={() => { onKind('blockedBy') }}>Blocked by</kit.Chip>
+            <kit.Chip on={false} onClick={() => { onKind('relates') }}>Related</kit.Chip>
           </span>
         )}
       />,
@@ -192,8 +192,8 @@ describe('lab Picker', () => {
   it('supports async loadOptions with debounce, rejection, stale cancellation and custom disabled trigger', async () => {
     vi.useFakeTimers()
     let rejectNext = false
-    let resolvePending: ((v: lab.Opt<string>[]) => void) | undefined
-    const loadOptions = vi.fn((q: string) => new Promise<lab.Opt<string>[]>((resolve, reject) => {
+    let resolvePending: ((v: kit.Opt<string>[]) => void) | undefined
+    const loadOptions = vi.fn((q: string) => new Promise<kit.Opt<string>[]>((resolve, reject) => {
       if (rejectNext) { reject(new Error('fail')); return }
       if (q === 'stale') { resolvePending = resolve; return }
       resolve(q === '' ? [] : [{ id: 'r1', label: `Res:${q}` }])
@@ -201,7 +201,7 @@ describe('lab Picker', () => {
 
     const onChange = vi.fn()
     const { rerender } = render(
-      <lab.Picker
+      <kit.Picker
         value={[]}
         onChange={onChange}
         options={[]}
@@ -213,10 +213,10 @@ describe('lab Picker', () => {
     // Open -> empty initial load -> typeToSearch
     fireEvent.click(screen.getByRole('button', { name: 'AsyncTrig' }))
     await act(async () => { vi.advanceTimersByTime(10) })
-    expect(screen.getByText(lab.en.typeToSearch)).toBeTruthy()
+    expect(screen.getByText(kit.en.typeToSearch)).toBeTruthy()
 
     // Type 'stale', then quickly change to 'ok' before 'stale' resolves
-    const search = screen.getByPlaceholderText(lab.en.search)
+    const search = screen.getByPlaceholderText(kit.en.search)
     fireEvent.change(search, { target: { value: 'stale' } })
     await act(async () => { vi.advanceTimersByTime(250) })
     fireEvent.change(search, { target: { value: 'ok' } })
@@ -229,22 +229,22 @@ describe('lab Picker', () => {
 
     // Rejection path + stale rejection
     let rejectPending: ((err: Error) => void) | undefined
-    loadOptions.mockImplementationOnce(() => new Promise<lab.Opt<string>[]>((_res, rej) => { rejectPending = rej }))
+    loadOptions.mockImplementationOnce(() => new Promise<kit.Opt<string>[]>((_res, rej) => { rejectPending = rej }))
     fireEvent.click(screen.getByRole('button', { name: 'AsyncTrig' }))
     // Before resolve, remote is null so list uses (remote ?? [])
     await act(async () => { vi.advanceTimersByTime(10) })
     // Change query while first request is still pending, then reject stale request
-    fireEvent.change(screen.getByPlaceholderText(lab.en.search), { target: { value: 'x' } })
+    fireEvent.change(screen.getByPlaceholderText(kit.en.search), { target: { value: 'x' } })
     await act(async () => { rejectPending?.(new Error('stale-fail')) })
 
     rejectNext = true
     await act(async () => { vi.advanceTimersByTime(250) })
-    expect(screen.getByText(lab.en.noMatches)).toBeTruthy()
+    expect(screen.getByText(kit.en.noMatches)).toBeTruthy()
 
     // Click open trigger closes; disabled custom trigger does not open
     fireEvent.click(screen.getByRole('button', { name: 'AsyncTrig' }))
     rerender(
-      <lab.Picker
+      <kit.Picker
         value={[]}
         onChange={onChange}
         options={[]}
@@ -258,11 +258,11 @@ describe('lab Picker', () => {
     // Fresh Picker with loadOptions before first resolution covers (remote ?? [])
     cleanup()
     render(
-      <lab.Picker<string>
+      <kit.Picker<string>
         value={[]}
         onChange={onChange}
         options={[]}
-        loadOptions={() => new Promise<lab.Opt<string>[]>(() => undefined)}
+        loadOptions={() => new Promise<kit.Opt<string>[]>(() => undefined)}
         trigger={p => <button ref={p.ref} type="button" onClick={p.onClick}>PendingTrig</button>}
       />,
     )
@@ -281,18 +281,18 @@ describe('lab RightPanelHost and useRightPanel', () => {
     localStorage.setItem('rp.persisted', JSON.stringify([{ id: 'changes-0', kind: 'changes', title: 'CustomDiff' }]))
     localStorage.setItem('rp.corrupt', '{bad')
 
-    function Host({ storeKey, initial }: { storeKey: string; initial?: lab.ToolKind[] }) {
-      const panel = lab.useRightPanel(storeKey, initial)
+    function Host({ storeKey, initial }: { storeKey: string; initial?: kit.ToolKind[] }) {
+      const panel = kit.useRightPanel(storeKey, initial)
       return (
         <div>
           <button type="button" onClick={() => { panel.move('missing-id', 0) }}>move-missing</button>
-          <lab.OverlayPanel open onClose={() => undefined} dockKey={`ov.${storeKey}`} defaultDocked={false} label="RP">
-            <lab.RightPanelHost
+          <kit.OverlayPanel open onClose={() => undefined} dockKey={`ov.${storeKey}`} defaultDocked={false} label="RP">
+            <kit.RightPanelHost
               panel={panel}
               onCollapse={onCollapse}
               render={tab => <div data-testid="pane">{tab.id}</div>}
             />
-          </lab.OverlayPanel>
+          </kit.OverlayPanel>
         </div>
       )
     }
@@ -305,7 +305,7 @@ describe('lab RightPanelHost and useRightPanel', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(1)
 
     // Opening multi-instance 'terminal' via launcher + Cmd+Alt+4 adds two terminal tabs
-    fireEvent.click(screen.getByRole('button', { name: lab.en.addTool }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.addTool }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Terminal/ }))
     fireEvent.keyDown(window, { code: 'Digit4', ctrlKey: true, altKey: true })
     expect(screen.getAllByRole('tab')).toHaveLength(3)
@@ -340,28 +340,28 @@ describe('lab RightPanelHost and useRightPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'move-missing' }))
 
     // No Pin button in RightPanelHost header; collapse still works.
-    expect(screen.queryByRole('button', { name: lab.en.pinBesidePage })).toBeNull()
-    expect(screen.queryByRole('button', { name: lab.en.unpinFloatOverPage })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.collapsePanel }))
+    expect(screen.queryByRole('button', { name: kit.en.pinBesidePage })).toBeNull()
+    expect(screen.queryByRole('button', { name: kit.en.unpinFloatOverPage })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: kit.en.collapsePanel }))
     expect(onCollapse).toHaveBeenCalledOnce()
 
     // Close inactive tab via X button, active tab via Cmd+Alt+W, last tab via Delete -> empty state
-    const closeBtns = screen.getAllByRole('button', { name: lab.en.closeTab })
+    const closeBtns = screen.getAllByRole('button', { name: kit.en.closeTab })
     fireEvent.click(closeBtns[2] as HTMLElement)
     fireEvent.keyDown(window, { code: 'KeyW', metaKey: true, altKey: true })
     const remaining = screen.getAllByRole('tab')
     fireEvent.keyDown(remaining[0] as HTMLElement, { key: 'Delete' })
-    expect(screen.getByText(lab.en.useToAddATool)).toBeTruthy()
+    expect(screen.getByText(kit.en.useToAddATool)).toBeTruthy()
 
     // Open launcher and close via Escape
-    fireEvent.click(screen.getByRole('button', { name: lab.en.addTool }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.addTool }))
     fireEvent.keyDown(document, { key: 'Escape' })
     unmount()
 
     // Corrupt localStorage + fresh key without storage + setItem error + initial tools
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
     render(<><Host storeKey="corrupt" initial={['files']} /><Host storeKey="fresh-rp" /></>)
-    expect(screen.getByRole('tab', { name: lab.en.kFiles })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: kit.en.kFiles })).toBeTruthy()
   })
 })
 
@@ -372,17 +372,17 @@ describe('lab FloatingPanel and FloatLayer', () => {
     localStorage.setItem('fp.corrupt', '{bad')
 
     render(
-      <lab.FloatLayer>
-        <lab.FloatingPanel id="saved" title="Plan" onClose={onClose} actions={<span>Act</span>}>
+      <kit.FloatLayer>
+        <kit.FloatingPanel id="saved" title="Plan" onClose={onClose} actions={<span>Act</span>}>
           <div>PlanBody</div>
-        </lab.FloatingPanel>
-        <lab.FloatingPanel id="corrupt" title="Output">
+        </kit.FloatingPanel>
+        <kit.FloatingPanel id="corrupt" title="Output">
           <div>OutBody</div>
-        </lab.FloatingPanel>
-        <lab.FloatingPanel id="fresh-fp" title="Fresh">
+        </kit.FloatingPanel>
+        <kit.FloatingPanel id="fresh-fp" title="Fresh">
           <div>FreshBody</div>
-        </lab.FloatingPanel>
-      </lab.FloatLayer>,
+        </kit.FloatingPanel>
+      </kit.FloatLayer>,
     )
 
     const plan = screen.getByRole('dialog', { name: 'Plan' })
@@ -396,7 +396,7 @@ describe('lab FloatingPanel and FloatLayer', () => {
     })
 
     // PointerDown on button inside header is ignored
-    const collapseBtn = screen.getByRole('button', { name: lab.en.collapse })
+    const collapseBtn = screen.getByRole('button', { name: kit.en.collapse })
     fireEvent.pointerDown(collapseBtn)
 
     // Drag header to middle (no corner snap)
@@ -421,9 +421,9 @@ describe('lab FloatingPanel and FloatLayer', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
     fireEvent.doubleClick(header)
     expect(screen.queryByText('PlanBody')).toBeNull()
-    fireEvent.click(screen.getAllByRole('button', { name: lab.en.expand })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: kit.en.expand })[0] as HTMLElement)
     expect(screen.getByText('PlanBody')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.close }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.close }))
     expect(onClose).toHaveBeenCalledOnce()
   })
 })

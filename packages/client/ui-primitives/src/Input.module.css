@@ -4,21 +4,21 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: var(--dsx-h-input);
+  height: var(--dsw-control-h-lg);
   padding: 0 12px;
   border: 0;
   border-radius: var(--dsw-radius-sm);
-  background: color-mix(in srgb, var(--dsx-ink) 5%, transparent);
+  background: color-mix(in srgb, var(--dsw-text-1) 5%, transparent);
   box-shadow: none;
-  transition: box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard), background-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard), background-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .wrap:hover {
-  background: color-mix(in srgb, var(--dsx-ink) 8%, transparent);
+  background: color-mix(in srgb, var(--dsw-text-1) 8%, transparent);
 }
 
 .wrap:focus-within {
-  background: var(--dsx-raised);
+  background: var(--dsw-bg-raised);
   box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
 }
 
@@ -30,7 +30,7 @@
   align-items: center;
   justify-content: center;
   color: var(--dsw-alias-label-tertiary);
-  transition: color var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .wrap:focus-within .icon {
@@ -50,7 +50,7 @@
   border: none;
   outline: none;
   background: transparent;
-  font: var(--dsx-type-ui-regular);
+  font: var(--dsw-type-label-regular);
   color: var(--dsw-alias-label-primary);
 }
 

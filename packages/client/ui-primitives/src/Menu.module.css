@@ -13,11 +13,11 @@
   flex-direction: column;
   gap: 0;
   border: 0;
-  --dsw-elevation-stroke-color: var(--dsx-strong);
+  --dsw-elevation-stroke-color: var(--dsw-border-default);
   box-shadow: var(--dsw-elevation-prominent);
   border-radius: var(--dsw-radius-lg);
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   animation: menuIn var(--dsw-dur-menu-enter, 140ms) var(--dsw-ease-out, ease-out);
   transform-origin: top left;
 }
@@ -62,7 +62,7 @@
 }
 
 .scrollable {
-  max-height: calc(100vh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));
+  max-height: calc(100vh - 12px - max(12px, var(--dsw-frame-overlay-top, 12px)));
 }
 
 .viewport {
@@ -99,10 +99,10 @@
   border-radius: var(--dsw-radius-md);
   background: transparent;
   cursor: pointer;
-  font: var(--dsx-type-ui-regular);
+  font: var(--dsw-type-label-regular);
   color: var(--dsw-alias-label-primary);
   text-align: left;
-  transition: background-color var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .item:hover:not(:disabled) {
@@ -134,7 +134,7 @@
   gap: 6px;
   padding: 0 6px;
   border-radius: var(--dsw-radius-sm);
-  font: var(--dsx-type-meta);
+  font: var(--dsw-type-caption);
 }
 
 .compactList .itemIcon {
@@ -225,7 +225,7 @@
 
 .label {
   padding: 6px 8px 4px;
-  font: var(--dsx-type-meta-strong);
+  font: var(--dsw-type-caption-strong);
   font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
 }

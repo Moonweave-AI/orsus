@@ -1,6 +1,6 @@
 /** Inline approval card for one pending approval waterfall. */
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconShieldOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, IconShieldOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ApprovalComposerProps, ApprovalGrantScope, PendingApproval } from './contract/slots.ts'
 import { ComputerActReviewCard } from './ComputerActReviewCard.tsx'
 import { resolveApprovalRisk } from './risk.ts'
@@ -210,7 +210,7 @@ function ApprovalFlow({
             <div className={css.body}>
               <div className={css.headerRow}>
                 <span className={css.tile} aria-hidden="true">
-                  <lab.PersonAvatar id={pending.agentId} name={actorName} kind="agent" size={24} />
+                  <kit.PersonAvatar id={pending.agentId} name={actorName} kind="agent" size={24} />
                 </span>
                 <div className={css.headerMain}>
                   <span className={css.actorName}>{actorName}</span>

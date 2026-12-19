@@ -48,14 +48,14 @@
 }
 
 .titleInput[aria-invalid] {
-  box-shadow: 0 2px 0 var(--dsx-danger);
+  box-shadow: 0 2px 0 var(--dsw-danger-fg);
 }
 
 .error {
   margin: 0;
   font-size: var(--dsw-font-size-13, 13px);
   line-height: 18px;
-  color: var(--dsx-danger);
+  color: var(--dsw-danger-fg);
 }
 
 .pills {

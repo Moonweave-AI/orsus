@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
 import { GrantsPopover, type PluginAccessLevel, type UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
@@ -130,7 +130,7 @@ export function ChannelPermissionsMenu({
   const [open, setOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
   const rootRef = useRef<HTMLDivElement>(null)
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
 
   useEffect(() => {
     if (!open) return undefined

@@ -22,7 +22,7 @@ import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type { EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type { ISessions, SessionSummary } from '@moonweaveai/orsus-api-session-controller/client'
-import { lab, relativeTime } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, relativeTime } from '@moonweaveai/orsus-client-ui-primitives'
 import type { UserTextNodeProps } from '@moonweaveai/orsus-client-ui-conversation/client'
 import { FileReference, FolderReference, type FileReferenceInjected } from './FileReference.tsx'
 import { fileReferenceRule, folderReferenceRule } from './user-text-rules.ts'
@@ -210,7 +210,7 @@ export function apply(ctx: ClientContext): void {
     }
     const openSessionById = (id: string): void => {
       const uiWorkspace = typeof ctx.get === 'function'
-        ? lab.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (sessionId: string) => void } | undefined
+        ? kit.optionalService(ctx, 'uiWorkspace') as { readonly openSession?: (sessionId: string) => void } | undefined
         : undefined
       if (typeof uiWorkspace?.openSession === 'function') {
         uiWorkspace.openSession(id)

@@ -7,7 +7,7 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 
 /** Supported AI Block presets. */
 export type AiBlockPreset = 'meeting_notes' | 'summary' | 'action_items' | 'custom'
@@ -215,10 +215,10 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
     const prompt = buildDocsAiPrompt(request)
 
     const sessions = typeof ctx.get === 'function'
-      ? (lab.optionalService(ctx, 'sessions') as MinimalSessionsService | undefined)
+      ? (kit.optionalService(ctx, 'sessions') as MinimalSessionsService | undefined)
       : undefined
     const uiWorkspace = typeof ctx.get === 'function'
-      ? (lab.optionalService(ctx, 'uiWorkspace') as MinimalUiWorkspace | undefined)
+      ? (kit.optionalService(ctx, 'uiWorkspace') as MinimalUiWorkspace | undefined)
       : undefined
 
     if (sessions !== undefined && typeof sessions.create === 'function' && typeof sessions.retain === 'function') {
@@ -344,7 +344,7 @@ export function createHostDocsAiRunner(ctx: Context): DocsAiRunner {
 
     // Secondary path: Knowledge Q&A remote when sessions service is not mounted
     const knowledge = typeof ctx.get === 'function'
-      ? (lab.optionalService(ctx, 'remote.knowledgePage') as MinimalKnowledgePort | undefined)
+      ? (kit.optionalService(ctx, 'remote.knowledgePage') as MinimalKnowledgePort | undefined)
       : undefined
     if (knowledge !== undefined && typeof knowledge.ask === 'function') {
       try {

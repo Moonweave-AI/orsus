@@ -1,8 +1,8 @@
-/* v4 Button: heights sm 28 / md 32 / lg 40 follow density (--dsx-h-*). Primary = ink with an inner top highlight,
+/* v4 Button: heights sm 28 / md 32 / lg 40 follow density (--dsw-control-h-*). Primary = ink with an inner top highlight,
  * secondary = raised white + ring + sh-xs, ghost = overlay. Press dips 0.5px; focus = 1px accent ring + 3px halo.
- * Each variant sets --ds-sh (its resting shadow) so the focus ring can stack on top without losing it. */
+ * Each variant sets --dsw-btn-sh (its resting shadow) so the focus ring can stack on top without losing it. */
 .button {
-  --ds-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
+  --dsw-btn-sh: 0 0 0 0 transparent; /* a list-valid no-op: `none` would invalidate the focus box-shadow list */
   box-sizing: border-box;
   position: relative;
   display: inline-flex;
@@ -13,21 +13,21 @@
   border: 0;
   border-radius: var(--dsw-radius-md);
   cursor: pointer;
-  font: var(--dsx-type-ui);
+  font: var(--dsw-type-label);
   letter-spacing: 0;
   white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   background: transparent;
-  box-shadow: var(--ds-sh);
+  box-shadow: var(--dsw-btn-sh);
   padding: 0 12px;
   text-decoration: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color var(--dsx-dur-instant) var(--dsx-ease-standard),
-    color var(--dsx-dur-instant) var(--dsx-ease-standard),
-    box-shadow var(--dsx-dur-instant) var(--dsx-ease-standard),
-    transform var(--dsx-dur-instant) var(--dsx-ease-standard);
+    background-color var(--dsw-dur-color) var(--dsw-ease-standard),
+    color var(--dsw-dur-color) var(--dsw-ease-standard),
+    box-shadow var(--dsw-dur-color) var(--dsw-ease-standard),
+    transform var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .button:focus-visible {
@@ -53,18 +53,18 @@
 
 .accent {
   box-shadow: none;
-  color: var(--dsx-on-accent);
-  background: var(--dsx-accent-fill);
-  background: oklch(from var(--dsx-accent-fill) calc(l + 0.02) calc(c * 1.28) h);
+  color: var(--dsw-accent-fg);
+  background: var(--dsw-accent);
+  background: oklch(from var(--dsw-accent) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .accent:hover:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
-  background: oklch(from var(--dsx-accent-fill-hover) calc(l + 0.02) calc(c * 1.28) h);
+  background: var(--dsw-accent-hover);
+  background: oklch(from var(--dsw-accent-hover) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .accent:active:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
+  background: var(--dsw-accent-hover);
   transform: scale(var(--dsw-press-scale, 0.97));
 }
 
@@ -101,30 +101,30 @@
 /* Primary (v7 accent). */
 .primary {
   box-shadow: none;
-  background: var(--dsx-accent-fill);
-  background: oklch(from var(--dsx-accent-fill) calc(l + 0.02) calc(c * 1.28) h);
-  color: var(--dsx-on-accent);
+  background: var(--dsw-accent);
+  background: oklch(from var(--dsw-accent) calc(l + 0.02) calc(c * 1.28) h);
+  color: var(--dsw-accent-fg);
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
-  background: oklch(from var(--dsx-accent-fill-hover) calc(l + 0.02) calc(c * 1.28) h);
+  background: var(--dsw-accent-hover);
+  background: oklch(from var(--dsw-accent-hover) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .primary:active:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
+  background: var(--dsw-accent-hover);
   transform: scale(var(--dsw-press-scale, 0.97));
 }
 
 /* Secondary (v7 raised surface + crisp 1px inset border). */
 .outline {
-  --ds-sh: inset 0 0 0 1px var(--dsw-border-default);
+  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-border-default);
   background: var(--dsw-bg-raised);
   color: var(--dsw-text-1);
 }
 
 .outline:hover:not(:disabled) {
-  --ds-sh: inset 0 0 0 1px var(--dsw-border-strong);
+  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-border-strong);
   background: var(--dsw-state-hover);
 }
 
@@ -173,14 +173,14 @@
 
 .primary .kbd,
 .accent .kbd {
-  background: color-mix(in srgb, var(--dsx-on-accent) 18%, transparent);
-  color: var(--dsx-on-accent);
+  background: color-mix(in srgb, var(--dsw-accent-fg) 18%, transparent);
+  color: var(--dsw-accent-fg);
   box-shadow: none;
 }
 
 /* Solid danger confirm: only ConfirmDialog places it. Danger text is the quiet danger-zone action. */
 .danger-solid {
-  --ds-sh: var(--dsx-sh-xs);
+  --dsw-btn-sh: var(--dsw-elevation-xs);
   background: var(--dsw-alias-state-error-secondary);
   color: #ffffff;
 }
@@ -190,11 +190,11 @@
 }
 
 .danger-text {
-  color: var(--dsx-danger);
+  color: var(--dsw-danger-fg);
 }
 
 .danger-text:hover:not(:disabled) {
-  background: var(--dsx-danger-soft);
+  background: var(--dsw-danger-bg);
 }
 
 .icon {

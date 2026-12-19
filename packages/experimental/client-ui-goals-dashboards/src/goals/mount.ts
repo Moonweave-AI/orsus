@@ -3,7 +3,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
-import { IconGoalOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconGoalOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
@@ -190,7 +190,7 @@ function viewerIdOf(state: WorkspaceState): string | undefined {
 
 function auxOf(state: WorkspaceState): GoalsAux {
   const people = parsePeople(state)
-  lab.syncAgentLooks(people)
+  kit.syncAgentLooks(people)
   const peopleMap = new Map(people.map(person => [person.id, person]))
   const viewerId = viewerIdOf(state)
   return {
@@ -209,13 +209,13 @@ export function registerGoals(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'client-ui-goals-dashboards: dictionaries')
   const t = ctx.locale.bind(NS)
   const store = ctx.workspaceStore
-  const view: Source<GoalsView> = lab.deriveSource(store.select(state => state.kinds.goal), viewOf)
-  const aux: Source<GoalsAux> = lab.deriveSource(store.select(state => state), auxOf)
-  const openSignIn = lab.signInOpener(name => lab.optionalService(ctx, name))
+  const view: Source<GoalsView> = kit.deriveSource(store.select(state => state.kinds.goal), viewOf)
+  const aux: Source<GoalsAux> = kit.deriveSource(store.select(state => state), auxOf)
+  const openSignIn = kit.signInOpener(name => kit.optionalService(ctx, name))
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Goals, () => t('error.unauthenticated'), openSignIn)
 
   ctx.inject(['breadcrumbs'], (withCrumbs) => {
-    const crumbs = lab.crumbSource(() => [
+    const crumbs = kit.crumbSource(() => [
       { id: `${PANEL_ID}:group`, label: t('crumb.group') },
       { id: PANEL_ID, label: t('panel') },
     ])
@@ -260,8 +260,8 @@ export function registerGoals(ctx: Context): void {
       return lines.join('\n')
     }
     const { agent } = request
-    const opened = await lab.openSessionWithPrompt({
-      get: name => lab.optionalService(ctx, name),
+    const opened = await kit.openSessionWithPrompt({
+      get: name => kit.optionalService(ctx, name),
       ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
       title: sessionTitle,
       prompt: buildGoalPrompt(),

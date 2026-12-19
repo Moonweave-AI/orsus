@@ -746,7 +746,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .dlgAct { display: flex; flex-direction: column; } .dlgAct > div { display: flex; gap: 12px; align-items: center; padding: 10px 0; font-size: 13px; color: var(--dsw-text-2); } .dlgAct > div + div { box-shadow: 0 -1px 0 var(--dsw-border-subtle); } .dlgAct .when { margin-left: auto; font-size: 12px; color: var(--dsw-text-3); }
 
 /* motion.css */
-/* Motion system (v7.6). Tokens: --dur-xs 120, --dur-fast 150, --dur 200, --dur-md 240, --dur-lg 320; easings --ease-out, --ease-std, --ease-emph, --ease-spring.
+/* Motion system (v7.6). Tokens: --dsw-dur-xs 120, --dsw-dur-move-fast 150, --dsw-dur-move 200, --dsw-dur-md 240, --dsw-dur-lg 320; easings --dsw-ease-out, --dsw-ease-standard, --dsw-ease-emph, --dsw-ease-spring.
    Rules: animate transform, opacity and grid sizes only; every transition is interruptible (CSS transitions retarget); reduced motion collapses all durations to 1ms (fade only for entrances). */
 
 /* ---------- Side panels: overlay by default, pinned = split ---------- */
@@ -824,7 +824,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .rpTabs::before { content: ''; position: absolute; top: 0; bottom: 0; left: var(--ix, 0); width: var(--iw, 0); border-radius: var(--dsw-radius-6); background: var(--dsw-state-selected); opacity: 0; pointer-events: none; }
 .rpTabs[data-ind]::before { opacity: 1; } .rpTabs[data-ind='ready']::before { transition: left var(--dsw-dur-move) var(--dsw-ease-out-strong), width var(--dsw-dur-move) var(--dsw-ease-out-strong); }
 .rpTab { position: relative; } .rpTab[aria-selected='true'] { background: transparent; }
-.rpPane { height: 100%; animation: rp-pane var(--dur-md, 240ms) var(--ease-std, cubic-bezier(0.2, 0, 0, 1)) both; }
+.rpPane { height: 100%; animation: rp-pane var(--dsw-dur-md) var(--dsw-ease-standard) both; }
 @keyframes rp-pane { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rpTabs::before { transition-duration: 1ms !important; } }
 

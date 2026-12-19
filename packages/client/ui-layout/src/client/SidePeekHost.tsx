@@ -1,7 +1,7 @@
 /** Right-hand preview panel over the current page; its body comes from the `shell.peek` slot. */
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  IconChevronLeftOutlineRegular, IconCloseOutlineRegular, lab, SidePeekContext, useModalLayer,
+  IconChevronLeftOutlineRegular, IconCloseOutlineRegular, kit, SidePeekContext, useModalLayer,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsLocale, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { PeekTarget, SidePeekView } from './side-peek.ts'
@@ -32,11 +32,11 @@ export interface SidePeekHostProps {
  */
 export function SidePeekHost(props: SidePeekHostProps) {
   const view = props.useSidePeek(state => state)
-  const resizable = lab.useResizable({ id: 'peek', initial: 440, min: 320, max: 760, edge: 'start', maxRatio: 0.5 })
+  const resizable = kit.useResizable({ id: 'peek', initial: 440, min: 320, max: 760, edge: 'start', maxRatio: 0.5 })
   if (view.target === undefined) return null
   const label = view.crumbs.at(-1)?.label ?? props.trailText('peek.label')
   return (
-    <lab.OverlayPanel
+    <kit.OverlayPanel
       open
       onClose={props.closePeek}
       dockKey={`peek.${view.target.kind}`}
@@ -46,8 +46,8 @@ export function SidePeekHost(props: SidePeekHostProps) {
       label={label}
     >
       <PeekPanel {...props} view={view} target={view.target} />
-      <lab.ResizeHandle edge="start" dragging={resizable.dragging} {...resizable.handleProps} />
-    </lab.OverlayPanel>
+      <kit.ResizeHandle edge="start" dragging={resizable.dragging} {...resizable.handleProps} />
+    </kit.OverlayPanel>
   )
 }
 

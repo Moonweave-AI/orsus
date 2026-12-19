@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Calendar, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon } from './parts.tsx'
 import { actions, storeResultError, useDo, useName, useT, useWork, type Id, type Project, type Task } from './model.tsx'
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 const DAY_MS = 86_400_000
 
@@ -70,8 +70,8 @@ export function DateField(props: { days: number; label: string; onChange: (days:
         <Calendar size={13} aria-hidden="true" />
         <span className={css['tnum']}>{iso}</span>
       </button>
-      <lab.Popover anchor={triggerRef} open={open} onClose={() => { setOpen(false) }} width={248} role="listbox" label={label}>
-        <lab.DatePicker
+      <kit.Popover anchor={triggerRef} open={open} onClose={() => { setOpen(false) }} width={248} role="listbox" label={label}>
+        <kit.DatePicker
           value={iso}
           locale={locale}
           today={new Date(today * DAY_MS)}
@@ -80,7 +80,7 @@ export function DateField(props: { days: number; label: string; onChange: (days:
             setOpen(false)
           }}
         />
-      </lab.Popover>
+      </kit.Popover>
     </>
   )
 }
@@ -109,7 +109,7 @@ export function SaveViewDialog({ draft, onClose, onSaved }: {
   return (
     <Dialog title={t('saveView')} description={t('savesTheCurrentLayoutGrouping')} width={440} closeLabel={t('close')} onClose={onClose}
       dirty={name.trim() !== ''} discard={discardLabels(t)} onSubmit={() => { if (name.trim() !== '') submit() }}
-      footer={<><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" disabled={name.trim() === ''} onClick={submit}>{t('save')}</lab.Button></>}>
+      footer={<><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button><kit.Button v="primary" disabled={name.trim() === ''} onClick={submit}>{t('save')}</kit.Button></>}>
       <QuietField autoFocus value={name} onChange={(v) => { setName(v); setErr('') }} label={t('viewName')} invalid={err !== ''} placeholder={t('viewNameForExampleThis')} maxLength={60} />
       {err !== '' && <Err text={err} />}
     </Dialog>
@@ -137,8 +137,8 @@ export function ManageViewsDialog({ onClose }: { onClose: () => void }) {
               setErr(x => ({ ...x, [v.id]: '' }))
               void d.act(() => actions.renameView({ id: v.id, name: n }))
             }} />
-            <lab.IconButton icon={G.copy} size="xs" label={t('duplicateView')} onClick={() => { void d.act(() => actions.createView({ name: `${v.name[0]} (copy)`, ...(v.layout === undefined ? {} : { layout: v.layout }), ...(v.group === undefined ? {} : { group: v.group }), filters: v.filters ?? {}, q: v.q ?? '' })) }} />
-            <lab.IconButton icon={G.trash} size="xs" label={t('deleteView')} onClick={() => { void d.act(() => actions.deleteView({ id: v.id }), { ok: t('deletedView', { name: v.name[0] }) }) }} />
+            <kit.IconButton icon={G.copy} size="xs" label={t('duplicateView')} onClick={() => { void d.act(() => actions.createView({ name: `${v.name[0]} (copy)`, ...(v.layout === undefined ? {} : { layout: v.layout }), ...(v.group === undefined ? {} : { group: v.group }), filters: v.filters ?? {}, q: v.q ?? '' })) }} />
+            <kit.IconButton icon={G.trash} size="xs" label={t('deleteView')} onClick={() => { void d.act(() => actions.deleteView({ id: v.id }), { ok: t('deletedView', { name: v.name[0] }) }) }} />
           </div>
           {err[v.id] !== undefined && err[v.id] !== '' && <Err text={err[v.id] as string} />}
         </div>
@@ -169,7 +169,7 @@ export function MilestonesDialog({ project: initial, onClose }: { project: Id; o
     <Dialog title={t('milestones')} description={t('milestonesShowOnTheTimeline')} width={560} closeLabel={t('close')} onClose={onClose}>
       <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('project')}>
         {projects.map(p => (
-          <lab.Chip key={p.id} on={pid === p.id} icon={G.folder} onClick={() => { setPid(p.id); setErr('') }}>{p.name[0]}</lab.Chip>
+          <kit.Chip key={p.id} on={pid === p.id} icon={G.folder} onClick={() => { setPid(p.id); setErr('') }}>{p.name[0]}</kit.Chip>
         ))}
       </div>
       <div className={css['pj-lbnew']}>
@@ -177,7 +177,7 @@ export function MilestonesDialog({ project: initial, onClose }: { project: Id; o
           <QuietField value={name} onChange={(v) => { setName(v); setErr('') }} label={t('newMilestoneName')} invalid={err !== ''} placeholder={t('newMilestoneNameEnterTo')} size="sm" />
         </span>
         <DateField days={at} label={t('date')} onChange={setAt} />
-        <lab.Button v="primary" size="sm" icon={Plus} onClick={add}>{t('add')}</lab.Button>
+        <kit.Button v="primary" size="sm" icon={Plus} onClick={add}>{t('add')}</kit.Button>
       </div>
       {err !== '' && <Err text={err} />}
       {list.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('thisProjectHasNoMilestones')}</p>}
@@ -189,7 +189,7 @@ export function MilestonesDialog({ project: initial, onClose }: { project: Id; o
             <CommitField value={m.title[0]} label={t('milestoneName')} onCommit={(nv) => { const v = nv.trim(); if (v !== '') void d.act(() => actions.updateMilestone({ id: m.id, patch: { title: v } })) }} />
             <DateField days={m.at} label={t('date')} onChange={(v) => { void d.act(() => actions.updateMilestone({ id: m.id, patch: { at: v } })) }} />
             <span className={cx(css['t-caption'], css['c3'], css['tnum'])} style={{ minWidth: 70 }}>{t('tasks', { n })}</span>
-            <lab.IconButton icon={G.trash} size="xs" label={t('deleteMilestone')} onClick={() => { void d.act(() => actions.deleteMilestone({ id: m.id }), { ok: t('deletedTasksNoLongerBelong', { p1: m.title[0], n }) }) }} />
+            <kit.IconButton icon={G.trash} size="xs" label={t('deleteMilestone')} onClick={() => { void d.act(() => actions.deleteMilestone({ id: m.id }), { ok: t('deletedTasksNoLongerBelong', { p1: m.title[0], n }) }) }} />
           </div>
         )
       })}
@@ -209,12 +209,12 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Dialog title={t('trash')} description={t('deletedTasksStayInThe')} width={520} closeLabel={t('close')} onClose={onClose}
-        {...(trash.length > 0 ? { footer: <lab.Button v="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</lab.Button> } : {})}>
+        {...(trash.length > 0 ? { footer: <kit.Button v="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</kit.Button> } : {})}>
         {trash.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])} role="status">{t('theTrashIsEmpty')}</p>}
         {trash.map(x => (
           <div key={x.id} className={css['pj-agrow']}>
             <StatusIcon status={x.status} size={14} /><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{x.title[0]}</span>
-            <lab.Button size="xs" v="ghost" icon={RotateCcw} onClick={() => { void d.act(() => actions.restoreTask({ id: x.id }), { ok: t('restored', { id: x.id }) }) }}>{t('restore')}</lab.Button>
+            <kit.Button size="xs" v="ghost" icon={RotateCcw} onClick={() => { void d.act(() => actions.restoreTask({ id: x.id }), { ok: t('restored', { id: x.id }) }) }}>{t('restore')}</kit.Button>
           </div>
         ))}
       </Dialog>
@@ -281,7 +281,7 @@ export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
   return (
     <>
       <Dialog title={t('mergeTasks')} description={t('keepOneTaskTheOther')} width={500} closeLabel={t('close')} onClose={onClose}
-        footer={<><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" icon={Archive} onClick={merge}>{t('merge')}</lab.Button></>}>
+        footer={<><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button><kit.Button v="primary" icon={Archive} onClick={merge}>{t('merge')}</kit.Button></>}>
         <div className={cx(css['col'], css['gap2'])} role="radiogroup" aria-label={t('keepWhich')}>
           {pair.map(x => x !== undefined && (
             <button key={x.id} type="button" role="radio" aria-checked={x.id === into} className={css['pj-pick']} data-on={x.id === into || undefined} onClick={() => { setInto(x.id) }}>
@@ -372,7 +372,7 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
     <>
       <SettingsDialog title={name} onTitle={(v) => { setName(v); setErr('') }} nameLabel={t('projectName')} description={t('tasksMilestones', { n, length: ms.length })} onClose={onClose} closeLabel={t('close')}
         dirty={dirty} discard={discardLabels(t)} size="md"
-        footer={<><span className={css['grow']} /><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button><lab.Button v="primary" kbd="⌘↵" disabled={busy} onClick={save}>{t('save')}</lab.Button></>}
+        footer={<><span className={css['grow']} /><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button><kit.Button v="primary" kbd="⌘↵" disabled={busy} onClick={save}>{t('save')}</kit.Button></>}
         danger={[
           { title: archived ? t('unarchive') : t('archiveProject'), desc: archived ? t('theProjectShowsInPickers') : t('itNoLongerShowsIn'), label: archived ? t('unarchive') : t('archive'),
             onClick: () => {
@@ -384,12 +384,12 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
           { title: t('deleteProject'), desc: t('tasksGoToTheTrash'), label: t('delete2'), onClick: () => { setDel(true) } },
         ]}>
         {err !== '' && <Err text={err} />}
-        <lab.SettingRow layout="stacked" label={t('description')} desc={t('whatTheProjectAchievesAnd')} control={<QuietArea value={descr} onChange={setDescr} rows={2} label={t('description')} placeholder={t('addADescription')} />} />
-        <lab.SettingRow
+        <kit.SettingRow layout="stacked" label={t('description')} desc={t('whatTheProjectAchievesAnd')} control={<QuietArea value={descr} onChange={setDescr} rows={2} label={t('description')} placeholder={t('addADescription')} />} />
+        <kit.SettingRow
           label={t('lead')}
           desc={t('whoAnswersForTheProject')}
           control={(
-            <lab.PersonPicker
+            <kit.PersonPicker
               people={pickerPeople}
               value={lead === '' ? null : lead}
               onChange={(next) => { setLead(next ?? '') }}
@@ -401,11 +401,11 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
             />
           )}
         />
-        <lab.SettingRow
+        <kit.SettingRow
           label={t('members')}
           desc={t('peopleAndAgentsWhoCan')}
           control={(
-            <lab.PersonPicker
+            <kit.PersonPicker
               people={pickerPeople}
               multiple
               value={members}
@@ -416,14 +416,14 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
             />
           )}
         />
-        <lab.SettingRow label={t('health')} control={<lab.Segmented variant="light" aria-label={t('health')} value={health} onChange={setHealth} items={[{ id: 'on', label: t('onTrack') }, { id: 'risk', label: t('atRisk') }, { id: 'off', label: t('attention') }]} />} />
-        <lab.SettingRow label={t('dueDate')} control={<DateField days={due} label={t('dueDate')} onChange={setDue} />} />
+        <kit.SettingRow label={t('health')} control={<kit.Segmented variant="light" aria-label={t('health')} value={health} onChange={setHealth} items={[{ id: 'on', label: t('onTrack') }, { id: 'risk', label: t('atRisk') }, { id: 'off', label: t('attention') }]} />} />
+        <kit.SettingRow label={t('dueDate')} control={<DateField days={due} label={t('dueDate')} onChange={setDue} />} />
       </SettingsDialog>
       {del && (
         <ConfirmDialog title={t('delete2', { p1: p.name[0] })} confirmLabel={t('deleteProject')} cancelLabel={t('cancel')} closeLabel={t('close')} onClose={() => { setDel(false) }} onConfirm={remove}>
           <div className={css['col']} style={{ gap: 12 }}>
             <p style={{ margin: 0 }}>{t('tasksAndMilestonesMilestonesAre', { n, length: ms.length })}</p>
-            <lab.SelectMenu<string> value={dest} ariaLabel={t('whereTasksGo')} onChange={setDest}
+            <kit.SelectMenu<string> value={dest} ariaLabel={t('whereTasksGo')} onChange={setDest}
               options={[{ id: 'trash', label: t('moveToTrashRestorableFor') }, ...others.map(o => ({ id: o.id, label: t('moveTo', { p1: o.name[0] }) }))]} />
           </div>
         </ConfirmDialog>

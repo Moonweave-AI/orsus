@@ -5,7 +5,7 @@ import { Download, FileText, History, RotateCcw, Trash2, Upload } from 'lucide-r
 import {
   Button, ConfirmDialog, CreateDialog, Dialog, IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDatabaseOutlineRegular,
   IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, PropertyPill, QuietField,
-  SettingRow, SettingsDialog, lab,
+  SettingRow, SettingsDialog, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -14,7 +14,7 @@ import { backlinksOf, buildTree, descendantsOf, docIcon, flatten, type TreeNode 
 import type { DocEntity, DocRevision, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, EmptyState, I, Menu, PersonAvatar, PersonPicker, Segmented, SelectMenu } = lab
+const { Badge, EmptyState, I, Menu, PersonAvatar, PersonPicker, Segmented, SelectMenu } = kit
 
 /** Props every dialog shares. */
 export interface DialogProps {
@@ -93,7 +93,7 @@ export function ShareDialog({ t, commands, doc, people, report, onClose }: Dialo
   const [general, setGeneral] = useState<'restricted' | 'workspace' | 'link'>('workspace')
   const [linkRole, setLinkRole] = useState<'view' | 'comment'>('view')
   const owner = doc.by === undefined ? undefined : personOf(people, doc.by)
-  const shareCandidates: readonly lab.PersonPickerItem[] = people
+  const shareCandidates: readonly kit.PersonPickerItem[] = people
     .filter(person => person.id !== doc.by && !doc.shares.some(share => share.who === person.id))
     .map(person => ({
       id: person.id,
@@ -349,7 +349,7 @@ export function ManageTemplatesDialog({ t, report, onClose }: DialogProps): Reac
               label={tpl.title}
               desc={t(tpl.scope === 'space' ? 'tpl.scopeSpace' : 'tpl.scopeMine')}
               control={
-                <lab.IconButton
+                <kit.IconButton
                   icon={Trash2}
                   size="xs"
                   label={t('tpl.delete')}
@@ -767,7 +767,7 @@ export function TrashDialog({ t, lang, now, commands, docs, people, report, onCl
                     {doc.trashedAt === undefined ? '' : ` · ${ago(lang, doc.trashedAt, now)}`}</span></div>
                 {doc.trashedBy === undefined && doc.by === undefined ? null : <PersonAvatar id={person.id} kind={person.kind} name={person.name} avatar={person.avatar} size={20} />}
                 <Button variant="ghost" size="sm" icon={<IconRefreshOutlineRegular size={14} />} onClick={() => { void restore(doc) }}>{orphan(doc) ? t('trash.restoreTop') : t('trash.restore')}</Button>
-                <lab.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('trash.forever')} onClick={() => { setAsking(doc) }} />
+                <kit.IconButton icon={IconTrashOutlineRegular} size="xs" label={t('trash.forever')} onClick={() => { setAsking(doc) }} />
               </div>
             })}
           </div>

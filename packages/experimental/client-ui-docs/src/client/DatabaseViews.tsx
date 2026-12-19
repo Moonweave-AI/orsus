@@ -7,7 +7,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, ChevronRight, FileText, Plus, Send } from 'lucide-react'
-import { EntityRichText, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
 import { personOf } from './people.ts'
 import { docIcon } from './tree.ts'
@@ -17,7 +17,7 @@ import type {
 } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, Button, PersonAvatar, PersonPicker } = lab
+const { Badge, Button, PersonAvatar, PersonPicker } = kit
 
 const CHART_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#ef4444', '#06b6d4', '#84cc16'] as const
 const STATUS_ORDER: readonly DbRowStatus[] = ['todo', 'progress', 'review', 'blocked', 'done']
@@ -733,7 +733,7 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
   const [submitting, setSubmitting] = useState(false)
 
   const customCols = schema.filter(c => !['name', 'status', 'owner', 'date', 'area', 'risk'].includes(c.id))
-  const pickerPeople: readonly lab.PersonPickerItem[] = people.map(p => ({
+  const pickerPeople: readonly kit.PersonPickerItem[] = people.map(p => ({
     id: p.id,
     name: p.name,
     kind: p.kind,

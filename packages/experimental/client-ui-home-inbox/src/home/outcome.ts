@@ -1,5 +1,5 @@
 /** Conversion of workspace store results and cache views into what the Home page reads. */
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityOf, KindView, StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { HomeFields } from './entity.ts'
 import { en, type HomeKey } from './locales.ts'
@@ -29,7 +29,7 @@ export type HomeOutcome =
  * that explains the failure.
  */
 export function outcomeOf(result: StoreResult<unknown>): HomeOutcome {
-  return lab.mapStoreOutcome(result, (reason) => {
+  return kit.mapStoreOutcome(result, (reason) => {
     const key = `reason.${reason.key}`
     return key in en ? key as HomeKey : 'reason.generic'
   })

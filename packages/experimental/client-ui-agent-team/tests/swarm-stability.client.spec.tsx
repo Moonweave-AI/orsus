@@ -11,7 +11,7 @@ import type { SessionStatusSnapshot } from '@moonweaveai/orsus-client-ui-session
 import type { TeamProjection, TeamSpanId } from '@moonweaveai/orsus-experimental-agent-team/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { en as commonEn } from '@moonweaveai/orsus-client-locale/src/locales/en.ts'
 import { en } from '../src/client/locales.ts'
 import {
@@ -669,14 +669,14 @@ describe('ResizeObserver equality guards & AgentAvatar mount stability', () => {
 
   it('keeps AgentAvatar Bot host mounted stably across live token reaction events', () => {
     vi.useFakeTimers()
-    const { container } = render(<lab.AgentAvatar agentId="avatar-stable-1" name="Nova" live presence={false} />)
+    const { container } = render(<kit.AgentAvatar agentId="avatar-stable-1" name="Nova" live presence={false} />)
     const initialBotHost = container.querySelector('[data-bot-live="true"]')
     expect(initialBotHost).not.toBeNull()
 
     for (let i = 0; i < 4; i += 1) {
       act(() => {
         vi.advanceTimersByTime(300)
-        lab.emitAgentEvent('avatar-stable-1', 'token')
+        kit.emitAgentEvent('avatar-stable-1', 'token')
       })
       expect(container.querySelector('[data-bot-live="true"]')).toBe(initialBotHost)
     }

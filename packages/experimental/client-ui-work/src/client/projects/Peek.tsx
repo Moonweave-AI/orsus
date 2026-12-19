@@ -3,7 +3,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ShieldAlert } from 'lucide-react'
-import { EntityRichText, SidePeekContext, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, SidePeekContext, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { ActorName } from './Activity.tsx'
 import { dueTone, fieldSpec, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
@@ -16,7 +16,7 @@ import { useFmtDate, useName, usePersonOf, useT, useWork, type Task } from './mo
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 /** Props of {@link Peek}. */
 export interface PeekProps {
@@ -28,7 +28,7 @@ export interface PeekProps {
   onNav: (dir: 1 | -1) => void
   onOpen: (id: string) => void
   /** Entries of the more menu. */
-  menu?: lab.MenuEntry[] | undefined
+  menu?: kit.MenuEntry[] | undefined
   onManageLabels?: (() => void) | undefined
   onMilestones?: (() => void) | undefined
   /** Opens a workspace document by id or title. */
@@ -47,7 +47,7 @@ export function Peek({
 }: PeekProps) {
   const t = useT(); const work = useWork(); const fmt = useFmtDate()
   const dueText = useDueText(); const name = useName(); const personOf = usePersonOf()
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const isSelf = useCallback((id: string | undefined): boolean => (
     id !== undefined && (id === work.actor || work.selfActors?.has(id) === true)
   ), [work.actor, work.selfActors])
@@ -115,7 +115,7 @@ export function Peek({
   const spec = (k: FieldKind) => fieldSpec(k, x, handlePatch, { t, fmt, people: work.people, projects, name })
   const sel = (k: 'status' | 'prio' | 'project', label: string, display: ReactNode) => {
     const f = spec(k)
-    return <lab.InlineProperty kind="select" label={label} value={f.value[0] as string} options={f.options} onChange={f.set} display={display} />
+    return <kit.InlineProperty kind="select" label={label} value={f.value[0] as string} options={f.options} onChange={f.set} display={display} />
   }
   const copyLink = (): void => {
     void navigator.clipboard.writeText(`#/projects/${x.id}`)
@@ -123,12 +123,12 @@ export function Peek({
   }
   const menuNode = menu === undefined
     ? undefined
-    : <lab.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} />} items={menu} />
+    : <kit.Menu align="end" label={t('moreMenu')} trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('moreMenu')} onClick={onClick} />} items={menu} />
   const embeddedActions = embedded ? (
     <span className={cx(css['row'], css['gap1'])}>
-      <lab.IconButton icon={G.up} size="xs" label={t('previous')} onClick={() => { onNav(-1) }} />
-      <lab.IconButton icon={G.down} size="xs" label={t('next')} onClick={() => { onNav(1) }} />
-      <lab.IconButton icon={G.copy} size="xs" label={t('copyLink')} onClick={copyLink} />
+      <kit.IconButton icon={G.up} size="xs" label={t('previous')} onClick={() => { onNav(-1) }} />
+      <kit.IconButton icon={G.down} size="xs" label={t('next')} onClick={() => { onNav(1) }} />
+      <kit.IconButton icon={G.copy} size="xs" label={t('copyLink')} onClick={copyLink} />
       {menuNode}
     </span>
   ) : null
@@ -140,20 +140,20 @@ export function Peek({
       <div className={cx(css['col'])} style={{ gap: 0 }}>
         <div className={cx(css['row'], css['gap2'])}>
           <span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span>
-          {isBlockedVisible && <lab.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</lab.Badge>}
-          {x.status === 'canceled' && <lab.Badge>{t('canceled')}</lab.Badge>}
+          {isBlockedVisible && <kit.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</kit.Badge>}
+          {x.status === 'canceled' && <kit.Badge>{t('canceled')}</kit.Badge>}
           <span className={css['grow']} />
           {x.by !== undefined && <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])}>{t('createdBy2')} <ActorName id={x.by} /></span>}
           {embedded && headerHost === null && embeddedActions}
         </div>
         {x.canceledReason !== undefined && x.canceledReason !== '' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('canceledBecause')}<EntityRichText text={x.canceledReason} /></p>}
-        <lab.InlineText as="h2" className={cx(css['t-title'], css['pj-ptitle'])} value={x.title[0]} placeholder={t('taskTitle')} ariaLabel={t('taskTitle')}
+        <kit.InlineText as="h2" className={cx(css['t-title'], css['pj-ptitle'])} value={x.title[0]} placeholder={t('taskTitle')} ariaLabel={t('taskTitle')}
           onCommit={(v) => { const n = v.trim().slice(0, 200); if (n !== '' && n !== x.title[0]) handlePatch({ title: [n, n] }) }} />
-        <lab.PropertyGrid>
+        <kit.PropertyGrid>
           {sel('status', t('status'), <span className={cx(css['row'], css['gap2'])}><StatusIcon status={x.status} /><span>{statusLabel(t, x.status)}</span></span>)}
           {sel('prio', t('priority'), <span className={cx(css['row'], css['gap2'])}><PrioIcon prio={x.prio} /><span>{prioLabel(t, x.prio)}</span></span>)}
-          <lab.PropertyRow label={t('assignee')}>
-            <lab.PersonPicker
+          <kit.PropertyRow label={t('assignee')}>
+            <kit.PersonPicker
               people={work.people.map(person => ({
                 id: person.id,
                 name: name(person),
@@ -168,32 +168,32 @@ export function Peek({
               ariaLabel={t('assignee')}
               trigger={({ ref, onClick, open }) => (
                 <button ref={ref} type="button" className={css['pj-ipval']} aria-haspopup="listbox" aria-expanded={open} onClick={onClick}>
-                  <span className={cx(css['row'], css['gap2'])}><Who id={x.assignee} size={20} live /><span>{p === undefined ? t('unassigned') : name(p)}</span>{p?.kind === 'agent' && <lab.Badge>{t('agent2')}</lab.Badge>}</span>
+                  <span className={cx(css['row'], css['gap2'])}><Who id={x.assignee} size={20} live /><span>{p === undefined ? t('unassigned') : name(p)}</span>{p?.kind === 'agent' && <kit.Badge>{t('agent2')}</kit.Badge>}</span>
                 </button>
               )}
             />
-          </lab.PropertyRow>
-          <lab.InlineProperty kind="date" label={t('dueDate')} value={x.due === null ? null : isoOf(work.today, x.due)} locale={work.locale}
+          </kit.PropertyRow>
+          <kit.InlineProperty kind="date" label={t('dueDate')} value={x.due === null ? null : isoOf(work.today, x.due)} locale={work.locale}
             onChange={(v) => { handlePatch({ due: v === null ? null : offsetOf(work.today, v) }) }}
             display={x.due === null ? <span className={css['c3']}>{t('setDate')}</span> : <span className={cx(css['pj-due'], css['tnum'])} data-tone={dueTone(x.due, x.status)} style={{ padding: 0 }}>{dueText(x.due)}</span>} />
-          {sel('project', t('project'), <span className={cx(css['row'], css['gap2'])}><lab.I icon={projectIcon(x.project)} size={16} /><span>{project === undefined ? x.project : project.name[0]}</span></span>)}
-          <lab.PropertyRow label={t('labels')}>
+          {sel('project', t('project'), <span className={cx(css['row'], css['gap2'])}><kit.I icon={projectIcon(x.project)} size={16} /><span>{project === undefined ? x.project : project.name[0]}</span></span>)}
+          <kit.PropertyRow label={t('labels')}>
             <LabelPicker value={x.labels} onChange={(v) => { handlePatch({ labels: v }) }} onManage={onManageLabels}
               trigger={({ ref, onClick, open }) => (
                 <button ref={ref} type="button" className={css['pj-ipval']} aria-haspopup="listbox" aria-expanded={open} onClick={onClick}>
                   {x.labels.length > 0 ? <span className={css['pj-ipchips']}>{x.labels.map(k => <LabelChip key={k} id={k} />)}</span> : <span className={css['c4']}>{t('addLabels')}</span>}
                 </button>
               )} />
-          </lab.PropertyRow>
-          <lab.InlineProperty kind="select" label={t('milestone')} value={x.milestone ?? 'none'} placeholder={t('none')}
+          </kit.PropertyRow>
+          <kit.InlineProperty kind="select" label={t('milestone')} value={x.milestone ?? 'none'} placeholder={t('none')}
             options={[{ id: 'none', label: t('noMilestone') }, ...milestones.map(m => ({ id: m.id, label: m.title[0], sub: fmt(m.at) })), { id: '__new', label: t('newMilestone'), icon: G.plus }]}
             onChange={(v) => { if (v === '__new') onMilestones?.(); else handlePatch({ milestone: v === 'none' ? null : v }) }}
             display={ms === undefined ? <span className={css['c3']}>{t('none')}</span> : <span className={cx(css['row'], css['gap2'])}><span className={css['pj-diamond']} />{ms.title[0]}</span>} />
-          <lab.InlineProperty kind="number" label={t('estimate')} value={x.est ?? null} unit={t('pts')} onChange={(v) => { handlePatch({ est: v }) }} placeholder={t('setEstimate')} />
-        </lab.PropertyGrid>
+          <kit.InlineProperty kind="number" label={t('estimate')} value={x.est ?? null} unit={t('pts')} onChange={(v) => { handlePatch({ est: v }) }} placeholder={t('setEstimate')} />
+        </kit.PropertyGrid>
         <TaskRunCard task={x} onPatch={handlePatch} openDoc={openDoc} />
         <h3 className={cx(css['pj-sh'], css['t-ui'], css['c1'])}>{t('description')}</h3>
-        <lab.InlineText multiline className={cx(css['t-body'], css['c2'], css['pj-desc'])} value={x.desc === undefined ? '' : x.desc[0]} placeholder={t('addADescription')} ariaLabel={t('description')}
+        <kit.InlineText multiline className={cx(css['t-body'], css['c2'], css['pj-desc'])} value={x.desc === undefined ? '' : x.desc[0]} placeholder={t('addADescription')} ariaLabel={t('description')}
           onCommit={(v) => { if (v !== (x.desc?.[0] ?? '')) handlePatch({ desc: [v, v] }) }} />
         <Subtasks task={x} onPatch={handlePatch} />
         <RelationsEditor task={x} all={all} onPatch={handlePatch} onOpen={onOpen} />
@@ -204,11 +204,11 @@ export function Peek({
   )
   if (embedded) return body
   return (
-    <lab.PeekFrame onPrev={() => { onNav(-1) }} onNext={() => { onNav(1) }} onCopy={copyLink}
+    <kit.PeekFrame onPrev={() => { onNav(-1) }} onNext={() => { onNav(1) }} onCopy={copyLink}
       onClose={onClose}
       actions={menuNode}
-      footer={<lab.KeyHintBar hints={[{ keys: ['J', 'K'], label: t('move') }, { keys: ['Esc'], label: t('close') }]} />}>
+      footer={<kit.KeyHintBar hints={[{ keys: ['J', 'K'], label: t('move') }, { keys: ['Esc'], label: t('close') }]} />}>
       {body}
-    </lab.PeekFrame>
+    </kit.PeekFrame>
   )
 }

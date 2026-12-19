@@ -7,15 +7,15 @@
   box-sizing: border-box;
   width: 100%;
   margin-inline: 0;
-  padding: 0 var(--dsx-page-pad, 24px) 48px;
+  padding: 0 var(--dsw-page-pad, 24px) 48px;
 }
 
 .content {
-  max-width: calc(var(--dsx-content-w) + var(--dsx-page-pad, 24px) * 2);
+  max-width: calc(var(--dsw-chat-max) + var(--dsw-page-pad, 24px) * 2);
 }
 
 .wide {
-  max-width: calc(var(--dsx-wide-w) + var(--dsx-page-pad, 24px) * 2);
+  max-width: calc(var(--dsw-page-max) + var(--dsw-page-pad, 24px) * 2);
 }
 
 .full {
@@ -35,6 +35,6 @@
 
 @media (max-width: 760px) {
   .page {
-    --dsx-page-pad: 16px;
+    --dsw-page-pad: 16px;
   }
 }

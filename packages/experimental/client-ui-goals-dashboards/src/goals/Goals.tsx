@@ -4,7 +4,7 @@ import {
   ConfirmDialog, EntityRichText, IconArchiveOutlineRegular, IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
-  IconTrashOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab,
+  IconTrashOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -136,7 +136,7 @@ export function Goals({
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [sort, setSort] = useState<SortKey>('due')
-  const [expanded, setExpanded] = lab.useRemembered<string[]>('goals.expanded', EMPTY_EXPANDED)
+  const [expanded, setExpanded] = kit.useRemembered<string[]>('goals.expanded', EMPTY_EXPANDED)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false)
@@ -212,7 +212,7 @@ export function Goals({
   const deleting = goals.find(goal => goal.id === deletingId)
   const order = [...active, ...(doneOpen ? done : []), ...(archOpen ? archived : [])].map(goal => goal.id)
 
-  const listRef = lab.useFlip<HTMLDivElement>(
+  const listRef = kit.useFlip<HTMLDivElement>(
     `${goals.map(item => `${item.id}${item.archived === true ? 'a' : ''}`).join()}|${filter}|${mine}|${sort}|${query}`,
   )
 
@@ -407,7 +407,7 @@ export function Goals({
     const lastCheckIn = goal.checkins.find(item => !item.draft)
     const lastAuthor = lastCheckIn === undefined ? undefined : personOf(lastCheckIn.who)
     const hasDraft = goal.checkins.some(item => item.draft === true)
-    const avatars: readonly lab.AvatarStackPerson[] = [
+    const avatars: readonly kit.AvatarStackPerson[] = [
       ...goal.owner === null ? [] : [{
         id: goal.owner,
         name: displayName(goal.owner),
@@ -436,7 +436,7 @@ export function Goals({
             <div className={`${css.row} ${css.gap2}`}>
               <span className={`${css.ui} ${css.c1} ${css.trunc} ${css.goalTitle}`}>{goal.title}</span>
               {h !== 'on' && <HealthBadge t={t} health={h} />}
-              {hasDraft && <lab.Badge v="warning">{t('checkIn.hasDraft')}</lab.Badge>}
+              {hasDraft && <kit.Badge v="warning">{t('checkIn.hasDraft')}</kit.Badge>}
             </div>
             <span className={`${css.caption} ${css.c3} ${css.trunc}`}>
               {t('row.subtitle', {
@@ -449,7 +449,7 @@ export function Goals({
           </div>
           {avatars.length > 0 && (
             <span className={css.avWrap} aria-label={t('participants.label')}>
-              <lab.AvatarStack people={avatars} size={24} max={4} />
+              <kit.AvatarStack people={avatars} size={24} max={4} />
             </span>
           )}
           <span className={css.prog}>
@@ -462,9 +462,9 @@ export function Goals({
           {nextKr !== undefined
             ? <KrLine kr={nextKr} health={h} />
             : <div className={`${css.caption} ${css.c3} ${css.noKr}`}>{t('kr.noneShort')}</div>}
-          <lab.Collapse open={open}>
+          <kit.Collapse open={open}>
             {goal.krs.filter(kr => kr.id !== nextKr?.id).map(kr => <KrLine key={kr.id} kr={kr} health={h} />)}
-          </lab.Collapse>
+          </kit.Collapse>
           {goal.krs.length > 1 && (
             <button type="button" className={css.more} aria-expanded={open}
               onClick={() => { setExpanded(open ? expanded.filter(id => id !== goal.id) : [...expanded, goal.id]) }}>
@@ -484,7 +484,7 @@ export function Goals({
             </span>
             {lastCheckIn !== undefined && (
               <span className={`${css.footLast} ${css.trunc}`}>
-                <lab.PersonAvatar id={lastCheckIn.who} kind={lastAuthor?.kind ?? 'human'} name={displayName(lastCheckIn.who)} avatar={lastAuthor?.avatar} online={lastAuthor?.online} size={16} />
+                <kit.PersonAvatar id={lastCheckIn.who} kind={lastAuthor?.kind ?? 'human'} name={displayName(lastCheckIn.who)} avatar={lastAuthor?.avatar} online={lastAuthor?.online} size={16} />
                 <span className={`${css.grow} ${css.trunc}`}><EntityRichText text={lastCheckIn.text} interactive={false} /></span>
                 <span className={css.tnum}>{agoText(t, lastCheckIn.at, currentTime)}</span>
               </span>
@@ -502,10 +502,10 @@ export function Goals({
 
   return (
     <div className={css.shell}>
-      <lab.PageFrame
+      <kit.PageFrame
         width="wide"
         footer={view.status === 'ready' ? (
-          <lab.KeyHintBar hints={[
+          <kit.KeyHintBar hints={[
             { keys: ['J', 'K'], label: t('hint.nav') },
             { keys: ['↵'], label: t('hint.open') },
             ...readOnly ? [] : [{ keys: ['N'], label: t('hint.new') }],
@@ -513,25 +513,25 @@ export function Goals({
         ) : null}
       >
         <div className={css.page}>
-          <lab.PageHeader title={t('panel')} desc={desc}
+          <kit.PageHeader title={t('panel')} desc={desc}
             actions={(
               <>
                 {view.status === 'ready' && (
-                  <lab.Dropdown align="end" width={200} label={t('more')}
+                  <kit.Dropdown align="end" width={200} label={t('more')}
                     trigger={({ ref, onClick, open, ...aria }) => (
-                      <lab.Button icon={IconEllipsisOutlineRegular} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
+                      <kit.Button icon={IconEllipsisOutlineRegular} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
                     )}>
                     {close => (
                       <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); exportCsv() }}>
                         <IconDownloadOutlineRegular size={14} /><span className={css.grow}>{t('exportCsv')}</span>
                       </button>
                     )}
-                  </lab.Dropdown>
+                  </kit.Dropdown>
                 )}
                 {!readOnly && (
-                  <lab.Button v="primary" icon={IconPlusOutlineRegular} kbd="N" onClick={() => { setCreating(true) }}>
+                  <kit.Button v="primary" icon={IconPlusOutlineRegular} kbd="N" onClick={() => { setCreating(true) }}>
                     {t('newGoal')}
-                  </lab.Button>
+                  </kit.Button>
                 )}
               </>
             )} />
@@ -544,20 +544,20 @@ export function Goals({
               {searchOpen || query !== ''
                 ? (
                   <div className={css.searchBox}>
-                    <lab.I icon={IconSearchOutlineRegular} />
+                    <kit.I icon={IconSearchOutlineRegular} />
                     <input autoFocus value={query} onChange={(event) => { setQuery(event.target.value) }}
                       onBlur={() => { if (query === '') setSearchOpen(false) }}
                       aria-label={t('search')} placeholder={t('search.placeholder')} />
                   </div>
                 )
-                : <lab.IconButton icon={IconSearchOutlineRegular} label={t('search')} onClick={() => { setSearchOpen(true) }} />}
+                : <kit.IconButton icon={IconSearchOutlineRegular} label={t('search')} onClick={() => { setSearchOpen(true) }} />}
 
-              <lab.Dropdown align="end" width={220} label={t('filter.label')}
+              <kit.Dropdown align="end" width={220} label={t('filter.label')}
                 trigger={({ ref, onClick, open, ...aria }) => (
-                  <lab.Button v={activeFilterCount > 0 ? 'secondary' : 'ghost'} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>
+                  <kit.Button v={activeFilterCount > 0 ? 'secondary' : 'ghost'} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>
                     {t('filter.label')}{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
-                    <lab.I icon={IconChevronDownOutlineRegular} size={12} />
-                  </lab.Button>
+                    <kit.I icon={IconChevronDownOutlineRegular} size={12} />
+                  </kit.Button>
                 )}>
                 {close => (
                   <>
@@ -592,22 +592,22 @@ export function Goals({
                     ))}
                   </>
                 )}
-              </lab.Dropdown>
+              </kit.Dropdown>
             </div>
           )}
 
           {view.status === 'error' && (
-            <lab.ErrorState title={t('error.load')} desc={t('error.loadDesc')} retryLabel={t('retry')} onRetry={reload} />
+            <kit.ErrorState title={t('error.load')} desc={t('error.loadDesc')} retryLabel={t('retry')} onRetry={reload} />
           )}
 
           {view.status === 'loading' && (
             <div className={css.col} style={{ gap: 18, marginTop: 8 }} aria-busy="true" aria-label={t('loading')}>
-              <lab.SkeletonRows n={3} avatar={16} label={t('loading')} />
+              <kit.SkeletonRows n={3} avatar={16} label={t('loading')} />
             </div>
           )}
 
           {view.status === 'ready' && goals.length === 0 && (
-            <lab.EmptyState icon={IconGoalOutlineRegular} title={t('empty')} desc={t('empty.desc')} />
+            <kit.EmptyState icon={IconGoalOutlineRegular} title={t('empty')} desc={t('empty.desc')} />
           )}
 
           {view.status === 'ready' && goals.length > 0 && (
@@ -616,9 +616,9 @@ export function Goals({
               {active.length > 0
                 ? active.map(goal => <Fragment key={goal.id}>{renderRow(goal)}</Fragment>)
                 : done.length === 0 && archived.length === 0 && (
-                  <lab.EmptyState icon={IconSearchOutlineRegular} title={t('emptyFiltered')} desc={t('emptyFiltered.desc')}
+                  <kit.EmptyState icon={IconSearchOutlineRegular} title={t('emptyFiltered')} desc={t('emptyFiltered.desc')}
                     action={(
-                      <lab.Button onClick={() => { setFilter('all'); setMine(false); setQuery('') }}>{t('clearFilter')}</lab.Button>
+                      <kit.Button onClick={() => { setFilter('all'); setMine(false); setQuery('') }}>{t('clearFilter')}</kit.Button>
                     )} />
                 )}
 
@@ -630,7 +630,7 @@ export function Goals({
                       <span>{t('group.done')}</span>
                       <span className={css.tnum}>{done.length}</span>
                     </button>
-                    {!readOnly && <lab.Button size="xs" v="ghost" onClick={archiveDone}>{t('archiveAll')}</lab.Button>}
+                    {!readOnly && <kit.Button size="xs" v="ghost" onClick={archiveDone}>{t('archiveAll')}</kit.Button>}
                   </div>
                   {doneOpen && done.map(goal => <Fragment key={goal.id}>{renderRow(goal)}</Fragment>)}
                 </>
@@ -651,20 +651,20 @@ export function Goals({
             </div>
           )}
         </div>
-      </lab.PageFrame>
+      </kit.PageFrame>
 
-      <lab.OverlayPanel open={selected !== undefined} onClose={() => { setSelectedId(null) }} dockKey="peek.goals" label={t('peek.label')}>
+      <kit.OverlayPanel open={selected !== undefined} onClose={() => { setSelectedId(null) }} dockKey="peek.goals" label={t('peek.label')}>
         {selected !== undefined && (() => {
           const selectedOps = opsFor(selected)
           return (
-            <lab.PeekFrame
+            <kit.PeekFrame
               onClose={() => { setSelectedId(null) }}
               onPrev={() => { stepSelected(-1) }}
               onNext={() => { stepSelected(1) }}
               actions={!readOnly ? (
-                <lab.Dropdown align="end" width={210} label={t('moreActions')}
+                <kit.Dropdown align="end" width={210} label={t('moreActions')}
                   trigger={({ ref, onClick, open, ...aria }) => (
-                    <lab.IconButton {...aria} ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={t('moreActions')} aria-expanded={open} onClick={onClick} />
+                    <kit.IconButton {...aria} ref={ref} icon={IconEllipsisOutlineRegular} size="xs" label={t('moreActions')} aria-expanded={open} onClick={onClick} />
                   )}>
                   {close => (
                     <>
@@ -680,10 +680,10 @@ export function Goals({
                       </button>
                     </>
                   )}
-                </lab.Dropdown>
+                </kit.Dropdown>
               ) : undefined}
               footer={(
-                <lab.KeyHintBar hints={[
+                <kit.KeyHintBar hints={[
                   { keys: ['J', 'K'], label: t('hint.nav') },
                   { keys: ['Esc'], label: t('close') },
                 ]} />
@@ -694,10 +694,10 @@ export function Goals({
                 people={aux.people}
                 personOf={personOf} nameOf={displayName} projects={aux.projects} approvals={aux.approvals}
                 activity={activity} onOpenProject={openProject} ops={selectedOps} />
-            </lab.PeekFrame>
+            </kit.PeekFrame>
           )
         })()}
-      </lab.OverlayPanel>
+      </kit.OverlayPanel>
 
       {creating && (
         <NewGoalDialog t={t} people={aux.people} defaultOwner={effectiveViewerId ?? null} existingTitles={goals.map(goal => goal.title)}

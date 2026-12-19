@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { CalendarOff, ChevronRight } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Ops } from './ListView.tsx'
 import { projectIcon, StatusIcon, Who } from './parts.tsx'
 import { useFmtDate, useT, useWork, type Project, type Task } from './model.tsx'
 import { formatDay } from '../model.ts'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 const R0 = -11
 const R1 = 46
 const ROW = 36
@@ -90,7 +90,7 @@ export function TimelineView({ tasks, ops, peekId, zoom }: { tasks: readonly Tas
                 const open = !closed.has(p.id)
                 return (
                   <button key={r.key} type="button" className={cx(css['pj-tl-label'], css['pj-tl-proj'])} style={{ top: r.y }} aria-expanded={open} onClick={() => { const next = new Set(closed); if (open) next.add(p.id); else next.delete(p.id); setClosed(next) }}>
-                    <span className={css['pj-chev']} data-open={open}><ChevronRight size={12} /></span><lab.I icon={projectIcon(p.id)} size={16} /><span className={cx(css['t-ui'], css['c1'], css['trunc'], css['grow'])}>{p.name[0]}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{done}/{own.length}</span>
+                    <span className={css['pj-chev']} data-open={open}><ChevronRight size={12} /></span><kit.I icon={projectIcon(p.id)} size={16} /><span className={cx(css['t-ui'], css['c1'], css['trunc'], css['grow'])}>{p.name[0]}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{done}/{own.length}</span>
                   </button>
                 )
               }

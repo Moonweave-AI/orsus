@@ -30,7 +30,7 @@
 .language {
   color: var(--dsw-alias-label-tertiary);
   flex: none;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
 }
 
 .title {

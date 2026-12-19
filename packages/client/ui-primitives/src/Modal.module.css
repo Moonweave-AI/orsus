@@ -8,25 +8,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(24px, var(--dsh-frame-overlay-top, 24px)) 24px;
+  padding: max(24px, var(--dsw-frame-overlay-top, 24px)) 24px;
 }
 
 .mask {
   position: absolute;
-  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  inset: var(--dsw-frame-chrome-top, 0px) 0 0;
   background: var(--dsw-alias-bg-mask-1);
 }
 
 .root[data-placement='end'] {
-  padding: var(--dsh-frame-chrome-top, 0px) 0 0;
+  padding: var(--dsw-frame-chrome-top, 0px) 0 0;
   justify-content: flex-end;
 }
 
 .root[data-placement='end'] .dialog {
   height: 100%;
-  width: min(100%, var(--ds-sheet-w, 440px));
+  width: min(100%, var(--dsw-sheet-w, 440px));
   border-radius: 0;
-  border-inline-start: 1px solid var(--dsx-hairline);
+  border-inline-start: 1px solid var(--dsw-border-subtle);
 }
 
 .root[data-placement='end'] .content,
@@ -52,7 +52,7 @@
 .inline .description {
   margin: 0;
   padding: 0 24px 12px;
-  font: var(--dsx-type-meta);
+  font: var(--dsw-type-caption);
 }
 
 .root[data-placement='end'] .body,
@@ -63,14 +63,14 @@
   padding: 20px 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 0.5px solid var(--dsx-hairline);
+  border-top: 0.5px solid var(--dsw-border-subtle);
 }
 
 .root[data-placement='end'] .footer,
 .inline .footer {
   padding: 14px 24px max(16px, env(safe-area-inset-bottom));
-  border-top: 0.5px solid var(--dsx-hairline);
-  background: color-mix(in srgb, var(--dsx-sunken) 50%, transparent);
+  border-top: 0.5px solid var(--dsw-border-subtle);
+  background: color-mix(in srgb, var(--dsw-bg-sunken) 50%, transparent);
 }
 
 @media (max-width: 639px) {
@@ -94,7 +94,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--dsx-surface);
+  background: var(--dsw-bg-surface);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -108,12 +108,12 @@
 
 .root[data-placement='palette'] {
   align-items: flex-start;
-  padding: max(var(--dsh-frame-overlay-top, 0px), min(14vh, 120px)) 16px 24px;
+  padding: max(var(--dsw-frame-overlay-top, 0px), min(14vh, 120px)) 16px 24px;
 }
 
 @media (max-width: 760px) {
   .root[data-placement='palette'] {
-    padding-top: max(var(--dsh-frame-overlay-top, 0px), 8vh);
+    padding-top: max(var(--dsw-frame-overlay-top, 0px), 8vh);
   }
 }
 
@@ -121,7 +121,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--dsx-scrim);
+  background: var(--dsw-scrim);
   animation: maskIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-standard, ease);
 }
 
@@ -140,7 +140,7 @@
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-bg-elevated);
   color: var(--dsw-alias-label-primary);
-  box-shadow: var(--dsx-elevation-dialog), var(--dsx-sh-inset);
+  box-shadow: var(--dsw-shadow-dialog), var(--dsw-elevation-inset);
   animation: dialogIn var(--dsw-dur-move-fast, 150ms) var(--dsw-ease-out, ease-out);
 }
 
@@ -186,8 +186,8 @@
   min-inline-size: 0;
   margin: 2px 0 0;
   overflow-wrap: anywhere;
-  font: var(--dsx-type-section);
-  letter-spacing: var(--dsx-track-section);
+  font: var(--dsw-type-heading);
+  letter-spacing: var(--dsw-track-section);
   color: var(--dsw-alias-label-primary);
 }
 
@@ -196,15 +196,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--dsx-h-md);
-  height: var(--dsx-h-md);
+  width: var(--dsw-control-h-md);
+  height: var(--dsw-control-h-md);
   margin-top: -3px;
   border: none;
   border-radius: var(--dsw-radius-md);
   background: transparent;
   cursor: pointer;
   color: var(--dsw-alias-label-secondary);
-  transition: background-color var(--dsx-dur-instant) var(--dsx-ease-standard), color var(--dsx-dur-instant) var(--dsx-ease-standard);
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .close:hover {
@@ -220,7 +220,7 @@
 .description {
   margin: 4px 0 0;
   padding: 0 28px;
-  font: var(--dsx-type-ui-regular);
+  font: var(--dsw-type-label-regular);
   color: var(--dsw-alias-label-secondary);
 }
 

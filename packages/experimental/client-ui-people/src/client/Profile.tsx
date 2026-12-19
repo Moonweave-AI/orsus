@@ -1,6 +1,6 @@
 /** Agent profile: transactional draft editor for overview, permission mode, duties, and activity. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Dialog, IconTrashOutlineRegular, SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, IconTrashOutlineRegular, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { Activity } from './Activity.tsx'
 import {
   PurgeDialog,
@@ -19,7 +19,7 @@ import css from './Org.module.css'
 const {
   AgentAvatarPicker, Button, IconButton, PersonAvatar, SelectMenu,
   SettingCard, SettingItem, SettingRow, Switch, TextField,
-} = lab
+} = kit
 
 /** Section tabs available in {@link AgentProfile}. */
 export type AgentProfileTab = 'overview' | 'permissions' | 'duties' | 'activity'
@@ -280,7 +280,7 @@ export function AgentProfile({
         finishOutcome(outcome, t('profile.saved'))
         return false
       }
-      if (avatarChanged) lab.setAgentLook(agent.id, draft.avatar)
+      if (avatarChanged) kit.setAgentLook(agent.id, draft.avatar)
       const committed: AgentDraft = {
         ...baseline,
         ...(nameChanged ? { name: trimmedName } : {}),

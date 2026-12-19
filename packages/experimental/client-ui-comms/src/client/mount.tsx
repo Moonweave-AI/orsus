@@ -2,7 +2,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
-import { IconInboxOutlineRegular, IconMessagesOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconInboxOutlineRegular, IconMessagesOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
@@ -298,7 +298,7 @@ function EmptyDockSeat(): null {
 
 const MESSAGES_PROFILE_BUNDLE = '@moonweaveai/orsus-experimental-messages-profile'
 
-function activityOfPerson(person: PersonEntity): lab.Activity {
+function activityOfPerson(person: PersonEntity): kit.Activity {
   if (person.status === 'retired') return 'offline'
   const raw = person as PersonEntity & { readonly paused?: unknown; readonly state?: unknown }
   if (raw.paused === true) return 'paused'
@@ -765,7 +765,7 @@ export function apply(ctx: ClientContext): void {
   }, SessionChrome))
   // Global reactive agent activity bridge: mirror workspace persons, open inbox items, and live session status into animated avatars.
   ctx.effect(() => {
-    const previous = new Map<string, lab.Activity>()
+    const previous = new Map<string, kit.Activity>()
     const uiSession = ctx.get('uiSession') as UiSessionStatusFace | undefined
     const statusSource = uiSession?.sessionStatus
     const syncActivity = (): void => {
@@ -792,20 +792,20 @@ export function apply(ctx: ClientContext): void {
           else if (live.running === true) runningAgents.add(agent)
         }
       }
-      const syncOne = (id: string, next: lab.Activity): void => {
+      const syncOne = (id: string, next: kit.Activity): void => {
         const prev = previous.get(id)
         if (prev === next) return
         previous.set(id, next)
-        if (next === 'approval') lab.emitAgentEvent(id, 'approval-asked')
+        if (next === 'approval') kit.emitAgentEvent(id, 'approval-asked')
         else if (next === 'idle' && (prev === 'thinking' || prev === 'tool' || prev === 'reading' || prev === 'writing')) {
-          lab.emitAgentEvent(id, 'done')
+          kit.emitAgentEvent(id, 'done')
         } else {
-          lab.setAgentActivity(id, next)
+          kit.setAgentActivity(id, next)
         }
       }
       for (const person of people) {
         if (person.kind !== 'agent') continue
-        const next: lab.Activity = person.status === 'retired'
+        const next: kit.Activity = person.status === 'retired'
           ? 'offline'
           : waitingAgents.has(person.id)
             ? 'approval'
@@ -817,7 +817,7 @@ export function apply(ctx: ClientContext): void {
       if (waitingAgents.has(BUILTIN_SESSION_AGENT_ID)
         || runningAgents.has(BUILTIN_SESSION_AGENT_ID)
         || previous.has(BUILTIN_SESSION_AGENT_ID)) {
-        const next: lab.Activity = waitingAgents.has(BUILTIN_SESSION_AGENT_ID)
+        const next: kit.Activity = waitingAgents.has(BUILTIN_SESSION_AGENT_ID)
           ? 'approval'
           : runningAgents.has(BUILTIN_SESSION_AGENT_ID)
             ? 'thinking'

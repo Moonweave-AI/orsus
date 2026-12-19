@@ -16,7 +16,7 @@ import {
   IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular,
   IconEnhanceOutlineRegular,
-  EmptyState, Modal, MenuSurface, Toast, lab,
+  EmptyState, Modal, MenuSurface, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { parseQuery } from './filter.ts'
@@ -163,14 +163,14 @@ export function CommandPalette({
           onKeyDown={onKeyDown}
         />
         <span className={css.scopeControl}>
-          <lab.Segmented
+          <kit.Segmented
             items={scopeItems}
             value={activeTab}
             onChange={changeTab}
             aria-label={t('aria.filters')}
           />
         </span>
-        <lab.IconButton icon={IconCloseOutlineRegular} label={t('hint.close')} size="xs" onClick={close} />
+        <kit.IconButton icon={IconCloseOutlineRegular} label={t('hint.close')} size="xs" onClick={close} />
       </div>
 
       {mode !== null ? (
@@ -198,7 +198,7 @@ export function CommandPalette({
                       title={state.searching ? t('searching') : t('empty.title')}
                       body={state.searching ? undefined : t('empty.description')}
                       action={!state.searching && (state.query !== '' || state.filter !== 'all')
-                        ? <lab.Button size="xs" v="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</lab.Button>
+                        ? <kit.Button size="xs" v="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</kit.Button>
                         : undefined}
                     />
                   </div>

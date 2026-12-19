@@ -6,8 +6,8 @@
   flex-direction: column;
   gap: var(--dsw-space-2);
   min-width: 0;
-  margin: 0 calc(var(--dsx-page-pad, 24px) * -1) var(--dsw-space-2);
-  padding: var(--dsw-space-5) var(--dsx-page-pad, 24px) var(--dsw-space-3);
+  margin: 0 calc(var(--dsw-page-pad, 24px) * -1) var(--dsw-space-2);
+  padding: var(--dsw-space-5) var(--dsw-page-pad, 24px) var(--dsw-space-3);
   background: var(--dsw-bg-surface);
   box-shadow: 0 1px 0 transparent;
   transition: box-shadow var(--dsw-dur-color) var(--dsw-ease-standard);
@@ -61,8 +61,8 @@
 }
 
 .tabs {
-  margin: 0 calc(var(--dsx-page-pad, 24px) * -1) calc(var(--dsw-space-3) * -1);
-  padding: 0 var(--dsx-page-pad, 24px);
+  margin: 0 calc(var(--dsw-page-pad, 24px) * -1) calc(var(--dsw-space-3) * -1);
+  padding: 0 var(--dsw-page-pad, 24px);
 }
 
 @media (max-width: 767.98px) {

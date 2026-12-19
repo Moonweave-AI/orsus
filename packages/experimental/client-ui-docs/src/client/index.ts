@@ -10,7 +10,7 @@ import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import { createDerivedStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityBase, KindView, Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { createHostDocsAiRunner } from './ai-runner.ts'
 import { DocsController } from './controller.ts'
@@ -131,7 +131,7 @@ export function apply(ctx: Context): void {
   }, 'client-ui-docs: load docs and comments')
   const lang = (): string => ctx.locale.getLocale().active
   const injected = () => ({ hooks: { model: commands.source }, commands, lang, now: () => Date.now() })
-  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
+  const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Docs, () => t('error.unauthenticated'), {
     onSignIn: openSignIn,
   })

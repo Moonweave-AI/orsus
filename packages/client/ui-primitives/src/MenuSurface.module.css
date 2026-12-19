@@ -13,7 +13,7 @@
 }
 
 .surface {
-  anchor-name: var(--dsh-menu-anchor);
+  anchor-name: var(--dsw-menu-anchor);
   isolation: isolate;
 }
 

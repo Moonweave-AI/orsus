@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
 import {
-  Dialog, IconWarningTriangleOutlineRegular, lab,
+  Dialog, IconWarningTriangleOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Outcome, UniversalExtensionInstallInput } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
@@ -19,7 +19,7 @@ import {
 } from './types.ts'
 import css from './Customize.module.css'
 
-const { Badge, Button, Chip, I } = lab
+const { Badge, Button, Chip, I } = kit
 
 /** One editable KEY=VALUE row in {@link EnvVarsEditor}. */
 export interface EnvRow {
@@ -92,7 +92,7 @@ export function EnvVarsEditor({
         <div className={css.envList} role="group" aria-label={t('envVarsLabel')}>
           {rows.map((row, index) => (
             <div key={row.id} className={css.envRow}>
-              <lab.Input
+              <kit.Input
                 aria-label={`${t('envKeyPlaceholder')} ${String(index + 1)}`}
                 value={row.key}
                 placeholder={t('envKeyPlaceholder')}
@@ -100,7 +100,7 @@ export function EnvVarsEditor({
                   onChange(rows.map(item => item.id === row.id ? { ...item, key: event.target.value } : item))
                 }}
               />
-              <lab.Input
+              <kit.Input
                 aria-label={`${t('envValuePlaceholder')} ${String(index + 1)}`}
                 value={row.value}
                 placeholder={t('envValuePlaceholder')}
@@ -365,7 +365,7 @@ export function AddFromInternetDialog({
             <span>{error}</span>
           </div>
         )}
-        <lab.Field label={t('addFromInternetInputLabel')}>
+        <kit.Field label={t('addFromInternetInputLabel')}>
           <textarea
             className={css.area}
             rows={4}
@@ -374,7 +374,7 @@ export function AddFromInternetDialog({
             value={source}
             onChange={(event) => { setSource(event.target.value) }}
           />
-        </lab.Field>
+        </kit.Field>
         {effectiveTrack !== undefined && (
           <div className={css.previewBox} role="status">
             <div className={css.previewHead}>
@@ -413,13 +413,13 @@ export function AddFromInternetDialog({
             )}
           </div>
         )}
-        <lab.Field label={t('detectedTargetName')}>
-          <lab.Input
+        <kit.Field label={t('detectedTargetName')}>
+          <kit.Input
             value={customName}
             onChange={(event) => { setCustomName(event.target.value) }}
             placeholder={preview?.name ?? ''}
           />
-        </lab.Field>
+        </kit.Field>
         <div className={css.fieldGroup}>
           <div className={css.fieldLabel}>{t('category')}</div>
           <div className={css.chips} role="group" aria-label={t('category')}>
@@ -433,13 +433,13 @@ export function AddFromInternetDialog({
         </div>
         {showProcessOptions && (
           <>
-            <lab.Field label={t('workingDirLabel')}>
-              <lab.Input
+            <kit.Field label={t('workingDirLabel')}>
+              <kit.Input
                 value={cwd}
                 onChange={(event) => { setCwd(event.target.value) }}
                 placeholder={t('workingDirPlaceholder')}
               />
-            </lab.Field>
+            </kit.Field>
             <EnvVarsEditor t={t} rows={envRows} onChange={setEnvRows} />
           </>
         )}
@@ -633,14 +633,14 @@ export function AddMarketplaceDialog({
             <span>{error}</span>
           </div>
         )}
-        <lab.Field label={t('addMarketplaceInputLabel')}>
-          <lab.Input
+        <kit.Field label={t('addMarketplaceInputLabel')}>
+          <kit.Input
             aria-label={t('addMarketplaceInputLabel')}
             value={source}
             onChange={(event) => { setSource(event.target.value) }}
             placeholder={t('addMarketplacePlaceholder')}
           />
-        </lab.Field>
+        </kit.Field>
         {inferred.label !== undefined && (
           <div className={css.previewBox} role="status">
             <div className={css.previewHead}>
@@ -652,22 +652,22 @@ export function AddMarketplaceDialog({
           </div>
         )}
         <div className={css.headerFields}>
-          <lab.Field label={t('addMarketplaceBranchLabel')}>
-            <lab.Input
+          <kit.Field label={t('addMarketplaceBranchLabel')}>
+            <kit.Input
               aria-label={t('addMarketplaceBranchLabel')}
               value={branch}
               onChange={(event) => { setBranch(event.target.value); setBranchTouched(true) }}
               placeholder={t('addMarketplaceBranchPlaceholder')}
             />
-          </lab.Field>
-          <lab.Field label={t('addMarketplaceSubpathLabel')}>
-            <lab.Input
+          </kit.Field>
+          <kit.Field label={t('addMarketplaceSubpathLabel')}>
+            <kit.Input
               aria-label={t('addMarketplaceSubpathLabel')}
               value={subpath}
               onChange={(event) => { setSubpath(event.target.value); setSubpathTouched(true) }}
               placeholder={t('addMarketplaceSubpathPlaceholder')}
             />
-          </lab.Field>
+          </kit.Field>
         </div>
       </div>
     </Dialog>

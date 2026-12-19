@@ -6,7 +6,7 @@
  */
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
-import { ConfirmDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { ActivityFilter, ActivityId, ActivityPage } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { ReadResult, StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
@@ -571,7 +571,7 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
  */
 export function useDo(): UseDo {
   const work = useWork()
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const [inUse, setInUse] = useState<{ bindings: readonly { label?: string; why: string }[]; again: () => void } | null>(null)
   const { t, run, today } = work
   const act = useCallback<UseDo['act']>(async (call, options = {}) => {

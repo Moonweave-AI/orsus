@@ -61,7 +61,7 @@ root 作用域的单一 `shell.bottom` slot 横跨三列下方的整行。占用
 
 Windows Electron 的 `data-windows-titlebar` 标记在所有列上方预留顶栏高度，并移除收起后的侧栏轨道。扁平的内容面板位于顶栏下方。框架发布 `--dsh-windows-content-radius` 和 `--dsh-windows-sidebar-width`，供 ui-sidebar-right 的全屏圆角及侧栏避让使用。普通 Web 文档不会获得该标记；macOS 保留其独立布局。
 
-根元素通过 `--dsh-frame-top-clearance` 发布顶栏占用量（macOS 为 48px，Windows 为标题栏高度），通过 `--dsh-frame-overlay-top` 为弹窗和菜单再留出 20px。原生全屏时浮层起点降为 20px；弹窗仍保留自身 24px 的最小边距。`--dsh-frame-chrome-top` 让模态遮罩不绘制 Windows 顶栏区域，全屏时归零。覆盖整个视口的模态层仍阻挡背景点击。普通浏览器文档不发布这些原生变量。手机宽度下，框架通过 `--dsh-frame-navigation-inset` 给内部浮层留出底部标签栏的空间。
+根元素通过 `--dsh-frame-top-clearance` 发布顶栏占用量（macOS 为 48px，Windows 为标题栏高度），通过 `--dsw-frame-overlay-top` 为弹窗和菜单再留出 20px。原生全屏时浮层起点降为 20px；弹窗仍保留自身 24px 的最小边距。`--dsw-frame-chrome-top` 让模态遮罩不绘制 Windows 顶栏区域，全屏时归零。覆盖整个视口的模态层仍阻挡背景点击。普通浏览器文档不发布这些原生变量。手机宽度下，框架通过 `--dsh-frame-navigation-inset` 给内部浮层留出底部标签栏的空间。
 
 Host 连接断开或正在恢复时，中央面板显示连接横幅。通过横幅操作可以立即重试连接。当前面板保持挂载，连接恢复时横幅消失。
 

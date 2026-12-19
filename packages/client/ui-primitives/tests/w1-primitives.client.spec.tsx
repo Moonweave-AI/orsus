@@ -20,7 +20,7 @@ import {
   EntityRichText,
   EntitySurfaceContext,
   MarkdownText,
-  lab,
+  kit,
   type EntityChipProps,
   type EntitySurfaceHost,
 } from '../src/index.ts'
@@ -165,7 +165,7 @@ describe('P1-01: EntityRichText, streaming MarkdownText, and InlineText', () => 
     const { surface } = createMockSurface(onOpen)
     render(
       <EntitySurfaceContext.Provider value={surface}>
-        <lab.InlineText
+        <kit.InlineText
           value="Track [Spec](orsus://doc/D-11) here"
           onCommit={onCommit}
           ariaLabel="Summary"
@@ -193,13 +193,13 @@ describe('P1-01: EntityRichText, streaming MarkdownText, and InlineText', () => 
 
 describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and PersonPicker', () => {
   it('renders PersonAvatar and AvatarStack for humans and agents using explicit avatar or lookStore', () => {
-    lab.setAgentLook('ag-1', 'crown:coral')
+    kit.setAgentLook('ag-1', 'crown:coral')
     const { container } = render(
       <>
-        <lab.PersonAvatar id="u-1" name="Ada Lovelace" kind="human" online size={24} />
-        <lab.PersonAvatar id="ag-1" name="Atlas" kind="agent" online size={24} />
-        <lab.PersonAvatar id="ag-2" name="Nova" kind="agent" avatar="orb:teal" size={20} />
-        <lab.AvatarStack
+        <kit.PersonAvatar id="u-1" name="Ada Lovelace" kind="human" online size={24} />
+        <kit.PersonAvatar id="ag-1" name="Atlas" kind="agent" online size={24} />
+        <kit.PersonAvatar id="ag-2" name="Nova" kind="agent" avatar="orb:teal" size={20} />
+        <kit.AvatarStack
           people={[
             { id: 'u-1', name: 'Ada Lovelace', kind: 'human' },
             { id: 'ag-1', name: 'Atlas', kind: 'agent' },
@@ -215,8 +215,8 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
 
   it('uses personKind rather than English sub string in InlineProperty under zh-CN', () => {
     render(
-      <lab.LabCopyContext.Provider value={lab.zh}>
-        <lab.InlineProperty
+      <kit.LabCopyContext.Provider value={kit.zh}>
+        <kit.InlineProperty
           kind="person"
           label="负责人"
           value={['ag-1']}
@@ -226,19 +226,19 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
           ]}
           onChange={() => undefined}
         />
-      </lab.LabCopyContext.Provider>,
+      </kit.LabCopyContext.Provider>,
     )
     expect(document.querySelector('[data-k="agent"]')).not.toBeNull()
   })
 
   it('supports single-select and multi-select PersonPicker with grouping, search, Unassigned, and Agent badges', () => {
-    const people: lab.PersonPickerItem[] = [
+    const people: kit.PersonPickerItem[] = [
       { id: 'u-1', name: 'Ada Lovelace', kind: 'human', subtitle: 'Engineering', online: true },
       { id: 'ag-1', name: 'Atlas', kind: 'agent', subtitle: 'Code reviewer', avatar: 'crown:violet', online: true },
     ]
     const onSingle = vi.fn()
     const { unmount } = render(
-      <lab.PersonPicker
+      <kit.PersonPicker
         people={people}
         value="u-1"
         onChange={onSingle}
@@ -260,7 +260,7 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
 
     const onMulti = vi.fn()
     render(
-      <lab.PersonPicker
+      <kit.PersonPicker
         multiple
         people={people}
         value={['u-1']}
@@ -282,7 +282,7 @@ describe('P1-06: Portal click event isolation', () => {
     const onAction = vi.fn()
     render(
       <div data-testid="parent-row" onClick={onRowClick}>
-        <lab.Menu
+        <kit.Menu
           label="Row actions"
           trigger={props => <button type="button" {...props}>Row actions</button>}
           items={[{ id: 'rename', label: 'Rename', onSelect: onAction }]}
@@ -303,7 +303,7 @@ describe('P1-24: BlockEditor orsus:// chips, keyboard/mouse trigger menu, and sc
     const onChange = vi.fn()
     render(
       <EntitySurfaceContext.Provider value={surface}>
-        <lab.BlockEditor
+        <kit.BlockEditor
           value={[
             { id: 'b1', type: 'p', text: 'See [Build spec](orsus://doc/D-8) and orsus://task/T-12' },
           ]}
@@ -324,11 +324,11 @@ describe('P1-24: BlockEditor orsus:// chips, keyboard/mouse trigger menu, and sc
   it('prevents blur on popup mouseDown, ignores stationary mouseMove after arrows, and updates container scrollTop', () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
     function SlashHost() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([{ id: 'b1', type: 'p', text: 'First' }])
-      return <lab.BlockEditor value={blocks} onChange={setBlocks} initialSlashOpen />
+      const [blocks, setBlocks] = useState<kit.Block[]>([{ id: 'b1', type: 'p', text: 'First' }])
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} initialSlashOpen />
     }
     render(<SlashHost />)
-    const editor = screen.getByRole('textbox', { name: lab.en.document })
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
     const listbox = screen.getByRole('listbox')
     const opts = within(listbox).getAllByRole('option')
     expect(opts.length).toBeGreaterThan(3)
@@ -368,13 +368,13 @@ describe('P1-24: BlockEditor orsus:// chips, keyboard/mouse trigger menu, and sc
 describe('P1-35 & P1-37: Full-width body sync and .setCard nested group CSS', () => {
   it('syncs document.body[data-layout-full-width] from useDefaultFullWidth and preserves per-page opt-out', () => {
     function Harness() {
-      const [full, setFull] = lab.useDefaultFullWidth()
-      const page = lab.usePageFullWidth('doc-1')
+      const [full, setFull] = kit.useDefaultFullWidth()
+      const page = kit.usePageFullWidth('doc-1')
       return (
         <div>
           <button type="button" onClick={() => { setFull(!full) }}>toggle-full</button>
           <button type="button" onClick={() => { page.setFull(false) }}>opt-out</button>
-          <lab.PageFrame pageId="doc-1" fullWidthToggle width="read"><span>DocBody</span></lab.PageFrame>
+          <kit.PageFrame pageId="doc-1" fullWidthToggle width="read"><span>DocBody</span></kit.PageFrame>
         </div>
       )
     }

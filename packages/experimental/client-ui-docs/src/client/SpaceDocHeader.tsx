@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ImagePlus, SmilePlus } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController } from './controller.ts'
 import { DocIconPicker } from './DocIconPicker.tsx'
 import type { DocsT } from './locales.ts'
@@ -15,7 +15,7 @@ import { docIcon } from './tree.ts'
 import type { DocEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Button, InlineText, Menu, PageFrame } = lab
+const { Button, InlineText, Menu, PageFrame } = kit
 
 /** Supported cover banner gradient preset names. */
 export const COVER_PRESETS = ['aurora', 'dusk', 'ocean', 'forest', 'amber', 'slate'] as const

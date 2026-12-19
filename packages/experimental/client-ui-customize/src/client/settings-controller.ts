@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-customize/settings-controller
  */
 
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityOf, KindView, Source, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { outcomeOf, type AgentRef, type Outcome } from './controller.ts'
 import type { AllowanceEntity, CredentialEntity, EnvironmentSection, SpaceEntity } from './types.ts'
@@ -148,7 +148,7 @@ export class SettingsController {
       ?? spaceItems?.find(item => item.status === 'active')
       ?? spaceItems?.[0]
     const personRecords = peopleView.items as readonly PersonRecord[]
-    lab.syncAgentLooks(personRecords)
+    kit.syncAgentLooks(personRecords)
     const members: MemberRow[] = personRecords.map(item => ({
       id: item.id,
       name: item.name,

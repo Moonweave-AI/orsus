@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, lab } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -15,9 +15,9 @@ afterEach(() => {
 
 describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
   it('expands present placeholders, preserves missing ones and translates with params', () => {
-    expect(lab.fmt('Hello {name} {missing}', { name: 'Ada' })).toBe('Hello Ada {missing}')
+    expect(kit.fmt('Hello {name} {missing}', { name: 'Ada' })).toBe('Hello Ada {missing}')
     function Probe() {
-      const t = lab.useLabT()
+      const t = kit.useLabT()
       return <span>{t('needYourInput', { length: 3 })}</span>
     }
     render(<Probe />)
@@ -27,13 +27,13 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
   it('drops toasts without a provider and forwards them when provided', () => {
     const push = vi.fn()
     function Trigger() {
-      const toast = lab.useLabToast()
+      const toast = kit.useLabToast()
       return <button type="button" onClick={() => { toast({ v: 'info', title: 'Hi' }) }}>Notify</button>
     }
     const { rerender } = render(<Trigger />)
     fireEvent.click(screen.getByRole('button', { name: 'Notify' }))
     expect(push).not.toHaveBeenCalled()
-    rerender(<lab.LabToastContext.Provider value={push}><Trigger /></lab.LabToastContext.Provider>)
+    rerender(<kit.LabToastContext.Provider value={push}><Trigger /></kit.LabToastContext.Provider>)
     fireEvent.click(screen.getByRole('button', { name: 'Notify' }))
     expect(push).toHaveBeenCalledWith({ v: 'info', title: 'Hi' })
   })
@@ -41,10 +41,10 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
   it('renders Icon and Tooltip with and without shortcut hints', () => {
     const { container } = render(
       <>
-        <lab.I icon={IconPlusOutlineRegular} />
-        <lab.I icon={IconPlusOutlineRegular} size={20} />
-        <lab.Tooltip label="Plain tip"><button type="button">A</button></lab.Tooltip>
-        <lab.Tooltip label="Shortcut tip" kbd="⌘K"><button type="button">B</button></lab.Tooltip>
+        <kit.I icon={IconPlusOutlineRegular} />
+        <kit.I icon={IconPlusOutlineRegular} size={20} />
+        <kit.Tooltip label="Plain tip"><button type="button">A</button></kit.Tooltip>
+        <kit.Tooltip label="Shortcut tip" kbd="⌘K"><button type="button">B</button></kit.Tooltip>
       </>,
     )
     expect(container.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2)
@@ -54,13 +54,13 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
     const onToggle = vi.fn()
     const { rerender } = render(
       <>
-        <lab.Input icon={IconPlusOutlineRegular} s="disabled" size="sm" aria-label="inp" />
-        <lab.Select placeholder="Choose..." open onToggle={onToggle} label="Picker">
-          <lab.MenuItem icon={IconPlusOutlineRegular} sc={['⌘', '1']} s="disabled" danger checked active role="option">
+        <kit.Input icon={IconPlusOutlineRegular} s="disabled" size="sm" aria-label="inp" />
+        <kit.Select placeholder="Choose..." open onToggle={onToggle} label="Picker">
+          <kit.MenuItem icon={IconPlusOutlineRegular} sc={['⌘', '1']} s="disabled" danger checked active role="option">
             One
-          </lab.MenuItem>
-          <lab.MenuItem role="option">Two</lab.MenuItem>
-        </lab.Select>
+          </kit.MenuItem>
+          <kit.MenuItem role="option">Two</kit.MenuItem>
+        </kit.Select>
       </>,
     )
     expect(screen.getByLabelText<HTMLInputElement>('inp').disabled).toBe(true)
@@ -69,8 +69,8 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
     expect(screen.getByRole('option', { name: /Two/ }).getAttribute('aria-selected')).toBe('false')
     rerender(
       <>
-        <lab.Input disabled aria-label="inp" />
-        <lab.Select value="One" s="hover" label="Picker" />
+        <kit.Input disabled aria-label="inp" />
+        <kit.Select value="One" s="hover" label="Picker" />
       </>,
     )
     expect(screen.getByLabelText<HTMLInputElement>('inp').disabled).toBe(true)
@@ -78,19 +78,19 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
   })
 
   it('renders CJK initials, agent avatars with rings and live Bot updates', () => {
-    expect(lab.initials('张三')).toBe('张')
-    expect(lab.botLook('UnlistedAgentName', 'dark').color).toMatch(/^#/)
+    expect(kit.initials('张三')).toBe('张')
+    expect(kit.botLook('UnlistedAgentName', 'dark').color).toMatch(/^#/)
 
     document.documentElement.setAttribute('data-theme', 'dark')
-    function ThemeProbe() { return <span>{lab.useLabTheme()}</span> }
+    function ThemeProbe() { return <span>{kit.useLabTheme()}</span> }
     const { rerender, unmount } = render(
       <>
         <ThemeProbe />
-        <lab.Avatar kind="agent" name="Atlas" size={32} state="working" ring="#111" live stateLabel="working" />
-        <lab.Avatar kind="agent" name="Scout" size={20} state="online" />
-        <lab.Avatar kind="agent" name="Nova" state="none" />
-        <lab.AvatarStack people={[{ name: 'Atlas', kind: 'agent' }, { name: 'Ada' }]} />
-        <lab.Bot name="Atlas" size={32} live still state="thinking" mood="happy" lookAt={{ x: 1, y: 2 }} />
+        <kit.Avatar kind="agent" name="Atlas" size={32} state="working" ring="#111" live stateLabel="working" />
+        <kit.Avatar kind="agent" name="Scout" size={20} state="online" />
+        <kit.Avatar kind="agent" name="Nova" state="none" />
+        <kit.AvatarStack people={[{ name: 'Atlas', kind: 'agent' }, { name: 'Ada' }]} />
+        <kit.Bot name="Atlas" size={32} live still state="thinking" mood="happy" lookAt={{ x: 1, y: 2 }} />
       </>,
     )
     expect(screen.getByText('dark')).toBeTruthy()
@@ -99,10 +99,10 @@ describe('lab copy, toast, icon, input, menu, avatar and bot', () => {
     expect(screen.getByRole('img', { name: 'Nova' })).toBeTruthy()
 
     rerender(
-      <lab.LabThemeContext.Provider value="light">
+      <kit.LabThemeContext.Provider value="light">
         <ThemeProbe />
-        <lab.Bot name="Atlas" size={32} live state="done" />
-      </lab.LabThemeContext.Provider>,
+        <kit.Bot name="Atlas" size={32} live state="done" />
+      </kit.LabThemeContext.Provider>,
     )
     expect(screen.getByText('light')).toBeTruthy()
     unmount()
@@ -115,8 +115,8 @@ describe('lab Focus (useRemembered and CollapsedSummary)', () => {
     localStorage.setItem('orsus.focus.corrupt', '{bad-json')
 
     function Probe() {
-      const [a, setA] = lab.useRemembered('preloaded', 0)
-      const [b, setB] = lab.useRemembered('corrupt', 5)
+      const [a, setA] = kit.useRemembered('preloaded', 0)
+      const [b, setB] = kit.useRemembered('corrupt', 5)
       return (
         <>
           <button type="button" onClick={() => { setA(prev => prev + 1) }}>a:{a}</button>
@@ -137,7 +137,7 @@ describe('lab Focus (useRemembered and CollapsedSummary)', () => {
   })
 
   it('toggles CollapsedSummary with local state when pageKey is omitted', () => {
-    render(<lab.CollapsedSummary label="Local" defaultOpen><p>details</p></lab.CollapsedSummary>)
+    render(<kit.CollapsedSummary label="Local" defaultOpen><p>details</p></kit.CollapsedSummary>)
     const toggle = screen.getByRole('button', { name: /Local/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(toggle)
@@ -146,7 +146,7 @@ describe('lab Focus (useRemembered and CollapsedSummary)', () => {
 })
 
 describe('lab DecisionCard', () => {
-  const items: lab.DecisionItem[] = [
+  const items: kit.DecisionItem[] = [
     { id: 'd1', agent: 'Atlas', question: 'Deploy now?', detail: 'Staging passed', options: [{ id: 'o1', label: 'Yes', recommended: true }, { id: 'o2', label: 'No' }] },
     { id: 'd2', agent: 'Scout', question: 'Archive branch?', options: [{ id: 'o3', label: 'Archive' }] },
   ]
@@ -156,10 +156,10 @@ describe('lab DecisionCard', () => {
     const onUndo = vi.fn()
     render(
       <div>
-        <lab.DecisionCard items={items} onResolve={onResolve} onUndo={onUndo} />
+        <kit.DecisionCard items={items} onResolve={onResolve} onUndo={onUndo} />
       </div>,
     )
-    const card = screen.getByLabelText(lab.en.decisions)
+    const card = screen.getByLabelText(kit.en.decisions)
     expect(card.textContent).toContain('2 need your decision')
 
     // Move active down with j and back up with k, plus ignored out-of-range key
@@ -174,13 +174,13 @@ describe('lab DecisionCard', () => {
     // Resolve second via button click
     fireEvent.click(screen.getByRole('button', { name: /Archive/ }))
     expect(onResolve).toHaveBeenCalledWith('d2', 'Archive')
-    expect(card.textContent).toContain(lab.en.allCaughtUp)
+    expect(card.textContent).toContain(kit.en.allCaughtUp)
 
     // Keydown when no pending item exists is a no-op
     fireEvent.keyDown(card, { key: '1' })
 
     // Undo first item
-    const undoButtons = screen.getAllByRole('button', { name: lab.en.undo })
+    const undoButtons = screen.getAllByRole('button', { name: kit.en.undo })
     fireEvent.click(undoButtons[0] as HTMLElement)
     expect(onUndo).toHaveBeenCalledWith('d1')
   })
@@ -188,14 +188,14 @@ describe('lab DecisionCard', () => {
   it('uses custom title and ignores keydown originating from an input', () => {
     const onResolve = vi.fn()
     render(
-      <lab.DecisionCard
+      <kit.DecisionCard
         items={[{ id: 'd1', agent: 'Atlas', question: 'Proceed?', options: [{ id: 'o1', label: 'Go' }] }]}
         title={n => `Custom (${n})`}
         onResolve={onResolve}
       />,
     )
     expect(screen.getByText('Custom (1)')).toBeTruthy()
-    const card = screen.getByLabelText(lab.en.decisions)
+    const card = screen.getByLabelText(kit.en.decisions)
     const input = document.createElement('input')
     card.appendChild(input)
     fireEvent.keyDown(input, { key: '1' })
@@ -206,9 +206,9 @@ describe('lab DecisionCard', () => {
 describe('lab Layout preferences', () => {
   it('manages per-page overrides, global default, menu entry and storage errors', () => {
     function Probe({ pageId }: { pageId?: string }) {
-      const { full, override, setFull } = lab.usePageFullWidth(pageId)
-      const [def, setDef] = lab.useDefaultFullWidth()
-      const entry = lab.fullWidthEntry('page-menu', full, 'Full width')
+      const { full, override, setFull } = kit.usePageFullWidth(pageId)
+      const [def, setDef] = kit.useDefaultFullWidth()
+      const entry = kit.fullWidthEntry('page-menu', full, 'Full width')
       return (
         <div>
           <span data-testid="state">{`${full}:${String(override)}:${def}`}</span>
@@ -265,7 +265,7 @@ describe('lab motion hooks', () => {
     let offset = 0
 
     function FlipList({ items, attach }: { items: string[]; attach: boolean }) {
-      const ref = lab.useFlip<HTMLDivElement>(items.join(','))
+      const ref = kit.useFlip<HTMLDivElement>(items.join(','))
       return (
         <div ref={attach ? ref : undefined}>
           {items.map(k => (
@@ -311,7 +311,7 @@ describe('lab motion hooks', () => {
     const onStart = vi.fn()
     const onEnd = vi.fn()
     function DragBox({ withHandlers }: { withHandlers: boolean }) {
-      const lift = lab.useDragLift(withHandlers ? onStart : undefined, withHandlers ? onEnd : undefined)
+      const lift = kit.useDragLift(withHandlers ? onStart : undefined, withHandlers ? onEnd : undefined)
       return <div data-testid="box" {...lift}>Drag</div>
     }
     const { rerender } = render(<DragBox withHandlers />)
@@ -342,7 +342,7 @@ describe('lab motion hooks', () => {
     })
 
     function IndProbe({ active, attach }: { active: boolean; attach: boolean }) {
-      const ref = lab.useIndicator<HTMLDivElement>('[aria-selected="true"]', `${active}:${attach}`)
+      const ref = kit.useIndicator<HTMLDivElement>('[aria-selected="true"]', `${active}:${attach}`)
       return (
         <div ref={attach ? ref : undefined} data-testid="ind">
           {active && <button type="button" aria-selected="true">Tab</button>}
@@ -374,12 +374,12 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
   it('memoizes derived snapshots until upstream reference changes', () => {
     let snap = { count: 1 }
     const listeners = new Set<() => void>()
-    const upstream: lab.LabSource<{ count: number }> = {
+    const upstream: kit.LabSource<{ count: number }> = {
       getSnapshot: () => snap,
       subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l) } },
     }
     const project = vi.fn((s: { count: number }) => ({ doubled: s.count * 2 }))
-    const derived = lab.deriveSource(upstream, project)
+    const derived = kit.deriveSource(upstream, project)
     const first = derived.getSnapshot()
     expect(derived.getSnapshot()).toBe(first)
     expect(project).toHaveBeenCalledTimes(1)
@@ -393,9 +393,9 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
 
   it('mounts memberPage per revision and shows sign-in status when absent or aborted', () => {
     const controller = new AbortController()
-    let snap: lab.MemberAccessSnapshot = { revision: 1, signal: undefined }
+    let snap: kit.MemberAccessSnapshot = { revision: 1, signal: undefined }
     const listeners = new Set<() => void>()
-    const access: lab.LabSource<lab.MemberAccessSnapshot> = {
+    const access: kit.LabSource<kit.MemberAccessSnapshot> = {
       getSnapshot: () => snap,
       subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l) } },
     }
@@ -403,7 +403,7 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
       const [n] = useState(() => snap.revision)
       return <div>{`${title}:${n}`}</div>
     }
-    const Guarded = lab.memberPage(access, Inner, () => 'Please sign in')
+    const Guarded = kit.memberPage(access, Inner, () => 'Please sign in')
     render(<Guarded title="Panel" />)
     expect(screen.getByRole('status').textContent).toBe('Please sign in')
 
@@ -423,9 +423,9 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
 
   it('maps every StoreResultLike variant including undo and custom in-use handler', async () => {
     const reasonKey = (r: string) => `reason.${r}`
-    expect(lab.mapStoreOutcome({ ok: true, value: 42 }, reasonKey)).toEqual({ ok: true, value: 42 })
+    expect(kit.mapStoreOutcome({ ok: true, value: 42 }, reasonKey)).toEqual({ ok: true, value: 42 })
 
-    const withUndo = lab.mapStoreOutcome(
+    const withUndo = kit.mapStoreOutcome(
       { ok: true, value: 'v', undo: { undo: async () => ({ ok: true, value: 'undone' }) } },
       reasonKey,
     )
@@ -434,23 +434,23 @@ describe('lab helpers (deriveSource, memberPage, mapStoreOutcome)', () => {
       expect(await withUndo.undo()).toEqual({ ok: true, value: 'undone' })
     }
 
-    expect(lab.mapStoreOutcome({ ok: false, status: 'pending' }, reasonKey)).toEqual({ ok: false, key: 'reason.pending' })
-    expect(lab.mapStoreOutcome({ ok: false, status: 'unavailable' }, reasonKey)).toEqual({ ok: false, key: 'reason.unavailable' })
-    expect(lab.mapStoreOutcome({ ok: false, status: 'in-use', bindings: ['b1'] }, reasonKey)).toEqual({ ok: false, key: 'reason.in-use' })
+    expect(kit.mapStoreOutcome({ ok: false, status: 'pending' }, reasonKey)).toEqual({ ok: false, key: 'reason.pending' })
+    expect(kit.mapStoreOutcome({ ok: false, status: 'unavailable' }, reasonKey)).toEqual({ ok: false, key: 'reason.unavailable' })
+    expect(kit.mapStoreOutcome({ ok: false, status: 'in-use', bindings: ['b1'] }, reasonKey)).toEqual({ ok: false, key: 'reason.in-use' })
     expect(
-      lab.mapStoreOutcome(
+      kit.mapStoreOutcome(
         { ok: false, status: 'in-use', bindings: ['b1'] },
         reasonKey,
         bindings => ({ ok: false as const, bindings }),
       ),
     ).toEqual({ ok: false, bindings: ['b1'] })
-    expect(lab.mapStoreOutcome({ ok: false, status: 'refused', reason: 'denied' }, reasonKey)).toEqual({ ok: false, key: 'reason.denied' })
+    expect(kit.mapStoreOutcome({ ok: false, status: 'refused', reason: 'denied' }, reasonKey)).toEqual({ ok: false, key: 'reason.denied' })
   })
 })
 
 describe('lab helpers (knownReasonKey, relativeAgeText)', () => {
   it('maps known Host reasons to dictionary keys and the rest to the generic key', () => {
-    const reasonKey = lab.knownReasonKey<string>(new Set(['doc.not-found']), 'reason.generic')
+    const reasonKey = kit.knownReasonKey<string>(new Set(['doc.not-found']), 'reason.generic')
     expect(reasonKey({ key: 'doc.not-found' })).toBe('reason.doc.not-found')
     expect(reasonKey({ key: 'other' })).toBe('reason.generic')
   })
@@ -458,9 +458,9 @@ describe('lab helpers (knownReasonKey, relativeAgeText)', () => {
   it('reports minutes, hours and days of age', () => {
     const t = (key: string, params?: { readonly count: number }): string => `${key}:${params?.count ?? ''}`
     const minute = 60_000
-    expect(lab.relativeAgeText(t, 0, 30_000)).toBe('ago.now:')
-    expect(lab.relativeAgeText(t, 0, 5 * minute)).toBe('ago.minutes:5')
-    expect(lab.relativeAgeText(t, 0, 180 * minute)).toBe('ago.hours:3')
-    expect(lab.relativeAgeText(t, 0, 3 * 24 * 60 * minute)).toBe('ago.days:3')
+    expect(kit.relativeAgeText(t, 0, 30_000)).toBe('ago.now:')
+    expect(kit.relativeAgeText(t, 0, 5 * minute)).toBe('ago.minutes:5')
+    expect(kit.relativeAgeText(t, 0, 180 * minute)).toBe('ago.hours:3')
+    expect(kit.relativeAgeText(t, 0, 3 * 24 * 60 * minute)).toBe('ago.days:3')
   })
 })

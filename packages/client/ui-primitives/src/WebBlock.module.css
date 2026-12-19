@@ -109,7 +109,7 @@
 
 .fetchUrl {
   color: var(--dsw-alias-link);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   font-size: 13px;
   font-weight: 500;
   line-height: 19px;

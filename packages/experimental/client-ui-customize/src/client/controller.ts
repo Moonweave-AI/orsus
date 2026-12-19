@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-client-ui-customize/controller
  */
 
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { EntityOf, KindView, Source, StoreResult, WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -122,7 +122,7 @@ const REASONS = new Set<string>([
  * @param reason - Host refusal text.
  * @returns `reason.<key>` for a known Host reason, otherwise the generic key.
  */
-export const reasonKey: (reason: I18nText) => CustomizeKey = lab.knownReasonKey<CustomizeKey>(REASONS, 'reason.generic')
+export const reasonKey: (reason: I18nText) => CustomizeKey = kit.knownReasonKey<CustomizeKey>(REASONS, 'reason.generic')
 
 /**
  * Convert a store result into an outcome.
@@ -130,7 +130,7 @@ export const reasonKey: (reason: I18nText) => CustomizeKey = lab.knownReasonKey<
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  return lab.mapStoreOutcome(result, reasonKey)
+  return kit.mapStoreOutcome(result, reasonKey)
 }
 
 /** Fields of a skill the editor writes. */

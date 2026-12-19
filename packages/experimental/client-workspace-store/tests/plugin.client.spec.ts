@@ -2,7 +2,7 @@
 import { Context } from '@moonweaveai/cordis'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { FakeRemote, label } from './fake-remote.client.ts'
 
@@ -97,7 +97,7 @@ describe('workspace store plugin', () => {
   })
 
   it('preloads person entities on sign-in so persisted agent avatars sync globally across all pages', async () => {
-    const spy = vi.spyOn(lab, 'syncAgentLooks')
+    const spy = vi.spyOn(kit, 'syncAgentLooks')
     try {
       const { fake, access } = boot()
       fake.lists.set('person', [

@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createRef, useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, lab } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -17,14 +17,14 @@ describe('lab SelectMenu and PermissionSelect', () => {
   it('supports groups, sub-lines, disabled reasons, art, icons, creatable and quiet/error states', () => {
     const onChange = vi.fn()
     const onCreate = vi.fn()
-    const options: lab.Opt<'a' | 'b' | 'c'>[] = [
+    const options: kit.Opt<'a' | 'b' | 'c'>[] = [
       { id: 'a', label: 'Alpha', group: 'First', icon: IconPlusOutlineRegular, hint: 'H1', sub: 'Sub A', mono: true },
       { id: 'b', label: 'Beta', group: 'First', art: <span data-testid="art-b">B</span>, disabled: true, disabledReason: 'Locked' },
       { id: 'c', label: 'Gamma', group: 'Second' },
     ]
 
     const { rerender } = render(
-      <lab.SelectMenu
+      <kit.SelectMenu
         value={undefined}
         options={options}
         onChange={onChange}
@@ -62,7 +62,7 @@ describe('lab SelectMenu and PermissionSelect', () => {
 
     // Default creatable label and selected option art/mono/icon
     rerender(
-      <lab.SelectMenu
+      <kit.SelectMenu
         value="a"
         options={options}
         onChange={onChange}
@@ -72,13 +72,13 @@ describe('lab SelectMenu and PermissionSelect', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Selector' }))
-    fireEvent.change(screen.getByPlaceholderText(lab.en.search), { target: { value: 'NewOne' } })
+    fireEvent.change(screen.getByPlaceholderText(kit.en.search), { target: { value: 'NewOne' } })
     fireEvent.click(screen.getByRole('option', { name: /Create "NewOne"/ }))
     expect(onCreate).toHaveBeenCalledWith('NewOne')
 
     // Selected option with art and emptyLabel when not creatable + numberKeys
     rerender(
-      <lab.SelectMenu
+      <kit.SelectMenu
         value="b"
         options={options}
         onChange={onChange}
@@ -89,7 +89,7 @@ describe('lab SelectMenu and PermissionSelect', () => {
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Selector' }))
-    fireEvent.change(screen.getByPlaceholderText(lab.en.search), { target: { value: 'zzz' } })
+    fireEvent.change(screen.getByPlaceholderText(kit.en.search), { target: { value: 'zzz' } })
     expect(screen.getByText('Custom empty')).toBeTruthy()
   })
 
@@ -99,9 +99,9 @@ describe('lab SelectMenu and PermissionSelect', () => {
     const onStd = vi.fn()
     render(
       <>
-        <lab.PermissionSelect policy inherit inheritLabel="Workspace: Ask" value="inherit" onChange={onPolicy} ariaLabel="Pol" />
-        <lab.PermissionSelect allowOff value="off" onChange={onOff} ariaLabel="Off" />
-        <lab.PermissionSelect value="read" onChange={onStd} ariaLabel="Std" />
+        <kit.PermissionSelect policy inherit inheritLabel="Workspace: Ask" value="inherit" onChange={onPolicy} ariaLabel="Pol" />
+        <kit.PermissionSelect allowOff value="off" onChange={onOff} ariaLabel="Off" />
+        <kit.PermissionSelect value="read" onChange={onStd} ariaLabel="Std" />
       </>,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Pol' }))
@@ -117,16 +117,16 @@ describe('lab SelectMenu and PermissionSelect', () => {
 describe('lab OverlayPanel', () => {
   it('resolves defaultDockedFor, handles overlay dismiss, dock toggle, refs and exit animation', () => {
     vi.useFakeTimers()
-    expect(lab.defaultDockedFor('peek.session')).toBe(true)
-    expect(lab.defaultDockedFor('messages.main')).toBe(true)
-    expect(lab.defaultDockedFor('tasks.list')).toBe(false)
+    expect(kit.defaultDockedFor('peek.session')).toBe(true)
+    expect(kit.defaultDockedFor('messages.main')).toBe(true)
+    expect(kit.defaultDockedFor('tasks.list')).toBe(false)
 
     const onClose = vi.fn()
     const cbRef = vi.fn()
     const objRef = createRef<HTMLDivElement>()
 
     function DockProbe() {
-      const dock = lab.usePanelDock()
+      const dock = kit.usePanelDock()
       return (
         <div>
           <span data-testid="docked">{String(dock?.docked)}</span>
@@ -140,9 +140,9 @@ describe('lab OverlayPanel', () => {
       <div data-page-scroll>
         <div data-testid="empty-bg">bg</div>
         <button type="button">Interactive</button>
-        <lab.OverlayPanel open={false} onClose={onClose} dockKey="ov.test" defaultDocked={false} innerRef={cbRef} label="Side">
+        <kit.OverlayPanel open={false} onClose={onClose} dockKey="ov.test" defaultDocked={false} innerRef={cbRef} label="Side">
           <DockProbe />
-        </lab.OverlayPanel>
+        </kit.OverlayPanel>
       </div>,
     )
     expect(screen.queryByRole('complementary')).toBeNull()
@@ -151,9 +151,9 @@ describe('lab OverlayPanel', () => {
       <div data-page-scroll>
         <div data-testid="empty-bg">bg</div>
         <button type="button">Interactive</button>
-        <lab.OverlayPanel open onClose={onClose} dockKey="ov.test" defaultDocked={false} innerRef={cbRef} label="Side">
+        <kit.OverlayPanel open onClose={onClose} dockKey="ov.test" defaultDocked={false} innerRef={cbRef} label="Side">
           <DockProbe />
-        </lab.OverlayPanel>
+        </kit.OverlayPanel>
       </div>,
     )
     expect(cbRef).toHaveBeenCalled()
@@ -191,9 +191,9 @@ describe('lab OverlayPanel', () => {
       <div data-page-scroll>
         <div data-testid="empty-bg">bg</div>
         <button type="button">Interactive</button>
-        <lab.OverlayPanel open={false} onClose={onClose} dockKey="ov.test" innerRef={objRef} label="Side">
+        <kit.OverlayPanel open={false} onClose={onClose} dockKey="ov.test" innerRef={objRef} label="Side">
           <DockProbe />
-        </lab.OverlayPanel>
+        </kit.OverlayPanel>
       </div>,
     )
     expect(screen.getByRole('complementary').getAttribute('data-state')).toBe('out')
@@ -204,7 +204,7 @@ describe('lab OverlayPanel', () => {
 })
 
 describe('lab Tree and TreeRow', () => {
-  const nodes: lab.TreeNode[] = [
+  const nodes: kit.TreeNode[] = [
     {
       id: 'f1', label: 'Folder', kind: 'folder',
       children: [
@@ -221,8 +221,8 @@ describe('lab Tree and TreeRow', () => {
     const onToggle = vi.fn()
     render(
       <>
-        <lab.Tree nodes={nodes} selected="p1" onSelect={onSelect} defaultOpen={['f1']} label="Nav" />
-        <lab.TreeRow node={{ id: 's', label: 'Standalone', kind: 'folder' }} depth={0} open={false} onToggle={onToggle} onAdd={onAdd} />
+        <kit.Tree nodes={nodes} selected="p1" onSelect={onSelect} defaultOpen={['f1']} label="Nav" />
+        <kit.TreeRow node={{ id: 's', label: 'Standalone', kind: 'folder' }} depth={0} open={false} onToggle={onToggle} onAdd={onAdd} />
       </>,
     )
 
@@ -245,7 +245,7 @@ describe('lab Tree and TreeRow', () => {
     expect(onSelect).toHaveBeenCalled()
 
     // Click chevron toggles without bubbling to row select
-    const chevrons = screen.getAllByRole('button', { name: lab.en.toggleTree })
+    const chevrons = screen.getAllByRole('button', { name: kit.en.toggleTree })
     fireEvent.click(chevrons[0] as HTMLElement)
     // Click leaf node (no children) selects without toggling
     fireEvent.click(screen.getByText('PlainFile'))
@@ -256,7 +256,7 @@ describe('lab Tree and TreeRow', () => {
     fireEvent.keyDown(standalone, { key: 'ArrowRight' })
     fireEvent.keyDown(standalone, { key: 'x' })
     expect(onToggle).toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.addTree }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.addTree }))
     expect(onAdd).toHaveBeenCalled()
   })
 })
@@ -266,8 +266,8 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
     const onChange = vi.fn()
     const onBlur = vi.fn()
     const { rerender } = render(
-      <lab.FieldGroup title="General" desc="Basics" actions={<button type="button">Reset</button>} cols={2} footer={<span>Foot</span>}>
-        <lab.TextField
+      <kit.FieldGroup title="General" desc="Basics" actions={<button type="button">Reset</button>} cols={2} footer={<span>Foot</span>}>
+        <kit.TextField
           id="custom-id"
           label="Title"
           value="abc"
@@ -280,7 +280,7 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
           maxLength={10}
           onBlur={onBlur}
         />
-      </lab.FieldGroup>,
+      </kit.FieldGroup>,
     )
     const inp = screen.getByLabelText(/Title/)
     fireEvent.change(inp, { target: { value: 'abcd' } })
@@ -289,10 +289,10 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
     expect(onBlur).toHaveBeenCalled()
 
     rerender(
-      <lab.FieldGroup>
-        <lab.TextField label="Notes" value="hi" onChange={onChange} multiline error="Bad" disabled maxLength={5} />
-        <lab.TextField label="Plain" value="" onChange={onChange} />
-      </lab.FieldGroup>,
+      <kit.FieldGroup>
+        <kit.TextField label="Notes" value="hi" onChange={onChange} multiline error="Bad" disabled maxLength={5} />
+        <kit.TextField label="Plain" value="" onChange={onChange} />
+      </kit.FieldGroup>,
     )
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'hello' } })
     expect(onChange).toHaveBeenCalledWith('hello')
@@ -302,7 +302,7 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
     function Controlled({ optional, unit }: { optional?: boolean; unit?: string }) {
       const [val, setVal] = useState<number | null>(null)
       return (
-        <lab.NumberField
+        <kit.NumberField
           label="Budget"
           value={val}
           onChange={setVal}
@@ -322,12 +322,12 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
 
     // Empty required -> enterNumber
     fireEvent.blur(inp)
-    expect(screen.getByText(lab.en.enterNumber)).toBeTruthy()
+    expect(screen.getByText(kit.en.enterNumber)).toBeTruthy()
 
     // Non-numeric -> numbersOnly
     fireEvent.change(inp, { target: { value: 'abc' } })
     fireEvent.keyDown(inp, { key: 'Enter' })
-    expect(screen.getByText(lab.en.numbersOnly)).toBeTruthy()
+    expect(screen.getByText(kit.en.numbersOnly)).toBeTruthy()
 
     // Below min -> atLeast (with unit)
     fireEvent.change(inp, { target: { value: '-5' } })
@@ -350,9 +350,9 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
     expect(inp.value).toBe('30')
     fireEvent.keyDown(inp, { key: 'ArrowDown', shiftKey: true })
     expect(inp.value).toBe('10')
-    fireEvent.click(screen.getByRole('button', { name: lab.en.increase }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.increase }))
     expect(inp.value).toBe('12')
-    fireEvent.click(screen.getByRole('button', { name: lab.en.decrease }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.decrease }))
     expect(inp.value).toBe('10')
 
     // Optional without unit, empty value clears error, atLeast/atMost without unit, unhandled key, null bump with min and without min/max
@@ -364,26 +364,26 @@ describe('lab Fields (TextField, NumberField, FieldGroup, nameError)', () => {
     fireEvent.keyDown(inp, { key: 'x' })
     fireEvent.change(inp, { target: { value: '' } })
     fireEvent.blur(inp)
-    expect(screen.queryByText(lab.en.enterNumber)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.increase }))
+    expect(screen.queryByText(kit.en.enterNumber)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: kit.en.increase }))
 
     const onUnbounded = vi.fn()
-    rerender(<lab.NumberField label="Unbounded" value={null} onChange={onUnbounded} />)
-    fireEvent.click(screen.getByRole('button', { name: lab.en.increase }))
+    rerender(<kit.NumberField label="Unbounded" value={null} onChange={onUnbounded} />)
+    fireEvent.click(screen.getByRole('button', { name: kit.en.increase }))
     expect(onUnbounded).toHaveBeenCalledWith(1)
 
-    rerender(<lab.NumberField label="Disabled" value={5} onChange={() => undefined} disabled stepper={false} error="Override" />)
+    rerender(<kit.NumberField label="Disabled" value={5} onChange={() => undefined} disabled stepper={false} error="Override" />)
     expect(screen.getByText('Override')).toBeTruthy()
   })
 
   it('validates names with nameError across empty, length, illegal, taken and valid cases', () => {
-    const t: lab.LabT = (k, p) => (p ? lab.fmt(lab.en[k], p) : lab.en[k])
-    expect(lab.nameError('   ', [], t)).toBe(lab.en.nameEmpty)
-    expect(lab.nameError('abcd', [], t, { max: 3 })).toContain('3')
-    expect(lab.nameError('a/b', [], t)).toContain('/')
-    expect(lab.nameError('a!b', [], t, { illegal: /!/ })).toContain('!')
-    expect(lab.nameError(' Alpha ', ['alpha'], t)).toBe(lab.en.nameTaken)
-    expect(lab.nameError('Valid', ['alpha'], t)).toBeNull()
+    const t: kit.LabT = (k, p) => (p ? kit.fmt(kit.en[k], p) : kit.en[k])
+    expect(kit.nameError('   ', [], t)).toBe(kit.en.nameEmpty)
+    expect(kit.nameError('abcd', [], t, { max: 3 })).toContain('3')
+    expect(kit.nameError('a/b', [], t)).toContain('/')
+    expect(kit.nameError('a!b', [], t, { illegal: /!/ })).toContain('!')
+    expect(kit.nameError(' Alpha ', ['alpha'], t)).toBe(kit.en.nameTaken)
+    expect(kit.nameError('Valid', ['alpha'], t)).toBeNull()
   })
 })
 
@@ -413,12 +413,12 @@ describe('lab Popover and Dropdown', () => {
           >
             Anchor
           </button>
-          <lab.Popover anchor={anchor} open={open} onClose={() => { setOpen(false); onClose() }} align={align} matchWidth={matchWidth} width={width} numberKeys label="Pop">
+          <kit.Popover anchor={anchor} open={open} onClose={() => { setOpen(false); onClose() }} align={align} matchWidth={matchWidth} width={width} numberKeys label="Pop">
             <div data-sel-search><input aria-label="pop-search" /></div>
             {Array.from({ length: 10 }, (_, i) => (
               <button key={i} type="button" role="menuitem" onClick={() => { onPick(i + 1) }}>{`Item ${i + 1}`}</button>
             ))}
-          </lab.Popover>
+          </kit.Popover>
         </div>
       )
     }
@@ -470,9 +470,9 @@ describe('lab Popover and Dropdown', () => {
     const { rerender: rerenderSmall } = render(
       <div>
         <button ref={smallAnchor} type="button">S</button>
-        <lab.Popover anchor={smallAnchor} open onClose={() => undefined} numberKeys>
+        <kit.Popover anchor={smallAnchor} open onClose={() => undefined} numberKeys>
           <button type="button" role="menuitem">OnlyOne</button>
-        </lab.Popover>
+        </kit.Popover>
       </div>,
     )
     act(() => { rafs.forEach((cb) => { cb(0) }) })
@@ -482,9 +482,9 @@ describe('lab Popover and Dropdown', () => {
     rerenderSmall(
       <div>
         <button ref={smallAnchor} type="button">S</button>
-        <lab.Popover anchor={smallAnchor} open onClose={() => undefined}>
+        <kit.Popover anchor={smallAnchor} open onClose={() => undefined}>
           <button type="button" role="menuitem">OnlyOne</button>
-        </lab.Popover>
+        </kit.Popover>
       </div>,
     )
     act(() => { rafs.forEach((cb) => { cb(0) }) })
@@ -493,17 +493,17 @@ describe('lab Popover and Dropdown', () => {
   it('supports Dropdown function children and ignores clicks outside menuitem', () => {
     render(
       <>
-        <lab.Dropdown align="end" width={200} numberKeys label="FnMenu" trigger={p => <button type="button" {...p}>Trig</button>}>
+        <kit.Dropdown align="end" width={200} numberKeys label="FnMenu" trigger={p => <button type="button" {...p}>Trig</button>}>
           {close => (
             <div>
               <span data-testid="header">Header</span>
               <button type="button" role="menuitem" onClick={close}>CloseMe</button>
             </div>
           )}
-        </lab.Dropdown>
-        <lab.Dropdown trigger={p => <button type="button" {...p}>NoLabel</button>}>
+        </kit.Dropdown>
+        <kit.Dropdown trigger={p => <button type="button" {...p}>NoLabel</button>}>
           <button type="button" role="menuitem">Row</button>
-        </lab.Dropdown>
+        </kit.Dropdown>
       </>,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Trig' }))
@@ -518,11 +518,11 @@ describe('lab Resizable (useResizable, ResizablePane, SplitView)', () => {
   it('drags with pointer, moves with keyboard, resets and handles storage failures', () => {
     localStorage.setItem('orsus.size.start-pane', '300')
     function StartHost() {
-      const rz = lab.useResizable({ id: 'start-pane', initial: 240, min: 150, max: 400, edge: 'start' })
+      const rz = kit.useResizable({ id: 'start-pane', initial: 240, min: 150, max: 400, edge: 'start' })
       return (
         <div ref={(el) => { if (el) Object.defineProperty(el, 'clientWidth', { value: 600, configurable: true }) }}>
           <div ref={rz.pane} data-testid="pane" style={{ width: rz.size }}>
-            <lab.ResizeHandle edge="start" dragging={rz.dragging} {...rz.handleProps} />
+            <kit.ResizeHandle edge="start" dragging={rz.dragging} {...rz.handleProps} />
             <button type="button" onClick={rz.reset}>Reset</button>
           </div>
         </div>
@@ -561,7 +561,7 @@ describe('lab Resizable (useResizable, ResizablePane, SplitView)', () => {
 
   it('handles storage read error, end-edge ResizablePane drag and SplitView stacked mode', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    render(<lab.ResizablePane id="end-pane" initial={200} min={100} max={400} edge="end"><span>Body</span></lab.ResizablePane>)
+    render(<kit.ResizablePane id="end-pane" initial={200} min={100} max={400} edge="end"><span>Body</span></kit.ResizablePane>)
     const sep = screen.getByRole('separator')
     sep.setPointerCapture = vi.fn()
     fireEvent.pointerDown(sep, { clientX: 100, pointerId: 2 })
@@ -578,7 +578,7 @@ describe('lab Resizable (useResizable, ResizablePane, SplitView)', () => {
     })
 
     const onBack = vi.fn()
-    const { rerender } = render(<lab.SplitView id="sv" list={<div>ListPane</div>} reading={<div>ReadPane</div>} readingOpen={false} onBack={onBack} />)
+    const { rerender } = render(<kit.SplitView id="sv" list={<div>ListPane</div>} reading={<div>ReadPane</div>} readingOpen={false} onBack={onBack} />)
     expect(screen.getByText('ListPane')).toBeTruthy()
     expect(screen.getByText('ReadPane')).toBeTruthy()
 
@@ -588,12 +588,12 @@ describe('lab Resizable (useResizable, ResizablePane, SplitView)', () => {
     expect(screen.getByText('ListPane')).toBeTruthy()
     expect(screen.queryByText('ReadPane')).toBeNull()
 
-    rerender(<lab.SplitView id="sv" list={<div>ListPane</div>} reading={<div>ReadPane</div>} readingOpen onBack={onBack} />)
+    rerender(<kit.SplitView id="sv" list={<div>ListPane</div>} reading={<div>ReadPane</div>} readingOpen onBack={onBack} />)
     expect(screen.getByText('ReadPane')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.backToList }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.backToList }))
     expect(onBack).toHaveBeenCalledOnce()
 
-    rerender(<lab.SplitView id="sv" list={<div>ListPane</div>} reading={<div>ReadPane</div>} readingOpen />)
-    expect(screen.queryByRole('button', { name: lab.en.backToList })).toBeNull()
+    rerender(<kit.SplitView id="sv" list={<div>ListPane</div>} reading={<div>ReadPane</div>} readingOpen />)
+    expect(screen.queryByRole('button', { name: kit.en.backToList })).toBeNull()
   })
 })

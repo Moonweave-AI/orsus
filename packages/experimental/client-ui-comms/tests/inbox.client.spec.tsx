@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EntitySurfaceContext, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntitySurfaceContext, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
 import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
@@ -145,7 +145,7 @@ describe('reading pane and item actions', () => {
   })
 
   it('renders orsus:// links in Reading body and consequence via EntityRichText and uses persisted PersonAvatar looks', () => {
-    lab.syncAgentLooks([{ id: 'atlas', avatar: 'crown:amber' }])
+    kit.syncAgentLooks([{ id: 'atlas', avatar: 'crown:amber' }])
     const opened: string[] = []
     const richItem = item('rich', {
       kind: 'info',

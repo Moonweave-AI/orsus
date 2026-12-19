@@ -3,61 +3,61 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BrandMark, lab } from '../src/index.ts'
+import { BrandMark, kit } from '../src/index.ts'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
 describe('lab copy dictionary', () => {
   it('provides English and Chinese values for every key without cross-language leaks', () => {
     const cjk = /[一-鿿]/
-    expect(Object.keys(lab.zh).sort()).toEqual(Object.keys(lab.en).sort())
-    expect(Object.values(lab.en).filter(v => cjk.test(v))).toEqual([])
-    expect(Object.entries(lab.zh).filter(([k]) => !k.startsWith('kbd')).every(([, v]) => cjk.test(v))).toBe(true)
+    expect(Object.keys(kit.zh).sort()).toEqual(Object.keys(kit.en).sort())
+    expect(Object.values(kit.en).filter(v => cjk.test(v))).toEqual([])
+    expect(Object.entries(kit.zh).filter(([k]) => !k.startsWith('kbd')).every(([, v]) => cjk.test(v))).toBe(true)
   })
 
   it('expands placeholders and reads the provided dictionary', () => {
-    expect(lab.fmt('{a} of {b}', { a: 1, b: 2 })).toBe('1 of 2')
-    function Probe() { return <span>{lab.useLabT()('noMatches')}</span> }
-    render(<lab.LabCopyContext.Provider value={lab.zh}><Probe /></lab.LabCopyContext.Provider>)
-    expect(screen.getByText(lab.zh.noMatches)).toBeTruthy()
+    expect(kit.fmt('{a} of {b}', { a: 1, b: 2 })).toBe('1 of 2')
+    function Probe() { return <span>{kit.useLabT()('noMatches')}</span> }
+    render(<kit.LabCopyContext.Provider value={kit.zh}><Probe /></kit.LabCopyContext.Provider>)
+    expect(screen.getByText(kit.zh.noMatches)).toBeTruthy()
   })
 })
 
 describe('lab Avatar and Bot', () => {
   it('derives stable hue and initials', () => {
-    expect(lab.hueOf('Ada')).toBe(lab.hueOf('Ada'))
-    expect(lab.initials('Ada Lovelace')).toBe('AL')
+    expect(kit.hueOf('Ada')).toBe(kit.hueOf('Ada'))
+    expect(kit.initials('Ada Lovelace')).toBe('AL')
   })
 
   it('renders avatars with the state in the accessible name and stacks overflow', () => {
-    render(<><lab.Avatar name="Ada" state="working" stateLabel="working" /><lab.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
+    render(<><kit.Avatar name="Ada" state="working" stateLabel="working" /><kit.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
     expect(screen.getByRole('img', { name: 'Ada (working)' })).toBeTruthy()
     expect(screen.getByText('+2')).toBeTruthy()
   })
 
   it('renders an agent face without a provider', () => {
-    const { container } = render(<lab.Bot name="Atlas" size={32} />)
+    const { container } = render(<kit.Bot name="Atlas" size={32} />)
     expect(container.querySelector('svg, img, canvas, span')).not.toBeNull()
   })
 })
 
 describe('lab Input, Select, Check and Switch', () => {
   it('forwards input attributes and shows the shortcut hint', () => {
-    render(<lab.Input placeholder="Search" kbd="⌘F" aria-label="find" />)
+    render(<kit.Input placeholder="Search" kbd="⌘F" aria-label="find" />)
     expect(screen.getByLabelText('find').getAttribute('placeholder')).toBe('Search')
     expect(screen.getByText('⌘F')).toBeTruthy()
   })
 
   it('toggles the select through its trigger', () => {
     const onToggle = vi.fn()
-    render(<lab.Select value="a" open={false} onToggle={onToggle} label="Pick" />)
+    render(<kit.Select value="a" open={false} onToggle={onToggle} label="Pick" />)
     fireEvent.click(screen.getByRole('button'))
     expect(onToggle).toHaveBeenCalled()
   })
 
   it('switch reports the next state and check reflects its value', () => {
     const onChange = vi.fn()
-    const { container } = render(<><lab.Switch checked={false} onChange={onChange} label="Notify" /><lab.Check on /></>)
+    const { container } = render(<><kit.Switch checked={false} onChange={onChange} label="Notify" /><kit.Check on /></>)
     fireEvent.click(screen.getByRole('switch', { name: 'Notify' }))
     expect(onChange).toHaveBeenCalledWith(true)
     expect(container.querySelector('[data-on="true"]')).not.toBeNull()
@@ -65,7 +65,7 @@ describe('lab Input, Select, Check and Switch', () => {
 
   it('menu items expose role, checked state and click', () => {
     const onClick = vi.fn()
-    render(<lab.MenuItem checked onClick={onClick}>Rename</lab.MenuItem>)
+    render(<kit.MenuItem checked onClick={onClick}>Rename</kit.MenuItem>)
     const item = screen.getByRole('menuitem', { name: /Rename/ })
     fireEvent.click(item)
     expect(onClick).toHaveBeenCalled()
@@ -75,7 +75,7 @@ describe('lab Input, Select, Check and Switch', () => {
 describe('lab Dropdown, Menu and Popover', () => {
   it('opens a dropdown, closes on Escape and closes after activating a row', () => {
     const onPick = vi.fn()
-    render(<lab.Dropdown label="Actions" trigger={p => <button type="button" {...p}>Open</button>}><lab.MenuItem onClick={onPick}>One</lab.MenuItem></lab.Dropdown>)
+    render(<kit.Dropdown label="Actions" trigger={p => <button type="button" {...p}>Open</button>}><kit.MenuItem onClick={onPick}>One</kit.MenuItem></kit.Dropdown>)
     fireEvent.click(screen.getByRole('button', { name: 'Open' }))
     expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -88,7 +88,7 @@ describe('lab Dropdown, Menu and Popover', () => {
 
   it('Menu renders items from data and runs the chosen entry', () => {
     const run = vi.fn()
-    render(<lab.Menu label="More" trigger={p => <button type="button" {...p}>More</button>} items={[{ label: 'Archive', onSelect: run }] as never} />)
+    render(<kit.Menu label="More" trigger={p => <button type="button" {...p}>More</button>} items={[{ label: 'Archive', onSelect: run }] as never} />)
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /Archive/ }))
     expect(run).toHaveBeenCalled()
@@ -99,7 +99,7 @@ describe('lab SelectMenu', () => {
   const options = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta' }]
   it('opens with ArrowDown, filters when searchable and picks an option', () => {
     const onChange = vi.fn()
-    render(<lab.SelectMenu value="a" options={options} onChange={onChange} searchable ariaLabel="Letter" />)
+    render(<kit.SelectMenu value="a" options={options} onChange={onChange} searchable ariaLabel="Letter" />)
     const trigger = screen.getByRole('button', { name: 'Letter' })
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'bet' } })
@@ -109,17 +109,17 @@ describe('lab SelectMenu', () => {
   })
 
   it('shows the empty label when nothing matches', () => {
-    render(<lab.SelectMenu value="a" options={options} onChange={() => undefined} searchable />)
+    render(<kit.SelectMenu value="a" options={options} onChange={() => undefined} searchable />)
     fireEvent.click(screen.getByRole('button', { name: /Alpha/ }))
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'zzz' } })
-    expect(screen.getByText(lab.en.noMatches)).toBeTruthy()
+    expect(screen.getByText(kit.en.noMatches)).toBeTruthy()
   })
 })
 
 describe('lab Collapse, CollapsedSummary and useRemembered', () => {
   it('remembers the value per page key', () => {
     function Probe() {
-      const [v, set] = lab.useRemembered('kit.test', 1)
+      const [v, set] = kit.useRemembered('kit.test', 1)
       return <button type="button" onClick={() => { set(v + 1) }}>{v}</button>
     }
     const first = render(<Probe />)
@@ -131,14 +131,14 @@ describe('lab Collapse, CollapsedSummary and useRemembered', () => {
   })
 
   it('collapses its content when closed', () => {
-    const { rerender, container } = render(<lab.Collapse open><p>body</p></lab.Collapse>)
+    const { rerender, container } = render(<kit.Collapse open><p>body</p></kit.Collapse>)
     expect(container.textContent).toContain('body')
-    rerender(<lab.Collapse open={false}><p>body</p></lab.Collapse>)
+    rerender(<kit.Collapse open={false}><p>body</p></kit.Collapse>)
     expect(container.querySelector('[inert], [aria-hidden="true"], [data-open="false"]')).not.toBeNull()
   })
 
   it('summarizes folded content and expands on demand', () => {
-    render(<lab.CollapsedSummary label="Advanced" state="2 set" pageKey="kit.summary"><p>inside</p></lab.CollapsedSummary>)
+    render(<kit.CollapsedSummary label="Advanced" state="2 set" pageKey="kit.summary"><p>inside</p></kit.CollapsedSummary>)
     const toggle = screen.getByRole('button', { name: /Advanced/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(toggle)
@@ -148,7 +148,7 @@ describe('lab Collapse, CollapsedSummary and useRemembered', () => {
 
 describe('lab Resizable', () => {
   it('moves the handle with the keyboard within its bounds', () => {
-    render(<lab.ResizablePane id="kit.pane" initial={200} min={100} max={300} edge="end"><p>content</p></lab.ResizablePane>)
+    render(<kit.ResizablePane id="kit.pane" initial={200} min={100} max={300} edge="end"><p>content</p></kit.ResizablePane>)
     const handle = screen.getByRole('separator')
     const before = Number(handle.getAttribute('aria-valuenow'))
     fireEvent.keyDown(handle, { key: 'ArrowRight' })
@@ -161,7 +161,7 @@ describe('lab Resizable', () => {
 
 describe('lab blocks', () => {
   it('renders page frame, rail header, property rows and setting rows', () => {
-    render(<lab.PageFrame width="read"><lab.RailHeader title="Inbox" count={3} /><lab.PropertyGrid><lab.PropertyRow label="Owner">Ada</lab.PropertyRow></lab.PropertyGrid><lab.SettingRow label="Theme" desc="Dark or light" control={<span>ctl</span>} error="Bad" /></lab.PageFrame>)
+    render(<kit.PageFrame width="read"><kit.RailHeader title="Inbox" count={3} /><kit.PropertyGrid><kit.PropertyRow label="Owner">Ada</kit.PropertyRow></kit.PropertyGrid><kit.SettingRow label="Theme" desc="Dark or light" control={<span>ctl</span>} error="Bad" /></kit.PageFrame>)
     expect(screen.getByText('Inbox')).toBeTruthy()
     expect(screen.getByText('Owner')).toBeTruthy()
     expect(screen.getByText('Bad')).toBeTruthy()
@@ -169,7 +169,7 @@ describe('lab blocks', () => {
 
   it('list rows are keyboard actionable and disclosure toggles', () => {
     const onClick = vi.fn()
-    render(<><lab.ListRow title="Task" subtitle="sub" onClick={onClick} /><lab.Disclosure summary="More" count={2}><p>hidden body</p></lab.Disclosure></>)
+    render(<><kit.ListRow title="Task" subtitle="sub" onClick={onClick} /><kit.Disclosure summary="More" count={2}><p>hidden body</p></kit.Disclosure></>)
     fireEvent.click(screen.getByText('Task'))
     expect(onClick).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /More/ }))
@@ -178,7 +178,7 @@ describe('lab blocks', () => {
 
   it('peek frame wires close, previous and next', () => {
     const [onClose, onPrev, onNext] = [vi.fn(), vi.fn(), vi.fn()]
-    render(<lab.PeekFrame title="Item" onClose={onClose} onPrev={onPrev} onNext={onNext}><p>body</p></lab.PeekFrame>)
+    render(<kit.PeekFrame title="Item" onClose={onClose} onPrev={onPrev} onNext={onNext}><p>body</p></kit.PeekFrame>)
     for (const b of screen.getAllByRole('button')) fireEvent.click(b)
     expect(onClose).toHaveBeenCalled()
     expect(onPrev).toHaveBeenCalled()
@@ -186,17 +186,17 @@ describe('lab blocks', () => {
   })
 
   it('status chip and key hint bar render their text', () => {
-    render(<><lab.StatusChip tone="ok">Ready</lab.StatusChip><lab.KeyHintBar hints={[{ keys: ['J'], label: 'Next' }]} /></>)
+    render(<><kit.StatusChip tone="ok">Ready</kit.StatusChip><kit.KeyHintBar hints={[{ keys: ['J'], label: 'Next' }]} /></>)
     expect(screen.getByText('Ready')).toBeTruthy()
     expect(screen.getByText('Next')).toBeTruthy()
   })
 })
 
 describe('lab Tree', () => {
-  const nodes: lab.TreeNode[] = [{ id: 'f', label: 'Folder', kind: 'folder', children: [{ id: 'p', label: 'Page', kind: 'page' }] }]
+  const nodes: kit.TreeNode[] = [{ id: 'f', label: 'Folder', kind: 'folder', children: [{ id: 'p', label: 'Page', kind: 'page' }] }]
   it('shows first-level children when opened by default and selects a leaf', () => {
     const onSelect = vi.fn()
-    render(<lab.Tree nodes={nodes} defaultOpen={['f']} onSelect={onSelect} label="Files" />)
+    render(<kit.Tree nodes={nodes} defaultOpen={['f']} onSelect={onSelect} label="Files" />)
     expect(screen.getByRole('tree', { name: 'Files' })).toBeTruthy()
     fireEvent.click(screen.getByRole('treeitem', { name: /Page/ }))
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'p' }))
@@ -207,16 +207,16 @@ describe('lab DecisionCard and DecisionPanel', () => {
   const items = [{ id: 'd1', agent: 'Atlas', question: 'Ship it?', options: [{ id: 'y', label: 'Yes' }, { id: 'n', label: 'No' }] }]
   it('folds an answered row, offers undo and counts pending decisions', () => {
     const onResolve = vi.fn()
-    render(<lab.DecisionCard items={items} onResolve={onResolve} />)
+    render(<kit.DecisionCard items={items} onResolve={onResolve} />)
     fireEvent.click(screen.getByRole('button', { name: /Yes/ }))
     expect(onResolve).toHaveBeenCalledWith('d1', 'Yes')
-    expect(screen.getByText(lab.en.allCaughtUp)).toBeTruthy()
+    expect(screen.getByText(kit.en.allCaughtUp)).toBeTruthy()
   })
 
   it('number keys pick the option of the active row', () => {
     const onResolve = vi.fn()
-    render(<lab.DecisionCard items={items} onResolve={onResolve} />)
-    fireEvent.keyDown(screen.getByLabelText(lab.en.decisions), { key: '2' })
+    render(<kit.DecisionCard items={items} onResolve={onResolve} />)
+    fireEvent.keyDown(screen.getByLabelText(kit.en.decisions), { key: '2' })
     expect(onResolve).toHaveBeenCalledWith('d1', 'No')
   })
 })
@@ -225,23 +225,23 @@ describe('lab AgentApproval', () => {
   const actor = { name: 'Atlas', avatar: <span>A</span> }
   it('allows with Cmd+Enter inside the card and folds to a result line', () => {
     const onDecide = vi.fn()
-    render(<lab.AgentApproval actor={actor} title="Delete page" consequence="Removes it" onDecide={onDecide} />)
+    render(<kit.AgentApproval actor={actor} title="Delete page" consequence="Removes it" onDecide={onDecide} />)
     fireEvent.keyDown(screen.getByRole('button', { name: /Allow$/ }), { key: 'Enter', metaKey: true })
     expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'once' })
   })
 
   it('denies with D and never lets an actor approve its own request', () => {
     const onDecide = vi.fn()
-    const { unmount } = render(<lab.AgentApproval actor={actor} title="Run code" approver="Atlas" onDecide={onDecide} />)
+    const { unmount } = render(<kit.AgentApproval actor={actor} title="Run code" approver="Atlas" onDecide={onDecide} />)
     expect(screen.getByRole('button', { name: /Allow$/ }).matches(':disabled, [aria-disabled="true"], [data-s="disabled"]')).toBe(true)
     unmount()
-    render(<lab.AgentApproval actor={actor} title="Run code" onDecide={onDecide} />)
+    render(<kit.AgentApproval actor={actor} title="Run code" onDecide={onDecide} />)
     fireEvent.keyDown(screen.getByRole('button', { name: /Deny/ }), { key: 'd' })
     expect(onDecide).toHaveBeenCalledWith({ decision: 'deny', scope: 'once' })
   })
 
   it('renders banner and done lines', () => {
-    render(<><lab.ApprovalBanner actor={actor} text="waiting" /><lab.AgentDone actor={actor} text="finished" /></>)
+    render(<><kit.ApprovalBanner actor={actor} text="waiting" /><kit.AgentDone actor={actor} text="finished" /></>)
     expect(screen.getByText('waiting')).toBeTruthy()
     expect(screen.getByText('finished')).toBeTruthy()
   })
@@ -251,7 +251,7 @@ describe('lab fields', () => {
   it('text and number fields report changes and show errors', () => {
     const onText = vi.fn()
     const onNum = vi.fn()
-    render(<><lab.TextField label="Name" value="" onChange={onText} error="Required" /><lab.NumberField label="Count" value={1} onChange={onNum} min={0} max={5} /></>)
+    render(<><kit.TextField label="Name" value="" onChange={onText} error="Required" /><kit.NumberField label="Count" value={1} onChange={onNum} min={0} max={5} /></>)
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } })
     expect(onText).toHaveBeenCalledWith('x')
     expect(screen.getByText('Required')).toBeTruthy()
@@ -261,14 +261,14 @@ describe('lab fields', () => {
   })
 
   it('validates names against taken names, length and illegal characters', () => {
-    const t: lab.LabT = key => key
-    expect(lab.nameError('', [], t)).toBe('nameEmpty')
-    expect(lab.nameError('ok', [], t)).toBeNull()
-    expect(lab.nameError('a', ['a'], t)).not.toBeNull()
+    const t: kit.LabT = key => key
+    expect(kit.nameError('', [], t)).toBe('nameEmpty')
+    expect(kit.nameError('ok', [], t)).toBeNull()
+    expect(kit.nameError('a', ['a'], t)).not.toBeNull()
   })
 
   it('field group renders title, description and footer', () => {
-    render(<lab.FieldGroup title="Profile" desc="Public info" footer={<span>foot</span>}><span>child</span></lab.FieldGroup>)
+    render(<kit.FieldGroup title="Profile" desc="Public info" footer={<span>foot</span>}><span>child</span></kit.FieldGroup>)
     expect(screen.getByText('Profile')).toBeTruthy()
     expect(screen.getByText('foot')).toBeTruthy()
   })
@@ -279,7 +279,7 @@ describe('lab right panel and overlay', () => {
     function Host() {
       const ref = useRef<HTMLButtonElement>(null)
       const [open] = useState(true)
-      return <><button ref={ref} type="button">anchor</button><lab.OverlayPanel dockKey="kit.panel" open={open} onClose={() => undefined} label="Panel"><p>panel body</p></lab.OverlayPanel></>
+      return <><button ref={ref} type="button">anchor</button><kit.OverlayPanel dockKey="kit.panel" open={open} onClose={() => undefined} label="Panel"><p>panel body</p></kit.OverlayPanel></>
     }
     render(<Host />)
     expect(screen.getByText('panel body')).toBeTruthy()
@@ -290,9 +290,9 @@ describe('lab motion hooks', () => {
   it('useFlip, useDragLift and useIndicator mount without a layout engine', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))
     function Probe() {
-      const flip = lab.useFlip<HTMLDivElement>(1)
-      const lift = lab.useDragLift()
-      const ind = lab.useIndicator<HTMLDivElement>('[aria-selected]', 'a')
+      const flip = kit.useFlip<HTMLDivElement>(1)
+      const lift = kit.useDragLift()
+      const ind = kit.useIndicator<HTMLDivElement>('[aria-selected]', 'a')
       return <div ref={flip} data-lift={typeof lift} data-ind={typeof ind}>ok</div>
     }
     render(<Probe />)
@@ -303,11 +303,11 @@ describe('lab motion hooks', () => {
 
 describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and SwipeToast', () => {
   it('observes body[data-ds-dark-theme] and documentElement[data-theme] and uses Lab dark body palette', async () => {
-    expect(lab.botLook('Scout', 'dark').color).toBe('#646b78')
-    expect(lab.botLook('Sage', 'dark').color).toBe('#6fc79a')
-    expect(lab.botLook('Relay', 'light').color).toBe('#3d6da3')
-    expect(lab.botLook('Pixel', 'light').color).toBe('#716392')
-    function Probe() { return <span data-testid="theme">{lab.useLabTheme()}</span> }
+    expect(kit.botLook('Scout', 'dark').color).toBe('#646b78')
+    expect(kit.botLook('Sage', 'dark').color).toBe('#6fc79a')
+    expect(kit.botLook('Relay', 'light').color).toBe('#3d6da3')
+    expect(kit.botLook('Pixel', 'light').color).toBe('#716392')
+    function Probe() { return <span data-testid="theme">{kit.useLabTheme()}</span> }
     render(<Probe />)
     expect(screen.getByTestId('theme').textContent).toBe('light')
     await act(async () => {
@@ -329,7 +329,7 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
   })
 
   it('renders BrandMark from both root and lab exports as the canonical OrsusMark inline SVG', () => {
-    const { container } = render(<><BrandMark /><lab.BrandMark size={32} className="custom-mark" label="Custom" /></>)
+    const { container } = render(<><BrandMark /><kit.BrandMark size={32} className="custom-mark" label="Custom" /></>)
     const svgs = container.querySelectorAll('svg')
     expect(svgs).toHaveLength(2)
     expect(svgs[0]?.getAttribute('width')).toBe('20')
@@ -351,14 +351,14 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
   it('exposes data-sel-search on SelectMenu and Picker search wrappers so Popover focuses the input', () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
     const options = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta' }]
-    const { unmount } = render(<lab.SelectMenu value="a" options={options} onChange={() => undefined} searchable ariaLabel="PickOne" />)
+    const { unmount } = render(<kit.SelectMenu value="a" options={options} onChange={() => undefined} searchable ariaLabel="PickOne" />)
     fireEvent.click(screen.getByRole('button', { name: 'PickOne' }))
     const selSearchInput = document.querySelector<HTMLInputElement>('[data-sel-search] input')
     expect(selSearchInput).not.toBeNull()
     expect(document.activeElement).toBe(selSearchInput)
     unmount()
 
-    render(<lab.Picker value={[]} onChange={() => undefined} options={options} searchable ariaLabel="PickMulti" />)
+    render(<kit.Picker value={[]} onChange={() => undefined} options={options} searchable ariaLabel="PickMulti" />)
     fireEvent.click(screen.getByRole('button', { name: 'PickMulti' }))
     const pickerSearchInput = document.querySelector<HTMLInputElement>('[data-sel-search] input')
     expect(pickerSearchInput).not.toBeNull()
@@ -370,8 +370,8 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
     render(
       <>
-        <lab.Tabs value="a" items={[{ id: 'a', label: 'First', count: 3 }, { id: 'b', label: 'Second' }]} aria-label="Sections" />
-        <lab.Segmented value="x" items={[{ id: 'x', label: 'One' }, { id: 'y', label: 'Two' }]} aria-label="View" />
+        <kit.Tabs value="a" items={[{ id: 'a', label: 'First', count: 3 }, { id: 'b', label: 'Second' }]} aria-label="Sections" />
+        <kit.Segmented value="x" items={[{ id: 'x', label: 'One' }, { id: 'y', label: 'Two' }]} aria-label="View" />
       </>,
     )
     expect(screen.getByRole('tablist', { name: 'Sections' }).dataset['ind']).toBe('ready')
@@ -383,18 +383,18 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
     vi.useFakeTimers()
     const onDismiss = vi.fn()
     const { rerender } = render(
-      <lab.SwipeToast front={false} depth={2} onDismiss={onDismiss}>
+      <kit.SwipeToast front={false} depth={2} onDismiss={onDismiss}>
         <div><span>Stacked</span><button type="button">Action</button></div>
-      </lab.SwipeToast>,
+      </kit.SwipeToast>,
     )
     const stacked = screen.getByText('Stacked').closest('[style]') as HTMLElement
     expect(stacked.style.pointerEvents).toBe('none')
     expect(stacked.style.transform).toBe('scale(0.94)')
 
     rerender(
-      <lab.SwipeToast front depth={0} onDismiss={onDismiss}>
+      <kit.SwipeToast front depth={0} onDismiss={onDismiss}>
         <div><span>Front</span><button type="button">Action</button></div>
-      </lab.SwipeToast>,
+      </kit.SwipeToast>,
     )
     const wrapper = screen.getByText('Front').closest('[style]') as HTMLElement
     expect(wrapper.style.pointerEvents).toBe('auto')

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  EntityRichText, lab, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
+  EntityRichText, kit, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
@@ -113,30 +113,30 @@ export function Reading({
         <span className={css.metaKind}>{itemCategory === undefined ? kindLabel(item.kind, t) : categoryLabel(itemCategory, t)}</span>
         {agent !== undefined && (
           <span className={css.actor}>
-            <lab.PersonAvatar id={agent.id} kind={agent.kind} name={agent.name} size={16} />
+            <kit.PersonAvatar id={agent.id} kind={agent.kind} name={agent.name} size={16} />
             <b>{personName(people, item.agent, t)}</b>
           </span>
         )}
         <span className={css.caption}>{agoLabel(item.at, now, t)}</span>
         <span className={css.grow} />
         {position !== undefined && position[1] > 1 && <span className={css.caption}>{position[0]} / {position[1]}</span>}
-        <lab.IconButton icon={IconChevronLeftOutlineRegular} label={t('previousItem')} size="xs" disabled={first}
+        <kit.IconButton icon={IconChevronLeftOutlineRegular} label={t('previousItem')} size="xs" disabled={first}
           onClick={() => { onStep(-1) }} />
-        <lab.IconButton icon={IconChevronRightOutlineRegular} label={t('nextItem')} size="xs" disabled={last}
+        <kit.IconButton icon={IconChevronRightOutlineRegular} label={t('nextItem')} size="xs" disabled={last}
           onClick={() => { onStep(1) }} />
-        <lab.IconButton icon={IconCloseOutlineRegular} label={t('closeReadingPane')} size="xs" onClick={onClose} />
+        <kit.IconButton icon={IconCloseOutlineRegular} label={t('closeReadingPane')} size="xs" onClick={onClose} />
       </div>
       <div className={css.metaRow}>
-        <lab.Button size="xs" v="ghost" onClick={() => { void run(onRead(item.id, item.unread), false) }}>
+        <kit.Button size="xs" v="ghost" onClick={() => { void run(onRead(item.id, item.unread), false) }}>
           {item.unread ? t('markRead') : t('markUnread')}
-        </lab.Button>
+        </kit.Button>
         {open && !snoozed && (
           <SnoozeMenu now={now} label={t('snooze')} t={t} onSnooze={(until) => { void run(onSnooze(item.id, until), true) }} />
         )}
         {snoozed && open && (
           <>
             <SnoozeMenu now={now} label={t('reschedule')} t={t} onSnooze={(until) => { void run(onSnooze(item.id, until), false) }} />
-            <lab.Button size="xs" v="ghost" onClick={() => { void run(onSnooze(item.id, null), false) }}>{t('wakeNow')}</lab.Button>
+            <kit.Button size="xs" v="ghost" onClick={() => { void run(onSnooze(item.id, null), false) }}>{t('wakeNow')}</kit.Button>
           </>
         )}
       </div>
@@ -152,7 +152,7 @@ export function Reading({
 
       {open && (item.kind === 'decision' || item.kind === 'review') && (
         <div className={css.dp}>
-          <lab.DecisionPanel
+          <kit.DecisionPanel
             header={false}
             kindLabel={kindLabel(item.kind, t)}
             answerStyle="buttons"
@@ -167,15 +167,15 @@ export function Reading({
         </div>
       )}
       {open && item.kind === 'failure' && answerRow(
-        <lab.Button {...(busy ? { s: 'disabled' as const } : {})} onClick={() => { void run(onDismiss(item.id), true) }}>{t('dismiss')}</lab.Button>,
+        <kit.Button {...(busy ? { s: 'disabled' as const } : {})} onClick={() => { void run(onDismiss(item.id), true) }}>{t('dismiss')}</kit.Button>,
       )}
       {ack && item.dismissed && item.completion !== undefined && answerRow(
-        <lab.Button {...(busy ? { s: 'disabled' as const } : {})}
-          onClick={() => { void run(onRestore(item.id, item.completion), true) }}>{t('restore')}</lab.Button>,
+        <kit.Button {...(busy ? { s: 'disabled' as const } : {})}
+          onClick={() => { void run(onRestore(item.id, item.completion), true) }}>{t('restore')}</kit.Button>,
       )}
       {open && ack && !item.dismissed && answerRow(
-        <lab.Button v="primary" icon={IconCheckOutlineRegular} kbd="E" {...(busy ? { s: 'disabled' as const } : {})}
-          onClick={() => { void run(onDismiss(item.id), true) }}>{t('markDone')}</lab.Button>,
+        <kit.Button v="primary" icon={IconCheckOutlineRegular} kbd="E" {...(busy ? { s: 'disabled' as const } : {})}
+          onClick={() => { void run(onDismiss(item.id), true) }}>{t('markDone')}</kit.Button>,
       )}
       {!open && !(ack && item.dismissed && item.completion !== undefined) && item.status !== 'withdrawn' && (
         <div className={css.outcome} data-tone={item.status === 'denied' ? 'no' : undefined}>

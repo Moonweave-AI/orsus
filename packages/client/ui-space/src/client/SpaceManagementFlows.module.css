@@ -1,6 +1,6 @@
 [role='dialog'].joinDialog {
   position: absolute;
-  inset: var(--dsh-frame-chrome-top, 0px) 0 0;
+  inset: var(--dsw-frame-chrome-top, 0px) 0 0;
   width: 100%;
   max-width: none;
   max-height: none;

@@ -12,7 +12,7 @@ import {
   EntitySurfaceContext,
   HoverCard,
   IntelligentMarkdown,
-  lab,
+  kit,
   type EntitySurfaceHost,
 } from '../src/index.ts'
 
@@ -108,7 +108,7 @@ describe('Domain 1A ui-primitives upgrades', () => {
     const onRowClick = vi.fn()
     render(
       <div onKeyDown={onRowKeyDown} onClick={onRowClick}>
-        <lab.Menu
+        <kit.Menu
           label="Actions"
           trigger={props => <button type="button" {...props}>Open menu</button>}
           items={[
@@ -130,9 +130,9 @@ describe('Domain 1A ui-primitives upgrades', () => {
   it('does not trap OverlayPanel docked from stale localStorage dock.* entries', () => {
     localStorage.setItem('orsus.dock.tasks.peek', 'true')
     render(
-      <lab.OverlayPanel open onClose={() => undefined} dockKey="tasks.peek" label="Peek">
+      <kit.OverlayPanel open onClose={() => undefined} dockKey="tasks.peek" label="Peek">
         <div>Peek body</div>
-      </lab.OverlayPanel>,
+      </kit.OverlayPanel>,
     )
     expect(screen.getByRole('complementary', { name: 'Peek' }).getAttribute('data-docked')).toBe('false')
   })
@@ -140,7 +140,7 @@ describe('Domain 1A ui-primitives upgrades', () => {
   it('updates DatePicker weekday columns from data-week-start', () => {
     document.documentElement.dataset['weekStart'] = 'sunday'
     const onPick = vi.fn()
-    render(<lab.DatePicker value="2026-01-15" onPick={onPick} locale="en-US" />)
+    render(<kit.DatePicker value="2026-01-15" onPick={onPick} locale="en-US" />)
     const grid = screen.getByRole('grid')
     expect(grid.getAttribute('data-week-start')).toBe('sunday')
     const weekdaySpans = grid.querySelectorAll('span')
@@ -152,14 +152,14 @@ describe('Domain 1A ui-primitives upgrades', () => {
   it('supports Tab/Shift+Tab list indentation, :emoji: picker, and onPasteUrl popover in BlockEditor', () => {
     const onPasteUrl = vi.fn()
     function Host() {
-      const [blocks, setBlocks] = useState<lab.Block[]>([
+      const [blocks, setBlocks] = useState<kit.Block[]>([
         { id: 'b1', type: 'bullet', text: 'Item' },
         { id: 'b2', type: 'p', text: 'Hello ' },
       ])
-      return <lab.BlockEditor value={blocks} onChange={setBlocks} onPasteUrl={onPasteUrl} />
+      return <kit.BlockEditor value={blocks} onChange={setBlocks} onPasteUrl={onPasteUrl} />
     }
     render(<Host />)
-    const editor = screen.getByRole('textbox', { name: lab.en.document })
+    const editor = screen.getByRole('textbox', { name: kit.en.document })
     const b1Text = document.querySelector<HTMLElement>('[data-be-row][data-id="b1"] [data-be-text]')!
     const r = document.createRange()
     r.setStart(b1Text.firstChild!, 4)
@@ -193,7 +193,7 @@ describe('Domain 1A ui-primitives upgrades', () => {
     act(() => { editor.dispatchEvent(beforeInput) })
     const pasteMenu = document.querySelector('[data-paste-url-menu]')
     expect(pasteMenu).not.toBeNull()
-    fireEvent.mouseDown(screen.getByRole('menuitem', { name: lab.en.pasteAsBookmark }))
+    fireEvent.mouseDown(screen.getByRole('menuitem', { name: kit.en.pasteAsBookmark }))
     expect(onPasteUrl).toHaveBeenCalledWith({
       url: 'https://example.com/spec',
       blockId: 'b2',

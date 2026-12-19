@@ -9,7 +9,7 @@ import type {} from '@moonweaveai/orsus-client-ui-settings-models/client'
 import type {} from '@moonweaveai/orsus-client-ui-space/client'
 import type {} from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { AutomationsPage } from './Automations.tsx'
 import { Customize } from './Customize.tsx'
 import { AutomationsIcon, CustomizeIcon } from './CustomizeIcon.tsx'
@@ -164,7 +164,7 @@ function normalizeMarketMetadata(raw: {
 function createMarketClient(ctx: Context): MarketClient {
   return {
     async search(query: string): Promise<readonly MarketSearchEntry[]> {
-      const raw: unknown = lab.optionalService(ctx, 'remote.pluginMarket')
+      const raw: unknown = kit.optionalService(ctx, 'remote.pluginMarket')
       if (typeof raw !== 'object' || raw === null) return []
       const remote = raw as RemotePluginMarketLike
       if (typeof remote.listIndexes !== 'function' || typeof remote.search !== 'function') return []
@@ -223,7 +223,7 @@ function createMarketClient(ctx: Context): MarketClient {
       return out
     },
     async registerCatalog(input: MarketplaceCatalogRegistrationInput): Promise<MarketplaceCatalogRegistrationResult> {
-      const raw: unknown = lab.optionalService(ctx, 'remote.pluginMarket')
+      const raw: unknown = kit.optionalService(ctx, 'remote.pluginMarket')
       if (typeof raw !== 'object' || raw === null) return { ok: false }
       const remote = raw as RemotePluginMarketLike
       const fn = typeof remote.registerMarketplaceCatalog === 'function'
@@ -253,8 +253,8 @@ function createMarketClient(ctx: Context): MarketClient {
 }
 
 async function fetchModelOptions(ctx: Context): Promise<readonly ModelOption[]> {
-  const remoteContainer: unknown = lab.optionalService(ctx, 'remote')
-  const raw: unknown = lab.optionalService(ctx, 'remote.session')
+  const remoteContainer: unknown = kit.optionalService(ctx, 'remote')
+  const raw: unknown = kit.optionalService(ctx, 'remote.session')
     ?? (typeof remoteContainer === 'object' && remoteContainer !== null && 'session' in remoteContainer
       ? (remoteContainer as { readonly session?: unknown }).session
       : undefined)
@@ -281,7 +281,7 @@ async function fetchModelOptions(ctx: Context): Promise<readonly ModelOption[]> 
 }
 
 function resolveActiveSpaceId(ctx: Context): string | undefined {
-  const uiSpace: unknown = lab.optionalService(ctx, 'uiSpace')
+  const uiSpace: unknown = kit.optionalService(ctx, 'uiSpace')
   if (typeof uiSpace === 'object' && uiSpace !== null) {
     if ('getSnapshot' in uiSpace && typeof uiSpace.getSnapshot === 'function') {
       const snap: unknown = (uiSpace as { getSnapshot(): unknown }).getSnapshot()
@@ -294,7 +294,7 @@ function resolveActiveSpaceId(ctx: Context): string | undefined {
       if (id !== '') return id
     }
   }
-  const members: unknown = lab.optionalService(ctx, 'uiSpaceMembers')
+  const members: unknown = kit.optionalService(ctx, 'uiSpaceMembers')
   if (typeof members === 'object' && members !== null && 'getSnapshot' in members && typeof members.getSnapshot === 'function') {
     const snap: unknown = (members as { getSnapshot(): unknown }).getSnapshot()
     if (typeof snap === 'object' && snap !== null && 'spaceId' in snap && typeof snap.spaceId === 'string' && snap.spaceId !== '') {
@@ -347,7 +347,7 @@ export function apply(ctx: Context): void {
   const loadModels = (): Promise<readonly ModelOption[]> => fetchModelOptions(ctx)
 
   ctx.effect(() => { customize.start(); settings.start(); return () => undefined }, 'client-ui-customize: load the kinds')
-  const openSignIn = lab.signInOpener(name => (typeof ctx.get === 'function' ? lab.optionalService(ctx, name) : undefined))
+  const openSignIn = kit.signInOpener(name => (typeof ctx.get === 'function' ? kit.optionalService(ctx, name) : undefined))
   const authOptions = { onSignIn: openSignIn }
   const Authorized = memberPage(ctx.uiSpaceMemberAccess, Customize, () => t('error.unauthenticated'), authOptions)
   const AuthorizedAutomations = memberPage(ctx.uiSpaceMemberAccess, AutomationsPage, () => t('error.unauthenticated'), authOptions)

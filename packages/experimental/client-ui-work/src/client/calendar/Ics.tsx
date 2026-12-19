@@ -3,11 +3,11 @@
 
 import { useMemo, useState } from 'react'
 import { Copy, Download, TriangleAlert } from 'lucide-react'
-import { Dialog, QuietArea, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { useDo, useT, useWork, type Block } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 
-const { Button, Segmented, SettingRow, cx } = lab
+const { Button, Segmented, SettingRow, cx } = kit
 const DAY_MS = 86_400_000
 /** Example event shown as the paste placeholder. */
 const ICS_SAMPLE = 'BEGIN:VEVENT\nDTSTART:20261203T100000\nDTEND:20261203T110000\nSUMMARY:Planning\nEND:VEVENT'
@@ -57,7 +57,7 @@ export function parseIcs(src: string, today: number): IcsEvent[] {
  * @returns the dialog.
  */
 export function IcsDialog({ onClose }: { onClose: () => void }) {
-  const t = useT(); const d = useDo(); const work = useWork(); const push = lab.useLabToast()
+  const t = useT(); const d = useDo(); const work = useWork(); const push = kit.useLabToast()
   const blocks = work.blocks.filter(b => b.state !== 'canceled')
   const [mode, setMode] = useState<'export' | 'import'>('export')
   const [src, setSrc] = useState('')

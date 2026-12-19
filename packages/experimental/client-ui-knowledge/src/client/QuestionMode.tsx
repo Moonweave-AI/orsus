@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactElement } from 'react'
 import {
-  Button, EntityRichText, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, lab, writeClipboard,
+  Button, EntityRichText, IconChevronRightOutlineRegular, IconCopyOutlineRegular, Illustration, Tooltip, kit, writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { KnowledgeAnswer, KnowledgeCitation } from '../types.ts'
@@ -116,7 +116,7 @@ export function QuestionMode({ text, thread, t, setText, close, open }: Question
               <article key={turn.id} className={css.entry}>
                 <p className={css.question}><EntityRichText text={turn.question} /></p>
                 <div className={css.assistant}>
-                  <lab.PersonAvatar id="knowledge-assistant" kind="agent" size={24} name={t('assistant')} />
+                  <kit.PersonAvatar id="knowledge-assistant" kind="agent" size={24} name={t('assistant')} />
                   <div className={css.response}>
                     <strong>{t('assistant')}</strong>
                     {turn.phase === 'asking' && <div className={css.sheen} role="status" aria-busy="true"><i /><i /><i /><span>{t('asking')}</span></div>}

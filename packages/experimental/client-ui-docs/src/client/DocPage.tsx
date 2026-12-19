@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import {
   FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRightUpOutlineRegular,
-  lab, renderTexToReact, useEntitySurface,
+  kit, renderTexToReact, useEntitySurface,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BodyState, DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -29,7 +29,7 @@ import { backlinksOf, docIcon, parseDocIcon } from './tree.ts'
 import type { CommentEntity, DocEntity, DocRefFile, DocRefTask, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, Button, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = lab
+const { Badge, BlockEditor, Button, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = kit
 
 const DIRECTIVE_SET: ReadonlySet<string> = new Set(DIRECTIVE_BLOCK_TYPES)
 const RICH_BASIC_VIEW_SET: ReadonlySet<string> = new Set(['rich_toggle', 'rich_code', 'rich_callout'])
@@ -80,7 +80,7 @@ function toEditorBlocks(text: string): MarkdownBlock[] {
 }
 
 /** Adapt canonical Markdown blocks so toggle/code/callout route through our rich NotionSpecialBlock cards. */
-function toEditorViewBlock(block: MarkdownBlock): lab.Block {
+function toEditorViewBlock(block: MarkdownBlock): kit.Block {
   if (block.type === 'toggle') return { ...block, type: 'rich_toggle' }
   if (block.type === 'code') return { ...block, type: 'rich_code' }
   if (block.type === 'callout') return { ...block, type: 'rich_callout' }
@@ -88,7 +88,7 @@ function toEditorViewBlock(block: MarkdownBlock): lab.Block {
 }
 
 /** Normalize blocks emitted by BlockEditor back to canonical Markdown blocks while preserving text across heading/toggle conversions. */
-function fromEditorViewBlocks(next: readonly lab.Block[], prev: readonly MarkdownBlock[]): MarkdownBlock[] {
+function fromEditorViewBlocks(next: readonly kit.Block[], prev: readonly MarkdownBlock[]): MarkdownBlock[] {
   const prevById = new Map(prev.map(b => [b.id, b]))
   return next.map((raw) => {
     const prevBlock = prevById.get(raw.id)
@@ -228,7 +228,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     commands.edit(doc.id, next)
   }, [commands, doc.id])
 
-  const editFromView = useCallback((nextView: lab.Block[]): void => {
+  const editFromView = useCallback((nextView: kit.Block[]): void => {
     edit(fromEditorViewBlocks(nextView, valueRef.current))
   }, [edit])
 
@@ -391,7 +391,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     kind: 'page' | 'wiki',
     label: string,
     linked: DocEntity | undefined,
-  ): lab.InlineChipSpec => {
+  ): kit.InlineChipSpec => {
     const parsedIcon = parseDocIcon(linked?.icon)
     return {
       kind,
@@ -402,7 +402,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     }
   }
 
-  const renderInlineChip = useCallback((token: lab.InlineRefToken): lab.InlineChipSpec => {
+  const renderInlineChip = useCallback((token: kit.InlineRefToken): kit.InlineChipSpec => {
     switch (token.kind) {
       case 'mention': {
         const targetId = token.entityId ?? token.target
@@ -444,7 +444,7 @@ export function DocPage(props: DocPageProps): ReactNode {
   }, [people, docs])
 
   const entitySurface = useEntitySurface()
-  const onClickRef = useCallback((token: lab.InlineRefToken): void => {
+  const onClickRef = useCallback((token: kit.InlineRefToken): void => {
     const targetId = token.entityId ?? token.target
     switch (token.kind) {
       case 'page':
@@ -481,12 +481,12 @@ export function DocPage(props: DocPageProps): ReactNode {
   )
 
   // Canonical `orsus://<kind>/<id>` links emitted by the `@` mention & object picker.
-  const objects = useMemo<readonly lab.EditorObjectItem[]>(() => {
+  const objects = useMemo<readonly kit.EditorObjectItem[]>(() => {
     const todayIso = isoDay(now)
     const tomorrowIso = isoDay(now + 86_400_000)
     const nextWeekIso = isoDay(now + 7 * 86_400_000)
     return [
-      ...people.map((person): lab.EditorObjectItem => ({
+      ...people.map((person): kit.EditorObjectItem => ({
         id: person.id,
         kind: 'person',
         label: person.name,
@@ -496,7 +496,7 @@ export function DocPage(props: DocPageProps): ReactNode {
       })),
       ...docs
         .filter(item => item.trashed !== true && item.id !== doc.id)
-        .map((item): lab.EditorObjectItem => ({
+        .map((item): kit.EditorObjectItem => ({
           id: item.id,
           kind: 'page',
           label: item.title,
@@ -505,7 +505,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         })),
       ...tasks
         .filter(task => task.trashed !== true)
-        .map((task): lab.EditorObjectItem => ({
+        .map((task): kit.EditorObjectItem => ({
           id: task.id,
           kind: 'task',
           label: task.title,
@@ -515,7 +515,7 @@ export function DocPage(props: DocPageProps): ReactNode {
         })),
       ...files
         .filter(file => file.trashed !== true && file.kind !== 'folder')
-        .map((file): lab.EditorObjectItem => ({
+        .map((file): kit.EditorObjectItem => ({
           id: file.id,
           kind: 'file',
           label: file.name,
@@ -549,7 +549,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     ]
   }, [people, docs, doc.id, tasks, files, now, t])
 
-  const objectLabels = useMemo<lab.ObjectPickerLabels>(() => ({
+  const objectLabels = useMemo<kit.ObjectPickerLabels>(() => ({
     people: t('picker.people'),
     pages: t('picker.pages'),
     tasks: t('picker.tasks'),
@@ -567,14 +567,14 @@ export function DocPage(props: DocPageProps): ReactNode {
     comment: t('format.comment'),
   }), [t])
 
-  const slashSectionLabels = useMemo<lab.SlashSectionLabels>(() => ({
+  const slashSectionLabels = useMemo<kit.SlashSectionLabels>(() => ({
     basic: t('slash.sec.basic'),
     media: t('slash.sec.media'),
     database: t('slash.sec.database'),
     advanced: t('slash.sec.advanced'),
   }), [t])
 
-  const slashItems = useMemo<lab.SlashItem[]>(() => {
+  const slashItems = useMemo<kit.SlashItem[]>(() => {
     const insertSpecialAt = (
       index: number,
       id: string,
@@ -840,7 +840,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     return [{ id: '', label: t('prop.empty') }, ...[...names].map(name => ({ id: name, label: name }))]
   }, [docs, t])
 
-  const pickerPeople = useMemo<readonly lab.PersonPickerItem[]>(() => people.map(person => ({
+  const pickerPeople = useMemo<readonly kit.PersonPickerItem[]>(() => people.map(person => ({
     id: person.id,
     name: person.name,
     kind: person.kind,
@@ -954,7 +954,7 @@ export function DocPage(props: DocPageProps): ReactNode {
     <SpaceDocHeader t={t} commands={commands} doc={doc} width="read" aside={outlineRail}>
       <div className={css.props}>
         <PropertyGrid>{rows.slice(0, 3)}</PropertyGrid>
-        <lab.Collapse open={propsOpen}><PropertyGrid>{rows.slice(3)}</PropertyGrid></lab.Collapse>
+        <kit.Collapse open={propsOpen}><PropertyGrid>{rows.slice(3)}</PropertyGrid></kit.Collapse>
       </div>
       <button type="button" className={css.more} onClick={() => { setPropsOpen(!propsOpen) }}>
         <I icon={propsOpen ? IconChevronDownOutlineRegular : IconChevronRightOutlineRegular} size={12} />

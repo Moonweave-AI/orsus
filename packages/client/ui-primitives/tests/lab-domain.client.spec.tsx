@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, lab } from '../src/index.ts'
+import { IconPlusOutlineRegular, kit } from '../src/index.ts'
 
 afterEach(() => {
   cleanup()
@@ -13,7 +13,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const actor: lab.Actor = { name: 'Atlas', avatar: <span>A</span> }
+const actor: kit.Actor = { name: 'Atlas', avatar: <span>A</span> }
 
 describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
   it('handles repeatable scopes, revoke/undo toasts, risk levels, fold=false and keyboard shortcuts', () => {
@@ -22,8 +22,8 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
     const onRevoke = vi.fn()
 
     const { rerender } = render(
-      <lab.LabToastContext.Provider value={push}>
-        <lab.AgentApproval
+      <kit.LabToastContext.Provider value={push}>
+        <kit.AgentApproval
           actor={actor}
           title="Run deploy"
           why="Updates production"
@@ -35,29 +35,29 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
           onDecide={onDecide}
           onRevoke={onRevoke}
         />
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
 
     // Pick 'hour' scope from dropdown -> folds with allowedByFor + Revoke
-    fireEvent.click(screen.getByRole('button', { name: lab.en.howLong }))
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.allowHour }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.howLong }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.allowHour }))
     expect(onDecide).toHaveBeenCalledWith({ decision: 'allow', scope: 'hour' })
-    fireEvent.click(screen.getByRole('button', { name: lab.en.revoke }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.revoke }))
     expect(onRevoke).toHaveBeenCalledTimes(1)
-    expect(push).toHaveBeenCalledWith({ v: 'info', title: lab.en.allowanceRevoked })
+    expect(push).toHaveBeenCalledWith({ v: 'info', title: kit.en.allowanceRevoked })
 
     // Pick 'once', 'session', 'always' branches via dropdown
-    fireEvent.click(screen.getByRole('button', { name: lab.en.howLong }))
-    fireEvent.click(screen.getByRole('menuitem', { name: lab.en.allowOnce }))
-    fireEvent.click(screen.getByRole('button', { name: lab.en.undo }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.howLong }))
+    fireEvent.click(screen.getByRole('menuitem', { name: kit.en.allowOnce }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.undo }))
 
     // Keyboard: D denies -> folds with deniedBy + Undo; keys ignored while done
     fireEvent.keyDown(document.body, { key: 'x' })
     fireEvent.keyDown(document.body, { key: 'D' })
     expect(onDecide).toHaveBeenLastCalledWith({ decision: 'deny', scope: 'once' })
     fireEvent.keyDown(document.body, { key: 'Enter', metaKey: true })
-    fireEvent.click(screen.getByRole('button', { name: lab.en.undo }))
-    expect(push).toHaveBeenLastCalledWith({ v: 'info', title: lab.en.denialWithdrawn })
+    fireEvent.click(screen.getByRole('button', { name: kit.en.undo }))
+    expect(push).toHaveBeenLastCalledWith({ v: 'info', title: kit.en.denialWithdrawn })
 
     // Keyboard: Ctrl+Enter allows; key inside input ignored
     const inp = document.createElement('input')
@@ -69,7 +69,7 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
 
     // Non-folding low-risk card disappears after decision
     rerender(
-      <lab.AgentApproval
+      <kit.AgentApproval
         actor={actor}
         title="One-off"
         consequence="Deletes cache"
@@ -81,7 +81,7 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
     // Click Allow button directly on a fresh non-folded instance
     cleanup()
     const { container } = render(
-      <lab.AgentApproval actor={actor} title="One-off" risk="low" fold={false} onDecide={onDecide} />,
+      <kit.AgentApproval actor={actor} title="One-off" risk="low" fold={false} onDecide={onDecide} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
     expect(container.firstChild).toBeNull()
@@ -92,12 +92,12 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
     const onUndo = vi.fn()
     render(
       <>
-        <lab.AgentApproval actor={actor} approver="Atlas" title="Self req" repeatable onDecide={onDecide} />
-        <lab.AgentApproval actor={actor} title="Locked req" lock={{ title: 'View only', body: 'Cannot approve' }} globalKeys onDecide={onDecide} />
-        <lab.ApprovalBanner actor={actor} text="Waiting" itemId="42" />
-        <lab.ApprovalBanner actor={actor} text="General" />
-        <lab.AgentDone actor={actor} text="Archived" source="Rule 1" onUndo={onUndo} />
-        <lab.AgentDone actor={actor} text="Auto" />
+        <kit.AgentApproval actor={actor} approver="Atlas" title="Self req" repeatable onDecide={onDecide} />
+        <kit.AgentApproval actor={actor} title="Locked req" lock={{ title: 'View only', body: 'Cannot approve' }} globalKeys onDecide={onDecide} />
+        <kit.ApprovalBanner actor={actor} text="Waiting" itemId="42" />
+        <kit.ApprovalBanner actor={actor} text="General" />
+        <kit.AgentDone actor={actor} text="Archived" source="Rule 1" onUndo={onUndo} />
+        <kit.AgentDone actor={actor} text="Auto" />
       </>,
     )
 
@@ -117,7 +117,7 @@ describe('lab AgentApproval, ApprovalBanner and AgentDone', () => {
     expect(screen.getByText('General').closest('a')?.getAttribute('href')).toBe('#/inbox')
 
     // AgentDone undo hides the row
-    const undoButtons = screen.getAllByRole('button', { name: lab.en.undo })
+    const undoButtons = screen.getAllByRole('button', { name: kit.en.undo })
     fireEvent.click(undoButtons[1] as HTMLElement)
     expect(onUndo).toHaveBeenCalledOnce()
     expect(screen.queryByText('Archived')).toBeNull()
@@ -133,12 +133,12 @@ describe('lab Blocks', () => {
     const onPropClick = vi.fn()
 
     function FrameHost() {
-      const { setFull } = lab.usePageFullWidth('pf-1')
+      const { setFull } = kit.usePageFullWidth('pf-1')
       return (
         <div>
           <button type="button" onClick={() => { setFull(true) }}>widen</button>
-          <lab.PageFrame pageId="pf-1" fullWidthToggle width="read"><span>ReadCol</span></lab.PageFrame>
-          <lab.PageFrame pageId="pf-1" fullWidthToggle width="bleed"><span>BleedCol</span></lab.PageFrame>
+          <kit.PageFrame pageId="pf-1" fullWidthToggle width="read"><span>ReadCol</span></kit.PageFrame>
+          <kit.PageFrame pageId="pf-1" fullWidthToggle width="bleed"><span>BleedCol</span></kit.PageFrame>
         </div>
       )
     }
@@ -146,17 +146,17 @@ describe('lab Blocks', () => {
     render(
       <>
         <FrameHost />
-        <lab.RailHeader title="Tasks" count={4} actions={<button type="button">New</button>} />
-        <lab.OverlayPanel open onClose={onClose} dockKey="blk.peek" defaultDocked={false} label="Peek">
-          <lab.PeekFrame onPrev={onPrev} onNext={onNext} onCopy={onCopy} onClose={onClose} actions={<span>Act</span>}>
-            <lab.PropertyGrid>
-              <lab.PropertyRow label="Owner" onClick={onPropClick}>Ada</lab.PropertyRow>
-              <lab.PropertyRow label="Status">Open</lab.PropertyRow>
-            </lab.PropertyGrid>
-          </lab.PeekFrame>
-        </lab.OverlayPanel>
-        <lab.PeekFrame variant="panel" title="Details" onClose={onClose}><span>PanelBody</span></lab.PeekFrame>
-        <lab.Disclosure summary="More" count={2}><span>Hidden</span></lab.Disclosure>
+        <kit.RailHeader title="Tasks" count={4} actions={<button type="button">New</button>} />
+        <kit.OverlayPanel open onClose={onClose} dockKey="blk.peek" defaultDocked={false} label="Peek">
+          <kit.PeekFrame onPrev={onPrev} onNext={onNext} onCopy={onCopy} onClose={onClose} actions={<span>Act</span>}>
+            <kit.PropertyGrid>
+              <kit.PropertyRow label="Owner" onClick={onPropClick}>Ada</kit.PropertyRow>
+              <kit.PropertyRow label="Status">Open</kit.PropertyRow>
+            </kit.PropertyGrid>
+          </kit.PeekFrame>
+        </kit.OverlayPanel>
+        <kit.PeekFrame variant="panel" title="Details" onClose={onClose}><span>PanelBody</span></kit.PeekFrame>
+        <kit.Disclosure summary="More" count={2}><span>Hidden</span></kit.Disclosure>
       </>,
     )
 
@@ -165,10 +165,10 @@ describe('lab Blocks', () => {
     expect(screen.getByText('BleedCol').parentElement?.getAttribute('data-w')).toBe('bleed')
 
     // Uniform PeekFrame header: no Pin or Fullscreen buttons; prev, next, actions, copy, close remain.
-    expect(screen.queryByRole('button', { name: lab.en.pinBesidePage })).toBeNull()
-    expect(screen.queryByRole('button', { name: lab.en.unpinFloatOverPage })).toBeNull()
-    expect(screen.queryByRole('button', { name: lab.en.openAsPage })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: lab.en.copyLink }))
+    expect(screen.queryByRole('button', { name: kit.en.pinBesidePage })).toBeNull()
+    expect(screen.queryByRole('button', { name: kit.en.unpinFloatOverPage })).toBeNull()
+    expect(screen.queryByRole('button', { name: kit.en.openAsPage })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: kit.en.copyLink }))
     expect(onCopy).toHaveBeenCalledOnce()
 
     fireEvent.click(screen.getByRole('button', { name: 'Ada' }))
@@ -192,7 +192,7 @@ describe('lab Blocks', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
     function ListHost({ count }: { count: number }) {
-      const kb = lab.useKeyboardList({ count, onOpen, onToggle, onKey: onCustomKey })
+      const kb = kit.useKeyboardList({ count, onOpen, onToggle, onKey: onCustomKey })
       return (
         <div data-testid="kblist" {...kb.containerProps}>
           <input aria-label="kb-input" />
@@ -205,7 +205,7 @@ describe('lab Blocks', () => {
 
     const { rerender } = render(
       <>
-        <lab.SettingRow
+        <kit.SettingRow
           label="Alerts"
           desc="Send mail"
           layout="stacked"
@@ -219,9 +219,9 @@ describe('lab Blocks', () => {
           error="Failed"
           onClick={onSettingClick}
         />
-        <lab.SettingRow label="Warn" reason="Caution" reasonTone="warning" />
-        <lab.SettingRow label="Info" reason="Note" />
-        <lab.ListRow
+        <kit.SettingRow label="Warn" reason="Caution" reasonTone="warning" />
+        <kit.SettingRow label="Info" reason="Note" />
+        <kit.ListRow
           leading={<span>Art</span>}
           title="Item 1"
           subtitle="Sub 1"
@@ -234,15 +234,15 @@ describe('lab Blocks', () => {
           onClick={onRowClick}
           check={{ checked: true, anyChecked: true, onChange: onCheck }}
         />
-        <lab.ListRow title="Item 2" dense disabled />
-        <lab.ListRow title="Item 3" active check={{ checked: false, onChange: onCheck, label: 'Pick 3' }} />
-        <lab.StatusChip tone="on">On</lab.StatusChip>
-        <lab.StatusChip tone="ok">Ok</lab.StatusChip>
-        <lab.StatusChip tone="danger">Err</lab.StatusChip>
-        <lab.StatusChip tone="unset">Unset</lab.StatusChip>
-        <lab.StatusChip tone="warning" icon={IconPlusOutlineRegular} onClick={onChipClick}>Warn</lab.StatusChip>
-        <lab.StatusChip>Neutral</lab.StatusChip>
-        <lab.KeyHintBar hints={[{ keys: ['J', 'K'], label: 'Move' }, { keys: ['Esc'], label: 'Delete all', destructive: true }]} />
+        <kit.ListRow title="Item 2" dense disabled />
+        <kit.ListRow title="Item 3" active check={{ checked: false, onChange: onCheck, label: 'Pick 3' }} />
+        <kit.StatusChip tone="on">On</kit.StatusChip>
+        <kit.StatusChip tone="ok">Ok</kit.StatusChip>
+        <kit.StatusChip tone="danger">Err</kit.StatusChip>
+        <kit.StatusChip tone="unset">Unset</kit.StatusChip>
+        <kit.StatusChip tone="warning" icon={IconPlusOutlineRegular} onClick={onChipClick}>Warn</kit.StatusChip>
+        <kit.StatusChip>Neutral</kit.StatusChip>
+        <kit.KeyHintBar hints={[{ keys: ['J', 'K'], label: 'Move' }, { keys: ['Esc'], label: 'Delete all', destructive: true }]} />
         <ListHost count={3} />
       </>,
     )
@@ -260,7 +260,7 @@ describe('lab Blocks', () => {
     expect(onSettingClick).toHaveBeenCalledTimes(3)
 
     // ListRow checkbox stops propagation; Enter/Space activates row
-    fireEvent.click(screen.getByRole('checkbox', { name: lab.en.selectRow }))
+    fireEvent.click(screen.getByRole('checkbox', { name: kit.en.selectRow }))
     expect(onCheck).toHaveBeenCalledTimes(1)
     expect(onRowClick).not.toHaveBeenCalled()
     const row1 = screen.getByText('Item 1').closest('[role="listitem"]') as HTMLElement
@@ -308,10 +308,10 @@ describe('lab InlineProperty and DatePicker', () => {
     const onSelect = vi.fn()
     const onPerson = vi.fn()
 
-    const selectOpts: lab.Opt<string>[] = Array.from({ length: 7 }, (_, i) => ({
+    const selectOpts: kit.Opt<string>[] = Array.from({ length: 7 }, (_, i) => ({
       id: `s${i}`, label: `Opt ${i}`, art: <span>*</span>,
     }))
-    const personOpts: lab.Opt<string>[] = [
+    const personOpts: kit.Opt<string>[] = [
       { id: 'u1', label: 'Ada', sub: 'Human' },
       { id: 'a1', label: 'Atlas', sub: 'Agent' },
     ]
@@ -319,17 +319,17 @@ describe('lab InlineProperty and DatePicker', () => {
     function Host() {
       const [date, setDate] = useState<string | null>(null)
       return (
-        <lab.PropertyGrid>
-          <lab.InlineProperty kind="text" label="Name" value="" placeholder="No name" onChange={onText} />
-          <lab.InlineProperty kind="number" label="Weight" value={10} unit="kg" onChange={onNum} />
-          <lab.InlineProperty kind="number" label="PlainNum" value={5} onChange={onNum} />
-          <lab.InlineProperty kind="number" label="EmptyNum" value={null} onChange={onNum} />
-          <lab.InlineProperty kind="date" label="Due" value={date} locale="en-US" onChange={(v) => { setDate(v); onDate(v) }} />
-          <lab.InlineProperty kind="date" label="DueDef" value={null} onChange={onDate} />
-          <lab.InlineProperty kind="select" label="Status" value="s0" options={selectOpts} onChange={onSelect} />
-          <lab.InlineProperty kind="select" label="ReadOnlySel" value={null} options={selectOpts} readOnly onChange={onSelect} />
-          <lab.InlineProperty kind="person" label="Owners" value={['u1', 'a1']} options={personOpts} multiple onChange={onPerson} />
-        </lab.PropertyGrid>
+        <kit.PropertyGrid>
+          <kit.InlineProperty kind="text" label="Name" value="" placeholder="No name" onChange={onText} />
+          <kit.InlineProperty kind="number" label="Weight" value={10} unit="kg" onChange={onNum} />
+          <kit.InlineProperty kind="number" label="PlainNum" value={5} onChange={onNum} />
+          <kit.InlineProperty kind="number" label="EmptyNum" value={null} onChange={onNum} />
+          <kit.InlineProperty kind="date" label="Due" value={date} locale="en-US" onChange={(v) => { setDate(v); onDate(v) }} />
+          <kit.InlineProperty kind="date" label="DueDef" value={null} onChange={onDate} />
+          <kit.InlineProperty kind="select" label="Status" value="s0" options={selectOpts} onChange={onSelect} />
+          <kit.InlineProperty kind="select" label="ReadOnlySel" value={null} options={selectOpts} readOnly onChange={onSelect} />
+          <kit.InlineProperty kind="person" label="Owners" value={['u1', 'a1']} options={personOpts} multiple onChange={onPerson} />
+        </kit.PropertyGrid>
       )
     }
 
@@ -370,15 +370,15 @@ describe('lab InlineProperty and DatePicker', () => {
     // Date: open, prev/next month, pick day, reopen and clear date, close with Escape
     const dueBtn = document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]') as HTMLButtonElement
     fireEvent.click(dueBtn)
-    fireEvent.click(screen.getByRole('button', { name: lab.en.previousMonth }))
-    fireEvent.click(screen.getByRole('button', { name: lab.en.nextMonth }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.previousMonth }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.nextMonth }))
     const cells = screen.getAllByRole('gridcell')
     fireEvent.click(cells[15] as HTMLElement)
     expect(onDate).toHaveBeenCalled()
 
     // Reopen and clear date
     fireEvent.click(dueBtn)
-    fireEvent.click(screen.getByRole('button', { name: lab.en.clearDate }))
+    fireEvent.click(screen.getByRole('button', { name: kit.en.clearDate }))
     expect(onDate).toHaveBeenLastCalledWith(null)
     // Open and close via Escape
     fireEvent.click(dueBtn)
@@ -402,7 +402,7 @@ describe('lab Agent activity, presence and avatars', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
 
     function ActivityProbe() {
-      const actState = lab.useAgentActivity('ag-1')
+      const actState = kit.useAgentActivity('ag-1')
       return (
         <div>
           <span data-testid="act">{actState.activity}</span>
@@ -415,83 +415,83 @@ describe('lab Agent activity, presence and avatars', () => {
     render(
       <>
         <ActivityProbe />
-        <lab.AgentPresence agentId="ag-1" />
-        <lab.AgentPresence variant="ring" activity="tool"><span>child</span></lab.AgentPresence>
-        <lab.AgentPresence />
+        <kit.AgentPresence agentId="ag-1" />
+        <kit.AgentPresence variant="ring" activity="tool"><span>child</span></kit.AgentPresence>
+        <kit.AgentPresence />
         {Array.from({ length: 5 }, (_, i) => (
-          <lab.AgentAvatar key={i} agentId={`heavy-${i}`} name={i === 0 ? 'Atlas' : undefined} live size={i === 0 ? 32 : 24} />
+          <kit.AgentAvatar key={i} agentId={`heavy-${i}`} name={i === 0 ? 'Atlas' : undefined} live size={i === 0 ? 32 : 24} />
         ))}
-        <lab.AgentAvatar agentId="off-ag" activity="offline" presence={false} />
-        <lab.AgentAvatar agentId="pause-ag" activity="paused" />
+        <kit.AgentAvatar agentId="off-ag" activity="offline" presence={false} />
+        <kit.AgentAvatar agentId="pause-ag" activity="paused" />
       </>,
     )
 
     // mention from idle -> listening -> back to idle after 1600ms; also trigger reaction on heavy-0
-    act(() => { lab.emitAgentEvent('heavy-0', 'mention') })
+    act(() => { kit.emitAgentEvent('heavy-0', 'mention') })
     fireEvent.click(screen.getByRole('button', { name: 'emit-mention' }))
     expect(screen.getByTestId('act').textContent).toBe('listening')
     // typed-to while already listening -> back='idle'
-    act(() => { lab.emitAgentEvent('ag-1', 'typed-to') })
+    act(() => { kit.emitAgentEvent('ag-1', 'typed-to') })
     act(() => { vi.advanceTimersByTime(1700) })
     expect(screen.getByTestId('act').textContent).toBe('idle')
 
     // mention while thinking -> does not switch to listening
     fireEvent.click(screen.getByRole('button', { name: 'set-think' }))
-    act(() => { lab.emitAgentEvent('ag-1', 'mention') })
+    act(() => { kit.emitAgentEvent('ag-1', 'mention') })
     expect(screen.getByTestId('act').textContent).toBe('thinking')
 
     // All remaining events
     act(() => {
-      lab.emitAgentEvent('ag-1', 'tool-start', { kind: 'read' })
-      lab.emitAgentEvent('ag-1', 'tool-start', { kind: 'search' })
-      lab.emitAgentEvent('ag-1', 'tool-start', { kind: 'write' })
-      lab.emitAgentEvent('ag-1', 'tool-start', { kind: 'run' })
-      lab.emitAgentEvent('ag-1', 'tool-end')
+      kit.emitAgentEvent('ag-1', 'tool-start', { kind: 'read' })
+      kit.emitAgentEvent('ag-1', 'tool-start', { kind: 'search' })
+      kit.emitAgentEvent('ag-1', 'tool-start', { kind: 'write' })
+      kit.emitAgentEvent('ag-1', 'tool-start', { kind: 'run' })
+      kit.emitAgentEvent('ag-1', 'tool-end')
       vi.advanceTimersByTime(300)
-      lab.emitAgentEvent('ag-1', 'token')
-      lab.emitAgentEvent('ag-1', 'token') // within 250ms -> skips tick
-      lab.emitAgentEvent('ag-1', 'approval-asked')
-      lab.emitAgentEvent('ag-1', 'approval-answered')
-      lab.emitAgentEvent('ag-1', 'error')
-      lab.emitAgentEvent('ag-1', 'handoff')
+      kit.emitAgentEvent('ag-1', 'token')
+      kit.emitAgentEvent('ag-1', 'token') // within 250ms -> skips tick
+      kit.emitAgentEvent('ag-1', 'approval-asked')
+      kit.emitAgentEvent('ag-1', 'approval-answered')
+      kit.emitAgentEvent('ag-1', 'error')
+      kit.emitAgentEvent('ag-1', 'handoff')
       vi.advanceTimersByTime(2500)
-      lab.emitAgentEvent('ag-1', 'done')
+      kit.emitAgentEvent('ag-1', 'done')
       vi.advanceTimersByTime(6100)
-      lab.emitAgentEvent('ag-1', 'pause')
-      lab.emitAgentEvent('ag-1', 'resume')
-      lab.emitAgentEvent('ag-1', 'offline')
-      lab.emitAgentEvent('ag-1', 'online')
+      kit.emitAgentEvent('ag-1', 'pause')
+      kit.emitAgentEvent('ag-1', 'resume')
+      kit.emitAgentEvent('ag-1', 'offline')
+      kit.emitAgentEvent('ag-1', 'online')
     })
     expect(screen.getByTestId('act').textContent).toBe('idle')
   })
 
   it('defaults AgentAvatar live to true, allows 24 concurrent heavy renderers, and wakes waiters when slots release', () => {
-    expect(lab.MAX_HEAVY).toBe(24)
+    expect(kit.MAX_HEAVY).toBe(24)
     const { container, rerender } = render(
       <>
-        {Array.from({ length: lab.MAX_HEAVY + 2 }, (_, i) => (
-          <lab.AgentAvatar key={i} agentId={`slot-${i}`} />
+        {Array.from({ length: kit.MAX_HEAVY + 2 }, (_, i) => (
+          <kit.AgentAvatar key={i} agentId={`slot-${i}`} />
         ))}
-        <lab.AgentAvatar agentId="static-ag" live={false} />
+        <kit.AgentAvatar agentId="static-ag" live={false} />
       </>,
     )
-    expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(lab.MAX_HEAVY)
+    expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(kit.MAX_HEAVY)
     expect(container.querySelectorAll('svg')).toHaveLength(3)
     // Unmounting two active avatars releases their slots and wakes both queued waiters.
     rerender(
       <>
-        {Array.from({ length: lab.MAX_HEAVY }, (_, i) => (
-          <lab.AgentAvatar key={i + 2} agentId={`slot-${i + 2}`} />
+        {Array.from({ length: kit.MAX_HEAVY }, (_, i) => (
+          <kit.AgentAvatar key={i + 2} agentId={`slot-${i + 2}`} />
         ))}
       </>,
     )
-    expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(lab.MAX_HEAVY)
+    expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(kit.MAX_HEAVY)
     expect(container.querySelectorAll('svg')).toHaveLength(0)
   })
 })
 
 describe('lab DecisionPanel and previews', () => {
-  const options: lab.DecisionOption[] = [
+  const options: kit.DecisionOption[] = [
     { id: 'a', label: 'Approve', desc: 'Safe', recommended: true },
     { id: 'b', label: 'Defer' },
     { id: 'c', label: 'Reject', decline: true },
@@ -503,7 +503,7 @@ describe('lab DecisionPanel and previews', () => {
 
     const { rerender } = render(
       <>
-        <lab.DecisionPanel
+        <kit.DecisionPanel
           kindLabel="Deploy"
           icon={IconPlusOutlineRegular}
           risk="high"
@@ -519,10 +519,10 @@ describe('lab DecisionPanel and previews', () => {
           focusKey="dp.test"
           preview={
             <>
-              <lab.CommandPreview danger>rm -rf /tmp/x</lab.CommandPreview>
-              <lab.CommandPreview>echo ok</lab.CommandPreview>
-              <lab.DraftPreview fields={[['To', 'team@example.com']]} body="Hello" />
-              <lab.DiffPreview caption="2 files" files={[['a.ts', 5, 2]]} />
+              <kit.CommandPreview danger>rm -rf /tmp/x</kit.CommandPreview>
+              <kit.CommandPreview>echo ok</kit.CommandPreview>
+              <kit.DraftPreview fields={[['To', 'team@example.com']]} body="Hello" />
+              <kit.DiffPreview caption="2 files" files={[['a.ts', 5, 2]]} />
             </>
           }
           note={{ placeholder: 'Add note' }}
@@ -557,7 +557,7 @@ describe('lab DecisionPanel and previews', () => {
 
     // Headless + medium risk + list style + freeText + without focusKey
     rerender(
-      <lab.DecisionPanel
+      <kit.DecisionPanel
         header={false}
         kindLabel="Question"
         risk="medium"
@@ -586,7 +586,7 @@ describe('lab DecisionPanel and previews', () => {
 
     // ack style + low risk header
     rerender(
-      <lab.DecisionPanel
+      <kit.DecisionPanel
         kindLabel="Notice"
         risk="low"
         riskLabel="Low"
@@ -604,11 +604,11 @@ describe('lab DecisionPanel and previews', () => {
     // lock variants: offline, denied, viewer (with actions) + medium header + headless failedLabel only
     rerender(
       <>
-        <lab.DecisionPanel kindLabel="MedHead" risk="medium" riskLabel="Med" options={options} onChoose={onChoose} />
-        <lab.DecisionPanel kindLabel="FailOnly" header={false} failedLabel="ErrOnly" options={options} onChoose={onChoose} />
-        <lab.DecisionPanel kindLabel="L1" lock={{ kind: 'offline', title: 'Off', body: 'No net' }} options={options} onChoose={onChoose} globalKeys />
-        <lab.DecisionPanel kindLabel="L2" lock={{ kind: 'denied', title: 'No', body: 'Denied', actions: <button type="button">Request</button> }} options={options} onChoose={onChoose} />
-        <lab.DecisionPanel kindLabel="L3" header={false} risk="high" riskLabel="H" lock={{ kind: 'viewer', title: 'View', body: 'Readonly' }} options={options} onChoose={onChoose} />
+        <kit.DecisionPanel kindLabel="MedHead" risk="medium" riskLabel="Med" options={options} onChoose={onChoose} />
+        <kit.DecisionPanel kindLabel="FailOnly" header={false} failedLabel="ErrOnly" options={options} onChoose={onChoose} />
+        <kit.DecisionPanel kindLabel="L1" lock={{ kind: 'offline', title: 'Off', body: 'No net' }} options={options} onChoose={onChoose} globalKeys />
+        <kit.DecisionPanel kindLabel="L2" lock={{ kind: 'denied', title: 'No', body: 'Denied', actions: <button type="button">Request</button> }} options={options} onChoose={onChoose} />
+        <kit.DecisionPanel kindLabel="L3" header={false} risk="high" riskLabel="H" lock={{ kind: 'viewer', title: 'View', body: 'Readonly' }} options={options} onChoose={onChoose} />
       </>,
     )
     const callsBefore = onChoose.mock.calls.length

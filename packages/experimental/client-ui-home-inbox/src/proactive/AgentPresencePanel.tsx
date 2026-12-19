@@ -10,7 +10,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { HomeKey } from '../home/locales.ts'
@@ -425,7 +425,7 @@ export function AgentPresencePanel({
 
       <div className={css.scroll}>
         <header className={css.profile}>
-          <lab.PersonAvatar
+          <kit.PersonAvatar
             id={activeAgent.id}
             name={activeAgent.name}
             kind="agent"

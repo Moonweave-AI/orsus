@@ -220,8 +220,8 @@ export { Card, type CardProps } from './ds/Card.tsx'
 export { ListRow, type ListRowProps } from './ds/ListRow.tsx'
 export { TreeRow, useTreeKeys, type TreeRowProps } from './ds/TreeRow.tsx'
 /**
- * The design lab's primitives (Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState,
+ * Shared UI kit primitives (Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState,
  * ErrorState, PageHeader, Spin) and the shared kit (Avatar, Bot, Input, Select, Switch, menus, trees, decision and approval
  * cards, resizable panes, right panel, fields, editors); the product's own atoms keep their names beside them.
  */
-export * as lab from './kit/index.ts'
+export * as kit from './kit/index.ts'

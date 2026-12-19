@@ -5,7 +5,7 @@ import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular,
   IconCordisPluginOutlineRegular, IconFolderKanbanOutlineRegular, IconHomeOutlineRegular,
   IconPlusOutlineRegular, IconRightUpOutlineRegular, IconSettingsOutlineRegular,
-  IconSkillOutlineRegular, IconWarningTriangleOutlineRegular, lab,
+  IconSkillOutlineRegular, IconWarningTriangleOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -224,9 +224,9 @@ export function GuidedTourModal({
         <IconWarningTriangleOutlineRegular size={14} />
         <span className={allowOpenModels ? css.grow : undefined}>{currentError.message}</span>
         {allowOpenModels && currentError.needsModel === true && onOpenModels !== undefined && (
-          <lab.Button v="ghost" size="xs" onClick={() => { dismiss(); onOpenModels() }}>
+          <kit.Button v="ghost" size="xs" onClick={() => { dismiss(); onOpenModels() }}>
             {t('tour.step.home.openModels')}
-          </lab.Button>
+          </kit.Button>
         )}
       </div>
     ) : null
@@ -261,10 +261,10 @@ export function GuidedTourModal({
           <p className={css.hintText}>{t('tour.step.home.modelsHint')}</p>
           {onOpenModels !== undefined && (
             <div className={css.actionRow}>
-              <lab.Button v={status.modelsConfigured ? 'secondary' : 'primary'} icon={IconSettingsOutlineRegular}
+              <kit.Button v={status.modelsConfigured ? 'secondary' : 'primary'} icon={IconSettingsOutlineRegular}
                 onClick={() => { dismiss(); onOpenModels() }}>
                 {t('tour.step.home.openModels')}
-              </lab.Button>
+              </kit.Button>
             </div>
           )}
         </div>
@@ -282,23 +282,23 @@ export function GuidedTourModal({
             </div>
           </div>
           <div className={css.actionRow}>
-            <lab.Button v="primary" icon={IconPlusOutlineRegular} disabled={busyStep === 'docs'}
+            <kit.Button v="primary" icon={IconPlusOutlineRegular} disabled={busyStep === 'docs'}
               onClick={() => { void createWelcomePage() }}>
               {busyStep === 'docs' ? t('tour.creating') : t('tour.step.docs.action')}
-            </lab.Button>
+            </kit.Button>
             {createdDocId !== null && (
               <>
                 <span className={css.feedbackOk} role="status">
                   <IconCheckCircleFillRegular size={15} />
                   {t('tour.created')}
                 </span>
-                <lab.Button v="ghost" size="sm" icon={IconRightUpOutlineRegular} onClick={() => {
+                <kit.Button v="ghost" size="sm" icon={IconRightUpOutlineRegular} onClick={() => {
                   dismiss()
                   if (createdDocId !== 'created' && onOpenDoc !== undefined) onOpenDoc(createdDocId)
                   else onNavigatePanel?.('docs')
                 }}>
                   {t('tour.step.docs.openCreated')}
-                </lab.Button>
+                </kit.Button>
               </>
             )}
           </div>
@@ -323,10 +323,10 @@ export function GuidedTourModal({
             </div>
           </div>
           <div className={css.actionRow}>
-            <lab.Button v="primary" icon={IconPlusOutlineRegular} disabled={busyStep === 'agents'}
+            <kit.Button v="primary" icon={IconPlusOutlineRegular} disabled={busyStep === 'agents'}
               onClick={() => { void createStarterAgent() }}>
               {busyStep === 'agents' ? t('tour.creating') : t('tour.step.agents.action')}
-            </lab.Button>
+            </kit.Button>
             {renderCreatedBadge(createdAgent)}
           </div>
           {renderStepError(true)}
@@ -350,10 +350,10 @@ export function GuidedTourModal({
             </div>
           </div>
           <div className={css.actionRow}>
-            <lab.Button v="primary" icon={IconPlusOutlineRegular} disabled={busyStep === 'projects'}
+            <kit.Button v="primary" icon={IconPlusOutlineRegular} disabled={busyStep === 'projects'}
               onClick={() => { void createStarterWork() }}>
               {busyStep === 'projects' ? t('tour.creating') : t('tour.step.projects.action')}
-            </lab.Button>
+            </kit.Button>
             {renderCreatedBadge(createdWork)}
           </div>
           {renderStepError()}
@@ -368,9 +368,9 @@ export function GuidedTourModal({
           <p className={css.featureDesc}>{t('tour.step.customize.cardPluginsDesc')}</p>
           {onNavigatePanel !== undefined && (
             <div>
-              <lab.Button v="secondary" size="sm" onClick={() => { onNavigatePanel('customize') }}>
+              <kit.Button v="secondary" size="sm" onClick={() => { onNavigatePanel('customize') }}>
                 {t('tour.step.customize.openCustomize')}
-              </lab.Button>
+              </kit.Button>
             </div>
           )}
         </div>
@@ -379,9 +379,9 @@ export function GuidedTourModal({
           <p className={css.featureDesc}>{t('tour.step.customize.cardAutoDesc')}</p>
           {onOpenAutomations !== undefined && (
             <div>
-              <lab.Button v="secondary" size="sm" onClick={() => { finish(); onOpenAutomations() }}>
+              <kit.Button v="secondary" size="sm" onClick={() => { finish(); onOpenAutomations() }}>
                 {t('tour.step.customize.openAutomations')}
-              </lab.Button>
+              </kit.Button>
             </div>
           )}
         </div>
@@ -400,7 +400,7 @@ export function GuidedTourModal({
           <span className={css.progressBadge}>
             {t('tour.progress', { current: clamped + 1, total: TOUR_STEPS.length })}
           </span>
-          <lab.IconButton icon={IconCloseOutlineRegular} label={t('tour.close')} size="xs" onClick={dismiss} />
+          <kit.IconButton icon={IconCloseOutlineRegular} label={t('tour.close')} size="xs" onClick={dismiss} />
         </header>
 
         <nav className={css.stepper} aria-label={t('tour.stepNav')}>
@@ -436,26 +436,26 @@ export function GuidedTourModal({
         </div>
 
         <footer className={css.footer}>
-          {!isLast && <lab.Button v="ghost" size="sm" onClick={dismiss}>{t('tour.skip')}</lab.Button>}
+          {!isLast && <kit.Button v="ghost" size="sm" onClick={dismiss}>{t('tour.skip')}</kit.Button>}
           <span className={css.grow} />
           {!isFirst && (
-            <lab.Button v="secondary" size="sm" icon={IconChevronLeftOutlineRegular}
+            <kit.Button v="secondary" size="sm" icon={IconChevronLeftOutlineRegular}
               onClick={() => { setStepError(null); onStepChange(clamped - 1) }}>
               {t('tour.back')}
-            </lab.Button>
+            </kit.Button>
           )}
           {isLast
             ? (
-              <lab.Button v="primary" size="sm" icon={IconCheckOutlineRegular} onClick={finish}>
+              <kit.Button v="primary" size="sm" icon={IconCheckOutlineRegular} onClick={finish}>
                 {t('tour.finish')}
-              </lab.Button>
+              </kit.Button>
             )
             : (
-              <lab.Button v="primary" size="sm"
+              <kit.Button v="primary" size="sm"
                 onClick={() => { setStepError(null); onStepChange(clamped + 1) }}>
                 {t('tour.next')}
-                <lab.I icon={IconChevronRightOutlineRegular} size={14} />
-              </lab.Button>
+                <kit.I icon={IconChevronRightOutlineRegular} size={14} />
+              </kit.Button>
             )}
         </footer>
       </div>

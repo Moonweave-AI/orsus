@@ -5,7 +5,7 @@
 
 import { createElement, type ReactNode } from 'react'
 import type { EntityAdapter, EntityRegistryService, EntityRenderProps, EntitySearchCandidate, EntitySnapshot } from '@moonweaveai/orsus-client-ui-entity-surface/client'
-import { EntityPillShell, lab, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityPillShell, kit, type EntityStatusTone } from '@moonweaveai/orsus-client-ui-primitives'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { PeopleT } from './locales.ts'
 import { ROLE_PEEK_PREFIX, TEAM_PEEK_PREFIX } from './Peek.tsx'
@@ -187,7 +187,7 @@ function renderPersonChip({ snapshot, open }: EntityRenderProps): ReactNode {
     badge: snapshot.badge,
     statusTone: snapshot.statusTone,
     size: 'sm',
-    leading: createElement(lab.PersonAvatar, {
+    leading: createElement(kit.PersonAvatar, {
       id: person.id,
       name: displayName,
       kind: person.kind,

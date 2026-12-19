@@ -3,7 +3,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Bot, ChevronLeft, ChevronRight, ExternalLink, ListTodo, Repeat } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { weekStartOf } from '../model.ts'
 import { BlockDialog } from './BlockDialog.tsx'
 import type { Ops } from './ListView.tsx'
@@ -12,7 +12,7 @@ import { displayBlockTitle, useDo, useFmtDate, useL, useName, usePersonOf, useT,
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { Button, IconButton, Segmented, cx } = lab
+const { Button, IconButton, Segmented, cx } = kit
 
 /** Calendar zoom. */
 export type CalMode = 'month' | 'week' | 'day'
@@ -104,14 +104,14 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   const blocks = work.blocks.filter(b => b.state !== 'canceled')
   const allMs = work.milestones
   const [cur, setCur] = useState(start)
-  const [trayOpen, setTrayOpen] = lab.useRemembered('calendar.tray', initialTray)
+  const [trayOpen, setTrayOpen] = kit.useRemembered('calendar.tray', initialTray)
   const [dropDay, setDropDay] = useState<number | null>(null)
   const [selDay, setSelDay] = useState<number | null>(null)
   const [dropSlot, setDropSlot] = useState<string | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const fresh = (patch: Partial<Block>): Block => ({ id: 'n-new', title: ['', ''], day: 1, from: 14, to: 15, who: me, kind: 'focus', ...patch })
   const [dlg, setDlg] = useState<Block | null>(() => initialDialog === 'new' ? fresh({}) : initialDialog === 'run' ? fresh({ day: 1, from: 11, to: 12, who: work.people.find(p => p.kind === 'agent')?.id ?? null, kind: 'run', state: 'planned' }) : null)
-  const monthFlip = lab.useFlip<HTMLDivElement>(tasks.map(x => `${x.id}:${x.due}`).join(','))
+  const monthFlip = kit.useFlip<HTMLDivElement>(tasks.map(x => `${x.id}:${x.due}`).join(','))
 
   const dateOf = (off: number): Date => new Date((today + off) * DAY_MS)
   const weekday = (off: number): number => dateOf(off).getUTCDay()
@@ -157,9 +157,9 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   )
   const closeTray = (): void => { setTrayOpen(false) }
   const panel = showTray && (
-    <lab.OverlayPanel open={trayOpen} onClose={closeTray} dockKey="calendar.tray" width={300} label={t('cal.toSchedule')}>
-      <lab.PeekFrame variant="panel" title={t('cal.toSchedule')} onClose={closeTray}
-        footer={<lab.KeyHintBar hints={[{ keys: ['Esc'], label: t('close') }]} />}>
+    <kit.OverlayPanel open={trayOpen} onClose={closeTray} dockKey="calendar.tray" width={300} label={t('cal.toSchedule')}>
+      <kit.PeekFrame variant="panel" title={t('cal.toSchedule')} onClose={closeTray}
+        footer={<kit.KeyHintBar hints={[{ keys: ['Esc'], label: t('close') }]} />}>
         <div className={css['pj-tray']}>
           {mode !== 'month' && (
             <>
@@ -172,8 +172,8 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
           <p className={cx(css['t-caption'], css['c3'])}>{t('cal.dragOntoTheGridTo')}</p>
           {unscheduled.map(trayRow)}
         </div>
-      </lab.PeekFrame>
-    </lab.OverlayPanel>
+      </kit.PeekFrame>
+    </kit.OverlayPanel>
   )
   const exists = (id: string): boolean => blocks.some(x => x.id === id)
   const dlgEl = dlg !== null && (

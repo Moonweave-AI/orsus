@@ -4,7 +4,7 @@ import {
   BrandMark, EntityRichText, IconCalendarOutlineRegular, IconCheckOutlineRegular, IconChevronRightOutlineRegular,
   IconCloseOutlineRegular, IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular,
   IconRightOutlineRegular, IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular,
-  Toast, lab,
+  Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -102,9 +102,9 @@ function TourWelcomeBanner({
         <h2 className={css.tourBannerTitle}>{t('tour.bannerTitle')}</h2>
         <p className={`${css.uiReg} ${css.c2}`}>{t('tour.bannerDesc')}</p>
       </div>
-      <lab.Button v="primary" size="sm" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
+      <kit.Button v="primary" size="sm" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
         {t('tour.startButton')}
-      </lab.Button>
+      </kit.Button>
     </section>
   )
 }
@@ -157,12 +157,12 @@ export function Home({
   const toggleTask = (row: HomeAgendaRow): void => {
     void act('updateTask', { id: row.id, patch: { status: row.done ? 'todo' : 'done' } }, t(row.done ? 'task.reopened' : 'task.done'))
   }
-  const taskMenu = (row: HomeAgendaRow, h: HomeFields): lab.MenuEntry[] => {
+  const taskMenu = (row: HomeAgendaRow, h: HomeFields): kit.MenuEntry[] => {
     const dueLabel: Record<DueChoice, string> = {
       none: t('due.none'), today: t('due.today'), tomorrow: t('due.tomorrow'), monday: t('due.monday'),
     }
     const currentDay = row.dueAt === undefined ? null : Math.floor(row.dueAt / DAY_MS)
-    const rescheduleItems: lab.MenuEntry[] = DUE_CHOICES.map((choice) => {
+    const rescheduleItems: kit.MenuEntry[] = DUE_CHOICES.map((choice) => {
       const target = dueDayFor(choice, h.now)
       return {
         id: choice,
@@ -175,7 +175,7 @@ export function Home({
       ...h.choices.people.map(person => ({ id: person.id, name: person.name })),
       ...h.choices.agents.map(agent => ({ id: agent.id, name: agent.name })),
     ]
-    const reassignItems: lab.MenuEntry[] = people.map(person => ({
+    const reassignItems: kit.MenuEntry[] = people.map(person => ({
       id: person.id,
       label: person.name,
       checked: row.who?.id === person.id,
@@ -202,13 +202,13 @@ export function Home({
         <h2 id="home-needs" className={css.heading}>{t('needs.title')}</h2>
         {h !== undefined && h.needs.length > 0 && <span className={css.needsCount}>{h.needsCount}</span>}
         <span className={css.grow} />
-        {openInbox !== undefined && <lab.Button v="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<lab.I icon={IconRightOutlineRegular} size={14} /></lab.Button>}
+        {openInbox !== undefined && <kit.Button v="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<kit.I icon={IconRightOutlineRegular} size={14} /></kit.Button>}
       </div>
-      {view.status === 'loading' && <lab.SkeletonRows n={3} avatar={28} label={t('loading')} />}
+      {view.status === 'loading' && <kit.SkeletonRows n={3} avatar={28} label={t('loading')} />}
       {view.status === 'error' && (
         <div className={css.banner} role="alert">
           <IconWarningTriangleOutlineRegular size={16} /><span className={css.grow}>{t('needs.error')}</span>
-          <lab.Button size="xs" v="ghost" icon={IconRefreshOutlineRegular} onClick={reload}>{t('retry')}</lab.Button>
+          <kit.Button size="xs" v="ghost" icon={IconRefreshOutlineRegular} onClick={reload}>{t('retry')}</kit.Button>
         </div>
       )}
       {h !== undefined && h.needs.length === 0 && (
@@ -229,7 +229,7 @@ export function Home({
           </div>
           {h.needs.length > NEEDS_SHOWN && openInbox !== undefined && (
             <button type="button" className={`${css.more} ${css.uiReg} ${css.c3}`} onClick={openInbox}>
-              {t('needs.more', { count: h.needs.length - NEEDS_SHOWN })}<lab.I icon={IconChevronRightOutlineRegular} size={14} />
+              {t('needs.more', { count: h.needs.length - NEEDS_SHOWN })}<kit.I icon={IconChevronRightOutlineRegular} size={14} />
             </button>
           )}
         </>
@@ -248,21 +248,21 @@ export function Home({
       <div className={css.secH}>
         <h2 id="home-today" className={css.heading}>{t('today.title')}</h2>
         <span className={css.grow} />
-        {openCalendar !== undefined && <lab.Button v="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<lab.I icon={IconRightOutlineRegular} size={14} /></lab.Button>}
+        {openCalendar !== undefined && <kit.Button v="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<kit.I icon={IconRightOutlineRegular} size={14} /></kit.Button>}
       </div>
-      {view.status === 'loading' && <lab.SkeletonRows n={4} avatar={20} label={t('loading')} />}
+      {view.status === 'loading' && <kit.SkeletonRows n={4} avatar={20} label={t('loading')} />}
       {view.status === 'error' && <p className={`${css.uiReg} ${css.c3}`} style={{ padding: '4px 0' }}>{t('today.error')}</p>}
       {h !== undefined && h.today.length === 0 && (
-        <lab.EmptyState icon={IconCalendarOutlineRegular} title={t('today.empty')} desc={t('today.emptyHint')} />
+        <kit.EmptyState icon={IconCalendarOutlineRegular} title={t('today.empty')} desc={t('today.emptyHint')} />
       )}
       {h !== undefined && h.today.length > 0 && (
         <div className={css.list} role="list">{h.today.map(row => renderAgendaRow(row, h))}</div>
       )}
       {h !== undefined && h.later.length > 0 && (
         <div className={css.later}>
-          <lab.CollapsedSummary pageKey="home.later" label={t('today.later')} state={t('today.laterCount', { count: h.later.length })}>
+          <kit.CollapsedSummary pageKey="home.later" label={t('today.later')} state={t('today.laterCount', { count: h.later.length })}>
             <div className={css.list} role="list">{h.later.map(row => renderAgendaRow(row, h))}</div>
-          </lab.CollapsedSummary>
+          </kit.CollapsedSummary>
         </div>
       )}
     </section>
@@ -272,7 +272,7 @@ export function Home({
     if (h?.away === undefined || h.away.length === 0) return null
     return (
       <section className={css.away} aria-label={t('away.title')} key="away">
-        <lab.CollapsedSummary pageKey="home.away" label={t('away.label')} state={t('away.state', { count: h.away.length, needs: h.needsCount })}>
+        <kit.CollapsedSummary pageKey="home.away" label={t('away.label')} state={t('away.state', { count: h.away.length, needs: h.needsCount })}>
           {h.away.map(row => (
             <div key={row.id} className={css.awayR}>
               <span className={`${css.uiReg} ${css.c2} ${css.grow}`}><span className={css.c1} style={{ fontWeight: 500 }}>{row.title}</span></span>
@@ -280,9 +280,9 @@ export function Home({
             </div>
           ))}
           <div className={css.awayEnd}>
-            <lab.Button size="xs" v="ghost" onClick={() => { void act('markAwaySeen', { at: h.now }, t('away.seenDone')) }}>{t('away.seen')}</lab.Button>
+            <kit.Button size="xs" v="ghost" onClick={() => { void act('markAwaySeen', { at: h.now }, t('away.seenDone')) }}>{t('away.seen')}</kit.Button>
           </div>
-        </lab.CollapsedSummary>
+        </kit.CollapsedSummary>
       </section>
     )
   }
@@ -319,9 +319,9 @@ export function Home({
               </div>
               <div className={css.proactiveActions}>
                 {openInbox !== undefined && (
-                  <lab.Button size="xs" v="ghost" onClick={openInbox}>
+                  <kit.Button size="xs" v="ghost" onClick={openInbox}>
                     {t('needs.review')}
-                  </lab.Button>
+                  </kit.Button>
                 )}
                 <button
                   type="button"
@@ -342,13 +342,13 @@ export function Home({
                 <p className={css.proactiveBody}><EntityRichText text={item.body} /></p>
               </div>
               <div className={css.proactiveActions}>
-                <lab.Button
+                <kit.Button
                   size="xs"
                   v="primary"
                   onClick={() => { void act('promoteDigest', { id: item.id }, t('proactive.action.promoted')) }}
                 >
                   {t('proactive.action.promote')}
-                </lab.Button>
+                </kit.Button>
                 <button
                   type="button"
                   className={css.proactiveDismissBtn}
@@ -368,13 +368,13 @@ export function Home({
                 <p className={css.proactiveBody}><EntityRichText text={thought.summary} /></p>
               </div>
               <div className={css.proactiveActions}>
-                <lab.Button
+                <kit.Button
                   size="xs"
                   v="ghost"
                   onClick={() => { void act('promoteThought', { id: thought.id }, t('proactive.action.promoted')) }}
                 >
                   {t('proactive.action.promote')}
-                </lab.Button>
+                </kit.Button>
                 <button
                   type="button"
                   className={css.proactiveDismissBtn}
@@ -398,12 +398,12 @@ export function Home({
 
   return (
     <div className={css.hm}>
-      <lab.PageFrame width="wide">
+      <kit.PageFrame width="wide">
         <header className={css.greet}>
           <div className={css.greetText}>
             <h1 className={css.display}>{t(greetingKey(hour), { name: home?.viewerName ?? '' })}</h1>
             <p className={`${css.uiReg} ${css.c3}`}>
-              {view.status === 'loading' ? <span style={{ display: 'inline-block', width: 220, height: 12 }}><lab.Skeleton h={12} w={220} /></span> : (
+              {view.status === 'loading' ? <span style={{ display: 'inline-block', width: 220, height: 12 }}><kit.Skeleton h={12} w={220} /></span> : (
                 <>
                   <span className={css.tnum}>{date}</span>
                   {home !== undefined && (
@@ -421,9 +421,9 @@ export function Home({
           </div>
           <div className={css.greetActions}>
             {onOpenTour !== undefined && (
-              <lab.Button size="sm" v="ghost" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>{t('tour.reopenButton')}</lab.Button>
+              <kit.Button size="sm" v="ghost" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>{t('tour.reopenButton')}</kit.Button>
             )}
-            <lab.Button size="sm" v="ghost" icon={IconSlidersTwoOutlineRegular} onClick={() => { setCustomizing(true) }} disabled={home === undefined}>{t('customize')}</lab.Button>
+            <kit.Button size="sm" v="ghost" icon={IconSlidersTwoOutlineRegular} onClick={() => { setCustomizing(true) }} disabled={home === undefined}>{t('customize')}</kit.Button>
           </div>
         </header>
         {onOpenTour !== undefined && (
@@ -433,8 +433,8 @@ export function Home({
         {proactiveSection(home)}
         {order.map(id => sections[id](home))}
         {order.length === 0 && (
-          <lab.EmptyState icon={IconEyeOff} title={t('hidden.title')} desc={t('hidden.hint')}
-            action={<lab.Button size="sm" onClick={() => { void act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, t('customize.saved')) }}>{t('hidden.showAll')}</lab.Button>} />
+          <kit.EmptyState icon={IconEyeOff} title={t('hidden.title')} desc={t('hidden.hint')}
+            action={<kit.Button size="sm" onClick={() => { void act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, t('customize.saved')) }}>{t('hidden.showAll')}</kit.Button>} />
         )}
         {customizing && home !== undefined && (
           <CustomizeHome t={t} layout={home.layout} onClose={() => { setCustomizing(false) }}
@@ -451,7 +451,7 @@ export function Home({
               : {}}
           />
         )}
-      </lab.PageFrame>
+      </kit.PageFrame>
     </div>
   )
 }

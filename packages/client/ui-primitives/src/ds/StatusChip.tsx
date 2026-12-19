@@ -28,7 +28,7 @@ function Glyph({ status }: { status: StatusChipStatus }) {
   switch (status) {
     case 'queued': return <svg {...base}><circle cx="8" cy="8" r="5.2" /></svg>
     case 'running': return <svg {...base} className={css.spin}><circle cx="8" cy="8" r="5.2" strokeOpacity="0.28" /><path d="M13.2 8A5.2 5.2 0 0 0 8 2.8" /></svg>
-    case 'needs-you': return <svg {...base}><circle cx="8" cy="8" r="5.6" fill="currentColor" stroke="none" /><path d="M8 5.2v3.2M8 10.8h.01" style={{ stroke: 'var(--ds-chip-bg)' }} strokeWidth="1.7" /></svg>
+    case 'needs-you': return <svg {...base}><circle cx="8" cy="8" r="5.6" fill="currentColor" stroke="none" /><path d="M8 5.2v3.2M8 10.8h.01" style={{ stroke: 'var(--dsw-chip-bg)' }} strokeWidth="1.7" /></svg>
     case 'done': return <svg {...base}><circle cx="8" cy="8" r="5.6" /><path d="m5.6 8.2 1.8 1.8 3-3.4" /></svg>
     case 'failed': return <svg {...base}><circle cx="8" cy="8" r="5.6" /><path d="m5.9 5.9 4.2 4.2M10.1 5.9 5.9 10.1" /></svg>
     case 'paused': return <svg {...base}><path d="M6 4.6v6.8M10 4.6v6.8" /></svg>

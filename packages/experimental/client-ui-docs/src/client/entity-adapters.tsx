@@ -13,7 +13,7 @@ import {
   EntitySurfaceContext,
   MarkdownText,
   defaultIntelligentMarkdownLabels,
-  lab,
+  kit,
   type EntityStatusTone,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseEntityUri, truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
@@ -1145,7 +1145,7 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
         {statusLabel !== undefined && <span className={css.entityColPill}>{statusLabel}</span>}
         {ownerPerson !== undefined && (
           <span className={css.entityPeekOwner}>
-            <lab.PersonAvatar
+            <kit.PersonAvatar
               id={ownerPerson.id}
               name={ownerPerson.name}
               kind={ownerPerson.kind}
@@ -1162,7 +1162,7 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
         : displayBody !== undefined && displayBody.trim() !== ''
           ? <DocPeekRichBody body={displayBody} store={store} t={t} />
           : loadingBody
-            ? <lab.SkeletonRows n={5} label={t('peek.loading')} />
+            ? <kit.SkeletonRows n={5} label={t('peek.loading')} />
             : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
     </div>
   )

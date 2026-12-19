@@ -1,13 +1,13 @@
 /** Org change log: the workspace activity rows of the organization kinds, newest first. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { outcomeErrorText, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { PersonEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Badge, Button, EmptyState, ErrorState, PersonAvatar, Skeleton } = lab
+const { Badge, Button, EmptyState, ErrorState, PersonAvatar, Skeleton } = kit
 
 /** Props of {@link Activity}. */
 export interface ActivityProps {

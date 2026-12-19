@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { IconChevronDownOutlineRegular, IconMessagesOutlineRegular, IconNewChatOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChevronDownOutlineRegular, IconMessagesOutlineRegular, IconNewChatOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, EmptyState, ErrorState, Skeleton } from './ui.ts'
 import type { ActFn, ActInput, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
@@ -597,7 +597,7 @@ export function MessagesPage({
           }} />
       </section>
       {details && (
-        <lab.OverlayPanel open onClose={() => { setDetails(false) }} dockKey="messages.details" defaultDocked={false} width={width} label={t('details')}>
+        <kit.OverlayPanel open onClose={() => { setDetails(false) }} dockKey="messages.details" defaultDocked={false} width={width} label={t('details')}>
           <div className={css.panel} style={{ width: '100%' }}>
             <div className={css.rz} role="separator" aria-orientation="vertical" aria-label={t('resizeDetails')} tabIndex={0}
               onPointerDown={dragStart}
@@ -614,7 +614,7 @@ export function MessagesPage({
                 onInvite={(person) => { void run('inviteToGroup', { id: live.id, person }).then(doneThen) }} />
             )}
           </div>
-        </lab.OverlayPanel>
+        </kit.OverlayPanel>
       )}
       {sheetNode}
       {threadOf !== undefined && (

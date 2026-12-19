@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { CalendarDays, ShieldAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { canMove, dueTone, statusLabel, useDueText } from './cells.tsx'
 import type { Ops } from './ListView.tsx'
 import { LabelDot, PrioIcon, StatusIcon, Who } from './parts.tsx'
@@ -10,7 +10,7 @@ import { useName, usePersonOf, useT, useWork, type Status, type Task } from './m
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 const COLS: Status[] = ['backlog', 'todo', 'progress', 'review', 'done']
 
 /**
@@ -41,7 +41,7 @@ BoardView({ tasks, ops, peekId, composing, setComposing }:
               ops.patch(drag, { status }); setDrag(null); setOver(null) }}>
             <div className={css['bcol-h']}>
               <StatusIcon status={status} size={14} /><span className={cx(css['grow'], css['trunc'])}>{statusLabel(t, status)}</span><span className={cx(css['t-ui-reg'], css['c3'], css['tnum'])}>{list.length}</span>
-              <lab.IconButton icon={G.plus} size="xs" label={t('newTask')} onClick={() => { setComposing(status) }} />
+              <kit.IconButton icon={G.plus} size="xs" label={t('newTask')} onClick={() => { setComposing(status) }} />
             </div>
             <div className={css['pj-bcards']}>
               {composing === status && (
@@ -60,7 +60,7 @@ BoardView({ tasks, ops, peekId, composing, setComposing }:
                   <button key={x.id} type="button" data-row={x.id} className={cx(css['bcard'], css['pj-bcard'], css['drag-lift'])} draggable data-dragging={drag === x.id}
                     data-s={drag === x.id ? 'dragging' : (x.blocked === true && x.status !== 'done' && x.status !== 'canceled') ? 'blocked' : peekId === x.id ? 'selected' : undefined}
                     onDragStart={(e) => { setDrag(x.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }} onClick={() => { ops.open(x.id) }}>
-                    <span className={cx(css['row'], css['gap2'])}><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span><span className={css['grow']} /><PrioIcon prio={x.prio} size={14} />{x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <lab.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</lab.Badge>}</span>
+                    <span className={cx(css['row'], css['gap2'])}><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span><span className={css['grow']} /><PrioIcon prio={x.prio} size={14} />{x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <kit.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</kit.Badge>}</span>
                     <span className={cx(css['t-ui'], css['c1'], css['pj-clamp'])}>{x.title[0]}</span>
                     <span className={css['bcard-foot']}>
                       {x.labels.slice(0, 2).map(id => work.labels.find(y => y.id === id)).filter(label => label !== undefined).map(label => <span key={label.id} className={css['pj-label']}><LabelDot color={label.hue} />{label.name[0]}</span>)}

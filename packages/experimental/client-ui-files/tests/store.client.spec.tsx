@@ -2,7 +2,7 @@
 import { useContext } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import {
   activate, closeTabs, closeStoreTab, createNode, deleteNode, discardDraft, dismissNotice, duplicateNode, EMPTY_WB, focusGroup,
   freeCopyName, getFs, isDirty, keepMine, moveNode, moveTab, nameProblem, openFileOp, openRight, openStoreTab, openTab, pinTab, previewSide,
@@ -220,9 +220,9 @@ describe('hooks', () => {
     const b = setup({ file: [file('a', { name: 'a.md', kind: 'md' })] })
     b.runtime.locale = () => 'zh'
     const toastHook = renderHook(() => useToastStack())
-    const pushed: lab.LabToastPush[] = []
+    const pushed: kit.LabToastPush[] = []
     function PushProbe() {
-      pushed.push(useContext(lab.LabToastContext))
+      pushed.push(useContext(kit.LabToastContext))
       return null
     }
     render(<FilesProvider t={t}><PushProbe /></FilesProvider>)

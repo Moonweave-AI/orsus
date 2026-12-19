@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import {
   EntityRichText, IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular,
-  QuietField, lab,
+  QuietField, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -14,7 +14,7 @@ import { ago, personOf } from './people.ts'
 import type { CommentAnchor, CommentEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, Button, EmptyState, IconButton, PersonAvatar, Segmented } = lab
+const { Badge, Button, EmptyState, IconButton, PersonAvatar, Segmented } = kit
 
 /** Props of {@link CommentsPanel}. */
 export interface CommentsPanelProps {

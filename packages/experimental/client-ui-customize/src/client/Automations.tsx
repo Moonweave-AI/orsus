@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronLeft, Clock, Copy, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import {
-  Dialog, IconCloseOutlineRegular, IconSearchOutlineRegular, Toast, lab,
+  Dialog, IconCloseOutlineRegular, IconSearchOutlineRegular, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -15,7 +15,7 @@ import css from './Customize.module.css'
 const {
   Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PageHeader, PeekFrame,
   PersonAvatar, PersonPicker, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Skeleton, Switch, useResizable,
-} = lab
+} = kit
 
 type AutoFilter = 'all' | 'scheduled' | 'event' | 'manual'
 type TriggerCardKind = 'schedule' | 'chat' | 'webhook' | 'workspace'
@@ -569,7 +569,7 @@ export function AutomationEditor({
         <SettingCard>
           <SettingItem
             label={t('name')}
-            control={<div className={css.editorControl}><lab.Input aria-label={t('name')} value={title} onChange={(event) => { setTitle(event.target.value) }} /></div>}
+            control={<div className={css.editorControl}><kit.Input aria-label={t('name')} value={title} onChange={(event) => { setTitle(event.target.value) }} /></div>}
           />
           {item === undefined && (
             <div className={css.cardBlock}>
@@ -637,12 +637,12 @@ export function AutomationEditor({
                 <SettingItem
                   label={t('cadence')}
                   hint={nextThree.length > 0 ? `${t('nextThree')} ${nextThree.join(' · ')}` : undefined}
-                  control={<div className={css.editorControl}><lab.Input aria-label={t('cadence')} value={time} onChange={(event) => { setTime(event.target.value) }} /></div>}
+                  control={<div className={css.editorControl}><kit.Input aria-label={t('cadence')} value={time} onChange={(event) => { setTime(event.target.value) }} /></div>}
                 />
               ) : (
                 <SettingItem
                   label={t('cadence')}
-                  control={<div className={css.editorControl}><lab.Input aria-label={t('cadence')} value={cadence} onChange={(event) => { setCadence(event.target.value) }} /></div>}
+                  control={<div className={css.editorControl}><kit.Input aria-label={t('cadence')} value={cadence} onChange={(event) => { setCadence(event.target.value) }} /></div>}
                 />
               )}
             </>
@@ -668,11 +668,11 @@ export function AutomationEditor({
               />
               <SettingItem
                 label={t('autoChatChannel')}
-                control={<div className={css.editorControl}><lab.Input aria-label={t('autoChatChannel')} value={chatChannel} onChange={(event) => { setChatChannel(event.target.value) }} placeholder={t('autoChatChannelPlaceholder')} /></div>}
+                control={<div className={css.editorControl}><kit.Input aria-label={t('autoChatChannel')} value={chatChannel} onChange={(event) => { setChatChannel(event.target.value) }} placeholder={t('autoChatChannelPlaceholder')} /></div>}
               />
               <SettingItem
                 label={t('autoChatKeyword')}
-                control={<div className={css.editorControl}><lab.Input aria-label={t('autoChatKeyword')} value={chatKeyword} onChange={(event) => { setChatKeyword(event.target.value) }} placeholder={t('autoChatKeywordPlaceholder')} /></div>}
+                control={<div className={css.editorControl}><kit.Input aria-label={t('autoChatKeyword')} value={chatKeyword} onChange={(event) => { setChatKeyword(event.target.value) }} placeholder={t('autoChatKeywordPlaceholder')} /></div>}
               />
             </>
           )}
@@ -680,7 +680,7 @@ export function AutomationEditor({
             <>
               <SettingItem
                 label={t('autoWebhookSlug')}
-                control={<div className={css.editorControl}><lab.Input aria-label={t('autoWebhookSlug')} value={webhookSlug} onChange={(event) => { setWebhookSlug(event.target.value) }} placeholder={t('autoWebhookSlugPlaceholder')} /></div>}
+                control={<div className={css.editorControl}><kit.Input aria-label={t('autoWebhookSlug')} value={webhookSlug} onChange={(event) => { setWebhookSlug(event.target.value) }} placeholder={t('autoWebhookSlugPlaceholder')} /></div>}
               />
               <div className={css.cardBlock}>
                 <div className={css.channelUrl}>
@@ -787,12 +787,12 @@ export function AutomationEditor({
               />
               <SettingItem
                 label={t('autoHttpUrl')}
-                control={<div className={css.editorControl}><lab.Input aria-label={t('autoHttpUrl')} value={httpUrl} onChange={(event) => { setHttpUrl(event.target.value) }} placeholder={t('autoHttpUrlPlaceholder')} /></div>}
+                control={<div className={css.editorControl}><kit.Input aria-label={t('autoHttpUrl')} value={httpUrl} onChange={(event) => { setHttpUrl(event.target.value) }} placeholder={t('autoHttpUrlPlaceholder')} /></div>}
               />
               <div className={css.cardBlock}>
-                <lab.Field label={t('autoHttpBody')}>
+                <kit.Field label={t('autoHttpBody')}>
                   <textarea className={css.area} rows={4} value={httpBody} onChange={(event) => { setHttpBody(event.target.value) }} aria-label={t('autoHttpBody')} />
-                </lab.Field>
+                </kit.Field>
               </div>
             </>
           )}
@@ -800,16 +800,16 @@ export function AutomationEditor({
             <>
               <SettingItem
                 label={t('autoMcpServer')}
-                control={<div className={css.editorControl}><lab.Input aria-label={t('autoMcpServer')} value={mcpServer} onChange={(event) => { setMcpServer(event.target.value) }} /></div>}
+                control={<div className={css.editorControl}><kit.Input aria-label={t('autoMcpServer')} value={mcpServer} onChange={(event) => { setMcpServer(event.target.value) }} /></div>}
               />
               <SettingItem
                 label={t('autoMcpTool')}
-                control={<div className={css.editorControl}><lab.Input aria-label={t('autoMcpTool')} value={mcpTool} onChange={(event) => { setMcpTool(event.target.value) }} /></div>}
+                control={<div className={css.editorControl}><kit.Input aria-label={t('autoMcpTool')} value={mcpTool} onChange={(event) => { setMcpTool(event.target.value) }} /></div>}
               />
               <div className={css.cardBlock}>
-                <lab.Field label={t('autoMcpArgs')} {...(parsedMcpArgs === null ? { error: t('invalidJson') } : {})}>
+                <kit.Field label={t('autoMcpArgs')} {...(parsedMcpArgs === null ? { error: t('invalidJson') } : {})}>
                   <textarea className={css.area} rows={3} value={mcpArgs} onChange={(event) => { setMcpArgs(event.target.value) }} aria-label={t('autoMcpArgs')} />
-                </lab.Field>
+                </kit.Field>
               </div>
             </>
           )}
@@ -847,9 +847,9 @@ export function AutomationEditor({
           />
         </SettingCard>
         {(actionCard === 'ask-resident' || actionCard === 'notify') && (
-          <lab.Field label={actionCard === 'notify' ? t('autoNotifyText') : t('instruction')}>
+          <kit.Field label={actionCard === 'notify' ? t('autoNotifyText') : t('instruction')}>
             <textarea className={css.area} rows={4} value={instruction} onChange={(event) => { setInstruction(event.target.value) }} aria-label={actionCard === 'notify' ? t('autoNotifyText') : t('instruction')} />
-          </lab.Field>
+          </kit.Field>
         )}
       </div>
     </Dialog>

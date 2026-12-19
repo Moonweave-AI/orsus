@@ -2,7 +2,7 @@
 
 import type { ReactNode, RefObject } from 'react'
 import { CalendarDays, CalendarX } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Translate } from '../locales.ts'
 import { PrioIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
 import { useFmtDate, useT, useWork, useName, type Person, type Prio, type Project, type Status, type Task } from './model.tsx'
@@ -35,7 +35,7 @@ export const prioLabel = (t: Translate, prio: Prio): string => t(`prio.${prio}`)
 
 /** Options, current value and patch mapper for one editable field. */
 export interface FieldSpec
-{ options: lab.Opt<string>[]
+{ options: kit.Opt<string>[]
   value: string[]
   set: (id: string) => void
   searchable: boolean
@@ -92,7 +92,7 @@ FieldPop({ kind, task, onPatch, render }: { kind: FieldKind; task?: Task; onPatc
   const t = useT(); const fmt = useFmtDate(); const work = useWork(); const name = useName()
   if (kind === 'assignee') {
     return (
-      <lab.PersonPicker
+      <kit.PersonPicker
         people={work.people.map(person => ({
           id: person.id,
           name: name(person),
@@ -112,7 +112,7 @@ FieldPop({ kind, task, onPatch, render }: { kind: FieldKind; task?: Task; onPatc
   }
   const spec = fieldSpec(kind, task, onPatch, { t, fmt, people: work.people, projects: work.projects.filter(p => p.status === 'active'), name })
   return (
-    <lab.Picker options={spec.options} value={spec.value} onChange={(v) => { spec.set(v[0] as string) }}
+    <kit.Picker options={spec.options} value={spec.value} onChange={(v) => { spec.set(v[0] as string) }}
       searchable={spec.searchable} searchPlaceholder={spec.placeholder} width={220}
       trigger={({ ref, onClick, open }) => render({ ref, open, toggle: onClick })} />
   )

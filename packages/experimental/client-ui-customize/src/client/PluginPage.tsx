@@ -6,7 +6,7 @@ import type { ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconChevronLeftOutlineRegular, IconDownloadOutlineRegular, IconPluginPinwheelOutlineRegular,
-  IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, lab,
+  IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
@@ -21,7 +21,7 @@ import {
 } from './types.ts'
 import css from './Customize.module.css'
 
-const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch, Tabs } = lab
+const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch, Tabs } = kit
 
 const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
 

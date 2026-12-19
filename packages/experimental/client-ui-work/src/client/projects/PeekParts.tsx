@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { EntityRichText, MenuSurface, QuietField, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, MenuSurface, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
 import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { ActivityEntry, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -13,7 +13,7 @@ import { actions, useDo, useName, usePersonOf, useT, useWork, type Task } from '
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 const MAX_ATTACH = 25 * 1024 * 1024
 const isLink = (name: string): boolean => /^https?:\/\//i.test(name)
 const kb = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
@@ -26,7 +26,7 @@ interface RunPageEntry { readonly docId?: string; readonly title: string; readon
  * @returns the section.
  */
 export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Partial<Task>) => Promise<StoreResult> | void) | undefined }) {
-  const t = useT(); const d = useDo(); const push = lab.useLabToast()
+  const t = useT(); const d = useDo(); const push = kit.useLabToast()
   const subs = x.subs ?? []
   const nDone = subs.filter(s => s.done).length
   const [draft, setDraft] = useState<string | null>(null)
@@ -49,16 +49,16 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
     <>
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
         <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('subTasks')}{subs.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{nDone}/{subs.length}</span>}</h3>
-        <lab.IconButton icon={G.plus} size="xs" label={t('addSubTask')} onClick={() => { setDraft('') }} />
+        <kit.IconButton icon={G.plus} size="xs" label={t('addSubTask')} onClick={() => { setDraft('') }} />
       </div>
       {subs.length > 0 && <div className={css['pj-prog']} aria-hidden><span style={{ width: `${(nDone / subs.length) * 100}%` }} /></div>}
       {subs.map((s, i) => (
         <div key={i} className={css['pj-subrow']} data-done={s.done}>
-          <button type="button" className={css['pj-subchk']} aria-label={t('toggleDone')} onClick={() => { void set(subs.map((q, j) => (j === i ? { ...q, done: !q.done } : q))) }}><lab.Check on={s.done} /></button>
-          <lab.InlineText className={cx(css['t-ui-reg'], css['trunc'], css['grow'])} value={s.title[0]} ariaLabel={t('subTaskTitle')}
+          <button type="button" className={css['pj-subchk']} aria-label={t('toggleDone')} onClick={() => { void set(subs.map((q, j) => (j === i ? { ...q, done: !q.done } : q))) }}><kit.Check on={s.done} /></button>
+          <kit.InlineText className={cx(css['t-ui-reg'], css['trunc'], css['grow'])} value={s.title[0]} ariaLabel={t('subTaskTitle')}
             onCommit={(v) => { if (v.trim() !== '' && v !== s.title[0]) void set(subs.map((q, j) => (j === i ? { ...q, title: [v.trim(), v.trim()] } : q))) }} />
-          <lab.Menu align="end" label={t('subTask')}
-            trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('subTaskActions')} onClick={onClick} />}
+          <kit.Menu align="end" label={t('subTask')}
+            trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('subTaskActions')} onClick={onClick} />}
             items={[
               { id: 'up', label: t('moveUp'), icon: ArrowUp, disabled: i === 0, onSelect: () => { move(i, -1) } },
               { id: 'down', label: t('moveDown'), icon: ArrowDown, disabled: i === subs.length - 1, onSelect: () => { move(i, 1) } },
@@ -78,7 +78,7 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
       ))}
       {draft !== null && (
         <div className={css['pj-subrow']}>
-          <span className={css['pj-subchk']}><lab.Check on={false} /></span>
+          <span className={css['pj-subchk']}><kit.Check on={false} /></span>
           <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); add() } else if (e.key === 'Escape') { e.stopPropagation(); setDv(''); setDraft(null) }
           }}>
@@ -136,13 +136,13 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
     <>
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
         <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('relations')}</h3>
-        <lab.Picker<string> value={[]} onChange={(v) => { pick(v[0] as string) }} width={340} searchable searchPlaceholder={t('searchTasks')} ariaLabel={t('addRelation')}
+        <kit.Picker<string> value={[]} onChange={(v) => { pick(v[0] as string) }} width={340} searchable searchPlaceholder={t('searchTasks')} ariaLabel={t('addRelation')}
           loadOptions={search} options={[]}
           trigger={({ ref, onClick, open }) => <button ref={ref} type="button" className={css['pj-plain']} aria-expanded={open} onClick={() => { setErr(''); onClick() }}><Plus size={12} />{t('add')}</button>}
           footer={(
             <span className={cx(css['row'], css['gap2'])} role="group" aria-label={t('linkType')}>
               {([['blockedBy', t('blockedBy')], ['relates', t('relatedNonBlocking')]] as const).map(([k, label]) => (
-                <lab.Chip key={k} on={kind === k} onClick={() => { setKind(k); setErr('') }}>{label}</lab.Chip>
+                <kit.Chip key={k} on={kind === k} onClick={() => { setKind(k); setErr('') }}>{label}</kit.Chip>
               ))}
             </span>
           )} />
@@ -159,7 +159,7 @@ export function RelationsEditor({ task, all, onPatch, onOpen }: {
               <StatusIcon status={r.status} size={14} /><span className={cx(css['mono'], css['c3'])}>{r.id}</span>
               <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} style={{ textAlign: 'left' }}>{r.title[0]}</span>
             </button>
-            <lab.IconButton icon={G.x} size="xs" label={`${t('removeLink')} ${id}`} onClick={() => { remove(k, id) }} />
+            <kit.IconButton icon={G.x} size="xs" label={`${t('removeLink')} ${id}`} onClick={() => { remove(k, id) }} />
           </div>
         )
       })}
@@ -181,7 +181,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
   openDoc?: ((ref: string) => void) | undefined
 }) {
   const t = useT(); const work = useWork(); const d = useDo(); const personOf = usePersonOf(); const name = useName()
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const openDocHandler = openDoc ?? work.openDoc
   const assignee = personOf(task.assignee)
   const taskRuns = work.runs.filter(run => run.task === task.id)
@@ -267,7 +267,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
             <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('openSession')}</span>
           </div>
-          <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
+          <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
         </div>
       </section>
     )
@@ -295,14 +295,14 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
               {latestRun?.sessionTitle !== undefined ? `${agentName} · ${latestRun.sessionTitle}` : agentName}
             </span>
           </div>
-          {agent?.model !== undefined && <lab.Badge v="outline">{agent.model}</lab.Badge>}
+          {agent?.model !== undefined && <kit.Badge v="outline">{agent.model}</kit.Badge>}
         </div>
         <div className={css['pj-run-f']}>
-          <lab.Button size="sm" v="primary" icon={Check} onClick={() => { onPatch?.({ status: 'done' }); push({ v: 'success', title: t('acceptedTask', { p1: task.id }) }) }}>{t('accept')}</lab.Button>
-          <lab.Button size="sm" v="secondary" icon={RotateCcw} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</lab.Button>
-          <lab.Button size="sm" v="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</lab.Button>
+          <kit.Button size="sm" v="primary" icon={Check} onClick={() => { onPatch?.({ status: 'done' }); push({ v: 'success', title: t('acceptedTask', { p1: task.id }) }) }}>{t('accept')}</kit.Button>
+          <kit.Button size="sm" v="secondary" icon={RotateCcw} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</kit.Button>
+          <kit.Button size="sm" v="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</kit.Button>
           {canOpenSession && (
-            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
+            <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
           )}
         </div>
       </section>
@@ -317,11 +317,11 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
             <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('agentRun')}</span>
             <span className={cx(css['t-caption'], css['c3'], css['trunc'])}>{latestRun?.sessionTitle ?? latestRun?.title[0] ?? agentName}</span>
           </div>
-          {agent?.model !== undefined && <lab.Badge v="outline">{agent.model}</lab.Badge>}
+          {agent?.model !== undefined && <kit.Badge v="outline">{agent.model}</kit.Badge>}
         </div>
         {canOpenSession && (
           <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
-            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
+            <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
           </div>
         )}
       </section>
@@ -341,20 +341,20 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
               : (active.sessionTitle ?? active.title[0])}
           </span>
         </div>
-        {agent?.model !== undefined && <lab.Badge v="outline">{agent.model}</lab.Badge>}
+        {agent?.model !== undefined && <kit.Badge v="outline">{agent.model}</kit.Badge>}
       </div>
       {active === undefined ? (
         <>
           {readable.length > 0 && (
             <>
               <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canRead')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{readable.length}</span></div>
-              {readable.map(page => <button key={`r-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><lab.Badge>{t('readOnlyBadge')}</lab.Badge></button>)}
+              {readable.map(page => <button key={`r-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><kit.Badge>{t('readOnlyBadge')}</kit.Badge></button>)}
             </>
           )}
           {editable.length > 0 && (
             <>
               <div className={css['pj-run-g']}><span className={cx(css['t-caption-m'], css['c3'])}>{t('canEdit')}</span><span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{editable.length}</span></div>
-              {editable.map(page => <button key={`e-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><lab.Badge v="accent"><Pencil size={11} strokeWidth={1.75} />{t('canEdit')}</lab.Badge></button>)}
+              {editable.map(page => <button key={`e-${page.docId ?? page.title}`} type="button" className={css['pj-run-row']} onClick={() => { openDocHandler?.(page.docId ?? page.title) }}><FileText size={14} /><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{page.title}</span><kit.Badge v="accent"><Pencil size={11} strokeWidth={1.75} />{t('canEdit')}</kit.Badge></button>)}
             </>
           )}
           {agent?.autonomy !== 'full' && (
@@ -362,19 +362,19 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           )}
           <div className={css['pj-run-f']}>
             {canStartNewRun && (
-              <lab.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</lab.Button>
+              <kit.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</kit.Button>
             )}
             {canOpenSession && (
-              <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
+              <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
             )}
-            {editable.length > 0 && <lab.Button size="sm" v="ghost" onClick={narrow}>{t('narrowAccess')}</lab.Button>}
+            {editable.length > 0 && <kit.Button size="sm" v="ghost" onClick={narrow}>{t('narrowAccess')}</kit.Button>}
           </div>
         </>
       ) : (
         <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
-          <lab.Button size="sm" v="secondary" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stop')}</lab.Button>
+          <kit.Button size="sm" v="secondary" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stop')}</kit.Button>
           {canOpenSession && (
-            <lab.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</lab.Button>
+            <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
           )}
         </div>
       )}
@@ -431,8 +431,8 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
         <EntityRichText text={t('changeNoticeText', { who, what: entryText(t, entry) })} includeShorthand={false} />
       </span>
       <span className={css['grow']} />
-      {entry.undoable && <lab.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</lab.Button>}
-      <lab.Button size="xs" v="ghost" onClick={acknowledge}>{t('dismiss')}</lab.Button>
+      {entry.undoable && <kit.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</kit.Button>}
+      <kit.Button size="xs" v="ghost" onClick={acknowledge}>{t('dismiss')}</kit.Button>
     </div>
   )
 }
@@ -498,12 +498,12 @@ export function TaskComments({ task }: { task: Task }) {
               <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
                 <span className={cx(css['t-ui-reg'], css['c2'])}>
                   <b className={css['c1']} style={{ fontWeight: 500 }}>{authorName}</b>
-                  {author?.kind === 'agent' && <> <lab.Badge>{t('agent2')}</lab.Badge></>}
+                  {author?.kind === 'agent' && <> <kit.Badge>{t('agent2')}</kit.Badge></>}
                   <span className={cx(css['c3'], css['tnum'])}> · {ago(mins)}{comment.edited === true ? ` · ${t('edited')}` : ''}</span>
-                  {comment.resolved === true && <> <lab.Badge>{t('resolved')}</lab.Badge></>}
+                  {comment.resolved === true && <> <kit.Badge>{t('resolved')}</kit.Badge></>}
                 </span>
                 {mine ? (
-                  <lab.InlineText
+                  <kit.InlineText
                     as="p"
                     multiline
                     className={cx(css['pj-cmt'], css['t-ui-reg'], css['c1'])}
@@ -522,8 +522,8 @@ export function TaskComments({ task }: { task: Task }) {
                   </p>
                 )}
               </div>
-              <lab.Menu align="end" label={t('commentActions')}
-                trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} />}
+              <kit.Menu align="end" label={t('commentActions')}
+                trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={G.more} size="xs" label={t('commentActions')} onClick={onClick} />}
                 items={[
                   ...(mine ? [{ id: 'edit', label: t('edit2'), icon: Pencil, onSelect: () => { setEditing(comment.id) } }] : []),
                   { id: 'del', label: t('deleteComment'), icon: Trash2, danger: true, onSelect: () => { void d.act(() => actions.deleteComment({ id: comment.id }), { ok: t('commentDeleted') }) } },
@@ -593,7 +593,7 @@ export function TaskComments({ task }: { task: Task }) {
             onChange={(value) => { setDraft(value); setMentionDismissed(false); setMentionIdx(0) }}
           />
         </span>
-        <lab.Picker<string>
+        <kit.Picker<string>
           value={[]}
           onChange={(v) => {
             const picked = v[0]
@@ -605,9 +605,9 @@ export function TaskComments({ task }: { task: Task }) {
           width={220}
           ariaLabel={t('mention')}
           options={work.people.map(person => ({ id: person.id, label: name(person), sub: person.kind === 'agent' ? t('agent2') : t('member'), art: <Who id={person.id} size={16} /> }))}
-          trigger={({ ref, onClick }) => <lab.IconButton ref={ref} icon={AtSign} size="xs" label={t('mentionPersonOrAgent')} onClick={onClick} />}
+          trigger={({ ref, onClick }) => <kit.IconButton ref={ref} icon={AtSign} size="xs" label={t('mentionPersonOrAgent')} onClick={onClick} />}
         />
-        <lab.IconButton icon={Send} size="xs" label={t('sendComment')} disabled={draft.trim() === ''} onClick={submit} />
+        <kit.IconButton icon={Send} size="xs" label={t('sendComment')} disabled={draft.trim() === ''} onClick={submit} />
       </form>
     </>
   )
@@ -649,7 +649,7 @@ export function TaskAttachments({ task }: { task: Task }) {
     >
       <div className={cx(css['pj-sh'], css['row'], css['gap2'])}>
         <h3 className={cx(css['t-ui'], css['c1'], css['grow'])}>{t('attachments')}{items.length > 0 && <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{items.length}</span>}</h3>
-        <lab.Menu align="end" label={t('addAttachment')}
+        <kit.Menu align="end" label={t('addAttachment')}
           trigger={({ ref, onClick }) => <button ref={ref} type="button" className={css['pj-plain']} aria-label={t('addAttachment')} onClick={onClick}><Plus size={12} />{t('add')}</button>}
           items={[
             { id: 'file', label: t('uploadFile'), icon: Paperclip, onSelect: () => { fileInput.current?.click() } },
@@ -663,7 +663,7 @@ export function TaskAttachments({ task }: { task: Task }) {
           <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink() } else if (e.key === 'Escape') { e.stopPropagation(); setLinkDraft(null); setErr('') } }}>
             <QuietField autoFocus size="sm" value={linkDraft} label={t('link')} placeholder={t('linkPlaceholder')} onChange={(v) => { setLinkDraft(v); setErr('') }} />
           </span>
-          <lab.Button size="xs" v="secondary" onClick={addLink}>{t('add')}</lab.Button>
+          <kit.Button size="xs" v="secondary" onClick={addLink}>{t('add')}</kit.Button>
         </div>
       )}
       {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{err}</p>}
@@ -677,7 +677,7 @@ export function TaskAttachments({ task }: { task: Task }) {
             <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])} title={att.name}>{link ? att.name.replace(/^https?:\/\//i, '') : att.name}</span>
             <span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{link ? t('link') : kb(att.size)}</span>
             <span className={cx(css['t-caption'], css['c3'], css['row'], css['gap1'])} title={uploader}><Who id={att.by} size={14} /></span>
-            <lab.IconButton icon={G.x} size="xs" label={`${t('removeAttachment')} ${att.name}`} onClick={() => { void d.act(() => actions.deleteAttachment({ id: att.id }), { ok: t('removedAttachment', { p1: att.name }) }) }} />
+            <kit.IconButton icon={G.x} size="xs" label={`${t('removeAttachment')} ${att.name}`} onClick={() => { void d.act(() => actions.deleteAttachment({ id: att.id }), { ok: t('removedAttachment', { p1: att.name }) }) }} />
           </div>
         )
       })}

@@ -462,6 +462,14 @@ function checkSourceAndAssetRules(root: string, files: readonly string[], findin
           message: 'product source imports retired ui-primitives/src/lab module',
         })
       }
+      if (rel === 'packages/client/ui-primitives/src/index.ts' && /export\s+\*\s+as\s+lab\b/.test(text)) {
+        findings.push({
+          rule: 'U0-G03',
+          key: `lab-export:${rel}`,
+          path: rel,
+          message: 'ui-primitives barrel must not restore retired `export * as lab` forwarding alias',
+        })
+      }
       if ((rel.includes('client-ui-comms/src/client/') || rel.includes('client-ui-comms/src/session/'))
         && /from\s*['"]\.\.\/inbox\//.test(text)) {
         findings.push({
@@ -554,6 +562,24 @@ function checkRetiredPackagesAndWriters(files: readonly string[], findings: U0Vi
       findings.push({
         rule: 'U0-G06',
         key: `duplicate-writer:${path}`,
+        path,
+        message: detail,
+      })
+    }
+  }
+  const duplicatePrimitives = [
+    ['packages/client/ui-primitives/src/avatar/Avatar.tsx', 'duplicate Avatar implementation alongside src/ds/Avatar.tsx; consolidate in V02'],
+    ['packages/client/ui-primitives/src/kit/Button.tsx', 'duplicate Button implementation alongside src/Button.tsx; consolidate in Z01'],
+    ['packages/client/ui-primitives/src/kit/EmptyState.tsx', 'duplicate EmptyState implementation alongside src/ds/EmptyState.tsx; consolidate in Z01'],
+    ['packages/client/ui-primitives/src/kit/PageHeader.tsx', 'duplicate PageHeader implementation alongside src/ds/PageHeader.tsx; consolidate in Z01'],
+    ['packages/client/ui-primitives/src/kit/Skeleton.tsx', 'duplicate Skeleton implementation alongside src/ds/Skeleton.tsx; consolidate in Z01'],
+    ['packages/client/ui-primitives/src/kit/Tabs.tsx', 'duplicate Tabs implementation alongside src/ds/Tabs.tsx; consolidate in Z01'],
+  ] as const
+  for (const [path, detail] of duplicatePrimitives) {
+    if (fileSet.has(path)) {
+      findings.push({
+        rule: 'U0-G03',
+        key: `dup-primitive:${path}`,
         path,
         message: detail,
       })

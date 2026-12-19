@@ -5,7 +5,7 @@ import { allowAllAccess, bindSnapshotSelector } from '@moonweaveai/orsus-client-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { StrictMode, useState, type ReactNode } from 'react'
-import { Sheet, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Sheet, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { AppFrame } from '../src/client/AppFrame.tsx'
 import type { AppFrameProps } from '../src/client/AppFrame.tsx'
 import type { MainPanelId, RightbarOwnerProps, SidebarOwnerProps } from '../src/client/index.ts'
@@ -957,8 +957,8 @@ it('syncs LabCopyContext to the active locale and hosts the shared Lab toast sta
   try {
     const onUndo = vi.fn()
     function LabConsumer() {
-      const copy = lab.useLabCopy()
-      const push = lab.useLabToast()
+      const copy = kit.useLabCopy()
+      const push = kit.useLabToast()
       return (
         <div>
           <span data-testid="lab-close-copy">{copy.close}</span>
@@ -971,9 +971,9 @@ it('syncs LabCopyContext to the active locale and hosts the shared Lab toast sta
       )
     }
     const mounted = mountFrame(frameWidth, undefined, <LabConsumer />)
-    expect(mounted.getByTestId('lab-close-copy').textContent).toBe(lab.en.close)
+    expect(mounted.getByTestId('lab-close-copy').textContent).toBe(kit.en.close)
     act(() => { mounted.localeStore.set({ active: 'zh' }) })
-    expect(mounted.getByTestId('lab-close-copy').textContent).toBe(lab.zh.close)
+    expect(mounted.getByTestId('lab-close-copy').textContent).toBe(kit.zh.close)
     act(() => { mounted.localeStore.set({ active: 'en' }) })
 
     fireEvent.click(mounted.getByRole('button', { name: 'Push success' }))
@@ -992,7 +992,7 @@ it('syncs LabCopyContext to the active locale and hosts the shared Lab toast sta
     fireEvent.click(mounted.getByRole('button', { name: 'Push loading' }))
     fireEvent.click(mounted.getByRole('button', { name: 'Push error' }))
     expect(mounted.getByRole('alert').textContent).toContain('Failed item')
-    const closeButtons = mounted.getAllByRole('button', { name: lab.en.close })
+    const closeButtons = mounted.getAllByRole('button', { name: kit.en.close })
     fireEvent.click(closeButtons.at(-1)!)
     expect(mounted.queryByRole('alert')).toBeNull()
 

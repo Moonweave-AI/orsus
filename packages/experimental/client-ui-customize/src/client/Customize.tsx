@@ -7,7 +7,7 @@ import {
 import {
   Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular,
   IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSparkleRegular,
-  IconWarningTriangleOutlineRegular, Toast, lab,
+  IconWarningTriangleOutlineRegular, Toast, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -40,7 +40,7 @@ import css from './Customize.module.css'
 const {
   Badge, Button, Chip, EmptyState, ErrorState, I, Menu, PageFrame, PageHeader,
   Segmented, Skeleton, Switch,
-} = lab
+} = kit
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
 
@@ -591,7 +591,7 @@ function HttpAllowlistSection({
             <span className={css.ds}>{t('httpAllowlistAllowAll')}</span>
           </div>
           <div className={css.allowlistRow}>
-            <lab.Input
+            <kit.Input
               aria-label={t('httpAllowlistTitle')}
               value={hostInput}
               onChange={(event) => { setHostInput(event.target.value) }}
@@ -720,9 +720,9 @@ function SkillEditor({
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
         {skill === undefined && onInspectSource !== undefined && (
-          <lab.Field label={t('importSkillUrlLabel')}>
+          <kit.Field label={t('importSkillUrlLabel')}>
             <div className={css.inlineRow}>
-              <lab.Input
+              <kit.Input
                 aria-label={t('importSkillUrlLabel')}
                 value={importUrl}
                 onChange={(event) => { setImportUrl(event.target.value) }}
@@ -732,10 +732,10 @@ function SkillEditor({
                 {importing ? t('importingSkillUrl') : t('importSkillUrlAction')}
               </Button>
             </div>
-          </lab.Field>
+          </kit.Field>
         )}
-        <lab.Field label={t('name')} {...nameError === undefined ? { hint: t('agentsUseThisNameTo2') } : { error: nameError }}><lab.Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder={t('skillNamePlaceholder')} /></lab.Field>
-        <lab.Field label={t('description')} hint={t('oneSentenceWhenShouldThis')}><lab.Input value={desc} onChange={(event) => { setDesc(event.target.value) }} /></lab.Field>
+        <kit.Field label={t('name')} {...nameError === undefined ? { hint: t('agentsUseThisNameTo2') } : { error: nameError }}><kit.Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder={t('skillNamePlaceholder')} /></kit.Field>
+        <kit.Field label={t('description')} hint={t('oneSentenceWhenShouldThis')}><kit.Input value={desc} onChange={(event) => { setDesc(event.target.value) }} /></kit.Field>
         <div className={css.fieldGroup}>
           <div className={css.fieldLabel}>{t('scope')}</div>
           <div className={css.chips} role="group" aria-label={t('scope')}>
@@ -754,7 +754,7 @@ function SkillEditor({
             ))}
           </div>
         </div>
-        <lab.Field label={t('skillFileLabel')} {...over ? { error: t('charactersOver', { n: body.length - BODY_MAX }) } : { hint: `${body.length} / ${BODY_MAX}` }}><textarea className={css.area} rows={8} value={body} onChange={(event) => { setBody(event.target.value) }} aria-label={t('skillFileLabel')} /></lab.Field>
+        <kit.Field label={t('skillFileLabel')} {...over ? { error: t('charactersOver', { n: body.length - BODY_MAX }) } : { hint: `${body.length} / ${BODY_MAX}` }}><textarea className={css.area} rows={8} value={body} onChange={(event) => { setBody(event.target.value) }} aria-label={t('skillFileLabel')} /></kit.Field>
         {model.agents.length > 0 && (
           <div className={css.fieldGroup}>
             <div className={css.fieldLabel}>{t('whichAgentsCanUseIt')}</div>
@@ -912,38 +912,38 @@ function AddConnectorDialog({
             { id: 'local', label: t('connectorLocal') },
           ]} />
         </div>
-        <lab.Field label={t('name')}>
-          <lab.Input value={name} onChange={(event) => { setName(event.target.value); setTestState({ status: 'idle' }) }} placeholder={t('connectorNamePlaceholder')} />
-        </lab.Field>
-        <lab.Field
+        <kit.Field label={t('name')}>
+          <kit.Input value={name} onChange={(event) => { setName(event.target.value); setTestState({ status: 'idle' }) }} placeholder={t('connectorNamePlaceholder')} />
+        </kit.Field>
+        <kit.Field
           label={auth === 'local' ? t('connectorCommand') : t('connectorUrl')}
           {...(envHint !== undefined && auth === 'local' ? { hint: t('connectorEnvHint', { vars: envHint }) } : {})}
         >
-          <lab.Input
+          <kit.Input
             value={target}
             onChange={(event) => { setTarget(event.target.value); setTestState({ status: 'idle' }) }}
             placeholder={auth === 'local' ? t('connectorCommandPlaceholder') : t('connectorUrlPlaceholder')}
           />
-        </lab.Field>
+        </kit.Field>
         {auth !== 'local' && (
           <div className={css.headerFields}>
-            <lab.Field label={t('connectorHeaderName')}>
-              <lab.Input value={headerKey} onChange={(event) => { setHeaderKey(event.target.value) }} placeholder={t('connectorHeaderNamePlaceholder')} />
-            </lab.Field>
-            <lab.Field label={t('connectorHeaderValue')}>
-              <lab.Input value={headerValue} onChange={(event) => { setHeaderValue(event.target.value) }} placeholder={initialTemplate?.headerPlaceholder ?? t('connectorHeaderValuePlaceholder')} />
-            </lab.Field>
+            <kit.Field label={t('connectorHeaderName')}>
+              <kit.Input value={headerKey} onChange={(event) => { setHeaderKey(event.target.value) }} placeholder={t('connectorHeaderNamePlaceholder')} />
+            </kit.Field>
+            <kit.Field label={t('connectorHeaderValue')}>
+              <kit.Input value={headerValue} onChange={(event) => { setHeaderValue(event.target.value) }} placeholder={initialTemplate?.headerPlaceholder ?? t('connectorHeaderValuePlaceholder')} />
+            </kit.Field>
           </div>
         )}
         {auth === 'local' && (
           <>
-            <lab.Field label={t('workingDirLabel')}>
-              <lab.Input
+            <kit.Field label={t('workingDirLabel')}>
+              <kit.Input
                 value={cwd}
                 onChange={(event) => { setCwd(event.target.value); setTestState({ status: 'idle' }) }}
                 placeholder={t('workingDirPlaceholder')}
               />
-            </lab.Field>
+            </kit.Field>
             <EnvVarsEditor t={t} rows={envRows} onChange={(next) => { setEnvRows(next); setTestState({ status: 'idle' }) }} />
           </>
         )}
@@ -1029,12 +1029,12 @@ function ExchangeDialog({
       </>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
-        <lab.Field
+        <kit.Field
           label={t('importJsonLabel')}
           {...(fieldError !== undefined ? { error: fieldError } : isMcpImport ? { hint: t('mcpImportHint') } : {})}
         >
           <textarea className={css.area} rows={8} readOnly={isExport} value={text} onChange={(event) => { if (!isExport) setText(event.target.value) }} aria-label={t('importJsonLabel')} />
-        </lab.Field>
+        </kit.Field>
         {isMcpImport && mcpPreview !== null && mcpPreview.valid && mcpPreview.serverNames.length > 0 && (
           <div className={css.banner} data-v="success" role="status">
             <CheckCircle2 size={14} aria-hidden="true" />

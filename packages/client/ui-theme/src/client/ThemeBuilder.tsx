@@ -1,6 +1,6 @@
 /** Custom theme builder: three core inputs, optional overrides, contrast warnings, and a live preview. */
 import { useMemo, useState, type JSX } from 'react'
-import { Button, Dialog, Input, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button, Dialog, Input, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import { OVERRIDE_KEYS, contrastWarnings, generateTheme, type HexColor, type ThemeOverrides, type ThemeSpec } from '../theme-spec.ts'
 import { ColorField } from './ColorField.tsx'
@@ -64,7 +64,7 @@ export function ThemeBuilder({ t, editing, initialName, initialSpec, takenNames,
   const slider = (key: 'contrast' | 'saturation'): JSX.Element => (
     <div className={css.field}>
       <span>{t(`member.builder.${key}`)}</span>
-      <lab.Slider
+      <kit.Slider
         className={css.slider}
         min={0}
         max={100}

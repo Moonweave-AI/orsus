@@ -2,7 +2,7 @@
 /** Projects & tasks page over the store: tabs, list, board, timeline, filters, saved views, dialogs, and undo. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { containerProps, project, task, TODAY } from './support.client.ts'
 
@@ -25,10 +25,10 @@ function mount(kinds: Parameters<typeof containerProps>[0] = {}) {
   const props = containerProps({
     project: ready([project(), project({ id: id('kb'), name: 'Knowledge', status: 'archived', members: ['atlas'] })]), task: ready(tasks), label: ready(labels), view: ready(views), milestone: ready([]), ...kinds,
   })
-  const toasts: lab.LabToast[] = []
+  const toasts: kit.LabToast[] = []
   const view =
-    render(<lab.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><ProjectsContainer {...props}
-    /></lab.LabToastContext.Provider>)
+    render(<kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}><ProjectsContainer {...props}
+    /></kit.LabToastContext.Provider>)
   return { props, toasts, view }
 }
 

@@ -62,7 +62,7 @@
      dedicated link alias instead. */
   color: var(--dsw-alias-link);
   font-weight: 500;
-  transition: box-shadow var(--ds-transition-duration) var(--ds-ease-in-out);
+  transition: box-shadow var(--dsw-dur-move) var(--dsw-ease-standard);
   position: relative;
   text-decoration: none;
   /* Transparent hit-area padding; literal zero-alpha only (no painted color). */
@@ -156,7 +156,7 @@
 
 .markdown pre {
   margin: 16px 0;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   overflow: auto;
 }
 
@@ -165,7 +165,7 @@
   align-items: center;
   box-sizing: border-box;
   font: var(--dsw-font-markdown-code);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   font-size: 0.875em !important;
   background-color: var(--dsw-alias-markdown-inline-code);
   border: 0.5px solid var(--dsw-alias-border-l1);
@@ -175,7 +175,7 @@
 
 .markdown :where(h1, h2, h3, h4, h5, h6) code {
   font: inherit;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
 }
 
 .markdown :global(.katex-display) {
@@ -207,7 +207,7 @@
    already the hover that re-enables scrolling. */
 .tableScroll:global(.md-table-wide) {
   overflow-x: hidden;
-  padding-bottom: var(--dsh-scrollbar-width, 5px);
+  padding-bottom: var(--dsw-scrollbar-width, 5px);
 }
 
 .tableScroll:global(.md-table-wide):hover,
@@ -330,8 +330,8 @@
 
 .compact {
   max-width: 100%;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  font-size: var(--dsw-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsw-content-font-delta-secondary, 0px));
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -384,7 +384,7 @@
 .compact :not(pre) > code {
   display: inline;
   font: inherit;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   font-size: 1em !important;
   border-radius: var(--dsw-radius-xs);
   padding: 0 3px;

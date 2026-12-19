@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Docs main panel: the open page or database (Everything-is-a-Page), its comments column, banners, and dialogs. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { CommentsPanel } from './Comments.tsx'
 import type { DocsController, DocsModel, Outcome } from './controller.ts'
@@ -15,7 +15,7 @@ import type { DocsT } from './locales.ts'
 import { buildTree, flatten } from './tree.ts'
 import css from './Docs.module.css'
 
-const { Button, EmptyState, ErrorState, LabCopyContext, OverlayPanel, Skeleton, en: labEn, zh: labZh } = lab
+const { Button, EmptyState, ErrorState, LabCopyContext, OverlayPanel, Skeleton, en: labEn, zh: labZh } = kit
 
 /** Services the registration injects. */
 export interface DocsInjected {

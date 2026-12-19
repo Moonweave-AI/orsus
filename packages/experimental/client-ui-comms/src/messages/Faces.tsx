@@ -1,4 +1,4 @@
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Directory } from './model.ts'
 import { dmPeer } from './model.ts'
 import type { GroupEntity } from './entities.ts'
@@ -11,12 +11,12 @@ export interface PersonAvatarProps {
   readonly id: string
   readonly size?: number
   /** Agent ring state. */
-  readonly state?: lab.AvState | undefined
+  readonly state?: kit.AvState | undefined
   /** Whether the agent avatar animates live; defaults to `false` so historical messages stay static. */
   readonly live?: boolean | undefined
 }
 
-function activityFromState(state: lab.AvState | undefined): lab.Activity | undefined {
+function activityFromState(state: kit.AvState | undefined): kit.Activity | undefined {
   switch (state) {
     case 'waiting': return 'approval'
     case 'working': return 'tool'
@@ -34,11 +34,11 @@ function activityFromState(state: lab.AvState | undefined): lab.Activity | undef
  */
 export function PersonAvatar({ dir, id, size = 24, state, live = false }: PersonAvatarProps) {
   if (dir.human(id)) {
-    return <lab.Avatar kind="human" name={dir.name(id)} size={size} state={state} />
+    return <kit.Avatar kind="human" name={dir.name(id)} size={size} state={state} />
   }
   const activity = activityFromState(state)
   return (
-    <lab.AgentAvatar
+    <kit.AgentAvatar
       agentId={id}
       name={dir.name(id)}
       size={size}
@@ -66,7 +66,7 @@ export interface ConvFaceProps {
 export function ConvFace({ group, dir, self, large }: ConvFaceProps) {
   const waiting = group.needs ? group.attn : undefined
   const typing = new Set(group.typingAgents ?? [])
-  const state = (id: string): lab.AvState | undefined => (id === waiting ? 'waiting' : typing.has(id) ? 'thinking' : undefined)
+  const state = (id: string): kit.AvState | undefined => (id === waiting ? 'waiting' : typing.has(id) ? 'thinking' : undefined)
   if (group.kind === 'dm') {
     const peer = dmPeer(group, self) ?? self
     const peerActive = peer === waiting || typing.has(peer)

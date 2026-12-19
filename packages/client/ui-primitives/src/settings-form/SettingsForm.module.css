@@ -41,13 +41,13 @@
   font-size: var(--dsw-font-size-13);
   line-height: var(--dsw-leading-13);
   cursor: pointer;
-  background: var(--dsx-accent-fill);
+  background: var(--dsw-accent);
   color: var(--dsw-accent-fg);
   transition: background var(--dsw-dur-color) var(--dsw-ease-standard), opacity var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .save:hover:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
+  background: var(--dsw-accent-hover);
 }
 
 .save:disabled {

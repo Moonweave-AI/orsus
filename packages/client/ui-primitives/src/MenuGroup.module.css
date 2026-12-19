@@ -23,7 +23,7 @@
   padding: 6px 8px 4px;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
-  font: var(--dsx-type-meta-strong);
+  font: var(--dsw-type-caption-strong);
   font-weight: 500;
 }
 

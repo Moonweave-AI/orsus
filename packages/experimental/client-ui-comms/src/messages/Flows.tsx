@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ConfirmDialog, Dialog, EntityRichText, IconCloseOutlineRegular, IconSearchOutlineRegular, SettingRow, SettingsDialog, lab,
+  ConfirmDialog, Dialog, EntityRichText, IconCloseOutlineRegular, IconSearchOutlineRegular, SettingRow, SettingsDialog, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button, IconButton } from './ui.ts'
 import type { MessagesT } from './types.ts'
@@ -9,7 +9,7 @@ import { MAX_MEMBERS, hhmm, type Directory } from './model.ts'
 import { PersonAvatar } from './Faces.tsx'
 import css from './Messages.module.css'
 
-function toPickerItems(people: readonly PersonEntity[], t: MessagesT): readonly lab.PersonPickerItem[] {
+function toPickerItems(people: readonly PersonEntity[], t: MessagesT): readonly kit.PersonPickerItem[] {
   return people.map(person => ({
     id: person.id,
     name: person.name,
@@ -60,7 +60,7 @@ export function AddMember({ t, dir, group, note, onInvite, onClose }: AddMemberP
       {note !== '' && <div className={css.popLabel} style={{ color: 'var(--dsw-warn-fg)' }} role="alert">{note}</div>}
       {pickerItems.length > 0
         ? (
-          <lab.PersonPicker
+          <kit.PersonPicker
             people={pickerItems}
             value={null}
             disabled={full}
@@ -130,7 +130,7 @@ export function LeadDialog({ t, dir, group, initial, onApply, onClose }: LeadDia
   const current = group.lead ?? group.members[0] ?? ''
   const [pick, setPick] = useState(initial)
   const agents = group.members.filter(id => !dir.human(id))
-  const agentItems = useMemo<readonly lab.PersonPickerItem[]>(
+  const agentItems = useMemo<readonly kit.PersonPickerItem[]>(
     () => agents.map(id => ({ id, name: dir.name(id), kind: 'agent', subtitle: t('agent') })),
     [agents, dir, t],
   )
@@ -147,7 +147,7 @@ export function LeadDialog({ t, dir, group, initial, onApply, onClose }: LeadDia
       <div className={css.dlgRows}>
         <SettingRow label={t('leadAgent')} desc={t('current', { p1: dir.name(current) })}
           control={(
-            <lab.PersonPicker
+            <kit.PersonPicker
               people={agentItems}
               value={pick}
               groupByKind={false}
@@ -264,7 +264,7 @@ export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave
         : undefined}>
       <SettingRow label={t('leadAgent')} desc={t('withNoTheLeadDecides')}
         control={(
-          <lab.PersonPicker
+          <kit.PersonPicker
             people={agents.map(id => ({ id, name: dir.name(id), kind: 'agent' as const, subtitle: t('agent') }))}
             value={lead}
             groupByKind={false}

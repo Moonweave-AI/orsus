@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Dialog, IconCloseOutlineRegular, QuietField, SettingRow, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, IconCloseOutlineRegular, QuietField, SettingRow, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { Button } from './ui.ts'
 import type { MessagesT } from './types.ts'
 import type { GroupEntity } from './entities.ts'
@@ -29,7 +29,7 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
   const [to, setTo] = useState<readonly string[]>([])
   const [typed, setTyped] = useState<string | null>(null)
   const [outcome, setOutcome] = useState('')
-  const pickerPeople = useMemo<readonly lab.PersonPickerItem[]>(
+  const pickerPeople = useMemo<readonly kit.PersonPickerItem[]>(
     () => dir.all
       .filter(person => person.status === 'active' && person.id !== self)
       .map(person => ({
@@ -63,7 +63,7 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
       )}>
       <div className={css.col} style={{ gap: 12 }}>
         <div className={css.col} style={{ gap: 8 }}>
-          <lab.PersonPicker
+          <kit.PersonPicker
             multiple
             matchWidth
             people={pickerPeople}

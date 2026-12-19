@@ -1,6 +1,6 @@
 /** Checkpoint list of the Session chrome: create a checkpoint, branch from one, and request a revert to one. */
 import { useState, type ReactNode } from 'react'
-import { IconBranchOutlineRegular, IconClockOutlineRegular, IconPlusOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconBranchOutlineRegular, IconClockOutlineRegular, IconPlusOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CheckpointEntity } from '../kinds.ts'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
@@ -59,7 +59,7 @@ export function CheckpointList({ checkpoints, nameOf, viewer, t, onCheckpoint, o
       <form className={css.create} onSubmit={(event) => { event.preventDefault(); create() }}>
         <input className={css.input} value={title} disabled={viewer} aria-label={t('checkpointName')}
           placeholder={t('nameOptional')} onChange={(event) => { setTitle(event.target.value) }} />
-        <lab.Button size="xs" icon={IconPlusOutlineRegular} disabled={viewer} onClick={create}>{t('createCheckpoint')}</lab.Button>
+        <kit.Button size="xs" icon={IconPlusOutlineRegular} disabled={viewer} onClick={create}>{t('createCheckpoint')}</kit.Button>
       </form>
       {viewer && <div className={css.note}>{t('viewersCannotCreateOrRestore')}</div>}
       {open.map((checkpoint, index) => {
@@ -72,10 +72,10 @@ export function CheckpointList({ checkpoints, nameOf, viewer, t, onCheckpoint, o
               <span className={css.rowTitle}>{name}</span>
               <span className={css.caption}>{clock(checkpoint.at)} · {t('by', { by })}</span>
             </span>
-            <lab.Button size="xs" v="ghost" icon={IconBranchOutlineRegular} disabled={viewer} aria-label={t('branchFrom', { name })}
-              onClick={() => { onCheckpoint({ branch: true, from: checkpoint.id }) }}>{t('branch')}</lab.Button>
-            <lab.Button size="xs" v="ghost" disabled={viewer || index === 0} aria-label={t('revertTo', { name })}
-              onClick={() => { onRevert(checkpoint.id) }}>{index === 0 ? t('current') : t('revert')}</lab.Button>
+            <kit.Button size="xs" v="ghost" icon={IconBranchOutlineRegular} disabled={viewer} aria-label={t('branchFrom', { name })}
+              onClick={() => { onCheckpoint({ branch: true, from: checkpoint.id }) }}>{t('branch')}</kit.Button>
+            <kit.Button size="xs" v="ghost" disabled={viewer || index === 0} aria-label={t('revertTo', { name })}
+              onClick={() => { onRevert(checkpoint.id) }}>{index === 0 ? t('current') : t('revert')}</kit.Button>
           </div>
         )
       })}

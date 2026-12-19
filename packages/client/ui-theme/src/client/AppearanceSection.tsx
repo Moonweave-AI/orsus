@@ -6,7 +6,7 @@
  */
 import { useEffect, useId, useState, useSyncExternalStore, type JSX } from 'react'
 import {
-  Button, ConfirmDialog, Switch, SegmentedControl, lab,
+  Button, ConfirmDialog, Switch, SegmentedControl, kit,
   IconCopyOutlineRegular, IconDownloadOutlineRegular, IconEditOutlineRegular, IconShareOutlineRegular, IconTrashOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
@@ -65,7 +65,7 @@ interface Entry {
  */
 export function AppearanceSection({ t, service, effects }: AppearanceSectionProps) {
   const state = useSyncExternalStore(service.subscribe, service.getSnapshot)
-  const [defaultFullWidth, setDefaultFullWidth] = lab.useDefaultFullWidth()
+  const [defaultFullWidth, setDefaultFullWidth] = kit.useDefaultFullWidth()
   const effectiveFullWidth = state.view?.appearance.fullWidth ?? state.view?.appearance.fullWidthByDefault ?? defaultFullWidth
   useEffect(() => {
     document.body.dataset.layoutFullWidth = effectiveFullWidth ? 'true' : 'false'
@@ -75,8 +75,8 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
     document.body.dataset.layoutFullWidth = next ? 'true' : 'false'
     void service.update({ fullWidth: next })
   }
-  const labT = lab.useLabT()
-  const docScheme = lab.useLabTheme()
+  const labT = kit.useLabT()
+  const docScheme = kit.useLabTheme()
   const id = useId()
   const [builder, setBuilder] = useState<{ id?: string; name: string; spec: ThemeSpec } | undefined>()
   const [importing, setImporting] = useState(false)
@@ -127,7 +127,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
     <div className={css.slot}>
       <span className={css.slotLabel}>{t(`member.slot.${scheme}`)}</span>
       <div className={css.slotControl}>
-        <lab.SelectMenu
+        <kit.SelectMenu
           ariaLabel={t(`member.slot.${scheme}`)}
           value={scheme === 'dark' ? a.darkThemeId : a.lightThemeId}
           options={entries.filter(entry => entry.scheme === scheme).map(entry => ({ id: entry.id, label: entry.name }))}
@@ -206,7 +206,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           {choice('typography.uiFont', a.typography.uiFont, UI_FONTS, f => t(`member.typography.uiFont.${f}`), (uiFont) => { change({ typography: { uiFont } }) })}</div>
         <div className={css.row}><span>{t('member.typography.codeFont')}</span>
           <div className={css.textField}>
-            <lab.Input
+            <kit.Input
               type="text"
               defaultValue={a.typography.codeFont}
               key={a.typography.codeFont}
@@ -220,7 +220,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           </div>
         </div>
         <div className={css.row}><span>{t('member.typography.baseSize')}</span>
-          <lab.Slider
+          <kit.Slider
             min={BASE_SIZE_MIN}
             max={BASE_SIZE_MAX}
             step={1}

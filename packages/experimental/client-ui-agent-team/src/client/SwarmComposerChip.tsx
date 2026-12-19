@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { ObservableSnapshot } from '@moonweaveai/orsus-client-store'
 import type { PropsLocale, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
-import { lab, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { NS } from './locales.ts'
 import {
@@ -175,7 +175,7 @@ export function SwarmComposerChip({
                     className={picked ? `${css.crewOption} ${css.crewOptionActive}` : css.crewOption}
                     onClick={() => { toggleSwarmAgent(sessionId, agent.id) }}
                   >
-                    <lab.AgentAvatar agentId={agent.id} name={agent.name} size={22} live={false} presence={false} />
+                    <kit.AgentAvatar agentId={agent.id} name={agent.name} size={22} live={false} presence={false} />
                     <span className={css.crewMeta}>
                       <span className={css.crewName}>{agent.name}</span>
                       <span className={css.crewRole}>

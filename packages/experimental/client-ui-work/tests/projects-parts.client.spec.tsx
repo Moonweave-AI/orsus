@@ -2,7 +2,7 @@
 /** Focused tests for work view model, Activity, ProjectCards, Filters, cells, and BoardView. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActivityDialog, entryText, useAgo } from '../src/client/projects/Activity.tsx'
 import { BoardView } from '../src/client/projects/BoardView.tsx'
 import { FieldPop, dueTone, fieldSpec, useDueText } from '../src/client/projects/cells.tsx'
@@ -94,13 +94,13 @@ describe('projects model & useDo', () => {
     const undoFn = vi.fn(async () => ({ ok: true }))
     const run = vi.fn(async () => okRes({ undo: { undo: undoFn } }))
     const model = makeModel({ project: ready([]) }, { run: run as never })
-    const toasts: lab.LabToast[] = []
+    const toasts: kit.LabToast[] = []
     let opsRef!: ReturnType<typeof useDo>
     const Harness = () => { opsRef = useDo(); return <>{opsRef.node}</> }
     render(
-      <lab.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
+      <kit.LabToastContext.Provider value={(toast) => { toasts.push(toast) }}>
         <WorkProvider model={model}><Harness /></WorkProvider>
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     // moveTask & cancelTask & patchMany
     await opsRef.patch('CAN-1', { project: 'p2' })

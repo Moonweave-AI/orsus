@@ -6,7 +6,7 @@ import clsx from 'clsx'
 import {
   ConnectionIndicator, Tooltip, focusWithoutRing, isBehindModal, useModalLayer,
   IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconCloseOutlineRegular,
-  IconSettingsOutlineMedium, PageFrame, lab,
+  IconSettingsOutlineMedium, PageFrame, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConnectionIndicatorState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
@@ -204,7 +204,7 @@ function SettingsPanel({
       <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
         {target !== null && active !== undefined && mobileOptions.length > 0 && (
           <div className={css.mobilePicker}>
-            <lab.SelectMenu
+            <kit.SelectMenu
               ariaLabel={sectionsLabel}
               value={active}
               onChange={onSelect}

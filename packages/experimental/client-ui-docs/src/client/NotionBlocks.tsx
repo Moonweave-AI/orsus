@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import {
   CodeBlock, FileTypeIcon, IntelligentArtifactBlock, MarkdownText, defaultIntelligentMarkdownLabels,
-  intelligentUiEn, intelligentUiZh, lab, renderTexToReact, resolveIntelligentUiLabels, writeClipboard,
+  intelligentUiEn, intelligentUiZh, kit, renderTexToReact, resolveIntelligentUiLabels, writeClipboard,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AiBlockPreset } from './ai-runner.ts'
 import { extractDocAssetId, type DocsController } from './controller.ts'
@@ -38,7 +38,7 @@ import { buildTree, docIcon, flatten } from './tree.ts'
 import type { DbViewKind, DocAssetPayload, DocEntity, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, Button, IconButton, searchEmojiCatalog } = lab
+const { Badge, BlockEditor, Button, IconButton, searchEmojiCatalog } = kit
 
 /* ---------- Shared reactive store for Synced Blocks across pages ---------- */
 const syncedMap = new Map<string, string>()
@@ -338,7 +338,7 @@ function providerLabelKey(provider: EmbedProviderId): DocsKey {
 
 /* ---------- Recursive Nested Block Editor Container ---------- */
 
-function toNestedBlocks(markdown: string, children?: readonly Block[]): lab.Block[] {
+function toNestedBlocks(markdown: string, children?: readonly Block[]): kit.Block[] {
   if (children !== undefined && children.length > 0) {
     return children.map(b => ({
       id: b.id,
@@ -352,7 +352,7 @@ function toNestedBlocks(markdown: string, children?: readonly Block[]): lab.Bloc
   return parsed.length > 0 ? parsed : [{ id: newBlockId(), type: 'p', text: '' }]
 }
 
-function toMarkdownBlock(b: lab.Block): Block {
+function toMarkdownBlock(b: kit.Block): Block {
   return {
     id: b.id,
     type: b.type as Block['type'],
@@ -393,7 +393,7 @@ function NestedBlockEditor({
   readonly onOpenFile?: (id: string) => void
   readonly onOpenTask?: (id: string) => void
 }): ReactNode {
-  const [blocks, setBlocks] = useState<lab.Block[]>(() => toNestedBlocks(value, childrenBlocks))
+  const [blocks, setBlocks] = useState<kit.Block[]>(() => toNestedBlocks(value, childrenBlocks))
   const [syncEpoch, setSyncEpoch] = useState(0)
   const lastSerializedRef = useRef<string>(value)
 
@@ -405,7 +405,7 @@ function NestedBlockEditor({
     }
   }, [value, childrenBlocks])
 
-  const slashItems = useMemo<lab.SlashItem[]>(() => [
+  const slashItems = useMemo<kit.SlashItem[]>(() => [
     { type: 'p', icon: Type, label: t('slash.desc.p') },
     { type: 'h1', icon: Heading1, label: t('slash.desc.h1') },
     { type: 'h2', icon: Heading2, label: t('slash.desc.h2') },
@@ -419,13 +419,13 @@ function NestedBlockEditor({
     { type: 'divider', icon: Minus, label: t('slash.desc.divider') },
   ], [t])
 
-  const mentionItems = useMemo<readonly lab.MentionCandidate[]>(() => people.map(person => ({
+  const mentionItems = useMemo<readonly kit.MentionCandidate[]>(() => people.map(person => ({
     id: person.id,
     name: person.name,
     kind: person.kind,
   })), [people])
 
-  const wikilinkItems = useMemo<readonly lab.WikilinkCandidate[]>(() => docs
+  const wikilinkItems = useMemo<readonly kit.WikilinkCandidate[]>(() => docs
     .filter(d => d.trashed !== true)
     .map(d => ({ id: d.id, title: d.title, kind: d.kind })), [docs])
 

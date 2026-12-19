@@ -2,7 +2,7 @@
 /** Deep coverage for ListView and ProjectsPage interactions, keyboard navigation, bulk ops, views, and menus. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { ListView, type GroupBy } from '../src/client/projects/ListView.tsx'
 import { WorkProvider, buildModel, type WorkModel } from '../src/client/projects/model.tsx'
@@ -214,9 +214,9 @@ describe('ProjectsPage flows', () => {
     props.act.mockResolvedValue(okRes('new-id'))
     const onCreateRequest = (cb: (kind: 'task' | 'project') => void) => { createCb = cb; return () => { createCb = undefined } }
     render(
-      <lab.LabToastContext.Provider value={() => undefined}>
+      <kit.LabToastContext.Provider value={() => undefined}>
         <ProjectsContainer {...props} onCreateRequest={onCreateRequest} />
-      </lab.LabToastContext.Provider>,
+      </kit.LabToastContext.Provider>,
     )
     // ApprovalBanner rendered
     expect(screen.getByText('Approve deploy')).toBeTruthy()
@@ -356,7 +356,7 @@ describe('ProjectsPage flows', () => {
     // Empty state + More -> Milestones with 0 active projects
     cleanup()
     const emptyProps = containerProps({ project: ready([]), task: ready([]), label: ready([]), view: ready([]), milestone: ready([]) })
-    render(<lab.LabToastContext.Provider value={() => undefined}><ProjectsContainer {...emptyProps} /></lab.LabToastContext.Provider>)
+    render(<kit.LabToastContext.Provider value={() => undefined}><ProjectsContainer {...emptyProps} /></kit.LabToastContext.Provider>)
     fireEvent.click(screen.getAllByRole('button', { name: /New task/ }).at(-1) as HTMLElement)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'More' }))

@@ -2,7 +2,7 @@
 /** Editor state of the Files page: drafts, dialogs, the workbench of tabs and groups, and the async file actions. */
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { Binding } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { copyName, type FNode } from './data.ts'
@@ -577,7 +577,7 @@ export const openFileOp = (wb: WB, id: string, pin?: boolean, gid?: string): WB 
  * @returns the workbench and its setter.
  */
 export function useWb(): [WB, (value: WB | ((previous: WB) => WB)) => void] {
-  return lab.useRemembered<WB>(`files.wb.${currentSpaceId()}`, EMPTY_WB)
+  return kit.useRemembered<WB>(`files.wb.${currentSpaceId()}`, EMPTY_WB)
 }
 const NO_DIRS: string[] = []
 /**
@@ -585,7 +585,7 @@ const NO_DIRS: string[] = []
  * @returns the folder ids and their setter.
  */
 export function useOpenDirs(): [string[], (value: string[] | ((previous: string[]) => string[])) => void] {
-  return lab.useRemembered<string[]>(`files.tree.${currentSpaceId()}`, NO_DIRS)
+  return kit.useRemembered<string[]>(`files.tree.${currentSpaceId()}`, NO_DIRS)
 }
 
 /** Trashed rows of the Space directory. */
@@ -613,5 +613,5 @@ export function useTrash(): TrashView {
  * @returns the flag and its setter.
  */
 export function useSidebarOpen(): [boolean, (value: boolean | ((previous: boolean) => boolean)) => void] {
-  return lab.useRemembered<boolean>('files.sidebar.open', true)
+  return kit.useRemembered<boolean>('files.sidebar.open', true)
 }

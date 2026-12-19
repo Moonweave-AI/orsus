@@ -1,13 +1,13 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ConfirmDialog, Dialog, IconTrashOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, IconTrashOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { AgentAvatarPicker, Button, IconButton, InlineText, PersonPicker, SelectMenu, SettingRow, TextField } = lab
+const { AgentAvatarPicker, Button, IconButton, InlineText, PersonPicker, SelectMenu, SettingRow, TextField } = kit
 
 const NAME_MAX = 40
 
@@ -81,7 +81,7 @@ export function harnessSelectOptions(
   return base
 }
 
-function toPickerItems(people: readonly PersonEntity[]): readonly lab.PersonPickerItem[] {
+function toPickerItems(people: readonly PersonEntity[]): readonly kit.PersonPickerItem[] {
   return people.map(person => ({
     id: person.id,
     name: person.name,

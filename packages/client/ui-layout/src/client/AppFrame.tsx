@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  DialogTrailContext, EntitySurfaceContext, RightPanelContext, lab, useModalLayer,
+  DialogTrailContext, EntitySurfaceContext, RightPanelContext, kit, useModalLayer,
   type DialogTrail, type EntitySurfaceHost, type EntitySurfaceRef, type RightPanelHost,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { LocaleSnapshot } from '@moonweaveai/orsus-client-locale/client'
@@ -204,7 +204,7 @@ export function AppFrame({
   useLocale,
 }: AppFrameProps) {
   const activeLocale = useLocale(snapshot => snapshot.active)
-  const labCopy = activeLocale.startsWith('zh') ? lab.zh : lab.en
+  const labCopy = activeLocale.startsWith('zh') ? kit.zh : kit.en
   const layoutInfo = useStore(state => state.layoutInfo)
   const frameRef = useRef<HTMLDivElement | null>(null)
   const viewport = layoutInfo.viewportWidth
@@ -481,7 +481,7 @@ export function AppFrame({
     ...(openEntity === undefined ? {} : { open: openEntity }),
   }), [renderSlot, openEntity])
   return (
-    <lab.LabCopyContext.Provider value={labCopy}>
+    <kit.LabCopyContext.Provider value={labCopy}>
       <LabToastHost>
         <RightPanelContext.Provider value={rightPanelHost}>
           <DialogTrailContext.Provider value={dialogTrail}>
@@ -489,6 +489,6 @@ export function AppFrame({
           </DialogTrailContext.Provider>
         </RightPanelContext.Provider>
       </LabToastHost>
-    </lab.LabCopyContext.Provider>
+    </kit.LabCopyContext.Provider>
   )
 }

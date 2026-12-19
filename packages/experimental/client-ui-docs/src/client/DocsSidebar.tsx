@@ -7,7 +7,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Star, Trash2 } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type { PropsRuntime, SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { DocsController, DocsModel } from './controller.ts'
@@ -17,7 +17,7 @@ import { buildTree, docIcon, type TreeNode } from './tree.ts'
 import type { DocEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { I, Menu } = lab
+const { I, Menu } = kit
 
 /** Base horizontal left padding in px for depth-0 sidebar rows. */
 export const SIDEBAR_BASE_INDENT_PX = 8

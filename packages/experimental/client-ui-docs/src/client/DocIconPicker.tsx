@@ -8,13 +8,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Shuffle, Trash2, Upload } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { EMOJI_GROUPS, ICON_COLORS, ICON_COLOR_MAP, VECTOR_ICON_KEYS, VECTOR_ICON_MAP, type IconColorKey } from './icon-catalog.ts'
 import type { DocsKey, DocsT } from './locales.ts'
 import { DOC_ICONS, parseDocIcon } from './tree.ts'
 import css from './Docs.module.css'
 
-const { Button } = lab
+const { Button } = kit
 
 /** Active tab inside {@link DocIconPicker}. */
 export type IconPickerTab = 'emoji' | 'icons' | 'upload'

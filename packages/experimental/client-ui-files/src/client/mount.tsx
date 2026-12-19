@@ -2,7 +2,7 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import { createDerivedStore, createSnapshotStore } from '@moonweaveai/orsus-client-store'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
@@ -178,14 +178,14 @@ export function registerFiles(ctx: Context): void {
 
   const openFolderSettings = (): void => {
     if (typeof ctx.get !== 'function') return
-    const navigateSetup = lab.optionalService(ctx, 'uiSpaceNavigateSetup') as (
+    const navigateSetup = kit.optionalService(ctx, 'uiSpaceNavigateSetup') as (
       (destination: 'home' | 'members' | 'settings' | 'settings-folders' | 'project' | 'mounts') => void
     ) | undefined
     if (navigateSetup !== undefined) {
       navigateSetup('settings-folders')
       return
     }
-    const uiSpace = lab.optionalService(ctx, 'uiSpace') as {
+    const uiSpace = kit.optionalService(ctx, 'uiSpace') as {
       readonly navigate?: (destination: 'settings-folders' | 'settings') => void
     } | undefined
     uiSpace?.navigate?.('settings-folders')
@@ -195,14 +195,14 @@ export function registerFiles(ctx: Context): void {
     if (typeof ctx.get !== 'function') return null
     const spaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
     if (spaceId === null) return null
-    const spaceRemote = lab.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
+    const spaceRemote = kit.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
     if (spaceRemote?.snapshot === undefined) return null
     const result = await spaceRemote.snapshot({ spaceId })
     if (!result.ok) return null
     const activeMount = result.value.mounts?.find(item => item.status === 'active' || item.status === undefined)
     const workspaceId = result.value.space?.mountWorkspaceId ?? activeMount?.directoryWorkspaceId
     if (workspaceId === undefined || workspaceId === '') return null
-    const workspaces = lab.optionalService(ctx, 'workspaces') as DuckWorkspacesService | undefined
+    const workspaces = kit.optionalService(ctx, 'workspaces') as DuckWorkspacesService | undefined
     const match = workspaces?.list?.getSnapshot().items.find(item => item.workspaceId === workspaceId)
     if (match?.path === undefined || match.path.trim() === '') return null
     const title = typeof match.title === 'string' && match.title.trim() !== ''
@@ -220,7 +220,7 @@ export function registerFiles(ctx: Context): void {
     if (typeof ctx.get !== 'function') return false
     const sessionRemote = (
       (ctx.remote as { readonly session?: DuckSessionRemote } | undefined)?.session
-      ?? (lab.optionalService(ctx, 'remote.session') as DuckSessionRemote | undefined)
+      ?? (kit.optionalService(ctx, 'remote.session') as DuckSessionRemote | undefined)
     )
     if (sessionRemote?.openWorkspacePath === undefined) return false
     const rootPath = await resolveMountedRootPath()
@@ -238,7 +238,7 @@ export function registerFiles(ctx: Context): void {
 
   const mountLocalFolder = async (): Promise<MountedLocalFolder | null> => {
     if (typeof ctx.get !== 'function') return null
-    const mountDirectory = lab.optionalService(ctx, 'uiSpaceMountDirectory') as (
+    const mountDirectory = kit.optionalService(ctx, 'uiSpaceMountDirectory') as (
       () => Promise<MountedLocalFolder | null>
     ) | undefined
     if (mountDirectory === undefined) {
@@ -287,7 +287,7 @@ export function registerFiles(ctx: Context): void {
 
     const wfRemote = 'workspaceFiles' in ctx.remote ? ctx.remote.workspaceFiles : undefined
     if (typeof wfRemote === 'object' && 'readBytes' in wfRemote && typeof wfRemote.readBytes === 'function') {
-      const sessions = typeof ctx.get === 'function' ? (lab.optionalService(ctx, 'sessions') as DuckSessionsService | undefined) : undefined
+      const sessions = typeof ctx.get === 'function' ? (kit.optionalService(ctx, 'sessions') as DuckSessionsService | undefined) : undefined
       const sessionId = sessions?.getSnapshot?.().ids?.[0]
       const rootPath = await resolveMountedRootPath()
       const targetPath = rootPath !== undefined && rootPath.trim() !== '' ? joinMountedPath(rootPath, relativePath) : relativePath
@@ -353,7 +353,7 @@ export function registerFiles(ctx: Context): void {
         if (typeof ctx.get !== 'function') return undefined
         const spaceId = ctx.get('uiSpaceMembers')?.getSnapshot().spaceId ?? null
         if (spaceId === null) return undefined
-        const spaceRemote = lab.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
+        const spaceRemote = kit.optionalService(ctx, 'remote.space') as DuckSpaceRemote | undefined
         if (spaceRemote?.snapshot === undefined) return undefined
         const result = await spaceRemote.snapshot({ spaceId })
         if (!result.ok || !Array.isArray(result.value.mounts)) return undefined

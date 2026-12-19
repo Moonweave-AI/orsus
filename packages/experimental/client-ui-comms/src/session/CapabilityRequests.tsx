@@ -1,6 +1,6 @@
 /** Capability request cards of the Session chrome: one card per repeatable capability the agent may ask to use. */
 import type { ReactNode } from 'react'
-import { IconCodeOutlineRegular, IconShieldOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconCodeOutlineRegular, IconShieldOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SessionTranslate } from './translate.ts'
 import css from './SessionPanel.module.css'
 
@@ -72,13 +72,13 @@ export function CapabilityRequests({ agentName, granted, viewer, t, onGrant }: {
               <span className={css.caption}>{capabilityNote(t, capability)}</span>
             </span>
             {granted.has(capability)
-              ? <lab.Badge v="success">{t('allowed')}</lab.Badge>
+              ? <kit.Badge v="success">{t('allowed')}</kit.Badge>
               : (
                 <span className={css.requestActions}>
-                  <lab.Button size="xs" v="ghost" disabled={viewer} aria-label={t('allowForThisSession', { name })}
-                    onClick={() => { onGrant({ capability, scope: 'session' }) }}>{t('session')}</lab.Button>
-                  <lab.Button size="xs" v="ghost" disabled={viewer} aria-label={t('allowForHour', { name })}
-                    onClick={() => { onGrant({ capability, scope: 'hour' }) }}>{t('hour')}</lab.Button>
+                  <kit.Button size="xs" v="ghost" disabled={viewer} aria-label={t('allowForThisSession', { name })}
+                    onClick={() => { onGrant({ capability, scope: 'session' }) }}>{t('session')}</kit.Button>
+                  <kit.Button size="xs" v="ghost" disabled={viewer} aria-label={t('allowForHour', { name })}
+                    onClick={() => { onGrant({ capability, scope: 'hour' }) }}>{t('hour')}</kit.Button>
                 </span>
               )}
           </div>

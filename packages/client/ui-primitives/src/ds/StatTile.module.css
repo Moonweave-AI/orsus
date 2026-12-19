@@ -39,8 +39,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.delta[data-sentiment='positive'] { color: var(--dsx-success); }
-.delta[data-sentiment='negative'] { color: var(--dsx-danger); }
+.delta[data-sentiment='positive'] { color: var(--dsw-success-fg); }
+.delta[data-sentiment='negative'] { color: var(--dsw-danger-fg); }
 
 .spark {
   width: 100%;

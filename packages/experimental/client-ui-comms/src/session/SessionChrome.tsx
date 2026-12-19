@@ -1,7 +1,7 @@
 /** Header seat of the Session chrome: Plan/Output floating panels and distinct Grants and Branches popovers. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChecklistOutlineRegular, lab, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChecklistOutlineRegular, kit, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   ConversationNode, ConversationSnapshot, RunningToolCall, ToolResultNode,
@@ -394,14 +394,14 @@ function OutputFloatBody({ output, t }: { readonly output: LatestOutput | null; 
   return (
     <div className={css.outBody}>
       <div className={css.outBar}>
-        <lab.Button size="xs" v="ghost" icon={CopyGlyph} onClick={copy}>
+        <kit.Button size="xs" v="ghost" icon={CopyGlyph} onClick={copy}>
           {copied ? t('copied') : t('copy')}
-        </lab.Button>
+        </kit.Button>
         <span className={css.grow} />
         <span className={css.caption}>{t('last200Lines')}</span>
       </div>
       <div className={css.outMeta}>
-        <lab.Badge v={badgeTone}>{badgeLabel}</lab.Badge>
+        <kit.Badge v={badgeTone}>{badgeLabel}</kit.Badge>
         <span className={css.outCmd} title={output.command}>{output.command}</span>
       </div>
       <pre className={css.outPre}>{output.text !== '' ? output.text : output.command}</pre>
@@ -454,7 +454,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
   )
   const branchCount = Math.max(1, branches.length)
 
-  const push = lab.useLabToast()
+  const push = kit.useLabToast()
   const nameOf = (id: string): string => people.find(person => person.id === id)?.name ?? id
   const resolvedAgent = resolveSessionAgent(selectedOverrides, sessionId, view.items, people, {
     fallbackToFirst: isBlank || selection === undefined,
@@ -524,20 +524,20 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     const prevTailLen = prevTailLenRef.current
 
     if (hasPendingApproval && !prevApproval) {
-      lab.emitAgentEvent(motionAgentId, 'approval-asked')
+      kit.emitAgentEvent(motionAgentId, 'approval-asked')
     } else if (!hasPendingApproval && prevApproval && isRunning) {
-      lab.emitAgentEvent(motionAgentId, 'approval-answered')
+      kit.emitAgentEvent(motionAgentId, 'approval-answered')
     } else if (activeTool !== undefined && activeToolKey !== prevToolKey) {
-      lab.emitAgentEvent(motionAgentId, 'tool-start', { kind: toolMotionKind(activeTool.name) })
+      kit.emitAgentEvent(motionAgentId, 'tool-start', { kind: toolMotionKind(activeTool.name) })
     } else if (activeTool === undefined && prevToolKey !== '' && isRunning) {
-      lab.emitAgentEvent(motionAgentId, 'tool-end')
+      kit.emitAgentEvent(motionAgentId, 'tool-end')
     } else if (isRunning && activeTool === undefined && tailTextLen > prevTailLen) {
-      lab.emitAgentEvent(motionAgentId, 'token')
+      kit.emitAgentEvent(motionAgentId, 'token')
     } else if (isRunning && !prevRunning && activeTool === undefined && !hasPendingApproval) {
-      lab.setAgentActivity(motionAgentId, 'thinking')
+      kit.setAgentActivity(motionAgentId, 'thinking')
     } else if (!isRunning && prevRunning) {
-      if (lastNodeKind === 'turn-error') lab.emitAgentEvent(motionAgentId, 'error')
-      else lab.emitAgentEvent(motionAgentId, 'done')
+      if (lastNodeKind === 'turn-error') kit.emitAgentEvent(motionAgentId, 'error')
+      else kit.emitAgentEvent(motionAgentId, 'done')
     }
 
     prevRunningRef.current = isRunning
@@ -558,7 +558,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
       const now = Date.now()
       if (now - lastPulse < 1400) return
       lastPulse = now
-      lab.emitAgentEvent(motionAgentId, 'typed-to')
+      kit.emitAgentEvent(motionAgentId, 'typed-to')
     }
     document.addEventListener('input', onType, true)
     return () => { document.removeEventListener('input', onType, true) }
@@ -581,9 +581,9 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
 
   const floatLayer = floats.length > 0 ? (
     <div className={contentHost !== null ? css.floatHost : css.floatHostFallback}>
-      <lab.FloatLayer>
+      <kit.FloatLayer>
         {floats.includes('plan') && (
-          <lab.FloatingPanel
+          <kit.FloatingPanel
             id="ss-plan"
             title={t('plan')}
             icon={IconChecklistOutlineRegular}
@@ -593,10 +593,10 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
             onClose={() => { toggleFloat('plan') }}
           >
             <PlanFloatBody steps={planSteps} t={t} />
-          </lab.FloatingPanel>
+          </kit.FloatingPanel>
         )}
         {floats.includes('output') && (
-          <lab.FloatingPanel
+          <kit.FloatingPanel
             id="ss-output"
             title={t('output')}
             icon={TerminalGlyph}
@@ -607,9 +607,9 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
             onClose={() => { toggleFloat('output') }}
           >
             <OutputFloatBody output={latestOutput} t={t} />
-          </lab.FloatingPanel>
+          </kit.FloatingPanel>
         )}
-      </lab.FloatLayer>
+      </kit.FloatLayer>
     </div>
   ) : null
 
@@ -617,13 +617,13 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
     <div className={css.chrome} ref={root}>
       {!isBlank && (
         <>
-          <lab.IconButton
+          <kit.IconButton
             icon={IconChecklistOutlineRegular}
             label={t('planFloating')}
             pressed={floats.includes('plan')}
             onClick={() => { toggleFloat('plan') }}
           />
-          <lab.IconButton
+          <kit.IconButton
             icon={TerminalGlyph}
             label={t('outputFloating')}
             pressed={floats.includes('output')}
@@ -706,7 +706,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
                 </span>
               </span>
               {!branch.isCurrent && openSession !== undefined && (
-                <lab.Button
+                <kit.Button
                   size="xs"
                   v="ghost"
                   onClick={() => {
@@ -715,7 +715,7 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
                   }}
                 >
                   {t('switchBranch')}
-                </lab.Button>
+                </kit.Button>
               )}
             </div>
           ))}

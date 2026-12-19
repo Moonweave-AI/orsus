@@ -3,7 +3,7 @@
 
 import type { RefObject } from 'react'
 import {
-  IconChevronDownOutlineRegular, IconFolderCloseRegular, lab,
+  IconChevronDownOutlineRegular, IconFolderCloseRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { workspaceTitleOf } from '@moonweaveai/orsus-util-workspace-path'
@@ -136,7 +136,7 @@ export function HeroShell({ t, renderSlot, task, agentName, workspace, sessionId
         {renderSlot(
           'conversation.hero.brand.mark',
           { size: 48, className: css.mark, ...(sessionId === undefined ? {} : { sessionId }) },
-          { fallback: <lab.BrandMark size={48} className={css.mark} /> },
+          { fallback: <kit.BrandMark size={48} className={css.mark} /> },
         )}
       </span>
       {task !== undefined

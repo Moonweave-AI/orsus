@@ -2,13 +2,13 @@
 /** Rich inline rendering (canonical `orsus://` EntityChip, inline KaTeX `$...$`, wikilinks, mentions, formatting) and editable Markdown tables with header-row toggle. */
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { Columns3, X } from 'lucide-react'
-import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, lab, renderTexToReact } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, kit, renderTexToReact } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseInline, parseTable, serializeTable, tableHasHeader } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Button, I, PersonAvatar } = lab
+const { Button, I, PersonAvatar } = kit
 
 /** Props of {@link RichParagraph}. */
 export interface RichParagraphProps {

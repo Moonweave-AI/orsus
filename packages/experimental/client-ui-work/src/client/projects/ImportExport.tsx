@@ -2,14 +2,14 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Copy, Download, FileUp, TriangleAlert } from 'lucide-react'
-import { Dialog, PropertyPill, QuietArea, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, PropertyPill, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { discardLabels } from './Flows.tsx'
 import { STATUSES } from './parts.tsx'
 import { actions, useDo, useT, useWork, type Prio, type Task, type TaskDef } from './model.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 /** Most rows one import accepts. */
 export const MAX_IMPORT = 500
@@ -51,7 +51,7 @@ export function parseCsv(src: string): string[][] {
  * @returns the dialog.
  */
 export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () => void }) {
-  const t = useT(); const work = useWork(); const push = lab.useLabToast()
+  const t = useT(); const work = useWork(); const push = kit.useLabToast()
   const [fmt, setFmt] = useState<'csv' | 'json'>('csv')
   const [cols, setCols] = useState<Set<Col>>(new Set(COLS))
   const cell = (x: Task, c: Col): string => ({
@@ -76,12 +76,12 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
     <Dialog title={t('exportTasks')} description={t('exportsTheTasksInThe', { length: tasks.length })} width={560} closeLabel={t('close')} onClose={onClose}
       onSubmit={() => { if (cols.size > 0 && tasks.length > 0) save() }}
       footer={<>
-        <lab.Button v="ghost" icon={Copy} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('copied') }) }}>{t('copy2')}</lab.Button>
-        <span className={css['grow']} /><lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button>
-        <lab.Button v="primary" icon={Download} disabled={cols.size === 0 || tasks.length === 0} onClick={save}>{t('download')}</lab.Button>
+        <kit.Button v="ghost" icon={Copy} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('copied') }) }}>{t('copy2')}</kit.Button>
+        <span className={css['grow']} /><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button>
+        <kit.Button v="primary" icon={Download} disabled={cols.size === 0 || tasks.length === 0} onClick={save}>{t('download')}</kit.Button>
       </>}>
-      <lab.SettingRow label={t('format')} control={<lab.Segmented variant="light" aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
-      <lab.SettingRow layout="stacked" label={t('columns')} control={
+      <kit.SettingRow label={t('format')} control={<kit.Segmented variant="light" aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
+      <kit.SettingRow layout="stacked" label={t('columns')} control={
         <div className={cx(css['row'], css['pj-wrap'], css['gap2'])} role="group" aria-label={t('columns')}>
           {COLS.map(c => (
             <PropertyPill key={c} label={c} active={cols.has(c)} aria-pressed={cols.has(c)}
@@ -105,7 +105,7 @@ interface ImportRow { line: number; title: string; def: TaskDef; errors: string[
  * @returns the dialog.
  */
 export function ImportDialog({ onClose }: { onClose: () => void }) {
-  const t = useT(); const d = useDo(); const work = useWork(); const push = lab.useLabToast()
+  const t = useT(); const d = useDo(); const work = useWork(); const push = kit.useLabToast()
   const [src, setSrc] = useState('')
   const [skipDupes, setSkipDupes] = useState(true)
   const [mkLabels, setMkLabels] = useState(true)
@@ -165,11 +165,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       onSubmit={() => { if (good.length > 0 && !tooMany) void run() }}
       footer={<>
         <span className={cx(css['t-caption'], css['c3'], css['grow'], css['tnum'])}>{parsed !== null && 'list' in parsed ? t('readyWithErrorsDuplicates', { length: good.length, p2: list.filter(r => r.errors.length > 0).length, p3: list.filter(r => r.dupe).length }) : ''}</span>
-        <lab.Button v="ghost" onClick={onClose}>{t('cancel')}</lab.Button>
-        <lab.Button v="primary" disabled={good.length === 0 || tooMany} onClick={() => { void run() }}>{t('importTasks2', { length: good.length })}</lab.Button>
+        <kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button>
+        <kit.Button v="primary" disabled={good.length === 0 || tooMany} onClick={() => { void run() }}>{t('importTasks2', { length: good.length })}</kit.Button>
       </>}>
       <div className={cx(css['row'], css['gap2'])}>
-        <lab.Button size="sm" icon={FileUp} onClick={() => { file.current?.click() }}>{t('chooseACsvFile')}</lab.Button>
+        <kit.Button size="sm" icon={FileUp} onClick={() => { file.current?.click() }}>{t('chooseACsvFile')}</kit.Button>
         <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => {
           const f = e.target.files?.[0]
           if (f === undefined) return
@@ -190,8 +190,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       )}
       {list.length > 0 && (
         <>
-          <lab.SettingRow label={t('skipRowsWhoseTitleAlready')} control={<lab.Switch size="sm" checked={skipDupes} onChange={setSkipDupes} label={t('skipRowsWhoseTitleAlready')} />} />
-          {missing.length > 0 && <lab.SettingRow label={t('createMissingLabels')} desc={missing.join(', ')} control={<lab.Switch size="sm" checked={mkLabels} onChange={setMkLabels} label={t('createMissingLabels')} />} />}
+          <kit.SettingRow label={t('skipRowsWhoseTitleAlready')} control={<kit.Switch size="sm" checked={skipDupes} onChange={setSkipDupes} label={t('skipRowsWhoseTitleAlready')} />} />
+          {missing.length > 0 && <kit.SettingRow label={t('createMissingLabels')} desc={missing.join(', ')} control={<kit.Switch size="sm" checked={mkLabels} onChange={setMkLabels} label={t('createMissingLabels')} />} />}
         </>
       )}
     </Dialog>

@@ -11,10 +11,10 @@
   padding: 5px 9px;
   border: 1px solid var(--dsw-alias-tooltip-border, rgb(255 255 255 / 12%));
   border-radius: var(--dsw-radius-6);
-  box-shadow: var(--dsx-sh-md);
+  box-shadow: var(--dsw-elevation-md);
   background: var(--dsw-alias-tooltip-bg);
   color: var(--dsw-alias-tooltip-fg, var(--dsw-alias-label-primary-inverted));
-  font: var(--dsx-type-meta-strong);
+  font: var(--dsw-type-caption-strong);
   font-weight: 500;
   white-space: pre-line;
   overflow-wrap: break-word;

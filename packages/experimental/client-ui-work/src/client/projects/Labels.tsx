@@ -2,12 +2,12 @@
 
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Check, Plus, Search, Tags, TriangleAlert } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { actions, useDo, useT, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 /** Longest label name. */
 export const LABEL_MAX = 40
@@ -50,7 +50,7 @@ export function LabelPicker({ value, onChange, trigger, onManage, readOnly }: {
   return (
     <>
       {trigger({ ref, onClick: () => { if (open) close(); else setOpen(true) }, open })}
-      <lab.Popover anchor={ref} open={open} onClose={close} role="listbox" width={280}>
+      <kit.Popover anchor={ref} open={open} onClose={close} role="listbox" width={280}>
         <div className={css['pj-selsearch']}>
           <Search size={14} />
           <input autoFocus value={q} aria-label={t('searchOrCreateALabel')} placeholder={t('searchOrCreateALabel2')} onChange={(e) => { setQ(e.target.value); setErr('') }}
@@ -81,8 +81,8 @@ export function LabelPicker({ value, onChange, trigger, onManage, readOnly }: {
           )}
         </div>
         {(err !== '' || tooLong) && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{tooLong ? t('namesAreLimitedToP1', { p1: LABEL_MAX }) : err}</p>}
-        {onManage !== undefined && <div className={css['pj-pfoot2']}><lab.Button v="ghost" size="xs" icon={Tags} onClick={() => { close(); onManage() }}>{t('manageLabels')}</lab.Button></div>}
-      </lab.Popover>
+        {onManage !== undefined && <div className={css['pj-pfoot2']}><kit.Button v="ghost" size="xs" icon={Tags} onClick={() => { close(); onManage() }}>{t('manageLabels')}</kit.Button></div>}
+      </kit.Popover>
     </>
   )
 }

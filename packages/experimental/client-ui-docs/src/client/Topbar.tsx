@@ -5,13 +5,13 @@
  */
 import type { ReactNode } from 'react'
 import { Code2, FileText, ListTree, MessageSquare, MoreHorizontal, Share2 } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { DocsController, DocsModel } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import css from './Docs.module.css'
 
-const { Button, IconButton, Menu, fullWidthEntry, usePageFullWidth } = lab
+const { Button, IconButton, Menu, fullWidthEntry, usePageFullWidth } = kit
 
 /** Main-panel id of the Docs page. */
 export const DOCS_PANEL = 'docs'
@@ -53,7 +53,7 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
       if (outcome.ok) commands.select((outcome.value as { readonly id: string }).id)
     })
   }
-  const menuItems: lab.MenuEntry[] = [
+  const menuItems: kit.MenuEntry[] = [
     fullWidthEntry(node.id, fullWidth.full, t('menu.fullWidth')),
     { type: 'sep' },
     ...(isDb ? [] : [{ id: 'new', label: t('menu.new'), onSelect: () => { commands.openDialog('templates', node.id) } }]),

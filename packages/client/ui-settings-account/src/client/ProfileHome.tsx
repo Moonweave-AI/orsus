@@ -1,6 +1,6 @@
 /** Centered account identity, lifetime totals, and the token activity heatmap. */
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { Avatar, Button, Modal, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Avatar, Button, Modal, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AccountKey } from './locales.ts'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
@@ -79,7 +79,7 @@ export function SpaceMemberProfileCard({ member, t }: {
           </div>
           <div className={css.spaceRowControl}>
             <span className={css.spaceValue}>{member.email}</span>
-            {member.verified !== false && <lab.Badge v="success">{t('verified')}</lab.Badge>}
+            {member.verified !== false && <kit.Badge v="success">{t('verified')}</kit.Badge>}
           </div>
         </div>
         <div className={css.spaceRow}>
@@ -87,7 +87,7 @@ export function SpaceMemberProfileCard({ member, t }: {
             <span className={css.spaceRowLabel}>{t('spaceRole')}</span>
             <span className={css.spaceRowDesc}>{t('spaceRoleDesc')}</span>
           </div>
-          <lab.Badge>{member.role}</lab.Badge>
+          <kit.Badge>{member.role}</kit.Badge>
         </div>
       </div>
     </div>

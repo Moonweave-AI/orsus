@@ -1,6 +1,6 @@
 /** Customize Home: reorder the sections or hide the ones the member does not need. */
 import type { ReactNode } from 'react'
-import { SettingsDialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { HOME_HIDDEN_DEFAULT, HOME_SECTION_IDS, type HomeFields, type HomeLayoutInput } from './entity.ts'
 import { IconEye, IconEyeOff, IconRotateCcw } from './icons.tsx'
 import type { HomeTranslate } from './model.ts'
@@ -36,19 +36,19 @@ export function CustomizeHome({ t, layout, onClose, onChange }: CustomizeHomePro
     <SettingsDialog title={t('customize')} description={t('customize.hint')} onClose={onClose} closeLabel={t('customize.close')} size="md"
       footer={(
         <>
-          <lab.Button icon={IconRotateCcw} v="ghost" onClick={() => { void onChange({ order: [...HOME_SECTION_IDS], hidden: [...HOME_HIDDEN_DEFAULT] }) }}>{t('customize.reset')}</lab.Button>
+          <kit.Button icon={IconRotateCcw} v="ghost" onClick={() => { void onChange({ order: [...HOME_SECTION_IDS], hidden: [...HOME_HIDDEN_DEFAULT] }) }}>{t('customize.reset')}</kit.Button>
           <span style={{ flex: 1 }} />
-          <lab.Button v="primary" onClick={onClose}>{t('customize.done')}</lab.Button>
+          <kit.Button v="primary" onClick={onClose}>{t('customize.done')}</kit.Button>
         </>
       )}>
       {order.map((id) => {
         const off = hidden.includes(id)
         return (
-          <lab.SettingRow key={id} label={t(`section.${id}`)} dimmed={off} control={(
+          <kit.SettingRow key={id} label={t(`section.${id}`)} dimmed={off} control={(
             <>
-              <lab.IconButton icon={lab.IconArrowUp} label={t('customize.up')} size="xs" onClick={() => { move(id, -1) }} />
-              <lab.IconButton icon={lab.IconArrowDown} label={t('customize.down')} size="xs" onClick={() => { move(id, 1) }} />
-              <lab.IconButton icon={off ? IconEyeOff : IconEye} label={off ? t('customize.show') : t('customize.hide')} size="xs" pressed={!off} onClick={() => { toggle(id) }} />
+              <kit.IconButton icon={kit.IconArrowUp} label={t('customize.up')} size="xs" onClick={() => { move(id, -1) }} />
+              <kit.IconButton icon={kit.IconArrowDown} label={t('customize.down')} size="xs" onClick={() => { move(id, 1) }} />
+              <kit.IconButton icon={off ? IconEyeOff : IconEye} label={off ? t('customize.show') : t('customize.hide')} size="xs" pressed={!off} onClick={() => { toggle(id) }} />
             </>
           )} />
         )

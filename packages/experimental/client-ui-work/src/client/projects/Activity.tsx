@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { Undo2 } from 'lucide-react'
-import { Dialog, EntityRichText, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, EntityRichText, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { Translate } from '../locales.ts'
 import { Who } from './parts.tsx'
 import { useName, usePersonOf, useT, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
 
-const { cx } = lab
+const { cx } = kit
 
 /**
  * Name with an agent mark when the actor is an agent, used in "Created by" lines.
@@ -48,7 +48,7 @@ export function ApprovalBanners() {
         }
       }}
     >
-      <lab.ApprovalBanner
+      <kit.ApprovalBanner
         actor={{ name: actorName, avatar: <Who id={first.agent} size={20} /> }}
         text={text}
         itemId={first.id}
@@ -88,7 +88,7 @@ export function entryText(t: Translate, entry: ActivityEntry): string {
  * @returns the dialog.
  */
 export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (id: string) => void }) {
-  const t = useT(); const ago = useAgo(); const work = useWork(); const personOf = usePersonOf(); const push = lab.useLabToast()
+  const t = useT(); const ago = useAgo(); const work = useWork(); const personOf = usePersonOf(); const push = kit.useLabToast()
   const [who, setWho] = useState<'all' | 'human' | 'agent'>('all')
   const [rows, setRows] = useState<readonly ActivityEntry[]>([])
   const [tick, setTick] = useState(0)
@@ -100,10 +100,10 @@ export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; o
   }, [work, tick])
   const shown = rows.filter(e => MINE_KINDS.has(e.target.kind) && (who === 'all' || e.actor.kind === who))
   return (
-    <Dialog title={t('activity')} description={t('everyChangeByAMember')} width={640} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><lab.Button v="primary" onClick={onClose}>{t('done')}</lab.Button></>}>
+    <Dialog title={t('activity')} description={t('everyChangeByAMember')} width={640} closeLabel={t('close')} onClose={onClose} footer={<><span className={css['grow']} /><kit.Button v="primary" onClick={onClose}>{t('done')}</kit.Button></>}>
       <div className={cx(css['row'], css['gap2'])}>
         <span className={cx(css['grow'], css['t-caption'], css['c3'])}>{t('agentsAccessIsManagedIn')}</span>
-        <lab.Segmented variant="light" aria-label={t('filter')} value={who} onChange={setWho} items={[{ id: 'all', label: t('all') }, { id: 'human', label: t('members') }, { id: 'agent', label: t('agents') }]} />
+        <kit.Segmented variant="light" aria-label={t('filter')} value={who} onChange={setWho} items={[{ id: 'all', label: t('all') }, { id: 'human', label: t('members') }, { id: 'agent', label: t('agents') }]} />
       </div>
       <ol className={css['pj-log']} aria-label={t('activity')}>
         {shown.map((e) => {
@@ -115,10 +115,10 @@ export function ActivityDialog({ onClose, onOpenTask }: { onClose: () => void; o
                 <span className={cx(css['t-ui-reg'], css['c2'])}><b className={css['c1']} style={{ fontWeight: 500 }}>{person?.name[0] ?? e.actor.id}</b> <EntityRichText text={entryText(t, e)} includeShorthand={false} />{e.result === 'undone' && <span className={css['c3']}> · {t('undone')}</span>}</span>
                 <span className={cx(css['t-caption'], css['c3'], css['tnum'])}>{ago(Math.max(0, Math.round((now - e.at) / 60000)))}</span>
               </div>
-              {e.result === 'pending' && <lab.Badge v="warning">{t('waiting')}</lab.Badge>}
-              {e.target.kind === 'task' && <lab.Button size="xs" v="ghost" onClick={() => { onOpenTask(e.target.id); onClose() }}>{e.actor.kind === 'agent' ? t('review') : t('open')}</lab.Button>}
+              {e.result === 'pending' && <kit.Badge v="warning">{t('waiting')}</kit.Badge>}
+              {e.target.kind === 'task' && <kit.Button size="xs" v="ghost" onClick={() => { onOpenTask(e.target.id); onClose() }}>{e.actor.kind === 'agent' ? t('review') : t('open')}</kit.Button>}
               {e.undoable && e.result === 'applied' && (
-                <lab.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(e.id).then((r) => { if (r.ok) { push({ v: 'success', title: t('undone2') }); setTick(n => n + 1) } }) }}>{t('undo')}</lab.Button>
+                <kit.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(e.id).then((r) => { if (r.ok) { push({ v: 'success', title: t('undone2') }); setTick(n => n + 1) } }) }}>{t('undo')}</kit.Button>
               )}
             </li>
           )

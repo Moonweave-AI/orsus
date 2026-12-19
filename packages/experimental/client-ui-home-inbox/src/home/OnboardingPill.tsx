@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   BrandMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCloseOutlineRegular,
-  IconEnhanceOutlineRegular, IconNewChatOutlineRegular, lab,
+  IconEnhanceOutlineRegular, IconNewChatOutlineRegular, kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -54,11 +54,11 @@ export function OnboardingPill({ t, useView, run, open, wide, onOpenTour }: Onbo
               <BrandMark size={20} label="" />
               <span className={`${css.title} ${css.grow}`}>{t('onboarding.title')}</span>
               {left > 0 && (
-                <lab.IconButton icon={IconNewChatOutlineRegular} label={t('onboarding.skip')} size="xs"
+                <kit.IconButton icon={IconNewChatOutlineRegular} label={t('onboarding.skip')} size="xs"
                   onClick={() => { setSkipped(steps.filter(step => !step.done).map(step => step.id)) }} />
               )}
-              <lab.IconButton icon={IconChevronDownOutlineRegular} label={t('onboarding.minimize')} size="xs" onClick={() => { setMinimized(true) }} />
-              <lab.IconButton icon={IconCloseOutlineRegular} label={t('onboarding.dismiss')} size="xs" onClick={() => { void run('dismissOnboarding', { dismissed: true }) }} />
+              <kit.IconButton icon={IconChevronDownOutlineRegular} label={t('onboarding.minimize')} size="xs" onClick={() => { setMinimized(true) }} />
+              <kit.IconButton icon={IconCloseOutlineRegular} label={t('onboarding.dismiss')} size="xs" onClick={() => { void run('dismissOnboarding', { dismissed: true }) }} />
             </div>
             <div className={css.bar}><i style={{ width: `${((steps.length - left) / steps.length) * 100}%` }} /></div>
             <ul className={css.steps}>
@@ -74,9 +74,9 @@ export function OnboardingPill({ t, useView, run, open, wide, onOpenTour }: Onbo
             {left === 0 && <p className={css.doneText}>{t('onboarding.done')}</p>}
             {onOpenTour !== undefined && (
               <div className={css.tourAction}>
-                <lab.Button v="secondary" size="xs" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
+                <kit.Button v="secondary" size="xs" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
                   {t('tour.startButton')}
-                </lab.Button>
+                </kit.Button>
               </div>
             )}
           </div>

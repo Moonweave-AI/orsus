@@ -1,6 +1,6 @@
 /** Pure view model of the Goals page: progress, health, formatting, and time left of a `goal` entity. */
 import type { I18nText } from '@moonweaveai/orsus-experimental-workspace-domain/types'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity } from './entity.ts'
 import { en, type GoalsKey, type NS } from './locales.ts'
@@ -245,7 +245,7 @@ export function fmtShortDate(ms: number, locale?: string): string {
  * @returns localized relative time string.
  */
 export function agoText(t: GoalsTranslate, at: number, now: number): string {
-  return lab.relativeAgeText(t, at, now)
+  return kit.relativeAgeText(t, at, now)
 }
 
 /**

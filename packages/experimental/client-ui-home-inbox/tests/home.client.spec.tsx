@@ -2,7 +2,7 @@
 /** The Home page: greeting, capture, waiting requests, today's timeline, away summary, and the layout dialog. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { Home } from '../src/home/Home.tsx'
 import { AgendaItem, NeedRow } from '../src/home/Rows.tsx'
 import { en } from '../src/home/locales.ts'
@@ -248,7 +248,7 @@ describe('Customize Home', () => {
   })
 
   it('renders NeedRow and AgendaItem agent avatars through canonical PersonAvatar honoring persisted looks', () => {
-    lab.syncAgentLooks([{ id: 'ag-crown', avatar: 'crown:amber' }])
+    kit.syncAgentLooks([{ id: 'ag-crown', avatar: 'crown:amber' }])
     const { container } = render(
       <>
         <NeedRow

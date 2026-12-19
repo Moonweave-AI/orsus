@@ -6,7 +6,7 @@ import type {
   SwarmSpanKind,
   SwarmSpanSnapshot,
 } from '@moonweaveai/orsus-experimental-agent-team/client'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { NS, TeamKey } from '../locales.ts'
 import {
@@ -689,9 +689,9 @@ export function AgentLanesView({
                 <div key={agent.id} className={css.laneRow} data-lane-actor-kind={isHumanActor ? 'human' : 'agent'}>
                   <div className={css.laneAgent}>
                     {isHumanActor ? (
-                      <lab.Avatar kind="human" name={agent.displayName} size={26} state="online" />
+                      <kit.Avatar kind="human" name={agent.displayName} size={26} state="online" />
                     ) : (
-                      <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={26} live={agent.status === 'running'} presence={false} />
+                      <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={26} live={agent.status === 'running'} presence={false} />
                     )}
                     <div className={css.laneAgentMeta}>
                       <div className={css.laneAgentNameRow}>
@@ -1267,7 +1267,7 @@ function AgentMetroMapViewInner({ model, t }: SwarmViewProps) {
                   className={css.statusDot}
                   style={{ background: METRO_COLORS[rowIdx % METRO_COLORS.length] }}
                 />
-                <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={16} live={false} presence={false} />
+                <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={16} live={false} presence={false} />
                 <span>{agent.displayName}</span>
                 <span className={css.muted}>· {t(stateLabelKey(agent.machineState))}</span>
               </span>
@@ -1346,7 +1346,7 @@ export function AgentLoopView({ model, t }: SwarmViewProps) {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                     {members.map(agent => (
                       <div key={agent.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={20} live={agent.status === 'running'} presence={false} />
+                        <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={20} live={agent.status === 'running'} presence={false} />
                         <span className={`${css.trunc}`} style={{ fontSize: 12, fontWeight: 500, flex: 1 }}>{agent.displayName}</span>
                         {agent.model !== undefined && <span className={`${css.mono} ${css.muted}`}>{agent.model.split('/').pop()}</span>}
                       </div>
@@ -1456,7 +1456,7 @@ export function AgentStateMachineView({ model, t }: SwarmViewProps) {
                 className={selected ? `${css.viewPill} ${css.viewPillActive}` : css.viewPill}
                 onClick={() => { setSelectedAgentId(agent.id) }}
               >
-                <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={18} live={agent.status === 'running'} presence={false} />
+                <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={18} live={agent.status === 'running'} presence={false} />
                 <span>{agent.displayName}</span>
                 <span className={statusDotClass(agent.status, agent.waitingItems.length)} />
               </button>
@@ -1496,7 +1496,7 @@ export function AgentStateMachineView({ model, t }: SwarmViewProps) {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, minHeight: 22 }}>
                     {agentsHere.map(agent => (
                       <span key={agent.id} className={css.pill}>
-                        <lab.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={14} live={false} presence={false} />
+                        <kit.AgentAvatar agentId={agent.avatarSeed} name={agent.displayName} size={14} live={false} presence={false} />
                         {agent.displayName}
                       </span>
                     ))}

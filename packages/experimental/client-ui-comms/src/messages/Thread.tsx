@@ -5,7 +5,7 @@ import {
   IconCloseOutlineRegular, IconPanelLeftOutlineRegular, IconPaperclipOutlineRegular,
   IconPinOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconStopFillRegular,
   IconWarningTriangleOutlineRegular, IconRefreshOutlineRegular, IntelligentMarkdown, MarkdownDelegateProvider,
-  fileSizeText, lab, type MarkdownLabels,
+  fileSizeText, kit, type MarkdownLabels,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { Badge, Button, IconButton } from './ui.ts'
 import type { ActOutcome, MessagesT } from './types.ts'
@@ -409,9 +409,9 @@ function renderMessageContent(
       {files.length > 0 && (
         <div className={css.fileRow}>
           {files.map(file => (
-            <lab.Chip key={file.id}>
+            <kit.Chip key={file.id}>
               {file.name}{file.size > 0 ? ` · ${fileSizeText(file.size)}` : ''}
-            </lab.Chip>
+            </kit.Chip>
           ))}
         </div>
       )}
@@ -982,9 +982,9 @@ export function ThreadComposer({
           {files.length > 0 && (
             <div className={css.attachRow}>
               {files.map((file, index) => (
-                <lab.Chip key={`${file.name}:${index}`} onX onRemove={() => { setFiles(current => current.filter((_, i) => i !== index)) }}>
+                <kit.Chip key={`${file.name}:${index}`} onX onRemove={() => { setFiles(current => current.filter((_, i) => i !== index)) }}>
                   {file.name}
-                </lab.Chip>
+                </kit.Chip>
               ))}
             </div>
           )}

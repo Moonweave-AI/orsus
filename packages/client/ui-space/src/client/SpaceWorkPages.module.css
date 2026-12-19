@@ -199,7 +199,7 @@
   .detailSummary { grid-template-columns: 82px minmax(0, 1fr); }
   .detailCounters { grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.taskFormSheet { --ds-sheet-w: 520px; }
+.taskFormSheet { --dsw-sheet-w: 520px; }
 .taskFormSheet > [data-dialog-trail] { display: none; }
 .sheetBody { flex: 1; }
 .sheetBody > p { margin: 3px 24px 16px; }

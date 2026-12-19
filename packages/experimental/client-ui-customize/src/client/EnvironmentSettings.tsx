@@ -1,12 +1,12 @@
 /** Environment section of the Agents settings: per-agent binding mode and a details dialog for the request. */
 import { useState, type ReactNode } from 'react'
-import { Dialog, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { AutonomyRow, SettingsModel } from './settings-controller.ts'
 import type { EnvironmentMode, EnvironmentPosture, EnvironmentSection } from './types.ts'
 import css from './Settings.module.css'
 
-const { Badge, Button, Field, Input, PersonAvatar, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = lab
+const { Badge, Button, Field, Input, PersonAvatar, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = kit
 
 const MODE_KEYS: Readonly<Record<EnvironmentMode | 'none', CustomizeKey>> = {
   none: 'environmentModeNone',

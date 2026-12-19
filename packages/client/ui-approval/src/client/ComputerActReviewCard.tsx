@@ -13,7 +13,7 @@ import {
   IconShieldOutlineRegular,
   IconUserOutlineRegular,
   IconWarningTriangleOutlineRegular,
-  lab,
+  kit,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type {
   ApprovalComposerProps,
@@ -192,7 +192,7 @@ export function ComputerActReviewCard({
     >
       <div className={css.header}>
         <span className={css.appTile} aria-hidden="true">
-          <lab.PersonAvatar id={agentId} name={actorName} kind="agent" size={24} />
+          <kit.PersonAvatar id={agentId} name={actorName} kind="agent" size={24} />
         </span>
         <div className={css.headerText}>
           <div className={css.actorLine}>

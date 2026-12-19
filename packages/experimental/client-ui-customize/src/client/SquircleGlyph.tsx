@@ -6,12 +6,12 @@
 
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { IconLinkOutlineRegular, lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconLinkOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ConnectorBrand } from './mcp-templates.ts'
 import type { IconTone } from './icons.ts'
 import css from './Customize.module.css'
 
-const { I } = lab
+const { I } = kit
 
 function BrandMark({ brand, size }: { readonly brand: ConnectorBrand; readonly size: number }): ReactNode {
   const shared = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true as const }

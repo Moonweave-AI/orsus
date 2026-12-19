@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react'
 import { BookOpen, FolderKanban, Receipt, Rocket, UserPlus, type LucideIcon } from 'lucide-react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Prio, Status } from './model.tsx'
 import { usePersonOf } from './model.tsx'
 import css from './projects.module.css'
@@ -78,7 +78,7 @@ export function Who({ id, size = 20, unassigned = '', live }: { id: string | nul
   const person = usePersonOf()(id)
   if (person === undefined) return <span className={css['pj-unassigned']} style={{ width: size, height: size }} aria-label={unassigned} />
   return (
-    <lab.PersonAvatar
+    <kit.PersonAvatar
       id={person.id}
       name={person.name[1]}
       kind={person.kind}

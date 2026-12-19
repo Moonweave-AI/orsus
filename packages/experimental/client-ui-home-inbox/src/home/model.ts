@@ -1,5 +1,5 @@
 /** Pure view model of the Home page: greeting, relative times, due labels, and the due instant that capture sends. */
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
 import type { HomeAgendaRow, HomeNeed, HomeRisk } from './entity.ts'
 import type { HomeKey, NS } from './locales.ts'
@@ -37,7 +37,7 @@ export function greetingKey(hour: number): 'greeting.morning' | 'greeting.aftern
  * @returns "just now", "3 min ago", "2 h ago", or "4 d ago".
  */
 export function agoText(t: HomeTranslate, at: number, now: number): string {
-  return lab.relativeAgeText(t, at, now)
+  return kit.relativeAgeText(t, at, now)
 }
 
 /**

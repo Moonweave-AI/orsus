@@ -2,7 +2,7 @@
 /** Dialogs reached from the More menu and project cards: labels, milestones, trash, merge, cancel, settings, import, export, activity. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { containerProps, milestone, project, task } from './support.client.ts'
 
@@ -31,7 +31,7 @@ function mount() {
     { id: 'e3', at: 0, actor: { kind: 'human', id: 'chika' }, op: 'x', kind: 'routine', result: 'pending', target: { kind: 'doc', id: 'd', label: 'x' }, text: { key: 'task.updated' }, undoable: false },
   ], nextCursor: null } })
   props.undo.mockResolvedValue({ ok: true, value: null })
-  render(<lab.LabToastContext.Provider value={() => undefined}><ProjectsContainer {...props} /></lab.LabToastContext.Provider>)
+  render(<kit.LabToastContext.Provider value={() => undefined}><ProjectsContainer {...props} /></kit.LabToastContext.Provider>)
   return props
 }
 const more = (item: RegExp): void => {

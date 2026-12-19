@@ -1,7 +1,7 @@
 .chip {
-  --ds-chip-bg: var(--dsx-neutral-soft);
-  --ds-chip-fg: var(--dsw-alias-label-secondary);
-  --ds-chip-ring: var(--dsx-neutral-ring);
+  --dsw-chip-bg: var(--dsw-bg-sunken);
+  --dsw-chip-fg: var(--dsw-alias-label-secondary);
+  --dsw-chip-ring: var(--dsw-border-default);
   position: relative;
   display: inline-flex;
   flex: none;
@@ -12,9 +12,9 @@
   padding: 0 8px 0 6px;
   overflow: hidden;
   border-radius: var(--dsw-radius-xs);
-  background: var(--ds-chip-bg);
-  color: var(--ds-chip-fg);
-  box-shadow: inset 0 0 0 1px var(--ds-chip-ring);
+  background: var(--dsw-chip-bg);
+  color: var(--dsw-chip-fg);
+  box-shadow: inset 0 0 0 1px var(--dsw-chip-ring);
   font: 500 12px/16px var(--dsw-font-family);
   white-space: nowrap;
 }
@@ -33,23 +33,23 @@
   corner-shape: round;
   background: currentColor;
   font: 600 11px/1 var(--dsw-font-family);
-  font-feature-settings: var(--dsx-features-num);
-  -webkit-text-fill-color: var(--ds-chip-bg);
+  font-feature-settings: var(--dsw-font-features-num);
+  -webkit-text-fill-color: var(--dsw-chip-bg);
 }
 
-.chip[data-status='queued'] { --ds-chip-fg: var(--dsw-alias-label-secondary); }
-.chip[data-status='running'] { --ds-chip-bg: var(--dsx-info-soft); --ds-chip-fg: var(--dsx-info); --ds-chip-ring: var(--dsx-info-ring); }
-.chip[data-status='needs-you'] { --ds-chip-bg: var(--dsx-warn-soft); --ds-chip-fg: var(--dsx-warn); --ds-chip-ring: var(--dsx-warn-ring); }
-.chip[data-status='done'] { --ds-chip-bg: var(--dsx-success-soft); --ds-chip-fg: var(--dsx-success); --ds-chip-ring: var(--dsx-success-ring); }
-.chip[data-status='failed'] { --ds-chip-bg: var(--dsx-danger-soft); --ds-chip-fg: var(--dsx-danger); --ds-chip-ring: var(--dsx-danger-ring); }
-.chip[data-status='paused'] { --ds-chip-fg: var(--dsw-alias-label-secondary); }
-.chip[data-status='probation'] { --ds-chip-bg: var(--dsx-agent-soft); --ds-chip-fg: var(--dsx-agent); --ds-chip-ring: color-mix(in srgb, var(--dsx-agent-ring) 40%, transparent); }
+.chip[data-status='queued'] { --dsw-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='running'] { --dsw-chip-bg: var(--dsw-info-bg); --dsw-chip-fg: var(--dsw-info-fg); --dsw-chip-ring: var(--dsw-info-border); }
+.chip[data-status='needs-you'] { --dsw-chip-bg: var(--dsw-warn-bg); --dsw-chip-fg: var(--dsw-warn-fg); --dsw-chip-ring: var(--dsw-warn-border); }
+.chip[data-status='done'] { --dsw-chip-bg: var(--dsw-success-bg); --dsw-chip-fg: var(--dsw-success-fg); --dsw-chip-ring: var(--dsw-success-border); }
+.chip[data-status='failed'] { --dsw-chip-bg: var(--dsw-danger-bg); --dsw-chip-fg: var(--dsw-danger-fg); --dsw-chip-ring: var(--dsw-danger-border); }
+.chip[data-status='paused'] { --dsw-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='probation'] { --dsw-chip-bg: var(--dsw-agent-bg); --dsw-chip-fg: var(--dsw-agent-fg); --dsw-chip-ring: color-mix(in srgb, var(--dsw-agent-border) 40%, transparent); }
 .chip[data-status='offboarding'] {
-  --ds-chip-fg: var(--dsw-alias-label-secondary);
+  --dsw-chip-fg: var(--dsw-alias-label-secondary);
   background: transparent;
 }
-.chip[data-status='draft'] { --ds-chip-bg: transparent; --ds-chip-ring: var(--dsx-strong); --ds-chip-fg: var(--dsw-alias-label-secondary); }
-.chip[data-status='archived'] { --ds-chip-fg: var(--dsw-alias-label-tertiary); }
+.chip[data-status='draft'] { --dsw-chip-bg: transparent; --dsw-chip-ring: var(--dsw-border-default); --dsw-chip-fg: var(--dsw-alias-label-secondary); }
+.chip[data-status='archived'] { --dsw-chip-fg: var(--dsw-alias-label-tertiary); }
 
 /* Decluttered status: dot + text; only needs-you and failed keep the tinted pill with a glyph. */
 .chip:not([data-status='needs-you'], [data-status='failed']) {
@@ -71,10 +71,10 @@
   height: 6px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--ds-chip-fg);
+  background: var(--dsw-chip-fg);
 }
 
-.chip:is([data-status='queued'], [data-status='draft'], [data-status='paused'])::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ds-chip-fg); }
+.chip:is([data-status='queued'], [data-status='draft'], [data-status='paused'])::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dsw-chip-fg); }
 .chip[data-status='running']::before { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 
@@ -84,7 +84,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ds-chip-fg) 12%, transparent) 50%, transparent 70%);
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--dsw-chip-fg) 12%, transparent) 50%, transparent 70%);
   transform: translateX(-100%);
   animation: sheen 1.4s linear infinite;
   pointer-events: none;

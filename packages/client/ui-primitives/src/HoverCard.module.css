@@ -34,7 +34,7 @@
 
 .copied {
   color: var(--dsw-alias-label-primary);
-  font: var(--dsx-type-ui);
+  font: var(--dsw-type-label);
   text-align: center;
 }
 
@@ -59,7 +59,7 @@
   color: var(--dsw-alias-label-primary);
   box-shadow: var(--dsw-elevation-prominent);
   opacity: 1;
-  transition: opacity var(--dsh-hover-preview-fade, 160ms) linear;
+  transition: opacity var(--dsw-hover-preview-fade, 160ms) linear;
 }
 
 @starting-style {
@@ -78,8 +78,8 @@
 .inline { display: inline; }
 
 .media {
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   width: min(328px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
   overflow-x: hidden;

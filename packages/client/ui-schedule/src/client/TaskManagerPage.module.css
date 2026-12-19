@@ -1685,7 +1685,7 @@
 }
 
 .ruleSheet {
-  --ds-sheet-w: 560px;
+  --dsw-sheet-w: 560px;
 }
 
 .lastResult { color: var(--dsw-text-2); }

@@ -5,11 +5,11 @@
  */
 
 import type { ReactNode } from 'react'
-import { lab } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeT } from './locales.ts'
 import css from './Customize.module.css'
 
-const { PersonAvatar } = lab
+const { PersonAvatar } = kit
 
 /** Minimal agent descriptor displayed in the "Used by" metadata row. */
 export interface UsedByAgent {
