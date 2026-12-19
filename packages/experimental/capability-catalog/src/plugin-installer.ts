@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -152,10 +152,13 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         await rollback()
         throw signal.reason
       }
+      const previousMounted = mounted.get(request.agent)
+      let enabledExisting = false
       if (request.scope === 'agent') {
         await mount(manager, presets as PresetPort, request, mounted, rollback, signal)
       } else if (!placed) {
         await enableExisting(manager, name, signal)
+        enabledExisting = true
       }
       if (ports.grantResidents !== undefined) {
         const declaredTargets = new Set<string>([name])
@@ -166,7 +169,23 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
         } catch (_scopedErr) {
           // Some test stubs omit scopedRows on deployment-only bundles; the package name still grants cleanly.
         }
-        await ports.grantResidents([...declaredTargets], request)
+        try {
+          await ports.grantResidents([...declaredTargets], request)
+        } catch (error: unknown) {
+          if (request.scope === 'agent') {
+            const restored = previousMounted === undefined ? undefined : { isolate: [], rows: [...previousMounted.values()].flat() }
+            if (previousMounted === undefined) mounted.delete(request.agent)
+            else mounted.set(request.agent, previousMounted)
+            await restoreActivation(name, () => (presets as PresetPort).overlay(request.agent.ctx, restored, CAPABILITY_OVERLAY_LAYER))
+          } else if (enabledExisting) {
+            await restoreActivation(name, async () => {
+              const disabled = await manager.setBundleEnabled(name, false)
+              if (changeFailed(disabled)) throw new Error(disabled.error?.code ?? disabled.application)
+            })
+          }
+          await rollback()
+          throw error
+        }
       }
       return { packageName: name, version }
     }),
@@ -447,6 +466,37 @@ async function clearSkillDisabledOverride(skillSlug: string, orsusHome?: string)
   return filePath
 }
 
+function assertSafeMcpUrl(rawUrl: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+      en: `MCP server URL "${rawUrl}" is not a valid URL; nothing was installed.`,
+      zh: `MCP 服务器地址“${rawUrl}”无效，未安装任何内容。`,
+    })
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+      en: `MCP server URL "${rawUrl}" must use http or https; nothing was installed.`,
+      zh: `MCP 服务器地址“${rawUrl}”必须使用 http 或 https，未安装任何内容。`,
+    })
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+      en: 'MCP server URL must not embed credentials; configure credentials separately.',
+      zh: 'MCP 服务器地址不得包含内嵌凭据，请单独配置凭据。',
+    })
+  }
+  if (parsed.hash !== '') {
+    throw installFailure('CAPABILITY_INSTALL_UNSUPPORTED', {
+      en: 'MCP server URL must not include a URL fragment; nothing was installed.',
+      zh: 'MCP 服务器地址不得包含片段（#）；未安装任何内容。',
+    })
+  }
+  return rawUrl
+}
+
 function buildCanonicalMcpSpec(request: InstallRequest): {
   readonly source: string
   readonly config: Record<string, unknown>
@@ -456,11 +506,12 @@ function buildCanonicalMcpSpec(request: InstallRequest): {
   const serverName = sanitizeMcpServerName(entry.name)
   const explicitSpec = entry.installTarget?.spec.trim()
   if (explicitSpec !== undefined && explicitSpec !== '') {
-    if (/^https?:\/\//i.test(explicitSpec)) {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(explicitSpec)) {
+      const safeUrl = assertSafeMcpUrl(explicitSpec)
       return {
-        source: explicitSpec,
+        source: safeUrl,
         serverName,
-        config: { transport: 'streamable-http', serverName, url: explicitSpec, failOnStartupError: false },
+        config: { transport: 'streamable-http', serverName, url: safeUrl, failOnStartupError: false },
       }
     }
     const tokens = explicitSpec.split(/\s+/).filter(Boolean)
@@ -540,16 +591,39 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const editor = ports.configEditor()
-      if (editor !== undefined) {
-        const entryId = `mcp-${serverName}`
-        const existing = editor.entries().find(item => item.options.id === entryId || item.options.config?.['serverName'] === serverName)
-        if (existing !== undefined) {
-          await editor.removeEntry(existing.options.id)
+      const entryId = `mcp-${serverName}`
+      let previousEntry: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> } | undefined
+      let removedPrevious = false
+      let addedEntry = false
+      try {
+        if (editor !== undefined) {
+          const existing = editor.entries().find(item => item.options.id === entryId || item.options.config?.['serverName'] === serverName)
+          if (existing !== undefined) {
+            previousEntry = {
+              id: existing.options.id,
+              name: existing.options.name,
+              ...(existing.options.config === undefined ? {} : { config: { ...existing.options.config } }),
+            }
+            await editor.removeEntry(existing.options.id)
+            removedPrevious = true
+          }
+          await editor.addEntry({ id: entryId, name: MCP_CLIENT_MODULE, config })
+          addedEntry = true
         }
-        await editor.addEntry({ id: entryId, name: MCP_CLIENT_MODULE, config })
+        signal.throwIfAborted()
+        await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId)
+      } catch (error: unknown) {
+        if (editor !== undefined) {
+          if (addedEntry) {
+            await restoreActivation(serverName, () => editor.removeEntry(entryId))
+          }
+          if (removedPrevious && previousEntry !== undefined) {
+            const snapshot = previousEntry
+            await restoreActivation(serverName, () => editor.addEntry(snapshot))
+          }
+        }
+        throw error
       }
-      signal.throwIfAborted()
-      await ports.residentGrants?.()?.grantMcpServer(serverName, spaceId)
       return { packageName: request.entry.name, version: request.entry.version }
     },
   }
@@ -652,15 +726,35 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         body,
         '',
       ].join('\n')
-      const disabledFile = await clearSkillDisabledOverride(skillSlug, home)
-      signal.throwIfAborted()
-      await mkdir(skillDir, { recursive: true })
-      await writeFile(skillPath, markdown, 'utf8')
-      signal.throwIfAborted()
-      ports.emitSkillReload(skillPath)
-      ports.emitSkillReload(disabledFile)
-      await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
-      return { packageName: entry.name, version: entry.version }
+      const disabledPath = join(home, 'skills', '.disabled.json')
+      const priorSkill = existsSync(skillPath) ? await readFile(skillPath, 'utf8') : undefined
+      const priorDisabled = existsSync(disabledPath) ? await readFile(disabledPath, 'utf8') : undefined
+      let wroteDisabled = false
+      let wroteSkill = false
+      try {
+        const disabledFile = await clearSkillDisabledOverride(skillSlug, home)
+        wroteDisabled = priorDisabled !== undefined && (existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined) !== priorDisabled
+        signal.throwIfAborted()
+        await mkdir(skillDir, { recursive: true })
+        await writeFile(skillPath, markdown, 'utf8')
+        wroteSkill = true
+        signal.throwIfAborted()
+        ports.emitSkillReload(skillPath)
+        ports.emitSkillReload(disabledFile)
+        await ports.residentGrants?.()?.grantSkill(skillSlug, spaceId)
+        return { packageName: entry.name, version: entry.version }
+      } catch (error: unknown) {
+        if (wroteSkill) {
+          if (priorSkill === undefined) await rm(skillPath, { force: true })
+          else await writeFile(skillPath, priorSkill, 'utf8')
+          ports.emitSkillReload(skillPath)
+        }
+        if (wroteDisabled && priorDisabled !== undefined) {
+          await writeFile(disabledPath, priorDisabled, 'utf8')
+          ports.emitSkillReload(disabledPath)
+        }
+        throw error
+      }
     },
   }
 }
