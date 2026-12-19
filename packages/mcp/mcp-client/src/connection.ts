@@ -307,7 +307,7 @@ export function startConnection(
    */
   async function connectGeneration(startup: boolean): Promise<void> {
     const generation = new Client(
-      { name: 'dsh-mcp-client', version: '0.0.1' },
+      { name: 'orsus-mcp-client', version: '0.0.1' },
       {
         capabilities: { elicitation: {}, extensions: { [TASKS_EXTENSION]: {} } },
         versionNegotiation: { mode: { pin: protocol.protocolVersion } },

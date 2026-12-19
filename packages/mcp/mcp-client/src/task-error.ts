@@ -18,6 +18,7 @@ export type McpTaskErrorCode =
   | 'MCP_TASK_UNSUPPORTED_INPUT'
   | 'MCP_TASK_INPUT_DECLINED'
   | 'MCP_TASK_SERVER_ERROR'
+  | 'MCP_TASK_OUTCOME_UNKNOWN'
 
 /** Additional structured fields carried by {@link McpTaskError}. */
 export interface McpTaskErrorOptions extends ErrorOptions {

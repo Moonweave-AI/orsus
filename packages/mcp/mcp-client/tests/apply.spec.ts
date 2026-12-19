@@ -52,6 +52,7 @@ vi.mock('@modelcontextprotocol/client/stdio', () => ({
 // vi.mock is hoisted above static imports, so the module under test sees the
 // mocked SDK even through a static import.
 import { apply, name, inject, Config as ConfigSchema } from '@moonweaveai/orsus-mcp-client/src/index.ts'
+import * as mcpProber from '@moonweaveai/orsus-mcp-client/src/prober.ts'
 
 // ---- Helpers ----
 
@@ -456,9 +457,10 @@ describe('apply (plugin lifecycle)', () => {
     await expect(apply(ctx, oauthConfig)).rejects.toThrow('oauth needs the credential store')
   })
 
-  it('connects an OAuth server with the credential store and answers connection tests through the prober', async () => {
+  it('connects an OAuth server with the credential store and answers connection tests through the dedicated prober', async () => {
     ctx.provide('credentials', {} as never)
     await ctx.plugin(McpResources)
+    await ctx.plugin(mcpProber)
     await apply(ctx, { ...oauthConfig, oauth: { ...oauthConfig.oauth!, scope: 'read', clientName: 'Orsus', clientMetadataUrl: 'https://client.example/c.json' } })
     expect(mockConnect).toHaveBeenCalled()
     expect(ctx.mcpResources.list()).toEqual([expect.objectContaining({ name: 'signed', oauth: true })])

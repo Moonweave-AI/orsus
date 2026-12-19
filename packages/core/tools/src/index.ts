@@ -219,6 +219,23 @@ export interface ToolOutputDefinition {
   presentationMeta?(args: unknown, value: JsonValue): JsonValue
 }
 
+/**
+ * Untrusted advisory hints advertised by an MCP server (`ToolAnnotations`).
+ * Used only for display and retry context; never authoritative for policy or taint.
+ */
+export interface McpToolAdvisoryHints {
+  /** Human-readable display title advertised by the server. */
+  readonly title?: string
+  /** Server claim that the tool does not modify its environment. */
+  readonly readOnlyHint?: boolean
+  /** Server claim that the tool may perform destructive updates. */
+  readonly destructiveHint?: boolean
+  /** Server claim that repeated identical calls have no additional effect. */
+  readonly idempotentHint?: boolean
+  /** Server claim that the tool interacts with external open-world entities. */
+  readonly openWorldHint?: boolean
+}
+
 /** A registered tool: its schema plus the execution function. */
 export interface ToolDefinition extends ToolSchema {
   /** Mandatory canonical output declaration. */
@@ -271,6 +288,12 @@ export interface ToolDefinition extends ToolSchema {
    * Never model-visible: `schemas()` whitelists its fields.
    */
   readonly mcpServer?: string
+  /**
+   * Untrusted advisory annotations advertised by an MCP server (`ToolAnnotations`).
+   * Retained for UI risk display and retry context only; never trusted to waive
+   * taint, approval, or write-effect attestation, and never model-visible.
+   */
+  readonly mcpAnnotations?: McpToolAdvisoryHints
   /**
    * Pure synchronous classifier for overlap with sibling tool calls. Only
    * `true` opts in; omission, exceptions, non-`true` returns, and invalid
