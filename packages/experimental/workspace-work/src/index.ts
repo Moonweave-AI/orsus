@@ -14,10 +14,6 @@ import { systemClock } from '@moonweaveai/orsus-util-time'
 import type { CollabCoordinatorService, ExecuteWorkNodeRequest } from '@moonweaveai/orsus-experimental-workspace-domain'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { registerAutomations, type AutomationsServicePort } from './automations.ts'
-import {
-  reconcileLegacySpaceWorkPages,
-  type LegacySpaceWorkPort,
-} from './legacy-space-reconcile.ts'
 import { registerBlocks, registerMilestones, registerViews } from './planning.ts'
 import {
   reconcileProjectGoalLinks, registerProjects, syncProjectsFromObjectiveChange,
@@ -41,20 +37,11 @@ export {
   type ObjectiveSyncChange, type ObjectiveSyncRecord, type ObjectivesSyncPort, type ProjectTaskCounts,
 } from './projects.ts'
 export {
-  TASK_KIND, computeTaskBlocked, isActiveWorkTask, mergeWaveCompletedSteps, normalizeLegacyTaskActors,
+  TASK_KIND, assertNoTaskDependencyCycle, computeTaskBlocked, isActiveWorkTask, mergeWaveCompletedSteps, normalizeLegacyTaskActors,
   registerTasks, syncTaskSubtasksFromWave,
   type CallerOriginInfo, type RegisterTasksOptions, type ResolveCallerOriginPort, type ResolvePersonIdPort,
   type TaskSubtask, type WorkTaskActivityFields,
 } from './tasks.ts'
-export {
-  normalizeWorkTitle,
-  reconcileLegacySpaceWorkPages,
-  type LegacySpacePageRecord,
-  type LegacySpaceTaskMetaRecord,
-  type LegacySpaceTaskRelationRecord,
-  type LegacySpaceWorkPort,
-  type LegacySpaceWorkReconcileResult,
-} from './legacy-space-reconcile.ts'
 export { MILESTONE_KIND, VIEW_KIND, BLOCK_ENTITY_KIND, registerMilestones, registerViews, registerBlocks } from './planning.ts'
 export {
   RUN_KIND, buildTaskRunPrompt, cleanHumanTitle, healOpaqueRunAndBlockTitles, isOpaqueId, parseUuidPrefixedTitle,
@@ -779,10 +766,6 @@ export async function apply(ctx: Context): Promise<void> {
   if (initialObjectives !== undefined) {
     await reconcileProjectGoalLinks(ctx.workspaceDomain, domain, initialObjectives)
   }
-  const initialSpaceRegistry = readOptionalObject<LegacySpaceWorkPort>(ctx, 'spaceRegistry')
-  if (initialSpaceRegistry !== undefined) {
-    await reconcileLegacySpaceWorkPages(ctx.workspaceDomain, domain, initialSpaceRegistry, now, resolvePersonId)
-  }
   let closed = false
   let settleQueue: Promise<void> = Promise.resolve()
   const enqueueSettle = (sessionId: string, nextStatus: 'done' | 'stopped'): void => {
@@ -904,14 +887,6 @@ export async function apply(ctx: Context): Promise<void> {
   }, 'workspace-work')
   ctx.inject(['residents'], () => {
     enqueueStartupReconcile(() => normalizeLegacyTaskActors(ctx.workspaceDomain, domain, resolvePersonId), 'legacy task actor normalization')
-  })
-  ctx.inject(['spaceRegistry'], (scope) => {
-    const spaceRegistry = readOptionalObject<LegacySpaceWorkPort>(scope, 'spaceRegistry')
-    if (spaceRegistry === undefined) return
-    enqueueStartupReconcile(
-      () => reconcileLegacySpaceWorkPages(ctx.workspaceDomain, domain, spaceRegistry, now, resolvePersonId),
-      'legacy space project/task reconciliation',
-    )
   })
   ctx.inject(['objectives'], (scope) => {
     const objectives = readOptionalObject<ObjectivesSyncPort>(scope, 'objectives')

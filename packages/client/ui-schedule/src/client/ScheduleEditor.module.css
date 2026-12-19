@@ -76,7 +76,7 @@
   padding: 2px;
   border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-md);
-  background: var(--dsx-sunken);
+  background: var(--dsw-bg-sunken);
 }
 
 .kind > button {
@@ -98,7 +98,7 @@
   place-items: center;
   block-size: 24px;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsx-sunken);
+  background: var(--dsw-bg-sunken);
   color: var(--dsw-alias-label-primary);
   font-size: var(--dsw-font-size-12);
 }
@@ -122,7 +122,7 @@
   border: var(--dsw-border-width) solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-md);
   color: var(--dsw-alias-label-primary);
-  background: var(--dsx-sunken);
+  background: var(--dsw-bg-sunken);
   font: inherit;
   font-size: var(--dsw-font-size-13);
 }
@@ -184,7 +184,7 @@ textarea.control {
 }
 
 .editFooter {
-  background: color-mix(in srgb, var(--dsx-sunken) 50%, transparent);
+  background: color-mix(in srgb, var(--dsw-bg-sunken) 50%, transparent);
 }
 
 .editFooter .trash {

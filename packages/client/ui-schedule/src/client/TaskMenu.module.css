@@ -25,8 +25,7 @@
      because the elevation is a property of this surface, and the custom
      properties inherit down to whichever descendant actually scrolls (see
      ui-theme styles/scrollbar.css for the rebinding contract). */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
   position: absolute;
   top: calc(100% + 4px);
   left: 0;

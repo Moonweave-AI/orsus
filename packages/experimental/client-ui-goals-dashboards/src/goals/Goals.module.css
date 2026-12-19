@@ -1,4 +1,4 @@
-/* Goals: Design Lab v7 flat rows, indented KRs, linked-project footer, and side peek. Colors read --dsw-* / --dsx-*. */
+/* Goals: Design Lab v7 flat rows, indented KRs, linked-project footer, and side peek. Colors read --dsw-* / --dsw-*. */
 .shell { position: relative; display: flex; flex-direction: row; flex: 1 1 0; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: hidden; background: var(--dsw-bg-surface); }
 .page { flex: 1 1 auto; display: flex; flex-direction: column; container-type: inline-size; padding-bottom: 32px; overflow-x: hidden; }
 
@@ -20,7 +20,7 @@
 .banners { display: flex; flex-direction: column; gap: 2px; margin: -6px 0 10px; }
 .barToolbar { display: flex; align-items: center; gap: 8px; padding-bottom: 12px; flex-wrap: wrap; }
 .searchBox { display: flex; align-items: center; gap: 6px; width: 220px; height: 32px; padding: 0 10px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); box-shadow: inset 0 0 0 1px var(--dsw-border-default); color: var(--dsw-text-3); }
-.searchBox:focus-within { box-shadow: inset 0 0 0 1px var(--dsx-accent-fill); }
+.searchBox:focus-within { box-shadow: inset 0 0 0 1px var(--dsw-accent); }
 .searchBox input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: var(--dsw-font-size-13); color: var(--dsw-text-1); }
 .searchBox input::placeholder { color: var(--dsw-text-3); opacity: 1; }
 
@@ -50,7 +50,7 @@
 .hl { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; }
 
 .bar { position: relative; height: 5px; border-radius: 3px; background: var(--dsw-border-default); overflow: hidden; }
-.bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--dsx-accent-fill); transition: width var(--dsw-dur-move) var(--dsw-ease-out); }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--dsw-accent); transition: width var(--dsw-dur-move) var(--dsw-ease-out); }
 .bar[data-h='done'] i { background: var(--dsw-success-fg); }
 .bar[data-kr='n'] i { background: var(--dsw-text-2); }
 .bar[data-kr='off'] i { background: var(--dsw-danger-fg); }

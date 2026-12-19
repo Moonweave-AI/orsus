@@ -305,9 +305,9 @@ export function registerGoals(ctx: Context): void {
           } else {
             shell?.selectPanel(PROJECTS_PANEL)
           }
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('dsh:open-project', { detail: { projectId } }))
-          }
+          const openProjectHost = ctx as { get(key: 'uiWorkOpenProject'): ((id: string) => boolean) | undefined }
+          const openProject = openProjectHost.get('uiWorkOpenProject')
+          if (typeof openProject === 'function') openProject(projectId)
         },
       openGoalSession,
       loadActivity: typeof store.activity !== 'function'
