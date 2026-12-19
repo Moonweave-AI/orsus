@@ -42,14 +42,14 @@ export const CONTAINER_RUNTIME_KINDS: readonly ContainerRuntimeKind[] = Object.f
   'custom',
 ])
 
-/** Default auto-discovery probe order across local Docker-compatible runtimes. */
+/** Default auto-discovery probe order across local Docker-compatible runtimes (open/rootless engines first; Docker Desktop last as BYO). */
 export const DEFAULT_PROBE_ORDER: readonly ContainerRuntimeKind[] = Object.freeze([
-  'docker-desktop',
+  'podman-rootless',
+  'podman-machine',
+  'docker-engine',
   'colima',
   'orbstack',
-  'podman-machine',
-  'podman-rootless',
-  'docker-engine',
+  'docker-desktop',
   'docker-desktop-wsl2',
 ])
 

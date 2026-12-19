@@ -1,15 +1,46 @@
 /**
- * Single-flight open shared by provider instances that connect to a helper.
+ * Single-flight open shared by provider instances that connect to a helper, with
+ * K02 generational fencing so canceled opens cannot overwrite a newer reconnect.
  * @module @moonweaveai/orsus-experimental-environment/single-flight-open
  */
+import { FencingToken } from '@moonweaveai/orsus-storage-domain'
 import { abortErrorOf } from './capacity.ts'
 
-/** Instance fields that hold one in-flight open and the controller that cancels it. */
+/** Instance fields that hold one in-flight open, its abort controller, and its fencing generation. */
 export interface OpenSlot<T> {
-  /** The in-flight open; cleared when it settles. */
+  /** The in-flight open; cleared when it settles for the current generation. */
   opening: Promise<T> | undefined
-  /** Cancels `opening`; cleared when it settles. */
+  /** Cancels `opening`; cleared when it settles for the current generation. */
   openAbort: AbortController | undefined
+  /** Monotonic fencing token incremented on every fresh open or explicit cancellation. */
+  generation?: FencingToken | undefined
+}
+
+/**
+ * Test whether a captured open generation is still the active generation for `slot`.
+ * @param slot - instance fields holding the current fencing generation.
+ * @param generation - generation captured when an open started.
+ * @returns `true` only when no newer open or cancellation has superseded `generation`.
+ */
+export function isCurrentOpenGeneration<T>(slot: OpenSlot<T>, generation: FencingToken): boolean {
+  return slot.generation === generation
+}
+
+/**
+ * Cancel the active open on `slot` and advance its fencing generation so late
+ * settlements or rejections from the canceled open cannot clobber a subsequent reconnect.
+ * @param slot - instance fields holding the in-flight open.
+ * @param reason - optional abort reason forwarded to `slot.openAbort`.
+ * @returns the new fencing generation installed on `slot`.
+ */
+export function cancelOpenFlight<T>(slot: OpenSlot<T>, reason?: unknown): FencingToken {
+  const previousAbort = slot.openAbort
+  const nextGeneration = FencingToken((slot.generation ?? 0) + 1)
+  slot.generation = nextGeneration
+  slot.opening = undefined
+  slot.openAbort = undefined
+  previousAbort?.abort(reason)
+  return nextGeneration
 }
 
 /**
@@ -32,24 +63,30 @@ export async function waitUnlessAborted<T>(promise: Promise<T>, signal: AbortSig
 }
 
 /**
- * Share one open among all callers. A caller's `signal` only stops that caller from waiting; the
- * open itself is cancelled by aborting `slot.openAbort`.
+ * Share one open among all callers with a monotonic {@link FencingToken}. A caller's
+ * `signal` only stops that caller from waiting; the open itself is cancelled by
+ * {@link cancelOpenFlight} (or aborting `slot.openAbort`). Late settlements from a
+ * superseded generation never clear a newer reconnect's slot.
  * @param slot - instance fields holding the in-flight open.
- * @param open - starts the open; receives the signal that `slot.openAbort` controls.
+ * @param open - starts the open; receives the abort signal and monotonic fencing token.
  * @param signal - the calling request's cancellation.
  * @returns the shared open's result.
  */
 export function openSingleFlight<T>(
   slot: OpenSlot<T>,
-  open: (signal: AbortSignal) => Promise<T>,
+  open: (signal: AbortSignal, generation: FencingToken) => Promise<T>,
   signal: AbortSignal | undefined,
 ): Promise<T> {
   if (slot.opening === undefined) {
     const openAbort = new AbortController()
+    const generation = FencingToken((slot.generation ?? 0) + 1)
+    slot.generation = generation
     slot.openAbort = openAbort
-    slot.opening = open(openAbort.signal).finally(() => {
-      slot.opening = undefined
-      slot.openAbort = undefined
+    slot.opening = open(openAbort.signal, generation).finally(() => {
+      if (slot.generation === generation) {
+        slot.opening = undefined
+        slot.openAbort = undefined
+      }
     })
   }
   return waitUnlessAborted(slot.opening, signal)

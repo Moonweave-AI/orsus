@@ -22,6 +22,15 @@ describe('docker provider configuration', () => {
     expect([...CONFIG_KEYS].sort()).toEqual(Object.keys(Config.dict ?? {}).sort())
   })
 
+  it('prioritizes open rootless engines ahead of optional BYO Docker Desktop in DEFAULT_PROBE_ORDER', () => {
+    const firstDesktop = DEFAULT_PROBE_ORDER.indexOf('docker-desktop')
+    const firstDesktopWsl2 = DEFAULT_PROBE_ORDER.indexOf('docker-desktop-wsl2')
+    expect(DEFAULT_PROBE_ORDER.indexOf('podman-rootless')).toBeLessThan(firstDesktop)
+    expect(DEFAULT_PROBE_ORDER.indexOf('podman-machine')).toBeLessThan(firstDesktop)
+    expect(DEFAULT_PROBE_ORDER.indexOf('docker-engine')).toBeLessThan(firstDesktop)
+    expect(firstDesktop).toBeLessThan(firstDesktopWsl2)
+  })
+
   it('resolves rootless, non-privileged defaults from DOCKER_HOST and the home directory', () => {
     expect(resolve()).toEqual({
       socketPath: '/run/user/1000/docker.sock',

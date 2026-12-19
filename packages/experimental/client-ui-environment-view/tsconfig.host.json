@@ -29,6 +29,7 @@
     { "path": "../../util/values" },
     { "path": "../browser-use-env" },
     { "path": "../environment" },
+    { "path": "../environment-ssh" },
     { "path": "../human-inbox" }
   ]
 }
