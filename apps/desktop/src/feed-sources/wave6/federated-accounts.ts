@@ -12,9 +12,16 @@ function record(value: unknown): Record<string, unknown> {
 async function accountRead(page: Pick<IPage, 'evaluate'>, operation: 'actor' | 'recommendation'): Promise<unknown> {
   return page.evaluate(async ({ origin, operation }) => {
     if (location.origin !== origin) throw new Error('Unexpected Misskey document')
-    const raw = localStorage.getItem('account')
-    if (!raw) return null
-    const account: unknown = JSON.parse(raw)
+    let raw: string | null
+    let account: unknown
+    try {
+      raw = localStorage.getItem('account')
+      if (!raw) return null
+      account = JSON.parse(raw)
+    } catch (_storageError) {
+      // Blocked storage or malformed Misskey session JSON resolves to signed-out state.
+      return null
+    }
     if (!account || typeof account !== 'object' || !('id' in account) || !('token' in account)
       || typeof account.id !== 'string' || !/^[a-z0-9]{1,32}$/i.test(account.id)
       || typeof account.token !== 'string' || !/^[A-Za-z0-9_-]{8,256}$/.test(account.token)) return null

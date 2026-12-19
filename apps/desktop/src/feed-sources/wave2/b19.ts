@@ -223,6 +223,7 @@ function fastmailScript(mode: 'inbox' | 'unread' | 'starred'): string {
       ? '{ operator: \'AND\', conditions: [{ inMailbox: inboxId }, { hasKeyword: \'$flagged\' }] }'
       : '{ inMailbox: inboxId }'
   return `(async () => {
+    if (location.origin !== 'https://app.fastmail.com') return { error: 'session' }
     let token = ''
     try {
       const stored = JSON.parse(localStorage.getItem('sessions') || 'null')
@@ -230,16 +231,20 @@ function fastmailScript(mode: 'inbox' | 'unread' | 'starred'): string {
       for (const value of values) {
         if (value && typeof value === 'object' && typeof value.accessToken === 'string') token = value.accessToken
       }
-    } catch (error) { token = '' }
+    } catch (_storageError) { token = '' }
     const headers = { Accept: 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }
-    const sessionResponse = await fetch('https://api.fastmail.com/jmap/session', { credentials: 'include', headers })
+    const sessionResponse = await fetch('https://api.fastmail.com/jmap/session', { credentials: 'include', redirect: 'error', headers })
     if (!sessionResponse.ok) return { error: 'http', status: sessionResponse.status }
     const session = await sessionResponse.json()
     const accountId = session && session.primaryAccounts && session.primaryAccounts['urn:ietf:params:jmap:mail']
     const apiUrl = session && typeof session.apiUrl === 'string' ? session.apiUrl : ''
-    if (typeof accountId !== 'string' || !apiUrl.startsWith('https://')) return { error: 'session' }
-    const boxes = await fetch(apiUrl, {
-      method: 'POST', credentials: 'include', headers: { ...headers, 'Content-Type': 'application/json' },
+    let parsedApi
+    try { parsedApi = new URL(apiUrl) } catch (_urlError) { return { error: 'session' } }
+    if (typeof accountId !== 'string' || parsedApi.origin !== 'https://api.fastmail.com' || parsedApi.username !== '' || parsedApi.password !== '') {
+      return { error: 'session' }
+    }
+    const boxes = await fetch(parsedApi.href, {
+      method: 'POST', credentials: 'include', redirect: 'error', headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'], methodCalls: [['Mailbox/query', { accountId, filter: { role: 'inbox' } }, 'b']] }),
     })
     if (!boxes.ok) return { error: 'http', status: boxes.status }
@@ -247,8 +252,8 @@ function fastmailScript(mode: 'inbox' | 'unread' | 'starred'): string {
     const inboxId = listed && listed.methodResponses && listed.methodResponses[0] && listed.methodResponses[0][1] && listed.methodResponses[0][1].ids && listed.methodResponses[0][1].ids[0]
     if (typeof inboxId !== 'string') return { error: 'session' }
     const filter = ${filter}
-    const messages = await fetch(apiUrl, {
-      method: 'POST', credentials: 'include', headers: { ...headers, 'Content-Type': 'application/json' },
+    const messages = await fetch(parsedApi.href, {
+      method: 'POST', credentials: 'include', redirect: 'error', headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'], methodCalls: [
         ['Email/query', { accountId, filter, sort: [{ property: 'receivedAt', isAscending: false }], limit: 20 }, 'q'],
         ['Email/get', { accountId, '#ids': { resultOf: 'q', name: 'Email/query', path: '/ids' }, properties: ['id', 'subject', 'receivedAt'] }, 'g'],
