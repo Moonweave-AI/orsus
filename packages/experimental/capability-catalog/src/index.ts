@@ -394,12 +394,39 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
       || ctx.get('workspaceDomain' as string) !== undefined
     )
     const residentGrants = createResidentGrantBridge(ctx)
-    const canonicalPorts = createCanonicalPorts(ctx, residentGrants, hasResidentSurface)
+    const canonicalPorts = createCanonicalPorts(ctx, residentGrants)
     yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
-      resolveAgentSpace: sessionId => (hasResidentSurface() ? residentGrants.resolveAgentSpace?.(sessionId) : undefined),
-      grantResidents: (targets, request) => {
+      resolveAgentSpace: (sessionId) => {
+        const owner = residentGrants.resolveAgentSpace?.(sessionId)
+        if (owner === undefined) {
+          throw installFailure('CAPABILITY_SCOPE_DENIED', {
+            en: `Agent-scoped plugin install requires an active resident owning session '${sessionId}'.`,
+            zh: `智能体范围插件安装需要拥有会话 '${sessionId}' 的活跃常驻智能体。`,
+          })
+        }
+        return owner
+      },
+      grantResidents: (targets, request, resolvedOwner) => {
+        if (request.scope === 'agent') {
+          if (resolvedOwner === undefined) {
+            return Promise.reject(installFailure('CAPABILITY_SCOPE_DENIED', {
+              en: `Granting agent-scoped plugin ${request.entry.name}@${request.entry.version} requires a pinned owning resident.`,
+              zh: `授权智能体范围插件 ${request.entry.name}@${request.entry.version} 需要已固定的所属常驻智能体。`,
+            }))
+          }
+          if (request.approver === undefined) {
+            return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+              en: `Granting plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
+              zh: `授权插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
+            }))
+          }
+          return residentGrants.grantPlugins(targets, resolvedOwner.spaceId, {
+            approverId: request.approver.id,
+            residentId: resolvedOwner.residentId,
+          })
+        }
         if (!hasResidentSurface()) return Promise.resolve(undefined)
         if (request.approver === undefined) {
           return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
@@ -407,14 +434,7 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
             zh: `授权插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
           }))
         }
-        return residentGrants.grantPlugins(
-          targets,
-          undefined,
-          {
-            approverId: request.approver.id,
-            ...(request.scope === 'deployment' ? {} : { sessionId: request.agent.id }),
-          },
-        )
+        return residentGrants.grantPlugins(targets, undefined, { approverId: request.approver.id })
       },
     }))
     yield installs.registerDefaultInstaller(createPackInstaller({
@@ -438,7 +458,6 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
 function createCanonicalPorts(
   ctx: Context,
   residentGrants: ReturnType<typeof createResidentGrantBridge>,
-  hasResidentSurface: () => boolean,
 ): CanonicalInstallerPorts {
   const readWorkspaceDomain = (): WorkspaceDomainInstallPort | undefined => {
     const raw: unknown = ctx.get('workspaceDomain' as string)
@@ -478,7 +497,7 @@ function createCanonicalPorts(
     },
     defaultSpaceId,
     defaultApproverId,
-    residentGrants: () => (hasResidentSurface() ? residentGrants : undefined),
+    residentGrants: () => residentGrants,
   }
 }
 

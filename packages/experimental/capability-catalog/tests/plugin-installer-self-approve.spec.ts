@@ -7,6 +7,13 @@ import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, canonicalizeJson } from '
 import { createResidentGrantBridge, createPluginInstaller, createMcpInstaller, createSkillInstaller, type PluginManagerPort } from '../src/plugin-installer.ts'
 import { ENTRY, fakeAgent } from './install-support.ts'
 import { capabilityEntryId } from '../src/ids.ts'
+import {
+  Config, createCapabilityCatalogPlugin, type CapabilityError,
+} from '../src/index.ts'
+import { planDigest } from '../src/plan-digest.ts'
+import { fetchTransport } from '../src/transport.ts'
+import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import ApprovalService from '@moonweaveai/orsus-user-approval'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -753,5 +760,137 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     // Duplicate cross-space thread is rejected instead of posting two drafts.
     await expect(bridge.grantPlugins(['@test/plugin'], undefined, { approverId: 'owner-a', sessionId: 'dup-session' }))
       .rejects.toThrow(/matched multiple active residents/i)
+  })
+
+  it('rejects agent-scoped install without residents, rolls back mid-install withdrawal, and pins owner across A->B flips (Q02-07)', async () => {
+    const installBundle = vi.fn(async (spec: string) => ({
+      changed: true, application: 'applied' as const, stage: 'enable' as const, target: spec, bundle: 'diagram-kit', version: '2.1.0',
+    }))
+    const removeBundle = vi.fn(async () => ({ changed: true, application: 'applied' as const, stage: 'remove' as const, target: 'diagram-kit' }))
+    const overlay = vi.fn(async () => undefined)
+    let listBundlesImpl = async () => [] as { name: string; installed: boolean; enabled: boolean; version: string }[]
+    const manager: PluginManagerPort = {
+      listBundles: () => listBundlesImpl(),
+      installBundle,
+      removeBundle,
+      setBundleEnabled: async () => ({ changed: true, application: 'applied', stage: 'enable', target: 'diagram-kit' }),
+      cancelInstall: async () => ({ status: 'cancelled' }),
+      verifyBundlePin: () => true,
+      scopedRows: () => [],
+    }
+    const captureErr = async (work: Promise<unknown>): Promise<CapabilityError & { cause?: unknown }> => {
+      try {
+        await work
+      } catch (error) {
+        return error as CapabilityError & { cause?: unknown }
+      }
+      throw new Error('Expected promise to reject')
+    }
+    const bootCatalog = async () => {
+      const ctx = new Context()
+      ctx.provide('pluginManager' as never, manager as never)
+      ctx.provide('agentPresets' as never, { overlay, composedPreset: () => 'standard' } as never)
+      await ctx.plugin(ApprovalService)
+      await ctx.plugin(createCapabilityCatalogPlugin({ clock: createFakeClock(new Date(0)), transport: fetchTransport }), Config({}))
+      return ctx
+    }
+    const planFor = async (ctx: Context, agent: ReturnType<typeof fakeAgent>['agent']) => {
+      ctx.capabilities.registerSource({ name: 'test', read: async () => ({ entries: [ENTRY], rejected: [] }) })
+      await ctx.capabilities.refresh()
+      return ctx.capabilityInstalls.plan({ entry: ENTRY.id, scope: 'agent', agent, reason: 'test' })
+    }
+    const approveFor = (plan: Awaited<ReturnType<typeof planFor>>) => ({
+      approver: { kind: 'human' as const, id: 'owner-a' }, requestId: 'req-1' as never, planDigest: planDigest(plan),
+    })
+
+    // 1. Neither residents nor workspaceDomain mounted: fails BEFORE listBundles/installBundle/overlay.
+    const noResCtx = await bootCatalog()
+    const listSpy = vi.spyOn(manager, 'listBundles')
+    try {
+      const { agent } = fakeAgent()
+      const plan = await planFor(noResCtx, agent)
+      const err1 = await captureErr(
+        noResCtx.capabilityInstalls.install(plan, agent, approveFor(plan), new AbortController().signal),
+      )
+      expect(err1.code).toBe('CAPABILITY_INSTALL_FAILED')
+      expect(String(err1.cause)).toMatch(/residents service is unavailable/i)
+      expect(listSpy).not.toHaveBeenCalled()
+      expect(installBundle).not.toHaveBeenCalled()
+      expect(overlay).not.toHaveBeenCalled()
+    } finally {
+      await noResCtx.fiber.dispose()
+    }
+
+    // 2. Ownership flip A -> B during listBundles: draft stays pinned to A (0 drafts for B).
+    const flipCtx = await bootCatalog()
+    const posted: { spaceId?: string; title?: string }[] = []
+    let owner = 'res-a'
+    const resA = {
+      id: 'res-a', name: 'Alpha', state: 'active', charterRevision: 1,
+      charter: { personaPage: { spaceId: 'sp-a', pageId: 'pg-a' }, autonomy: { workforce: 3 }, capabilities: { skills: [], plugins: [], mcpServers: [], pluginPermissions: {} } },
+    }
+    const resB = {
+      id: 'res-b', name: 'Beta', state: 'active', charterRevision: 1,
+      charter: { personaPage: { spaceId: 'sp-b', pageId: 'pg-b' }, autonomy: { workforce: 3 }, capabilities: { skills: [], plugins: [], mcpServers: [], pluginPermissions: {} } },
+    }
+    const { agent: flipAgent } = fakeAgent()
+    flipCtx.provide('residents' as never, {
+      list: () => [resA, resB],
+      get: (id: string) => (id === 'res-a' ? resA : id === 'res-b' ? resB : undefined),
+      threads: (id: string) => (id === owner ? [{ sessionId: flipAgent.id }] : []),
+      amendCharter: vi.fn(),
+    } as never)
+    flipCtx.provide('humanInbox' as never, {
+      list: () => ({ items: [], total: 0 }),
+      post: async (draft: { spaceId?: string; title?: string }) => { posted.push(draft); return { id: 'draft-a', state: 'open', ...draft } },
+      audit: () => [],
+    } as never)
+    listBundlesImpl = async () => { owner = 'res-b'; return [] }
+    try {
+      const plan = await planFor(flipCtx, flipAgent)
+      const err2 = await captureErr(
+        flipCtx.capabilityInstalls.install(plan, flipAgent, approveFor(plan), new AbortController().signal),
+      )
+      expect(err2.code).toBe('CAPABILITY_APPROVAL_REQUIRED')
+      expect(posted).toHaveLength(1)
+      expect(posted[0]).toMatchObject({ spaceId: 'sp-a', title: 'Alpha' })
+    } finally {
+      await flipCtx.fiber.dispose()
+    }
+    listBundlesImpl = async () => []
+
+    // 3. Residents service withdrawn during listBundles: fails closed and rolls back overlay + bundle.
+    const withdrawCtx = await bootCatalog()
+    let residentsAlive = true
+    const { agent: withdrawAgent } = fakeAgent()
+    const resW = {
+      id: 'res-w', name: 'Withdraw', state: 'active', charterRevision: 1,
+      charter: { personaPage: { spaceId: 'sp-w', pageId: 'pg-w' }, autonomy: { workforce: 3 }, capabilities: { skills: [], plugins: [], mcpServers: [], pluginPermissions: {} } },
+    }
+    const disposeRes = withdrawCtx.provide('residents' as never, {
+      list: () => [resW],
+      get: (id: string) => (id === 'res-w' ? resW : undefined),
+      threads: () => [{ sessionId: withdrawAgent.id }],
+      amendCharter: vi.fn(),
+    } as never)
+    listBundlesImpl = async () => {
+      if (residentsAlive) {
+        residentsAlive = false
+        disposeRes()
+      }
+      return []
+    }
+    removeBundle.mockClear()
+    try {
+      const plan = await planFor(withdrawCtx, withdrawAgent)
+      const err3 = await captureErr(
+        withdrawCtx.capabilityInstalls.install(plan, withdrawAgent, approveFor(plan), new AbortController().signal),
+      )
+      expect(err3.code).toBe('CAPABILITY_INSTALL_FAILED')
+      expect(String(err3.cause)).toMatch(/residents service/i)
+      expect(removeBundle).toHaveBeenCalledOnce()
+    } finally {
+      await withdrawCtx.fiber.dispose()
+    }
   })
 })

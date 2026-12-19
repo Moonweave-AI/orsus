@@ -475,10 +475,8 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     disconnectRecorded: boolean
   }>()
   const store = options.unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(serverName))
-  const unreconciled = options.memoryUnreconciled ?? new Map<string, McpUnreconciledTask>()
-  for (const persisted of store.list(serverName)) {
-    unreconciled.set(persisted.taskId, persisted)
-  }
+  // Supervisor memory holds ONLY records whose durable store.record() threw, so clearing durable records unblocks reconnects.
+  const failedMemory = options.memoryUnreconciled ?? new Map<string, McpUnreconciledTask>()
 
   function recordOutcomeUnknown(
     seed: z.infer<typeof seedSchema>,
@@ -496,8 +494,13 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       reason,
       recordedAt: now(),
     })
-    unreconciled.set(seed.taskId, record)
-    store.record(record)
+    try {
+      store.record(record)
+      failedMemory.delete(seed.taskId)
+    } catch (error: unknown) {
+      failedMemory.set(seed.taskId, record)
+      throw error
+    }
     options.onOutcomeUnknown?.(record)
     return record
   }
@@ -1039,7 +1042,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
 
   return {
     async callTool(tool, args, execution, timeoutMs): Promise<McpCallOutcome> {
-      const blocked = [...unreconciled.values()].find(entry => entry.rawName === tool.name)
+      const blocked = [...failedMemory.values()].find(entry => entry.rawName === tool.name)
         ?? store.hasUnreconciled(serverName, tool.name)
       if (blocked !== undefined) {
         throw new McpTaskError(
@@ -1076,12 +1079,12 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     listUnreconciledTasks(): readonly McpUnreconciledTask[] {
       const merged = new Map<string, McpUnreconciledTask>()
       for (const entry of store.list(serverName)) merged.set(entry.taskId, entry)
-      for (const [taskId, entry] of unreconciled) merged.set(taskId, entry)
+      for (const [taskId, entry] of failedMemory) merged.set(taskId, entry)
       return [...merged.values()]
     },
     clearUnreconciledTask(taskId: string): boolean {
-      const memDeleted = unreconciled.delete(taskId)
       const diskDeleted = store.clear(serverName, taskId)
+      const memDeleted = failedMemory.delete(taskId)
       return memDeleted || diskDeleted
     },
     async dispose(): Promise<void> {

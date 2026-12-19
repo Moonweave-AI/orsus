@@ -1,7 +1,7 @@
 /** Late-ENOSPC rollback tests for canonical skill create, trash, and dual-override updates. */
 
 import { existsSync, readdirSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -186,7 +186,67 @@ describe('Q02-R3 skill rollback safety under late ENOSPC', () => {
     expect(existsSync(join(skillsDir, 'gamma'))).toBe(false)
     expect(readdirSync(skillsDir).some(name => name.startsWith('.trash-tmp-'))).toBe(false)
     expect(existsSync(stagingDir)).toBe(true)
-    expect(readdirSync(stagingDir).length).toBe(1)
+    const stagedEntries = readdirSync(stagingDir)
+    expect(stagedEntries.filter(name => !name.endsWith('.orsus-trash-committed'))).toHaveLength(1)
+    expect(stagedEntries.filter(name => name.endsWith('.orsus-trash-committed'))).toHaveLength(1)
     expect(host.domain.get('skill', 'gamma' as never, admin)).toMatchObject({ trashed: true })
+  })
+
+  it('never sweeps unmarked in-flight rollback copies or unrelated entries, sweeps committed marked trash, and refuses symlink staging roots (Q02-R5-SKILL-SWEEP-ROLLBACK, Q02-R5-SKILL-STAGING-OWNERSHIP)', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const host = await setup({ skills: true })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const skillsDir = join(tempHome, 'skills')
+    const stagingDir = join(tempHome, '.skills-trash-staging')
+    await mkdir(stagingDir, { recursive: true })
+    const unrelatedFile = join(stagingDir, 'keep-unrelated.txt')
+    await writeFile(unrelatedFile, 'do not delete', 'utf8')
+    // Simulate another process's active in-flight rollback copy (no .orsus-trash-committed marker).
+    const inflightDir = join(stagingDir, 'beta-in-flight-1234')
+    await mkdir(inflightDir, { recursive: true })
+    const inflightSkill = join(inflightDir, 'SKILL.md')
+    await writeFile(inflightSkill, 'rollback copy', 'utf8')
+    // Simulate a previously committed staged trash entry whose deferred rm can now succeed.
+    const committedName = 'old-committed-5678'
+    const committedDir = join(stagingDir, committedName)
+    await mkdir(committedDir, { recursive: true })
+    await writeFile(join(committedDir, 'SKILL.md'), 'old trashed', 'utf8')
+    const committedMarker = `${committedDir}.orsus-trash-committed`
+    await writeFile(committedMarker, `${JSON.stringify({ kind: 'orsus-skill-trash', version: 1, entry: committedName })}\n`, 'utf8')
+
+    expect(await host.act('createSkill', { name: 'alpha-del', desc: ['甲', 'AlphaDel'], body: 'a', on: true }, admin))
+      .toMatchObject({ ok: true, value: 'alpha-del' })
+    expect(await host.act('deleteSkill', { id: 'alpha-del' }, admin)).toMatchObject({ ok: true })
+
+    expect(await readFile(unrelatedFile, 'utf8')).toBe('do not delete')
+    expect(await readFile(inflightSkill, 'utf8')).toBe('rollback copy')
+    expect(existsSync(committedDir)).toBe(false)
+    expect(existsSync(committedMarker)).toBe(false)
+
+    // Pre-planted symlink staging root must be refused without touching the target directory.
+    const symHome = await mkdtemp(join(tmpdir(), 'orsus-q02-r5-sym-'))
+    tempDirs.push(symHome)
+    const outsideDir = await mkdtemp(join(tmpdir(), 'orsus-q02-r5-outside-'))
+    tempDirs.push(outsideDir)
+    const outsideFile = join(outsideDir, 'precious.txt')
+    await writeFile(outsideFile, 'untouched', 'utf8')
+    await symlink(outsideDir, join(symHome, '.skills-trash-staging'))
+    const prevHome = process.env.ORSUS_HOME
+    process.env.ORSUS_HOME = symHome
+    try {
+      const symHost = await setup({ skills: true })
+      hosts.push(symHost)
+      const symAdmin = symHost.human(symHost.owner)
+      expect(await symHost.act('createSkill', { name: 'sym-skill', desc: ['软', 'Sym'], body: 's' }, symAdmin))
+        .toMatchObject({ ok: true, value: 'sym-skill' })
+      await expect(symHost.act('deleteSkill', { id: 'sym-skill' }, symAdmin))
+        .rejects.toThrow(/not a real directory/i)
+      expect(await readFile(outsideFile, 'utf8')).toBe('untouched')
+      expect(existsSync(join(symHome, 'skills', 'sym-skill', 'SKILL.md'))).toBe(true)
+    } finally {
+      process.env.ORSUS_HOME = prevHome
+    }
+    expect(existsSync(skillsDir)).toBe(true)
   })
 })

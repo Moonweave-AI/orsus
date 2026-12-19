@@ -7,9 +7,9 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
 import { ResidentId, SKILL_PLUGIN_ID, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
 import { amendWithApproval } from './charterAutonomy.ts'
@@ -40,7 +40,11 @@ const SKILL_DESCRIPTION_MAX_LENGTH = 1024
 const DISABLED_OVERRIDES_FILENAME = '.disabled.json'
 // Staging directory lives outside $ORSUS_HOME/skills so failed cleanup never exposes trashed skills to discovery.
 const TRASH_STAGING_DIRNAME = '.skills-trash-staging'
+const TRASH_COMMITTED_SUFFIX = '.orsus-trash-committed'
+const TRASH_MARKER_KIND = 'orsus-skill-trash'
 const disabledOverrideLocks = new Map<string, Promise<void>>()
+// Resolved staged directory paths owned by live in-flight delete calls; sweepTrashStaging never touches these.
+const activeTrashStagePaths = new Set<string>()
 
 async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
   const previous = disabledOverrideLocks.get(disabledFile) ?? Promise.resolve()
@@ -93,8 +97,47 @@ async function applyDisabledSkillOverrides(
   })
 }
 
-async function sweepTrashStaging(stagingRoot: string): Promise<void> {
-  if (!existsSync(stagingRoot)) return
+async function verifyStagingRoot(homeDir: string, stagingRoot: string): Promise<boolean> {
+  try {
+    const stat = await lstat(stagingRoot)
+    if (stat.isSymbolicLink() || !stat.isDirectory()) return false
+    const [realHome, realStaging] = await Promise.all([realpath(homeDir), realpath(stagingRoot)])
+    return realStaging === join(realHome, TRASH_STAGING_DIRNAME)
+  } catch (_statError: unknown) {
+    // Missing or unreadable staging root cannot be verified safe for staging or deletion.
+    return false
+  }
+}
+
+async function isCommittedTrashMarker(markerPath: string, entryName: string): Promise<boolean> {
+  try {
+    const stat = await lstat(markerPath)
+    if (stat.isSymbolicLink() || !stat.isFile()) return false
+    const parsed: unknown = JSON.parse(await readFile(markerPath, 'utf8'))
+    return typeof parsed === 'object'
+      && parsed !== null
+      && 'kind' in parsed && parsed.kind === TRASH_MARKER_KIND
+      && 'version' in parsed && parsed.version === 1
+      && 'entry' in parsed && parsed.entry === entryName
+  } catch (_markerError: unknown) {
+    // Missing, unreadable, or malformed markers leave the entry untouched.
+    return false
+  }
+}
+
+async function writeTrashCommittedMarker(stagedTrashDir: string, entryName: string): Promise<string | undefined> {
+  const markerPath = `${stagedTrashDir}${TRASH_COMMITTED_SUFFIX}`
+  try {
+    await writeFile(markerPath, `${JSON.stringify({ kind: TRASH_MARKER_KIND, version: 1, entry: entryName })}\n`, 'utf8')
+    return markerPath
+  } catch (_markerWriteError: unknown) {
+    // Without a committed marker, later sweeps intentionally leave the entry untouched rather than risking unowned data.
+    return undefined
+  }
+}
+
+async function sweepTrashStaging(homeDir: string, stagingRoot: string): Promise<void> {
+  if (!await verifyStagingRoot(homeDir, stagingRoot)) return
   let entries: string[]
   try {
     entries = await readdir(stagingRoot)
@@ -102,11 +145,33 @@ async function sweepTrashStaging(stagingRoot: string): Promise<void> {
     // Keep staging directory for a later retry when unreadable.
     return
   }
+  const resolvedRoot = resolve(stagingRoot)
+  const entrySet = new Set(entries)
   for (const name of entries) {
+    if (name.endsWith(TRASH_COMMITTED_SUFFIX)) {
+      const targetName = name.slice(0, -TRASH_COMMITTED_SUFFIX.length)
+      const markerPath = join(stagingRoot, name)
+      if (!entrySet.has(targetName) && await isCommittedTrashMarker(markerPath, targetName)) {
+        try {
+          await rm(markerPath, { force: true })
+        } catch (_rmMarkerError: unknown) {
+          // Retain orphaned marker until cleanup succeeds.
+        }
+      }
+      continue
+    }
+    const candidatePath = join(stagingRoot, name)
+    if (dirname(resolve(candidatePath)) !== resolvedRoot) continue
+    if (activeTrashStagePaths.has(resolve(candidatePath))) continue
+    const markerPath = `${candidatePath}${TRASH_COMMITTED_SUFFIX}`
+    if (!await isCommittedTrashMarker(markerPath, name)) continue
     try {
-      await rm(join(stagingRoot, name), { recursive: true, force: true })
+      const entryStat = await lstat(candidatePath)
+      if (entryStat.isSymbolicLink()) continue
+      await rm(candidatePath, { recursive: true, force: true })
+      await rm(markerPath, { force: true })
     } catch (_rmError: unknown) {
-      // Leave unremovable staged entries outside discovery for future cleanup attempts.
+      // Leave unremovable staged entries outside discovery with their committed marker for future cleanup attempts.
     }
   }
 }
@@ -940,32 +1005,53 @@ function registerSkillActions(
       await assertDisabledSkillOverridesReadable()
       const skillDir = canonicalSkillDir(id)
       const disabledFile = disabledOverridesPath()
-      const stagingRoot = join(resolveOrsusHomeDir(), TRASH_STAGING_DIRNAME)
+      const homeDir = resolveOrsusHomeDir()
+      const stagingRoot = join(homeDir, TRASH_STAGING_DIRNAME)
       const dirExisted = existsSync(skillDir)
-      const stagedTrashDir = join(stagingRoot, `${id}-${randomUUID()}`)
+      const stagedEntryName = `${id}-${randomUUID()}`
+      const stagedTrashDir = join(stagingRoot, stagedEntryName)
+      const stagedKey = resolve(stagedTrashDir)
       const overrideUpdates = skillNameSlug === id
         ? [{ slug: id, disabled: false }]
         : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
       if (dirExisted) {
         await mkdir(stagingRoot, { recursive: true })
-        await rename(skillDir, stagedTrashDir)
+        if (!await verifyStagingRoot(homeDir, stagingRoot)) {
+          throw new Error(`Skill trash staging root "${stagingRoot}" is not a real directory contained within "${homeDir}"; refusing to stage deletion.`)
+        }
+        activeTrashStagePaths.add(stagedKey)
       }
+      let markerPath: string | undefined
       try {
-        await applyDisabledSkillOverrides(overrideUpdates)
-      } catch (error: unknown) {
         if (dirExisted) {
-          await rename(stagedTrashDir, skillDir)
+          await rename(skillDir, stagedTrashDir)
         }
-        throw error
-      }
-      if (dirExisted) {
         try {
-          await rm(stagedTrashDir, { recursive: true, force: true })
-        } catch (cleanupError: unknown) {
-          ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
+          await applyDisabledSkillOverrides(overrideUpdates)
+        } catch (error: unknown) {
+          if (dirExisted) {
+            await rename(stagedTrashDir, skillDir)
+          }
+          throw error
+        }
+        if (dirExisted) {
+          markerPath = await writeTrashCommittedMarker(stagedTrashDir, stagedEntryName)
+          try {
+            const entryStat = await lstat(stagedTrashDir)
+            if (!entryStat.isSymbolicLink()) {
+              await rm(stagedTrashDir, { recursive: true, force: true })
+              if (markerPath !== undefined) await rm(markerPath, { force: true })
+            }
+          } catch (cleanupError: unknown) {
+            ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
+          }
+        }
+      } finally {
+        if (dirExisted) {
+          activeTrashStagePaths.delete(stagedKey)
         }
       }
-      await sweepTrashStaging(stagingRoot)
+      await sweepTrashStaging(homeDir, stagingRoot)
       registrar.setMeta(row.spaceId, id, {
         ...priorMeta,
         ...metaPatch,
