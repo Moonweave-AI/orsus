@@ -1128,6 +1128,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
           if (name === 'deleteSkill') {
             sawSkillDirDuringDelete = existsSync(skillDir)
             await rm(skillDir, { recursive: true, force: true })
+            await writeFile(pathMod.join(tmpHome, 'skills', '.disabled.json'), '[]\n', 'utf8')
           }
           return { ok: true }
         }),
@@ -1150,6 +1151,43 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       expect(sawSkillDirDuringDelete).toBe(false)
       expect(await readFile(notePath, 'utf8')).toBe('do-not-wipe')
       expect(existsSync(pathMod.join(skillDir, 'SKILL.md'))).toBe(false)
+      // NOTE-Q02-R7-EXT-ROLLBACK-DISABLED-ABSENT: stray .disabled.json created during rollback is removed when absent before install.
+      expect(existsSync(pathMod.join(tmpHome, 'skills', '.disabled.json'))).toBe(false)
+
+      // NOTE-Q02-R7-EXT-MULTI-SKILL-SNAP: secondary returned skill directory with pre-existing files also survives multi-item rollback.
+      const secDir = pathMod.join(tmpHome, 'skills', 'secondary-skill')
+      await mkdir(pathMod.join(secDir, 'references'), { recursive: true })
+      const secNote = pathMod.join(secDir, 'references', 'sec-note.md')
+      await writeFile(secNote, 'keep-secondary', 'utf8')
+      const wsMultiSkill = {
+        get: () => undefined,
+        act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+          if (name === 'installExtensionFromSource') {
+            await writeFile(pathMod.join(secDir, 'SKILL.md'), '---\nname: secondary-skill\n---\nnew', 'utf8')
+            return { ok: true, value: { installedSkills: [{ id: 'primary-skill' }, { id: 'secondary-skill' }] } }
+          }
+          if (name === 'deleteSkill' && input['id'] === 'secondary-skill') {
+            await rm(secDir, { recursive: true, force: true })
+          }
+          return { ok: true }
+        }),
+      }
+      const multiSkillInst = createSkillInstaller({
+        workspaceDomain: () => wsMultiSkill, configEditor: () => undefined, skills: () => undefined,
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome,
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined, grantMcpServer: async () => undefined,
+          grantSkill: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'withdrawn', zh: '已撤回' }) },
+        }),
+      })
+      await expect(multiSkillInst.install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'primary-skill', '1.0.0'), kind: 'skill', name: 'primary-skill', digest: undefined, installTarget: { spec: 'https://multi.example/skills.git' } },
+        scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+      expect(await readFile(secNote, 'utf8')).toBe('keep-secondary')
+      expect(existsSync(pathMod.join(secDir, 'SKILL.md'))).toBe(false)
     } finally {
       await rm(tmpHome, { recursive: true, force: true })
     }
