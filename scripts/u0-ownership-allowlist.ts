@@ -270,49 +270,13 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/LoadedDocument.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/LoadingIndicator.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/markdown/frontmatter-fields.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/office/FontNotice.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/pdf/PdfBody.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/TextPreview.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-right/src/client/assistant.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
   },
@@ -585,18 +549,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/experimental/client-ui-people/src/client/Org.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-session-workbench/src/client/Workbench.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/session-inspector/src/client/views/inspector.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
   },
   {
     rule: 'U0-G04',
