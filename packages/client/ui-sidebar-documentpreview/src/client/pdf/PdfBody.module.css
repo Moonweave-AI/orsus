@@ -151,7 +151,7 @@
 }
 
 .body[data-paginated] {
-  background: var(--dsx-surface);
+  background: var(--dsw-bg-surface);
 }
 
 .paginated {
@@ -171,6 +171,6 @@
   padding-inline: 12px;
   align-items: center;
   gap: 6px;
-  font: var(--dsx-type-meta);
+  font: var(--dsw-type-caption);
   font-variant-numeric: tabular-nums;
 }

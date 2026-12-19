@@ -26,7 +26,7 @@
 }
 
 .searchForm:focus-within {
-  border-color: var(--dsx-accent-fill, var(--dsw-alias-brand-primary));
+  border-color: var(--dsw-alias-brand-primary);
   background: var(--dsw-bg-canvas, var(--dsw-alias-bg-base));
 }
 
@@ -124,8 +124,8 @@
   corner-shape: round;
   font-size: 11px;
   font-weight: 600;
-  background: color-mix(in oklch, var(--dsx-accent-fill, var(--dsw-alias-brand-primary)) 15%, transparent);
-  color: var(--dsx-accent-fill, var(--dsw-alias-brand-primary));
+  background: color-mix(in oklch, var(--dsw-alias-brand-primary) 15%, transparent);
+  color: var(--dsw-alias-brand-primary);
   flex: none;
 }
 
@@ -259,9 +259,9 @@
 }
 
 .toolbarBtnActive {
-  background: color-mix(in oklch, var(--dsx-accent-fill, var(--dsw-alias-brand-primary)) 15%, transparent);
-  border-color: color-mix(in oklch, var(--dsx-accent-fill, var(--dsw-alias-brand-primary)) 35%, transparent);
-  color: var(--dsx-accent-fill, var(--dsw-alias-brand-primary));
+  background: color-mix(in oklch, var(--dsw-alias-brand-primary) 15%, transparent);
+  border-color: color-mix(in oklch, var(--dsw-alias-brand-primary) 35%, transparent);
+  color: var(--dsw-alias-brand-primary);
 }
 
 .iconBtn {
@@ -356,7 +356,7 @@
 }
 
 .fileRow[data-selected='true'] {
-  background: color-mix(in oklch, var(--dsx-accent-fill, var(--dsw-alias-brand-primary)) 14%, transparent);
+  background: color-mix(in oklch, var(--dsw-alias-brand-primary) 14%, transparent);
 }
 
 .fileSelectBtn {
@@ -473,7 +473,7 @@
 }
 
 .diffRowSelected {
-  outline: 1px solid var(--dsx-accent-fill, var(--dsw-alias-brand-primary));
+  outline: 1px solid var(--dsw-alias-brand-primary);
 }
 
 .lineNo {
@@ -613,7 +613,7 @@
 }
 
 .treeItem[data-selected='true'] {
-  background: color-mix(in oklch, var(--dsx-accent-fill, var(--dsw-alias-brand-primary)) 15%, transparent);
+  background: color-mix(in oklch, var(--dsw-alias-brand-primary) 15%, transparent);
 }
 
 .treeLabel {
@@ -766,7 +766,7 @@
   border: 1px solid var(--dsw-border-default);
   background: var(--dsw-bg-elevated);
   color: var(--dsw-text-1);
-  box-shadow: var(--dsw-elevation-panel, var(--dsx-elevation-dialog));
+  box-shadow: var(--dsw-elevation-panel);
   backdrop-filter: blur(18px);
   -webkit-app-region: no-drag;
 }
