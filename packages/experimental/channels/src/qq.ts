@@ -48,6 +48,121 @@ const C2C_MESSAGE_CREATE = 'C2C_MESSAGE_CREATE'
 
 /** Largest `msg_seq` the API accepts is a 32-bit integer; sequence numbers wrap below this bound. */
 const MAX_MSG_SEQ = 2_147_483_000
+const DEFAULT_MAX_PENDING_INGEST = 256
+const DEFAULT_DEDUP_TTL_SECONDS = 24 * 60 * 60
+const DEFAULT_DEDUP_MAX_ENTRIES = 10_000
+const DEFAULT_RATE_LIMIT_RETRIES = 2
+const DEFAULT_RETRY_BASE_DELAY_MS = 100
+const QQ_RATE_LIMIT_CODES = new Set([40034100, 504012, 504013])
+
+/** Monotonic `msg_seq` generator that survives restarts and clock skew when backed by durable storage. */
+export interface QqSequenceStore {
+  /**
+   * Allocate the next strictly increasing `msg_seq` for one passive-reply target.
+   * @param msgId - inbound message id being answered.
+   * @param nowSeconds - current Unix epoch seconds.
+   * @returns positive integer strictly less than `MAX_MSG_SEQ`.
+   */
+  next(msgId: string, nowSeconds: number): number
+}
+
+/** Persistent or bounded in-memory deduplication store keyed by QQ `messageId`. */
+export interface QqDedupStore {
+  /**
+   * Check whether a `messageId` is already recorded and unexpired.
+   * @param messageId - QQ event message id.
+   * @param nowMs - current Unix epoch milliseconds.
+   * @returns `true` when the message should be suppressed as a duplicate.
+   */
+  has(messageId: string, nowMs: number): boolean
+  /**
+   * Record a `messageId` until `expiresAtMs`.
+   * @param messageId - QQ event message id.
+   * @param expiresAtMs - expiration timestamp in Unix epoch milliseconds.
+   */
+  add(messageId: string, expiresAtMs: number): void
+  /**
+   * Forget a `messageId` after a transient unexpected admission failure so platform retries can succeed.
+   * @param messageId - QQ event message id.
+   */
+  delete(messageId: string): void
+}
+
+function createMemorySequenceStore(initialNowSeconds: number): QqSequenceStore {
+  const perMessage = new Map<string, number>()
+  let lastGlobal = Math.max(0, initialNowSeconds)
+  return {
+    next(msgId: string, nowSeconds: number): number {
+      const prev = perMessage.get(msgId) ?? lastGlobal
+      const candidate = Math.max(0, prev, nowSeconds)
+      const nextValue = (candidate % MAX_MSG_SEQ) + 1
+      lastGlobal = nextValue
+      perMessage.set(msgId, nextValue)
+      if (perMessage.size > DEFAULT_DEDUP_MAX_ENTRIES) {
+        const oldest = perMessage.keys().next().value
+        if (oldest !== undefined) perMessage.delete(oldest)
+      }
+      return nextValue
+    },
+  }
+}
+
+function createMemoryDedupStore(maxEntries: number, clock: Clock): QqDedupStore {
+  const seen = new Map<string, number>()
+  const prune = (nowMs: number): void => {
+    for (const [id, expiresAt] of seen) {
+      if (expiresAt <= nowMs) seen.delete(id)
+    }
+    while (seen.size >= maxEntries) {
+      const oldest = seen.keys().next().value
+      if (oldest === undefined) break
+      seen.delete(oldest)
+    }
+  }
+  return {
+    has(messageId: string, nowMs: number): boolean {
+      const expiresAt = seen.get(messageId)
+      if (expiresAt === undefined) return false
+      if (expiresAt <= nowMs) {
+        seen.delete(messageId)
+        return false
+      }
+      return true
+    },
+    add(messageId: string, expiresAtMs: number): void {
+      if (!seen.has(messageId) && seen.size >= maxEntries) prune(clock.now().getTime())
+      seen.delete(messageId)
+      seen.set(messageId, expiresAtMs)
+    },
+    delete(messageId: string): void {
+      seen.delete(messageId)
+    },
+  }
+}
+
+function parseQqErrorCode(body: string): number | undefined {
+  const parsed = parseJson(body)
+  if (typeof parsed !== 'object' || parsed === null || !('code' in parsed)) return undefined
+  return typeof parsed.code === 'number' && Number.isInteger(parsed.code) ? parsed.code : undefined
+}
+
+function waitWithClock(clock: Clock, delayMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new ChannelError('QQ message send was aborted during retry backoff', 'CHANNEL_SEND_FAILED'))
+      return
+    }
+    const onAbort = (): void => {
+      clock.clearTimeout(timer)
+      reject(new ChannelError('QQ message send was aborted during retry backoff', 'CHANNEL_SEND_FAILED'))
+    }
+    const timer = clock.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 /** Dependencies of {@link createQqAdapter}. */
 export interface QqAdapterOptions {
@@ -57,8 +172,16 @@ export interface QqAdapterOptions {
   readonly credentials: CredentialSource
   /** Sends the token and message requests. */
   readonly http: ChannelHttpClient
-  /** Time source for the request timeout and the message sequence. */
+  /** Time source for the request timeout, retry backoff, and the message sequence. */
   readonly clock: Clock
+  /** Optional persistent monotonic `msg_seq` store; defaults to an in-memory monotonic counter. */
+  readonly sequenceStore?: QqSequenceStore
+  /** Optional unbind/revocation check; returning `false` refuses outbound sends before reading credentials. */
+  readonly isActive?: () => boolean
+  /** Maximum retries on HTTP 429 or QQ rate-limit codes (`40034100`, `504012`, `504013`); defaults to `2`. */
+  readonly maxRateLimitRetries?: number
+  /** Base exponential backoff delay in milliseconds for rate-limit retries; defaults to `100`. */
+  readonly retryBaseDelayMs?: number
 }
 
 const tokenResponseSchema = z.object({ access_token: z.string().min(1) })
@@ -66,18 +189,23 @@ const sendResponseSchema = z.object({ id: z.string().min(1) })
 
 /**
  * Create the QQ bot adapter.
- * @param options - settings, credentials, HTTP client, and clock.
+ * @param options - settings, credentials, HTTP client, clock, and optional sequence/revocation/retry policies.
  * @returns an adapter whose `send` posts a passive reply to the C2C message that the thread last received.
  */
 export function createQqAdapter(options: QqAdapterOptions): ChannelAdapter {
   const { config, credentials, http, clock } = options
-  let sequence = Math.floor(clock.now().getTime() / 1000)
+  const sequences = options.sequenceStore ?? createMemorySequenceStore(Math.floor(clock.now().getTime() / 1000))
+  const maxRetries = Math.max(0, options.maxRateLimitRetries ?? DEFAULT_RATE_LIMIT_RETRIES)
+  const retryBaseDelayMs = Math.max(0, options.retryBaseDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS)
   return {
     id: QQ_ADAPTER_ID,
     kind: 'qq',
     maxTextLength: QQ_MAX_TEXT_LENGTH,
     describe: () => 'QQ bot',
     async send(delivery: ChannelDelivery, signal: AbortSignal): Promise<ChannelReceipt> {
+      if (options.isActive?.() === false) {
+        throw new ChannelError('QQ bot adapter is unbound', 'CHANNEL_CREDENTIAL_UNAVAILABLE')
+      }
       if (delivery.inReplyTo === undefined) {
         throw new ChannelError('QQ replies answer a received message and need its id', 'CHANNEL_SEND_FAILED')
       }
@@ -98,27 +226,44 @@ export function createQqAdapter(options: QqAdapterOptions): ChannelAdapter {
       if (tokenResponse.status !== 200 || !token.success) {
         throw new ChannelError(`QQ access token request was refused with HTTP status ${tokenResponse.status}`, 'CHANNEL_SEND_FAILED')
       }
-      sequence = sequence % MAX_MSG_SEQ + 1
-      const response = await requestPlatform({
-        http,
-        clock,
-        timeoutMs: config.requestTimeoutMs,
-        failure: 'QQ message send did not complete',
-      }, {
-        url: `${config.apiBaseUrl}/v2/users/${encodeURIComponent(delivery.recipient.externalId)}/messages`,
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `QQBot ${token.data.access_token}`,
-          'x-union-appid': appId,
-        },
-        body: JSON.stringify({ content: delivery.text, msg_type: 0, msg_id: delivery.inReplyTo, msg_seq: sequence }),
-      }, signal)
-      const parsed = sendResponseSchema.safeParse(parseJson(response.body))
-      if (response.status !== 200 || !parsed.success) {
+      const nowSeconds = Math.floor(clock.now().getTime() / 1000)
+      const msgSeq = sequences.next(delivery.inReplyTo, nowSeconds)
+      for (let attempt = 0; ; attempt += 1) {
+        if (options.isActive?.() === false) {
+          throw new ChannelError('QQ bot adapter is unbound', 'CHANNEL_CREDENTIAL_UNAVAILABLE')
+        }
+        const response = await requestPlatform({
+          http,
+          clock,
+          timeoutMs: config.requestTimeoutMs,
+          failure: 'QQ message send did not complete',
+        }, {
+          url: `${config.apiBaseUrl}/v2/users/${encodeURIComponent(delivery.recipient.externalId)}/messages`,
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `QQBot ${token.data.access_token}`,
+            'x-union-appid': appId,
+          },
+          body: JSON.stringify({ content: delivery.text, msg_type: 0, msg_id: delivery.inReplyTo, msg_seq: msgSeq }),
+        }, signal)
+        const parsed = sendResponseSchema.safeParse(parseJson(response.body))
+        if (response.status === 200 && parsed.success) {
+          return { messageId: `${delivery.recipient.externalId}:${parsed.data.id}` }
+        }
+        const errCode = parseQqErrorCode(response.body)
+        const rateLimited = response.status === 429 || (errCode !== undefined && QQ_RATE_LIMIT_CODES.has(errCode))
+        if (rateLimited && attempt < maxRetries) {
+          const delayMs = retryBaseDelayMs * (2 ** attempt)
+          if (delayMs > 0) await waitWithClock(clock, delayMs, signal)
+          continue
+        }
+        if (rateLimited) {
+          const detail = errCode === undefined ? `HTTP status ${response.status}` : `HTTP status ${response.status}, code ${errCode}`
+          throw new ChannelError(`QQ message send was rate limited (${detail})`, 'CHANNEL_SEND_FAILED')
+        }
         throw new ChannelError(`QQ message send was refused with HTTP status ${response.status}`, 'CHANNEL_SEND_FAILED')
       }
-      return { messageId: `${delivery.recipient.externalId}:${parsed.data.id}` }
     },
   }
 }
@@ -140,6 +285,16 @@ export interface QqWebhookOptions {
   readonly ingest: (adapter: string, message: InboundChannelMessage) => Promise<unknown>
   /** Receives refusals and failures; no entry carries message text or a secret. */
   readonly logger: ChannelLogger
+  /** Optional persistent deduplication store; defaults to a bounded in-memory TTL store. */
+  readonly dedupStore?: QqDedupStore
+  /** Deduplication retention window in seconds; defaults to `86400`. */
+  readonly dedupTtlSeconds?: number
+  /** Maximum queued/in-flight async admissions before returning HTTP `503`; defaults to `256`. */
+  readonly maxPendingIngest?: number
+  /** Optional unbind/revocation check; returning `false` refuses challenges and callbacks with HTTP `503`. */
+  readonly isActive?: () => boolean
+  /** Optional completion callback for async admission monitoring in hosts and tests. */
+  readonly onAsyncSettled?: (result: { readonly messageId: string; readonly status: 'admitted' | 'rejected' | 'error' }) => void
 }
 
 const payloadSchema = z.object({
@@ -187,8 +342,78 @@ function inboundOf(data: unknown): InboundChannelMessage | undefined {
 export function createQqWebhook(
   options: QqWebhookOptions,
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
+  const dedup = options.dedupStore ?? createMemoryDedupStore(DEFAULT_DEDUP_MAX_ENTRIES, options.clock)
+  const dedupTtlMs = Math.max(1, options.dedupTtlSeconds ?? DEFAULT_DEDUP_TTL_SECONDS) * 1000
+  const maxPending = Math.max(1, options.maxPendingIngest ?? DEFAULT_MAX_PENDING_INGEST)
+  let pendingCount = 0
+  let queue: Promise<void> = Promise.resolve()
+
+  const safeWarn = (message: string): void => {
+    try {
+      options.logger.warn(message)
+    } catch (_loggerError) {
+      // Logger failures must never stall the async admission queue or leak pending slots.
+    }
+  }
+
+  const safeDeleteDedup = (messageId: string): void => {
+    try {
+      dedup.delete(messageId)
+    } catch (_dedupError) {
+      safeWarn('channels: qq dedup release failed (unexpected error)')
+    }
+  }
+
+  const notifySettled = (messageId: string, status: 'admitted' | 'rejected' | 'error'): void => {
+    if (options.onAsyncSettled === undefined) return
+    try {
+      options.onAsyncSettled({ messageId, status })
+    } catch (_callbackError) {
+      safeWarn('channels: qq async settlement callback failed (unexpected error)')
+    }
+  }
+
+  const enqueueIngest = (message: InboundChannelMessage, nowMs: number): boolean => {
+    if (dedup.has(message.messageId, nowMs)) return true
+    if (pendingCount >= maxPending) return false
+    dedup.add(message.messageId, nowMs + dedupTtlMs)
+    pendingCount += 1
+    const run = async (): Promise<void> => {
+      let status: 'admitted' | 'rejected' | 'error' = 'error'
+      try {
+        if (options.isActive?.() === false) {
+          safeDeleteDedup(message.messageId)
+          safeWarn('channels: qq webhook skipped (adapter unbound)')
+          status = 'rejected'
+        } else {
+          await options.ingest(QQ_ADAPTER_ID, message)
+          status = 'admitted'
+        }
+      } catch (error) {
+        if (
+          error instanceof ChannelError
+          && (error.code === 'CHANNEL_MESSAGE_REJECTED' || error.code === 'CHANNEL_MESSAGE_INVALID')
+        ) {
+          status = 'rejected'
+          safeWarn(`channels: qq message was not admitted (${error.code})`)
+        } else {
+          // Transient errors (including retryable ChannelError codes) free dedup so QQ retries can recover.
+          status = 'error'
+          safeDeleteDedup(message.messageId)
+          safeWarn(`channels: qq webhook failed (${error instanceof ChannelError ? error.code : 'unexpected error'})`)
+        }
+      } finally {
+        pendingCount -= 1
+      }
+      notifySettled(message.messageId, status)
+    }
+    queue = queue.then(run, run)
+    return true
+  }
+
   return (request, response) => guardWebhook('qq', options.logger, response, async () => {
     requireMethod(request, response, 'POST')
+    if (options.isActive?.() === false) throw new HttpRefusal(503, 'QQ bot adapter is unbound')
     const secret = await options.credentials.resolve(options.config.appSecretCredential)
     if (secret === undefined || secret.value === '') throw new HttpRefusal(503, 'QQ bot secret is unavailable')
     const keys = qqKeyPairFromSecret(secret.value)
@@ -220,7 +445,9 @@ export function createQqWebhook(
     if (!payload.success) throw new HttpRefusal(400, 'request body is not a QQ callback')
     if (payload.data.op === OP_DISPATCH && payload.data.t === C2C_MESSAGE_CREATE) {
       const message = inboundOf(payload.data.d)
-      if (message !== undefined) await options.ingest(QQ_ADAPTER_ID, message)
+      if (message !== undefined && !enqueueIngest(message, now)) {
+        throw new HttpRefusal(503, 'QQ inbound queue is full')
+      }
     }
     respondJson(response, 200, { op: OP_CALLBACK_ACK, d: 0 })
   })

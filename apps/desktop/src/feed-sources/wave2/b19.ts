@@ -391,16 +391,21 @@ function icloudScript(guid: string): string {
   return `(async () => {
     const build = document.documentElement.getAttribute('data-cw-private-build-number') || ''
     const master = document.documentElement.getAttribute('data-cw-private-mastering-number') || build
-    const setup = await fetch('https://setup.icloud.com/setup/ws/1/validate', { credentials: 'include' })
+    const setup = await fetch('https://setup.icloud.com/setup/ws/1/validate', { credentials: 'include', redirect: 'error' })
     if (!setup.ok) return { error: 'http', status: setup.status }
     const account = await setup.json()
     const dsInfo = account && account.dsInfo
     const mail = account && account.webservices && account.webservices.mail
     const dsid = dsInfo && (typeof dsInfo.dsid === 'string' || typeof dsInfo.dsid === 'number') ? String(dsInfo.dsid) : ''
     const mailUrl = mail && typeof mail.url === 'string' ? mail.url : ''
-    if (!dsid || !mailUrl.startsWith('https://') || !mailUrl.includes('.icloud.com')) return { error: 'session' }
-    const response = await fetch(mailUrl.replace(/\\/$/, '') + '/wm/message?clientBuildNumber=' + encodeURIComponent(build) + '&clientMasteringNumber=' + encodeURIComponent(master) + '&dsid=' + encodeURIComponent(dsid), {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+    let parsedMail
+    try { parsedMail = new URL(mailUrl) } catch (_urlError) { return { error: 'session' } }
+    if (!dsid || parsedMail.protocol !== 'https:' || !parsedMail.hostname.endsWith('.icloud.com') || parsedMail.hostname.length <= '.icloud.com'.length || parsedMail.username !== '' || parsedMail.password !== '') {
+      return { error: 'session' }
+    }
+    const mailBase = parsedMail.origin + parsedMail.pathname.replace(/\\/$/, '')
+    const response = await fetch(mailBase + '/wm/message?clientBuildNumber=' + encodeURIComponent(build) + '&clientMasteringNumber=' + encodeURIComponent(master) + '&dsid=' + encodeURIComponent(dsid), {
+      method: 'POST', credentials: 'include', redirect: 'error', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: '1', method: 'list', params: { guid: '${guid}', sorttype: '1', sortorder: '1', requesttype: 'folder', count: 20, truncate: true } }),
     })
     const text = await response.text()
