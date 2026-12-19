@@ -186,7 +186,8 @@ function channelIdOf(c: CommsContext, item: HumanInboxItem): string | undefined 
   return undefined
 }
 
-const INTERNAL_SECTIONS: ReadonlySet<string> = new Set(['resident-lifecycle'])
+// Resident lifecycle approval drafts remain visible in Workspace Inbox so humans can inspect and decide them normally.
+const INTERNAL_SECTIONS: ReadonlySet<string> = new Set()
 const RUNTIME_APPROVAL_SECTIONS: ReadonlySet<string> = new Set(['approvals', 'autonomy', 'workspace-action'])
 
 function domainRefsOf(item: HumanInboxItem): {

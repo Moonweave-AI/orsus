@@ -410,9 +410,9 @@ describe('plugin installer install', () => {
         name: '@moonweaveai/orsus-mcp-client',
         config: { transport: 'streamable-http', serverName: 'linear', url: 'https://mcp.linear.app/mcp', failOnStartupError: false },
       }])
-      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1', { approverId: 'owner-1', residentId: mcpReq.agent.id })
+      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1', { approverId: 'owner-1', sessionId: mcpReq.agent.id })
 
-      // Q02-07 & Q02-11 & Q02-13: refuse missing approver, unpersisted standalone MCP, and schemeless URLs.
+      // Q02-07/11/13 & Q02-R2-HTTP: refuse missing approver, unpersisted MCP, non-loopback HTTP, and invalid schemes.
       const unapprovedMcp: InstallRequest = { entry: mcpEntry, scope: 'agent', agent: mcpReq.agent }
       await expect(standalone.install(unapprovedMcp, new AbortController().signal))
         .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
@@ -430,10 +430,19 @@ describe('plugin installer install', () => {
       })
       await expect(unpersisted.install(mcpReq, new AbortController().signal))
         .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_UNSUPPORTED' })
-      for (const badSpec of ['javascript:foo', 'data:text/plain,x', 'http:foo', 'mailto:x']) {
+      for (const badSpec of ['javascript:foo', 'data:text/plain,x', 'http:foo', 'mailto:x', 'x:foo', 'http://example.org/mcp']) {
         const badEntry: CapabilityEntry = { ...mcpEntry, installTarget: { spec: badSpec } }
         expect(() => standalone.preview(requestOf('agent', badEntry)))
           .toThrow(expect.objectContaining({ code: 'CAPABILITY_INSTALL_UNSUPPORTED' }))
+      }
+      for (const okSpec of [
+        'https://mcp.example/mcp',
+        'http://127.0.0.1:8080/mcp',
+        'http://localhost:8080/mcp',
+        'http://[::1]:8080/mcp',
+      ]) {
+        const okEntry: CapabilityEntry = { ...mcpEntry, installTarget: { spec: okSpec } }
+        expect(standalone.preview(requestOf('agent', okEntry)).changes.length).toBeGreaterThan(0)
       }
     })
 
@@ -476,7 +485,7 @@ describe('plugin installer install', () => {
         expect(diskContent).toContain('enabled: true')
         expect(diskContent).toContain('# Checklist\nRun tests.')
         expect(reloaded).toContain(diskPath)
-        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1', { approverId: 'owner-1', residentId: skillReq.agent.id })
+        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1', { approverId: 'owner-1', sessionId: skillReq.agent.id })
       } finally {
         await rm(tempHome, { recursive: true, force: true })
       }

@@ -6,7 +6,8 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/extension-normalizer
  */
 
-import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { lstat, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
@@ -20,7 +21,8 @@ import {
   stringRecordField, type Catalog, type ExtensionDomainCategory,
 } from './plugins.ts'
 import {
-  KV_SKILL_BODY_MAX, SKILL_BODY_MAX, disabledOverridesPath, formatCanonicalSkillMarkdown,
+  KV_SKILL_BODY_MAX, SKILL_BODY_MAX, assertDisabledSkillOverridesReadable, canonicalSkillDir,
+  disabledOverridesPath, formatCanonicalSkillMarkdown, removeCanonicalSkillDir,
   resolveOrsusHomeDir, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
   writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
@@ -1745,6 +1747,11 @@ async function installNormalizedSkills(
         approvedBy: actor.id,
       })
 
+    // Validate disabled overrides before mutating SKILL.md, and roll back disk state if override writing fails.
+    await assertDisabledSkillOverridesReadable(orsusHome)
+    const skillDir = canonicalSkillDir(plan.slug, orsusHome)
+    const existingSkillFile = join(skillDir, 'SKILL.md')
+    const priorSkillText = existsSync(existingSkillFile) ? await readFile(existingSkillFile, 'utf8') : undefined
     const written = await writeCanonicalSkillFile({
       slug: plan.slug,
       description: plan.description,
@@ -1757,7 +1764,13 @@ async function installNormalizedSkills(
       approvedBy: actor.id,
     }, orsusHome)
     const skillPath = written.path
-    await writeDisabledSkillOverride(plan.slug, false, orsusHome)
+    try {
+      await writeDisabledSkillOverride(plan.slug, false, orsusHome)
+    } catch (error: unknown) {
+      if (priorSkillText !== undefined) await writeFile(existingSkillFile, priorSkillText, 'utf8')
+      else await removeCanonicalSkillDir(plan.slug, orsusHome)
+      throw error
+    }
 
     // Notify local filesystem skill providers immediately so both Work Sessions and Residents observe the new skill without waiting.
     const emitter = ctx as { emit(name: string, ...args: unknown[]): void }

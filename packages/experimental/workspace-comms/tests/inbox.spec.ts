@@ -306,4 +306,30 @@ describe('inbox kind', () => {
       targetHref: `orsus://inbox/${domainItemId}`,
     })
   })
+
+  it('surfaces resident-lifecycle drafts in Inbox list/get/resolve and allows human approval (Q02-R2-GRANT-COMPLETION)', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const draftId = await post(host, {
+      kind: 'draft',
+      section: 'resident-lifecycle',
+      from: { kind: 'human', principal: host.owner },
+      title: 'Grant capability to Ada',
+      body: 'resident:update:res-1:1:abc',
+      basis: { trigger: 'resident:update:res-1:1:abc' },
+    })
+    expect(host.domain.get('inbox', draftId as never, actor)).toMatchObject({
+      id: draftId,
+      kind: 'decision',
+      section: 'resident-lifecycle',
+      status: 'open',
+    })
+    expect(host.domain.query('inbox', {}, actor).items.map(item => item.id)).toContain(draftId)
+    expect(host.domain.resolveEntityRef('inbox', 'Grant capability to Ada', actor)).toMatchObject({
+      status: 'exact',
+      id: draftId,
+    })
+    expect((await host.act(actor, 'allowRequest', { id: draftId, scope: 'once' })).ok).toBe(true)
+    expect(host.domain.get('inbox', draftId as never, actor)).toMatchObject({ status: 'allowed' })
+  })
 })

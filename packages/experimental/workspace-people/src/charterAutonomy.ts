@@ -9,10 +9,9 @@ import {
   type AgentCapabilityConfig, type AutonomyMode, type CharterEnvironment, type PluginPermission, type ResidentView,
 } from '@moonweaveai/orsus-experimental-resident'
 import {
-  agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, charterAmendmentDigest, DIRECT_HUMAN_GRANT_PREFIX,
+  agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, charterAmendmentDigest,
   type AgentPluginPermission,
 } from '@moonweaveai/orsus-experimental-resident-profile-controller'
-import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SemanticField, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -305,9 +304,10 @@ function isDirectHumanManager(ctx: PeopleContext, actor: CharterApprovalCaller, 
 /**
  * Amend an agent's charter without ever synthesizing a Human Inbox approval.
  * A verified direct human manager (`actor.kind === 'human'` and active owner/admin in `spaceRegistry`) delegates to
- * `ctx.agentManagement.amendCharter` when mounted (or passes a non-Inbox `direct-human:` grant to
- * `ctx.residents.amendCharter`). Non-human callers (agents, background jobs, startup migrations) require a genuine
- * pre-existing human-approved Inbox draft matching this revision; otherwise an open draft is posted and an error is thrown.
+ * `ctx.agentManagement.amendCharter` when mounted, or acquires and releases a digest-bound grant from the
+ * `directHumanGrants` service, throwing fail-closed when neither is mounted. Non-human callers (agents, background
+ * jobs, startup migrations) require a genuine pre-existing human-approved Inbox draft matching this revision;
+ * otherwise an open draft is posted and an error is thrown.
  * @param ctx - Host services.
  * @param agent - the agent as read now.
  * @param actor - verified caller authorizing the protected charter fields.
@@ -334,13 +334,26 @@ export async function amendWithApproval(
       )
       return
     }
-    await ctx.residents.amendCharter(
-      agent.id,
-      amendment,
-      agent.charterRevision,
-      { kind: 'human', principal: actor.id, at: new Date(), requestId: `${DIRECT_HUMAN_GRANT_PREFIX}${randomUUID()}` },
-    )
-    return
+    const grantsRaw: unknown = (ctx as { get?(key: string): unknown }).get?.('directHumanGrants')
+    if (typeof grantsRaw === 'object' && grantsRaw !== null && 'issue' in grantsRaw && typeof grantsRaw.issue === 'function') {
+      const store = grantsRaw as {
+        issue(
+          principal: string,
+          trigger: string,
+        ): { readonly ref: Parameters<PeopleContext['residents']['amendCharter']>[3]; readonly release: () => void }
+      }
+      const grant = store.issue(
+        actor.id,
+        agentApprovalTrigger('update', agent.id, agent.charterRevision, charterAmendmentDigest(amendment)),
+      )
+      try {
+        await ctx.residents.amendCharter(agent.id, amendment, agent.charterRevision, grant.ref)
+      } finally {
+        grant.release()
+      }
+      return
+    }
+    throw new Error(`Direct human charter amendment for '${agent.id}' requires agentManagement or directHumanGrants service.`)
   }
   const human = { kind: 'human' as const, principal: approverId }
   const amendmentDigest = charterAmendmentDigest(amendment)

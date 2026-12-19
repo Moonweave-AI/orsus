@@ -209,6 +209,18 @@ function parseDisabledListStrict(raw: string, path: string): Set<string> {
 }
 
 /**
+ * Validate `$ORSUS_HOME/skills/.disabled.json` strictly without mutating disk so callers fail closed before changing
+ * canonical `SKILL.md` files or directories.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns validated set of disabled skill names (empty when `.disabled.json` does not exist).
+ */
+export async function assertDisabledSkillOverridesReadable(orsusHome?: string): Promise<Set<string>> {
+  const path = disabledOverridesPath(orsusHome)
+  if (!existsSync(path)) return new Set<string>()
+  return parseDisabledListStrict(await readFile(path, 'utf8'), path)
+}
+
+/**
  * Update `$ORSUS_HOME/skills/.disabled.json` to mark one skill disabled or re-enabled.
  * Fails closed when an existing `.disabled.json` is unreadable or malformed so prior disables are never erased.
  * @param skillSlug - skill name/slug to toggle.
@@ -839,9 +851,12 @@ function registerSkillActions(
     const overrideKey = options.builtinOverride === true ? id : skillNameSlug
 
     if (options.builtinOverride === true) {
+      await assertDisabledSkillOverridesReadable()
       await writeDisabledSkillOverride(overrideKey, !active)
       emitSkillFilesystemReload(ctx, disabledOverridesPath())
     } else if (storedRow.trashed === true) {
+      // Validate overrides before removing the canonical directory so corrupt state leaves disk untouched.
+      await assertDisabledSkillOverridesReadable()
       registrar.setMeta(row.spaceId, id, {
         ...priorMeta,
         ...metaPatch,
@@ -854,6 +869,8 @@ function registerSkillActions(
       emitSkillFilesystemReload(ctx, canonicalSkillDir(id))
       emitSkillFilesystemReload(ctx, disabledOverridesPath())
     } else {
+      // Validate overrides before writing SKILL.md so corrupt state cannot produce a partial canonical write.
+      await assertDisabledSkillOverridesReadable()
       const category = metaPatch?.category ?? priorMeta?.category ?? classifyExtensionCategory({
         id,
         name: `${storedRow.name[0]} ${storedRow.name[1]}`,
@@ -874,6 +891,9 @@ function registerSkillActions(
             keywords: ['skill'],
           })
       const frontmatterDesc = storedRow.desc[1].trim() || storedRow.desc[0].trim() || storedRow.name[1].trim() || id
+      const skillFile = join(canonicalSkillDir(id), 'SKILL.md')
+      const hadSkillFile = existsSync(skillFile)
+      const priorSkillText = hadSkillFile ? await readFile(skillFile, 'utf8') : undefined
       const written = await writeCanonicalSkillFile({
         slug: id,
         description: frontmatterDesc,
@@ -885,8 +905,15 @@ function registerSkillActions(
         version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
         approvedBy: storedRow.by,
       })
-      await writeDisabledSkillOverride(id, !active)
-      if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, !active)
+      try {
+        await writeDisabledSkillOverride(id, !active)
+        if (skillNameSlug !== id) await writeDisabledSkillOverride(skillNameSlug, !active)
+      } catch (error: unknown) {
+        if (priorSkillText !== undefined) await writeFile(skillFile, priorSkillText, 'utf8')
+        else await removeCanonicalSkillDir(id)
+        emitSkillFilesystemReload(ctx, written.path)
+        throw error
+      }
       registrar.setMeta(row.spaceId, id, {
         category,
         tags,

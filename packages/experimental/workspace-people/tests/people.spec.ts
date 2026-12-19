@@ -418,7 +418,7 @@ describe('autonomy', () => {
   const ASK = AUTONOMY_VECTORS.ask
 
   it('sets an agent override to the full, auto, or ask vector, clears it to the default, and undoes each step', async () => {
-    const { act, undo, domain, human, owner, residents, amendCharter } = await fixture()
+    const { act, undo, domain, human, owner, residents, amendCharter, issuedGrants } = await fixture()
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
     const full = await act('setAutonomy', { agent: 'ask', autonomy: 'full' }, human(owner))
     expect(full.ok).toBe(true)
@@ -426,6 +426,8 @@ describe('autonomy', () => {
     const auditArg = (amendCharter.mock.calls.at(-1) as readonly unknown[])[3] as { kind: string; principal: string; requestId: string }
     expect(auditArg).toMatchObject({ kind: 'human', principal: owner })
     expect(auditArg.requestId).toMatch(/^direct-human:/)
+    expect(issuedGrants.length).toBeGreaterThan(0)
+    expect(issuedGrants.every(grant => grant.released)).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
     expect((await undo(full, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
@@ -439,6 +441,26 @@ describe('autonomy', () => {
     const inherited = await act('setAutonomy', { agent: 'ask', autonomy: null }, human(owner))
     expect(inherited.ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
+  })
+
+  it('fails closed instead of forging a direct-human grant when neither agentManagement.amendCharter nor directHumanGrants is mounted', async () => {
+    const { amendWithApproval } = await import('../src/charterAutonomy.ts')
+    const { ctx, owner, residents, amendCharter } = await fixture()
+    const target = residents.get('ask')!
+    const strippedCtx = {
+      spaceRegistry: ctx.spaceRegistry,
+      residents: ctx.residents,
+      humanInbox: ctx.humanInbox,
+      get: () => undefined,
+    }
+    const priorCalls = amendCharter.mock.calls.length
+    await expect(amendWithApproval(
+      strippedCtx as never,
+      target as never,
+      { kind: 'human', id: owner, spaceId: target.charter.personaPage.spaceId },
+      { autonomy: FULL },
+    )).rejects.toThrow(/requires agentManagement or directHumanGrants service/i)
+    expect(amendCharter.mock.calls.length).toBe(priorCalls)
   })
 
   it('normalizes legacy persisted autonomy strings into ask, auto, or full', async () => {

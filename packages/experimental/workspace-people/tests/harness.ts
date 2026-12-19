@@ -226,6 +226,17 @@ export async function setup(options: {
     archive: vi.fn((id: string) => { residents.get(id)!.state = 'archived'; return Promise.resolve({ residentId: id, status: 'archived', revoked: [] }) }),
     restore: vi.fn((id: string) => { residents.get(id)!.state = 'active'; return Promise.resolve({ residentId: id, regrant: [] }) }),
   }
+  const issuedGrants: Array<{ readonly principal: string; readonly trigger: string; readonly requestId: string; released: boolean }> = []
+  ctx.provide('directHumanGrants' as never, {
+    issue(principal: string, trigger: string) {
+      const entry = { principal, trigger, requestId: `direct-human:${issuedGrants.length + 1}`, released: false }
+      issuedGrants.push(entry)
+      return {
+        ref: { kind: 'human' as const, principal, at: new Date(), requestId: entry.requestId },
+        release: () => { entry.released = true },
+      }
+    },
+  } as never)
   ctx.provide('agentManagement', {
     create: (_: unknown, request: Parameters<typeof lifecycle.create>[0]) => lifecycle.create(request),
     update: (_: unknown, request: Parameters<typeof lifecycle.update>[0]) => lifecycle.update(request),
@@ -307,7 +318,7 @@ export async function setup(options: {
     return ctx.workspaceDomain.undo(result.undo.id, actor)
   }
   return {
-    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, amendCharter,
+    ctx, registry, space, owner, allowances, admin, member, guest, residents, resident, lifecycle, amendCharter, issuedGrants,
     emitResidentChange, frozen, changes, human, agent, act, undo, clock,
     domain: ctx.workspaceDomain, manager, bundles, servers, reconnect, oauthOf, inbox, registered,
   }

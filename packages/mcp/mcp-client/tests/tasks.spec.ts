@@ -397,4 +397,118 @@ describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
     writeFileSync(file, '{not-json', 'utf8')
     expect(() => createFileUnreconciledTaskStore(file).list('srv')).toThrow(/Failed to read unreconciled MCP task ledger/)
   })
+
+  it('persists disconnect outcome on foreground polling without ctx.jobs and blocks fresh retry with zero wire tools/call (Q02-10)', async () => {
+    const { file } = tempLedgerPath()
+    const ctx1 = new Context()
+    onTestFinished(() => ctx1.fiber.dispose())
+    const client1 = new Client({ name: 'fg-client-1', version: '1' })
+    const [clientTransport1, serverTransport1] = InMemoryTransport.createLinkedPair()
+    serverTransport1.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'tools/call') {
+        void serverTransport1.send({ jsonrpc: '2.0', id: message.id, result: { ...base, taskId: 'fg-task-1', resultType: 'task' } })
+        return
+      }
+      if (message.method === 'tasks/get') {
+        void serverTransport1.close()
+        return
+      }
+      if (message.method === 'initialize') {
+        void serverTransport1.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            protocolVersion: '2025-11-25',
+            capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } },
+            serverInfo: { name: 'fg-srv', version: '1' },
+          },
+        })
+        return
+      }
+      const result = message.method === 'server/discover'
+        ? {
+          supportedVersions: ['2026-07-28'],
+          capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } },
+          ttlMs: 0,
+          cacheScope: 'private',
+          _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'fg-srv', version: '1' } },
+        }
+        : message.method === 'tools/list'
+          ? { tools: [{ name: 'deploy', inputSchema: { type: 'object' } }], ttlMs: 0, cacheScope: 'private' }
+          : {}
+      void serverTransport1.send({ jsonrpc: '2.0', id: message.id, result: { resultType: 'complete', ...result } })
+    }
+    await serverTransport1.start()
+    await client1.connect(clientTransport1)
+    const controller1 = installTasks({
+      ctx: ctx1,
+      client: client1,
+      transport: clientTransport1,
+      serverName: 'fg-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'fg-srv'),
+      requestTimeoutMs: 1000,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: createFileUnreconciledTaskStore(file),
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => controller1.dispose())
+
+    await expect(controller1.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } },
+      {},
+      {
+        signal: new AbortController().signal,
+        callId: ToolCallId('fg-1'),
+        rootCallId: ToolCallId('fg-1'),
+        token: Symbol('fg-1') as ToolExecutionToken,
+        name: 'deploy',
+        arguments: {},
+      },
+      1000,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'fg-task-1' })
+
+    const persisted = createFileUnreconciledTaskStore(file).list('fg-srv')
+    expect(persisted).toHaveLength(1)
+    expect(persisted[0]).toMatchObject({ serverName: 'fg-srv', rawName: 'deploy', taskId: 'fg-task-1', reason: 'disconnect' })
+
+    // Fresh controller sharing the durable store rejects retry with zero wire tools/call.
+    const ctx2 = new Context()
+    onTestFinished(() => ctx2.fiber.dispose())
+    const client2 = new Client({ name: 'fg-client-2', version: '1' })
+    const [clientTransport2, serverTransport2] = InMemoryTransport.createLinkedPair()
+    let retryWireCalls = 0
+    serverTransport2.onmessage = (message) => {
+      if ('method' in message && message.method === 'tools/call') retryWireCalls += 1
+    }
+    await serverTransport2.start()
+    onTestFinished(() => serverTransport2.close())
+    const controller2 = installTasks({
+      ctx: ctx2,
+      client: client2,
+      transport: clientTransport2,
+      serverName: 'fg-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'fg-srv'),
+      requestTimeoutMs: 5000,
+      renderResult: renderTaskToolResult,
+      unreconciledStore: createFileUnreconciledTaskStore(file),
+      reportCancelFailure: vi.fn(),
+    })
+    onTestFinished(() => controller2.dispose())
+
+    await expect(controller2.callTool(
+      { name: 'deploy', inputSchema: { type: 'object' } },
+      {},
+      {
+        signal: new AbortController().signal,
+        callId: ToolCallId('fg-2'),
+        rootCallId: ToolCallId('fg-2'),
+        token: Symbol('fg-2') as ToolExecutionToken,
+        name: 'deploy',
+        arguments: {},
+      },
+      5000,
+    )).rejects.toMatchObject({ code: 'MCP_TASK_OUTCOME_UNKNOWN', taskId: 'fg-task-1' })
+    expect(retryWireCalls).toBe(0)
+  })
 })
