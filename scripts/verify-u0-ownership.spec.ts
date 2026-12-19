@@ -166,7 +166,7 @@ describe('verify-u0-ownership', () => {
         bin: { rogue: './bin.js' },
       }),
       'packages/core/legacy/config.json': JSON.stringify({ home: '/Users/alice/secret' }),
-      'scripts/bad-reader.ts': `export const read = (m: any) => m.orsus ?? m.${'dsh'}\n`,
+      'scripts/bad-reader.ts': `${['export const read = (m: any) => m.orsus ?? m', 'dsh'].join('.')}\n`,
     })
     const result = checkU0Ownership(root, { allowlist: [] })
     const g08 = result.violations.filter(v => v.rule === 'U0-G08').map(v => v.key)
