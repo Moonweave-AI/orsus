@@ -529,7 +529,7 @@ describe('autonomy', () => {
     const approvePendingFor = async (id: string) => {
       const target = residents.get(id)!
       const trigger = `resident:update:${id}:${target.charterRevision}`
-      const item = inbox.list(owner, 'resident-lifecycle', { offset: 0, limit: 50 }).items
+      const item = inbox.list(owner, 'resident-lifecycle', {}).items
         .find(entry => entry.basis.trigger === trigger)
       expect(item?.state).toBe('open')
       await inbox.decide(item!.id, 'approved', { kind: 'human', principal: owner })

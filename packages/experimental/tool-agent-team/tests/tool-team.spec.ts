@@ -6,7 +6,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import AgentLoop from '@moonweaveai/orsus-agent-loop'
 import { mountAgentLoopTestDependencies } from '@moonweaveai/orsus-agent-loop-testkit'
-import { ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
+import { MessageId, ToolCallId, createUserMessage } from '@moonweaveai/orsus-llm'
 import { scopeOf } from '@moonweaveai/orsus-scope'
 import { SessionId, SessionLogOffset } from '@moonweaveai/orsus-session'
 import * as JsonlSessionPersistence from '@moonweaveai/orsus-session-persistence-jsonl'
@@ -149,7 +149,7 @@ describe('dsh-tool-team', () => {
         id: SessionId('private-member-session'), name: 'reviewer', role: 'teammate' as const,
         status, description: 'review changes', diagnostics: [],
       }
-      vi.spyOn(ctx.agentTeams, 'spawnTeammate').mockResolvedValue({ member })
+      vi.spyOn(ctx.agentTeams, 'spawnTeammate').mockResolvedValue({ member, initialMessageId: MessageId('msg-initial') })
       vi.spyOn(ctx.agentTeams, 'listMembers').mockReturnValue([member])
       const expected = {
         target: 'reviewer', role: 'teammate', status,

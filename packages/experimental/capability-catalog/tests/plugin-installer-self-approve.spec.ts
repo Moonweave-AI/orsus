@@ -98,7 +98,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
 
   it('amends charter only when an authentic human-approved draft with human audit entry already exists', async () => {
     const ctx = new Context()
-    const amendCharter = vi.fn(() => Promise.resolve(undefined))
+    const amendCharter = vi.fn<(...args: unknown[]) => Promise<undefined>>(() => Promise.resolve(undefined))
     const resident = {
       id: 'res-3',
       name: 'Lin',

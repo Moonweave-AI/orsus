@@ -48,10 +48,13 @@ describe('A03 unified coordinator dispatch and K02 guards', () => {
     const host = await setup()
     const { coordinator, ownsDispose } = await attachUnified(host)
     try {
-      const conv = (await host.act(host.human(host.owner), 'createGroup', {
+      const created = await host.act(host.human(host.owner), 'createGroup', {
         name: 'Mutex Room',
         members: [host.member, 'scout', 'maker'],
-      })).value as string
+      })
+      expect(created.ok).toBe(true)
+      if (!created.ok) throw new Error('expected createGroup to succeed')
+      const conv = created.value as string
 
       // 1. Start a DAG wave with an upfront human gate.
       const wave = await coordinator.dispatch({
@@ -72,7 +75,7 @@ describe('A03 unified coordinator dispatch and K02 guards', () => {
       // 2. Starting a blackboard mission on the same channel stops the active DAG wave.
       const trigger = await host.ctx.spaceChat.postMessage(
         { kind: 'human', principal: host.owner },
-        { channelId: ChannelId(conv), content: 'Scout 和 Maker 协作调研架构', deliver: false },
+        { channelId: ChannelId(conv), content: 'Scout 和 Maker 协作调研架构' },
       )
       await coordinator.startMission({
         channelId: ChannelId(conv),

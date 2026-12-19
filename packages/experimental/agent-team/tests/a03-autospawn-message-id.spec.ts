@@ -24,7 +24,9 @@ describe('agent-team auto-spawn sendMessage messageId integrity', () => {
       description: 'Researcher',
       provider: 'spawn',
       context: 'fresh',
-      phase: 'active',
+      role: 'teammate',
+      status: 'running',
+      diagnostics: [],
       residentId: 'res-scout',
       displayName: 'Scout',
     }

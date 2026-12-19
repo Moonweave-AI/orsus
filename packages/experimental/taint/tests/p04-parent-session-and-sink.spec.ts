@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { SessionId } from '@moonweaveai/orsus-session'
-import { defineContentToolFixture } from '@moonweaveai/orsus-tools'
+import { defineContentToolFixture, type ToolExecution } from '@moonweaveai/orsus-tools'
 import { TaintServiceImpl } from '../src/service.ts'
 import { bootHost } from './support/harness.ts'
 
@@ -32,13 +32,15 @@ describe('P04 taint parentSession and sink tag', () => {
     const child = ctx.sessions.create(SessionId('p04-child'), { meta: { parentSession: parent.id } })
     const childAgent = { id: child.id, session: child } as Partial<Agent> as Agent
     child.append('turn/start', { turn: 1 })
-    expect(taint.observe(child, { trust: 'untrusted', tool: 'web_fetch', callId: ToolCallId('fetch-1'), reason: 'outside-content' })).toBe(true)
+    expect(taint.observe(child, { trust: 'untrusted', tool: 'web_fetch', callId: ToolCallId('fetch-1'), reason: 'result-rule' })).toBe(true)
     expect(taint.isTainted(child)).toBe(true)
 
     expect(taint.sinkAsk({
       agent: childAgent,
       name: 'custom_local_probe',
       callId: ToolCallId('c-local'),
+      rootCallId: ToolCallId('c-local'),
+      token: Symbol('c-local') as ToolExecution['token'],
       arguments: {},
       signal: new AbortController().signal,
     })).toBeUndefined()
@@ -48,7 +50,7 @@ describe('P04 taint parentSession and sink tag', () => {
     askParent.append('permission/preset', { preset: 'read-only' })
     const askSession = ctx.sessions.create(SessionId('p04-ask-child'), { meta: { parentSession: askParent.id } })
     askSession.append('turn/start', { turn: 1 })
-    expect(taint.observe(askSession, { trust: 'untrusted', tool: 'web_fetch', callId: ToolCallId('fetch-2'), reason: 'outside-content' })).toBe(true)
+    expect(taint.observe(askSession, { trust: 'untrusted', tool: 'web_fetch', callId: ToolCallId('fetch-2'), reason: 'result-rule' })).toBe(true)
     expect(taint.isTainted(askSession)).toBe(true)
     const askAgent = { id: askSession.id, session: askSession } as Partial<Agent> as Agent
 
@@ -56,6 +58,8 @@ describe('P04 taint parentSession and sink tag', () => {
       agent: askAgent,
       name: 'custom_local_probe',
       callId: ToolCallId('c-unclass'),
+      rootCallId: ToolCallId('c-unclass'),
+      token: Symbol('c-unclass') as ToolExecution['token'],
       arguments: {},
       signal: new AbortController().signal,
     })).toMatchObject({ policy: 'approve', sink: 'unclassified-tool' })
@@ -64,6 +68,8 @@ describe('P04 taint parentSession and sink tag', () => {
       agent: askAgent,
       name: 'web_fetch',
       callId: ToolCallId('c-send'),
+      rootCallId: ToolCallId('c-send'),
+      token: Symbol('c-send') as ToolExecution['token'],
       arguments: { url: 'https://example.com' },
       signal: new AbortController().signal,
     })).toMatchObject({ policy: 'approve', sink: 'external-send' })
