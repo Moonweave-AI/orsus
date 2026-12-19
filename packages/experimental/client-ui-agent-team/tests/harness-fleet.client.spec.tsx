@@ -717,7 +717,7 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
         toolName: 'bash',
         reason: 'Needs review',
         riskLevel: 'high',
-        requestedAt: 1,
+        createdAt: 1,
       }],
     }
     const { container } = render(<HarnessFleetView state={state} actions={actions} readOnly t={t} />)
