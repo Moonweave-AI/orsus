@@ -398,6 +398,7 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
+      resolveAgentSpace: sessionId => (hasResidentSurface() ? residentGrants.resolveAgentSpace?.(sessionId) : undefined),
       grantResidents: (targets, request) => {
         if (!hasResidentSurface()) return Promise.resolve(undefined)
         if (request.approver === undefined) {

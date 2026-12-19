@@ -403,6 +403,8 @@ export interface InstallTasksOptions {
   readonly reportCancelFailure: (error: unknown) => void
   /** Optional durable store persisting unresolved task outcomes across reconnects and restarts. */
   readonly unreconciledStore?: McpUnreconciledTaskStore
+  /** Optional supervisor-owned in-memory map preserving unresolved tasks across reconnects even when disk writes fail. */
+  readonly memoryUnreconciled?: Map<string, McpUnreconciledTask>
   /** Optional durable sink notified whenever a task transitions to `external_outcome_unknown`. */
   readonly onOutcomeUnknown?: (record: McpUnreconciledTask) => void
   readonly now?: () => number
@@ -473,7 +475,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     disconnectRecorded: boolean
   }>()
   const store = options.unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(serverName))
-  const unreconciled = new Map<string, McpUnreconciledTask>()
+  const unreconciled = options.memoryUnreconciled ?? new Map<string, McpUnreconciledTask>()
   for (const persisted of store.list(serverName)) {
     unreconciled.set(persisted.taskId, persisted)
   }
@@ -509,7 +511,12 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   let disposing = false
 
   function trackPending(work: Promise<unknown>): void {
-    const settled = work.then(() => undefined)
+    const settled = work.then(
+      () => undefined,
+      (error: unknown) => {
+        ctx.logger.warn(`mcp-client(${serverName}): background task driver rejected: ${String(error)}`)
+      },
+    )
     pending.add(settled)
     void settled.finally(() => { pending.delete(settled) })
   }
@@ -603,11 +610,13 @@ export function installTasks(options: InstallTasksOptions): TaskController {
           if (entry.disconnectRecorded) continue
           entry.disconnectRecorded = true
           if (entry.call !== undefined) entry.call.disconnectedTaskId = entry.seed.taskId
-          recordOutcomeUnknown(entry.seed, entry.rawName, 'disconnect')
+          try {
+            recordOutcomeUnknown(entry.seed, entry.rawName, 'disconnect')
+          } catch (error: unknown) {
+            ctx.logger.warn(`mcp-client(${serverName}): failed to persist disconnect outcome for "${entry.seed.taskId}": ${String(error)}`)
+          }
         }
       }
-    } catch (error: unknown) {
-      ctx.logger.warn(`mcp-client(${serverName}): failed to persist disconnect outcome: ${String(error)}`)
     } finally {
       for (const { controller } of requests.values()) controller.abort()
       for (const driver of backgroundDrivers) driver.abort('disconnect')
@@ -752,7 +761,11 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       if (!disposing && disconnected.signal.aborted && !tracked.disconnectRecorded) {
         tracked.disconnectRecorded = true
         if (call !== undefined) call.disconnectedTaskId = seed.taskId
-        recordOutcomeUnknown(seed, rawName, 'disconnect')
+        try {
+          recordOutcomeUnknown(seed, rawName, 'disconnect')
+        } catch (persistError: unknown) {
+          ctx.logger.warn(`mcp-client(${serverName}): failed to persist disconnect outcome for "${seed.taskId}": ${String(persistError)}`)
+        }
       }
       if (tracked.disconnectRecorded) {
         response = {

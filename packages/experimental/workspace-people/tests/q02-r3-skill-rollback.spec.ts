@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setup, type Host } from './harness.ts'
 
 const writeHook = vi.hoisted(() => ({
-  handler: undefined as ((path: string) => Error | undefined) | undefined,
+  handler: undefined as ((path: string) => Error | Promise<void> | undefined) | undefined,
+  rmHandler: undefined as ((path: string) => Error | undefined) | undefined,
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -18,8 +19,15 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
       const target = typeof args[0] === 'string' ? args[0] : ''
       const injected = writeHook.handler?.(target)
-      if (injected !== undefined) throw injected
+      if (injected instanceof Error) throw injected
+      if (injected !== undefined) await injected
       return actual.writeFile(...args)
+    },
+    rm: async (...args: Parameters<typeof actual.rm>) => {
+      const target = typeof args[0] === 'string' ? args[0] : ''
+      const injected = writeHook.rmHandler?.(target)
+      if (injected !== undefined) throw injected
+      return actual.rm(...args)
     },
   }
 })
@@ -30,6 +38,7 @@ const originalOrsusHome = process.env.ORSUS_HOME
 
 beforeEach(async () => {
   writeHook.handler = undefined
+  writeHook.rmHandler = undefined
   const dir = await mkdtemp(join(tmpdir(), 'orsus-q02-r3-skill-'))
   tempDirs.push(dir)
   process.env.ORSUS_HOME = dir
@@ -37,6 +46,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   writeHook.handler = undefined
+  writeHook.rmHandler = undefined
   vi.restoreAllMocks()
   vi.useRealTimers()
   if (originalOrsusHome === undefined) delete process.env.ORSUS_HOME
@@ -116,12 +126,67 @@ describe('Q02-R3 skill rollback safety under late ENOSPC', () => {
     writeHook.handler = (target) => {
       if (!target.includes('.disabled.json.tmp-')) return undefined
       tmpWrites += 1
-      return tmpWrites === 2 ? enospc() : undefined
+      return tmpWrites === 1 ? enospc() : undefined
     }
     await expect(host.act('updateSkill', { id: 'dup-skill-2', on: true }, admin)).rejects.toThrow(/ENOSPC/)
 
-    expect(tmpWrites).toBe(2)
+    expect(tmpWrites).toBe(1)
     expect(await readFile(skillPath, 'utf8')).toBe(beforeSkill)
     expect(await readFile(disabledPath, 'utf8')).toBe(beforeDisabled)
+  })
+
+  it('serializes concurrent .disabled.json updates so a failing write never deletes another committed override (Q02-R4-SKILL-CONCURRENT-DISABLE)', async () => {
+    const { writeDisabledSkillOverride } = await import('../src/skills.ts')
+    const tempHome = process.env.ORSUS_HOME!
+    const host = await setup({ skills: true })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const skillsDir = join(tempHome, 'skills')
+    const disabledPath = join(skillsDir, '.disabled.json')
+
+    const gate = Promise.withResolvers<undefined>()
+    const startedFirst = Promise.withResolvers<undefined>()
+    let tmpWrites = 0
+    writeHook.handler = (target) => {
+      if (!target.includes('.disabled.json.tmp-')) return undefined
+      tmpWrites += 1
+      if (tmpWrites === 1) {
+        startedFirst.resolve(undefined)
+        return gate.promise
+      }
+      return undefined
+    }
+    const failingCreate = host.act('createSkill', { name: 'one', desc: ['一', 'One'], body: 'one', on: false }, admin)
+    await startedFirst.promise
+    const secondDisable = writeDisabledSkillOverride('two', true, tempHome)
+    gate.reject(enospc())
+    await expect(failingCreate).rejects.toThrow(/ENOSPC/)
+    await expect(secondDisable).resolves.toBeUndefined()
+
+    expect(existsSync(join(skillsDir, 'one', 'SKILL.md'))).toBe(false)
+    expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['two'])
+  })
+
+  it('stages trashed skill directories outside skills/ so EACCES cleanup never leaves them discoverable (Q02-R4-SKILL-STAGED-DISCOVERY)', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const host = await setup({ skills: true })
+    hosts.push(host)
+    const admin = host.human(host.owner)
+    const skillsDir = join(tempHome, 'skills')
+    const stagingDir = join(tempHome, '.skills-trash-staging')
+
+    expect(await host.act('createSkill', { name: 'gamma', desc: ['丙', 'Gamma'], body: 'gamma body' }, admin))
+      .toMatchObject({ ok: true, value: 'gamma' })
+
+    writeHook.rmHandler = target => (target.includes('.skills-trash-staging')
+      ? Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      : undefined)
+    expect(await host.act('deleteSkill', { id: 'gamma' }, admin)).toMatchObject({ ok: true })
+
+    expect(existsSync(join(skillsDir, 'gamma'))).toBe(false)
+    expect(readdirSync(skillsDir).some(name => name.startsWith('.trash-tmp-'))).toBe(false)
+    expect(existsSync(stagingDir)).toBe(true)
+    expect(readdirSync(stagingDir).length).toBe(1)
+    expect(host.domain.get('skill', 'gamma' as never, admin)).toMatchObject({ trashed: true })
   })
 })

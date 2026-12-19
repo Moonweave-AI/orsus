@@ -27,7 +27,7 @@ import { scopeOf } from '@moonweaveai/orsus-scope'
 import { renderTaskToolResult, syncTools } from './tools.ts'
 import {
   createFileUnreconciledTaskStore, defaultUnreconciledTasksPath, installTasks, resolveTaskPolicy, TASKS_EXTENSION,
-  type McpUnreconciledTaskStore, type TaskController,
+  type McpUnreconciledTask, type McpUnreconciledTaskStore, type TaskController,
 } from './tasks.ts'
 import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
@@ -173,6 +173,8 @@ export function startConnection(
 ): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
   const durableUnreconciledStore = unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(config.serverName))
+  // Supervisor-scoped memory ledger survives reconnects even when durable disk persistence fails (e.g. ENOSPC).
+  const memoryUnreconciled = new Map<string, McpUnreconciledTask>()
   const protocol = resolveProtocolPolicy(config, label)
   const taskPolicy = resolveTaskPolicy(config, label)
   // `environment` placement opens each generation's transport through `ctx.mcpPlacement`.
@@ -394,6 +396,7 @@ export function startConnection(
         requestTimeoutMs: config.toolCallTimeoutMs,
         renderResult: renderTaskToolResult,
         unreconciledStore: durableUnreconciledStore,
+        memoryUnreconciled,
         onOutcomeUnknown: (record) => {
           ctx.logger.warn(
             `${label}: task "${record.taskId}" (${record.rawName}) entered external_outcome_unknown (${record.reason}); `
