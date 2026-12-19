@@ -8,23 +8,27 @@ function request(extra: Partial<ExternalAutonomyRequest> = {}): ExternalAutonomy
   return { authorizer: 'ada', action: http, trust: 'internal', standingApproval: true, freshApproval: false, ...extra }
 }
 
+const residentsWithLevel = (level: 0 | 1 | 2 | 3 | 4) => () => ({
+  get: () => ({ charter: { autonomy: { read: level, 'external-send': level } } }),
+})
+
 describe('automation autonomy gate', () => {
   it('denies the action when ctx.autonomy is missing or returns nothing usable', async () => {
-    const missing = createAutomationAutonomy(() => undefined, () => undefined)
+    const missing = createAutomationAutonomy(() => undefined, residentsWithLevel(1))
     await expect(missing.decide(request())).resolves.toMatchObject({ outcome: 'deny', detail: 'ctx.autonomy is not available' })
-    const blank = createAutomationAutonomy(() => ({}), () => undefined)
+    const blank = createAutomationAutonomy(() => ({}), residentsWithLevel(1))
     await expect(blank.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
-    const malformed = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'maybe' }) }), () => undefined)
+    const malformed = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'maybe' }) }), residentsWithLevel(1))
     await expect(malformed.decide(request())).resolves.toMatchObject({ outcome: 'deny', detail: 'ctx.autonomy returned no decision' })
-    const empty = createAutomationAutonomy(() => ({ decideExternal: () => 'no' }), () => undefined)
+    const empty = createAutomationAutonomy(() => ({ decideExternal: () => 'no' }), residentsWithLevel(1))
     await expect(empty.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
-    const numeric = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'allow', detail: 1 }) }), () => undefined)
+    const numeric = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'allow', detail: 1 }) }), residentsWithLevel(1))
     await expect(numeric.decide(request())).resolves.toEqual({ outcome: 'allow' })
-    const held = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'approval', detail: 'wait' }) }), () => undefined)
+    const held = createAutomationAutonomy(() => ({ decideExternal: () => ({ outcome: 'approval', detail: 'wait' }) }), residentsWithLevel(1))
     await expect(held.decide(request())).resolves.toEqual({ outcome: 'approval', detail: 'wait' })
   })
 
-  it('passes the authorizer level and follows the autonomy decision', async () => {
+  it('passes the authorizer level, fails closed on lookup failure (Q02-03), and follows the autonomy decision', async () => {
     const seen: unknown[] = []
     const gate = createAutomationAutonomy(
       () => ({
@@ -48,20 +52,22 @@ describe('automation autonomy gate', () => {
     await expect(gate.decide(request())).resolves.toEqual({ outcome: 'allow', detail: 'ok' })
     expect(seen[0]).toMatchObject({ actionClass: 'external-send', authorizerLevel: 0, standingApproval: true })
     for (const authorizer of ['missing', 'human', 'bad', 'partial', 'text', 'uncharted']) {
-      await gate.decide(request({ authorizer }))
+      await expect(gate.decide(request({ authorizer }))).resolves.toMatchObject({ outcome: 'deny' })
     }
-    const levels = seen.slice(1).map(item => (item as { authorizerLevel?: number }).authorizerLevel)
-    expect(levels).toEqual([undefined, undefined, undefined, undefined, undefined, undefined])
+    // Never invokes decideExternal with undefined authorizerLevel when lookup fails.
+    expect(seen).toHaveLength(1)
+
     const absent = createAutomationAutonomy(
-      () => ({ decideExternal: () => ({ outcome: 'deny' as const }) }),
+      () => ({ decideExternal: () => ({ outcome: 'allow' as const }) }),
       () => undefined,
     )
-    await expect(absent.decide(request())).resolves.toEqual({ outcome: 'deny' })
+    await expect(absent.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
     const noGet = createAutomationAutonomy(
-      () => ({ decideExternal: () => ({ outcome: 'deny' as const }) }),
+      () => ({ decideExternal: () => ({ outcome: 'allow' as const }) }),
       () => ({ get: 'no' }),
     )
-    await expect(noGet.decide(request())).resolves.toEqual({ outcome: 'deny' })
+    await expect(noGet.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
+
     for (const level of [1, 2, 3, 4]) {
       const leveled = createAutomationAutonomy(
         () => ({ decideExternal: (input: { authorizerLevel?: number }) => ({ outcome: 'allow' as const, detail: String(input.authorizerLevel) }) }),
@@ -69,11 +75,28 @@ describe('automation autonomy gate', () => {
       )
       await expect(leveled.decide(request())).resolves.toEqual({ outcome: 'allow', detail: String(level) })
     }
+
     const real = createAutomationAutonomy(
       () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true),
       () => ({ get: () => ({ charter: { autonomy: { 'external-send': 0 } } }) }),
     )
     await expect(real.decide(request())).resolves.toMatchObject({ outcome: 'deny' })
+
+    // Q02-03 regression: real AutonomyServiceImpl denies BOTH POST and mcp-call (with args) on failed lookup with standing approval.
+    const realLookupFail = createAutomationAutonomy(
+      () => new AutonomyServiceImpl(DEFAULT_MERGE_DEPLOY_PATTERNS, () => true),
+      () => ({ get: () => { throw new Error('resident store offline') } }),
+    )
+    await expect(realLookupFail.decide(request({
+      action: { kind: 'http', method: 'POST', url: 'https://example.com/hook' },
+      standingApproval: true,
+      freshApproval: false,
+    }))).resolves.toMatchObject({ outcome: 'deny', detail: 'authorizer autonomy level lookup failed' })
+    await expect(realLookupFail.decide(request({
+      action: { kind: 'mcp-call', server: 'srv', tool: 'send', args: { target: 'ext' } },
+      standingApproval: true,
+      freshApproval: false,
+    }))).resolves.toMatchObject({ outcome: 'deny', detail: 'authorizer autonomy level lookup failed' })
 
     const seenByKind: unknown[] = []
     const classified = createAutomationAutonomy(

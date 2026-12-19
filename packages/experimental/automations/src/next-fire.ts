@@ -233,3 +233,152 @@ export function firesBetween(timing: ScheduleTiming, after: number, until: numbe
   }
   return fires
 }
+
+interface LocalWallClock {
+  readonly year: number
+  readonly month: number
+  readonly day: number
+  readonly hour: number
+  readonly minute: number
+  readonly weekday: number
+}
+
+const WEEKDAY_INDEX: Readonly<Record<string, number>> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+}
+
+function readLocalWallClock(formatter: Intl.DateTimeFormat, epochMs: number): LocalWallClock {
+  const parts = formatter.formatToParts(new Date(epochMs))
+  let year = 0
+  let month = 1
+  let day = 1
+  let hour = 0
+  let minute = 0
+  let weekday = 0
+  for (const part of parts) {
+    if (part.type === 'year') year = Number(part.value)
+    else if (part.type === 'month') month = Number(part.value)
+    else if (part.type === 'day') day = Number(part.value)
+    else if (part.type === 'hour') hour = Number(part.value) === 24 ? 0 : Number(part.value)
+    else if (part.type === 'minute') minute = Number(part.value)
+    else if (part.type === 'weekday') weekday = WEEKDAY_INDEX[part.value] ?? 0
+  }
+  return { year, month, day, hour, minute, weekday }
+}
+
+function utcOffsetMinutesAt(formatter: Intl.DateTimeFormat, epochMs: number): number {
+  const local = readLocalWallClock(formatter, epochMs)
+  const asUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, 0, 0)
+  return Math.round((asUtc - Math.floor(epochMs / MINUTE_MS) * MINUTE_MS) / MINUTE_MS)
+}
+
+function localWallKey(local: LocalWallClock): string {
+  return `${local.year}-${local.month}-${local.day}T${local.hour}:${local.minute}`
+}
+
+function resolveFirstUtcMatch(
+  formatter: Intl.DateTimeFormat,
+  year: number,
+  month: number,
+  day: number,
+  minuteOfDay: number,
+): number | undefined {
+  const hour = Math.floor(minuteOfDay / 60)
+  const minute = minuteOfDay % 60
+  const naiveUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0)
+  // Sample offsets across a +/-14h window to bracket any IANA DST transition unambiguously.
+  const offsets = new Set<number>()
+  for (const deltaHours of [-14, -2, 0, 2, 14]) {
+    offsets.add(utcOffsetMinutesAt(formatter, naiveUtc + deltaHours * 60 * MINUTE_MS))
+  }
+  const candidates: number[] = []
+  for (const offsetMin of offsets) {
+    const candidate = naiveUtc - offsetMin * MINUTE_MS
+    const check = readLocalWallClock(formatter, candidate)
+    if (check.year === year && check.month === month && check.day === day && check.hour === hour && check.minute === minute) {
+      candidates.push(candidate)
+    }
+  }
+  candidates.sort((a, b) => a - b)
+  return candidates[0]
+}
+
+/**
+ * First fire strictly after `after` evaluated in an IANA timezone with DST awareness.
+ * Nonexistent spring-forward local times are skipped; ambiguous fall-back local times fire
+ * once on their first (earlier UTC) occurrence and never repeat on the second pass.
+ * @param timing - interval, weekly, or cron timing (fixed `utcOffsetMinutes` ignored for weekly/cron).
+ * @param after - exclusive lower bound, epoch milliseconds.
+ * @param timeZone - valid IANA timezone identifier (e.g. `'America/New_York'`, `'Asia/Shanghai'`).
+ * @returns first valid fire instant in epoch milliseconds, or undefined within eight years.
+ * @throws RangeError when `timeZone` is not recognized by `Intl.DateTimeFormat`.
+ */
+export function nextFireInTimeZone(
+  timing: IntervalSchedule | WeeklySchedule | CronSchedule,
+  after: number,
+  timeZone: string,
+): number | undefined {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    weekday: 'short',
+  })
+  if ('everyMinutes' in timing) return nextFire(timing, after)
+  const plan = planOf(timing)
+  const afterLocal = readLocalWallClock(formatter, after)
+  const afterKey = localWallKey(afterLocal)
+  const startDayUtc = Date.UTC(afterLocal.year, afterLocal.month - 1, afterLocal.day, 0, 0, 0, 0)
+  for (let index = 0; index < MAX_SEARCH_DAYS; index += 1) {
+    const calendarDate = new Date(startDayUtc + index * DAY_MS)
+    if (!plan.dayMatches(calendarDate)) continue
+    const year = calendarDate.getUTCFullYear()
+    const month = calendarDate.getUTCMonth() + 1
+    const day = calendarDate.getUTCDate()
+    for (const minuteOfDay of plan.minutesOfDay) {
+      const hour = Math.floor(minuteOfDay / 60)
+      const minute = minuteOfDay % 60
+      const key = `${year}-${month}-${day}T${hour}:${minute}`
+      // Skip the ambiguous fall-back second occurrence when `after` already matched that wall time.
+      if (key === afterKey) continue
+      const candidate = resolveFirstUtcMatch(formatter, year, month, day, minuteOfDay)
+      if (candidate !== undefined && candidate > after) return candidate
+    }
+  }
+  return undefined
+}
+
+/**
+ * Compute up to `count` ascending DST-aware fire instants in an IANA timezone (e.g. next-3 preview).
+ * @param timing - interval, weekly, or cron timing.
+ * @param after - exclusive lower bound, epoch milliseconds.
+ * @param count - maximum number of fires to return.
+ * @param timeZone - valid IANA timezone identifier.
+ * @returns up to `count` ascending fire times in epoch milliseconds.
+ */
+export function nextFiresInTimeZone(
+  timing: IntervalSchedule | WeeklySchedule | CronSchedule,
+  after: number,
+  count: number,
+  timeZone: string,
+): number[] {
+  const fires: number[] = []
+  let cursor = after
+  while (fires.length < count) {
+    const fire = nextFireInTimeZone(timing, cursor, timeZone)
+    if (fire === undefined) break
+    fires.push(fire)
+    cursor = fire
+  }
+  return fires
+}

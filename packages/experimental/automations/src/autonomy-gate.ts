@@ -49,17 +49,33 @@ function actionClassOf(action: ExternalAction): 'read' | 'external-send' {
   return 'external-send'
 }
 
-function authorizerLevel(residents: unknown, authorizer: string, actionClass: 'read' | 'external-send'): Level | undefined {
-  if (!isRecord(residents) || typeof residents.get !== 'function') return undefined
+type AuthorizerLevelResult =
+  | { readonly ok: true; readonly level: Level }
+  | { readonly ok: false; readonly detail: string }
+
+function resolveAuthorizerLevel(
+  residents: unknown,
+  authorizer: string,
+  actionClass: 'read' | 'external-send',
+): AuthorizerLevelResult {
+  if (!isRecord(residents) || typeof residents.get !== 'function') {
+    return { ok: false, detail: 'authorizer resident registry is unavailable' }
+  }
   let view: unknown
   try {
     view = Reflect.apply(residents.get, residents, [authorizer])
   } catch (error: unknown) {
     void error
-    return undefined
+    return { ok: false, detail: 'authorizer autonomy level lookup failed' }
   }
-  if (!isRecord(view) || !isRecord(view.charter) || !isRecord(view.charter.autonomy)) return undefined
-  return levelOf(view.charter.autonomy[actionClass])
+  if (!isRecord(view) || !isRecord(view.charter) || !isRecord(view.charter.autonomy)) {
+    return { ok: false, detail: 'authorizer autonomy level is unavailable' }
+  }
+  const level = levelOf(view.charter.autonomy[actionClass])
+  if (level === undefined) {
+    return { ok: false, detail: 'authorizer autonomy level is invalid or missing' }
+  }
+  return { ok: true, level }
 }
 
 function parseDecision(value: unknown): ExternalAutonomyDecision {
@@ -73,7 +89,9 @@ function parseDecision(value: unknown): ExternalAutonomyDecision {
 
 /**
  * Build the policy the plugin installs. It classifies each external automation action from structured fields,
- * calls `decideExternal` on `ctx.autonomy`, and reads the matching authorizer charter level when `ctx.residents` knows it.
+ * resolves the bound authorizer's charter autonomy level (failing closed if lookup throws or cannot resolve
+ * a valid `0..4` level so standing approval never falls back to a policy cap), and calls `decideExternal` on
+ * `ctx.autonomy`.
  * @param autonomy - reads the current `ctx.autonomy` value.
  * @param residents - reads the current `ctx.residents` value.
  * @returns the policy.
@@ -86,13 +104,17 @@ export function createAutomationAutonomy(autonomy: () => unknown, residents: () 
         return { outcome: 'deny', detail: 'ctx.autonomy is not available' }
       }
       const actionClass = actionClassOf(request.action)
+      const resolved = resolveAuthorizerLevel(residents(), request.authorizer, actionClass)
+      if (!resolved.ok) {
+        return { outcome: 'deny', detail: resolved.detail }
+      }
       const decide = service.decideExternal
       const result: unknown = await decide.call(service, {
         actionClass,
         trust: request.trust,
         standingApproval: request.standingApproval,
         freshApproval: request.freshApproval,
-        authorizerLevel: authorizerLevel(residents(), request.authorizer, actionClass),
+        authorizerLevel: resolved.level,
       })
       return parseDecision(result)
     },

@@ -26,7 +26,7 @@
 .note { margin: 8px 0; padding: 8px 12px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-sunken); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); color: var(--dsw-text-2); font-size: var(--dsw-font-size-13); line-height: 20px; }
 .form { display: flex; flex-direction: column; gap: var(--dsw-space-4, 16px); }
 .cons { margin: 0; padding-left: 18px; font-size: var(--dsw-font-size-13); line-height: 20px; color: var(--dsw-text-2); }
-.cons li[data-v='danger'] { color: var(--dsx-danger); }
+.cons li[data-v='danger'] { color: var(--dsw-danger-fg); }
 .skeleton { display: flex; flex-direction: column; gap: 8px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); padding: 10px 0 4px; }
 .badges { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -56,7 +56,7 @@
 }
 .policyRow:hover { background: var(--dsw-state-hover); }
 .policyRow[data-selected='true'] {
-  background: var(--dsx-accent-soft, color-mix(in srgb, var(--dsw-accent) 9%, transparent));
+  background: var(--dsw-accent-soft);
   box-shadow: inset 3px 0 0 var(--dsw-accent);
 }
 .policyRow[data-selected='true']:hover {

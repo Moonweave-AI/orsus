@@ -555,9 +555,20 @@ function checkRetiredPackagesAndWriters(root: string, files: readonly string[], 
   const duplicateWriters = [
     ['packages/experimental/workspace-work/src/automations.ts', 'duplicate automation writer overlapping ctx.automations'],
     ['packages/experimental/workspace-work/src/legacy-space-reconcile.ts', 'legacy space reconcile writer'],
-    ['packages/experimental/automations/src/legacy.ts', 'legacy automations compatibility writer'],
   ] as const
   const fileSet = new Set(files)
+  const automationsLegacyPath = 'packages/experimental/automations/src/legacy.ts'
+  if (fileSet.has(automationsLegacyPath)) {
+    const text = safeReadText(root, automationsLegacyPath)
+    if (text !== undefined && /\.(?:put|delete|transaction)\s*\(|\bstorageDomain\b/u.test(text)) {
+      findings.push({
+        rule: 'U0-G06',
+        key: `duplicate-writer:${automationsLegacyPath}`,
+        path: automationsLegacyPath,
+        message: 'automations/src/legacy.ts must remain a read-only Space trigger view adapter with zero storage writes',
+      })
+    }
+  }
   const swarmHistoryPath = 'packages/experimental/workspace-comms/src/swarm-history.ts'
   const sqliteWriteRe = new RegExp(
     [

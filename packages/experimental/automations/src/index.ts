@@ -43,6 +43,7 @@ export * from './mcp-call.ts'
 export * from './space-events.ts'
 export * from './space-port.ts'
 export * from './schedule-reminders.ts'
+export { nextFireInTimeZone, nextFiresInTimeZone } from './next-fire.ts'
 export { AutomationsEngine } from './service.ts'
 export type { AutomationsEngineOptions, RuleDomain, RunDomain } from './service.ts'
 
