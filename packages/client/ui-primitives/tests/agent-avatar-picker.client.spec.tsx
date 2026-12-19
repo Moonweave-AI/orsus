@@ -57,4 +57,88 @@ describe('AgentAvatarPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Auto' }))
     expect(onChange).toHaveBeenLastCalledWith('')
   })
+
+  it('provides a searchable, keyboard-navigable 12-state preview strip without mutating persisted avatar value', () => {
+    const onChange = vi.fn()
+    const onReactEscape = vi.fn()
+    const onDocEscape = vi.fn()
+    const docListener = (event: KeyboardEvent): void => { if (event.key === 'Escape') onDocEscape() }
+    document.addEventListener('keydown', docListener)
+    try {
+      const { container } = render(
+        <div onKeyDown={(event) => { if (event.key === 'Escape') onReactEscape() }}>
+          <kit.AgentAvatarPicker name="Nova" agentId="picker-12" value="crown:coral" onChange={onChange} />
+        </div>,
+      )
+      const root = container.querySelector('[data-preview-activity]') as HTMLElement
+      expect(root.getAttribute('data-preview-activity')).toBe('idle')
+
+      const radios = screen.getAllByRole('radio')
+      expect(radios).toHaveLength(12)
+
+      // Keyboard navigation moves selection & focus across states without calling onChange.
+      radios[0]?.focus()
+      fireEvent.keyDown(radios[0] as HTMLElement, { key: 'ArrowRight' })
+      expect(root.getAttribute('data-preview-activity')).toBe('listening')
+      expect(document.activeElement?.getAttribute('data-state-option')).toBe('listening')
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
+      expect(root.getAttribute('data-preview-activity')).toBe('offline')
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
+      expect(root.getAttribute('data-preview-activity')).toBe('idle')
+      expect(onChange).not.toHaveBeenCalled()
+
+      // Search filters by id or label; Escape clears the query without bubbling to parent dialogs or document listeners.
+      const search = screen.getByRole('searchbox', { name: 'Filter states…' })
+      fireEvent.change(search, { target: { value: 'handoff' } })
+      expect(screen.getAllByRole('radio')).toHaveLength(1)
+      fireEvent.click(screen.getByRole('radio', { name: 'Handing off' }))
+      expect(root.getAttribute('data-preview-activity')).toBe('handoff')
+      expect(container.querySelector('[data-act="handoff"]')).not.toBeNull()
+
+      fireEvent.change(search, { target: { value: 'zzznomatch' } })
+      expect(screen.getByRole('status').textContent).toBe('No matching states')
+
+      fireEvent.keyDown(search, { key: 'Escape' })
+      expect((search as HTMLInputElement).value).toBe('')
+      expect(screen.getAllByRole('radio')).toHaveLength(12)
+      expect(onReactEscape).not.toHaveBeenCalled()
+      expect(onDocEscape).not.toHaveBeenCalled()
+
+      // Live motion toggle pauses animation while keeping selected state preview visible.
+      const liveBtn = screen.getByRole('button', { name: 'Live motion' })
+      expect(liveBtn.getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(liveBtn)
+      expect(liveBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(root.getAttribute('data-preview-live')).toBe('false')
+      expect(onChange).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', docListener)
+    }
+  })
+
+  it('disables live motion in the preview when prefers-reduced-motion is active', () => {
+    const origMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      onchange: null,
+      dispatchEvent: vi.fn(() => false),
+    }))
+    try {
+      const { container } = render(<kit.AgentAvatarPicker name="Nova" value="orb:sky" onChange={vi.fn()} />)
+      const root = container.querySelector('[data-preview-activity]') as HTMLElement
+      expect(root.getAttribute('data-reduced-motion')).toBe('true')
+      expect(root.getAttribute('data-preview-live')).toBe('false')
+      expect(screen.getByRole('button', { name: 'Live motion' }).disabled).toBe(true)
+      expect(screen.getByText('Reduced motion')).toBeTruthy()
+    } finally {
+      window.matchMedia = origMatchMedia
+    }
+  })
 })

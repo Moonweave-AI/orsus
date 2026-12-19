@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** Member picker over humans and resident agents. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { SpaceMemberRef, SpaceResidentId } from '@moonweaveai/orsus-space/types'
 import { en, zh } from '../src/client/locales.ts'
@@ -21,11 +22,27 @@ function picker(value: readonly SpaceMemberRef[], multiple: boolean, locale: typ
 }
 
 describe('MemberAvatar', () => {
-  it('draws kind-specific shapes and tolerates an empty name', () => {
-    const { container } = render(<><MemberAvatar kind="human" name="Ada" /><MemberAvatar kind="agent" name="" /></>)
-    const avatars = container.querySelectorAll('[data-kind]')
-    expect([...avatars].map(node => node.getAttribute('data-kind'))).toEqual(['human', 'agent'])
-    expect([...avatars].map(node => node.textContent)).toEqual(['A', ''])
+  it('delegates to canonical ds/Avatar at 24px and syncs agent looks by stable id', async () => {
+    const { container } = render(
+      <>
+        <MemberAvatar kind="human" name="Ada" />
+        <MemberAvatar kind="human" name="" />
+        <MemberAvatar kind="agent" name="Reviewer" agentId="res-v04" />
+      </>,
+    )
+    const avatars = [...container.querySelectorAll('[data-kind]')]
+    expect(avatars.map(node => node.getAttribute('data-kind'))).toEqual(['human', 'human', 'agent'])
+    expect(avatars.map(node => node.getAttribute('data-size'))).toEqual(['24', '24', '24'])
+    expect(avatars[0]?.textContent).toBe('AD')
+    expect(avatars[1]?.textContent).toBe('?')
+    expect(avatars[2]?.querySelector('svg')).not.toBeNull()
+
+    await act(async () => {
+      kit.syncAgentLooks([{ id: 'res-v04', avatar: 'crown:coral' }])
+      await Promise.resolve()
+    })
+    expect(avatars[2]?.getAttribute('data-kind')).toBe('agent')
+    kit.setAgentLook('res-v04', undefined)
   })
 })
 

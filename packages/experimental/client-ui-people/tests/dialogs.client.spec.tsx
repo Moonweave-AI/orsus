@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /* oxlint-disable typescript/unbound-method -- fake controller methods are vi.fn() spies */
 /** New agent, Retire, Restore, and Delete permanently dialogs. */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { NewAgentDialog, PurgeDialog, RestoreDialog, RetireDialog, TeamEditDialog } from '../src/client/Dialogs.tsx'
 import { applied, controller, people, roles, t, teams } from './support.client.tsx'
 
@@ -105,6 +106,31 @@ describe('NewAgentDialog', () => {
       avatar: 'crown:coral',
       prompt: 'Respond concisely.',
     }))
+  })
+
+  it('discards unsaved avatar changes on cancel and syncs persisted avatar across remounts and renames', async () => {
+    const commands = controller()
+    const onClose = vi.fn()
+    render(<NewAgentDialog t={t} roles={roles} modelOptions={catalog} defaultModel="p/sonnet" commands={commands} onClose={onClose} onDone={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Coral' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Thinking' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(commands.createAgent).not.toHaveBeenCalled()
+    cleanup()
+
+    const { container, unmount } = render(<kit.PersonAvatar kind="agent" id="comet-persist" name="Comet" size={32} />)
+    expect(container.querySelector('[data-tinted="true"]')).toBeNull()
+    unmount()
+
+    await act(async () => {
+      kit.syncAgentLooks([{ id: 'comet-persist', avatar: 'crown:coral' }])
+      await Promise.resolve()
+    })
+    const remounted = render(<kit.PersonAvatar kind="agent" id="comet-persist" name="Comet Renamed" size={32} />)
+    expect(remounted.container.querySelector('[data-tinted="true"]')).not.toBeNull()
+    kit.setAgentLook('comet-persist', undefined)
   })
 })
 

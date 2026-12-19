@@ -279,7 +279,11 @@ function BoardBody({ view, properties, rows, values, onOpen, members = NO_MEMBER
                       onDragLeave={() => { setDragOverMember(null) }}
                       onDrop={(e) => { onMemberDrop(e, member) }}
                     >
-                      <MemberAvatar kind={member.ref.kind} name={member.name} />
+                      <MemberAvatar
+                        kind={member.ref.kind}
+                        name={member.name}
+                        {...(member.ref.kind === 'agent' ? { agentId: member.ref.resident } : { agentId: member.ref.principal })}
+                      />
                       <span className={css.memberName}>{member.name}</span>
                     </button>
                   </li>
@@ -472,6 +476,7 @@ function CardItem({
           <MemberAvatar
             kind={assignedMember.kind}
             name={assignedMember.kind === 'human' ? assignedMember.principal : assignedMember.resident}
+            agentId={assignedMember.kind === 'human' ? assignedMember.principal : assignedMember.resident}
           />
         )}
 

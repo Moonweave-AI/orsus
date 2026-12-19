@@ -33,7 +33,7 @@ kind: "package-reference"
 
 ### 成员选择器
 
-Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的人类和常驻 agent（`{ ref: SpaceMemberRef, name }` 选项）、当前的 `SpaceMemberRef[]`、`multiple` 与 `onChange`，在同一个可搜索的 `listbox` 中列出两类成员。人类使用圆形头像，agent 使用圆角方形头像；两类成员的选择与输出值走同一条路径。选择器不写入属性，由调用方用 `@moonweaveai/orsus-space/types` 的 `formatMemberValue` 序列化。
+Client 入口导出 `MemberPicker` 和 `MemberAvatar`。选择器接收可选的人类和常驻 agent（`{ ref: SpaceMemberRef, name }` 选项）、当前的 `SpaceMemberRef[]`、`multiple` 与 `onChange`，在同一个可搜索的 `listbox` 中列出两类成员。`MemberAvatar` 在 `24px`（`live={false}`）下封装 `@moonweaveai/orsus-client-ui-primitives` 的规范 `Avatar` 原语，并传入稳定的成员或 agent id 以支持改名稳定的种子和持久化外观查找。人类使用圆形头像，agent 使用圆角方形头像；两类成员的选择与输出值走同一条路径。选择器不写入属性，由调用方用 `@moonweaveai/orsus-space/types` 的 `formatMemberValue` 序列化。
 
 ### 列表视图
 
@@ -180,7 +180,7 @@ Client 导出通过 Cordis 效果注册语言词典和 `space.database.view` 的
 | [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | 无渲染器视图的提示 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 中英文提示与选择器文案 |
 | [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | 可搜索的人类与常驻 agent 选择器 |
-| [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | 圆形（人类）或圆角方形（agent）头像 |
+| [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | 规范 `ds/Avatar`（`24px`、`live={false}`）的薄适配层 |
 | [`src/index.ts`](src/index.ts) | 把表单控制器挂到 `ctx.form` 的 Host 插件 |
 | [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`：`list` 渲染器与 `space-list` 词典 |
 | [`src/list/ListView.tsx`](src/list/ListView.tsx) | 列表网格、工具栏、窗口化与行内状态编辑 |
