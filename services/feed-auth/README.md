@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 The Orsus Feed host starts issuer consent at `auth.moonweaveai.org`. The broker exchanges provider codes, verifies the connected account, and holds OAuth tokens in a per-session Durable Object. The host stores the broker proof in its credential provider. Browser callbacks carry only OAuth state and the issuer's short-lived code.
 
-Run `npm ci`, `npm test`, and `npm run dry-run` in this directory. The dry run uses the locked local Wrangler CLI and does not upload a Worker or access the production bindings. Desktop users only need the bundled Feed plugin and their provider account.
+Run `pnpm install` at the repository root, then `pnpm --filter orsus-feed-auth-worker test` and `pnpm --filter orsus-feed-auth-worker run dry-run`. The dry run uses the local Wrangler CLI and does not upload a Worker or access the production bindings. Desktop users only need the bundled Feed plugin and their provider account.
 
 Browser callbacks render the shared Desktop return page in English or Chinese. The link opens `orsus://open` without a code or token.
 

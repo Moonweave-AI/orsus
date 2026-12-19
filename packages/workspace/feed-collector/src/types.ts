@@ -221,8 +221,28 @@ export interface MastodonConnection {
   accountId: string
 }
 
+/** Shared OAuth providers brokered by `services/feed-auth` and registered in `issuerProviders`. */
+export const BROKER_OAUTH_PROVIDER_IDS = [
+  'github', 'codeberg', 'spotify', 'vimeo', 'google', 'jira', 'slack', 'microsoft', 'zoho', 'notion',
+  'linear', 'asana', 'bluesky', 'tumblr', 'disqus', 'stocktwits', 'roboflow', 'blockworks', 'clickup',
+  'feishu', 'ebay', 'wordpress', 'eventbrite', 'confluence', 'producthunt', 'discord', 'aliexpress',
+  'vk', 'nextdoor', 'soundcloud', 'myanimelist', 'deviantart', 'nexusmods', 'outlook', 'pleroma', 'plurk',
+] as const
+
+/** Relay-only providers in `services/feed-auth` handled by a dedicated Host account flow rather than `issuerProviders`. */
+export const BROKER_RELAY_PROVIDER_IDS = ['mastodon'] as const
+
+/** Host-local issuer providers that never register in `services/feed-auth` (for example QR login). */
+export const HOST_LOCAL_ISSUER_PROVIDER_IDS = ['kugou'] as const
+
+/** Every provider key registered in `services/feed-auth` (`BROKER_OAUTH_PROVIDER_IDS` plus relay-only entries). */
+export const BROKER_ISSUER_PROVIDER_IDS = [...BROKER_OAUTH_PROVIDER_IDS, ...BROKER_RELAY_PROVIDER_IDS] as const
+
+/** Every issuer provider accepted by the Host `issuerProviders` registry. */
+export const ISSUER_PROVIDER_IDS = [...BROKER_OAUTH_PROVIDER_IDS, ...HOST_LOCAL_ISSUER_PROVIDER_IDS] as const
+
 /** Issuer application whose credentials remain in the broker or on the Host. */
-export type IssuerProviderId = 'github' | 'codeberg' | 'spotify' | 'vimeo' | 'google' | 'jira' | 'slack' | 'microsoft' | 'zoho' | 'notion' | 'linear' | 'asana' | 'bluesky' | 'tumblr' | 'disqus' | 'stocktwits' | 'roboflow' | 'blockworks' | 'clickup' | 'feishu' | 'ebay' | 'wordpress' | 'eventbrite' | 'confluence' | 'producthunt' | 'discord' | 'aliexpress' | 'vk' | 'nextdoor' | 'soundcloud' | 'myanimelist' | 'deviantart' | 'nexusmods' | 'outlook' | 'pleroma' | 'plurk' | 'kugou'
+export type IssuerProviderId = (typeof ISSUER_PROVIDER_IDS)[number]
 
 /** Browser-safe view of one issuer consent attempt. */
 export interface IssuerAuthorization {

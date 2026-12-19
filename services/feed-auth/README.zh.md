@@ -4,7 +4,7 @@
 
 Orsus 信息流主机通过 `auth.moonweaveai.org` 发起提供方授权。代理交换授权码、核验已连接账号，并将 OAuth 令牌保存在每个会话专用的 Durable Object 中。主机在凭据提供方保存代理会话的验证凭据。浏览器回调仅携带 OAuth 状态和提供方的短期授权码。
 
-在本目录运行 `npm ci`、`npm test` 和 `npm run dry-run`。试运行使用锁定版本的本地 Wrangler CLI，不上传 Worker 或访问生产环境绑定。桌面端用户只需内置信息流插件和平台账号。
+在仓库根目录运行 `pnpm install`，再运行 `pnpm --filter orsus-feed-auth-worker test` 和 `pnpm --filter orsus-feed-auth-worker run dry-run`。试运行使用本地 Wrangler CLI，不上传 Worker 或访问生产环境绑定。桌面端用户只需内置信息流插件和平台账号。
 
 浏览器回调与桌面端共用中英文返回页。返回链接打开 `orsus://open`，不携带授权码或令牌。
 
