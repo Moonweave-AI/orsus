@@ -51,6 +51,14 @@ describe('W03 files hardening', () => {
     const entries = (await readdir(host.directory)).filter(name => name !== '.dsh-trash').toSorted()
     expect(entries).toEqual([nfc, 'other.md'].toSorted())
     expect(created.value.id).toBeTruthy()
+
+    // DEF-W03-01: valid 240-byte filename succeeds on both create and atomic update without ENAMETOOLONG.
+    const longValid = `${'b'.repeat(237)}.md`
+    expect(Buffer.byteLength(longValid, 'utf8')).toBe(240)
+    const longCreated = ok<{ id: string }>(await host.domain.act('createFile', { name: longValid, body: 'v1' }, actor))
+    ok(await host.domain.act('writeFile', { id: longCreated.value.id, body: 'v2' }, actor))
+    expect(await readFile(join(host.directory, longValid), 'utf8')).toBe('v2')
+    expect((await readdir(host.directory)).filter(name => name.startsWith('.tmp-'))).toEqual([])
   })
 
   it('supports conflict keep/replace, optimistic expectedRev concurrency, undo, and atomic temp cleanup', async () => {

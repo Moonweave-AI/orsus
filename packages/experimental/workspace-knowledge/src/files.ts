@@ -10,7 +10,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { lstatSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parseEntityUri } from '@moonweaveai/orsus-entity-ref/types'
 import {
   EntityId, WorkspaceActionInvalid,
@@ -48,7 +48,7 @@ const MAX_NAME_BYTES = 255
 const canonicalNameKey = (name: string): string => name.normalize('NFC').toLowerCase()
 
 async function writeFileAtomic(path: string, body: string): Promise<void> {
-  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+  const tmpPath = join(dirname(path), `.tmp-${process.pid}-${randomUUID()}`)
   try {
     await writeFile(tmpPath, body)
     await rename(tmpPath, path)
@@ -59,7 +59,7 @@ async function writeFileAtomic(path: string, body: string): Promise<void> {
 }
 
 async function writeNewFileAtomic(path: string, body: string): Promise<void> {
-  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+  const tmpPath = join(dirname(path), `.tmp-${process.pid}-${randomUUID()}`)
   try {
     await writeFile(tmpPath, body)
     await link(tmpPath, path)
