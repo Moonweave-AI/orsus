@@ -74,7 +74,7 @@ function ports(options: {
 }
 
 function requestOf(scope: InstallRequest['scope'] = 'agent', entry: InstallRequest['entry'] = ENTRY): InstallRequest {
-  return { entry, scope, agent: fakeAgent().agent }
+  return { entry, scope, agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-1' } }
 }
 
 async function failure(run: () => Promise<unknown>): Promise<CapabilityError> {
@@ -153,9 +153,10 @@ describe('plugin installer install', () => {
   it('accumulates the rows of later installs of the same Agent', async () => {
     const { installer, calls } = ports()
     const agent = fakeAgent().agent
-    await installer.install({ entry: ENTRY, scope: 'agent', agent }, signal)
+    const approver = { kind: 'human' as const, id: 'owner-1' }
+    await installer.install({ entry: ENTRY, scope: 'agent', agent, approver }, signal)
     const second = { ...ENTRY, name: 'chart-kit', id: capabilityEntryId('plugin', 'chart-kit', ENTRY.version) }
-    await installer.install({ entry: { ...second, version: '2.1.0' }, scope: 'agent', agent }, signal)
+    await installer.install({ entry: { ...second, version: '2.1.0' }, scope: 'agent', agent, approver }, signal)
     expect(calls.overlays).toHaveLength(2)
     expect(calls.overlays[1]?.rows).toHaveLength(2)
   })
@@ -412,7 +413,12 @@ describe('plugin installer install', () => {
       expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1', { approverId: 'owner-1', residentId: mcpReq.agent.id })
 
       // Q02-07 & Q02-11 & Q02-13: refuse missing approver, unpersisted standalone MCP, and schemeless URLs.
-      await expect(standalone.install(requestOf('agent', mcpEntry), new AbortController().signal))
+      const unapprovedMcp: InstallRequest = { entry: mcpEntry, scope: 'agent', agent: mcpReq.agent }
+      await expect(standalone.install(unapprovedMcp, new AbortController().signal))
+        .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
+      const { installer: pluginInst } = ports()
+      const unapprovedPlugin: InstallRequest = { entry: ENTRY, scope: 'agent', agent: mcpReq.agent }
+      await expect(pluginInst.install(unapprovedPlugin, new AbortController().signal))
         .rejects.toMatchObject({ code: 'CAPABILITY_APPROVAL_REQUIRED' })
       const unpersisted = createMcpInstaller({
         workspaceDomain: () => undefined,

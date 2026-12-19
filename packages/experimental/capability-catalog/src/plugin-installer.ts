@@ -108,6 +108,12 @@ export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityIn
     },
     install: (request, signal) => serial(async () => {
       signal.throwIfAborted()
+      if (request.approver === undefined) {
+        throw installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+          en: `Installing plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
+          zh: `安装插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
+        })
+      }
       const manager = ports.manager()
       const presets = ports.presets()
       if (manager === undefined || (request.scope === 'agent' && presets === undefined)) {
@@ -821,33 +827,16 @@ interface ResidentsServiceLike {
   ): Promise<unknown>
 }
 
-interface SpaceRegistryLike {
-  listSpaces(): readonly { readonly id: string; readonly deleted?: unknown }[]
-  listMembers(spaceId: string): readonly { readonly principalId: string; readonly role: string; readonly status: string }[]
-}
-
 /**
  * Build a Host bridge that grants installed plugin targets, MCP servers, and skills onto active Residents' charters.
  * @param ctx - Host Cordis context.
- * @returns resident grant port backed by optional `ctx.residents`, `ctx.humanInbox`, and `ctx.spaceRegistry`.
+ * @returns resident grant port backed by optional `ctx.residents` and `ctx.humanInbox`.
  */
 export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
   const readResidents = (): ResidentsServiceLike | undefined => {
     const raw: unknown = ctx.get('residents' as string)
     if (typeof raw !== 'object' || raw === null || !('list' in raw) || typeof raw.list !== 'function') return undefined
     return raw as ResidentsServiceLike
-  }
-  const readSpaceRegistry = (): SpaceRegistryLike | undefined => {
-    const raw: unknown = ctx.get('spaceRegistry' as string)
-    if (typeof raw !== 'object' || raw === null || !('listSpaces' in raw) || typeof raw.listSpaces !== 'function') return undefined
-    return raw as SpaceRegistryLike
-  }
-  const approverFor = (spaceId: string): string | undefined => {
-    const registry = readSpaceRegistry()
-    if (registry === undefined) return undefined
-    const members = registry.listMembers(spaceId).filter(member => member.status === 'active')
-    return members.find(member => member.role === 'owner')?.principalId
-      ?? members.find(member => member.role === 'admin')?.principalId
   }
   const amendEach = async (
     spaceId: string | undefined,
@@ -865,9 +854,9 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       if (current === undefined || current.state !== 'active' || current.charter.capabilities === undefined) continue
       const nextCaps = mutate(current)
       if (nextCaps === undefined) continue
-      const principal = scope?.approverId ?? approverFor(targetSpace)
-      if (principal === undefined) {
-        throw new Error(`Capability grant for '${current.id}' requires an authenticated human approver principal.`)
+      const principal = scope?.approverId
+      if (principal === undefined || principal.trim() === '') {
+        throw new Error(`Capability grant for '${current.id}' requires an explicit authenticated human approver principal.`)
       }
       const inbox = ctx.get('humanInbox')
       if (inbox === undefined || typeof inbox.post !== 'function') {

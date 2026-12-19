@@ -327,7 +327,7 @@ describe('agent-origin approvals', () => {
     expect(resolvers.some(resolver => resolver.verifyApproval !== undefined)).toBe(true)
 
     const bridge = createResidentGrantBridge(ctx)
-    await bridge.grantPlugins(['@test/plugin'], persona.spaceId)
+    await bridge.grantPlugins(['@test/plugin'], persona.spaceId, { approverId: owner.principal })
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({
       section: 'resident-lifecycle',
@@ -353,7 +353,7 @@ describe('agent-origin approvals', () => {
     // Authentic human approval settles the real grant end-to-end.
     items[0] = { ...draft, state: 'approved' }
     audits.push({ seq: 4, itemId: draft.id, actor: owner, action: 'approved', at: 300 })
-    await bridge.grantPlugins(['@test/plugin'], persona.spaceId)
+    await bridge.grantPlugins(['@test/plugin'], persona.spaceId, { approverId: owner.principal })
     expect(amended).toBe(1)
     expect(resident.charter.capabilities.plugins).toContain('@test/plugin')
     expect(resident.charter.capabilities.pluginPermissions['@test/plugin']).toBe('write')

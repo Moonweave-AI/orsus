@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/skills
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -233,9 +233,14 @@ export async function writeDisabledSkillOverride(
   const dir = resolveOrsusSkillsDir(orsusHome)
   await mkdir(dir, { recursive: true })
   const sorted = [...current].sort((a, b) => a.localeCompare(b))
-  const tmpPath = `${path}.tmp-${process.pid}-${Date.now()}`
-  await writeFile(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
-  await rename(tmpPath, path)
+  const tmpPath = `${path}.tmp-${process.pid}-${randomUUID()}`
+  try {
+    await writeFile(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
+    await rename(tmpPath, path)
+  } catch (error: unknown) {
+    await rm(tmpPath, { force: true })
+    throw error
+  }
 }
 
 function yamlQuote(value: string): string {

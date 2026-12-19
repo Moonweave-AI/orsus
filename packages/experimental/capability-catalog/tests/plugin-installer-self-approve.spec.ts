@@ -60,7 +60,8 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     } as never)
 
     const bridge = createResidentGrantBridge(ctx)
-    await bridge.grantPlugins(['@test/plugin'], 'sp-1')
+    await expect(bridge.grantPlugins(['@test/plugin'], 'sp-1')).rejects.toThrow(/explicit authenticated human approver/i)
+    await bridge.grantPlugins(['@test/plugin'], 'sp-1', { approverId: 'owner-1' })
 
     expect(posted).toHaveLength(1)
     expect(posted[0]).toMatchObject({ id: 'draft-1', state: 'open' })
@@ -68,7 +69,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     expect(amendCharter).not.toHaveBeenCalled()
 
     // Re-running while draft is still open must NOT amend or call decide.
-    await bridge.grantPlugins(['@test/plugin'], 'sp-1')
+    await bridge.grantPlugins(['@test/plugin'], 'sp-1', { approverId: 'owner-1' })
     expect(decide).not.toHaveBeenCalled()
     expect(amendCharter).not.toHaveBeenCalled()
   })
@@ -98,7 +99,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     } as never)
 
     const bridge = createResidentGrantBridge(ctx)
-    await expect(bridge.grantPlugins(['@test/plugin'], 'sp-1')).rejects.toThrow(/genuine human approval/i)
+    await expect(bridge.grantPlugins(['@test/plugin'], 'sp-1', { approverId: 'owner-1' })).rejects.toThrow(/genuine human approval/i)
     expect(amendCharter).not.toHaveBeenCalled()
   })
 
@@ -167,7 +168,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     } as never)
 
     const bridge = createResidentGrantBridge(ctx)
-    await bridge.grantPlugins(['@test/plugin'], 'sp-1')
+    await bridge.grantPlugins(['@test/plugin'], 'sp-1', { approverId: 'owner-1' })
 
     expect(amendCharter).toHaveBeenCalledOnce()
     expect(amendCharter.mock.calls[0]?.[3]).toMatchObject({
@@ -178,7 +179,7 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     })
 
     // Q02-06: the approved plugin draft at revision 2 MUST NOT authorize a different MCP grant at revision 2.
-    await bridge.grantMcpServer('github', 'sp-1')
+    await bridge.grantMcpServer('github', 'sp-1', { approverId: 'owner-1' })
     expect(amendCharter).toHaveBeenCalledOnce()
     expect(posted).toHaveLength(2)
     expect(posted[1]?.state).toBe('open')
