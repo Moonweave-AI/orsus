@@ -734,7 +734,10 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       manager: () => manager,
       presets: () => ({ overlay }),
       resolveAgentSpace: sessionId => bridge.resolveAgentSpace?.(sessionId),
-      grantResidents: (targets, req) => bridge.grantPlugins(targets, undefined, { approverId: req.approver?.id, sessionId: req.agent.id }),
+      grantResidents: (targets, req) => bridge.grantPlugins(targets, undefined, {
+        ...(req.approver?.id === undefined ? {} : { approverId: req.approver.id }),
+        sessionId: req.agent.id,
+      }),
     })
 
     // Unresolvable session fails BEFORE installBundle or overlay mount.

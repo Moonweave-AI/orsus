@@ -171,6 +171,17 @@ export function MessagesPage({
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<string | undefined>(undefined)
   const [threadOf, setThreadOf] = useState<string | undefined>(undefined)
+  const threadOpenerRef = useRef<HTMLElement | null>(null)
+  const openThread = useCallback((id: string): void => {
+    threadOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setThreadOf(id)
+  }, [])
+  const closeThread = useCallback((): void => {
+    setThreadOf(undefined)
+    const opener = threadOpenerRef.current
+    threadOpenerRef.current = null
+    if (opener !== null && opener.isConnected) queueMicrotask(() => { opener.focus() })
+  }, [])
   const [dialog, setDialog] = useState<Dialog | undefined>(undefined)
   const [notice, setNotice] = useState('')
   const [draftPrompt, setDraftPrompt] = useState<{ readonly text: string; readonly nonce: number } | null>(null)
@@ -531,7 +542,7 @@ export function MessagesPage({
           onEdit={setEditing} onCancelEdit={() => { setEditing(undefined) }}
           onSaveEdit={(id, text) => { void run('editMessage', { id, text }).then((outcome) => { if (outcome.ok) setEditing(undefined) }) }}
           onDelete={(id) => { setDialog({ kind: 'delete', id }) }} onRestore={(id) => { void run('restoreMessage', { id }) }}
-          onThread={setThreadOf}
+          onThread={openThread}
           onStopHandoff={(threadId) => { void run('stopHandoff', { id: live.id, threadId }) }}
           onOpenWorkSession={onOpenWorkSession}
           onActionPrompt={handleActionPrompt}
@@ -618,7 +629,7 @@ export function MessagesPage({
       )}
       {sheetNode}
       {threadOf !== undefined && (
-        <ThreadPanel t={t} dir={dir} parent={threadParent} replies={repliesOf(all, threadOf)} onClose={() => { setThreadOf(undefined) }}
+        <ThreadPanel t={t} dir={dir} parent={threadParent} replies={repliesOf(all, threadOf)} onClose={closeThread}
           onReply={(text) => { void run('replyMessage', { id: threadOf, text }) }} />
       )}
       {dialog?.kind === 'delete' && (
