@@ -741,7 +741,7 @@ describe('MCP server allow list', () => {
     return agent
   }
 
-  function registerMcpTool(host: Host, server: string) {
+  function registerMcpTool(host: Host, server: string, effect: 'read' | 'write' = 'write') {
     const name = `mcp__${server}__list`
     const definition: ToolDefinition = {
       name, description: 'MCP tool', parameters: {}, mcpServer: server,
@@ -749,7 +749,7 @@ describe('MCP server allow list', () => {
       execute: () => { host.calls.push(name); return Promise.resolve('ran') },
     }
     host.ctx.tools.register(definition)
-    host.ctx.tools.attestEffect(definition, { plugin: `mcp:${server}`, effect: 'write' })
+    host.ctx.tools.attestEffect(definition, { plugin: `mcp:${server}`, effect })
     return name
   }
 
@@ -776,7 +776,7 @@ describe('MCP server allow list', () => {
 
   it('lets a listed MCP server run when the charter grants its plugin permission', async () => {
     const host = await boot()
-    const name = registerMcpTool(host, 'files')
+    const name = registerMcpTool(host, 'files', 'read')
     host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
     const agent = mcpResident(host, ['files'], {
       levels: { read: 4, 'external-send': 4 },
@@ -837,7 +837,7 @@ describe('MCP server allow list', () => {
 
   it('does not restrict a charter that carries no capability selection', async () => {
     const host = await boot()
-    const name = registerMcpTool(host, 'rogue')
+    const name = registerMcpTool(host, 'rogue', 'read')
     host.service.registerClassifier(() => ({ kind: 'class', actionClass: 'read' }))
     const agent = mcpResident(host, undefined, {
       levels: { read: 4, 'write-domain': 4, 'message-human': 4, workforce: 3, 'external-send': 4 },

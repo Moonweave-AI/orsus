@@ -175,6 +175,9 @@ const DEFAULT_SECURE_FIELD_ROLES: readonly string[] = [
   'password-text',
   'input[type=password]',
   'secure-text-field',
+  'password',
+  'passcode',
+  'passwd',
 ]
 
 const DEFAULT_PAYMENT_VOCABULARY: readonly string[] = [

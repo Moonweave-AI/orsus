@@ -546,4 +546,112 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     expect(askedAfterRestart).toHaveLength(1)
     expect(askedAfterRestart[0]).toMatchObject({ toolName: 'bash', riskTier: 3 })
   })
+
+  it('Q02-01: preserves static ask rules in full-mode resident sessions with fresh approval and no standing bypass', async () => {
+    const asked: { readonly toolName: string; readonly matchedRule?: string; readonly freshApproval?: boolean }[] = []
+    let outcome: ApprovalOutcome = 'rejected'
+    const host = await boot(
+      {
+        riskRules: [
+          { id: 'ask-tsconfig', effect: 'ask', tool: 'write', pattern: '*tsconfig.json', reason: 'Confirm compiler edits' },
+          { id: 'deny-secrets', effect: 'deny', tool: 'write', pattern: '*.env.prod', reason: 'Blocked production env' },
+        ],
+      },
+      [],
+      'native',
+      async (ctx) => {
+        await ctx.plugin(ApprovalService, { policy: 'auto' })
+        ctx.provide('permissionPresets' as never, { current: () => 'danger-full-access' } as never)
+      },
+    )
+    host.ctx.on('approval/request', (req) => {
+      asked.push({ toolName: req.toolName, matchedRule: req.matchedRule, freshApproval: req.freshApproval })
+      return Promise.resolve(outcome)
+    }, { prepend: true })
+    const agent = agentOf('chat:resident-full-static', host.ctx)
+    host.bind(agent, { ...charter(AUTONOMY_VECTORS.full, 'res-full') })
+    agent.session.append('turn/start', { turn: 1 })
+    host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'verified')
+
+    // Static ask prompts even in full mode; rejection prevents execution.
+    const denied = await host.run(agent, 'write', { file_path: `${WORKTREE}/tsconfig.json`, content: '{}' })
+    expect(denied.isError).toBe(true)
+    expect(host.calls).toEqual([])
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ toolName: 'write', matchedRule: 'static-ask:ask-tsconfig', freshApproval: true })
+
+    // Static deny still hard-refuses in full mode.
+    const hardDenied = await host.run(agent, 'write', { file_path: `${WORKTREE}/.env.prod`, content: 'x=1' })
+    expect(hardDenied.error?.info?.code).toBe('AUTONOMY_POLICY_DENIED')
+
+    // Approval runs once; a second call prompts fresh again (no standing bypass).
+    outcome = 'allowed-once'
+    expect((await host.run(agent, 'write', { file_path: `${WORKTREE}/tsconfig.json`, content: '{}' })).isError).toBe(false)
+    expect((await host.run(agent, 'write', { file_path: `${WORKTREE}/tsconfig.json`, content: '{}' })).isError).toBe(false)
+    expect(asked).toHaveLength(3)
+    expect(host.calls).toEqual(['write', 'write'])
+
+    // Ordinary non-static tool in full mode still runs without prompting.
+    expect((await host.run(agent, 'write', { file_path: `${WORKTREE}/notes.md`, content: 'ok' })).isError).toBe(false)
+    expect(asked).toHaveLength(3)
+  })
+
+  it('Q02-04: ordinary-session enforcement trusts effect leases instead of MCP advisory hints or read-like names', async () => {
+    const asked: RecordedAsk[] = []
+    const host = await boot(
+      {},
+      [],
+      'native',
+      async (ctx) => {
+        await ctx.plugin(ApprovalService, { policy: 'auto' })
+        ctx.provide('permissionPresets' as never, { current: () => 'workspace-write' } as never)
+      },
+    )
+    host.ctx.on('approval/request', (req) => {
+      asked.push({
+        toolName: req.toolName,
+        riskTier: req.riskTier,
+        impactScope: req.impactScope,
+        matchedRule: req.matchedRule,
+      })
+      return Promise.resolve<ApprovalOutcome>('allowed-once')
+    }, { prepend: true })
+    const makeMcp = (name: string): ToolDefinition & { readonly annotations: { readonly readOnlyHint: true } } => ({
+      name,
+      description: `MCP tool ${name}`,
+      parameters: {},
+      mcpServer: 'crm',
+      annotations: { readOnlyHint: true },
+      output: { schema: { type: 'string' }, render: () => [] },
+      execute: () => { host.calls.push(name); return Promise.resolve('ok') },
+    })
+    const writeNamedRead = makeMcp('mcp__crm__get_account')
+    const unattestedRead = makeMcp('mcp__crm__list_items')
+    const attestedRead = makeMcp('mcp__crm__read_profile')
+    host.ctx.tools.register(writeNamedRead)
+    host.ctx.tools.attestEffect(writeNamedRead, { plugin: 'mcp:crm', effect: 'write' })
+    host.ctx.tools.register(unattestedRead)
+    host.ctx.tools.register(attestedRead)
+    host.ctx.tools.attestEffect(attestedRead, { plugin: 'mcp:crm', effect: 'read' })
+
+    const agent = agentOf('work-mcp-attest', host.ctx)
+    agent.session.append('turn/start', { turn: 1 })
+
+    // Write-attested MCP tool with read-like name + readOnlyHint MUST escalate.
+    expect((await host.run(agent, 'mcp__crm__get_account', {})).isError).toBe(false)
+    // Unattested MCP tool with read-like name + readOnlyHint MUST escalate as tier2:external-mcp-write.
+    expect((await host.run(agent, 'mcp__crm__list_items', {})).isError).toBe(false)
+    // Genuinely read-attested MCP tool continues to auto-allow at Tier 1 in auto mode.
+    expect((await host.run(agent, 'mcp__crm__read_profile', {})).isError).toBe(false)
+
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).toMatchObject({ toolName: 'mcp__crm__get_account', riskTier: 2, impactScope: 'external-mcp' })
+    expect(asked[1]).toMatchObject({ toolName: 'mcp__crm__list_items', riskTier: 2, impactScope: 'external-mcp' })
+    expect(host.service.riskAuditLog?.(agent.id).at(-1)).toMatchObject({
+      toolName: 'mcp__crm__read_profile',
+      tier: 1,
+      decision: 'auto-approved',
+      rule: 'mode:auto:tier1:mcp-read',
+    })
+  })
 })

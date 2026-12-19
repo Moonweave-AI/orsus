@@ -228,6 +228,7 @@ export type AuthorityErrorCode =
   | 'deadline-exceeded'
   | 'delegation-empty'
   | 'human-approval-required'
+  | 'principal-mismatch'
 
 /** Typed failure raised by authority and pre-execute gates. */
 export class AuthorityError extends Error {
@@ -570,16 +571,18 @@ export const revocationRecordSchema: z.ZodType<RevocationRecord> = z.object({
 
 /**
  * Find the first active revocation blocking `ctx` (including delegator, on-behalf-of principal,
- * session, optional lease, or any requested scope).
+ * optional grant holder, session, optional lease, or any requested scope).
  * @param ctx - command execution context.
  * @param revocations - active revocation records visible in `ctx.spaceId`.
  * @param leaseId - optional active lease attached to the command.
+ * @param grantPrincipalId - optional principal owning the presented authority grant.
  * @returns matching {@link RevocationRecord}, or `undefined` when unrevoked.
  */
 export function findMatchingRevocation(
   ctx: ExecutionContext,
   revocations: Iterable<RevocationRecord>,
   leaseId?: LeaseId,
+  grantPrincipalId?: PrincipalId,
 ): RevocationRecord | undefined {
   const requestedScopes = new Set(ctx.scope)
   for (const record of revocations) {
@@ -588,6 +591,7 @@ export function findMatchingRevocation(
       record.principalId === ctx.actorPrincipalId
       || record.principalId === ctx.delegatorPrincipalId
       || record.principalId === ctx.onBehalfOfPrincipalId
+      || (grantPrincipalId !== undefined && record.principalId === grantPrincipalId)
     )) return record
     if (record.sessionId !== null && record.sessionId === ctx.sessionId) return record
     if (record.leaseId !== null && leaseId !== undefined && record.leaseId === leaseId) return record
@@ -660,6 +664,13 @@ export function verifyPreExecute(
       message: `action '${ctx.action}' requires confirmed human approval on the active grant`,
     }
   }
+  if (expected.activeGrant.principalId !== ctx.actorPrincipalId) {
+    return {
+      ok: false,
+      code: 'principal-mismatch',
+      message: `active grant principal '${expected.activeGrant.principalId}' does not match actor '${ctx.actorPrincipalId}'`,
+    }
+  }
   if (expected.activeGrant.orgId !== ctx.orgId || expected.activeGrant.spaceId !== ctx.spaceId) {
     return { ok: false, code: 'scope-mismatch', message: 'active grant org/space does not match execution context' }
   }
@@ -693,7 +704,12 @@ export function verifyPreExecute(
       message: `resource version drifted (${expected.resourceVersion} -> ${snapshot.resourceVersion})`,
     }
   }
-  const revocation = findMatchingRevocation(ctx, snapshot.revocations, expected.leaseId ?? snapshot.lease?.leaseId)
+  const revocation = findMatchingRevocation(
+    ctx,
+    snapshot.revocations,
+    expected.leaseId ?? snapshot.lease?.leaseId,
+    expected.activeGrant.principalId,
+  )
   if (revocation !== undefined) {
     return { ok: false, code: 'revoked', message: `revoked by '${revocation.revocationId}': ${revocation.reason}` }
   }
