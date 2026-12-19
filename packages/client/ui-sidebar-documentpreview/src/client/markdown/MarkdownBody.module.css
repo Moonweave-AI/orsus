@@ -26,6 +26,6 @@
 
 .frontmatterSource {
   margin: 0;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-mono);
   white-space: inherit;
 }

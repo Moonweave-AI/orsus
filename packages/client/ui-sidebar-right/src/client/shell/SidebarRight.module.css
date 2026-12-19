@@ -31,8 +31,8 @@
 .panel {
   --dsh-dockkit-dock-layer: 10;
   --dsh-dockkit-float-layer: 60;
-  --dsw-alias-bg-base: var(--dsx-surface);
-  --dsw-alias-border-l4: var(--dsx-hairline);
+  --dsw-alias-bg-base: var(--dsw-bg-surface);
+  --dsw-alias-border-l4: var(--dsw-border-subtle);
   position: absolute;
   top: 0;
   right: 0;
@@ -57,8 +57,8 @@
   transform: translateX(var(--dsh-sidebar-width));
   visibility: hidden;
   transition:
-    transform var(--ds-transition-duration-slow) var(--ds-ease-in-out),
-    visibility 0s linear var(--ds-transition-duration-slow);
+    transform var(--dsw-dur-move-slow) var(--dsw-ease-standard),
+    visibility 0s linear var(--dsw-dur-move-slow);
 }
 
 .panel[data-sidebar-right-open] :global([data-dockkit-host='dock']),
@@ -66,7 +66,7 @@
 .panel[data-sidebar-right-open] :global([data-dockkit-divider]) {
   transform: none;
   visibility: visible;
-  transition: transform var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+  transition: transform var(--dsw-dur-move-slow) var(--dsw-ease-standard);
 }
 
 .panel[data-sidebar-right-panel='push'] {
