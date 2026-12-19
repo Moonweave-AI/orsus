@@ -66,55 +66,80 @@ describe('org multi-Space isolation', () => {
     }
   })
 
-  it('backfills legacy unscoped circles and roles on startup and never wildcards unscoped records across Spaces', async () => {
-    const media = new MemoryStorageMedia()
-    const seedCtx = new Context()
-    try {
-      await mountMemoryStorageDomain(seedCtx, { media })
-      const circles = await seedCtx.storageDomain.open(circleDomainSpec)
-      const roles = await seedCtx.storageDomain.open(roleDomainSpec)
-      await circles.table('records').put(CircleId('legacy-c'), {
-        id: CircleId('legacy-c'),
-        name: 'Legacy Circle',
-        purpose: 'Pre-multi-space',
-        domains: ['core'],
-        coordinatorRole: RoleId('legacy-coord'),
-        revision: 1,
-      })
-      await roles.table('records').put(RoleId('legacy-r'), {
-        id: RoleId('legacy-r'),
-        circleId: CircleId('legacy-c'),
-        name: 'Legacy Role',
-        purpose: 'Operate',
-        accountabilities: ['ops'],
-      })
-      await roles.close()
-      await circles.close()
-    } finally {
-      await seedCtx.fiber.dispose()
+  it('backfills legacy unscoped records only when one active Space exists and refuses ambiguous multi-Space guessing', async () => {
+    const seedLegacy = async (): Promise<MemoryStorageMedia> => {
+      const media = new MemoryStorageMedia()
+      const seedCtx = new Context()
+      try {
+        await mountMemoryStorageDomain(seedCtx, { media })
+        const circles = await seedCtx.storageDomain.open(circleDomainSpec)
+        const roles = await seedCtx.storageDomain.open(roleDomainSpec)
+        await circles.table('records').put(CircleId('legacy-c'), {
+          id: CircleId('legacy-c'),
+          name: 'Legacy Circle',
+          purpose: 'Pre-multi-space',
+          domains: ['core'],
+          coordinatorRole: RoleId('legacy-coord'),
+          revision: 1,
+        })
+        await roles.table('records').put(RoleId('legacy-r'), {
+          id: RoleId('legacy-r'),
+          circleId: CircleId('legacy-c'),
+          name: 'Legacy Role',
+          purpose: 'Operate',
+          accountabilities: ['ops'],
+        })
+        await roles.close()
+        await circles.close()
+      } finally {
+        await seedCtx.fiber.dispose()
+      }
+      return media
     }
 
-    const ctx = new Context()
+    // Single non-archived Space: backfills deterministically into space-primary only.
+    const singleMedia = await seedLegacy()
+    const singleCtx = new Context()
     try {
-      await mountMemoryStorageDomain(ctx, { media })
-      ctx.provide('humanInbox', { post: async () => ({ id: 'item-1' }) } as never)
-      ctx.provide('spaceRegistry', {
-        listSpaces: () => [{ id: 'archived-space', archived: true }, { id: 'space-primary', archived: false }, { id: 'space-other', archived: false }],
+      await mountMemoryStorageDomain(singleCtx, { media: singleMedia })
+      singleCtx.provide('humanInbox', { post: async () => ({ id: 'item-1' }) } as never)
+      singleCtx.provide('spaceRegistry', {
+        listSpaces: () => [{ id: 'archived-space', archived: true }, { id: 'space-primary', archived: false }],
       } as never)
       let activeSpaceId = 'space-primary'
-      ctx.provide('localOrganizationSpace', {
+      singleCtx.provide('localOrganizationSpace', {
         readOwner: () => ({ kind: 'space-member', spaceId: activeSpaceId, principalId: 'owner-1' }),
       } as never)
-      await ctx.plugin(createOrgPlugin({ clock: systemClock }), Config({ ownerPrincipal: '$local' }))
+      await singleCtx.plugin(createOrgPlugin({ clock: systemClock }), Config({ ownerPrincipal: '$local' }))
 
-      expect(ctx.org.circle(CircleId('legacy-c'))?.spaceId).toBe('space-primary')
-      expect(ctx.org.role(RoleId('legacy-r'))?.spaceId).toBe('space-primary')
+      expect(singleCtx.org.circle(CircleId('legacy-c'))?.spaceId).toBe('space-primary')
+      expect(singleCtx.org.role(RoleId('legacy-r'))?.spaceId).toBe('space-primary')
 
       activeSpaceId = 'space-other'
-      expect(ctx.org.circle(CircleId('legacy-c'))).toBeUndefined()
-      expect(ctx.org.role(RoleId('legacy-r'))).toBeUndefined()
+      expect(singleCtx.org.circle(CircleId('legacy-c'))).toBeUndefined()
+      expect(singleCtx.org.role(RoleId('legacy-r'))).toBeUndefined()
     } finally {
-      await ctx.fiber.dispose()
+      await singleCtx.fiber.dispose()
+    }
+
+    // Multiple non-archived Spaces: refuses to guess firstActive so records never leak to the wrong Space.
+    const multiMedia = await seedLegacy()
+    const multiCtx = new Context()
+    try {
+      await mountMemoryStorageDomain(multiCtx, { media: multiMedia })
+      multiCtx.provide('humanInbox', { post: async () => ({ id: 'item-2' }) } as never)
+      multiCtx.provide('spaceRegistry', {
+        listSpaces: () => [{ id: 'space-primary', archived: false }, { id: 'space-other', archived: false }],
+      } as never)
+      multiCtx.provide('localOrganizationSpace', {
+        readOwner: () => ({ kind: 'space-member', spaceId: 'space-primary', principalId: 'owner-1' }),
+      } as never)
+      await multiCtx.plugin(createOrgPlugin({ clock: systemClock }), Config({ ownerPrincipal: '$local' }))
+
+      expect(multiCtx.org.circle(CircleId('legacy-c'))).toBeUndefined()
+      expect(multiCtx.org.role(RoleId('legacy-r'))).toBeUndefined()
+    } finally {
+      await multiCtx.fiber.dispose()
     }
   })
 })

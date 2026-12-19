@@ -286,6 +286,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
    */
   async act(name: string, input: JsonValue, options: ActOptions = {}): Promise<StoreResult> {
     if (this.disposed) return CLOSED
+    const session = this.session
     const edits = options.optimistic ?? []
     const overlay = {}
     if (edits.length > 0) {
@@ -296,7 +297,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
       const request = { name, input, ...options.force === undefined ? {} : { force: options.force } }
       const result = await this.remote.workspace.act(request, this.lifetime.signal)
       if (!result.ok) return unavailable(failureOf(result.error))
-      return await this.finish(result.value)
+      return await this.finish(result.value, session)
     } finally {
       if (this.overlays.delete(overlay)) this.publish()
     }
@@ -314,13 +315,14 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     if (running !== undefined) return running
     const requestId = this.requests.get(id) ?? this.newRequestId()
     this.requests.set(id, requestId)
+    const session = this.session
     const call = (async (): Promise<StoreResult<null>> => {
       const result = await this.remote.workspace.undo({ activityId: id, requestId }, this.lifetime.signal)
       if (!result.ok) {
-        this.undos.delete(id)
+        if (this.session === session) this.undos.delete(id)
         return unavailable(failureOf(result.error))
       }
-      return this.finish(result.value)
+      return this.finish(result.value, session)
     })()
     this.undos.set(id, call)
     return call
@@ -395,6 +397,10 @@ export class WorkspaceStore implements Source<WorkspaceState> {
     this.session = undefined
     for (const flight of this.loads.values()) flight.controller.abort()
     this.loads.clear()
+    this.overlays.clear()
+    this.undos.clear()
+    this.requests.clear()
+    this.again = false
     this.kinds = {}
     this.syncPersonLooks()
     this.seen.clear()
@@ -581,6 +587,7 @@ export class WorkspaceStore implements Source<WorkspaceState> {
         if (!signal.aborted) this.background(this.runLoad(patch.kind))
         return
       }
+      if (signal.aborted) return
       const entity = result.value
       this.applyPatches([entity === null
         ? { ...patch, op: 'drop' }
@@ -589,11 +596,16 @@ export class WorkspaceStore implements Source<WorkspaceState> {
   }
 
   /** Bring an applied result's entities into the cache before the caller sees it, and bind its undo. */
-  private async finish<T extends JsonValue | null>(result: ActResult<T>): Promise<StoreResult<T>> {
+  private async finish<T extends JsonValue | null>(
+    result: ActResult<T>,
+    session: Session | undefined,
+  ): Promise<StoreResult<T>> {
     if (!result.ok) return result
-    await this.fetchPatches(this.applyPatches(result.patches), this.lifetime.signal)
     const { undo, ...applied } = result
-    return undo === undefined ? applied : { ...applied, undo: this.handle(undo) }
+    if (this.session !== session) return applied
+    const signal = session === undefined ? this.lifetime.signal : session.signal
+    await this.fetchPatches(this.applyPatches(result.patches), signal)
+    return undo === undefined || this.session !== session ? applied : { ...applied, undo: this.handle(undo) }
   }
 
   private handle(undo: UndoHandle): StoreUndo {

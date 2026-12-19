@@ -779,8 +779,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       }
       const headerSpace = readStringField(session.header, 'spaceId')
       if (headerSpace !== undefined && headerSpace.trim() !== '') return headerSpace
-      const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
-      return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+      return undefined
     }
     yield ctx.on('session/event', (session, event) => {
       if (closed) return
@@ -1026,8 +1025,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           }
         }
       }
-      const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
-      return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+      return undefined
     }
 
     const commsSessionRows = [...domain.table('session').entries()].map(([, row]) => ({
@@ -1137,10 +1135,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         if (receipt.recipient.kind === 'agent') addAgentSpace(receipt.recipient.resident)
       }
       if (candidateSpaces.size === 1) return [...candidateSpaces][0]
-      if (candidateSpaces.size === 0) {
-        const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
-        if (activeSpaces.length === 1) return activeSpaces[0]?.id
-      }
       return undefined
     }
     // Idempotent startup backfill of persisted agent-bus envelopes.
@@ -1238,8 +1232,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
                 }
               }
             }
-            const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
-            return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+            return undefined
           },
         })
       }
@@ -1259,8 +1252,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
           }
         }
       }
-      const activeSpaces = ctx.spaceRegistry.listSpaces().filter(space => !space.deleted)
-      return activeSpaces.length === 1 ? activeSpaces[0]?.id : undefined
+      return undefined
     }
     const recordRun = (run: NonNullable<ReturnType<NonNullable<HarnessSchedulerObserveFace['getRun']>>>): void => {
       const spaceId = resolveHarnessSpaceId(run.cwd)
