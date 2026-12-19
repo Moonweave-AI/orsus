@@ -531,7 +531,8 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       && !this.ports.space.listMembers(actor.spaceId).some(member => member.principalId === actor.id && member.status === 'active')) {
       const resident = this.ports.resident(ResidentId(actor.id))
       if (resident !== undefined && resident.state === 'active'
-        && (resident.charter.personaPage.spaceId === actor.spaceId || this.approvers(actor.spaceId).length > 0)) {
+        && (resident.charter.personaPage.spaceId === actor.spaceId
+          || (resident.charter.personaPage.spaceId === '$local' && this.approvers(actor.spaceId).length > 0))) {
         viewerActorId = this.approvers(actor.spaceId)[0] ?? 'owner'
       }
     }

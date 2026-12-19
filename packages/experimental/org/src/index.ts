@@ -142,8 +142,8 @@ function readDefaultSpaceId(ctx: Context): string | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
   const spaces = (raw as OptionalSpaceRegistryPort).listSpaces?.()
   if (spaces === undefined) return undefined
-  const firstActive = spaces.find(space => space.archived !== true)
-  return typeof firstActive?.id === 'string' && firstActive.id.trim() !== '' ? firstActive.id : undefined
+  const active = spaces.filter(space => space.archived !== true && typeof space.id === 'string' && space.id.trim() !== '')
+  return active.length === 1 ? active[0]?.id : undefined
 }
 
 async function backfillLegacySpaceIds(domains: OrgDomains, defaultSpaceId: string): Promise<void> {
