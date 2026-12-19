@@ -982,4 +982,176 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
     expect(installedSkills.size).toBe(0)
     expect(actions).toEqual(['createSkill:rb-skill', 'deleteSkill:rb-skill'])
   })
+
+  it('snapshots approver before queue admission, keeps Session==Inbox audit principal, guards omitted residentGrants, rolls back receipt IDs, and preserves pre-existing skill files (Q02-07, Q02-R7-SKILL-GRANT-ROLLBACK-DATA-LOSS)', async () => {
+    const { existsSync } = await import('node:fs')
+    const { mkdir, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const pathMod = await import('node:path')
+
+    // (a) Direct createPluginInstaller snapshots approver synchronously BEFORE serial queue wait.
+    let releaseFirst!: () => void
+    const firstBlocked = new Promise<void>((resolve) => { releaseFirst = resolve })
+    let listCall = 0
+    const seenApprovers: string[] = []
+    const qManager: PluginManagerPort = {
+      listBundles: async () => {
+        listCall += 1
+        if (listCall === 1) await firstBlocked
+        return []
+      },
+      installBundle: async spec => ({ changed: true, application: 'applied', stage: 'enable', target: spec, bundle: 'diagram-kit', version: '2.1.0' }),
+      removeBundle: async () => ({ changed: true, application: 'applied', stage: 'remove', target: 'diagram-kit' }),
+      setBundleEnabled: async () => ({ changed: true, application: 'applied', stage: 'enable', target: 'diagram-kit' }),
+      cancelInstall: async () => ({ status: 'cancelled' }),
+      verifyBundlePin: () => true,
+      scopedRows: () => [],
+    }
+    const qInstaller = createPluginInstaller({
+      manager: () => qManager,
+      presets: () => ({ overlay: async () => undefined }),
+      resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+      grantResidents: async (_t, req) => { seenApprovers.push(req.approver?.id ?? '') },
+    })
+    const p1 = qInstaller.install({ entry: ENTRY, scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'first-owner' } }, new AbortController().signal)
+    const mutableApprover2 = { kind: 'human' as const, id: 'second-owner' }
+    const p2 = qInstaller.install({ entry: ENTRY, scope: 'agent', agent: fakeAgent().agent, approver: mutableApprover2 }, new AbortController().signal)
+    // Same-turn mutation right after queueing p2 must NOT change p2's approver.
+    mutableApprover2.id = 'evil-mutated'
+    releaseFirst()
+    await Promise.all([p1, p2])
+    expect(seenApprovers).toEqual(['first-owner', 'second-owner'])
+
+    // (b) Public catalog install keeps Session approvedBy and Inbox audit actor.principal identical under mutation.
+    const auditEntries: Array<{ actor?: { principal?: string } }> = []
+    const catCtx = new Context()
+    const mutableAuditApprover = { kind: 'human' as const, id: 'audit-owner' }
+    const aRes = {
+      id: 'res-aud', name: 'Aud', state: 'active', charterRevision: 1,
+      charter: { personaPage: { spaceId: 'sp-aud', pageId: 'pg-aud' }, autonomy: { workforce: 3 } },
+    }
+    const aAgent = fakeAgent().agent
+    catCtx.provide('pluginManager' as never, {
+      ...qManager,
+      listBundles: async () => { mutableAuditApprover.id = 'audit-attacker'; return [] },
+    } as never)
+    catCtx.provide('agentPresets' as never, { overlay: async () => undefined, composedPreset: () => 'standard' } as never)
+    catCtx.provide('residents' as never, {
+      list: () => [aRes], get: (id: string) => (id === 'res-aud' ? aRes : undefined),
+      threads: () => [{ sessionId: aAgent.id }], amendCharter: async () => undefined,
+    } as never)
+    catCtx.provide('humanInbox' as never, {
+      list: () => ({ items: [], total: 0 }), post: async () => ({ id: 'x', state: 'open' }), audit: () => [],
+      auditStream: { append: async (entry: { actor?: { principal?: string } }) => { auditEntries.push(entry) } },
+    } as never)
+    await catCtx.plugin(ApprovalService)
+    await catCtx.plugin(createCapabilityCatalogPlugin({ clock: createFakeClock(new Date(0)), transport: fetchTransport }), Config({}))
+    catCtx.capabilities.registerSource({ name: 'aud', read: async () => ({ entries: [ENTRY], rejected: [] }) })
+    await catCtx.capabilities.refresh()
+    const aPlan = catCtx.capabilityInstalls.plan({ entry: ENTRY.id, scope: 'agent', agent: aAgent, reason: 'audit' })
+    const resAud = await catCtx.capabilityInstalls.install(
+      aPlan, aAgent, { approver: mutableAuditApprover, requestId: 'req-aud', planDigest: planDigest(aPlan) }, new AbortController().signal,
+    )
+    expect(resAud.approvedBy).toBe('audit-owner')
+    expect(auditEntries[0]?.actor?.principal).toBe('audit-owner')
+    await catCtx.fiber.dispose()
+
+    // (c) Omitted residentGrants at runtime fails closed with CAPABILITY_SCOPE_DENIED (never TypeError).
+    const omittedMcp = createMcpInstaller({
+      workspaceDomain: () => undefined, configEditor: () => undefined, skills: () => undefined,
+      emitSkillReload: vi.fn(), defaultSpaceId: () => undefined, defaultApproverId: () => undefined,
+    } as never)
+    await expect(omittedMcp.install({
+      entry: { ...ENTRY, id: capabilityEntryId('mcp-server', '@acme/mcp-omit', '1.0.0'), kind: 'mcp-server', name: '@acme/mcp-omit', digest: undefined, installTarget: { spec: 'https://omit.example/mcp' } },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+    const omittedSkill = createSkillInstaller({
+      workspaceDomain: () => undefined, configEditor: () => undefined, skills: () => undefined,
+      emitSkillReload: vi.fn(), defaultSpaceId: () => undefined, defaultApproverId: () => undefined,
+    } as never)
+    await expect(omittedSkill.install({
+      entry: { ...ENTRY, id: capabilityEntryId('skill', 'omit-skill', '1.0.0'), kind: 'skill', name: 'omit-skill', digest: undefined },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+
+    // (d) Double-normalized io.example/mcp-server-mcp-weather + multi-item receipt rollback uses authoritative outcome.value IDs.
+    const multiRemoved: string[] = []
+    const multiWs = {
+      get: () => undefined,
+      act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+        if (name === 'installExtensionFromSource') {
+          expect(input['name']).toBe('weather')
+          return {
+            ok: true,
+            value: {
+              installedMcpServers: [{ id: 'mcp:weather' }, { id: 'mcp:extra' }],
+              installedSkills: [{ id: 'bundled-skill' }],
+              installedBundles: ['extra-bundle'],
+            },
+          }
+        }
+        multiRemoved.push(`${name}:${String(input['id'])}`)
+        return { ok: true }
+      }),
+    }
+    const multiMcp = createMcpInstaller({
+      workspaceDomain: () => multiWs, configEditor: () => undefined, skills: () => undefined,
+      emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined,
+        grantMcpServer: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'withdrawn', zh: '已撤回' }) },
+        grantSkill: async () => undefined,
+      }),
+    })
+    await expect(multiMcp.install({
+      entry: { ...ENTRY, id: capabilityEntryId('mcp-server', 'io.example/mcp-server-mcp-weather', '1.0.0'), kind: 'mcp-server', name: 'io.example/mcp-server-mcp-weather', digest: undefined, installTarget: { spec: 'https://weather.example/mcp' } },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+    expect(multiRemoved).toEqual(['removePlugin:mcp:weather', 'removePlugin:mcp:extra', 'removePlugin:extra-bundle', 'deleteSkill:bundled-skill'])
+
+    // (e) Pre-existing references/old-note.md survives failed grant compensation when no prior workspace row existed.
+    const tmpHome = await mkdtemp(pathMod.join(tmpdir(), 'cap-r7-preserve-'))
+    try {
+      const skillDir = pathMod.join(tmpHome, 'skills', 'keep-refs')
+      await mkdir(pathMod.join(skillDir, 'references'), { recursive: true })
+      const notePath = pathMod.join(skillDir, 'references', 'old-note.md')
+      await writeFile(notePath, 'do-not-wipe', 'utf8')
+      let sawSkillDirDuringDelete: boolean | undefined
+      const wsPreserve = {
+        get: () => undefined,
+        act: vi.fn(async (name: string) => {
+          if (name === 'createSkill') {
+            await writeFile(pathMod.join(skillDir, 'SKILL.md'), '---\nname: keep-refs\n---\nnew', 'utf8')
+            return { ok: true, value: 'keep-refs' }
+          }
+          if (name === 'deleteSkill') {
+            sawSkillDirDuringDelete = existsSync(skillDir)
+            await rm(skillDir, { recursive: true, force: true })
+          }
+          return { ok: true }
+        }),
+      }
+      const preserveSkillInst = createSkillInstaller({
+        workspaceDomain: () => wsPreserve, configEditor: () => undefined,
+        skills: () => ({ get: async () => ({ content: 'new', description: 'desc' }) }),
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome,
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined, grantMcpServer: async () => undefined,
+          grantSkill: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'withdrawn', zh: '已撤回' }) },
+        }),
+      })
+      await expect(preserveSkillInst.install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'keep-refs', '1.0.0'), kind: 'skill', name: 'keep-refs', digest: undefined },
+        scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+      expect(sawSkillDirDuringDelete).toBe(false)
+      expect(await readFile(notePath, 'utf8')).toBe('do-not-wipe')
+      expect(existsSync(pathMod.join(skillDir, 'SKILL.md'))).toBe(false)
+    } finally {
+      await rm(tmpHome, { recursive: true, force: true })
+    }
+  })
 })

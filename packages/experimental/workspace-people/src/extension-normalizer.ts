@@ -181,13 +181,20 @@ function splitTokens(line: string): string[] {
  * @returns sanitized server namespace.
  */
 export function sanitizeServerName(raw: string): string {
-  const stripped = raw
+  let stripped = raw
     .trim()
     .replace(/^mcp:/i, '')
     .replace(/^@[^/]+\//, '')
-    .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
-    .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
+    .replace(/^[^/]+\//, '')
     .replace(/@[^/]+$/, '')
+  // Loop prefix/suffix stripping so repeated calls remain idempotent (e.g. io.example/mcp-server-mcp-weather -> weather).
+  let prev: string
+  do {
+    prev = stripped
+    stripped = stripped
+      .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
+      .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
+  } while (stripped !== prev)
   const cleaned = stripped.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
   if (cleaned !== '' && SERVER_NAME_PATTERN.test(cleaned)) return cleaned.toLowerCase()
   const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
