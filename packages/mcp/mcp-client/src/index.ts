@@ -16,7 +16,6 @@
 import type { Context } from '@moonweaveai/cordis'
 import z from '@moonweaveai/schemastery'
 import { scopeOf } from '@moonweaveai/orsus-scope'
-import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { MAX_TIMER_DELAY_MS } from '@moonweaveai/orsus-timeout'
 import {
   DEFAULT_MAX_INPUT_ROUNDS, DEFAULT_MAX_INSTRUCTION_BYTES, PINNED_PROTOCOL_VERSION, RECONNECT_DEFAULTS, resolveProtocolPolicy,
@@ -27,7 +26,7 @@ import { DEFAULT_TASK_POLL_INTERVAL_MS, resolveTaskPolicy } from './tasks.ts'
 import type { TaskPollConfig } from './tasks.ts'
 import { registerServerContext } from './server-context.ts'
 import { createOAuthProvider, credentialOAuthStore, type McpOAuthOptions } from './oauth.ts'
-import { testMcpServer } from './probe.ts'
+import { assertNoReservedHttpHeaders } from './transport.ts'
 import {
   DEFAULT_MAX_FORWARDED_CONNECTIONS, DEFAULT_RELAY_COMMAND, DEFAULT_TERMINATE_GRACE_MS, resolvePlacement,
 } from './placement.ts'
@@ -39,12 +38,13 @@ import type {} from '@moonweaveai/orsus-tools'
 export { createMcpToolDefinition, publicToolName } from './tools.ts'
 export type { McpBackgroundResult, McpResult, McpToolDefinitionOptions } from './tools.ts'
 export { McpTaskError } from './tasks.ts'
-export type { McpTaskErrorCode, McpTaskErrorOptions, ResolvedTaskPolicy, TaskPollConfig } from './tasks.ts'
+export type { McpTaskErrorCode, McpTaskErrorOptions, McpUnreconciledTask, ResolvedTaskPolicy, TaskPollConfig } from './tasks.ts'
 export type { McpTaskInputClaim, McpTaskInputRequest, McpTaskInputResponse } from './task-input.ts'
 export { RelayTunnel } from './relay.ts'
 export type { RelayEndpoint, RelaySocket, RelayTunnelOptions } from './relay.ts'
 export { testMcpServer } from './probe.ts'
 export type { McpProbeResult } from './probe.ts'
+export { assertNoReservedHttpHeaders } from './transport.ts'
 export {
   beginMcpOAuth, completeMcpOAuth, createOAuthProvider, credentialOAuthStore, mcpOAuthStatus, revokeMcpOAuth,
 } from './oauth.ts'
@@ -271,6 +271,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
 
   resolveProtocolPolicy(config, `mcp-client(${config.serverName})`)
   resolveTaskPolicy(config, `mcp-client(${config.serverName})`)
+  if (config.transport === 'streamable-http') {
+    assertNoReservedHttpHeaders(config.headers, `mcp-client(${config.serverName})`)
+  }
   resolvePlacement(config, `mcp-client(${config.serverName})`, ctx.get('mcpPlacement') !== undefined, scopeOf(ctx) !== undefined)
 
   // Reserve the namespace next: a duplicate `serverName` fails THIS instance
@@ -297,10 +300,6 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const oauth = oauthOptionsOf(ctx, config)
   const connection = startConnection(ctx, config, reconnect, oauth === undefined ? undefined : createOAuthProvider(oauth))
   registerServerContext(ctx, config.serverName, connection, oauth)
-  ctx.inject(['mcpResources'], (inner) => {
-    inner.mcpResources.registerProber(async probe =>
-      JSON.parse(JSON.stringify(await testMcpServer(Config(probe as ConfigInput)))) as JsonValue)
-  })
   let stopping: Promise<void> | undefined
   const dispose = (): Promise<void> => stopping ??= connection.dispose()
   // Cordis announces unload before awaiting an unfinished apply(). Closing
@@ -331,6 +330,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
  */
 function oauthOptionsOf(ctx: Context, config: Config): McpOAuthOptions | undefined {
   if (config.transport !== 'streamable-http' || config.oauth === undefined) return undefined
+  if (Object.keys(config.headers).some(name => name.toLowerCase() === 'authorization')) {
+    throw new Error(`mcp-client(${config.serverName}): static Authorization header cannot be combined with oauth`)
+  }
   const credentials = ctx.get('credentials')
   if (credentials === undefined) {
     throw new Error(`mcp-client(${config.serverName}): oauth needs the credential store; mount a credentials provider before this server`)

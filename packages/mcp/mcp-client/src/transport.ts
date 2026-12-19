@@ -22,6 +22,33 @@ function buildChildEnv(extra: Record<string, string>): Record<string, string> {
   return { ...scrubbedParentEnv(), ...extra }
 }
 
+/** Protocol- and transport-owned HTTP headers that server config may never override (lowercase). */
+const RESERVED_HTTP_HEADERS = new Set([
+  'mcp-protocol-version',
+  'mcp-method',
+  'mcp-name',
+  'mcp-session-id',
+  'host',
+  'content-length',
+  'transfer-encoding',
+  'connection',
+])
+
+/**
+ * Reject configured HTTP headers that would spoof MCP 2026-07-28 protocol or
+ * HTTP framing headers.
+ * @param headers - configured static HTTP headers map.
+ * @param label - diagnostic prefix naming the owning server config.
+ * @throws {Error} when any header name matches a reserved protocol or framing header.
+ */
+export function assertNoReservedHttpHeaders(headers: Readonly<Record<string, string>>, label = 'mcp-client'): void {
+  for (const name of Object.keys(headers)) {
+    if (RESERVED_HTTP_HEADERS.has(name.toLowerCase())) {
+      throw new Error(`${label}: header "${name}" is reserved by MCP/HTTP and cannot be overridden in config.headers`)
+    }
+  }
+}
+
 /**
  * Create an MCP transport from the resolved plugin config.
  *
@@ -39,6 +66,7 @@ export function createTransport(config: Config, authProvider?: OAuthClientProvid
         ...(config.cwd.trim() === '' ? {} : { cwd: config.cwd }),
       })
     case 'streamable-http':
+      assertNoReservedHttpHeaders(config.headers, `mcp-client(${config.serverName})`)
       return new StreamableHTTPClientTransport(
         new URL(config.url),
         { requestInit: { headers: config.headers }, ...authProvider === undefined ? {} : { authProvider } },

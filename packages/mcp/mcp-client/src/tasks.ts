@@ -222,6 +222,18 @@ export type RenderTaskResult = (
   rawResult: unknown,
 ) => { readonly ok: true; readonly text: string } | { readonly ok: false; readonly detail: string }
 
+/** Record of a remote MCP task whose final outcome is unknown after disconnect or failed cancel. */
+export interface McpUnreconciledTask {
+  readonly serverName: string
+  readonly rawName: string
+  readonly taskId: string
+  readonly jobId?: JobId
+  readonly createdAt: string
+  readonly ttlMs: number | null
+  readonly reason: 'disconnect' | 'cancel-failed'
+  readonly recordedAt: number
+}
+
 /** Per-connection controller pairing `tools/call` invocations with Tasks wire adaptation. */
 export interface TaskController {
   /**
@@ -241,6 +253,18 @@ export interface TaskController {
     timeoutMs: number,
   ): Promise<McpCallOutcome>
   /**
+   * List remote tasks marked `external_outcome_unknown` on this connection so
+   * callers reconcile remote state before retrying side effects.
+   * @returns snapshot of unreconciled task records.
+   */
+  listUnreconciledTasks(): readonly McpUnreconciledTask[]
+  /**
+   * Clear one reconciled task handle after its remote outcome has been verified.
+   * @param taskId - remote MCP task identifier.
+   * @returns true if a pending record existed and was cleared.
+   */
+  clearUnreconciledTask(taskId: string): boolean
+  /**
    * Stop accepting new task calls, abort active task drivers (requesting
    * `tasks/cancel` while the transport is still open), and await quiescence.
    * @returns resolves once every active task driver has settled.
@@ -258,6 +282,8 @@ export interface InstallTasksOptions {
   readonly requestTimeoutMs: number
   readonly renderResult: RenderTaskResult
   readonly reportCancelFailure: (error: unknown) => void
+  /** Optional durable sink notified whenever a task transitions to `external_outcome_unknown`. */
+  readonly onOutcomeUnknown?: (record: McpUnreconciledTask) => void
   readonly now?: () => number
 }
 
@@ -318,6 +344,28 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   const driving = new Set<string | number>()
   const pending = new Set<Promise<void>>()
   const backgroundDrivers = new Set<BackgroundDriver>()
+  const unreconciled = new Map<string, McpUnreconciledTask>()
+
+  function recordOutcomeUnknown(
+    seed: z.infer<typeof seedSchema>,
+    rawName: string,
+    reason: McpUnreconciledTask['reason'],
+    jobId?: JobId,
+  ): McpUnreconciledTask {
+    const record: McpUnreconciledTask = Object.freeze({
+      serverName,
+      rawName,
+      taskId: seed.taskId,
+      ...jobId === undefined ? {} : { jobId },
+      createdAt: seed.createdAt,
+      ttlMs: seed.ttlMs,
+      reason,
+      recordedAt: now(),
+    })
+    unreconciled.set(seed.taskId, record)
+    options.onOutcomeUnknown?.(record)
+    return record
+  }
 
   const send = transport.send.bind(transport)
   const receive = transport.onmessage
@@ -497,7 +545,11 @@ export function installTasks(options: InstallTasksOptions): TaskController {
                 return { status: 'killed', detail: 'MCP connection closed' }
               }
               if (stopKind === 'disconnect') {
-                return { status: 'failed', detail: '[MCP_TASK_SERVER_ERROR] MCP transport closed while task was running' }
+                recordOutcomeUnknown(seed, call.rawName, 'disconnect', jobHandle.id)
+                return {
+                  status: 'failed',
+                  detail: `[MCP_TASK_OUTCOME_UNKNOWN] external_outcome_unknown: MCP transport closed while task "${seed.taskId}" was running; reconcile remote state before retrying`,
+                }
               }
               if (error instanceof McpTaskError && error.code === 'MCP_TASK_CANCELLED') {
                 return { status: 'killed', detail: error.message }
@@ -522,7 +574,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       }, extra)
     } catch (error: unknown) {
       call.promotionError = error
-      trackPending(cancelRemoteTask(seed.taskId, meta))
+      trackPending(cancelRemoteTask(seed, call.rawName, meta))
       receive?.({
         jsonrpc: '2.0',
         id: messageId,
@@ -568,7 +620,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     meta: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<T> {
-    const id = `dsh-task-${randomUUID()}`
+    const id = `orsus-task-${randomUUID()}`
     const deadline = AbortSignal.timeout(requestTimeoutMs)
     const cancelled = AbortSignal.any([disconnected.signal, deadline, ...signal === undefined ? [] : [signal]])
     cancelled.throwIfAborted()
@@ -603,10 +655,16 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     })
   }
 
-  async function cancelRemoteTask(taskId: McpTaskId, meta: Record<string, unknown>): Promise<void> {
+  async function cancelRemoteTask(
+    seed: z.infer<typeof seedSchema>,
+    rawName: string,
+    meta: Record<string, unknown>,
+    jobId?: JobId,
+  ): Promise<void> {
     try {
-      await request('tasks/cancel', { taskId }, acknowledgement, meta)
+      await request('tasks/cancel', { taskId: seed.taskId }, acknowledgement, meta)
     } catch (error: unknown) {
+      recordOutcomeUnknown(seed, rawName, 'cancel-failed', jobId)
       reportCancelFailure(error)
     }
   }
@@ -792,7 +850,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       }
     } finally {
       if (!terminal && !stopped) {
-        await cancelRemoteTask(seed.taskId, meta)
+        await cancelRemoteTask(seed, context.rawName, meta, context.jobId)
       }
     }
   }
@@ -814,6 +872,12 @@ export function installTasks(options: InstallTasksOptions): TaskController {
         if (state.promotionError !== undefined) throw state.promotionError
         throw error
       }
+    },
+    listUnreconciledTasks(): readonly McpUnreconciledTask[] {
+      return [...unreconciled.values()]
+    },
+    clearUnreconciledTask(taskId: string): boolean {
+      return unreconciled.delete(taskId)
     },
     async dispose(): Promise<void> {
       stopping = true

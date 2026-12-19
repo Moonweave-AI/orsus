@@ -8,8 +8,8 @@
 
 import { randomBytes } from 'node:crypto'
 import {
-  auth, discoverAuthorizationServerMetadata, type FetchLike, type OAuthClientMetadata, type OAuthClientProvider,
-  type StoredOAuthClientInformation, type StoredOAuthTokens,
+  auth, discoverOAuthServerInfo, type FetchLike, type OAuthClientMetadata, type OAuthClientProvider,
+  type OAuthDiscoveryState, type StoredOAuthClientInformation, type StoredOAuthTokens,
 } from '@modelcontextprotocol/client'
 import { credentialKey, type CredentialProvider } from '@moonweaveai/orsus-credentials'
 
@@ -25,6 +25,8 @@ export interface McpOAuthRecord {
   codeVerifier?: string
   /** `state` of the authorization request in flight, checked when the callback returns. */
   state?: string
+  /** SEP-2352 discovery state captured at redirect time and checked on callback. */
+  discoveryState?: OAuthDiscoveryState
   /** Unix milliseconds when the tokens were saved, for expiry display. */
   savedAt?: number
 }
@@ -93,7 +95,10 @@ class StoreOAuthProvider implements OAuthClientProvider {
   /** Client ID Metadata Document URL; absent keeps dynamic registration. */
   readonly clientMetadataUrl?: string
 
-  constructor(private readonly options: McpOAuthOptions) {
+  constructor(
+    private readonly options: McpOAuthOptions,
+    private readonly claimed?: { readonly codeVerifier?: string; readonly discoveryState?: OAuthDiscoveryState },
+  ) {
     if (options.clientMetadataUrl !== undefined) this.clientMetadataUrl = options.clientMetadataUrl
   }
 
@@ -139,9 +144,21 @@ class StoreOAuthProvider implements OAuthClientProvider {
   }
 
   async codeVerifier(): Promise<string> {
-    const verifier = (await this.options.store.read())?.codeVerifier
+    const verifier = this.claimed !== undefined
+      ? this.claimed.codeVerifier
+      : (await this.options.store.read())?.codeVerifier
     if (verifier === undefined) throw new Error('No authorization request is in progress for this server')
     return verifier
+  }
+
+  async saveDiscoveryState(discoveryState: OAuthDiscoveryState): Promise<void> {
+    await this.options.store.update(current => ({ ...current, discoveryState }))
+  }
+
+  async discoveryState(): Promise<OAuthDiscoveryState | undefined> {
+    return this.claimed !== undefined
+      ? this.claimed.discoveryState
+      : (await this.options.store.read())?.discoveryState
   }
 }
 
@@ -182,17 +199,34 @@ export async function beginMcpOAuth(options: McpOAuthOptions): Promise<{ status:
 export async function completeMcpOAuth(
   options: McpOAuthOptions, callback: { code: string; state: string; iss?: string },
 ): Promise<void> {
-  const stored = await options.store.read()
-  if (stored?.state === undefined || stored.state !== callback.state) {
-    await options.store.update(({ state: _state, codeVerifier: _verifier, ...rest }) => rest)
+  // Atomically validate and consume (state, codeVerifier, discoveryState) inside
+  // one serialized store update so concurrent duplicate callbacks cannot both pass
+  // and any token-exchange failure leaves no reusable verifier or state behind.
+  const claim: {
+    matched: boolean
+    codeVerifier?: string
+    discoveryState?: OAuthDiscoveryState
+  } = { matched: false }
+  await options.store.update((current) => {
+    const { state: storedState, codeVerifier, discoveryState, ...rest } = current
+    if (storedState !== undefined && storedState === callback.state) {
+      claim.matched = true
+      if (codeVerifier !== undefined) claim.codeVerifier = codeVerifier
+      if (discoveryState !== undefined) claim.discoveryState = discoveryState
+    }
+    return rest
+  })
+  if (!claim.matched) {
     throw new Error('The sign-in callback does not match a request this server started')
   }
-  await auth(new StoreOAuthProvider(options), {
+  await auth(new StoreOAuthProvider(options, {
+    ...claim.codeVerifier === undefined ? {} : { codeVerifier: claim.codeVerifier },
+    ...claim.discoveryState === undefined ? {} : { discoveryState: claim.discoveryState },
+  }), {
     serverUrl: options.serverUrl, authorizationCode: callback.code,
     ...callback.iss === undefined ? {} : { iss: callback.iss },
     ...options.fetchFn === undefined ? {} : { fetchFn: options.fetchFn },
   })
-  await options.store.update(({ state: _state, codeVerifier: _verifier, ...rest }) => rest)
 }
 
 /** The sign-in facts a connector page shows; never a token. */
@@ -253,7 +287,10 @@ async function revokeAtServer(
   serverUrl: string, tokens: StoredOAuthTokens, client: StoredOAuthClientInformation | undefined, fetchFn: FetchLike,
 ): Promise<McpOAuthRevocation> {
   try {
-    const metadata = await discoverAuthorizationServerMetadata(new URL(serverUrl).origin, { fetchFn })
+    // Follow RFC 9728 Protected Resource Metadata to locate authorization_servers[]
+    // before AS metadata discovery so cross-origin authorization servers revoke properly.
+    const serverInfo = await discoverOAuthServerInfo(serverUrl, { fetchFn })
+    const metadata = serverInfo.authorizationServerMetadata
     const endpoint = (metadata as { revocation_endpoint?: string } | undefined)?.revocation_endpoint
     if (endpoint === undefined) return { revoked: false, reason: 'the authorization server offers no revocation endpoint' }
     const targets: [string, string][] = [

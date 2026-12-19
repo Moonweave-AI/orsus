@@ -4,7 +4,7 @@
  * @module
  */
 
-import { Client } from '@modelcontextprotocol/client'
+import { Client, type OAuthClientProvider } from '@modelcontextprotocol/client'
 import { PINNED_PROTOCOL_VERSION } from './connection.ts'
 import { createTransport } from './transport.ts'
 import type { Config } from './index.ts'
@@ -31,15 +31,16 @@ export type McpProbeResult =
  * before it is saved. A stdio configuration starts its command, so callers decide who may test one. The attempt ends
  * at `toolCallTimeoutMs`, and the transport is closed before this resolves.
  * @param config - transport and server settings; `serverName` only labels the client.
+ * @param authProvider - optional OAuth provider so OAuth-protected Streamable HTTP servers can be probed with stored grants.
  * @returns the tools and protocol era, or the failure message; never rejects for a connection failure.
  */
-export async function testMcpServer(config: Config): Promise<McpProbeResult> {
+export async function testMcpServer(config: Config, authProvider?: OAuthClientProvider): Promise<McpProbeResult> {
   const started = Date.now()
   if (config.placement === 'environment') {
     return { ok: false, error: 'a server placed in an environment starts only for its Agent and cannot be tested from settings', durationMs: 0 }
   }
-  const client = new Client({ name: 'dsh-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: { pin: PINNED_PROTOCOL_VERSION } } })
-  const transport = createTransport(config)
+  const client = new Client({ name: 'orsus-mcp-client-test', version: '0.0.1' }, { versionNegotiation: { mode: { pin: PINNED_PROTOCOL_VERSION } } })
+  const transport = createTransport(config, authProvider)
   const signal = AbortSignal.timeout(config.toolCallTimeoutMs)
   try {
     await client.connect(transport, { signal })

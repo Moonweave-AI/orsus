@@ -10,6 +10,7 @@ import type { SubprocessRuntime } from '@moonweaveai/orsus-subprocess'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import { ForwardedHttpTransport, RelayTunnel } from './relay.ts'
 import { SubprocessTransport } from './subprocess-transport.ts'
+import { assertNoReservedHttpHeaders } from './transport.ts'
 import type { Config, StreamableHttpConfig } from './index.ts'
 
 /** Where a server process runs. */
@@ -88,6 +89,7 @@ interface ForwardSettings {
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 function forwardSettings(config: StreamableHttpConfig, label: string): ForwardSettings {
+  assertNoReservedHttpHeaders(config.headers, label)
   if (config.oauth !== undefined) throw new Error(`${label}: oauth is not supported with placement "environment"; the sign-in callback cannot reach a server inside an environment`)
   const url = new URL(config.url)
   if (url.protocol !== 'http:' || !LOOPBACK_HOSTS.has(url.hostname)) {
@@ -121,7 +123,7 @@ export function resolvePlacement(config: Config, label: string, hasProvider: boo
     default:
       return assertNever(placement)
   }
-  if (!hasProvider) throw new Error(`${label}: placement "environment" needs a placement provider; mount dsh-experimental-mcp-environment before this server`)
+  if (!hasProvider) throw new Error(`${label}: placement "environment" needs a placement provider; mount @moonweaveai/orsus-experimental-mcp-environment before this server`)
   if (!owned) throw new Error(`${label}: placement "environment" needs an Agent-scoped server; a global instance has no environment to run in`)
   if (!Number.isInteger(graceMs) || graceMs < 1) throw new Error(`${label}: terminateGraceMs must be a positive integer`)
   if (config.transport === 'streamable-http') forwardSettings(config, label)

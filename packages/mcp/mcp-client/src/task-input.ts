@@ -107,6 +107,69 @@ const ACCEPT_LABEL = 'Accept'
 /** Option label declining a confirmation-only elicitation. */
 const DECLINE_LABEL = 'Decline'
 
+/** Form-mode field names that collect secrets or payment credentials, forbidden by MCP 2026-07-28. */
+const FORBIDDEN_FORM_SECRET_KEY = new RegExp([
+  '^(?:password|passwd|passphrase|api[_-]?key|access[_-]?token|refresh[_-]?token',
+  'auth[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key',
+  'credit[_-]?card|card[_-]?number|cvv|cvc|ssn)$',
+].join('|'), 'iu')
+
+/** Return true when a dotted IPv4 address belongs to a non-public range. */
+function isPrivateIpv4(host: string): boolean {
+  const parts = host.split('.')
+  if (parts.length !== 4 || !parts.every(part => /^\d{1,3}$/u.test(part))) return false
+  const octets = parts.map(Number)
+  if (octets.some(octet => octet > 255)) return false
+  const [a = -1, b = -1] = octets
+  return a === 0
+    || a === 10
+    || a === 127
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+}
+
+/** Return true when a normalized hostname targets loopback, link-local, or private space. */
+function isNonPublicHost(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/gu, '')
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (isPrivateIpv4(host)) return true
+  if (host === '::' || host === '::1') return true
+  if (host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) return true
+  if (host.startsWith('::ffff:')) {
+    const tail = host.slice('::ffff:'.length)
+    if (isPrivateIpv4(tail)) return true
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu.exec(tail)
+    if (hex !== null) {
+      const hi = Number.parseInt(hex[1] as string, 16)
+      const lo = Number.parseInt(hex[2] as string, 16)
+      return isPrivateIpv4(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`)
+    }
+  }
+  return false
+}
+
+/**
+ * Validate an MCP `mode: 'url'` elicitation destination per MCP 2026-07-28:
+ * requires `https:`, forbids embedded credentials, and blocks loopback,
+ * link-local metadata, and private IP targets.
+ * @param raw - untrusted URL supplied by the MCP server.
+ * @returns true when the URL is safe to present for out-of-band confirmation.
+ */
+export function isSafeElicitationUrl(raw: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch (error) {
+    // Malformed server URL is rejected as an invalid elicitation request.
+    void error
+    return false
+  }
+  if (parsed.protocol !== 'https:') return false
+  if (parsed.username !== '' || parsed.password !== '') return false
+  return !isNonPublicHost(parsed.hostname)
+}
+
 /** Parsed elicitation request paired with the questions presented to the user. */
 export interface ProjectedElicitation {
   readonly params: ElicitRequestParams
@@ -128,6 +191,7 @@ export function projectElicitation(rawParams: Record<string, unknown> | undefine
   const labelToConst = new Map<string, Map<string, string>>()
 
   if (params.mode === 'url') {
+    if (!isSafeElicitationUrl(params.url)) return undefined
     const questions: AskUserQuestionItem[] = [{
       id: CONFIRM_QUESTION_ID,
       header: 'Confirmation',
@@ -138,6 +202,7 @@ export function projectElicitation(rawParams: Record<string, unknown> | undefine
   }
 
   const entries = Object.entries(params.requestedSchema.properties)
+  if (entries.some(([key]) => FORBIDDEN_FORM_SECRET_KEY.test(key))) return undefined
   if (entries.length === 0) {
     const questions: AskUserQuestionItem[] = [{
       id: CONFIRM_QUESTION_ID,

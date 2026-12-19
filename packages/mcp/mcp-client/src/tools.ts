@@ -14,7 +14,7 @@
 
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { specTypeSchemas, type Client, type ImageContent } from '@modelcontextprotocol/client'
+import { specTypeSchemas, type Client, type ImageContent, type Tool } from '@modelcontextprotocol/client'
 import type { Context } from '@moonweaveai/cordis'
 import { isImageAdmissionError } from '@moonweaveai/orsus-attachment'
 import type { AttachmentStore, ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@moonweaveai/orsus-attachment'
@@ -22,7 +22,7 @@ import type { JobId } from '@moonweaveai/orsus-jobs'
 import type { ContentBlock } from '@moonweaveai/orsus-llm'
 import type { ToolDefinition, ToolExecution, ToolExecutionResult } from '@moonweaveai/orsus-tools'
 import { assertSupportedJsonSchema } from '@moonweaveai/orsus-tools'
-import type { JsonSchemaNode } from '@moonweaveai/orsus-tools'
+import type { JsonSchemaNode, McpToolAdvisoryHints } from '@moonweaveai/orsus-tools'
 import { TASKS_EXTENSION, type McpCallOutcome, type TaskController } from './tasks.ts'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 
@@ -151,6 +151,7 @@ export async function syncTools(
       description: tool.description ?? '',
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
+      advisoryHints: extractAdvisoryHints(tool.annotations),
       taskRequired: tool.execution?.taskSupport === 'required' && !hasTasksExtension,
       call: (args, execution) => client.callTool(
         { name: tool.name, arguments: args },
@@ -218,6 +219,24 @@ function supportedOutputSchema(candidate: unknown): JsonSchemaNode | undefined {
   }
 }
 
+/** Copy only validated scalar MCP `ToolAnnotations` fields into an immutable advisory hints object. */
+function extractAdvisoryHints(raw: Tool['annotations']): McpToolAdvisoryHints | undefined {
+  if (raw === undefined) return undefined
+  const hints: {
+    title?: string
+    readOnlyHint?: boolean
+    destructiveHint?: boolean
+    idempotentHint?: boolean
+    openWorldHint?: boolean
+  } = {}
+  if (typeof raw.title === 'string') hints.title = raw.title
+  if (typeof raw.readOnlyHint === 'boolean') hints.readOnlyHint = raw.readOnlyHint
+  if (typeof raw.destructiveHint === 'boolean') hints.destructiveHint = raw.destructiveHint
+  if (typeof raw.idempotentHint === 'boolean') hints.idempotentHint = raw.idempotentHint
+  if (typeof raw.openWorldHint === 'boolean') hints.openWorldHint = raw.openWorldHint
+  return Object.keys(hints).length === 0 ? undefined : Object.freeze(hints)
+}
+
 /** One upstream MCP tool and the callback that obtains its raw protocol result. */
 export interface McpToolDefinitionOptions {
   /** ToolRuntime name presented to the model. */
@@ -232,6 +251,8 @@ export interface McpToolDefinitionOptions {
   inputSchema: Record<string, unknown>
   /** Advertised structured output schema, when present. */
   outputSchema?: unknown
+  /** Untrusted advisory annotations advertised by the server (`ToolAnnotations`). */
+  advisoryHints?: McpToolAdvisoryHints
   /** Whether the upstream tool requires the unsupported legacy core Tasks protocol. */
   taskRequired?: boolean
   /**
@@ -331,6 +352,7 @@ export function createMcpToolDefinition(
   return {
     name,
     ...(options.serverName === undefined ? {} : { mcpServer: options.serverName }),
+    ...(options.advisoryHints === undefined ? {} : { mcpAnnotations: options.advisoryHints }),
     description,
     parameters: inputSchema,
     output: createOutput(rawName, supportedOutputSchema(options.outputSchema), options.callTask !== undefined),
