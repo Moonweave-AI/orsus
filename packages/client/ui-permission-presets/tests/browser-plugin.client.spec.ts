@@ -196,7 +196,7 @@ describe('ui-permission browser plugin', () => {
     b.values.set(sid('s1'), { currentValue: 'custom' })
     expect(c.available(proj)).toBe(true)
     const options = await b.popup().options(proj, new AbortController().signal)
-    expect(options.map(option => option.id)).toEqual(['read-only', 'workspace-write', 'danger-full-access'])
+    expect(options.map(option => option.id)).toEqual(['read-only', 'workspace-write', 'danger-full-access', 'auto'])
     expect(options.every(option => option.active !== true)).toBe(true)
     b.values.set(sid('s1'), { currentValue: 'workspace-write' })
     const again = await b.popup().options(proj, new AbortController().signal)
@@ -204,9 +204,9 @@ describe('ui-permission browser plugin', () => {
     expect(again.find(option => option.id === 'read-only')?.detail).toBe(accessEn['preset.readOnly.description'])
     expect(again.find(option => option.id === 'workspace-write')?.detail).toBe(accessEn['preset.workspaceWrite.description'])
     expect(again.find(option => option.id === 'danger-full-access')?.detail).toBe(accessEn['preset.fullAccess.description'])
-    expect(again.find(option => option.id === 'auto')).toBeUndefined()
+    expect(again.find(option => option.id === 'auto')).toMatchObject({ id: 'auto' })
     // English built-ins use product labels; other kebab-case names title-case.
-    expect(again.map(option => option.label)).toEqual(['Ask for approval', 'Approve for me', 'Full access'])
+    expect(again.map(option => option.label)).toEqual(['Ask for approval', 'Approve for me', 'Full access', 'Auto review'])
     expect(again.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
       title: 'Enable Full access?',
       description: accessEn['confirm.description'],
@@ -216,7 +216,7 @@ describe('ui-permission browser plugin', () => {
     })
     b.locale.setLocale('zh')
     const localized = await b.popup().options(proj, new AbortController().signal)
-    expect(localized.map(option => option.label)).toEqual(['请求批准', '帮我批准', '完全访问权限'])
+    expect(localized.map(option => option.label)).toEqual(['请求批准', '帮我批准', '完全访问权限', 'Auto review'])
     expect(localized.find(option => option.id === 'danger-full-access')?.confirmation).toEqual({
       title: '确认启用完全访问权限？',
       description: accessZh['confirm.description'],
@@ -261,7 +261,7 @@ describe('ui-permission browser plugin', () => {
     b.setCatalogFailure(undefined)
     const recovered = await b.popup().options(proj, new AbortController().signal)
     expect(recovered.map(option => option.id))
-      .toEqual(['read-only', 'workspace-write', 'danger-full-access'])
+      .toEqual(['read-only', 'workspace-write', 'danger-full-access', 'auto'])
   })
 
   it('keeps the open picker and its retry through the real popup shell after a failed read', async () => {
@@ -280,7 +280,7 @@ describe('ui-permission browser plugin', () => {
     shell.retry()
     await vi.waitFor(() => { expect(shell.state.getSnapshot().status).toBe('ready') })
     expect(shell.state.getSnapshot().options.map(option => option.id))
-      .toEqual(['read-only', 'workspace-write', 'danger-full-access'])
+      .toEqual(['read-only', 'workspace-write', 'danger-full-access', 'auto'])
   })
 
   it('closes an open picker only when the catalog is invalidated', async () => {
@@ -293,13 +293,15 @@ describe('ui-permission browser plugin', () => {
     await vi.waitFor(() => { expect(shell.state.getSnapshot().open).toBe(false) })
   })
 
-  it('localizes the 3 unified mode descriptions and hides the retired auto-review option', async () => {
+  it('localizes the 3 unified mode descriptions and passes through host-advertised auto', async () => {
     const b = await bench()
     b.ctx.locale.setLocale('zh')
     const proj = { sessionId: sid('s1') }
     b.values.set(sid('s1'), { currentValue: 'workspace-write' })
     const options = await b.popup().options(proj, new AbortController().signal)
-    expect(options.find(option => option.id === 'auto')).toBeUndefined()
+    expect(options.find(option => option.id === 'auto')?.detail).toBe(
+      'Run without a sandbox after an experimental same-model review of every native tool call and PTC inner call.',
+    )
     expect(options.find(option => option.id === 'read-only')?.detail).toBe(accessZh['preset.readOnly.description'])
     expect(options.find(option => option.id === 'workspace-write')?.detail).toBe(accessZh['preset.workspaceWrite.description'])
     expect(options.find(option => option.id === 'danger-full-access')?.detail).toBe(accessZh['preset.fullAccess.description'])
@@ -320,7 +322,7 @@ describe('ui-permission browser plugin', () => {
       .rejects.toThrow(/not materialized/)
   })
 
-  it('syncs bound Org Agent autonomy when picking read-only, workspace-write, auto, or danger-full-access', async () => {
+  it('never silently mutates bound Org Agent autonomy when switching session permission presets', async () => {
     const b = await bench()
     const act = vi.fn(() => Promise.resolve({ ok: true }))
     b.ctx.provide('workspaceStore' as never, {
@@ -337,10 +339,13 @@ describe('ui-permission browser plugin', () => {
     await b.popup().onSelect({ id: 'auto', label: 'Auto review' }, proj)
     await b.popup().onSelect({ id: 'danger-full-access', label: 'danger-full-access' }, proj)
 
-    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-scout', autonomy: 'ask' })
-    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-scout', autonomy: 'auto' })
-    expect(act).toHaveBeenCalledWith('setAutonomy', { agent: 'agent-scout', autonomy: 'full' })
-    expect(act).toHaveBeenCalledTimes(4)
+    expect(act).not.toHaveBeenCalled()
+    expect(b.commands).toEqual([
+      '/permission read-only',
+      '/permission workspace-write',
+      '/permission auto',
+      '/permission danger-full-access',
+    ])
   })
 
   it('disposal removes the decoration (HMR safety)', async () => {

@@ -44,7 +44,7 @@ import {
   accessEn, accessZh, en, PERMISSION_ACCESS_NS, zh,
 } from './locales.ts'
 import {
-  AUTO_REVIEW_PRESET, displayPermissionPreset, displayPermissionPresetDescription, FULL_ACCESS_PRESET,
+  displayPermissionPreset, displayPermissionPresetDescription, FULL_ACCESS_PRESET,
 } from './presentation.ts'
 import { PermissionPresetSettingsController } from './settings-store.ts'
 
@@ -74,14 +74,13 @@ function selectionOf(session: SessionFace | undefined): PermissionSelection | un
   return session?.projections.faceOf('permissions').getSnapshot() as PermissionSelection | undefined
 }
 
-/** Join the process catalog with one Session's current value, exposing only the 3 unified permission modes. */
+/** Join the process catalog with one Session's current value without hiding host-registered options. */
 function optionsOf(
   catalog: PermissionCatalog,
   currentValue: string,
   t: TranslateNS<typeof PERMISSION_ACCESS_NS>,
 ): SelectOption[] {
   return catalog.options
-    .filter(option => option.value !== AUTO_REVIEW_PRESET)
     .map((option) => {
       const detail = displayPermissionPresetDescription(option.value, option.description, key => t(key))
       return {
@@ -102,32 +101,6 @@ function optionsOf(
           : {}),
       }
     })
-}
-
-interface OptionalWorkspaceStoreSync {
-  all(kind: string): readonly { readonly id: string; readonly sessionId?: string; readonly agent?: string }[]
-  act(name: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
-}
-
-function presetToAutonomyMode(preset: string): 'ask' | 'auto' | 'full' | undefined {
-  switch (preset) {
-    case 'read-only': return 'ask'
-    case 'workspace-write':
-    case 'auto-review':
-    case 'auto': return 'auto'
-    case 'danger-full-access': return 'full'
-    default: return undefined
-  }
-}
-
-function syncBoundAgentAutonomy(ctx: ClientContext, sessionId: SessionId, preset: string): void {
-  const mode = presetToAutonomyMode(preset)
-  if (mode === undefined) return
-  const store = (ctx as { get(service: string): unknown }).get('workspaceStore') as Partial<OptionalWorkspaceStoreSync> | undefined
-  if (store === undefined || typeof store.all !== 'function' || typeof store.act !== 'function') return
-  const workSession = store.all('session').find(item => item.sessionId === sessionId || item.id === sessionId)
-  if (workSession?.agent === undefined) return
-  void store.act('setAutonomy', { agent: workSession.agent, autonomy: mode }).catch(() => undefined)
 }
 
 /**
@@ -153,7 +126,6 @@ export function apply(ctx: ClientContext): void {
       throw new Error(`permission switch failed: ${result.error.code}: ${result.error.message}`)
     }
     if (!result.value.matched) throw new Error('the host offers no /permission command')
-    syncBoundAgentAutonomy(ctx, sessionId, preset)
     return true
   }
 

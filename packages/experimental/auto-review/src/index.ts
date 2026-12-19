@@ -144,7 +144,7 @@ export type ConfigInput = Partial<Config>
 
 /** Validated loader configuration schema. */
 export const Config: z<ConfigInput, Config> = z.object({
-  registerAutoPreset: z.boolean().default(true),
+  registerAutoPreset: z.boolean().default(false),
   contextualTimeoutMs: z.number().step(1).min(500).default(15_000),
 })
 
@@ -1015,7 +1015,7 @@ export function apply(ctx: Context, config: Config = Config({})): void {
         if (config.registerAutoPreset) {
           for (const session of ctx.sessions.list()) {
             if (permissionPresets.current(session) !== AUTO_PRESET) continue
-            permissionPresets.set(session, 'danger-full-access')
+            permissionPresets.set(session, 'read-only')
           }
         }
       } finally {

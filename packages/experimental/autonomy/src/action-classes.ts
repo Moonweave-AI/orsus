@@ -22,6 +22,48 @@ export const STAGE2_SENSITIVE_CLASSES = [
 /** Never classes: no human decision, charter level, or permission mode lets a call run. */
 export const STAGE2_NEVER_CLASSES = ['trade', 'payment', 'transfer', 'purchase-confirm'] as const
 
+/** Catastrophic shell safety-floor identifiers united with {@link STAGE2_NEVER_CLASSES}. */
+export const SAFETY_FLOOR_NEVER_IDS = [
+  'delete-root', 'delete-home', 'format-disk', 'overwrite-disk', 'fork-bomb',
+] as const
+
+/** Computer-use permanent refusal identifiers united with {@link STAGE2_NEVER_CLASSES}. */
+export const CUA_NEVER_CODES = [
+  'NEVER_OPERATE_ORSUS',
+  'NEVER_PASSWORD_MANAGER',
+  'NEVER_OS_PRIVACY_SETTINGS',
+  'NEVER_SECURE_FIELD',
+  'NEVER_PAYMENT',
+  'NEVER_CAPTCHA',
+  'NEVER_GUARD_SETTINGS',
+] as const
+
+/** Unified permanent-prohibition registry (15 distinct rules after deduplicating payment). */
+export const UNIFIED_NEVER_CLASSES = [
+  ...STAGE2_NEVER_CLASSES,
+  ...SAFETY_FLOOR_NEVER_IDS,
+  'NEVER_OPERATE_ORSUS',
+  'NEVER_PASSWORD_MANAGER',
+  'NEVER_OS_PRIVACY_SETTINGS',
+  'NEVER_SECURE_FIELD',
+  'NEVER_CAPTCHA',
+  'NEVER_GUARD_SETTINGS',
+] as const
+
+/** Mandatory human confirmation classes enforced across `ask`, `auto`, and `full` modes. */
+export const MANDATORY_HUMAN_CLASSES = STAGE2_SENSITIVE_CLASSES
+
+const MANDATORY_HUMAN_CLASS_SET: ReadonlySet<string> = new Set(MANDATORY_HUMAN_CLASSES)
+
+/**
+ * Determine whether `actionClass` requires a fresh human decision in every permission mode.
+ * @param actionClass - declared or classified action class identifier.
+ * @returns `true` when even `full` mode must request human confirmation.
+ */
+export function isMandatoryHumanClass(actionClass: string | undefined): boolean {
+  return actionClass !== undefined && MANDATORY_HUMAN_CLASS_SET.has(actionClass)
+}
+
 /** Every class that a Stage 2 tool declares. */
 export const STAGE2_ACTION_CLASSES = [
   ...STAGE2_ROUTINE_CLASSES, ...STAGE2_SENSITIVE_CLASSES, ...STAGE2_NEVER_CLASSES,

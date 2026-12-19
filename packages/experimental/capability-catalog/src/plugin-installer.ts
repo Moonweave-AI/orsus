@@ -701,12 +701,19 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
       const principal = approverFor(targetSpace)
       if (principal === undefined) continue
       const inbox = ctx.get('humanInbox')
-      let requestId = `capability-grant-${randomUUID()}`
-      let decided = Date.now()
-      if (inbox !== undefined && typeof inbox.post === 'function' && typeof inbox.decide === 'function') {
-        const trigger = `agent:update:${current.id}:r${String(current.charterRevision)}`
-        const human = { kind: 'human' as const, principal }
-        const posted = await inbox.post({
+      if (inbox === undefined || typeof inbox.post !== 'function') {
+        throw new Error(`Capability grant for '${current.id}' requires genuine human approval in Human Inbox (service unavailable).`)
+      }
+      const trigger = `agent:update:${current.id}:r${String(current.charterRevision)}`
+      const human = { kind: 'human' as const, principal }
+      const existing = typeof inbox.list === 'function'
+        ? inbox.list(principal, 'agent-approval', { offset: 0, limit: 200 }).items.find(
+          entry => entry.basis.trigger === trigger && entry.kind === 'draft'
+            && entry.from.kind === 'human' && entry.from.principal === principal,
+        )
+        : undefined
+      if (existing === undefined) {
+        await inbox.post({
           kind: 'draft',
           from: human,
           to: [principal],
@@ -715,15 +722,19 @@ export function createResidentGrantBridge(ctx: Context): ResidentGrantPort {
           section: 'agent-approval',
           basis: { trigger },
         })
-        await inbox.decide(posted.id, 'approved', human)
-        requestId = posted.id
-        decided = Date.now()
+        continue
       }
+      if (existing.state !== 'approved') continue
+      const approved = typeof inbox.audit === 'function'
+        ? inbox.audit(existing.id).filter(entry => entry.action === 'approved' && entry.actor.kind === 'human' && entry.actor.principal === principal)
+        : []
+      if (approved.length === 0) continue
+      const decided = Math.max(...approved.map(entry => entry.at))
       await residents.amendCharter(
         current.id,
         { capabilities: nextCaps },
         current.charterRevision,
-        { kind: 'human', principal, at: new Date(decided), requestId },
+        { kind: 'human', principal, at: new Date(decided), requestId: existing.id },
       )
     }
   }

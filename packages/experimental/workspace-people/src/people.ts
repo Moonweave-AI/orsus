@@ -882,10 +882,7 @@ function registerAgentActions(
                   rolePatchList = await setHeldRole(ctx, domain, actor.spaceId, { kind: 'agent', resident: ResidentId(minted.id) }, undefined, assignRoleId)
                 }
                 const created = ctx.residents.get(ResidentId(minted.id)) as ResidentView
-                const approverId = actor.kind === 'human'
-                  ? actor.id
-                  : ((created.charter.escalation as readonly MemberRef[] | undefined)?.find(member => member.kind === 'human')?.principal ?? spaceManagerId(ctx, actor))
-                await alignCharter(ctx, created, input.autonomy ?? defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy), { ...actor, kind: 'human', id: approverId })
+                await alignCharter(ctx, created, input.autonomy ?? defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy), actor)
               }, catalog, inFlightPersons)
               return { ...outcome, patches: [...outcome.patches, ...rolePatchList] }
             } finally {

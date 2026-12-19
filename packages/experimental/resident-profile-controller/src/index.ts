@@ -22,7 +22,9 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import { Remote, RemoteError, TypertRemoteService } from '@moonweaveai/orsus-typert-protocol'
 import { activityReader } from './agent-activity.ts'
 import { registerAgentDirectory } from './agent-directory.ts'
-import { registerCharterAccess } from './charter-access.ts'
+import {
+  agentApprovalTrigger, DIRECT_HUMAN_GRANT_PREFIX, DirectHumanGrantStore, registerCharterAccess,
+} from './charter-access.ts'
 import { agentJournalDomainSpec } from './agent-journal.ts'
 import { AgentLifecycle, type AgentActor } from './agent-lifecycle.ts'
 import type { AgentLifecycleService, AgentManagementService, AgentManager } from './agent-lifecycle-service.ts'
@@ -95,6 +97,7 @@ export class ResidentProfileController extends TypertRemoteService {
   static readonly Config = Config
 
   private readonly config: Config
+  private readonly directGrants = new DirectHumanGrantStore()
   private lifecycle: AgentLifecycle | undefined
 
   /**
@@ -108,13 +111,14 @@ export class ResidentProfileController extends TypertRemoteService {
     registerCharterAccess(ctx, {
       approvedPage: (operation, residentId) => this.lifecycle?.approvedPage(operation, residentId),
       drain: async () => { await this.lifecycle?.drain() },
+      directGrants: this.directGrants,
     })
   }
 
   /** Open the lifecycle journal and resume unfinished archives once their enforcement services are mounted. */
   protected async [Service.init](): Promise<void> {
     const journal = await this.ctx.storageDomain.open(agentJournalDomainSpec)
-    const lifecycle = new AgentLifecycle(this.ctx, this.config.agentDefaults, journal)
+    const lifecycle = new AgentLifecycle(this.ctx, this.config.agentDefaults, journal, this.directGrants)
     this.ctx.effect(function* () {
       yield () => journal.close()
       // Reverse disposal drains admitted operations while the journal is still open.
@@ -509,6 +513,17 @@ export class ResidentProfileController extends TypertRemoteService {
       restore: async (manager, residentId) => {
         const actor = this.managerActor(manager)
         return await this.refreshing(actor, this.agents().restore(actor, this.sameSpace(actor, residentId).id))
+      },
+      amendCharter: async (manager, residentId, expectedRevision, amendment) => {
+        const actor = this.managerActor(manager)
+        const resident = this.sameSpace(actor, residentId)
+        const grant = this.directGrants.issue(actor.principal, agentApprovalTrigger('update', resident.id, expectedRevision))
+        try {
+          actor.recheck()
+          return await this.refreshing(actor, this.ctx.residents.amendCharter(resident.id, amendment, expectedRevision, grant.ref))
+        } finally {
+          grant.release()
+        }
       },
     }
   }
@@ -926,4 +941,5 @@ function factView(fact: MemoryFact): ResidentFactView {
   return fact.invalidAt === undefined ? view : { ...view, invalidAt: fact.invalidAt.getTime() }
 }
 
+export { DIRECT_HUMAN_GRANT_PREFIX }
 export default ResidentProfileController

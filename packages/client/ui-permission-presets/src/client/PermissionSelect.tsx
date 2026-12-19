@@ -16,7 +16,6 @@ import type {} from '@moonweaveai/orsus-client-ui-conversation/client'
 import type { PermissionCatalogState } from './catalog.ts'
 import { PERMISSION_ACCESS_NS } from './locales.ts'
 import {
-  AUTO_REVIEW_PRESET as AUTO_REVIEW,
   displayPermissionPreset,
   displayPermissionPresetDescription,
   FULL_ACCESS_PRESET as FULL_ACCESS,
@@ -75,6 +74,18 @@ export type PermissionSelectProps =
   & InjectFace<PermissionSelectInjected>
   & PropsLocale<typeof PERMISSION_ACCESS_NS>
 
+function sourceLabel(
+  source: 'workspace_default' | 'agent_override' | 'session_override' | undefined,
+  t: PermissionSelectProps['t'],
+): string | undefined {
+  switch (source) {
+    case 'workspace_default': return t('source.workspaceDefault')
+    case 'agent_override': return t('source.agentOverride')
+    case 'session_override': return t('source.sessionOverride')
+    case undefined: return undefined
+  }
+}
+
 export function PermissionSelect({
   locked, select, usePermissionCatalog, useProjection, t,
 }: PermissionSelectProps) {
@@ -85,7 +96,7 @@ export function PermissionSelect({
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
 
-  const visibleOptions = catalog?.options.filter(option => option.value !== AUTO_REVIEW) ?? []
+  const visibleOptions = catalog?.options ?? []
 
   useEffect(() => {
     if (!locked && selection !== undefined && catalog !== null
@@ -104,6 +115,11 @@ export function PermissionSelect({
     ? permissionLabel(currentValue, currentValue, t)
     : permissionLabel(current.value, current.name, t)
   const busy = pick !== null || confirmation !== null
+  const inheritanceLabel = sourceLabel(selection.source, t)
+  const triggerTitle = [
+    current === undefined ? undefined : optionDescription(current, t),
+    inheritanceLabel,
+  ].filter((part): part is string => part !== undefined).join(' · ') || undefined
 
   const items: MenuEntry[] = visibleOptions.map((option) => {
     const icon = permissionGlyph(option.value)
@@ -180,8 +196,9 @@ export function PermissionSelect({
             type="button"
             className={css.trigger}
             data-ask-first={currentValue === 'read-only' ? 'true' : undefined}
-            aria-label={t('mode', { name: currentLabel })}
-            title={current === undefined ? undefined : optionDescription(current, t)}
+            data-inheritance-source={selection.source}
+            aria-label={inheritanceLabel === undefined ? t('mode', { name: currentLabel }) : `${t('mode', { name: currentLabel })} (${inheritanceLabel})`}
+            title={triggerTitle}
             disabled={locked || busy}
             onClick={() => { setOpen(!open) }}
           >

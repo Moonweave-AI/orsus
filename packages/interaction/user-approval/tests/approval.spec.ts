@@ -633,7 +633,7 @@ describe('approval decision origin', () => {
 })
 
 describe('in-flight approval tracking, live unblocking, and child-to-root routing', () => {
-  it('routes child approvals to the live root agent, exposes pending snapshots, and unblocks on policy/sandbox widening', async () => {
+  it('routes child approvals to the live root agent, exposes pending snapshots, and never batch-approves on mode widening', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(ApprovalService)
@@ -670,7 +670,7 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
       return new Promise<ApprovalOutcome>(() => {})
     })
 
-    // 1. Child approval routes to root agent, appears in root's pending list, and unblocks on root danger-full-access.
+    // 1. Child approval routes to root agent and stays pending even after root switches to danger-full-access.
     const childPending = ctx.approval.request({ agent: childAgent, toolName: 'write_file', reason: 'update spec' })
     const pendingList = ctx.approval.listPending(rootSession.id)
     expect(pendingList).toHaveLength(1)
@@ -694,7 +694,9 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     })
 
     rootSession.append('sandbox/mode', { mode: 'danger-full-access' })
-    await expect(childPending).resolves.toBe('allowed-once')
+    expect(ctx.approval.listPending(rootSession.id)).toHaveLength(1)
+    expect(ctx.approval.resolvePending(pendingList[0]!.requestId, 'rejected')).toBe(true)
+    await expect(childPending).resolves.toBe('rejected')
     expect(ctx.approval.listPending(rootSession.id)).toEqual([])
 
     // 2. Explicit resolvePending settles an in-flight approval by requestId.
@@ -704,10 +706,13 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     expect(ctx.approval.resolvePending(manualId!, 'rejected')).toBe(true)
     await expect(manualPending).resolves.toBe('rejected')
 
-    // 3. setPolicy(rootAgent, 'never') immediately unblocks any in-flight approval with 'allowed-once'.
+    // 3. setPolicy(rootAgent, 'never') does NOT batch-approve an already-pending request.
     const policyPending = ctx.approval.request({ agent: rootAgent, toolName: 'bash' })
-    expect(ctx.approval.listPending(rootSession.id)).toHaveLength(1)
+    const policyId = ctx.approval.listPending(rootSession.id)[0]?.requestId
+    expect(policyId).toBeDefined()
     ctx.approval.setPolicy(rootAgent, 'never')
+    expect(ctx.approval.listPending(rootSession.id)).toHaveLength(1)
+    expect(ctx.approval.resolvePending(policyId!, 'allowed-once')).toBe(true)
     await expect(policyPending).resolves.toBe('allowed-once')
     expect(ctx.approval.listPending(rootSession.id)).toEqual([])
   })
@@ -754,17 +759,25 @@ describe('in-flight approval tracking, live unblocking, and child-to-root routin
     ctx.approval.setPolicy(agent, 'never')
     expect(ctx.approval.listPending(session.id)).toHaveLength(2)
 
-    // New freshApproval ask under policy 'never' rejects deterministically (never auto-approves).
+    // Normal (non-fresh) ask under policy 'never' still rejects deterministically.
     await expect(ctx.approval.request(requestOf(agent, {
+      toolName: 'bash',
+      callId: ToolCallId('non-fresh-under-never'),
+    }))).resolves.toBe('rejected')
+
+    // New freshApproval ask under policy 'never' still reaches the human approver (never auto-approves).
+    const freshUnderNever = ctx.approval.request(requestOf(agent, {
       toolName: 'web_fetch',
       callId: ToolCallId('fresh-3'),
       freshApproval: true,
-    }))).resolves.toBe('rejected')
+    }))
+    expect(ctx.approval.listPending(session.id)).toHaveLength(3)
 
-    // Explicit human rejection settles the still-pending fresh approvals cleanly.
+    // Explicit human rejection settles all three still-pending fresh approvals cleanly.
     for (const pending of ctx.approval.listPending(session.id)) {
       expect(ctx.approval.resolvePending(pending.requestId, 'rejected')).toBe(true)
     }
+    await expect(freshUnderNever).resolves.toBe('rejected')
     await expect(directPending).resolves.toBe('rejected')
     await expect(markedPending).resolves.toBe('rejected')
     release()

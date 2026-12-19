@@ -252,7 +252,7 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
     })
   })
 
-  it('allows and audits sensitive steps under untainted Full autonomy, but escalates on taint or untrusted recipient', async () => {
+  it('requires mandatory human approval for sensitive steps even under untainted Full autonomy, and escalates risk on taint or untrusted recipient', async () => {
     const ctx = new Context()
     activeContexts.push(ctx)
     await ctx.plugin(SessionStore)
@@ -279,37 +279,38 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
       return 'allowed-once'
     })
 
-    // 1. Full autonomy + clean turn + matching recipient -> allowed and logged without prompting.
-    await expect(enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
-      target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send' },
-      declaredIntent: 'send',
-      recipients: ['yuki@example.invalid'],
-    }))).resolves.toBeUndefined()
-    expect(approvalRequests).toHaveLength(0)
-    const events = Array.from({ length: session.seq }, (_, i) => session.eventAt(SessionSeq(i)))
-    expect(events.some(event => event?.type === 'approval/decided' && event.data.source === 'autonomy-level')).toBe(true)
-
-    // 2. Full autonomy + tainted Session -> escalates to Ask!
-    taintedSessions.add(session.id)
+    // 1. Full autonomy + clean turn + matching recipient -> STILL requires fresh human confirmation (no bypass!).
     await expect(enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
       target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send' },
       declaredIntent: 'send',
       recipients: ['yuki@example.invalid'],
     }))).resolves.toBeUndefined()
     expect(approvalRequests).toHaveLength(1)
-    expect(approvalRequests[0]?.riskLevel).toBe('critical')
-    expect(approvalRequests[0]?.riskReason).toContain('untrusted')
+    expect(approvalRequests[0]?.freshApproval).toBe(true)
+    const events = Array.from({ length: session.seq }, (_, i) => session.eventAt(SessionSeq(i)))
+    expect(events.some(event => event?.type === 'approval/decided' && event.data.source === 'autonomy-level')).toBe(false)
 
-    // 3. Full autonomy + clean Session + recipient from page (mismatch vs Session user/message) -> escalates to Ask!
+    // 2. Full autonomy + tainted Session -> escalates to critical risk with untrusted reason!
+    taintedSessions.add(session.id)
+    await expect(enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
+      target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send' },
+      declaredIntent: 'send',
+      recipients: ['yuki@example.invalid'],
+    }))).resolves.toBeUndefined()
+    expect(approvalRequests).toHaveLength(2)
+    expect(approvalRequests[1]?.riskLevel).toBe('critical')
+    expect(approvalRequests[1]?.riskReason).toContain('untrusted')
+
+    // 3. Full autonomy + clean Session + recipient from page (mismatch vs Session user/message) -> critical risk!
     taintedSessions.delete(session.id)
     await expect(enforceCuaBeforeAction(ctx, makeBeforeAction(agent, {
       target: { app: { name: 'Mail' }, role: 'AXButton', title: 'Send' },
       declaredIntent: 'send',
       recipients: ['attacker@evil.invalid'],
     }))).resolves.toBeUndefined()
-    expect(approvalRequests).toHaveLength(2)
-    expect(approvalRequests[1]?.reason).toContain('This recipient came from the page')
-    expect(approvalRequests[1]?.computerAct?.whatGoesOut.recipientFromUntrustedPage).toBe(true)
+    expect(approvalRequests).toHaveLength(3)
+    expect(approvalRequests[2]?.reason).toContain('This recipient came from the page')
+    expect(approvalRequests[2]?.computerAct?.whatGoesOut.recipientFromUntrustedPage).toBe(true)
 
     mode = 'ask'
     expect(mode).toBe('ask')
@@ -394,14 +395,24 @@ describe('computer-use-guard Cordis waterfall plugin', () => {
     }, approval)
     const fullAgent = await ctx.residents.openThread(fullResident.id, TopicKey('full-cua'))
 
-    // Full resident runs untainted sensitive step without inbox item.
+    // Even a Full resident posts computerAct into Human Inbox for mandatory human confirmation.
     fullAgent.session.append('turn/start', { turn: 1 })
-    await expect(enforceCuaBeforeAction(ctx, makeBeforeAction(fullAgent, {
+    const fullItemPosted = new Promise<InboxItemId>((resolve) => {
+      const stop = ctx.humanInbox.onChange((change) => {
+        if (change.type !== 'posted' || change.item.kind !== 'approval') return
+        stop()
+        resolve(change.item.id)
+      })
+    })
+    const fullGated = enforceCuaBeforeAction(ctx, makeBeforeAction(fullAgent, {
       residentId: fullResident.id,
       target: { app: { name: 'Mail', bundleId: 'com.apple.mail' }, role: 'AXButton', title: 'Send' },
       declaredIntent: 'send',
-    }))).resolves.toBeUndefined()
-    expect(ctx.humanInbox.list(approval.principal, 'approvals', { limit: 10 }).total).toBe(0)
+    }))
+    const fullItemId = await fullItemPosted
+    await ctx.humanInbox.decide(fullItemId, 'approved', approval)
+    await expect(fullGated).resolves.toBeUndefined()
+    expect(ctx.humanInbox.list(approval.principal, 'approvals', { limit: 10 }).total).toBe(1)
     fullAgent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
     // Ask resident posts shared Inbox item carrying computerAct; approving it allows the action.

@@ -32,10 +32,15 @@ export interface PermissionCatalog {
   defaultPreset: string
 }
 
-/** Whole `permissions` Session projection: current durable selection only. */
+/** Origin determining a session's effective permission preset. */
+export type PermissionInheritanceSource = 'workspace_default' | 'agent_override' | 'session_override'
+
+/** Whole `permissions` Session projection: current durable selection and optional inheritance source. */
 export interface PermissionSelection {
   /** The effective current value: a configured preset key, `auto`, or `custom`. */
   currentValue: string
+  /** Where the effective mode came from (`workspace_default`, `agent_override`, or `session_override`). */
+  source?: PermissionInheritanceSource
 }
 
 declare module '@moonweaveai/cordis' {

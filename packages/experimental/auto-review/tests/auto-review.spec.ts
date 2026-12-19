@@ -149,7 +149,7 @@ async function harness(
   await ctx.plugin(PermissionPresetService, permissionConfig)
   const adapter = new RecordingAdapter(script)
   ctx.llm.registerAdapter(['review'], adapter)
-  const auto = await ctx.plugin(AutoReview)
+  const auto = await ctx.plugin(AutoReview, { registerAutoPreset: true })
   return { ctx, adapter, auto }
 }
 
@@ -1450,7 +1450,7 @@ describe('cancellation and integration teardown', () => {
 
       const disposal = auto.dispose()
       await until(() => adapter.requests[0]?.signal?.aborted === true)
-      expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+      expect(ctx.permissionPresets.current(session)).toBe('read-only')
       expect(ctx.permissionPresets.names).toContain(AUTO_PRESET)
 
       const afterClose = await ctx.tools.execute({
@@ -1491,7 +1491,7 @@ describe('cancellation and integration teardown', () => {
     let competingCall: ReturnType<typeof ctx.tools.execute> | undefined
     ctx.on('session/event', (session, event) => {
       if (session !== first.session || event.type !== 'permission/preset'
-        || event.data.preset !== 'danger-full-access') return
+        || event.data.preset !== 'read-only') return
       observedPreset = ctx.permissionPresets.current(second.session)
       try {
         ctx.permissionPresets.set(second.session, AUTO_PRESET)
@@ -1517,8 +1517,8 @@ describe('cancellation and integration teardown', () => {
     })
     expect(adapter.requests).toHaveLength(0)
     expect(probe.runs()).toBe(0)
-    expect(ctx.permissionPresets.current(first.session)).toBe('danger-full-access')
-    expect(ctx.permissionPresets.current(second.session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(first.session)).toBe('read-only')
+    expect(ctx.permissionPresets.current(second.session)).toBe('read-only')
     expect(ctx.permissionPresets.names).not.toContain(AUTO_PRESET)
   })
 
@@ -1546,8 +1546,8 @@ describe('cancellation and integration teardown', () => {
     await downstreamEntered.promise
 
     const disposal = auto.dispose()
-    await until(() => ctx.permissionPresets.current(session) === 'danger-full-access')
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    await until(() => ctx.permissionPresets.current(session) === 'read-only')
+    expect(ctx.permissionPresets.current(session)).toBe('read-only')
     releaseDownstream.resolve(undefined)
 
     await expect(pending).resolves.toMatchObject({
@@ -1590,12 +1590,12 @@ describe('cancellation and integration teardown', () => {
     const { session } = autoSession(ctx, 'reinstall-after-dispose')
 
     await auto.dispose()
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(session)).toBe('read-only')
     expect(ctx.permissionPresets.names).not.toContain(AUTO_PRESET)
 
-    const reinstalled = await ctx.plugin(AutoReview)
+    const reinstalled = await ctx.plugin(AutoReview, { registerAutoPreset: true })
     expect(ctx.permissionPresets.names).toContain(AUTO_PRESET)
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(session)).toBe('read-only')
     await reinstalled.dispose()
   })
 
@@ -1614,9 +1614,9 @@ describe('cancellation and integration teardown', () => {
       run() { throw new Error('unused') },
       start() { throw new Error('unused') },
     })
-    invalid.provide('approval', { config: { policy: 'ask' } })
+    invalid.provide('approval', { config: { policy: 'auto' } })
     await invalid.plugin(PermissionPresetService, {})
-    const auto = await invalid.plugin(AutoReview)
+    const auto = await invalid.plugin(AutoReview, { registerAutoPreset: true })
     expect(invalid.permissionPresets.names).toContain(AUTO_PRESET)
     await auto.dispose()
   })

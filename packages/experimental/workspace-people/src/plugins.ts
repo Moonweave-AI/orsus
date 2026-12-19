@@ -10,8 +10,9 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { BundleInfo, ChangeResult, PluginInfo, PluginToolInfo } from '@moonweaveai/orsus-plugin-manager'
 import type {} from '@moonweaveai/orsus-mcp-resources'
 import { MCP_PLUGIN_PREFIX, ResidentId, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
-import { AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import { CAPABILITY_PLUGIN_MAP } from '@moonweaveai/orsus-experimental-resident-profile-controller'
 import type { InboxItemId } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import { amendWithApproval } from './charterAutonomy.ts'
 import {
   EntityId, type EntityPatch, type EntitySummary, type SchemaKit, type SemanticField, type WorkspaceActor,
   type WorkspaceEntity,
@@ -1717,32 +1718,13 @@ export async function grantMcpServerToActiveResidents(
       const level: PluginPermission = current.charter.autonomy['workforce'] >= 3 ? 'write' : 'ask'
       const nextMcpServers = [...new Set([...currentCaps.mcpServers, serverName])]
       const nextPluginPermissions: Record<string, PluginPermission> = { ...currentPerms, [pluginKey]: level }
-      const human = { kind: 'human' as const, principal: approverId }
-      const trigger = agentApprovalTrigger('update', current.id, current.charterRevision)
-      const item = await ctx.humanInbox.post({
-        kind: 'draft',
-        from: human,
-        to: [approverId],
-        title: current.name,
-        body: trigger,
-        section: AGENT_APPROVAL_SECTION,
-        basis: { trigger },
-      })
-      await ctx.humanInbox.decide(item.id, 'approved', human)
-      const approvedEntries = ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved')
-      const decided = approvedEntries.length > 0 ? Math.max(...approvedEntries.map(entry => entry.at)) : Date.now()
-      await ctx.residents.amendCharter(
-        current.id,
-        {
-          capabilities: {
-            ...currentCaps,
-            mcpServers: nextMcpServers,
-            pluginPermissions: nextPluginPermissions,
-          },
+      await amendWithApproval(ctx, current, actor, {
+        capabilities: {
+          ...currentCaps,
+          mcpServers: nextMcpServers,
+          pluginPermissions: nextPluginPermissions,
         },
-        current.charterRevision,
-        { ...human, at: new Date(decided), requestId: item.id },
-      )
+      }, approverId)
       await bump(domain, actor.spaceId, PERSON_KIND, current.id)
       const updated = personEntity(ctx, domain, current.id, actor.spaceId, catalog)
       if (updated !== undefined) patches.push(putPatch(PERSON_KIND, updated))

@@ -29,7 +29,7 @@ async function mounted(options: {
     run() { throw new Error('permission tests do not execute bash') },
     start() { throw new Error('permission tests do not execute bash') },
   })
-  ctx.provide('approval', { config: { policy: 'approvalDefault' in options ? options.approvalDefault : 'ask' } })
+  ctx.provide('approval', { config: { policy: 'approvalDefault' in options ? options.approvalDefault : 'auto' } })
   await ctx.plugin(PermissionPresetService, options.config ?? {})
   return ctx
 }
@@ -44,18 +44,21 @@ async function mountAuto(ctx: Context, admit: () => void = () => {}) {
   }, { inject: ['permissionPresets'] }))
 }
 
-async function mountedStore(options: { approvalDefault?: ApprovalPolicy | undefined } = {}): Promise<Context> {
+async function mountedStore(options: {
+  bashDefault?: SandboxMode | undefined
+  approvalDefault?: ApprovalPolicy | undefined
+} = {}): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   ctx.provide('shell', {
-    sandboxMode: 'workspace-write',
+    sandboxMode: 'bashDefault' in options ? options.bashDefault : 'workspace-write',
     resolve() { throw new Error('permission tests do not execute bash') },
     run() { throw new Error('permission tests do not execute bash') },
     start() { throw new Error('permission tests do not execute bash') },
   })
   ctx.provide('approval', {
-    config: { policy: 'approvalDefault' in options ? options.approvalDefault : 'ask' },
+    config: { policy: 'approvalDefault' in options ? options.approvalDefault : 'auto' },
   })
   configurations.set(ctx, await liveConfig(ctx, PermissionPresetService))
   return ctx
@@ -94,7 +97,7 @@ describe('PermissionPresetService', () => {
 
   it('advertises the preset table in declaration order and resolves bundles', async () => {
     const ctx = await mounted()
-    expect(ctx.permissionPresets.names).toEqual(['workspace-write', 'danger-full-access'])
+    expect(ctx.permissionPresets.names).toEqual(['read-only', 'workspace-write', 'danger-full-access'])
     expect(ctx.permissionPresets.resolve('danger-full-access')).toMatchObject({ sandbox: 'danger-full-access', approval: 'never' })
     expect(() => ctx.permissionPresets.resolve('plan')).toThrow(/unknown preset "plan"/)
   })
@@ -102,7 +105,7 @@ describe('PermissionPresetService', () => {
   it('publishes an effect-scoped current-session preset and removes it on unload', async () => {
     const ctx = await mounted()
     const fiber = await mountAuto(ctx)
-    expect(ctx.permissionPresets.names).toEqual(['workspace-write', 'danger-full-access', AUTO_PRESET])
+    expect(ctx.permissionPresets.names).toEqual(['read-only', 'workspace-write', 'danger-full-access', AUTO_PRESET])
     expect(ctx.permissionPresets.resolve(AUTO_PRESET)).toEqual({
       sandbox: 'danger-full-access', approval: 'ask',
     })
@@ -112,7 +115,7 @@ describe('PermissionPresetService', () => {
     })
 
     await fiber.dispose()
-    expect(ctx.permissionPresets.names).toEqual(['workspace-write', 'danger-full-access'])
+    expect(ctx.permissionPresets.names).toEqual(['read-only', 'workspace-write', 'danger-full-access'])
     expect(() => ctx.permissionPresets.resolve(AUTO_PRESET)).toThrow(/unknown preset "auto"/)
   })
 
@@ -134,12 +137,13 @@ describe('PermissionPresetService', () => {
     expect(session.snapshotEvents().map(event => [event.type, event.data])).toEqual([
       ['permission/preset', { preset: AUTO_PRESET }],
       ['sandbox/mode', { mode: 'danger-full-access' }],
+      ['approval/policy', { policy: 'ask' }],
     ])
     expect(ctx.permissionPresets.current(session)).toBe(AUTO_PRESET)
 
     ctx.permissionPresets.set(session, AUTO_PRESET)
     expect(admissions).toBe(2)
-    expect(session.snapshotEvents()).toHaveLength(2)
+    expect(session.snapshotEvents()).toHaveLength(3)
   })
 
   it('leaves the session untouched when dynamic admission rejects a selection', async () => {
@@ -160,7 +164,7 @@ describe('PermissionPresetService', () => {
       'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
       'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
     } } satisfies NonNullable<Parameters<typeof PermissionPresetService.Config>[0]>
-    const ctx = await mounted({ config })
+    const ctx = await mounted({ config, approvalDefault: 'ask' })
     await mountAuto(ctx)
     const session = freshSession('shared-bundle-switch')
     ctx.permissionPresets.set(session, AUTO_PRESET)
@@ -212,7 +216,7 @@ describe('PermissionPresetService', () => {
   })
 
   it('the fold breaks bundle ties; a stale fold no longer matching falls back to table order', async () => {
-    const ctx = await mounted({ config: { presets: {
+    const ctx = await mounted({ approvalDefault: 'ask', config: { presets: {
       'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
       agentish: { sandbox: 'workspace-write', approval: 'ask' },
       'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
@@ -265,9 +269,13 @@ describe('PermissionPresetService', () => {
 
   it('optionOf() presents shipped labels/descriptions, falls back to the raw key, and fixes custom', async () => {
     const ctx = await mounted()
-    expect(ctx.permissionPresets.optionOf('danger-full-access')).toEqual({ value: 'danger-full-access', name: 'danger-full-access', description: 'Full file access without approval prompts.' })
+    expect(ctx.permissionPresets.optionOf('danger-full-access')).toEqual({
+      value: 'danger-full-access',
+      name: 'Full access',
+      description: 'Full workspace access within hard limits, mandatory human confirmations, and OS permissions.',
+    })
     expect(ctx.permissionPresets.optionOf('custom')).toEqual({ value: 'custom', name: 'Custom', description: 'Current sandbox and approval settings do not match a preset.' })
-    const bare = await mounted({ config: { presets: { plain: { sandbox: 'workspace-write', approval: 'ask' } } } })
+    const bare = await mounted({ approvalDefault: 'ask', config: { presets: { plain: { sandbox: 'workspace-write', approval: 'ask' } } } })
     expect(bare.permissionPresets.optionOf('plain')).toEqual({ value: 'plain', name: 'plain' })
     expect(() => ctx.permissionPresets.optionOf('plan')).toThrow(/unknown preset/)
   })
@@ -288,11 +296,11 @@ describe('PermissionPresetService', () => {
   })
 
   it('reads a schema-less approval stand-in as the ask default', async () => {
-    const ctx = await mounted({ approvalDefault: undefined })
+    const ctx = await mounted({ bashDefault: 'read-only', approvalDefault: undefined })
     const session = freshSession('sess-standin')
-    ctx.permissionPresets.set(session, 'workspace-write')
+    ctx.permissionPresets.set(session, 'read-only')
     expect(session.snapshotEvents()).toHaveLength(0)
-    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
+    expect(ctx.permissionPresets.current(session)).toBe('read-only')
   })
 })
 
@@ -331,7 +339,7 @@ describe('new-session default', () => {
     expect(first.snapshotEvents().map(event => [event.type, event.data])).toEqual([
       ['permission/preset', { preset: 'workspace-write' }],
       ['sandbox/mode', { mode: 'workspace-write' }],
-      ['approval/policy', { policy: 'ask' }],
+      ['approval/policy', { policy: 'auto' }],
     ])
 
     await configurations.get(ctx)!.update({
@@ -383,7 +391,7 @@ describe('new-session default', () => {
       run() { throw new Error('permission tests do not execute bash') },
       start() { throw new Error('permission tests do not execute bash') },
     })
-    ctx.provide('approval', { config: { policy: 'ask' } })
+    ctx.provide('approval', { config: { policy: 'auto' } })
     const existing = ctx.sessions.create(SessionId('existing-before-permission'))
     expect(existing.snapshotEvents()).toEqual([])
 
@@ -404,7 +412,7 @@ describe('new-session default', () => {
       run() { throw new Error('permission tests do not execute bash') },
       start() { throw new Error('permission tests do not execute bash') },
     })
-    ctx.provide('approval', { config: { policy: 'ask' } })
+    ctx.provide('approval', { config: { policy: 'auto' } })
     const existing = ctx.sessions.create(SessionId('existing-knobs'))
     existing.append('sandbox/mode', { mode: 'read-only' })
     existing.append('approval/policy', { policy: 'never' })
@@ -421,6 +429,7 @@ describe('new-session default', () => {
 
   it('heals a top-level danger-full-access session from policy never to ask when configured as ask, without touching child sessions', async () => {
     const ctx = await mounted({
+      approvalDefault: 'ask',
       config: {
         presets: {
           'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
@@ -448,15 +457,13 @@ describe('new-session default', () => {
   })
 
   it('fills only missing legacy facts and preserves an unmatched seeded combination', async () => {
-    const ctx = await mountedStore()
+    const ctx = await mountedStore({ bashDefault: 'read-only', approvalDefault: 'ask' })
     const partial = freshSession('partial-source')
     partial.append('sandbox/mode', { mode: 'workspace-write' })
     partial.append('approval/policy', { policy: 'ask' })
     const resumed = ctx.sessions.create(SessionId('partial-resumed'), { seed: partial.snapshotEvents() })
-    expect(resumed.snapshotEvents().at(-1)).toMatchObject({
-      type: 'permission/preset',
-      data: { preset: 'workspace-write' },
-    })
+    expect(resumed.snapshotEvents().at(-1)?.type).toBe('session/end-seed')
+    expect(ctx.permissionPresets.current(resumed)).toBe(CUSTOM_PRESET)
 
     const custom = freshSession('custom-source')
     custom.append('sandbox/mode', { mode: 'read-only' })
@@ -467,7 +474,7 @@ describe('new-session default', () => {
   })
 
   it('materializes ask when a legacy seed and approval stand-in omit the policy', async () => {
-    const ctx = await mountedStore({ approvalDefault: undefined })
+    const ctx = await mountedStore({ bashDefault: 'read-only', approvalDefault: undefined })
     const partial = freshSession('approval-fallback-source')
     partial.append('sandbox/mode', { mode: 'workspace-write' })
     const resumed = ctx.sessions.create(SessionId('approval-fallback-resumed'), { seed: partial.snapshotEvents() })

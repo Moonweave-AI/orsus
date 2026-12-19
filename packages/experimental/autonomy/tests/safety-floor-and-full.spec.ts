@@ -36,7 +36,8 @@ describe('umbrella capability allowances and shell safety floor', () => {
     const blocked = await host.run(agent, 'bash', { command: 'rm -rf /' })
     expect(blocked.error?.info?.code).toBe('AUTONOMY_SAFETY_FLOOR')
 
-    const ok = await host.run(agent, 'mcp_send', { to: 'team@example.test' })
-    expect(ok.isError).toBe(false)
+    // Mandatory human confirmation (external-send) still requires human approval even under danger-full-access.
+    const send = await host.run(agent, 'mcp_send', { to: 'team@example.test' })
+    expect(send.isError).toBe(true)
   })
 })

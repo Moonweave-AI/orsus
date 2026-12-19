@@ -7,11 +7,8 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { CuaBeforeAction, CuaBeforeActionResult } from '@moonweaveai/orsus-cua'
-import { autonomyVectorOf, residentBindingForSession } from '@moonweaveai/orsus-experimental-resident'
-import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type {} from '@moonweaveai/orsus-experimental-screen-session'
 import type {} from '@moonweaveai/orsus-experimental-taint'
-import type { SessionId } from '@moonweaveai/orsus-session'
 import { ApprovalRequestId, hasOpenTurn } from '@moonweaveai/orsus-user-approval'
 import type { ApprovalOutcome, ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
 import { randomUUID } from '@moonweaveai/orsus-util-crypto'
@@ -27,8 +24,8 @@ import type {
   SensitiveTrigger,
 } from './types.ts'
 
-/** Effective autonomy posture governing sensitive computer-use actions. */
-export type GuardAutonomyMode = 'full' | 'ask'
+/** Effective autonomy posture governing computer-use actions (unified 3-mode model). */
+export type GuardAutonomyMode = 'ask' | 'auto' | 'full'
 
 /** Optional runtime hooks accepted by {@link registerComputerUseGuard} and {@link createComputerUseGuardPlugin}. */
 export interface ComputerUseGuardOptions {
@@ -44,42 +41,6 @@ function isHostScreenCropService(value: unknown): value is HostScreenCropService
     && value !== null
     && 'cropLatestFrame' in value
     && typeof value.cropLatestFrame === 'function'
-}
-
-function resolveAgentAutonomyMode(
-  ctx: Context,
-  action: CuaBeforeAction,
-  config: ResolvedGuardConfig,
-  options: ComputerUseGuardOptions,
-): GuardAutonomyMode {
-  const explicit = options.resolveAutonomyMode?.(action)
-  if (explicit !== undefined) return explicit
-
-  const residents = ctx.get('residents')
-  if (residents !== undefined) {
-    let residentId: ResidentId | undefined = action.residentId !== undefined && action.residentId.trim().length > 0
-      ? ResidentId(action.residentId)
-      : undefined
-    if (residentId === undefined) {
-      const bindings = ctx.get('residentBindings')
-      if (bindings !== undefined) {
-        try {
-          const getSession = (id: SessionId) => ctx.get('sessions')?.get(id)
-          residentId = residentBindingForSession(bindings, action.agent.session, getSession)?.residentId
-        } catch (error: unknown) {
-          ctx.logger.warn(`computer-use-guard: resident binding lookup failed: ${String(error)}`)
-          return 'ask'
-        }
-      }
-    }
-    if (residentId !== undefined) {
-      const resident = residents.get(residentId)
-      if (resident === undefined || resident.state === 'archived') return 'ask'
-      return autonomyVectorOf(resident.charter.autonomy) === 'full' ? 'full' : 'ask'
-    }
-  }
-
-  return config.defaultFullAutonomy ? 'full' : 'ask'
 }
 
 function isSessionTainted(ctx: Context, action: CuaBeforeAction): boolean {
@@ -234,7 +195,7 @@ function extractHumanPromptText(content: readonly { readonly type: string; reado
 export function registerComputerUseGuard(
   ctx: Context,
   config: ResolvedGuardConfig,
-  options: ComputerUseGuardOptions = {},
+  _options: ComputerUseGuardOptions = {},
 ): () => void {
   const latestHumanPrompt = new Map<SessionId, string>()
 
@@ -272,25 +233,9 @@ export function registerComputerUseGuard(
         return await next()
 
       case 'sensitive': {
-        const autonomyMode = resolveAgentAutonomyMode(ctx, action, config, options)
+        // Mandatory human confirmation applies in every autonomy mode (ask, auto, and full).
         const tainted = isSessionTainted(ctx, action)
         const untrustedRecipient = classification.recipientFromUntrustedPage === true
-
-        if (autonomyMode === 'full' && !tainted && !untrustedRecipient) {
-          const auditReason = `Full autonomy allowed sensitive CUA step (${classification.intent}): ${classification.summary}`
-          const approval = ctx.get('approval')
-          if (approval !== undefined && hasOpenTurn(action.agent.session)) {
-            approval.record(action.agent, {
-              toolName: 'cua',
-              ...(action.callId === undefined ? {} : { callId: action.callId }),
-              reason: auditReason,
-              origin: { source: 'autonomy-level' },
-            })
-          }
-          ctx.logger.info(`computer-use-guard: ${auditReason}`)
-          return await next()
-        }
-
         const cropAttachmentId = await resolveCropAttachmentId(ctx, action)
         const computerAct = buildComputerActPayload(action, input, classification, cropAttachmentId)
         const { reason, riskReason } = buildApprovalReasons(classification, computerAct, tainted, config)

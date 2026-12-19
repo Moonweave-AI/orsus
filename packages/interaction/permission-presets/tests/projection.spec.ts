@@ -37,7 +37,7 @@ async function harness(options: {
     run() { throw new Error('permission tests do not execute bash') },
     start() { throw new Error('permission tests do not execute bash') },
   })
-  await ctx.plugin(ApprovalService)
+  await ctx.plugin(ApprovalService, { policy: 'auto' })
   if (options.withPermission !== false) await ctx.plugin(PermissionPresetService, options.config ?? {})
   return { ctx, session: ctx.sessions.create(SessionId('perm-projected')) }
 }
@@ -60,7 +60,7 @@ describe('permissions projection unit', () => {
   it('serves only the pinned new-session current value', async () => {
     const { ctx, session } = await harness()
     const value = ctx.sessionProjections.snapshot(session).values.permissions
-    expect(value).toEqual({ currentValue: 'workspace-write' })
+    expect(value).toEqual({ currentValue: 'workspace-write', source: 'session_override' })
     expect(value).not.toHaveProperty('options')
   })
 
@@ -82,7 +82,7 @@ describe('permissions projection unit', () => {
     const { ctx, session } = await harness()
     session.append('sandbox/mode', { mode: 'read-only' })
     const value = ctx.sessionProjections.snapshot(session).values.permissions
-    expect(value).toEqual({ currentValue: 'custom' })
+    expect(value).toEqual({ currentValue: 'custom', source: 'session_override' })
   })
 
   it('publishes Auto only through the process catalog and never changes Session seq or projection', async () => {
@@ -93,22 +93,22 @@ describe('permissions projection unit', () => {
     ctx.on('permission-presets/catalog-changed', () => { notifications.push(notifications.length + 1) })
 
     expect(ctx.permissionPresets.catalog().options.map(option => option.value))
-      .toEqual(['workspace-write', 'danger-full-access'])
+      .toEqual(['read-only', 'workspace-write', 'danger-full-access'])
     const fiber = await mountAuto(ctx)
     expect(ctx.permissionPresets.catalog().options.map(option => option.value))
-      .toEqual(['workspace-write', 'danger-full-access', AUTO_PRESET])
+      .toEqual(['read-only', 'workspace-write', 'danger-full-access', AUTO_PRESET])
     expect(session.seq).toBe(beforeSeq)
     expect(ctx.sessionProjections.snapshot(session)).toEqual(beforeProjection)
 
     await fiber.dispose()
     expect(ctx.permissionPresets.catalog().options.map(option => option.value))
-      .toEqual(['workspace-write', 'danger-full-access'])
+      .toEqual(['read-only', 'workspace-write', 'danger-full-access'])
     expect(session.seq).toBe(beforeSeq)
     expect(ctx.sessionProjections.snapshot(session)).toEqual(beforeProjection)
 
     const reinstalled = await mountAuto(ctx)
     expect(ctx.permissionPresets.catalog().options.map(option => option.value))
-      .toEqual(['workspace-write', 'danger-full-access', AUTO_PRESET])
+      .toEqual(['read-only', 'workspace-write', 'danger-full-access', AUTO_PRESET])
     expect(notifications).toEqual([1, 2, 3])
     await reinstalled.dispose()
     expect(notifications).toEqual([1, 2, 3, 4])
@@ -151,7 +151,7 @@ describe('/permission command', () => {
     const listed = await ctx.commands.execute(agent, '/permission', [], new AbortController().signal)
     expect(listed?.result).toEqual({
       kind: 'success',
-      text: 'current preset workspace-write (available: workspace-write, danger-full-access, auto)',
+      text: 'current preset workspace-write (available: read-only, workspace-write, danger-full-access, auto)',
     })
     const switched = await ctx.commands.execute(agent, '/permission auto', [], new AbortController().signal)
     expect(switched?.result).toEqual({ kind: 'success', text: 'preset auto' })
@@ -167,7 +167,7 @@ describe('/permission command', () => {
     expect(inject.mock.calls[0]?.[0]).toMatchObject({
       content: [{
         type: 'text',
-        text: 'The approval policy changed from "ask" to "never" (changed by the user).',
+        text: 'The approval policy changed from "auto" to "never" (changed by the user).',
       }],
     })
     const run = session.snapshotEvents().find(event => event.type === 'command/run')
@@ -180,7 +180,7 @@ describe('/permission command', () => {
     const execution = await ctx.commands.execute(agent, '/permission', [], new AbortController().signal)
     expect(execution?.result).toEqual({
       kind: 'success',
-      text: 'current preset workspace-write (available: workspace-write, danger-full-access)',
+      text: 'current preset workspace-write (available: read-only, workspace-write, danger-full-access)',
     })
     expect(session.snapshotEvents().filter(event => event.type === 'permission/preset')).toHaveLength(1)
   })
@@ -196,7 +196,7 @@ describe('/permission command', () => {
     // preset`, which the row's own title already says.
     expect(execution?.result).toEqual({
       kind: 'error',
-      text: 'unknown preset "yolo" (available: workspace-write, danger-full-access)',
+      text: 'unknown preset "yolo" (available: read-only, workspace-write, danger-full-access)',
     })
     expect(session.snapshotEvents().filter(event =>
       event.type !== 'command/run' && event.type !== 'command/done')).toEqual(before)

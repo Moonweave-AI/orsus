@@ -4,7 +4,7 @@
  * @module @moonweaveai/orsus-experimental-resident-profile-controller/src/agent-lifecycle-service
  */
 
-import type { ResidentId } from '@moonweaveai/orsus-experimental-resident'
+import type { CharterDraft, ResidentId, ResidentView } from '@moonweaveai/orsus-experimental-resident'
 import type {
   ArchiveAgentResult, CreateAgentRequest, CreateAgentResult, RestoreAgentResult, UpdateAgentRequest,
   UpdateAgentResult,
@@ -115,4 +115,20 @@ export interface AgentManagementService {
    * @returns the restored agent and its re-grant list.
    */
   restore(manager: AgentManager, residentId: string): Promise<RestoreAgentResult>
+
+  /**
+   * Amend a resident charter directly on behalf of an authenticated managing human member using a single-use
+   * in-process grant (never a synthetic Human Inbox approval).
+   * @param manager - managing human member.
+   * @param residentId - target resident in the manager's Space.
+   * @param expectedRevision - charter revision read by the caller.
+   * @param amendment - charter patch fields to apply.
+   * @returns updated resident view.
+   */
+  amendCharter?(
+    manager: AgentManager,
+    residentId: string,
+    expectedRevision: number,
+    amendment: Partial<CharterDraft>,
+  ): Promise<ResidentView>
 }

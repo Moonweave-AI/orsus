@@ -85,6 +85,7 @@ describe('PermissionSelect', () => {
         `请求批准${accessZh['preset.readOnly.description']}`,
         `帮我批准推荐${accessZh['preset.workspaceWrite.description']}`,
         `完全访问权限高风险${accessZh['preset.fullAccess.description']}`,
+        'Auto reviewHost English Auto description',
       ])
     fireEvent.click(screen.getByRole('menuitem', { name: /帮我批准/ }))
 
@@ -123,7 +124,7 @@ describe('PermissionSelect', () => {
   it('closes an open menu on an outside pointer', () => {
     setup()
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
@@ -149,12 +150,16 @@ describe('PermissionSelect', () => {
     await act(async () => {})
   })
 
-  it('hides the retired 4th auto-review option so only the 3 unified modes appear', () => {
-    setup()
+  it('exposes host-advertised auto and renders inheritance source metadata', () => {
+    setup({ selection: { currentValue: 'workspace-write', source: 'session_override' } })
     fireEvent.click(trigger())
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
-    expect(screen.queryByRole('menuitem', { name: /自动审查/ })).toBeNull()
-    expect(trigger().getAttribute('title')).toBe(accessZh['preset.workspaceWrite.description'])
+    expect(screen.getAllByRole('menuitem')).toHaveLength(4)
+    expect(screen.getByRole('menuitem', { name: /Auto review/ })).toBeDefined()
+    expect(trigger().getAttribute('data-inheritance-source')).toBe('session_override')
+    expect(trigger().getAttribute('title')).toBe(
+      `${accessZh['preset.workspaceWrite.description']} · ${accessZh['source.sessionOverride']}`,
+    )
+    expect(trigger().getAttribute('aria-label')).toContain(accessZh['source.sessionOverride'])
   })
 
   it('revokes open UI when locked or either source disappears', () => {

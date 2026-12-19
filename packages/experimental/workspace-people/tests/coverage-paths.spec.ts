@@ -84,9 +84,15 @@ describe('resident change announcements', () => {
 
 describe('legacy resident permission backfill', () => {
   it('logs the refusal and continues when a charter amendment fails', async () => {
-    const { ctx, resident, amendCharter } = await fixture()
+    const { ctx, resident, amendCharter, inbox, owner } = await fixture()
     const legacy = resident('legacy', 'Legacy')
     legacy.charter.capabilities = { model: 'mock/mock', systemPrompt: '', skills: [], mcpServers: [], plugins: [], pluginPermissions: {} }
+    const trigger = `resident:update:legacy:${legacy.charterRevision}`
+    const item = await inbox.post({
+      kind: 'draft', from: { kind: 'human', principal: owner }, to: [owner],
+      title: 'Legacy', body: trigger, section: 'resident-lifecycle', basis: { trigger },
+    })
+    await inbox.decide(item.id, 'approved', { kind: 'human', principal: owner })
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
     const refusal = new Error('revision conflict')
     amendCharter.mockRejectedValueOnce(refusal)

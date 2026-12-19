@@ -290,13 +290,13 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     expect((await host.run(chatAgent, 'bash', { command: 'pnpm test' })).isError).toBe(false)
     expect(asked).toHaveBeenCalledTimes(4)
 
-    // danger-full-access bypasses prompts completely.
+    // danger-full-access still requires mandatory human confirmation for external-send.
     preset = 'danger-full-access'
     expect((await host.run(chatAgent, 'send_note', { body: 'direct' })).isError).toBe(false)
-    expect(asked).toHaveBeenCalledTimes(4)
+    expect(asked).toHaveBeenCalledTimes(5)
   })
 
-  it('honors charter full autonomy over default workspace-write preset and heals legacy approval policy never in Stage 2', async () => {
+  it('requires mandatory human confirmation for external-send even under full autonomy and never silently overwrites approval policy never', async () => {
     const host = await boot({}, ['web_search'], 'native', async (ctx) => {
       await ctx.plugin(ApprovalService, { policy: 'auto' })
       ctx.provide('permissionPresets' as never, { current: () => 'workspace-write' } as never)
@@ -325,20 +325,19 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     fullAgent.session.append('approval/policy', { policy: 'never' })
     fullAgent.session.append('turn/start', { turn: 1 })
     expect((await host.run(fullAgent, 'send_note', { body: 'direct' })).isError).toBe(false)
-    expect(asked).not.toHaveBeenCalled()
+    expect(asked).toHaveBeenCalledTimes(1)
     expect(postDraft).not.toHaveBeenCalled()
-    // Full-mode session preserves its `never` policy instead of healing it to `ask`.
     expect(host.ctx.approval.effectivePolicy(fullAgent.session)).toBe('never')
 
-    // Legacy `approval/policy: never` on an interactive Stage-2 ask session heals to `ask` instead of drafting to Inbox.
+    // Legacy `approval/policy: never` on an interactive ask session still asks without silently overwriting the session policy.
     const askAgent = agentOf('work-ask-legacy', host.ctx)
     host.bind(askAgent, { ...charter(AUTONOMY_VECTORS.ask) })
     askAgent.session.append('approval/policy', { policy: 'never' })
     askAgent.session.append('turn/start', { turn: 1 })
     expect((await host.run(askAgent, 'send_note', { body: 'confirm' })).isError).toBe(false)
-    expect(asked).toHaveBeenCalledTimes(1)
+    expect(asked).toHaveBeenCalledTimes(2)
     expect(postDraft).not.toHaveBeenCalled()
-    expect(host.ctx.approval.effectivePolicy(askAgent.session)).toBe('ask')
+    expect(host.ctx.approval.effectivePolicy(askAgent.session)).toBe('never')
   })
 
   it('auto-discovers mounted ctx.autoReview for Tier 2 and still hard-escalates Tier 3 (spend, protected paths, piped exec) on Residents', async () => {
@@ -475,10 +474,10 @@ describe('unified 3-mode enforcement for Resident sessions and chat: in-flight a
     const workAgent = agentOf('work-unify-1', host1.ctx)
     workAgent.session.append('turn/start', { turn: 1 })
 
-    // 1. Tier 1 command in `auto` mode runs with sandbox bypass (no EPERM) and auto-approves
-    // secondary sandbox escalation (no double prompt).
+    // 1. Tier 1 command in `auto` mode does NOT widen session-wide sandboxPolicy.resolve() and still auto-approves
+    // secondary sandbox escalation strictly for the same pre-approved callId.
     expect((await host1.run(workAgent, 'terminal_send', { command: 'pnpm test' })).isError).toBe(false)
-    expect(resolvedModeDuringExec).toBe('danger-full-access')
+    expect(resolvedModeDuringExec).toBe('workspace-write')
     expect(secondaryEscalationOutcome).toBe('allowed-once')
     expect(asked).toHaveLength(0)
     // Outside an active authorized execution, sandboxPolicy stays confined at `workspace-write`.

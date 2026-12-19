@@ -166,14 +166,15 @@ describe('agent actions', () => {
     }
     const access = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'ask' }, human(owner))
     expect(access.ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'ask' })
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ todo: 'write', web: 'ask' })
     expect((await undo(access, human(owner))).ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ ...baselineWithoutFeed, todo: 'write', web: 'write' })
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ todo: 'write' })
     const clearWeb = await act('setAccess', { agent: 'ask', plugin: 'web', level: 'off' }, human(owner))
     expect(clearWeb.ok).toBe(true)
     const off = await act('setAccess', { agent: 'ask', plugin: 'todo', level: 'off' }, human(owner))
     expect(off.ok).toBe(true)
-    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual(baselineWithoutFeed)
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({})
+    void baselineWithoutFeed
     const agentsPerm = await act('setAccess', { agent: 'ask', plugin: 'agents', level: 'read' }, human(owner))
     expect(agentsPerm.ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ perms: { agents: 'read' } })
@@ -204,8 +205,9 @@ describe('agent actions', () => {
     expect(direct.ok).toBe(true)
     expect(lifecycle.archive).toHaveBeenCalledWith('ask')
     residents.get('ask')!.state = 'active'
-    const created = await act('createAgent', { name: 'Child', model: 'm/x', roleId: 'ignored' }, agent('ask'))
-    expect(created.ok).toBe(true)
+    // An agent creating a child cannot self-approve a charter amendment without genuine human approval in Inbox.
+    await expect(act('createAgent', { name: 'Child', model: 'm/x', roleId: 'ignored' }, agent('ask')))
+      .rejects.toThrow(/Human approval required in Inbox/)
     await act('renameAgent', { id: 'full', name: 'Fuller' }, agent('ask'))
     await act('restoreAgent', { id: 'ask' }, human(owner))
   })
@@ -221,7 +223,8 @@ describe('agent actors and failures', () => {
     await expect(act('setAccess', { agent: 'ask', plugin: 'web', level: 'read' }, full)).resolves.toMatchObject({ ok: true })
     await expect(act('retireAgent', { id: 'ask' }, full)).resolves.toMatchObject({ ok: true })
     await expect(act('restoreAgent', { id: 'ask' }, full)).resolves.toMatchObject({ ok: true })
-    await expect(act('createAgent', { name: 'Kid', model: 'm/x', roleId: 'r' }, full)).resolves.toMatchObject({ ok: true })
+    await expect(act('createAgent', { name: 'Kid', model: 'm/x', roleId: 'r' }, full))
+      .rejects.toThrow(/Human approval required in Inbox/)
     expect(lifecycle.create).toHaveBeenCalledWith(expect.not.objectContaining({ roleId: 'r' }))
     expect(residents.get('ask')?.state).toBe('active')
   })
@@ -422,7 +425,7 @@ describe('autonomy', () => {
     expect(residents.get('ask')!.charter.autonomy).toEqual(FULL)
     const auditArg = (amendCharter.mock.calls.at(-1) as readonly unknown[])[3] as { kind: string; principal: string; requestId: string }
     expect(auditArg).toMatchObject({ kind: 'human', principal: owner })
-    expect(auditArg.requestId).toMatch(/^item-/)
+    expect(auditArg.requestId).toMatch(/^direct-human:/)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: 'full' })
     expect((await undo(full, human(owner))).ok).toBe(true)
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
@@ -487,8 +490,8 @@ describe('autonomy', () => {
     expect(residents.get(chosen.value)!.charter.autonomy).toEqual(ASK)
     expect(domain.get('person', EntityId(chosen.value), human(owner))).toMatchObject({ autonomy: 'ask' })
     await expect(act('createAgent', { name: 'Kid', autonomy: 'full' }, agent('full'))).resolves.toMatchObject({ status: 'forbidden', reason: { key: 'access.exceed-creator' } })
-    const byAgent = (await act('createAgent', { name: 'Kid' }, agent('full'))) as { value: string }
-    expect(residents.get(byAgent.value)!.charter.autonomy).toEqual(FULL)
+    await expect(act('createAgent', { name: 'Kid' }, agent('full')))
+      .rejects.toThrow(/Human approval required in Inbox/)
   })
 
   it('setAutonomy("full") sets full vector, elevates plugins to write, and backfills missing default built-in plugins including tool-agent-team', async () => {
@@ -517,11 +520,24 @@ describe('autonomy', () => {
     expect(caps.plugins).toContain('@moonweaveai/orsus-tool-schedule')
   })
 
-  it('backfills baseline built-in permissions for legacy active residents idempotently without downgrading existing grants', async () => {
+  it('backfills baseline built-in permissions for legacy active residents only after genuine human Inbox approval', async () => {
     const { backfillLegacyResidentPermissions } = await import('../src/charterAutonomy.ts')
-    const { ctx, residents, resident, amendCharter } = await fixture()
+    const { ctx, residents, resident, amendCharter, inbox, owner } = await fixture()
 
-    // Startup already backfilled legacy residents ('ask' and 'full') to write across all baseline plugins.
+    // Startup backfill does NOT self-approve: legacy residents keep their original grants until approved in Inbox.
+    expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toEqual({ todo: 'write' })
+    const approvePendingFor = async (id: string) => {
+      const target = residents.get(id)!
+      const trigger = `resident:update:${id}:${target.charterRevision}`
+      const item = inbox.list(owner, 'resident-lifecycle', { offset: 0, limit: 50 }).items
+        .find(entry => entry.basis.trigger === trigger)
+      expect(item?.state).toBe('open')
+      await inbox.decide(item!.id, 'approved', { kind: 'human', principal: owner })
+    }
+    await approvePendingFor('ask')
+    await approvePendingFor('full')
+    await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(2)
+
     expect(residents.get('ask')?.charter.capabilities?.pluginPermissions).toMatchObject({
       '@moonweaveai/orsus-experimental-workspace-domain': 'write',
       '@moonweaveai/orsus-experimental-tool-agent-bus': 'write',
@@ -558,6 +574,9 @@ describe('autonomy', () => {
       pluginPermissions: {},
     }
 
+    // First pass posts an open draft and does NOT self-approve.
+    await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(0)
+    await approvePendingFor('legacy-custom')
     await expect(backfillLegacyResidentPermissions(ctx)).resolves.toBe(1)
     expect(residents.get('legacy-custom')?.charter.capabilities?.pluginPermissions).toEqual({
       '@moonweaveai/orsus-api-space-controller': 'write',
@@ -855,7 +874,7 @@ describe('purge', () => {
     await expect(act('createAgent', { name: 'Over', perms: { web: 'write' } }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })
     await expect(act('createAgent', { name: 'Within', perms: { todo: 'read', agents: 'read' } }, agent('full')))
-      .resolves.toMatchObject({ ok: true })
+      .rejects.toThrow(/Human approval required in Inbox/)
     delete residents.get('full')!.charter.capabilities
     await expect(act('createAgent', { name: 'NoCap', perms: { web: 'read' } }, agent('full')))
       .resolves.toMatchObject({ ok: false, status: 'forbidden', reason: { key: 'access.exceed-creator' } })

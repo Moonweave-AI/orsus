@@ -57,13 +57,18 @@ class FakeInbox {
     const items = this.items.filter(item => (item.to ?? []).includes(principal as never) && wanted(item.state))
     return { items, total: items.length }
   }
-  decide(id: string, decision: string) {
+  readonly auditLog = new Map<string, Array<{ action: string; actor?: unknown; at: number }>>()
+  decide(id: string, decision: string, actor?: unknown) {
     const item = this.get(id) as { state: string }
     item.state = decision
+    const rows = this.auditLog.get(id) ?? []
+    rows.push({ action: decision, ...(actor === undefined ? {} : { actor }), at: 7 })
+    this.auditLog.set(id, rows)
     return Promise.resolve(item)
   }
-  audit(id: string): readonly { action: string; at: number }[] {
-    return this.get(id) === undefined ? [] : [{ action: 'approved', at: 7 }]
+  audit(id: string): readonly { action: string; actor?: unknown; at: number }[] {
+    if (this.get(id) === undefined) return []
+    return this.auditLog.get(id) ?? [{ action: 'approved', at: 7 }]
   }
   onChange(listener: InboxChangeListener): () => void {
     this.listeners.add(listener)
