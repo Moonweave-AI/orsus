@@ -5,7 +5,8 @@
  * @module @moonweaveai/orsus-plugin-manager/agent-plugin
  */
 
-import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 /** Pinned Agent Plugins specification version implemented by this module. */
@@ -168,12 +169,67 @@ export interface AgentPluginPointer {
   readonly activeRoot: string
   readonly pluginDataDir: string
   readonly updatedAt: string
+  /** Immutable `sha256:<hex>` tree digest of the active release. */
+  readonly digest?: string
+  /** Persisted activation state; defaults to `true` when absent for older pointers. */
+  readonly enabled?: boolean
+  /** Verified origin identifier (for example marketplace, git URL, or local path). */
+  readonly source?: string
+  /** Prior release directory retained for atomic rollback after an update. */
+  readonly previousRoot?: string
+  /** Prior release version retained for atomic rollback after an update. */
+  readonly previousVersion?: string
+  /** Prior release `sha256:<hex>` digest verified before rollback restores it. */
+  readonly previousDigest?: string
+}
+
+/** Options controlling atomic staging, drift checks, source stability, and isolated health checks. */
+export interface StageAgentPluginOptions extends Omit<LoadAgentPluginOptions, 'pluginDataDir'> {
+  /** Cancellation signal checked before staging, before release rename, and before pointer swap. */
+  readonly signal?: AbortSignal
+  /** Expected `plugin.json` name; rejects cross-name installs or updates. */
+  readonly expectedName?: string
+  /** Expected `plugin.json` version; rejects version drift before switching `active.json`. */
+  readonly expectedVersion?: string
+  /** Expected `sha256:<hex>` release tree digest; rejects content drift before and after release rename. */
+  readonly expectedDigest?: string
+  /** Origin identifier recorded in `active.json`; cross-source updates require `allowSourceChange: true`. */
+  readonly source?: string
+  /** Explicit approval to replace an active plugin from a different `source`. */
+  readonly allowSourceChange?: boolean
+  /** Initial persisted `enabled` flag; defaults to the prior pointer's `enabled` value or `true`. */
+  readonly enabled?: boolean
+  /** Isolated pre-swap health check invoked on the staged release before updating `active.json`. */
+  readonly healthCheck?: (plugin: LoadedAgentPlugin) => void | Promise<void>
 }
 
 /** Result of staging, validating, and atomically activating an Agent Plugin package. */
 export type StageAgentPluginResult =
   | { readonly ok: true; readonly pointer: AgentPluginPointer; readonly plugin: LoadedAgentPlugin }
   | { readonly ok: false; readonly diagnostics: readonly AgentPluginDiagnostic[]; readonly rolledBack: true }
+
+/** Result of rolling back `active.json` to the retained previous release. */
+export type RollbackAgentPluginResult =
+  | { readonly ok: true; readonly pointer: AgentPluginPointer; readonly plugin: LoadedAgentPlugin }
+  | { readonly ok: false; readonly diagnostics: readonly AgentPluginDiagnostic[] }
+
+/** Result of persisting `enabled` in `active.json` under the install lock. */
+export type SetAgentPluginEnabledResult =
+  | { readonly ok: true; readonly pointer: AgentPluginPointer }
+  | { readonly ok: false; readonly diagnostics: readonly AgentPluginDiagnostic[] }
+
+/** Options controlling reference-checked Agent Plugin uninstallation. */
+export interface UninstallAgentPluginOptions {
+  /** Active caller references (for example schedules, threads, or Agents) that block removal while non-empty. */
+  readonly activeReferences?: readonly string[]
+  /** Remove client-managed `data/` (`PLUGIN_DATA`) alongside releases; defaults to `false`. */
+  readonly removeData?: boolean
+}
+
+/** Result of reference-checked Agent Plugin uninstallation. */
+export type UninstallAgentPluginResult =
+  | { readonly ok: true; readonly removedReleases: boolean; readonly removedData: boolean }
+  | { readonly ok: false; readonly diagnostics: readonly AgentPluginDiagnostic[] }
 
 type AgentPluginDisposer = () => void | Promise<void>
 
@@ -203,6 +259,9 @@ export interface ActivatedAgentPlugin {
 }
 
 const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024
+const PLUGIN_DIGEST_RE = /^sha256:[0-9a-f]{64}$/
+const MAX_DIGEST_ENTRIES = 10_000
+const MAX_DIGEST_TOTAL_BYTES = 64 * 1024 * 1024
 const PLUGIN_NAME_MAX = 64
 const PLUGIN_NAME_START = /^[a-z0-9]/
 const PLUGIN_NAME_INVALID = /[^a-z0-9.-]|[.-]$|--|[.][.]/
@@ -1177,32 +1236,164 @@ export async function loadAgentPlugin(
   }
 }
 
+async function writePointerAtomic(pointerPath: string, pointerTmp: string, pointer: AgentPluginPointer): Promise<void> {
+  await mkdir(dirname(pointerPath), { recursive: true })
+  await writeFile(pointerTmp, `${JSON.stringify(pointer, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+  await rename(pointerTmp, pointerPath)
+}
+
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string'
+}
+
 /**
- * Stage an Agent Plugin directory under an exclusive lock, validate it with {@link loadAgentPlugin},
- * and atomically update `active.json` while preserving `PLUGIN_DATA` across updates.
- * Any failure or abort removes staging residue and leaves any prior active pointer untouched.
- * @param sourceDir - candidate plugin directory to stage.
- * @param installRoot - client-managed directory holding `releases/`, `active.json`, `data/`, and `.install.lock`.
- * @param options - loader options plus optional `signal` for cancellation.
- * @returns active pointer and loaded snapshot, or failure diagnostics with `rolledBack: true`.
+ * Read and validate an Agent Plugin `active.json` pointer file.
+ * @param installRoot - client-managed directory holding `active.json`.
+ * @returns validated pointer, or `undefined` when `active.json` does not exist.
+ * @throws Error when `active.json` is unreadable, malformed JSON, or missing required fields.
  */
-export async function stageAndActivateAgentPlugin(
-  sourceDir: string,
+export async function readAgentPluginPointer(installRoot: string): Promise<AgentPluginPointer | undefined> {
+  const pointerPath = join(resolve(installRoot), 'active.json')
+  let raw: string
+  try {
+    raw = await readFile(pointerPath, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+  const parsed: unknown = JSON.parse(raw)
+  if (!isPlainObject(parsed)) throw new Error('active.json must be a JSON object.')
+  const name = parsed['name']
+  const activeRoot = parsed['activeRoot']
+  const pluginDataDir = parsed['pluginDataDir']
+  const updatedAt = parsed['updatedAt']
+  if (typeof name !== 'string' || typeof activeRoot !== 'string' || typeof pluginDataDir !== 'string' || typeof updatedAt !== 'string') {
+    throw new Error('active.json is missing required string fields.')
+  }
+  if (
+    !isOptionalString(parsed['version'])
+    || !isOptionalString(parsed['digest'])
+    || !isOptionalString(parsed['source'])
+    || !isOptionalString(parsed['previousRoot'])
+    || !isOptionalString(parsed['previousVersion'])
+    || !isOptionalString(parsed['previousDigest'])
+    || (parsed['enabled'] !== undefined && typeof parsed['enabled'] !== 'boolean')
+  ) {
+    throw new Error('active.json contains a field with an invalid type.')
+  }
+  return {
+    name,
+    activeRoot,
+    pluginDataDir,
+    updatedAt,
+    ...(typeof parsed['version'] === 'string' ? { version: parsed['version'] } : {}),
+    ...(typeof parsed['digest'] === 'string' ? { digest: parsed['digest'] } : {}),
+    ...(typeof parsed['enabled'] === 'boolean' ? { enabled: parsed['enabled'] } : {}),
+    ...(typeof parsed['source'] === 'string' ? { source: parsed['source'] } : {}),
+    ...(typeof parsed['previousRoot'] === 'string' ? { previousRoot: parsed['previousRoot'] } : {}),
+    ...(typeof parsed['previousVersion'] === 'string' ? { previousVersion: parsed['previousVersion'] } : {}),
+    ...(typeof parsed['previousDigest'] === 'string' ? { previousDigest: parsed['previousDigest'] } : {}),
+  }
+}
+
+/**
+ * Compute a deterministic `sha256:<hex>` digest over a plugin directory tree, excluding root `.plugin-data`.
+ * @param pluginDir - path to the plugin root directory.
+ * @param maxFileBytes - maximum per-file bytes hashed before rejecting (defaults to 2 MiB).
+ * @returns immutable `sha256:<64 lowercase hex>` digest over sorted relative paths, kinds, symlink targets, and bytes.
+ * @throws Error when the directory cannot be traversed, exceeds entry/size bounds, or contains an unexpected entry kind.
+ */
+export async function computeAgentPluginDigest(pluginDir: string, maxFileBytes: number = DEFAULT_MAX_FILE_BYTES): Promise<string> {
+  const rootReal = await realpath(resolve(pluginDir))
+  const hash = createHash('sha256')
+  let entriesSeen = 0
+  let totalBytes = 0
+
+  const visit = async (dir: string, relPrefix: string): Promise<void> => {
+    const names = (await readdir(dir)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    for (const entryName of names) {
+      if (relPrefix === '' && entryName === '.plugin-data') continue
+      entriesSeen += 1
+      if (entriesSeen > MAX_DIGEST_ENTRIES) {
+        throw new Error(`Plugin directory exceeds maximum digest entry count (${String(MAX_DIGEST_ENTRIES)}).`)
+      }
+      const relPath = relPrefix === '' ? entryName : `${relPrefix}/${entryName}`
+      const fullPath = join(dir, entryName)
+      const info = await lstat(fullPath)
+      if (info.isSymbolicLink()) {
+        const target = await readlink(fullPath)
+        hash.update(`S\0${relPath}\0${target}\0`)
+        continue
+      }
+      if (info.isDirectory()) {
+        hash.update(`D\0${relPath}\0`)
+        await visit(fullPath, relPath)
+        continue
+      }
+      if (info.isFile()) {
+        if (info.size > maxFileBytes) {
+          throw new Error(`File "${relPath}" exceeds maximum allowed digest size (${String(maxFileBytes)} bytes).`)
+        }
+        totalBytes += info.size
+        if (totalBytes > MAX_DIGEST_TOTAL_BYTES) {
+          throw new Error(`Plugin directory exceeds maximum digest size (${String(MAX_DIGEST_TOTAL_BYTES)} bytes).`)
+        }
+        const bytes = await readFile(fullPath)
+        hash.update(`F\0${relPath}\0${String(bytes.length)}\0`)
+        hash.update(bytes)
+        hash.update('\0')
+        continue
+      }
+      throw new Error(`Unsupported filesystem entry "${relPath}" in plugin directory.`)
+    }
+  }
+
+  await visit(rootReal, '')
+  return `sha256:${hash.digest('hex')}`
+}
+
+async function acquireInstallLock(
   installRoot: string,
-  options: Omit<LoadAgentPluginOptions, 'pluginDataDir'> & { readonly signal?: AbortSignal } = {},
-): Promise<StageAgentPluginResult> {
+): Promise<{ ok: true; lockDir: string } | { ok: false; diagnostic: AgentPluginDiagnostic }> {
   const root = resolve(installRoot)
   await mkdir(root, { recursive: true })
   const lockDir = join(root, '.install.lock')
   try {
     await mkdir(lockDir)
+    return { ok: true, lockDir }
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code
     const msg = code === 'EEXIST' ? 'Another Agent Plugin install holds the lock.' : `Cannot acquire install lock: ${(error as Error).message}`
-    return { ok: false, rolledBack: true, diagnostics: [diagnostic('error', 'plugin', 'install-locked', installRoot, msg)] }
+    return { ok: false, diagnostic: diagnostic('error', 'plugin', 'install-locked', installRoot, msg) }
+  }
+}
+
+function sanitizeReleaseLabel(raw: string): string {
+  const cleaned = raw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+  return cleaned === '' ? 'plugin' : cleaned
+}
+
+/**
+ * Stage an Agent Plugin directory under an exclusive lock, verify identity, version, digest, and optional isolated
+ * health check, then atomically update `active.json` while preserving `PLUGIN_DATA` and retaining the previous
+ * release for rollback. Any failure or abort removes staging residue and leaves any prior active pointer untouched.
+ * @param sourceDir - candidate plugin directory to stage.
+ * @param installRoot - client-managed directory holding `releases/`, `active.json`, `data/`, and `.install.lock`.
+ * @param options - loader options plus drift checks, source stability, health check, and cancellation signal.
+ * @returns active pointer and loaded snapshot, or failure diagnostics with `rolledBack: true`.
+ */
+export async function stageAndActivateAgentPlugin(
+  sourceDir: string,
+  installRoot: string,
+  options: StageAgentPluginOptions = {},
+): Promise<StageAgentPluginResult> {
+  const root = resolve(installRoot)
+  const lock = await acquireInstallLock(root)
+  if (!lock.ok) {
+    return { ok: false, rolledBack: true, diagnostics: [lock.diagnostic] }
   }
 
-  const releaseId = `${String(Date.now())}-${basename(resolve(sourceDir))}`
+  const releaseId = `${String(Date.now())}-${randomUUID().slice(0, 8)}-${sanitizeReleaseLabel(basename(resolve(sourceDir)))}`
   const releasesDir = join(root, 'releases')
   const stagingDir = join(root, `.staging-${releaseId}`)
   const finalReleaseDir = join(releasesDir, releaseId)
@@ -1210,7 +1401,36 @@ export async function stageAndActivateAgentPlugin(
   const pointerPath = join(root, 'active.json')
   const pointerTmp = join(root, `.active-${releaseId}.tmp`)
 
+  const cleanup = async (): Promise<void> => {
+    await rm(stagingDir, { recursive: true, force: true })
+    await rm(pointerTmp, { force: true })
+    await rm(finalReleaseDir, { recursive: true, force: true })
+  }
+
   try {
+    if (options.expectedDigest !== undefined && !PLUGIN_DIGEST_RE.test(options.expectedDigest)) {
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'invalid-expected-digest',
+          sourceDir,
+          `Expected digest "${options.expectedDigest}" must be formatted as "sha256:<64 lowercase hex>".`,
+        )],
+      }
+    }
+    let prior: AgentPluginPointer | undefined
+    try {
+      prior = await readAgentPluginPointer(root)
+    } catch (error) {
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic('error', 'plugin', 'invalid-pointer', pointerPath, `Existing active.json is invalid: ${(error as Error).message}`)],
+      }
+    }
     options.signal?.throwIfAborted()
     await mkdir(releasesDir, { recursive: true })
     await mkdir(dataDir, { recursive: true })
@@ -1221,35 +1441,312 @@ export async function stageAndActivateAgentPlugin(
       await rm(stagingDir, { recursive: true, force: true })
       return { ok: false, rolledBack: true, diagnostics: loaded.diagnostics }
     }
+    const manifestName = loaded.plugin.manifest.name
+    const manifestVersion = loaded.plugin.manifest.version
+    if (options.expectedName !== undefined && manifestName !== options.expectedName) {
+      await cleanup()
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'plugin-name-mismatch',
+          sourceDir,
+          `Plugin name "${manifestName}" does not match expected "${options.expectedName}".`,
+        )],
+      }
+    }
+    if (prior !== undefined && prior.name !== manifestName) {
+      await cleanup()
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'plugin-name-mismatch',
+          sourceDir,
+          `Refusing to overwrite installed plugin "${prior.name}" with "${manifestName}".`,
+        )],
+      }
+    }
+    if (
+      prior !== undefined
+      && prior.source !== undefined
+      && options.source !== undefined
+      && prior.source !== options.source
+      && options.allowSourceChange !== true
+    ) {
+      await cleanup()
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'source-mismatch',
+          sourceDir,
+          `Refusing to replace plugin "${prior.name}" from source "${prior.source}" with "${options.source}" without explicit approval.`,
+        )],
+      }
+    }
+    if (options.expectedVersion !== undefined && manifestVersion !== options.expectedVersion) {
+      await cleanup()
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'version-drift',
+          sourceDir,
+          `Plugin version "${manifestVersion ?? 'missing'}" does not match expected "${options.expectedVersion}".`,
+        )],
+      }
+    }
+    const stagedDigest = await computeAgentPluginDigest(stagingDir, options.maxFileBytes)
+    if (options.expectedDigest !== undefined && stagedDigest !== options.expectedDigest) {
+      await cleanup()
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'digest-drift',
+          sourceDir,
+          `Staged plugin digest "${stagedDigest}" does not match expected "${options.expectedDigest}".`,
+        )],
+      }
+    }
     options.signal?.throwIfAborted()
     await rename(stagingDir, finalReleaseDir)
     const activeLoaded = await loadAgentPlugin(finalReleaseDir, { ...options, pluginDataDir: dataDir })
     if (!activeLoaded.ok) {
-      await rm(finalReleaseDir, { recursive: true, force: true })
+      await cleanup()
       return { ok: false, rolledBack: true, diagnostics: activeLoaded.diagnostics }
     }
+    const activeDigest = await computeAgentPluginDigest(finalReleaseDir, options.maxFileBytes)
+    if (activeDigest !== stagedDigest) {
+      await cleanup()
+      return {
+        ok: false,
+        rolledBack: true,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'digest-drift',
+          finalReleaseDir,
+          `Activated release digest "${activeDigest}" drifted from staged digest "${stagedDigest}".`,
+        )],
+      }
+    }
+    if (options.healthCheck !== undefined) {
+      try {
+        await options.healthCheck(activeLoaded.plugin)
+      } catch (error) {
+        await cleanup()
+        return {
+          ok: false,
+          rolledBack: true,
+          diagnostics: [diagnostic('error', 'plugin', 'health-check-failed', finalReleaseDir, `Pre-activation health check failed: ${(error as Error).message}`)],
+        }
+      }
+    }
+    options.signal?.throwIfAborted()
+    const resolvedSource = options.source ?? prior?.source
+    const resolvedEnabled = options.enabled ?? prior?.enabled ?? true
     const pointer: AgentPluginPointer = {
       name: activeLoaded.plugin.manifest.name,
       ...(activeLoaded.plugin.manifest.version === undefined ? {} : { version: activeLoaded.plugin.manifest.version }),
       activeRoot: activeLoaded.plugin.root,
       pluginDataDir: activeLoaded.plugin.pluginDataDir,
       updatedAt: new Date().toISOString(),
+      digest: activeDigest,
+      enabled: resolvedEnabled,
+      ...(resolvedSource === undefined ? {} : { source: resolvedSource }),
+      ...(prior === undefined ? {} : { previousRoot: prior.activeRoot }),
+      ...(prior?.version === undefined ? {} : { previousVersion: prior.version }),
+      ...(prior?.digest === undefined ? {} : { previousDigest: prior.digest }),
     }
-    await mkdir(dirname(pointerPath), { recursive: true })
-    await writeFile(pointerTmp, `${JSON.stringify(pointer, null, 2)}\n`, 'utf8')
-    await rename(pointerTmp, pointerPath)
+    await writePointerAtomic(pointerPath, pointerTmp, pointer)
     return { ok: true, pointer, plugin: activeLoaded.plugin }
   } catch (error) {
-    await rm(stagingDir, { recursive: true, force: true })
-    await rm(pointerTmp, { force: true })
-    await rm(finalReleaseDir, { recursive: true, force: true })
+    await cleanup()
     return {
       ok: false,
       rolledBack: true,
       diagnostics: [diagnostic('error', 'plugin', 'stage-failed', sourceDir, `Install aborted and rolled back: ${(error as Error).message}`)],
     }
   } finally {
-    await rm(lockDir, { recursive: true, force: true })
+    await rm(lock.lockDir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Atomically roll back `active.json` to its retained previous release under the install lock while preserving `PLUGIN_DATA`.
+ * Verifies containment under `<installRoot>/releases/`, reloads the previous release, and checks its recorded digest.
+ * @param installRoot - client-managed directory holding `releases/`, `active.json`, `data/`, and `.install.lock`.
+ * @param options - optional loader options used to validate the previous release.
+ * @returns restored active pointer and loaded snapshot, or failure diagnostics without altering `active.json`.
+ */
+export async function rollbackAgentPlugin(
+  installRoot: string,
+  options: Omit<LoadAgentPluginOptions, 'pluginDataDir'> = {},
+): Promise<RollbackAgentPluginResult> {
+  const root = resolve(installRoot)
+  const lock = await acquireInstallLock(root)
+  if (!lock.ok) return { ok: false, diagnostics: [lock.diagnostic] }
+  const pointerPath = join(root, 'active.json')
+  const pointerTmp = join(root, `.active-rollback-${randomUUID().slice(0, 8)}.tmp`)
+  try {
+    let current: AgentPluginPointer | undefined
+    try {
+      current = await readAgentPluginPointer(root)
+    } catch (error) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'invalid-pointer', pointerPath, `Invalid active.json: ${(error as Error).message}`)] }
+    }
+    if (current === undefined) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'not-installed', root, 'No active plugin is installed.')] }
+    }
+    if (current.previousRoot === undefined) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'no-previous-release', root, 'No previous release is retained for rollback.')] }
+    }
+    const releasesReal = await realpath(join(root, 'releases'))
+    let prevReal: string
+    try {
+      prevReal = await realpath(current.previousRoot)
+    } catch (error) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'previous-release-missing', current.previousRoot, `Previous release is missing: ${(error as Error).message}`)] }
+    }
+    if (!isWithinDir(releasesReal, prevReal, false)) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'previous-release-escape', current.previousRoot, 'Previous release escapes the managed releases directory.')] }
+    }
+    const dataDir = join(root, 'data')
+    const loaded = await loadAgentPlugin(prevReal, { ...options, pluginDataDir: dataDir })
+    if (!loaded.ok) return { ok: false, diagnostics: loaded.diagnostics }
+    const digest = await computeAgentPluginDigest(prevReal, options.maxFileBytes)
+    if (current.previousDigest !== undefined && digest !== current.previousDigest) {
+      return {
+        ok: false,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'digest-drift',
+          prevReal,
+          `Previous release digest "${digest}" does not match recorded "${current.previousDigest}".`,
+        )],
+      }
+    }
+    const pointer: AgentPluginPointer = {
+      name: loaded.plugin.manifest.name,
+      ...(loaded.plugin.manifest.version === undefined ? {} : { version: loaded.plugin.manifest.version }),
+      activeRoot: loaded.plugin.root,
+      pluginDataDir: loaded.plugin.pluginDataDir,
+      updatedAt: new Date().toISOString(),
+      digest,
+      enabled: current.enabled ?? true,
+      ...(current.source === undefined ? {} : { source: current.source }),
+    }
+    await writePointerAtomic(pointerPath, pointerTmp, pointer)
+    return { ok: true, pointer, plugin: loaded.plugin }
+  } catch (error) {
+    await rm(pointerTmp, { force: true })
+    return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'rollback-failed', root, `Rollback failed: ${(error as Error).message}`)] }
+  } finally {
+    await rm(lock.lockDir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Persist an Agent Plugin's desired `enabled` state atomically in `active.json` under the install lock.
+ * @param installRoot - client-managed directory holding `active.json` and `.install.lock`.
+ * @param enabled - desired activation state that survives restarts.
+ * @returns updated active pointer, or failure diagnostics without altering `active.json`.
+ */
+export async function setAgentPluginEnabled(installRoot: string, enabled: boolean): Promise<SetAgentPluginEnabledResult> {
+  const root = resolve(installRoot)
+  const lock = await acquireInstallLock(root)
+  if (!lock.ok) return { ok: false, diagnostics: [lock.diagnostic] }
+  const pointerPath = join(root, 'active.json')
+  const pointerTmp = join(root, `.active-enable-${randomUUID().slice(0, 8)}.tmp`)
+  try {
+    let current: AgentPluginPointer | undefined
+    try {
+      current = await readAgentPluginPointer(root)
+    } catch (error) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'invalid-pointer', pointerPath, `Invalid active.json: ${(error as Error).message}`)] }
+    }
+    if (current === undefined) {
+      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'not-installed', root, 'No active plugin is installed.')] }
+    }
+    const next: AgentPluginPointer = { ...current, enabled, updatedAt: new Date().toISOString() }
+    await writePointerAtomic(pointerPath, pointerTmp, next)
+    return { ok: true, pointer: next }
+  } catch (error) {
+    await rm(pointerTmp, { force: true })
+    return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'enable-failed', root, `Could not persist enabled state: ${(error as Error).message}`)] }
+  } finally {
+    await rm(lock.lockDir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Uninstall an Agent Plugin under the install lock after verifying zero active references remain.
+ * Removes `active.json` and `releases/`, while preserving `data/` (`PLUGIN_DATA`) unless `removeData: true`.
+ * @param installRoot - client-managed directory holding `releases/`, `active.json`, `data/`, and `.install.lock`.
+ * @param options - active reference blockers and optional user-data cleanup flag.
+ * @returns removal flags, or failure diagnostics when locked or still referenced.
+ */
+export async function uninstallAgentPlugin(
+  installRoot: string,
+  options: UninstallAgentPluginOptions = {},
+): Promise<UninstallAgentPluginResult> {
+  const root = resolve(installRoot)
+  const lock = await acquireInstallLock(root)
+  if (!lock.ok) return { ok: false, diagnostics: [lock.diagnostic] }
+  try {
+    const refs = (options.activeReferences ?? []).filter(ref => ref.trim() !== '')
+    if (refs.length > 0) {
+      return {
+        ok: false,
+        diagnostics: [diagnostic(
+          'error',
+          'plugin',
+          'plugin-in-use',
+          root,
+          `Cannot uninstall plugin while still referenced by: ${refs.join(', ')}.`,
+        )],
+      }
+    }
+    const pointerPath = join(root, 'active.json')
+    const releasesDir = join(root, 'releases')
+    const dataDir = join(root, 'data')
+    await rm(pointerPath, { force: true })
+    let removedReleases = false
+    try {
+      await stat(releasesDir)
+      await rm(releasesDir, { recursive: true, force: true })
+      removedReleases = true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    let removedData = false
+    if (options.removeData === true) {
+      try {
+        await stat(dataDir)
+        await rm(dataDir, { recursive: true, force: true })
+        removedData = true
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      }
+    }
+    return { ok: true, removedReleases, removedData }
+  } catch (error) {
+    return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'uninstall-failed', root, `Uninstall failed: ${(error as Error).message}`)] }
+  } finally {
+    await rm(lock.lockDir, { recursive: true, force: true })
   }
 }
 
