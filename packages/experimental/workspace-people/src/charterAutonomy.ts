@@ -9,8 +9,9 @@ import {
   type AgentCapabilityConfig, type AutonomyMode, type CharterEnvironment, type PluginPermission, type ResidentView,
 } from '@moonweaveai/orsus-experimental-resident'
 import {
-  agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, type AgentPluginPermission,
+  agentApprovalTrigger, AGENT_APPROVAL_SECTION, CAPABILITY_PLUGIN_MAP, DIRECT_HUMAN_GRANT_PREFIX, type AgentPluginPermission,
 } from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { SemanticField, WorkspaceActor } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -176,7 +177,7 @@ export async function alignCharter(ctx: PeopleContext, agent: ResidentView, want
   const capabilitiesUnchanged = nextCapabilities === undefined
     || (agent.charter.capabilities !== undefined && sameCapabilities(agent.charter.capabilities, nextCapabilities))
   if (autonomyUnchanged && capabilitiesUnchanged) return
-  await amendWithApproval(ctx, agent, actor.id, {
+  await amendWithApproval(ctx, agent, actor, {
     autonomy: { ...matrix },
     ...(capabilitiesUnchanged ? {} : { capabilities: nextCapabilities }),
   })
@@ -287,33 +288,92 @@ export async function amendCharterEnvironment(
 ): Promise<void> {
   const nextEnv = environment ?? undefined
   if (JSON.stringify(agent.charter.environment ?? null) === JSON.stringify(nextEnv ?? null)) return
-  await amendWithApproval(ctx, agent, actor.id, { environment: nextEnv })
+  await amendWithApproval(ctx, agent, actor, { environment: nextEnv })
+}
+
+type CharterApprovalCaller = WorkspaceActor | { readonly kind: 'system'; readonly id: string; readonly spaceId: string }
+
+function isDirectHumanManager(ctx: PeopleContext, actor: CharterApprovalCaller, spaceId: string): boolean {
+  if (actor.kind !== 'human') return false
+  const principal = ctx.spaceRegistry.getPrincipal(actor.id)
+  if (principal?.kind !== 'local-user' && principal?.kind !== 'account') return false
+  const member = ctx.spaceRegistry.listMembers(spaceId).find(entry => entry.principalId === actor.id && entry.status === 'active')
+  return member?.role === 'owner' || member?.role === 'admin'
 }
 
 /**
- * Amend an agent's charter on a member's behalf.
- * The charter resolver accepts a human approval only as a decided Inbox draft that names this update's revision.
+ * Amend an agent's charter without ever synthesizing a Human Inbox approval.
+ * A verified direct human manager (`actor.kind === 'human'` and active owner/admin in `spaceRegistry`) delegates to
+ * `ctx.agentManagement.amendCharter` when mounted (or passes a non-Inbox `direct-human:` grant to
+ * `ctx.residents.amendCharter`). Non-human callers (agents, background jobs, startup migrations) require a genuine
+ * pre-existing human-approved Inbox draft matching this revision; otherwise an open draft is posted and an error is thrown.
  * @param ctx - Host services.
  * @param agent - the agent as read now.
- * @param approverId - the member whose approval authorizes the protected charter fields.
+ * @param actor - verified caller authorizing the protected charter fields.
  * @param amendment - the charter fields to change.
- * @returns after the charter is amended.
- * @throws a charter error of the resident package when the amendment is refused.
+ * @param approverId - accountable human principal notified when `actor` is non-human (defaults to `actor.id`).
+ * @returns after the charter is amended with the verified direct-human or Inbox approval.
+ * @throws when non-human approval is still pending or rejected in Inbox, or when the resident registry refuses.
  */
-async function amendWithApproval(
+export async function amendWithApproval(
   ctx: PeopleContext,
   agent: ResidentView,
-  approverId: string,
+  actor: CharterApprovalCaller,
   amendment: Parameters<PeopleContext['residents']['amendCharter']>[1],
+  approverId: string = actor.id,
 ): Promise<void> {
+  if (isDirectHumanManager(ctx, actor, agent.charter.personaPage.spaceId)) {
+    const management = ctx.get('agentManagement')
+    if (management?.amendCharter !== undefined) {
+      await management.amendCharter(
+        { spaceId: agent.charter.personaPage.spaceId, principalId: actor.id },
+        agent.id,
+        agent.charterRevision,
+        amendment,
+      )
+      return
+    }
+    await ctx.residents.amendCharter(
+      agent.id,
+      amendment,
+      agent.charterRevision,
+      { kind: 'human', principal: actor.id, at: new Date(), requestId: `${DIRECT_HUMAN_GRANT_PREFIX}${randomUUID()}` },
+    )
+    return
+  }
   const human = { kind: 'human' as const, principal: approverId }
   const trigger = agentApprovalTrigger('update', agent.id, agent.charterRevision)
-  const item = await ctx.humanInbox.post({
-    kind: 'draft', from: human, to: [approverId], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
-  })
-  await ctx.humanInbox.decide(item.id, 'approved', human)
-  const decided = Math.max(...ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved').map(entry => entry.at))
-  await ctx.residents.amendCharter(agent.id, amendment, agent.charterRevision, { ...human, at: new Date(decided), requestId: item.id })
+  let existing = undefined
+  if (typeof ctx.humanInbox.list === 'function') {
+    for (let offset = 0; existing === undefined; offset += 200) {
+      const page = ctx.humanInbox.list(approverId, AGENT_APPROVAL_SECTION, { offset, limit: 200 })
+      existing = page.items.find(
+        entry => entry.basis.trigger === trigger && entry.kind === 'draft'
+          && entry.from.kind === 'human' && entry.from.principal === approverId,
+      )
+      if (offset + 200 >= page.total) break
+    }
+  }
+  if (existing === undefined) {
+    const posted = await ctx.humanInbox.post({
+      kind: 'draft', from: human, to: [approverId], title: agent.name, body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
+    })
+    throw new Error(`Human approval required in Inbox (${posted.id}) before amending charter for '${agent.id}'.`)
+  }
+  if (existing.state === 'open') {
+    throw new Error(`Human approval is still pending in Inbox (${existing.id}) for '${agent.id}'.`)
+  }
+  if (existing.state !== 'approved') {
+    throw new Error(`Human approval (${existing.id}) was not approved for '${agent.id}' (state: ${existing.state}).`)
+  }
+  const approvedAt = ctx.humanInbox.audit(existing.id)
+    .filter(entry => entry.action === 'approved' && entry.actor.kind === 'human' && entry.actor.principal === approverId)
+    .map(entry => entry.at)
+  if (approvedAt.length === 0) {
+    throw new Error(`Inbox item (${existing.id}) lacks an authentic human approval audit record for '${approverId}'.`)
+  }
+  const decided = Math.max(...approvedAt)
+  await ctx.residents.amendCharter(agent.id, amendment, agent.charterRevision, { ...human, at: new Date(decided), requestId: existing.id })
 }
 
 function backfilledCapabilitiesOf(capabilities: AgentCapabilityConfig): AgentCapabilityConfig | undefined {
@@ -379,10 +439,11 @@ export async function backfillLegacyResidentPermissions(ctx: PeopleContext): Pro
     if (agent.state !== 'active' || agent.charter.capabilities === undefined) continue
     const nextCapabilities = backfilledCapabilitiesOf(agent.charter.capabilities)
     if (nextCapabilities === undefined) continue
-    const managerId = spaceBackfillManager(ctx, agent.charter.personaPage.spaceId)
+    const spaceId = agent.charter.personaPage.spaceId
+    const managerId = spaceBackfillManager(ctx, spaceId)
     if (managerId === undefined) continue
     try {
-      await amendWithApproval(ctx, agent, managerId, { capabilities: nextCapabilities })
+      await amendWithApproval(ctx, agent, { kind: 'system', id: 'legacy-permission-backfill', spaceId }, { capabilities: nextCapabilities }, managerId)
       amended += 1
     } catch (error: unknown) {
       ctx.logger.warn('Failed to backfill legacy resident permissions', { residentId: agent.id, error })

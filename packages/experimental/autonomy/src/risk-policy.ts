@@ -2407,22 +2407,22 @@ export class RiskPolicyEvaluator {
       })
     }
 
-    // 3. Full access mode runs everything past safety floor / `never` / static `deny` without prompts.
-    if (params.mode === 'full') {
+    // 3. Mandatory human confirmation classes and static `ask` rules apply in every mode, including `full`.
+    if (params.input.stage2PolicyKind === 'sensitive') {
+      const cls = params.input.actionClass ?? 'sensitive'
+      const reason = `Mandatory human confirmation required for '${params.input.toolName}' (${cls}) in mode '${params.mode}'.`
       return finalize({
-        action: 'allow',
-        decision: 'auto-approved',
-        rule: 'mode:full',
+        action: 'ask',
+        decision: 'escalated',
+        rule: `mandatory-human:${cls}`,
         assessment,
-        reason: `Allowed under Full access mode (${assessment.rule}).`,
-        displayReason: assessment.displayReason,
-        riskLevel: assessment.riskLevel,
+        reason,
+        displayReason: decorate(reason, `操作「${params.input.toolName}」（${cls}）在任何模式下都必须由人工确认。`),
+        riskLevel: 'high',
         impactScope: assessment.impactScope,
         source: 'policy',
       })
     }
-
-    // 4. Static `ask` rule forces human confirmation.
     if (matchedStatic?.effect === 'ask') {
       const reason = matchedStatic.reason ?? `Policy rule '${matchedStatic.id ?? matchedStatic.tool}' requires human approval.`
       return finalize({
@@ -2435,6 +2435,21 @@ export class RiskPolicyEvaluator {
         riskLevel: assessment.tier >= 3 ? 'high' : 'medium',
         impactScope: assessment.impactScope,
         source: 'auto-policy',
+      })
+    }
+
+    // 4. Full access mode runs remaining non-mandatory actions past safety floor / `never` / static `deny`.
+    if (params.mode === 'full') {
+      return finalize({
+        action: 'allow',
+        decision: 'auto-approved',
+        rule: 'mode:full',
+        assessment,
+        reason: `Allowed under Full access mode (${assessment.rule}).`,
+        displayReason: assessment.displayReason,
+        riskLevel: assessment.riskLevel,
+        impactScope: assessment.impactScope,
+        source: 'policy',
       })
     }
 

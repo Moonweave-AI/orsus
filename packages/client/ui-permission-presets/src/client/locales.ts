@@ -59,6 +59,9 @@ export const en = {
 /** Simplified Chinese dictionary for the current-session popup gate. */
 export const accessZh = {
   'mode': '访问模式，当前：{name}',
+  'source.workspaceDefault': '继承自工作区默认',
+  'source.agentOverride': '继承自智能体覆盖',
+  'source.sessionOverride': '当前会话覆盖',
   'close': '关闭',
   'preset.readOnly': '请求批准',
   'preset.workspaceWrite': '帮我批准',
@@ -81,6 +84,9 @@ export type PermissionAccessKey = keyof typeof accessZh
 /** English dictionary for the current-session popup gate. */
 export const accessEn = {
   'mode': 'Access mode, current: {name}',
+  'source.workspaceDefault': 'From workspace default',
+  'source.agentOverride': 'From agent override',
+  'source.sessionOverride': 'Session override',
   'close': 'Close',
   'preset.readOnly': permissionPresetDefaultLabels['preset.readOnly'],
   'preset.workspaceWrite': permissionPresetDefaultLabels['preset.workspaceWrite'],

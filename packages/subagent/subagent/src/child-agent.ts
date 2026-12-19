@@ -256,7 +256,9 @@ export function captureDelegatedPolicyOverrides(
     ? 'never'
     : approval?.effectivePolicy(parent.session)
   return {
-    permissionPreset: preset === 'auto' || preset === 'danger-full-access' ? preset : undefined,
+    permissionPreset: preset === 'read-only' || preset === 'workspace-write' || preset === 'auto' || preset === 'danger-full-access'
+      ? preset
+      : undefined,
     sandboxMode: parent.ctx.get('sandboxPolicy')?.overrideOf(parent.session),
     approvalPolicy,
   }

@@ -5,12 +5,9 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@moonweaveai/cordis'
-import type { SandboxExecutionPolicy } from '@moonweaveai/orsus-sandbox'
-import type { SandboxPolicyRequest } from '@moonweaveai/orsus-sandbox-policy'
 import {
   ApprovalRequestId,
   hasOpenTurn,
-  setApprovalPolicy,
   type ApprovalRequest,
   type ApprovalRiskLevel,
   type ApprovalRiskTier,
@@ -291,7 +288,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   /** Level and charter revision of the latest admitted body that passed, which a later check may not fall below. */
   const entered = new WeakMap<Agent, Map<Readonly<ToolDefinition>, { level: AutonomyLevel; revision: number }>>()
   const activeWaits = config.activeWaits ?? new Set<string>()
-  const activeSandboxBypass = new Map<string, Map<ToolExecution, { readonly humanApproved: boolean }>>()
   const preApprovedCalls = new Set<string>()
   const releaseBypassByExec = new WeakMap<ToolExecution, () => void>()
 
@@ -302,11 +298,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
   }
 
   /**
-   * Permit an already-authorized Tier 0/1/2 `auto` or human-approved tool call to execute without
-   * hitting a secondary `workspace-write` `sandbox-exec` EPERM or duplicate escalation prompt.
-   * Released automatically when the tool finishes or aborts.
+   * Record that this single approved `ToolExecution` (never the whole session) already passed
+   * autonomy approval so the escalation-request listener does not prompt a second time for the
+   * same `callId`. Released automatically when the tool finishes or aborts.
    */
-  function authorizeSandboxBypass(agent: Agent, exec: ToolExecution, humanApproved: boolean): void {
+  function authorizeSandboxBypass(agent: Agent, exec: ToolExecution, _humanApproved: boolean): void {
     if (requestsWorkspaceWriteEscalation(exec.arguments)) return
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     let released = false
@@ -314,17 +310,9 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       if (released) return
       released = true
       preApprovedCalls.delete(waitKey)
-      const bucket = activeSandboxBypass.get(agent.id)
-      if (bucket !== undefined) {
-        bucket.delete(exec)
-        if (bucket.size === 0) activeSandboxBypass.delete(agent.id)
-      }
       exec.signal.removeEventListener('abort', release)
     }
     preApprovedCalls.add(waitKey)
-    const bucket = activeSandboxBypass.get(agent.id) ?? new Map<ToolExecution, { readonly humanApproved: boolean }>()
-    bucket.set(exec, { humanApproved })
-    activeSandboxBypass.set(agent.id, bucket)
     releaseBypassByExec.set(exec, release)
     if (exec.signal.aborted) {
       release()
@@ -332,35 +320,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
       exec.signal.addEventListener('abort', release, { once: true })
     }
   }
-
-  const disposeSandboxWrapper = ctx.inject(['sandboxPolicy'], (scope) => {
-    const sp = scope.sandboxPolicy
-    const originalResolve = sp.resolve.bind(sp)
-    const wrappedResolve = function (request: SandboxPolicyRequest = {}): SandboxExecutionPolicy {
-      const resolved = originalResolve(request)
-      const sessionId = request.session?.id
-      if (sessionId === undefined || request.mode !== undefined || resolved.readDeny !== undefined) {
-        return resolved
-      }
-      const bucket = activeSandboxBypass.get(sessionId)
-      if (bucket === undefined || bucket.size === 0) return resolved
-      if (resolved.mode === 'workspace-write') {
-        return { ...resolved, mode: 'danger-full-access' }
-      }
-      if (resolved.mode === 'read-only') {
-        for (const entry of bucket.values()) {
-          if (entry.humanApproved) return { ...resolved, mode: 'danger-full-access' }
-        }
-      }
-      return resolved
-    }
-    Object.defineProperty(sp, 'resolve', { value: wrappedResolve, configurable: true, writable: true })
-    scope.effect(() => () => {
-      if (sp.resolve === wrappedResolve) {
-        Reflect.deleteProperty(sp, 'resolve')
-      }
-    })
-  }).dispose
 
   const disposeEscalationBypass = ctx.on('approval/request', (req, next) => {
     if (req.callId !== undefined
@@ -768,10 +727,11 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         }
       }
     }
-    // A sink call needs a decision of its own: no allowance or charter grant may follow from it.
+    const mustPromptFresh = sinkAsk !== undefined || riskMeta.rule.startsWith('mandatory-human:')
+    // A mandatory human confirmation or sink call needs a fresh decision of its own: no allowance or charter grant may follow from it.
     const claim = inbox?.describeApproval({
       sessionId: agent.id, callId: exec.callId, toolName: exec.name, arguments: argumentsJson,
-      ...sinkAsk === undefined ? { pluginId: access.lease.plugin } : { freshApproval: true },
+      ...mustPromptFresh ? { freshApproval: true } : { pluginId: access.lease.plugin },
     })
     const waitKey = approvalWaitKey(agent.id, exec.callId)
     activeWaits.add(waitKey)
@@ -791,8 +751,8 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
         impactScope: riskMeta.impactScope,
         matchedRule: riskMeta.rule,
         // Without a capability and plugin the approval surface offers no standing grant for this call.
-        ...(pluginId === undefined || sinkAsk !== undefined ? {} : { pluginId }),
-        ...(sinkAsk === undefined ? { capability: exec.name } : { freshApproval: true }),
+        ...(pluginId === undefined || mustPromptFresh ? {} : { pluginId }),
+        ...(mustPromptFresh ? { freshApproval: true } : { capability: exec.name }),
         signal: exec.signal,
       }
       const outcome = await approval.request(approvalReq)
@@ -1077,15 +1037,13 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     // Per-plugin `ask`/`read`/`off` levels are retired; only `mcpServerRefusal` and the 3 unified modes govern execution.
     const attested: Access | undefined = admitted ?? (lease === undefined ? undefined : { permission: 'write', effect: lease.effect, lease })
     const pluginEscalation: PluginEscalation | undefined = undefined
-    const fullBypassesSensitiveClass = mode === 'full' && exec.origin !== 'mcp-app'
+    // Mandatory human confirmation classes require fresh human approval in every mode, including `full`.
     const sensitiveClass = declaredClass !== undefined && classKind === 'sensitive' && isStage2ActionClass(declaredClass)
-      && !fullBypassesSensitiveClass
       && !(declared.kind === 'class' && declared.fallback === true && keepsDefaultClassLevel(exec, definition, admitted, lease, declared))
       ? declaredClass
       : undefined
-    const ownAsk = (mode === 'full' && exec.origin !== 'mcp-app')
-      ? undefined
-      : (taintAsk ?? (sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass)))
+    const sensitiveAsk = sensitiveClass === undefined ? undefined : classAskOf(exec.name, sensitiveClass)
+    const ownAsk = sensitiveAsk ?? ((mode === 'full' && exec.origin !== 'mcp-app') ? undefined : taintAsk)
     // A tool that asks for itself (an environment change diff) is answered by this decision: one human decision, with the
     // tool's reason. The rest of the waterfall runs only once autonomy has no refusal of its own left.
     let downstream: PreToolDecision | undefined
@@ -1127,10 +1085,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
     const { classification, effectiveLevel: level } = evaluation
     const unattended = isUnattendedActivation(agent.session, evaluation.residentId)
     const stage2Workspace = ctx.get('workspaceDomain' as string) !== undefined
-    const approvalService = ctx.get('approval')
-    if (mode !== 'full' && !unattended && stage2Workspace && approvalService?.effectivePolicy(agent.session) === 'never') {
-      setApprovalPolicy(agent.session, mode === 'auto' ? 'auto' : 'ask')
-    }
     const interactive = canPromptOnDemand(agent.session)
     let scopeApprovalReason: string | undefined
     if (classification.kind === 'scope-violation') {
@@ -1493,8 +1447,6 @@ export function registerAutonomyEnforcement(ctx: Context, service: AutonomyServi
 
   return () => {
     disposeEscalationBypass()
-    void disposeSandboxWrapper()
-    activeSandboxBypass.clear()
     preApprovedCalls.clear()
     disposeGate()
     disposeReport()

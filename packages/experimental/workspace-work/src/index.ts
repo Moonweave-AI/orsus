@@ -439,7 +439,7 @@ function readLaunchTaskSession(ctx: Context): LaunchTaskSessionPort | undefined 
 
     if (sessionId === undefined) return undefined
 
-    const bindActor = request.actor ?? { kind: 'human' as const, id: request.agentId, spaceId: request.spaceId }
+    const bindActor = request.actor ?? { kind: 'agent' as const, id: request.agentId, spaceId: request.spaceId }
     if (comms?.boundResidentId?.(sessionId) === undefined && ctx.workspaceDomain.listActions().includes('bindSessionAgent')) {
       try {
         await ctx.workspaceDomain.act(

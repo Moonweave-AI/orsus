@@ -26,7 +26,13 @@ import type {} from '@moonweaveai/orsus-space'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import { runArchiveCascade } from './archive-cascade.ts'
 import { KeyedSerializer } from './keyed-serializer.ts'
-import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, type AgentOperation } from './charter-access.ts'
+import {
+  AGENT_APPROVAL_SECTION,
+  agentApprovalTrigger,
+  DIRECT_HUMAN_GRANT_PREFIX,
+  DirectHumanGrantStore,
+  type AgentOperation,
+} from './charter-access.ts'
 import type { agentJournalDomainSpec, AgentLifecycleRecord } from './agent-journal.ts'
 import { currentAutonomy, type AgentDefaults } from './config.ts'
 import {
@@ -79,11 +85,13 @@ export class AgentLifecycle {
    * @param ctx - Host context; optional services are read when an operation needs them.
    * @param defaults - deployment charter defaults of directly created agents.
    * @param journal - open journal domain, closed by the caller after {@link AgentLifecycle.close}.
+   * @param directGrants - in-process grant store verified by charter access for direct human operations.
    */
   constructor(
     private readonly ctx: Context,
     private readonly defaults: AgentDefaults,
     private readonly journal: Domain<typeof agentJournalDomainSpec>,
+    private readonly directGrants: DirectHumanGrantStore = new DirectHumanGrantStore(),
   ) {}
 
   /** Refuse further operations and wait for admitted ones, while their services and the journal remain open. */
@@ -184,10 +192,14 @@ export class AgentLifecycle {
         let resident = existing
         if (resident === undefined) {
           const charter = { ...draft as Omit<CharterDraft, 'personaPage'>, personaPage }
-          const approval = await this.approve(actor, agentApprovalTrigger('create', id), request.name)
-          actor.recheck()
-          resident = await this.translate(id, () => this.ctx.residents.provision(
-            { id, fence, name: request.name, charter }, approval))
+          const grant = await this.approve(actor, agentApprovalTrigger('create', id), request.name)
+          try {
+            actor.recheck()
+            resident = await this.translate(id, () => this.ctx.residents.provision(
+              { id, fence, name: request.name, charter }, grant.ref))
+          } finally {
+            grant.release()
+          }
         }
         await this.ensureBudget(resident)
         actor.recheck()
@@ -227,13 +239,17 @@ export class AgentLifecycle {
       if (request.model !== undefined && request.model !== current?.model) this.requireModel(request.model)
       const capabilities = this.nextCapabilities(current, resolvedRequest)
       actor.recheck()
-      const approval = await this.approve(actor,
+      const grant = await this.approve(actor,
         agentApprovalTrigger('update', residentId, request.expectedRevision), resident.name)
-      actor.recheck()
-      const updated = await this.translate(residentId, () => this.ctx.residents.rename(residentId,
-        request.name ?? resident.name, request.expectedRevision, approval,
-        capabilities === undefined ? {} : { capabilities }))
-      return { residentId, revision: updated.charterRevision }
+      try {
+        actor.recheck()
+        const updated = await this.translate(residentId, () => this.ctx.residents.rename(residentId,
+          request.name ?? resident.name, request.expectedRevision, grant.ref,
+          capabilities === undefined ? {} : { capabilities }))
+        return { residentId, revision: updated.charterRevision }
+      } finally {
+        grant.release()
+      }
     })
   }
 
@@ -261,12 +277,16 @@ export class AgentLifecycle {
       const fence = row?.fence ?? offboarding ?? (creation === undefined
         ? brandString<OffboardingFenceOwner>(`resident-archive:${residentId}:${randomUUID()}`)
         : creationFence(creation[0]))
-      const approval = await this.approve(actor, agentApprovalTrigger('archive', residentId), resident.name)
-      actor.recheck()
-      const started: AgentLifecycleRecord = { phase: 'archiving', fence, archive: storedApproval(approval) }
-      await this.journal.table('lifecycles').put(residentId, started)
-      const revoked = await this.finishArchive(residentId, started, approval)
-      return { residentId, status: 'archived', revoked }
+      const grant = await this.approve(actor, agentApprovalTrigger('archive', residentId), resident.name)
+      try {
+        actor.recheck()
+        const started: AgentLifecycleRecord = { phase: 'archiving', fence, archive: storedApproval(grant.ref) }
+        await this.journal.table('lifecycles').put(residentId, started)
+        const revoked = await this.finishArchive(residentId, started, grant.ref)
+        return { residentId, status: 'archived', revoked }
+      } finally {
+        grant.release()
+      }
     })
   }
 
@@ -282,7 +302,15 @@ export class AgentLifecycle {
         await this.queue.run(`resident:${residentId}`, async () => {
           const row = this.journal.table('lifecycles').get(residentId)
           if (row?.phase !== 'archiving' || row.archive === undefined) return
-          await this.finishArchive(residentId, row, { ...row.archive, at: new Date(row.archive.at) })
+          const isDirect = row.archive.requestId.startsWith(DIRECT_HUMAN_GRANT_PREFIX)
+          const resumed = isDirect
+            ? this.directGrants.issue(row.archive.principal, agentApprovalTrigger('archive', residentId), row.archive)
+            : { ref: { ...row.archive, at: new Date(row.archive.at) }, release: () => {} }
+          try {
+            await this.finishArchive(residentId, row, resumed.ref)
+          } finally {
+            resumed.release()
+          }
         })
       } catch (error: unknown) {
         this.ctx.logger.error(`resident profile: the archive of agent '${residentId}' is unfinished and the agent stays `
@@ -313,29 +341,33 @@ export class AgentLifecycle {
       const duties = mounted(this.ctx.get('duties'), 'revocation')
       this.requireWorkforceEligibility(residentId)
       const fence = row?.fence ?? brandString<OffboardingFenceOwner>(`resident-restore:${residentId}:${randomUUID()}`)
-      const approval = await this.approve(actor, agentApprovalTrigger('restore', residentId), resident.name)
-      actor.recheck()
-      await this.journal.table('lifecycles').put(residentId, {
-        phase: 'restoring', fence, archive: row?.archive, restore: storedApproval(approval),
-      })
-      await this.translate(residentId, () => this.controls().fenceOffboarding(residentId, fence))
-      if (this.requireResident(residentId).state === 'archived') {
-        await this.translate(residentId, () => this.ctx.residents.reactivate(residentId,
-          { approvedBy: approval, reason: 'Restored by the organization owner' }))
-      }
-      // An agent archived without revocation could still hold grants; remove them before it is admitted again.
-      await revocation.revoke(residentId, () => approval, () => { actor.recheck() })
-      const restored = this.requireResident(residentId)
-      await this.ensureBudget(restored)
-      await bus.restoreResident(residentId)
-      await duties.resume(residentId, { kind: 'human', principal: actor.principal })
-      this.requireWorkforceEligibility(residentId)
-      actor.recheck()
-      await this.controls().releaseOffboardingFence(residentId, fence)
-      await this.journal.table('lifecycles').delete(residentId)
-      return {
-        residentId, status: 'active', revision: this.requireResident(residentId).charterRevision,
-        regrant: await this.regrantList(residentId),
+      const grant = await this.approve(actor, agentApprovalTrigger('restore', residentId), resident.name)
+      try {
+        actor.recheck()
+        await this.journal.table('lifecycles').put(residentId, {
+          phase: 'restoring', fence, archive: row?.archive, restore: storedApproval(grant.ref),
+        })
+        await this.translate(residentId, () => this.controls().fenceOffboarding(residentId, fence))
+        if (this.requireResident(residentId).state === 'archived') {
+          await this.translate(residentId, () => this.ctx.residents.reactivate(residentId,
+            { approvedBy: grant.ref, reason: 'Restored by the organization owner' }))
+        }
+        // An agent archived without revocation could still hold grants; remove them before it is admitted again.
+        await revocation.revoke(residentId, () => grant.ref, () => { actor.recheck() })
+        const restored = this.requireResident(residentId)
+        await this.ensureBudget(restored)
+        await bus.restoreResident(residentId)
+        await duties.resume(residentId, { kind: 'human', principal: actor.principal })
+        this.requireWorkforceEligibility(residentId)
+        actor.recheck()
+        await this.controls().releaseOffboardingFence(residentId, fence)
+        await this.journal.table('lifecycles').delete(residentId)
+        return {
+          residentId, status: 'active', revision: this.requireResident(residentId).charterRevision,
+          regrant: await this.regrantList(residentId),
+        }
+      } finally {
+        grant.release()
       }
     })
   }
@@ -461,34 +493,30 @@ export class AgentLifecycle {
   }
 
   /**
-   * Record the Inbox approval the charter resolvers verify. A human actor's own decision is the approval. An agent
-   * actor's operation was already authorized by its workforce autonomy: a member approved the call at L2, or the
-   * agent's L3 grant covers it. The approval is then a brief from the agent to the accountable owner, which the
-   * Inbox keeps with the trigger, and the resolver accepts it only while the agent's charter still grants that level.
+   * Issue the approval the charter resolvers verify. A direct authenticated human manager receives a single-use
+   * in-process grant (never a synthetic Inbox approval). A member-tool call posts a request draft and waits for an
+   * authentic human decision in the Inbox. An agent actor's operation was already authorized by its workforce
+   * autonomy and posts a brief to the accountable owner, accepted only while the charter still grants that level.
    */
-  private async approve(actor: AgentActor, trigger: string, title: string): Promise<ApprovalRef> {
-    const inbox = mounted(this.ctx.get('humanInbox'), 'approval')
-    const human = { kind: 'human' as const, principal: actor.principal }
+  private async approve(
+    actor: AgentActor,
+    trigger: string,
+    title: string,
+  ): Promise<{ readonly ref: ApprovalRef; readonly release: () => void }> {
     actor.recheck()
-    if (actor.origin.kind === 'member-tool') return await this.memberDecision(actor, trigger, title)
+    if (actor.origin.kind === 'human') {
+      return this.directGrants.issue(actor.principal, trigger)
+    }
     if (actor.origin.kind === 'agent') {
+      const inbox = mounted(this.ctx.get('humanInbox'), 'approval')
       const item = await inbox.post({
         kind: 'brief', from: { kind: 'agent', resident: actor.origin.resident }, to: [actor.principal], title,
         body: trigger, section: AGENT_APPROVAL_SECTION, basis: { trigger },
       })
       const posted = mounted(inbox.audit(item.id).find(entry => entry.action === 'posted'), 'approval')
-      return { ...human, at: new Date(posted.at), requestId: item.id }
+      return { ref: { kind: 'human', principal: actor.principal, at: new Date(posted.at), requestId: item.id }, release: () => {} }
     }
-    const item = await inbox.post({
-      kind: 'draft', from: human, to: [actor.principal], title, body: trigger,
-      section: AGENT_APPROVAL_SECTION, basis: { trigger },
-    })
-    await inbox.decide(item.id, 'approved', human, undefined, () => {
-      actor.standing()
-      return true
-    })
-    const decision = mounted(inbox.audit(item.id).find(entry => entry.action === 'approved'), 'approval')
-    return { ...human, at: new Date(decision.at), requestId: item.id }
+    return { ref: await this.memberDecision(actor, trigger, title), release: () => {} }
   }
 
   /**

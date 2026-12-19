@@ -228,7 +228,7 @@ describe('organization system profile bundle', () => {
     expect(permissionOverride?.config).toMatchObject({
       defaultPreset: 'workspace-write',
       presets: {
-        'read-only': { sandbox: 'workspace-write', approval: 'ask', name: 'Ask for approval' },
+        'read-only': { sandbox: 'read-only', approval: 'ask', name: 'Ask for approval' },
         'workspace-write': { sandbox: 'workspace-write', approval: 'auto', name: 'Approve for me' },
         'danger-full-access': { sandbox: 'danger-full-access', approval: 'never', name: 'Full access' },
       },

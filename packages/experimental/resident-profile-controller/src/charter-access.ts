@@ -1,5 +1,6 @@
 /** Resolve charter references and bind grants to the recorded human Inbox decisions. */
 
+import { randomUUID } from '@moonweaveai/orsus-util-crypto'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-agent-preset-registry'
 import { InboxItemId, type HumanInboxItem } from '@moonweaveai/orsus-experimental-human-inbox'
@@ -37,12 +38,68 @@ export function agentApprovalTrigger(operation: AgentOperation, residentId: stri
   return `resident:${operation}:${residentId}${revision === undefined ? '' : `:${revision}`}`
 }
 
+/** Request ID prefix identifying a single-use direct human manager grant (never a Human Inbox item). */
+export const DIRECT_HUMAN_GRANT_PREFIX = 'direct-human:'
+
+interface DirectHumanGrant {
+  readonly requestId: string
+  readonly principal: string
+  readonly trigger: string
+  readonly at: number
+}
+
+/**
+ * In-process single-operation grant store for direct authenticated human management actions.
+ * Distinct from Human Inbox approvals: callers cannot replay a grant after `release()` or forge an ID.
+ */
+export class DirectHumanGrantStore {
+  private readonly active = new Map<string, DirectHumanGrant>()
+
+  /**
+   * Issue a scoped direct-human approval reference bound to one principal and lifecycle trigger.
+   * @param principal - verified human manager principal id.
+   * @param trigger - lifecycle trigger built by {@link agentApprovalTrigger}.
+   * @param fixed - optional persisted approval identity used solely when resuming an unfinished durable archive.
+   * @returns the approval reference and a release callback that invalidates it immediately.
+   */
+  issue(
+    principal: string,
+    trigger: string,
+    fixed?: { readonly requestId: string; readonly at: number },
+  ): { readonly ref: ApprovalRef; readonly release: () => void } {
+    const requestId = fixed?.requestId ?? `${DIRECT_HUMAN_GRANT_PREFIX}${randomUUID()}`
+    const at = fixed?.at ?? Date.now()
+    const grant: DirectHumanGrant = { requestId, principal, trigger, at }
+    this.active.set(requestId, grant)
+    return {
+      ref: { kind: 'human', principal, at: new Date(at), requestId },
+      release: () => {
+        if (this.active.get(requestId) === grant) this.active.delete(requestId)
+      },
+    }
+  }
+
+  /**
+   * Look up an active grant matching an approval reference.
+   * @param approval - approval reference supplied to charter validation.
+   * @returns the matching grant, or undefined when absent or mismatched.
+   */
+  lookup(approval: ApprovalRef): DirectHumanGrant | undefined {
+    const grant = this.active.get(approval.requestId)
+    if (grant === undefined) return undefined
+    if (grant.principal !== approval.principal || grant.at !== approval.at.getTime()) return undefined
+    return grant
+  }
+}
+
 /** What direct agent management adds to the charter resolvers. */
 export interface AgentOperations {
   /** Reads unfinished direct agent operations. */
   readonly approvedPage: ApprovedAgentPage
   /** Settles once no admitted operation still needs the resolvers. */
   readonly drain: () => Promise<void>
+  /** Active direct-human grants issued by authenticated management operations. */
+  readonly directGrants?: DirectHumanGrantStore
 }
 
 const NO_AGENT_OPERATIONS: AgentOperations = { approvedPage: () => undefined, drain: () => Promise.resolve() }
@@ -95,14 +152,24 @@ export function registerCharterAccess(ctx: Context, agents: AgentOperations = NO
   })
   ctx.inject(['humanInbox'], (scope) => {
     register(scope, {
-      verifyApproval: (approval, persona) => verifyApproval(scope, approval, persona, agents.approvedPage),
+      verifyApproval: (approval, persona) => verifyApproval(scope, approval, persona, agents.approvedPage, agents.directGrants),
     }, 'resident profile charter approvals')
   })
 }
 
 function verifyApproval(
-  ctx: Context, approval: ApprovalRef, persona: PageRef, approvedPage: ApprovedAgentPage,
+  ctx: Context,
+  approval: ApprovalRef,
+  persona: PageRef,
+  approvedPage: ApprovedAgentPage,
+  directGrants?: DirectHumanGrantStore,
 ): ApprovalVerdict | undefined {
+  if (approval.requestId.startsWith(DIRECT_HUMAN_GRANT_PREFIX)) {
+    const grant = directGrants?.lookup(approval)
+    if (grant === undefined) return 'request-not-granted'
+    if (!agentTriggerMatches(grant.trigger, persona, approvedPage, ctx)) return 'request-not-granted'
+    return managerVerdict(ctx, approval.principal, persona)
+  }
   const inbox = ctx.humanInbox
   const item = inbox.get(InboxItemId(approval.requestId))
   if (item === undefined) return undefined
@@ -138,6 +205,12 @@ function agentApproval(
   item: HumanInboxItem, trigger: string, persona: PageRef, principal: string, approvedPage: ApprovedAgentPage, ctx: Context,
 ): boolean {
   if (item.from.kind === 'human' && (item.kind !== 'draft' || item.from.principal !== principal)) return false
+  return agentTriggerMatches(trigger, persona, approvedPage, ctx)
+}
+
+function agentTriggerMatches(
+  trigger: string, persona: PageRef, approvedPage: ApprovedAgentPage, ctx: Context,
+): boolean {
   const update = AGENT_UPDATE_TRIGGER.exec(trigger)
   if (update !== null) {
     const resident = ctx.residents.get(ResidentId(String(update[1])))

@@ -262,12 +262,12 @@ describe('authority', () => {
       await expect(host.ctx.residents.archive(id, stale)).rejects.toMatchObject({ code: 'approval-rejected' })
     }
     await host.must('updateAgent', { residentId, expectedRevision: 1, name: 'Renamed' })
-    const used = host.ctx.humanInbox.list(owner, 'resident-lifecycle', { offset: 0, limit: 50, states: ['approved'] }).items
+    const forgedInbox = host.ctx.humanInbox.list(owner, 'resident-lifecycle', { offset: 0, limit: 50, states: ['approved'] }).items
       .find(item => item.basis.trigger === `resident:update:${id}:1` && item.from.kind === 'human')
-    expect(used).toBeDefined()
+    expect(forgedInbox).toBeUndefined()
     const replay: ApprovalRef = {
-      kind: 'human', principal: owner, requestId: String(used?.id),
-      at: new Date(host.ctx.humanInbox.audit(used!.id).find(entry => entry.action === 'approved')!.at),
+      kind: 'human', principal: owner, requestId: 'direct-human:forged-or-replayed',
+      at: new Date(),
     }
     await expect(host.ctx.residents.amendCharter(id, { budget: { dailyCostLimitUsd: 1_000 } }, 2, replay))
       .rejects.toMatchObject({ code: 'approval-rejected' })

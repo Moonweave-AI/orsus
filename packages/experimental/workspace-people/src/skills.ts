@@ -12,7 +12,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type {} from '@moonweaveai/orsus-skill'
 import { ResidentId, SKILL_PLUGIN_ID, resolvePluginPermissions, type PluginPermission } from '@moonweaveai/orsus-experimental-resident'
-import { AGENT_APPROVAL_SECTION, agentApprovalTrigger } from '@moonweaveai/orsus-experimental-resident-profile-controller'
+import { amendWithApproval } from './charterAutonomy.ts'
 import {
   EntityId, type EntityPatch, type EntitySummary, type SemanticField, type WorkspaceActor, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
@@ -609,33 +609,14 @@ export async function syncSkillToResidentCharter(
     const nextPluginPermissions: Record<string, PluginPermission> = needsSkillPlugin
       ? { ...currentPerms, [SKILL_PLUGIN_ID]: 'read' }
       : { ...currentPerms }
-    const human = { kind: 'human' as const, principal: approverId }
-    const trigger = agentApprovalTrigger('update', current.id, current.charterRevision)
-    const item = await ctx.humanInbox.post({
-      kind: 'draft',
-      from: human,
-      to: [approverId],
-      title: current.name,
-      body: trigger,
-      section: AGENT_APPROVAL_SECTION,
-      basis: { trigger },
-    })
-    await ctx.humanInbox.decide(item.id, 'approved', human)
-    const approvedEntries = ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved')
-    const decided = approvedEntries.length > 0 ? Math.max(...approvedEntries.map(entry => entry.at)) : Date.now()
-    await ctx.residents.amendCharter(
-      current.id,
-      {
-        capabilities: {
-          ...caps,
-          skills: nextSkills,
-          plugins: nextPlugins,
-          pluginPermissions: nextPluginPermissions,
-        },
+    await amendWithApproval(ctx, current, actor, {
+      capabilities: {
+        ...caps,
+        skills: nextSkills,
+        plugins: nextPlugins,
+        pluginPermissions: nextPluginPermissions,
       },
-      current.charterRevision,
-      { ...human, at: new Date(decided), requestId: item.id },
-    )
+    }, approverId)
     await bump(domain, actor.spaceId, PERSON_KIND, current.id)
     amended = true
   })

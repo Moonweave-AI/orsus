@@ -188,13 +188,17 @@ export class PermissionPresetService extends TypertRemoteService {
       name: z.string(),
       description: z.string(),
     })).default({
+      'read-only': {
+        sandbox: 'read-only', approval: 'ask',
+        name: 'Ask for approval', description: 'Always ask when editing files, running commands, or using the internet.',
+      },
       'workspace-write': {
-        sandbox: 'workspace-write', approval: 'ask',
-        name: 'workspace-write', description: 'Write inside the workspace and permitted temporary directories; wider retries require approval.',
+        sandbox: 'workspace-write', approval: 'auto',
+        name: 'Approve for me', description: 'Agent judges and approves safe actions on its own, asking only when risky or ambiguous actions are detected.',
       },
       'danger-full-access': {
         sandbox: 'danger-full-access', approval: 'never',
-        name: 'danger-full-access', description: 'Full file access without approval prompts.',
+        name: 'Full access', description: 'Full workspace access within hard limits, mandatory human confirmations, and OS permissions.',
       },
     }),
     defaultPreset: z.string().volatile(),
@@ -235,6 +239,11 @@ export class PermissionPresetService extends TypertRemoteService {
 
     const selectionSchema = zod.object({
       currentValue: zod.string().min(1),
+      source: zod.union([
+        zod.literal('workspace_default'),
+        zod.literal('agent_override'),
+        zod.literal('session_override'),
+      ]).optional(),
     }) as zod.ZodType<PermissionSelection>
     ctx.sessionProjections.register({
       key: 'permissions',
@@ -242,7 +251,15 @@ export class PermissionPresetService extends TypertRemoteService {
       stateSchema: permissionStateSchema,
       init: () => ({ ...EMPTY_KNOBS, seeded: false }),
       apply: applyPermissionEvent,
-      wire: { viewSchema: selectionSchema, view: state => ({ currentValue: this.derive(state) }) },
+      wire: {
+        viewSchema: selectionSchema,
+        view: state => ({
+          currentValue: this.derive(state),
+          source: state.preset !== null || state.sandbox !== null || state.approval !== null
+            ? 'session_override'
+            : 'workspace_default',
+        }),
+      },
     })
     ctx.on('session/created', (session) => {
       this.pinInitialPermission(session)

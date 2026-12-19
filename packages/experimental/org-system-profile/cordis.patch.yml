@@ -689,7 +689,7 @@
     defaultPreset: workspace-write
     presets:
       read-only:
-        sandbox: workspace-write
+        sandbox: read-only
         approval: ask
         name: Ask for approval
         description: Always ask when editing files, running commands, or using the internet
@@ -702,7 +702,7 @@
         sandbox: danger-full-access
         approval: never
         name: Full access
-        description: Unrestricted access to the internet and any file on your computer
+        description: Full workspace access within hard limits, mandatory human confirmations, and OS permissions
 - id: ui-sidebar-browser
   disabled: false
 - id: ui-agent-preset

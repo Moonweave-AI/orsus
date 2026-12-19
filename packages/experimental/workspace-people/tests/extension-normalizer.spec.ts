@@ -401,7 +401,7 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:scholar']).toBe('write')
   })
 
-  it('grants active Residents symmetrically when an Agent installs an MCP server (no human-only gate)', async () => {
+  it('requires genuine human Inbox approval before amending Resident charters when an Agent installs an MCP server', async () => {
     const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = []
     const host = await setup({
       servers: [],
@@ -417,20 +417,13 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       },
     })
     hosts.push(host)
-    // Agent actor installing after approval (force = true) must grant active Residents identically to a human actor.
-    const installed = await host.act('installExtensionFromSource', {
+    // Agent actor installing an MCP server MUST NOT self-approve charter grants; it leaves an open Inbox draft.
+    await expect(host.act('installExtensionFromSource', {
       source: 'npx -y @modelcontextprotocol/server-github',
-    }, host.agent('full'), true)
-    expect(installed).toMatchObject({
-      ok: true,
-      value: {
-        track: 'mcp-server',
-        installedMcpServers: [{ id: 'mcp:github', serverName: 'github', transport: 'stdio' }],
-      },
-    })
-    expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).toContain('github')
-    expect(host.residents.get('ask')?.charter.capabilities?.pluginPermissions['mcp:github']).toBe('ask')
-    expect(host.residents.get('full')?.charter.capabilities?.mcpServers).toContain('github')
-    expect(host.residents.get('full')?.charter.capabilities?.pluginPermissions['mcp:github']).toBe('write')
+    }, host.agent('full'), true)).rejects.toThrow(/Human approval/i)
+    expect(host.residents.get('ask')?.charter.capabilities?.mcpServers).not.toContain('github')
+    const draft = host.inbox.list(host.owner, 'resident-lifecycle', { offset: 0, limit: 20 }).items
+      .find(item => item.basis.trigger === `resident:update:ask:${host.residents.get('ask')?.charterRevision}`)
+    expect(draft?.state).toBe('open')
   })
 })

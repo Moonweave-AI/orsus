@@ -851,20 +851,32 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
             if (typeof residentsService?.amendCharter === 'function' && view.charter.capabilities !== undefined) {
               const human = { kind: 'human' as const, principal: managerActor.id }
               const trigger = `resident:update:${view.id}:${view.charterRevision}`
-              const item = await ctx.humanInbox.post({
-                kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: trigger, section: 'resident-lifecycle',
-                spaceId: managerActor.spaceId, basis: { trigger },
-              })
-              await ctx.humanInbox.decide(item.id, 'approved', human)
-              const auditEntries = typeof ctx.humanInbox.audit === 'function'
-                ? ctx.humanInbox.audit(item.id).filter(entry => entry.action === 'approved').map(entry => entry.at)
+              const existing = typeof ctx.humanInbox.list === 'function'
+                ? ctx.humanInbox.list(managerActor.id, 'resident-lifecycle', { offset: 0, limit: 200 }).items.find(
+                  entry => entry.basis.trigger === trigger && entry.kind === 'draft'
+                    && entry.from.kind === 'human' && entry.from.principal === managerActor.id,
+                )
+                : undefined
+              if (existing === undefined) {
+                await ctx.humanInbox.post({
+                  kind: 'draft', from: human, to: [managerActor.id], title: view.name, body: trigger, section: 'resident-lifecycle',
+                  spaceId: managerActor.spaceId, basis: { trigger },
+                })
+                return
+              }
+              if (existing.state !== 'approved') return
+              const approvedEntries = typeof ctx.humanInbox.audit === 'function'
+                ? ctx.humanInbox.audit(existing.id)
+                  .filter(entry => entry.action === 'approved' && entry.actor.kind === 'human' && entry.actor.principal === managerActor.id)
+                  .map(entry => entry.at)
                 : []
-              const decided = auditEntries.length > 0 ? Math.max(...auditEntries) : c.now()
+              if (approvedEntries.length === 0) return
+              const decided = Math.max(...approvedEntries)
               await residentsService.amendCharter(
                 view.id,
                 { capabilities: { ...view.charter.capabilities, model: nextModel } },
                 view.charterRevision,
-                { ...human, at: new Date(decided), requestId: item.id },
+                { ...human, at: new Date(decided), requestId: existing.id },
               )
             }
           }

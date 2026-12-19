@@ -229,15 +229,6 @@ interface InFlightApproval {
   readonly replayAborts: Set<AbortController>
 }
 
-/** Whether a session event widens permissions so in-flight approvals should immediately unblock. */
-function isPermissionWideningEvent(event: { readonly type: string; readonly data?: unknown }): boolean {
-  const data = event.data
-  if (typeof data !== 'object' || data === null) return false
-  if (event.type === 'sandbox/mode' && 'mode' in data && data.mode === 'danger-full-access') return true
-  if (event.type === 'permission/preset' && 'preset' in data && data.preset === 'danger-full-access') return true
-  return false
-}
-
 /**
  * Approval service that applies session policy before answerers and logs every
  * ask/outcome pair to the requesting session. It exposes deterministic policy
@@ -279,18 +270,13 @@ export class ApprovalService extends Service {
         },
       })
     })
-
-    ctx.on('session/event', (session, event) => {
-      if (isPermissionWideningEvent(event)) {
-        this.unblockForSession(session.id, { source: 'policy' })
-      }
-    })
   }
 
   /**
    * Switch one live agent's policy and queue the transition for its next model
-   * step. Session initialization uses {@link setApprovalPolicy} directly
-   * because there is no previously visible policy to change.
+   * step. Mode switches apply to the next new action only and never batch-approve
+   * pending requests. Session initialization uses {@link setApprovalPolicy}
+   * directly because there is no previously visible policy to change.
    * @param agent - the live agent whose policy is changing.
    * @param policy - the new effective policy.
    */
@@ -298,9 +284,6 @@ export class ApprovalService extends Service {
     const previous = this.effectivePolicy(agent.session)
     if (previous === policy) return
     setApprovalPolicy(agent.session, policy)
-    if (policy === 'never') {
-      this.unblockForSession(agent.session.id, { source: 'policy' })
-    }
     agent.inject(createUserMessage({
       content: [{
         type: 'text',
@@ -568,18 +551,6 @@ export class ApprovalService extends Service {
     return undefined
   }
 
-  /** Settle all in-flight approvals for `sessionId` and its descendant Sessions with `'allowed-once'`, skipping fresh-approval calls. */
-  private unblockForSession(sessionId: SessionId, origin: ApprovalDecisionOrigin): void {
-    for (const entry of [...this.pending.values()]) {
-      if (entry.freshApproval) continue
-      if (entry.sessionId === sessionId
-        || entry.rootSessionId === sessionId
-        || this.isDescendantOf(entry.sessionId, sessionId)) {
-        entry.resolve('allowed-once', origin)
-      }
-    }
-  }
-
   /** Resolve the root Session id by walking `header.parentSession` with cycle protection. */
   private resolveRootSessionId(session: Session): SessionId {
     const sessions = this.ctx.get('sessions')
@@ -647,15 +618,16 @@ export class ApprovalService extends Service {
   private async decide(id: ApprovalRequestId, req: ApprovalRequest, session: Session): Promise<ApprovalOutcome> {
     const signal = req.signal
     if (signal?.aborted) return 'cancelled'
+    const freshApproval = req.freshApproval === true
+      || (req.callId !== undefined && this.freshCalls.has(freshCallKey(session.id, req.callId)))
     // The 'never' policy is decided HERE, before any dispatch: a listener
     // registered with `prepend: true` after this service mounts would sit
     // ahead of any gate LISTENER, so a listener-shaped gate cannot keep the
     // documented promise that 'never' rejects deterministically regardless
     // of registration order — only the service's own request path can.
-    if (this.effectivePolicy(session) === 'never') return 'rejected'
-
-    const freshApproval = req.freshApproval === true
-      || (req.callId !== undefined && this.freshCalls.has(freshCallKey(session.id, req.callId)))
+    // Mandatory `freshApproval` confirmations (e.g. external-send, publish,
+    // deploy, sensitive CUA) still prompt the human even under `never`.
+    if (!freshApproval && this.effectivePolicy(session) === 'never') return 'rejected'
     const effectiveReq: ApprovalRequest = freshApproval && req.freshApproval !== true
       ? { ...req, freshApproval: true }
       : req
