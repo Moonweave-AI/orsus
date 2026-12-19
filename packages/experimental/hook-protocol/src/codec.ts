@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-hook-protocol/codec
  */
 
-import type { HookOutput } from './types.ts'
+import type { HookOutput, PortableHookEvent, PortableHookOutput } from './types.ts'
 
 /** The exit code a hook uses to signal a blocking error (stderr → model). */
 const BLOCKING_EXIT_CODE = 2
@@ -130,5 +130,98 @@ function applyStructured(output: HookOutput, parsed: Record<string, unknown>, ex
     if (addCtx !== undefined) output.additionalContext = addCtx
     const updated = obj(hso.updatedInput)
     if (updated !== undefined) output.updatedInput = updated
+  }
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+function hasExactKeys(record: Record<string, unknown>, expected: readonly string[]): boolean {
+  const keys = Object.keys(record)
+  return keys.length === expected.length && expected.every(key => Object.hasOwn(record, key))
+}
+
+/**
+ * Decode one Agent Plugins 1.1.0 portable hook outcome strictly per §7.3.3–§7.3.8.
+ * Nonzero exits are always failures (never portable decisions); exit 0 accepts only
+ * whitespace-only stdout (no opinion) or one closed JSON object matching the event schema (`{}` is invalid).
+ * @param event - portable hook event that was invoked.
+ * @param exitCode - process exit code, or `undefined` when spawn/timeout/abort failed.
+ * @param stdout - raw stdout captured from the handler process.
+ * @param stderr - raw stderr captured from the handler process.
+ * @returns strict decoded portable outcome with `valid: false` on any violation.
+ */
+export function parsePortableHookOutput(
+  event: PortableHookEvent,
+  exitCode: number | undefined,
+  stdout: string,
+  stderr: string,
+): PortableHookOutput {
+  const trimmedErr = stderr.trim()
+  if (exitCode !== 0) {
+    return {
+      exitCode,
+      valid: false,
+      stdout,
+      stderr: trimmedErr,
+      error: exitCode === undefined ? (trimmedErr || 'portable hook did not exit') : `portable hook exited with status ${String(exitCode)}`,
+    }
+  }
+  const trimmedOut = stdout.trim()
+  if (trimmedOut === '') {
+    return { exitCode: 0, valid: true, stdout: '', stderr: trimmedErr }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmedOut)
+  } catch (error) {
+    return {
+      exitCode: 0,
+      valid: false,
+      stdout,
+      stderr: trimmedErr,
+      error: `portable hook emitted invalid JSON: ${(error as Error).message}`,
+    }
+  }
+  const record = obj(parsed)
+  if (record === undefined) {
+    return { exitCode: 0, valid: false, stdout, stderr: trimmedErr, error: 'portable hook stdout must be a single JSON object' }
+  }
+
+  switch (event) {
+    case 'SessionStart':
+    case 'PostToolUse': {
+      const ctx = hasExactKeys(record, ['additional_context']) ? nonEmptyString(record['additional_context']) : undefined
+      if (ctx !== undefined) return { exitCode: 0, valid: true, additionalContext: ctx, stdout: trimmedOut, stderr: trimmedErr }
+      return { exitCode: 0, valid: false, stdout, stderr: trimmedErr, error: `invalid ${event} portable hook output` }
+    }
+    case 'UserPromptSubmit': {
+      if (hasExactKeys(record, ['additional_context'])) {
+        const ctx = nonEmptyString(record['additional_context'])
+        if (ctx !== undefined) return { exitCode: 0, valid: true, additionalContext: ctx, stdout: trimmedOut, stderr: trimmedErr }
+      } else if (hasExactKeys(record, ['decision', 'reason']) && record['decision'] === 'deny') {
+        const reason = nonEmptyString(record['reason'])
+        if (reason !== undefined) return { exitCode: 0, valid: true, decision: 'deny', reason, stdout: trimmedOut, stderr: trimmedErr }
+      }
+      return { exitCode: 0, valid: false, stdout, stderr: trimmedErr, error: 'invalid UserPromptSubmit portable hook output' }
+    }
+    case 'PreToolUse': {
+      if (hasExactKeys(record, ['decision']) && record['decision'] === 'allow') {
+        return { exitCode: 0, valid: true, decision: 'allow', stdout: trimmedOut, stderr: trimmedErr }
+      }
+      if (hasExactKeys(record, ['decision', 'reason']) && record['decision'] === 'deny') {
+        const reason = nonEmptyString(record['reason'])
+        if (reason !== undefined) return { exitCode: 0, valid: true, decision: 'deny', reason, stdout: trimmedOut, stderr: trimmedErr }
+      }
+      return { exitCode: 0, valid: false, stdout, stderr: trimmedErr, error: 'invalid PreToolUse portable hook output' }
+    }
+    case 'Stop': {
+      if (hasExactKeys(record, ['decision', 'reason']) && record['decision'] === 'continue') {
+        const reason = nonEmptyString(record['reason'])
+        if (reason !== undefined) return { exitCode: 0, valid: true, decision: 'continue', reason, stdout: trimmedOut, stderr: trimmedErr }
+      }
+      return { exitCode: 0, valid: false, stdout, stderr: trimmedErr, error: 'invalid Stop portable hook output' }
+    }
   }
 }

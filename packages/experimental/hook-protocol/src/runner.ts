@@ -6,9 +6,16 @@
  * @module @moonweaveai/orsus-hook-protocol/runner
  */
 
+import { spawn } from 'node:child_process'
 import type { ShellExecutor } from '@moonweaveai/orsus-shell'
-import { parseHookOutput } from './codec.ts'
-import type { CommandHook, HookOutput } from './types.ts'
+import { parseHookOutput, parsePortableHookOutput } from './codec.ts'
+import type { CommandHook, HookOutput, PortableHookEvent, PortableHookOutput } from './types.ts'
+
+/** Bounded default timeout (30s) for portable Agent Plugins 1.1.0 hook handlers. */
+export const DEFAULT_PORTABLE_HOOK_TIMEOUT_MS = 30_000
+
+/** Default per-stream byte cap (1 MiB) for portable Agent Plugins 1.1.0 hook stdout/stderr. */
+export const DEFAULT_PORTABLE_HOOK_MAX_OUTPUT_BYTES = 1024 * 1024
 
 /**
  * The reference default per-hook timeout, in ms (10 minutes) — the value both
@@ -103,4 +110,187 @@ export async function runHook(
       durationMs: now() - started,
     }
   }
+}
+
+/** One portable Agent Plugins 1.1.0 hook handler invocation target (single executable token + args). */
+export interface PortableHookHandler {
+  /** Single executable token (resolved `./...` path or bare name); never passed to a shell. */
+  readonly command: string
+  /** Argument vector passed separately from `command`. */
+  readonly args?: readonly string[]
+}
+
+/** Runtime options for executing one Agent Plugins 1.1.0 portable hook handler (§7.3.3 & §9.1). */
+export interface RunPortableHookOptions {
+  /** Portable hook event name governing output validation. */
+  readonly event: PortableHookEvent
+  /** Event input JSON object written to stdin before closing stdin. */
+  readonly payload: Readonly<Record<string, unknown>>
+  /** Absolute filesystem-resolved plugin root used as both process `cwd` and `PLUGIN_ROOT`. */
+  readonly pluginRoot: string
+  /** Absolute filesystem-resolved writable data directory exported as `PLUGIN_DATA`. */
+  readonly pluginDataDir: string
+  /** Optional sanitized base environment; `PLUGIN_ROOT` and `PLUGIN_DATA` always override it. */
+  readonly baseEnv?: Readonly<Record<string, string>>
+  /** Caller-owned abort signal terminating the hook process. */
+  readonly signal: AbortSignal
+  /** Timeout in milliseconds (defaults to {@link DEFAULT_PORTABLE_HOOK_TIMEOUT_MS}). */
+  readonly timeoutMs?: number
+  /** Maximum captured bytes per output stream (defaults to {@link DEFAULT_PORTABLE_HOOK_MAX_OUTPUT_BYTES}). */
+  readonly maxOutputBytes?: number
+}
+
+/** Decoded result and wall-clock duration of one portable hook invocation. */
+export interface RunPortableHookResult {
+  readonly output: PortableHookOutput
+  readonly durationMs: number
+}
+
+/**
+ * Execute one Agent Plugins 1.1.0 portable hook handler in a fresh process without a shell.
+ * Enforces `PLUGIN_ROOT`/`PLUGIN_DATA` env precedence, single JSON stdin framing + EOF,
+ * bounded timeout, per-stream byte cap, and abort cancellation; never throws on handler faults.
+ * @param handler - executable token and separate argument array.
+ * @param options - event, payload, plugin dirs, signal, and resource bounds.
+ * @param now - millisecond clock used for the reported duration.
+ * @returns strictly decoded portable output and elapsed duration.
+ */
+export async function runPortableHook(
+  handler: PortableHookHandler,
+  options: RunPortableHookOptions,
+  now: () => number,
+): Promise<RunPortableHookResult> {
+  const started = now()
+  const timeoutMs = options.timeoutMs ?? DEFAULT_PORTABLE_HOOK_TIMEOUT_MS
+  const maxBytes = options.maxOutputBytes ?? DEFAULT_PORTABLE_HOOK_MAX_OUTPUT_BYTES
+  const env: NodeJS.ProcessEnv = {
+    ...(options.baseEnv ?? {}),
+    PLUGIN_ROOT: options.pluginRoot,
+    PLUGIN_DATA: options.pluginDataDir,
+  }
+  const stdinBytes = Buffer.from(JSON.stringify(options.payload), 'utf8')
+
+  if (options.signal.aborted) {
+    return {
+      output: parsePortableHookOutput(options.event, undefined, '', 'portable hook aborted before launch'),
+      durationMs: now() - started,
+    }
+  }
+
+  return await new Promise<RunPortableHookResult>((resolve) => {
+    let settled = false
+    let timedOut = false
+    let aborted = false
+    let overflowed = false
+    const stdoutChunks: Buffer[] = []
+    const stderrChunks: Buffer[] = []
+    let stdoutBytes = 0
+    let stderrBytes = 0
+
+    let child: ReturnType<typeof spawn>
+    try {
+      child = spawn(handler.command, [...(handler.args ?? [])], {
+        cwd: options.pluginRoot,
+        env,
+        shell: false,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      resolve({
+        output: parsePortableHookOutput(options.event, undefined, '', message),
+        durationMs: now() - started,
+      })
+      return
+    }
+
+    const terminate = (): void => {
+      try {
+        child.kill('SIGTERM')
+      } catch (_error) {
+        // Process may already have exited before signal delivery.
+      }
+    }
+
+    const onAbort = (): void => {
+      aborted = true
+      terminate()
+    }
+    options.signal.addEventListener('abort', onAbort, { once: true })
+
+    const timer = setTimeout(() => {
+      timedOut = true
+      terminate()
+    }, timeoutMs)
+
+    const finish = (exitCode: number | undefined, spawnError?: string): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      options.signal.removeEventListener('abort', onAbort)
+      const rawOut = Buffer.concat(stdoutChunks).toString('utf8')
+      const rawErr = Buffer.concat(stderrChunks).toString('utf8')
+      if (spawnError !== undefined) {
+        resolve({
+          output: parsePortableHookOutput(options.event, undefined, '', spawnError),
+          durationMs: now() - started,
+        })
+        return
+      }
+      if (timedOut) {
+        resolve({
+          output: parsePortableHookOutput(options.event, undefined, '', `portable hook timed out after ${String(timeoutMs)}ms`),
+          durationMs: now() - started,
+        })
+        return
+      }
+      if (aborted) {
+        resolve({
+          output: parsePortableHookOutput(options.event, undefined, '', 'portable hook aborted'),
+          durationMs: now() - started,
+        })
+        return
+      }
+      if (overflowed) {
+        resolve({
+          output: parsePortableHookOutput(options.event, undefined, '', `portable hook output exceeded ${String(maxBytes)} bytes`),
+          durationMs: now() - started,
+        })
+        return
+      }
+      resolve({
+        output: parsePortableHookOutput(options.event, exitCode, rawOut, rawErr),
+        durationMs: now() - started,
+      })
+    }
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdoutBytes += chunk.byteLength
+      if (stdoutBytes > maxBytes) {
+        overflowed = true
+        terminate()
+        return
+      }
+      stdoutChunks.push(chunk)
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderrBytes += chunk.byteLength
+      if (stderrBytes > maxBytes) {
+        overflowed = true
+        terminate()
+        return
+      }
+      stderrChunks.push(chunk)
+    })
+    child.on('error', (error) => {
+      finish(undefined, error.message)
+    })
+    child.on('close', (code) => {
+      finish(code ?? undefined)
+    })
+    child.stdin?.on('error', () => {
+      // Child may close stdin early before reading; close event carries final exit status.
+    })
+    child.stdin?.end(stdinBytes)
+  })
 }

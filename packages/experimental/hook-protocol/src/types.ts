@@ -42,10 +42,43 @@ declare module '@moonweaveai/orsus-session/types' {
 
 /**
  * The bridge that ran a hook — the CC bridge stamps `'claude-code'`, the Codex
- * bridge `'codex'`. A native plugin at the interception points is not a bridge
- * and writes no `hook/*` invocation/result records (see the interception extension-points Agent Note).
+ * bridge `'codex'`, and portable Agent Plugins hooks stamp `'agent-plugins-1.1.0'`.
+ * A native plugin at the interception points is not a bridge and writes no `hook/*`
+ * invocation/result records (see the interception extension-points Agent Note).
  */
-export type HookDialect = 'claude-code' | 'codex'
+export type HookDialect = 'claude-code' | 'codex' | 'agent-plugins-1.1.0'
+
+/** Closed set of portable lifecycle hook events defined by Agent Plugins 1.1.0. */
+export const PORTABLE_HOOK_EVENTS = [
+  'SessionStart',
+  'UserPromptSubmit',
+  'PreToolUse',
+  'PostToolUse',
+  'Stop',
+] as const
+
+/** One portable hook event name defined by Agent Plugins 1.1.0. */
+export type PortableHookEvent = (typeof PORTABLE_HOOK_EVENTS)[number]
+
+/** Decoded result of one Agent Plugins 1.1.0 portable hook invocation (§7.3.3). */
+export interface PortableHookOutput {
+  /** Process exit code, or `undefined` when spawn, timeout, abort, or output-cap failure occurred. */
+  readonly exitCode: number | undefined
+  /** Whether stdout satisfied the portable empty-or-closed-JSON contract on exit 0. */
+  readonly valid: boolean
+  /** Portable decision (`allow`, `deny`, or `continue`) when `valid` is true and emitted by stdout. */
+  readonly decision?: 'allow' | 'deny' | 'continue'
+  /** Non-empty explanation paired with `deny` or `continue`. */
+  readonly reason?: string
+  /** Non-empty `additional_context` emitted by `SessionStart`, `UserPromptSubmit`, or `PostToolUse`. */
+  readonly additionalContext?: string
+  /** Raw captured stdout (empty when blank). */
+  readonly stdout: string
+  /** Trimmed captured stderr. */
+  readonly stderr: string
+  /** Diagnostic when the invocation failed or emitted invalid portable output. */
+  readonly error?: string
+}
 
 /**
  * One configured command hook (the `{ type: 'command', command, timeout? }`

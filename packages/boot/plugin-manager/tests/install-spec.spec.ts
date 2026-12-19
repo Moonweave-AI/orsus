@@ -203,6 +203,18 @@ describe('parseInternetSource', () => {
       kind: 'json-manifest',
       manifestKind: 'claude-plugin',
     })
+    const apJson = '{"$schema":"https://agent-plugins.org/schemas/1.1.0/plugin.schema.json","name":"demo-pack"}'
+    expect(parseInternetSource(apJson)).toMatchObject({
+      kind: 'json-manifest',
+      manifestKind: 'agent-plugin',
+    })
+    expect(parseInternetSource('https://example.com/pkg/plugin.json')).toEqual({
+      kind: 'raw-url',
+      raw: 'https://example.com/pkg/plugin.json',
+      host: 'example.com',
+      url: 'https://example.com/pkg/plugin.json',
+      fileKind: 'agent-plugin',
+    })
   })
 
   it('rejects empty or invalid JSON inputs clearly', () => {
