@@ -909,11 +909,167 @@ describe('reconfigure', () => {
     await expectCode(provider.reconfigure('missing', specFor()), 'ENVIRONMENT_NOT_FOUND')
   })
 
-  it('leaves no container when recreation fails, so the next start reports it', async () => {
+  it('preserves the original container intact when staged recreation fails, so start still succeeds', async () => {
     const instanceId = await created()
+    const originalBody = engine.containers.get(NAME)?.body
     engine.rules.push({ match: request => request.path === '/containers/create', status: 500, once: true })
-    await expectCode(provider.reconfigure(instanceId, specFor()), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
-    await expectCode(provider.start(instanceId), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    await expectCode(
+      provider.reconfigure(instanceId, specFor({ resources: { cpus: 8, memoryMiB: 4096, gpus: 0 } })),
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+    )
+    expect(engine.containers.has(NAME)).toBe(true)
+    expect(engine.containers.get(NAME)?.body).toEqual(originalBody)
+    expect(engine.containers.size).toBe(1)
+    await provider.start(instanceId)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+  })
+
+  it('rolls back the renamed backup container and releases staged egress when the rename swap fails', async () => {
+    const egress = fakeEgress()
+    const gated = build({ egress: egress.seam })
+    const instanceId = await created(gated)
+    const originalBody = engine.containers.get(NAME)?.body
+    let renameCalls = 0
+    engine.rules.push({
+      match: (request) => {
+        if (request.method !== 'POST' || !request.path.endsWith('/rename')) return false
+        renameCalls += 1
+        return renameCalls === 2
+      },
+      status: 500,
+      once: true,
+    })
+    await expectCode(
+      gated.reconfigure(instanceId, specFor({ resources: { cpus: 4, memoryMiB: 2048, gpus: 0 } })),
+      'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+    )
+    expect(engine.containers.has(NAME)).toBe(true)
+    expect(engine.containers.get(NAME)?.body).toEqual(originalBody)
+    expect(engine.containers.size).toBe(1)
+    expect(egress.attaches).toHaveLength(2)
+    expect(egress.releases.count).toBe(1)
+    await gated.start(instanceId)
+    expect(engine.containers.get(NAME)?.running).toBe(true)
+  })
+
+  it('recreates cleanly when the original container was externally removed before reconfigure', async () => {
+    const instanceId = await created()
+    engine.containers.delete(NAME)
+    await provider.reconfigure(instanceId, specFor({ resources: { cpus: 4, memoryMiB: 2048, gpus: 0 } }))
+    expect(engine.containers.has(NAME)).toBe(true)
+    expect(engine.containers.get(NAME)?.body.HostConfig).toMatchObject({ Memory: 2048 * 1024 * 1024, NanoCpus: 4_000_000_000 })
+  })
+
+  it('rolls back a newly created internal network when staged reconfigure fails off fallback mode', async () => {
+    const egress = fakeEgress()
+    const egressSlot: { current: EgressSeam | undefined } = { current: undefined }
+    const p = new DockerEnvironmentProvider({
+      spec: dockerSpec(engine.socketPath, root, { fallbackBridgeNetwork: 'bridge' }),
+      helpers: helpers.factory,
+      egress: () => egressSlot.current,
+    })
+    const { instanceId } = await p.create(specFor({ network: { posture: 'balanced' } }), ENV_ID)
+    expect(engine.networks.size).toBe(0)
+    egressSlot.current = egress.seam
+    engine.rules.push({ match: request => request.path === '/containers/create', status: 500, once: true })
+    await expectCode(p.reconfigure(instanceId, specFor({ network: { posture: 'strict' } })), 'ENVIRONMENT_PROVIDER_UNAVAILABLE')
+    expect(engine.containers.has(NAME)).toBe(true)
+    expect(egress.attaches).toHaveLength(1)
+    expect(egress.releases.count).toBe(1)
+    expect(engine.networks.size).toBe(0)
+  })
+})
+
+describe('fencing and dual-agent isolation', () => {
+  it('disposes a late-resolving canceled helper open without clobbering a newer reconnect', async () => {
+    const firstReady = Promise.withResolvers<{
+      protocol: typeof SSH_PROTOCOL_VERSION
+      hash: string
+      kind: 'executable'
+      platform: 'linux'
+      nodeVersion: string
+      executable: string
+      root: string
+      workspace: string
+    }>()
+    const disposals: number[] = []
+    let calls = 0
+    const fencedFactory: HelperClientFactory = (transport, config) => {
+      const idx = calls++
+      disposals.push(0)
+      const ready = idx === 0
+        ? firstReady.promise
+        : Promise.resolve({
+          protocol: SSH_PROTOCOL_VERSION,
+          hash: config.helperHash,
+          kind: 'executable' as const,
+          platform: 'linux',
+          nodeVersion: 'v22.0.0',
+          executable: '/opt/orsus/helper',
+          root: '/run/orsus-helper',
+          workspace: config.workspace,
+        })
+      return {
+        ready,
+        ptcLaunch: { kind: 'embedded', executable: '/opt/orsus/helper' },
+        request: (method, params, result) => Promise.resolve(result.parse({ method, params })),
+        connectStream: () => Promise.reject(new Error('unused')),
+        dispose: () => { disposals[idx] = (disposals[idx] ?? 0) + 1; return Promise.resolve() },
+      }
+    }
+    const fencedProvider = build({ factory: fencedFactory })
+    const instanceId = await created(fencedProvider)
+    await fencedProvider.start(instanceId)
+    const staleOpen = fencedProvider.connect(instanceId)
+    const staleRejected = expectCode(staleOpen, 'ENVIRONMENT_INVALID_STATE')
+    await vi.waitFor(() => { expect(calls).toBe(1) })
+    await fencedProvider.stop(instanceId)
+    await staleRejected
+    await fencedProvider.start(instanceId)
+    const freshConn = await fencedProvider.connect(instanceId)
+    expect(calls).toBe(2)
+    // Even when the first handshake settles after reconnect, it must not overwrite the live helper.
+    firstReady.resolve({
+      protocol: SSH_PROTOCOL_VERSION,
+      hash: HELPER_HASH,
+      kind: 'executable',
+      platform: 'linux',
+      nodeVersion: 'v22.0.0',
+      executable: '/opt/orsus/helper',
+      root: '/run/orsus-helper',
+      workspace: '/workspace',
+    })
+    await Promise.resolve()
+    expect(disposals[0]).toBe(1)
+    expect(disposals[1]).toBe(0)
+    await expect(helperConnection(freshConn).connection.request('ping', {}, z.unknown())).resolves.toEqual({ method: 'ping', params: {} })
+    await freshConn.close()
+    await fencedProvider.dispose()
+  })
+
+  it('gives two agents strictly isolated internal networks, non-owner volumes, and socket directories', async () => {
+    const envA = EnvironmentId('env_agent_a')
+    const envB = EnvironmentId('env_agent_b')
+    const nameA = await provider.create(specFor(), envA)
+    const nameB = await provider.create(specFor(), envB)
+    expect(nameA.instanceId).not.toBe(nameB.instanceId)
+    const networkNames = [...engine.networks.keys()]
+    expect(networkNames).toHaveLength(2)
+    for (const network of engine.networks.values()) {
+      expect(network.body).toMatchObject({ Internal: true, Attachable: false })
+    }
+    const hostConfigA = engine.containers.get(nameA.instanceId)?.body.HostConfig as { NetworkMode?: string; Binds?: string[] }
+    const hostConfigB = engine.containers.get(nameB.instanceId)?.body.HostConfig as { NetworkMode?: string; Binds?: string[] }
+    expect(hostConfigA.NetworkMode).not.toBe(hostConfigB.NetworkMode)
+    const bindsA = new Set(hostConfigA.Binds ?? [])
+    for (const bindB of hostConfigB.Binds ?? []) {
+      expect(bindsA.has(bindB)).toBe(false)
+    }
+    expect(socketDirectoryOf(root, envA)).not.toBe(socketDirectoryOf(root, envB))
+    const envListA = (engine.containers.get(nameA.instanceId)?.body.Env ?? []) as string[]
+    const envListB = (engine.containers.get(nameB.instanceId)?.body.Env ?? []) as string[]
+    expect(envListA.every(entry => !entry.includes(envB))).toBe(true)
+    expect(envListB.every(entry => !entry.includes(envA))).toBe(true)
   })
 })
 

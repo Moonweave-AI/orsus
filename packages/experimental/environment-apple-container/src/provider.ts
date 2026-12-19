@@ -6,15 +6,18 @@
 
 import {
   abortErrorOf,
+  cancelOpenFlight,
   EnvironmentError,
   gateHelperConnection,
+  isCurrentOpenGeneration,
+  isDigestPinnedImageRef,
   openSingleFlight,
   waitUnlessAborted,
-  isDigestPinnedImageRef,
   type EnvironmentId,
   type EnvironmentProvider,
   type EnvironmentSpec,
   type EnvironmentStats,
+  type OpenSlot,
   type ProbeResult,
   type ProviderCreateResult,
   type RemoteHelperConnection,
@@ -80,6 +83,8 @@ interface ContainerInstance {
   opening: Promise<HelperLink> | undefined
   /** Cancels `opening` when the instance is stopped, removed, or disposed. */
   openAbort: AbortController | undefined
+  /** Monotonic fencing token incremented on every open attempt or release cancellation. */
+  generation?: OpenSlot<HelperLink>['generation']
   readonly connections: Set<() => void>
 }
 
@@ -345,6 +350,13 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     }
     this.assertSupportedResources(spec, instance.id)
     this.assertOfflinePosture(spec, instance.id)
+    if (!isDigestPinnedImageRef(spec.image)) {
+      throw new EnvironmentError(
+        `Image reference ${JSON.stringify(spec.image)} is not pinned by cryptographic digest.`,
+        'IMAGE_NOT_PINNED',
+        { environmentId: instance.id, provider: this.kind },
+      )
+    }
     const mounts = await prepareInstanceMounts(
       instance.instanceId,
       spec.volumes,
@@ -567,10 +579,14 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
 
   private async openLink(instance: ContainerInstance, signal?: AbortSignal): Promise<HelperLink> {
     if (instance.link !== undefined) return instance.link
-    return openSingleFlight(instance, openSignal => this.openOnce(instance, openSignal), signal)
+    return openSingleFlight(instance, (openSignal, generation) => this.openOnce(instance, openSignal, generation), signal)
   }
 
-  private async openOnce(instance: ContainerInstance, signal: AbortSignal): Promise<HelperLink> {
+  private async openOnce(
+    instance: ContainerInstance,
+    signal: AbortSignal,
+    generation: NonNullable<OpenSlot<HelperLink>['generation']>,
+  ): Promise<HelperLink> {
     const helperHash = await this.resolveHelperHash(instance, signal)
     const helperConfig: RemoteHelperConnectionConfig = {
       launch: this.spec.helperLaunch,
@@ -585,12 +601,23 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     if (this.spec.transport !== 'exec-stdio') {
       const vsockLink = await this.tryOpenVsock(instance, helperConfig, signal)
       if (vsockLink !== undefined) {
+        if (signal.aborted || !isCurrentOpenGeneration(instance, generation)) {
+          await vsockLink.dispose().catch(() => undefined)
+          throw this.releasedWhileOpening(instance)
+        }
         instance.link = vsockLink
         return vsockLink
       }
     }
 
+    if (signal.aborted || !isCurrentOpenGeneration(instance, generation)) {
+      throw this.releasedWhileOpening(instance)
+    }
     const execLink = await this.openExecStdio(instance, helperConfig, signal)
+    if (!isCurrentOpenGeneration(instance, generation)) {
+      await execLink.dispose().catch(() => undefined)
+      throw this.releasedWhileOpening(instance)
+    }
     instance.link = execLink
     return execLink
   }
@@ -724,14 +751,16 @@ export class AppleContainerEnvironmentProvider implements EnvironmentProvider {
     const closers = [...instance.connections]
     instance.connections.clear()
     for (const close of closers) close()
-    instance.openAbort?.abort(new Error('Apple container instance was released.'))
-    if (instance.opening !== undefined) {
+    const pending = instance.opening
+    const releaseGen = cancelOpenFlight(instance, new Error('Apple container instance was released.'))
+    if (pending !== undefined) {
       try {
-        await instance.opening
+        await pending
       } catch (_openError: unknown) {
         // Teardown discards in-flight handshake errors already surfaced to connect() callers.
       }
     }
+    if (!isCurrentOpenGeneration(instance, releaseGen)) return
     const activeLink = instance.link
     instance.link = undefined
     if (activeLink !== undefined) await activeLink.dispose()
@@ -756,6 +785,7 @@ function newInstance(
     link: undefined,
     opening: undefined,
     openAbort: undefined,
+    generation: undefined,
     connections: new Set(),
   }
 }

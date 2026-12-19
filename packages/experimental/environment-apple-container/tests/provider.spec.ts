@@ -287,12 +287,16 @@ describe('apple-container provider through ctx.environments', () => {
     const wrongArch = new AppleContainerEnvironmentProvider({
       spec: baseSpec, cli: fakeCli.runner, host: { ...MACOS26_HOST, arch: 'x64' },
     })
-    expect((await wrongArch.probe()).available).toBe(false)
+    const wrongArchProbe = await wrongArch.probe()
+    expect(wrongArchProbe.available).toBe(false)
+    expect(wrongArchProbe.reason).toContain('arm64')
 
     const oldMac = new AppleContainerEnvironmentProvider({
       spec: baseSpec, cli: fakeCli.runner, host: { ...MACOS26_HOST, release: '24.6.0' },
     })
-    expect((await oldMac.probe()).available).toBe(false)
+    const oldMacProbe = await oldMac.probe()
+    expect(oldMacProbe.available).toBe(false)
+    expect(oldMacProbe.reason).toContain('Darwin major >= 25')
 
     const provider = new AppleContainerEnvironmentProvider({ spec: baseSpec, cli: fakeCli.runner, host: MACOS26_HOST })
     fakeCli.versionResult = { exitCode: null, spawnError: 'spawn container ENOENT' }
@@ -578,6 +582,14 @@ describe('apple-container provider through ctx.environments', () => {
     // Reconfigure while running fails with ENVIRONMENT_INVALID_STATE.
     await expectCode(provider.reconfigure(created.instanceId, makeSpec()), 'ENVIRONMENT_INVALID_STATE')
 
+    // Reconfigure while stopped rejects unpinned image references before deleting the container.
+    await provider.stop(created.instanceId)
+    await expectCode(
+      provider.reconfigure(created.instanceId, makeSpec({ image: ImageRef('orsus/env-core:latest') })),
+      'IMAGE_NOT_PINNED',
+    )
+    await provider.start(created.instanceId)
+
     // Caller abort only stops that caller; stop() racing an open cancels the shared open.
     const releaseHold = fakeCli.holdOpenExec()
     const callerAbort = new AbortController()
@@ -589,6 +601,21 @@ describe('apple-container provider through ctx.environments', () => {
     releaseHold()
     await expectCode(p2, 'ENVIRONMENT_INVALID_STATE')
     await stopping
+
+    // Generational fencing: a stale open canceled by stop() rejects and never clobbers a newer reconnect.
+    await provider.start(created.instanceId)
+    const releaseStale = fakeCli.holdOpenExec()
+    const staleConnect = provider.connect(created.instanceId)
+    const staleRejected = expectCode(staleConnect, 'ENVIRONMENT_INVALID_STATE')
+    const stopForFence = provider.stop(created.instanceId)
+    releaseStale()
+    await staleRejected
+    await stopForFence
+    await provider.start(created.instanceId)
+    const freshConn = remoteConnection(await provider.connect(created.instanceId))
+    expect(freshConn.transport).toBe('exec-stdio')
+    await freshConn.close()
+    await provider.stop(created.instanceId)
 
     // Stop failure surfaces ENVIRONMENT_PROVIDER_UNAVAILABLE; already-stopped is idempotent.
     await provider.start(created.instanceId)

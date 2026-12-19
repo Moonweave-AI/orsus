@@ -306,7 +306,7 @@ export class FakeEngine {
       this.commits.push({ container: containerName, repo, tag, comment, imageId })
       return reply(201, { Id: imageId })
     }
-    if ((m = /^\/containers\/([^/]+)\/(json|start|stop|stats|exec|wait)$/u.exec(path)) !== null) {
+    if ((m = /^\/containers\/([^/]+)\/(json|start|stop|stats|exec|wait|rename)$/u.exec(path)) !== null) {
       const container = this.containers.get(m[1] as string)
       if (container === undefined) return reply(404, { message: 'no such container' })
       switch (`${method} ${m[2]}`) {
@@ -325,6 +325,13 @@ export class FakeEngine {
           const code = this.waitExitCode(container)
           container.running = false
           return reply(200, { StatusCode: code })
+        }
+        case 'POST rename': {
+          const newName = request.query.get('name') ?? ''
+          if (newName === '' || this.containers.has(newName)) return reply(409, { message: 'name in use' })
+          this.containers.delete(container.name)
+          this.containers.set(newName, { ...container, name: newName })
+          return reply(204)
         }
         case 'GET stats': return reply(200, this.stats)
         case 'POST exec': {

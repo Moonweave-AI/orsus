@@ -91,9 +91,11 @@ Release automation uses fixed target commands so runtime preparation, dsh prepar
 pnpm run package:desktop:mac:arm64
 pnpm run package:desktop:mac:x64
 pnpm run package:desktop:win:x64
+pnpm run package:desktop:linux:x64
+pnpm run package:desktop:linux:arm64
 ```
 
-The macOS arm64 command requires Apple Silicon. The macOS x64 command runs on Intel macOS or Apple Silicon with Rosetta. The Windows x64 command requires Windows x64. Linux is not a supported Desktop release target.
+The macOS arm64 command requires Apple Silicon and is the macOS target that supports Apple `container` microVM isolation on macOS 26+. The macOS x64 command runs on Intel macOS or Apple Silicon with Rosetta; Intel Macs cannot run Apple `container` (arm64-only) and use SSH or optional bring-your-own runtimes for Agent Computers. The Windows x64 command requires Windows x64. Linux x64 and arm64 packaging scripts exist in the release matrix (`package:desktop:linux:x64` and `package:desktop:linux:arm64`) to target rootless Podman for Agent Computers; clean-host Linux desktop qualification remains pending.
 
 macOS packaging builds the bundled message service and WeChat reader from the locked Rust crate. Provide Cargo, `rustc`, and the standard library for `aarch64-apple-darwin` or `x86_64-apple-darwin`, matching the release target. The self-hosted arm64 runner loads these tools from `~/.cargo/bin`. The assembled app smoke verifies both executables against the manifest written after signing and starts each with a probe that uses no credentials.
 

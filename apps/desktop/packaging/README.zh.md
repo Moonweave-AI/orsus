@@ -91,9 +91,11 @@ pnpm run package:desktop
 pnpm run package:desktop:mac:arm64
 pnpm run package:desktop:mac:x64
 pnpm run package:desktop:win:x64
+pnpm run package:desktop:linux:x64
+pnpm run package:desktop:linux:arm64
 ```
 
-macOS arm64 命令要求 Apple Silicon。macOS x64 命令可以在 Intel macOS 或带 Rosetta 的 Apple Silicon 上运行。Windows x64 命令要求 Windows x64。Linux 不是受支持的 Desktop 发布目标。
+macOS arm64 命令要求 Apple Silicon，也是在 macOS 26+ 上支持 Apple `container` microVM 隔离的 macOS 目标。macOS x64 命令可以在 Intel macOS 或带 Rosetta 的 Apple Silicon 上运行；由于 Apple `container` 仅支持 arm64，Intel Mac 上的 Agent 电脑仅使用 SSH 或可选的自带运行时。Windows x64 命令要求 Windows x64。发布矩阵已包含 Linux x64 与 arm64 打包脚本（`package:desktop:linux:x64` 和 `package:desktop:linux:arm64`），面向 rootless Podman 的 Agent 电脑；干净 Linux 桌面宿主验收仍待完成。
 
 macOS 打包从依赖锁定的 Rust crate 构建随包消息服务和微信读取器。需要 Cargo、`rustc` 以及与发布目标匹配的 `aarch64-apple-darwin` 或 `x86_64-apple-darwin` 标准库。自托管 arm64 runner 从 `~/.cargo/bin` 加载这些工具。应用打包完成后，smoke 检查依据签名后生成的清单校验两个程序，并以不访问凭据的探针启动它们。
 
