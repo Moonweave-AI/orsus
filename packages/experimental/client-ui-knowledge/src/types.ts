@@ -770,6 +770,7 @@ export interface MemoryExplorerLlmRoleOverrides {
 export interface MemoryExplorerDoctorComponent {
   readonly ready: boolean
   readonly degraded?: boolean | undefined
+  readonly code?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
   readonly latencyMs?: number | undefined
   readonly detail: string
 }
@@ -878,6 +879,8 @@ export interface MemoryExplorerLocalTierOption {
 export interface MemoryExplorerDoctorReport {
   readonly status: 'ready' | 'degraded' | 'not_ready'
   readonly checkedAt: string
+  readonly raw_events_retained?: boolean | undefined
+  readonly pending_derivation_jobs?: number | undefined
   readonly database: MemoryExplorerDoctorComponent
   readonly models: MemoryExplorerDoctorComponent
   readonly indexes: MemoryExplorerDoctorComponent
@@ -888,6 +891,15 @@ export interface MemoryExplorerDoctorReport {
 /** Complete status and runtime settings snapshot for the Orsus Memory Settings panel. */
 export interface MemoryExplorerEngineStatus {
   readonly storageMode: 'embedded' | 'postgres'
+  readonly engine_id?: 'orsus-memory-embedded' | 'orsus-memory-postgres' | undefined
+  readonly pipeline_version?: string | undefined
+  readonly schema_version?: string | undefined
+  readonly storageSchemaVersion?: number | undefined
+  readonly embedding_space_id?: string | undefined
+  readonly raw_events_retained?: boolean | undefined
+  readonly pending_derivation_jobs?: number | undefined
+  readonly lastSuccessAt?: string | undefined
+  readonly model_status?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
   readonly embeddedPath?: string | undefined
   readonly postgresConfigured: boolean
   readonly postgresHostDisplay?: string | undefined

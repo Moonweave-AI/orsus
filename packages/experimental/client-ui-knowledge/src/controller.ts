@@ -3873,6 +3873,15 @@ function sanitizeLocalModel(model: EngineStatusSnapshot['localModel']): MemoryEx
 function sanitizeEngineStatus(snapshot: EngineStatusSnapshot): MemoryExplorerEngineStatus {
   return {
     storageMode: snapshot.storageMode,
+    ...(snapshot.engine_id === undefined ? {} : { engine_id: snapshot.engine_id }),
+    ...(snapshot.pipeline_version === undefined ? {} : { pipeline_version: snapshot.pipeline_version }),
+    ...(snapshot.schema_version === undefined ? {} : { schema_version: snapshot.schema_version }),
+    ...(snapshot.storageSchemaVersion === undefined ? {} : { storageSchemaVersion: snapshot.storageSchemaVersion }),
+    ...(snapshot.embedding_space_id === undefined ? {} : { embedding_space_id: snapshot.embedding_space_id }),
+    ...(snapshot.raw_events_retained === undefined ? {} : { raw_events_retained: snapshot.raw_events_retained }),
+    ...(snapshot.pending_derivation_jobs === undefined ? {} : { pending_derivation_jobs: snapshot.pending_derivation_jobs }),
+    ...(snapshot.lastSuccessAt === undefined ? {} : { lastSuccessAt: snapshot.lastSuccessAt }),
+    ...(snapshot.model_status === undefined ? {} : { model_status: snapshot.model_status }),
     ...(snapshot.embeddedPath === undefined ? {} : { embeddedPath: snapshot.embeddedPath }),
     postgresConfigured: snapshot.postgresConfigured,
     ...(snapshot.postgresSslMode === undefined ? {} : { postgresSslMode: snapshot.postgresSslMode }),
@@ -3911,6 +3920,8 @@ function sanitizeDoctorReport(report: EngineStatusSnapshot['doctor']): MemoryExp
   return {
     status: report.status,
     checkedAt: report.checkedAt,
+    ...(report.raw_events_retained === undefined ? {} : { raw_events_retained: report.raw_events_retained }),
+    ...(report.pending_derivation_jobs === undefined ? {} : { pending_derivation_jobs: report.pending_derivation_jobs }),
     database: { ...report.database, detail: cleanEngineDetail(report.database.detail) },
     models: { ...report.models, detail: cleanEngineDetail(report.models.detail) },
     indexes: { ...report.indexes, detail: cleanEngineDetail(report.indexes.detail) },

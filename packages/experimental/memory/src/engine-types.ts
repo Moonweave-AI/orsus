@@ -448,6 +448,7 @@ export interface EngineLocalModelStatus {
 export interface EngineDoctorComponent {
   readonly ready: boolean
   readonly degraded?: boolean | undefined
+  readonly code?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
   readonly latencyMs?: number | undefined
   readonly detail: string
 }
@@ -456,6 +457,8 @@ export interface EngineDoctorComponent {
 export interface EngineDoctorReport {
   readonly status: 'ready' | 'degraded' | 'not_ready'
   readonly checkedAt: string
+  readonly raw_events_retained?: boolean | undefined
+  readonly pending_derivation_jobs?: number | undefined
   readonly database: EngineDoctorComponent
   readonly models: EngineDoctorComponent
   readonly indexes: EngineDoctorComponent
@@ -480,6 +483,24 @@ export interface EngineMigrationStatus {
 /** Complete status and runtime configuration snapshot for Memory Settings UI. */
 export interface EngineStatusSnapshot {
   readonly storageMode: 'embedded' | 'postgres'
+  /** Canonical active engine identifier (`orsus-memory-embedded` or `orsus-memory-postgres`). */
+  readonly engine_id?: 'orsus-memory-embedded' | 'orsus-memory-postgres' | undefined
+  /** Active pipeline revision (for example `pipeline.v9`). */
+  readonly pipeline_version?: string | undefined
+  /** Active memory-system schema identifier (for example `memory-system.v3`). */
+  readonly schema_version?: string | undefined
+  /** Numeric embedded SQLite schema version when `storageMode === 'embedded'`. */
+  readonly storageSchemaVersion?: number | undefined
+  /** Active pinned embedding-space identifier isolating dense vectors. */
+  readonly embedding_space_id?: string | undefined
+  /** True when raw events and text remain durably readable regardless of model availability. */
+  readonly raw_events_retained?: boolean | undefined
+  /** Scoped unfinished derivation job count when supplied by an authorized caller. */
+  readonly pending_derivation_jobs?: number | undefined
+  /** ISO timestamp of the latest successful automatic retain flush, when recorded. */
+  readonly lastSuccessAt?: string | undefined
+  /** Model subsystem availability status distinguishing offline/degraded models from intact storage. */
+  readonly model_status?: 'OK' | 'MODEL_UNAVAILABLE' | undefined
   readonly embeddedPath?: string | undefined
   readonly postgresConfigured: boolean
   /** Sanitized PostgreSQL host/database display label without credentials. */

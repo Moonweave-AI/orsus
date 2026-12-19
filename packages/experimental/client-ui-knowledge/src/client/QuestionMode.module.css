@@ -4,7 +4,7 @@
   min-height: 220px;
   max-height: min(460px, 60dvh);
   flex-direction: column;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
   overflow: auto;
 }
 
@@ -19,19 +19,19 @@
 
 .intro h3 {
   margin: 8px 0 0;
-  font: var(--dsx-type-card);
+  font: var(--dsw-type-body-strong);
 }
 
 .intro p {
   margin: 0;
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-ui-regular);
+  color: var(--dsw-text-2);
+  font: var(--dsw-type-label-regular);
 }
 
 .intro .try {
   margin-top: 12px;
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
 }
 
 .examples {
@@ -54,7 +54,7 @@
   border-radius: 10px;
   background: transparent;
   color: inherit;
-  font: var(--dsx-type-ui-regular);
+  font: var(--dsw-type-label-regular);
   text-align: start;
 }
 
@@ -71,7 +71,7 @@ button.number {
 
 .examples button:hover,
 button.sourceRow:hover {
-  background: var(--dsx-hover);
+  background: var(--dsw-state-hover);
 }
 
 .thread {
@@ -95,8 +95,8 @@ button.sourceRow:hover {
   margin: 0;
   padding: 10px 16px;
   border-radius: 14px;
-  background: var(--dsx-sunken);
-  font: var(--dsx-type-ui-regular);
+  background: var(--dsw-bg-sunken);
+  font: var(--dsw-type-label-regular);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -117,11 +117,11 @@ button.sourceRow:hover {
 
 .response > strong,
 .sourceRow strong {
-  font: var(--dsx-type-ui);
+  font: var(--dsw-type-label);
 }
 
 .answer {
-  font: var(--dsx-type-body);
+  font: var(--dsw-type-body);
   overflow-wrap: anywhere;
 }
 
@@ -143,16 +143,16 @@ button.sourceRow:hover {
   padding: 0 3px;
   border: 0;
   border-radius: 4px;
-  color: var(--dsx-accent-text);
-  background: var(--dsx-accent-soft);
-  font: var(--dsx-type-micro);
+  color: var(--dsw-accent-text);
+  background: var(--dsw-accent-soft);
+  font: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
   vertical-align: 1px;
 }
 
 .sources summary {
   padding-block: 5px;
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
 }
 
 .sources ol {
@@ -175,8 +175,8 @@ button.sourceRow:hover {
 
 .sourceRow small,
 .snippet {
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
 }
 
 .snippet {
@@ -193,8 +193,8 @@ button.sourceRow:hover {
 .notice,
 .footer,
 .sheen span {
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
 }
 
 .failure,
@@ -204,7 +204,7 @@ button.sourceRow:hover {
 
 .failure[role='alert'],
 .notice[role='alert'] {
-  color: var(--dsx-danger-text);
+  color: var(--dsw-danger-fg);
 }
 
 .notice {
@@ -220,7 +220,7 @@ button.sourceRow:hover {
 .sheen i {
   height: 12px;
   border-radius: 6px;
-  background: var(--dsx-sunken);
+  background: var(--dsw-bg-sunken);
 }
 
 .sheen i:nth-child(1) { width: 92%; }
@@ -236,7 +236,7 @@ button.sourceRow:hover {
 }
 
 .panel :is(button, summary, li):focus-visible {
-  outline: 2px solid var(--dsx-ring);
+  outline: 2px solid var(--dsw-focus-ring-color);
   outline-offset: 2px;
 }
 
