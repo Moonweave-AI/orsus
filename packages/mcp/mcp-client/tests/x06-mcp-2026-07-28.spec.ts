@@ -393,6 +393,8 @@ describe('X06 MCP 2026-07-28 conformance and security', () => {
 
   it('enforces https and non-private hosts for url-mode elicitation and rejects secret keys in form mode', () => {
     expect(isSafeElicitationUrl('https://example.test/authorize')).toBe(true)
+    expect(isSafeElicitationUrl('https://fcdn.example.com/authorize')).toBe(true)
+    expect(isSafeElicitationUrl('https://fc2.com/auth')).toBe(true)
     for (const bad of [
       'http://example.test/authorize',
       'javascript:alert(1)',
@@ -406,7 +408,10 @@ describe('X06 MCP 2026-07-28 conformance and security', () => {
       'https://172.16.0.5/admin',
       'https://192.168.1.1/admin',
       'https://[::1]/authorize',
+      'https://[fc00::1]/authorize',
+      'https://[fd00::1]/authorize',
       'https://[fe80::1]/authorize',
+      'https://[feb0::1]/authorize',
       'https://[::ffff:127.0.0.1]/authorize',
       'not-a-url',
     ]) {

@@ -135,7 +135,7 @@ function isNonPublicHost(rawHost: string): boolean {
   if (host === 'localhost' || host.endsWith('.localhost')) return true
   if (isPrivateIpv4(host)) return true
   if (host === '::' || host === '::1') return true
-  if (host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) return true
+  if (host.includes(':') && /^(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):/iu.test(host)) return true
   if (host.startsWith('::ffff:')) {
     const tail = host.slice('::ffff:'.length)
     if (isPrivateIpv4(tail)) return true
