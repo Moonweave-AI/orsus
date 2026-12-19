@@ -28,7 +28,7 @@
   --feed-icon-bg: var(--dsw-bg-sunken, var(--dsw-alias-bg-layer-2));
   --feed-stroke: var(--dsw-border-default, var(--dsw-alias-border-l2));
 }
-:global([data-platform='darwin']) .page { padding-top: calc(24px + var(--dsh-frame-top-clearance, 0px)); }
+:global([data-platform='darwin']) .page { padding-top: calc(24px + var(--dsw-frame-top-clearance, 0px)); }
 :global([data-plugin-config]) .page {
   --feed-page-bg: transparent;
   --feed-shadow: none;
@@ -582,7 +582,7 @@
 .itemActionLink { font-size: 12px; font-weight: 500; color: var(--feed-ink-secondary) !important; text-decoration: none; }
 .itemActionLink:hover { color: var(--feed-ink-primary) !important; text-decoration: underline; }
 .itemNotice { margin: 4px 0 0 !important; font-size: 12px; line-height: 18px; color: var(--feed-ink-muted); }
-.itemError { margin: 4px 0 0 !important; font-size: 12px; line-height: 18px; color: var(--dsx-danger, var(--dsw-alias-state-danger-primary)); }
+.itemError { margin: 4px 0 0 !important; font-size: 12px; line-height: 18px; color: var(--dsw-danger-fg); }
 
 /* Reader & Video Preview Drawer */
 .detail {

@@ -180,12 +180,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-feed/src/client/FeedPage.module.css',
-    deleteInTask: 'L10',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L10',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-input-trigger/src/client/MenuView.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-scrollbar-thumb-border, --dsh-scrollbar-track-margin) pending Z01 retirement',

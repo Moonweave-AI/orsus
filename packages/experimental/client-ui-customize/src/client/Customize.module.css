@@ -21,7 +21,7 @@
 .clear { display: inline-flex; border: 0; background: none; color: var(--dsw-text-3); cursor: pointer; padding: 0; }
 
 /* Banners */
-.banner { display: flex; align-items: center; gap: var(--dsw-space-2); margin-top: 16px; padding: 10px 12px; border-radius: var(--dsw-radius-8); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); background: var(--dsw-warn-bg); color: var(--dsw-warn-fg); }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dsw-space-2); margin-top: 16px; padding: 10px 12px; border-radius: var(--dsw-radius-8); font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); background: var(--dsw-warn-bg); color: var(--dsw-warn-fg); }
 .banner[data-v='danger'] { background: var(--dsw-danger-bg); color: var(--dsw-danger-fg); }
 .banner[data-v='success'] { background: color-mix(in srgb, var(--dsw-success-fg, #16a34a) 10%, transparent); color: var(--dsw-success-fg, #16a34a); }
 

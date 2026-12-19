@@ -29,10 +29,10 @@ kind: "package-reference"
 
 | 页面 | 读取 | 运行 |
 |---|---|---|
-| 自定义 | `plugin`（插件和连接）、`skill`、`person` | `setPluginEnabled`、`installPlugin`、`removePlugin`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill` |
+| 自定义 | `plugin`（插件和连接）、`skill`、`person` | `setPluginEnabled`、`installPlugin`、`inspectExtensionSource`、`installExtensionFromSource`、`importMcpServersJson`、`removePlugin`、`reauthConnector`、`createSkill`、`updateSkill`、`assignSkill`、`deleteSkill`、`restoreSkill` |
 | 设置 | `credential`、`allowance`、`person`、`plugin` | `createCredential`、`rotateCredential`、`deleteCredential`、`setAutonomy`、`revokeAllowance` |
 
-拒绝会在通知里说明原因，可撤销的修改提供“撤销”，需要审批的修改会提示已发到收件箱。
+拒绝会在通知里说明原因，可撤销的修改提供“撤销”，需要审批的修改会提示已发到收件箱。对于能力安装，`CAPABILITY_APPROVAL_REQUIRED`、`CAPABILITY_DIGEST_MISMATCH` 和 `CAPABILITY_SCOPE_DENIED` 会映射为本地化恢复提示，展示待审草稿引用、收件箱跳转链接以及重试、重新识别或回滚操作，且不会调用 `setPluginEnabled`。
 
 -----
 
@@ -79,7 +79,7 @@ kind: "package-reference"
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **自动化和安装流程** — 实验室的自动化页需要工作区域的定时任务和自动化实体，从来源安装、导入导出和发现页的筛选项（能力、权限、分类、精选）需要 Host 尚未提供的注册表元数据；均未移植。
+- **自动化与发现页筛选项** — 实验室的自动化页使用独立的定时任务和自动化实体，且已提供 `AddFromInternetDialog`、`ExchangeDialog`（`mcp.json` 导入导出）以及插件市场目录注册；更细的发现页筛选项（能力、权限、精选）仍需额外的 Host 注册表元数据。
 - **旧页面保留** — `ui-plugin-manager`、`ui-plugin-market`、`ui-permission-presets` 和 `ui-settings-*` 的 `customize` 面板和设置对话框保留，直到导航和 Web 包改为指向这些面板。
 - **工作区默认自主程度** — 默认值还没有可读取的实体，所以智能体分区只显示每个智能体的覆盖值。
 - **凭据密钥** — 在这里添加凭据引用，密钥在提供方设置里填写。

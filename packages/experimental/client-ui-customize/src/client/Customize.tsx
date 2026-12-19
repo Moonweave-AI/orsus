@@ -23,7 +23,7 @@ import type { CustomizeKey, CustomizeT } from './locales.ts'
 import {
   MCP_CONNECTOR_TEMPLATES, matchConnectorBrand, templateToPluginEntity, type McpConnectorTemplate,
 } from './mcp-templates.ts'
-import { useOutcomeNotice } from './outcome-notice.ts'
+import { useOutcomeNotice, type OutcomeNotice } from './outcome-notice.ts'
 import {
   ConfigSlotMount, categoryLabelKey, humanizePluginName, localizedPluginCopy, PluginPage,
   type ConfigFormGetter, type PluginConfigRenderSlot,
@@ -66,6 +66,7 @@ export interface CustomizeInjected {
   readonly market?: MarketClient | undefined
   readonly getConfigForm?: ConfigFormGetter | undefined
   readonly openAutomations?: (() => void) | undefined
+  readonly openInbox?: ((draftId?: string) => void) | undefined
 }
 
 /** Props of the page; hooks are bound by the slot renderer. */
@@ -84,12 +85,6 @@ type MarketFilter = 'all' | 'plugins' | 'connectors' | 'skills'
 type OpenPage =
   | { readonly kind: 'plugin'; readonly id: string; readonly template?: McpConnectorTemplate; readonly marketEntry?: MarketSearchEntry }
   | { readonly kind: 'skill'; readonly id: string }
-
-type Notice = {
-  readonly text: string
-  readonly tone?: 'success' | 'danger' | undefined
-  readonly undo?: (() => Promise<Outcome>) | undefined
-}
 
 type Dlg =
   | { readonly kind: 'internet' }
@@ -1063,7 +1058,7 @@ const EMPTY_SLOTS: ConfigSlotsSnapshot = { itemIds: [], bundleKeys: [], rowKeys:
  * @param props - copy, reactive hooks, slot renderer, optional marketplace client, and commands.
  * @returns the Customize hub or active full detail page.
  */
-export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, market, getConfigForm, commands }: CustomizeProps): ReactNode {
+export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, market, getConfigForm, openInbox, commands }: CustomizeProps): ReactNode {
   const model = useModel(state => state)
   const nav = useNav === undefined ? EMPTY_NAV : useNav(state => state)
   const configSlots = useConfigSlots === undefined ? EMPTY_SLOTS : useConfigSlots(state => state)
@@ -1779,6 +1774,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           onClose={() => { setDialog(null) }}
           onInspect={source => commands.inspectExtensionSource(source)}
           onInstall={input => run(commands.installExtensionFromSource(input), t('extensionInstalled'))}
+          onOpenInbox={openInbox}
         />
       )}
       {dialog?.kind === 'skill' && (
@@ -1875,18 +1871,33 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           }}
         />
       )}
-      {notice !== null && (
-        <Toast
-          text={notice.text}
-          {...notice.tone === 'danger' ? { icon: <I icon={IconWarningTriangleOutlineRegular} size={14} />, holdMs: 5000 } : { tone: 'success' as const }}
-          {...notice.undo === undefined ? {} : { actions: [{ label: t('undo'), onClick: () => { void notice.undo?.().then((outcome) => { report(outcome, t('undone')) }) } }] }}
-          onDone={clearNotice(setNotice)}
-        />
-      )}
+      {notice !== null && (() => {
+        const actions: { label: string; onClick: () => void }[] = []
+        if (notice.undo !== undefined) {
+          const undo = notice.undo
+          actions.push({ label: t('undo'), onClick: () => { void undo().then((outcome) => { report(outcome, t('undone')) }) } })
+        }
+        if (notice.openInbox === true && openInbox !== undefined) {
+          const draftId = notice.draftId
+          actions.push({ label: t('openInboxAction'), onClick: () => { openInbox(draftId) } })
+        }
+        if (notice.rollback !== undefined) {
+          const rollback = notice.rollback
+          actions.push({ label: t('rollbackAction'), onClick: () => { void rollback().then((outcome) => { report(outcome, t('rolledBack')) }) } })
+        }
+        return (
+          <Toast
+            text={notice.text}
+            {...notice.tone === 'danger' ? { icon: <I icon={IconWarningTriangleOutlineRegular} size={14} />, holdMs: 5000 } : { tone: 'success' as const }}
+            {...actions.length === 0 ? {} : { actions }}
+            onDone={clearNotice(setNotice)}
+          />
+        )
+      })()}
     </div>
   )
 }
 
-function clearNotice(setNotice: (next: Notice | null) => void): () => void {
+function clearNotice(setNotice: (next: OutcomeNotice | null) => void): () => void {
   return () => { setNotice(null) }
 }

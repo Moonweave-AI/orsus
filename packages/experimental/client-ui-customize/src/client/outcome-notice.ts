@@ -13,6 +13,9 @@ export interface OutcomeNotice {
   readonly text: string
   readonly tone?: 'success' | 'danger' | undefined
   readonly undo?: (() => Promise<Outcome>) | undefined
+  readonly draftId?: string | undefined
+  readonly openInbox?: boolean | undefined
+  readonly rollback?: (() => Promise<Outcome>) | undefined
 }
 
 /**
@@ -28,8 +31,20 @@ export function useOutcomeNotice(t: CustomizeT): {
 } {
   const [notice, setNotice] = useState<OutcomeNotice | null>(null)
   const report = (outcome: Outcome, done: string): Outcome => {
-    if (outcome.ok) setNotice({ text: done, tone: 'success', undo: outcome.undo })
-    else setNotice({ text: t(outcome.key), tone: 'danger' })
+    if (outcome.ok) {
+      setNotice({ text: done, tone: 'success', undo: outcome.undo })
+    } else {
+      const base = t(outcome.key)
+      const text = outcome.draftId === undefined ? base : `${base} (${t('pendingDraftRef', { id: outcome.draftId })})`
+      const openInbox = outcome.key === 'reason.CAPABILITY_APPROVAL_REQUIRED' || outcome.key === 'reason.pending'
+      setNotice({
+        text,
+        tone: 'danger',
+        ...(outcome.draftId === undefined ? {} : { draftId: outcome.draftId }),
+        ...(openInbox ? { openInbox: true } : {}),
+        ...(outcome.rollback === undefined ? {} : { rollback: outcome.rollback }),
+      })
+    }
     return outcome
   }
   const run = (work: Promise<Outcome>, done: string): Promise<Outcome> => work.then(outcome => report(outcome, done))

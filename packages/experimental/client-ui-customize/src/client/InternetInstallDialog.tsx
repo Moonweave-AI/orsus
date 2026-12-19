@@ -262,12 +262,13 @@ function readInspectionPreview(value: unknown): ExtensionInspectionPreview | und
  * @returns modal dialog element.
  */
 export function AddFromInternetDialog({
-  t, onClose, onInspect, onInstall,
+  t, onClose, onInspect, onInstall, onOpenInbox,
 }: {
   readonly t: CustomizeT
   readonly onClose: () => void
   readonly onInspect: (source: string) => Promise<Outcome>
   readonly onInstall: (input: UniversalExtensionInstallInput) => Promise<Outcome>
+  readonly onOpenInbox?: ((draftId?: string) => void) | undefined
 }): ReactNode {
   const [source, setSource] = useState('')
   const [customName, setCustomName] = useState('')
@@ -277,7 +278,7 @@ export function AddFromInternetDialog({
   const [preview, setPreview] = useState<ExtensionInspectionPreview | null>(null)
   const [inspecting, setInspecting] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failure, setFailure] = useState<Extract<Outcome, { readonly ok: false }> | null>(null)
 
   const heuristicTrack = useMemo(() => quickDetectExtensionTrack(source), [source])
   const effectiveTrack = preview?.track ?? heuristicTrack
@@ -285,23 +286,23 @@ export function AddFromInternetDialog({
 
   useEffect(() => {
     setPreview(null)
-    setError(null)
+    setFailure(null)
   }, [source])
 
   const runInspect = (): void => {
     const trimmed = source.trim()
     if (trimmed === '' || inspecting || busy) return
     setInspecting(true)
-    setError(null)
+    setFailure(null)
     void onInspect(trimmed).then((outcome) => {
       setInspecting(false)
       if (!outcome.ok) {
-        setError(t(outcome.key))
+        setFailure(outcome)
         return
       }
       const parsed = readInspectionPreview(outcome.value)
       if (parsed === undefined) {
-        setError(t('reason.extension.invalid-source'))
+        setFailure({ ok: false, key: 'reason.extension.invalid-source' })
         return
       }
       setPreview(parsed)
@@ -320,7 +321,7 @@ export function AddFromInternetDialog({
   const submit = (): void => {
     if (!valid) return
     setBusy(true)
-    setError(null)
+    setFailure(null)
     const env = envRowsToRecord(envRows)
     const trimmedCwd = cwd.trim()
     const trimmedName = customName.trim()
@@ -334,9 +335,24 @@ export function AddFromInternetDialog({
     void onInstall(payload).then((outcome) => {
       setBusy(false)
       if (outcome.ok) onClose()
-      else setError(t(outcome.key))
+      else setFailure(outcome)
     })
   }
+
+  const runRollback = (): void => {
+    const rollback = failure?.rollback
+    if (rollback === undefined || busy || inspecting) return
+    setBusy(true)
+    void rollback().then((outcome) => {
+      setBusy(false)
+      if (outcome.ok) setFailure(null)
+      else setFailure(outcome)
+    })
+  }
+
+  const needsApproval = failure !== null && (failure.key === 'reason.CAPABILITY_APPROVAL_REQUIRED' || failure.key === 'reason.pending')
+  const digestMismatch = failure?.key === 'reason.CAPABILITY_DIGEST_MISMATCH'
+  const showRetry = failure !== null && !digestMismatch && (failure.retryable === true || needsApproval)
 
   return (
     <Dialog
@@ -359,10 +375,25 @@ export function AddFromInternetDialog({
       )}
     >
       <div className={css.form}>
-        {error !== null && (
+        {failure !== null && (
           <div className={css.banner} data-v="danger" role="alert">
             <I icon={IconWarningTriangleOutlineRegular} size={14} />
-            <span>{error}</span>
+            <span>{t(failure.key)}</span>
+            {failure.draftId !== undefined && <Badge v="outline">{t('pendingDraftRef', { id: failure.draftId })}</Badge>}
+            {needsApproval && (
+              onOpenInbox !== undefined
+                ? <Button size="xs" v="secondary" onClick={() => { onOpenInbox(failure.draftId) }}>{t('openInboxAction')}</Button>
+                : <span className={css.caption}>{t('openInboxHint')}</span>
+            )}
+            {digestMismatch && (
+              <Button size="xs" v="secondary" disabled={inspecting || busy} onClick={runInspect}>{t('reinspectSource')}</Button>
+            )}
+            {showRetry && (
+              <Button size="xs" v="secondary" disabled={!valid || inspecting} onClick={submit}>{t('retry')}</Button>
+            )}
+            {failure.rollback !== undefined && (
+              <Button size="xs" v="secondary" disabled={busy || inspecting} onClick={runRollback}>{t('rollbackAction')}</Button>
+            )}
           </div>
         )}
         <kit.Field label={t('addFromInternetInputLabel')}>
@@ -411,6 +442,7 @@ export function AddFromInternetDialog({
                 ))}
               </div>
             )}
+            <div className={css.caption}>{t('previewZeroExecHint')}</div>
           </div>
         )}
         <kit.Field label={t('detectedTargetName')}>
