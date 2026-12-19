@@ -198,18 +198,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-goal/src/client/GoalBar.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-goal/src/client/GoalCommandInputView.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-input-trigger/src/client/MenuView.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-scrollbar-thumb-border, --dsh-scrollbar-track-margin) pending Z01 retirement',
@@ -249,36 +237,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-plan/src/client/PlanModeControl.module.css',
     deleteInTask: 'L03',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L03',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-schedule/src/client/PickerPopover.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-schedule/src/client/ScheduleCatalogAction.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-schedule/src/client/ScheduleEditor.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-schedule/src/client/TaskManagerPage.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-schedule/src/client/TaskMenu.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
   },
   {
     rule: 'U0-G04',
@@ -636,12 +594,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-goals-dashboards/src/goals/Goals.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/home/GuidedTourModal.module.css',
     deleteInTask: 'L08',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
@@ -690,12 +642,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-work/src/client/projects/projects.module.css',
-    deleteInTask: 'W02',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W02',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/session-inspector/src/client/views/inspector.module.css',
     deleteInTask: 'L03',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L03',
@@ -735,12 +681,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'duplicate-writer:packages/experimental/workspace-work/src/automations.ts',
     deleteInTask: 'W04',
     reason: 'duplicate or legacy automation writer (B07 cap.work.automations-and-customize)',
-  },
-  {
-    rule: 'U0-G06',
-    key: 'duplicate-writer:packages/experimental/workspace-work/src/legacy-space-reconcile.ts',
-    deleteInTask: 'W02',
-    reason: 'legacy space reconcile writer (B07 cap.work.space-and-objects)',
   },
   {
     rule: 'U0-G08',

@@ -4,15 +4,7 @@
 
 .dock {
   box-sizing: border-box;
-  width: calc(
-    100% -
-    var(--dsh-composer-side-clearance) -
-    var(--dsh-composer-side-clearance) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset) -
-    var(--dsh-composer-dock-inset)
-  );
+  width: calc(100% - 64px);
   margin: 0 auto;
 }
 
@@ -24,7 +16,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: calc(var(--dsh-composer-card-max-width) - 4 * var(--dsh-composer-dock-inset));
+  max-width: 920px;
   height: 36px;
   margin: 0 auto;
   padding: 4px 5px 4px 12px;
@@ -91,8 +83,7 @@
   min-height: 36px;
   align-items: flex-end;
   /* The editor scrolls inside this elevated menu-surface strip. */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
 }
 
 /* ---- Icon actions ---- */
@@ -153,15 +144,15 @@
 }
 
 .bar .goalGlyph {
-  color: var(--dsx-agent);
+  color: var(--dsw-agent-fg);
 }
 
 .bar:is([data-state='paused'], [data-activation='disarmed']) .goalGlyph {
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
 }
 
 .bar[data-state='complete'] .goalGlyph {
-  color: var(--dsx-success);
+  color: var(--dsw-success-fg);
 }
 
 .main {
@@ -172,32 +163,32 @@
 }
 
 .main .objective {
-  font: var(--dsx-type-ui);
-  color: var(--dsx-text-1);
+  font: var(--dsw-type-label);
+  color: var(--dsw-text-1);
 }
 
 .bar[data-state='complete'] .objective {
   text-decoration: line-through;
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
 }
 
 .main .rounds {
   gap: 8px;
-  font: var(--dsx-type-meta);
+  font: var(--dsw-type-caption);
   flex-wrap: wrap;
 }
 
 .main .rounds .label {
-  color: var(--dsx-agent);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-agent-fg);
+  font: var(--dsw-type-caption);
 }
 
 .bar:is([data-state='paused'], [data-activation='disarmed'], [data-state='blocked']) .rounds .label {
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
 }
 
 .bar[data-state='complete'] .rounds .label {
-  color: var(--dsx-success);
+  color: var(--dsw-success-fg);
 }
 
 .main progress {

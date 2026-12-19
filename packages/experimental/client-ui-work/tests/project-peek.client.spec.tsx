@@ -137,7 +137,7 @@ describe('ProjectPeek, bi-directional Goals, active task counts, and deep links 
     expect(within(taskDrawer).getByText('CAN-2')).toBeTruthy()
   })
 
-  it('exposes uiWorkOpenProject and handles dsh:open-project custom events in client entry', async () => {
+  it('exposes uiWorkOpenProject in client entry', async () => {
     const ctx = new Context()
     const registered: { slot: { name: string; inject?: () => Record<string, unknown> } }[] = []
     ctx.provide('slots', {
@@ -165,9 +165,6 @@ describe('ProjectPeek, bi-directional Goals, active task counts, and deep links 
     expect(ctx.uiWorkOpenProject?.('launch')).toBe(true)
     expect(selectPanel).toHaveBeenCalledWith(PROJECTS_PANEL)
     expect(opened).toEqual(['launch'])
-
-    window.dispatchEvent(new CustomEvent('dsh:open-project', { detail: { projectId: 'kb' } }))
-    expect(opened).toEqual(['launch', 'kb'])
     unsub()
     await ctx.fiber.dispose()
   })

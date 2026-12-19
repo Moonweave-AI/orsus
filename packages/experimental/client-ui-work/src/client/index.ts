@@ -128,25 +128,6 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
   ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')
   ctx.effect(() => ctx.provide('uiWorkOpenProject', (projectId: string) => { focusProject(projectId); return true }), 'client-ui-work: open project trigger')
-  ctx.effect(() => {
-    if (typeof window === 'undefined') return () => {}
-    const onOpenProjectEvent = (event: Event): void => {
-      const detail = (event as CustomEvent<{ readonly projectId?: unknown } | null | undefined>).detail
-      if (typeof detail?.projectId === 'string' && detail.projectId.trim() !== '') {
-        focusProject(detail.projectId.trim())
-      }
-    }
-    const checkHash = (): void => {
-      const match = /^#\/projects\/project\/([^/?#]+)$/u.exec(window.location.hash)
-      if (match?.[1] !== undefined) focusProject(decodeURIComponent(match[1]))
-    }
-    window.addEventListener('dsh:open-project', onOpenProjectEvent)
-    window.addEventListener('hashchange', checkHash)
-    return () => {
-      window.removeEventListener('dsh:open-project', onOpenProjectEvent)
-      window.removeEventListener('hashchange', checkHash)
-    }
-  }, 'client-ui-work: project deep-link listener')
   let activeProject: string | null = null
   const resetEpoch = createSnapshotStore(0)
   const readDocWeekStartsSunday = (): boolean => (

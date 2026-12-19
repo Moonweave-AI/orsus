@@ -73,6 +73,35 @@ export function computeTaskBlocked(
   return false
 }
 
+/**
+ * Reject self-dependencies and transitive `blockedBy` cycles within one Space.
+ * @param taskId - task being created or updated.
+ * @param blockedBy - proposed blocker task ids for `taskId`.
+ * @param lookupTask - resolver returning a task record by id in the same Space.
+ * @throws WorkspaceActionInvalid `task.dependency-cycle` when `blockedBy` introduces a cycle.
+ */
+export function assertNoTaskDependencyCycle(
+  taskId: string,
+  blockedBy: readonly string[] | undefined,
+  lookupTask: (id: string) => TaskRecord | undefined,
+): void {
+  if (blockedBy === undefined || blockedBy.length === 0) return
+  const visited = new Set<string>()
+  const queue: string[] = [...blockedBy]
+  while (queue.length > 0) {
+    const current = queue.shift()
+    if (current === undefined) continue
+    if (current === taskId) {
+      throw new WorkspaceActionInvalid({ key: 'task.dependency-cycle', params: { id: taskId } })
+    }
+    if (visited.has(current)) continue
+    visited.add(current)
+    const upstream = lookupTask(current)
+    if (upstream?.trashed === true || upstream?.blockedBy === undefined) continue
+    for (const next of upstream.blockedBy) queue.push(next)
+  }
+}
+
 function normalizePersonRef(
   resolvePersonId: ResolvePersonIdPort | undefined,
   spaceId: string,
@@ -437,6 +466,7 @@ export function registerTasks(
         const next = named ?? (counter?.rev ?? 0) + 1
         const key = input.id ?? `CAN-${next}`
         if (scopedTable(domain.table('task'), actor.spaceId).get(key) !== undefined) throw new WorkspaceActionInvalid({ key: 'task.exists' })
+        assertNoTaskDependencyCycle(key, input.blockedBy, id => ACCESS.task.get(domain, actor.spaceId, id))
         const normalizedAssignee = typeof input.assignee === 'string'
           ? normalizePersonRef(resolvePersonId, actor.spaceId, input.assignee)
           : (input.assignee ?? null)
@@ -516,6 +546,9 @@ export function registerTasks(
           ? { ...input.patch, assignee: normalizePersonRef(resolvePersonId, actor.spaceId, input.patch.assignee) }
           : input.patch
         const patched = applyPatch(before, normalizedPatch, ['assignee', 'start', 'due'])
+        if (normalizedPatch.blockedBy !== undefined) {
+          assertNoTaskDependencyCycle(before.id, patched.blockedBy, id => ACCESS.task.get(domain, actor.spaceId, id))
+        }
         const lookupWithPatched = (id: string): TaskRecord | undefined =>
           id === before.id ? patched : ACCESS.task.get(domain, actor.spaceId, id)
         let recomputedBlocked = patched.blocked

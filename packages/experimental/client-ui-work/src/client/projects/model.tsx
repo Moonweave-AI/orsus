@@ -554,6 +554,8 @@ export function storeResultError(result: Exclude<StoreResult, { ok: true }>, t: 
         return t('err.projectDuplicate')
       case 'task.exists':
         return t('err.taskExists')
+      case 'task.dependency-cycle':
+        return t('err.taskDependencyCycle')
       case 'work.changed':
         return t('err.workChanged')
       default:
