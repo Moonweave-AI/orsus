@@ -25,6 +25,7 @@ export interface BusHarness {
   inbox: NewInboxItem[]
   running: Set<string>
   failOpen: Map<string, unknown>
+  archived: Set<string>
   circles: Map<string, readonly MemberRef[]>
   coordinator: MemberRef | undefined
   owner: MemberRef | undefined
@@ -50,9 +51,11 @@ export async function setup(options: {
   const inbox: NewInboxItem[] = []
   const running = new Set<string>()
   const failOpen = new Map<string, unknown>()
+  const archived = new Set<string>()
   const circles = new Map<string, readonly MemberRef[]>()
   const sessions = new Map<string, ResidentIdType>()
   const residents = {
+    get: (id: ResidentIdType) => (archived.has(id) ? { id, state: 'archived' as const } : { id, state: 'active' as const }),
     openThread: (id: ResidentIdType, topic: ReturnType<typeof TopicKey>) => {
       topics.push({ id, topic })
       const failure = failOpen.get(id)
@@ -95,7 +98,7 @@ export async function setup(options: {
   const bus = ctx.agentBus
   const harness: BusHarness = {
     ctx, clock, bus, agentA, agentB, agentC, human,
-    steered, followups, topics, inbox, running, failOpen, circles,
+    steered, followups, topics, inbox, running, failOpen, archived, circles,
     coordinator: undefined,
     owner: human,
     sessions,

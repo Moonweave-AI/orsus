@@ -754,6 +754,11 @@ function registerAgentActions(
     autonomy: sk.optional(autonomyField()),
   })
   const renameAgentInput = sk.object({ id: agentIdField, name: agentNameField })
+  const copyAgentInput = sk.object({
+    sourceId: sk.entityRef(PERSON_KIND, { aliases: ['from', 'id', 'agentId'] }),
+    name: agentNameField,
+    id: sk.optional(sk.string({ min: 1 })),
+  })
   const updateAgentInput = sk.patchEnvelope(
     { id: agentIdField },
     {
@@ -923,6 +928,7 @@ function registerAgentActions(
         requireManager(ctx, actor)
         const before = ownAgent(ctx, input.id, actor)
         if (next !== undefined && sameName(ctx, actor, next, before.id)) throw invalid('agent.name-taken', { name: next })
+        if (paused !== undefined && before.state === 'archived') throw invalid('agent.already-retired', { name: before.name })
         if (roleId !== undefined && roleId !== null) requireAssignableRole(ctx, roleId, actor.spaceId)
         const prior = before.charter.capabilities
         const priorRoleId = heldRole(ctx, { kind: 'agent', resident: before.id }, actor.spaceId)
@@ -995,6 +1001,9 @@ function registerAgentActions(
         const before = ownAgent(ctx, input.id, actor)
         if (input.name !== undefined && sameName(ctx, actor, input.name, before.id)) {
           throw invalid('agent.name-taken', { name: input.name })
+        }
+        if (input.paused !== undefined && before.state === 'archived') {
+          throw invalid('agent.already-retired', { name: before.name })
         }
         if (input.roleId !== undefined && input.roleId !== null) {
           requireAssignableRole(ctx, input.roleId, actor.spaceId)
@@ -1287,6 +1296,94 @@ function registerAgentActions(
         }
       },
     }),
+    workspace.registerAction('copyAgent', {
+      authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
+      summary: 'Clone an active agent configuration into a new identity without copying credentials, scopes, private memory, sessions, allowances, or role seats.',
+      input: copyAgentInput,
+      plan(input, actor) {
+        requireManager(ctx, actor)
+        const source = ownAgent(ctx, input.sourceId, actor)
+        if (scopedTable(domain.table('purged'), actor.spaceId).get(source.id) !== undefined) {
+          throw invalid('person.not-found', { id: input.sourceId })
+        }
+        if (source.state === 'archived') throw invalid('agent.already-retired', { name: source.name })
+        if (sameName(ctx, actor, input.name)) throw invalid('agent.name-taken', { name: input.name })
+        const sourcePerms: Record<string, LabLevel> = source.charter.capabilities === undefined
+          ? {}
+          : { ...resolvePluginPermissions(source.charter.capabilities) }
+        const sourceProfile = scopedTable(domain.table('profile'), actor.spaceId).get(source.id)
+        if (actor.kind === 'agent') {
+          for (const [plugin, level] of Object.entries(sourcePerms)) {
+            if (ACCESS_RANK[level] > actorPluginRank(ctx, domain, actor, plugin, catalog)) {
+              throw forbidden('access.exceed-creator', target(input.name, input.name))
+            }
+          }
+          if (sourceProfile?.agentsPerm !== undefined
+            && ACCESS_RANK[sourceProfile.agentsPerm] > actorPluginRank(ctx, domain, actor, 'agents', catalog)) {
+            throw forbidden('access.exceed-creator', target(input.name, input.name))
+          }
+        }
+        const copiedProfile = {
+          ...profilePatchOf({
+            about: sourceProfile?.about,
+            avatar: sourceProfile?.avatar,
+            title: sourceProfile?.title,
+            duties: sourceProfile?.duties,
+            reportsTo: sourceProfile?.reportsTo,
+            harnessId: sourceProfile?.harnessId,
+          }),
+          createdBy: actor.id,
+          ...(actor.kind === 'human' && sourceProfile?.autonomy !== undefined ? { autonomy: sourceProfile.autonomy } : {}),
+          ...(sourceProfile?.agentsPerm === undefined ? {} : { agentsPerm: sourceProfile.agentsPerm }),
+        }
+        const copiedModel = source.charter.capabilities?.model.trim() || settings.defaultAgentModel.trim() || defaultModelFromHost(ctx)
+        if (copiedModel === undefined && !hasConfiguredLlmProvider(ctx)) throw invalid('agent.model-required')
+        const copiedPerms = pluginPermissions(sourcePerms, actor.kind)
+        const baseRequest = {
+          requestId: input.id ?? randomUUID(),
+          name: input.name,
+          systemPrompt: source.charter.capabilities?.systemPrompt ?? '',
+          pluginPermissions: copiedPerms,
+        }
+        const minted = { id: baseRequest.requestId }
+        return {
+          get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: input.name } },
+          text: { key: 'people.agent-created', params: { name: input.name } },
+          ask: { key: 'people.agent-create-ask', params: { name: input.name } },
+          async apply() {
+            const resolvedModel = copiedModel ?? await firstAvailableLlmModel(ctx)
+            if (resolvedModel === undefined) throw invalid('agent.model-required')
+            const resolvedPermissions = await clampPluginPermissionsToHost(ctx, baseRequest.pluginPermissions)
+            const request: CreateAgentRequest = { ...baseRequest, model: resolvedModel, pluginPermissions: resolvedPermissions }
+            const createKey = scopedKey(actor.spaceId, `__creating__:${baseRequest.requestId}`)
+            inFlightPersons?.add(createKey)
+            let personKey: string | undefined
+            try {
+              const result = await translate(() => lifecycleFor(ctx, actor).create(request))
+              minted.id = result.residentId
+              personKey = scopedKey(actor.spaceId, minted.id)
+              inFlightPersons?.add(personKey)
+            } finally {
+              inFlightPersons?.delete(createKey)
+            }
+            try {
+              return await apply(ctx, domain, minted.id, actor, async () => {
+                // Never clone credentials, charter scopes, private memory, sessions, allowances, role seats, or paused state.
+                await writeProfile(domain, actor.spaceId, minted.id, copiedProfile)
+                const created = ctx.residents.get(ResidentId(minted.id)) as ResidentView
+                const targetAutonomy = actor.kind === 'human' && sourceProfile?.autonomy !== undefined
+                  ? sourceProfile.autonomy
+                  : defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy)
+                await alignCharter(ctx, created, targetAutonomy, actor)
+              }, catalog, inFlightPersons)
+            } finally {
+              inFlightPersons?.delete(personKey)
+            }
+          },
+          inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
+        }
+      },
+    }),
     workspace.registerAction('retireAgent', {
       authority: 'sensitive', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
       summary: 'Retire an active resident agent and optionally reassign its holdings.',
@@ -1575,6 +1672,9 @@ function registerMemberActions(ctx: PeopleContext, domain: PeopleDomain): Array<
       input: updateMemberInput,
       plan(input, actor) {
         const { name: next, about, avatar, title, email, duties, role, roleId } = input.patch
+        if (actor.kind === 'agent' && role !== undefined) {
+          throw forbidden('settings.agent-change', { kind: PERSON_KIND, id: EntityId(input.id) })
+        }
         requireManager(ctx, actor)
         const before = ownActiveMember(input.id, actor)
         if (roleId !== undefined && roleId !== null) requireAssignableRole(ctx, roleId, actor.spaceId)
