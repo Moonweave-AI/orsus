@@ -332,7 +332,6 @@ flowchart TD
     pkg_experimental_messages_profile["experimental-messages-profile"]
     pkg_experimental_objectives["experimental-objectives"]
     pkg_experimental_org["experimental-org"]
-    pkg_experimental_org_profile["experimental-org-profile"]
     pkg_experimental_org_system_profile["experimental-org-system-profile"]
     pkg_experimental_otel_genai["experimental-otel-genai"]
     pkg_experimental_pack_ai_research["experimental-pack-ai-research"]
@@ -2376,7 +2375,6 @@ flowchart TD
 | [`experimental-memory-models`](../packages/experimental/memory-models) | `experimental` | — |
 | [`experimental-memory-pg`](../packages/experimental/memory-pg) | `experimental` | — |
 | [`experimental-messages-profile`](../packages/experimental/messages-profile) | `experimental` | — |
-| [`experimental-org-profile`](../packages/experimental/org-profile) | `experimental` | — |
 | [`experimental-org-system-profile`](../packages/experimental/org-system-profile) | `experimental` | — |
 | [`experimental-plugin-market-bundle`](../packages/experimental/plugin-market-bundle) | `experimental` | — |
 | [`experimental-ralph-bundle`](../packages/experimental/ralph-bundle) | `experimental` | — |

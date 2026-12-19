@@ -4723,7 +4723,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
   })
 }
 
-/** Named Cordis plugin bundle ready for `org-profile` and `org-system-profile` `cordis.patch.yml`. */
+/** Named Cordis plugin bundle ready for `org-system-profile` `cordis.patch.yml`. */
 export const OrsusMemoryEnginePlugin = {
   name,
   inject,

@@ -123,7 +123,6 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-messages-profile',
       '@moonweaveai/orsus-experimental-messages',
       '@moonweaveai/orsus-experimental-objectives',
-      '@moonweaveai/orsus-experimental-org-profile',
       '@moonweaveai/orsus-experimental-org-system-profile',
       '@moonweaveai/orsus-experimental-org',
       '@moonweaveai/orsus-experimental-otel-genai',

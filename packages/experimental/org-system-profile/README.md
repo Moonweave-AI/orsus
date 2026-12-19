@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It repeats every row of [`org-profile`](../org-profile/README.md) and adds the Host services for organization, workforce enforcement, duties, objectives, automations, Space chat, and the bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no agent is created without a human, and no HTTP host is reachable from an automation.
+`dsh-experimental-org-system-profile` adds the whole [organization system](../org/README.md) to an initialized Web or Desktop profile with one `dsh plugin add`. It mounts the resident stack together with the Host services for organization, workforce enforcement, duties, objectives, automations, Space chat, and the bus tools. It also mounts the Web pages: Home, Inbox, Planner, Org, Residents, Chat, Knowledge, the command palette, and Goals, Dashboards, and Automations. Defaults are conservative: no agent is created without a human, and no HTTP host is reachable from an automation.
 
 ## Table of Contents
 
@@ -33,7 +33,7 @@ The automation rule creator uses a dedicated persona to draft the event, conditi
 
 ### Install into a profile
 
-Remove `@moonweaveai/orsus-experimental-org-profile` first when the profile has it: this bundle repeats its rows, so the row ids collide. Then add the bundle to an initialized Web or Desktop profile and start it:
+Add the bundle to an initialized Web or Desktop profile and start it:
 
 ```sh
 dsh plugin --profile web add @moonweaveai/orsus-experimental-org-system-profile
@@ -62,7 +62,7 @@ A bundle patch carries no per-user values, so the bundle reads these variables w
 
 | Rows | Packages | Role |
 |---|---|---|
-| `resident`, `autonomy`, `human-inbox`, `memory-pipeline`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`org-profile`](../org-profile/README.md) rows. `autonomy` also sets `verifyHumanPrompts` | Residents, memory with profile-local legacy discovery, human approvals, and the profile controller. |
+| `resident`, `autonomy`, `human-inbox`, `memory-pipeline`, `tool-memory`, `tool-resident`, `space-peer-auth`, `resident-profile-controller` | [`resident`](../resident/README.md), [`autonomy`](../autonomy/README.md), [`human-inbox`](../human-inbox/README.md), [`memory-pipeline`](../memory-pipeline/README.md), [`tool-memory`](../tool-memory/README.md), [`tool-resident`](../tool-resident/README.md), [`space-peer-auth`](../space-peer-auth/README.md), [`resident-profile-controller`](../resident-profile-controller/README.md) | Residents, memory with profile-local legacy discovery, human approvals (`verifyHumanPrompts` enabled), and the profile controller. |
 | `org`, `workforce` | [`org`](../org/README.md), [`workforce`](../workforce/README.md) | Circles and roles; admission, credential grants, and access revocation over stored lifecycle records. `workforce` lists `ORSUS_API_KEY` as readable by residents without a grant; every other credential needs a grant. |
 | `duty` | [`duty`](../duty/README.md) | Event admission for residents. Heartbeat every 60 minutes, at most 100 activations a day across residents, 2 open threads per resident, 14 digest-only days. |
 | `objectives` | [`objectives`](../objectives/README.md) | Shared objectives. |
@@ -90,13 +90,13 @@ On this tree the sidebar navigation gains Home, Inbox, Planner, and Chat rows an
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows are listed after the services they inject, so a reader sees the dependency order; Cordis starts each row when its injected services exist. Rows whose services come from the Web application (`space-peer-auth`, `resident-profile-controller`, the Space-bound pages) stay pending on a profile without them, such as `headless`. A client package shares one row between its Host controller and its browser entry, and each page row mounts a generated Remote before it registers its page. The test [`profile.spec.ts`](tests/profile.spec.ts) keeps the `org-profile` rows identical, validates every row's resolved config against its package schema with and without the environment settings, and checks the order.
+The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows are listed after the services they inject, so a reader sees the dependency order; Cordis starts each row when its injected services exist. Rows whose services come from the Web application (`space-peer-auth`, `resident-profile-controller`, the Space-bound pages) stay pending on a profile without them, such as `headless`. A client package shares one row between its Host controller and its browser entry, and each page row mounts a generated Remote before it registers its page. The test [`profile.spec.ts`](tests/profile.spec.ts) checks the resident-stack rows and order, and validates every row's resolved config against its package schema with and without the environment settings.
 
 | File | Role |
 |---|---|
 | [`cordis.patch.yml`](cordis.patch.yml) | Ordered patch over `dsh-base` and `dsh-web-app` |
 | [`src/index.ts`](src/index.ts) | Empty module entry; the patch is the runtime content |
-| [`tests/profile.spec.ts`](tests/profile.spec.ts) | Row order, parity with `org-profile`, config validation, conservative limits |
+| [`tests/profile.spec.ts`](tests/profile.spec.ts) | Row order, resident-stack composition, config validation, conservative limits |
 
 </details>
 
@@ -106,7 +106,6 @@ The package's runtime content is [`cordis.patch.yml`](cordis.patch.yml). Rows ar
 ## Further Exploration
 
 - [Experimental packages](../README.md) — incubation status and publication policy.
-- [Org profile](../org-profile/README.md) — the resident layer this bundle repeats.
 - [Duty](../duty/README.md) — event admission and the triage model.
 - [Watchdog](../watchdog/README.md) — credential setup for the Host side.
 - [Web application bundle](../../bundle/web-app/README.md) — the profile layer this patch extends.
@@ -127,7 +126,6 @@ The bundle adds no request tokens by itself; the mounted packages add their tool
 - **Opt-in only** — the package is not part of the installation's bundled set and no shipped profile enables it.
 - **Goals pages need a Space** — A loopback Host persists its first unambiguous, owner-authorized Space. Archiving it suspends access. An explicit `ORSUS_ORG_SPACE_ID` selects the Space for a shared Host.
 - **Web profile required** — Space and Connection come from the Web application bundle.
-- **Replaces `org-profile`** — the two bundles cannot be selected together.
 
 <a id="dev-note"></a>
 ### Dev Note

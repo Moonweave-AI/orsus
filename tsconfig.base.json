@@ -543,7 +543,6 @@
       "@moonweaveai/orsus-experimental-webworker-packer": ["./packages/experimental/webworker-packer/src"],
       "@moonweaveai/orsus-experimental-inspector": ["./packages/experimental/inspector/src"],
       "@moonweaveai/orsus-experimental-inspector-profile": ["./packages/experimental/inspector-profile/src"],
-      "@moonweaveai/orsus-experimental-org-profile": ["./packages/experimental/org-profile/src"],
       "@moonweaveai/orsus-experimental-org-system-profile": ["./packages/experimental/org-system-profile/src"],
       "@moonweaveai/orsus-experimental-session-inspector": ["./packages/experimental/session-inspector/src"],
       "@moonweaveai/orsus-experimental-session-inspector/client": ["./packages/experimental/session-inspector/src/client/index.ts"],
