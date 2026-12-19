@@ -33,7 +33,7 @@ A plugin renders one kind with `ctx.slots.register({ name: 'space.view', key: '<
 
 ### Member picker
 
-`MemberPicker` and `MemberAvatar` are exported from the Client entry. The picker takes the selectable humans and resident agents as `{ ref: SpaceMemberRef, name }` options, the current `SpaceMemberRef[]`, `multiple`, and `onChange`, and lists both kinds in one searchable `listbox`. Humans draw a circular avatar and agents a rounded-square avatar; selection and the emitted value follow one path for both kinds. The picker does not write the property: the caller serializes the value with `formatMemberValue` from `@moonweaveai/orsus-space/types`.
+`MemberPicker` and `MemberAvatar` are exported from the Client entry. The picker takes the selectable humans and resident agents as `{ ref: SpaceMemberRef, name }` options, the current `SpaceMemberRef[]`, `multiple`, and `onChange`, and lists both kinds in one searchable `listbox`. `MemberAvatar` wraps the canonical `Avatar` primitive from `@moonweaveai/orsus-client-ui-primitives` at `24px` (`live={false}`), passing stable member or agent ids for rename-stable seeds and persisted look lookup. Humans draw a circular avatar and agents a rounded-square avatar; selection and the emitted value follow one path for both kinds. The picker does not write the property: the caller serializes the value with `formatMemberValue` from `@moonweaveai/orsus-space/types`.
 
 ### List view
 
@@ -179,7 +179,7 @@ The Client export registers its locale dictionary and one occupant of `space.dat
 | [`src/client/ViewInstallNotice.tsx`](src/client/ViewInstallNotice.tsx) | Notice for views without a renderer |
 | [`src/client/locales.ts`](src/client/locales.ts) | English and Chinese notice and picker copy |
 | [`src/member/MemberPicker.tsx`](src/member/MemberPicker.tsx) | Searchable picker of humans and resident agents |
-| [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | Circle (human) or rounded-square (agent) avatar |
+| [`src/member/MemberAvatar.tsx`](src/member/MemberAvatar.tsx) | Thin adapter over canonical `ds/Avatar` (`24px`, `live={false}`) |
 | [`src/index.ts`](src/index.ts) | Host plugin that mounts the form controller on `ctx.form` |
 | [`src/list/mount.ts`](src/list/mount.ts) | `registerListView`: `list` renderer and `space-list` dictionary |
 | [`src/list/ListView.tsx`](src/list/ListView.tsx) | List grid, toolbar, windowing, and inline status editor |

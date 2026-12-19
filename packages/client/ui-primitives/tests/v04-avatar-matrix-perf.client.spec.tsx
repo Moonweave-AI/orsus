@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+/** V04 40-avatar render performance, 16..96px / 1x..3x DPR matrix, and rename-stable seed checks. */
+import { act, cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Avatar, kit } from '../src/index.ts'
+
+const SIZES = [16, 20, 24, 28, 32, 40, 48, 56, 72, 96] as const
+const DPRS = [1, 2, 3] as const
+const ROSTER_40 = Array.from({ length: 40 }, (_, index) => {
+  const shape = kit.BOT_PRESETS[index % kit.BOT_PRESETS.length]!.id
+  const color = kit.BOT_COLOR_PRESETS[index % kit.BOT_COLOR_PRESETS.length]!.id
+  return {
+    id: `seat-${String(index + 1).padStart(2, '0')}`,
+    name: `Seat ${String(index + 1)}`,
+    avatar: kit.encodeBotAvatar(shape, color),
+  }
+})
+
+afterEach(() => {
+  cleanup()
+  for (const seat of ROSTER_40) kit.setAgentLook(seat.id, undefined)
+  kit.setAgentLook('rename-probe', undefined)
+})
+
+describe('V04 avatar matrix and 40-seat static render budget', () => {
+  it('renders 40 static avatars cleanly across 16..96px and simulated 1x..3x DPRs', () => {
+    const originalDpr = window.devicePixelRatio
+    const timingsMs: Record<string, number> = {}
+    try {
+      for (const dpr of DPRS) {
+        Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: dpr })
+        for (const size of SIZES) {
+          const t0 = performance.now()
+          const { container, unmount } = render(
+            <div>
+              {ROSTER_40.map(seat => (
+                <Avatar
+                  key={seat.id}
+                  kind="agent"
+                  agentId={seat.id}
+                  name={seat.name}
+                  avatar={seat.avatar}
+                  size={size}
+                  live={false}
+                />
+              ))}
+            </div>,
+          )
+          const elapsed = performance.now() - t0
+          timingsMs[`${size}px@${dpr}x`] = Number(elapsed.toFixed(2))
+          const nodes = container.querySelectorAll('[data-kind="agent"]')
+          expect(nodes).toHaveLength(40)
+          expect(container.querySelectorAll('[data-live="true"]')).toHaveLength(0)
+          for (const node of nodes) {
+            expect(node.getAttribute('data-size')).toBe(String(size))
+            const svg = node.querySelector('svg')
+            expect(svg).not.toBeNull()
+            expect(svg?.getAttribute('width')).toBe(String(Math.round(size * 0.86)))
+            expect(svg?.getAttribute('height')).toBe(String(Math.round(size * 0.86)))
+            expect(svg?.innerHTML ?? '').not.toContain('NaN')
+          }
+          expect(elapsed).toBeLessThan(2000)
+          unmount()
+        }
+      }
+      expect(Object.keys(timingsMs)).toHaveLength(SIZES.length * DPRS.length)
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: originalDpr })
+    }
+  })
+
+  it('keeps agent look identity stable across renames on Avatar and PersonAvatar', async () => {
+    const first = render(
+      <>
+        <Avatar kind="agent" agentId="rename-probe" name="Alpha" size={32} live={false} />
+        <kit.PersonAvatar kind="agent" id="rename-probe" name="Alpha" size={32} live={false} />
+      </>,
+    )
+    const beforeHtml = first.container.querySelector('[data-kind="agent"] svg')?.innerHTML
+    first.unmount()
+
+    const renamed = render(
+      <>
+        <Avatar kind="agent" agentId="rename-probe" name="Omega Renamed" size={32} live={false} />
+        <kit.PersonAvatar kind="agent" id="rename-probe" name="Omega Renamed" size={32} live={false} />
+      </>,
+    )
+    expect(renamed.container.querySelector('[data-kind="agent"] svg')?.innerHTML).toBe(beforeHtml)
+
+    await act(async () => {
+      kit.syncAgentLooks([{ id: 'rename-probe', avatar: 'visor:emerald' }])
+      await Promise.resolve()
+    })
+    expect(renamed.container.querySelector('[data-tinted="true"]')).not.toBeNull()
+  })
+})

@@ -62,7 +62,11 @@ export function MemberPicker({ t, options, value, multiple, onChange }: MemberPi
           return (
             <li key={key}>
               <button type="button" className={css.option} aria-pressed={selected.has(key)} onClick={() => { toggle(option.ref) }}>
-                <MemberAvatar kind={option.ref.kind} name={option.name} />
+                <MemberAvatar
+                  kind={option.ref.kind}
+                  name={option.name}
+                  {...(option.ref.kind === 'agent' ? { agentId: option.ref.resident } : { agentId: option.ref.principal })}
+                />
                 <span className={css.name}>{option.name}</span>
                 <span className={css.kind}>{t(option.ref.kind === 'human' ? 'member.kind.human' : 'member.kind.agent')}</span>
               </button>

@@ -75,25 +75,3 @@
   color: var(--dsw-alias-label-secondary);
   font-size: var(--dsw-font-size-13);
 }
-
-.avatar {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  background: var(--dsw-alias-bg-layer-2);
-  color: var(--dsw-alias-label-primary);
-  font-size: var(--dsw-font-size-12);
-  font-weight: 500;
-}
-
-.avatar[data-kind='human'] {
-  border-radius: 50%;
-  corner-shape: round;
-}
-
-.avatar[data-kind='agent'] {
-  border-radius: var(--dsw-radius-6);
-}

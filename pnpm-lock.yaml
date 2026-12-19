@@ -10590,6 +10590,9 @@ importers:
       '@moonweaveai/orsus-client-test-runtime':
         specifier: workspace:*
         version: link:../../test-support/client-runtime
+      '@moonweaveai/orsus-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
       '@moonweaveai/orsus-client-ui-renderer':
         specifier: workspace:*
         version: link:../../client/ui-renderer

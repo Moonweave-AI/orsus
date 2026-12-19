@@ -193,7 +193,11 @@ function subscribeReducedMotion(onChange: () => void): () => void {
   }
   return () => {}
 }
-function useReducedMotion(): boolean {
+/**
+ * Subscribe to the host `prefers-reduced-motion: reduce` media query.
+ * @returns true when the user prefers reduced motion.
+ */
+export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false)
 }
 
@@ -321,7 +325,7 @@ function useHeavySlot(wanted: boolean): boolean {
  * @param props - Agent id, optional forced activity, size, variant, animation toggle, children, and class name.
  * @returns Presence dot or wrapped ring element.
  */
-export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', animated = true, children, className }: { agentId?: string | undefined; activity?: Activity | undefined; size?: number | undefined; variant?: 'dot' | 'ring' | undefined; animated?: boolean | undefined; children?: ReactNode | undefined; className?: string | undefined }) {
+export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', animated = true, decorative = false, children, className }: { agentId?: string | undefined; activity?: Activity | undefined; size?: number | undefined; variant?: 'dot' | 'ring' | undefined; animated?: boolean | undefined; decorative?: boolean | undefined; children?: ReactNode | undefined; className?: string | undefined }) {
   const t = useLabT()
   const live = useAgentActivity(activity === undefined ? (agentId ?? '') : '')
   const a = activity ?? (agentId !== undefined && agentId !== '' ? live.activity : 'idle')
@@ -329,6 +333,7 @@ export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', an
   const ring: Ring = animated ? spec.ring : 'none'
   const st = { '--ps': `${size}px`, '--pc': spec.tone } as CSSProperties
   if (variant === 'ring') return <span className={cx(css.prsWrap, className)} style={st}>{children}<i className={css.prsRing} data-ring={ring} aria-hidden /></span>
+  if (decorative) return <i className={cx(css.prsDot, className)} data-ring={ring} data-act={a} style={st} aria-hidden="true" />
   return <i className={cx(css.prsDot, className)} data-ring={ring} data-act={a} style={st} role="img" aria-label={t(spec.labelKey)} />
 }
 
@@ -390,7 +395,7 @@ export function AgentAvatar({
   return (
     <span ref={rootRef} className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
-        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live ? spec.state : 'idle'} mood={live ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
+        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live || forced !== undefined ? spec.state : 'idle'} mood={live || forced !== undefined ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
       </span>
       {isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
       {presence && (
