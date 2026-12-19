@@ -1,4 +1,4 @@
-/* Production Memory Workspace stylesheet aligned strictly to canonical --dsw-* and --dsx-* tokens. */
+/* Production Memory Workspace stylesheet aligned strictly to canonical --dsw-* tokens. */
 
 .workspace {
   position: relative;
@@ -637,7 +637,7 @@
 }
 
 .menuItemDanger {
-  color: var(--dsx-danger);
+  color: var(--dsw-danger-fg);
 }
 
 .menuSep {
@@ -1620,7 +1620,7 @@
 }
 
 .actionBtnDanger {
-  color: var(--dsx-danger);
+  color: var(--dsw-danger-fg);
 }
 
 .actionRow {
@@ -2001,7 +2001,7 @@
 }
 
 .statusBadge[data-tone='error'] {
-  color: var(--dsx-danger);
+  color: var(--dsw-danger-fg);
 }
 
 .storageOption {

@@ -119,6 +119,7 @@ import {
   type Trust,
 } from '@moonweaveai/orsus-experimental-memory'
 import {
+  EMBEDDED_SCHEMA_VERSION,
   createEmbeddedMemoryStorage,
   type DurableEmbeddedTombstone,
   EmbeddedMemoryError,
@@ -2927,6 +2928,7 @@ interface EngineRuntimeController {
   prepareRecallAdmission(namespaces: readonly QualifiedNamespace[]): ProductRecallAdmission
   retainFact(write: MemoryWrite): Promise<EngineRetainReceipt>
   getRetainFlushHealth?(): EngineDoctorComponent
+  getLastRetainSuccessAt?(): string | undefined
   recordManualFlushOutcome?(scope: MemoryScope, sessionId: string, result: EngineFlushSessionResult): void
   getStorageUnavailableReason?(): string | undefined
   getStorageMode(): OrsusMemoryStorageMode
@@ -3485,9 +3487,10 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       return {
         status: 'not_ready',
         checkedAt: new Date().toISOString(),
+        raw_events_retained: false,
         database: { ready: false, detail: storageIssue },
         indexes: { ready: false, detail: 'Memory indexes are unavailable until storage opens.' },
-        models: { ready: false, degraded: true, detail: 'Memory model health has not been checked.' },
+        models: { ready: false, degraded: true, code: 'MODEL_UNAVAILABLE', detail: 'Memory model health has not been checked.' },
         ...(retainFlush === undefined ? {} : { retainFlush }),
       }
     }
@@ -3504,9 +3507,13 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const status = health.status === 'ready' && (retainFlush?.ready === false || migrationIssue !== undefined)
       ? 'degraded'
       : health.status
+    const modelsCode = health.components.models.code
+      ?? (!health.components.models.ready || health.components.models.degraded === true ? 'MODEL_UNAVAILABLE' : 'OK')
     return {
       status,
       checkedAt: health.checked_at,
+      raw_events_retained: health.raw_events_retained ?? health.components.database.ready,
+      ...(health.pending_derivation_jobs === undefined ? {} : { pending_derivation_jobs: health.pending_derivation_jobs }),
       database: {
         ready: health.components.database.ready,
         latencyMs: health.components.database.latency_ms,
@@ -3516,6 +3523,7 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
       models: {
         ready: health.components.models.ready,
         degraded: health.components.models.degraded,
+        code: modelsCode,
         detail: localDoctor !== null
           ? localDoctor.summary
           : (health.components.models.detail ?? (health.components.models.ready ? 'ready' : 'degraded')),
@@ -3720,8 +3728,25 @@ export class OrsusMemoryEngineServiceImpl implements OrsusMemoryEngineService {
     const embeddedPath = this.controller.getEmbeddedPath()
     const postgresHostDisplay = this.controller.getPostgresHostDisplay()
     const migration = this.controller.getMigrationStatus()
+    const pipelineConfig = this.controller.getStorageUnavailableReason?.() === undefined
+      ? this.controller.getPipeline().config
+      : undefined
+    const lastSuccessAt = this.controller.getLastRetainSuccessAt?.()
+    const modelStatus = doctor.models.code
+      ?? (!doctor.models.ready || doctor.models.degraded === true ? 'MODEL_UNAVAILABLE' : 'OK')
     return {
       storageMode,
+      engine_id: storageMode === 'postgres' ? 'orsus-memory-postgres' : 'orsus-memory-embedded',
+      ...(pipelineConfig === undefined ? {} : {
+        pipeline_version: pipelineConfig.pipeline_version,
+        schema_version: pipelineConfig.schema_version,
+        embedding_space_id: pipelineConfig.runtime.embedding_space_id,
+      }),
+      ...(storageMode === 'embedded' ? { storageSchemaVersion: EMBEDDED_SCHEMA_VERSION } : {}),
+      raw_events_retained: doctor.raw_events_retained ?? doctor.database.ready,
+      ...(doctor.pending_derivation_jobs === undefined ? {} : { pending_derivation_jobs: doctor.pending_derivation_jobs }),
+      ...(lastSuccessAt === undefined ? {} : { lastSuccessAt }),
+      model_status: modelStatus,
       ...(embeddedPath === undefined ? {} : { embeddedPath }),
       postgresConfigured: postgresHostDisplay !== undefined,
       ...this.controller.getPostgresOptions?.(),
@@ -4255,6 +4280,7 @@ export function applyMemoryPipelineBridge(ctx: Context, config: MemoryPipelineCo
         degraded: false,
         detail: 'Automatic retain flush ready.',
       },
+      getLastRetainSuccessAt: () => lifecycleRef.current?.getLastSuccessAt(),
       recordManualFlushOutcome: (scope, sessionId, result) => {
         lifecycleRef.current?.recordManualFlushOutcome(scope, sessionId, result)
       },
@@ -4543,6 +4569,7 @@ export function apply(ctx: Context, rawConfig: OrsusMemoryEnginePluginConfig = {
         degraded: false,
         detail: 'Automatic retain flush ready.',
       },
+      getLastRetainSuccessAt: () => lifecycleRef.current?.getLastSuccessAt(),
       recordManualFlushOutcome: (scope, sessionId, result) => {
         lifecycleRef.current?.recordManualFlushOutcome(scope, sessionId, result)
       },

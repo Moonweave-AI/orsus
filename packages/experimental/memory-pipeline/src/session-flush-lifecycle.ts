@@ -269,6 +269,14 @@ export class SessionFlushLifecycleController {
   }
 
   /**
+   * Return the ISO timestamp of the latest successful automatic retain flush, if any.
+   * @returns ISO-8601 timestamp or `undefined` before the first completed flush.
+   */
+  getLastSuccessAt(): string | undefined {
+    return this.lastSuccessAt
+  }
+
+  /**
    * Return the active failure diagnostics snapshot for inspection and tests.
    * @returns Immutable list of currently degraded Session flush records.
    */

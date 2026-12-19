@@ -85,7 +85,7 @@ const PEER_REQUIRED_HOST_EXPORTS = {
     'CheckInId', 'KeyResultBound', 'KeyResultId', 'LinkedProjectId', 'MAX_CHECK_IN_NOTE_CHARS', 'MAX_MAGNITUDE',
     'MAX_UNIT_CHARS', 'ObjectiveId', 'ObjectivesAuthorityDenied', 'ObjectivesInvalid', 'ObjectivesLimitExceeded',
   ],
-  '@moonweaveai/orsus-experimental-resident': ['ResidentId'],
+  '@moonweaveai/orsus-experimental-resident': ['ResidentId', 'admitsEvidenceText', 'collectSessionEvidence'],
   '@moonweaveai/orsus-experimental-resident/types': ['ResidentId'],
   '@moonweaveai/orsus-experimental-space-peer-auth': ['LOCAL_SPACE', 'isLoopbackOnlyHost'],
   // `instanceof` checks need the translator's own class instance.

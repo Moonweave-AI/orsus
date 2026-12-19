@@ -714,18 +714,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-knowledge/src/client/memory/components/MemoryWorkspace.module.css',
-    deleteInTask: 'M05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in M05',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-knowledge/src/client/QuestionMode.module.css',
-    deleteInTask: 'M05',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in M05',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-people/src/client/Org.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
