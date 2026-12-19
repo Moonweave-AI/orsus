@@ -85,7 +85,7 @@ kind: "package-group"
 | [`client-workspace-store`](client-workspace-store/README.zh.md) | 工作区域的浏览器实体缓存：变更流、操作与撤销 | `ctx.workspaceStore` |
 | [`client-ui-knowledge`](client-ui-knowledge/README.zh.md) | 命令面板中的提问：只引用提问者可读的来源，并可保存为页面或任务 | `ctx.knowledgePage` |
 | [`memory`](memory/README.zh.md) | resident 记忆的 Service Definition：有效时间事实、可信等级与 as-of 召回 | `ctx.memory` |
-| [`memory-sqlite`](memory-sqlite/README.zh.md) | `ctx.memory` 的 SQLite provider：有效时间事实、FTS5 召回、夜间整合、可选向量索引 | `ctx.memory` |
+| [`memory-embedded`](memory-embedded/README.zh.md) | OrsusMem 的嵌入式 `node:sqlite` 存储引擎（`ctx.memory`）：FTS5 召回、双时态历史与旧版 v8 迁移 | `ctx.memory` |
 | [`duty`](duty/README.zh.md) | 常驻智能体 duty 准入管线、触发源、静默时段门禁与准入账本 | `ctx.duties` |
 | [`heartbeat`](heartbeat/README.zh.md) | 来自章程 `heartbeat` 小节的逐常驻智能体 tick：轻量上下文、静默确认、忙碌延后、五类议程与闲置预算 | `ctx.heartbeat` |
 | [`user-model`](user-model/README.zh.md) | 在常驻智能体记忆中保存所有者声明的偏好、经人工确认前不可信的推断作息、打扰边界和可记录的个性化上下文 | `ctx.userModel` |

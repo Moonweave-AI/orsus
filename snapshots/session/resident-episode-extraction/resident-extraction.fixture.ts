@@ -1,22 +1,15 @@
 /** Run one work turn and its automatic maintenance turn before the headless fixture exits. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
-import SqliteMemory, { type Config as MemoryConfig } from '@moonweaveai/orsus-experimental-memory-sqlite'
 import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
 import { createUserMessage } from '@moonweaveai/orsus-llm'
 import { Config, TopicKey, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
 import { extractionJobSchema } from '../../../packages/experimental/resident/src/episodes-schema.ts'
 import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
-
-class FixtureMemory extends SqliteMemory {
-  constructor(ctx: Context, config: MemoryConfig) {
-    super(ctx, config, { clock: createFakeClock(new Date('2026-11-08T09:00:00Z')) })
-  }
-}
+import { createEmbeddedMemoryTestPlugin } from '../../../packages/experimental/resident/tests/memory-fixture.ts'
 
 /**
- * Drive the production resident and SQLite plugins through the fixture's headless Host.
+ * Drive the production resident and embedded OrsusMem plugins through the fixture's headless Host.
  * @param ctx - scenario Host.
  */
 export function apply(ctx: Context): void {
@@ -26,7 +19,7 @@ export function apply(ctx: Context): void {
     started = true
     if (ctx.get('agentPresets') === undefined) await ctx.plugin(AgentPresets, { default: 'episode-fixture' })
     const presets = ctx.get('agentPresets')!
-    await ctx.plugin(FixtureMemory, { path: ':memory:' })
+    await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' })
     await presets.register({ id: 'episode-fixture', plugins: [] })
     const config = Config({
       episodeExtraction: { provider: agent.options.provider!, model: agent.options.model!, turnMinChars: 1 },

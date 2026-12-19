@@ -50,7 +50,6 @@
       "@moonweaveai/orsus-experimental-memory-pipeline": ["./packages/experimental/memory-pipeline/src/index.ts"],
       "@moonweaveai/orsus-experimental-memory-pipeline/types": ["./packages/experimental/memory-pipeline/src/types.ts"],
       "@moonweaveai/orsus-experimental-memory-pipeline/api": ["./packages/experimental/memory-pipeline/src/api/server.ts"],
-      "@moonweaveai/orsus-experimental-memory-sqlite": ["./packages/experimental/memory-sqlite/src/index.ts"],
       "@moonweaveai/orsus-experimental-tool-memory": ["./packages/experimental/tool-memory/src/index.ts"],
       "@moonweaveai/orsus-experimental-tool-resident": ["./packages/experimental/tool-resident/src/index.ts"],
       "@moonweaveai/orsus-client-product-analytics": ["./packages/client/product-analytics/src/index.ts"],

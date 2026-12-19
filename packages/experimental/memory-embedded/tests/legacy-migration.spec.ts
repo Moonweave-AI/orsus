@@ -24,7 +24,7 @@ function makeTempDir(): string {
   return dir
 }
 
-/** Create a realistic legacy v8 `memory.sqlite` file matching `packages/experimental/memory-sqlite/src/schema.ts`. */
+/** Create a realistic legacy v8 `memory.sqlite` file matching the historical v8 schema. */
 function seedLegacyV8Sqlite(filePath: string): void {
   const db = new DatabaseSync(filePath)
   try {

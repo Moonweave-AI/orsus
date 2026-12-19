@@ -303,7 +303,6 @@
     { "path": "./packages/experimental/memory-embedded" },
     { "path": "./packages/experimental/memory-models" },
     { "path": "./packages/experimental/memory-pipeline" },
-    { "path": "./packages/experimental/memory-sqlite" },
     { "path": "./packages/experimental/tool-memory" },
     { "path": "./packages/experimental/tool-resident" },
     { "path": "./packages/experimental/translator" },

@@ -12955,58 +12955,6 @@ importers:
         specifier: workspace:*
         version: link:../../storage/storage-domain
 
-  packages/experimental/memory-sqlite:
-    dependencies:
-      '@moonweaveai/schemastery':
-        specifier: link:../../../vendor/schemastery
-        version: link:../../../vendor/schemastery
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/orsus-agent':
-        specifier: workspace:*
-        version: link:../../core/agent
-      '@moonweaveai/orsus-experimental-memory':
-        specifier: workspace:*
-        version: link:../memory
-      '@moonweaveai/orsus-experimental-resident':
-        specifier: workspace:*
-        version: link:../resident
-      '@moonweaveai/orsus-home-paths':
-        specifier: workspace:*
-        version: link:../../util/home-paths
-      '@moonweaveai/orsus-jobs':
-        specifier: workspace:*
-        version: link:../../jobs/jobs
-      '@moonweaveai/orsus-jobs-local':
-        specifier: workspace:*
-        version: link:../../jobs/jobs-local
-      '@moonweaveai/orsus-llm':
-        specifier: workspace:*
-        version: link:../../llm/llm
-      '@moonweaveai/orsus-llm-pi-ai':
-        specifier: workspace:*
-        version: link:../../llm/llm-pi-ai
-      '@moonweaveai/orsus-schedule':
-        specifier: workspace:*
-        version: link:../../schedule/schedule
-      '@moonweaveai/orsus-session':
-        specifier: workspace:*
-        version: link:../../core/session
-      '@moonweaveai/orsus-session-persistence':
-        specifier: workspace:*
-        version: link:../../session/session-persistence
-      '@moonweaveai/orsus-system-prompt':
-        specifier: workspace:*
-        version: link:../../core/system-prompt
-      '@moonweaveai/orsus-tools':
-        specifier: workspace:*
-        version: link:../../core/tools
-      '@moonweaveai/orsus-util-time':
-        specifier: workspace:*
-        version: link:../../util/time
-
   packages/experimental/messages:
     dependencies:
       '@moonweaveai/orsus-app-boot':
@@ -14584,9 +14532,12 @@ importers:
       '@moonweaveai/orsus-experimental-memory':
         specifier: workspace:*
         version: link:../memory
-      '@moonweaveai/orsus-experimental-memory-sqlite':
+      '@moonweaveai/orsus-experimental-memory-embedded':
         specifier: workspace:*
-        version: link:../memory-sqlite
+        version: link:../memory-embedded
+      '@moonweaveai/orsus-experimental-memory-pipeline':
+        specifier: workspace:*
+        version: link:../memory-pipeline
       '@moonweaveai/orsus-experimental-objectives':
         specifier: workspace:*
         version: link:../objectives
@@ -15222,9 +15173,12 @@ importers:
       '@moonweaveai/orsus-experimental-memory':
         specifier: workspace:*
         version: link:../memory
-      '@moonweaveai/orsus-experimental-memory-sqlite':
+      '@moonweaveai/orsus-experimental-memory-embedded':
         specifier: workspace:*
-        version: link:../memory-sqlite
+        version: link:../memory-embedded
+      '@moonweaveai/orsus-experimental-memory-pipeline':
+        specifier: workspace:*
+        version: link:../memory-pipeline
       '@moonweaveai/orsus-experimental-resident':
         specifier: workspace:*
         version: link:../resident

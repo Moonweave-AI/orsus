@@ -1,6 +1,6 @@
 /**
  * Service Definition for `ctx.memory`, a resident's valid-time fact memory and episode record. Providers such as
- * `memory-sqlite` implement the abstract service; model tools and residents consume it.
+ * `memory-embedded` and `memory-pipeline` implement the abstract service; model tools and residents consume it.
  * @module @moonweaveai/orsus-experimental-memory
  */
 

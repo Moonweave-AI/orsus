@@ -10,7 +10,7 @@ import * as Connection from '@moonweaveai/orsus-client-connection'
 import type { Branded } from '@moonweaveai/orsus-brand'
 import * as humanInbox from '@moonweaveai/orsus-experimental-human-inbox'
 import { FactId, MemoryError } from '@moonweaveai/orsus-experimental-memory'
-import SqliteMemory from '@moonweaveai/orsus-experimental-memory-sqlite'
+import { createEmbeddedMemoryTestPlugin } from '../../resident/tests/memory-fixture.ts'
 import * as residentPlugin from '@moonweaveai/orsus-experimental-resident'
 import { DutyId, ResidentId, TopicKey, type ApprovalRef, type CharterDraft } from '@moonweaveai/orsus-experimental-resident'
 import * as SpacePeerAuth from '@moonweaveai/orsus-experimental-space-peer-auth'
@@ -86,7 +86,7 @@ async function bootHarness() {
   await ctx.plugin(Gateway)
   await ctx.plugin(SpacePeerAuth)
 
-  await ctx.plugin(SqliteMemory, { path: ':memory:' })
+  await ctx.plugin(createEmbeddedMemoryTestPlugin(), { path: ':memory:' })
   await ctx.plugin(residentPlugin, residentPlugin.Config({}))
   ctx.residents.registerCharterResolver({
     hasPreset: () => true,
