@@ -33,6 +33,11 @@ async function boot(options: {
   const inbox = options.inbox ?? new FakeInbox()
   ctx.provide('duties', duties.service)
   ctx.provide('humanInbox', inbox.service)
+  ctx.provide('residents', {
+    get: (id: string) => id === 'owner'
+      ? { charter: { autonomy: { read: 2, 'external-send': 2 } } }
+      : undefined,
+  } as never)
   const reported: unknown[] = []
   vi.spyOn(ctx.logger, 'error').mockImplementation((error: unknown) => { reported.push(error) })
   let n = 0

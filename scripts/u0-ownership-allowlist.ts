@@ -570,18 +570,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-customize/src/client/Customize.module.css',
-    deleteInTask: 'W04',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W04',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-customize/src/client/Settings.module.css',
-    deleteInTask: 'W04',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in W04',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-docs/src/client/Docs.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
@@ -672,15 +660,9 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G06',
-    key: 'duplicate-writer:packages/experimental/automations/src/legacy.ts',
-    deleteInTask: 'W04',
-    reason: 'duplicate or legacy automation writer (B07 cap.work.automations-and-customize)',
-  },
-  {
-    rule: 'U0-G06',
     key: 'duplicate-writer:packages/experimental/workspace-work/src/automations.ts',
-    deleteInTask: 'W04',
-    reason: 'duplicate or legacy automation writer (B07 cap.work.automations-and-customize)',
+    deleteInTask: 'Z01',
+    reason: 'live SCHEDULE_KIND/AUTOMATION_KIND bridge with fallback local writer until ctx.automations is always mounted (W04 audit)',
   },
   {
     rule: 'U0-G08',
