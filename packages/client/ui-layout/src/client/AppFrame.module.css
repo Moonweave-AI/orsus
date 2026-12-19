@@ -153,6 +153,7 @@
 
 .frame[data-drawer] .centerCol {
   --dsh-frame-top-clearance: 0px;
+  --dsw-frame-top-clearance: 0px;
   grid-area: 2 / 2;
   margin: 0;
   border-radius: 0;
@@ -389,6 +390,7 @@
 
 :global([data-platform='darwin']) .trailBar + .mainPanel {
   --dsh-frame-top-clearance: 0px;
+  --dsw-frame-top-clearance: 0px;
 }
 
 @media (hover: hover) {
@@ -419,11 +421,13 @@
    overlays portalled to document.body inherit it too. */
 :global(html[data-platform='darwin']) {
   --dsh-frame-top-clearance: 48px;
+  --dsw-frame-top-clearance: 48px;
 }
 
 /* In-frame Windows content already clears the caption through .frame padding. */
 :global(html[data-windows-titlebar]) {
   --dsh-frame-top-clearance: var(--dsh-windows-titlebar-height);
+  --dsw-frame-top-clearance: var(--dsh-windows-titlebar-height);
   --dsw-frame-chrome-top: var(--dsh-windows-titlebar-height);
 }
 
@@ -443,6 +447,7 @@
 :global([data-platform='darwin']) .frame:not([data-drawer], [data-sidebar-collapsed]) .centerCol,
 :global([data-windows-titlebar]) .centerCol {
   --dsh-frame-top-clearance: 0px;
+  --dsw-frame-top-clearance: 0px;
 }
 
 /* The right track paints the base ground on the transparent frame: while the

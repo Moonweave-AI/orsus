@@ -197,5 +197,23 @@ describe('CustomizeController', () => {
     expect(reasonKey({ key: 'extension.fetch-failed' })).toBe('reason.extension.fetch-failed')
     expect(reasonKey({ key: 'extension.empty-import' })).toBe('reason.extension.empty-import')
     expect(reasonKey({ key: 'plugin.builds-pending' })).toBe('reason.plugin.builds-pending')
+    expect(reasonKey({ key: 'CAPABILITY_APPROVAL_REQUIRED' })).toBe('reason.CAPABILITY_APPROVAL_REQUIRED')
+    expect(reasonKey({ key: 'CAPABILITY_DIGEST_MISMATCH' })).toBe('reason.CAPABILITY_DIGEST_MISMATCH')
+    expect(reasonKey({ key: 'CAPABILITY_SCOPE_DENIED' })).toBe('reason.CAPABILITY_SCOPE_DENIED')
+    expect(outcomeOf({ ok: false, status: 'pending', itemId: 'item-77', reason: { key: 'p' } } as never)).toEqual({
+      ok: false, key: 'reason.pending', draftId: 'item-77',
+    })
+    expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'CAPABILITY_APPROVAL_REQUIRED', params: { draftId: 'draft-42' } } } as never)).toEqual({
+      ok: false, key: 'reason.CAPABILITY_APPROVAL_REQUIRED', draftId: 'draft-42', retryable: true,
+    })
+    expect(outcomeOf({ ok: false, status: 'refused', reason: { key: 'CAPABILITY_APPROVAL_REQUIRED', params: { drafts: 'draft-a,draft-b' } } } as never)).toEqual({
+      ok: false, key: 'reason.CAPABILITY_APPROVAL_REQUIRED', draftId: 'draft-a,draft-b', retryable: true,
+    })
+    expect(outcomeOf({ ok: false, status: 'invalid', reason: { key: 'CAPABILITY_DIGEST_MISMATCH' } } as never)).toEqual({
+      ok: false, key: 'reason.CAPABILITY_DIGEST_MISMATCH', retryable: true,
+    })
+    expect(outcomeOf({ ok: false, status: 'forbidden', reason: { key: 'CAPABILITY_SCOPE_DENIED' } } as never)).toEqual({
+      ok: false, key: 'reason.CAPABILITY_SCOPE_DENIED',
+    })
   })
 })

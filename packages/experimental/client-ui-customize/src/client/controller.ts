@@ -107,7 +107,16 @@ export interface CustomizeModel {
 /** Result of an action as the components need it. */
 export type Outcome =
   | { readonly ok: true; readonly value: JsonValue; readonly undo?: () => Promise<Outcome> }
-  | { readonly ok: false; readonly key: CustomizeKey }
+  | {
+    readonly ok: false
+    readonly key: CustomizeKey
+    /** Pending Inbox approval or draft identifier when one is available. */
+    readonly draftId?: string | undefined
+    /** True when the UI may safely offer a retry or re-inspect affordance. */
+    readonly retryable?: boolean | undefined
+    /** Optional rollback handle when a staged install failed after partial work. */
+    readonly rollback?: (() => Promise<Outcome>) | undefined
+  }
 
 const REASONS = new Set<string>([
   'plugin.not-found', 'plugin.is-connector', 'plugin.change-failed', 'plugin.manager-absent',
@@ -115,7 +124,28 @@ const REASONS = new Set<string>([
   'skill.not-found', 'agent.model-required', 'agent.name-taken',
   'connector.runtime-absent', 'automation.invalid', 'people.manager-only',
   'extension.invalid-source', 'extension.fetch-failed', 'extension.empty-import',
+  'CAPABILITY_APPROVAL_REQUIRED', 'CAPABILITY_DIGEST_MISMATCH', 'CAPABILITY_SCOPE_DENIED',
 ])
+
+const RETRYABLE_REASONS = new Set<CustomizeKey>([
+  'reason.CAPABILITY_APPROVAL_REQUIRED',
+  'reason.CAPABILITY_DIGEST_MISMATCH',
+  'reason.extension.fetch-failed',
+  'reason.plugin.change-failed',
+])
+
+function readDraftId(result: StoreResult): string | undefined {
+  if (result.ok) return undefined
+  if (result.status === 'pending' && 'itemId' in result && typeof result.itemId === 'string' && result.itemId.trim() !== '') {
+    return result.itemId.trim()
+  }
+  if ('reason' in result) {
+    const params = result.reason.params
+    const raw = params?.['draftId'] ?? params?.['drafts']
+    if (typeof raw === 'string' && raw.trim() !== '') return raw.trim()
+  }
+  return undefined
+}
 
 /**
  * Pick the dictionary key for a refusal.
@@ -130,7 +160,16 @@ export const reasonKey: (reason: I18nText) => CustomizeKey = kit.knownReasonKey<
  * @returns success with an undo callback when the action can be reversed, otherwise the dictionary key that explains it.
  */
 export function outcomeOf(result: StoreResult): Outcome {
-  return kit.mapStoreOutcome(result, reasonKey)
+  const mapped = kit.mapStoreOutcome(result, reasonKey)
+  if (mapped.ok) return mapped
+  const draftId = readDraftId(result)
+  const retryable = RETRYABLE_REASONS.has(mapped.key)
+  return {
+    ok: false,
+    key: mapped.key,
+    ...(draftId === undefined ? {} : { draftId }),
+    ...(retryable ? { retryable: true } : {}),
+  }
 }
 
 /** Fields of a skill the editor writes. */

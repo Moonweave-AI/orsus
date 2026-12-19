@@ -29,10 +29,10 @@ Enable the package in a Web profile that mounts the workspace domain and the `wo
 
 | Page | Reads | Runs |
 |---|---|---|
-| Customize | `plugin` (plugins and connectors), `skill`, `person` | `setPluginEnabled`, `installPlugin`, `removePlugin`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill` |
+| Customize | `plugin` (plugins and connectors), `skill`, `person` | `setPluginEnabled`, `installPlugin`, `inspectExtensionSource`, `installExtensionFromSource`, `importMcpServersJson`, `removePlugin`, `reauthConnector`, `createSkill`, `updateSkill`, `assignSkill`, `deleteSkill`, `restoreSkill` |
 | Settings | `credential`, `allowance`, `person`, `plugin` | `createCredential`, `rotateCredential`, `deleteCredential`, `setAutonomy`, `revokeAllowance` |
 
-A refusal shows its reason in a notice, a reversible change offers Undo, and a change that needs an approval says it went to the Inbox.
+A refusal shows its reason in a notice, a reversible change offers Undo, and a change that needs an approval says it went to the Inbox. For capability installs, `CAPABILITY_APPROVAL_REQUIRED`, `CAPABILITY_DIGEST_MISMATCH`, and `CAPABILITY_SCOPE_DENIED` map to localized recovery copy with pending draft references, Inbox navigation links, and retry, re-inspect, or rollback actions without calling `setPluginEnabled`.
 
 -----
 
@@ -79,7 +79,7 @@ None.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Automations and install flows** — the lab Automations tab needs the schedule and automation kinds of the work area, and install from source, import and export, and the Discover facets (capability, permissions, categories, featured) need registry metadata the Host does not serve; none is ported.
+- **Automations and Discover facets** — the lab Automations tab uses separate schedule and automation kinds, and `AddFromInternetDialog`, `ExchangeDialog` (`mcp.json` import/export), and Marketplace catalog registration are available; richer Discover facets (capability, permissions, featured) still wait on additional Host registry metadata.
 - **Old pages stay** — the `customize` panel and the settings dialogs of `ui-plugin-manager`, `ui-plugin-market`, `ui-permission-presets`, and `ui-settings-*` remain until the navigation and the web bundle point at these panels.
 - **Workspace default autonomy** — the default has no readable entity yet, so the Agents section shows per-agent overrides only.
 - **Credential secrets** — a credential reference is added here, and the secret is entered in the provider settings.

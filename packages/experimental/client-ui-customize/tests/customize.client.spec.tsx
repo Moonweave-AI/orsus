@@ -1002,3 +1002,121 @@ describe('Semantic domain shelves, env/cwd connectors, real MCP JSON import, 64K
     })
   })
 })
+
+describe('Capability install recovery and zero-exec preview invariants (L10)', () => {
+  function mountWithInbox(overrides: Partial<Record<keyof CustomizeController, unknown>> = {}) {
+    const openInbox = vi.fn()
+    const commands = {
+      reload: vi.fn(), setEnabled: vi.fn(async () => ok), install: vi.fn(async () => ok), remove: vi.fn(async () => ok), reauth: vi.fn(async () => ok),
+      setAccess: vi.fn(async () => ok), testConnector: vi.fn(async () => ok),
+      inspectExtensionSource: vi.fn(async () => ({
+        ok: true,
+        value: {
+          track: 'mcp-server',
+          source: 'npx -y @modelcontextprotocol/server-slack',
+          name: 'slack',
+          description: 'Slack MCP server',
+          category: 'communication',
+          tags: ['slack'],
+          mcpServers: [{ serverName: 'slack', transport: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-slack'], auth: 'local', category: 'communication', tags: ['slack'] }],
+          skills: [],
+          warnings: [],
+        },
+      })),
+      installExtensionFromSource: vi.fn(async () => ok),
+      importMcpServersJson: vi.fn(async () => ok),
+      setSkillOn: vi.fn(async () => ok), saveSkill: vi.fn(async () => ok), deleteSkill: vi.fn(async () => ok), restoreSkill: vi.fn(async () => ok),
+      setAutomationActive: vi.fn(async () => ok), runNow: vi.fn(async () => ok), saveAutomation: vi.fn(async () => ok), deleteAutomationItem: vi.fn(async () => ok),
+      testAutomation: vi.fn(async () => ok),
+      ...overrides,
+    }
+    render(<Customize t={t} useModel={select => select(model())} commands={commands as never} openInbox={openInbox} />)
+    return { commands, openInbox }
+  }
+
+  it('keeps Inspect preview-only without calling installExtensionFromSource, install, or setEnabled', async () => {
+    const { commands } = mountWithInbox()
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'npx -y @modelcontextprotocol/server-slack' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.detectSource }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en.previewZeroExecHint)).toBeTruthy()
+    })
+    expect(commands.inspectExtensionSource).toHaveBeenCalledTimes(1)
+    expect(commands.installExtensionFromSource).not.toHaveBeenCalled()
+    expect(commands.install).not.toHaveBeenCalled()
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
+
+  it('shows pending draft link and Retry on CAPABILITY_APPROVAL_REQUIRED without calling setEnabled', async () => {
+    const installExtensionFromSource = vi.fn(async () => ({
+      ok: false as const, key: 'reason.CAPABILITY_APPROVAL_REQUIRED' as const, draftId: 'draft-42', retryable: true,
+    }))
+    const { commands, openInbox } = mountWithInbox({ installExtensionFromSource })
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'https://github.com/acme/plugin' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en['reason.CAPABILITY_APPROVAL_REQUIRED'])).toBeTruthy()
+    })
+    expect(within(dialog).getByText(en.pendingDraftRef.replace('{id}', 'draft-42'))).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.openInboxAction }))
+    expect(openInbox).toHaveBeenCalledWith('draft-42')
+    fireEvent.click(within(dialog).getByRole('button', { name: en.retry }))
+    await waitFor(() => {
+      expect(installExtensionFromSource).toHaveBeenCalledTimes(2)
+    })
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
+
+  it('shows digest-mismatch recovery with Re-inspect and never calls setEnabled', async () => {
+    const { commands } = mountWithInbox({
+      installExtensionFromSource: vi.fn(async () => ({
+        ok: false as const, key: 'reason.CAPABILITY_DIGEST_MISMATCH' as const, retryable: true,
+      })),
+    })
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'https://github.com/acme/plugin' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en['reason.CAPABILITY_DIGEST_MISMATCH'])).toBeTruthy()
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.reinspectSource }))
+    await waitFor(() => {
+      expect(commands.inspectExtensionSource).toHaveBeenCalledWith('https://github.com/acme/plugin')
+    })
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
+
+  it('shows scope-denied recovery and invokes rollback on staged install failure without calling setEnabled', async () => {
+    const rollback = vi.fn(async () => ok)
+    const { commands } = mountWithInbox({
+      installExtensionFromSource: vi.fn(async () => ({
+        ok: false as const, key: 'reason.CAPABILITY_SCOPE_DENIED' as const, rollback,
+      })),
+    })
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'https://github.com/acme/plugin' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en['reason.CAPABILITY_SCOPE_DENIED'])).toBeTruthy()
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.rollbackAction }))
+    await waitFor(() => {
+      expect(rollback).toHaveBeenCalledTimes(1)
+    })
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
+})
