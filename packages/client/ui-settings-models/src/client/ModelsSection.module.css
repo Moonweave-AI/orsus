@@ -189,12 +189,12 @@
 }
 
 .primaryButton {
-  background: var(--dsx-accent-fill);
+  background: var(--dsw-accent);
   color: var(--dsw-accent-fg);
 }
 
 .primaryButton:hover:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
+  background: var(--dsw-accent-hover);
 }
 
 .secondaryButton,
@@ -648,7 +648,7 @@
 }
 
 .modelReasoningValueInput {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-mono);
   font-size: 13px;
 }
 
@@ -709,7 +709,7 @@ select.input {
 
 .input:focus {
   outline: none;
-  border-color: var(--dsx-accent-fill);
+  border-color: var(--dsw-accent);
 }
 
 .input::placeholder {
@@ -809,8 +809,8 @@ select.input {
      scrollbar indirection is rebound here rather than on the scrolling child:
      the elevation choice belongs with the surface and inherits down (see
      ui-theme styles/scrollbar.css for the contract). */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .candidateToolbar {
@@ -851,7 +851,7 @@ select.input {
 .candidateId {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-mono);
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;

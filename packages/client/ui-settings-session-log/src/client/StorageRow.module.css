@@ -49,7 +49,7 @@
 
 .error {
   margin: 0;
-  color: var(--dsx-danger);
+  color: var(--dsw-danger-fg);
   font-size: var(--dsw-font-size-13);
   line-height: var(--dsw-leading-20);
 }

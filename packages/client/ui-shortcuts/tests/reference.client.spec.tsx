@@ -642,3 +642,45 @@ it('rejects import text that is not a JSON object', () => {
     expect(screen.getByRole('alert').textContent).toBe(en['io-invalid-json'])
   }
 })
+
+it('returns focus to the row Record button on Escape and save in embedded mode, falling back to the host dialog', async () => {
+  const store = createShortcutsStore().create()
+  const catalog = createSnapshotStore<readonly ShortcutCatalogEntry[]>([
+    { id: 'settings.open' as ShortcutCommandId, label: 'Open settings', aliases: [],
+      binding: { code: 'Comma', modifiers: ['shift', 'meta'] }, modified: false,
+      conflicts: [], issue: null, keys: ['⇧', '⌘', ','], aria: 'Shift+Meta+,' },
+  ])
+  const config = createSnapshotStore<ShortcutConfigSnapshot>({ ...initialShortcutConfig(), status: 'ready' })
+  const edit = vi.fn<Parameters<typeof ShortcutReference>[0]['edit']>(async () => ({ status: 'saved', snapshot: config.getSnapshot() }))
+  const props = { actions: store.actions, useStore: bindSnapshotSelector(store), useCatalog: bindSnapshotSelector(catalog),
+    useConfig: bindSnapshotSelector(config),
+    useFixedCatalog: bindSnapshotSelector(createSnapshotStore<readonly ShortcutFixedCatalogEntry[]>([])),
+    runtime: 'web', platform: 'macos', edit, recording: async () => {}, describeBinding, t: makeTranslate(en), embedded: true,
+  } as Parameters<typeof ShortcutReference>[0]
+  store.actions.open()
+  render(<div role="dialog" tabIndex={-1} aria-label="Settings"><ShortcutReference {...props} /></div>)
+  const hostDialog = screen.getByRole('dialog', { name: 'Settings' })
+  const openRecord = () => screen.getByRole('button', { name: 'Edit shortcut for Open settings' })
+
+  fireEvent.click(openRecord())
+  const recorder = screen.getByRole('button', { name: en.record })
+  expect(document.activeElement).toBe(recorder)
+  fireEvent.keyDown(recorder, { key: 'Escape' })
+  expect(screen.queryByRole('group', { name: 'Open settings' })).toBeNull()
+  expect(document.activeElement).toBe(openRecord())
+
+  fireEvent.click(openRecord())
+  const savingRecorder = screen.getByRole('button', { name: en.record })
+  await act(async () => {
+    fireEvent.keyDown(savingRecorder, { key: '.', code: 'Period', metaKey: true, shiftKey: true })
+    fireEvent.keyUp(savingRecorder, { key: '.', code: 'Period' })
+  })
+  expect(edit).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(openRecord())
+
+  fireEvent.click(openRecord())
+  const vanishedRecorder = screen.getByRole('button', { name: en.record })
+  act(() => { config.set({ ...config.getSnapshot(), status: 'unreadable', error: null }) })
+  fireEvent.keyDown(vanishedRecorder, { key: 'Escape' })
+  expect(document.activeElement).toBe(hostDialog)
+})

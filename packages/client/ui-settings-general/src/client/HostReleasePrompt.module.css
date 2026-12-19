@@ -17,7 +17,7 @@
 }
 
 .release {
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-mono);
   overflow-wrap: anywhere;
 }
 

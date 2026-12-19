@@ -17,8 +17,8 @@ function declarations(selector: string): string[] {
 }
 
 it('starts the return bar below the Desktop caption strip on Windows', () => {
-  // The strip and its clearance token both come from the Desktop preload's
-  // caption marker; without the offset the 48px return bar renders inside the
-  // strip that the fixed caption menu host also occupies.
-  expect(declarations(':global([data-windows-titlebar]) .overlay')).toContain('padding-top: var(--dsh-windows-titlebar-height)')
+  // The caption strip clearance token is exposed by AppFrame from the Desktop
+  // preload's marker and collapses to 0px in fullscreen; without the offset the
+  // 48px return bar renders inside the strip occupied by the caption menu host.
+  expect(declarations(':global([data-windows-titlebar]) .overlay')).toContain('padding-top: var(--dsw-frame-chrome-top)')
 })

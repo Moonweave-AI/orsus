@@ -60,12 +60,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-agent-preset/src/client/PresetGuideDialog.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-approval/src/client/ApprovalPanel.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-card-max-width, --dsh-composer-side-clearance) pending Z01 retirement',
@@ -222,43 +216,7 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-account/src/client/AccountMenu.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-account/src/client/DesktopOnboarding.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-account/src/client/PlatformOverlay.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-settings-account/src/client/SignInDialog.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-general/src/client/HostReleasePrompt.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-models/src/client/ModelsSection.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-session-log/src/client/StorageRow.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
   },
