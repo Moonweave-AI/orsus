@@ -69,6 +69,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@moonweaveai/orsus-experimental-automations': [
     'AutomationError', 'AutomationId',
   ],
+  // Reuse the single canonical SSH config parser from the installed environment-ssh peer.
+  '@moonweaveai/orsus-experimental-environment-ssh': ['parseSshConfig'],
   '@moonweaveai/orsus-experimental-human-inbox': ['InboxItemId'],
   '@moonweaveai/orsus-experimental-human-inbox/types': [
     'DECISION_KINDS', 'isInboxDeferred',
