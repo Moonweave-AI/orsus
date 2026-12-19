@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
+import { scopesOf } from '@moonweaveai/orsus-experimental-workspace-comms/types'
 import type { InboxEntity } from '../src/kinds.ts'
-import { scopesOf } from '../src/inbox/model.ts'
 import { InlineApprovalBar, type InlineApprovalAct, type InlineApprovalLabels } from '../src/shared/InlineApprovalBar.tsx'
 
 afterEach(cleanup)

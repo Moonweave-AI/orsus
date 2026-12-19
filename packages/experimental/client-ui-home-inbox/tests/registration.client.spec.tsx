@@ -9,7 +9,8 @@ import { pagesInject as inject, registerPages as apply } from '../src/client/pag
 import { HomeIcon } from '../src/home/HomeIcon.tsx'
 import type { HomeFields } from '../src/home/entity.ts'
 import { en } from '../src/home/locales.ts'
-import { inject as homeInject, PANEL_ID, REFRESH_MS, registerHome } from '../src/home/mount.ts'
+import { inject as homeInject, INBOX_PANEL, PANEL_ID, REFRESH_MS, registerHome } from '../src/home/mount.ts'
+import type { InboxEntity } from '../src/inbox/kinds.ts'
 import { BreadcrumbRegistry } from '@moonweaveai/orsus-client-ui-layout/src/client/breadcrumbs.ts'
 import { SidePeekController } from '@moonweaveai/orsus-client-ui-layout/src/client/side-peek.ts'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
@@ -79,34 +80,41 @@ async function setup(
 }
 
 describe('home browser plugin', () => {
-  it('mounts the Home panel and cleans up on dispose', async () => {
+  it('mounts the Home and Inbox panels and cleans up on dispose', async () => {
     const { runtime, handle } = await setup(true)
-    expect(runtime.slots.entries('main')).toHaveLength(1)
+    expect(runtime.slots.entries('main')).toHaveLength(2)
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
   })
 
-  it('registers the Home page and sidebar entry', async () => {
+  it('registers the Home and Inbox pages, sidebar entries, badge, and focus service', async () => {
     const { runtime, handle } = await setup()
     expect(inject).toEqual([
       'slots', 'locale', 'uiSpaceMemberAccess', 'workspaceStore', 'breadcrumbs', 'sidePeek',
     ])
     const main = runtime.slots.entries('main')
-    expect(main).toHaveLength(1)
+    expect(main).toHaveLength(2)
     expect(main).toContainEqual(expect.objectContaining({ locale: 'home', options: { key: PANEL_ID } }))
+    expect(main).toContainEqual(expect.objectContaining({ locale: 'comms-inbox', options: { key: INBOX_PANEL } }))
     const sidebar = runtime.slots.entries('sidebar.panellist')
     const homeEntry = sidebar.find(entry => entry.component === HomeIcon)
     expect(homeEntry?.options).toMatchObject({ id: PANEL_ID, order: 5 })
-    expect(sidebar).toHaveLength(1)
+    const inboxEntry = sidebar.find(entry => 'id' in entry.options && entry.options.id === INBOX_PANEL)
+    expect(inboxEntry?.options).toMatchObject({ id: INBOX_PANEL, order: 10 })
+    expect(sidebar).toHaveLength(2)
+    const badge = runtime.slots.entries('sidebar.panel.badge')
+    expect(badge).toContainEqual(expect.objectContaining({ locale: 'comms-inbox', options: { id: INBOX_PANEL } }))
     const labelOf = (entry: typeof homeEntry): string | undefined =>
       entry?.options !== undefined && 'label' in entry.options && typeof entry.options.label === 'function'
         ? (entry.options.label)()
         : undefined
     expect(labelOf(homeEntry)).toBe(en['panel'])
     expect(runtime.ctx.locale.bind('home')('panel')).toBe(en['panel'])
+    expect(runtime.ctx.get('uiCommsOpenInboxItem')).toBeTypeOf('function')
     await handle.dispose()
     expect(runtime.slots.entries('main')).toHaveLength(0)
     expect(runtime.slots.entries('sidebar.panellist')).toHaveLength(0)
+    expect(runtime.slots.entries('sidebar.panel.badge')).toHaveLength(0)
   })
 
   it('registers each page path under its navigation group', async () => {
@@ -190,31 +198,68 @@ describe('home shell commands', () => {
     const shell = shellServices()
     const { runtime, store } = await setup(false, shell.services())
     await runtime.mount({ inject: ['slots'], apply: (ctx) => {
-      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'comms-inbox' as MainPanelId }, () => null))
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: 'work-calendar' as MainPanelId }, () => null))
     } })
     const slot = runtime.renderSlot('main', {}, { entryKey: PANEL_ID })
     act(() => { store.publish('home', readyHome()) })
     fireEvent.click(await slot.view.findByText('Pick a headline'))
-    expect(shell.selectPanel).toHaveBeenLastCalledWith('comms-inbox')
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
     fireEvent.click(slot.view.getByRole('button', { name: new RegExp(en['needs.openInbox']) }))
-    expect(shell.selectPanel).toHaveBeenLastCalledWith('comms-inbox')
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
     fireEvent.click(slot.view.getByRole('button', { name: new RegExp(en['today.openCalendar']) }))
     expect(shell.selectPanel).toHaveBeenLastCalledWith('work-calendar')
     // Exercise injected `run` via snoozing a need
     fireEvent.click(slot.view.getByRole('button', { name: en['needs.later'] }))
     await vi.waitFor(() => { expect(store.act).toHaveBeenCalledWith('remindLater', { id: 'n2' }) })
-    // Exercise `uiCommsOpenInboxItem` when provided
-    const openInboxItem = vi.fn()
-    runtime.ctx.provide('uiCommsOpenInboxItem' as never, openInboxItem as never)
-    fireEvent.click(slot.view.getByText('Pick a headline'))
-    expect(openInboxItem).toHaveBeenCalledWith('n2')
+    // Verify owned `uiCommsOpenInboxItem` buffers focus before Inbox attaches a listener
+    const openInboxItem = runtime.ctx.get('uiCommsOpenInboxItem') as (id: string) => void
+    openInboxItem('item-1')
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
+    const mainInbox = runtime.slots.entries('main').find(entry => 'key' in entry.options && entry.options.key === INBOX_PANEL)
+    const inboxInjected = mainInbox!.inject!() as { onFocusItem: (listener: (id: string) => void) => () => void }
+    const received: string[] = []
+    const stopFocus = inboxInjected.onFocusItem((id) => { received.push(id) })
+    expect(received).toEqual(['item-1'])
+    openInboxItem('item-2')
+    expect(received).toEqual(['item-1', 'item-2'])
+    stopFocus()
+  })
+
+  it('routes non-workspace approvals via owned uiCommsOpenInboxItem to channel or session instead of Inbox', async () => {
+    const shell = shellServices()
+    const openChannel = vi.fn()
+    const openSession = vi.fn()
+    const store = workspaceStoreStub()
+    const base = {
+      rev: 1, agent: 'scout', body: 'body', status: 'open' as const, at: 1000, unread: true,
+      later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
+    }
+    const items: InboxEntity[] = [
+      { ...base, id: 'in-chan' as never, kind: 'approval', title: 'Approve wave', channelId: 'ch-swarm', toolCall: { toolName: 'dispatch', sessionId: 'ses-sub-ch' } },
+      { ...base, id: 'in-cold' as never, kind: 'approval', title: 'Approve write', toolCall: { toolName: 'write_file', sessionId: 'ses-cold-1' } },
+      { ...base, id: 'in-sub' as never, kind: 'approval', title: 'Approve sub', toolCall: { toolName: 'dispatch', sessionId: 'ses-sub-1' } },
+      { ...base, id: 'in-task' as never, kind: 'review', title: 'Review task', category: 'task', task: 'T-1' },
+    ]
+    shell.sessions.set({ byId: { 'ses-sub-1': { origin: 'subagent', parentId: 'ses-parent-1' } as never } })
+    store.publish('inbox', { status: 'ready', refreshing: false, items, byId: new Map(items.map(item => [item.id, item])) })
+    const { runtime } = await setup(false, { ...shell.services(), uiCommsOpenChannel: openChannel, uiWorkspace: { openSession } }, store)
+    const openInboxItem = runtime.ctx.get('uiCommsOpenInboxItem') as (id: string) => void
+    openInboxItem('in-chan')
+    expect(openChannel).toHaveBeenCalledWith('ch-swarm')
+    openInboxItem('in-cold')
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(null)
+    expect(openSession).toHaveBeenLastCalledWith('ses-cold-1')
+    openInboxItem('in-sub')
+    expect(openSession).toHaveBeenLastCalledWith({ parentSessionId: 'ses-parent-1', childSessionId: 'ses-sub-1', mode: 'continuable' })
+    openInboxItem('in-task')
+    expect(shell.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
   })
 
   it('hands the Home panel a sign-in opener that uses the members service', async () => {
     const openSignIn = vi.fn()
     const { runtime } = await setup(false, { uiSpaceMembers: { openSignIn } })
-    const props = runtime.slots.entries('main')[0]!.inject!() as { onSignIn: () => void }
+    const homeEntry = runtime.slots.entries('main').find(entry => 'key' in entry.options && entry.options.key === PANEL_ID)
+    const props = homeEntry!.inject!() as { onSignIn: () => void }
     props.onSignIn()
     expect(openSignIn).toHaveBeenCalledOnce()
   })
@@ -410,7 +455,6 @@ describe('header paths', () => {
   it('routes Home needs clicks directly to Messages channel, cold Work Session, subagent Session, or Inbox', async () => {
     const selectPanel = vi.fn()
     const openChannel = vi.fn()
-    const openInboxItem = vi.fn()
     const openSession = vi.fn()
     const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: PANEL_ID })
     type RoutingSessionRow = {
@@ -430,7 +474,6 @@ describe('header paths', () => {
       sessions: { list: sessions },
       uiWorkspace: { openSession },
       uiCommsOpenChannel: openChannel,
-      uiCommsOpenInboxItem: openInboxItem,
     })
     store.publish('home', {
       status: 'ready',
@@ -467,11 +510,15 @@ describe('header paths', () => {
     })
     const main = runtime.slots.entries('main').find(entry => entry.options.key === PANEL_ID)
     const injected = (main?.inject as (() => { openItem: (id: string) => void }) | undefined)?.()
+    const mainInbox = runtime.slots.entries('main').find(entry => 'key' in entry.options && entry.options.key === INBOX_PANEL)
+    const focused: string[] = []
+    const stopFocus = (mainInbox?.inject as (() => { onFocusItem: (listener: (id: string) => void) => () => void }) | undefined)?.()
+      .onFocusItem((id) => { focused.push(id) })
     expect(injected).toBeDefined()
 
     injected!.openItem('n-chan')
     expect(openChannel).toHaveBeenCalledWith('ch-swarm')
-    expect(openInboxItem).not.toHaveBeenCalled()
+    expect(focused).toEqual([])
 
     injected!.openItem('n-cold')
     expect(selectPanel).toHaveBeenCalledWith(null)
@@ -485,6 +532,8 @@ describe('header paths', () => {
     })
 
     injected!.openItem('n-domain')
-    expect(openInboxItem).toHaveBeenCalledWith('n-domain')
+    expect(selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
+    expect(focused).toEqual(['n-domain'])
+    stopFocus?.()
   })
 })

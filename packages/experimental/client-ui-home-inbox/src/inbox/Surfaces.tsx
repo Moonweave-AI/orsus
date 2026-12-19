@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Toast } from '@moonweaveai/orsus-client-ui-primitives'
-import type { InboxEntity } from '../kinds.ts'
+import type { InboxEntity } from './kinds.ts'
 import { isWorkspaceInboxItem, tabOf, type InboxTranslate } from './model.ts'
 
 /** Props of {@link InboxBadge}. */

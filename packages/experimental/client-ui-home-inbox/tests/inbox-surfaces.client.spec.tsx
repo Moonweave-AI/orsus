@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import type { InboxEntity } from '../src/kinds.ts'
+import type { InboxEntity } from '../src/inbox/kinds.ts'
 import { InboxHost } from '../src/inbox/InboxHost.tsx'
 import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
 import { personName } from '../src/inbox/Reading.tsx'
@@ -159,14 +159,20 @@ describe('undo toast and page path', () => {
       locale: { subscribe: (listener: () => void) => { relabel = listener; return stopLocale } },
       breadcrumbs: { register: (_id: string, registered: NonNullable<typeof source>) => { source = registered; return withdraw } },
     }
-    registerPagePath(ctx as never, 'comms-inbox' as never, () => label)
+    registerPagePath(ctx as never, 'comms-inbox' as never, () => ({ group: 'Workspace', panel: label }))
     const listener = vi.fn()
     const stop = source?.subscribe(listener)
-    expect(source?.getSnapshot()).toEqual([{ id: 'comms-inbox', label: 'Inbox' }])
+    expect(source?.getSnapshot()).toEqual([
+      { id: 'comms-inbox:group', label: 'Workspace' },
+      { id: 'comms-inbox', label: 'Inbox' },
+    ])
     label = '收件箱'
     act(() => { relabel() })
     expect(listener).toHaveBeenCalled()
-    expect(source?.getSnapshot()).toEqual([{ id: 'comms-inbox', label: '收件箱' }])
+    expect(source?.getSnapshot()).toEqual([
+      { id: 'comms-inbox:group', label: 'Workspace' },
+      { id: 'comms-inbox', label: '收件箱' },
+    ])
     stop?.()
     disposeEffect?.()
     expect(stopLocale).toHaveBeenCalledOnce()

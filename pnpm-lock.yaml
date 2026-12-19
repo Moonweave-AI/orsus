@@ -10139,6 +10139,9 @@ importers:
       '@moonweaveai/orsus-client-ui-space':
         specifier: workspace:*
         version: link:../../client/ui-space
+      '@moonweaveai/orsus-entity-ref':
+        specifier: workspace:*
+        version: link:../../context/entity-ref
       '@moonweaveai/orsus-experimental-automations':
         specifier: workspace:*
         version: link:../automations
@@ -10163,6 +10166,9 @@ importers:
       '@moonweaveai/orsus-experimental-space-peer-auth':
         specifier: workspace:*
         version: link:../space-peer-auth
+      '@moonweaveai/orsus-experimental-workspace-comms':
+        specifier: workspace:*
+        version: link:../workspace-comms
       '@moonweaveai/orsus-experimental-workspace-domain':
         specifier: workspace:*
         version: link:../workspace-domain

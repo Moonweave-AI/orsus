@@ -8,6 +8,7 @@
   "include": [
     "src/client",
     "src/home",
+    "src/inbox",
     "src/proactive",
     "src/css-modules.d.ts"
   ],
@@ -23,12 +24,15 @@
     { "path": "../../client/locale/tsconfig.client.json" },
     { "path": "../../client/store" },
     { "path": "../client-workspace-store" },
+    { "path": "../../client/ui-approval" },
     { "path": "../../client/ui-layout" },
     { "path": "../../client/ui-primitives" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-sidebar" },
     { "path": "../../client/ui-slots" },
     { "path": "../../client/ui-space" },
+    { "path": "../../context/entity-ref" },
+    { "path": "../workspace-comms" },
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
     { "path": "../../util/crypto" }

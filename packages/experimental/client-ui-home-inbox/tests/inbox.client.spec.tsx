@@ -5,12 +5,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EntitySurfaceContext, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
-import type { InboxEntity, PersonEntity } from '../src/kinds.ts'
+import type { InboxEntity, PersonEntity } from '../src/inbox/kinds.ts'
 import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
 import { createInboxContainer } from '../src/inbox/container.ts'
 import { failureText } from '../src/inbox/InboxHost.tsx'
 import { en, zh } from '../src/inbox/locales.ts'
-import { categoryLabel, inboxCategoryOf, isWorkspaceInboxItem, snoozePresets, tabOf } from '../src/inbox/model.ts'
+import { INBOX_CATEGORIES, categoryLabel, inboxCategoryOf, isWorkspaceInboxItem, snoozePresets, tabOf } from '../src/inbox/model.ts'
 
 afterEach(cleanup)
 
@@ -294,10 +294,14 @@ describe('reading pane and item actions', () => {
     fireEvent.keyDown(window, { key: 'u' })
     await waitFor(() => { expect(calls.onRead).toHaveBeenCalledWith('j', false) })
 
+    expect(INBOX_CATEGORIES).toEqual(['task', 'project', 'goal', 'calendar'])
     expect(categoryLabel('task', t)).toBe('Tasks')
     expect(categoryLabel('project', t)).toBe('Projects')
-    expect(categoryLabel('calendar', t)).toBe('Calendar')
     expect(categoryLabel('goal', t)).toBe('Goals')
+    expect(categoryLabel('calendar', t)).toBe('Calendar')
+    const filterButtons = screen.getAllByRole('button').filter(btn => btn.getAttribute('aria-pressed') !== null)
+    const pillLabels = filterButtons.map(btn => btn.textContent?.replace(/\d+$/, '').trim())
+    expect(pillLabels.slice(-4)).toEqual(['Tasks', 'Projects', 'Goals', 'Calendar'])
     expect(tabOf(item('w', { snoozedUntil: NOW - 1 }), NOW)).toBe('updates')
     expect(snoozePresets(NOW, t).length).toBeGreaterThanOrEqual(3)
 
