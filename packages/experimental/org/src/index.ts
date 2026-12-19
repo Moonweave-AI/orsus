@@ -117,6 +117,9 @@ async function start(ctx: Context, config: Config, options: OrgPluginOptions): P
     inbox: ctx.humanInbox,
     get ownerPrincipal() { return organizationOwner(ctx, config.ownerPrincipal) },
     activeSpaceId: () => ctx.get('localOrganizationSpace')?.readOwner()?.spaceId,
+    onListenerError: (error, change) => {
+      ctx.logger.warn(`org: change listener failed on '${change.kind}': ${String(error)}`)
+    },
   })
   ctx.effect(function* () {
     yield async () => {

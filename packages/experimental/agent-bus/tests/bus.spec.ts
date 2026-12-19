@@ -660,7 +660,7 @@ describe('agent bus', () => {
       createdAt: 1,
     })
     await seeded.close()
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')) })
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')) })
     ctx.provide('humanInbox', { post: () => Promise.reject(new Error('unused')) })
     await ctx.plugin(createAgentBusPlugin({ clock, createId: () => 'x' }), Config({}))
     await expect(ctx.agentBus.send(starter, {
@@ -678,7 +678,7 @@ describe('agent bus', () => {
     const ctx = new Context()
     const { mountMemoryStorageDomain } = await import('@moonweaveai/orsus-agent-loop-testkit')
     await mountMemoryStorageDomain(ctx)
-    ctx.provide('residents', { openThread: () => Promise.reject(new Error('unused')) })
+    ctx.provide('residents', { get: () => undefined, openThread: () => Promise.reject(new Error('unused')) })
     ctx.provide('humanInbox', { post: () => Promise.reject(new Error('unused')) })
     await apply(ctx, Config({}))
     const thread = await ctx.agentBus.openThread(

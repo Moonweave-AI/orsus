@@ -45,6 +45,27 @@ export function DecisionRecordId(value: string): DecisionRecordId {
   return value as DecisionRecordId
 }
 
+/** Identifies one role assignment seat, distinct from role, circle, resident, Space, and org ids. */
+export type SeatId = Branded<'SeatId'>
+
+/**
+ * Brand a seat id.
+ * @param value - canonical seat identifier.
+ * @returns the same string with its compile-time brand.
+ */
+export function SeatId(value: string): SeatId {
+  return value as SeatId
+}
+
+/**
+ * Derive the stable typed seat identity of one assignment period.
+ * @param assignment - assignment whose seat period is addressed.
+ * @returns branded {@link SeatId} distinguishing this tenure from the role id and holder id.
+ */
+export function seatIdOf(assignment: Pick<Assignment, 'roleId' | 'since'>): SeatId {
+  return SeatId(`${assignment.roleId}@${assignment.since}`)
+}
+
 /** A circle: purpose, responsibility domains, optional parent, and its coordinator role. */
 export interface Circle {
   readonly id: CircleId
@@ -189,11 +210,30 @@ export interface NewDecision {
   readonly proposal: string
 }
 
+/** One post-commit organization change event allowing schedulers and directories to invalidate caches immediately. */
+export type OrgChange =
+  | { readonly kind: 'circle-created' | 'circle-updated' | 'circle-archived' | 'circle-restored' | 'circle-restored-revision'; readonly circle: Circle }
+  | { readonly kind: 'role-created' | 'role-updated' | 'role-deleted' | 'role-restored' | 'role-moved'; readonly role: Role }
+  | { readonly kind: 'assignment-opened'; readonly assignment: Assignment }
+  | { readonly kind: 'assignment-handed-off'; readonly previous: Assignment; readonly assignment: Assignment }
+  | { readonly kind: 'assignment-ended'; readonly assignment: Assignment }
+
+/** Receives committed {@link OrgChange} events. */
+export type OrgChangeListener = (change: OrgChange) => void
+
 /**
  * Organization registry. The provider stores each record kind in its own domain.
  * Consumers create circles, roles, and assignments, and run integrative decisions.
  */
 export interface OrgService {
+  /**
+   * Subscribe to post-commit circle, role, and assignment changes for immediate dispatch or permission invalidation.
+   * @param listener - callback invoked after each committed mutation.
+   * @returns disposer removing the listener.
+   * @throws OrgClosed when the registry is shutting down.
+   */
+  onChange(listener: OrgChangeListener): () => void
+
   /**
    * Match the exact human principal configured as organization owner.
    * @param principal - verified human principal.

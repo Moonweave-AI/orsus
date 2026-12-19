@@ -131,7 +131,8 @@ export class AgentBus implements AgentBusService {
   }
 
   private assertNotRevoked(member: MemberRef): void {
-    if (member.kind === 'agent' && this.isResidentRevoked(member.resident)) {
+    if (member.kind !== 'agent') return
+    if (this.isResidentRevoked(member.resident) || this.residents.get(member.resident)?.state === 'archived') {
       throw new BusError('not-participant', 'Resident bus access has been revoked.')
     }
   }
