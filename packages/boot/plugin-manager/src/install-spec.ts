@@ -25,10 +25,10 @@ export type ParsedInstallSpec =
   }
 
 /** Manifest shape detected in a pasted JSON document. */
-export type PastedManifestKind = 'mcp-servers' | 'mcp-server' | 'claude-plugin' | 'package-json' | 'unknown'
+export type PastedManifestKind = 'agent-plugin' | 'mcp-servers' | 'mcp-server' | 'claude-plugin' | 'package-json' | 'unknown'
 
 /** File kind inferred for a direct raw HTTP(S) document URL. */
-export type RawFileUrlKind = 'skill-md' | 'claude-plugin' | 'mcp-json' | 'package-json' | 'manifest'
+export type RawFileUrlKind = 'agent-plugin' | 'skill-md' | 'claude-plugin' | 'mcp-json' | 'package-json' | 'manifest'
 
 /**
  * Any extension source pasted by a user or agent: GitHub shorthand/URLs (including `/tree` and `/blob`),
@@ -201,6 +201,10 @@ function looksLikeMcpServerEntry(value: unknown): boolean {
 }
 
 function classifyJsonManifest(parsed: Record<string, unknown>): PastedManifestKind {
+  const schema = parsed['$schema']
+  if (typeof schema === 'string' && schema.startsWith('https://agent-plugins.org/schemas/')) {
+    return schema.endsWith('/mcp.schema.json') ? 'mcp-servers' : 'agent-plugin'
+  }
   if (isPlainRecord(parsed['mcpServers']) || isPlainRecord(parsed['servers'])) return 'mcp-servers'
   if (looksLikeMcpServerEntry(parsed)) return 'mcp-server'
   const orsusMeta = isPlainRecord(parsed['orsus']) ? parsed['orsus'] : isPlainRecord(parsed['dsh']) ? parsed['dsh'] : undefined
@@ -225,7 +229,8 @@ function classifyJsonManifest(parsed: Record<string, unknown>): PastedManifestKi
 function classifyRawFileUrl(url: URL): RawFileUrlKind | undefined {
   const pathname = url.pathname.toLowerCase()
   if (pathname.endsWith('/skill.md') || pathname === '/skill.md' || pathname.endsWith('.md')) return 'skill-md'
-  if (pathname.endsWith('/.claude-plugin/plugin.json') || pathname.endsWith('/plugin.json')) return 'claude-plugin'
+  if (pathname.endsWith('/.claude-plugin/plugin.json')) return 'claude-plugin'
+  if (pathname.endsWith('/plugin.json')) return 'agent-plugin'
   if (pathname.endsWith('/mcp.json') || pathname.endsWith('/.mcp.json')) return 'mcp-json'
   if (pathname.endsWith('/package.json')) return 'package-json'
   if (url.hostname.toLowerCase() === 'raw.githubusercontent.com' && pathname.endsWith('.json')) return 'manifest'
