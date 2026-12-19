@@ -240,9 +240,6 @@ export type InboxKind = 'approval' | 'question' | 'decision' | 'review' | 'failu
 /** Workspace domain category surfaced in the Inbox page (`task` | `project` | `goal` | `calendar`). */
 export type InboxDomainCategory = 'task' | 'project' | 'goal' | 'calendar'
 
-/** Reach of an allow decision. `always` changes the agent's charter. */
-export type AllowScope = 'once' | 'session' | 'hour' | 'always'
-
 /** Lifecycle of an Inbox item for the viewer. */
 export type InboxStatus = 'open' | 'allowed' | 'denied' | 'withdrawn' | 'resolved'
 
@@ -383,29 +380,3 @@ export const COMMS_KINDS = ['group', 'message', 'session', 'inbox', 'allowance',
 
 /** Kind name of the thin reader of people. */
 export const PERSON_KIND = 'person'
-
-/**
- * Whether an Inbox entity represents a runtime tool/permission approval or tool-call draft.
- * Runtime permission prompts belong strictly in the active conversation window rather than Inbox.
- * @param item - Inbox fields needed to classify runtime permission requests.
- * @returns true when the item is a runtime tool or permission request.
- */
-export function isRuntimePermissionItem(item: Pick<InboxFields, 'kind' | 'toolCall' | 'title' | 'basis'>): boolean {
-  return item.kind === 'approval'
-    || item.toolCall !== undefined
-    || (item.kind === 'decision' && item.title.startsWith('Draft: '))
-    || item.basis?.startsWith('session-approval:') === true
-    || item.basis?.startsWith('autonomy:') === true
-    || item.basis?.startsWith('workspace-action:') === true
-}
-
-/**
- * Allow scopes an approval offers. Repeatable tool approvals offer once, session, one hour, and always;
- * fresh-approval sink calls offer only once; other one-off approvals offer once and always.
- * @param item - approval fields determining allowed scopes.
- * @returns the scopes in display order.
- */
-export function scopesOf(item: Pick<InboxFields, 'toolCall' | 'repeatable'>): readonly AllowScope[] {
-  if (item.toolCall?.freshApproval === true) return ['once']
-  return item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
-}

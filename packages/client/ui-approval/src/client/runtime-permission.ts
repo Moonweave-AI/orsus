@@ -1,0 +1,54 @@
+/**
+ * Shared runtime-permission classifier and scope rules used across inline approval bars and Inbox.
+ * Zero value imports so every browser consumer shares one definition through `@moonweaveai/orsus-client-ui-approval/client`.
+ * @module @moonweaveai/orsus-client-ui-approval/client/runtime-permission
+ */
+
+/** Reach of an allow decision. `always` changes the agent's charter. */
+export type AllowScope = 'once' | 'session' | 'hour' | 'always'
+
+/** Minimal fields required to identify a runtime tool or permission request. */
+export interface RuntimePermissionCandidate {
+  /** Inbox item kind. */
+  readonly kind: string
+  /** Item title as posted. */
+  readonly title: string
+  /** Optional evidence line describing the request origin. */
+  readonly basis?: string | undefined
+  /** Optional attached tool call payload. */
+  readonly toolCall?: { readonly freshApproval?: boolean | undefined } | undefined
+}
+
+/** Minimal fields required to list offered allow scopes for an approval item. */
+export interface ApprovalScopeCandidate {
+  /** Whether the approval may be allowed for a session or an hour. */
+  readonly repeatable: boolean
+  /** Optional attached tool call payload. */
+  readonly toolCall?: { readonly freshApproval?: boolean | undefined } | undefined
+}
+
+/**
+ * Whether an Inbox entity represents a runtime tool/permission approval or tool-call draft.
+ * Runtime permission prompts belong strictly in the active conversation window rather than Inbox.
+ * @param item - Inbox fields needed to classify runtime permission requests.
+ * @returns true when the item is a runtime tool or permission request.
+ */
+export function isRuntimePermissionItem(item: RuntimePermissionCandidate): boolean {
+  return item.kind === 'approval'
+    || item.toolCall !== undefined
+    || (item.kind === 'decision' && item.title.startsWith('Draft: '))
+    || item.basis?.startsWith('session-approval:') === true
+    || item.basis?.startsWith('autonomy:') === true
+    || item.basis?.startsWith('workspace-action:') === true
+}
+
+/**
+ * Allow scopes an approval offers. Repeatable tool approvals offer once, session, one hour, and always;
+ * fresh-approval sink calls offer only once; other one-off approvals offer once and always.
+ * @param item - approval fields determining allowed scopes.
+ * @returns the scopes in display order.
+ */
+export function scopesOf(item: ApprovalScopeCandidate): readonly AllowScope[] {
+  if (item.toolCall?.freshApproval === true) return ['once']
+  return item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
+}
