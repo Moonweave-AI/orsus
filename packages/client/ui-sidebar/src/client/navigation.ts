@@ -6,11 +6,11 @@
 import type { SidebarPanelMetadata } from './contract/slots.ts'
 
 /**
- * Main navigation order: Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org & agents, Automations,
+ * Main navigation order: Home, Inbox, Messages, Projects & tasks, Goals, Calendar, Org & agents, Automations,
  * Customize. Only registered panels appear.
  */
 export const NAVIGATION_ORDER: readonly string[] = [
-  'home', 'comms-inbox', 'comms-messages', 'work-projects', 'work-calendar', 'goals', 'org-chart', 'automations', 'customize', 'inbox', 'space-chat',
+  'home', 'comms-inbox', 'comms-messages', 'work-projects', 'goals', 'work-calendar', 'org-chart', 'automations', 'customize', 'inbox', 'space-chat',
 ]
 
 /** Panel id of the Automations destination in the primary navigation. */

@@ -20,7 +20,7 @@
 .inline .title { flex: 0 1 auto; max-width: 42%; }
 .inline .preview { display: block; flex: 1; min-width: 0; min-height: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--dsw-font-size-12); }
 .body { padding: 12px; max-height: 440px; overflow: auto; overscroll-behavior: contain; border-top: 0.5px solid var(--dsw-alias-border-l2); }
-.body pre { white-space: pre; margin: 0; font-size: var(--dsw-font-size-12); font-family: var(--ds-font-family-code); }
+.body pre { white-space: pre; margin: 0; font-size: var(--dsw-font-size-12); font-family: var(--dsw-font-family-code); }
 .body img, .body video { display: block; max-width: 100%; max-height: 400px; margin-inline: auto; }
 .body audio { width: 100%; }
 .body iframe { width: 100%; height: 400px; border: 0; }
@@ -37,7 +37,7 @@
 .chart { width: 100%; height: 340px; min-height: 220px; }
 .source { border-top: 0.5px solid var(--dsw-alias-border-l2); padding: 8px 12px; }
 .source summary { color: var(--dsw-alias-label-secondary); cursor: pointer; font-size: var(--dsw-font-size-12); }
-.source textarea { width: 100%; min-height: 120px; max-height: 400px; field-sizing: content; box-sizing: border-box; resize: vertical; border: 0; margin-top: 8px; padding: 0; background: transparent; color: inherit; font: 12px/1.5 var(--ds-font-family-code); outline-offset: 4px; }
+.source textarea { width: 100%; min-height: 120px; max-height: 400px; field-sizing: content; box-sizing: border-box; resize: vertical; border: 0; margin-top: 8px; padding: 0; background: transparent; color: inherit; font: 12px/1.5 var(--dsw-font-family-code); outline-offset: 4px; }
 .titleInput { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; }
 .titleInput::placeholder { color: var(--dsw-alias-label-tertiary); }
 @media (hover: hover) { .control:hover, .open:hover { background: var(--dsw-alias-interactive-bg-hover); } }

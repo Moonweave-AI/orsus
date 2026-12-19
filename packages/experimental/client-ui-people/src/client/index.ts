@@ -222,7 +222,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('shell.peek', () => ctx.slots.register({ name: 'shell.peek', key: PEOPLE_PEEK, locale: NS, inject: injected }, MemberPeek))
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: PANEL_ID, order: 8, locale: NS, label: () => t('title'),
+    name: 'sidebar.panellist', id: PANEL_ID, order: 30, locale: NS, label: () => t('title'),
   }, OrgIcon))
   const crumbs = createSnapshotStore<readonly Crumb[]>([{ id: PANEL_ID, label: t('title') }])
   ctx.effect(() => {

@@ -8,10 +8,10 @@ const panel = (id: string, order = 0): SidebarPanelMetadata => ({ id: id as Main
 const outline = (panels: readonly SidebarPanelMetadata[]): string[] => arrangeNavigation(panels).map(row => row.id)
 
 describe('arrangeNavigation', () => {
-  it('lists Home, Inbox, Messages, Projects & tasks, Calendar, Goals, Org, Automations, Customize, legacy inbox/space-chat, and hides Planner', () => {
+  it('lists Home, Inbox, Messages, Projects & tasks, Goals, Calendar, Org, Automations, Customize, legacy inbox/space-chat, and hides Planner', () => {
     const ids = ['customize', 'automations', 'home', 'comms-inbox', 'inbox', 'planner', 'org-chart', 'comms-messages', 'space-chat', 'goals', 'work-projects', 'work-calendar', 'teams', 'calendar']
     expect(outline(ids.map((id, order) => panel(id, order)))).toEqual([
-      'home', 'comms-inbox', 'comms-messages', 'work-projects', 'work-calendar', 'goals', 'org-chart', 'automations', 'customize', 'inbox', 'space-chat',
+      'home', 'comms-inbox', 'comms-messages', 'work-projects', 'goals', 'work-calendar', 'org-chart', 'automations', 'customize', 'inbox', 'space-chat',
     ])
   })
 

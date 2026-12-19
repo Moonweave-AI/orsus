@@ -27,7 +27,6 @@ import { makeTranslate, stubConfigForm } from '@moonweaveai/orsus-client-test-ru
 import type { RenderFactorySlot } from '@moonweaveai/orsus-client-ui-slots'
 import { Deliverables, DeliverablesTail, selectDeliverables, stepCapLimit, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
-import type { SessionToolsInjected } from '../src/client/SessionToolsTab.tsx'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { changesSummaryUrl, type ChangesSummary } from '../src/changes.ts'
@@ -894,17 +893,11 @@ describe('plugin registration', () => {
     expect(entry?.inject).toBeDefined()
     expect(registered).toMatchObject([
       { kind: 'changes-review', patterns: ['dsh-resource://changes-review/**'] },
-      { kind: 'session-tools', patterns: ['dsh-resource://session-tools/session/**'] },
     ])
-    const [tabEntry, toolsEntry] = ctx.slots.entries('sidebar.right.pane.tab')
+    const [tabEntry] = ctx.slots.entries('sidebar.right.pane.tab')
     expect(tabEntry?.options.key).toBe('@moonweaveai/orsus-client-ui-deliverables')
-    expect(toolsEntry?.options.key).toBe('@moonweaveai/orsus-client-ui-deliverables/session-tools')
-    expect(commands.map(command => [command.name, command.label(), command.description().length > 0])).toEqual([
-      ['restore-points', 'Restore points', true], ['artifacts', 'Artifacts', true], ['side-chat', 'Side chat', true],
-    ])
-    expect(commands.map(command => command.available())).toEqual([true, true, true])
-    commands[1]?.ui.run({ sessionId: 'viewed session' })
-    expect(openResource).toHaveBeenCalledWith('dsh-resource://session-tools/session/viewed%20session/artifacts')
+    expect(commands).toHaveLength(0)
+    expect(openResource).not.toHaveBeenCalled()
 
     // The prose face is live while the plugin is: a produced turn yields a
     // resolver whose matches open through the owner-supplied opener.
@@ -962,25 +955,6 @@ describe('plugin registration', () => {
     face.openChangesReview({ sessionId: SessionId('child-session'), seq: 5, turn: 3 }, 1)
     expect(openResource).toHaveBeenCalledWith('dsh-resource://changes-review/session/child-session/5/3', { params: { index: 1 } })
     expect((registered[0] as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
-    const { api } = toolsEntry!.inject!(SessionId('child-session') as never) as never as SessionToolsInjected
-    const point = { turn: 2, cutSeq: 7 } as never
-    await api.restorePoints(SessionId('child-session'))
-    await api.restore(SessionId('child-session'), point)
-    await api.artifacts(SessionId('child-session'))
-    await api.sideChat(SessionId('child-session'), undefined, 'hello')
-    await api.sideChat(SessionId('child-session'), 'side-1' as never, 'again')
-    await api.closeSideChat('side-1' as never)
-    expect(sessionCalls.restore).toHaveBeenCalledWith({ sessionId: 'child-session', point })
-    expect(sessionCalls.sideChat).toHaveBeenNthCalledWith(1, { sessionId: 'child-session', text: 'hello' })
-    expect(sessionCalls.sideChat).toHaveBeenNthCalledWith(2, { sessionId: 'child-session', text: 'again', sideChatId: 'side-1' })
-    expect(sessionCalls.closeSideChat).toHaveBeenCalledWith({ sideChatId: 'side-1' })
-    fork.mockResolvedValueOnce('forked')
-    await api.branch(SessionId('child-session'), 7)
-    expect(fork).toHaveBeenCalledWith({ sessionId: 'child-session', atSeq: 7, increaseTitle: true })
-    expect(openSession).toHaveBeenCalledWith('forked')
-    fork.mockRejectedValueOnce(new Error('fork failed'))
-    await api.branch(SessionId('child-session'), undefined)
-    expect(openSession).toHaveBeenCalledTimes(1)
     const tabFace = tabEntry!.inject!(SessionId('child-session') as never) as unknown as ReviewInjected
     fetcher.mockResolvedValueOnce(Response.json({ turn: 3, files: [], total: 0, added: 0, deleted: 0 }))
     await tabFace.loadChangesSummary(SessionId('child-session'), 6)

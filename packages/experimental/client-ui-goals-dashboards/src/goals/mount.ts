@@ -336,6 +336,6 @@ export function registerGoals(ctx: Context): void {
 
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: PANEL_ID, order: 10, locale: NS, label: () => t('panel'),
+    name: 'sidebar.panellist', id: PANEL_ID, order: 24, locale: NS, label: () => t('panel'),
   }, IconGoalOutlineRegular))
 }

@@ -655,7 +655,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     () => ctx.slots.register({
       name: 'sidebar.panellist',
       id: SWARM_PANEL_ID,
-      order: 18,
+      order: 34,
       locale: NS,
       label: () => t('nav.swarm'),
     }, SwarmSidebarIcon),

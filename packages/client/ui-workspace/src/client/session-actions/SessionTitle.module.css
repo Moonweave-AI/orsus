@@ -5,8 +5,8 @@
   padding: 2px 6px;
   border: 0;
   border-radius: var(--dsw-radius-sm);
-  color: var(--dsx-text-1);
-  font: var(--dsx-type-section);
+  color: var(--dsw-text-1);
+  font: var(--dsw-type-heading);
   text-align: start;
 }
 
@@ -20,7 +20,7 @@
 
 .title:hover:not(:disabled),
 .input {
-  background: var(--dsx-sunken);
+  background: var(--dsw-bg-sunken);
 }
 
 .title:focus-visible,
@@ -34,8 +34,8 @@
 .error {
   flex-shrink: 1;
   min-width: 0;
-  color: var(--dsx-danger);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-danger-fg);
+  font: var(--dsw-type-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -138,7 +138,7 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, Authorized))
   ctx.slots.inject('sidebar.navigation', () => ctx.slots.register({
     name: 'sidebar.navigation',
-    id: 'spaces',
+    id: 'docs-spaces',
     order: 10,
     priority: -1,
     locale: NS,

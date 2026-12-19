@@ -7,7 +7,7 @@
 .selectorButton svg { display: block; flex: none; }
 .item { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-width: 0; }
 .itemPath { min-width: 0; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
-.itemCounts, .counts { display: inline-flex; flex: none; gap: 6px; align-items: center; font-family: var(--ds-font-family-code); font-size: 12px; line-height: 20px; color: var(--dsw-alias-label-tertiary); }
+.itemCounts, .counts { display: inline-flex; flex: none; gap: 6px; align-items: center; font-family: var(--dsw-font-family-code); font-size: 12px; line-height: 20px; color: var(--dsw-alias-label-tertiary); }
 .counts { min-width: 0; margin-right: auto; }
 .added { color: var(--dsw-alias-state-success-primary); }
 .deleted { color: var(--dsw-alias-state-error-primary); }
@@ -28,7 +28,7 @@
 .reviewAction:disabled, .mark:disabled { opacity: 0.55; cursor: default; }
 .checklistFiles { max-height: min(128px, 24dvh); margin: 0 6px 6px; padding: 0; overflow: auto; list-style: none; }
 .checklistFile { display: flex; gap: 4px; align-items: center; min-width: 0; padding-inline-end: 6px; border-radius: var(--dsw-radius-sm); }
-.checklistFile[data-selected='true'] { background: var(--dsx-accent-soft); }
+.checklistFile[data-selected='true'] { background: var(--dsw-accent-soft); }
 .checklistPath { display: flex; align-items: center; min-width: 0; gap: 6px; }
 .checklistPath > svg { flex: none; }
 .mark { width: 14px; height: 14px; margin: 0; accent-color: var(--dsw-alias-state-success-primary); cursor: pointer; }

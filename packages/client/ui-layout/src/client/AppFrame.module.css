@@ -42,7 +42,7 @@
    an eased track chases the live window edge and the centre column visibly
    rubber-bands while the user resizes the window. */
 .frame[data-animating] {
-  transition: grid-template-columns var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+  transition: grid-template-columns var(--dsw-dur-move-slow) var(--dsw-ease-standard);
 }
 
 /* Dragging writes widths at pointer cadence; easing them would detach the
@@ -97,7 +97,7 @@
   margin: 8px 8px 8px 0;
   border-radius: var(--dsw-radius-12);
   box-shadow: 0 0 0 1px var(--dsw-border-subtle);
-  background: var(--dsx-surface);
+  background: var(--dsw-bg-surface);
 }
 
 .centerMain {
@@ -132,13 +132,13 @@
   width: min(288px, 86vw);
   transform: translateX(-100%);
   visibility: hidden;
-  transition: transform var(--dsx-dur-calm) var(--dsx-ease-out), visibility var(--dsx-dur-calm);
+  transition: transform var(--dsw-dur-move-slow) var(--dsw-ease-out), visibility var(--dsw-dur-move-slow);
 }
 
 .frame[data-drawer-open] .sidebarCol {
   visibility: visible;
   transform: none;
-  box-shadow: var(--dsx-elevation-dialog);
+  box-shadow: var(--dsw-shadow-dialog);
 }
 
 .scrim {
@@ -147,7 +147,7 @@
   inset: var(--dsw-frame-chrome-top, 0px) 0 0;
   padding: 0;
   border: 0;
-  background: var(--dsx-scrim);
+  background: var(--dsw-scrim);
   cursor: pointer;
 }
 
@@ -157,7 +157,7 @@
   margin: 0;
   border-radius: 0;
   box-shadow: none;
-  border-block-start: 1px solid var(--dsx-hairline);
+  border-block-start: 1px solid var(--dsw-border-subtle);
 }
 
 .frame[data-drawer] .rightbarCol { grid-area: 2 / 3; }
@@ -517,7 +517,7 @@
    during collapse/expand; instant at steady state (viewport-driven moves)
    and while dragging. */
 .frame[data-animating] .handle {
-  transition: left var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+  transition: left var(--dsw-dur-move-slow) var(--dsw-ease-standard);
 }
 
 .frame[data-dragging] .handle {
@@ -623,7 +623,7 @@
 .toastCard[data-variant='success'] .toastIcon { color: var(--dsw-success-fg); }
 .toastCard[data-variant='error'] .toastIcon { color: var(--dsw-danger-fg); }
 .toastCard[data-variant='warning'] .toastIcon { color: var(--dsw-warn-fg); }
-.toastCard[data-variant='info'] .toastIcon { color: var(--dsw-info-fg, var(--dsx-accent-text)); }
+.toastCard[data-variant='info'] .toastIcon { color: var(--dsw-info-fg, var(--dsw-accent-text)); }
 
 .toastBody {
   display: flex;

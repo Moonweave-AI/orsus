@@ -37,9 +37,9 @@
   border-radius: var(--dsw-r-8, var(--dsw-radius-8));
   font-size: 13px;
   font-weight: 600;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
 }
-.switcherChevron { margin-left: auto; flex: none; color: var(--dsx-text-3); }
+.switcherChevron { margin-left: auto; flex: none; color: var(--dsw-text-3); }
 .rootCrumb {
   display: block;
   min-inline-size: 0;
@@ -64,8 +64,8 @@
 .switcherText strong { font-size: var(--dsw-font-size-13); line-height: 18px; font-weight: var(--dsw-font-weight-semibold); }
 .switcherText span { color: var(--dsw-alias-label-tertiary); font-size: var(--dsw-font-size-12); line-height: 16px; }
 .switcherMenu { width: 264px; }
-.menuLabel { padding: 4px 8px; color: var(--dsx-text-3); font-size: 11px; font-weight: 500; }
-.menuSep { height: 1px; margin: 4px 0; background: var(--dsx-border-subtle); }
+.menuLabel { padding: 4px 8px; color: var(--dsw-text-3); font-size: 11px; font-weight: 500; }
+.menuSep { height: 1px; margin: 4px 0; background: var(--dsw-border-subtle); }
 .spaceCard {
   display: flex;
   align-items: center;
@@ -75,7 +75,7 @@
   border: 0;
   border-radius: var(--dsw-radius-6);
   background: transparent;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -83,9 +83,9 @@
 .spaceCard:hover { background: var(--dsw-state-hover); }
 .spaceCard[data-active] { background: var(--dsw-state-selected); }
 .spaceCardBody { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.spaceCardName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsx-text-1); }
-.spaceCardMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsx-text-3); }
-.menuCheck { display: flex; flex: none; align-items: center; margin-left: auto; color: var(--dsx-text-2); }
+.spaceCardName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dsw-text-1); }
+.spaceCardMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--dsw-text-3); }
+.menuCheck { display: flex; flex: none; align-items: center; margin-left: auto; color: var(--dsw-text-2); }
 .sections button:focus-visible, .switcher:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
 .entry[aria-current='page'], .switcher[aria-expanded='true'] { background: var(--dsw-specific-sidebar-nav-item-hover); color: var(--dsw-text-1); }
 @media (hover: hover) {
@@ -96,4 +96,4 @@
   .section:hover .iconButton, .section:focus-within .iconButton { opacity: 1; }
   .item:hover .add, .item:focus-within .add { opacity: 1; }
 }
-.switcher > span:first-child { inline-size: 20px; block-size: 20px; background: var(--space-identity-fill, var(--dsx-accent-fill)); color: var(--dsw-alias-bg-layer-1); }
+.switcher > span:first-child { inline-size: 20px; block-size: 20px; background: var(--space-identity-fill, var(--dsw-accent)); color: var(--dsw-alias-bg-layer-1); }

@@ -373,7 +373,7 @@ export async function apply(ctx: Context): Promise<void> {
     slots.inject('sidebar.panellist', () => registerSlot({
       name: 'sidebar.panellist',
       id: MEMORY_EXPLORER_PANEL_ID,
-      order: 28,
+      order: 50,
       locale: NS,
       label: () => t('entity.memory'),
     }, ({ size }) => createElement(IconDatabaseOutlineRegular, { size: size ?? 16 })))

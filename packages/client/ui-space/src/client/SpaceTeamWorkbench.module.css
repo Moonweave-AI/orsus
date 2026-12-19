@@ -36,8 +36,8 @@
 .boardTools > :first-child { width: min(320px, 100%); }
 .board { display: grid; grid-template-columns: repeat(4, minmax(170px, 1fr)); gap: 12px; overflow-x: auto; padding: 4px 1px; }
 .boardColumn {
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   padding: 12px;
   min-height: 180px;
   background: transparent; border-radius: var(--dsw-radius-8); }
@@ -255,7 +255,7 @@ button.person { width: 100%; cursor: pointer; }
   .taskRow:hover .taskMeta { visibility: hidden; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .projectCard, .taskRow, .taskGroup h3 > button > svg, .attention, .resource { transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), border-color var(--dsw-dur-color) var(--dsw-ease-standard), transform 160ms var(--ds-ease-in-out); }
+  .projectCard, .taskRow, .taskGroup h3 > button > svg, .attention, .resource { transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), border-color var(--dsw-dur-color) var(--dsw-ease-standard), transform 160ms var(--dsw-ease-standard); }
 }
 @container team-workbench (max-width: 900px) {
   .canvas { grid-template-columns: minmax(0, 1fr) minmax(280px, 43%); }

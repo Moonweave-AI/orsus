@@ -399,11 +399,11 @@ export function apply(ctx: Context): void {
   }, 'client-ui-customize: observe plugin config slots')
 
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: AUTOMATIONS_PANEL_ID, order: 8, locale: NS, label: () => t('automations'),
+    name: 'sidebar.panellist', id: AUTOMATIONS_PANEL_ID, order: 40, locale: NS, label: () => t('automations'),
   }, AutomationsIcon))
 
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: PANEL_ID, order: 9, locale: NS, label: () => t('customize'),
+    name: 'sidebar.panellist', id: PANEL_ID, order: 44, locale: NS, label: () => t('customize'),
   }, CustomizeIcon))
 
   const section = (id: string, order: number, label: () => string, Page: typeof AuthorizedAgents): void => {

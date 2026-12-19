@@ -3157,9 +3157,6 @@ importers:
       '@moonweaveai/orsus-client-ui-open-in-app':
         specifier: workspace:*
         version: link:../../client/ui-open-in-app
-      '@moonweaveai/orsus-client-ui-orsus-model-label-1017':
-        specifier: workspace:*
-        version: link:../../client/ui-orsus-model-label-1017
       '@moonweaveai/orsus-client-ui-permission-presets':
         specifier: workspace:*
         version: link:../../client/ui-permission-presets
@@ -4940,42 +4937,6 @@ importers:
       react:
         specifier: ^18.2.0
         version: 18.3.1
-
-  packages/client/ui-orsus-model-label-1017:
-    devDependencies:
-      '@moonweaveai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@moonweaveai/orsus-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@moonweaveai/orsus-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@moonweaveai/orsus-client-ui-model-selection':
-        specifier: workspace:*
-        version: link:../ui-model-selection
-      '@moonweaveai/orsus-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@moonweaveai/orsus-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@moonweaveai/orsus-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@moonweaveai/orsus-session':
-        specifier: workspace:*
-        version: link:../../core/session
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      react:
-        specifier: ^18.2.0
-        version: 18.3.1
-      react-dom:
-        specifier: ^18.2.0
-        version: 18.3.1(react@18.3.1)
 
   packages/client/ui-permission-presets:
     devDependencies:

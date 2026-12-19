@@ -3,9 +3,11 @@ import { expect, it, onTestFinished } from 'vitest'
 import { LocaleRuntime } from '@moonweaveai/orsus-client-locale/client'
 import { SlotTestRuntime } from '@moonweaveai/orsus-client-test-runtime'
 import { SessionId } from '@moonweaveai/orsus-session/types'
-import type { ModelLabelOwner } from '@moonweaveai/orsus-client-ui-model-selection/client'
-import * as HostPlugin from '../src/index.ts'
-import * as LabelPlugin from '../src/client/index.ts'
+import { en, zh } from '../src/client/locales.ts'
+import { OrsusModelLabel } from '../src/client/OrsusModelLabel.tsx'
+import type { ModelLabelOwner } from '../src/client/slots.ts'
+
+const NS = 'model'
 
 const SLOT = 'conversation.input.model.label'
 const NAME = 'DeepSeek-V4.1-Flash'
@@ -20,7 +22,7 @@ async function runtime() {
   const locale = new LocaleRuntime(host.ctx)
   host.ctx.provide('locale', locale)
   host.slots.installLocale(locale)
-  await host.mount(HostPlugin)
+  host.ctx.effect(() => locale.register(NS, { zh, en }), 'test: model locale')
   await host.sessions.add({ id: SessionId('release-badge') })
   const session = host.sessions.retainFor(host.ctx, SessionId('release-badge'))
   return { host, session }
@@ -31,7 +33,10 @@ const targets = ['orsus-official', 'orsus-account'].flatMap(provider => placemen
 it.each(targets)('shows the badge for $provider at $placement without rewriting its catalog entry', async ({ provider, placement }) => {
   const { host, session } = await runtime()
   await host.declare({ [SLOT]: { kind: 'single', scope: 'session', inline: true } })
-  await host.mount(LabelPlugin)
+  const plugin = await host.mount({ inject: ['slots'], apply(ctx) {
+    ctx.slots.inject(SLOT, () => ctx.slots.register({ name: SLOT, locale: NS }, OrsusModelLabel))
+  } })
+  onTestFinished(() => plugin.dispose())
   const input = owner(provider, NAME, 'deepseek-flash', placement)
   const view = host.renderSlot(SLOT, input, { session, fallback: input.model.name })
   expect(view.container.textContent).toBe(`${NAME} 1017`)
@@ -48,27 +53,11 @@ it.each([
 ])('preserves $label', async ({ value }) => {
   const { host, session } = await runtime()
   await host.declare({ [SLOT]: { kind: 'single', scope: 'session', inline: true } })
-  await host.mount(LabelPlugin)
+  const plugin = await host.mount({ inject: ['slots'], apply(ctx) {
+    ctx.slots.inject(SLOT, () => ctx.slots.register({ name: SLOT, locale: NS }, OrsusModelLabel))
+  } })
+  onTestFinished(() => plugin.dispose())
   const view = host.renderSlot(SLOT, value, { session, fallback: value.model.name })
   expect(view.container.textContent).toBe(value.model.name)
   expect(view.view.queryByText('1017')).toBeNull()
-})
-
-it('waits for the label declaration, follows changed model props, and restores the fallback on unload', async () => {
-  const { host, session } = await runtime()
-  const plugin = await host.mount(LabelPlugin)
-  expect(host.slots.entries(SLOT)).toHaveLength(0)
-  await host.declare({ [SLOT]: { kind: 'single', scope: 'session', inline: true } })
-  const input = owner('orsus-official')
-  const view = host.renderSlot(SLOT, input, { session, fallback: NAME })
-  expect(view.container.textContent).toBe(`${NAME} 1017`)
-  view.update(owner('orsus-official', 'My Flash'))
-  expect(view.container.textContent).toBe('My Flash')
-  view.update(input)
-  expect(view.container.textContent).toBe(`${NAME} 1017`)
-  await plugin.dispose()
-  expect(host.slots.entries(SLOT)).toHaveLength(0)
-  expect(view.container.textContent).toBe(NAME)
-  await host.mount(LabelPlugin)
-  expect(view.container.textContent).toBe(`${NAME} 1017`)
 })

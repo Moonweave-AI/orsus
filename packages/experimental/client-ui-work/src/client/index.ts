@@ -458,7 +458,7 @@ export function apply(ctx: ClientContext): void {
     }
   }
   const panels = [
-    { id: PROJECTS_PANEL, order: 24, label: 'panel.projects', page: ProjectsPanel, icon: IconFolderKanbanOutlineRegular },
+    { id: PROJECTS_PANEL, order: 20, label: 'panel.projects', page: ProjectsPanel, icon: IconFolderKanbanOutlineRegular },
     { id: CALENDAR_PANEL, order: 26, label: 'panel.calendar', page: CalendarContainer, icon: IconCalendarOutlineRegular },
   ] as const
   for (const panel of panels) {
