@@ -22,7 +22,7 @@ import {
 } from './plugins.ts'
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, assertDisabledSkillOverridesReadable, canonicalSkillDir,
-  disabledOverridesPath, formatCanonicalSkillMarkdown, restoreDisabledOverridesIfChanged,
+  disabledOverridesPath, formatCanonicalSkillMarkdown,
   resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
   writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
@@ -1753,8 +1753,6 @@ async function installNormalizedSkills(
     const existingSkillFile = join(skillDir, 'SKILL.md')
     const dirExistedBefore = existsSync(skillDir)
     const priorSkillText = existsSync(existingSkillFile) ? await readFile(existingSkillFile, 'utf8') : undefined
-    const disabledFile = disabledOverridesPath(orsusHome)
-    const priorDisabledText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
     const written = await writeCanonicalSkillFile({
       slug: plan.slug,
       description: plan.description,
@@ -1768,10 +1766,10 @@ async function installNormalizedSkills(
     }, orsusHome)
     const skillPath = written.path
     try {
+      // Atomic locked override update leaves .disabled.json untouched on failure; roll back only SKILL.md.
       await writeDisabledSkillOverride(plan.slug, false, orsusHome)
     } catch (error: unknown) {
       await rollbackWrittenSkillFile(skillDir, existingSkillFile, dirExistedBefore, priorSkillText)
-      await restoreDisabledOverridesIfChanged(disabledFile, priorDisabledText)
       throw error
     }
 

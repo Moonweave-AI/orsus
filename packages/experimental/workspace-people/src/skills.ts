@@ -545,26 +545,6 @@ export async function rollbackWrittenSkillFile(
   }
 }
 
-/**
- * Restore raw `.disabled.json` bytes only when the file changed relative to its pre-operation snapshot,
- * avoiding a redundant write that could mask the original persistence error.
- * @param disabledFile - absolute path to `.disabled.json`.
- * @param priorDisabledText - raw bytes before the operation, or `undefined` when absent before the operation.
- */
-export async function restoreDisabledOverridesIfChanged(
-  disabledFile: string,
-  priorDisabledText: string | undefined,
-): Promise<void> {
-  if (priorDisabledText === undefined) {
-    if (existsSync(disabledFile)) await rm(disabledFile, { force: true })
-    return
-  }
-  const currentText = existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined
-  if (currentText !== priorDisabledText) {
-    await writeFile(disabledFile, priorDisabledText, 'utf8')
-  }
-}
-
 function emitSkillFilesystemReload(ctx: PeopleEnv['ctx'], changedPath?: string): void {
   ;(ctx as { emit(name: string, ...args: unknown[]): void }).emit('skill-filesystem/reload', changedPath)
 }
