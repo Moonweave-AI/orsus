@@ -131,6 +131,29 @@ function writeSseHeaders(res: ServerResponse): void {
   })
 }
 
+async function streamSendMessage(
+  res: ServerResponse,
+  bridge: A2aTaskBridge,
+  principal: A2aAuthPrincipal,
+  parsed: Parameters<A2aTaskBridge['sendMessage']>[1],
+): Promise<void> {
+  const state = { headersWritten: false }
+  const emit = (ev: A2aStreamResponse): void => {
+    if (res.writableEnded) return
+    if (!state.headersWritten) {
+      writeSseHeaders(res)
+      state.headersWritten = true
+    }
+    sendSse(res, ev)
+  }
+  const task = await bridge.sendMessage(principal, parsed, { onEvent: emit })
+  if (!state.headersWritten && !res.writableEnded) {
+    writeSseHeaders(res)
+    sendSse(res, { task })
+  }
+  if (!res.writableEnded) res.end()
+}
+
 function streamSubscription(
   req: IncomingMessage,
   res: ServerResponse,
@@ -261,13 +284,7 @@ export function createA2aHttpHandler(options: A2aHttpHandlerOptions): (req: Inco
         }
         case 'SendStreamingMessage': {
           const parsed = parseParams(a2aSendMessageRequestSchema, params, 'SendMessageRequest')
-          writeSseHeaders(res)
-          await options.bridge.sendMessage(principal, parsed, {
-            onEvent: (ev) => {
-              if (!res.writableEnded) sendSse(res, ev)
-            },
-          })
-          res.end()
+          await streamSendMessage(res, options.bridge, principal, parsed)
           return
         }
         case 'SubscribeToTask': {
@@ -368,26 +385,19 @@ export function createA2aHttpHandler(options: A2aHttpHandlerOptions): (req: Inco
       const matchSend = /^(?:\/([^/]+))?\/message:(send|stream)$/u.exec(pathname)
       if (method === 'POST' && matchSend !== null) {
         const tenant = matchSend[1] === undefined ? undefined : decodePathSegment(matchSend[1])
+        const principal = await requireAuth(req, res, tenant)
+        if (principal === undefined) return
         const parsed = parseParams(
           a2aSendMessageRequestSchema,
           parseJsonBody(await readBody(req, maxBodyBytes)),
           'SendMessageRequest',
         )
-        const effectiveTenant = tenant ?? (parsed.tenant === '' ? undefined : parsed.tenant)
-        const principal = await requireAuth(req, res, effectiveTenant)
-        if (principal === undefined) return
         if (parsed.tenant !== undefined && parsed.tenant !== '' && parsed.tenant !== principal.spaceId) {
           sendJson(res, 403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Cross-tenant access denied' } })
           return
         }
         if (matchSend[2] === 'stream') {
-          writeSseHeaders(res)
-          await options.bridge.sendMessage(principal, parsed, {
-            onEvent: (ev) => {
-              if (!res.writableEnded) sendSse(res, ev)
-            },
-          })
-          res.end()
+          await streamSendMessage(res, options.bridge, principal, parsed)
           return
         }
         const task = await options.bridge.sendMessage(principal, parsed)

@@ -352,12 +352,19 @@ describe('A04 local peer HTTP interop, auth/tenant isolation, bus bridge, and fe
     const cardRes = await fetch(`${srv.baseUrl}${A2A_WELL_KNOWN_AGENT_CARD_PATH}`)
     expect(cardRes.status).toBe(200)
 
-    // Auth failures -> 401 WWW-Authenticate; cross-tenant -> 403.
+    // Auth failures -> 401 WWW-Authenticate before body parsing (DEF-A04-01); cross-tenant -> 403.
     const noAuth = await postJson(`${srv.baseUrl}/space-a/message:send`, {
       message: { messageId: 'm-noauth', role: 'ROLE_USER', parts: [{ text: 'hi' }] },
     })
     expect(noAuth.status).toBe(401)
     expect(noAuth.headers.get('www-authenticate')).toContain('Bearer')
+
+    const noAuthMalformed = await fetch(`${srv.baseUrl}/space-a/message:send`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [A2A_VERSION_HEADER]: A2A_PROTOCOL_VERSION },
+      body: '{not-valid-json',
+    })
+    expect(noAuthMalformed.status).toBe(401)
 
     const revoked = await postJson(`${srv.baseUrl}/space-a/message:send`, {
       message: { messageId: 'm-rev', role: 'ROLE_USER', parts: [{ text: 'hi' }] },
@@ -581,6 +588,25 @@ describe('A04 local peer HTTP interop, auth/tenant isolation, bus bridge, and fe
     expect(cancelCompleted.status).toBe(400)
     expect(((cancelCompleted.json['error'] as Record<string, unknown>)['details'] as Array<{ reason: string }>)[0]?.reason)
       .toBe('TASK_NOT_CANCELABLE')
+
+    // Pre-emit SendStreamingMessage / REST message:stream errors return HTTP 400 -32002 (not 200 SSE, DEF-A04-02).
+    const restStreamTerminal = await postJson(`${srv.baseUrl}/space-a/message:stream`, {
+      message: { messageId: 'm-stream-term-rest', taskId: t2.task.id, role: 'ROLE_USER', parts: [{ text: 'too late' }] },
+    }, { authorization: 'Bearer tok-alpha' })
+    expect(restStreamTerminal.status).toBe(400)
+    expect(restStreamTerminal.headers.get('content-type')).toContain('application/json')
+    expect(((restStreamTerminal.json['error'] as Record<string, unknown>)['details'] as Array<{ reason: string }>)[0]?.reason)
+      .toBe('TASK_NOT_CANCELABLE')
+
+    const rpcStreamTerminal = await postJson(`${srv.baseUrl}/space-a`, {
+      jsonrpc: '2.0',
+      id: 43,
+      method: 'SendStreamingMessage',
+      params: { message: { messageId: 'm-stream-term-rpc', taskId: t2.task.id, role: 'ROLE_USER', parts: [{ text: 'too late' }] } },
+    }, { authorization: 'Bearer tok-alpha' })
+    expect(rpcStreamTerminal.status).toBe(400)
+    expect(rpcStreamTerminal.headers.get('content-type')).toContain('application/json')
+    expect((rpcStreamTerminal.json['error'] as { code: number }).code).toBe(A2A_ERROR_CODES.TASK_NOT_CANCELABLE)
   })
 
   it('streams SendStreamingMessage & SubscribeToTask chunks and reconciles dropped SSE via GetTask without resending', async () => {
@@ -832,11 +858,21 @@ describe('A04 local peer HTTP interop, auth/tenant isolation, bus bridge, and fe
     expect(unknownMethod.status).toBe(404)
     expect((unknownMethod.json['error'] as { code: number }).code).toBe(A2A_ERROR_CODES.METHOD_NOT_FOUND)
 
-    // Webhook URL policy & HMAC replay defense.
+    // Webhook URL policy (incl. SSRF private/link-local/metadata blocking on HTTPS, DEF-A04-03) & HMAC replay defense.
     expect(() => { assertValidPushWebhookUrl('https://hooks.example.org/cb') }).not.toThrow()
+    expect(() => { assertValidPushWebhookUrl('https://fcdn.example.com/hook') }).not.toThrow()
     expect(() => { assertValidPushWebhookUrl('http://hooks.example.org/cb') }).toThrow(A2aProtocolError)
     expect(() => { assertValidPushWebhookUrl('http://127.0.0.1:8080/cb', false) }).toThrow(A2aProtocolError)
     expect(() => { assertValidPushWebhookUrl('http://127.0.0.1:8080/cb', true) }).not.toThrow()
+    expect(() => { assertValidPushWebhookUrl('https://127.0.0.1/hook', false) }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://169.254.169.254/latest/meta-data/') }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://10.0.0.1/hook') }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://192.168.1.1/hook') }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://172.16.0.1/hook') }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://[fd00::1]/hook') }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://[fe80::1]/hook') }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://[::ffff:127.0.0.1]/hook', false) }).toThrow(A2aProtocolError)
+    expect(() => { assertValidPushWebhookUrl('https://[::ffff:169.254.169.254]/hook') }).toThrow(A2aProtocolError)
     expect(() => { assertValidPushWebhookUrl('https://user:pass@hooks.example.org/cb') }).toThrow(A2aProtocolError)
     expect(() => { assertValidPushWebhookUrl('https://hooks.example.org/cb#frag') }).toThrow(A2aProtocolError)
 

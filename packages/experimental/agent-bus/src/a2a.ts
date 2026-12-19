@@ -662,10 +662,55 @@ export function assertSupportedA2aVersion(versionHeader: string | undefined): vo
   }
 }
 
+function parseIpv4Octets(host: string): readonly [number, number, number, number] | undefined {
+  const parts = host.split('.')
+  if (parts.length !== 4) return undefined
+  const nums: number[] = []
+  for (const part of parts) {
+    if (!/^\d{1,3}$/u.test(part)) return undefined
+    const n = Number(part)
+    if (n < 0 || n > 255) return undefined
+    nums.push(n)
+  }
+  const [n0, n1, n2, n3] = nums
+  if (n0 === undefined || n1 === undefined || n2 === undefined || n3 === undefined) return undefined
+  return [n0, n1, n2, n3] as const
+}
+
+function isLoopbackIpv4(octets: readonly [number, number, number, number]): boolean {
+  return octets[0] === 127
+}
+
+function isBlockedPrivateIpv4(octets: readonly [number, number, number, number]): boolean {
+  const [a, b] = octets
+  return a === 0
+    || a === 10
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
+}
+
+function extractMappedIpv4(unbracketed: string): readonly [number, number, number, number] | undefined {
+  if (!unbracketed.startsWith('::ffff:')) return undefined
+  const tail = unbracketed.slice('::ffff:'.length)
+  const dotted = parseIpv4Octets(tail)
+  if (dotted !== undefined) return dotted
+  const hexParts = tail.split(':')
+  const [h0, h1] = hexParts
+  if (hexParts.length !== 2 || h0 === undefined || h1 === undefined || !/^[0-9a-f]{1,4}$/u.test(h0) || !/^[0-9a-f]{1,4}$/u.test(h1)) {
+    return undefined
+  }
+  const hi = Number.parseInt(h0, 16)
+  const lo = Number.parseInt(h1, 16)
+  return [(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff] as const
+}
+
 /**
- * Validate a webhook URL, requiring HTTPS unless `allowLoopbackHttp` is explicitly enabled.
+ * Validate a webhook URL, requiring HTTPS and rejecting private, link-local, metadata,
+ * unspecified, and loopback literals unless loopback is explicitly permitted via `allowLoopbackHttp`.
  * @param rawUrl - candidate webhook destination URL.
- * @param allowLoopbackHttp - allow `http://127.0.0.1` / `http://[::1]` / `http://localhost` for local tests.
+ * @param allowLoopbackHttp - allow loopback targets (`127.0.0.0/8`, `localhost`, `[::1]`) for local tests.
  * @throws A2aProtocolError `-32602` on invalid or disallowed destinations.
  */
 export function assertValidPushWebhookUrl(rawUrl: string, allowLoopbackHttp = false): void {
@@ -679,10 +724,40 @@ export function assertValidPushWebhookUrl(rawUrl: string, allowLoopbackHttp = fa
   if (parsed.username !== '' || parsed.password !== '' || parsed.hash !== '') {
     throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'Push notification URL must not contain credentials or fragments')
   }
-  if (parsed.protocol === 'https:') return
-  const loopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]'
-  if (allowLoopbackHttp && parsed.protocol === 'http:' && loopback) return
-  throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'Push notification URL must use HTTPS')
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'Push notification URL must use HTTPS')
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/u, '')
+  const unbracketed = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host
+  const ipv4 = parseIpv4Octets(unbracketed)
+  const mappedIpv4 = unbracketed.includes(':') ? extractMappedIpv4(unbracketed) : undefined
+  const resolvedIpv4 = ipv4 ?? mappedIpv4
+
+  const isLoopback = host === 'localhost'
+    || host.endsWith('.localhost')
+    || unbracketed === '::1'
+    || (resolvedIpv4 !== undefined && isLoopbackIpv4(resolvedIpv4))
+
+  if (isLoopback) {
+    if (allowLoopbackHttp) return
+    throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'Push notification URL must not target loopback addresses')
+  }
+
+  if (resolvedIpv4 !== undefined && isBlockedPrivateIpv4(resolvedIpv4)) {
+    throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'Push notification URL must not target private or metadata addresses')
+  }
+
+  if (unbracketed.includes(':') && (unbracketed === '::' || /^(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):/iu.test(unbracketed))) {
+    throw new A2aProtocolError(
+      A2A_ERROR_CODES.INVALID_PARAMS,
+      'Push notification URL must not target private or link-local IPv6 addresses',
+    )
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'Push notification URL must use HTTPS')
+  }
 }
 
 /**
