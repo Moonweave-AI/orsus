@@ -69,7 +69,7 @@ export interface OrgProps extends OrgInjected {
 
 type View = 'chart' | 'graph' | 'teams' | 'roles' | 'roster' | 'activity'
 interface Filters { readonly team: string; readonly kind: string; readonly q: string }
-type Presence = 'working' | 'thinking' | 'waiting' | 'blocked' | 'online' | 'idle' | 'none'
+type Presence = 'listening' | 'reading' | 'writing' | 'working' | 'thinking' | 'waiting' | 'blocked' | 'handoff' | 'done' | 'offline' | 'online' | 'idle' | 'none'
 
 const presence = (person: PersonEntity): Presence => {
   if (person.status === 'invited') return 'none'
@@ -79,11 +79,22 @@ const presence = (person: PersonEntity): Presence => {
 }
 const agentActivityOf = (state: Presence, person: PersonEntity): kit.Activity => {
   if (person.paused === true) return 'paused'
-  if (state === 'working') return 'tool'
-  if (state === 'thinking') return 'thinking'
-  if (state === 'waiting') return 'approval'
-  if (state === 'blocked') return 'blocked'
-  return 'idle'
+  switch (state) {
+    case 'listening': return 'listening'
+    case 'reading': return 'reading'
+    case 'writing': return 'writing'
+    case 'working': return 'tool'
+    case 'thinking': return 'thinking'
+    case 'waiting': return 'approval'
+    case 'blocked': return 'blocked'
+    case 'handoff': return 'handoff'
+    case 'done': return 'done'
+    case 'offline': return 'offline'
+    case 'online':
+    case 'idle':
+    case 'none':
+      return 'idle'
+  }
 }
 const stateLabel = (t: PeopleT, state: Presence, person: PersonEntity): string => (person.paused === true ? t('state.paused') : state === 'none' ? '' : t(`state.${state}`))
 
@@ -316,7 +327,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
                           avatar={holder.avatar}
                           online={holder.kind === 'human' && holderState === 'online'}
                           activity={holder.kind === 'agent' ? agentActivityOf(holderState, holder) : undefined}
-                          live={holder.kind === 'agent'}
+                          live={false}
                           size={28}
                         />
                         <span className={`${css.name} ${css.grow} ${css.trunc}`}>{holder.name}</span>

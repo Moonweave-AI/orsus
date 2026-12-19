@@ -1,4 +1,4 @@
-/** The design lab's primitives, exported as the `lab` namespace of the primitives package. */
+/** Shared UI kit primitives, exported as the `kit` namespace of the primitives package. */
 export { Button, IconButton } from './Button.tsx'
 export type { ButtonProps, IconButtonProps } from './Button.tsx'
 export { Badge, Count } from './Badge.tsx'
@@ -14,13 +14,14 @@ export { PageHeader } from './PageHeader.tsx'
 export { Spin } from './Spin.tsx'
 export type { LabForcedState, LabIcon } from './types.ts'
 export { I, Tooltip } from './Icon.tsx'
-export { Avatar, AvatarStack, PersonAvatar, hueOf, initials } from '../avatar/Avatar.tsx'
-export type { AvState, AvatarProps, AvatarStackPerson, PersonAvatarProps } from '../avatar/Avatar.tsx'
+export { Avatar, AvatarStack, PersonAvatar, hueAngleOf, hueOf, initials, initialsOf } from '../ds/Avatar.tsx'
+export type { AvState, AvatarProps, AvatarStackPerson, PersonAvatarProps } from '../ds/Avatar.tsx'
 export {
-  BOT_COLOR_PRESETS, BOT_PRESETS, Bot, botLook, BrandMark, encodeBotAvatar, LabThemeContext, parseBotAvatar, useLabTheme,
+  BOT_COLOR_PRESETS, BOT_PRESETS, Bot, botLook, BrandMark, encodeAvatarRef, encodeBotAvatar, isValidAvatarDigest,
+  LabThemeContext, migrateLegacyAvatarSpec, parseAvatarRef, parseBotAvatar, renderSafeDeclarativeSvg, useLabTheme,
 } from '../avatar/Bot.tsx'
 export type {
-  BotColorId, BotColorPreset, BotProps, BotShapeId, BotShapePreset, BotState, BrandMarkProps, LabTheme,
+  AvatarAssetRef, BotColorId, BotColorPreset, BotProps, BotShapeId, BotShapePreset, BotState, BrandMarkProps, LabTheme,
 } from '../avatar/Bot.tsx'
 export { AgentAvatarPicker } from '../avatar/AgentAvatarPicker.tsx'
 export type { AgentAvatarPickerProps } from '../avatar/AgentAvatarPicker.tsx'

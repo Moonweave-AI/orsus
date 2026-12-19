@@ -75,7 +75,7 @@ export type DutyRecord = z.infer<typeof dutySchema>
 export const profileSchema = z.object({
   spaceId: spaceIdSchema,
   about: z.string().max(2000).optional(),
-  avatar: z.string().min(1).max(32).optional(),
+  avatar: z.string().min(1).max(256).optional(),
   title: z.string().min(1).max(80).optional(),
   email: z.email().optional(),
   duties: z.array(dutySchema).max(50).optional(),

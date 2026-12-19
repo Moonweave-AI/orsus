@@ -453,6 +453,8 @@ describe('lab Agent activity, presence and avatars', () => {
       kit.emitAgentEvent('ag-1', 'approval-asked')
       kit.emitAgentEvent('ag-1', 'approval-answered')
       kit.emitAgentEvent('ag-1', 'error')
+      kit.emitAgentEvent('ag-1', 'token') // blocked cannot be overwritten by routine work
+      kit.emitAgentEvent('ag-1', 'resume')
       kit.emitAgentEvent('ag-1', 'handoff')
       vi.advanceTimersByTime(2500)
       kit.emitAgentEvent('ag-1', 'done')
@@ -465,14 +467,14 @@ describe('lab Agent activity, presence and avatars', () => {
     expect(screen.getByTestId('act').textContent).toBe('idle')
   })
 
-  it('defaults AgentAvatar live to true, allows 24 concurrent heavy renderers, and wakes waiters when slots release', () => {
+  it('defaults AgentAvatar live to false, allows 24 concurrent live heavy renderers, and wakes waiters when slots release', () => {
     expect(kit.MAX_HEAVY).toBe(24)
     const { container, rerender } = render(
       <>
         {Array.from({ length: kit.MAX_HEAVY + 2 }, (_, i) => (
-          <kit.AgentAvatar key={i} agentId={`slot-${i}`} />
+          <kit.AgentAvatar key={i} agentId={`slot-${i}`} live />
         ))}
-        <kit.AgentAvatar agentId="static-ag" live={false} />
+        <kit.AgentAvatar agentId="static-ag" />
       </>,
     )
     expect(container.querySelectorAll('[data-bot-live="true"]')).toHaveLength(kit.MAX_HEAVY)
@@ -481,7 +483,7 @@ describe('lab Agent activity, presence and avatars', () => {
     rerender(
       <>
         {Array.from({ length: kit.MAX_HEAVY }, (_, i) => (
-          <kit.AgentAvatar key={i + 2} agentId={`slot-${i + 2}`} />
+          <kit.AgentAvatar key={i + 2} agentId={`slot-${i + 2}`} live />
         ))}
       </>,
     )

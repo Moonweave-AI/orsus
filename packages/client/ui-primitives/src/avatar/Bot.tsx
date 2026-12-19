@@ -1,5 +1,5 @@
-/** Agent face from open-bot-avatar, with a deterministic look per agent name, plus the canonical Orsus BrandMark. */
-import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+/** Agent face from open-bot-avatar, with stable id/digest-driven identity, safe declarative SVG, and Orsus BrandMark. */
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
 import { examples, renderAvatarSvg, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type MountedAvatar } from 'open-bot-avatar/dom'
 import { OrsusMark } from '../OrsusMark.tsx'
@@ -75,6 +75,14 @@ export interface BotColorPreset {
   readonly light: string
 }
 
+/** Persisted v1 avatar asset reference binding an opaque asset id to a verified SHA-256 digest. */
+export interface AvatarAssetRef {
+  readonly version: 1
+  readonly assetId: string
+  readonly sha256: string
+  readonly fallbackTint?: BotColorId | undefined
+}
+
 const CUSTOM_SHAPES: readonly AvatarDefinition[] = [
   {
     version: 1,
@@ -127,15 +135,65 @@ export const BOT_COLOR_PRESETS: readonly BotColorPreset[] = [
 
 const SHAPE_BY_ID = new Map<string, BotShapePreset>(BOT_PRESETS.map(preset => [preset.id, preset]))
 const COLOR_BY_ID = new Map<string, BotColorPreset>(BOT_COLOR_PRESETS.map(preset => [preset.id, preset]))
+const FALLBACK_SHAPE = SHAPE_BY_ID.get('orb') as BotShapePreset
+const FALLBACK_COLOR = COLOR_BY_ID.get('slate') as BotColorPreset
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
+const SHA256_HEX = /^[0-9a-f]{64}$/
+const SAFE_ASSET_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 
-/** Default 7 body colors indexed by name hash when no explicit avatar preset is stored. */
+/** Default 7 body colors indexed by stable seed hash when no explicit avatar preset is stored. */
 const DEFAULT_COLOR_COUNT = 7
 
-/** Named lab and default workspace agents get fixed, distinct body colors; other names fall back to the hash. */
+/** Named lab and default workspace agents keep fixed default body colors when no immutable seed id is supplied. */
 const FIXED_BODY: Record<string, number> = { Scout: 5, Atlas: 3, Ledger: 0, Quill: 2, Nova: 1, Echo: 4, Sage: 6, Relay: 1, Pixel: 4 }
 
 const hash = (s: string): number => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h }
+
+/**
+ * Validate whether a string is a lowercase 64-hex SHA-256 digest.
+ * @param value - Candidate digest string.
+ * @returns true when the digest is strictly 64 lowercase hex characters.
+ */
+export function isValidAvatarDigest(value: string): boolean {
+  return SHA256_HEX.test(value)
+}
+
+/**
+ * Encode a verified v1 avatar asset reference into compact persisted form (`v1:<assetId>:<sha256>[:<tint>]`).
+ * @param ref - Structured asset reference with a safe opaque id and 64-hex SHA-256 digest.
+ * @returns Compact persisted string suitable for `profileSchema.avatar` (<= 256 chars).
+ */
+export function encodeAvatarRef(ref: AvatarAssetRef): string {
+  if (!SAFE_ASSET_ID.test(ref.assetId) || ref.assetId.includes('..')) {
+    throw new Error(`Invalid avatar assetId: "${ref.assetId}"`)
+  }
+  if (!SHA256_HEX.test(ref.sha256)) {
+    throw new Error(`Invalid avatar sha256 digest: "${ref.sha256}"`)
+  }
+  const suffix = ref.fallbackTint === undefined ? '' : `:${ref.fallbackTint}`
+  return `v1:${ref.assetId}:${ref.sha256}${suffix}`
+}
+
+/**
+ * Parse a persisted `v1:<assetId>:<sha256>[:<tint>]` avatar asset reference.
+ * Rejects path traversal, remote URLs, and malformed or non-64-hex digests.
+ * @param avatar - Persisted avatar string.
+ * @returns Parsed reference, or `undefined` when invalid or not a v1 reference.
+ */
+export function parseAvatarRef(avatar?: string): AvatarAssetRef | undefined {
+  if (avatar === undefined) return undefined
+  const trimmed = avatar.trim()
+  if (!trimmed.startsWith('v1:')) return undefined
+  const parts = trimmed.split(':')
+  if (parts.length !== 3 && parts.length !== 4) return undefined
+  const assetId = parts[1] ?? ''
+  const sha256 = parts[2] ?? ''
+  const rawTint = parts[3]
+  if (!SAFE_ASSET_ID.test(assetId) || assetId.includes('..') || !SHA256_HEX.test(sha256)) return undefined
+  const tint = rawTint !== undefined && COLOR_BY_ID.has(rawTint) ? (rawTint as BotColorId) : undefined
+  if (rawTint !== undefined && tint === undefined) return undefined
+  return tint === undefined ? { version: 1, assetId, sha256 } : { version: 1, assetId, sha256, fallbackTint: tint }
+}
 
 /**
  * Encode a bot silhouette and color preset into a compact profile `avatar` string (e.g. `crown:coral`, max 20 chars).
@@ -160,7 +218,7 @@ export function parseBotAvatar(avatar?: string): {
 } {
   if (avatar === undefined) return {}
   const trimmed = avatar.trim()
-  if (trimmed === '') return {}
+  if (trimmed === '' || trimmed.startsWith('v1:')) return {}
   if (HEX_COLOR.test(trimmed)) return { hexColor: trimmed }
   const parts = trimmed.split(':')
   const rawShape = parts[0]?.trim() ?? ''
@@ -176,21 +234,79 @@ export function parseBotAvatar(avatar?: string): {
 }
 
 /**
- * Character and body color for an agent name and optional persisted avatar override, so one agent looks the same everywhere.
- * @param name - agent name.
- * @param theme - color scheme.
- * @param avatar - optional persisted avatar spec (`"<shape>:<color>"`).
- * @returns the avatar definition, resolved body color, and effective shape/color preset ids.
+ * Read-only migration helper mapping a legacy short avatar spec onto a deterministic shape/color record
+ * bound to an immutable `residentId` without changing identity on rename.
+ * @param spec - Legacy `<shape>:<color>`, `<shape>`, `:color`, or `#rrggbb` string.
+ * @param residentId - Immutable agent identifier used as fallback seed when the legacy spec omits shape or color.
+ * @returns Normalized `{ shapeId, colorId }` pair, or `undefined` when the spec is empty.
  */
-export function botLook(name: string, theme: LabTheme, avatar?: string): {
+export function migrateLegacyAvatarSpec(spec: string, residentId: string): {
+  readonly shapeId: BotShapeId
+  readonly colorId: BotColorId
+  readonly hexColor?: string
+} | undefined {
+  if (spec.trim() === '' || residentId.trim() === '') return undefined
+  const parsed = parseBotAvatar(spec)
+  const h = hash(residentId)
+  const fallbackDef = examples[h % examples.length] as AvatarDefinition
+  const fallbackColor = BOT_COLOR_PRESETS[(h >>> 3) % DEFAULT_COLOR_COUNT] as BotColorPreset
+  return {
+    shapeId: parsed.shapeId ?? (fallbackDef.id as BotShapeId),
+    colorId: parsed.colorId ?? fallbackColor.id,
+    ...(parsed.hexColor === undefined ? {} : { hexColor: parsed.hexColor }),
+  }
+}
+
+/**
+ * Character and body color for an agent identity and optional persisted avatar spec/ref.
+ * When `seedId` (immutable `residentId`/`agentId`) or a valid `v1:` asset ref is provided,
+ * shape and color derive strictly from that immutable key so renaming never swaps the face.
+ * Malformed `v1:` refs degrade gracefully to the recognizable static fallback silhouette.
+ * @param name - Display name (fallback seed only when no `seedId` or `v1:` ref exists).
+ * @param theme - Color scheme.
+ * @param avatar - Optional persisted avatar spec (`"<shape>:<color>"`) or `v1:<assetId>:<sha256>[:<tint>]` ref.
+ * @param seedId - Optional immutable agent/resident id preferred over `name` for deterministic fallback.
+ * @returns Avatar definition, resolved body color, effective preset ids, and whether fallback degraded.
+ */
+export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?: string): {
   readonly def: AvatarDefinition
   readonly color: string
   readonly shapeId: BotShapeId
   readonly colorId: BotColorId
+  readonly assetRef?: AvatarAssetRef
+  readonly fallback: boolean
 } {
-  const h = hash(name)
+  const trimmedAvatar = avatar?.trim() ?? ''
+  if (trimmedAvatar.startsWith('v1:')) {
+    const ref = parseAvatarRef(trimmedAvatar)
+    if (ref === undefined) {
+      return {
+        def: FALLBACK_SHAPE.def,
+        color: FALLBACK_COLOR[theme],
+        shapeId: FALLBACK_SHAPE.id,
+        colorId: FALLBACK_COLOR.id,
+        fallback: true,
+      }
+    }
+    const presetShape = SHAPE_BY_ID.get(ref.assetId)
+    const refHash = hash(`${ref.assetId}:${ref.sha256}`)
+    const def = presetShape?.def ?? examples[refHash % examples.length] ?? FALLBACK_SHAPE.def
+    const colorPreset = (ref.fallbackTint === undefined ? undefined : COLOR_BY_ID.get(ref.fallbackTint))
+      ?? BOT_COLOR_PRESETS[(refHash >>> 3) % DEFAULT_COLOR_COUNT]
+      ?? FALLBACK_COLOR
+    return {
+      def,
+      color: colorPreset[theme],
+      shapeId: presetShape?.id ?? (def.id as BotShapeId),
+      colorId: colorPreset.id,
+      assetRef: ref,
+      fallback: false,
+    }
+  }
+  const stableSeed = seedId !== undefined && seedId.trim() !== '' ? seedId.trim() : name
+  const h = hash(stableSeed)
   const defaultDef = examples[h % examples.length] as AvatarDefinition
-  const fixedColorIdx = Object.hasOwn(FIXED_BODY, name) ? FIXED_BODY[name] : undefined
+  const fixedColorIdx = stableSeed === name && Object.hasOwn(FIXED_BODY, name) ? FIXED_BODY[name] : undefined
   const defaultColorIdx = fixedColorIdx ?? (h >>> 3) % DEFAULT_COLOR_COUNT
   const defaultColorPreset = BOT_COLOR_PRESETS[defaultColorIdx] as BotColorPreset
   const parsed = parseBotAvatar(avatar)
@@ -202,18 +318,123 @@ export function botLook(name: string, theme: LabTheme, avatar?: string): {
     color: parsed.hexColor ?? resolvedColorPreset[theme],
     shapeId: shapePreset?.id ?? (defaultDef.id as BotShapeId),
     colorId: resolvedColorPreset.id,
+    fallback: false,
   }
+}
+
+const ALLOWED_SVG_TAGS: ReadonlySet<string> = new Set([
+  'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line',
+  'defs', 'clipPath', 'linearGradient', 'radialGradient', 'stop',
+])
+
+const SVG_ATTR_MAP: Readonly<Record<string, string>> = {
+  viewbox: 'viewBox',
+  width: 'width',
+  height: 'height',
+  d: 'd',
+  cx: 'cx',
+  cy: 'cy',
+  r: 'r',
+  rx: 'rx',
+  ry: 'ry',
+  x: 'x',
+  y: 'y',
+  x1: 'x1',
+  y1: 'y1',
+  x2: 'x2',
+  y2: 'y2',
+  points: 'points',
+  fill: 'fill',
+  'fill-opacity': 'fillOpacity',
+  'fill-rule': 'fillRule',
+  stroke: 'stroke',
+  'stroke-width': 'strokeWidth',
+  'stroke-linecap': 'strokeLinecap',
+  'stroke-linejoin': 'strokeLinejoin',
+  'stroke-opacity': 'strokeOpacity',
+  opacity: 'opacity',
+  transform: 'transform',
+  'clip-path': 'clipPath',
+  'clip-rule': 'clipRule',
+  offset: 'offset',
+  'stop-color': 'stopColor',
+  'stop-opacity': 'stopOpacity',
+  id: 'id',
+}
+
+function isSafeSvgValue(name: string, value: string): boolean {
+  if (name === 'clip-path' || name === 'fill' || name === 'stroke') {
+    if (/url\s*\(/i.test(value)) {
+      return /^url\(#[^'"()\s]+\)$/i.test(value.trim())
+    }
+  }
+  return !/(?:javascript:|data:|https?:|\/\/)/i.test(value)
+}
+
+function elementToReactNode(el: Element, key: string): ReactNode | null {
+  const tag = el.tagName
+  if (!ALLOWED_SVG_TAGS.has(tag)) return null
+  const props: Record<string, string> = { key }
+  for (const attr of Array.from(el.attributes)) {
+    const lower = attr.name.toLowerCase()
+    if (lower.startsWith('on') || lower === 'href' || lower === 'xlink:href' || lower === 'style') continue
+    const reactName = SVG_ATTR_MAP[lower]
+    if (reactName === undefined) continue
+    if (!isSafeSvgValue(lower, attr.value)) continue
+    props[reactName] = attr.value
+  }
+  const children: ReactNode[] = []
+  let idx = 0
+  for (const child of Array.from(el.children)) {
+    const node = elementToReactNode(child, `${key}-${String(idx)}`)
+    idx += 1
+    if (node !== null) children.push(node)
+  }
+  return createElement(tag, props, ...children)
+}
+
+/**
+ * Parse a declarative SVG string into sanitized React elements, dropping scripts,
+ * foreignObject, event handlers, inline styles, and external references.
+ * @param markup - Raw declarative SVG markup.
+ * @param fallbackColor - Color for the minimal circle fallback if parsing fails.
+ * @param size - Edge size in pixels for the fallback SVG.
+ * @returns Sanitized declarative SVG React element.
+ */
+export function renderSafeDeclarativeSvg(markup: string, fallbackColor: string, size: number): ReactElement {
+  if (typeof DOMParser !== 'undefined' && markup.trim() !== '') {
+    try {
+      const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+      const root = doc.documentElement
+      if (root.tagName === 'svg' && doc.querySelector('parsererror') === null) {
+        const node = elementToReactNode(root, 'bot-svg')
+        if (node !== null) return node as ReactElement
+      }
+    } catch (error) {
+      // Malformed SVG falls back to the recognizable static circle glyph below.
+      void error
+    }
+  }
+  return createElement(
+    'svg',
+    { viewBox: '0 0 100 100', width: size, height: size, fill: 'none' },
+    createElement('circle', { cx: '50', cy: '50', r: '36', fill: fallbackColor }),
+    createElement('circle', { cx: '39', cy: '47', r: '5', fill: '#ffffff' }),
+    createElement('circle', { cx: '61', cy: '47', r: '5', fill: '#ffffff' }),
+  )
 }
 
 /** Props of {@link Bot}. */
 export interface BotProps {
   name: string
-  /** Optional persisted avatar specification (`"<shape>:<color>"`), overriding the name-hash default. */
+  /** Immutable agent/resident id used as stable fallback seed before `name`. */
+  seedId?: string | undefined
+  /** Optional persisted avatar specification (`"<shape>:<color>"`) or `v1:<assetId>:<sha256>[:<tint>]` ref. */
   avatar?: string | undefined
   state?: BotState | undefined
   /** Pixel box. */
   size: number
-  /** Mount the animated renderer; otherwise a static SVG frame is rendered. */
+  /** Mount the animated renderer; otherwise a static declarative SVG frame is rendered. */
   live?: boolean | undefined
   mood?: 'neutral' | 'happy' | undefined
   lookAt?: { x: number; y: number } | null | undefined
@@ -222,28 +443,33 @@ export interface BotProps {
 }
 
 /**
- * Render an agent face. `live` mounts the animated renderer (honors reduced motion) for the focused conversation,
- * peeks and the org chart; the default static frame is cheap enough for dense lists.
- * @param props - agent name, optional avatar spec, state, size and live mode.
+ * Render an agent face. `live` mounts the animated renderer (honoring reduced motion);
+ * the default static path renders sanitized declarative React SVG elements without raw HTML injection.
+ * @param props - agent identity, optional avatar spec/ref, state, size and live mode.
  * @returns the decorative face element.
  */
-export function Bot({ name, avatar, state = 'idle', size, live, mood = 'neutral', lookAt = null, still }: BotProps) {
+export function Bot({ name, seedId, avatar, state = 'idle', size, live, mood = 'neutral', lookAt = null, still }: BotProps) {
   const theme = useLabTheme()
-  const look = useMemo(() => botLook(name, theme, avatar), [name, theme, avatar])
+  const look = useMemo(() => botLook(name, theme, avatar, seedId), [name, theme, avatar, seedId])
   const host = useRef<HTMLSpanElement>(null)
   const mounted = useRef<MountedAvatar | null>(null)
+  const canAnimate = live === true && !look.fallback
   useEffect(() => {
-    if (live !== true || host.current === null) return
+    if (!canAnimate || host.current === null) return
     mounted.current = mountAvatar(host.current, { definition: look.def, color: look.color, state, mood, lookAt, ...(still === undefined ? {} : { still }), label: '', reducedMotion: 'system' })
     return () => { mounted.current?.destroy(); mounted.current = null }
     // Later state changes go through `update` below; remounting on each would restart the animation.
-  }, [live, look])
+  }, [canAnimate, look])
   useEffect(() => {
     mounted.current?.update({ state, mood, lookAt, ...(still === undefined ? {} : { still }) })
   }, [state, mood, lookAt, still])
-  const svg = useMemo(() => (live === true ? '' : renderAvatarSvg(look.def, { color: look.color, state, mood, size, time: 1.2, stateAge: 1.2, reducedMotion: true })), [live, look, state, mood, size])
-  if (live === true) return <span key="live" ref={host} className={css.bot} data-bot-live="true" style={{ width: size, height: size }} aria-hidden="true" />
-  return <span key="static" className={css.bot} style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />
+  const staticNode = useMemo(() => {
+    if (canAnimate) return null
+    const svg = renderAvatarSvg(look.def, { color: look.color, state, mood, size, time: 1.2, stateAge: 1.2, reducedMotion: true })
+    return renderSafeDeclarativeSvg(svg, look.color, size)
+  }, [canAnimate, look, state, mood, size])
+  if (canAnimate) return <span key="live" ref={host} className={css.bot} data-bot-live="true" style={{ width: size, height: size }} aria-hidden="true" />
+  return <span key="static" className={css.bot} data-bot-fallback={look.fallback || undefined} style={{ width: size, height: size }} aria-hidden="true">{staticNode}</span>
 }
 
 /** Props of {@link BrandMark}. */

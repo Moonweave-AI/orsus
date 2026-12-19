@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
-import { PersonAvatar } from '../../avatar/Avatar.tsx'
+import { PersonAvatar } from '../../ds/Avatar.tsx'
 import { Badge } from '../Badge.tsx'
 import { cx } from '../cx.ts'
 import { useLabT } from './copy.ts'

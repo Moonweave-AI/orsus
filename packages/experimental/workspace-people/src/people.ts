@@ -52,7 +52,7 @@ function profileSchemaFields(sk: SchemaKit) {
   })
   return {
     about: sk.optional(sk.string({ max: 2000 })),
-    avatar: sk.optional(sk.string({ max: 32 })),
+    avatar: sk.optional(sk.string({ max: 256 })),
     title: sk.optional(sk.string({ max: 80 })),
     reportsTo: sk.optional(sk.nullable(sk.string({ max: 120 }))),
     duties: sk.optional(sk.array(dutyField, { max: 50 })),

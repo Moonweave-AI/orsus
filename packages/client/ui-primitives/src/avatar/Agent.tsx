@@ -1,80 +1,218 @@
-/* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
-import type { BotState } from './Bot.tsx'
+/** Unified 12-state agent activity store, priority guard, motion hooks, and AgentAvatar/AgentPresence components. */
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { cx } from '../kit/cx.ts'
-import { Bot, botLook, useLabTheme } from './Bot.tsx'
 import { useLabT, type LabCopyKey } from '../kit/shared/copy.ts'
 import css from '../kit/kit.module.css'
-import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { Bot, botLook, useLabTheme, type BotState } from './Bot.tsx'
 
 /** What an agent is doing right now. One value per agent; every surface renders the same activity the same way. */
 export type Activity = 'idle' | 'listening' | 'thinking' | 'reading' | 'tool' | 'writing' | 'approval' | 'blocked' | 'handoff' | 'done' | 'paused' | 'offline'
 /** Real runtime events the motion reacts to. Send them from the place the event happens (transcript, tool runner, approval host). */
 export type AgentEvent = 'mention' | 'typed-to' | 'tool-start' | 'tool-end' | 'token' | 'approval-asked' | 'approval-answered' | 'error' | 'handoff' | 'done' | 'pause' | 'resume' | 'offline' | 'online'
+/** Transient one-shot reaction drawn by {@link AgentAvatar}. */
 export type Reaction = 'nod' | 'glance' | 'shake' | 'hop' | 'tick'
+/** Ring animation treatment shown around an active agent avatar. */
 export type Ring = 'none' | 'sweep' | 'pulse' | 'slow' | 'flash' | 'shake'
 
-export interface ActivitySpec { state: BotState; mood?: 'happy' | undefined; ring: Ring; tone: string; still?: boolean | undefined; look?: { x: number; y: number } | undefined; labelKey: LabCopyKey }
+/** Mapping from one R01 activity to bot pose, ring treatment, CSS tone token, and localized copy key. */
+export interface ActivitySpec {
+  state: BotState
+  mood?: 'happy' | undefined
+  ring: Ring
+  tone: string
+  still?: boolean | undefined
+  look?: { x: number; y: number } | undefined
+  labelKey: LabCopyKey
+}
+
 /** Activity to open-bot-avatar state, mood and ring. `tone` is the CSS color of the presence dot and ring. */
 export const ACTIVITY: Record<Activity, ActivitySpec> = {
   idle: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', labelKey: 'kIdle' },
-  listening: { state: 'idle', ring: 'pulse', tone: 'var(--dsx-info-dot)', look: { x: 0, y: 0.25 }, labelKey: 'kListening' },
-  thinking: { state: 'thinking', ring: 'pulse', tone: 'var(--dsx-ring-stroke)', look: { x: 0.25, y: -0.2 }, labelKey: 'kThinking' },
-  reading: { state: 'working', ring: 'sweep', tone: 'var(--dsx-info-dot)', labelKey: 'kReading' },
-  tool: { state: 'working', ring: 'sweep', tone: 'var(--dsx-ring-stroke)', labelKey: 'kUsingATool' },
-  writing: { state: 'working', mood: 'happy', ring: 'sweep', tone: 'var(--dsx-ring-stroke)', labelKey: 'kWriting' },
-  approval: { state: 'waiting', ring: 'slow', tone: 'var(--dsx-warn-dot)', labelKey: 'kWaitingForApproval' },
-  blocked: { state: 'blocked', ring: 'shake', tone: 'var(--dsx-danger-dot)', labelKey: 'kBlocked' },
-  handoff: { state: 'working', ring: 'sweep', tone: 'var(--dsx-success-dot)', look: { x: 1, y: 0 }, labelKey: 'kHandingOff' },
-  done: { state: 'done', mood: 'happy', ring: 'flash', tone: 'var(--dsx-success-dot)', labelKey: 'kDone' },
+  listening: { state: 'idle', ring: 'pulse', tone: 'var(--dsw-info-dot)', look: { x: 0, y: 0.25 }, labelKey: 'kListening' },
+  thinking: { state: 'thinking', ring: 'pulse', tone: 'var(--dsw-accent)', look: { x: 0.25, y: -0.2 }, labelKey: 'kThinking' },
+  reading: { state: 'working', ring: 'sweep', tone: 'var(--dsw-info-dot)', labelKey: 'kReading' },
+  tool: { state: 'working', ring: 'sweep', tone: 'var(--dsw-accent)', labelKey: 'kUsingATool' },
+  writing: { state: 'working', mood: 'happy', ring: 'sweep', tone: 'var(--dsw-accent)', labelKey: 'kWriting' },
+  approval: { state: 'waiting', ring: 'slow', tone: 'var(--dsw-warn-dot)', labelKey: 'kWaitingForApproval' },
+  blocked: { state: 'blocked', ring: 'shake', tone: 'var(--dsw-danger-dot)', labelKey: 'kBlocked' },
+  handoff: { state: 'working', ring: 'sweep', tone: 'var(--dsw-success-dot)', look: { x: 1, y: 0 }, labelKey: 'kHandingOff' },
+  done: { state: 'done', mood: 'happy', ring: 'flash', tone: 'var(--dsw-success-dot)', labelKey: 'kDone' },
   paused: { state: 'waiting', ring: 'none', tone: 'var(--dsw-text-3)', labelKey: 'kPaused' },
   offline: { state: 'idle', ring: 'none', tone: 'var(--dsw-text-disabled)', still: true, labelKey: 'kOffline' },
 }
+
+/** Ordered list of all 12 R01 agent activity values. */
 export const ACTIVITIES = Object.keys(ACTIVITY) as Activity[]
 
 interface Snap { activity: Activity; since: number; react: Reaction | null; reactAt: number; look: { x: number; y: number } | null }
-const store = new Map<string, Snap>(); const subs = new Set<() => void>(); const timers = new Map<string, number>()
+const store = new Map<string, Snap>()
+const subs = new Set<() => void>()
+const timers = new Map<string, number>()
 const IDLE: Snap = { activity: 'idle', since: 0, react: null, reactAt: 0, look: null }
-const notify = () =>{  subs.forEach((f) =>{  f() }) }
-const get = (id: string) => store.get(id) ?? IDLE
-function put(id: string, patch: Partial<Snap>) { store.set(id, { ...get(id), ...patch }); notify() }
-function later(key: string, ms: number, fn: () => void) { clearTimeout(timers.get(key)); timers.set(key, window.setTimeout(fn, ms)) }
-const react = (id: string, r: Reaction, look: Snap['look'] = null, ms = 700) => { put(id, { react: r, reactAt: Date.now(), look }); later(`${id}:r`, ms, () =>{  put(id, { react: null, look: null }) }) }
-const to = (id: string, a: Activity) =>{  put(id, { activity: a, since: Date.now() }) }
 
-/** Set an agent's activity directly (for example from a session status). */
-export function setAgentActivity(id: string, a: Activity) { to(id, a) }
-/**
- * Feed a runtime event. Timing: tool-start glances toward the active panel and starts the sweep ring, tool-end nods and returns to thinking, tokens switch to writing with a tick per ~250ms burst,
- * approval-asked hops then waits, approval-answered nods, error shakes and blocks, done hops and settles to idle after 6s, mention and typed-to nod and listen for 1.6s.
- */
-export function emitAgentEvent(id: string, e: AgentEvent, payload?: { kind?: 'read' | 'search' | 'write' | 'run' | undefined }  ) {
-  const cur = get(id).activity
-  switch (e) {
-    case 'mention': case 'typed-to': { const back = cur === 'listening' ? 'idle' : cur; react(id, 'nod'); if (cur === 'idle' || cur === 'listening') { to(id, 'listening'); later(`${id}:a`, 1600, () =>{  to(id, back) }) } break }
-    case 'tool-start': to(id, payload?.kind === 'read' || payload?.kind === 'search' ? 'reading' : payload?.kind === 'write' ? 'writing' : 'tool')
-      react(id, 'glance', { x: 0.8, y: 0.15 })
-      break
-    case 'tool-end': react(id, 'nod'); to(id, 'thinking'); break
-    case 'token': if (cur !== 'writing') to(id, 'writing'); if (Date.now() - get(id).reactAt > 250) react(id, 'tick', null, 220); break
-    case 'approval-asked': to(id, 'approval'); react(id, 'hop'); break
-    case 'approval-answered': to(id, 'thinking'); react(id, 'nod'); break
-    case 'error': to(id, 'blocked'); react(id, 'shake', null, 600); break
-    case 'handoff': to(id, 'handoff'); react(id, 'glance', { x: 1, y: 0 }, 900); later(`${id}:a`, 2400, () =>{  to(id, 'idle') }); break
-    case 'done': to(id, 'done'); react(id, 'hop'); later(`${id}:a`, 6000, () =>{  to(id, 'idle') }); break
-    case 'pause': to(id, 'paused'); break
-    case 'resume': to(id, 'idle'); break
-    case 'offline': to(id, 'offline'); break
-    case 'online': to(id, 'idle'); break
+const APPROVAL_PREEMPTION: ReadonlySet<AgentEvent> = new Set(['approval-asked', 'approval-answered', 'error', 'offline'])
+const BLOCKED_PREEMPTION: ReadonlySet<AgentEvent> = new Set(['error', 'resume', 'approval-asked', 'offline'])
+const PAUSED_PREEMPTION: ReadonlySet<AgentEvent> = new Set(['resume', 'approval-asked', 'error', 'offline'])
+const OFFLINE_PREEMPTION: ReadonlySet<AgentEvent> = new Set(['online', 'resume'])
+
+const notify = (): void => { subs.forEach((f) => { f() }) }
+const get = (id: string): Snap => store.get(id) ?? IDLE
+function put(id: string, patch: Partial<Snap>): void {
+  store.set(id, { ...get(id), ...patch })
+  notify()
+}
+function cancelTimer(key: string): void {
+  const handle = timers.get(key)
+  if (handle !== undefined) {
+    clearTimeout(handle)
+    timers.delete(key)
   }
 }
-const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
-const NOOP_SUBSCRIBE = () => () => {}
-const readIdle = () => IDLE
+function later(key: string, ms: number, fn: () => void): void {
+  cancelTimer(key)
+  timers.set(key, window.setTimeout(() => {
+    timers.delete(key)
+    fn()
+  }, ms))
+}
+const react = (id: string, r: Reaction, look: Snap['look'] = null, ms = 700): void => {
+  put(id, { react: r, reactAt: Date.now(), look })
+  later(`${id}:r`, ms, () => { put(id, { react: null, look: null }) })
+}
+const to = (id: string, a: Activity): void => {
+  if (a === 'approval' || a === 'blocked' || a === 'paused' || a === 'offline') cancelTimer(`${id}:a`)
+  put(id, { activity: a, since: Date.now() })
+}
+
+/**
+ * Set an agent's activity directly (for example from an authoritative session snapshot).
+ * @param id - Agent identifier.
+ * @param a - Target activity state.
+ */
+export function setAgentActivity(id: string, a: Activity): void {
+  to(id, a)
+}
+
+/**
+ * Remove stored activity state and cancel pending reaction/auto-settle timers for one agent id.
+ * @param id - Agent identifier to clean up.
+ */
+export function clearAgentActivity(id: string): void {
+  cancelTimer(`${id}:a`)
+  cancelTimer(`${id}:r`)
+  if (store.delete(id)) notify()
+}
+
+/**
+ * Feed a runtime event with user-intervention priority enforcement:
+ * `approval` and `blocked` cannot be overwritten by routine work events (`token`, `tool-start`, `handoff`, `done`).
+ * @param id - Agent identifier.
+ * @param e - Runtime event.
+ * @param payload - Optional tool category for `tool-start`.
+ */
+export function emitAgentEvent(id: string, e: AgentEvent, payload?: { kind?: 'read' | 'search' | 'write' | 'run' | undefined }): void {
+  const cur = get(id).activity
+  if (cur === 'approval' && !APPROVAL_PREEMPTION.has(e)) return
+  if (cur === 'blocked' && !BLOCKED_PREEMPTION.has(e)) return
+  if (cur === 'paused' && !PAUSED_PREEMPTION.has(e)) return
+  if (cur === 'offline' && !OFFLINE_PREEMPTION.has(e)) return
+  switch (e) {
+    case 'mention':
+    case 'typed-to': {
+      const back = cur === 'listening' ? 'idle' : cur
+      react(id, 'nod')
+      if (cur === 'idle' || cur === 'listening') {
+        to(id, 'listening')
+        later(`${id}:a`, 1600, () => { to(id, back) })
+      }
+      break
+    }
+    case 'tool-start':
+      to(id, payload?.kind === 'read' || payload?.kind === 'search' ? 'reading' : payload?.kind === 'write' ? 'writing' : 'tool')
+      react(id, 'glance', { x: 0.8, y: 0.15 })
+      break
+    case 'tool-end':
+      react(id, 'nod')
+      to(id, 'thinking')
+      break
+    case 'token':
+      if (cur !== 'writing') to(id, 'writing')
+      if (Date.now() - get(id).reactAt > 250) react(id, 'tick', null, 220)
+      break
+    case 'approval-asked':
+      to(id, 'approval')
+      react(id, 'hop')
+      break
+    case 'approval-answered':
+      to(id, 'thinking')
+      react(id, 'nod')
+      break
+    case 'error':
+      to(id, 'blocked')
+      react(id, 'shake', null, 600)
+      break
+    case 'handoff':
+      to(id, 'handoff')
+      react(id, 'glance', { x: 1, y: 0 }, 900)
+      later(`${id}:a`, 2400, () => { to(id, 'idle') })
+      break
+    case 'done':
+      to(id, 'done')
+      react(id, 'hop')
+      later(`${id}:a`, 6000, () => { to(id, 'idle') })
+      break
+    case 'pause':
+      to(id, 'paused')
+      break
+    case 'resume':
+      to(id, 'idle')
+      break
+    case 'offline':
+      to(id, 'offline')
+      break
+    case 'online':
+      to(id, 'idle')
+      break
+  }
+}
+
+const subscribe = (f: () => void): (() => void) => { subs.add(f); return () => { subs.delete(f) } }
+const NOOP_SUBSCRIBE = (): (() => void) => () => {}
+const readIdle = (): Snap => IDLE
+
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+function readReducedMotion(): boolean {
+  return typeof matchMedia !== 'undefined' && matchMedia(REDUCED_MOTION_QUERY).matches
+}
+function subscribeReducedMotion(onChange: () => void): () => void {
+  if (typeof matchMedia === 'undefined') return () => {}
+  const mql = matchMedia(REDUCED_MOTION_QUERY)
+  if (typeof mql.addEventListener === 'function') {
+    mql.addEventListener('change', onChange)
+    return () => { mql.removeEventListener('change', onChange) }
+  }
+  return () => {}
+}
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false)
+}
+
+function readPageVisible(): boolean {
+  return typeof document === 'undefined' || document.visibilityState !== 'hidden'
+}
+function subscribePageVisible(onChange: () => void): () => void {
+  if (typeof document === 'undefined') return () => {}
+  document.addEventListener('visibilitychange', onChange)
+  return () => { document.removeEventListener('visibilitychange', onChange) }
+}
+function usePageVisible(): boolean {
+  return useSyncExternalStore(subscribePageVisible, readPageVisible, () => true)
+}
 
 const lookStore = new Map<string, string>()
 const lookSubs = new Set<() => void>()
 let lookNotifyQueued = false
-const notifyLooks = () => {
+const notifyLooks = (): void => {
   if (lookNotifyQueued) return
   lookNotifyQueued = true
   queueMicrotask(() => {
@@ -82,13 +220,13 @@ const notifyLooks = () => {
     lookSubs.forEach((fn) => { fn() })
   })
 }
-const subscribeLooks = (fn: () => void) => { lookSubs.add(fn); return () => { lookSubs.delete(fn) } }
+const subscribeLooks = (fn: () => void): (() => void) => { lookSubs.add(fn); return () => { lookSubs.delete(fn) } }
 const readNoLook = (): string | undefined => undefined
 
 /**
  * Store or clear a custom persisted avatar specification for one agent id so every surface reflects it immediately.
  * @param agentId - agent identifier.
- * @param avatar - persisted avatar spec (`"<shape>:<color>"`), or undefined/empty to revert to the name default.
+ * @param avatar - persisted avatar spec (`"<shape>:<color>"`) or `v1:` asset ref, or undefined/empty to reset.
  */
 export function setAgentLook(agentId: string, avatar: string | undefined): void {
   if (agentId === '') return
@@ -132,23 +270,32 @@ export function useAgentLook(agentId: string): string | undefined {
   return useSyncExternalStore(active ? subscribeLooks : NOOP_SUBSCRIBE, active ? () => lookStore.get(agentId) : readNoLook, readNoLook)
 }
 
-/** Current activity of one agent, its transient reaction and gaze, plus `set` and `emit` bound to the id. */
+/**
+ * Current activity of one agent, its transient reaction and gaze, plus `set` and `emit` bound to the id.
+ * @param agentId - Agent identifier.
+ * @returns Activity snapshot, spec, and bound mutators.
+ */
 export function useAgentActivity(agentId: string) {
   const active = agentId !== ''
   const snap = useSyncExternalStore(active ? subscribe : NOOP_SUBSCRIBE, active ? () => get(agentId) : readIdle)
-  return { ...snap, spec: ACTIVITY[snap.activity], set: (a: Activity) =>{  setAgentActivity(agentId, a) }, emit: (e: AgentEvent, p?: Parameters<typeof emitAgentEvent>[2]  ) =>{  emitAgentEvent(agentId, e, p) } }
+  return {
+    ...snap,
+    spec: ACTIVITY[snap.activity],
+    set: (a: Activity) => { setAgentActivity(agentId, a) },
+    emit: (e: AgentEvent, p?: Parameters<typeof emitAgentEvent>[2]) => { emitAgentEvent(agentId, e, p) },
+  }
 }
 
 /** At most MAX_HEAVY animated renderers run at once; others fall back to the static frame plus CSS ring until a slot frees up. */
 export const MAX_HEAVY = 24
 const heavy = new Set<symbol>()
 const waiters = new Set<() => boolean>()
-function useHeavySlot(wanted: boolean) {
+function useHeavySlot(wanted: boolean): boolean {
   const [granted, setGranted] = useState(false)
   useEffect(() => {
     if (!wanted) { setGranted(false); return }
     const id = Symbol('heavy')
-    const claim = () => {
+    const claim = (): boolean => {
       if (heavy.has(id) || heavy.size >= MAX_HEAVY) return false
       heavy.add(id)
       setGranted(true)
@@ -171,10 +318,14 @@ function useHeavySlot(wanted: boolean) {
 /**
  * Cheap presence indicator for dense rows: a status dot (or a ring around `children`) animated with CSS only.
  * Pass `agentId` to follow the shared activity, or `activity` for a fixed one. Reduced motion stops the animation.
+ * @param props - Agent id, optional forced activity, size, variant, animation toggle, children, and class name.
+ * @returns Presence dot or wrapped ring element.
  */
 export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', animated = true, children, className }: { agentId?: string | undefined; activity?: Activity | undefined; size?: number | undefined; variant?: 'dot' | 'ring' | undefined; animated?: boolean | undefined; children?: ReactNode | undefined; className?: string | undefined }) {
-  const t = useLabT(); const live = useAgentActivity(activity === undefined ? (agentId ?? '') : '')
-  const a = activity ?? (agentId ? live.activity : 'idle'); const spec = ACTIVITY[a]
+  const t = useLabT()
+  const live = useAgentActivity(activity === undefined ? (agentId ?? '') : '')
+  const a = activity ?? (agentId !== undefined && agentId !== '' ? live.activity : 'idle')
+  const spec = ACTIVITY[a]
   const ring: Ring = animated ? spec.ring : 'none'
   const st = { '--ps': `${size}px`, '--pc': spec.tone } as CSSProperties
   if (variant === 'ring') return <span className={cx(css.prsWrap, className)} style={st}>{children}<i className={css.prsRing} data-ring={ring} aria-hidden /></span>
@@ -182,33 +333,69 @@ export function AgentPresence({ agentId, activity, size = 8, variant = 'dot', an
 }
 
 /**
- * Agent avatar bound to the shared activity. `live` (default `true`) requests the animated open-bot-avatar renderer (granted for at most 24 avatars at once, waking waiting avatars as slots free up; otherwise a static frame with the same ring and reactions).
- * With `live={false}` the avatar does not subscribe to the shared activity store and renders a calm static SVG face with zero animation or reactions. With `live={true}` it animates only while active or reacting.
+ * Agent avatar bound to the shared 12-state activity store. Defaults to `live = false` so dense lists render calm
+ * declarative static frames without claiming heavy renderer slots. Focused surfaces pass `live={true}`, which honors
+ * live `prefers-reduced-motion`, `IntersectionObserver` viewport visibility, `document.visibilityState`, and `MAX_HEAVY`.
  * @param props - agent id, display name, explicit avatar override, size, live/activity/presence/online flags.
  * @returns the rendered agent avatar element.
  */
-export function AgentAvatar({ agentId, name, avatar, size = 32, live = true, activity: forced, presence = true, online = false }: { agentId: string; name?: string | undefined; avatar?: string | undefined; size?: number | undefined; live?: boolean | undefined; activity?: Activity | undefined; presence?: boolean | undefined; online?: boolean | undefined }) {
+export function AgentAvatar({
+  agentId,
+  name,
+  avatar,
+  size = 32,
+  live = false,
+  activity: forced,
+  presence = true,
+  online = false,
+}: {
+  agentId: string
+  name?: string | undefined
+  avatar?: string | undefined
+  size?: number | undefined
+  live?: boolean | undefined
+  activity?: Activity | undefined
+  presence?: boolean | undefined
+  online?: boolean | undefined
+}) {
   const snap = useAgentActivity(live ? agentId : '')
   const explicitAvatar = avatar !== undefined && avatar.trim() !== '' ? avatar.trim() : undefined
   const storedAvatar = useAgentLook(explicitAvatar === undefined ? agentId : '')
   const effectiveAvatar = explicitAvatar ?? storedAvatar
   const theme = useLabTheme()
-  const botAccent = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar).color
+  const reduced = useReducedMotion()
+  const pageVisible = usePageVisible()
+  const rootRef = useRef<HTMLSpanElement>(null)
+  const [inView, setInView] = useState(true)
+  useEffect(() => {
+    if (!live || typeof IntersectionObserver === 'undefined') { setInView(true); return }
+    const el = rootRef.current
+    if (el === null) return
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0]
+      if (entry !== undefined) setInView(entry.isIntersecting)
+    })
+    observer.observe(el)
+    return () => { observer.disconnect() }
+  }, [live])
+  const botAccent = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar, agentId).color
   const a: Activity = live ? (forced ?? snap.activity) : (forced ?? 'idle')
   const spec = ACTIVITY[a]
-  const granted = useHeavySlot(live)
-  const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  const isAnimating = live && !reduced && (a !== 'idle' || snap.react !== null)
-  const reactName = live && isAnimating ? snap.react : null
-  const look = live && isAnimating ? (snap.look ?? spec.look ?? null) : null
-  const still = !live || spec.still === true || reduced || !isAnimating
+  const canPlay = live && !reduced && pageVisible && inView && spec.still !== true
+  const granted = useHeavySlot(canPlay)
+  const isAnimating = canPlay && (a !== 'idle' || snap.react !== null)
+  const reactName = isAnimating ? snap.react : null
+  const look = isAnimating ? (snap.look ?? spec.look ?? null) : null
+  const still = !isAnimating
   return (
-    <span className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
+    <span ref={rootRef} className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
-        <Bot name={name ?? agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live ? spec.state : 'idle'} mood={live ? spec.mood : undefined} lookAt={look} still={still} live={live ? granted : false} />
+        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live ? spec.state : 'idle'} mood={live ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
       </span>
-      {live && isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
-      {presence && <AgentPresence activity={a} animated={live && isAnimating} size={Math.max(8, Math.round(size * 0.28))} className={css.agavDot} />}
+      {isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
+      {presence && (
+        <AgentPresence activity={a} animated={isAnimating} size={Math.max(8, Math.round(size * 0.28))} className={css.agavDot} />
+      )}
     </span>
   )
 }
