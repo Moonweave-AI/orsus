@@ -288,12 +288,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-browser/src/client/view/Browser.module.css',
-    deleteInTask: 'D08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in D08',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/excel/ExcelBody.module.css',
     deleteInTask: 'L03',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L03',

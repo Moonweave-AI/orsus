@@ -219,12 +219,17 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
     const image = await attachments.readImageRequest(attachment, llm.imageRequestTarget(provider, model, attachment), signal)
     signal.throwIfAborted()
     const params: Readonly<Record<string, unknown>> = request.params
+    const frameMeta = {
+      ...(shot.displayId === undefined ? {} : { displayId: shot.displayId }),
+      ...(shot.scaleFactor === undefined ? {} : { scaleFactor: shot.scaleFactor }),
+      ...(session.currentGeneration() >= 0 ? { generation: session.currentGeneration() } : {}),
+    }
     if (typeof params.appHandle !== 'string') {
-      session.coordinates.screenshotDisplay(undefined, shot.bounds, image)
+      session.coordinates.screenshotDisplay(shot.displayId, shot.bounds, image, frameMeta)
     } else if (shot.windowId === undefined) {
       throw new NativeError('NATIVE_PROTOCOL', 'Window screenshot response is missing windowId')
     } else {
-      session.coordinates.screenshot(params.appHandle as CuaAppHandle, shot.windowId, shot.bounds, image)
+      session.coordinates.screenshot(params.appHandle as CuaAppHandle, shot.windowId, shot.bounds, image, frameMeta)
     }
     lastFrameAttachmentId.set(agent, attachment.attachmentId)
     return {
@@ -310,19 +315,25 @@ function mount(ctx: Context, config: ResolvedConfig, options: ComputerEnvironmen
             const modifiers = Array.isArray(params.modifiers)
               ? params.modifiers as readonly CuaPointerModifier[]
               : undefined
-            await enforceCuaBeforeAction(ctx, {
-              session: agent.id,
-              agent,
-              target: beforeTarget,
-              action: request.method,
-              ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
-              ...(typeof params.key === 'string' ? { key: params.key } : {}),
-              ...(modifiers === undefined ? {} : { modifiers }),
-              ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
-              ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
-              callId: execution.callId,
-              signal,
-            })
+            // Hold the desktop pool alive across pending human approvals so idleStopMs never tears down handles mid-prompt.
+            const releaseApprovalHold = pool.hold(environmentId, 'pending-approval')
+            try {
+              await enforceCuaBeforeAction(ctx, {
+                session: agent.id,
+                agent,
+                target: beforeTarget,
+                action: request.method,
+                ...(parsedIntent.success ? { declaredIntent: parsedIntent.data } : {}),
+                ...(typeof params.key === 'string' ? { key: params.key } : {}),
+                ...(modifiers === undefined ? {} : { modifiers }),
+                ...(request.method === 'performSecondaryAction' ? { secondaryAction: request.params.action } : {}),
+                ...(frameAttachmentId === undefined ? {} : { frameAttachmentId }),
+                callId: execution.callId,
+                signal,
+              })
+            } finally {
+              releaseApprovalHold()
+            }
             signal.throwIfAborted()
           }
           let result: JsonValue

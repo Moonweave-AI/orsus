@@ -101,15 +101,26 @@ export class AgentDesktopSession {
       // A handle from an earlier desktop run names the cause, not a missing screenshot of a window that no longer exists.
       const params: Readonly<Record<string, unknown>> = request.params
       if (typeof params.appHandle === 'string') this.operations.assertCurrentHandle(desktop, params.appHandle)
-      const native = this.coordinates.parameters(request)
+      const native = this.coordinates.parameters(request, { generation: desktop.generation })
       const result = await this.operations.dispatch(desktop, request, native, combined)
       if (request.method === 'getState') {
         const state = StateResult.parse(result)
-        this.coordinates.observe(state.appHandle, state.windows, state.windowId ?? undefined)
+        this.coordinates.observe(state.appHandle, state.windows, state.windowId ?? undefined, { generation: desktop.generation })
       }
-      if (request.method === 'listWindows') this.coordinates.observe(request.params.appHandle as CuaAppHandle, WindowsResult.parse(result))
+      if (request.method === 'listWindows') {
+        const windows = WindowsResult.parse(result)
+        this.coordinates.observe(request.params.appHandle as CuaAppHandle, windows, undefined, { generation: desktop.generation })
+      }
       return result
     })
+  }
+
+  /**
+   * Read the most recently attached desktop generation counter (`-1` before first operation or after reset).
+   * @returns desktop generation number.
+   */
+  currentGeneration(): number {
+    return this.generation
   }
 
   /**

@@ -418,6 +418,7 @@ interface Entry {
   desktop: EnvironmentDesktop | undefined
   tail: Promise<void>
   pending: number
+  holds: number
   idle: TimerHandle | undefined
   /** The environment-run session the last stack attached to, and the generation its handles carry. */
   attached: { readonly startedAt: number; readonly generation: number } | undefined
@@ -464,7 +465,7 @@ export class DesktopPool {
     signal.throwIfAborted()
     let entry = this.entries.get(environmentId)
     if (entry === undefined) {
-      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, idle: undefined, attached: undefined }
+      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, holds: 0, idle: undefined, attached: undefined }
       this.entries.set(environmentId, entry)
     }
     const held = entry
@@ -479,10 +480,44 @@ export class DesktopPool {
     }).finally(() => {
       held.desktop?.touchDisplay()
       held.pending -= 1
-      if (held.pending === 0) this.arm(held)
+      if (held.pending === 0 && held.holds === 0) this.arm(held)
     })
     held.tail = task.then(() => {}, () => {})
     return task
+  }
+
+  /**
+   * Defer idle teardown for `environmentId` while an external wait (such as a pending human approval or active takeover)
+   * keeps the desktop's handles and snapshots alive. Pool disposal still stops every stack unconditionally.
+   * @param environmentId - environment whose display stack must stay running.
+   * @param _reason - diagnostic label describing the active hold.
+   * @returns idempotent releaser decrementing the hold count and re-arming idle teardown when idle.
+   */
+  hold(environmentId: EnvironmentId, _reason: string): () => void {
+    let entry = this.entries.get(environmentId)
+    if (entry === undefined) {
+      entry = { desktop: undefined, tail: Promise.resolve(), pending: 0, holds: 0, idle: undefined, attached: undefined }
+      this.entries.set(environmentId, entry)
+    }
+    const held = entry
+    held.holds += 1
+    this.disarm(held)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      held.holds = Math.max(0, held.holds - 1)
+      if (held.pending === 0 && held.holds === 0) this.arm(held)
+    }
+  }
+
+  /**
+   * Read the number of active idle-stop holds protecting `environmentId`.
+   * @param environmentId - environment identifier to inspect.
+   * @returns active hold count (`0` when no hold is present).
+   */
+  holdCount(environmentId: EnvironmentId): number {
+    return this.entries.get(environmentId)?.holds ?? 0
   }
 
   private async ensure(entry: Entry, environmentId: EnvironmentId, workspace: string, signal: AbortSignal): Promise<EnvironmentDesktop> {
@@ -520,7 +555,7 @@ export class DesktopPool {
   }
 
   private arm(entry: Entry): void {
-    if (entry.desktop === undefined || this.lifetime.signal.aborted) return
+    if (entry.desktop === undefined || entry.pending > 0 || entry.holds > 0 || this.lifetime.signal.aborted) return
     const desktop = entry.desktop
     entry.idle = this.clock.setTimeout(() => {
       entry.idle = undefined
