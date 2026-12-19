@@ -356,6 +356,16 @@ export class EngineClient {
   }
 
   /**
+   * Rename an existing container.
+   * @param name - current container name or id.
+   * @param newName - replacement container name.
+   * @param signal - cancels the request.
+   */
+  async renameContainer(name: string, newName: string, signal?: AbortSignal): Promise<void> {
+    await this.call('rename container', 'POST', `/containers/${name}/rename`, { query: { name: newName }, signal, ok: [204] })
+  }
+
+  /**
    * Commit a container's root/overlay filesystem into a local image (`POST /commit`).
    * @param container - container name or id to snapshot.
    * @param repo - target image repository name.

@@ -9,9 +9,11 @@ import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import {
   abortErrorOf,
+  cancelOpenFlight,
   EnvironmentError,
   EnvironmentId,
   gateHelperConnection,
+  isCurrentOpenGeneration,
   openSingleFlight,
   waitUnlessAborted,
   type EnvironmentExecOptions,
@@ -19,6 +21,7 @@ import {
   type EnvironmentProvider,
   type EnvironmentSpec,
   type EnvironmentStats,
+  type OpenSlot,
   type ProbeResult,
   type ProviderCreateResult,
   type RemoteHelperConnection,
@@ -160,12 +163,15 @@ interface DockerInstance {
   opening: Promise<HelperConnection> | undefined
   /** Cancels `opening` when the instance is released. */
   openAbort: AbortController | undefined
+  /** Monotonic fencing token incremented on every open attempt or release cancellation. */
+  generation?: OpenSlot<HelperConnection>['generation']
   readonly connections: Set<() => void>
   /** One readiness check per container creation or Host adoption; halt owns cancellation and cleanup. */
   readonly volumeReadiness: {
     ready: boolean
     opening: Promise<void> | undefined
     openAbort: AbortController | undefined
+    generation?: OpenSlot<void>['generation']
   }
 }
 
@@ -255,9 +261,9 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   /**
    * Ask the Engine for its version and information and check the configured requirements.
    * When configured in auto-discovery mode (`socketPath === ''`), dynamically re-probes Engine API
-   * sockets in `spec.probeOrder` (`DOCKER_HOST`, Docker Desktop, Colima, OrbStack, Podman machine,
-   * rootless Podman, Docker Engine, Docker Desktop WSL2) on every call so starting a container
-   * runtime after boot immediately unlocks provisioning.
+   * sockets in `spec.probeOrder` (defaulting to rootless Podman, Podman machine, Docker Engine, Colima,
+   * OrbStack, Docker Desktop, and Docker Desktop WSL2, with `DOCKER_HOST` checked first when set) on every
+   * call so starting a container runtime after boot immediately unlocks provisioning.
    * @param signal - cancels the probe.
    * @returns `available` with the engine flavor, version, and rootless status; otherwise the reason
    *   (unreachable socket, Engine API older than configured, Docker Engine `20.10.24` or older,
@@ -698,14 +704,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /**
-   * Adopt a replaced image, volume list, or resource allocation by recreating the stopped container
-   * on the same network. New volumes are created; volumes dropped from the spec are retained.
-   * A failure after the old container is removed leaves no container, and the next `start()` fails
-   * until the environment is destroyed.
+   * Adopt a replaced image, volume list, or resource allocation by creating a staged replacement
+   * container on the same network before swapping it into place by rename. New volumes are created;
+   * volumes dropped from the spec are retained. Any failure before the swap commits rolls back the
+   * staged container and newly created network so the original container and egress attachment stay intact.
    * @param id - provider instance identifier.
    * @param spec - complete specification the record holds after the update.
    * @throws EnvironmentError `ENVIRONMENT_INVALID_STATE` when the instance is running;
-   *   `ENVIRONMENT_PROVIDER_UNAVAILABLE` under the egress conditions of {@link create}, before the old container is touched.
+   *   `ENVIRONMENT_PROVIDER_UNAVAILABLE` when egress is missing or staged container creation/swap fails.
    */
   async reconfigure(id: string, spec: EnvironmentSpec): Promise<void> {
     const instance = this.require(id)
@@ -713,25 +719,59 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     const { seam: egress, fallbackNetwork } = this.egressFor(spec, instance.id)
     await this.guard(instance.id, 'be reconfigured', async () => {
       await this.ensureImage(spec.image)
+      const networkName = namesOf(this.docker.namePrefix, instance.id).network
+      let createdNetwork = false
       if (fallbackNetwork === undefined && instance.usingFallbackNetwork) {
-        await this.engine.createInternalNetwork(
-          namesOf(this.docker.namePrefix, instance.id).network,
-          labelsOf(this.docker.namePrefix, instance.id),
-        )
+        await this.engine.createInternalNetwork(networkName, labelsOf(this.docker.namePrefix, instance.id))
+        createdNetwork = true
       }
-      for (const volume of effectiveVolumes(this.docker, spec)) {
-        await this.engine.createVolume(
-          volumeNameOf(this.docker.namePrefix, instance.id, volume),
-          volumeLabelsOf(this.docker.namePrefix, instance.id, volume),
-        )
+      try {
+        for (const volume of effectiveVolumes(this.docker, spec)) {
+          await this.engine.createVolume(
+            volumeNameOf(this.docker.namePrefix, instance.id, volume),
+            volumeLabelsOf(this.docker.namePrefix, instance.id, volume),
+          )
+        }
+        await this.cancelReattach(instance)
+        const swapToken = randomUUID().replace(/-/gu, '').slice(0, 8)
+        const stagedName = `${instance.name}-r-${swapToken}`
+        const backupName = `${instance.name}-b-${swapToken}`
+        const existing = await this.engine.inspectContainer(instance.name)
+        const staged = await this.attachAndCreateContainer(stagedName, instance.id, spec, egress, undefined, {
+          networkModeOverride: fallbackNetwork,
+        })
+        let movedOriginal = false
+        try {
+          if (existing !== undefined) {
+            await this.engine.renameContainer(instance.name, backupName)
+            movedOriginal = true
+          }
+          await this.engine.renameContainer(stagedName, instance.name)
+        } catch (swapError: unknown) {
+          if (movedOriginal) {
+            await this.engine.renameContainer(backupName, instance.name).catch((restoreError: unknown) => { void restoreError })
+          }
+          await this.engine.removeContainer(stagedName).catch((cleanupError: unknown) => { void cleanupError })
+          await staged.egress?.release()
+          throw swapError
+        }
+        const previousEgress = instance.egress
+        instance.volumeReadiness.ready = false
+        instance.egress = staged.egress
+        instance.usingFallbackNetwork = staged.usingFallbackNetwork
+        instance.spec = spec
+        instance.committedImage = undefined
+        if (movedOriginal) {
+          // Best-effort cleanup of the replaced backup container after the new container is committed.
+          await this.engine.removeContainer(backupName).catch((cleanupError: unknown) => { void cleanupError })
+        }
+        await previousEgress?.release()
+      } catch (error: unknown) {
+        if (createdNetwork) {
+          await this.engine.removeNetwork(networkName).catch((cleanupError: unknown) => { void cleanupError })
+        }
+        throw error
       }
-      await this.cancelReattach(instance)
-      await this.engine.removeContainer(instance.name)
-      await instance.egress?.release()
-      instance.egress = undefined
-      await this.buildContainer(instance, spec, egress, undefined, { networkModeOverride: fallbackNetwork })
-      instance.spec = spec
-      instance.committedImage = undefined
     })
   }
 
@@ -861,7 +901,7 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     if (this.disposed) throw this.closed()
     if (result.status === 'unavailable') {
       throw new EnvironmentError(
-        `No local Docker-compatible runtime answered (${String(result.checked.length)} candidates). Start the container runtime and retry.`,
+        `No local Docker-compatible runtime answered (${String(result.checked.length)} candidates), refusing to fall back to the Host. Start the container runtime and retry.`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
         { environmentId: id, provider: this.kind },
       )
@@ -944,6 +984,36 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
   }
 
   /** Attach egress, then create the container with its mounts, environment, and relay command; the attachment is released on failure. */
+  private async attachAndCreateContainer(
+    containerName: string,
+    id: EnvironmentId,
+    spec: EnvironmentSpec,
+    seam: EgressSeam | undefined,
+    signal?: AbortSignal,
+    overrides?: { readonly imageOverride?: string | undefined; readonly networkModeOverride?: string | undefined },
+  ): Promise<{ readonly egress: EgressAttachment | undefined; readonly usingFallbackNetwork: boolean }> {
+    const egress = await seam?.attach(this.egressRequest(id, spec), signal)
+    try {
+      const socketDirectory = this.docker.dataStreams === 'sockets' ? socketDirectoryOf(this.docker.socketRoot, id) : undefined
+      const body = containerBody({
+        docker: this.docker,
+        spec,
+        id,
+        socketDirectory,
+        egress,
+        imageOverride: overrides?.imageOverride,
+        networkModeOverride: overrides?.networkModeOverride,
+        storageQuotaSupported: this.storageQuotaSupported,
+      })
+      await this.engine.createContainer(containerName, body, this.docker.platform, signal)
+    } catch (error: unknown) {
+      await egress?.release()
+      throw error
+    }
+    return { egress, usingFallbackNetwork: overrides?.networkModeOverride !== undefined }
+  }
+
+  /** Attach egress, create the container under `instance.name`, and commit the attachment onto `instance`. */
   private async buildContainer(
     instance: DockerInstance,
     spec: EnvironmentSpec,
@@ -952,27 +1022,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     overrides?: { readonly imageOverride?: string | undefined; readonly networkModeOverride?: string | undefined },
   ): Promise<void> {
     const names = namesOf(this.docker.namePrefix, instance.id)
-    const egress = await seam?.attach(this.egressRequest(instance.id, spec), signal)
-    try {
-      const socketDirectory = this.docker.dataStreams === 'sockets' ? socketDirectoryOf(this.docker.socketRoot, instance.id) : undefined
-      const body = containerBody({
-        docker: this.docker,
-        spec,
-        id: instance.id,
-        socketDirectory,
-        egress,
-        imageOverride: overrides?.imageOverride,
-        networkModeOverride: overrides?.networkModeOverride,
-        storageQuotaSupported: this.storageQuotaSupported,
-      })
-      await this.engine.createContainer(names.container, body, this.docker.platform, signal)
-    } catch (error: unknown) {
-      await egress?.release()
-      throw error
-    }
+    const created = await this.attachAndCreateContainer(names.container, instance.id, spec, seam, signal, overrides)
     instance.volumeReadiness.ready = false
-    instance.egress = egress
-    instance.usingFallbackNetwork = overrides?.networkModeOverride !== undefined
+    instance.egress = created.egress
+    instance.usingFallbackNetwork = created.usingFallbackNetwork
   }
 
   private async runSnapshotTransfer(
@@ -1096,9 +1149,11 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
 
   private async ensureVolumeReadiness(instance: DockerInstance, signal?: AbortSignal): Promise<void> {
     if (instance.volumeReadiness.ready) return
-    await openSingleFlight(instance.volumeReadiness, async (operationSignal) => {
+    await openSingleFlight(instance.volumeReadiness, async (operationSignal, generation) => {
       await this.prepareWritableVolumes(instance, operationSignal)
-      instance.volumeReadiness.ready = true
+      if (isCurrentOpenGeneration(instance.volumeReadiness, generation)) {
+        instance.volumeReadiness.ready = true
+      }
     }, signal)
   }
 
@@ -1224,17 +1279,19 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
     instance.tunnel = undefined
     const tunnelClosed = Promise.allSettled([tunnel?.close()])
     for (const close of [...instance.connections]) close()
-    instance.openAbort?.abort(new Error('Docker environment instance was released.'))
-    instance.volumeReadiness.openAbort?.abort(new Error('Docker environment instance was released.'))
-    await instance.volumeReadiness.opening?.then(undefined, () => undefined)
+    const pendingHelper = instance.opening
+    const pendingReadiness = instance.volumeReadiness.opening
+    const releaseGen = cancelOpenFlight(instance, new Error('Docker environment instance was released.'))
+    cancelOpenFlight(instance.volumeReadiness, new Error('Docker environment instance was released.'))
+    await pendingReadiness?.then(undefined, () => undefined)
     await this.cancelReattach(instance)
     instance.tunnelAbort?.abort(new Error('Docker environment instance was released.'))
     await instance.tunnelOpening?.then(undefined, () => undefined)
     await tunnelClosed
     // A cancelled or failed open already reported its error to the callers waiting on it.
-    if (instance.opening !== undefined) await instance.opening.then(undefined, () => undefined)
-    const helper = instance.helper
-    instance.helper = undefined
+    if (pendingHelper !== undefined) await pendingHelper.then(undefined, () => undefined)
+    const helper = isCurrentOpenGeneration(instance, releaseGen) ? instance.helper : undefined
+    if (isCurrentOpenGeneration(instance, releaseGen)) instance.helper = undefined
     try {
       await helper?.dispose()
     } finally {
@@ -1248,10 +1305,14 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
    */
   private openHelper(instance: DockerInstance, signal?: AbortSignal): Promise<HelperConnection> {
     if (instance.helper !== undefined) return Promise.resolve(instance.helper)
-    return openSingleFlight(instance, openSignal => this.openOnce(instance, openSignal), signal)
+    return openSingleFlight(instance, (openSignal, generation) => this.openOnce(instance, openSignal, generation), signal)
   }
 
-  private async openOnce(instance: DockerInstance, signal: AbortSignal): Promise<HelperConnection> {
+  private async openOnce(
+    instance: DockerInstance,
+    signal: AbortSignal,
+    generation: NonNullable<OpenSlot<HelperConnection>['generation']>,
+  ): Promise<HelperConnection> {
     let client: HelperConnection | undefined
     try {
       await this.ensureContainerRunning(instance, signal)
@@ -1266,9 +1327,10 @@ export class DockerEnvironmentProvider implements EnvironmentProvider {
         leaseMs: this.docker.leaseMs,
       })
       await waitUnlessAborted(client.ready, signal)
+      if (!isCurrentOpenGeneration(instance, generation)) throw this.releasedWhileOpening(instance)
     } catch (error: unknown) {
       await client?.dispose().then(undefined, () => undefined)
-      if (signal.aborted) throw this.releasedWhileOpening(instance)
+      if (signal.aborted || !isCurrentOpenGeneration(instance, generation)) throw this.releasedWhileOpening(instance)
       throw new EnvironmentError(
         `Docker environment instance '${instance.name}' did not verify its helper: ${error instanceof Error ? error.message : String(error)}`,
         'ENVIRONMENT_PROVIDER_UNAVAILABLE',
@@ -1376,8 +1438,8 @@ function newInstance(id: EnvironmentId, name: string, spec: EnvironmentSpec, run
   return {
     id, name, spec, running, removed: false, usingFallbackNetwork: false, committedImage: undefined, egress: undefined,
     reattach: undefined, reattachAbort: undefined, egressFailure: undefined, tunnel: undefined, tunnelOpening: undefined,
-    tunnelAbort: undefined, helper: undefined, opening: undefined, openAbort: undefined, connections: new Set(),
-    volumeReadiness: { ready: false, opening: undefined, openAbort: undefined },
+    tunnelAbort: undefined, helper: undefined, opening: undefined, openAbort: undefined, generation: undefined, connections: new Set(),
+    volumeReadiness: { ready: false, opening: undefined, openAbort: undefined, generation: undefined },
   }
 }
 
