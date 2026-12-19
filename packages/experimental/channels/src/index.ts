@@ -139,6 +139,35 @@ interface WebhookPlan {
 const DURABLE_DEDUP_MAX_ENTRIES = 1_000
 const QQ_SEQ_MAX = 2_147_483_000
 
+function createSerializedCursorWriter(
+  domain: ChannelThreadDomain,
+  key: string,
+  label: 'dedup' | 'sequence',
+  readLatest: () => string,
+  clock: Clock,
+  pendingWrites: Set<Promise<void>>,
+  warn: (message: string) => void,
+): () => void {
+  const table = domain.table('cursors')
+  let writeChain: Promise<void> = Promise.resolve()
+  return () => {
+    const task = (): Promise<void> => {
+      try {
+        return Promise.resolve(table.put(key, { cursor: readLatest(), updatedAt: clock.now().getTime() })).catch(() => {
+          warn(`channels: failed to persist durable ${label} cursor '${key}'`)
+        })
+      } catch (_syncError) {
+        warn(`channels: failed to persist durable ${label} cursor '${key}'`)
+        return Promise.resolve()
+      }
+    }
+    const next = writeChain.then(task, task)
+    writeChain = next
+    pendingWrites.add(next)
+    void next.finally(() => { pendingWrites.delete(next) })
+  }
+}
+
 function createDurableDedupStore(
   domain: ChannelThreadDomain,
   key: string,
@@ -146,9 +175,8 @@ function createDurableDedupStore(
   pendingWrites: Set<Promise<void>>,
   warn: (message: string) => void,
 ): WebhookDedupStore {
-  const table = domain.table('cursors')
   const entries = new Map<string, number>()
-  const raw = table.get(key)?.cursor
+  const raw = domain.table('cursors').get(key)?.cursor
   if (raw !== undefined) {
     try {
       const parsed: unknown = JSON.parse(raw)
@@ -158,19 +186,22 @@ function createDurableDedupStore(
             entries.set(item[0], item[1])
           }
         }
+      } else {
+        warn(`channels: ignored non-array durable dedup cursor '${key}'`)
       }
     } catch (_corruptCursor) {
       warn(`channels: ignored unreadable durable dedup cursor '${key}'`)
     }
   }
-  const persist = (): void => {
-    const serialized = JSON.stringify([...entries.entries()])
-    const write = table.put(key, { cursor: serialized, updatedAt: clock.now().getTime() }).catch(() => {
-      warn(`channels: failed to persist durable dedup cursor '${key}'`)
-    })
-    pendingWrites.add(write)
-    void write.finally(() => { pendingWrites.delete(write) })
-  }
+  const persist = createSerializedCursorWriter(
+    domain,
+    key,
+    'dedup',
+    () => JSON.stringify([...entries.entries()]),
+    clock,
+    pendingWrites,
+    warn,
+  )
   const prune = (nowMs: number): void => {
     for (const [id, expiresAt] of entries) {
       if (expiresAt <= nowMs) entries.delete(id)
@@ -212,19 +243,23 @@ function createDurableSequenceStore(
   pendingWrites: Set<Promise<void>>,
   warn: (message: string) => void,
 ): QqSequenceStore {
-  const table = domain.table('cursors')
-  const saved = Number(table.get(key)?.cursor)
-  let last = Number.isInteger(saved) && saved > 0 ? saved : Math.max(0, Math.floor(clock.now().getTime() / 1000))
+  const raw = domain.table('cursors').get(key)?.cursor
+  let last = Math.max(0, Math.floor(clock.now().getTime() / 1000))
+  if (raw !== undefined) {
+    const saved = Number(raw)
+    if (Number.isInteger(saved) && saved > 0 && saved <= QQ_SEQ_MAX) {
+      last = saved
+    } else {
+      warn(`channels: ignored invalid durable sequence cursor '${key}'`)
+    }
+  }
+  const persist = createSerializedCursorWriter(domain, key, 'sequence', () => String(last), clock, pendingWrites, warn)
   return {
     next(_msgId: string, nowSeconds: number): number {
       const candidate = Math.max(0, last, nowSeconds)
       const nextValue = (candidate % QQ_SEQ_MAX) + 1
       last = nextValue
-      const write = table.put(key, { cursor: String(nextValue), updatedAt: clock.now().getTime() }).catch(() => {
-        warn(`channels: failed to persist durable sequence cursor '${key}'`)
-      })
-      pendingWrites.add(write)
-      void write.finally(() => { pendingWrites.delete(write) })
+      persist()
       return nextValue
     },
   }
@@ -360,7 +395,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
       yield async () => {
         active = false
         await service.dispose()
-        await Promise.allSettled([...pendingWrites])
+        while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
         await threadDomain.close()
         await identityDomain.close()
       }
@@ -380,7 +415,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
   } catch (error: unknown) {
     active = false
     await service.dispose()
-    await Promise.allSettled([...pendingWrites])
+    while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
     await threadDomain.close()
     await identityDomain.close()
     throw error

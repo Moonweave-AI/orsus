@@ -297,6 +297,7 @@ export function createQqWebhook(
     if (secret === undefined || secret.value === '') throw new HttpRefusal(503, 'QQ bot secret is unavailable')
     const keys = qqKeyPairFromSecret(secret.value)
     const body = await readBoundedBody(request, options.config.maxBodyBytes)
+    if (options.isActive?.() === false) throw new HttpRefusal(503, 'QQ bot adapter is unbound')
     const now = options.clock.now().getTime()
     const timestampHeader = request.headersDistinct[TIMESTAMP_HEADER]
     const timestamp = timestampHeader?.length === 1 ? timestampHeader[0] : undefined

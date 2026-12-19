@@ -11,18 +11,23 @@ import type CredentialProvider from '@moonweaveai/orsus-credentials'
 import { TriggerEventId, type AdmissionDecision, type DutyService, type TriggerEvent } from '@moonweaveai/orsus-experimental-duty'
 import WebServer from '@moonweaveai/orsus-host-webserver'
 import ApprovalService from '@moonweaveai/orsus-user-approval'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   assertWechatSurfaceSupported,
   ChannelError,
+  channelThreadDomainSpec,
   Config,
   createChannelsPlugin,
+  createQqWebhook,
   createWecomWechatAdapter,
   createWecomWechatWebhook,
   fetchHttpClient,
+  openChannelThreadDomain,
   resolveChannelsConfig,
   WECHAT_SURFACE_STATUS,
+  type ResolvedQqConfig,
   type ResolvedWecomWechatConfig,
+  type WebhookDedupStore,
 } from '../src/index.ts'
 import {
   ed25519Pair,
@@ -63,6 +68,74 @@ function configOf(apiBaseUrl: string): ResolvedWecomWechatConfig {
   })
   if (resolved.wecomWechat === undefined) throw new Error('wecomWechat config did not resolve')
   return resolved.wecomWechat
+}
+
+function qqConfigOf(apiBaseUrl: string): ResolvedQqConfig {
+  const resolved = resolveChannelsConfig({
+    adapters: {
+      qq: {
+        enabled: true,
+        path: '/qq',
+        appIdCredential: 'QQ_APP_ID',
+        appSecretCredential: 'QQ_APP_SECRET',
+        apiBaseUrl,
+        tokenUrl: `${apiBaseUrl}/app/getAppAccessToken`,
+        principals: [{ externalId: 'qq-owner', role: 'owner' }],
+      },
+    },
+  })
+  if (resolved.qq === undefined) throw new Error('qq config did not resolve')
+  return resolved.qq
+}
+
+function postQqMessage(port: number, nowSec: number, id: string): Promise<Response> {
+  const body = JSON.stringify({
+    op: 0,
+    t: 'C2C_MESSAGE_CREATE',
+    d: { id, content: 'hi qq', timestamp: '2026-12-03T10:00:00Z', author: { user_openid: 'qq-owner' } },
+  })
+  const ts = String(nowSec)
+  return fetch(`http://127.0.0.1:${String(port)}/qq`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-signature-timestamp': ts,
+      'x-signature-ed25519': signHex(QQ_PAIR.privateKey, `${ts}${body}`),
+    },
+    body,
+  })
+}
+
+function spyThreadCursors(
+  ctx: Context,
+  onPut: (
+    key: string,
+    row: { cursor: string; updatedAt: number },
+    write: (key: string, row: { cursor: string; updatedAt: number }) => Promise<void>,
+  ) => Promise<void>,
+  onClose?: () => void,
+): void {
+  const rawOpen = ctx.storageDomain.open.bind(ctx.storageDomain)
+  ctx.storageDomain.open = async (spec) => {
+    const domain = await rawOpen(spec)
+    if (spec.name !== channelThreadDomainSpec.name) return domain
+    const cursorTable = domain.table('cursors')
+    const rawPut = cursorTable.put.bind(cursorTable)
+    vi.spyOn(cursorTable, 'put').mockImplementation((key, row) => onPut(key, row, rawPut))
+    const rawTable = domain.table.bind(domain)
+    vi.spyOn(domain, 'table').mockImplementation((name) => {
+      if (name === 'cursors') return cursorTable
+      return rawTable(name)
+    })
+    if (onClose !== undefined) {
+      const rawClose = domain.close.bind(domain)
+      vi.spyOn(domain, 'close').mockImplementation(async () => {
+        onClose()
+        await rawClose()
+      })
+    }
+    return domain
+  }
 }
 
 function xmlMessage(msgId: string, content = 'hello wecom'): string {
@@ -332,27 +405,9 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
       return ctx
     }
 
-    const postQq = (port: number, id: string) => {
-      const body = JSON.stringify({
-        op: 0,
-        t: 'C2C_MESSAGE_CREATE',
-        d: { id, content: 'hi qq', timestamp: '2026-12-03T10:00:00Z', author: { user_openid: 'qq-owner' } },
-      })
-      const ts = String(nowSec)
-      return fetch(`http://127.0.0.1:${String(port)}/qq`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-signature-timestamp': ts,
-          'x-signature-ed25519': signHex(QQ_PAIR.privateKey, `${ts}${body}`),
-        },
-        body,
-      })
-    }
-
     const firstCtx = await boot()
     const firstPort = firstCtx.webServer.port
-    expect((await postQq(firstPort, 'qq-durable-1')).status).toBe(200)
+    expect((await postQqMessage(firstPort, nowSec, 'qq-durable-1')).status).toBe(200)
     await waitFor(() => (delivered.some(e => e.origin.ref === 'qq-durable-1') ? true : undefined))
     const qqThread = firstCtx.channels.threads('qq')[0]
     if (qqThread === undefined) throw new Error('Expected QQ thread')
@@ -362,7 +417,7 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
     // Restart over the same durable storage domain: replay suppressed & msg_seq strictly increases.
     const secondCtx = await boot()
     const secondPort = secondCtx.webServer.port
-    expect((await postQq(secondPort, 'qq-durable-1')).status).toBe(200)
+    expect((await postQqMessage(secondPort, nowSec, 'qq-durable-1')).status).toBe(200)
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(delivered.filter(e => e.origin.ref === 'qq-durable-1')).toHaveLength(1)
     await secondCtx.channels.send({ threadId: qqThread.id, text: 'reply 2' })
@@ -384,5 +439,361 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(delivered.filter(e => e.origin.ref === 'wc-durable-1')).toHaveLength(1)
     await thirdCtx.fiber.dispose()
+  })
+
+  it('serializes durable cursor writes FIFO, catches sync put throws, and drains before close (DEF-F06-01)', async () => {
+    const media = new MemoryStorageMedia()
+    const baseMs = Date.parse('2026-12-03T10:00:00Z')
+    const nowSec = Math.floor(baseMs / 1000)
+    const delivered: TriggerEvent[] = []
+    const warnings: string[] = []
+    const seqs: number[] = []
+    const dedupGate = Promise.withResolvers<undefined>()
+    const seqGate = Promise.withResolvers<undefined>()
+    let gatedDedup = false
+    let gatedSeq = false
+    let throwNextDedup = false
+    const inFlight = new Map<string, number>()
+    const maxInFlight = new Map<string, number>()
+    const written = new Map<string, string[]>()
+    let activePutsAtClose = -1
+    const creds = fakeCredentials({ QQ_APP_ID, QQ_APP_SECRET: QQ_SECRET })
+
+    const ctx = new Context()
+    vi.spyOn(ctx.logger, 'warn').mockImplementation((...args: readonly unknown[]) => {
+      warnings.push(String(args[0]))
+    })
+    await mountMemoryStorageDomain(ctx, { media })
+    spyThreadCursors(
+      ctx,
+      (key, row, write) => {
+        const nextInFlight = (inFlight.get(key) ?? 0) + 1
+        inFlight.set(key, nextInFlight)
+        maxInFlight.set(key, Math.max(maxInFlight.get(key) ?? 0, nextInFlight))
+        const history = written.get(key) ?? []
+        history.push(row.cursor)
+        written.set(key, history)
+        let gate: Promise<undefined> = Promise.resolve(undefined)
+        if (key === 'dedup:qq' && !gatedDedup) {
+          gatedDedup = true
+          gate = dedupGate.promise
+        } else if (key === 'seq:qq' && !gatedSeq) {
+          gatedSeq = true
+          gate = seqGate.promise
+        }
+        return gate
+          .then(() => write(key, row))
+          .finally(() => { inFlight.set(key, (inFlight.get(key) ?? 1) - 1) })
+      },
+      () => {
+        activePutsAtClose = [...inFlight.values()].reduce((sum, count) => sum + count, 0)
+      },
+    )
+
+    await ctx.plugin(ApprovalService)
+    await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
+    const credentials: Partial<CredentialProvider> = { resolve: creds.resolve }
+    ctx.provide('credentials', credentials as CredentialProvider)
+    const duties: Partial<DutyService> = {
+      deliver: async (event): Promise<AdmissionDecision> => {
+        delivered.push(event)
+        return { decision: 'dropped', eventId: TriggerEventId(event.id), reason: 'no-route' }
+      },
+    }
+    ctx.provide('duties', duties as DutyService)
+    const channelsFiber = await ctx.plugin(createChannelsPlugin({
+      clock: createFakeClock(new Date(baseMs)),
+      httpClient: async (request) => {
+        if (request.url.endsWith('/app/getAppAccessToken')) {
+          return { status: 200, body: JSON.stringify({ access_token: 'qq-tok' }) }
+        }
+        seqs.push((JSON.parse(request.body ?? '{}') as { msg_seq: number }).msg_seq)
+        return { status: 200, body: JSON.stringify({ id: 'qq-reply' }) }
+      },
+    }), Config({
+      adapters: {
+        qq: {
+          enabled: true,
+          path: '/qq',
+          appIdCredential: 'QQ_APP_ID',
+          appSecretCredential: 'QQ_APP_SECRET',
+          apiBaseUrl: 'https://qq.example.test',
+          tokenUrl: 'https://qq.example.test/app/getAppAccessToken',
+          principals: [{ externalId: 'qq-owner', role: 'owner' }],
+        },
+      },
+    }))
+
+    const port = ctx.webServer.port
+    expect((await postQqMessage(port, nowSec, 'qq-fifo-1')).status).toBe(200)
+    expect((await postQqMessage(port, nowSec, 'qq-fifo-2')).status).toBe(200)
+    await waitFor(() => (delivered.length === 2 ? true : undefined))
+    expect(maxInFlight.get('dedup:qq')).toBe(1)
+
+    const qqThread = ctx.channels.threads('qq')[0]
+    if (qqThread === undefined) throw new Error('Expected QQ thread')
+    await Promise.all([
+      ctx.channels.send({ threadId: qqThread.id, text: 'reply 1' }),
+      ctx.channels.send({ threadId: qqThread.id, text: 'reply 2' }),
+    ])
+    expect(maxInFlight.get('seq:qq')).toBe(1)
+
+    const disposePromise = channelsFiber.dispose()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(activePutsAtClose).toBe(-1)
+    dedupGate.resolve(undefined)
+    seqGate.resolve(undefined)
+    await disposePromise
+    expect(activePutsAtClose).toBe(0)
+    await ctx.fiber.dispose()
+
+    const lastDedup = written.get('dedup:qq')?.at(-1) ?? ''
+    expect(lastDedup).toContain('qq-fifo-1')
+    expect(lastDedup).toContain('qq-fifo-2')
+    expect(Number(written.get('seq:qq')?.at(-1))).toBe(Math.max(...seqs))
+
+    // Verify synchronous throw from table.put is caught and warned without breaking webhook ACK.
+    const ctx2 = new Context()
+    vi.spyOn(ctx2.logger, 'warn').mockImplementation((...args: readonly unknown[]) => {
+      warnings.push(String(args[0]))
+    })
+    await mountMemoryStorageDomain(ctx2, { media })
+    spyThreadCursors(ctx2, (key, row, write) => {
+      if (key === 'dedup:qq' && throwNextDedup) {
+        throwNextDedup = false
+        throw new Error('sync disk failure')
+      }
+      return write(key, row)
+    })
+    await ctx2.plugin(ApprovalService)
+    await ctx2.plugin(WebServer, { host: '127.0.0.1', port: 0 })
+    ctx2.provide('credentials', credentials as CredentialProvider)
+    ctx2.provide('duties', duties as DutyService)
+    await ctx2.plugin(createChannelsPlugin({
+      clock: createFakeClock(new Date(baseMs)),
+      httpClient: async () => ({ status: 200, body: JSON.stringify({ id: 'qq-reply' }) }),
+    }), Config({
+      adapters: {
+        qq: {
+          enabled: true,
+          path: '/qq',
+          appIdCredential: 'QQ_APP_ID',
+          appSecretCredential: 'QQ_APP_SECRET',
+          apiBaseUrl: 'https://qq.example.test',
+          tokenUrl: 'https://qq.example.test/app/getAppAccessToken',
+          principals: [{ externalId: 'qq-owner', role: 'owner' }],
+        },
+      },
+    }))
+    throwNextDedup = true
+    expect((await postQqMessage(ctx2.webServer.port, nowSec, 'qq-sync-err')).status).toBe(200)
+    await waitFor(() => (warnings.some(msg => msg.includes("failed to persist durable dedup cursor 'dedup:qq'")) ? true : undefined))
+    await ctx2.fiber.dispose()
+  })
+
+  it('re-checks isActive after async credential resolution for QQ POST and WeCom GET/POST (DEF-F06-02)', async () => {
+    const qqCreds = fakeCredentials({ QQ_APP_ID, QQ_APP_SECRET: QQ_SECRET })
+    let qqActive = true
+    let qqDedupAdds = 0
+    const qqDedup: WebhookDedupStore = {
+      has: () => false,
+      add: () => { qqDedupAdds += 1 },
+      delete: () => undefined,
+    }
+    const qqFixture = await platformFixture({ QQ_APP_ID, QQ_APP_SECRET: QQ_SECRET }, '/qq', ({ h, api, logger }) => {
+      const config = qqConfigOf(api.baseUrl)
+      return {
+        adapter: createWecomWechatAdapter({ config: configOf(api.baseUrl), credentials: qqCreds, http: fetchHttpClient, clock: h.clock }),
+        principals: config.principals,
+        handler: createQqWebhook({
+          config,
+          credentials: {
+            resolve: async (ref) => {
+              const value = await qqCreds.resolve(ref)
+              qqActive = false
+              return value
+            },
+          },
+          clock: h.clock,
+          dedupStore: qqDedup,
+          isActive: () => qqActive,
+          ingest: async () => undefined,
+          logger,
+        }),
+      }
+    })
+    const qqBody = JSON.stringify({
+      op: 0,
+      t: 'C2C_MESSAGE_CREATE',
+      d: { id: 'qq-toctou', content: 'hi', timestamp: '2026-12-03T10:00:00Z', author: { user_openid: 'qq-owner' } },
+    })
+    const qqTs = String(qqFixture.nowSeconds)
+    const qqRes = await qqFixture.fetch({
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-signature-timestamp': qqTs,
+        'x-signature-ed25519': signHex(QQ_PAIR.privateKey, `${qqTs}${qqBody}`),
+      },
+      body: qqBody,
+    })
+    expect(qqRes.status).toBe(503)
+    expect(qqDedupAdds).toBe(0)
+
+    const wcCreds = fakeCredentials({
+      WECOM_CORP_ID: CORP_ID,
+      WECOM_AGENT_ID: AGENT_ID,
+      WECOM_SECRET: SECRET,
+      WECOM_TOKEN: TOKEN,
+      WECOM_AES_KEY: AES_KEY,
+    })
+    let wcActive = true
+    let wcDedupAdds = 0
+    const wcDedup: WebhookDedupStore = {
+      has: () => false,
+      add: () => { wcDedupAdds += 1 },
+      delete: () => undefined,
+    }
+    const wcFixture = await platformFixture({}, '/wecom', ({ h, api, logger }) => {
+      const config = configOf(api.baseUrl)
+      return {
+        adapter: createWecomWechatAdapter({ config, credentials: wcCreds, http: fetchHttpClient, clock: h.clock }),
+        principals: config.principals,
+        handler: createWecomWechatWebhook({
+          config,
+          credentials: {
+            resolve: async (ref) => {
+              const value = await wcCreds.resolve(ref)
+              if (ref === 'WECOM_AES_KEY') wcActive = false
+              return value
+            },
+          },
+          clock: h.clock,
+          dedupStore: wcDedup,
+          isActive: () => wcActive,
+          ingest: async () => undefined,
+          logger,
+        }),
+      }
+    })
+    const echo = encryptWecom(AES_KEY, 'echo', CORP_ID)
+    const echoQuery = `?msg_signature=${wecomSignature(TOKEN, String(wcFixture.nowSeconds), 'n2', echo)}`
+      + `&timestamp=${String(wcFixture.nowSeconds)}&nonce=n2&echostr=${encodeURIComponent(echo)}`
+    expect((await wcFixture.fetch({ method: 'GET' }, echoQuery)).status).toBe(503)
+
+    wcActive = true
+    const wcPost = signedPost(wcFixture, xmlMessage('wc-toctou'))
+    expect((await wcFixture.fetch({ method: 'POST', body: wcPost.body }, wcPost.query)).status).toBe(503)
+    expect(wcDedupAdds).toBe(0)
+  })
+
+  it('warns and falls back on oversized/non-numeric seq:qq and non-array dedup cursor JSON (DEF-F06-03)', async () => {
+    const media = new MemoryStorageMedia()
+    const baseMs = Date.parse('2026-12-03T10:00:00Z')
+    const nowSec = Math.floor(baseMs / 1000)
+    const creds = fakeCredentials({
+      QQ_APP_ID,
+      QQ_APP_SECRET: QQ_SECRET,
+      WECOM_CORP_ID: CORP_ID,
+      WECOM_AGENT_ID: AGENT_ID,
+      WECOM_SECRET: SECRET,
+      WECOM_TOKEN: TOKEN,
+      WECOM_AES_KEY: AES_KEY,
+    })
+
+    const seed = async (seqValue: string, dedupValue: string) => {
+      const ctx = new Context()
+      await mountMemoryStorageDomain(ctx, { media })
+      const domain = await openChannelThreadDomain(ctx.storageDomain)
+      await domain.table('cursors').put('seq:qq', { cursor: seqValue, updatedAt: baseMs })
+      await domain.table('cursors').put('dedup:wecom-wechat', { cursor: dedupValue, updatedAt: baseMs })
+      await domain.close()
+      await ctx.fiber.dispose()
+    }
+
+    const runWithSeed = async (seqValue: string, dedupValue: string) => {
+      await seed(seqValue, dedupValue)
+      const warnings: string[] = []
+      const seqs: number[] = []
+      const delivered: TriggerEvent[] = []
+      const ctx = new Context()
+      vi.spyOn(ctx.logger, 'warn').mockImplementation((...args: readonly unknown[]) => {
+        warnings.push(String(args[0]))
+      })
+      await mountMemoryStorageDomain(ctx, { media })
+      await ctx.plugin(ApprovalService)
+      await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 })
+      const credentials: Partial<CredentialProvider> = { resolve: creds.resolve }
+      ctx.provide('credentials', credentials as CredentialProvider)
+      const duties: Partial<DutyService> = {
+        deliver: async (event): Promise<AdmissionDecision> => {
+          delivered.push(event)
+          return { decision: 'dropped', eventId: TriggerEventId(event.id), reason: 'no-route' }
+        },
+      }
+      ctx.provide('duties', duties as DutyService)
+      await ctx.plugin(createChannelsPlugin({
+        clock: createFakeClock(new Date(baseMs)),
+        httpClient: async (request) => {
+          if (request.url.endsWith('/app/getAppAccessToken')) {
+            return { status: 200, body: JSON.stringify({ access_token: 'qq-tok' }) }
+          }
+          seqs.push((JSON.parse(request.body ?? '{}') as { msg_seq: number }).msg_seq)
+          return { status: 200, body: JSON.stringify({ id: 'qq-reply' }) }
+        },
+      }), Config({
+        adapters: {
+          qq: {
+            enabled: true,
+            path: '/qq',
+            appIdCredential: 'QQ_APP_ID',
+            appSecretCredential: 'QQ_APP_SECRET',
+            apiBaseUrl: 'https://qq.example.test',
+            tokenUrl: 'https://qq.example.test/app/getAppAccessToken',
+            principals: [{ externalId: 'qq-owner', role: 'owner' }],
+          },
+          wecomWechat: {
+            enabled: true,
+            path: '/wecom',
+            corpIdCredential: 'WECOM_CORP_ID',
+            agentIdCredential: 'WECOM_AGENT_ID',
+            secretCredential: 'WECOM_SECRET',
+            tokenCredential: 'WECOM_TOKEN',
+            encodingAesKeyCredential: 'WECOM_AES_KEY',
+            apiBaseUrl: 'https://wecom.example.test',
+            principals: [{ externalId: 'boss', role: 'owner' }],
+          },
+        },
+      }))
+
+      const port = ctx.webServer.port
+      const ts = String(nowSec)
+      expect((await postQqMessage(port, nowSec, `qq-seed-${seqValue}`)).status).toBe(200)
+      await waitFor(() => (delivered.some(e => e.origin.ref === `qq-seed-${seqValue}`) ? true : undefined))
+      const qqThread = ctx.channels.threads('qq')[0]
+      if (qqThread === undefined) throw new Error('Expected QQ thread')
+      await ctx.channels.send({ threadId: qqThread.id, text: 'reply' })
+
+      const wecomXml = xmlMessage(`wc-seed-${seqValue}`)
+      const encrypted = encryptWecom(AES_KEY, wecomXml, CORP_ID)
+      const wcQuery = `?msg_signature=${wecomSignature(TOKEN, ts, 'ns', encrypted)}&timestamp=${ts}&nonce=ns`
+      expect((await fetch(`http://127.0.0.1:${String(port)}/wecom${wcQuery}`, {
+        method: 'POST',
+        body: `<xml><Encrypt><![CDATA[${encrypted}]]></Encrypt></xml>`,
+      })).status).toBe(200)
+      await waitFor(() => (delivered.some(e => e.origin.ref === `wc-seed-${seqValue}`) ? true : undefined))
+
+      await ctx.fiber.dispose()
+      return { warnings, seqs }
+    }
+
+    const oversized = await runWithSeed('1000000000000000000000000000000', '{}')
+    expect(oversized.warnings.some(msg => msg.includes("ignored invalid durable sequence cursor 'seq:qq'"))).toBe(true)
+    expect(oversized.warnings.some(msg => msg.includes("ignored non-array durable dedup cursor 'dedup:wecom-wechat'"))).toBe(true)
+    expect(oversized.seqs).toEqual([(nowSec % 2_147_483_000) + 1])
+
+    const nonNumeric = await runWithSeed('abc', '{}')
+    expect(nonNumeric.warnings.some(msg => msg.includes("ignored invalid durable sequence cursor 'seq:qq'"))).toBe(true)
+    expect(nonNumeric.seqs).toEqual([(nowSec % 2_147_483_000) + 1])
   })
 })

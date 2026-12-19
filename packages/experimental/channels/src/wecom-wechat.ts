@@ -330,12 +330,14 @@ export function createWecomWechatWebhook(
     if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeCom adapter is unbound')
     const query = queryOf(request)
     const secrets = await loadSecrets(options)
+    if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeCom adapter is unbound')
     if (request.method === 'GET') {
       if (query.echostr === undefined) throw new HttpRefusal(400, 'callback query is incomplete')
       respond(response, 200, verifyCallback(options, secrets, query, query.echostr))
       return
     }
     const body = await readBoundedBody(request, options.config.maxBodyBytes)
+    if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeCom adapter is unbound')
     const encrypted = xmlField(body, 'Encrypt')
     if (encrypted === undefined) throw new HttpRefusal(400, 'request body is not a WeCom callback')
     const message = inboundOf(verifyCallback(options, secrets, query, encrypted), secrets, members)
