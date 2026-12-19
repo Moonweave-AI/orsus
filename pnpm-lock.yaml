@@ -20974,6 +20974,12 @@ importers:
 
   packages/storage/storage-domain:
     dependencies:
+      '@moonweaveai/orsus-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@moonweaveai/orsus-util-values':
+        specifier: workspace:*
+        version: link:../../util/values
       '@moonweaveai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -20987,6 +20993,9 @@ importers:
       '@moonweaveai/orsus-storage':
         specifier: workspace:*
         version: link:../storage
+      '@moonweaveai/orsus-storage-sqlite':
+        specifier: workspace:*
+        version: link:../storage-sqlite
 
   packages/storage/storage-json:
     dependencies:
