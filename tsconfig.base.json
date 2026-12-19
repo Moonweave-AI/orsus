@@ -369,7 +369,6 @@
       "@moonweaveai/orsus-client-ui-entity-surface/client": ["./packages/client/ui-entity-surface/src/client/index.ts"],
       "@moonweaveai/orsus-client-ui-commands": ["./packages/client/ui-commands/src"],
       "@moonweaveai/orsus-client-ui-model-selection": ["./packages/client/ui-model-selection/src"],
-      "@moonweaveai/orsus-client-ui-orsus-model-label-1017": ["./packages/client/ui-orsus-model-label-1017/src"],
       "@moonweaveai/orsus-client-ui-goal": ["./packages/client/ui-goal/src"],
       "@moonweaveai/orsus-client-ui-message-feedback": ["./packages/client/ui-message-feedback/src"],
       "@moonweaveai/orsus-client-ui-agent-preset": ["./packages/client/ui-agent-preset/src"],

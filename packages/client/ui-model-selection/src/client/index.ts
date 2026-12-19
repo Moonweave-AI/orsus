@@ -27,6 +27,7 @@ import type { ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
 import { ModelSelect } from './ModelSelect.tsx'
+import { OrsusModelLabel } from './OrsusModelLabel.tsx'
 import { en, zh, type ModelKey } from './locales.ts'
 import { orderModelProviders } from './provider-order.ts'
 
@@ -196,5 +197,9 @@ export function apply(ctx: ClientContext): void {
         }
       },
     }, ModelSelect))
+    scope.slots.inject('conversation.input.model.label', () => scope.slots.register({
+      name: 'conversation.input.model.label',
+      locale: NS,
+    }, OrsusModelLabel))
   })
 }

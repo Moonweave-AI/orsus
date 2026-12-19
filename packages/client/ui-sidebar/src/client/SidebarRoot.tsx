@@ -24,6 +24,7 @@ const COLLAPSE_SETTLE_MS = 150
  * edge — on the way to the conversation, or around a portalled menu.
  */
 const SCROLLBAR_LINGER_MS = 2000
+const SIDEBAR_SCROLL_STORAGE_KEY = 'orsus.sidebar.scrollTop.v1'
 
 /** Format complete-build metadata for the local brand badge. */
 function localBuildVersion(): string | undefined {
@@ -138,6 +139,20 @@ export function SidebarRoot({
   // leaves. A pointer that returns within that window cancels the pending
   // hide rather than restarting from a hidden bar.
   const column = useRef<HTMLDivElement>(null)
+  const navBody = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = navBody.current
+    if (el === null) return
+    let raw: string | null = null
+    try {
+      raw = window.sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY)
+    } catch (error) {
+      // Blocked sessionStorage only skips scroll restoration across reloads.
+      void error
+    }
+    const saved = raw === null ? Number.NaN : Number(raw)
+    if (Number.isFinite(saved) && saved > 0) el.scrollTop = saved
+  }, [])
   const [pointerInside, setPointerInside] = useState(false)
   const lingerTimer = useRef<number | undefined>(undefined)
   const armLinger = (): void => {
@@ -290,7 +305,20 @@ export function SidebarRoot({
         </nav>
       )}
 
-      <div className={css.body} data-sidebar-body data-sidebar-scroll>
+      <div
+        ref={navBody}
+        className={css.body}
+        data-sidebar-body
+        data-sidebar-scroll
+        onScroll={(event) => {
+          try {
+            window.sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(event.currentTarget.scrollTop))
+          } catch (error) {
+            // Blocked sessionStorage only skips scroll persistence across reloads.
+            void error
+          }
+        }}
+      >
         <div className={clsx(css.regionArea, panels.length > 0 && css.regionAfterNav)}>
           <div className={css.section} data-sidebar-section="navigation">
             {renderSlot('sidebar.navigation', {

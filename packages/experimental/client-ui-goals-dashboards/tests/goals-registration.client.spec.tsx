@@ -91,7 +91,7 @@ describe('Goals browser plugin', () => {
     expect(main[0]).toMatchObject({ locale: 'goals', options: { key: PANEL_ID } })
     const sidebar = runtime.slots.entries('sidebar.panellist')
     expect(sidebar[0]).toMatchObject({ component: IconGoalOutlineRegular })
-    expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 10 })
+    expect(sidebar[0]?.options).toMatchObject({ id: PANEL_ID, order: 24 })
     const options = sidebar[0]?.options
     const label = options !== undefined && 'label' in options && typeof options.label === 'function' ? options.label() : undefined
     expect(label).toBe(en.panel)

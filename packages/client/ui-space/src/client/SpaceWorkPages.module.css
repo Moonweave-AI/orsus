@@ -291,7 +291,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: fit-content;
   max-width: calc(100% - 24px); box-sizing: border-box; margin-inline: auto; padding: 5px 8px 5px 14px;
   border-radius: var(--dsw-radius-8); background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label);
-  box-shadow: var(--dsx-elevation-dialog);
+  box-shadow: var(--dsw-shadow-dialog);
 }
 .taskUndo > span { min-width: 0; overflow-wrap: anywhere; }
 .taskUndo > button { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

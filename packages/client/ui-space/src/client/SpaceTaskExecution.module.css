@@ -17,7 +17,7 @@
 .section + .section { padding-top: 16px; border-top: 0.5px solid var(--dsw-alias-border-l1); }
 .section h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: inherit; font-weight: 500; }
 .instruction, .command { margin: 0; max-height: 240px; padding: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: transparent; }
-.command { font-family: var(--ds-font-family-code); }
+.command { font-family: var(--dsw-font-family-code); }
 .inputs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .inputs li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .inputs li > :first-child { flex: none; }

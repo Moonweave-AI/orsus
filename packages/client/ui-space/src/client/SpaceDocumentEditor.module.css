@@ -76,7 +76,7 @@
   margin: 12px 0;
   border-radius: var(--dsw-radius-12);
   background: var(--dsw-alias-bg-layer-1);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   white-space: pre-wrap;
   tab-size: 2;
 }
@@ -146,7 +146,7 @@
   padding: 2px 4px;
   border-radius: var(--dsw-radius-4);
   background: var(--dsw-alias-bg-layer-1);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
 }
 .link {
   color: var(--dsw-alias-brand-accent);
@@ -323,7 +323,7 @@
   border-radius: var(--dsw-radius-4);
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
 }
 
 .commandGroup {
@@ -346,7 +346,7 @@
 .commandHint {
   flex-shrink: 0;
   color: var(--dsw-alias-label-secondary);
-  font-family: var(--ds-font-family-code);
+  font-family: var(--dsw-font-family-code);
   font-size: var(--dsw-font-size-12);
 }
 

@@ -20,8 +20,8 @@
 
 .railButton[data-screen-active='true'] {
   color: var(--dsw-text-1);
-  border-color: var(--dsx-border-subtle, var(--dsw-alias-border-l2));
-  background: var(--dsx-bg-subtle, var(--dsw-state-hover));
+  border-color: var(--dsw-border-subtle, var(--dsw-alias-border-l2));
+  background: var(--dsw-bg-subtle, var(--dsw-state-hover));
 }
 
 @media (hover: hover) {

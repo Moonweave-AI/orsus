@@ -605,10 +605,10 @@ export function apply(ctx: ClientContext): void {
     }),
   }, InboxHost))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: MESSAGES_PANEL, order: 9, locale: MESSAGES_NS, label: () => tMessages('messages'),
+    name: 'sidebar.panellist', id: MESSAGES_PANEL, order: 15, locale: MESSAGES_NS, label: () => tMessages('messages'),
   }, MessagesIcon))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: INBOX_PANEL, order: 8, locale: INBOX_NS, label: () => tInbox('inbox'),
+    name: 'sidebar.panellist', id: INBOX_PANEL, order: 10, locale: INBOX_NS, label: () => tInbox('inbox'),
   }, InboxIcon))
   ctx.slots.inject('sidebar.panel.badge', () => ctx.slots.register({
     name: 'sidebar.panel.badge', id: INBOX_PANEL, locale: INBOX_NS,

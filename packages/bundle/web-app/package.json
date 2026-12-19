@@ -94,7 +94,6 @@
     "@moonweaveai/orsus-client-ui-layout": "workspace:*",
     "@moonweaveai/orsus-client-ui-message-feedback": "workspace:*",
     "@moonweaveai/orsus-client-ui-model-selection": "workspace:*",
-    "@moonweaveai/orsus-client-ui-orsus-model-label-1017": "workspace:*",
     "@moonweaveai/orsus-client-ui-open-in-app": "workspace:*",
     "@moonweaveai/orsus-client-ui-permission-presets": "workspace:*",
     "@moonweaveai/orsus-client-ui-plan": "workspace:*",

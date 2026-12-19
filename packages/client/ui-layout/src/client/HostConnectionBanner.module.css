@@ -7,9 +7,9 @@
   justify-content: center;
   column-gap: 10px;
   padding: 4px 12px;
-  background: var(--dsx-warn-soft);
-  color: var(--dsx-warn);
-  font: var(--dsx-type-meta-strong);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
+  font: var(--dsw-type-caption-strong);
 }
 
 .status {

@@ -58,7 +58,7 @@ describe('Docs browser plugin', () => {
       expect.objectContaining({ locale: 'docs', options: panelOptions }),
     ])
     expect(runtime.slots.entries('main').some(entry => entry.options.key === 'spaces')).toBe(false)
-    const spacesOptions: unknown = expect.objectContaining({ id: 'spaces', order: 10, priority: -1 })
+    const spacesOptions: unknown = expect.objectContaining({ id: 'docs-spaces', order: 10, priority: -1 })
     expect(runtime.slots.entries('sidebar.navigation')).toEqual(expect.arrayContaining([
       expect.objectContaining({ locale: 'docs', options: spacesOptions }),
     ]))

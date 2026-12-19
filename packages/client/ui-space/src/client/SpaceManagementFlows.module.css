@@ -83,7 +83,7 @@
 .flowForm p { margin: 0; color: var(--dsw-alias-label-secondary); }
 .flowForm .failure { color: var(--dsw-alias-state-error-primary); }
 .methodTabs {
-  border-block-end: 1px solid var(--dsx-hairline);
+  border-block-end: 1px solid var(--dsw-border-subtle);
 }
 .methodTabs [aria-selected='true']::after {
   content: '';
@@ -100,7 +100,7 @@
   display: grid;
   gap: 6px;
   padding: 12px;
-  border: 1px solid var(--dsx-hairline);
+  border: 1px solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-8);
   background: var(--dsw-alias-bg-sunken);
 }

@@ -8,9 +8,9 @@
   margin-bottom: 6px;
   padding: 6px 8px;
   box-sizing: border-box;
-  border: 1px solid var(--dsx-border-subtle);
+  border: 1px solid var(--dsw-border-subtle);
   border-radius: var(--dsw-radius-md);
-  background: var(--dsx-bg-subtle, var(--dsw-state-hover));
+  background: var(--dsw-bg-subtle, var(--dsw-state-hover));
   color: var(--dsw-text-1);
 }
 
@@ -31,7 +31,7 @@
   border: none;
   border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsx-accent-text, var(--dsw-text-1));
+  color: var(--dsw-accent-text, var(--dsw-text-1));
   font: inherit;
   font-size: var(--dsw-font-size-12);
   font-weight: 500;
@@ -66,7 +66,7 @@
   border: none;
   border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
   cursor: pointer;
 }
 
@@ -93,7 +93,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
   font-size: var(--dsw-font-size-12);
   line-height: 16px;
 }

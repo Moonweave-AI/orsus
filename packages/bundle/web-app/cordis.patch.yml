@@ -463,8 +463,6 @@
     - id: ui-model-selection
       name: '@moonweaveai/orsus-client-ui-model-selection'
 
-    - id: ui-orsus-model-label-1017
-      name: '@moonweaveai/orsus-client-ui-orsus-model-label-1017'
 
     - id: ui-permission
       name: '@moonweaveai/orsus-client-ui-permission-presets'

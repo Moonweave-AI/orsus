@@ -105,13 +105,13 @@
   height: 26px;
   align-items: center;
   box-sizing: border-box;
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
 }
 
 .workspaceCount {
   flex: none;
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-micro);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -165,7 +165,7 @@
 
 /* Expand arrow (filled triangle): points right closed, rotates to point down open. */
 .arrow {
-  transition: transform 150ms var(--ds-ease-in-out);
+  transition: transform 150ms var(--dsw-ease-standard);
 }
 
 .arrowOpen {

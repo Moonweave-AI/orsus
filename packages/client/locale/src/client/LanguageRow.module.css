@@ -60,5 +60,5 @@
   border: 0;
 }
 .row[data-full-page] .rowText { padding-inline-end: 0; }
-.row[data-full-page] .title { font: var(--dsx-type-ui); }
-.description { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsx-type-meta); }
+.row[data-full-page] .title { font: var(--dsw-type-label); }
+.description { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsw-type-caption); }
