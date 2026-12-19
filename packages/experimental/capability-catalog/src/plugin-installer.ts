@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -563,6 +563,26 @@ async function captureSkillDirSnapshot(home: string, skillSlug: string): Promise
   return { skillDir, hadSkillMd, priorSkillText, disabledPath, priorDisabledText }
 }
 
+/** Snapshot every pre-existing skill directory before a multi-item `installExtensionFromSource` call. */
+async function captureExistingSkillSnapshots(home: string): Promise<Map<string, SkillDirSnapshot>> {
+  const snapshots = new Map<string, SkillDirSnapshot>()
+  const skillsDir = join(home, 'skills')
+  if (!existsSync(skillsDir)) return snapshots
+  const disabledPath = join(skillsDir, '.disabled.json')
+  const priorDisabledText = existsSync(disabledPath) ? await readFile(disabledPath, 'utf8') : undefined
+  for (const name of await readdir(skillsDir)) {
+    if (name === '.disabled.json' || name.startsWith('.')) continue
+    const skillDir = join(skillsDir, name)
+    const stat = await lstat(skillDir)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) continue
+    const skillMd = join(skillDir, 'SKILL.md')
+    const hadSkillMd = existsSync(skillMd)
+    const priorSkillText = hadSkillMd ? await readFile(skillMd, 'utf8') : undefined
+    snapshots.set(name, { skillDir, hadSkillMd, priorSkillText, disabledPath, priorDisabledText })
+  }
+  return snapshots
+}
+
 function extractInstalledReceiptIds(
   value: unknown,
   field: 'installedMcpServers' | 'installedSkills' | 'installedBundles',
@@ -633,6 +653,9 @@ async function rollbackWorkspaceSkill(
       if (currentDisabled !== snapshot.priorDisabledText) {
         await writeFile(snapshot.disabledPath, snapshot.priorDisabledText, 'utf8')
       }
+    } else {
+      // Remove any stray .disabled.json created solely during rollback when none existed before install.
+      await rm(snapshot.disabledPath, { force: true })
     }
   }
   if (deleteError !== undefined) throw deleteError
@@ -836,8 +859,10 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
       }
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
+        const home = resolveHomeDir(ports.orsusHome?.())
         const connectorId = `mcp:${serverName}`
         const existedBefore = workspace.get?.('plugin', connectorId, actor) !== undefined
+        const preSkillSnapshots = await captureExistingSkillSnapshots(home)
         const outcome = await workspace.act(
           'installExtensionFromSource',
           { source, name: serverName, grantAgents: request.scope === 'deployment' },
@@ -852,7 +877,6 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
             const committedSkillIds = extractInstalledReceiptIds(outcome.value, 'installedSkills')
             const targetMcpIds = committedMcpIds.length > 0 ? committedMcpIds : [connectorId]
             const targetServerName = targetMcpIds[0]?.replace(/^mcp:/, '') ?? serverName
-            const home = resolveHomeDir(ports.orsusHome?.())
             let grantOutcome: ResidentGrantOutcome | void
             try {
               grantOutcome = await agentGrants.grantMcpServer(targetServerName, spaceId, grantScope)
@@ -871,7 +895,8 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
                 })
               }
               for (const skillId of committedSkillIds) {
-                await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, undefined))
+                const snap = preSkillSnapshots.get(skillId)
+                await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, snap))
               }
               throw error
             }
@@ -990,7 +1015,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const home = resolveHomeDir(ports.orsusHome?.())
         if (externalSpec !== undefined && externalSpec !== '') {
           const existedBefore = workspace.get?.('skill', skillSlug, actor) !== undefined
-          const priorSnapshot = existedBefore ? undefined : await captureSkillDirSnapshot(home, skillSlug)
+          const preSkillSnapshots = await captureExistingSkillSnapshots(home)
           const outcome = await workspace.act(
             'installExtensionFromSource',
             { source: externalSpec, name: skillSlug, grantAgents: request.scope === 'deployment' },
@@ -1011,7 +1036,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
               } catch (error: unknown) {
                 for (const skillId of targetSkillIds) {
                   if (skillId === skillSlug && existedBefore) continue
-                  const snap = skillId === skillSlug ? priorSnapshot : undefined
+                  const snap = preSkillSnapshots.get(skillId)
                   await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, snap))
                 }
                 for (const pluginId of [...committedMcpIds, ...committedBundleIds]) {
