@@ -576,7 +576,7 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     )
 
     expect(view.container.querySelector('[data-review-stale="true"]')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Allow/ }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/ }).disabled).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: /Allow/ }))
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -610,7 +610,7 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
       />,
     )
     expect(view.container.querySelector('[data-review-stale="true"]')).toBeNull()
-    expect(screen.getByRole('button', { name: /Allow/ }).disabled).toBe(false)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/ }).disabled).toBe(false)
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     expect(onApprove).toHaveBeenCalledWith('appr-100')
   })

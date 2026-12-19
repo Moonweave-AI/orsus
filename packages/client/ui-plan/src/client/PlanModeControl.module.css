@@ -16,7 +16,7 @@
   border: none;
   border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
@@ -29,7 +29,7 @@
 }
 
 .chip:hover:not(:disabled) {
-  background: var(--dsx-hover);
+  background: var(--dsw-state-hover);
 }
 
 .chip[aria-pressed='true']:hover:not(:disabled) {

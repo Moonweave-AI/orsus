@@ -56,8 +56,8 @@
 }
 
 .pill[data-running='true'] {
-  border-color: color-mix(in oklch, var(--dsx-accent-fill, var(--dsw-alias-state-business-primary)) 32%, var(--dsw-border-subtle, transparent));
-  background: color-mix(in oklch, var(--dsx-accent-soft, transparent) 55%, var(--dsw-bg-raised, transparent));
+  border-color: color-mix(in oklch, var(--dsw-accent, var(--dsw-alias-state-business-primary)) 32%, var(--dsw-border-subtle, transparent));
+  background: color-mix(in oklch, var(--dsw-accent-soft, transparent) 55%, var(--dsw-bg-raised, transparent));
   color: var(--dsw-text-1, var(--dsw-alias-label-primary));
 }
 
@@ -114,7 +114,7 @@
 }
 
 .durationNumber {
-  font-family: var(--dsw-font-family-code, var(--ds-font-family-code));
+  font-family: var(--dsw-font-family-code, var(--dsw-font-mono));
   font-variant-numeric: tabular-nums;
 }
 
@@ -134,7 +134,7 @@
   height: 4px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsx-accent-fill, var(--dsw-alias-state-business-primary));
+  background: var(--dsw-accent, var(--dsw-alias-state-business-primary));
   animation: turn-kinetic-dot 1.2s ease-in-out infinite;
 }
 
@@ -186,7 +186,7 @@
 }
 
 .liveTraceName {
-  font-family: var(--dsw-font-family-code, var(--ds-font-family-code));
+  font-family: var(--dsw-font-family-code, var(--dsw-font-mono));
   color: var(--dsw-text-1, var(--dsw-alias-label-primary));
   overflow: hidden;
   text-overflow: ellipsis;

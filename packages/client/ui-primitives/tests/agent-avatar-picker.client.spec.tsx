@@ -135,7 +135,7 @@ describe('AgentAvatarPicker', () => {
       const root = container.querySelector('[data-preview-activity]') as HTMLElement
       expect(root.getAttribute('data-reduced-motion')).toBe('true')
       expect(root.getAttribute('data-preview-live')).toBe('false')
-      expect(screen.getByRole('button', { name: 'Live motion' }).disabled).toBe(true)
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Live motion' }).disabled).toBe(true)
       expect(screen.getByText('Reduced motion')).toBeTruthy()
     } finally {
       window.matchMedia = origMatchMedia

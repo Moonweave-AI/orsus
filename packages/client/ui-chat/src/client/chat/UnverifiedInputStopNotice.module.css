@@ -117,7 +117,7 @@
 .actionButton:focus-visible,
 .secondaryButton:focus-visible,
 .dismissButton:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-info-fg, var(--dsw-text-1)));
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 

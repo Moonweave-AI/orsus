@@ -8,7 +8,7 @@
 
 .brand h1 {
   margin: 0;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
   font-size: var(--dsw-font-size-20, 20px);
   line-height: var(--dsw-leading-20, 28px);
   font-weight: var(--dsw-font-weight-semibold, 600);
@@ -31,7 +31,7 @@
 
 .mark {
   display: block;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
 }
 
 .actions {
@@ -68,8 +68,8 @@
   min-width: 0;
   border: 0;
   background: transparent;
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-ui);
+  color: var(--dsw-text-2);
+  font: var(--dsw-type-label);
   text-align: start;
   cursor: pointer;
 }
@@ -86,7 +86,7 @@
 
 .idea svg {
   flex: none;
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
 }
 
 .idea span {
@@ -100,24 +100,24 @@
 }
 
 .idea:disabled {
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
   cursor: default;
 }
 
 .idea:not(:disabled):hover {
-  background: var(--dsx-hover);
-  color: var(--dsx-text-1);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 .recentRow:hover {
-  background: var(--dsx-hover);
-  color: var(--dsx-text-1);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 .recent h2 {
   margin: 0 0 8px 4px;
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta-strong);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption-strong);
 }
 
 .recentRow {
@@ -139,8 +139,8 @@
 .recentRow small,
 .recentRow time {
   flex: none;
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
 }
 
 .recentRow small {
@@ -152,8 +152,8 @@
 .recentRow small[data-attention] {
   padding: 2px 6px;
   border-radius: calc(var(--dsw-radius-sm) - 3px);
-  background: var(--dsx-warn-soft);
-  color: var(--dsx-warn);
+  background: var(--dsw-warn-bg);
+  color: var(--dsw-warn-fg);
 }
 
 @media (max-width: 480px) {
@@ -171,7 +171,7 @@
   border-radius: var(--dsw-radius-sm);
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--dsw-border-default);
-  color: var(--dsx-text-2);
+  color: var(--dsw-text-2);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
@@ -181,8 +181,8 @@
 
 .workspace:not(:disabled):hover,
 .workspace[aria-expanded='true'] {
-  background: var(--dsx-hover);
-  color: var(--dsx-text-1);
+  background: var(--dsw-state-hover);
+  color: var(--dsw-text-1);
 }
 
 /* Locked form (bound guidance state): a static echo — no hover feedback, no
@@ -193,7 +193,7 @@
 
 .folder {
   flex: none;
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
 }
 
 .workspaceLabel {

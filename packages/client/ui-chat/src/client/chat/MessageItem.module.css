@@ -25,8 +25,8 @@
   gap: 4px;
   padding: 2px 8px;
   border-radius: var(--dsw-radius-full);
-  background: var(--dsx-info-soft, var(--dsw-state-hover));
-  color: var(--dsx-info, var(--dsw-text-2));
+  background: var(--dsw-info-bg, var(--dsw-state-hover));
+  color: var(--dsw-info-fg, var(--dsw-text-2));
   font-size: 11px;
   line-height: 16px;
   font-weight: 500;
@@ -36,7 +36,7 @@
      the bubble widens with a user-dragged or adaptive column; percentage
      keeps narrow windows sane. */
   max-width: 100%;
-  background: var(--dsx-sunken);
+  background: var(--dsw-bg-sunken);
   border-radius: var(--dsw-radius-xl) var(--dsw-radius-xl) calc(var(--dsw-radius-sm) - 3px) var(--dsw-radius-xl);
   /* 42px single-line bubble at the default size: 22 line + 10 vertical
      padding each side; the Settings font-size preference moves size and line

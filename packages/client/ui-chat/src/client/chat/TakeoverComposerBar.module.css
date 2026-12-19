@@ -33,6 +33,7 @@
   width: 24px;
   height: 24px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
   color: var(--dsw-text-1);
 }
@@ -102,7 +103,7 @@
 
 .primaryButton:focus-visible,
 .secondaryButton:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-info-fg, var(--dsw-text-1)));
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 
