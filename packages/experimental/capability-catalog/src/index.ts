@@ -399,14 +399,7 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
       resolveAgentSpace: (sessionId) => {
-        const owner = residentGrants.resolveAgentSpace?.(sessionId)
-        if (owner === undefined) {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped plugin install requires an active resident owning session '${sessionId}'.`,
-            zh: `智能体范围插件安装需要拥有会话 '${sessionId}' 的活跃常驻智能体。`,
-          })
-        }
-        return owner
+        return residentGrants.resolveAgentSpace(sessionId)
       },
       grantResidents: (targets, request, resolvedOwner) => {
         if (request.scope === 'agent') {

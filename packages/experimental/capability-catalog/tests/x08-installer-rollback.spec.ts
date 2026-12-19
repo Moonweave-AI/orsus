@@ -54,6 +54,7 @@ describe('X08 canonical installer rollback and validation', () => {
     const agentInstaller = createPluginInstaller({
       manager: () => manager,
       presets: () => presets,
+      resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
       grantResidents: () => Promise.reject(new Error('humanInbox unavailable')),
     })
     await expect(agentInstaller.install(requestOf('agent'), new AbortController().signal))
@@ -72,6 +73,7 @@ describe('X08 canonical installer rollback and validation', () => {
     const deploymentInstaller = createPluginInstaller({
       manager: () => preinstalledManager,
       presets: () => undefined,
+      resolveAgentSpace: () => undefined,
       grantResidents: () => Promise.reject(new Error('approval required')),
     })
     await expect(deploymentInstaller.install(requestOf('deployment', { ...ENTRY, digest: `git:${COMMIT}` }), new AbortController().signal))
@@ -105,6 +107,7 @@ describe('X08 canonical installer rollback and validation', () => {
       defaultSpaceId: () => 'space-1',
       defaultApproverId: () => 'owner-1',
       residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
         grantPlugins: async () => undefined,
         grantMcpServer: () => Promise.reject(new Error('grant refused')),
         grantSkill: async () => undefined,
@@ -165,6 +168,7 @@ describe('X08 canonical installer rollback and validation', () => {
       defaultSpaceId: () => 'space-1',
       defaultApproverId: () => 'owner-1',
       residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
         grantPlugins: async () => undefined,
         grantMcpServer: async () => undefined,
         grantSkill: () => Promise.reject(new Error('inbox offline')),
@@ -219,6 +223,7 @@ describe('X08 canonical installer rollback and validation', () => {
     const installer = createPluginInstaller({
       manager: () => manager,
       presets: () => presets,
+      resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
       grantResidents: vi.fn(async () => undefined),
     })
     await expect(installer.install(requestOf('agent'), new AbortController().signal))

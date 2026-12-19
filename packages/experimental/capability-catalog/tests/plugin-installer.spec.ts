@@ -69,6 +69,7 @@ function ports(options: {
     installer: createPluginInstaller({
       manager: () => options.mounted === false ? undefined : manager,
       presets: () => options.mounted === false ? undefined : presets,
+      resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
     }),
   }
 }
@@ -365,6 +366,12 @@ describe('plugin installer install', () => {
         emitSkillReload: vi.fn(),
         defaultSpaceId: () => 'space-1',
         defaultApproverId: () => 'owner-1',
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
+          grantPlugins: async () => undefined,
+          grantMcpServer: async () => undefined,
+          grantSkill: async () => undefined,
+        }),
       })
       const mcpEntry: CapabilityEntry = {
         ...ENTRY,
@@ -399,6 +406,7 @@ describe('plugin installer install', () => {
         defaultSpaceId: () => 'space-1',
         defaultApproverId: () => 'owner-1',
         residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
           grantPlugins: async () => undefined,
           grantMcpServer,
           grantSkill: async () => undefined,
@@ -410,7 +418,7 @@ describe('plugin installer install', () => {
         name: '@moonweaveai/orsus-mcp-client',
         config: { transport: 'streamable-http', serverName: 'linear', url: 'https://mcp.linear.app/mcp', failOnStartupError: false },
       }])
-      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1', { approverId: 'owner-1', sessionId: mcpReq.agent.id })
+      expect(grantMcpServer).toHaveBeenCalledWith('linear', 'space-1', { approverId: 'owner-1', residentId: 'res-1' })
 
       // Q02-07/11/13 & Q02-R2-HTTP: refuse missing approver, unpersisted MCP, non-loopback HTTP, and invalid schemes.
       const unapprovedMcp: InstallRequest = { entry: mcpEntry, scope: 'agent', agent: mcpReq.agent }
@@ -427,6 +435,12 @@ describe('plugin installer install', () => {
         emitSkillReload: vi.fn(),
         defaultSpaceId: () => undefined,
         defaultApproverId: () => undefined,
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
+          grantPlugins: async () => undefined,
+          grantMcpServer: async () => undefined,
+          grantSkill: async () => undefined,
+        }),
       })
       await expect(unpersisted.install(mcpReq, new AbortController().signal))
         .rejects.toMatchObject({ code: 'CAPABILITY_INSTALL_UNSUPPORTED' })
@@ -461,6 +475,7 @@ describe('plugin installer install', () => {
           defaultSpaceId: () => 'space-1',
           defaultApproverId: () => 'owner-1',
           residentGrants: () => ({
+            resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
             grantPlugins: async () => undefined,
             grantMcpServer: async () => undefined,
             grantSkill,
@@ -485,7 +500,7 @@ describe('plugin installer install', () => {
         expect(diskContent).toContain('enabled: true')
         expect(diskContent).toContain('# Checklist\nRun tests.')
         expect(reloaded).toContain(diskPath)
-        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1', { approverId: 'owner-1', sessionId: skillReq.agent.id })
+        expect(grantSkill).toHaveBeenCalledWith('release-checklist', 'space-1', { approverId: 'owner-1', residentId: 'res-1' })
       } finally {
         await rm(tempHome, { recursive: true, force: true })
       }
@@ -503,7 +518,12 @@ describe('plugin installer install', () => {
           emitSkillReload: vi.fn(),
           defaultSpaceId: () => 'space-1',
           defaultApproverId: () => 'owner-1',
-          residentGrants: () => ({ grantPlugins: async () => undefined, grantMcpServer, grantSkill: async () => undefined }),
+          residentGrants: () => ({
+            resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
+            grantPlugins: async () => undefined,
+            grantMcpServer,
+            grantSkill: async () => undefined,
+          }),
         })
         const mcpEntry: CapabilityEntry = {
           ...ENTRY,
@@ -531,7 +551,12 @@ describe('plugin installer install', () => {
           emitSkillReload,
           defaultSpaceId: () => 'space-1',
           defaultApproverId: () => 'owner-1',
-          residentGrants: () => ({ grantPlugins: async () => undefined, grantMcpServer: async () => undefined, grantSkill }),
+          residentGrants: () => ({
+            resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
+            grantPlugins: async () => undefined,
+            grantMcpServer: async () => undefined,
+            grantSkill,
+          }),
           orsusHome: () => tempHome,
         })
         const skillEntry: CapabilityEntry = {
@@ -568,6 +593,12 @@ describe('plugin installer install', () => {
           emitSkillReload: vi.fn(),
           defaultSpaceId: () => undefined,
           defaultApproverId: () => undefined,
+          residentGrants: () => ({
+            resolveAgentSpace: () => ({ residentId: 'res-1', spaceId: 'space-1' }),
+            grantPlugins: async () => undefined,
+            grantMcpServer: async () => undefined,
+            grantSkill: async () => undefined,
+          }),
           orsusHome: () => tempHome,
         })
         const skillEntry: CapabilityEntry = {

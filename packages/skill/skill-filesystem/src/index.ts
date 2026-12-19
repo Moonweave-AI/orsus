@@ -364,6 +364,9 @@ export class FileSystemSkillProvider implements SkillProvider {
     }
     if (disabledState.disabled.has(candidate.name)) return undefined
     const locator = candidate.locator as LocalLocator
+    if (await isStagedOrUnverifiablePath(locator.directory) || await isStagedOrUnverifiablePath(locator.path)) {
+      return undefined
+    }
     const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
     if (snapshot === 'withheld') return undefined
     const strict = specOptions(candidate.source === 'third-party', locator)
@@ -382,6 +385,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     }
     for (const item of loadDiagnostics) this.recordDiagnostic(item)
     if (parsed === undefined) return undefined
+    if (await isStagedOrUnverifiablePath(parsed.path)) return undefined
     return {
       ...specExtras(parsed.spec),
       ...candidate.publication !== undefined ? { publication: candidate.publication } : {},
@@ -410,11 +414,15 @@ export class FileSystemSkillProvider implements SkillProvider {
     assertResourcePath(relativePath)
     const locator = candidate.locator as LocalLocator
     if (!locator.bundle) return undefined
+    if (await isStagedOrUnverifiablePath(locator.directory) || await isStagedOrUnverifiablePath(locator.path)) {
+      return undefined
+    }
     const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
     if (snapshot === 'withheld') return undefined
     // The approved bytes are the bytes served: a file replaced after the digest check cannot reach the caller.
     if (snapshot !== undefined) return snapshot.files.get(relativePath)?.toString('utf8')
     const base = await realpath(locator.directory)
+    if (await isStagedOrUnverifiablePath(base)) return undefined
     let target: string
     try {
       target = await realpath(join(base, ...relativePath.split('/')))
@@ -422,6 +430,7 @@ export class FileSystemSkillProvider implements SkillProvider {
       if (isAbsentPathError(error)) return undefined
       throw error
     }
+    if (await isStagedOrUnverifiablePath(target)) return undefined
     if (!target.startsWith(base + sep)) {
       throw new Error(`skill resource path "${relativePath}" leaves the skill directory through a link`)
     }
@@ -629,7 +638,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     if (this.bundledSkillDir !== undefined) {
       roots.push({ path: this.bundledSkillDir, source: 'bundled', rank: BUNDLED_SKILL_RANK, trustedHost: true })
     }
-    return roots.filter(root => !isStagedTrashPath(root.path))
+    return roots.filter(root => !isStagedTrashRoot(root.path))
   }
 }
 
@@ -1246,7 +1255,11 @@ async function discoverRoot(
       locator = { path: entry.path, directory: root.path, bundle: false }
     }
     if (locator === undefined) continue
-    if (isUnderDisabledDir(locator.path) || isStagedTrashPath(entry.path) || isStagedTrashPath(locator.path)) continue
+    if (
+      isUnderDisabledDir(locator.path)
+      || await isStagedOrUnverifiablePath(entry.path)
+      || await isStagedOrUnverifiablePath(locator.path)
+    ) continue
     const parsed = await parseSkillFile(
       locator.path, ctx, undefined, root.trustedHost === true, specOptions(third !== undefined, locator),
       maxBodyBytes, provider, diagnostics, locator.bundle ? locator.directory : undefined,
@@ -1735,13 +1748,33 @@ function hasStagedTrashSegment(filePath: string): boolean {
   return filePath.split(/[\\/]/).some(segment => segment === '.skills-trash-staging' || segment.startsWith('.trash-tmp-'))
 }
 
+function isStagedTrashRoot(rootPath: string): boolean {
+  if (hasStagedTrashSegment(rootPath)) return true
+  try {
+    return hasStagedTrashSegment(realpathSync(rootPath))
+  } catch (error: unknown) {
+    // Non-existent roots may be watched until created; any non-ENOENT error fails closed.
+    return !isAbsentSkillPathError(error)
+  }
+}
+
 function isStagedTrashPath(filePath: string): boolean {
   if (hasStagedTrashSegment(filePath)) return true
   try {
     return hasStagedTrashSegment(realpathSync(filePath))
   } catch (_realpathError: unknown) {
-    // Absent or unreadable paths fall back to lexical segment screening above.
-    return false
+    // Fail closed when target resolution cannot verify the path is outside trash staging.
+    return true
+  }
+}
+
+async function isStagedOrUnverifiablePath(filePath: string): Promise<boolean> {
+  if (isStagedTrashPath(filePath)) return true
+  try {
+    return hasStagedTrashSegment(await realpath(filePath))
+  } catch (_realpathError: unknown) {
+    // Fail closed whenever async resolution cannot verify the target is outside trash staging.
+    return true
   }
 }
 

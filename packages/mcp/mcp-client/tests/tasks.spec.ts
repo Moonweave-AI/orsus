@@ -837,4 +837,58 @@ describe('Durable unreconciled task ledger and retry gate (Q02-10)', () => {
     expect(outcome.kind).toBe('complete')
     expect(wireCalls).toBe(1)
   })
+
+  it('fails closed on inaccessible ledger parent (EACCES) and rejects malformed ledger on connect without copying healthy records (Q02-R6-MCP-LEDGER-ACCESS, Q02-R6-MCP-RECONNECT-VALIDATION)', async () => {
+    const { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const pathMod = await import('node:path')
+    const { createFileUnreconciledTaskStore } = await import('../src/tasks.ts')
+    const dir = mkdtempSync(pathMod.join(tmpdir(), 'mcp-ledger-r6-'))
+    const lockedDir = pathMod.join(dir, 'locked')
+    onTestFinished(() => {
+      try { chmodSync(lockedDir, 0o700) } catch { /* absent or already readable */ }
+      rmSync(dir, { recursive: true, force: true })
+    })
+
+    // 1. EACCES on ledger parent must NOT be treated as ENOENT/empty.
+    mkdirSync(lockedDir, { mode: 0o700 })
+    const lockedLedger = pathMod.join(lockedDir, 'tasks.json')
+    const lockedStore = createFileUnreconciledTaskStore(lockedLedger)
+    lockedStore.record({
+      serverName: 'lock-srv', rawName: 'deploy', taskId: 'lk-1',
+      createdAt: new Date(0).toISOString(), ttlMs: 60_000, reason: 'disconnect', recordedAt: 1,
+    })
+    chmodSync(lockedDir, 0o000)
+    // Skip EACCES assertion only when running as root (uid 0 bypasses POSIX mode 000).
+    if (process.getuid?.() !== 0) {
+      expect(() => lockedStore.list('lock-srv')).toThrow(/Failed to read unreconciled MCP task ledger/i)
+      expect(() => lockedStore.hasUnreconciled('lock-srv', 'deploy')).toThrow(/Failed to read unreconciled MCP task ledger/i)
+    }
+    chmodSync(lockedDir, 0o700)
+    expect(lockedStore.list('lock-srv')).toHaveLength(1)
+
+    // 2. Malformed durable ledger must fail installTasks connect-time validation immediately.
+    const badLedger = pathMod.join(dir, 'bad.json')
+    writeFileSync(badLedger, '{corrupt', 'utf8')
+    const badStore = createFileUnreconciledTaskStore(badLedger)
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    const client = new Client({ name: 'bad-ledger', version: '1' })
+    const [ct, st] = InMemoryTransport.createLinkedPair()
+    st.onmessage = (message) => {
+      if (!('method' in message) || !('id' in message)) return
+      if (message.method === 'initialize') {
+        void st.send({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } }, serverInfo: { name: 'bad-srv', version: '1' } } })
+      }
+    }
+    await st.start()
+    await client.connect(ct)
+    expect(() => installTasks({
+      ctx, client, transport: ct, serverName: 'bad-srv',
+      policy: resolveTaskPolicy({ taskPollIntervalMs: 1 }, 'bad-srv'),
+      requestTimeoutMs: 1000, renderResult: renderTaskToolResult,
+      unreconciledStore: badStore, memoryUnreconciled: new Map(),
+      reportCancelFailure: vi.fn(),
+    })).toThrow(/Failed to read unreconciled MCP task ledger/i)
+  })
 })

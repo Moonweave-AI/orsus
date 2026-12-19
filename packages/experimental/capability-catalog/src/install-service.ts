@@ -185,7 +185,9 @@ export class CapabilityInstallations implements CapabilityInstallService {
     requireApprovedDigest({ ...plan, entry: current })
     const reviewed = this.#preview(installer, previewRequest, plan.reason)
     requireApprovedDigest(reviewed)
-    const request: InstallRequest = { ...previewRequest, approver: approval.approver }
+    // Snapshot the caller-owned approver before any await so external mutation cannot redirect drafts or records.
+    const approver = Object.freeze({ kind: approval.approver.kind, id: approval.approver.id })
+    const request: InstallRequest = { ...previewRequest, approver }
     const guard = new AbortController()
     const abort = (): void => { guard.abort(signal.aborted ? signal.reason : this.#lifetime.signal.reason) }
     signal.addEventListener('abort', abort, { once: true })
@@ -226,7 +228,7 @@ export class CapabilityInstallations implements CapabilityInstallService {
       entry: current.id, kind: current.kind, name: current.name, version: current.version, digest: current.digest ?? null,
       publisher: current.publisher, scope: reviewed.scope, preset: reviewed.preset ?? null, environment: reviewed.environmentId ?? null,
       packageName: installed.packageName, installedVersion: installed.version, approval: approval.requestId,
-      approvedBy: approval.approver.id, reason: plan.reason,
+      approvedBy: approver.id, reason: plan.reason,
     }
     agent.session.append('capability/installed', data, { ignorable: true })
     let writing: Promise<void> | undefined
