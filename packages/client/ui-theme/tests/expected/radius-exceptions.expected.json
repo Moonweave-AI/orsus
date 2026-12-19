@@ -22,7 +22,7 @@
     ".field: border-radius: 8px",
     ".field[data-size='sm']: border-radius: 6px"
   ],
-  "ui-primitives/src/lab/lab.module.css": [
+  "ui-primitives/src/kit/kit.module.css": [
     ".dlg: border-radius: 14px",
     ".dlgDrop: border-radius: 10px",
     ".ppill: border-radius: 6px",

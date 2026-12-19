@@ -1,7 +1,7 @@
 /** Avatar and AvatarStack. Humans are circles; agents are rounded squares with a state ring. */
 import type { CSSProperties, ReactNode } from 'react'
 import clsx from 'clsx'
-import { Bot } from '../lab/Bot.tsx'
+import { Bot } from '../avatar/Bot.tsx'
 import css from './Avatar.module.css'
 
 /** Supported avatar sizes in px. */

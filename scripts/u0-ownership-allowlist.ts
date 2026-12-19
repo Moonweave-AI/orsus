@@ -18,36 +18,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G03',
-    key: 'lab-dir:packages/client/ui-primitives/src/lab',
-    deleteInTask: 'L01',
-    reason: 'retired ui-primitives/src/lab directory and imports (B07 cap.ui.primitives)',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'lab-import:packages/client/ui-primitives/src/CreateDialog.tsx',
-    deleteInTask: 'L01',
-    reason: 'retired ui-primitives/src/lab directory and imports (B07 cap.ui.primitives)',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'lab-import:packages/client/ui-primitives/src/Dialog.tsx',
-    deleteInTask: 'L01',
-    reason: 'retired ui-primitives/src/lab directory and imports (B07 cap.ui.primitives)',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'lab-import:packages/client/ui-primitives/src/ds/Avatar.tsx',
-    deleteInTask: 'L01',
-    reason: 'retired ui-primitives/src/lab directory and imports (B07 cap.ui.primitives)',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'lab-import:packages/client/ui-primitives/src/index.ts',
-    deleteInTask: 'L01',
-    reason: 'retired ui-primitives/src/lab directory and imports (B07 cap.ui.primitives)',
-  },
-  {
-    rule: 'U0-G03',
     key: 'tracked-pyc:memory-system/eval/datasets/__pycache__/verify_val_test_disjoint.cpython-312.pyc',
     deleteInTask: 'Z01',
     reason: 'tracked Python bytecode under memory-system/ (B07 cap.memory.eval-and-docs)',

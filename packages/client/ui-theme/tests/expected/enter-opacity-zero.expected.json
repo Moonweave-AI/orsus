@@ -19,7 +19,7 @@
     "seat-icon-in",
     "seat-char-in"
   ],
-  "client/ui-primitives/src/lab/lab.module.css": [
+  "client/ui-primitives/src/kit/kit.module.css": [
     "fade-in",
     "ovp-in",
     "ovp-dock",

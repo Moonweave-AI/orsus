@@ -11,6 +11,7 @@
 :root {
   /* Spacing: 4px grid. Component padding, gaps, and margins use these steps only. */
   --dsw-space-0: 0;
+  --dsw-space-0-5: 2px;
   --dsw-space-1: 4px;
   --dsw-space-2: 8px;
   --dsw-space-3: 12px;
@@ -22,24 +23,29 @@
   --dsw-space-12: 48px;
   --dsw-space-16: 64px;
 
-  /* Type scale. 12 captions and dense meta, 13 controls and rows, 14 body,
-   * 16 headings, 20 page titles; 24 and 32 are display sizes for hero text only. */
+  /* Type scale (Design Lab v7): 12 help/meta, 13 controls, 14 body, 15 prose,
+   * 16 headings, 20 page titles, 28 display/doc-title; 24 and 32 remain for existing callers. */
+  --dsw-font-scale: 1;
   --dsw-font-size-12: 12px;
   --dsw-font-size-13: 13px;
   --dsw-font-size-14: 14px;
+  --dsw-font-size-15: 15px;
   --dsw-font-size-16: 16px;
   --dsw-font-size-20: 20px;
   --dsw-font-size-24: 24px;
+  --dsw-font-size-28: 28px;
   --dsw-font-size-32: 32px;
   --dsw-font-weight-regular: 400;
   --dsw-font-weight-medium: 500;
   --dsw-font-weight-semibold: 600;
-  --dsw-leading-12: 16px;
+  --dsw-leading-12: 18px;
   --dsw-leading-13: 20px;
   --dsw-leading-14: 22px;
+  --dsw-leading-15: 26px;
   --dsw-leading-16: 24px;
   --dsw-leading-20: 28px;
   --dsw-leading-24: 32px;
+  --dsw-leading-28: 36px;
   --dsw-leading-32: 40px;
 
   /* Radius: 4 inline chips and checkboxes, 6 small controls, 8 controls and
@@ -56,9 +62,25 @@
   /* Structure lines are always 1px; hierarchy comes from color, not width. */
   --dsw-border-width: 1px;
 
-  /* Control heights: xs 24, sm 28, md 32, lg 36. md is the density anchor. */
+  /* Control heights: xs 24, sm 28, md 32, lg 36, touch 44. md is the density anchor. */
   --dsw-control-h-touch: 44px;
   --dsw-control-h-md: 32px;
+  --dsw-nav-h: 32px;
+  --dsw-page-pad: 28px;
+
+  /* Effective Design Lab v7 shell dimensions (AppShell.tsx initial 284, page-bar.css 54/760). */
+  --dsw-sidebar-w: 284px;
+  --dsw-sidebar-min-w: 248px;
+  --dsw-sidebar-max-w: 420px;
+  --dsw-rail-w: 56px;
+  --dsw-drawer-w: 272px;
+  --dsw-topbar-h: 54px;
+  --dsw-chat-max: 760px;
+  --dsw-page-max: 960px;
+  --dsw-peek-w: 440px;
+  --dsw-inset-dialog: clamp(14px, 4vw, 20px);
+  --dsw-inset-page: clamp(16px, 3cqi, 28px);
+  --dsw-brand-gradient: linear-gradient(135deg, #B06FFB 0%, #ABCDFC 52%, #1CCECF 90%, #FDCC78 100%);
 
   /* Motion. Color changes are fast; position and size changes are slower and
    * decelerate. Menus enter slower than they exit. Reduced motion collapses
@@ -79,14 +101,12 @@
   --dsw-enter-opacity-from: 0.7;
   --dsw-menu-scale-from: 0.97;
 
-  /* Lab motion duration and curve tokens. */
-  --dur-xs: 120ms;
-  --dur-sm: 160ms;
-  --dur-md: 240ms;
-  --dur-lg: 320ms;
-  --ease-std: cubic-bezier(0.2, 0, 0, 1);
-  --ease-emph: cubic-bezier(0.2, 0, 0, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  /* Extended motion duration and curve tokens aligned with Design Lab v7. */
+  --dsw-dur-xs: 120ms;
+  --dsw-dur-md: 240ms;
+  --dsw-dur-lg: 320ms;
+  --dsw-ease-emph: cubic-bezier(0.2, 0, 0, 1);
+  --dsw-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   /* Avatar OKLCH lightness/chroma tokens (light mode defaults; dark mode overrides below). */
   --av-l: 0.93;
@@ -139,10 +159,9 @@ html[data-density='comfortable'],
     --dsw-dur-move-slow: 1ms;
     --dsw-dur-menu-enter: 1ms;
     --dsw-dur-menu-exit: 1ms;
-    --dur-xs: 1ms;
-    --dur-sm: 1ms;
-    --dur-md: 1ms;
-    --dur-lg: 1ms;
+    --dsw-dur-xs: 1ms;
+    --dsw-dur-md: 1ms;
+    --dsw-dur-lg: 1ms;
     --dsw-press-scale: 1;
     --dsw-enter-offset: 0px;
     --dsw-menu-scale-from: 1;
@@ -180,55 +199,63 @@ html[data-density='comfortable'],
 
 body,
 [data-theme='light'] {
-  /* Neutral ramp: crisp pure zinc stops with zero warm or muddy navy cast.
+  /* Neutral ramp: Material HCT blue-slate stops aligned with Design Lab v7.
    * Do not use stops directly in components; use the role tokens below. */
   --dsw-gray-0: #ffffff;
-  --dsw-gray-50: #f8f8fa;
-  --dsw-gray-100: #f4f4f6;
-  --dsw-gray-150: #e4e4e7;
-  --dsw-gray-200: #d4d4d8;
-  --dsw-gray-300: #a1a1aa;
-  --dsw-gray-400: #8e8e98;
-  --dsw-gray-450: #71717a;
-  --dsw-gray-500: #52525b;
-  --dsw-gray-600: #3f3f46;
-  --dsw-gray-700: #27272a;
-  --dsw-gray-800: #1e1e24;
-  --dsw-gray-850: #18181d;
-  --dsw-gray-875: #16161a;
-  --dsw-gray-900: #141418;
-  --dsw-gray-925: #0e0e11;
-  --dsw-gray-950: #09090b;
+  --dsw-gray-50: #faf8ff;
+  --dsw-gray-100: #eef0ff;
+  --dsw-gray-150: #dfe2f2;
+  --dsw-gray-200: #c3c6d6;
+  --dsw-gray-300: #a7abba;
+  --dsw-gray-400: #8d909f;
+  --dsw-gray-450: #737785;
+  --dsw-gray-500: #5a5e6c;
+  --dsw-gray-600: #424654;
+  --dsw-gray-700: #2c303d;
+  --dsw-gray-800: #212532;
+  --dsw-gray-850: #1b1f2b;
+  --dsw-gray-875: #171b27;
+  --dsw-gray-900: #131723;
+  --dsw-gray-925: #0f131e;
+  --dsw-gray-950: #0a0e19;
   --dsw-gray-1000: #000000;
 
-  /* Surface roles: crisp cool-neutral canvas, pure white content sheet and raised cards. */
-  --dsw-bg-canvas: #f4f4f6;
-  --dsw-bg-surface: #ffffff;
-  --dsw-bg-raised: #ffffff;
-  --dsw-bg-sunken: #f4f4f6;
-  --dsw-bg-subtle: #f4f4f6;
-  --dsw-bg-elevated: #f8f8fa;
+  /* Surface roles: Design Lab v7 Material HCT light palette. */
+  --dsw-bg-chrome: #eaedfe;
+  --dsw-bg-canvas: #fafaff;
+  --dsw-bg-surface: #fafaff;
+  --dsw-bg-raised: #f2f3ff;
+  --dsw-bg-sunken: #eef0ff;
+  --dsw-bg-subtle: #f2f3ff;
+  --dsw-bg-elevated: #ffffff;
 
-  /* Text roles. text-3 holds >= 7:1 on canvas, surface, raised, and sunken in both themes. */
-  --dsw-text-1: #09090b;
-  --dsw-text-2: #3f3f46;
-  --dsw-text-3: #52525b;
-  --dsw-text-disabled: #71717a;
+  /* Text roles (WCAG >= 4.5:1 on every surface role in both themes). */
+  --dsw-text-1: #171b27;
+  --dsw-text-2: #3f465c;
+  --dsw-text-3: #575e74;
+  --dsw-text-disabled: #8e95ae;
   --dsw-ink-primary: var(--dsw-text-1);
   --dsw-ink-secondary: var(--dsw-text-2);
   --dsw-ink-tertiary: var(--dsw-text-3);
   --dsw-ink-muted: var(--dsw-text-disabled);
 
   /* Status roles: fg is text-safe (4.5:1 on every surface role); bg and border are tints of fg for fills and outlines. */
-  --dsw-danger-fg: #b42318;
-  --dsw-danger-bg: rgb(180 35 24 / 10%);
-  --dsw-danger-border: rgb(180 35 24 / 35%);
-  --dsw-success-fg: #067647;
-  --dsw-success-bg: rgb(6 118 71 / 10%);
-  --dsw-success-border: rgb(6 118 71 / 35%);
-  --dsw-warn-fg: #92400e;
-  --dsw-warn-bg: rgb(146 64 14 / 10%);
-  --dsw-warn-border: rgb(146 64 14 / 35%);
+  --dsw-danger-fg: #a80710;
+  --dsw-danger-bg: rgb(168 7 16 / 10%);
+  --dsw-danger-border: rgb(168 7 16 / 35%);
+  --dsw-danger-dot: #f0443b;
+  --dsw-success-fg: #005f39;
+  --dsw-success-bg: rgb(0 95 57 / 10%);
+  --dsw-success-border: rgb(0 95 57 / 35%);
+  --dsw-success-dot: #2d9562;
+  --dsw-warn-fg: #654600;
+  --dsw-warn-bg: rgb(101 70 0 / 10%);
+  --dsw-warn-border: rgb(101 70 0 / 35%);
+  --dsw-warn-dot: #dba12f;
+  --dsw-info-fg: #205489;
+  --dsw-info-bg: rgb(32 84 137 / 10%);
+  --dsw-info-border: rgb(32 84 137 / 35%);
+  --dsw-info-dot: #5886be;
 
   /* Code font: the user-selected monospace stack. */
   --dsw-font-family-code: var(--ds-font-family-code);
@@ -237,19 +264,22 @@ body,
 
   /* Accent defaults (custom/preset themes override these inline on body). */
   --dsw-accent: #9157d4;
-  --dsw-accent-fg: #ffffff;
+  --dsw-accent-hover: #8147c3;
+  --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #7a3fbb;
+  --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
 
-  /* Interaction and line roles; translucent so they sit on any surface. */
-  --dsw-state-hover: rgba(9, 9, 11, 0.05);
-  --dsw-state-selected: rgba(9, 9, 11, 0.08);
-  --dsw-state-pressed: rgba(9, 9, 11, 0.12);
-  --dsw-border-subtle: rgba(9, 9, 11, 0.08);
-  --dsw-border-default: rgba(9, 9, 11, 0.14);
-  --dsw-border-strong: rgba(9, 9, 11, 0.24);
+  /* Interaction and line roles aligned with Design Lab v7 light palette. */
+  --dsw-state-hover: #e7eafb;
+  --dsw-state-selected: #dfe2f2;
+  --dsw-state-pressed: #d5dcf7;
+  --dsw-border-subtle: #e2e7ff;
+  --dsw-border-default: #d5dcf7;
+  --dsw-border-strong: #a3abc4;
+  --dsw-scrim: rgb(10 16 40 / 34%);
 
   /* Shadows belong to floating layers only; cards and panels use a border. */
-  --dsw-shadow-rgb: 9 9 11;
+  --dsw-shadow-rgb: 14 20 50;
   --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 14%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-shadow-popover: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 12px 32px -6px rgb(var(--dsw-shadow-rgb) / 16%), 0 2px 8px rgb(var(--dsw-shadow-rgb) / 8%);
   --dsw-shadow-dialog: 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle), 0 24px 48px -12px rgb(var(--dsw-shadow-rgb) / 20%);
@@ -258,42 +288,54 @@ body,
 
 body[data-ds-dark-theme],
 [data-theme='dark'] {
-  --dsw-bg-canvas: #09090b;
-  --dsw-bg-surface: #0e0e11;
-  --dsw-bg-raised: #16161a;
-  --dsw-bg-sunken: #0b0b0e;
-  --dsw-bg-subtle: #141418;
-  --dsw-bg-elevated: #1e1e24;
+  /* Surface roles: Design Lab v7 Material HCT dark palette. */
+  --dsw-bg-chrome: #0a0e19;
+  --dsw-bg-canvas: #131723;
+  --dsw-bg-surface: #131723;
+  --dsw-bg-raised: #191d29;
+  --dsw-bg-sunken: #040712;
+  --dsw-bg-subtle: #191d29;
+  --dsw-bg-elevated: #262a36;
 
-  --dsw-text-1: #ffffff;
-  --dsw-text-2: #d4d4d8;
-  --dsw-text-3: #a1a1aa;
-  --dsw-text-disabled: #71717a;
+  --dsw-text-1: #eef0ff;
+  --dsw-text-2: #bfc6e0;
+  --dsw-text-3: #99a0b9;
+  --dsw-text-disabled: #6f768e;
   --dsw-ink-primary: var(--dsw-text-1);
   --dsw-ink-secondary: var(--dsw-text-2);
   --dsw-ink-tertiary: var(--dsw-text-3);
   --dsw-ink-muted: var(--dsw-text-disabled);
 
   --dsw-accent: #9157d4;
-  --dsw-accent-fg: #ffffff;
+  --dsw-accent-hover: #a167e5;
+  --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #dab9ff;
+  --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 20%, transparent);
 
-  --dsw-danger-fg: #ff8a7a;
-  --dsw-danger-bg: rgb(255 138 122 / 12%);
-  --dsw-danger-border: rgb(255 138 122 / 40%);
-  --dsw-success-fg: #5fd29b;
-  --dsw-success-bg: rgb(95 210 155 / 12%);
-  --dsw-success-border: rgb(95 210 155 / 40%);
-  --dsw-warn-fg: #f5b94a;
-  --dsw-warn-bg: rgb(245 185 74 / 12%);
-  --dsw-warn-border: rgb(245 185 74 / 40%);
+  --dsw-danger-fg: #ffb4ab;
+  --dsw-danger-bg: rgb(255 180 171 / 12%);
+  --dsw-danger-border: rgb(255 180 171 / 40%);
+  --dsw-danger-dot: #ff897d;
+  --dsw-success-fg: #77daa1;
+  --dsw-success-bg: rgb(119 218 161 / 12%);
+  --dsw-success-border: rgb(119 218 161 / 40%);
+  --dsw-success-dot: #5abe87;
+  --dsw-warn-fg: #f9bc49;
+  --dsw-warn-bg: rgb(249 188 73 / 12%);
+  --dsw-warn-border: rgb(249 188 73 / 40%);
+  --dsw-warn-dot: #dba12f;
+  --dsw-info-fg: #a1c9ff;
+  --dsw-info-bg: rgb(161 201 255 / 12%);
+  --dsw-info-border: rgb(161 201 255 / 40%);
+  --dsw-info-dot: #81aee8;
 
-  --dsw-state-hover: rgba(255, 255, 255, 0.06);
-  --dsw-state-selected: rgba(255, 255, 255, 0.10);
-  --dsw-state-pressed: rgba(255, 255, 255, 0.14);
-  --dsw-border-subtle: rgba(255, 255, 255, 0.08);
-  --dsw-border-default: rgba(255, 255, 255, 0.13);
-  --dsw-border-strong: rgba(255, 255, 255, 0.22);
+  --dsw-state-hover: #212532;
+  --dsw-state-selected: #2a2e3a;
+  --dsw-state-pressed: #303441;
+  --dsw-border-subtle: #293044;
+  --dsw-border-default: #3f465c;
+  --dsw-border-strong: #636a81;
+  --dsw-scrim: rgb(0 3 14 / 66%);
 
   --dsw-shadow-rgb: 0 0 0;
   --dsw-shadow-menu: 0 0 0 var(--dsw-border-width) var(--dsw-border-default), 0 8px 24px -4px rgb(var(--dsw-shadow-rgb) / 55%), 0 2px 6px rgb(var(--dsw-shadow-rgb) / 35%);

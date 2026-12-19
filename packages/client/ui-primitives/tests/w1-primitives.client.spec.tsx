@@ -393,7 +393,7 @@ describe('P1-35 & P1-37: Full-width body sync and .setCard nested group CSS', ()
   })
 
   it('declares descendant .setCard .srow[data-click] rules, full-width page rules, and hover-free trigger lists', () => {
-    const labCss = readFileSync(join(import.meta.dirname, '../src/lab/lab.module.css'), 'utf8')
+    const labCss = readFileSync(join(import.meta.dirname, '../src/kit/kit.module.css'), 'utf8')
     const pageFrameCss = readFileSync(join(import.meta.dirname, '../src/ds/PageFrame.module.css'), 'utf8')
     expect(labCss).toContain('.setCard .srow[data-click]')
     expect(labCss).toContain(".setCard [role='group'] > * + *")

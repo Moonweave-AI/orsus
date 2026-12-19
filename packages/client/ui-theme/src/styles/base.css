@@ -5,12 +5,12 @@
  * font stack deliberately omits a bare `monospace` tail (Windows CJK falls
  * back to SimSun otherwise). */
 :root {
-  --dsh-font-family-text-default: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei UI',
-    'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --dsh-font-family-text-default: 'Inter Variable', 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
+    'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --dsw-font-family: var(--dsh-font-family-text-default);
   --dsw-font-family-brand: 'Orsus Display', 'Montserrat', var(--dsh-font-family-text-default);
-  --dsh-font-family-code-default: 'JetBrains Mono', 'SF Mono', ui-monospace, 'Fira Code', Consolas, 'Liberation Mono',
-    Menlo, 'PingFang SC', 'Microsoft YaHei UI';
+  --dsh-font-family-code-default: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo,
+    'PingFang SC';
   --ds-font-family-code: var(--dsh-font-family-code-default);
 
   /* LEGACY ALIAS radii. Sizes 10/16/20 collapse to the 8/12 steps. */
@@ -56,10 +56,10 @@
   --dsx-gap: 12px;
   --dsx-page-pad: 28px;
   --dsx-card-pad: 20px;
-  --dsx-rail-w: 56px;
-  --dsx-content-w: 720px;
-  --dsx-wide-w: 1120px;
-  --dsx-sidebar-w: 256px;
+  --dsx-rail-w: var(--dsw-rail-w);
+  --dsx-content-w: var(--dsw-chat-max);
+  --dsx-wide-w: var(--dsw-page-max);
+  --dsx-sidebar-w: var(--dsw-sidebar-w);
 
   /* Fixed preset swatches (accent pickers, Space tiles). */
   --dsx-on-accent: #fff;
@@ -124,19 +124,24 @@ body {
   --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
   --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
   /* Live root font-scale derivation: scaling --dsh-font-scale scales every type step and role across the app. */
+  --dsw-font-scale: var(--dsh-font-scale, 1);
   --dsw-font-size-12: calc(12px * var(--dsh-font-scale, 1));
   --dsw-font-size-13: calc(13px * var(--dsh-font-scale, 1));
   --dsw-font-size-14: calc(14px * var(--dsh-font-scale, 1));
+  --dsw-font-size-15: calc(15px * var(--dsh-font-scale, 1));
   --dsw-font-size-16: calc(16px * var(--dsh-font-scale, 1));
   --dsw-font-size-20: calc(20px * var(--dsh-font-scale, 1));
   --dsw-font-size-24: calc(24px * var(--dsh-font-scale, 1));
+  --dsw-font-size-28: calc(28px * var(--dsh-font-scale, 1));
   --dsw-font-size-32: calc(32px * var(--dsh-font-scale, 1));
-  --dsw-leading-12: calc(16px * var(--dsh-font-scale, 1));
+  --dsw-leading-12: calc(18px * var(--dsh-font-scale, 1));
   --dsw-leading-13: calc(20px * var(--dsh-font-scale, 1));
   --dsw-leading-14: calc(22px * var(--dsh-font-scale, 1));
+  --dsw-leading-15: calc(26px * var(--dsh-font-scale, 1));
   --dsw-leading-16: calc(24px * var(--dsh-font-scale, 1));
   --dsw-leading-20: calc(28px * var(--dsh-font-scale, 1));
   --dsw-leading-24: calc(32px * var(--dsh-font-scale, 1));
+  --dsw-leading-28: calc(36px * var(--dsh-font-scale, 1));
   --dsw-leading-32: calc(40px * var(--dsh-font-scale, 1));
   --dsx-body-lh: var(--dsw-leading-14);
   /* Message display density defaults (cozy); overridden by body[data-message-display='compact']. */
@@ -155,9 +160,10 @@ body {
   --dsw-type-label-regular: var(--dsw-font-weight-regular) var(--dsw-font-size-13)/var(--dsw-leading-13) var(--dsw-font-family);
   --dsw-type-body: var(--dsw-font-weight-regular) var(--dsw-font-size-14)/var(--dsw-leading-14) var(--dsw-font-family);
   --dsw-type-body-strong: var(--dsw-font-weight-semibold) var(--dsw-font-size-14)/var(--dsw-leading-14) var(--dsw-font-family);
+  --dsw-type-prose: var(--dsw-font-weight-regular) var(--dsw-font-size-15)/var(--dsw-leading-15) var(--dsw-font-family);
   --dsw-type-heading: var(--dsw-font-weight-semibold) var(--dsw-font-size-16)/var(--dsw-leading-16) var(--dsw-font-family);
   --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
-  --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-32)/var(--dsw-leading-32) var(--dsw-font-family);
+  --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-28)/var(--dsw-leading-28) var(--dsw-font-family);
   --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsh-font-scale, 1)) var(--dsw-font-family-code);
 
   /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */

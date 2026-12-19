@@ -242,7 +242,7 @@ describe('lab Layout preferences', () => {
   it('loads persisted prefs and handles corrupt JSON at module init', async () => {
     localStorage.setItem('lab.pagelayout.v1', JSON.stringify({ defaultFull: true, pages: { p1: false } }))
     vi.resetModules()
-    const mod1 = await import('../src/lab/shared/Layout.tsx')
+    const mod1 = await import('../src/kit/shared/Layout.tsx')
     function Probe1() { return <span>{String(mod1.usePageFullWidth('p1').full)}</span> }
     render(<Probe1 />)
     expect(screen.getByText('false')).toBeTruthy()
@@ -250,7 +250,7 @@ describe('lab Layout preferences', () => {
 
     localStorage.setItem('lab.pagelayout.v1', '{invalid')
     vi.resetModules()
-    const mod2 = await import('../src/lab/shared/Layout.tsx')
+    const mod2 = await import('../src/kit/shared/Layout.tsx')
     function Probe2() { return <span>{String(mod2.useDefaultFullWidth()[0])}</span> }
     render(<Probe2 />)
     expect(screen.getByText('false')).toBeTruthy()

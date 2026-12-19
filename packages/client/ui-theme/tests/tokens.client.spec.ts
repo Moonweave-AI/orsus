@@ -134,7 +134,7 @@ describe('scales', () => {
   it('limits type to the five working sizes plus display sizes, and weights to 400/500/600', () => {
     expect([12, 13, 14, 16, 20].map(size => root.get(`--dsw-font-size-${size}`))).toEqual(['12px', '13px', '14px', '16px', '20px'])
     expect([...root].filter(([name]) => name.startsWith('--dsw-font-size-')).map(([name]) => name.slice(16)))
-      .toEqual(['12', '13', '14', '16', '20', '24', '32'])
+      .toEqual(['12', '13', '14', '15', '16', '20', '24', '28', '32'])
     expect(['regular', 'medium', 'semibold'].map(name => root.get(`--dsw-font-weight-${name}`))).toEqual(['400', '500', '600'])
     const roles = [...declared(baseCss, 'body')].filter(([name]) => name.startsWith('--dsw-type-') || name.startsWith('--dsx-type-'))
     for (const [name, value] of roles) {
@@ -167,7 +167,7 @@ describe('scales', () => {
     const reduced = declared(tokensCss.slice(tokensCss.indexOf('@media (prefers-reduced-motion: reduce)'), tokensCss.indexOf('/* Shared enter animations')), ':root')
     expect(reduced.get('--dsw-press-scale')).toBe('1')
     expect(reduced.get('--dsw-enter-offset')).toBe('0px')
-    for (const name of ['color', 'move-fast', 'move', 'move-slow', 'menu-enter', 'menu-exit']) {
+    for (const name of ['color', 'xs', 'move-fast', 'move', 'md', 'move-slow', 'lg', 'menu-enter', 'menu-exit']) {
       expect(reduced.get(`--dsw-dur-${name}`), name).toBe('1ms')
     }
   })
