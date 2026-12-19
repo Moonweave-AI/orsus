@@ -187,8 +187,8 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   {
     rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-feed/src/client/FeedPage.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
+    deleteInTask: 'L10',
+    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L10',
   },
   {
     rule: 'U0-G04',
@@ -486,12 +486,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-comms/src/inbox/Inbox.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate when L08 moves inbox into client-ui-home-inbox',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-cot-translation/src/client/Translation.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-size-secondary) pending Z01 retirement',
@@ -504,48 +498,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-files/src/client/files.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/home/GuidedTourModal.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/home/Home.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/home/OnboardingPill.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/proactive/AgentPresencePanel.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/proactive/AmbientStatusDot.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-home-inbox/src/proactive/ProactiveActivityPanel.module.css',
-    deleteInTask: 'L08',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in L08',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-people/src/client/Org.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
@@ -555,24 +507,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/extensions/ui-cordis/src/client/CordisPanel.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-font-mono) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G05',
-    key: 'duplicate-inbox-import:packages/experimental/client-ui-comms/src/client/mount.tsx',
-    deleteInTask: 'L08',
-    reason: 'duplicate client-ui-comms/src/inbox surface (B07 cap.ui.inbox-surface)',
-  },
-  {
-    rule: 'U0-G05',
-    key: 'duplicate-inbox-import:packages/experimental/client-ui-comms/src/session/SessionApprovalBar.tsx',
-    deleteInTask: 'L08',
-    reason: 'duplicate client-ui-comms/src/inbox surface (B07 cap.ui.inbox-surface)',
-  },
-  {
-    rule: 'U0-G05',
-    key: 'duplicate-inbox:packages/experimental/client-ui-comms/src/inbox',
-    deleteInTask: 'L08',
-    reason: 'duplicate client-ui-comms/src/inbox surface (B07 cap.ui.inbox-surface)',
   },
   {
     rule: 'U0-G06',

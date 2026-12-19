@@ -8,9 +8,17 @@ import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar/client'
 import type {} from '@moonweaveai/orsus-client-ui-sidebar-right/client'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconInboxOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type { Source } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
+import '../inbox/kinds.ts'
+import type { InboxEntity } from '../inbox/kinds.ts'
+import { InboxHost } from '../inbox/InboxHost.tsx'
+import { InboxBadge, InboxNotifications } from '../inbox/Surfaces.tsx'
+import { createInboxContainer } from '../inbox/container.ts'
+import { en as inboxEn, NS as INBOX_NS, zh as inboxZh } from '../inbox/locales.ts'
+import { isWorkspaceInboxItem } from '../inbox/model.ts'
 import { memberPanel } from '../client/member-panel.ts'
 import { formatLocaleSource } from '../client/format-locale.ts'
 import { registerPagePath } from '../client/paths.ts'
@@ -35,11 +43,28 @@ import {
   PROACTIVE_KIND, type ProactiveAgentPresence, type ProactiveDeliverableEntry, type ProactiveSnapshot,
 } from '../proactive/types.ts'
 
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Open the Inbox panel and select one item by id. */
+    uiCommsOpenInboxItem?: (id: string) => void
+  }
+}
+
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Home page copy. */
     'home': HomeKey
   }
+}
+
+/** The general settings form, which holds the Inbox notification preference. */
+interface PreferenceForm {
+  getSnapshot(): { readonly value?: { readonly inboxNotificationsEnabled?: boolean } | undefined }
+  subscribe(listener: () => void): () => void
+}
+
+function InboxIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
+  return createElement(IconInboxOutlineRegular, { size })
 }
 
 interface HomeSessionSummary {
@@ -80,8 +105,8 @@ interface HomeInboxKindCache {
 /** Main panel id of the Home page. */
 export const PANEL_ID = 'home' as MainPanelId
 
-/** Main panel id of the workspace Inbox page, which Home opens. */
-const INBOX_PANEL = 'comms-inbox' as MainPanelId
+/** Main panel id of the workspace Inbox page, owned by this package. */
+export const INBOX_PANEL = 'comms-inbox' as MainPanelId
 
 /** Main panel id of the Projects page, which Home task menus open. */
 const PROJECTS_PANEL = 'work-projects' as MainPanelId
@@ -203,10 +228,14 @@ function sameTourStatus(left: TourSpaceStatus, right: TourSpaceStatus): boolean 
  */
 export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'client-ui-home-inbox: home dictionaries')
+  ctx.effect(() => ctx.locale.register(INBOX_NS, { zh: inboxZh, en: inboxEn }), 'client-ui-home-inbox: inbox dictionary')
   const t = ctx.locale.bind(NS)
+  const tInbox = ctx.locale.bind(INBOX_NS)
   const store = ctx.workspaceStore
+  const inbox = createInboxContainer(store)
   const rawStore = store as { load(kind: string): Promise<void>; refetch(kind: string): Promise<void> }
   registerPagePath(ctx, PANEL_ID, () => ({ group: t('crumb.group'), panel: t('panel') }))
+  registerPagePath(ctx, INBOX_PANEL, () => ({ group: '', panel: tInbox('inbox') }))
   const view: Source<HomeView> = kit.deriveSource(store.select(state => state.kinds.home), viewOf)
   const proactiveView: Source<ProactiveView> = kit.deriveSource(store.select(state => state.kinds.proactive), proactiveViewOf)
   const locale = formatLocaleSource(ctx.locale)
@@ -409,6 +438,67 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     uiWorkspace?.openSession(sessionId)
   }
 
+  const lookupInboxEntity = (id: string): InboxEntity | undefined => {
+    const storeWithCache = store as {
+      readonly view?: (kind: 'inbox') => { readonly byId?: ReadonlyMap<string, InboxEntity> } | undefined
+      readonly all?: (kind: 'inbox') => readonly InboxEntity[]
+    }
+    const found = storeWithCache.view?.('inbox')?.byId?.get(id)
+    if (found !== undefined) return found
+    return storeWithCache.all?.('inbox').find(entry => entry.id === id)
+  }
+
+  const inboxFocusListeners = new Set<(id: string) => void>()
+  let pendingInboxFocus: string | undefined
+  const onFocusItem = (listener: (id: string) => void): () => void => {
+    inboxFocusListeners.add(listener)
+    if (pendingInboxFocus !== undefined) {
+      const id = pendingInboxFocus
+      pendingInboxFocus = undefined
+      listener(id)
+    }
+    return () => { inboxFocusListeners.delete(listener) }
+  }
+  const focusInboxPanel = (id: string): void => {
+    layout()?.selectPanel(INBOX_PANEL)
+    if (inboxFocusListeners.size === 0) pendingInboxFocus = id
+    else for (const listener of inboxFocusListeners) listener(id)
+  }
+  const openApprovalSource = (item: InboxEntity): void => {
+    const openChannel = optionalService(ctx, 'uiCommsOpenChannel') as ((targetChannelId: string) => void) | undefined
+    if (item.channelId !== undefined && item.channelId.trim() !== '') {
+      if (openChannel !== undefined) {
+        openChannel(item.channelId.trim())
+        return
+      }
+      focusInboxPanel(item.id)
+      return
+    }
+    const sid = item.toolCall?.sessionId.trim()
+    if (sid !== undefined && sid !== '') {
+      if (sid.startsWith('chat:')) {
+        if (openChannel !== undefined) {
+          openChannel(sid.slice('chat:'.length))
+          return
+        }
+        focusInboxPanel(item.id)
+        return
+      }
+      openSessionDirect(sid)
+      return
+    }
+    focusInboxPanel(item.id)
+  }
+  const openInboxItem = (id: string): void => {
+    const item = lookupInboxEntity(id)
+    if (item !== undefined && !isWorkspaceInboxItem(item)) {
+      openApprovalSource(item)
+      return
+    }
+    focusInboxPanel(id)
+  }
+  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', openInboxItem), 'client-ui-home-inbox: open inbox item')
+
   const openItem = (id: string): void => {
     const currentView = view.getSnapshot()
     const need = currentView.status === 'ready' ? currentView.home.needs.find(row => row.id === id) : undefined
@@ -465,9 +555,48 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
     }
   }
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NS, inject: injected }, MemberPanel))
+  ctx.slots.inject('main', () => ctx.slots.register({
+    name: 'main',
+    key: INBOX_PANEL,
+    locale: INBOX_NS,
+    inject: () => ({
+      ...inbox,
+      t: tInbox,
+      onFocusItem,
+      onOpenNotifications: optionalService(ctx, 'settingsNavigation') === undefined ? undefined : () => {
+        (optionalService(ctx, 'settingsNavigation') as { readonly openSection: (section: string) => void } | undefined)?.openSection('general')
+      },
+      onOpenSession: layout() === undefined ? undefined : () => { layout()?.selectPanel(null) },
+    }),
+  }, InboxHost))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 5, locale: NS, label: () => t('panel'),
   }, HomeIcon))
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: INBOX_PANEL, order: 10, locale: INBOX_NS, label: () => tInbox('inbox'),
+  }, InboxIcon))
+  ctx.slots.inject('sidebar.panel.badge', () => ctx.slots.register({
+    name: 'sidebar.panel.badge', id: INBOX_PANEL, locale: INBOX_NS,
+    inject: () => ({ hooks: { items: inbox.hooks.items }, t: tInbox }),
+  }, InboxBadge))
+  ctx.inject(['configForms'], (scope) => {
+    const forms = optionalService(scope, 'configForms') as { get(namespace: string): PreferenceForm } | undefined
+    if (forms === undefined) return
+    const form = forms.get('ui-settings-general')
+    const enabled = {
+      getSnapshot: (): boolean => form.getSnapshot().value?.inboxNotificationsEnabled !== false,
+      subscribe: (listener: () => void) => form.subscribe(listener),
+    }
+    scope.slots.inject('shell.overlay', () => scope.slots.register({
+      name: 'shell.overlay', id: 'comms-inbox-notifications', locale: INBOX_NS,
+      inject: () => ({
+        hooks: { items: inbox.hooks.items, enabled },
+        t: tInbox,
+        openInbox: () => { scope.get('layout')?.selectPanel(INBOX_PANEL) },
+        openItem: openApprovalSource,
+      }),
+    }, InboxNotifications))
+  })
   ctx.slots.inject('sidebar.onboarding', () => ctx.slots.register({
     name: 'sidebar.onboarding', locale: NS,
     inject: () => {

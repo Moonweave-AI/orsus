@@ -1,8 +1,13 @@
 /** Inbox view model: tabs, risk, scope choices, snooze presets, and relative-time labels derived from `inbox` entities. */
 
 import type { TranslateNS } from '@moonweaveai/orsus-client-ui-slots'
-import type { InboxEntity } from '../kinds.ts'
+import {
+  isRuntimePermissionItem, scopesOf, type AllowScope,
+} from '@moonweaveai/orsus-experimental-workspace-comms/types'
+import type { InboxEntity } from './kinds.ts'
 import type { CommsInboxKey, NS } from './locales.ts'
+
+export { isRuntimePermissionItem, scopesOf, type AllowScope }
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -17,17 +22,14 @@ export type InboxTranslate = TranslateNS<typeof NS>
 /** Kind of an Inbox item. */
 export type InboxItemKind = InboxEntity['kind']
 
-/** The four workspace domains surfaced in Inbox: Tasks, Projects, Calendar, and Goals. */
-export type InboxCategory = 'task' | 'project' | 'calendar' | 'goal'
+/** The four workspace domains surfaced in Inbox: Tasks, Projects, Goals, and Calendar. */
+export type InboxCategory = 'task' | 'project' | 'goal' | 'calendar'
 
 /** Ordered Inbox domain categories shown as filter pills. */
-export const INBOX_CATEGORIES: readonly InboxCategory[] = ['task', 'project', 'calendar', 'goal']
+export const INBOX_CATEGORIES: readonly InboxCategory[] = ['task', 'project', 'goal', 'calendar']
 
 /** The three status lists of the Inbox: active items, Snoozed (Later), and Done. */
 export type InboxTab = 'needs' | 'updates' | 'later' | 'done'
-
-/** Reach of an allow decision. `always` changes the agent's charter. */
-export type AllowScope = 'once' | 'session' | 'hour' | 'always'
 
 /** Order of the list outside Later and Done. */
 export type InboxSort = 'newest' | 'oldest' | 'risk'
@@ -51,21 +53,6 @@ export interface InboxAnswer {
 
 /** Item kinds in the order the filter row lists them. */
 export const INBOX_KINDS: readonly InboxItemKind[] = ['approval', 'decision', 'review', 'question', 'failure', 'mention', 'info']
-
-/**
- * Whether an Inbox entity represents a runtime tool/permission approval or tool-call draft.
- * Runtime permission prompts belong strictly in the active conversation window rather than Inbox.
- * @param item - Inbox entity to classify.
- * @returns true when the item is a runtime tool or permission request.
- */
-export function isRuntimePermissionItem(item: InboxEntity): boolean {
-  return item.kind === 'approval'
-    || item.toolCall !== undefined
-    || (item.kind === 'decision' && item.title.startsWith('Draft: '))
-    || item.basis?.startsWith('session-approval:') === true
-    || item.basis?.startsWith('autonomy:') === true
-    || item.basis?.startsWith('workspace-action:') === true
-}
 
 /**
  * Resolve which of the four Inbox workspace domains (`task` | `project` | `calendar` | `goal`) an entity belongs to.
@@ -111,8 +98,8 @@ export function categoryLabel(category: InboxCategory, t: InboxTranslate): strin
   switch (category) {
     case 'task': return t('categoryTask')
     case 'project': return t('categoryProject')
-    case 'calendar': return t('categoryCalendar')
     case 'goal': return t('categoryGoal')
+    case 'calendar': return t('categoryCalendar')
     default: return assertNever(category)
   }
 }
@@ -176,17 +163,6 @@ export function tabOf(item: InboxEntity, now: number): InboxTab {
   if (isInboxItemDone(item)) return 'done'
   if (isSnoozed(item, now)) return 'later'
   return isAck(item.kind) ? 'updates' : 'needs'
-}
-
-/**
- * Allow scopes an approval offers. Repeatable tool approvals offer once, session, one hour, and always;
- * fresh-approval sink calls offer only once; other one-off approvals offer once and always.
- * @param item - approval item.
- * @returns the scopes in display order.
- */
-export function scopesOf(item: InboxEntity): readonly AllowScope[] {
-  if (item.toolCall?.freshApproval === true) return ['once']
-  return item.repeatable ? ['once', 'session', 'hour', 'always'] : ['once', 'always']
 }
 
 /**

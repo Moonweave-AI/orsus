@@ -4,8 +4,8 @@ import {
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type { InboxEntity, PersonEntity } from '../kinds.ts'
-import type { ApprovalCards } from '../shared/approval-cards.ts'
+import type { InboxEntity, PersonEntity } from './kinds.ts'
+import type { ApprovalCards } from './approval-cards.ts'
 import { SnoozeMenu } from './Snooze.tsx'
 import {
   agoLabel, categoryLabel, inboxCategoryOf, isAck, isSnoozed, kindLabel, scopeLabel,

@@ -3,7 +3,7 @@
 import type {
   KindView, Source, StoreResult, WorkspaceStore,
 } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import type { InboxEntity, PersonEntity } from '../kinds.ts'
+import type { InboxEntity, PersonEntity } from './kinds.ts'
 
 /** JSON input of a workspace action. */
 export type InboxActionInput = Parameters<WorkspaceStore['act']>[1]

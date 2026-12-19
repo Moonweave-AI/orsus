@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf } from '@moonweaveai/orsus-client-ui-approval/client'
 import { EntityRichText, kit, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
-import type { InboxEntity, PersonEntity } from '../kinds.ts'
+import type { InboxEntity, PersonEntity } from './kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
-import type { ApprovalCards } from '../shared/approval-cards.ts'
+import type { ApprovalCards } from './approval-cards.ts'
 import css from './Inbox.module.css'
 
 /** Props of {@link ApprovalCard}. */

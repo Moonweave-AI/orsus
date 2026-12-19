@@ -62,7 +62,7 @@ export interface U0CheckResult {
 const VALID_DELETE_TASKS: ReadonlySet<string> = new Set([
   'K01', 'K02', 'K03', 'P03', 'P04', 'M02', 'M05', 'X04', 'X05', 'X06', 'X07',
   'A03', 'A05', 'W02', 'W04', 'D02', 'D08', 'F03', 'F04', 'L01', 'L02', 'L03',
-  'L08', 'V02', 'Z01',
+  'L08', 'L10', 'V02', 'Z01',
 ])
 
 /** Authorized non-app build tools that declare a package `bin`. */

@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-/** Client mount, host apply, and workspace-store containers for Messages, Inbox, and Session chrome. */
+/** Client mount, host apply, and workspace-store containers for Messages and Session chrome. */
 import type { ComponentType } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type { WorkspaceStore } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { apply as applyHost } from '../src/index.ts'
-import { apply as applyClient, INBOX_PANEL, inject, MESSAGES_PANEL } from '../src/client/mount.tsx'
-import { createInboxContainer } from '../src/inbox/container.ts'
+import { apply as applyClient, inject, MESSAGES_PANEL } from '../src/client/mount.tsx'
 import { createMessagesContainer } from '../src/messages/container.ts'
 import { createSessionContainer } from '../src/session/container.ts'
 import type { GroupEntity, InboxEntity, PersonEntity } from '../src/kinds.ts'
@@ -166,19 +165,6 @@ describe('host entry and containers', () => {
     expect(() => { applyHost() }).not.toThrow()
   })
 
-  it('wires the Inbox container sources, actions, and refetch', async () => {
-    const { store, load, act, refetch, project } = createMockStore()
-    const container = createInboxContainer(store)
-    expect(load).toHaveBeenCalledWith('inbox')
-    expect(load).toHaveBeenCalledWith('person')
-    expect(project).toHaveBeenCalledTimes(2)
-    await container.act('allowRequest', { id: 'i1' })
-    expect(act).toHaveBeenCalledWith('allowRequest', { id: 'i1' })
-    await container.refetch()
-    expect(refetch).toHaveBeenCalledWith('inbox')
-    expect(refetch).toHaveBeenCalledWith('person')
-  })
-
   it('wires the Messages container sources, default viewer, act, and reload', async () => {
     const { store, load, act, refetch } = createMockStore()
     const defaultContainer = createMessagesContainer(store)
@@ -213,78 +199,32 @@ describe('host entry and containers', () => {
 })
 
 describe('client mount', () => {
-  it('registers dictionaries, panels, icons, badges, notifications, session chrome, and inbox focus', () => {
+  it('registers dictionaries, Messages panel, sidebar icon, SessionApprovalBar, and session chrome without owning Inbox', () => {
     expect(inject).toEqual(['slots', 'locale', 'workspaceStore', 'breadcrumbs'])
     const person = { id: 'p-self', rev: 1, kind: 'human', name: 'Self', status: 'active', self: true } as PersonEntity
     const env = createMockContext({ people: [person], hasSettingsNavigation: true, configFormsMode: 'present' })
     applyClient(env.ctx)
 
-    expect(env.registeredLocales).toHaveLength(3)
+    expect(env.registeredLocales).toHaveLength(2)
     expect(env.breadcrumbs.map(b => `${b.id}:${b.label()}`)).toEqual([
       `${MESSAGES_PANEL}:comms-messages:messages`,
-      `${INBOX_PANEL}:comms-inbox:inbox`,
     ])
 
     const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
     expect(mainMessages?.meta.inject?.().self).toBe('p-self')
     expect((mainMessages?.meta.inject?.().cards as { t: (key: string) => string }).t('card.egress')).toBe('approval:card.egress')
+    expect(env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === 'comms-inbox')).toBeUndefined()
+    expect(env.provided.has('uiCommsOpenInboxItem')).toBe(false)
 
     const approvalDock = env.slotRecords.find(r => r.meta.name === 'conversation.input.dock' && r.meta.id === 'comms-session-approval')
     expect((approvalDock?.meta.inject?.().cards as { t: (key: string) => string }).t('card.send')).toBe('approval:card.send')
-
-    const mainInbox = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === INBOX_PANEL)
-    const inboxInjected = mainInbox?.meta.inject?.() as {
-      onFocusItem: (listener: (id: string) => void) => () => void
-      onOpenAllowances?: () => void
-      onOpenNotifications?: () => void
-    }
-    expect(inboxInjected.onOpenAllowances).toBeUndefined()
-    inboxInjected.onOpenNotifications?.()
-    expect(env.openSection).toHaveBeenCalledWith('general')
-
-    const openInboxItem = env.provided.get('uiCommsOpenInboxItem') as (id: string) => void
-    // Trigger before any listener is attached so pendingInboxFocus is buffered
-    openInboxItem('item-1')
-    expect(env.selectPanel).toHaveBeenCalledWith(INBOX_PANEL)
-    const received: string[] = []
-    const stopFocus = inboxInjected.onFocusItem((id) => { received.push(id) })
-    expect(received).toEqual(['item-1'])
-    // Trigger while a listener is attached
-    openInboxItem('item-2')
-    expect(received).toEqual(['item-1', 'item-2'])
-    stopFocus()
+    expect((approvalDock?.meta.inject?.().hooks as { items: unknown }).items).toBeTruthy()
 
     const sidebarMessages = env.slotRecords.find(r => r.meta.name === 'sidebar.panellist' && r.meta.id === MESSAGES_PANEL)
     expect(sidebarMessages?.meta.label?.()).toBe('comms-messages:messages')
     const MessagesIcon = sidebarMessages!.component
     const { unmount: unmountMsg } = render(<MessagesIcon size={16} />)
     unmountMsg()
-
-    const sidebarInbox = env.slotRecords.find(r => r.meta.name === 'sidebar.panellist' && r.meta.id === INBOX_PANEL)
-    expect(sidebarInbox?.meta.label?.()).toBe('comms-inbox:inbox')
-    const InboxIcon = sidebarInbox!.component
-    const { unmount: unmountInbox } = render(<InboxIcon size={16} />)
-    unmountInbox()
-
-    const badge = env.slotRecords.find(r => r.meta.name === 'sidebar.panel.badge' && r.meta.id === INBOX_PANEL)
-    expect(badge?.meta.inject?.().hooks).toBeTruthy()
-
-    const overlay = env.slotRecords.find(r => r.meta.name === 'shell.overlay' && r.meta.id === 'comms-inbox-notifications')
-    const overlayInjected = overlay?.meta.inject?.() as {
-      hooks: { enabled: { getSnapshot(): boolean; subscribe(l: () => void): () => void } }
-      openInbox: () => void
-    }
-    expect(overlayInjected.hooks.enabled.getSnapshot()).toBe(true)
-    const onEnabled = vi.fn()
-    const stopEnabled = overlayInjected.hooks.enabled.subscribe(onEnabled)
-    env.setNotificationsEnabled(false)
-    expect(onEnabled).toHaveBeenCalledOnce()
-    expect(overlayInjected.hooks.enabled.getSnapshot()).toBe(false)
-    env.setNotificationsEnabled(undefined)
-    expect(overlayInjected.hooks.enabled.getSnapshot()).toBe(true)
-    stopEnabled()
-    overlayInjected.openInbox()
-    expect(env.selectPanel).toHaveBeenCalledWith(INBOX_PANEL)
 
     const sessionChrome = env.slotRecords.find(r => r.meta.name === 'conversation.session.header.utilities')
     expect(sessionChrome?.meta.inject?.().hooks).toBeTruthy()
@@ -316,85 +256,7 @@ describe('client mount', () => {
 
     const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
     expect(mainMessages?.meta.inject?.().self).toBe('')
-
-    const mainInbox = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === INBOX_PANEL)
-    const inboxInjected = mainInbox?.meta.inject?.() as {
-      onFocusItem: (listener: (id: string) => void) => () => void
-      onOpenNotifications?: () => void
-    }
-    expect(inboxInjected.onOpenNotifications).toBeUndefined()
-    const received: string[] = []
-    const stop = inboxInjected.onFocusItem((id) => { received.push(id) })
-    expect(received).toEqual([])
-    stop()
-
     expect(env.slotRecords.find(r => r.meta.name === 'shell.overlay')).toBeUndefined()
-  })
-
-  it('routes non-workspace approvals directly to Messages channel, cold Work Session, or subagent Session instead of empty Inbox', () => {
-    const base = {
-      rev: 1, agent: 'scout', body: 'body', status: 'open' as const, at: 1000, unread: true,
-      later: false, repeatable: true, dismissed: false, questions: [], actions: 0,
-    }
-    const channelApproval: InboxEntity = {
-      ...base, id: 'in-chan' as never, kind: 'approval', title: 'Approve dispatch_swarm_wave', channelId: 'ch-swarm',
-      toolCall: { toolName: 'dispatch_swarm_wave', sessionId: 'ses-sub-ch' },
-    }
-    const coldSessionApproval: InboxEntity = {
-      ...base, id: 'in-cold' as never, kind: 'approval', title: 'Approve write_file',
-      toolCall: { toolName: 'write_file', sessionId: 'ses-cold-1' },
-    }
-    const subagentSessionApproval: InboxEntity = {
-      ...base, id: 'in-sub' as never, kind: 'approval', title: 'Approve dispatch_swarm_wave',
-      toolCall: { toolName: 'dispatch_swarm_wave', sessionId: 'ses-sub-1' },
-    }
-    const domainItem: InboxEntity = {
-      ...base, id: 'in-task' as never, kind: 'review', title: 'Review task', category: 'task', task: 'T-1',
-    }
-
-    const env = createMockContext({
-      inboxItems: [channelApproval, coldSessionApproval, subagentSessionApproval, domainItem],
-      sessionsById: {
-        'ses-sub-1': { origin: 'subagent', parentId: 'ses-parent-1' },
-      },
-    })
-    applyClient(env.ctx)
-
-    const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
-    const messagesInjected = mainMessages?.meta.inject?.() as { onFocusChannel: (l: (id: string) => void) => () => void }
-    const focusedChannels: string[] = []
-    messagesInjected.onFocusChannel((id) => { focusedChannels.push(id) })
-
-    const mainInbox = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === INBOX_PANEL)
-    const inboxInjected = mainInbox?.meta.inject?.() as { onFocusItem: (l: (id: string) => void) => () => void }
-    const focusedInbox: string[] = []
-    inboxInjected.onFocusItem((id) => { focusedInbox.push(id) })
-
-    const openInboxItem = env.provided.get('uiCommsOpenInboxItem') as (id: string) => void
-
-    // 1. Channel approval -> Messages panel + channel focus (never empty Inbox).
-    openInboxItem('in-chan')
-    expect(env.selectPanel).toHaveBeenLastCalledWith(MESSAGES_PANEL)
-    expect(focusedChannels).toEqual(['ch-swarm'])
-
-    // 2. Cold Work Session approval (no live binding) -> selectPanel(null) + openSession('ses-cold-1').
-    openInboxItem('in-cold')
-    expect(env.selectPanel).toHaveBeenLastCalledWith(null)
-    expect(env.openSession).toHaveBeenLastCalledWith('ses-cold-1')
-
-    // 3. Subagent Session approval -> selectPanel(null) + openSession({ parentSessionId, childSessionId, mode: 'continuable' }).
-    openInboxItem('in-sub')
-    expect(env.selectPanel).toHaveBeenLastCalledWith(null)
-    expect(env.openSession).toHaveBeenLastCalledWith({
-      parentSessionId: 'ses-parent-1',
-      childSessionId: 'ses-sub-1',
-      mode: 'continuable',
-    })
-
-    // 4. Domain inbox item -> opens Inbox panel & selects item.
-    openInboxItem('in-task')
-    expect(env.selectPanel).toHaveBeenLastCalledWith(INBOX_PANEL)
-    expect(focusedInbox).toEqual(['in-task'])
   })
 
   it('provides uiCommsOpenChannel with messageId deep-link and uiCommsOpenDm finding or creating a DM', async () => {

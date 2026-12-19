@@ -28,12 +28,12 @@
 }
 
 .trigger:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsx-accent-fill));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-accent));
   outline-offset: -2px;
 }
 
 .trigger[data-phase='dreaming'] {
-  color: var(--dsx-info);
+  color: var(--dsw-info-fg);
 }
 
 .trigger[data-phase='heartbeating'] {
@@ -41,7 +41,7 @@
 }
 
 .trigger[data-phase='acting'] {
-  color: var(--dsx-accent-fill);
+  color: var(--dsw-accent);
 }
 
 .trigger[data-phase='needs-attention'] {

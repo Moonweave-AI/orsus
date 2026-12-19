@@ -31,8 +31,12 @@
   },
   "orsus": {
     "client": {
+      "external": [
+        "@moonweaveai/orsus-client-ui-approval/client"
+      ],
       "inject": [
         "@moonweaveai/orsus-client-locale",
+        "@moonweaveai/orsus-client-ui-approval",
         "@moonweaveai/orsus-client-ui-layout",
         "@moonweaveai/orsus-client-ui-primitives",
         "@moonweaveai/orsus-client-ui-renderer",
@@ -79,6 +83,7 @@
     "@moonweaveai/orsus-client-ui-sidebar-right": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
     "@moonweaveai/orsus-client-ui-space": "workspace:*",
+    "@moonweaveai/orsus-entity-ref": "workspace:*",
     "@moonweaveai/orsus-experimental-autonomy": "workspace:*",
     "@moonweaveai/orsus-experimental-automations": "workspace:*",
     "@moonweaveai/orsus-experimental-budget": "workspace:*",
@@ -87,6 +92,7 @@
     "@moonweaveai/orsus-experimental-human-inbox": "workspace:*",
     "@moonweaveai/orsus-experimental-resident": "workspace:*",
     "@moonweaveai/orsus-experimental-space-peer-auth": "workspace:*",
+    "@moonweaveai/orsus-experimental-workspace-comms": "workspace:*",
     "@moonweaveai/orsus-experimental-workspace-domain": "workspace:*",
     "@moonweaveai/orsus-member-preferences": "workspace:*",
     "@moonweaveai/orsus-schedule": "workspace:*",

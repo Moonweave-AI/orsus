@@ -69,7 +69,7 @@ kind: "package-reference"
 
 ### 首页的决定去向
 
-首页列出工作区 `inbox` 类型中未处理的 `approval`、`draft`、`requisition` 和 `proposal` 事项，并通过 `workspaceDecider` 处理：向工作区存储发送 `allowRequest`（范围 `once`）或 `denyRequest`。收件箱页面、角标和通知属于 [`client-ui-comms`](../client-ui-comms/README.zh.md)；本包不再保留收件箱页面、控制器或 `inbox` Remote。
+首页列出工作区 `inbox` 类型中未处理的 `approval`、`draft`、`requisition` 和 `proposal` 事项，并通过 `workspaceDecider` 处理：向工作区存储发送 `allowRequest`（范围 `once`）或 `denyRequest`。本包同时拥有收件箱页面（`comms-inbox`，按任务、项目、目标、日历顺序筛选）、侧边栏角标、通知浮层与 `uiCommsOpenInboxItem`；共享的运行时权限判断工具位于 [`workspace-comms`](../workspace-comms/README.zh.md)。
 
 ### 日历显示什么
 

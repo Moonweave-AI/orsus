@@ -2,7 +2,7 @@
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
-import { IconInboxOutlineRegular, IconMessagesOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconMessagesOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
@@ -19,11 +19,6 @@ import type { GroupEntity, InboxEntity, PersonEntity } from '../kinds.ts'
 import { dmPeer } from '../messages/model.ts'
 import { registerCommsEntityAdapters, type OpenChannelOptions } from './entity-adapters.ts'
 import { registerPagePath } from './paths.ts'
-import { InboxHost } from '../inbox/InboxHost.tsx'
-import { InboxBadge, InboxNotifications } from '../inbox/Surfaces.tsx'
-import { createInboxContainer } from '../inbox/container.ts'
-import { en as inboxEn, NS as INBOX_NS, zh as inboxZh } from '../inbox/locales.ts'
-import { isWorkspaceInboxItem } from '../inbox/model.ts'
 import { createMessagesContainer } from '../messages/container.ts'
 import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
 import { MessagesPage } from '../messages/MessagesPage.tsx'
@@ -44,8 +39,6 @@ export type { OpenChannelOptions } from './entity-adapters.ts'
 
 declare module '@moonweaveai/cordis' {
   interface Context {
-    /** Open the Inbox panel and select one item by id. */
-    uiCommsOpenInboxItem?: (id: string) => void
     /** Open the Messages panel, focus one channel by id, and optionally jump to a message anchor. */
     uiCommsOpenChannel?: (channelId: string, options?: OpenChannelOptions) => void
     /** Open an existing direct message with `personId`, or create one and focus it in Messages. */
@@ -62,24 +55,12 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
 
 /** Main panel id of the Messages page. */
 export const MESSAGES_PANEL = 'comms-messages' as MainPanelId
-/** Main panel id of the Inbox page. */
-export const INBOX_PANEL = 'comms-inbox' as MainPanelId
 
 /** Services the pages need before they register. */
 export const inject = ['slots', 'locale', 'workspaceStore', 'breadcrumbs']
 
 function MessagesIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
   return <IconMessagesOutlineRegular size={size} />
-}
-
-function InboxIcon({ size }: Pick<PropsRuntime<'sidebar.panellist'>, 'size'>) {
-  return <IconInboxOutlineRegular size={size} />
-}
-
-/** The general settings form, which holds the notification preference. */
-interface PreferenceForm {
-  getSnapshot(): { readonly value?: { readonly inboxNotificationsEnabled?: boolean } | undefined }
-  subscribe(listener: () => void): () => void
 }
 
 /** Subagent address target accepted by `uiWorkspace.openSession`. */
@@ -317,23 +298,21 @@ interface EnvironmentTabOpener {
 }
 
 /**
- * Register the Messages and Inbox pages and their sidebar entries over the workspace store.
+ * Register the Messages page, its sidebar entry, and Session chrome over the workspace store.
  * @param ctx - Client Context with the declared `inject` services available.
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(MESSAGES_NS, { zh: messagesZh, en: messagesEn }), 'client-ui-comms: messages dictionary')
-  ctx.effect(() => ctx.locale.register(INBOX_NS, { zh: inboxZh, en: inboxEn }), 'client-ui-comms: inbox dictionary')
   const store = ctx.workspaceStore
   const self = (): string => store.all('person').find(person => person.self)?.id ?? ''
   const messages = createMessagesContainer(store, self)
   void store.load('doc' as KindName)
-  const inbox = createInboxContainer(store)
+  const inboxItems = store.project('inbox', item => item)
   ctx.effect(() => ctx.locale.register(SESSION_NS, { zh: sessionZh, en: sessionEn }), 'client-ui-comms: session dictionary')
   const session = createSessionContainer(store)
   const selection = createSessionAgentSelectionStore(store)
   const tSession = ctx.locale.bind(SESSION_NS)
   const tMessages = ctx.locale.bind(MESSAGES_NS)
-  const tInbox = ctx.locale.bind(INBOX_NS)
   // The cards of sensitive calls read the copy of the approval namespace that ui-approval registers.
   // Open in takeover shows only while the Environment tab plugin is loaded.
   const cards: ApprovalCards = {
@@ -348,7 +327,6 @@ export function apply(ctx: ClientContext): void {
     },
   }
   registerPagePath(ctx, MESSAGES_PANEL, () => tMessages('messages'))
-  registerPagePath(ctx, INBOX_PANEL, () => tInbox('inbox'))
   const externalSources = {
     get connected(): boolean { return ctx.get('remote.messages') !== undefined },
     onConfigure: () => {
@@ -495,38 +473,6 @@ export function apply(ctx: ClientContext): void {
       cards,
     }),
   }, MessagesPage))
-  const inboxFocusListeners = new Set<(id: string) => void>()
-  let pendingInboxFocus: string | undefined
-  const onFocusItem = (listener: (id: string) => void): () => void => {
-    inboxFocusListeners.add(listener)
-    if (pendingInboxFocus !== undefined) {
-      const id = pendingInboxFocus
-      pendingInboxFocus = undefined
-      listener(id)
-    }
-    return () => { inboxFocusListeners.delete(listener) }
-  }
-  const focusInboxPanel = (id: string): void => {
-    ctx.get('layout')?.selectPanel(INBOX_PANEL)
-    if (inboxFocusListeners.size === 0) pendingInboxFocus = id
-    else for (const listener of inboxFocusListeners) listener(id)
-  }
-  const openSessionTarget = (sid: string): void => {
-    const cleanId = sid.trim()
-    if (cleanId === '' || cleanId.startsWith('resident-')) return
-    const uiWorkspace = ctx.get('uiWorkspace') as UiWorkspaceNavigation | undefined
-    if (uiWorkspace === undefined) return
-    const sessions = ctx.get('sessions') as SessionsForkFace | undefined
-    const summary = sessions?.list?.getSnapshot().byId[cleanId]
-    const parentSessionId = summary?.parentId ?? summary?.parentSessionId
-    closeSidePeek()
-    ctx.get('layout')?.selectPanel(null)
-    if (summary?.origin === 'subagent' && parentSessionId !== undefined) {
-      uiWorkspace.openSession({ parentSessionId, childSessionId: cleanId, mode: 'continuable' })
-      return
-    }
-    uiWorkspace.openSession(cleanId)
-  }
   const openVerifiedEntitySession = (sessionId: string): void => {
     const cleanId = sessionId.trim()
     if (cleanId === '' || cleanId.startsWith('resident-')) return
@@ -564,79 +510,14 @@ export function apply(ctx: ClientContext): void {
     }
     uiWorkspace.openSession(cleanId)
   }
-  const openApprovalSource = (item: InboxEntity): void => {
-    if (item.channelId !== undefined && item.channelId.trim() !== '') {
-      openChannel(item.channelId.trim())
-      return
-    }
-    const sid = item.toolCall?.sessionId.trim()
-    if (sid !== undefined && sid !== '') {
-      if (sid.startsWith('chat:')) {
-        openChannel(sid.slice('chat:'.length))
-        return
-      }
-      openSessionTarget(sid)
-      return
-    }
-    focusInboxPanel(item.id)
-  }
-  const lookupInboxItem = (itemId: string): InboxEntity | undefined => {
-    if (typeof store.view === 'function') {
-      const found = store.view('inbox').byId.get(itemId)
-      if (found !== undefined) return found
-    }
-    return typeof store.all === 'function' ? store.all('inbox').find(entry => entry.id === itemId) : undefined
-  }
-  const openInboxItem = (id: string): void => {
-    const item = lookupInboxItem(id)
-    if (item !== undefined && !isWorkspaceInboxItem(item)) {
-      openApprovalSource(item)
-      return
-    }
-    focusInboxPanel(id)
-  }
-  ctx.effect(() => ctx.provide('uiCommsOpenInboxItem', openInboxItem), 'client-ui-comms: open inbox item')
-  ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main', key: INBOX_PANEL, locale: INBOX_NS,
-    inject: () => ({
-      ...inbox, t: tInbox, onFocusItem,
-      onOpenNotifications: ctx.get('settingsNavigation') === undefined ? undefined : () => { ctx.get('settingsNavigation')?.openSection('general') },
-      onOpenSession: ctx.get('layout') === undefined ? undefined : () => { ctx.get('layout')?.selectPanel(null) },
-    }),
-  }, InboxHost))
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: MESSAGES_PANEL, order: 15, locale: MESSAGES_NS, label: () => tMessages('messages'),
   }, MessagesIcon))
-  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-    name: 'sidebar.panellist', id: INBOX_PANEL, order: 10, locale: INBOX_NS, label: () => tInbox('inbox'),
-  }, InboxIcon))
-  ctx.slots.inject('sidebar.panel.badge', () => ctx.slots.register({
-    name: 'sidebar.panel.badge', id: INBOX_PANEL, locale: INBOX_NS,
-    inject: () => ({ hooks: { items: inbox.hooks.items }, t: tInbox }),
-  }, InboxBadge))
-  ctx.inject(['configForms'], (scope) => {
-    const forms = scope.get('configForms') as { get(namespace: string): PreferenceForm } | undefined
-    if (forms === undefined) return
-    const form = forms.get('ui-settings-general')
-    const enabled = {
-      getSnapshot: (): boolean => form.getSnapshot().value?.inboxNotificationsEnabled !== false,
-      subscribe: (listener: () => void) => form.subscribe(listener),
-    }
-    scope.slots.inject('shell.overlay', () => scope.slots.register({
-      name: 'shell.overlay', id: 'comms-inbox-notifications', locale: INBOX_NS,
-      inject: () => ({
-        hooks: { items: inbox.hooks.items, enabled },
-        t: tInbox,
-        openInbox: () => { scope.get('layout')?.selectPanel(INBOX_PANEL) },
-        openItem: openApprovalSource,
-      }),
-    }, InboxNotifications))
-  })
   // Render Work Session / Main Agent runtime tool-draft and background permission requests directly above the composer.
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock', id: 'comms-session-approval', order: 30, locale: SESSION_NS,
     inject: () => ({
-      hooks: { workSessions: session.hooks.workSessions, people: session.hooks.people, items: inbox.hooks.items },
+      hooks: { workSessions: session.hooks.workSessions, people: session.hooks.people, items: inboxItems },
       selection,
       act: session.act,
       t: tSession,

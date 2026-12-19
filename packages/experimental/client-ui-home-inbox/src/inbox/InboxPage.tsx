@@ -5,8 +5,8 @@ import {
   IconSearchOutlineRegular, IconChecklistOutlineRegular, IconCheckCheckOutlineRegular, IconFilterOutlineRegular,
   IconEllipsisOutlineRegular,
 } from '@moonweaveai/orsus-client-ui-primitives'
-import type { InboxEntity, PersonEntity } from '../kinds.ts'
-import type { ApprovalCards } from '../shared/approval-cards.ts'
+import type { InboxEntity, PersonEntity } from './kinds.ts'
+import type { ApprovalCards } from './approval-cards.ts'
 import { Reading, personName, type InboxActionHandlers } from './Reading.tsx'
 import {
   INBOX_CATEGORIES, agoLabel, categoryLabel, inboxCategoryOf, isAck, isInboxItemDone, isSnoozed, isWorkspaceInboxItem,
