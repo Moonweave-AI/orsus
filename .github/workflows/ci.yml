@@ -106,6 +106,7 @@ jobs:
           pnpm run verify-cordis-config
           pnpm run verify-no-unknown-casts
           pnpm run verify-orsus-package-licenses
+          pnpm run verify-u0-ownership
 
   unit-linux:
     name: Unit Tests (Linux)

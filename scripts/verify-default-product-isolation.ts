@@ -36,7 +36,6 @@ interface Manifest {
   peerDependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   orsus?: { bundle?: DshBundleManifest; configTrees?: Array<{ path: string }> }
-  dsh?: { bundle?: DshBundleManifest; configTrees?: Array<{ path: string }> }
 }
 
 interface Package {
@@ -92,7 +91,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must be a runtime dependency of apps/cli`)
     }
     const manifest = packages.get(name)?.manifest
-    if ((manifest?.orsus ?? manifest?.dsh)?.bundle?.patch === undefined) {
+    if (manifest?.orsus?.bundle?.patch === undefined) {
       failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must declare orsus.bundle.patch`)
     }
     if (typeof manifest?.icon !== 'string' && manifest?.exports?.['./icon'] == null) {
@@ -249,14 +248,14 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     for (const name of selection.packages) {
       reference(name, PROFILE_SOURCE)
       const pkgManifest = packages.get(name)?.manifest
-      if ((pkgManifest?.orsus ?? pkgManifest?.dsh)?.bundle?.patch === undefined) {
+      if (pkgManifest?.orsus?.bundle?.patch === undefined) {
         failures.push(`${PROFILE_SOURCE}: default bundle ${name} must declare orsus.bundle.patch`)
       }
       if (optionalBundles.has(name)) failures.push(`${PROFILE_SOURCE}: optional bundle ${name} must not be a default bundle`)
     }
     const webLayers = selection.webBundles.flatMap((name) => {
       const pkg = packages.get(name)
-      const bundle = (pkg?.manifest.orsus ?? pkg?.manifest.dsh)?.bundle
+      const bundle = pkg?.manifest.orsus?.bundle
       if (pkg === undefined || bundle === undefined) return []
       return [bundlePatchPaths(pkg.directory, bundle).flatMap(file => loadOverlayPatches('verify-default-product-isolation', file))]
     })
@@ -304,7 +303,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
         dependency(name, range, pkg, `${manifest.name} ${section}`)
       }
     }
-    const meta = manifest.orsus ?? manifest.dsh
+    const meta = manifest.orsus
     for (const file of meta?.bundle === undefined ? [] : bundlePatchPaths(pkg.directory, meta.bundle)) scanConfig(file)
     for (const tree of meta?.configTrees ?? []) {
       const treePath = resolve(pkg.directory, tree.path)
