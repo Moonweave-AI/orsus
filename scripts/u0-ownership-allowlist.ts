@@ -66,12 +66,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G03',
-    key: 'dup-primitive:packages/client/ui-primitives/src/avatar/Avatar.tsx',
-    deleteInTask: 'V02',
-    reason: 'duplicate Avatar alongside src/ds/Avatar.tsx; V02 owns 12-state avatar consolidation',
-  },
-  {
-    rule: 'U0-G03',
     key: 'dup-primitive:packages/client/ui-primitives/src/kit/Button.tsx',
     deleteInTask: 'Z01',
     reason: 'duplicate Button alongside src/Button.tsx; collapse after kit callers migrate',

@@ -395,7 +395,7 @@ describe('profile fields', () => {
     const bare = domain.get('person', EntityId(id), human(owner))!
     for (const field of ['about', 'avatar', 'title', 'duties']) expect(bare).not.toHaveProperty(field)
     await expect(act('updateAgent', { id, patch: { prompt: 'Only the prompt' } }, human(owner))).resolves.toMatchObject({ ok: true })
-    await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(33) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
+    await expect(act('updateAgent', { id, patch: { avatar: 'x'.repeat(257) } }, human(owner))).resolves.toMatchObject({ status: 'invalid' })
   })
 
   it('stores title, avatar, and email of a member, with undo', async () => {

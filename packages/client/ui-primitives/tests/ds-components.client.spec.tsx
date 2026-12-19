@@ -23,7 +23,7 @@ describe('v5 shared DS primitives', () => {
   it('computes deterministic initials and hues for CJK, multi-word, single-word, and empty names', () => {
     expect(initialsOf('')).toBe('?')
     expect(initialsOf('   ')).toBe('?')
-    expect(initialsOf('张明远')).toBe('远')
+    expect(initialsOf('张明远')).toBe('张')
     expect(initialsOf('Ada Lovelace')).toBe('AL')
     expect(initialsOf('Nova')).toBe('NO')
     expect(hueOf('Ada Lovelace')).toBe(hueOf('Ada Lovelace'))

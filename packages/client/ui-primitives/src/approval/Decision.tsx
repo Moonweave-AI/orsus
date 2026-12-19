@@ -1,6 +1,6 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
 import { Button } from '../kit/Button.tsx'
-import { Avatar } from '../avatar/Avatar.tsx'
+import { Avatar } from '../ds/Avatar.tsx'
 import { I } from '../kit/Icon.tsx'
 import { cx } from '../kit/cx.ts'
 import { useLabT } from '../kit/shared/copy.ts'

@@ -8,7 +8,7 @@
 import { Fragment, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, Search, User, UserX } from 'lucide-react'
 import { MenuSurface } from '../../MenuSurface.tsx'
-import { AvatarStack, PersonAvatar } from '../../avatar/Avatar.tsx'
+import { AvatarStack, PersonAvatar } from '../../ds/Avatar.tsx'
 import { Badge } from '../Badge.tsx'
 import { cx } from '../cx.ts'
 import { I } from '../Icon.tsx'

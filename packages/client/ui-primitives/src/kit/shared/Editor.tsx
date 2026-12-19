@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-deprecated, typescript/no-non-null-assertion, typescript/no-redundant-type-constituents, typescript/no-unnecessary-condition, typescript/restrict-plus-operands -- ported from the design lab with its one-line handlers so the port stays diffable against the lab; execCommand and caretRangeFromPoint have no replacement for contentEditable editing */
 import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
-import { hueOf, initials } from '../../avatar/Avatar.tsx'
+import { hueAngleOf as hueOf, initials } from '../../ds/Avatar.tsx'
 import { botLook, useLabTheme, type LabTheme } from '../../avatar/Bot.tsx'
 import { useLabT, type LabCopyKey } from './copy.ts'
 import { EntityChip, EntityRichText, useEntitySurface } from '../../EntitySurfaceContext.tsx'
