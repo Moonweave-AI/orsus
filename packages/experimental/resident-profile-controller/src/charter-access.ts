@@ -162,7 +162,9 @@ export function registerCharterAccess(ctx: Context, agents: AgentOperations = NO
   })
   ctx.inject(['humanInbox'], (scope) => {
     register(scope, {
-      verifyApproval: (approval, persona) => verifyApproval(scope, approval, persona, agents.approvedPage, agents.directGrants),
+      verifyApproval: (approval, persona, amendment) => (
+        verifyApproval(scope, approval, persona, agents.approvedPage, agents.directGrants, amendment)
+      ),
     }, 'resident profile charter approvals')
   })
 }
@@ -173,11 +175,12 @@ function verifyApproval(
   persona: PageRef,
   approvedPage: ApprovedAgentPage,
   directGrants?: DirectHumanGrantStore,
+  expectedAmendment?: unknown,
 ): ApprovalVerdict | undefined {
   if (approval.requestId.startsWith(DIRECT_HUMAN_GRANT_PREFIX)) {
     const grant = directGrants?.lookup(approval)
     if (grant === undefined) return 'request-not-granted'
-    if (!agentTriggerMatches(grant.trigger, persona, approvedPage, ctx)) return 'request-not-granted'
+    if (!agentTriggerMatches(grant.trigger, persona, approvedPage, ctx, expectedAmendment)) return 'request-not-granted'
     return managerVerdict(ctx, approval.principal, persona)
   }
   const inbox = ctx.humanInbox
@@ -191,7 +194,7 @@ function verifyApproval(
       && inbox.audit(item.id).some(entry => entry.action === 'approved' && entry.actor.kind === 'human'
         && entry.actor.principal === approval.principal && entry.at === approval.at.getTime())
   if (!granted) return 'request-not-granted'
-  if (!agentApproval(item, item.basis.trigger ?? '', persona, approval.principal, approvedPage, ctx)) {
+  if (!agentApproval(item, item.basis.trigger ?? '', persona, approval.principal, approvedPage, ctx, expectedAmendment)) {
     return 'request-not-granted'
   }
   return managerVerdict(ctx, approval.principal, persona)
@@ -212,18 +215,29 @@ function postedByStandingAgent(ctx: Context, item: HumanInboxItem, approval: App
 
 /** Only the request of the deciding human or of the standing agent counts, and only for the operation it names. */
 function agentApproval(
-  item: HumanInboxItem, trigger: string, persona: PageRef, principal: string, approvedPage: ApprovedAgentPage, ctx: Context,
+  item: HumanInboxItem,
+  trigger: string,
+  persona: PageRef,
+  principal: string,
+  approvedPage: ApprovedAgentPage,
+  ctx: Context,
+  expectedAmendment?: unknown,
 ): boolean {
   if (item.from.kind === 'human' && (item.kind !== 'draft' || item.from.principal !== principal)) return false
-  return agentTriggerMatches(trigger, persona, approvedPage, ctx)
+  return agentTriggerMatches(trigger, persona, approvedPage, ctx, expectedAmendment)
 }
 
 function agentTriggerMatches(
-  trigger: string, persona: PageRef, approvedPage: ApprovedAgentPage, ctx: Context,
+  trigger: string,
+  persona: PageRef,
+  approvedPage: ApprovedAgentPage,
+  ctx: Context,
+  expectedAmendment?: unknown,
 ): boolean {
   const update = AGENT_UPDATE_TRIGGER.exec(trigger)
   if (update !== null) {
-    if (update[3] === undefined) return false
+    if (update[3] === undefined || expectedAmendment === undefined) return false
+    if (!verifyCharterAmendmentTrigger(trigger, expectedAmendment)) return false
     const resident = ctx.residents.get(ResidentId(String(update[1])))
     return resident !== undefined && String(resident.charterRevision) === update[2]
       && samePage(resident.charter.personaPage, persona)

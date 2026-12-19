@@ -220,8 +220,18 @@ describe('amendCharter protected fields', () => {
     const { residents } = await bootCharter({ ...directoryResolver(directory), verifyApproval })
     const resident = await residents.provision(provisionRequest('Ada'), approval)
     verifyApproval.mockClear()
-    await residents.amendCharter(resident.id, { personaPage: { spaceId: 'space-2', pageId: 'elsewhere' } }, 1, approval)
-    expect(verifyApproval).toHaveBeenCalledWith(approval, resident.charter.personaPage)
+    const patch = { personaPage: { spaceId: 'space-2', pageId: 'elsewhere' } }
+    await residents.amendCharter(resident.id, patch, 1, approval)
+    expect(verifyApproval).toHaveBeenCalledWith(approval, resident.charter.personaPage, patch)
+  })
+
+  it('forwards trimmed name together with patch when verifying a rename amendment', async () => {
+    const verifyApproval = vi.fn((): 'accepted' => 'accepted')
+    const { residents } = await bootCharter({ ...directoryResolver(directory), verifyApproval })
+    const resident = await residents.provision(provisionRequest('Ada'), approval)
+    verifyApproval.mockClear()
+    await residents.rename(resident.id, '  Ada II  ', 1, approval, { purpose: 'Renamed' })
+    expect(verifyApproval).toHaveBeenCalledWith(approval, resident.charter.personaPage, { name: 'Ada II', purpose: 'Renamed' })
   })
 })
 

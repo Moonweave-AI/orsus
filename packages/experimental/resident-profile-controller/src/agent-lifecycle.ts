@@ -240,17 +240,21 @@ export class AgentLifecycle {
       if (request.model !== undefined && request.model !== current?.model) this.requireModel(request.model)
       const capabilities = this.nextCapabilities(current, resolvedRequest)
       actor.recheck()
+      const normalizedName = request.name?.trim()
+      const patch = capabilities === undefined ? {} : { capabilities }
       const amendmentDigest = charterAmendmentDigest({
-        ...(request.name === undefined ? {} : { name: request.name }),
-        ...(capabilities === undefined ? {} : { capabilities }),
+        ...(normalizedName === undefined ? {} : { name: normalizedName }),
+        ...patch,
       })
       const grant = await this.approve(actor,
         agentApprovalTrigger('update', residentId, request.expectedRevision, amendmentDigest), resident.name)
       try {
         actor.recheck()
-        const updated = await this.translate(residentId, () => this.ctx.residents.rename(residentId,
-          request.name ?? resident.name, request.expectedRevision, grant.ref,
-          capabilities === undefined ? {} : { capabilities }))
+        const updated = await this.translate(residentId, () => (
+          normalizedName === undefined
+            ? this.ctx.residents.amendCharter(residentId, patch, request.expectedRevision, grant.ref)
+            : this.ctx.residents.rename(residentId, normalizedName, request.expectedRevision, grant.ref, patch)
+        ))
         return { residentId, revision: updated.charterRevision }
       } finally {
         grant.release()

@@ -81,12 +81,15 @@ describe('verifyApproval', () => {
     expect(later).not.toHaveBeenCalled()
   })
 
-  it('hands the resolver the approval and the persona page', async () => {
+  it('hands the resolver the approval, the persona page, and any amendment payload', async () => {
     const resolvers = new CharterResolvers()
     const seen = vi.fn<NonNullable<CharterResolver['verifyApproval']>>(() => 'accepted')
     resolvers.register({ verifyApproval: seen })
     await resolvers.verifyApproval(approval, page)
     expect(seen).toHaveBeenCalledWith(approval, page)
+    const amendment = { capabilities: { model: 'openai/gpt-5' } }
+    await resolvers.verifyApproval(approval, page, amendment)
+    expect(seen).toHaveBeenLastCalledWith(approval, page, amendment)
   })
 
   it('fails when nobody can judge or the judge fails', async () => {

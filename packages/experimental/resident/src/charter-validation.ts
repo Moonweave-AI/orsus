@@ -51,16 +51,22 @@ export class CharterValidator {
    * @param base - the current charter.
    * @param next - the parsed charter the amendment would produce.
    * @param approval - the supplied approval, judged against the current persona page.
+   * @param amendment - exact amendment payload submitted for the update approval digest check.
    * @throws CharterApprovalRequired when a protected field changes and no approval is supplied.
    * @throws CharterApprovalRejected when the approval's principal may not approve.
    * @throws CharterInvalid listing every unresolved reference and policy violation.
    * @throws CharterVerificationFailed when a check cannot run.
    */
-  async checkAmendment(base: Charter, next: CharterDraft, approval: ApprovalRef | undefined): Promise<void> {
+  async checkAmendment(
+    base: Charter,
+    next: CharterDraft,
+    approval: ApprovalRef | undefined,
+    amendment: unknown,
+  ): Promise<void> {
     const changed = changedFields(base, next)
     const protectedChanges = protectedAmong(changed)
     if (protectedChanges.length > 0 && approval === undefined) throw new CharterApprovalRequired(protectedChanges)
-    if (approval !== undefined) await this.requireQualified(approval, base.personaPage)
+    if (approval !== undefined) await this.requireQualified(approval, base.personaPage, amendment)
     await this.checkContent(next, changed)
   }
 
@@ -96,8 +102,8 @@ export class CharterValidator {
     await this.requireQualified(approval, charter.personaPage)
   }
 
-  private async requireQualified(approval: ApprovalRef, personaPage: PageRef): Promise<void> {
-    const verdict = await this.resolvers.verifyApproval(approval, personaPage)
+  private async requireQualified(approval: ApprovalRef, personaPage: PageRef, amendment?: unknown): Promise<void> {
+    const verdict = await this.resolvers.verifyApproval(approval, personaPage, amendment)
     if (verdict !== 'accepted') throw new CharterApprovalRejected(approval.principal, verdict)
   }
 
