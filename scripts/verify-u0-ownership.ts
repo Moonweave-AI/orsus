@@ -178,7 +178,9 @@ function parseJsonObject(text: string): Record<string, unknown> | undefined {
     return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
       ? parsed as Record<string, unknown>
       : undefined
-  } catch {
+  } catch (error) {
+    // Non-JSON or malformed manifests cannot be inspected for manifest keys.
+    void error
     return undefined
   }
 }
