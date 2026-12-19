@@ -1,13 +1,6 @@
-# Cantilune UI v3 lab — architecture and conventions (binding)
+# Historical architecture of the v3 prototype
 
-The lab is a React + Vite app at `lab` that renders the REAL `ui-primitives` source from the repo worktree with v3 styles, plus new components written exactly as they would land. It is a working prototype of the whole product over an in-memory store. Read `DESIGN-SPEC.md`, `FLOWS.md`, `research/inventory.md`, `research/references.md` first.
-
-## Run and build
-- Dev: `cd lab && <repo>/apps/web/node_modules/.bin/vite --config vite.config.mjs --port <your port> --strictPort` (run in background). Build: same binary with `build --config vite.config.mjs` → `dist/`.
-- Type-check is not wired; keep TypeScript clean anyway (strict types, no `any` without reason).
-- Aliases: `@prim/*` → `packages/client/ui-primitives/src/*` (real components; import single files, e.g. `@prim/Button.tsx`, `@prim/icons/index.tsx`), `@theme/*` → `packages/client/ui-theme/src/styles/*`. `react`/`react-dom` are aliased. Do not add npm dependencies; use what the aliases provide and plain React/CSS.
-- CSS override: any `X.module.css` imported by a file under ui-primitives/src is replaced by `src/primitives-next/X.module.css` when that file exists. Write the override with the SAME class names the component uses (read the original .module.css and the .tsx first). Landing = copy the file over the original.
-- NEVER edit files in the repo worktree.
+See the [current Design Lab location](README.md). The following paths describe the retired prototype.
 
 ## Directory layout (`src/`)
 | Path | Owner | Lands in |

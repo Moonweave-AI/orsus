@@ -1,13 +1,10 @@
-# Handoff: Cantilune UI redesign (design lab v5)
+# Historical handoff for the v5 prototype
 
 For the implemented product, screenshot coverage and open acceptance work, see the [UI v5 product handoff](PRODUCT-HANDOFF.zh.md).
 
-## State
-- Repository worktree `<repo>` = `cantilune-org-worktrees/integration`, branch `org/integration` (pushed). Never touch the owner checkout or `main`.
-- Design lab (working React + Vite prototype of the whole product): `.agents/skills/dsh-org-system-delivery/references/ui-v3/lab`. Run and type-check instructions are in `README.md` next to this file. Published preview (private): https://claude.ai/artifact/PHtgbYAHbsdMk8ukYnrYfu
-- The real product has NOT been refactored to the lab yet. That is the next job.
+See the [current Design Lab location](README.md). The following handoff describes the retired prototype.
 
-## Read first
+## Original references
 1. `V5-SPEC.md` — binding rules: follow native DSH patterns (Settings from the avatar account menu; native sidebar work tree), render all agent work with conversation components (channels, Creator-mode agent creation, offboarding, charter, automation creation), declutter (no frames around sections/KPIs/charts/rows, one filled button per view).
 2. `V4-VISUAL-SPEC.md` — palette, type, elevation, chart kit.
 3. `LAB-ARCH.md` — how each lab part maps to repo packages; `FLOWS.md` — ~50 flows with status live / ui-gap / be-gap.

@@ -1,6 +1,6 @@
 # v6 refactor plan
 
-The owner's v6 revision of the design lab is the design source of truth. The goal is to align the product's UI, interaction and backend with it, remove redundant or meaningless flows, and stay responsive. The detailed gap analyses, with file references, are [shell and Space](research/v6-shell-space.md), [organization and agents](research/v6-org-agents.md) and [work and insight](research/v6-work-insight.md). Where this plan and an analysis differ, this plan wins.
+This plan used the v6 prototype. See the [current Design Lab location](README.md). The goal is to align the product's UI, interaction and backend with it, remove redundant or meaningless flows, and stay responsive. The detailed gap analyses, with file references, are [shell and Space](research/v6-shell-space.md), [organization and agents](research/v6-org-agents.md) and [work and insight](research/v6-work-insight.md). Where this plan and an analysis differ, this plan wins.
 
 ## What changes
 - Navigation has two groups (Workspace: Home, Inbox, Messages, Org and agents; Team features: Projects, Calendar, Goals, Automations, Dashboards) plus Plugins. Signals, Members and Workforce destinations are removed.
