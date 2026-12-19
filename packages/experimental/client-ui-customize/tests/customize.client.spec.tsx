@@ -1119,4 +1119,95 @@ describe('Capability install recovery and zero-exec preview invariants (L10)', (
     })
     expect(commands.setEnabled).not.toHaveBeenCalled()
   })
+
+  it('routes Retry back to Inspect after a failed Inspect without installing or closing (Q02-R7-INSPECT-RETRY-INSTALL)', async () => {
+    const inspectExtensionSource = vi.fn()
+      .mockResolvedValueOnce({ ok: false as const, key: 'reason.extension.fetch-failed' as const, retryable: true })
+      .mockResolvedValueOnce({
+        ok: true as const,
+        value: {
+          track: 'skill',
+          source: 'https://github.com/acme/skills/tree/main/demo',
+          name: 'demo',
+          description: 'Demo skill',
+          category: 'development',
+          tags: ['demo'],
+          mcpServers: [],
+          skills: [{ slug: 'demo', name: 'demo', description: 'Demo skill', body: 'hi', markdown: '# demo', category: 'development', tags: [], source: 'https://github.com/acme/skills/tree/main/demo', version: '1.0.0', digest: 'sha256:abc' }],
+          warnings: [],
+        },
+      })
+    const { commands } = mountWithInbox({ inspectExtensionSource })
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'https://github.com/acme/skills/tree/main/demo' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.detectSource }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en['reason.extension.fetch-failed'])).toBeTruthy()
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.retry }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en.previewZeroExecHint)).toBeTruthy()
+    })
+    expect(inspectExtensionSource).toHaveBeenCalledTimes(2)
+    expect(commands.installExtensionFromSource).not.toHaveBeenCalled()
+    expect(commands.install).not.toHaveBeenCalled()
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('routes Retry back to Install after a failed Install without calling Inspect or setEnabled (Q02-R7-INSPECT-RETRY-INSTALL)', async () => {
+    const installExtensionFromSource = vi.fn()
+      .mockResolvedValueOnce({ ok: false as const, key: 'reason.extension.fetch-failed' as const, retryable: true })
+      .mockResolvedValueOnce(ok)
+    const { commands } = mountWithInbox({ installExtensionFromSource })
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'https://github.com/acme/plugin' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(within(dialog).getByText(en['reason.extension.fetch-failed'])).toBeTruthy()
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.retry }))
+    await waitFor(() => {
+      expect(installExtensionFromSource).toHaveBeenCalledTimes(2)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(commands.inspectExtensionSource).not.toHaveBeenCalled()
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
+
+  it('hides Retry after a failed rollback so installExtensionFromSource is never re-dispatched', async () => {
+    const rollback = vi.fn<() => Promise<Outcome>>()
+    rollback.mockResolvedValue({
+      ok: false, key: 'reason.plugin.change-failed', retryable: true, rollback,
+    })
+    const installExtensionFromSource = vi.fn(async () => ({
+      ok: false as const, key: 'reason.plugin.change-failed' as const, retryable: true, rollback,
+    }))
+    const { commands } = mountWithInbox({ installExtensionFromSource })
+    fireEvent.click(screen.getByRole('button', { name: en.addFromInternetShort }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByLabelText(en.addFromInternetInputLabel), {
+      target: { value: 'https://github.com/acme/plugin' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.installAndEnable }))
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: en.rollbackAction })).toBeTruthy()
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: en.rollbackAction }))
+    await waitFor(() => {
+      expect(rollback).toHaveBeenCalledTimes(1)
+    })
+    expect(within(dialog).queryByRole('button', { name: en.retry })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: en.rollbackAction })).toBeTruthy()
+    expect(installExtensionFromSource).toHaveBeenCalledTimes(1)
+    expect(commands.setEnabled).not.toHaveBeenCalled()
+  })
 })
