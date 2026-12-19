@@ -112,7 +112,7 @@
   height: 10px;
   border-radius: 5px;
   background: var(--dsw-alias-border-l2);
-  transition: background-color 120ms var(--ds-ease-in-out);
+  transition: background-color 120ms var(--dsw-ease-standard);
 }
 
 .controlThumb {
@@ -124,7 +124,7 @@
   border-radius: 50%;
   corner-shape: round;
   background: var(--dsw-alias-bg-layer-1);
-  transition: transform 120ms var(--ds-ease-in-out);
+  transition: transform 120ms var(--dsw-ease-standard);
 }
 
 .controlTrack[data-on='true'] {
@@ -162,7 +162,7 @@
 
 .actionIcon {
   color: var(--dsw-alias-label-tertiary);
-  font: 14px/14px var(--ds-font-family-code);
+  font: 14px/14px var(--dsw-font-mono);
 }
 
 .search {

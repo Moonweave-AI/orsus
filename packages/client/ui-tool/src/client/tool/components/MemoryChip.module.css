@@ -14,6 +14,7 @@
   min-width: 0;
   padding: 3px 9px;
   border-radius: 999px;
+  corner-shape: round;
   border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-surface-container-low, var(--dsw-alias-surface-l1));
   color: var(--dsw-text-2);
@@ -35,7 +36,7 @@
 }
 
 .chip:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-info-fg, var(--dsw-text-1));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 

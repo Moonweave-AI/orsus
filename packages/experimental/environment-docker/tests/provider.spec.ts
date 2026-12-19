@@ -994,10 +994,10 @@ describe('fencing and dual-agent isolation', () => {
     }>()
     const disposals: number[] = []
     let calls = 0
-    const fencedFactory: HelperClientFactory = (transport, config) => {
+    const fencedFactory: HelperClientFactory = (_transport, config) => {
       const idx = calls++
       disposals.push(0)
-      const ready = idx === 0
+      const ready: typeof firstReady.promise = idx === 0
         ? firstReady.promise
         : Promise.resolve({
           protocol: SSH_PROTOCOL_VERSION,

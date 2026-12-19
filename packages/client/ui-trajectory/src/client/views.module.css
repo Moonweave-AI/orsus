@@ -10,7 +10,7 @@
   width: 100%;
   box-sizing: border-box;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsx-surface);
+  background: var(--dsw-bg-surface);
 }
 
 .ledger {
@@ -41,14 +41,14 @@
 }
 
 .summary dt {
-  color: var(--dsx-text-3);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-3);
+  font: var(--dsw-type-caption);
 }
 
 .summary dd {
   margin: 4px 0 0;
-  color: var(--dsx-text-1);
-  font: var(--dsx-type-display);
+  color: var(--dsw-text-1);
+  font: var(--dsw-type-display);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -68,14 +68,14 @@
   border-radius: 999px;
   corner-shape: round;
   background: transparent;
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-meta-strong);
+  color: var(--dsw-text-2);
+  font: var(--dsw-type-caption-strong);
   cursor: pointer;
 }
 
 .filters button[aria-pressed='true'] {
-  background: var(--dsx-accent-soft);
-  color: var(--dsx-accent-text);
+  background: var(--dsw-accent-soft);
+  color: var(--dsw-accent-text);
 }
 
 .filters button:focus-visible {
@@ -84,13 +84,13 @@
 }
 
 .filters span {
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
   font-variant-numeric: tabular-nums;
 }
 
 .timingOverview {
-  color: var(--dsx-text-2);
-  font: var(--dsx-type-meta);
+  color: var(--dsw-text-2);
+  font: var(--dsw-type-caption);
 }
 
 .timingOverview summary {
@@ -112,5 +112,5 @@
 
 @media (max-width: 640px) {
   .summary { gap: 8px; }
-  .summary dd { font: var(--dsx-type-section); }
+  .summary dd { font: var(--dsw-type-heading); }
 }

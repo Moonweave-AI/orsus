@@ -28,6 +28,7 @@
   gap: 4px;
   padding: 2px 8px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
   color: var(--dsw-text-1);
   font-weight: 500;
@@ -39,6 +40,7 @@
   align-items: center;
   padding: 2px 7px;
   border-radius: 999px;
+  corner-shape: round;
   border: 1px solid var(--dsw-alias-border-l2);
   color: var(--dsw-text-2);
   font-size: 11px;
@@ -50,6 +52,7 @@
   align-items: center;
   padding: 2px 7px;
   border-radius: 999px;
+  corner-shape: round;
   background: var(--dsw-alias-surface-l2, var(--dsw-alias-surface-container));
   color: var(--dsw-text-3);
   font-family: var(--dsw-font-family-code);
@@ -120,6 +123,7 @@
   gap: 4px;
   padding: 1px 7px;
   border-radius: 999px;
+  corner-shape: round;
   border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-surface-l0, transparent);
   color: var(--dsw-text-2);
@@ -177,7 +181,7 @@
 
 .actionButton:focus-visible,
 .secondaryButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-info-fg, var(--dsw-text-1));
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 

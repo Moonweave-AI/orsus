@@ -10,9 +10,9 @@
 
 .row[data-full-page] { box-sizing: border-box; min-height: 72px; padding-block: 10px; border: 0; flex-wrap: wrap; }
 .row[data-full-page] .rowText { padding-inline-end: 0; }
-.row[data-full-page] .title { font: var(--dsx-type-ui); }
-.row[data-full-page] .desc { font: var(--dsx-type-meta); }
-.row[data-full-page] .selector { font: var(--dsx-type-ui-regular); }
+.row[data-full-page] .title { font: var(--dsw-type-label); }
+.row[data-full-page] .desc { font: var(--dsw-type-caption); }
+.row[data-full-page] .selector { font: var(--dsw-type-label-regular); }
 
 .rowText {
   flex: 1;
