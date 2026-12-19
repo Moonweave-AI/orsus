@@ -15,11 +15,21 @@ export interface ContextOccupancy {
 export function contextOccupancy(
   pressure: ContextPressureProjection | undefined,
 ): ContextOccupancy | null {
-  const usedTokens = pressure?.projectedTokens ?? pressure?.pressureTokens
-  if (usedTokens === undefined || pressure?.contextWindow === undefined) return null
+  const rawUsed = pressure?.projectedTokens ?? pressure?.pressureTokens
+  const contextWindow = pressure?.contextWindow
+  if (
+    rawUsed === undefined
+    || contextWindow === undefined
+    || !Number.isFinite(rawUsed)
+    || !Number.isFinite(contextWindow)
+    || contextWindow <= 0
+  ) {
+    return null
+  }
+  const usedTokens = Math.max(0, rawUsed)
   return {
-    percent: Math.min(100, Math.round(usedTokens / pressure.contextWindow * 100)),
+    percent: Math.min(100, Math.round(usedTokens / contextWindow * 100)),
     usedTokens,
-    contextWindow: pressure.contextWindow,
+    contextWindow,
   }
 }

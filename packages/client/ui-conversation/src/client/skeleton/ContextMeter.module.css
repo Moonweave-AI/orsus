@@ -58,7 +58,7 @@
   padding: 12px;
   border: 0;
   border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-specific-menu);
+  background: var(--dsw-specific-menu, var(--dsw-bg-elevated));
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-elevation-prominent);
@@ -132,6 +132,10 @@
 .colorTools {
   /* The design platform ships no purple static token; violet-400 literal. */
   --meter-tint: rgb(167, 139, 250);
+}
+
+.colorFiles {
+  --meter-tint: var(--dsw-success-dot);
 }
 
 .colorMessages {
