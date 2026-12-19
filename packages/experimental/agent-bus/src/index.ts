@@ -16,11 +16,14 @@ import { BusError } from './errors.ts'
 import { orgBusDirectory } from './org-directory.ts'
 import { busEnvelopeDomainSpec, busThreadDomainSpec } from './schema.ts'
 import { AgentBus } from './service.ts'
+import type { A2aPeerClient } from './a2a.ts'
 import type { AgentBusService, BusLimits, BusSessionRef } from './types.ts'
 
 export * from './types.ts'
 export * from './errors.ts'
 export * from './schema.ts'
+export * from './a2a.ts'
+export * from './a2a-http.ts'
 export { dedupeMembers, frameEnvelope, frameJson, memberKey, publicMember, unicodeEscape } from './frame.ts'
 export { billableTokens } from './tokens.ts'
 export { deliverToAgent } from './deliver.ts'
@@ -30,6 +33,8 @@ declare module '@moonweaveai/cordis' {
   interface Context {
     /** Envelopes between residents, circles, and humans. */
     agentBus: AgentBusService
+    /** Optional outbound A2A v1.0 peer client consumed by automations and hosts. */
+    a2aPeers?: A2aPeerClient
   }
 }
 
