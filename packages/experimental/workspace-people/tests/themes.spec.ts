@@ -21,7 +21,7 @@ describe('themes', () => {
     const { act, domain, human, owner, member } = await fixture()
     const builtins = domain.query('theme', {}, human(owner)).items
     expect(builtins.map(row => row.id)).toEqual([
-      'orsus-dark', 'orsus-light', 'dark', 'ink', 'light', 'nord-dark', 'nord-light', 'oled', 'paper', 'warm',
+      'dark', 'ink', 'light', 'nord-dark', 'nord-light', 'oled', 'orsus-dark', 'orsus-light', 'paper', 'warm',
     ])
     expect(builtins.filter(row => row['active'] === true).map(row => row.id)).toEqual(['light'])
     const saved = await act('saveTheme', { name: 'Late focus', base: 'dark', accent: 5, density: 'compact' }, human(owner))

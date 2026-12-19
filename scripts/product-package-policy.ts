@@ -38,6 +38,7 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/compaction/tool-recall': { category: 'optional', reason: 'Model tool mounted next to a compaction backend by deployments that want recall; the shipped base keeps its request schema unchanged.' },
   'packages/context/tmux-context': { category: 'optional', reason: 'Context contribution requiring a tmux pane.' },
   'packages/fs/tool-str-replace-editor': { category: 'optional', reason: 'Explicit alternative to the default filesystem editing tools.' },
+  'packages/llm/llm-orsus-account': { category: 'optional', reason: 'Orsus account inference provider; base disables it because account login supplies product identity and inference requires a configured provider.' },
   'packages/sdk/client': { category: 'sdk', reason: 'Published TypeScript embedding client runs in the consumer process.' },
   'packages/typert/generator': { category: 'build', reason: 'Build-time generation of type metadata.' },
   'packages/test-support/agent-loop-testkit': { category: 'test', reason: 'Published agent-loop test harness.' },
