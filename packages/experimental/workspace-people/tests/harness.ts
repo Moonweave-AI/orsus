@@ -150,7 +150,12 @@ export async function setup(options: {
     const view = snapshot(row)!
     for (const listener of residentListeners) void listener({ kind, resident: view })
   }
-  const amendCharter = vi.fn((id: string, patch: { autonomy?: FakeResident['charter']['autonomy']; capabilities?: Capabilities; environment?: unknown }, expectedRevision: number) => {
+  const amendCharter = vi.fn((
+    id: string,
+    patch: { autonomy?: FakeResident['charter']['autonomy']; capabilities?: Capabilities; environment?: unknown },
+    expectedRevision: number,
+    _approval?: { readonly kind: 'human'; readonly principal: string; readonly at: Date; readonly requestId: string },
+  ) => {
     const row = residents.get(id)!
     if (row.charterRevision !== expectedRevision) return Promise.reject(new Error('revision conflict'))
     if (patch.autonomy !== undefined) row.charter.autonomy = patch.autonomy
@@ -226,9 +231,24 @@ export async function setup(options: {
     archive: vi.fn((id: string) => { residents.get(id)!.state = 'archived'; return Promise.resolve({ residentId: id, status: 'archived', revoked: [] }) }),
     restore: vi.fn((id: string) => { residents.get(id)!.state = 'active'; return Promise.resolve({ residentId: id, regrant: [] }) }),
   }
+  let directGrantSeq = 0
   ctx.provide('agentManagement', {
     create: (_: unknown, request: Parameters<typeof lifecycle.create>[0]) => lifecycle.create(request),
     update: (_: unknown, request: Parameters<typeof lifecycle.update>[0]) => lifecycle.update(request),
+    amendCharter: (
+      caller: { readonly spaceId: string; readonly principalId: string },
+      id: string,
+      expectedRevision: number,
+      patch: Parameters<typeof amendCharter>[1],
+    ) => {
+      directGrantSeq += 1
+      return amendCharter(
+        id,
+        patch,
+        expectedRevision,
+        { kind: 'human', principal: caller.principalId, at: new Date(), requestId: `direct-human:${directGrantSeq}` },
+      )
+    },
     archive: (_: unknown, id: string) => lifecycle.archive(id),
     restore: (_: unknown, id: string) => lifecycle.restore(id),
   } as never)

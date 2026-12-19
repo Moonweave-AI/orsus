@@ -414,6 +414,7 @@ interface ActiveToolCall {
   readonly execution: ToolExecution
   promoted?: { readonly jobId: JobId; readonly taskId: string }
   promotionError?: unknown
+  disconnectedTaskId?: string
 }
 
 /** Tracked in-flight `tools/call` request awaiting its first response. */
@@ -465,6 +466,12 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   const driving = new Set<string | number>()
   const pending = new Set<Promise<void>>()
   const backgroundDrivers = new Set<BackgroundDriver>()
+  const foregroundTasks = new Map<string | number, {
+    readonly seed: z.infer<typeof seedSchema>
+    readonly rawName: string
+    readonly call: ActiveToolCall | undefined
+    disconnectRecorded: boolean
+  }>()
   const store = options.unreconciledStore ?? createFileUnreconciledTaskStore(defaultUnreconciledTasksPath(serverName))
   const unreconciled = new Map<string, McpUnreconciledTask>()
   for (const persisted of store.list(serverName)) {
@@ -499,6 +506,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   const disconnected = new AbortController()
   let stopped = false
   let stopping = false
+  let disposing = false
 
   function trackPending(work: Promise<unknown>): void {
     const settled = work.then(() => undefined)
@@ -589,6 +597,14 @@ export function installTasks(options: InstallTasksOptions): TaskController {
   transport.onclose = () => {
     stopped = true
     stopping = true
+    if (!disposing) {
+      for (const entry of foregroundTasks.values()) {
+        if (entry.disconnectRecorded) continue
+        entry.disconnectRecorded = true
+        if (entry.call !== undefined) entry.call.disconnectedTaskId = entry.seed.taskId
+        recordOutcomeUnknown(entry.seed, entry.rawName, 'disconnect')
+      }
+    }
     for (const { controller } of requests.values()) controller.abort()
     for (const driver of backgroundDrivers) driver.abort('disconnect')
     disconnected.abort()
@@ -717,20 +733,42 @@ export function installTasks(options: InstallTasksOptions): TaskController {
     controller: AbortController,
     extra: Parameters<NonNullable<Transport['onmessage']>>[1],
   ): Promise<void> {
+    const rawName = call?.rawName ?? 'task'
+    const tracked = { seed, rawName, call, disconnectRecorded: false }
+    foregroundTasks.set(messageId, tracked)
     let response: JSONRPCResponse
     try {
       const result = await poll(seed, controller.signal, meta, policy.maxDurationMs, {
-        rawName: call?.rawName ?? 'task',
+        rawName,
         agent: call?.execution.agent,
       })
       response = { jsonrpc: '2.0', id: messageId, result: { ...result, resultType: 'complete' } }
     } catch (error: unknown) {
-      const code = error instanceof McpTaskError && error.rpcCode !== undefined ? error.rpcCode : -32603
-      response = {
-        jsonrpc: '2.0',
-        id: messageId,
-        error: { code, message: formatTaskError(error) },
+      if (!disposing && disconnected.signal.aborted && !tracked.disconnectRecorded) {
+        tracked.disconnectRecorded = true
+        if (call !== undefined) call.disconnectedTaskId = seed.taskId
+        recordOutcomeUnknown(seed, rawName, 'disconnect')
       }
+      if (tracked.disconnectRecorded) {
+        response = {
+          jsonrpc: '2.0',
+          id: messageId,
+          error: {
+            code: -32603,
+            message: `[MCP_TASK_OUTCOME_UNKNOWN] external_outcome_unknown: MCP transport closed while task "${seed.taskId}" `
+              + 'was running; reconcile remote state before retrying',
+          },
+        }
+      } else {
+        const code = error instanceof McpTaskError && error.rpcCode !== undefined ? error.rpcCode : -32603
+        response = {
+          jsonrpc: '2.0',
+          id: messageId,
+          error: { code, message: formatTaskError(error) },
+        }
+      }
+    } finally {
+      foregroundTasks.delete(messageId)
     }
     driving.delete(messageId)
     requests.delete(messageId)
@@ -1006,6 +1044,14 @@ export function installTasks(options: InstallTasksOptions): TaskController {
         }
         // oxlint-disable-next-line typescript/only-throw-error -- Rethrow the exact admission error thrown by ctx.jobs.start.
         if (state.promotionError !== undefined) throw state.promotionError
+        if (state.disconnectedTaskId !== undefined) {
+          throw new McpTaskError(
+            'MCP_TASK_OUTCOME_UNKNOWN',
+            `external_outcome_unknown: MCP transport closed while task "${state.disconnectedTaskId}" was running; `
+              + 'reconcile remote state before retrying',
+            { taskId: state.disconnectedTaskId, cause: error },
+          )
+        }
         throw error
       }
     },
@@ -1021,6 +1067,7 @@ export function installTasks(options: InstallTasksOptions): TaskController {
       return memDeleted || diskDeleted
     },
     async dispose(): Promise<void> {
+      disposing = true
       stopping = true
       for (const { controller } of requests.values()) controller.abort()
       for (const driver of backgroundDrivers) driver.abort('dispose')

@@ -403,10 +403,10 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
         }
         return residentGrants.grantPlugins(
           targets,
-          request.scope === 'deployment' ? undefined : canonicalPorts.defaultSpaceId(),
+          undefined,
           {
             approverId: request.approver.id,
-            ...(request.scope === 'deployment' ? {} : { residentId: request.agent.id }),
+            ...(request.scope === 'deployment' ? {} : { sessionId: request.agent.id }),
           },
         )
       },

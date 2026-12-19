@@ -441,6 +441,26 @@ describe('autonomy', () => {
     expect(domain.get('person', EntityId('ask'), human(owner))).toMatchObject({ autonomy: null })
   })
 
+  it('fails closed instead of forging a direct-human grant when agentManagement.amendCharter is unavailable', async () => {
+    const { amendWithApproval } = await import('../src/charterAutonomy.ts')
+    const { ctx, owner, residents, amendCharter } = await fixture()
+    const target = residents.get('ask')!
+    const strippedCtx = {
+      spaceRegistry: ctx.spaceRegistry,
+      residents: ctx.residents,
+      humanInbox: ctx.humanInbox,
+      get: () => undefined,
+    }
+    const priorCalls = amendCharter.mock.calls.length
+    await expect(amendWithApproval(
+      strippedCtx as never,
+      target as never,
+      { kind: 'human', id: owner, spaceId: target.charter.personaPage.spaceId },
+      { autonomy: FULL },
+    )).rejects.toThrow(/requires agentManagement\.amendCharter/i)
+    expect(amendCharter.mock.calls.length).toBe(priorCalls)
+  })
+
   it('normalizes legacy persisted autonomy strings into ask, auto, or full', async () => {
     const { act, domain, human, owner, residents } = await fixture()
     await expect(act('setAutonomy', { agent: 'ask', autonomy: 'supervised' as never }, human(owner))).resolves.toMatchObject({ ok: true })

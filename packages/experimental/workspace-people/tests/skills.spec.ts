@@ -292,4 +292,33 @@ describe('updateSkill, assignSkill, deleteSkill, and restoreSkill', () => {
     await writeDisabledSkillOverride('new-skill', true, tempHome)
     expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['kept', 'new-skill'])
   })
+
+  it('refuses createSkill and deleteSkill without partial canonical SKILL.md mutation when .disabled.json is corrupt (Q02-R2-SKILL-PARTIAL-WRITE)', async () => {
+    const tempHome = process.env.ORSUS_HOME!
+    const host = await fixture()
+    const admin = host.human(host.owner)
+    const skillsDir = join(tempHome, 'skills')
+    const disabledPath = join(skillsDir, '.disabled.json')
+
+    // Positive control: healthy createSkill succeeds and writes canonical SKILL.md.
+    const ok = await host.act('createSkill', { name: 'kept-skill', desc: ['保留', 'Kept'], body: 'original body' }, admin)
+    expect(ok).toMatchObject({ ok: true, value: 'kept-skill' })
+    const keptPath = join(skillsDir, 'kept-skill', 'SKILL.md')
+    const keptBefore = await readFile(keptPath, 'utf8')
+    expect(keptBefore).toContain('original body')
+
+    // Corrupt .disabled.json -> createSkill refuses and writes NO SKILL.md directory.
+    await writeFile(disabledPath, '{corrupt', 'utf8')
+    await expect(host.act('createSkill', { name: 'blocked-skill', desc: ['阻塞', 'Blocked'], body: 'should not exist' }, admin))
+      .rejects.toThrow(/malformed JSON/i)
+    expect(existsSync(join(skillsDir, 'blocked-skill'))).toBe(false)
+    expect(existsSync(join(skillsDir, 'blocked-skill', 'SKILL.md'))).toBe(false)
+    expect(await readFile(disabledPath, 'utf8')).toBe('{corrupt')
+
+    // Corrupt .disabled.json -> deleteSkill refuses and leaves existing SKILL.md verbatim.
+    await expect(host.act('deleteSkill', { id: 'kept-skill' }, admin))
+      .rejects.toThrow(/malformed JSON/i)
+    expect(await readFile(keptPath, 'utf8')).toBe(keptBefore)
+    expect(await readFile(disabledPath, 'utf8')).toBe('{corrupt')
+  })
 })
