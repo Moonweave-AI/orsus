@@ -49,7 +49,7 @@
 .metrics .stat {
   margin-block: 7px;
   color: var(--dsw-text-1);
-  font: var(--dsx-type-kpi);
+  font: var(--dsw-type-kpi);
   font-variant-numeric: tabular-nums;
 }
 
@@ -191,7 +191,7 @@ button.rowTitle:hover { color: var(--dsw-accent-text); }
   padding: 3px 7px;
   border-radius: var(--dsw-radius-xs);
   background: var(--dsw-bg-sunken);
-  font: var(--dsx-type-mono);
+  font: var(--dsw-type-mono);
 }
 
 .unknown, .empty { color: var(--dsw-text-3); }

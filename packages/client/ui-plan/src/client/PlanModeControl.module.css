@@ -24,8 +24,8 @@
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--dsx-agent-soft);
-  color: var(--dsx-agent);
+  background: var(--dsw-agent-bg);
+  color: var(--dsw-agent-fg);
 }
 
 .chip:hover:not(:disabled) {

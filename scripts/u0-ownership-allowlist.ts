@@ -182,7 +182,7 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-input-trigger/src/client/MenuView.module.css',
     deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsh-scrollbar-thumb-border, --dsh-scrollbar-track-margin) pending Z01 retirement',
+    reason: 'coupled to scrollbar.css geometry vars (--dsh-scrollbar-thumb-border, --dsh-scrollbar-track-margin) asserted by scrollbar-styles.client.spec.ts:308-331; retire together with b5 scrollbar.css',
   },
   {
     rule: 'U0-G04',
@@ -201,18 +201,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-model-selection/src/client/ModelSelect.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-model-icon-display, --dsh-composer-model-text-display) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-plan/src/client/PlanModeControl.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsx-agent, --dsx-agent-soft) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-settings-account/src/client/SignInDialog.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
   },
   {
     rule: 'U0-G04',
@@ -396,12 +384,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-workspace/src/client/manager/SessionManager.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsx-type-kpi, --dsx-type-mono) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-workspace/src/client/rows/Rows.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-workspace-indent) pending Z01 retirement',
@@ -432,12 +414,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-command-palette/src/client/SidebarCommand.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--ds-font-family-ui) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/experimental/client-ui-cot-translation/src/client/Translation.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-size-secondary) pending Z01 retirement',
@@ -453,12 +429,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/experimental/client-ui-people/src/client/Org.module.css',
     deleteInTask: 'Z01',
     reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/extensions/ui-cordis/src/client/CordisPanel.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsh-font-mono) pending Z01 retirement',
   },
   {
     rule: 'U0-G06',

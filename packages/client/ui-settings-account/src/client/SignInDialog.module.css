@@ -1,19 +1,19 @@
 .dialog { width: min(420px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; user-select: none; box-sizing: border-box; border-radius: var(--dsw-radius-12); }
 .content { display: flex; flex-direction: column; width: 100%; }
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 8px 20px; }
-.title { margin: 0; padding-top: 2px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; color: var(--dsx-text-1); }
-.close { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsx-text-2); cursor: pointer; }
-.close:hover { background: var(--dsx-hover); color: var(--dsx-text-1); }
+.title { margin: 0; padding-top: 2px; font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -0.005em; color: var(--dsw-text-1); }
+.close { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-2); cursor: pointer; }
+.close:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .actions { box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; width: 100%; padding: 12px 20px 16px; gap: 8px; }
 .primaryButton, .secondaryButton { box-sizing: border-box; min-width: 72px; height: 32px; border-radius: var(--dsw-radius-8); font-size: 13px; line-height: 20px; font-weight: 500; }
 .primaryButton { padding: 0 14px; }
-.actions .primaryButton.primaryButton { background: var(--dsx-accent-fill); color: #fff; box-shadow: var(--dsx-hl); }
-.actions .primaryButton.primaryButton:hover:not(:disabled) { background: var(--dsx-accent-fill-hover); }
-.secondaryButton { padding: 0 12px; border: 0; box-shadow: 0 0 0 1px var(--dsx-strong); }
-.description { margin: 0; padding: 0 20px; font-size: 13px; line-height: 20px; color: var(--dsx-text-2); }
+.actions .primaryButton.primaryButton { background: var(--dsw-accent); color: #fff; box-shadow: var(--dsw-highlight-top); }
+.actions .primaryButton.primaryButton:hover:not(:disabled) { background: var(--dsw-accent-hover); }
+.secondaryButton { padding: 0 12px; border: 0; box-shadow: 0 0 0 1px var(--dsw-border-default); }
+.description { margin: 0; padding: 0 20px; font-size: 13px; line-height: 20px; color: var(--dsw-text-2); }
 .form { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 0; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsx-text-1); }
-.field input { box-sizing: border-box; height: 32px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsx-text-1); font: inherit; font-weight: 400; transition: background 100ms, box-shadow 100ms; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--dsw-text-1); }
+.field input { box-sizing: border-box; height: 32px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-1); font: inherit; font-weight: 400; transition: background 100ms, box-shadow 100ms; }
 .field input:hover:not(:disabled) { background: var(--dsw-field-hover); }
 .field input:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)) 40%, transparent); }
 /* The label slot is as wide as the longest provider name, so centering the row also lines the marks up. */
@@ -21,22 +21,22 @@
 .providers .providerButton { justify-content: center; gap: 8px; width: 100%; }
 .providerLabel { flex: none; width: 10.2em; text-align: left; white-space: nowrap; }
 :lang(zh) .providerLabel { width: 8em; }
-.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 4px 0 2px; padding-top: 12px; border-top: 1px solid var(--dsx-hairline); font-size: 13px; line-height: 20px; color: var(--dsx-text-2); }
-.switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsx-accent-text); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer; }
+.switchRow { display: flex; align-items: baseline; justify-content: center; gap: 0.35em; margin: 4px 0 2px; padding-top: 12px; border-top: 1px solid var(--dsw-border-subtle); font-size: 13px; line-height: 20px; color: var(--dsw-text-2); }
+.switchAction { border: 0; margin: 0; padding: 0; background: transparent; color: var(--dsw-accent-text); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer; }
 .form > .switchAction { align-self: flex-end; }
 .switchAction:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .switchAction:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; border-radius: 2px; }
 .switchAction:disabled { cursor: not-allowed; opacity: 0.4; }
 .switchMode { align-self: flex-start; }
-.link { border: 0; padding: 0; background: transparent; color: var(--dsx-accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
+.link { border: 0; padding: 0; background: transparent; color: var(--dsw-accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
 .spinner { flex: none; animation: spin 1s linear infinite; }
 .primaryButton:has(.spinner) { opacity: 1; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-.hint { display: block; margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--dsx-text-3); }
+.hint { display: block; margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--dsw-text-3); }
 
-.form .description { padding: 0; color: var(--dsx-text-2); }
-.form .description[role=alert] { color: var(--dsx-danger); }
+.form .description { padding: 0; color: var(--dsw-text-2); }
+.form .description[role=alert] { color: var(--dsw-danger-fg); }
 
 .recovery {
   display: grid;
@@ -52,7 +52,7 @@
   padding: 0 14px;
   height: 32px;
   border-radius: var(--dsw-radius-8);
-  background: var(--dsx-accent-fill);
+  background: var(--dsw-accent);
   color: #fff;
   font: inherit;
   cursor: pointer;
@@ -65,18 +65,18 @@
 .passwordGuidance {
   display: grid;
   gap: 5px;
-  font: var(--dsx-type-meta);
-  color: var(--dsx-text-2);
+  font: var(--dsw-type-caption);
+  color: var(--dsw-text-2);
 }
 
 .passwordGuidance meter {
   width: 100%;
   height: 8px;
-  accent-color: var(--dsx-accent-fill);
+  accent-color: var(--dsw-accent);
 }
 
 .passwordGuidance ul { margin: 0; padding-inline-start: 18px; }
-.passwordGuidance [data-met] { color: var(--dsx-success); }
+.passwordGuidance [data-met] { color: var(--dsw-success-fg); }
 
 .reauthSheet { overflow-y: auto; }
 .reauthSheet .actions { margin-top: auto; padding-block: 16px; }
@@ -88,7 +88,7 @@
   padding: 12px;
   border-radius: var(--dsw-radius-8);
   background: var(--dsw-field);
-  border: 1px solid var(--dsx-hairline);
+  border: 1px solid var(--dsw-border-subtle);
 }
 .setupHeader {
   display: flex;
@@ -101,7 +101,7 @@
   font-size: 13px;
   line-height: 20px;
   font-weight: 600;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
 }
 .callbackRow {
   display: flex;
@@ -117,13 +117,13 @@
   white-space: nowrap;
   padding: 6px 8px;
   border-radius: var(--dsw-radius-6);
-  background: var(--dsx-surface);
-  color: var(--dsx-text-1);
+  background: var(--dsw-bg-surface);
+  color: var(--dsw-text-1);
   font-family: var(--dsw-font-mono, ui-monospace, monospace);
   font-size: 12px;
 }
 .setupDivider {
-  border-top: 1px solid var(--dsx-hairline);
+  border-top: 1px solid var(--dsw-border-subtle);
   padding-top: 10px;
   margin-top: 2px;
   display: flex;
@@ -151,11 +151,11 @@
   font-size: 20px;
   font-weight: 600;
   letter-spacing: 0.14em;
-  color: var(--dsx-text-1);
+  color: var(--dsw-text-1);
   user-select: text;
 }
 .deviceLink {
-  color: var(--dsx-accent-text);
+  color: var(--dsw-accent-text);
   font-size: 13px;
   line-height: 20px;
   text-decoration: underline;
@@ -166,21 +166,21 @@
   justify-content: center;
   gap: 8px;
   border-radius: var(--dsw-radius-8);
-  background: var(--dsx-accent-fill);
+  background: var(--dsw-accent);
   color: #fff;
-  box-shadow: var(--dsx-hl);
+  box-shadow: var(--dsw-highlight-top);
   font-size: 13px;
   font-weight: 500;
 }
 .browserPrimaryButton:hover:not(:disabled) {
-  background: var(--dsx-accent-fill-hover);
+  background: var(--dsw-accent-hover);
 }
 .methodDivider {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 2px 0;
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
   font-size: 12px;
   line-height: 16px;
 }
@@ -189,7 +189,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--dsx-hairline);
+  background: var(--dsw-border-subtle);
 }
 .customSetupLink {
   align-self: center;
@@ -197,14 +197,14 @@
   margin: 0;
   padding: 2px 0;
   background: transparent;
-  color: var(--dsx-text-3);
+  color: var(--dsw-text-3);
   font: inherit;
   font-size: 12px;
   line-height: 18px;
   cursor: pointer;
 }
 .customSetupLink:hover:not(:disabled) {
-  color: var(--dsx-accent-text);
+  color: var(--dsw-accent-text);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -227,16 +227,16 @@
   height: 36px;
   padding: 0 14px;
   border-radius: var(--dsw-radius-8);
-  background: var(--dsx-accent-fill);
+  background: var(--dsw-accent);
   color: #fff;
   font-size: 13px;
   line-height: 20px;
   font-weight: 500;
   text-decoration: none;
-  box-shadow: var(--dsx-hl);
+  box-shadow: var(--dsw-highlight-top);
 }
 .openBrowserLink:hover {
-  background: var(--dsx-accent-fill-hover);
+  background: var(--dsw-accent-hover);
 }
 .openBrowserLink:focus-visible {
   outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
