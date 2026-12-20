@@ -21,6 +21,13 @@ export {
 export type {
   AvatarAssetRef, BotColorId, BotColorPreset, BotProps, BotShapeId, BotShapePreset, BotState, BrandMarkProps, LabTheme,
 } from '../avatar/Bot.tsx'
+export {
+  ANIME_AVATAR_ATTRIBUTION, ANIME_AVATAR_LICENSE, ANIME_AVATAR_ROSTER, ANIME_SERIES, AnimeAvatar,
+  getAnimeAvatarById, getAnimeSeriesByKey, hasSafeAnimeMarkup, isAnimeAvatarId, validateAnimeAvatarDef,
+} from '../avatar/anime-avatar.tsx'
+export type {
+  AnimeActivity, AnimeAvatarDef, AnimeAvatarProps, AnimeLayers, AnimePalette, AnimeSeriesDef, AnimeSvgShape,
+} from '../avatar/anime-avatar.tsx'
 export { AgentAvatarPicker } from '../avatar/AgentAvatarPicker.tsx'
 export type { AgentAvatarPickerProps } from '../avatar/AgentAvatarPicker.tsx'
 export { Input, Select } from './Input.tsx'

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Custom bot silhouette/color presets, global agent look sync, and AgentAvatarPicker interaction tests. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kit } from '../src/index.ts'
 
@@ -44,6 +44,7 @@ describe('AgentAvatarPicker', () => {
     const onChange = vi.fn()
     const { rerender } = render(<kit.AgentAvatarPicker name="Nova" value="" onChange={onChange} />)
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Classic (10)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
     expect(onChange).toHaveBeenLastCalledWith(expect.stringMatching(/^crown:/))
 
@@ -73,7 +74,8 @@ describe('AgentAvatarPicker', () => {
       const root = container.querySelector('[data-preview-activity]') as HTMLElement
       expect(root.getAttribute('data-preview-activity')).toBe('idle')
 
-      const radios = screen.getAllByRole('radio')
+      const stateGroup = screen.getByRole('radiogroup', { name: 'State preview' })
+      const radios = within(stateGroup).getAllByRole('radio')
       expect(radios).toHaveLength(12)
 
       // Keyboard navigation moves selection & focus across states without calling onChange.
@@ -92,8 +94,8 @@ describe('AgentAvatarPicker', () => {
       // Search filters by id or label; Escape clears the query without bubbling to parent dialogs or document listeners.
       const search = screen.getByRole('searchbox', { name: 'Filter states…' })
       fireEvent.change(search, { target: { value: 'handoff' } })
-      expect(screen.getAllByRole('radio')).toHaveLength(1)
-      fireEvent.click(screen.getByRole('radio', { name: 'Handing off' }))
+      expect(within(stateGroup).getAllByRole('radio')).toHaveLength(1)
+      fireEvent.click(within(stateGroup).getByRole('radio', { name: 'Handing off' }))
       expect(root.getAttribute('data-preview-activity')).toBe('handoff')
       expect(container.querySelector('[data-act="handoff"]')).not.toBeNull()
 
@@ -102,7 +104,7 @@ describe('AgentAvatarPicker', () => {
 
       fireEvent.keyDown(search, { key: 'Escape' })
       expect((search as HTMLInputElement).value).toBe('')
-      expect(screen.getAllByRole('radio')).toHaveLength(12)
+      expect(within(screen.getByRole('radiogroup', { name: 'State preview' })).getAllByRole('radio')).toHaveLength(12)
       expect(onReactEscape).not.toHaveBeenCalled()
       expect(onDocEscape).not.toHaveBeenCalled()
 
