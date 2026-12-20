@@ -1,5 +1,5 @@
 /* Docs page. Ported from the design lab's docs.css; every value is a theme token. */
-.page { position: relative; display: flex; flex-direction: row; flex: 1 1 0; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: hidden; }
+.page { container: doc-page / inline-size; position: relative; display: flex; flex-direction: row; flex: 1 1 0; width: 100%; min-width: 0; height: 100%; min-height: 0; overflow: hidden; }
 .main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .grow { flex: 1; min-width: 0; }
@@ -71,7 +71,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .trashText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 
 /* Topbar */
-.topslot { display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; }
+.topslot { container: doc-head / inline-size; display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; min-width: 0; }
 .modeToggle { min-width: 78px; justify-content: center; }
 
 /* Comments */
@@ -80,7 +80,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .commentsTitle { font-size: var(--dsw-font-size-13); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 .commentsScroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 12px; }
 .commentsFoot { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-top: 1px solid var(--dsw-border-subtle); }
-.thread { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-raised); box-shadow: 0 0 0 1px var(--dsw-border-subtle); }
+.thread { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: var(--dsw-radius-12); background: var(--dsw-bg-surface); }
 .thread[data-resolved] { opacity: .6; }
 .quoteRef { display: flex; align-items: center; gap: 8px; margin: 0; padding-left: 8px; border-left: 2px solid var(--dsw-warn-dot); color: var(--dsw-text-3); }
 .quoteRef[data-detached] { border-left-color: var(--dsw-border-strong); }
@@ -97,7 +97,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .composer input::placeholder { color: var(--dsw-text-3); }
 .resolved > summary { cursor: default; font-size: var(--dsw-font-size-12); color: var(--dsw-text-3); padding: 4px 0; }
 
-@media (max-width: 720px) { .commentsPanel { width: 100%; } }
+@container doc-page (max-width: 720px) { .commentsPanel { width: 100%; } }
 
 /* Sidebar — aligned with Work Sessions section header and row rhythm */
 .sideSection { display: flex; flex-direction: column; gap: 0; margin-top: 8px; padding: 0; box-sizing: border-box; min-width: 0; max-width: 100%; overflow: hidden; }
@@ -169,10 +169,10 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .tr:hover .tableDelBtn, .tableCell:focus-within .tableDelBtn { opacity: 1; }
 .tableDelBtn:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
 .tableFooter { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-top: 1px solid var(--dsw-border-subtle); background: var(--dsw-bg-raised); }
-.inlineCode { padding: 1px 5px; border-radius: var(--dsw-radius-4); background: var(--dsw-bg-raised); font-family: var(--dsw-font-mono, monospace); font-size: 0.92em; }
+.inlineCode { padding: 1px 5px; border-radius: var(--dsw-radius-4); background: var(--dsw-bg-raised); font-family: var(--dsw-font-family-code); font-size: 0.92em; }
 
 /* Database page & Full-width layout integration */
-.dbWrap { padding: 8px var(--dsw-page-pad, 28px) 64px; display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; }
+.dbWrap { container: db-wrap / inline-size; padding: 8px var(--dsw-page-pad, 28px) 64px; display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; }
 :global([data-layout-full-width='true']) .dbWrap,
 :global([data-layout-full-width='true']) .column,
 :global([data-layout-full-width='true']) :global([class*='pageIn']) { max-width: 100% !important; }
@@ -185,7 +185,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .dbTab:hover { color: var(--dsw-text-1); }
 .dbTab[aria-selected='true'] { color: var(--dsw-text-1); font-weight: var(--dsw-font-weight-medium); }
 .dbBody { padding-top: 10px; }
-.dbBulk { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 8px; border-radius: var(--dsw-radius-8); background: var(--dsw-bg-raised); box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); }
+.dbBulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; margin-bottom: 8px; border-bottom: 1px solid var(--dsw-border-subtle); }
 .dbTable { overflow-x: auto; font-size: var(--dsw-font-size-13); }
 .dbRow { display: grid; align-items: center; gap: 12px; min-height: 38px; padding: 0 8px; border-bottom: 1px solid var(--dsw-border-subtle); min-width: max-content; }
 .dbRow:not(.dbHeadRow):hover { background: var(--dsw-state-hover); }
@@ -1002,3 +1002,24 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .dbTimelineResize { width: 6px; height: 100%; cursor: ew-resize; flex: none; margin-left: 4px; border-radius: 0 var(--dsw-radius-4) var(--dsw-radius-4) 0; background: rgba(255, 255, 255, 0.25); }
 .dbLegendRow { width: 100%; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .dbLegendRow[data-hidden] { opacity: 0.48; text-decoration: line-through; }
+
+@container doc-head (max-width: 620px) {
+  .topslot { gap: 2px; }
+  .topslot [data-doc-saved] { display: none; }
+}
+@container db-wrap (max-width: 700px) {
+  .dbWrap { padding: 6px 16px 48px; }
+  .dbBar { flex-wrap: wrap; height: auto; gap: 4px; padding-bottom: 8px; }
+  .dbTabs { width: 100%; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
+  .dbHeadRow { display: none; }
+  .dbRow { min-width: 0; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; height: auto; padding: 9px 0; }
+  .dbRow > span:first-child { grid-column: 1 / -1; }
+}
+@container db-wrap (max-width: 545px) {
+  .dbBoard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dbCol { width: auto; min-width: 0; }
+}
+@container db-wrap (max-width: 540px) {
+  .dbBulk { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-block: 8px; }
+  .dbBulk > button { justify-content: center; min-width: 0; }
+}

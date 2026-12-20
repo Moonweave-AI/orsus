@@ -256,7 +256,10 @@ describe('client mount', () => {
 
     const mainMessages = env.slotRecords.find(r => r.meta.name === 'main' && r.meta.key === MESSAGES_PANEL)
     expect(mainMessages?.meta.inject?.().self).toBe('')
-    expect(env.slotRecords.find(r => r.meta.name === 'shell.overlay')).toBeUndefined()
+    expect(env.slotRecords.find(r => r.meta.name === 'shell.overlay' && r.meta.id === 'comms-inbox-notifications')).toBeUndefined()
+    expect(env.slotRecords.find(r => r.meta.name === 'shell.overlay' && r.meta.id === 'comms-messages-new-sheet')).toBeDefined()
+    expect(env.slotRecords.find(r => r.meta.name === 'sidebar.panel.view' && r.meta.id === MESSAGES_PANEL)).toBeDefined()
+    expect(env.slotRecords.find(r => r.meta.name === 'sidebar.panel.badge' && r.meta.id === MESSAGES_PANEL)).toBeDefined()
   })
 
   it('provides uiCommsOpenChannel with messageId deep-link and uiCommsOpenDm finding or creating a DM', async () => {

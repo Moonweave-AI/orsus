@@ -52,6 +52,7 @@
   container: message-list / inline-size; display: flex; flex-direction: column; width: 264px; flex: none; min-height: 0; overflow: hidden;
   border-right: 1px solid var(--dsw-border-subtle); transition: width var(--dsw-dur-move-slow) var(--dsw-ease-standard);
 }
+.rail[data-embedded='true'] { width: 100%; flex: 1 1 0; border-right: 0; }
 .railHead { display: flex; align-items: center; justify-content: space-between; gap: var(--dsw-space-2); min-width: 0; min-height: 60px; box-sizing: border-box; padding: 10px var(--dsw-space-3) 10px var(--dsw-space-4); }
 .railHead h1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--dsw-type-body-strong); letter-spacing: -0.008em; margin: 0; }
 .railHead > button { flex: none; white-space: nowrap; }

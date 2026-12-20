@@ -71,7 +71,7 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
   ]
   return (
     <div className={css.topslot}>
-      {!isPage ? null : <span className={css.caption} aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
+      {!isPage ? null : <span className={css.caption} data-doc-saved="" aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
       {!isPage ? null : (
         <Button className={css.modeToggle} variant="ghost" size="sm" icon={sourceMode ? <FileText size={16} /> : <Code2 size={16} />} onClick={() => { commands.toggleSourceMode() }}>
           {t(sourceMode ? 'mode.blocks' : 'mode.source')}

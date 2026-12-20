@@ -15,6 +15,7 @@ import { Rail, type ExternalSourcesInfo } from './Rail.tsx'
 import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
 import { Details } from './Details.tsx'
 import { NewSheet } from './NewSheet.tsx'
+import type { MessagesRailSnapshot, MessagesRailState } from './rail-state.ts'
 import {
   AddMember, DeleteGroupDialog, GroupSettings, LeadDialog, LeaveDialog, RemoveDialog, SearchBar, type GroupChanges,
 } from './Flows.tsx'
@@ -62,6 +63,10 @@ export interface MessagesPageProps {
   readonly externalSources?: ExternalSourcesInfo | undefined
   /** Exact-change cards of sensitive calls in the channel approval bar. */
   readonly cards?: ApprovalCards | undefined
+  /** Optional shared rail state hook when mounted alongside `MessagesSidebarView`. */
+  readonly useRailState?: (<T>(select: (state: MessagesRailSnapshot) => T) => T) | undefined
+  /** Optional shared rail state controller coordinating single `NewSheet` and active selection. */
+  readonly railState?: MessagesRailState | undefined
 }
 
 type Dialog =
@@ -79,23 +84,25 @@ const DETAILS_MAX = 520
 /** Page width below which the conversation rail stays collapsed to avatars. */
 const NARROW_PAGE = 900
 
-function LoadingShell({ t }: { readonly t: MessagesT }) {
+function LoadingShell({ t, hideRail = false }: { readonly t: MessagesT; readonly hideRail?: boolean }) {
   return (
     <div className={css.ms} aria-busy="true" role="status" aria-label={t('loadingMessages')}>
-      <aside className={css.rail}>
-        <div className={css.railHead}><h1><Skeleton width={56} height={18} delayMs={0} /></h1></div>
-        <div className={css.list}>
-          {Array.from({ length: 7 }, (_, index) => (
-            <div className={css.sk} key={index}>
-              <Skeleton width={32} height={32} radius={10} delayMs={0} />
-              <span className={`${css.grow} ${css.col} ${css.gap1}`}>
-                <Skeleton width={`${50 + (index % 3) * 14}%`} height={12} delayMs={0} />
-                <Skeleton width={`${70 - (index % 4) * 8}%`} height={10} delayMs={0} />
-              </span>
-            </div>
-          ))}
-        </div>
-      </aside>
+      {!hideRail && (
+        <aside className={css.rail}>
+          <div className={css.railHead}><h1><Skeleton width={56} height={18} delayMs={0} /></h1></div>
+          <div className={css.list}>
+            {Array.from({ length: 7 }, (_, index) => (
+              <div className={css.sk} key={index}>
+                <Skeleton width={32} height={32} radius={10} delayMs={0} />
+                <span className={`${css.grow} ${css.col} ${css.gap1}`}>
+                  <Skeleton width={`${50 + (index % 3) * 14}%`} height={12} delayMs={0} />
+                  <Skeleton width={`${70 - (index % 4) * 8}%`} height={10} delayMs={0} />
+                </span>
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
       <div className={css.thread}>
         <div className={css.th}>
           <Skeleton width={36} height={36} radius={11} delayMs={0} />
@@ -127,6 +134,7 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
 export function MessagesPage({
   t, self, useGroups, useMessages, usePeople, useInbox, useAllowances, usePlugins, useWorkSessions, useSpaceDefaultAutonomy,
   sessionT, onOpenAgentPermissions, onOpenWorkSession, onOpenLocalFile, onFocusChannel, act, reload, externalSources, cards,
+  useRailState, railState,
 }: MessagesPageProps) {
   const groupsView = useGroups(view => view)
   const messagesView = useMessages(view => view)
@@ -136,11 +144,16 @@ export function MessagesPage({
   const plugins = usePlugins === undefined ? [] : usePlugins(items => items)
   const workSessions = useWorkSessions === undefined ? [] : useWorkSessions(view => view.items)
   const spaceDefaultAutonomy = useSpaceDefaultAutonomy === undefined ? undefined : useSpaceDefaultAutonomy(mode => mode)
+  const railEmbeddedInSidebar = useRailState === undefined ? false : useRailState(state => state.mountedSidebarViewCount > 0)
   const agentNames = useMemo(
     () => new Map(peopleView.items.map(person => [person.id, person.name] as const)),
     [peopleView.items],
   )
   const [sel, setSel] = useState('')
+  const openNewSheet = useCallback((): void => {
+    if (railState !== undefined) railState.setNewSheetOpen(true)
+    else setSheet(true)
+  }, [railState])
   const [pendingAnchor, setPendingAnchor] = useState<{ readonly channelId: string; readonly messageId: string } | null>(null)
   const pendingAnchorRef = useRef<{ readonly channelId: string; readonly messageId: string } | null>(null)
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | undefined>(undefined)
@@ -148,6 +161,7 @@ export function MessagesPage({
   const [showScrollToLatest, setShowScrollToLatest] = useState(false)
   useEffect(() => onFocusChannel?.((channelId, options) => {
     setSel(channelId)
+    railState?.setSelectedChannelId(channelId)
     setDrawerOpen(false)
     setDialog(undefined)
     const messageId = options?.messageId?.trim()
@@ -160,7 +174,7 @@ export function MessagesPage({
       pendingAnchorRef.current = null
       setPendingAnchor(null)
     }
-  }), [onFocusChannel])
+  }), [onFocusChannel, railState])
   useEffect(() => () => {
     if (highlightTimerRef.current !== undefined) clearTimeout(highlightTimerRef.current)
   }, [])
@@ -333,7 +347,7 @@ export function MessagesPage({
       if (!(event.metaKey || event.ctrlKey)) return
       const key = event.key.toLowerCase()
       const current = keydownStateRef.current
-      if (key === 'n') { event.preventDefault(); setSheet(true) }
+      if (key === 'n') { event.preventDefault(); openNewSheet() }
       else if (key === 'f') {
         event.preventDefault()
         if (current.live !== undefined) {
@@ -359,10 +373,10 @@ export function MessagesPage({
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey) }
-  }, [])
+  }, [openNewSheet])
 
   const loading = (groupsView.status === 'idle' || groupsView.status === 'loading') && groupsView.items.length === 0
-  if (loading) return <LoadingShell t={t} />
+  if (loading) return <LoadingShell t={t} hideRail={railEmbeddedInSidebar} />
   if (groupsView.status === 'error' && groupsView.items.length === 0) {
     return (
       <div className={css.ms}>
@@ -410,13 +424,14 @@ export function MessagesPage({
   }
   const open = (id: string): void => {
     setSel(id)
+    railState?.setSelectedChannelId(id)
     setDrawerOpen(false)
     setThreadOf(undefined)
     setEditing(undefined)
     setDialog(undefined)
   }
   const created = (outcome: ActOutcome): void => { if (outcome.ok && typeof outcome.value === 'string') open(outcome.value) }
-  const sheetNode = sheet && (
+  const sheetNode = railState === undefined && sheet && (
     <NewSheet t={t} dir={dir} self={effectiveSelf} groups={groups} onClose={() => { setSheet(false) }}
       onCreate={(to, name, outcome) => {
         setSheet(false)
@@ -443,7 +458,7 @@ export function MessagesPage({
         <div className={css.msFill}>
           <EmptyState icon={<IconMessagesOutlineRegular size={20} />} title={t('noConversationsYet')}
             body={t('agentsLineUpHereLike')}
-            action={<Button variant="primary" icon={<IconNewChatOutlineRegular size={16} />} onClick={() => { setSheet(true) }}>{t('newMessage')}</Button>} />
+            action={<Button variant="primary" icon={<IconNewChatOutlineRegular size={16} />} onClick={openNewSheet}>{t('newMessage')}</Button>} />
         </div>
         {sheetNode}
       </div>
@@ -521,17 +536,20 @@ export function MessagesPage({
   const floorWaitingNames = effectiveFloorQueue === undefined ? [] : effectiveFloorQueue.waiting.map(id => dir.name(id))
   return (
     <div className={css.ms} ref={root}>
-      {drawerOpen && <div className={css.railScrim} onClick={() => { setDrawerOpen(false) }} aria-hidden="true" />}
-      <Rail t={t} dir={dir} self={effectiveSelf} groups={groups} lastByConv={lastByConv} selected={live.id} onSelect={open}
-        onNew={() => { setDrawerOpen(false); setSheet(true) }} searchRef={searchRef} drawerOpen={drawerOpen}
-        externalSources={externalSources} query={query} onQuery={setQuery} collapsed={railOff || narrow}
-        hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
+      {!railEmbeddedInSidebar && drawerOpen && <div className={css.railScrim} onClick={() => { setDrawerOpen(false) }} aria-hidden="true" />}
+      {!railEmbeddedInSidebar && (
+        <Rail t={t} dir={dir} self={effectiveSelf} groups={groups} lastByConv={lastByConv} selected={live.id} onSelect={open}
+          onNew={() => { setDrawerOpen(false); openNewSheet() }} searchRef={searchRef} drawerOpen={drawerOpen}
+          externalSources={externalSources} query={query} onQuery={setQuery} collapsed={railOff || narrow}
+          hideToggle={narrow} onToggle={() => { setRailOff(!railOff) }} />
+      )}
       <section className={css.thread} aria-label={peer === undefined ? live.name : dir.name(peer)}>
         <ThreadHeader t={t} dir={dir} self={effectiveSelf} group={live} detailsOpen={details} onDetails={() => { setDetails(!details) }}
           pinned={pins.length} onPins={() => { setDetails(true) }}
           searchOpen={dialog?.kind === 'search'}
           onSearch={() => { setDialog(prev => prev?.kind === 'search' ? undefined : { kind: 'search' }) }}
-          onSettings={() => { setDialog({ kind: 'settings' }) }} onOpenRail={() => { setDrawerOpen(true) }}
+          onSettings={() => { setDialog({ kind: 'settings' }) }}
+          onOpenRail={railEmbeddedInSidebar ? undefined : () => { setDrawerOpen(true) }}
           permissionControl={permissionControl} />
         {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
         {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}

@@ -165,12 +165,14 @@ export function apply(ctx: ClientContext): void {
   }
   const syncPanels = (): void => {
     const badgeIds = new Set(ctx.slots.entriesOfSlot('sidebar.panel.badge').map(({ options }) => options.id))
+    const viewIds = new Set(ctx.slots.entriesOfSlot('sidebar.panel.view').map(({ options }) => options.id))
     const registered = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
       // The list registration requires an id; StoredEntry erases the slot kind.
       const id = options.id as MainPanelId
       return {
         id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id,
         ...(badgeIds.has(id) ? { badge: true as const } : {}),
+        ...(viewIds.has(id) ? { hasView: true as const } : {}),
       }
     }).sort((a, b) => a.order - b.order)
     const next = arrangeNavigation(registered)
@@ -179,12 +181,14 @@ export function apply(ctx: ClientContext): void {
       const candidate = next[index] as SidebarPanelMetadata
       return panel.id === candidate.id && panel.order === candidate.order
         && panel.label === candidate.label && panel.badge === candidate.badge
+        && panel.hasView === candidate.hasView
     })) return
     panels.set(next)
   }
   ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
   ctx.effect(() => ctx.slots.subscribe('sidebar.navigation', syncNavIds), 'ui-sidebar: navigation section entries')
   ctx.effect(() => ctx.slots.subscribe('sidebar.panel.badge', syncPanels), 'ui-sidebar: panel attention counts')
+  ctx.effect(() => ctx.slots.subscribe('sidebar.panel.view', syncPanels), 'ui-sidebar: panel views')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
 
   const selectPanel: SidebarRootInjected['selectPanel'] = (id) => {
