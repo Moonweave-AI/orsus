@@ -24,7 +24,7 @@ function fixture(): string {
   for (const name of ON_DEMAND_BUNDLES) {
     const dir = directory(name)
     write(root, `${dir}/package.json`, {
-      name, type: 'module', version: '1.2.3', icon: './icon.svg', dsh: { bundle: { patch: './cordis.patch.yml' } },
+      name, type: 'module', version: '1.2.3', icon: './icon.svg', orsus: { bundle: { patch: './cordis.patch.yml' } },
       exports: { '.': './must-not-run.js', './package.json': './package.json', './locale/*.json': './locale/*.json' },
     })
     write(root, `${dir}/must-not-run.js`, "throw new Error('metadata must not evaluate a provider')")
@@ -59,7 +59,7 @@ describe('Official bundle catalog generation', () => {
     const root = fixture()
     const name = ON_DEMAND_BUNDLES[0]!
     if (kind === 'private') updateManifest(root, name, { private: true })
-    if (kind === 'not-bundle') updateManifest(root, name, { dsh: {} })
+    if (kind === 'not-bundle') updateManifest(root, name, { orsus: {} })
     if (kind === 'missing') rmSync(join(root, directory(name)), { recursive: true })
     if (kind === 'duplicate') write(root, 'packages/subagent/duplicate/package.json', { name })
     expect(() => generateOfficialBundleCatalog(root)).toThrow(/public DSH bundle|duplicate workspace/)

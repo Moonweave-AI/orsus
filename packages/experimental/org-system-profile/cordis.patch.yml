@@ -477,16 +477,6 @@
     - id: worktree
       name: '@moonweaveai/orsus-experimental-worktree'
 
-    - id: subagent-claude-code
-      name: '@moonweaveai/orsus-subagent-claude-code'
-      config:
-        forwardApprovals: true
-
-    - id: subagent-codex
-      name: '@moonweaveai/orsus-subagent-codex'
-      config:
-        forwardApprovals: true
-
     - id: subagent-acp-opencode
       name: '@moonweaveai/orsus-subagent-acp'
       config:
