@@ -262,6 +262,7 @@ function summarizeRetainSources(
 }
 
 type DurableRetainCheckpointField = 'seq_start' | 'seq_end' | 'prepared_plan' | 'prepared_scope_epoch'
+  | 'reservation_owner' | 'reservation_expires_at'
   | 'unresolved_transition_count' | 'window_unresolved_transition_count' | 'completed_source_receipt' | 'completed_source_summary'
 
 interface RetainCheckpointDbRow extends Omit<RetainCheckpoint, DurableRetainCheckpointField> {
@@ -269,6 +270,8 @@ interface RetainCheckpointDbRow extends Omit<RetainCheckpoint, DurableRetainChec
   readonly seq_end: string
   readonly prepared_plan: string | null
   readonly prepared_scope_epoch: string | null
+  readonly reservation_owner: string | null
+  readonly reservation_expires_at: Date | null
   readonly unresolved_transition_count: string | null
   readonly window_unresolved_transition_count: string | null
   readonly source_receipt_json: unknown
@@ -283,7 +286,8 @@ async function readRetainCheckpoint(
 ): Promise<RetainCheckpoint | null> {
   const result = await client.query<RetainCheckpointDbRow>(
     `SELECT c.tenant_id, c.namespace, c.session_id, c.seq_start, c.seq_end, c.passage_target_tokens, c.passage_max_tokens,
-            c.prepared_plan, c.prepared_scope_epoch, c.unresolved_transition_count, c.window_unresolved_transition_count,
+            c.prepared_plan, c.prepared_scope_epoch, c.reservation_owner, c.reservation_expires_at,
+            c.unresolved_transition_count, c.window_unresolved_transition_count,
             c.completed_memcell_ids, r.receipt_json AS source_receipt_json,
             CASE WHEN c.source_summary_epoch = s.deletion_epoch THEN c.source_summary_json END AS visible_source_summary
      FROM memory.retain_checkpoints c
@@ -298,7 +302,9 @@ async function readRetainCheckpoint(
   const row = result.rows[0]
   if (row === undefined) return null
   const {
-    prepared_plan: plan, prepared_scope_epoch: planEpoch, unresolved_transition_count: unresolvedCount,
+    prepared_plan: plan, prepared_scope_epoch: planEpoch,
+    reservation_owner: reservationOwner, reservation_expires_at: reservationExpiresAt,
+    unresolved_transition_count: unresolvedCount,
     window_unresolved_transition_count: unresolvedWindowCount, source_receipt_json: encodedReceipt,
     visible_source_summary: summary, ...checkpoint
   } = row
@@ -315,6 +321,235 @@ async function readRetainCheckpoint(
     ...(unresolvedCount === null ? {} : { unresolved_transition_count: parsePgInt(unresolvedCount) }),
     ...(unresolvedWindowCount === null ? {} : { window_unresolved_transition_count: parsePgInt(unresolvedWindowCount) }),
     ...(plan === null || planEpoch === null ? {} : { prepared_plan: plan, prepared_scope_epoch: parsePgInt(planEpoch) }),
+    ...(reservationOwner === null ? {} : { reservation_owner: reservationOwner }),
+    ...(reservationExpiresAt === null ? {} : { reservation_expires_at: reservationExpiresAt.toISOString() }),
+  }
+}
+
+/**
+ * Save or complete a Retain checkpoint inside an active transaction, enforcing scope epoch,
+ * cancelled-interval gap checks, attempt-scoped reservation ownership, and source receipt coverage.
+ * @param client - Active transactional `PoolClient`.
+ * @param tenantId - Tenant identifier.
+ * @param checkpoint - Source interval, optional reservation lease, and optional completion IDs/receipt.
+ * @param expectedEpoch - Deletion epoch sampled before selecting source observations.
+ * @param sourceIds - Participating observation IDs.
+ * @param expectedAclVersion - Optional ACL snapshot fence.
+ * @param options - Caller flags (`skipScopeLock` when caller already holds `scope_state FOR UPDATE`, and `reservationToken`).
+ * @returns Authoritative checkpoint row.
+ */
+export async function saveRetainCheckpointInTx(
+  client: PoolClient,
+  tenantId: string,
+  checkpoint: RetainCheckpoint,
+  expectedEpoch: number,
+  sourceIds: readonly string[],
+  expectedAclVersion?: number,
+  options?: { readonly skipScopeLock?: boolean; readonly reservationToken?: string | undefined },
+): Promise<RetainCheckpoint> {
+  const { namespace, session_id: sessionId } = checkpoint
+  if (options?.skipScopeLock !== true) {
+    const [scope] = await lockScopeStates(client, tenantId, [namespace], 'update')
+    if (scope?.deletionEpoch !== expectedEpoch
+      || (expectedAclVersion !== undefined && scope.aclVersion !== expectedAclVersion)) {
+      throw new DeletionEpochConflictError('Retain checkpoint scope changed', { scopeId: namespace })
+    }
+  }
+  const revoked = await client.query(
+    `SELECT 1 FROM memory.tombstones
+     WHERE tenant_id = $1 AND (
+       (target_type = 'observation' AND target_id = ANY($2::text[]))
+       OR (target_type = 'scope' AND scope_id = $3)
+     )
+     LIMIT 1`,
+    [tenantId, sourceIds, namespace],
+  )
+  if (revoked.rows.length > 0) {
+    throw new DeletionEpochConflictError('Retain checkpoint sources changed', { scopeId: namespace })
+  }
+  await lockAdvisoryKeys(client, 'session', [JSON.stringify([tenantId, namespace, sessionId])])
+  const previous = await readRetainCheckpoint(client, tenantId, namespace, sessionId)
+  const isInitialPlan = previous === null && checkpoint.completed_memcell_ids === null && checkpoint.prepared_plan !== undefined
+  const updating = !isInitialPlan && (checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined)
+  const hasUncancelledInRange = async (
+    rangeStart: number,
+    rangeEnd: number,
+    excludeStart?: number,
+    excludeEnd?: number,
+  ): Promise<boolean> => {
+    if (rangeStart > rangeEnd) return false
+    const res = await client.query(
+      `SELECT 1 FROM memory.observations o
+       WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
+         AND o.seq BETWEEN $4 AND $5
+         AND ($6::bigint IS NULL OR o.seq < $6 OR o.seq > $7)
+         AND o.retention_status IN ('active', 'archived')
+         AND NOT EXISTS (
+           SELECT 1 FROM memory.jobs j
+           WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
+             AND j.job_type = 'segment' AND j.status = 'cancelled'
+             AND j.idempotency_key = 'retain:' || o.observation_id
+         )
+       LIMIT 1`,
+      [tenantId, namespace, sessionId, rangeStart, rangeEnd, excludeStart ?? null, excludeEnd ?? null],
+    )
+    return res.rows.length > 0
+  }
+  const previousIntervalCancelled = previous !== null
+    && previous.completed_memcell_ids === null
+    && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+    && (await client.query(
+      `SELECT 1 FROM memory.observations o
+       WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
+         AND o.seq BETWEEN $4 AND $5
+         AND (
+           o.retention_status NOT IN ('active', 'archived')
+           OR EXISTS (
+             SELECT 1 FROM memory.jobs j
+             WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
+               AND j.job_type = 'segment' AND j.status = 'cancelled'
+               AND j.idempotency_key = 'retain:' || o.observation_id
+           )
+         )
+       LIMIT 1`,
+      [tenantId, namespace, sessionId, previous.seq_start, previous.seq_end],
+    )).rows.length > 0
+  const validCancelledTransition = previous !== null && previousIntervalCancelled && (
+    checkpoint.completed_memcell_ids !== null
+      ? checkpoint.seq_start >= previous.seq_start
+        && checkpoint.seq_end <= previous.seq_end
+        && !(await hasUncancelledInRange(previous.seq_start, previous.seq_end, checkpoint.seq_start, checkpoint.seq_end))
+      : checkpoint.seq_start >= previous.seq_start
+        && !(await hasUncancelledInRange(previous.seq_start, checkpoint.seq_start - 1))
+  )
+  const sameIncompleteBounds = previous !== null
+    && previous.completed_memcell_ids === null
+    && !validCancelledTransition
+    && previous.seq_start === checkpoint.seq_start
+    && previous.seq_end === checkpoint.seq_end
+  const reqOwner = checkpoint.completed_memcell_ids === null
+    ? checkpoint.reservation_owner
+    : (options?.reservationToken ?? checkpoint.reservation_owner)
+  const prevOwner = previous?.reservation_owner
+  const prevExpiresMs = previous?.reservation_expires_at === undefined ? Number.NaN : Date.parse(previous.reservation_expires_at)
+  const prevOwnerExpired = Number.isFinite(prevExpiresMs) && prevExpiresMs <= Date.now()
+  let reclaimingOrClaiming = false
+  if (sameIncompleteBounds && checkpoint.completed_memcell_ids === null) {
+    if (prevOwner !== undefined && prevOwner !== reqOwner) {
+      if (prevOwnerExpired && reqOwner !== undefined) {
+        reclaimingOrClaiming = true
+      } else {
+        throw new ConflictError('Retain checkpoint reservation is held by another active writer', {
+          sessionId,
+          seqStart: previous.seq_start,
+          seqEnd: previous.seq_end,
+        })
+      }
+    } else if (prevOwner === undefined && reqOwner !== undefined) {
+      reclaimingOrClaiming = true
+    }
+  }
+  if (updating) {
+    if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+      && !validCancelledTransition) {
+      throw new ConflictError('Retain checkpoint has advanced')
+    }
+    if (checkpoint.completed_memcell_ids !== null && sameIncompleteBounds && prevOwner !== undefined && prevOwner !== reqOwner) {
+      throw new ConflictError('Retain checkpoint reservation ownership changed before completion', {
+        sessionId,
+        seqStart: previous.seq_start,
+        seqEnd: previous.seq_end,
+      })
+    }
+    if (!validCancelledTransition && !reclaimingOrClaiming
+      && (previous.completed_memcell_ids !== null
+        || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === expectedEpoch))) {
+      return previous
+    }
+  } else if (previous !== null && !validCancelledTransition && !reclaimingOrClaiming
+    && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
+    return previous
+  }
+  const sourceReceipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
+  if (sourceReceipt !== undefined) {
+    if (!isRetainWindowSourceReceipt(sourceReceipt) || sourceReceipt.seq_start !== checkpoint.seq_start
+      || sourceReceipt.seq_end !== checkpoint.seq_end) {
+      throw new ValidationError('Retain source receipt does not match the completed interval')
+    }
+    const authored = await client.query<{ observation_id: string; seq: string }>(
+      `SELECT o.observation_id, o.seq FROM memory.observations o
+       WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
+         AND o.seq BETWEEN $4 AND $5 AND o.retention_status IN ('active', 'archived')
+         AND NOT EXISTS (
+           SELECT 1 FROM memory.jobs j
+           WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
+             AND j.job_type = 'segment' AND j.status = 'cancelled'
+             AND j.idempotency_key = 'retain:' || o.observation_id
+         )
+       ORDER BY o.seq`,
+      [tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end],
+    )
+    const fenced = new Set(sourceIds)
+    if (fenced.size !== sourceIds.length || authored.rows.length !== fenced.size
+      || authored.rows.length !== sourceReceipt.source_dispositions.length
+      || authored.rows.some((row, index) =>
+        !fenced.has(row.observation_id) || sourceReceipt.source_dispositions[index]?.sequence !== parsePgInt(row.seq))) {
+      throw new ValidationError('Retain source receipt must cover exactly the fenced observations in the completed interval')
+    }
+    await client.query(
+      `INSERT INTO memory.retain_window_source_receipts (tenant_id, namespace, session_id, scope_epoch, seq_start, seq_end, receipt_json)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+      [tenantId, namespace, sessionId, expectedEpoch, sourceReceipt.seq_start, sourceReceipt.seq_end,
+        JSON.stringify(copyRetainWindowSourceReceipt(sourceReceipt))],
+    )
+  }
+  const summary = checkpoint.completed_memcell_ids === null ? previous?.completed_source_summary : summarizeRetainSources(
+    previous?.completed_source_summary, sourceReceipt, checkpoint.seq_start, checkpoint.seq_end,
+  )
+  const plan = checkpoint.completed_memcell_ids !== null
+    ? undefined
+    : (checkpoint.prepared_plan === undefined && reclaimingOrClaiming
+      && previous !== null && previous.prepared_scope_epoch === expectedEpoch
+      ? previous.prepared_plan
+      : checkpoint.prepared_plan)
+  const reservationOwner = checkpoint.completed_memcell_ids === null ? (checkpoint.reservation_owner ?? null) : null
+  const reservationExpiresAt = checkpoint.completed_memcell_ids === null ? (checkpoint.reservation_expires_at ?? null) : null
+  const previousCount = previous?.unresolved_transition_count
+  const requestedCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.unresolved_transition_count
+  const unresolvedCount = requestedCount === undefined ? previousCount : Math.max(previousCount ?? 0, requestedCount)
+  const unresolvedWindowCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.window_unresolved_transition_count
+  await client.query(
+    `INSERT INTO memory.retain_checkpoints (
+       tenant_id, namespace, session_id, seq_start, seq_end, passage_target_tokens, passage_max_tokens, completed_memcell_ids,
+       prepared_plan, prepared_scope_epoch, reservation_owner, reservation_expires_at,
+       unresolved_transition_count, window_unresolved_transition_count, source_summary_json, source_summary_epoch
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10, $11, $12::timestamptz, $13, $14, $15::jsonb, $16)
+     ON CONFLICT (tenant_id, namespace, session_id) DO UPDATE SET
+       seq_start = excluded.seq_start, seq_end = excluded.seq_end,
+       passage_target_tokens = excluded.passage_target_tokens, passage_max_tokens = excluded.passage_max_tokens,
+       completed_memcell_ids = excluded.completed_memcell_ids, prepared_plan = excluded.prepared_plan,
+       prepared_scope_epoch = excluded.prepared_scope_epoch,
+       reservation_owner = excluded.reservation_owner, reservation_expires_at = excluded.reservation_expires_at,
+       unresolved_transition_count = excluded.unresolved_transition_count,
+       window_unresolved_transition_count = excluded.window_unresolved_transition_count,
+       source_summary_json = excluded.source_summary_json, source_summary_epoch = excluded.source_summary_epoch`,
+    [
+      tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end,
+      checkpoint.passage_target_tokens, checkpoint.passage_max_tokens, checkpoint.completed_memcell_ids,
+      plan ?? null, plan === undefined ? null : expectedEpoch, reservationOwner, reservationExpiresAt,
+      unresolvedCount ?? null, unresolvedWindowCount ?? null,
+      summary === undefined ? null : JSON.stringify(summary), summary === undefined ? null : expectedEpoch,
+    ],
+  )
+  return {
+    ...checkpoint, tenant_id: tenantId, prepared_plan: plan,
+    prepared_scope_epoch: plan === undefined ? undefined : expectedEpoch,
+    reservation_owner: reservationOwner ?? undefined,
+    reservation_expires_at: reservationExpiresAt ?? undefined,
+    unresolved_transition_count: unresolvedCount,
+    window_unresolved_transition_count: unresolvedWindowCount,
+    completed_source_summary: summary,
+    completed_source_receipt: sourceReceipt === undefined ? undefined : copyRetainWindowSourceReceipt(sourceReceipt),
   }
 }
 
@@ -650,166 +885,8 @@ export class MemCellAndMentalModelRepository {
     sourceIds: readonly string[],
     expectedAclVersion?: number,
   ): Promise<RetainCheckpoint> {
-    const { namespace, session_id: sessionId } = checkpoint
-    return this.#conn.withTenantTransaction(ctx, async (client) => {
-      const [scope] = await lockScopeStates(client, ctx.tenantId, [namespace], 'share')
-      if (scope?.deletionEpoch !== expectedEpoch
-        || (expectedAclVersion !== undefined && scope.aclVersion !== expectedAclVersion)) {
-        throw new DeletionEpochConflictError('Retain checkpoint scope changed', { scopeId: namespace })
-      }
-      const revoked = await client.query(
-        `SELECT 1 FROM memory.tombstones
-         WHERE tenant_id = $1 AND (
-           (target_type = 'observation' AND target_id = ANY($2::text[]))
-           OR (target_type = 'scope' AND scope_id = $3)
-         )
-         LIMIT 1`,
-        [ctx.tenantId, sourceIds, namespace],
-      )
-      if (revoked.rows.length > 0) {
-        throw new DeletionEpochConflictError('Retain checkpoint sources changed', { scopeId: namespace })
-      }
-      await lockAdvisoryKeys(client, 'session', [JSON.stringify([ctx.tenantId, namespace, sessionId])])
-      const previous = await readRetainCheckpoint(client, ctx.tenantId, namespace, sessionId)
-      const isInitialPlan = previous === null && checkpoint.completed_memcell_ids === null && checkpoint.prepared_plan !== undefined
-      const updating = !isInitialPlan && (checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined)
-      const hasUncancelledInRange = async (
-        rangeStart: number,
-        rangeEnd: number,
-        excludeStart?: number,
-        excludeEnd?: number,
-      ): Promise<boolean> => {
-        if (rangeStart > rangeEnd) return false
-        const res = await client.query(
-          `SELECT 1 FROM memory.observations o
-           WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
-             AND o.seq BETWEEN $4 AND $5
-             AND ($6::bigint IS NULL OR o.seq < $6 OR o.seq > $7)
-             AND o.retention_status IN ('active', 'archived')
-             AND NOT EXISTS (
-               SELECT 1 FROM memory.jobs j
-               WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
-                 AND j.job_type = 'segment' AND j.status = 'cancelled'
-                 AND j.idempotency_key = 'retain:' || o.observation_id
-             )
-           LIMIT 1`,
-          [ctx.tenantId, namespace, sessionId, rangeStart, rangeEnd, excludeStart ?? null, excludeEnd ?? null],
-        )
-        return res.rows.length > 0
-      }
-      const previousIntervalCancelled = previous !== null
-        && previous.completed_memcell_ids === null
-        && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
-        && (await client.query(
-          `SELECT 1 FROM memory.observations o
-           WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
-             AND o.seq BETWEEN $4 AND $5
-             AND (
-               o.retention_status NOT IN ('active', 'archived')
-               OR EXISTS (
-                 SELECT 1 FROM memory.jobs j
-                 WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
-                   AND j.job_type = 'segment' AND j.status = 'cancelled'
-                   AND j.idempotency_key = 'retain:' || o.observation_id
-               )
-             )
-           LIMIT 1`,
-          [ctx.tenantId, namespace, sessionId, previous.seq_start, previous.seq_end],
-        )).rows.length > 0
-      const validCancelledTransition = previous !== null && previousIntervalCancelled && (
-        checkpoint.completed_memcell_ids !== null
-          ? checkpoint.seq_start >= previous.seq_start
-            && checkpoint.seq_end <= previous.seq_end
-            && !(await hasUncancelledInRange(previous.seq_start, previous.seq_end, checkpoint.seq_start, checkpoint.seq_end))
-          : checkpoint.seq_start >= previous.seq_start
-            && !(await hasUncancelledInRange(previous.seq_start, Math.min(previous.seq_end, checkpoint.seq_start - 1)))
-            && (checkpoint.seq_start <= previous.seq_end
-              || !(await hasUncancelledInRange(previous.seq_start, previous.seq_end)))
-      )
-      if (updating) {
-        if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
-          && !validCancelledTransition) {
-          throw new ConflictError('Retain checkpoint has advanced')
-        }
-        if (!validCancelledTransition
-          && (previous.completed_memcell_ids !== null
-            || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === expectedEpoch))) {
-          return previous
-        }
-      } else if (previous !== null && !validCancelledTransition
-        && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
-        return previous
-      }
-      const sourceReceipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
-      if (sourceReceipt !== undefined) {
-        if (!isRetainWindowSourceReceipt(sourceReceipt) || sourceReceipt.seq_start !== checkpoint.seq_start
-          || sourceReceipt.seq_end !== checkpoint.seq_end) {
-          throw new ValidationError('Retain source receipt does not match the completed interval')
-        }
-        const authored = await client.query<{ observation_id: string; seq: string }>(
-          `SELECT o.observation_id, o.seq FROM memory.observations o
-           WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
-             AND o.seq BETWEEN $4 AND $5 AND o.retention_status IN ('active', 'archived')
-             AND NOT EXISTS (
-               SELECT 1 FROM memory.jobs j
-               WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
-                 AND j.job_type = 'segment' AND j.status = 'cancelled'
-                 AND j.idempotency_key = 'retain:' || o.observation_id
-             )
-           ORDER BY o.seq`,
-          [ctx.tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end],
-        )
-        const fenced = new Set(sourceIds)
-        if (fenced.size !== sourceIds.length || authored.rows.length !== fenced.size
-          || authored.rows.length !== sourceReceipt.source_dispositions.length
-          || authored.rows.some((row, index) =>
-            !fenced.has(row.observation_id) || sourceReceipt.source_dispositions[index]?.sequence !== parsePgInt(row.seq))) {
-          throw new ValidationError('Retain source receipt must cover exactly the fenced observations in the completed interval')
-        }
-        await client.query(
-          `INSERT INTO memory.retain_window_source_receipts (tenant_id, namespace, session_id, scope_epoch, seq_start, seq_end, receipt_json)
-           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
-          [ctx.tenantId, namespace, sessionId, expectedEpoch, sourceReceipt.seq_start, sourceReceipt.seq_end,
-            JSON.stringify(copyRetainWindowSourceReceipt(sourceReceipt))],
-        )
-      }
-      const summary = checkpoint.completed_memcell_ids === null ? previous?.completed_source_summary : summarizeRetainSources(
-        previous?.completed_source_summary, sourceReceipt, checkpoint.seq_start, checkpoint.seq_end,
-      )
-      const plan = checkpoint.completed_memcell_ids === null ? checkpoint.prepared_plan : undefined
-      const previousCount = previous?.unresolved_transition_count
-      const requestedCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.unresolved_transition_count
-      const unresolvedCount = requestedCount === undefined ? previousCount : Math.max(previousCount ?? 0, requestedCount)
-      const unresolvedWindowCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.window_unresolved_transition_count
-      await client.query(
-        `INSERT INTO memory.retain_checkpoints (
-           tenant_id, namespace, session_id, seq_start, seq_end, passage_target_tokens, passage_max_tokens, completed_memcell_ids, prepared_plan, prepared_scope_epoch, unresolved_transition_count,
-           window_unresolved_transition_count, source_summary_json, source_summary_epoch
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10, $11, $12, $13::jsonb, $14)
-         ON CONFLICT (tenant_id, namespace, session_id) DO UPDATE SET
-           seq_start = excluded.seq_start, seq_end = excluded.seq_end,
-           passage_target_tokens = excluded.passage_target_tokens, passage_max_tokens = excluded.passage_max_tokens,
-           completed_memcell_ids = excluded.completed_memcell_ids, prepared_plan = excluded.prepared_plan,
-           prepared_scope_epoch = excluded.prepared_scope_epoch,
-           unresolved_transition_count = excluded.unresolved_transition_count,
-           window_unresolved_transition_count = excluded.window_unresolved_transition_count,
-           source_summary_json = excluded.source_summary_json, source_summary_epoch = excluded.source_summary_epoch`,
-        [
-          ctx.tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end,
-          checkpoint.passage_target_tokens, checkpoint.passage_max_tokens, checkpoint.completed_memcell_ids,
-          plan ?? null, plan === undefined ? null : expectedEpoch, unresolvedCount ?? null, unresolvedWindowCount ?? null,
-          summary === undefined ? null : JSON.stringify(summary), summary === undefined ? null : expectedEpoch,
-        ],
-      )
-      return {
-        ...checkpoint, tenant_id: ctx.tenantId, prepared_plan: plan,
-        prepared_scope_epoch: plan === undefined ? undefined : expectedEpoch,
-        unresolved_transition_count: unresolvedCount,
-        window_unresolved_transition_count: unresolvedWindowCount,
-        completed_source_summary: summary,
-        completed_source_receipt: sourceReceipt === undefined ? undefined : copyRetainWindowSourceReceipt(sourceReceipt),
-      }
-    })
+    return this.#conn.withTenantTransaction(ctx, client =>
+      saveRetainCheckpointInTx(client, ctx.tenantId, checkpoint, expectedEpoch, sourceIds, expectedAclVersion))
   }
 
   /**

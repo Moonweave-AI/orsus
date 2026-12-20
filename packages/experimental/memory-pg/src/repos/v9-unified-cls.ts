@@ -32,6 +32,7 @@ import type {
   RetainWindowSourceReceipt,
   TenantContext,
 } from '../types.ts'
+import { saveRetainCheckpointInTx } from './v3-memcells.ts'
 
 /** Memory scale identifier matching `@moonweaveai/orsus-experimental-memory-embedded`. */
 export type PgV9Granularity = 'source_unit' | 'episode' | 'assertion' | 'synthesis'
@@ -698,6 +699,7 @@ export async function findLiveV9NodesInTx(
            AND NOT EXISTS (
              SELECT 1 FROM memory.v9_tombstones vt
              WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = $2
+               AND (vt.target_revision IS NULL OR vt.target_revision = $3)
            )`,
         [tenantId, objId, rev],
       )
@@ -768,19 +770,30 @@ export async function purgeV9ClosureInTx(
      WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND retention_status <> 'purged'`,
     [tenantId, [...scopeIds]],
   )
+  const epTombRes = epRows.rows.length === 0
+    ? { rows: [] as { target_id: string }[] }
+    : await client.query<{ target_id: string }>(
+      `SELECT target_id FROM memory.v9_tombstones
+       WHERE tenant_id = $1 AND target_type = 'v9_episode' AND target_id = ANY($2::text[])`,
+      [tenantId, epRows.rows.map(r => r.episode_id)],
+    )
+  const tombstonedEpisodes = new Set(epTombRes.rows.map(r => r.target_id))
   const emptyPgSupportGroups: readonly (readonly PgV9SourceRef[])[] = []
   for (const row of epRows.rows) {
+    const alreadyTombstoned = tombstonedEpisodes.has(row.episode_id)
     const groups = parsePgSupportGroups(row.support_groups_json)
-    const status = deletedScopeSet.has(row.namespace)
+    const status = deletedScopeSet.has(row.namespace) || alreadyTombstoned
       ? { alive: false, survivingGroups: emptyPgSupportGroups, changed: true }
       : await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)
     if (!status.alive) {
-      const ep = epochByScope.get(row.namespace) ?? 1
-      await client.query(
-        `INSERT INTO memory.v9_tombstones (tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch)
-         VALUES ($1, $2, $3, 'v9_episode', $4, $5) ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
-        [tenantId, mintId('tmb'), row.namespace, row.episode_id, ep],
-      )
+      if (!alreadyTombstoned) {
+        const ep = epochByScope.get(row.namespace) ?? 1
+        await client.query(
+          `INSERT INTO memory.v9_tombstones (tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch)
+           VALUES ($1, $2, $3, 'v9_episode', $4, $5) ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+          [tenantId, mintId('tmb'), row.namespace, row.episode_id, ep],
+        )
+      }
       await client.query(
         'DELETE FROM memory.v9_episode_embeddings WHERE tenant_id = $1 AND episode_id = $2',
         [tenantId, row.episode_id],
@@ -807,18 +820,38 @@ export async function purgeV9ClosureInTx(
      WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND retention_status <> 'purged'`,
     [tenantId, [...scopeIds]],
   )
+  const synTombRes = synRows.rows.length === 0
+    ? { rows: [] as { target_id: string; target_revision: string | null }[] }
+    : await client.query<{ target_id: string; target_revision: string | null }>(
+      `SELECT target_id, target_revision::text AS target_revision FROM memory.v9_tombstones
+       WHERE tenant_id = $1 AND target_type = 'v9_synthesis' AND target_id = ANY($2::text[])`,
+      [tenantId, [...new Set(synRows.rows.map(r => r.synthesis_id))]],
+    )
+  const tombstonedSyntheses = new Map<string, { allRevs: boolean; revs: Set<number> }>()
+  for (const row of synTombRes.rows) {
+    const entry = tombstonedSyntheses.get(row.target_id) ?? { allRevs: false, revs: new Set<number>() }
+    if (row.target_revision === null) entry.allRevs = true
+    else entry.revs.add(parsePgInt(row.target_revision))
+    tombstonedSyntheses.set(row.target_id, entry)
+  }
   for (const row of synRows.rows) {
+    const tomb = tombstonedSyntheses.get(row.synthesis_id)
+    const alreadyTombstoned = tomb !== undefined && (tomb.allRevs || tomb.revs.has(row.revision))
     const groups = parsePgSupportGroups(row.support_groups_json)
-    const status = deletedScopeSet.has(row.namespace)
+    const status = deletedScopeSet.has(row.namespace) || alreadyTombstoned
       ? { alive: false, survivingGroups: emptyPgSupportGroups, changed: true }
       : await evaluateSupportGroupsAliveInTx(client, tenantId, row.namespace, groups)
     if (!status.alive) {
-      const ep = epochByScope.get(row.namespace) ?? 1
-      await client.query(
-        `INSERT INTO memory.v9_tombstones (tenant_id, tombstone_id, scope_id, target_type, target_id, deletion_epoch)
-         VALUES ($1, $2, $3, 'v9_synthesis', $4, $5) ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
-        [tenantId, mintId('tmb'), row.namespace, row.synthesis_id, ep],
-      )
+      if (!alreadyTombstoned) {
+        const ep = epochByScope.get(row.namespace) ?? 1
+        const targetRevision = deletedScopeSet.has(row.namespace) ? null : row.revision
+        await client.query(
+          `INSERT INTO memory.v9_tombstones (
+             tenant_id, tombstone_id, scope_id, target_type, target_id, target_revision, deletion_epoch
+           ) VALUES ($1, $2, $3, 'v9_synthesis', $4, $5, $6) ON CONFLICT (tenant_id, tombstone_id) DO NOTHING`,
+          [tenantId, mintId('tmb'), row.namespace, row.synthesis_id, targetRevision, ep],
+        )
+      }
       await client.query(
         'DELETE FROM memory.v9_synthesis_embeddings WHERE tenant_id = $1 AND synthesis_id = $2 AND revision = $3',
         [tenantId, row.synthesis_id, row.revision],
@@ -911,15 +944,17 @@ export class V9UnifiedClsRepository {
         throw new DeletionEpochConflictError('A source observation or scope was tombstoned before commit')
       }
       if (input.sourceObservationIds.length > 0) {
+        // Lock Order Step 2: lock matching segment jobs sorted by job_id ASC until COMMIT so concurrent cancel cannot slip in.
         const cancelledKeys = input.sourceObservationIds.map(id => `retain:${id}`)
-        const cancelledRes = await client.query(
-          `SELECT 1 FROM memory.jobs
-           WHERE tenant_id = $1 AND scope_id = $2 AND job_type = 'segment' AND status = 'cancelled'
+        const cancelledRes = await client.query<{ status: string }>(
+          `SELECT status FROM memory.jobs
+           WHERE tenant_id = $1 AND scope_id = $2 AND job_type = 'segment'
              AND idempotency_key = ANY($3::text[])
-           LIMIT 1`,
+           ORDER BY job_id ASC
+           FOR UPDATE`,
           [ctx.tenantId, input.namespace, cancelledKeys],
         )
-        if (cancelledRes.rows.length > 0) {
+        if (cancelledRes.rows.some(r => r.status === 'cancelled')) {
           throw new DeletionEpochConflictError('A source observation Retain job was cancelled before commit')
         }
       }
@@ -1564,6 +1599,34 @@ export class V9UnifiedClsRepository {
         })
       }
 
+      const completedCheckpoint = input.checkpointCompletion === undefined
+        ? undefined
+        : await saveRetainCheckpointInTx(
+          client,
+          ctx.tenantId,
+          {
+            tenant_id: ctx.tenantId,
+            namespace: input.namespace,
+            session_id: input.checkpointCompletion.sessionId,
+            seq_start: input.checkpointCompletion.seqStart,
+            seq_end: input.checkpointCompletion.seqEnd,
+            passage_target_tokens: input.checkpointCompletion.passageTargetTokens,
+            passage_max_tokens: input.checkpointCompletion.passageMaxTokens,
+            completed_memcell_ids: episodes.map(ep => ep.episodeId),
+            completed_source_receipt: input.checkpointCompletion.sourceReceipt,
+            ...(input.checkpointCompletion.unresolvedTransitionCount === undefined
+              ? {}
+              : { unresolved_transition_count: input.checkpointCompletion.unresolvedTransitionCount }),
+            ...(input.checkpointCompletion.windowUnresolvedTransitionCount === undefined
+              ? {}
+              : { window_unresolved_transition_count: input.checkpointCompletion.windowUnresolvedTransitionCount }),
+          },
+          input.expectedScopeEpoch,
+          input.sourceObservationIds,
+          input.expectedAclVersion,
+          { skipScopeLock: true, reservationToken: input.checkpointCompletion.reservationToken },
+        )
+
       return {
         episodes,
         addedFactIds,
@@ -1575,6 +1638,9 @@ export class V9UnifiedClsRepository {
         incidencesClosed,
         passagesSuperseded,
         synthesesMarkedDirty,
+        ...(completedCheckpoint?.completed_source_summary === undefined
+          ? {}
+          : { completedSourceSummary: completedCheckpoint.completed_source_summary }),
       }
     })
   }
@@ -1847,7 +1913,7 @@ export class V9UnifiedClsRepository {
              AND s.recorded_from <= $6::timestamptz AND (s.recorded_to IS NULL OR $6::timestamptz < s.recorded_to)
              AND ($7::timestamptz IS NULL OR s.valid_from <= $7::timestamptz)
              AND ($8::timestamptz IS NULL OR s.valid_to IS NULL OR $8::timestamptz < s.valid_to)
-             AND NOT EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
+             AND NOT EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))
              AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = $1 AND t.target_type = 'scope' AND t.scope_id = s.namespace)
            ORDER BY score DESC LIMIT $9`,
           [
@@ -1885,6 +1951,7 @@ export class V9UnifiedClsRepository {
             embedding: parsePgVectorText(r.vector_text),
             rawScore: r.score,
             rank: 0,
+            trust: parsePgV9Trust(r.trust),
           })
         }
       }
@@ -2318,6 +2385,10 @@ export class V9UnifiedClsRepository {
                 recorded_from, recorded_to, narrative_text, support_groups_json, community_key, content_sha256
          FROM memory.v9_episodes
          WHERE tenant_id = $1 AND namespace = $2 AND retention_status = 'active' AND valid_to IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM memory.v9_tombstones vt
+             WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_episode' AND vt.target_id = episode_id
+           )
          ORDER BY valid_from ASC, seq_start ASC`,
         [ctx.tenantId, namespace],
       )
@@ -2593,6 +2664,11 @@ export class V9UnifiedClsRepository {
        WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND retention_status = 'active' AND is_latest
          AND ($3::text IS NULL OR community_key = $3)
          AND ($4::boolean IS NOT TRUE OR dirty)
+         AND NOT EXISTS (
+           SELECT 1 FROM memory.v9_tombstones vt
+           WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = synthesis_id
+             AND (vt.target_revision IS NULL OR vt.target_revision = revision)
+         )
        ORDER BY recorded_from DESC, synthesis_id ASC`,
       [tenantId, [...namespaces], communityKey ?? null, dirtyOnly ?? false],
     )
@@ -2638,9 +2714,13 @@ export class V9UnifiedClsRepository {
       const objId = m[2]
       const rev = Number(m[3])
       if (prefix === undefined || objId === undefined || !Number.isSafeInteger(rev)) continue
-      if (prefix === 'L0') l0Ids.push(objId)
-      else if (prefix === 'L1') l1Ids.push(objId)
-      else if (prefix === 'L2' || prefix === 'F') l2Pairs.push({ factId: objId, rev, nodeId: nid })
+      if (prefix === 'L0') {
+        if (rev !== 1) continue
+        l0Ids.push(objId)
+      } else if (prefix === 'L1') {
+        if (rev !== 1) continue
+        l1Ids.push(objId)
+      } else if (prefix === 'L2' || prefix === 'F') l2Pairs.push({ factId: objId, rev, nodeId: nid })
       else l3Pairs.push({ synthesisId: objId, rev, nodeId: nid })
     }
 
@@ -2835,7 +2915,7 @@ export class V9UnifiedClsRepository {
            AND se.revision = s.revision AND se.embedding_space_id = $4
          WHERE s.tenant_id = $1 AND s.namespace = ANY($2::text[]) AND s.synthesis_id = ANY($3::text[])
            AND s.retention_status = 'active' AND NOT s.dirty
-           AND NOT EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
+           AND NOT EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))
            AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = $1 AND t.target_type = 'scope' AND t.scope_id = s.namespace)`,
         [tenantId, [...namespaces], synIds, spaceId ?? null],
       )

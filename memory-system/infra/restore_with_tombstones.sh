@@ -174,30 +174,32 @@ CREATE TEMP TABLE _existing_tombstones (
   tombstone_id text,
   target_type text,
   target_id text,
-  fences jsonb
+  fences jsonb,
+  target_revision bigint
 ) ON COMMIT DROP;
 
 DO $load_existing_tombstones$
 BEGIN
   INSERT INTO _existing_tombstones
   SELECT tenant_id, scope_id, tombstone_id, target_type, target_id,
-         COALESCE(to_jsonb(t)->'closure_fences', '[]'::jsonb)
+         COALESCE(to_jsonb(t)->'closure_fences', '[]'::jsonb), NULL::bigint
   FROM memory.tombstones t;
   IF to_regclass('memory.layer0_tombstones') IS NOT NULL THEN
     INSERT INTO _existing_tombstones
     SELECT tenant_id, scope_id, tombstone_id, target_type, target_id,
-           COALESCE(to_jsonb(lt)->'closure_fences', '[]'::jsonb)
+           COALESCE(to_jsonb(lt)->'closure_fences', '[]'::jsonb), NULL::bigint
     FROM memory.layer0_tombstones lt;
   END IF;
   IF to_regclass('memory.v3_tombstones') IS NOT NULL THEN
     INSERT INTO _existing_tombstones
-    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb
+    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb, NULL::bigint
     FROM memory.v3_tombstones;
   END IF;
   IF to_regclass('memory.v9_tombstones') IS NOT NULL THEN
     INSERT INTO _existing_tombstones
-    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb
-    FROM memory.v9_tombstones;
+    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb,
+           (to_jsonb(vt)->>'target_revision')::bigint
+    FROM memory.v9_tombstones vt;
   END IF;
 END $load_existing_tombstones$;
 
@@ -207,6 +209,7 @@ FROM _incoming_tombstones i
 JOIN memory.scope_state s ON s.tenant_id = i.doc->>'tenant_id' AND s.scope_id = i.doc->>'scope_id'
 LEFT JOIN _existing_tombstones t ON t.tenant_id = s.tenant_id AND t.scope_id = s.scope_id
   AND t.tombstone_id = i.doc->>'tombstone_id' AND t.target_type = i.doc->>'target_type' AND t.target_id = i.doc->>'target_id'
+  AND t.target_revision IS NOT DISTINCT FROM (i.doc->>'target_revision')::bigint
 WHERE t.tombstone_id IS NULL OR (i.doc->>'deletion_epoch')::bigint > s.deletion_epoch
   OR NOT (t.fences @> COALESCE(i.doc->'closure_fences', '[]'::jsonb))
 GROUP BY s.tenant_id, s.scope_id;
@@ -310,12 +313,19 @@ ON CONFLICT (tenant_id, tombstone_id) DO NOTHING;
 DO $ins_v9$
 BEGIN
   IF to_regclass('memory.v9_tombstones') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'memory' AND table_name = 'v9_tombstones' AND column_name = 'target_revision'
+    ) THEN
+      ALTER TABLE memory.v9_tombstones ADD COLUMN target_revision bigint NULL;
+    END IF;
     INSERT INTO memory.v9_tombstones (
       tenant_id,
       tombstone_id,
       scope_id,
       target_type,
       target_id,
+      target_revision,
       deletion_epoch,
       deleted_at
     )
@@ -325,6 +335,7 @@ BEGIN
       x.scope_id,
       x.target_type,
       x.target_id,
+      CASE WHEN x.target_type = 'v9_synthesis' THEN x.target_revision ELSE NULL END,
       x.deletion_epoch,
       COALESCE(x.deleted_at, clock_timestamp())
     FROM _incoming_tombstones t,
@@ -334,6 +345,7 @@ BEGIN
       scope_id text,
       target_type text,
       target_id text,
+      target_revision bigint,
       deletion_epoch bigint,
       deleted_at timestamptz
     )
@@ -1056,7 +1068,7 @@ BEGIN
     WHERE se.tenant_id = s.tenant_id AND se.synthesis_id = s.synthesis_id AND se.revision = s.revision
       AND (
         EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = s.tenant_id AND t.target_type = 'scope' AND t.scope_id = s.namespace)
-        OR EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
+        OR EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))
         OR (jsonb_array_length(s.support_groups_json) > 0 AND EXISTS (
           SELECT 1 FROM jsonb_array_elements(s.support_groups_json) AS g(grp), jsonb_array_elements(grp) AS r(ref)
           WHERE NOT EXISTS (
@@ -1081,7 +1093,7 @@ BEGIN
     WHERE s.retention_status <> 'purged'
       AND (
         EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = s.tenant_id AND t.target_type = 'scope' AND t.scope_id = s.namespace)
-        OR EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
+        OR EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))
         OR (jsonb_array_length(s.support_groups_json) > 0 AND NOT EXISTS (
           SELECT 1 FROM jsonb_array_elements(s.support_groups_json) AS g(grp)
           WHERE jsonb_typeof(grp) = 'array' AND jsonb_array_length(grp) > 0

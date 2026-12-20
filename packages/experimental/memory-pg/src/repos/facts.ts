@@ -1032,7 +1032,10 @@ export class FactRepository {
     const recordedFrom = action.recordedAt !== undefined
       ? toUtcDate(action.recordedAt, 'recordedAt')
       : new Date()
-    let desiredStatus: EpistemicStatus = action.epistemicStatus ?? 'supported'
+    let desiredStatus: EpistemicStatus = action.epistemicStatus
+      ?? (action.epistemicKind === 'inference' || action.epistemicKind === 'prediction' || action.epistemicKind === 'hypothesis'
+        ? 'deferred'
+        : 'supported')
 
     // Recheck all current active/archived rows in the slot under advisory lock (Section 19.4).
     const currentRows = guardedFallback ? [] : (await client.query<FactVersionRow>(
@@ -1060,7 +1063,9 @@ export class FactRepository {
             && validIntervalsOverlap(validFrom, validTo, r.valid_from, r.valid_to),
         )
 
-    const equivalent = desiredStatus === 'supported' ? findEquivalent('supported') : undefined
+    const equivalent = desiredStatus === 'supported'
+      ? (findEquivalent('supported') ?? findEquivalent('disputed'))
+      : undefined
     if (equivalent !== undefined) {
       if (action.onEquivalentExists === 'reject') {
         throw new ConflictError('Equivalent supported proposition already exists in slot', {
