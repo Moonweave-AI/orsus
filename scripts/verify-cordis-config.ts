@@ -25,7 +25,6 @@ export interface PackageManifest {
   devDependencies?: Record<string, string>
   optionalDependencies?: Record<string, string>
   orsus?: { bundle?: DshBundleManifest }
-  dsh?: { bundle?: DshBundleManifest }
 }
 
 export interface PluginReference {
@@ -109,10 +108,9 @@ function validateClientHalvesDeclared(): string[] {
     const manifest = readManifest(manifestPath) as PackageManifest & {
       exports?: Record<string, unknown>
       orsus?: { client?: unknown }
-      dsh?: { client?: unknown }
     }
     const shipsClient = manifest.exports !== undefined && Object.hasOwn(manifest.exports, './client')
-    const declaresClient = (manifest.orsus ?? manifest.dsh)?.client !== undefined
+    const declaresClient = manifest.orsus?.client !== undefined
     if (shipsClient === declaresClient) return []
     return [shipsClient
       ? `${manifestPath}: exports "./client" but declares no dsh.client, so its browser half is never served`
@@ -146,9 +144,8 @@ function validatePresetPlaneSeparation(): string[] {
   const overlayDir = 'packages/bundle/web-app'
   const overlayManifest = JSON.parse(readFileSync(resolve(root, overlayDir, 'package.json'), 'utf8')) as {
     orsus?: { bundle?: DshBundleManifest }
-    dsh?: { bundle?: DshBundleManifest }
   }
-  const overlayBundle = (overlayManifest.orsus ?? overlayManifest.dsh)?.bundle
+  const overlayBundle = overlayManifest.orsus?.bundle
   if (overlayBundle === undefined) throw new Error(`${overlayDir}/package.json declares no orsus.bundle`)
   const overlayFiles = bundlePatchFiles(overlayBundle).map(file => `${overlayDir}/${file.replace(/^\.\//, '')}`)
   const disabled = new Set<string>()
@@ -277,7 +274,7 @@ function validateAppResolution(): string[] {
   for (const manifestPath of bundleManifests) {
     const bundleDir = manifestPath.replace(/\/package\.json$/, '')
     const manifest = readManifest(manifestPath)
-    const bundle = (manifest.orsus ?? manifest.dsh)?.bundle
+    const bundle = manifest.orsus?.bundle
     if (bundle === undefined) continue
     const patchFiles = new Set(bundlePatchPaths(resolve(root, bundleDir), bundle)
       .map(file => relative(root, file).replaceAll('\\', '/')))
@@ -385,7 +382,7 @@ export function bundleManifestPaths(repoRoot: string = root): string[] {
   return globSync('packages/*/*/package.json', { cwd: repoRoot })
     .filter((path) => {
       const manifest = readManifest(path, repoRoot)
-      return (manifest.orsus ?? manifest.dsh)?.bundle?.patch !== undefined
+      return manifest.orsus?.bundle?.patch !== undefined
     })
     .map(path => path.replaceAll('\\', '/'))
     .sort()

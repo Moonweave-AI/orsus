@@ -41,9 +41,6 @@ interface RawManifest {
   readonly orsus?: {
     readonly sessionFormatMigration?: Readonly<Record<string, unknown>>
   }
-  readonly dsh?: {
-    readonly sessionFormatMigration?: Readonly<Record<string, unknown>>
-  }
 }
 
 function readJson(path: string): RawManifest {
@@ -90,7 +87,7 @@ export function collectSessionFormatMigrations(
   for (const discovered of globSync('packages/session/session-format-v*-to-v*/package.json', { cwd: scanRoot }).sort()) {
     const rel = discovered.replaceAll('\\', '/')
     const manifest = readJson(resolve(scanRoot, rel))
-    const metadata = (manifest.orsus ?? manifest.dsh)?.sessionFormatMigration
+    const metadata = manifest.orsus?.sessionFormatMigration
     if (metadata === undefined) {
       throw new Error(`gen-session-format-catalog: ${rel} lacks orsus.sessionFormatMigration`)
     }

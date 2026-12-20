@@ -230,9 +230,7 @@ export function fixClientPackageManifests(root: string, facts: ClientPackageFact
   const baseline = new Set([...facts.platformModules, ...facts.preloadedExternals])
   for (const declaration of facts.declarations.filter(entry => entry.dynamic)) {
     const target = document(declaration.manifest)
-    const meta = isRecord(target.manifest.orsus)
-      ? target.manifest.orsus
-      : isRecord(target.manifest.dsh) ? target.manifest.dsh : undefined
+    const meta = isRecord(target.manifest.orsus) ? target.manifest.orsus : undefined
     const client = isRecord(meta?.client) ? meta.client : undefined
     if (client === undefined) continue
     target.changed = normalizeClientArray(client, 'inject', () => false) || target.changed
@@ -445,7 +443,6 @@ function formatCycle(
 interface Manifest {
   name?: unknown
   orsus?: unknown
-  dsh?: unknown
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   devDependencies?: Record<string, string>
@@ -458,9 +455,7 @@ function readDeclaration(
 ): ClientDeclaration | undefined {
   const manifest = JSON.parse(readFileSync(resolve(root, manifestPath), 'utf8')) as Manifest
   if (typeof manifest.name !== 'string') return undefined
-  const meta = isRecord(manifest.orsus)
-    ? manifest.orsus
-    : isRecord(manifest.dsh) ? manifest.dsh : undefined
+  const meta = isRecord(manifest.orsus) ? manifest.orsus : undefined
   const rawClient = meta?.client
   if (rawClient === undefined) {
     return {
