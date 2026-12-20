@@ -672,15 +672,37 @@ export class MemCellAndMentalModelRepository {
       await lockAdvisoryKeys(client, 'session', [JSON.stringify([ctx.tenantId, namespace, sessionId])])
       const previous = await readRetainCheckpoint(client, ctx.tenantId, namespace, sessionId)
       const updating = checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined
+      const previousIntervalCancelled = previous !== null
+        && previous.completed_memcell_ids === null
+        && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+        && (await client.query(
+          `SELECT 1 FROM memory.observations o
+           WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
+             AND o.seq BETWEEN $4 AND $5
+             AND (
+               o.retention_status NOT IN ('active', 'archived')
+               OR EXISTS (
+                 SELECT 1 FROM memory.jobs j
+                 WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
+                   AND j.job_type = 'segment' AND j.status = 'cancelled'
+                   AND j.idempotency_key = 'retain:' || o.observation_id
+               )
+             )
+           LIMIT 1`,
+          [ctx.tenantId, namespace, sessionId, previous.seq_start, previous.seq_end],
+        )).rows.length > 0
       if (updating) {
-        if (previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end) {
+        if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+          && !previousIntervalCancelled) {
           throw new ConflictError('Retain checkpoint has advanced')
         }
-        if (previous.completed_memcell_ids !== null
-          || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === expectedEpoch)) {
+        if (!previousIntervalCancelled
+          && (previous.completed_memcell_ids !== null
+            || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === expectedEpoch))) {
           return previous
         }
-      } else if (previous !== null && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
+      } else if (previous !== null && !previousIntervalCancelled
+        && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
         return previous
       }
       const sourceReceipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
@@ -690,10 +712,16 @@ export class MemCellAndMentalModelRepository {
           throw new ValidationError('Retain source receipt does not match the completed interval')
         }
         const authored = await client.query<{ observation_id: string; seq: string }>(
-          `SELECT observation_id, seq FROM memory.observations
-           WHERE tenant_id = $1 AND namespace = $2 AND session_id = $3
-             AND seq BETWEEN $4 AND $5 AND retention_status IN ('active', 'archived')
-           ORDER BY seq`,
+          `SELECT o.observation_id, o.seq FROM memory.observations o
+           WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.session_id = $3
+             AND o.seq BETWEEN $4 AND $5 AND o.retention_status IN ('active', 'archived')
+             AND NOT EXISTS (
+               SELECT 1 FROM memory.jobs j
+               WHERE j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
+                 AND j.job_type = 'segment' AND j.status = 'cancelled'
+                 AND j.idempotency_key = 'retain:' || o.observation_id
+             )
+           ORDER BY o.seq`,
           [ctx.tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end],
         )
         const fenced = new Set(sourceIds)

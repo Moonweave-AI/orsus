@@ -12,7 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
-import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
+import { ExtractionId, ResidentId } from '@moonweaveai/orsus-experimental-memory'
 import type { MemoryScope, MemoryWrite } from '@moonweaveai/orsus-experimental-memory'
 import {
   createEmbeddedMemoryStorage,
@@ -444,7 +444,7 @@ describe('Q03 R03 memory authority regressions', () => {
       modelOptions: {
         customJsonHandler: (input) => {
           mixedPrompts.push(JSON.stringify(input))
-          return { episodes: [], assertions: [], relations: [] }
+          return { episodes: [], facts: [], entities: [], relations: [], actions: [] }
         },
       },
     }).pipeline
@@ -462,9 +462,10 @@ describe('Q03 R03 memory authority regressions', () => {
     expect(await storage.pendingRetainSessions(tenantId, [namespace], [sessionId])).toEqual([
       { namespace, sessionId },
     ])
-    await mixedPipeline.flushSession(principal, { namespace, session_id: sessionId }).catch(() => {
-      // Schema rejection from minimal mock is expected after inspecting captured prompt text.
-    })
+    const mixedFlushed = await mixedPipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(mixedFlushed.source_receipts).toMatchObject([
+      { seq_start: 2, seq_end: 2, source_dispositions: [{ sequence: 2 }] },
+    ])
     expect(mixedPrompts.length).toBeGreaterThanOrEqual(1)
     expect(mixedPrompts.every(prompt => !prompt.includes('Cancelled message text should never trigger model extraction'))).toBe(true)
     expect(mixedPrompts.some(prompt => prompt.includes('omega77'))).toBe(true)
@@ -537,7 +538,516 @@ describe('Q03 R03 memory authority regressions', () => {
     })
     await pipeline.flushSession(principal, { namespace, session_id: sessionId })
     expect(capturedPrompts.length).toBeGreaterThanOrEqual(1)
+    expect(capturedPrompts.some(p => p.includes('ACTIVE_SEQ2'))).toBe(true)
     expect(capturedPrompts.some(p => p.includes('ACTIVE_SEQ3'))).toBe(true)
     expect(capturedPrompts.every(p => !p.includes('CANARY_CANCELLED_SEQ1'))).toBe(true)
+  })
+
+  it.each([
+    { label: 'space', scope: { layer: 'space', id: 'q03-old-space' } satisfies MemoryScope, namespace: 'team:q03-old-space' as QualifiedNamespace },
+    {
+      label: 'agent_private',
+      scope: { layer: 'agent', id: 'q03-old-agent' } satisfies MemoryScope,
+      namespace: 'agent_private:q03-old-agent' as QualifiedNamespace,
+    },
+  ])('Q03-R03-001 blocks re-ingest after replay onto an older backup lacking the observation row ($label)', async ({ scope, namespace }) => {
+    const dir = makeTempDir('orsus-q03-older-backup-')
+    const dbPath = join(dir, 'memory.sqlite')
+    const olderBackupPath = join(dir, 'older-before-write.sqlite')
+    const restoredPath = join(dir, 'restored-older.sqlite')
+    const tenantId = 'tenant-q03-older'
+    const resident = ResidentId('q03-old-agent')
+    const principal = makePrincipal(tenantId, [namespace], { principalId: resident })
+
+    const storage = createEmbeddedMemoryStorage({ dbPath })
+    const { pipeline } = createTestPipeline({ storage })
+    const ctx = new Context()
+    const memory = new MemoryPipelineServiceAdapter(ctx, { pipeline, tenantId })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      storage.close()
+    })
+
+    // Snapshot before the write exists in SQLite.
+    await storage.backupToFile(olderBackupPath)
+
+    const write: MemoryWrite = {
+      resident,
+      scope,
+      statement: 'Older backup secret statement zq71.',
+      entities: ['Older backup'],
+      entity: 'Older backup',
+      predicate: 'secret',
+      validFrom: new Date('2026-12-01T10:00:00.000Z'),
+      source: { session: SessionId('q03-old-session'), seq: 1 },
+      trust: 'verified',
+    }
+    const factId = await memory.remember(write)
+    await pipeline.forget(principal, {
+      namespace,
+      request_id: 'q03-old-forget',
+      idempotency_key: 'q03-old-forget',
+      target_fact_ids: [String(factId)],
+      reason: 'Withdraw before replay on older backup',
+    })
+
+    const tombstones = await storage.exportTombstones(tenantId)
+    await EmbeddedMemoryStorage.restoreWithTombstoneReplay({
+      backupPath: olderBackupPath,
+      targetPath: restoredPath,
+      tombstones,
+    })
+
+    const restoredStorage = createEmbeddedMemoryStorage({ dbPath: restoredPath })
+    const restoredPipeline = createTestPipeline({ storage: restoredStorage }).pipeline
+    const restoredCtx = new Context()
+    const restoredMemory = new MemoryPipelineServiceAdapter(restoredCtx, { pipeline: restoredPipeline, tenantId })
+    onTestFinished(async () => {
+      await restoredCtx.fiber.dispose()
+      restoredStorage.close()
+    })
+
+    await expect(restoredMemory.remember(write)).rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    expect(await restoredStorage.listFacts({ tenant_id: tenantId, namespaces: [namespace], limit: 20 })).toEqual([])
+  })
+
+  it('Q03-R03-002 deduplicates exact hypothesis and disputed structured write retries', async () => {
+    const tenantId = 'tenant-q03-non-supported'
+    const namespace = 'team:q03-non-supported' as QualifiedNamespace
+    const scope: MemoryScope = { layer: 'space', id: 'q03-non-supported' }
+    const resident = ResidentId('q03-ns-agent')
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({ storage })
+    const ctx = new Context()
+    const memory = new MemoryPipelineServiceAdapter(ctx, { pipeline, tenantId })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      storage.close()
+    })
+
+    const hypothesisWrite: MemoryWrite = {
+      resident,
+      scope,
+      statement: 'Untrusted rumor about dock closure.',
+      entities: ['dock closure'],
+      entity: 'dock closure',
+      predicate: 'status',
+      validFrom: new Date('2026-12-01T10:00:00.000Z'),
+      source: { session: SessionId('q03-ns-session'), seq: 1 },
+      trust: 'untrusted',
+    }
+    const h1 = await memory.remember(hypothesisWrite)
+    const h2 = await memory.remember(hypothesisWrite)
+    const hConc = await Promise.all([memory.remember(hypothesisWrite), memory.remember(hypothesisWrite)])
+    expect(h2).toBe(h1)
+    expect(hConc).toEqual([h1, h1])
+
+    const verifiedFirst: MemoryWrite = {
+      resident,
+      scope,
+      statement: 'Primary bay is North.',
+      entities: ['Primary bay'],
+      entity: 'Primary bay',
+      predicate: 'location',
+      validFrom: new Date('2026-12-01T11:00:00.000Z'),
+      source: { session: SessionId('q03-ns-session'), seq: 2 },
+      trust: 'verified',
+    }
+    const conflictingWrite: MemoryWrite = {
+      ...verifiedFirst,
+      statement: 'Primary bay is South.',
+    }
+    await memory.remember(verifiedFirst)
+    const d1 = await memory.remember(conflictingWrite)
+    const d2 = await memory.remember(conflictingWrite)
+    const dConc = await Promise.all([memory.remember(conflictingWrite), memory.remember(conflictingWrite)])
+    expect(d2).toBe(d1)
+    expect(dConc).toEqual([d1, d1])
+
+    const facts = await storage.listFacts({ tenant_id: tenantId, namespaces: [namespace], limit: 20 })
+    expect(facts.filter(f => f.epistemic_status === 'hypothesis')).toHaveLength(1)
+    expect(facts.filter(f => f.epistemic_status === 'disputed')).toHaveLength(1)
+    expect(facts.filter(f => f.epistemic_status === 'supported')).toHaveLength(1)
+  })
+
+  it('Q03-R03-003 aborts mid-flush cancellation before inference and before commit', async () => {
+    const tenantId = 'tenant-q03-cancel-race'
+    const namespace = 'team:q03-cancel-race' as QualifiedNamespace
+    const sessionId = 'q03-cancel-race-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-race' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    let calls = 0
+    const { pipeline } = createTestPipeline({
+      storage,
+      modelOptions: {
+        customJsonHandler: () => {
+          calls += 1
+          return { episodes: [], facts: [], entities: [], relations: [], actions: [] }
+        },
+      },
+    })
+    onTestFinished(() => { storage.close() })
+
+    const first = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'race-1',
+      idempotency_key: 'race-1',
+      event_time: '2026-12-01T12:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Cancel before inference canary r1.',
+    })
+    const origListV9 = storage.listV9Syntheses.bind(storage)
+    const beforeInferenceSpy = vi.spyOn(storage, 'listV9Syntheses').mockImplementation(async (...args) => {
+      await pipeline.cancelJob(principal, first.segmentation_job_id!)
+      return origListV9(...args)
+    })
+    await expect(pipeline.flushSession(principal, { namespace, session_id: sessionId }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    beforeInferenceSpy.mockRestore()
+    expect(calls).toBe(0)
+    expect(await storage.listFacts({ tenant_id: tenantId, namespaces: [namespace], limit: 20 })).toEqual([])
+
+    const second = await pipeline.ingest(principal, {
+      namespace,
+      session_id: 'q03-cancel-commit-session',
+      source_id: 'chat',
+      source_event_id: 'race-2',
+      idempotency_key: 'race-2',
+      event_time: '2026-12-01T12:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Cancel mid-inference canary r2.',
+    })
+    const midPipeline = createTestPipeline({
+      storage,
+      modelOptions: {
+        customJsonHandler: async () => {
+          await pipeline.cancelJob(principal, second.segmentation_job_id!)
+          return {
+            episodes: [],
+            assertions: [{
+              statement: 'Must not commit cancelled r2.',
+              valid_from: '2026-12-01T12:01:00.000Z',
+              valid_to: null,
+              citations: [0],
+              relations: [],
+            }],
+          }
+        },
+      },
+    }).pipeline
+    await expect(midPipeline.flushSession(principal, { namespace, session_id: 'q03-cancel-commit-session' }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, 'q03-cancel-commit-session', 1)).toBe(false)
+    expect(await storage.listFacts({ tenant_id: tenantId, namespaces: [namespace], limit: 20 })).toEqual([])
+  })
+
+  it('Q03-R2-R03-005 splits windows across interior cancelled seq, 006 releases stuck reservation, and 007 rejects skipped retry', async () => {
+    const tenantId = 'tenant-q03-seq-edges'
+    const namespace = 'team:q03-seq-edges' as QualifiedNamespace
+    const sessionId = 'q03-seq-edges-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-edges', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const prompts: string[] = []
+    const { pipeline } = createTestPipeline({
+      storage,
+      modelOptions: {
+        customJsonHandler: (input) => {
+          prompts.push(JSON.stringify(input))
+          return { episodes: [], facts: [], entities: [], relations: [], actions: [] }
+        },
+      },
+    })
+    onTestFinished(() => { storage.close() })
+
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'edge-1',
+      idempotency_key: 'edge-1',
+      event_time: '2026-12-01T13:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'EDGE_ACTIVE_1.',
+    })
+    const second = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'edge-2',
+      idempotency_key: 'edge-2',
+      event_time: '2026-12-01T13:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'EDGE_CANCELLED_2.',
+    })
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'edge-3',
+      idempotency_key: 'edge-3',
+      event_time: '2026-12-01T13:02:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'EDGE_ACTIVE_3.',
+    })
+    await pipeline.cancelJob(principal, second.segmentation_job_id!)
+
+    const flushed = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(flushed.source_receipts).toMatchObject([
+      { seq_start: 1, seq_end: 1, source_dispositions: [{ sequence: 1 }] },
+      { seq_start: 3, seq_end: 3, source_dispositions: [{ sequence: 3 }] },
+    ])
+    expect(prompts.every(p => !p.includes('EDGE_CANCELLED_2'))).toBe(true)
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 1)).toBe(true)
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 2)).toBe(false)
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 3)).toBe(true)
+
+    // Q03-R2-R03-006: stuck incomplete reservation [1,1,null] whose observation was cancelled releases cleanly for seq=2.
+    const stuckSession = 'q03-stuck-session'
+    const stuckFirst = await pipeline.ingest(principal, {
+      namespace,
+      session_id: stuckSession,
+      source_id: 'chat',
+      source_event_id: 'stuck-1',
+      idempotency_key: 'stuck-1',
+      event_time: '2026-12-01T14:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'STUCK_CANCELLED_1.',
+    })
+    const scopeState = await storage.getScopeState(tenantId, namespace)
+    await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: stuckSession,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 128,
+        passage_max_tokens: 256,
+        completed_memcell_ids: null,
+      },
+      {
+        expected_scope_epoch: scopeState.deletion_epoch,
+        expected_acl_version: scopeState.acl_version,
+        observation_ids: [stuckFirst.observation_id],
+      },
+    )
+    await pipeline.cancelJob(principal, stuckFirst.segmentation_job_id!)
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: stuckSession,
+      source_id: 'chat',
+      source_event_id: 'stuck-2',
+      idempotency_key: 'stuck-2',
+      event_time: '2026-12-01T14:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'STUCK_ACTIVE_2.',
+    })
+    const unstuck = await pipeline.flushSession(principal, { namespace, session_id: stuckSession })
+    expect(unstuck.source_receipts).toMatchObject([
+      { seq_start: 2, seq_end: 2, source_dispositions: [{ sequence: 2 }] },
+    ])
+
+    // Q03-R2-R03-007: explicit retry of skipped cancelled seq=1 is rejected, and worker never marks it succeeded.
+    const stuckJobId = stuckFirst.segmentation_job_id
+    if (stuckJobId === null || stuckJobId === undefined) throw new Error('Expected segmentation job id')
+    await expect(pipeline.retryJob(principal, stuckJobId))
+      .rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+    storage.runInTransaction((db) => {
+      db.prepare("UPDATE jobs SET status = 'pending' WHERE tenant_id = ? AND job_id = ?")
+        .run(tenantId, stuckJobId)
+    })
+    let claimed = false
+    for (let i = 0; i < 4; i += 1) {
+      const worked = await pipeline.processNextRetainJob(principal, 'q03-worker', {
+        sessionId: stuckSession,
+        jobType: 'segment',
+      })
+      if (!worked) break
+      claimed = true
+    }
+    expect(claimed).toBe(true)
+    const afterWorker = await storage.getJob({
+      tenant_id: tenantId,
+      job_id: stuckJobId,
+      namespaces: [namespace],
+    })
+    expect(afterWorker?.status).toBe('dead')
+  })
+
+  it('Q03-R2-R03-008 preserves separately reserved resident extraction IDs and 009 enforces SQLite create_distinct guards', async () => {
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({ storage })
+    const ctx = new Context()
+    const memory = new MemoryPipelineServiceAdapter(ctx, { pipeline, tenantId: 'default' })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      storage.close()
+    })
+
+    const resident = ResidentId('q03-extract-owner')
+    const session = SessionId('q03-extract-session')
+    const receipt = await memory.commitExtraction({
+      id: ExtractionId('q03-distinct-extract'),
+      episode: { resident, session, fromSeq: 5, toSeq: 7, summary: 'Two occurrences.', commitments: [] },
+      evidence: {
+        sources: [
+          { seq: 5, at: new Date('2026-12-01T10:00:00.000Z'), speaker: 'owner', role: 'user', text: 'Shared lead line.' },
+          { seq: 6, at: new Date('2026-12-01T10:01:00.000Z'), speaker: 'owner', role: 'user', text: 'First detail.' },
+          { seq: 7, at: new Date('2026-12-01T10:02:00.000Z'), speaker: 'owner', role: 'user', text: 'Second detail.' },
+        ],
+        factSourceSeqs: [[5, 6], [5, 7]],
+      },
+      facts: [
+        { statement: 'Recurring pump check.', entities: ['Pump'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'internal' },
+        { statement: 'Recurring pump check.', entities: ['Pump'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'internal' },
+      ],
+    })
+    expect(new Set(receipt.facts).size).toBe(2)
+
+    const namespace = 'agent_private:q03-extract-owner' as QualifiedNamespace
+    const stored = await storage.listFacts({ tenant_id: 'default', namespaces: [namespace], limit: 10 })
+    const sample = stored[0]
+    if (sample === undefined) throw new Error('Expected committed extraction fact')
+    const baseInput = {
+      tenant_id: 'default',
+      namespace,
+      episode_id: null,
+      pipeline_version: 'pipeline.v9' as const,
+      expected_scope_epoch: 0,
+      source_observation_ids: sample.source_refs.map(ref => ref.observation_id),
+      now_iso: '2026-12-01T15:00:00.000Z',
+    }
+    const baseAction = {
+      kind: 'new' as const,
+      target_fact_id: null,
+      proposition: {
+        subject_id: sample.subject_id,
+        predicate: sample.predicate,
+        value: sample.value,
+        statement: sample.statement,
+        polarity: sample.polarity,
+        modality: sample.modality,
+        qualifiers: sample.qualifiers,
+        category: sample.category,
+        cardinality: 'single' as const,
+        epistemic_kind: sample.epistemic_kind,
+      },
+      relation_to_prior: 'independent' as const,
+      valid_from: sample.valid_from,
+      valid_to: sample.valid_to,
+      time_precision: sample.time_precision,
+      time_basis: sample.time_basis,
+      source_refs: sample.source_refs,
+      reason_code: 'new_evidence' as const,
+      brief_justification: 'Guard check',
+      uncertainty: 'low' as const,
+    }
+    await expect(storage.commitConsolidation({
+      ...baseInput,
+      actions: [{
+        action: baseAction,
+        new_fact_id: 'bad-single',
+        on_equivalent_exists: 'create_distinct',
+        slot_key: sample.slot_key,
+        proposition_key: sample.proposition_key,
+        independent_families: sample.independent_evidence_families,
+        model_run_id: null,
+      }],
+    })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+    await expect(storage.commitConsolidation({
+      ...baseInput,
+      actions: [{
+        action: { ...baseAction, proposition: { ...baseAction.proposition, cardinality: 'multiple' } },
+        on_equivalent_exists: 'create_distinct',
+        slot_key: sample.slot_key,
+        proposition_key: sample.proposition_key,
+        independent_families: sample.independent_evidence_families,
+        model_run_id: null,
+      }],
+    })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+  })
+
+  it('Q03-R2-R03-007 rejects skipped interior cancelled seq covered by a synthesis_enabled=false checkpoint', async () => {
+    const tenantId = 'tenant-q03-synth-off'
+    const namespace = 'team:q03-synth-off' as QualifiedNamespace
+    const sessionId = 'q03-synth-off-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-synth-off', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({
+      storage,
+      config: { retain: { synthesis_enabled: false } },
+    })
+    onTestFinished(() => { storage.close() })
+
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'so-1',
+      idempotency_key: 'so-1',
+      event_time: '2026-12-01T16:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SYNTH_OFF_ACTIVE_1.',
+    })
+    const second = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'so-2',
+      idempotency_key: 'so-2',
+      event_time: '2026-12-01T16:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SYNTH_OFF_CANCELLED_2.',
+    })
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'so-3',
+      idempotency_key: 'so-3',
+      event_time: '2026-12-01T16:02:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SYNTH_OFF_ACTIVE_3.',
+    })
+    const cancelledJobId = second.segmentation_job_id
+    if (cancelledJobId === null || cancelledJobId === undefined) throw new Error('Expected segmentation job id')
+    await pipeline.cancelJob(principal, cancelledJobId)
+
+    const flushed = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(flushed.source_receipts).toMatchObject([
+      { seq_start: 1, seq_end: 3, source_dispositions: [{ sequence: 1 }, { sequence: 3 }] },
+    ])
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 2)).toBe(false)
+
+    await expect(pipeline.retryJob(principal, cancelledJobId)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+    storage.runInTransaction((db) => {
+      db.prepare("UPDATE jobs SET status = 'pending' WHERE tenant_id = ? AND job_id = ?")
+        .run(tenantId, cancelledJobId)
+    })
+    let workedAny = false
+    for (let i = 0; i < 4; i += 1) {
+      const worked = await pipeline.processNextRetainJob(principal, 'q03-synth-off-worker', {
+        sessionId,
+        jobType: 'segment',
+      })
+      if (!worked) break
+      workedAny = true
+    }
+    expect(workedAny).toBe(true)
+    const afterWorker = await storage.getJob({ tenant_id: tenantId, job_id: cancelledJobId, namespaces: [namespace] })
+    expect(afterWorker?.status).toBe('dead')
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 2)).toBe(false)
   })
 })

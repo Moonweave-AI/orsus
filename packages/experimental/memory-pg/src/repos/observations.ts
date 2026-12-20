@@ -1122,6 +1122,36 @@ export class ObservationRepository {
   }
 
   /**
+   * Report whether a committed Retain window source receipt records a disposition for `sequence`.
+   * @param ctx - Authenticated tenant context.
+   * @param namespace - Qualified namespace containing the session.
+   * @param sessionId - Session identifier.
+   * @param sequence - Authored observation sequence.
+   * @returns `true` when a stored receipt covers `sequence`.
+   */
+  async hasRetainSourceReceiptForSequence(
+    ctx: TenantContext,
+    namespace: string,
+    sessionId: string,
+    sequence: number,
+  ): Promise<boolean> {
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const res = await client.query(
+        `SELECT 1 FROM memory.retain_window_source_receipts r
+         WHERE r.tenant_id = $1 AND r.namespace = $2 AND r.session_id = $3
+           AND r.seq_start <= $4 AND r.seq_end >= $4
+           AND EXISTS (
+             SELECT 1 FROM jsonb_array_elements(r.receipt_json->'source_dispositions') d
+             WHERE (d->>'sequence')::bigint = $4
+           )
+         LIMIT 1`,
+        [ctx.tenantId, namespace, sessionId, sequence],
+      )
+      return res.rows.length > 0
+    })
+  }
+
+  /**
    * List ordered observations in a session for segmentation or raw source window expansion.
    * @param ctx - Authenticated tenant context.
    * @param namespace - Authorized namespace of the session.

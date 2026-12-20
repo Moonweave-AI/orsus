@@ -696,6 +696,21 @@ export function commitV9ExtractionAndReconciliationInTx(
       `Scope "${input.namespace}" ACL version changed (${String(input.expected_acl_version)} -> ${String(currentAcl)})`,
     )
   }
+  if (input.source_observation_ids.length > 0) {
+    const cancelled = queryOneRow(
+      db,
+      `SELECT 1 FROM jobs
+       WHERE tenant_id = ? AND namespace = ? AND job_type = 'segment' AND status = 'cancelled'
+         AND idempotency_key IN (SELECT 'retain:' || value FROM json_each(?))
+       LIMIT 1`,
+      input.tenant_id,
+      input.namespace,
+      JSON.stringify(input.source_observation_ids),
+    )
+    if (cancelled !== undefined) {
+      throw new EmbeddedMemoryError('SOURCE_REVOKED', 'A source observation Retain job was cancelled before commit')
+    }
+  }
 
   const scopeTombstoned = queryOneRow(
     db,

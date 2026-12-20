@@ -199,11 +199,12 @@ async function commitStructuredBackingObservation(
   principal: PrincipalContext,
   request: IngestObservationRequest,
   nativeSource?: { readonly expectedScopeEpoch: number; readonly recordedAt: string; readonly projectSources: boolean },
+  deterministicUuid?: string,
 ): Promise<ObservationRecord> {
   const scope = authorizeNamespace(principal, request.namespace, 'write', request.tenant_id)
   const nowIso = new Date().toISOString()
   const observation = buildObservationRecord(request, scope, {
-    uuid: randomUUID(),
+    uuid: deterministicUuid ?? randomUUID(),
     owner_id: principal.principal_id,
     received_at: nowIso,
     source_kind: request.source_kind ?? 'direct_statement',
@@ -1629,7 +1630,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       source_kind: origin === 'declared_write' ? 'imported_record' : 'agent_output',
       content: write.statement,
       metadata: { orsus_write_origin: origin, speaker_identity_kind: 'role' },
-    })
+    }, undefined, sha256Hex(JSON.stringify(['bridge-obs', namespace, obsEventId])))
 
     const sourceRef: SourceRef = {
       observation_id: ingestReceipt.observation_id,
@@ -1662,7 +1663,11 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   }
 
   private buildBackedFact(
-    write: MemoryWrite, scope: MemoryScope, sourceRefs: readonly SourceRef[], extractionDigest?: string,
+    write: MemoryWrite,
+    scope: MemoryScope,
+    sourceRefs: readonly SourceRef[],
+    extractionDigest?: string,
+    extractionOrdinal?: number,
   ): ProposedKnowledgeAction {
     return {
       kind: write.supersedes !== undefined ? 'update' : 'new',
@@ -1682,6 +1687,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
           entities: [...write.entities],
           memory_kind: write.kind ?? 'fact',
           ...(extractionDigest === undefined ? {} : { resident_extraction_digest: extractionDigest }),
+          ...(extractionOrdinal === undefined ? {} : { resident_extraction_ordinal: extractionOrdinal }),
           ...(write.tags === undefined ? {} : { tags: [...write.tags] }),
           ...(write.metadata === undefined ? {} : { metadata: write.metadata }),
         },
@@ -2713,7 +2719,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       })
       const write: MemoryWrite = { ...item, resident: episode.resident, source: { session: episode.session, seq: firstSeq } }
       const factId = `fact_${sha256Hex(JSON.stringify(['resident-extraction', this.tenantId, ns, id, ordinal])).slice(0, 32)}`
-      return { factId, write, action: this.buildBackedFact(write, scope, selected, digest) }
+      return { factId, write, action: this.buildBackedFact(write, scope, selected, digest, ordinal) }
     })
     const factIds = writes.map(write => write.factId)
     if (await pipeline.storage.areAnyTombstoned(this.tenantId, factIds)) {

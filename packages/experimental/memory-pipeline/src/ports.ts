@@ -529,6 +529,9 @@ export interface MemoryStoragePort extends Pick<StorageCapabilities, RetainCheck
   /** Return observation IDs whose Retain segmentation job was explicitly cancelled. */
   listCancelledRetainObservationIds: EmbeddedMemoryStorage['listCancelledRetainObservationIds']
 
+  /** Report whether a committed Retain window source receipt records a disposition for a sequence. */
+  hasRetainSourceReceiptForSequence: EmbeddedMemoryStorage['hasRetainSourceReceiptForSequence']
+
   /** Fetch ordered session observations starting at `fromSeq` up to `limit` (inclusive). */
   listSessionObservations(
     tenantId: string,

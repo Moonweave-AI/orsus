@@ -837,6 +837,19 @@ export class V9UnifiedClsRepository {
       if (deadRes.rows.length > 0) {
         throw new DeletionEpochConflictError('A source observation or scope was tombstoned before commit')
       }
+      if (input.sourceObservationIds.length > 0) {
+        const cancelledKeys = input.sourceObservationIds.map(id => `retain:${id}`)
+        const cancelledRes = await client.query(
+          `SELECT 1 FROM memory.jobs
+           WHERE tenant_id = $1 AND scope_id = $2 AND job_type = 'segment' AND status = 'cancelled'
+             AND idempotency_key = ANY($3::text[])
+           LIMIT 1`,
+          [ctx.tenantId, input.namespace, cancelledKeys],
+        )
+        if (cancelledRes.rows.length > 0) {
+          throw new DeletionEpochConflictError('A source observation Retain job was cancelled before commit')
+        }
+      }
 
       const emptyMaxSourceRows: readonly { readonly max_rec: Date | null }[] = []
       const maxSourceTimeRes = input.sourceObservationIds.length === 0

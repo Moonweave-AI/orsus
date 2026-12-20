@@ -34,6 +34,7 @@ import {
   ingestObservationBatch,
   type NativeSourceCommit,
   proposeStructuredFacts,
+  retainCheckpointCovers,
   RetainSessionBuffer,
 } from './retain.ts'
 import { processNextRetainJob } from './retain-worker.ts'
@@ -768,6 +769,32 @@ export class MemoryPipeline {
    * @returns updated durable job record in `pending` status.
    */
   async retryJob(principal: PrincipalContext, jobId: string): Promise<MemoryJobRecord> {
+    const existing = await this.storage.getJob({
+      tenant_id: principal.tenant_id,
+      job_id: jobId,
+      namespaces: principal.allowed_namespaces,
+    })
+    if (existing?.job_type === 'segment' && existing.status === 'cancelled') {
+      const rawNamespace = existing.payload['namespace']
+      const namespace = principal.allowed_namespaces.find(ns => ns === rawNamespace)
+      const sessionId = existing.payload['session_id']
+      const targetSeq = existing.payload['target_seq']
+      if (namespace !== undefined && typeof sessionId === 'string' && typeof targetSeq === 'number' && Number.isSafeInteger(targetSeq)) {
+        const checkpoint = await this.storage.getRetainCheckpoint(principal.tenant_id, namespace, sessionId)
+        if (retainCheckpointCovers(checkpoint, targetSeq)
+          && !(await this.storage.hasRetainSourceReceiptForSequence(
+            principal.tenant_id,
+            namespace,
+            sessionId,
+            targetSeq,
+          ))) {
+          throw new MemoryPipelineError({
+            code: 'VERSION_CONFLICT',
+            message: `Cannot retry cancelled Retain job "${jobId}": sequence ${String(targetSeq)} was already skipped by the session checkpoint`,
+          })
+        }
+      }
+    }
     return this.transitionJob(principal, jobId, 'retry')
   }
 

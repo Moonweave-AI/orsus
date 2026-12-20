@@ -1050,9 +1050,17 @@ export class FactRepository {
         && validIntervalsOverlap(validFrom, validTo, r.valid_from, r.valid_to),
     )
 
-    const equivalent = action.onEquivalentExists === 'create_distinct'
-      ? undefined
-      : overlappingSupported.find(r => r.proposition_key === propositionKey)
+    const findEquivalent = (status: EpistemicStatus): FactVersionRow | undefined =>
+      guardedFallback || action.onEquivalentExists === 'create_distinct'
+        ? undefined
+        : currentRows.find(
+          r =>
+            r.epistemic_status === status
+            && r.proposition_key === propositionKey
+            && validIntervalsOverlap(validFrom, validTo, r.valid_from, r.valid_to),
+        )
+
+    const equivalent = desiredStatus === 'supported' ? findEquivalent('supported') : undefined
     if (equivalent !== undefined) {
       if (action.onEquivalentExists === 'reject') {
         throw new ConflictError('Equivalent supported proposition already exists in slot', {
@@ -1086,6 +1094,26 @@ export class FactRepository {
             existingFactIds: overlappingSupported.map(r => r.fact_id),
           },
         )
+      }
+    }
+
+    if (desiredStatus === 'disputed' || desiredStatus === 'deferred') {
+      const nonSupportedEquivalent = findEquivalent(desiredStatus)
+      if (nonSupportedEquivalent !== undefined) {
+        if (action.onEquivalentExists === 'reject') {
+          throw new ConflictError(`Equivalent ${desiredStatus} proposition already exists in slot`, {
+            slotKey,
+            existingFactId: nonSupportedEquivalent.fact_id,
+            existingRevision: parsePgInt(nonSupportedEquivalent.revision),
+          })
+        }
+        const applied = await this.#applyReinforceInTx(client, tenantId, {
+          kind: 'reinforce', namespace: action.namespace, targetFactId: nonSupportedEquivalent.fact_id,
+          expectedRevision: parsePgInt(nonSupportedEquivalent.revision), evidenceLinks: action.evidenceLinks,
+          ...(action.recordedAt === undefined ? {} : { recordedAt: action.recordedAt }),
+          ...(action.modelRunId === undefined ? {} : { modelRunId: action.modelRunId }),
+        })
+        return { ...applied, requestedKind: 'new' }
       }
     }
 
