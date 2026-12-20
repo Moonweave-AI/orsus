@@ -7572,12 +7572,6 @@ export default class SpaceRegistry extends Service {
     return [...table.entries()].flatMap(([id, row]) => include(row) ? [{ id, ...row }] : [])
   }
 
-  private async deleteWhere<T extends object>(table: KvTable<string, T>, include: (row: T) => boolean): Promise<void> {
-    for (const [key, row] of table.entries()) {
-      if (include(row)) await table.delete(key)
-    }
-  }
-
   private requireSpaces(): KvTable<string, SpaceRecord> { return this.ready(this.spaces) }
 
   private requirePages(): KvTable<string, PageRecord> { return this.ready(this.pages) }
