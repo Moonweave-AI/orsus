@@ -13,6 +13,7 @@ import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
   inspectInternetExtension, normalizeSkillMarkdown, parseMcpServersPayload, sanitizeServerName,
 } from '../src/index.ts'
+import { readDisabledSkillOverrideState } from '../src/skills.ts'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -580,5 +581,23 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       hadSkillMd: true,
       priorSkillText: '---\nname: unreg-dir\ndescription: Old\n---\n\nold-body\n',
     })
+
+    // Non-ENOENT stat failure (ENOTDIR via file at skills/) must fail closed instead of treating .disabled.json as absent.
+    const badHome = await mkdtemp(join(tmpdir(), 'ext-r8-enotdir-'))
+    tempDirs.push(badHome)
+    await expect(readDisabledSkillOverrideState(badHome)).resolves.toEqual({ existed: false, slugs: new Set() })
+    await writeFile(join(badHome, 'skills'), 'not-a-directory', 'utf8')
+    await expect(readDisabledSkillOverrideState(badHome)).rejects.toMatchObject({ code: 'ENOTDIR' })
+    process.env.ORSUS_HOME = badHome
+    const badHost = await setup({ withResidents: true })
+    hosts.push(badHost)
+    const badKit = await mkdtemp(join(tmpdir(), 'ext-r8-enotdir-kit-'))
+    tempDirs.push(badKit)
+    await mkdir(join(badKit, '.claude-plugin'), { recursive: true })
+    await writeFile(join(badKit, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'bad-kit', version: '1.0.0' }))
+    await mkdir(join(badKit, 'skills', 's1'), { recursive: true })
+    await writeFile(join(badKit, 'skills', 's1', 'SKILL.md'), '---\nname: s1\ndescription: D\n---\n\nbody\n', 'utf8')
+    await expect(badHost.act('installExtensionFromSource', { source: badKit, grantAgents: false }, badHost.human(badHost.owner)))
+      .rejects.toMatchObject({ code: 'ENOTDIR' })
   })
 })

@@ -74,6 +74,21 @@ async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Pro
   }
 }
 
+function isEnoentError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
+async function readDisabledFileStrict(path: string): Promise<{ readonly existed: boolean; readonly slugs: Set<string> }> {
+  let raw: string
+  try {
+    raw = await readFile(path, 'utf8')
+  } catch (error: unknown) {
+    if (isEnoentError(error)) return { existed: false, slugs: new Set<string>() }
+    throw error
+  }
+  return { existed: true, slugs: parseDisabledListStrict(raw, path) }
+}
+
 async function applyDisabledSkillOverrides(
   entries: readonly { readonly slug: string; readonly disabled: boolean }[],
   orsusHome?: string,
@@ -81,10 +96,7 @@ async function applyDisabledSkillOverrides(
   if (entries.length === 0) return
   const path = disabledOverridesPath(orsusHome)
   await withDisabledOverrideLock(path, async () => {
-    let current = new Set<string>()
-    if (existsSync(path)) {
-      current = parseDisabledListStrict(await readFile(path, 'utf8'), path)
-    }
+    const { slugs: current } = await readDisabledFileStrict(path)
     let changed = false
     for (const entry of entries) {
       const had = current.has(entry.slug)
@@ -422,15 +434,25 @@ function parseDisabledListStrict(raw: string, path: string): Set<string> {
 }
 
 /**
+ * Read and strictly validate `$ORSUS_HOME/skills/.disabled.json` in one operation so callers distinguish true
+ * `ENOENT` absence from `EACCES`/`ENOTDIR`/`EIO` failures without an `existsSync` TOCTOU window.
+ * @param orsusHome - optional explicit home directory override.
+ * @returns whether `.disabled.json` existed and its validated disabled skill names.
+ */
+export async function readDisabledSkillOverrideState(
+  orsusHome?: string,
+): Promise<{ readonly existed: boolean; readonly slugs: Set<string> }> {
+  return await readDisabledFileStrict(disabledOverridesPath(orsusHome))
+}
+
+/**
  * Validate `$ORSUS_HOME/skills/.disabled.json` strictly without mutating disk so callers fail closed before changing
  * canonical `SKILL.md` files or directories.
  * @param orsusHome - optional explicit home directory override.
  * @returns validated set of disabled skill names (empty when `.disabled.json` does not exist).
  */
 export async function assertDisabledSkillOverridesReadable(orsusHome?: string): Promise<Set<string>> {
-  const path = disabledOverridesPath(orsusHome)
-  if (!existsSync(path)) return new Set<string>()
-  return parseDisabledListStrict(await readFile(path, 'utf8'), path)
+  return (await readDisabledSkillOverrideState(orsusHome)).slugs
 }
 
 /**
