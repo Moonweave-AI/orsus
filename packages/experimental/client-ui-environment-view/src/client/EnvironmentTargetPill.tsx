@@ -221,6 +221,7 @@ export function EnvironmentTargetPill(props: EnvironmentTargetPillProps): ReactN
         role="menu"
         compact
         data-environment-target-menu=""
+        data-device-picker-menu="true"
         data-placement={placement}
       >
         <div className={css.targetPillSearchWrap}>
@@ -394,7 +395,7 @@ export function EnvironmentTargetPill(props: EnvironmentTargetPillProps): ReactN
   const activeDesk = state.desks?.desks.find(item => item.id === (state.activeDeskId ?? state.desks?.activeDeskId))
 
   return (
-    <div ref={rootRef} className={css.targetPillWrap} data-environment-target-pill-wrap="">
+    <div ref={rootRef} className={css.targetPillWrap} data-environment-target-pill-wrap="" data-device-picker="true">
       {placement === 'header' && state.dockSize === 'chip' && (
         <DockChip
           activeDesk={activeDesk}

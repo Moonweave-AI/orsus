@@ -79,8 +79,8 @@ export function VirtualCursorOverlay({ cursor, viewport, labels }: VirtualCursor
               x2={`${leftPct}%`}
               y2={`${topPct}%`}
             >
-              <stop offset="0%" stopColor="var(--dsw-accent-fg)" stopOpacity="0.15" />
-              <stop offset="100%" stopColor="var(--dsw-accent-fg)" stopOpacity="0.9" />
+              <stop offset="0%" stopColor="var(--dsw-accent-text)" stopOpacity="0.15" />
+              <stop offset="100%" stopColor="var(--dsw-accent-text)" stopOpacity="0.9" />
             </linearGradient>
           </defs>
           <line
@@ -93,7 +93,7 @@ export function VirtualCursorOverlay({ cursor, viewport, labels }: VirtualCursor
             strokeDasharray="1.8 1.2"
             strokeLinecap="round"
           />
-          <circle cx={prevLeftPct} cy={prevTopPct} r="0.6" fill="var(--dsw-accent-fg)" fillOpacity="0.45" />
+          <circle cx={prevLeftPct} cy={prevTopPct} r="0.6" fill="var(--dsw-accent-text)" fillOpacity="0.45" />
         </svg>
       )}
       {bounds !== undefined && refWidth !== undefined && refHeight !== undefined && refWidth > 0 && refHeight > 0 && (

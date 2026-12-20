@@ -3,6 +3,7 @@
 /* ── Start Guide ─────────────────────────────────────────────────────────── */
 
 .startRoot {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -124,7 +125,7 @@
   border-radius: var(--dsw-radius-full, 999px);
   corner-shape: round;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   background: color-mix(in oklch, var(--dsw-alias-brand-primary) 15%, transparent);
   color: var(--dsw-alias-brand-primary);
   flex: none;
@@ -140,7 +141,7 @@
   margin: 0;
   padding: 0 2px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--dsw-alias-label-tertiary, #6b7280);
@@ -310,7 +311,7 @@
 .segmentedBtn[data-active='true'] {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.08));
   color: var(--dsw-alias-label-primary, #111827);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* ── Review Layout & Diff Viewer ─────────────────────────────────────────── */
@@ -337,7 +338,7 @@
 .groupHeader {
   padding: 2px 6px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dsw-alias-label-tertiary, #6b7280);
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -928,4 +929,16 @@
 
 .contextLine[data-tone='warning'] {
   color: var(--dsw-warning-fg, #b45309);
+}
+
+@container (max-width: 340px) {
+  .startRoot {
+    padding: 14px 12px 20px;
+    gap: 14px;
+  }
+
+  .launcherRow {
+    gap: 8px;
+    padding: 8px 10px;
+  }
 }

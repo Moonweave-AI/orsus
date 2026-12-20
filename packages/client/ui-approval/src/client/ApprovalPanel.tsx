@@ -173,7 +173,7 @@ function ApprovalFlow({
         : t('risk.low')
   const compactReason = consequence.replace(/\s+/gu, ' ').trim()
   return (
-    <div className={css.root} data-approval-key={pending.key} aria-busy={answered}
+    <div className={css.root} data-approval-key={pending.key} data-runtime-permission="true" aria-busy={answered}
       onKeyDown={keydown}
       onKeyUpCapture={() => { compositionEnded.current = false }}
       onCompositionStartCapture={() => { composing.current = true }}

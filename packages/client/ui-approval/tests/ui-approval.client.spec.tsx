@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Context } from '@moonweaveai/cordis'
 import { createScope, scopeOf } from '@moonweaveai/orsus-api-session-controller/client'
 import type { ToolCallId } from '@moonweaveai/orsus-llm'
@@ -763,6 +765,7 @@ describe('resolved approval row', () => {
     // Uses server-provided riskLevel (`medium`) instead of fallback `classifyApproval('bash')` (`high`).
     const card = view.container.querySelector('section[data-risk]')
     expect(card?.getAttribute('data-risk')).toBe('medium')
+    expect(view.container.querySelector('[data-runtime-permission="true"]')).toBeTruthy()
     expect(screen.getByText('T2')).toBeTruthy()
     expect(screen.getByText('Medium risk')).toBeTruthy()
     expect(screen.getByText('Installs external dependency lodash')).toBeTruthy()
@@ -853,5 +856,12 @@ describe('resolved approval row', () => {
     await Promise.resolve()
     expect(resolvePendingApproval).toHaveBeenCalledWith('req-work-always', 'allowed-once', 'always')
     await ctx.fiber.dispose()
+  })
+
+  it('keeps medium risk border stroke, weight <= 500, and narrow container reflow in ApprovalPanel.module.css', () => {
+    const css = readFileSync(join(process.cwd(), 'packages/client/ui-approval/src/client/ApprovalPanel.module.css'), 'utf8')
+    expect(css).toMatch(/\.card\[data-risk='medium'\] \{[^}]*--dsw-elevation-stroke-color:/u)
+    expect(css).toContain('@container (max-width: 440px)')
+    expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
   })
 })

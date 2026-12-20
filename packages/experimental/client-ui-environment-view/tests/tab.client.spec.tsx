@@ -244,9 +244,20 @@ describe('layout rules', () => {
   it('keeps navigation in one row and enlarges the narrow takeover target', () => {
     const narrow = css.slice(css.indexOf('@media (max-width: 480px)'))
     expect(narrow).toContain('@media (max-width: 480px)')
+    expect(css).toContain('container-type: inline-size;')
+    expect(css).toContain('@container (max-width: 480px)')
+    expect(css).toContain('width: 264px;')
     expect(css).toMatch(/\.omniboxRow \{[^}]*min-width: 0/u)
     expect(narrow).toContain('min-height: 36px')
     expect(css).not.toMatch(/\.toolbar \{[^}]*flex-wrap: wrap/u)
+  })
+
+  it('uses accent-text instead of white accent-fg on cursor, badge, and tag surfaces', () => {
+    const overlaySource = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-environment-view/src/client/VirtualCursorOverlay.tsx'), 'utf8')
+    expect(overlaySource).not.toContain('--dsw-accent-fg')
+    expect(css).toMatch(/\.cursorStatus \{[^}]*--dsw-accent-text/u)
+    expect(css).toMatch(/\.recordedStepTag \{[^}]*--dsw-accent-text/u)
+    expect(css).not.toMatch(/\.cursor(?:Highlight|TargetPill|Svg|Ripple|Badge|Status)[^}]*--dsw-accent-fg/u)
   })
 
   it('takes every color from the theme tokens, so light and dark need no rules of their own', () => {
