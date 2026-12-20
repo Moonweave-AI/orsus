@@ -18,6 +18,7 @@ import {
   matchOrgResidentIn,
   mergeOrgIdentity,
   pickOrgFields,
+  previewSpecialistOrgResident,
   provisionSpecialistOrgResident,
   residentSlug,
   resolveSessionOrgResident,
@@ -235,12 +236,14 @@ export class TeamRoster {
    * @param root - exact live Team Lead Agent.
    * @param query - candidate resident id, name, display name, or role.
    * @param extraMembers - optional simulated members already planned earlier in the same wave.
+   * @param extraResidents - optional simulated specialist residents planned earlier in the same wave.
    * @returns Lead resident, claimed resident ids, resolved unclaimed resident (if any), and whether a collision occurred.
    */
   resolveUnclaimedOrgResident(
     root: Agent,
     query: OrgResidentQuery,
     extraMembers: readonly Pick<TeamMemberSnapshot, 'phase' | 'residentId' | 'displayName'>[] = [],
+    extraResidents: readonly ResolvedOrgResident[] = [],
   ): {
     readonly leadOrg: ResolvedOrgResident | undefined
     readonly claimedResidentIds: Set<string>
@@ -265,7 +268,9 @@ export class TeamRoster {
       }
     }
 
-    const activeResidents = this.listOrgResidents()
+    const activeResidents = extraResidents.length === 0
+      ? this.listOrgResidents()
+      : [...this.listOrgResidents(), ...extraResidents]
     const unclaimedResidents = activeResidents.filter(row => !claimedResidentIds.has(row.residentId))
     const directMatch = matchOrgResidentIn(activeResidents, query)
 
@@ -421,23 +426,27 @@ export class TeamRoster {
    * @param childId - generated child session id when executing an actual spawn.
    * @param extraMembers - optional simulated members already planned earlier in the same wave.
    * @param extraNames - optional simulated member slugs already claimed earlier in the same wave.
-   * @returns resolved Lead/matched Org residents, collision flag, final slug, and planned Org identity.
+   * @param extraResidents - optional simulated specialist residents planned earlier in the same wave.
+   * @returns resolved Lead/matched Org residents, collision flag, final slug, planned Org identity, and any simulated specialist resident.
    */
   planSpawnIdentity(
     root: Agent,
     input: OrgMemberIdentity & {
       readonly requestedName: string
       readonly description: string
+      readonly model?: string
     },
     childId?: SessionId,
     extraMembers: readonly Pick<TeamMemberSnapshot, 'phase' | 'residentId' | 'displayName'>[] = [],
     extraNames?: ReadonlySet<string>,
+    extraResidents: readonly ResolvedOrgResident[] = [],
   ): {
     readonly leadOrg: ResolvedOrgResident | undefined
     readonly matchedOrg: ResolvedOrgResident | undefined
     readonly collided: boolean
     readonly name: string
     readonly orgIdentity: OrgMemberIdentity
+    readonly simulatedResident?: ResolvedOrgResident
   } {
     const state = this.journal.state(root)
     const existingNames = new Set(state.members.map(existing => existing.name))
@@ -449,7 +458,7 @@ export class TeamRoster {
       name: input.requestedName,
       ...input.displayName === undefined ? {} : { displayName: input.displayName },
       role: input.roleTitle ?? input.description,
-    }, extraMembers)
+    }, extraMembers, extraResidents)
 
     const leadDisplayNorm = normKey(leadOrg?.displayName)
     const blockedSlugs = new Set<string>()
@@ -495,7 +504,51 @@ export class TeamRoster {
       }
     }
 
-    return { leadOrg, matchedOrg, collided, name, orgIdentity }
+    let simulatedResident: ResolvedOrgResident | undefined
+    if (childId === undefined && matchedOrg === undefined && orgIdentity.residentId === undefined) {
+      const specialistDisplayName = orgIdentity.displayName ?? extractConciseRoleLabel(input.description) ?? name
+      const specialistRoleTitle = orgIdentity.roleTitle ?? extractConciseRoleLabel(input.description)
+      const specialistModel = input.model ?? explicitLeadModelSelection(root) ?? leadOrg?.model
+      const takenIds = new Set([
+        ...this.listOrgResidents().map(row => row.residentId),
+        ...extraResidents.map(row => row.residentId),
+      ])
+      let previewIndex = extraResidents.length + 1
+      let previewId = `__preview_specialist_${previewIndex}`
+      while (takenIds.has(previewId)) {
+        previewIndex += 1
+        previewId = `__preview_specialist_${previewIndex}`
+      }
+      const previewed = previewSpecialistOrgResident(this.ctx, {
+        name: specialistDisplayName,
+        ...specialistRoleTitle === undefined ? {} : { roleTitle: specialistRoleTitle },
+        description: input.description,
+        ...specialistModel === undefined ? {} : { model: specialistModel },
+        ...leadOrg?.residentId === undefined ? {} : { leadResidentId: leadOrg.residentId },
+        ...leadOrg?.ownerId === undefined ? {} : { leadOwnerId: leadOrg.ownerId },
+      }, previewId, extraResidents)
+      if (previewed !== undefined) {
+        simulatedResident = previewed
+        orgIdentity = mergeOrgIdentity(
+          {
+            ...orgIdentity,
+            residentId: previewed.residentId,
+            displayName: previewed.displayName,
+            avatarSeed: previewed.avatarSeed,
+          },
+          previewed,
+        )
+      }
+    }
+
+    return {
+      leadOrg,
+      matchedOrg,
+      collided,
+      name,
+      orgIdentity,
+      ...simulatedResident === undefined ? {} : { simulatedResident },
+    }
   }
 
   /** Perform one creation admitted before the Team runtime disposal cutoff. */

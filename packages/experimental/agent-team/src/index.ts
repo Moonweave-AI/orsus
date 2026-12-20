@@ -185,11 +185,11 @@ export class TeamService extends Service {
    * @returns the active roster row.
    */
   async spawnTeammate(caller: Agent, request: SpawnTeammateRequest): Promise<SpawnTeammateResult> {
+    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
     const membership = this.roster.membership(caller)
     if (membership.role !== 'lead') {
       throw new TeamError('only the Team Lead can create teammates', 'TEAM_LEAD_REQUIRED')
     }
-    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
     return await this.lifecycle.track(this.swarm.withLeadAdmissionLock(membership.root.id, async () => {
       if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
       request.signal.throwIfAborted()
@@ -218,8 +218,12 @@ export class TeamService extends Service {
    * @returns the revision-one task view.
    */
   async createTask(caller: Agent, request: CreateTeamTaskRequest): Promise<TeamTaskView> {
+    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
     const membership = this.roster.membership(caller)
-    return await this.swarm.withLeadAdmissionLock(membership.root.id, () => this.tasks.create(membership, request))
+    return await this.lifecycle.track(this.swarm.withLeadAdmissionLock(membership.root.id, async () => {
+      if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+      return await this.tasks.create(membership, request)
+    }))
   }
 
   /**
@@ -248,12 +252,16 @@ export class TeamService extends Service {
    * @returns the committed next task revision.
    */
   async updateTask(caller: Agent, request: UpdateTeamTaskRequest): Promise<TeamTaskView> {
+    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
     const membership = this.roster.membership(caller)
-    const updated = await this.tasks.update(caller, membership, request)
-    if (request.action === 'complete') {
-      await this.swarm.reconcileWaveCompletion(membership, updated.id)
-    }
-    return updated
+    return await this.lifecycle.track(this.swarm.withLeadAdmissionLock(membership.root.id, async () => {
+      if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+      const updated = await this.tasks.update(caller, membership, request)
+      if (request.action === 'complete') {
+        await this.swarm.reconcileWaveCompletion(membership, updated.id)
+      }
+      return updated
+    }))
   }
 
   /**
