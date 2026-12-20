@@ -642,6 +642,7 @@ export default class SpaceRegistry extends Service {
   private blockStyles?: KvTable<string, BlockStyleRecord>
   private readonly writes = new Map<string, Promise<void>>()
   private readonly dirtyIndexes = new Set<string>()
+  private readonly scratchPrimarySpaces = new Set<string>()
   private readonly indexRuns = new Map<string, Promise<void>>()
   private stopping = false
   private accountScope: SpaceAccountScope = { mode: 'unrestricted' }
@@ -1018,6 +1019,8 @@ export default class SpaceRegistry extends Service {
       }
       const next = await this.requireSpaces().update(spaceId, current => ({ ...current, mountWorkspaceId,
         revision: current.revision + 1, updatedAt: new Date().toISOString() }))
+      if (mountWorkspaceId !== null) this.scratchPrimarySpaces.add(spaceId)
+      else this.scratchPrimarySpaces.delete(spaceId)
       this.changed(spaceId, 'mount-changed')
       return { id: spaceId, ...next }
     })
@@ -8241,7 +8244,9 @@ export default class SpaceRegistry extends Service {
         `workspace '${directoryWorkspaceId}' is already mounted`)
       const mount = await this.putMount(spaceId, directoryWorkspaceId, label, beforeMountId, writerHost)
       const space = this.requireSpace(spaceId)
-      if (space.mountWorkspaceId !== directoryWorkspaceId) {
+      const shouldPromotePrimary = space.mountWorkspaceId === null || this.scratchPrimarySpaces.has(spaceId)
+      this.scratchPrimarySpaces.delete(spaceId)
+      if (shouldPromotePrimary && space.mountWorkspaceId !== directoryWorkspaceId) {
         await this.requireSpaces().update(spaceId, current => ({ ...current,
           mountWorkspaceId: directoryWorkspaceId,
           revision: current.revision + 1, updatedAt: new Date().toISOString() }))
@@ -8319,6 +8324,7 @@ export default class SpaceRegistry extends Service {
       await this.requireMounts().put(mountId, next)
       const space = this.requireSpace(mount.spaceId)
       if (space.mountWorkspaceId === mount.directoryWorkspaceId) {
+        this.scratchPrimarySpaces.delete(mount.spaceId)
         const replacement = [...this.requireMounts().entries()].find(([, item]) => item.spaceId === mount.spaceId
           && item.status === 'active')
         await this.requireSpaces().update(mount.spaceId, current => ({ ...current,
