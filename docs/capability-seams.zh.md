@@ -9,6 +9,29 @@
 
 ```mermaid
 flowchart LR
+  pkg_experimental_browser_use_electron_tab["experimental-browser-use-electron-tab"]
+  svc_agentBrowserTabs["ctx.agentBrowserTabs<br/>Per-agent Electron browser tab lifecycle"]
+  pkg_experimental_auto_review["experimental-auto-review"]
+  svc_autoReview["ctx.autoReview<br/>Contextual automated risk reviewer"]
+  pkg_experimental_computer_use_env["experimental-computer-use-env"]
+  svc_computerEnvironmentThumbnails["ctx.computerEnvironmentThumbnails<br/>Virtual computer thumbnail cache"]
+  pkg_experimental_environment_docker["experimental-environment-docker"]
+  svc_containerRuntime["ctx.containerRuntime<br/>Docker container runtime service"]
+  pkg_cua["cua"]
+  svc_cuaRouter["ctx.cuaRouter<br/>Deterministic CUA action router"]
+  svc_cuaSkillStore["ctx.cuaSkillStore<br/>Learned CUA skill store"]
+  pkg_subagent["subagent"]
+  svc_harnessFleet["ctx.harnessFleet<br/>Subagent harness fleet controller"]
+  svc_harnessRegistry["ctx.harnessRegistry<br/>Subagent harness adapter registry"]
+  svc_harnessScheduler["ctx.harnessScheduler<br/>Subagent harness run scheduler"]
+  pkg_experimental_computer_use_host_screen["experimental-computer-use-host-screen"]
+  svc_hostScreen["ctx.hostScreen<br/>Host screen capture and input control"]
+  pkg_experimental_screen_session["experimental-screen-session"]
+  svc_screenSession["ctx.screenSession<br/>Interactive screen sharing session service"]
+  pkg_experimental_environment_ssh["experimental-environment-ssh"]
+  svc_sshProfiles["ctx.sshProfiles<br/>Saved SSH environment profiles"]
+  pkg_experimental_workspace_comms["experimental-workspace-comms"]
+  svc_swarmHistory["ctx.swarmHistory<br/>Swarm timeline and backfill service"]
   pkg_feed_collector["feed-collector"]
   svc_desktopFeedProvider["ctx.desktopFeedProvider<br/>Desktop feed collection channel"]
   pkg_desktop_host["desktop-host"]
@@ -47,7 +70,6 @@ flowchart LR
   pkg_tool_fs["tool-fs"]
   pkg_tool_bash["tool-bash"]
   pkg_tool_pwsh["tool-pwsh"]
-  pkg_subagent["subagent"]
   pkg_sdk_jsonrpc_server["sdk-jsonrpc-server"]
   pkg_mcp_resources["mcp-resources"]
   svc_mcpResources["ctx.mcpResources<br/>Scoped MCP resource access"]
@@ -63,7 +85,6 @@ flowchart LR
   svc_computerUse["ctx.computerUse<br/>Computer-use provider registration"]
   pkg_experimental_computer_use_cua_driver_mcp["experimental-computer-use-cua-driver-mcp"]
   pkg_experimental_computer_use_cua_driver_native["experimental-computer-use-cua-driver-native"]
-  pkg_experimental_computer_use_env["experimental-computer-use-env"]
   pkg_office_to_pdf["office-to-pdf"]
   svc_officeToPdf["ctx.officeToPdf<br/>Office to PDF conversion"]
   pkg_client_ui_sidebar_documentpreview["client-ui-sidebar-documentpreview"]
@@ -186,7 +207,7 @@ flowchart LR
   svc_dataTree["ctx.dataTree<br/>Authorized versioned source data"]
   pkg_data_sources["data-sources"]
   pkg_data_files["data-files"]
-  pkg_orsus_tools["workspace-tools"]
+  pkg_workspace_tools["workspace-tools"]
   pkg_project_graph["project-graph"]
   svc_projectGraph["ctx.projectGraph<br/>Authorized project navigation"]
   svc_orsusTools["ctx.orsusTools<br/>Scoped native capability providers"]
@@ -367,7 +388,7 @@ flowchart LR
   svc_subagents["ctx.subagents<br/>Subagent provider and continuation service"]
   pkg_subagent_spawn_in_process["subagent-spawn-in-process"]
   pkg_subagent_fork_in_process["subagent-fork-in-process"]
-  pkg_subagent_dsh_sdk["subagent-orsus-sdk"]
+  pkg_subagent_orsus_sdk["subagent-orsus-sdk"]
   pkg_tool_subagent_control["tool-subagent-control"]
   pkg_tool_ralph["tool-ralph"]
   pkg_experimental_speech_to_text["experimental-speech-to-text"]
@@ -378,7 +399,7 @@ flowchart LR
   pkg_experimental_tool_agent_team["experimental-tool-agent-team"]
   pkg_experimental_memory["experimental-memory"]
   svc_memory["ctx.memory<br/>Resident memory service"]
-  pkg_experimental_memory_sqlite["experimental-memory-sqlite"]
+  pkg_experimental_memory_embedded["experimental-memory-embedded"]
   pkg_experimental_tool_memory["experimental-tool-memory"]
   svc_memoryExtractionEvidence["ctx.memoryExtractionEvidence<br/>Extraction evidence verification"]
   pkg_experimental_resident["experimental-resident"]
@@ -442,7 +463,6 @@ flowchart LR
   pkg_experimental_workspace_domain["experimental-workspace-domain"]
   svc_workspaceDomain["ctx.workspaceDomain<br/>Workspace domain"]
   pkg_experimental_client_workspace_store["experimental-client-workspace-store"]
-  pkg_experimental_workspace_comms["experimental-workspace-comms"]
   svc_workspaceComms["ctx.workspaceComms<br/>Workspace communication"]
   svc_workspace["ctx.workspace<br/>Workspace Remote controller"]
   pkg_experimental_org["experimental-org"]
@@ -508,10 +528,6 @@ flowchart LR
   pkg_bash_sandbox --> svc_shell
   pkg_bench --> svc_bench
   pkg_browser_use --> svc_browserUse
-  pkg_orsus_account --> svc_orsusAccount
-  pkg_orsus_account_platform --> svc_orsusAccount
-  pkg_orsus_llm_api_extensions --> svc_orsusLlmApiExtensions
-  pkg_orsus_tools --> svc_orsusTools
   pkg_capability_catalog --> svc_capabilities
   pkg_capability_catalog --> svc_capabilityInstalls
   pkg_channels --> svc_channels
@@ -535,6 +551,8 @@ flowchart LR
   pkg_cordis_host_runner --> svc_dynamicCordisRunner
   pkg_credentials --> svc_credentials
   pkg_credentials_local --> svc_credentials
+  pkg_cua --> svc_cuaRouter
+  pkg_cua --> svc_cuaSkillStore
   pkg_data_files --> svc_dataTree
   pkg_data_sources --> svc_dataTree
   pkg_data_tree --> svc_dataTree
@@ -556,12 +574,14 @@ flowchart LR
   pkg_experimental_agent_team --> svc_agentTeams
   pkg_experimental_api_messages --> svc_messageController
   pkg_experimental_api_speech_to_text --> svc_speechController
+  pkg_experimental_auto_review --> svc_autoReview
   pkg_experimental_automations --> svc_automations
   pkg_experimental_autonomy --> svc_autonomy
   pkg_experimental_autonomy --> svc_autonomyAllowanceController
   pkg_experimental_autonomy --> svc_autonomyAllowances
   pkg_experimental_autonomy --> svc_autonomyCaps
   pkg_experimental_browser_use_chrome_devtools_mcp --> svc_browserUse
+  pkg_experimental_browser_use_electron_tab --> svc_agentBrowserTabs
   pkg_experimental_browser_use_env --> svc_browserEnvironment
   pkg_experimental_browser_use_playwright_mcp --> svc_browserUse
   pkg_experimental_browser_use_stagehand_native --> svc_browserUse
@@ -571,14 +591,18 @@ flowchart LR
   pkg_experimental_client_ui_knowledge --> svc_knowledgePage
   pkg_experimental_computer_use_cua_driver_mcp --> svc_computerUse
   pkg_experimental_computer_use_cua_driver_native --> svc_computerUse
+  pkg_experimental_computer_use_env --> svc_computerEnvironmentThumbnails
   pkg_experimental_computer_use_env --> svc_computerUse
+  pkg_experimental_computer_use_host_screen --> svc_hostScreen
   pkg_experimental_duty --> svc_duties
+  pkg_experimental_environment_docker --> svc_containerRuntime
+  pkg_experimental_environment_ssh --> svc_sshProfiles
   pkg_experimental_evidence --> svc_claimReports
   pkg_experimental_human_inbox --> svc_humanInbox
   pkg_experimental_memory --> svc_memory
   pkg_experimental_memory --> svc_memoryExtractionEvidence
-  pkg_experimental_memory_sqlite --> svc_memory
-  pkg_experimental_memory_sqlite --> svc_memoryExtractionEvidence
+  pkg_experimental_memory_embedded --> svc_memory
+  pkg_experimental_memory_embedded --> svc_memoryExtractionEvidence
   pkg_experimental_messages --> svc_wechatFeedOnboarding
   pkg_experimental_messages --> svc_wechatMessageFeedProvider
   pkg_experimental_objectives --> svc_objectives
@@ -594,6 +618,7 @@ flowchart LR
   pkg_experimental_resident --> svc_residents
   pkg_experimental_resident_profile_controller --> svc_agentLifecycle
   pkg_experimental_resident_profile_controller --> svc_agentManagement
+  pkg_experimental_screen_session --> svc_screenSession
   pkg_experimental_space_chat --> svc_spaceChat
   pkg_experimental_space_peer_auth --> svc_spaceMemberSearch
   pkg_experimental_speech_to_text --> svc_speechToText
@@ -606,6 +631,7 @@ flowchart LR
   pkg_experimental_workforce --> svc_workforceAdmission
   pkg_experimental_workforce --> svc_workforceCredentialGrants
   pkg_experimental_workforce --> svc_workforceProbation
+  pkg_experimental_workspace_comms --> svc_swarmHistory
   pkg_experimental_workspace_comms --> svc_workspaceComms
   pkg_experimental_workspace_domain --> svc_executionEnvelope
   pkg_experimental_workspace_domain --> svc_workspace
@@ -649,6 +675,9 @@ flowchart LR
   pkg_member_preferences --> svc_memberPreferences
   pkg_message_feedback --> svc_messageFeedback
   pkg_office_to_pdf --> svc_officeToPdf
+  pkg_orsus_account --> svc_orsusAccount
+  pkg_orsus_account_platform --> svc_orsusAccount
+  pkg_orsus_llm_api_extensions --> svc_orsusLlmApiExtensions
   pkg_otel --> svc_otel
   pkg_pack_ai_research --> svc_aiResearchPack
   pkg_pack_algorithms --> svc_algorithmsPack
@@ -712,12 +741,15 @@ flowchart LR
   pkg_storage_domain --> svc_storageDomain
   pkg_storage_json --> svc_storage
   pkg_storage_sqlite --> svc_storage
+  pkg_subagent --> svc_harnessFleet
+  pkg_subagent --> svc_harnessRegistry
+  pkg_subagent --> svc_harnessScheduler
   pkg_subagent --> svc_subagents
   pkg_subagent_acp --> svc_subagents
   pkg_subagent_claude_code --> svc_subagents
   pkg_subagent_codex --> svc_subagents
-  pkg_subagent_dsh_sdk --> svc_subagents
   pkg_subagent_fork_in_process --> svc_subagents
+  pkg_subagent_orsus_sdk --> svc_subagents
   pkg_subagent_spawn_in_process --> svc_subagents
   pkg_subprocess --> svc_subprocess
   pkg_subprocess_local --> svc_subprocess
@@ -736,10 +768,10 @@ flowchart LR
   pkg_verify --> svc_verifiers
   pkg_web --> svc_web
   pkg_web_app --> svc_webApp
-  pkg_web_orsus_api --> svc_web
   pkg_web_fetch_http --> svc_web
-  pkg_web_search_orsus --> svc_web
+  pkg_web_orsus_api --> svc_web
   pkg_web_search_exa --> svc_web
+  pkg_web_search_orsus --> svc_web
   pkg_web_search_perplexity --> svc_web
   pkg_web_search_searxng --> svc_web
   pkg_webhook --> svc_webhookRuntime
@@ -748,6 +780,7 @@ flowchart LR
   pkg_working_directory --> svc_workingDirectory
   pkg_workspace --> svc_workspaceRegistry
   pkg_workspace_changes --> svc_workspaceChanges
+  pkg_workspace_tools --> svc_orsusTools
   svc_agentBus --> pkg_experimental_tool_agent_bus
   svc_agentDefaultModel --> pkg_api_session_controller
   svc_agentDefaultModel --> pkg_headless
@@ -769,10 +802,6 @@ flowchart LR
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
   svc_browserUse --> pkg_experimental_browser_use_playwright_mcp
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
-  svc_orsusAccount --> pkg_api_account_controller
-  svc_orsusAccount --> pkg_llm_orsus
-  svc_orsusLlmApiExtensions --> pkg_llm_orsus
-  svc_orsusTools --> pkg_api_space_controller
   svc_claimReports --> pkg_tool_present
   svc_clientModules --> pkg_client_hmr
   svc_compaction --> pkg_compaction_basic
@@ -789,7 +818,7 @@ flowchart LR
   svc_credentials --> pkg_llm_orsus
   svc_credentials --> pkg_llm_pi_ai
   svc_dataTree --> pkg_api_space_controller
-  svc_dataTree --> pkg_orsus_tools
+  svc_dataTree --> pkg_workspace_tools
   svc_desktopFeedProvider --> pkg_feed_collector
   svc_directoryPicker --> pkg_api_workspace_controller
   svc_dynamicCordisRunner --> pkg_tool_cordis
@@ -820,6 +849,10 @@ flowchart LR
   svc_nativeReviews --> pkg_api_space_controller
   svc_officeToPdf --> pkg_client_ui_sidebar_documentpreview
   svc_org --> pkg_experimental_agent_bus
+  svc_orsusAccount --> pkg_api_account_controller
+  svc_orsusAccount --> pkg_llm_orsus
+  svc_orsusLlmApiExtensions --> pkg_llm_orsus
+  svc_orsusTools --> pkg_api_space_controller
   svc_otel --> pkg_host_product_telemetry_otel
   svc_otel --> pkg_session_telemetry_otel
   svc_pluginManager --> pkg_plugin_manager
@@ -827,7 +860,7 @@ flowchart LR
   svc_pluginRegistryProbe --> pkg_client_ui_plugin_manager
   svc_profileContext --> pkg_plugin_manager
   svc_projectGraph --> pkg_api_space_controller
-  svc_projectGraph --> pkg_orsus_tools
+  svc_projectGraph --> pkg_workspace_tools
   svc_ptcRuntime --> pkg_tools
   svc_ptcRuntime --> pkg_workflow_ptc
   svc_remoteAccess --> pkg_api_gateway
@@ -839,7 +872,7 @@ flowchart LR
   svc_residentBindings --> pkg_experimental_human_inbox
   svc_residentCharters --> pkg_experimental_tool_resident
   svc_residentControls --> pkg_experimental_watchdog
-  svc_residentMaintenance --> pkg_experimental_memory_sqlite
+  svc_residentMaintenance --> pkg_experimental_memory_embedded
   svc_residentMemory --> pkg_experimental_tool_memory
   svc_residentToolPolicy --> pkg_experimental_autonomy
   svc_residentTriage --> pkg_experimental_duty
@@ -953,6 +986,19 @@ flowchart LR
 
 | ctx 键 | 角色 | 所属包 | 实现 | 直接消费方 | 配套插件 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `ctx.agentBrowserTabs` | `service` | [`experimental-browser-use-electron-tab`](../packages/experimental/browser-use-electron-tab) | - | - | - | 管理托管在 Electron 壳内的隔离单 Agent 浏览器标签页。 |
+| `ctx.autoReview` | `service` | [`experimental-auto-review`](../packages/experimental/auto-review) | - | - | - | 为自治门控评估带上下文的操作风险判定结果。 |
+| `ctx.computerEnvironmentThumbnails` | `service` | [`experimental-computer-use-env`](../packages/experimental/computer-use-env) | - | - | - | 为活跃的 Agent 计算机环境发布降采样预览帧。 |
+| `ctx.containerRuntime` | `service` | [`experimental-environment-docker`](../packages/experimental/environment-docker) | - | - | - | 管理隔离环境的容器生命周期、暂存与网络接入。 |
+| `ctx.cuaRouter` | `service` | [`cua`](../packages/experimental/cua) | - | - | - | 在实时原生桌面与虚拟桌面后端之间路由计算机操作工具动作。 |
+| `ctx.cuaSkillStore` | `service` | [`cua`](../packages/experimental/cua) | - | - | - | 存储并检索已录制的计算机操作交互流程。 |
+| `ctx.harnessFleet` | `service` | [`subagent`](../packages/subagent/subagent) | - | - | - | 投影实时 harness 运行、审批、扇出分组与流式事件。 |
+| `ctx.harnessRegistry` | `service` | [`subagent`](../packages/subagent/subagent) | - | - | - | 为委派子智能体注册自定义与动态 ACP 执行适配器。 |
+| `ctx.harnessScheduler` | `service` | [`subagent`](../packages/subagent/subagent) | - | - | - | 调度、暂停、取消并仲裁扇出子智能体运行。 |
+| `ctx.hostScreen` | `service` | [`experimental-computer-use-host-screen`](../packages/experimental/computer-use-host-screen) | - | - | - | 提供受权限门控的宿主桌面显示与输入访问。 |
+| `ctx.screenSession` | `service` | [`experimental-screen-session`](../packages/experimental/screen-session) | - | - | - | 协调实时屏幕条接管、暂停、语音与审查会话。 |
+| `ctx.sshProfiles` | `service` | [`experimental-environment-ssh`](../packages/experimental/environment-ssh) | - | - | - | 持久化并校验用于远程执行环境的 SSH 主机配置。 |
+| `ctx.swarmHistory` | `service` | [`experimental-workspace-comms`](../packages/experimental/workspace-comms) | - | - | - | 记录并查询协作波次与集群消息历史。 |
 | `ctx.desktopFeedProvider` | `seam` | [`feed-collector`](../packages/workspace/feed-collector) | `desktop-host` | [`feed-collector`](../packages/workspace/feed-collector) | - | Desktop Host 应用提供 IPC 提供方；采集器校验读取、搜索和详情访问的来源与账号范围。 |
 | `ctx.feedController` | `service` | [`feed-collector`](../packages/workspace/feed-collector) | - | [`client-ui-feed`](../packages/client/ui-feed) | - | 负责来源选择、原生授权、计划采集，以及账号作用域内已保留内容的搜索和条目读取。 |
 | `ctx.messageController` | `service` | [`experimental-api-messages`](../packages/experimental/api-messages) | - | [`experimental-client-ui-messages`](../packages/experimental/client-ui-messages) | - | 将来源授权、采集控制以及历史导入、导出和删除委托给可选的消息运行时。 |
@@ -976,7 +1022,7 @@ flowchart LR
 | `ctx.attachments` | `seam` | [`attachment`](../packages/attachment/attachment) | [`attachment-local`](../packages/attachment/attachment-local) | [`api-session-controller`](../packages/api/session-controller), [`tool-fs`](../packages/fs/tool-fs), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-orsus`](../packages/llm/llm-orsus) | - | 宿主会在会话事件之前提交已接受的图片；提供方适配器将已授权的持久引用解析为提供方原生内容。 |
 | `ctx.fileUploads` | `core` | [`client-file-upload`](../packages/client/file-upload) | - | [`api-session-controller`](../packages/api/session-controller) | - | 负责流式接收、持久存储和暂存回执生命周期；Session Controller 将回执绑定到已接受的提交。 |
 | `ctx.llm` | `seam` | [`llm`](../packages/llm/llm) | [`llm-orsus`](../packages/llm/llm-orsus), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-replay`](../packages/test-support/llm-replay) | [`agent-loop`](../packages/core/agent-loop), [`compaction-basic`](../packages/compaction/compaction-basic) | - | 适配器注册提供方实现；agent loop（智能体循环）与压缩功能调用提供方无关的流服务。 |
-| `ctx.orsusLlmApiExtensions` | `seam` | [`orsus-llm-api-extensions`](../packages/llm/orsus-llm-api-extensions) | [`session-log-orsus`](../packages/session/session-log-orsus), [`plugin-package-inventory-orsus`](../packages/llm/plugin-package-inventory-orsus) | [`llm-orsus`](../packages/llm/llm-orsus) | - | 插件准备彼此独立的顶层字段；官方适配器会合并这些字段，并在 HTTP 接受后提交其交付状态。 |
+| `ctx.orsusLlmApiExtensions` | `seam` | `orsus-llm-api-extensions` | [`session-log-orsus`](../packages/session/session-log-orsus), [`plugin-package-inventory-orsus`](../packages/llm/plugin-package-inventory-orsus) | [`llm-orsus`](../packages/llm/llm-orsus) | - | 插件准备彼此独立的顶层字段；官方适配器会合并这些字段，并在 HTTP 接受后提交其交付状态。 |
 | `ctx.tokenMeter` | `core` | [`token-meter`](../packages/llm/token-meter) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | 拥有按会话隔离的回放折叠区；压力消费方共享不可变且带修订版本的测量结果。 |
 | `ctx.toolResultPruner` | `core` | [`compaction-tool-result-pruner`](../packages/compaction/compaction-tool-result-pruner) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | 在摘要压缩前，通过可回放的单节点表层替换来改写过大的当前工具结果。 |
 | `ctx.sessions` | `core` | [`session`](../packages/core/session) | - | [`agent-loop`](../packages/core/agent-loop), [`agent`](../packages/core/agent), [`session-persistence`](../packages/session/session-persistence), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`subagent`](../packages/subagent/subagent), [`message-feedback`](../packages/feedback/message-feedback) | - | 拥有仅追加的 Session 实例，并发出持久的会话事件流。 |
@@ -1013,7 +1059,7 @@ flowchart LR
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | 拥有默认关闭的设置命名空间；Agent 作用域的委派工具会在组合新顶层 Session 时读取它。 |
 | `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`llm-orsus`](../packages/llm/llm-orsus), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`experimental-environment-egress`](../packages/experimental/environment-egress) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
-| `ctx.orsusAccount` | `seam` | [`orsus-account`](../packages/credentials/orsus-account) | [`orsus-account-platform`](../packages/credentials/orsus-account-platform) | [`api-account-controller`](../packages/api/account-controller), [`llm-orsus`](../packages/llm/llm-orsus) | - | Host 负责浏览器授权和本地凭证；UI 使用方只接收不含 token 的状态。 |
+| `ctx.orsusAccount` | `seam` | `orsus-account` | `orsus-account-platform` | [`api-account-controller`](../packages/api/account-controller), [`llm-orsus`](../packages/llm/llm-orsus) | - | Host 负责浏览器授权和本地凭证；UI 使用方只接收不含 token 的状态。 |
 | `ctx.authorization` | `seam` | [`authorization`](../packages/credentials/authorization) | - | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | flow 由知道如何取得某份凭据的插件注册，并以其写入的记录为键；seam 拥有这段对话与"每个键同时只跑一次尝试"的生命周期，而非协议本身。 |
 | `ctx.productAnalytics` | `service` | [`client-product-analytics`](../packages/client/product-analytics) | - | - | - | 根据 Host 动态采集策略接收指定桌面事件、补充可用登录身份并监听实时压缩。 |
 | `ctx.otel` | `service` | [`otel`](../packages/telemetry/otel) | - | [`host-product-telemetry-otel`](../packages/host/product-telemetry-otel), [`session-telemetry-otel`](../packages/session/session-telemetry-otel) | - | 产品埋点和 Session 反馈适配器通过同一个注入服务创建独立上报通道。 |
@@ -1104,8 +1150,8 @@ flowchart LR
 | `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-orsus-sdk`](../packages/subagent/subagent-orsus-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control), [`tool-ralph`](../packages/experimental/tool-ralph) | - | 提供方准备本地子级或执行外部任务；一个 activation 管理器持有两类生命周期。委派工具选择后端，控制工具投递本地后续消息，工作流等待 activation 结果。 |
 | `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | 路由显式选择的识别器；浏览器使用带认证的 Remote，并在提交前将转写保留在草稿中。 |
 | `ctx.agentTeams` | `core` | [`experimental-agent-team`](../packages/experimental/agent-team) | - | [`experimental-tool-agent-team`](../packages/experimental/tool-agent-team) | - | 负责隐式 Root roster、直接 peer inbox 投递、共享任务 DAG 与 continuable child 生命周期；tool-agent-team 提供模型控制工具。 |
-| `ctx.memory` | `seam` | [`experimental-memory`](../packages/experimental/memory) | `experimental-memory-sqlite`（已退役） | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | 定义有效时间事实、信任等级与按时间点召回；由提供者包负责存储与索引，居民与记忆工具消费该服务。 |
-| `ctx.memoryExtractionEvidence` | `seam` | [`experimental-memory`](../packages/experimental/memory) | `experimental-memory-sqlite`（已退役） | [`experimental-resident`](../packages/experimental/resident) | - | 校验从留存的维护 Session 和任务重构的抽取证据与原子回执，不读取当前事实也不更改任何记录。 |
+| `ctx.memory` | `seam` | [`experimental-memory`](../packages/experimental/memory) | [`experimental-memory-embedded`](../packages/experimental/memory-embedded) | [`experimental-tool-memory`](../packages/experimental/tool-memory) | - | 定义有效时间事实、信任等级与按时间点召回；由提供者包负责存储与索引，居民与记忆工具消费该服务。 |
+| `ctx.memoryExtractionEvidence` | `seam` | [`experimental-memory`](../packages/experimental/memory) | [`experimental-memory-embedded`](../packages/experimental/memory-embedded) | [`experimental-resident`](../packages/experimental/resident) | - | 校验从留存的维护 Session 和任务重构的抽取证据与原子回执，不读取当前事实也不更改任何记录。 |
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | 加载 defineMod 插件添加的模组，从 harness 扩展点触发其钩子链，并通过其 Remote 绘制提示框上方的横幅。 |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | 负责 Worker 托管的 CDP target，以及独立于传输的 Host 和 Client observation 与 Cordis tree query API。 |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | 生产方（后台 bash/pwsh 与 PTY 发送）登记正在运行的工作；声明 record 的 job 还为非消费观察者流式提供原始输出；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
@@ -1122,7 +1168,7 @@ flowchart LR
 | `ctx.residents` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | - | - | 在 resident 存储领域中拥有常驻 agent 身份和只追加的章程修订；只通过对修订号的比较并交换修改章程。 |
 | `ctx.residentBindings` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-human-inbox`](../packages/experimental/human-inbox) | - | 即使常驻 agent 已归档，仍读取确切的已存储绑定，供 Host 调用方另行核验当前权限。 |
 | `ctx.residentTriage` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-duty`](../packages/experimental/duty) | - | 解析配置的模型，并通过没有工具的 Agent 打开同一个每日分流 Session。 |
-| `ctx.residentMaintenance` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | `experimental-memory-sqlite`（已退役） | - | 按居民串行化隔离的维护轮次，并在准入下一个之前释放每个维护 Agent。 |
+| `ctx.residentMaintenance` | `core` | [`experimental-resident`](../packages/experimental/resident) | - | [`experimental-memory-embedded`](../packages/experimental/memory-embedded) | - | 按居民串行化隔离的维护轮次，并在准入下一个之前释放每个维护 Agent。 |
 | `ctx.duties` | `core` | [`experimental-duty`](../packages/experimental/duty) | - | - | - | 让触发事件经过六阶段准入管线进入常驻 agent 工作线程，并把每个决定追加到 duty_ledger 存储领域。 |
 | `ctx.agentBus` | `core` | [`experimental-agent-bus`](../packages/experimental/agent-bus) | - | [`experimental-tool-agent-bus`](../packages/experimental/tool-agent-bus) | - | 保存总线线程和信封，把每封信封投递为来源是 bus_envelope 的用户消息，并在有向边重复或 token 预算用尽时冻结线程。 |
 | `ctx.spaceChat` | `core` | [`experimental-space-chat`](../packages/experimental/space-chat) | - | - | - | 保存聊天频道和消息，把被提及和被职责覆盖的发言投递为来源是 chat 的用户消息，镜像符合条件的总线信封，并把卡片操作发回总线。 |
