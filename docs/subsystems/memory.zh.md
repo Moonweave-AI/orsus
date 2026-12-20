@@ -409,7 +409,7 @@ Facts carry a validity interval: a fact holds from `validFrom` inclusive until `
 
 Implementations must honor these semantics:
 
-- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider's configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.
+- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results follow the provider's relevance ranking. `untrusted` facts carry `untrustedMarker: true`, and `minTrust` removes less trusted facts.
 - Recall and listing return only the addressed resident's facts. Facts never move between residents.
 - remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact's `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the named one.
 - invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.
@@ -422,11 +422,19 @@ The service holds four kinds of memory: facts (remember, recall), episodes (reco
 ```ts cordis-catalog
 /**
  * Find facts relevant to a query, as they held at one instant.
- * @param query - resident, text, optional entities, instant, limit, and minimum trust.
+ * @param query - resident, optional scope chain, text, optional entities, instant, limit, and minimum trust.
  * @returns at most `limit` items that hold at the resolved `asOf`, best first.
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.
  */
 abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
+
+/**
+ * Recall relevant facts and return the full retrieval pipeline trace alongside them.
+ * Providers that compute multi-stage graph/vector scores override this to report exact per-stage breakdowns.
+ * @param query - recall request.
+ * @returns ranked items and diagnostic trace metadata.
+ */
+async recallWithTrace(query: RecallQuery): Promise<RecallWithTraceResult>
 
 /**
  * Compile what the resident knows about a query at one instant into a bundle within a token budget.
@@ -438,6 +446,13 @@ abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>
  * provider without compiled recall.
  */
 compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>
+
+/**
+ * Compile budgeted 5-layer memory across the canonical `session -> agent -> project -> space -> global` scope chain.
+ * @param request - runtime identity coordinates, query text, limits, and token budget.
+ * @returns compiled bundle packed within the budget alongside retrieval trace and contradictions.
+ */
+compileLayered(request: LayeredMemoryCompileRequest): Promise<MemoryBundle>
 
 /**
  * Store one fact.
@@ -468,10 +483,11 @@ abstract invalidate(id: FactId, at: Date, reason: string, actor: MemoryActor): P
  * @param at - first instant at which the fact no longer holds.
  * @param reason - why the fact is withdrawn, recorded with the invalidation.
  * @param actor - who withdraws it, recorded with the invalidation.
+ * @param scopes - scopes authorized for this withdrawal. Omit for resident ownership.
  * @returns after the invalidation is durable.
  * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.
  */
-abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, ): Promise<void>
+abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, scopes?: readonly MemoryScope[], ): Promise<void>
 
 /**
  * Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at` (clamped
@@ -480,21 +496,23 @@ abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: stri
  * @param resident - resident that owns the fact.
  * @param fact - fact id to confirm.
  * @param at - requested instant at which the verified copy holds; clamped to at least the fact's `validFrom`.
+ * @param scopes - scopes authorized for confirmation. An empty list admits no facts.
  * @returns the id of the verified copy.
  * @throws {MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not
  * current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date or the fact has a scheduled end (`invalidAt` in the
  * future), which a verified copy could not keep. Nothing changes.
  */
-async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId>
+async confirmFact(resident: ResidentId, fact: FactId, at: Date, scopes?: readonly MemoryScope[]): Promise<FactId>
 
 /**
- * Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.
+ * Merge duplicates, invalidate contradicted facts, decay unused facts, promote high-utility items, and refresh the self-summary.
  * @param resident - whose memory to consolidate.
  * @param window - the creation-time range of facts and episodes to examine.
+ * @param options - optional scope and promotion settings for sleep-time consolidation.
  * @returns what the pass changed.
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.
  */
-abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>
+abstract consolidate( resident: ResidentId, window: ConsolidationWindow, options?: ConsolidationOptions, ): Promise<ConsolidationReport>
 
 /**
  * List the facts that hold now.
@@ -524,9 +542,37 @@ hasCurrentFact(resident: ResidentId, fact: FactId): Promise<boolean>
 abstract recordEpisode(episode: MemoryEpisode): Promise<void>
 
 /**
- * Commit an episode and its facts together under a stable extraction key.
- * Repeating the key with the same input returns its original receipt. A different input is refused.
- * @param extraction - the validated source range, episode and facts.
+ * Publish original durable work events in the owning Resident's private memory before extraction.
+ * @param resident - owner established by the Host's retained work thread.
+ * @param session - original Session whose authoritative events were read.
+ * @param sources - eligible original events in Session sequence order.
+ * @param projectSources - queue normal memory derivation when no other writer owns this Session range.
+ * @returns after the events are independently available for source retrieval or excluded by deletion.
+ */
+adoptWorkSessionSources?( resident: ResidentId, session: SessionId, sources: readonly MemoryWorkSessionSource[], projectSources: boolean, ): Promise<void>
+
+/**
+ * Start the normal source projection worker using the Host's current Resident authority.
+ * @param residents - returns the currently admitted Resident owners for their private namespaces.
+ * @returns a disposer that retires the worker and waits for its claimed step before dependency teardown.
+ */
+registerWorkSourceProjection?(residents: () => readonly ResidentId[]): () => Promise<void>
+
+/**
+ * Publish the original text of one completed conversation turn in `scope` and queue normal memory derivation for it.
+ * The provider derives facts from the published text later, in the same scope.
+ * @param scope - scope that owns the published text and the facts derived from it.
+ * @param session - Session whose committed events supplied the sources.
+ * @param sources - the turn's eligible user and assistant events in Session sequence order.
+ * @returns after the sources are durable or excluded by an earlier deletion.
+ */
+retainConversationTurn?(scope: MemoryScope, session: SessionId, sources: readonly MemoryExtractionSource[]): Promise<void>
+
+/**
+ * Confirm an episode and its facts under a stable extraction key. A matching retry resumes an
+ * interrupted commit or returns its receipt. A changed input or withdrawn original evidence is refused.
+ * Providers can publish source-backed records individually before issuing the receipt.
+ * @param extraction - the validated source range, episode, facts and original sources when supported.
  * @returns the original or newly committed receipt.
  * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.
  */
@@ -589,9 +635,279 @@ listProcedures(resident: ResidentId, query: ProcedureQuery): Promise<readonly Me
  * maintenance pass.
  */
 maintain(request: MaintenanceRequest): Promise<MaintenanceReport>
+
+/**
+ * Record a bi-temporal entity-relation edge in the memory knowledge graph.
+ * @param write - edge endpoints, relation label, optional fact link, weight, and valid interval.
+ * @returns the created edge id.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support graph edges.
+ */
+recordEdge(write: MemoryEdgeWrite): Promise<MemoryEdgeId>
+
+/**
+ * List bi-temporal entity-relation edges matching the requested scope and filter.
+ * @param resident - resident scope fallback.
+ * @param query - scope filter, optional entity filter, history flag, and limit.
+ * @returns matching graph edges ordered newest first.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support graph edges.
+ */
+listEdges(resident: ResidentId, query: MemoryEdgeQuery): Promise<readonly MemoryEdge[]>
+
+/**
+ * List stored episodes in reverse chronological order.
+ * @param resident - resident scope fallback.
+ * @param query - scope filter and maximum count.
+ * @returns matching episodes ordered newest first.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support episode listing.
+ */
+listEpisodes(resident: ResidentId, query: MemoryEpisodeQuery): Promise<readonly MemoryEpisodeItem[]>
+
+/**
+ * List facts across scope layers, kinds, search terms, and optional archived history.
+ * @param query - resident, scope filters, search text, archive toggle, and pagination.
+ * @returns one page of matching facts.
+ */
+listFacts(query: MemoryListQuery): Promise<MemoryPage<MemoryFact>>
+
+/**
+ * Update a fact by creating a superseding version that preserves full valid-time history.
+ * @param resident - owner resident.
+ * @param fact - fact id to supersede.
+ * @param update - updated statement, entities, kind, or scope.
+ * @returns id of the superseding fact.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support inline updates.
+ */
+updateFact(resident: ResidentId, fact: FactId, update: MemoryFactUpdate): Promise<FactId>
+
+/**
+ * Pin or unpin a stored fact for priority visibility.
+ * @param resident - owning Resident or authorized scope anchor.
+ * @param fact - fact id to toggle.
+ * @param pinned - desired pinned flag.
+ * @param _scopes - scopes authorized for pinning or unpinning. Omit for resident ownership.
+ * @returns after the flag is persisted.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pinning.
+ */
+setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean, _scopes?: readonly MemoryScope[]): Promise<void>
+
+/**
+ * Restore a soft-archived or invalidated fact by recording an active copy linked to its original source.
+ * @param resident - owning Resident or authorized scope anchor.
+ * @param fact - archived fact id to restore.
+ * @param at - instant the restored copy holds from.
+ * @param _scopes - scopes authorized for restoration. Omit for resident ownership.
+ * @returns id of the restored active fact.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support restoration.
+ */
+restoreFact(resident: ResidentId, fact: FactId, at: Date, _scopes?: readonly MemoryScope[]): Promise<FactId>
+
+/**
+ * Resolve a contradiction by keeping one winning fact and invalidating its conflicting siblings.
+ * @param resident - owner resident.
+ * @param winnerFactId - chosen surviving fact.
+ * @param loserFactIds - conflicting facts to withdraw.
+ * @param at - invalidation instant.
+ * @param actor - actor recording the resolution.
+ * @param _scopes - scopes authorized for the winner and every loser. Omit for resident ownership.
+ * @returns after the resolution is committed.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support conflict resolution.
+ */
+resolveContradiction( resident: ResidentId, winnerFactId: FactId, loserFactIds: readonly FactId[], at: Date, actor: MemoryActor, _scopes?: readonly MemoryScope[], ): Promise<void>
+
+/**
+ * List persisted sleep-time consolidation run records newest first.
+ * @param resident - owner resident.
+ * @param limit - maximum records to return.
+ * @param scope - optional scope filter.
+ * @returns audit records of completed consolidation runs.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist consolidation logs.
+ */
+listConsolidationRuns( resident: ResidentId, limit: number, scope?: MemoryScope, ): Promise<readonly ConsolidationRunRecord[]>
+
+/**
+ * Deterministically extract high-signal preferences, decisions, entity-relation edges, procedures, and episodic
+ * summaries from one completed conversation turn without duplicating existing facts.
+ * @param input - completed turn messages and scope metadata.
+ * @returns receipt naming every newly written record and duplicate skip count.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support turn extraction.
+ */
+extractFromTurn(input: TurnExtractionInput): Promise<TurnExtractionResult>
+
+/**
+ * Persist a candidate fact through explicit deterministic `ADD | UPDATE | DELETE | NOOP` reconciliation.
+ * Providers supporting Mem0 / Mnemosyne lifecycle semantics override this method; the default delegates to
+ * {@link remember} as an `ADD` operation. Explicit targets must be active in the write scope; shared-scope
+ * providers may reconcile other contributors, while private agent/session targets require the same resident.
+ * Weaker candidates cannot replace or retract more trusted facts; protected targets may queue proposals.
+ * @param write - candidate fact write with optional conflict metadata, retraction flag, and client attribution.
+ * @returns reconciliation decision naming affected fact or queued governance proposal ids.
+ */
+async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome>
+
+/**
+ * Toggle OpenMemory `Paused` state on one stored fact. Paused facts remain persisted and visible in Explorer
+ * listings, while recall and prompt compilation strictly exclude them.
+ * @param resident - owning Resident or authorized scope anchor.
+ * @param fact - fact id to pause or resume.
+ * @param paused - true to pause prompt injection and recall; false to resume.
+ * @param clientId - optional harness/client attribution id (defaults to `'orsus'`).
+ * @param scopes - scopes explicitly authorized for this mutation by the Host caller. Omit for the owner's scope.
+ * @returns after the state change and audit event are persisted.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pausing facts.
+ */
+pauseFact( resident: ResidentId, fact: FactId, paused: boolean, clientId?: string, scopes?: readonly MemoryScope[], ): Promise<void>
+
+/**
+ * List persisted lifecycle audit events (`ADD | UPDATE | DELETE | NOOP | PAUSE | RESUME | RECALL`) newest first.
+ * @param query - optional scope, space, client, operation filters and limit.
+ * @returns matching lifecycle events.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle logs.
+ */
+listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]>
+
+/**
+ * Compute per-client / harness access and mutation counts from persisted lifecycle events.
+ * @param query - optional scope, space, and client filters.
+ * @returns analytics rows ordered by total events descending.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle analytics.
+ */
+getClientAccessAnalytics( query?: Omit<MemoryLifecycleQuery, 'limit' | 'operation'>, ): Promise<readonly MemoryClientAnalytics[]>
+
+/**
+ * List persisted Mnemosyne governance proposals (for example protected-fact update proposals).
+ * @param query - optional scope, space, status filter, and limit.
+ * @returns matching governance proposals newest first.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist governance proposals.
+ */
+listGovernanceProposals(query: MemoryGovernanceQuery): Promise<readonly MemoryGovernanceProposal[]>
+
+/**
+ * Resolve a pending governance proposal (`approve`, `keep-existing`, or `reject`).
+ * @param resident - owner resident.
+ * @param proposalId - governance proposal id.
+ * @param action - human decision.
+ * @param actor - actor recording the decision.
+ * @param at - resolution instant.
+ * @returns the newly created active fact id when `approve` supersedes a protected fact, otherwise `undefined`.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support governance resolution.
+ */
+resolveGovernanceProposal( resident: ResidentId, proposalId: string, action: MemoryGovernanceResolutionAction, actor: MemoryActor, at: Date, ): Promise<FactId | undefined>
+
+/**
+ * List incrementally maintained Zep-style narrative summaries for entities in the requested scopes.
+ * Providers without entity summary storage return an empty array.
+ * @param _query - optional scope filter and maximum count.
+ * @returns entity summaries ordered by mention count and freshness.
+ */
+async listEntitySummaries(_query?: MemoryEntitySummaryQuery): Promise<readonly MemoryEntitySummary[]>
+
+/**
+ * Sync host-authorized workspace sources on explicit request.
+ * Providers without workspace ingestion return a zero-count summary.
+ * @param _options - Space, verified caller, authorized source stream and cancellation.
+ * @returns summary counts of ingested records and skipped watermarks.
+ */
+async backfillWorkspaceMemory(_options?: MemoryBackfillOptions): Promise<MemoryBackfillResult>
+
+/**
+ * Check whether at least one workspace ingestion watermark has been recorded.
+ * @param _spaceId - limit the check to shared workspace evidence for this Space.
+ * @returns true when workspace evidence has been recorded.
+ */
+async hasIngestionWatermarks(_spaceId?: string): Promise<boolean>
+
+/**
+ * Read authorized versions and lifecycle events for one fact. Every traversed version must be readable;
+ * inaccessible roots return empty history. Providers may bound chain depth and event count.
+ * @param _resident - private-fact owner; also restricts shared facts when scopes are absent.
+ * @param factId - target fact id.
+ * @param _scopes - caller-authorized scopes; empty admits none. Shared scopes may include other contributors.
+ * @returns ordered readable versions and associated lifecycle events, excluding unauthorized chain references.
+ */
+async getFactHistory(_resident: ResidentId, factId: FactId, _scopes?: readonly MemoryScope[]): Promise<MemoryFactHistory>
+
+/**
+ * Apply a bulk lifecycle action (`pause`, `resume`, `pin`, `unpin`, `forget`, `restore`, `verify`) to multiple facts.
+ * @param resident - owner resident context.
+ * @param factIds - fact ids to mutate.
+ * @param action - bulk action to apply.
+ * @param actor - actor recorded on invalidation or audit events.
+ * @param at - operation instant.
+ * @param reason - optional withdrawal reason when `action` is `'forget'`.
+ * @param scopes - scopes authorized for each action. Omit for resident ownership.
+ * @returns lists of succeeded and failed fact ids.
+ */
+async batchMutateFacts( resident: ResidentId, factIds: readonly FactId[], action: MemoryBatchAction, actor: MemoryActor, at: Date, reason?: string, scopes?: readonly MemoryScope[], ): Promise<MemoryBatchResult>
+
+/**
+ * Soft-archive active facts matching a filter (entity, source session, client, or cutoff time).
+ * @param _resident - owner resident context.
+ * @param _filter - selective forgetting criteria.
+ * @param _actor - actor recorded on invalidation.
+ * @param _at - invalidation instant.
+ * @returns number of facts soft-archived.
+ */
+async forgetByFilter( _resident: ResidentId, _filter: MemoryForgetFilter, _actor: MemoryActor, _at: Date, ): Promise<number>
+
+/**
+ * Merge one or more entity aliases into a canonical entity name within a scope.
+ * @param _scopeId - target Space or scope id.
+ * @param _canonicalName - surviving canonical entity display name.
+ * @param _aliasNames - duplicate or variant entity names to merge.
+ * @returns count of rewritten entity/edge references.
+ */
+async mergeEntities( _scopeId: string, _canonicalName: string, _aliasNames: readonly string[], ): Promise<number>
+
+/**
+ * List persisted entity aliases within one scope.
+ * @param _scopeId - target Space or scope id.
+ * @returns alias records mapping variants to canonical entity names.
+ */
+async listEntityAliases(_scopeId: string): Promise<readonly MemoryEntityAlias[]>
+
+/**
+ * Update or create an entity's Zep-style narrative profile summary and type.
+ * @param scopeId - target Space or scope id.
+ * @param entityName - entity display name.
+ * @param patch - updated entity type and/or narrative summary.
+ * @returns updated entity summary record.
+ */
+async updateEntitySummary( scopeId: string, entityName: string, patch: MemoryEntitySummaryPatch, ): Promise<MemoryEntitySummary>
+
+/**
+ * Non-destructively invalidate one bi-temporal knowledge graph edge.
+ * @param resident - owner resident context.
+ * @param edgeId - edge id to invalidate.
+ * @param at - invalidation instant.
+ * @param reason - optional reason note.
+ * @param _scopes - scopes already authorized by the caller. Providers default to the resident's agent scope.
+ * @throws {MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support edge invalidation.
+ */
+invalidateEdge(resident: ResidentId, edgeId: MemoryEdgeId, at: Date, reason?: string, _scopes?: readonly MemoryScope[]): Promise<void>
+
+/**
+ * List OpenMemory per-client access control policies.
+ * @returns configured client ACL entries.
+ */
+async listClientAcls(): Promise<readonly MemoryClientAcl[]>
+
+/**
+ * Create or update an OpenMemory per-client access control policy.
+ * @param clientId - harness or MCP client identifier.
+ * @param update - pause/read/write/layer permissions.
+ * @returns persisted client ACL entry.
+ */
+async setClientAcl(clientId: string, update: MemoryClientAclUpdate): Promise<MemoryClientAcl>
+
+/**
+ * List persisted Zep/Graphiti community clusters when supported by the provider.
+ * @param _scopeKey - optional scope key filter.
+ * @returns stored semantic community summaries.
+ */
+async listCommunities(_scopeKey?: string): Promise<readonly MemoryCommunity[]>
 ```
 
-Types: [ResidentId](resident.zh.md)
+Types: [ResidentId](resident.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/experimental/memory/src/index.ts`](../../packages/experimental/memory/src/index.ts)
 

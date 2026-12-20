@@ -158,6 +158,23 @@ resolve(request: SpeechRequest): SpeechSpec
  * @returns final transcript after provider settlement.
  */
 async transcribe(spec: SpeechSpec, signal: AbortSignal): Promise<Transcript>
+
+/**
+ * Apply composition defaults and capture the selected provider for real-time streaming.
+ * Missing providers, unsupported languages, invalid sample rates, and non-streaming providers fail explicitly.
+ * @param request - stream sample rate and optional provider/language selection.
+ * @returns provider-pinned input for openStream().
+ */
+resolveStream(request: SpeechStreamRequest): SpeechStreamSpec
+
+/**
+ * Open a real-time speech recognition stream on the resolved provider without fallback.
+ * Provider removal or service disposal aborts and awaits clean teardown of every live stream.
+ * @param specOrRequest - pre-resolved stream spec or raw stream request resolved via resolveStream().
+ * @param signal - optional caller cancellation signal combined with the provider's lifetime.
+ * @returns disposable live speech stream.
+ */
+openStream(specOrRequest: SpeechStreamSpec | SpeechStreamRequest, signal?: AbortSignal): SpeechStream
 ```
 
 Source: [`packages/experimental/speech-to-text/src/index.ts`](../../packages/experimental/speech-to-text/src/index.ts)

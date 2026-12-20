@@ -33,11 +33,11 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'canti_task_apply', 'canti_task_plan', 'canti_task_query', 'canti_task_transition', 'canti_team_apply',
       'canti_team_query', 'capability_find', 'capability_request', 'commerce_checkout', 'cordis_inspect_list', 'cordis_inspect_query', 'create_goal', 'create_worktree',
       'data_change_apply', 'data_change_observe', 'data_history_query', 'data_object_read', 'data_reference_resolve',
-      'data_snapshot_create', 'data_tree_query', 'dispatch_swarm_wave', 'edit', 'environment', 'evidence_add', 'evidence_link', 'evidence_query', 'evidence_verify', 'exit_plan_mode',
-      'feed_list', 'feed_read', 'feed_search', 'feed_sources', 'feed_subscribe',
-      'get_goal', 'glob', 'grep', 'handoff_teammate', 'history_recall', 'interrupt_agent',
-      'interrupt_agent', 'job_kill', 'job_list', 'job_output', 'ledger_import', 'ledger_review', 'list_agents', 'list_agents', 'list_mcp_resource_templates',
-      'list_mcp_resources', 'list_subagent_models', 'load_workspace_dependencies', 'look', 'lsp', 'memory_recall', 'memory_remember', 'memory_request_forget', 'notify', 'plugin_manager', 'plugin_market',
+      'data_snapshot_create', 'data_tree_query', 'dispatch_harness', 'dispatch_swarm_wave', 'edit', 'environment', 'evidence_add', 'evidence_link', 'evidence_query', 'evidence_verify', 'exit_plan_mode',
+      'fan_out_harnesses', 'feed_list', 'feed_read', 'feed_search', 'feed_sources', 'feed_subscribe',
+      'get_goal', 'glob', 'grep', 'handoff_teammate', 'harness_run_control', 'history_recall', 'interrupt_agent',
+      'interrupt_agent', 'job_kill', 'job_list', 'job_output', 'ledger_import', 'ledger_review', 'list_agents', 'list_agents', 'list_harnesses', 'list_mcp_resource_templates',
+      'list_mcp_resources', 'list_subagent_models', 'load_workspace_dependencies', 'look', 'lsp', 'memory_consolidate', 'memory_recall', 'memory_remember', 'memory_request_forget', 'notify', 'plugin_manager', 'plugin_market',
       'present', 'project_checkpoint', 'project_command', 'project_execution_next', 'project_graph_changes',
       'project_graph_expand', 'project_graph_inspect', 'project_graph_overview', 'project_graph_path',
       'project_review_request', 'pwsh', 'pwsh', 'query_team_memory', 'ralph', 'read', 'read_image', 'read_mcp_resource',
@@ -80,6 +80,7 @@ describe('gen-tool-catalog collectToolCatalog', () => {
     expect(bash?.sources.bash).toBe('packages/shell/tool-bash/src/index.ts')
     const control = catalog.find(entry => entry.pkg === '@moonweaveai/orsus-tool-subagent-control')
     expect(control?.sources).toEqual({
+      harness_run_control: 'packages/subagent/tool-subagent-control/src/harness-control.ts',
       interrupt_agent: 'packages/subagent/tool-subagent-control/src/index.ts',
       list_agents: 'packages/subagent/tool-subagent-control/src/list-agents.ts',
       send_message: 'packages/subagent/tool-subagent-control/src/index.ts',
@@ -104,7 +105,13 @@ describe('gen-tool-catalog collectToolCatalog', () => {
     // agents surface this one package as both `subagent` and `subagent_fork`.
     const catalog = await collectToolCatalog()
     const subagent = catalog.find(entry => entry.pkg === '@moonweaveai/orsus-tool-subagent')
-    expect(subagent?.schemas.map(s => s.name)).toEqual(['list_subagent_models', 'subagent'])
+    expect(subagent?.schemas.map(s => s.name)).toEqual([
+      'dispatch_harness',
+      'fan_out_harnesses',
+      'list_harnesses',
+      'list_subagent_models',
+      'subagent',
+    ])
     expect(subagent?.note).toMatch(/subagent_fork/)
   })
 })

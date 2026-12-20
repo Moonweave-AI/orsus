@@ -93,6 +93,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-client-ui-reference` | no | Unified Web @file and @session reference source |
 | `@moonweaveai/orsus-client-ui-renderer` | no | Browser UI renderer: React slot bindings, ctx.uiRenderer, and the assembled application root |
 | `@moonweaveai/orsus-client-ui-schedule` | no | Host task management page and Session reminder catalog |
+| `@moonweaveai/orsus-client-ui-screen-bar` | yes | Floating full-screen control bar, review card, first-use permissions sheet, and streaming voice UI for computer use on this computer |
 | `@moonweaveai/orsus-client-ui-secret-mask` | no | Web display masking for recognized credentials in sent user text |
 | `@moonweaveai/orsus-client-ui-session` | no | Session Controller adapter for React and session-scoped slots |
 | `@moonweaveai/orsus-client-ui-settings` | no | Settings domain base plugin: shared configuration forms and the canonical settings slot-type contract |
@@ -204,7 +205,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-client-ui-agent-team` | no | Web Agent Teams roster, task board, and teammate navigation |
 | `@moonweaveai/orsus-experimental-client-ui-claude-code-mods` | no | Web band above the prompt for Claude Code mods: draws each session's mod tree and sends button presses back to the bridge |
 | `@moonweaveai/orsus-experimental-client-ui-command-palette` | no | Global command palette for jumping between pages, creating Sessions, running commands, and searching Sessions |
-| `@moonweaveai/orsus-experimental-client-ui-comms` | no | Web pages of the communication kinds: Messages, Inbox, and the Session chrome, read from the workspace store |
+| `@moonweaveai/orsus-experimental-client-ui-comms` | no | Web pages of the communication kinds: Messages and the Session chrome, read from the workspace store |
 | `@moonweaveai/orsus-experimental-client-ui-cot-translation` | yes | Optional machine translation of expanded reasoning, preserving original Session text |
 | `@moonweaveai/orsus-experimental-client-ui-customize` | no | Web Customize page: plugins, discovery, connectors, and skills over the workspace store |
 | `@moonweaveai/orsus-experimental-client-ui-docs` | no | Web Docs page: page content, comments, sharing, and trash over the workspace store |
@@ -215,7 +216,6 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@moonweaveai/orsus-experimental-client-ui-knowledge` | yes | Command-palette knowledge questions with citations the asker can read |
 | `@moonweaveai/orsus-experimental-client-ui-messages` | no | Message plugin configuration page for Web and Desktop |
 | `@moonweaveai/orsus-experimental-client-ui-people` | no | Web People area: organization, Customize, and Settings pages over the workspace store |
-| `@moonweaveai/orsus-client-ui-screen-bar` | yes | Floating full-screen control bar, review card, first-use permissions sheet, and streaming voice UI for computer use on this computer |
 | `@moonweaveai/orsus-experimental-client-ui-session-workbench` | no | Session right-sidebar workbench: Start launcher, Git Review, Workspace Files editor, and parallel Side Question chat |
 | `@moonweaveai/orsus-experimental-client-ui-space-views` | yes | Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders |
 | `@moonweaveai/orsus-experimental-client-ui-voice-input` | no | Record speech and insert editable text into the conversation draft |

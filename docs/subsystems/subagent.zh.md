@@ -404,6 +404,451 @@ type SubagentDescendantListEntry = SubagentListEntry & {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxharnessfleet--harnessfleetcontroller"></a>
+
+### `ctx.harnessFleet` — `HarnessFleetController`
+
+Host Remote controller for the Orca-style Harness Fleet Console. Delegates all state mutations and queries to `ctx.harnessRegistry` and `ctx.harnessScheduler`, returning JSON-safe wire views over Typert.
+
+```ts cordis-catalog
+/**
+ * List all built-in and custom harnesses with their latest health, version,
+ * redacted auth readiness, capabilities, and live concurrency slot counts.
+ * @param signal - Request cancellation signal.
+ * @returns Detached harness descriptors.
+ */
+@Remote listHarnesses(signal: AbortSignal): Promise<readonly HarnessDescriptor[]>
+
+/**
+ * Probe one harness (when `request.harnessId` is set) or all registered harnesses.
+ * @param request - Optional target harness id.
+ * @param signal - Request cancellation signal.
+ * @returns Updated descriptors for all harnesses.
+ */
+@Remote async probeHarnesses( request: HarnessProbeRequest, signal: AbortSignal, ): Promise<readonly HarnessDescriptor[]>
+
+/**
+ * Register, persist, and immediately probe a user-configured generic ACP or CLI harness.
+ * @param spec - Custom harness definition.
+ * @param signal - Request cancellation signal.
+ * @returns Probed descriptor for the registered harness.
+ */
+@Remote async registerCustomHarness( spec: CustomHarnessSpec, signal: AbortSignal, ): Promise<HarnessDescriptor>
+
+/**
+ * Remove a previously registered custom harness from registry and persistence.
+ * @param id - Custom harness identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Whether a custom harness was removed.
+ */
+@Remote async removeCustomHarness( id: string, signal: AbortSignal, ): Promise<HarnessRemoveResult>
+
+/**
+ * Return the complete live fleet snapshot: harnesses, runs, fan-out groups,
+ * and cross-harness token/USD budget accounting.
+ * @param signal - Request cancellation signal.
+ * @returns Fleet snapshot.
+ */
+@Remote listRuns(signal: AbortSignal): Promise<HarnessFleetSnapshot>
+
+/**
+ * Dispatch a single scheduled task onto the best eligible harness with optional
+ * worktree isolation and automatic failover.
+ * @param request - Single-run dispatch parameters.
+ * @param signal - Request cancellation signal.
+ * @returns Created run snapshot.
+ */
+@Remote async dispatchRun( request: HarnessDispatchRequest, signal: AbortSignal, ): Promise<HarnessRunRecord>
+
+/**
+ * Dispatch ONE prompt simultaneously across multiple selected harnesses in
+ * isolated Git worktrees for side-by-side comparison.
+ * @param request - Fan-out prompt, selected harnesses, priority, and worktree flag.
+ * @param signal - Request cancellation signal.
+ * @returns Created fan-out comparison group.
+ */
+@Remote async fanOutRuns( request: HarnessFanOutRequest, signal: AbortSignal, ): Promise<HarnessFanOutGroup>
+
+/**
+ * Deliver a mid-run steering instruction to an active or queued run.
+ * @param runId - Target run identifier.
+ * @param message - Steering instruction text.
+ * @param signal - Request cancellation signal.
+ * @returns Acceptance receipt.
+ */
+@Remote async steerRun( runId: string, message: string, signal: AbortSignal, ): Promise<HarnessSteerResult>
+
+/**
+ * Pause a queued or active harness run.
+ * @param runId - Target run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Resulting paused state.
+ */
+@Remote async pauseRun( runId: string, signal: AbortSignal, ): Promise<HarnessPauseResult>
+
+/**
+ * Resume a paused harness run.
+ * @param runId - Target run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Resulting paused state (`false` when resumed).
+ */
+@Remote async resumeRun( runId: string, signal: AbortSignal, ): Promise<HarnessPauseResult>
+
+/**
+ * Cancel a queued, paused, or running harness task.
+ * @param runId - Target run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Cancellation receipt.
+ */
+@Remote async cancelRun( runId: string, signal: AbortSignal, ): Promise<HarnessCancelResult>
+
+/**
+ * Capture or read the structured Git diff summary and unified patch for a run.
+ * @param runId - Target run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Structured diff summary.
+ */
+@Remote async getRunDiff( runId: string, signal: AbortSignal, ): Promise<HarnessDiffSummary>
+
+/**
+ * Accept and merge the winning branch of a fan-out comparison group and
+ * dispose all losing worktrees.
+ * @param fanOutId - Fan-out group identifier.
+ * @param runId - Winning run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Winner merge and cleanup summary.
+ */
+@Remote async acceptFanOutWinner( fanOutId: string, runId: string, signal: AbortSignal, ): Promise<HarnessAcceptWinnerResult>
+
+/**
+ * Accept and merge the isolated Git worktree branch of a single run back into
+ * the source checkout, then clean up the worktree.
+ * @param runId - Target run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Worktree merge and cleanup summary.
+ */
+@Remote async acceptRunWorktree( runId: string, signal: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>
+
+/**
+ * Discard the isolated Git worktree checkout and branch of a single run without merging.
+ * @param runId - Target run identifier.
+ * @param signal - Request cancellation signal.
+ * @returns Worktree disposal receipt.
+ */
+@Remote async discardRunWorktree( runId: string, signal: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>
+
+/**
+ * List all pending interactive Fleet approval prompts raised by UI-dispatched runs.
+ * @param signal - Request cancellation signal.
+ * @returns Pending approval prompts ordered oldest-first.
+ */
+@Remote listPendingApprovals(signal: AbortSignal): Promise<readonly HarnessPendingApproval[]>
+
+/**
+ * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+ * @param approvalId - Pending approval identifier.
+ * @param decision - Operator verdict (`allow` or `deny`).
+ * @param signal - Request cancellation signal.
+ * @returns Whether the pending approval was found and resolved.
+ */
+@Remote async resolveFleetApproval( approvalId: string, decision: HarnessApprovalDecision, signal: AbortSignal, ): Promise<HarnessResolveApprovalResult>
+
+/**
+ * Stream live Fleet Console snapshots, normalized run events (output chunks, tool calls,
+ * telemetry, diff captures, status changes), and pending interactive approvals until aborted.
+ * @param signal - Stream cancellation signal.
+ * @returns Async stream of {@link HarnessFleetStreamEvent} frames.
+ */
+@Remote({ mode: 'stream' }) watchFleet(signal: AbortSignal): AsyncIterable<HarnessFleetStreamEvent>
+```
+
+Source: [`packages/subagent/subagent/src/harness-fleet-controller.ts`](../../packages/subagent/subagent/src/harness-fleet-controller.ts)
+
+<a id="ctxharnessregistry--harnessregistry"></a>
+
+### `ctx.harnessRegistry` — `HarnessRegistry`
+
+Central multi-harness registry and live discovery engine. Tracks all 7 canonical harness families, live version/auth/health probes, mounted execution adapters, slot utilization, and persistent custom ACP/CLI harnesses.
+
+```ts cordis-catalog
+/**
+ * Snapshot every registered harness (built-in and custom) in stable order.
+ * @returns Detached immutable harness descriptors.
+ */
+listHarnesses(): readonly HarnessDescriptor[]
+
+/**
+ * Look up one harness descriptor by id.
+ * @param id - Harness identifier.
+ * @returns Detached descriptor, or `undefined` when absent.
+ */
+getHarness(id: string): HarnessDescriptor | undefined
+
+/**
+ * Look up explicit environment overrides configured on a custom harness.
+ * @param id - Harness identifier.
+ * @returns Detached copy of configured environment variables.
+ */
+getHarnessEnv(id: string): Readonly<Record<string, string>>
+
+/**
+ * Probe all registered harnesses concurrently for binary availability, version,
+ * redacted auth readiness, latency, and health state. Uses single-flight deduplication
+ * and a 60s TTL cache unless `options.force` is true.
+ * @param signal - Optional cancellation signal.
+ * @param options - Optional cache bypass flags.
+ * @returns Updated descriptors for all harnesses.
+ */
+async probeAll( signal?: AbortSignal, options: HarnessProbeOptions = {}, ): Promise<readonly HarnessDescriptor[]>
+
+/**
+ * Probe one specific harness by id with single-flight deduplication and 60s TTL caching.
+ * @param id - Harness identifier to probe.
+ * @param signal - Optional cancellation signal.
+ * @param options - Optional cache bypass flags.
+ * @returns Updated descriptor for the probed harness.
+ */
+async probeHarness( id: string, signal?: AbortSignal, options: HarnessProbeOptions = {}, ): Promise<HarnessDescriptor>
+
+/**
+ * Register and persist a user-configured generic ACP or CLI harness, then probe it.
+ * @param spec - Custom harness definition.
+ * @param signal - Optional cancellation signal for initial probe.
+ * @returns Probed descriptor for the newly registered harness.
+ */
+async registerCustomHarness(spec: CustomHarnessSpec, signal?: AbortSignal): Promise<HarnessDescriptor>
+
+/**
+ * Remove a previously registered custom harness and update persistence.
+ * Built-in harnesses cannot be unregistered.
+ * @param id - Custom harness id to remove.
+ * @returns `true` if a custom harness was removed, `false` if not found.
+ */
+async unregisterCustomHarness(id: string): Promise<boolean>
+
+/**
+ * Register a live execution adapter for a harness (effect-scoped and HMR-safe).
+ * @param adapter - Live adapter mounted by Claude Code, Codex, ACP, or native provider.
+ * @returns Cordis effect disposer removing the adapter.
+ */
+registerAdapter(adapter: HarnessExecutionAdapter): () => Promise<void>
+
+/**
+ * Look up a mounted live execution adapter for a harness id.
+ * @param harnessId - Harness identifier.
+ * @returns Mounted execution adapter, or `undefined` when absent.
+ */
+getAdapter(harnessId: string): HarnessExecutionAdapter | undefined
+
+/**
+ * Register the shared ACP dynamic launcher (owned by `subagent-acp`) so any
+ * ACP preset or user-registered custom ACP harness executes on one unified protocol engine.
+ * @param launcher - Dynamic ACP execution launcher.
+ * @returns Cordis effect disposer.
+ */
+registerDynamicAcpLauncher(launcher: DynamicAcpLauncher): () => Promise<void>
+
+/**
+ * Resolve the shared ACP dynamic launcher when `subagent-acp` is mounted.
+ * @returns Mounted dynamic ACP launcher, or `undefined`.
+ */
+getDynamicAcpLauncher(): DynamicAcpLauncher | undefined
+
+/**
+ * Update live concurrency slot counts reported on one harness descriptor.
+ * @param harnessId - Target harness identifier.
+ * @param activeSlots - Currently running tasks occupying slots on this harness.
+ * @param maxSlots - Effective maximum concurrent slots allowed for this harness.
+ */
+setSlotUsage(harnessId: string, activeSlots: number, maxSlots: number): void
+
+/**
+ * Read the per-harness concurrency cap override if configured on a custom harness.
+ * @param harnessId - Target harness identifier.
+ * @returns Configured slot limit, or `undefined` to inherit the scheduler default.
+ */
+getMaxConcurrentOverride(harnessId: string): number | undefined
+```
+
+Source: [`packages/subagent/subagent/src/harness-registry.ts`](../../packages/subagent/subagent/src/harness-registry.ts)
+
+<a id="ctxharnessscheduler--harnessscheduler"></a>
+
+### `ctx.harnessScheduler` — `HarnessScheduler`
+
+Orca-style multi-harness scheduler and fleet orchestrator. Manages per-harness concurrency pools, priority queues, capability/affinity routing, automatic failover, isolated Git worktree pools, multi-harness fan-out comparisons, winner merge + loser cleanup, and cross-harness budget telemetry.
+
+```ts cordis-catalog
+/**
+ * Subscribe to all normalized {@link HarnessRunEvent} emissions.
+ * @param listener - Callback receiving each event in emission order.
+ * @returns Disposer detaching the listener.
+ */
+onEvent(listener: (event: HarnessRunEvent) => void): () => void
+
+/**
+ * Subscribe to interactive pending Fleet approval queue changes.
+ * @param listener - Callback receiving the current list of pending approvals.
+ * @returns Disposer detaching the listener.
+ */
+onApprovalsChanged(listener: (approvals: readonly HarnessPendingApproval[]) => void): () => void
+
+/**
+ * Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and
+ * await the operator's `allow` or `deny` verdict (or run cancellation).
+ * @param request - Run, harness, tool, risk tier, reason, and cancellation signal.
+ * @returns Operator verdict or `'cancelled'` if aborted.
+ */
+requestFleetApproval(request: { readonly runId: string readonly harnessId: string readonly toolName: string readonly kind?: string | undefined readonly riskLevel: 'low' | 'medium' | 'high' readonly reason: string readonly signal?: AbortSignal | undefined }): Promise<'allow' | 'deny' | 'cancelled'>
+
+/**
+ * List all currently pending interactive Fleet approval prompts ordered oldest-first.
+ * @returns Pending approval prompts awaiting operator action.
+ */
+listPendingApprovals(): readonly HarnessPendingApproval[]
+
+/**
+ * Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.
+ * @param approvalId - Pending approval identifier.
+ * @param decision - Operator decision (`allow` or `deny`).
+ * @returns `true` if a matching pending approval was resolved, `false` if already settled or unknown.
+ */
+resolveFleetApproval(approvalId: string, decision: HarnessApprovalDecision): boolean
+
+/**
+ * Dispatch a single task through capability/affinity routing, concurrency pooling,
+ * optional isolated Git worktree provisioning, and automatic failover.
+ * @param request - Prompt, preferred harness, capability filters, priority, and worktree toggle.
+ * @param context - Optional live calling Agent and default cwd.
+ * @returns Initial snapshot of the created run record.
+ */
+dispatch(request: HarnessDispatchRequest, context: HarnessDispatchContext = {}): HarnessRunRecord
+
+/**
+ * Dispatch ONE prompt simultaneously across N selected harnesses, each inside
+ * its own isolated Git worktree (by default), for side-by-side comparison.
+ * Uninstalled or missing harnesses are guarded against blind dispatch and
+ * replaced by healthy selectable engines when available.
+ * @param request - Shared prompt, selected harness ids, priority, and worktree flag.
+ * @param context - Optional live calling Agent and default cwd.
+ * @returns Created fan-out comparison group containing all child run ids.
+ */
+fanOut(request: HarnessFanOutRequest, context: HarnessDispatchContext = {}): HarnessFanOutGroup
+
+/**
+ * Wait for one scheduled run to settle into `completed`, `failed`, or `cancelled`.
+ * @param runId - Target run identifier.
+ * @returns Settled run snapshot.
+ */
+waitForRun(runId: string): Promise<HarnessRunRecord>
+
+/**
+ * Pause a queued or running harness task. Queued tasks stay out of dispatch until resumed.
+ * @param runId - Target run identifier.
+ * @returns `true` if the run is now paused.
+ */
+async pauseRun(runId: string): Promise<boolean>
+
+/**
+ * Resume a previously paused harness task.
+ * @param runId - Target run identifier.
+ * @returns `true` if the run resumed cleanly.
+ */
+async resumeRun(runId: string): Promise<boolean>
+
+/**
+ * Deliver a mid-run steering instruction to a queued or running harness task.
+ * @param runId - Target run identifier.
+ * @param message - Steering instruction text.
+ * @returns `true` if delivered or queued for delivery on start.
+ */
+async steerRun(runId: string, message: string): Promise<boolean>
+
+/**
+ * Cancel a queued, paused, or running harness task and release its execution slot.
+ * @param runId - Target run identifier.
+ * @returns `true` if the run was active and cancelled.
+ */
+async cancelRun(runId: string): Promise<boolean>
+
+/**
+ * Capture or return the latest structured Git diff summary for a run.
+ * @param runId - Target run identifier.
+ * @param signal - Optional cancellation signal.
+ * @returns Structured diff summary (empty diff when no worktree is attached).
+ */
+async getRunDiff(runId: string, signal?: AbortSignal): Promise<HarnessDiffSummary>
+
+/**
+ * Accept and merge the isolated Git worktree branch of a single run back into
+ * its source repository, then remove the worktree checkout.
+ * @param runId - Target run identifier.
+ * @param signal - Optional cancellation signal.
+ * @returns Merge summary and captured diff.
+ */
+async acceptRunWorktree( runId: string, signal?: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>
+
+/**
+ * Discard the isolated Git worktree checkout and branch of a single run without merging.
+ * @param runId - Target run identifier.
+ * @param signal - Optional cancellation signal.
+ * @returns Cleanup receipt naming the removed worktree path.
+ */
+async discardRunWorktree( runId: string, signal?: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>
+
+/**
+ * Accept one winning run in a multi-harness fan-out group: cancel losing runs,
+ * cleanly merge the winning worktree branch into the source repository, and
+ * dispose losing worktree checkouts.
+ * @param fanOutId - Fan-out group identifier.
+ * @param winnerRunId - Selected winning run id belonging to `fanOutId`.
+ * @param signal - Optional cancellation signal.
+ * @returns Merge summary and disposed worktree paths.
+ */
+async acceptWinner( fanOutId: string, winnerRunId: string, signal?: AbortSignal, ): Promise<HarnessAcceptWinnerResult>
+
+/**
+ * Read one run snapshot by id.
+ * @param runId - Run identifier.
+ * @returns Detached run snapshot, or `undefined` if absent.
+ */
+getRun(runId: string): HarnessRunRecord | undefined
+
+/**
+ * List scheduled runs ordered newest-first, optionally filtered.
+ * @param filter - Optional harness, fan-out, or status filter.
+ * @returns Detached run snapshots.
+ */
+listRuns(filter: HarnessRunListFilter = {}): readonly HarnessRunRecord[]
+
+/**
+ * Read one fan-out group snapshot by id.
+ * @param fanOutId - Fan-out identifier.
+ * @returns Detached fan-out snapshot, or `undefined` if absent.
+ */
+getFanOut(fanOutId: string): HarnessFanOutGroup | undefined
+
+/**
+ * List all fan-out comparison groups ordered newest-first.
+ * @returns Detached fan-out group snapshots.
+ */
+listFanOuts(): readonly HarnessFanOutGroup[]
+
+/**
+ * Compute aggregate token and USD cost telemetry across all harnesses.
+ * @returns Global and per-harness budget summary.
+ */
+getBudgetSummary(): HarnessBudgetSummary
+
+/**
+ * Build the complete fleet snapshot consumed by Console UI controllers.
+ * @returns Combined harnesses, runs, fan-out groups, budget accounting, pending approvals, and workspaces.
+ */
+getSnapshot(): HarnessFleetSnapshot
+```
+
+Source: [`packages/subagent/subagent/src/harness-scheduler.ts`](../../packages/subagent/subagent/src/harness-scheduler.ts)
+
 <a id="ctxsubagentmodelselection--subagentmodelselectionconfig"></a>
 
 ### `ctx.subagentModelSelection` — `SubagentModelSelectionConfig`
@@ -605,6 +1050,45 @@ list(): string[]
 Types: [Agent](core.zh.md) · [ContentBlock](llm-streaming.zh.md) · [MessageId](llm-streaming.zh.md) · [SessionId](core.zh.md)
 
 Source: [`packages/subagent/subagent/src/index.ts`](../../packages/subagent/subagent/src/index.ts)
+
+<a id="harness-events"></a>
+
+### `harness/*` events
+
+<a id="harnesschanged--emit"></a>
+
+#### `harness/changed` — emit
+
+A harness descriptor was added, removed, re-probed, or changed slot occupancy.
+
+```ts cordis-catalog
+/**
+ * A harness descriptor was added, removed, re-probed, or changed slot occupancy.
+ * @param descriptors - Current snapshot of all registered harnesses.
+ * @mode emit
+ */
+'harness/changed'(descriptors: readonly HarnessDescriptor[]): void
+```
+
+Source: [`packages/subagent/subagent/src/harness-registry.ts`](../../packages/subagent/subagent/src/harness-registry.ts)
+
+<a id="harnessevent--emit"></a>
+
+#### `harness/event` — emit
+
+Normalized event emitted for any scheduled harness run (streaming chunk, tool call, approval decision, telemetry update, diff capture, steer, or status transition).
+
+```ts cordis-catalog
+/**
+ * Normalized event emitted for any scheduled harness run (streaming chunk, tool call,
+ * approval decision, telemetry update, diff capture, steer, or status transition).
+ * @param event - Normalized harness event payload.
+ * @mode emit
+ */
+'harness/event'(event: HarnessRunEvent): void
+```
+
+Source: [`packages/subagent/subagent/src/harness-scheduler.ts`](../../packages/subagent/subagent/src/harness-scheduler.ts)
 
 <a id="subagent-events"></a>
 

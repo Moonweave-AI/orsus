@@ -109,6 +109,56 @@ The Environment view grants input to one attached viewer of a Session on a displ
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxcontainerruntime--containerruntimeservice"></a>
+
+### `ctx.containerRuntime` — `ContainerRuntimeService`
+
+Host Cordis service (`ctx.containerRuntime`) owning container runtime detection, onboarding data, and size presets.
+
+```ts cordis-catalog
+/**
+ * Probe container runtime sockets in configured order and update the service's cached detection result.
+ * @param signal - cancels the live probe.
+ * @returns structured {@link ContainerRuntimeDetectionResult}.
+ */
+detect(signal?: AbortSignal): Promise<ContainerRuntimeDetectionResult>
+
+/**
+ * Return the latest status snapshot, performing a single-flight initial probe if none has completed yet.
+ * @param signal - cancels an initial cold probe.
+ * @returns structured {@link ContainerRuntimeStatusSnapshot}.
+ */
+getStatus(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>
+
+/**
+ * Force a live re-probe of container runtime sockets and return the refreshed status snapshot.
+ * @param signal - cancels the live re-probe.
+ * @returns freshly probed {@link ContainerRuntimeStatusSnapshot}.
+ */
+reprobe(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>
+
+/**
+ * Synchronously read the latest cached detection result without performing I/O.
+ * @returns cached {@link ContainerRuntimeDetectionResult}, or `undefined` before the first probe completes.
+ */
+peekLastDetection(): ContainerRuntimeDetectionResult | undefined
+
+/**
+ * Return structured per-OS onboarding guidance and configured size presets without probing sockets.
+ * @param platform - optional target OS platform override; defaults to the Host platform.
+ * @returns structured {@link ContainerRuntimeOnboarding}.
+ */
+getOnboarding(platform?: NodeJS.Platform): ContainerRuntimeOnboarding
+
+/**
+ * Return configured agent computer size presets with capacity fit against the last detected runtime when known.
+ * @returns ordered {@link ContainerSizePresetMetadata} list.
+ */
+getSizePresets(): readonly ContainerSizePresetMetadata[]
+```
+
+Source: [`packages/experimental/environment-docker/src/types.ts`](../../packages/experimental/environment-docker/src/types.ts)
+
 <a id="ctxegress--egressservice"></a>
 
 ### `ctx.egress` — `EgressService`
@@ -178,6 +228,34 @@ setTainted(environmentId: EnvironmentId, tainted: boolean, reason?: string): voi
  * @returns `true` when tainted (`strict` posture forced).
  */
 isTainted(environmentId: EnvironmentId): boolean
+
+/**
+ * Open web browsing for an environment on behalf of one holder, such as the Session whose person approved it for the
+ * current turn. While any holder keeps it open, forward-proxy and DNS requests to any public domain pass the posture
+ * and taint allow lists. Explicit deny rules, private and IP-literal destinations, the allowed ports, the `disabled`
+ * posture, and the credential gateway's taint refusals still apply.
+ * @param environmentId - target environment id.
+ * @param holder - identity of the holder; one holder holds at most one grant per environment.
+ * @param grant - the approval, recorded in the audit stream.
+ * @throws EgressError `EGRESS_CLOSED` after disposal.
+ */
+openWebBrowsing(environmentId: EnvironmentId, holder: string, grant: EgressBrowsingGrant): void
+
+/**
+ * Release one holder's web browsing. When no holder remains, open tunnels and in-flight requests are re-evaluated
+ * at once. Releasing a holder that holds nothing, or after disposal, does nothing.
+ * @param environmentId - target environment id.
+ * @param holder - identity the browsing was opened for.
+ * @param reason - short explanation recorded in the audit stream.
+ */
+closeWebBrowsing(environmentId: EnvironmentId, holder: string, reason: string): void
+
+/**
+ * Report whether any holder keeps web browsing open for an environment.
+ * @param environmentId - target environment id.
+ * @returns `true` while browsing is open.
+ */
+isWebBrowsingOpen(environmentId: EnvironmentId): boolean
 
 /**
  * Evaluate one domain against an environment's current policy and taint state without making a network call.
@@ -305,6 +383,25 @@ async maintain(agent: Agent, step: EnvironmentMaintenanceStep): Promise<'applied
  * @returns queued step labels and the outcomes of the latest run.
  */
 maintenance(agent: Agent): EnvironmentMaintenanceState
+
+/**
+ * Bind or rebind an Agent to a configured SSH target alias (`provider: 'ssh'`).
+ * @param agent - target Agent.
+ * @param alias - OpenSSH host alias configured in `environment-ssh`.
+ * @param options - optional source and resident overrides.
+ * @returns `'applied'` once bound, or `'queued'` when deferred to the next turn boundary.
+ * @throws EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `alias` is invalid.
+ */
+async bindSsh( agent: Agent, alias: string, options: Partial<EnvironmentBindOptions> = {}, ): Promise<'applied' | 'queued'>
+
+/**
+ * Upgrade a degraded Host-fallback binding to its desired isolated container environment once a
+ * container runtime becomes available (for example after Docker Desktop / Colima / OrbStack starts).
+ * @param agent - target Agent.
+ * @returns `'upgraded'` when rebound to the isolated container, `'still-degraded'` when no runtime is ready,
+ *   or `'not-degraded'` when the Agent does not hold a degraded fallback binding.
+ */
+async upgradeDegraded(agent: Agent): Promise<'upgraded' | 'still-degraded' | 'not-degraded'>
 ```
 
 Types: [Agent](core.md)
@@ -328,7 +425,16 @@ Read API over the validated catalog that environment providers consume.
 resolve(name: ImageName, platform?: ImagePlatform): ResolvedImage
 
 /**
- * List the on-demand services of an image, matched by its multi-architecture or platform reference.
+ * Return the default digest-pinned image reference for a logical profile (`'gui'` resolves `'env-gui'`, `'core'` resolves `'env-core'`).
+ * Honors configured `imageOverrides` when present and selects the matching host platform variant when available.
+ * @param profile - requested image profile; defaults to `'gui'`.
+ * @param platform - optional target platform override.
+ * @returns the digest-pinned reference, or `undefined` when the requested image is absent from the catalog.
+ */
+defaultImageRef(profile?: 'gui' | 'core', platform?: ImagePlatform): ImageRef | undefined
+
+/**
+ * List the on-demand services of an image, matched by its multi-architecture, platform, or overridden reference.
  * @param image - digest-pinned image reference of an environment.
  * @returns the services in start order; empty for an image outside the catalog or one that declares none.
  */
@@ -575,6 +681,117 @@ guiStatus(id: EnvironmentId): EnvironmentGuiStatus
 registerLazyServiceSource(source: EnvironmentLazyServiceSource): () => void
 
 /**
+ * Register a source of default digest-pinned image references consulted by {@link resolve} when
+ * neither the caller nor `config.defaultImage` supplies an image.
+ * @param source - default image source (typically `ctx.environmentImages`).
+ * @returns a disposer; calling it again has no effect.
+ * @throws EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.
+ */
+registerDefaultImageSource(source: EnvironmentDefaultImageSource): () => void
+
+/**
+ * Dynamically probe all registered environment providers and host container runtime endpoints
+ * (Docker Desktop, Colima, OrbStack, `/var/run/docker.sock`, Windows named pipe, Apple `container`, SSH)
+ * without relying on boot-time state.
+ * @param signal - cancels runtime probing.
+ * @returns structured availability status (`ready`, `runtime-unavailable`, `image-missing`, `degraded-host`)
+ *   and per-provider diagnostics.
+ */
+probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport>
+
+/**
+ * Read the cached single-flight runtime availability report (default 60s TTL), refreshing asynchronously in the
+ * background when stale so per-session resolution incurs zero blocking probe latency.
+ * @param signal - cancels a cold initial probe when no cached snapshot exists yet.
+ * @param options - optional TTL override (`maxAgeMs`).
+ * @returns latest available {@link RuntimeAvailabilityReport}.
+ */
+cachedRuntimeAvailability?( signal?: AbortSignal, options?: { readonly maxAgeMs?: number | undefined }, ): Promise<RuntimeAvailabilityReport>
+
+/**
+ * Synchronously read the last probed runtime availability report without triggering I/O.
+ * @returns cached {@link RuntimeAvailabilityReport}, or `undefined` before the first probe completes.
+ */
+peekRuntimeAvailability?(): RuntimeAvailabilityReport | undefined
+
+/**
+ * Canonical Sandbox Manager helper: probe availability, resolve defaults (including persistent `/workspace`
+ * volumes and `env-gui` image), provision an environment, optionally start it, and degrade cleanly to Host
+ * when `autoFallbackToHost` is enabled and no container runtime is running.
+ * @param options - owner, profile, volume, fallback, and startup choices.
+ * @returns the persisted record, observed runtime status, and optional degradation reason.
+ */
+createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult>
+
+/**
+ * Start or resume a stopped or suspended environment without acquiring a caller lease; idempotent while running.
+ * @param id - target environment id.
+ * @param signal - cancels capacity wait or provider start.
+ * @returns the running environment record.
+ */
+startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord>
+
+/**
+ * Stop/suspend a running environment cleanly, preserving its persistent volumes.
+ * @param id - target environment id.
+ * @param options - optional force flag, hold, and cancellation signal.
+ * @returns the stopped/suspended environment record.
+ */
+stopEnv(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>
+
+/**
+ * Permanently destroy an environment; defaults `keepVolumes` to `false`.
+ * @param id - target environment id.
+ * @param options - volume retention, actor, and cancellation options.
+ * @returns the destroyed environment record.
+ */
+destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord>
+
+/**
+ * Execute a structured command, shell script, or GUI lifecycle action inside an environment.
+ * @param id - target environment id.
+ * @param action - command, shell, or GUI action to run.
+ * @param signal - cancels execution.
+ * @returns structured action output and status.
+ */
+executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult>
+
+/**
+ * Return the canonical live stream endpoint (`noVNC`/`desktop`, `vnc`, or `browser`/`cdp`) for an environment.
+ * @param id - target environment id.
+ * @param surface - requested stream surface; defaults to `'desktop'`.
+ * @param signal - cancels provider lookup.
+ * @returns stream endpoint URL, protocol, port, readiness, and human-takeover lock state.
+ */
+getStreamUrl(id: EnvironmentId, surface?: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint>
+
+/**
+ * Create a named snapshot of an environment through its provider and persist metadata in `environment_snapshots`.
+ * @param id - target environment id.
+ * @param options - snapshot label, actor, and cancellation signal.
+ * @returns the persisted snapshot record.
+ */
+snapshotEnv(id: EnvironmentId, options: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord>
+
+/**
+ * Restore an environment from a persisted snapshot. Routes through `environment/restore-approval` unless
+ * `options.approved` is explicitly `true`.
+ * @param id - target environment id.
+ * @param snapshotId - snapshot identifier belonging to `id`.
+ * @param options - actor, pre-approval flag, and cancellation signal.
+ * @returns the updated environment record.
+ */
+restoreEnv(id: EnvironmentId, snapshotId: EnvironmentSnapshotId, options?: SandboxRestoreOptions): Promise<EnvironmentRecord>
+
+/**
+ * Query normalized point-in-time resource statistics (`cpuPercent`, `memoryUsedMiB`, `memoryLimitMiB`, `pids`, `diskUsageMiB?`).
+ * @param id - target environment id.
+ * @param signal - cancels stats collection.
+ * @returns normalized resource usage statistics.
+ */
+getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats>
+
+/**
  * Register a resolver that maps a lease connection to its process service.
  * @param resolver - returns a launcher for connections it serves, else `undefined`.
  *   The plugin registers one for `remote-helper` connections first; later registrations are asked first.
@@ -599,6 +816,15 @@ registerProvider(provider: EnvironmentProvider): () => void
 listProviders(): readonly EnvironmentProviderKind[]
 
 /**
+ * Acquire a shared in-flight guard for one agent operation on `target` (`host`, `environment`, or `tab`). Fails
+ * closed immediately with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.
+ * @param target - host, environment, or tab target.
+ * @param operation - dispatching provider and optional caller id.
+ * @returns an idempotent guard released in `finally`.
+ */
+acquireTargetInputLease(target: InputLeaseTarget, operation: EnvironmentInputOperation): TargetInputGuard
+
+/**
  * Acquire a shared in-flight guard for one agent operation (browser or desktop). Fails closed immediately
  * with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.
  * @param id - target environment id.
@@ -608,22 +834,67 @@ listProviders(): readonly EnvironmentProviderKind[]
 acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard
 
 /**
+ * Request exclusive human input on `target` (`host`, `environment`, or `tab`). Synchronously blocks new agent
+ * input dispatches and drains already-admitted in-flight operations up to `drainTimeoutMs` before granting control.
+ * @param target - host, environment, or tab target.
+ * @param owner - exclusive owner identifier (such as a takeover id or screen session id).
+ * @param options - drain timeout, takeover reason, auto-expiry, pinning, release observer, and abort signal.
+ * @returns the granted exclusive input lease carrying its release token and pin/renew/release controls.
+ */
+beginTargetExclusiveInput( target: InputLeaseTarget, owner: string, options?: ExclusiveInputOptions, ): Promise<ComputerInputLease>
+
+/**
  * Request exclusive human input on `id`. Synchronously blocks all new agent input dispatches and drains
  * every already-admitted in-flight agent operation up to `drainTimeoutMs` before granting human input.
  * @param id - target environment id.
  * @param owner - exclusive owner identifier (such as a takeover id).
- * @param options - bounded drain timeout and optional cancellation signal.
+ * @param options - drain timeout, takeover reason, auto-expiry, pinning, release observer, and abort signal.
  * @returns the granted exclusive input lease carrying its release token.
  */
 beginExclusiveInput( id: EnvironmentId, owner: string, options?: ExclusiveInputOptions, ): Promise<EnvironmentExclusiveInputLease>
 
 /**
+ * Release an active exclusive human input lease on `target` matching `token`, allowing agent operations to resume.
+ * @param target - host, environment, or tab target.
+ * @param token - token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.
+ * @param returnReason - why control returned; defaults to `'human'`.
+ * @returns `true` when the matching lease was released, `false` otherwise.
+ */
+endTargetExclusiveInput( target: InputLeaseTarget, token: EnvironmentInputLeaseToken, returnReason?: ComputerTakeoverReturnReason, ): boolean
+
+/**
  * Release an active exclusive human input lease matching `token`, allowing agent operations to resume.
  * @param id - target environment id.
  * @param token - token returned by {@link beginExclusiveInput}.
+ * @param returnReason - why control returned; defaults to `'human'`.
  * @returns `true` when the matching lease was released, `false` otherwise.
  */
-endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean
+endExclusiveInput( id: EnvironmentId, token: EnvironmentInputLeaseToken, returnReason?: ComputerTakeoverReturnReason, ): boolean
+
+/**
+ * Pin or unpin an exclusive human input lease on `target`. Pinning suspends automatic expiry (`"Stay paused"`).
+ * @param target - host, environment, or tab target.
+ * @param token - token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.
+ * @param pinned - `true` to hold without auto-timeout, `false` to resume auto-timeout.
+ * @returns `true` when the matching lease is active, `false` otherwise.
+ */
+pinTargetExclusiveInput(target: InputLeaseTarget, token: EnvironmentInputLeaseToken, pinned: boolean): boolean
+
+/**
+ * Reset the inactivity timeout on an active exclusive human input lease on `target` from now.
+ * @param target - host, environment, or tab target.
+ * @param token - token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.
+ * @param autoReleaseAfterMs - optional replacement inactivity timeout in milliseconds.
+ * @returns `true` when the matching lease is active, `false` otherwise.
+ */
+renewTargetExclusiveInput( target: InputLeaseTarget, token: EnvironmentInputLeaseToken, autoReleaseAfterMs?: number, ): boolean
+
+/**
+ * Report whether agent input dispatches on `target` are currently blocked by a draining or active exclusive lease.
+ * @param target - host, environment, or tab target.
+ * @returns `true` while exclusive human input is draining or active.
+ */
+isTargetInputBlocked(target: InputLeaseTarget): boolean
 
 /**
  * Report whether agent input dispatches on `id` are currently blocked by a draining or active exclusive lease.
@@ -633,11 +904,33 @@ endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean
 isInputBlocked(id: EnvironmentId): boolean
 
 /**
+ * Count currently admitted in-flight shared agent input operations on `target`.
+ * @param target - host, environment, or tab target.
+ * @returns active shared operation count.
+ */
+activeTargetInputCount(target: InputLeaseTarget): number
+
+/**
  * Count currently admitted in-flight shared agent input operations on `id`.
  * @param id - target environment id.
  * @returns active shared operation count.
  */
 activeInputCount(id: EnvironmentId): number
+
+/**
+ * Inspect the current draining or active exclusive input lease on `target`.
+ * @param target - host, environment, or tab target.
+ * @returns point-in-time lease snapshot, or `undefined` when unblocked.
+ */
+activeTargetExclusiveInput(target: InputLeaseTarget): ComputerInputLeaseSnapshot | undefined
+
+/**
+ * Wait until `target` has no draining or active exclusive human input lease.
+ * @param target - host, environment, or tab target.
+ * @param signal - cancels waiting.
+ * @returns resolution once no exclusive lease blocks `target`.
+ */
+waitForTargetInputAvailable(target: InputLeaseTarget, signal?: AbortSignal): Promise<void>
 
 /**
  * Register a supervised Chromium instance running inside an environment so browser and desktop views share it.
@@ -668,7 +961,7 @@ Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/e
 
 ### `ctx.environmentTakeover` — `EnvironmentTakeover`
 
-Tracks takeovers per Session. A takeover starts only on a Session bound to an isolated environment, pauses the Agent's new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `environment/takeover` Session event.
+Tracks takeovers per Session. A takeover starts on a Session bound to an isolated environment (or an opted-in same-world Host browser), pauses the Agent's new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `computer/takeover` Session event.
 
 ```ts cordis-catalog
 /**
@@ -711,25 +1004,27 @@ onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Prom
  * @param agent - the Agent whose Session is bound to the environment.
  * @param surface - what the human takes over.
  * @param viewId - attached stream allowed to submit human input, including when claiming an approved takeover.
+ * @param options - optional target and acquisition-reason overrides; defaults to `'environment'` (or `'host'` in
+ *   same-world mode) and `'manual'`.
  * @returns the started or claimed takeover.
  * @throws EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment,
  *   `VIEW_SURFACE_UNAVAILABLE` without a display, `VIEW_TAKEOVER_ACTIVE` if another viewer owns input,
  *   `VIEW_CLOSED` while the plugin stops, or `VIEW_LOG_FAILED` if the start could not be logged.
  */
-start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord
+start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord
 
 /**
  * Hand control back to the Agent: run the summarizers, log the return, and release the paused tool calls.
  * Concurrent calls share the first return. If the Session append fails, human input stays revoked and
  * Agent calls stay paused. A later call retries the same return record.
  * @param sessionId - Session whose takeover ends.
- * @param reason - why control returns.
+ * @param returnReason - why control returns.
  * @returns the ended takeover.
  * @throws EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress, or `VIEW_LOG_FAILED` on a failed append.
  * @remarks A desktop release failure rejects with `VIEW_INPUT_RELEASE_FAILED` before summarization or logging.
  * Human input stays revoked and Agent calls stay paused until the release is sent.
  */
-returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>
+returnControl(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord>
 
 /**
  * Read this viewer's authority to apply human input.
@@ -749,11 +1044,34 @@ inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined
 async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>
 
 /**
- * Wait while a human controls the Session's environment. Used by the tool gate; callable by any Host code that must not
- * act on the environment during a takeover.
+ * Read whether a Session is paused independently of an active input takeover.
+ * @param sessionId - Session to inspect.
+ * @returns `true` while the Session is paused.
+ */
+isPaused(sessionId: SessionId): boolean
+
+/**
+ * Pause or resume a Session's Agent tool execution independently of interactive surface takeover.
+ * @param sessionId - Session to pause or resume.
+ * @param next - `true` to pause new tool calls, `false` to resume them.
+ * @returns the resulting pause state.
+ */
+setPaused(sessionId: SessionId, next: boolean): boolean
+
+/**
+ * Keep tool calls paused between returning a manual tab takeover and acquiring the native sign-in lease.
+ * @param sessionId - Session changing input owner.
+ * @param begin - Starts the native handoff while the tool gate remains closed.
+ * @returns The new sign-in state.
+ */
+async handoffToSignIn<T>(sessionId: SessionId, begin: () => Promise<T>): Promise<T>
+
+/**
+ * Wait while a human controls the Session's environment or while the Agent is paused. Used by the tool gate;
+ * callable by any Host code that must not act on the environment during a takeover or pause.
  * @param sessionId - Session to wait on.
  * @param signal - stops this caller waiting.
- * @returns resolution once no takeover is in progress for the Session.
+ * @returns resolution once neither a takeover nor a standalone pause is active for the Session.
  */
 async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>
 ```
@@ -797,6 +1115,147 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 @Remote async returnTakeover(agent: Agent, signal: AbortSignal): Promise<void>
 
 /**
+ * Toggle standalone Agent pause/resume independently of interactive surface takeover.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param paused - `true` to pause tool execution, `false` to resume.
+ * @param signal - cancels the call before it changes state.
+ * @returns resulting pause state.
+ */
+@Remote setPaused(agent: Agent, paused: boolean, signal: AbortSignal): boolean
+
+/**
+ * List desks for the Computer Dock Desktop Strip (`This computer`, active browser tab, and agent computers).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the read.
+ * @returns Ordered desk list, agents without computers, and `DK-4` container runtime readiness.
+ */
+@Remote async listDesks(agent: Agent, signal: AbortSignal): Promise<DeskListSnapshot>
+
+/**
+ * Capture `152×95` thumbnails strictly on demand for currently visible Desktop Strip items.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param deskIds - Visible desk ids to sample.
+ * @param signal - cancels capture.
+ * @returns Encoded thumbnails keyed by desk id.
+ */
+@Remote async captureDeskThumbnails(agent: Agent, deskIds: readonly string[], signal: AbortSignal): Promise<DeskThumbnailBatch>
+
+/**
+ * Execute one DK-3 agent computer lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param request - Lifecycle command.
+ * @param signal - cancels execution.
+ * @returns Refreshed Desktop Strip snapshot.
+ */
+@Remote async deskLifecycle(agent: Agent, request: DeskLifecycleRequest, signal: AbortSignal): Promise<DeskListSnapshot>
+
+/**
+ * Open or reveal full-screen mode when clicking `"Expand"` on `This computer` (`DK-1`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the request.
+ * @returns Opened screen session outcome or structured unavailability.
+ */
+@Remote async openFullScreen(agent: Agent, signal: AbortSignal): Promise<OpenFullScreenResult>
+
+/**
+ * Coordinate BT-2 browser-tab sign-in handoff (`begin`, `bounds`, or `handback`) from the Computer Dock.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param action - `'begin'`, `'bounds'`, or `'handback'`.
+ * @param bounds - Dock viewport rect in logical DIPs, or `null`.
+ * @param signal - cancels the transition.
+ * @returns Current sign-in handoff state.
+ */
+@Remote async browserTabSignIn( agent: Agent, action: 'begin' | 'bounds' | 'handback', bounds: DockBoundsRect | null, signal: AbortSignal, ): Promise<DeskSignInState>
+
+/**
+ * Read the unified Settings › Computer use snapshot (`Browser`, `Full screen`, `Agents' computers`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels live probes.
+ * @returns Complete settings snapshot.
+ */
+@Remote async getComputerUseSettings(agent: Agent, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot>
+
+/**
+ * Apply partial updates to Settings › Computer use (`BT-3`, `CU-11`, `DK-7`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param patch - Nested settings changes.
+ * @param signal - cancels persistence or probes.
+ * @returns Refreshed settings snapshot.
+ */
+@Remote async updateComputerUseSettings( agent: Agent, patch: ComputerUseSettingsPatch, signal: AbortSignal, ): Promise<ComputerUseSettingsSnapshot>
+
+/**
+ * Force a live re-probe of the local container runtime (`DK-4` / `DK-7`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels probing.
+ * @returns Updated local container runtime readiness and onboarding options.
+ */
+@Remote async reprobeContainerRuntime(agent: Agent, signal: AbortSignal): Promise<ContainerRuntimeReadiness>
+
+/**
+ * Clear persistent cookies and storage for one agent's isolated browser partition (`BT-3`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param partitionKey - Agent or resident partition identifier.
+ * @param signal - cancels cleanup.
+ */
+@Remote async clearAgentBrowserPartition(agent: Agent, partitionKey: string, signal: AbortSignal): Promise<void>
+
+/**
+ * Save `"How you like things done"` natural-language full-screen preferences (`CU-11`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param preferencesText - Preference text edited by the user.
+ * @param signal - cancels persistence.
+ * @returns Stored preference text.
+ */
+@Remote async saveScreenPreferences(agent: Agent, preferencesText: string, signal: AbortSignal): Promise<string>
+
+/**
+ * Reset the full-screen first-use introduction sheet flag so `"Show again"` displays it (`CU-11`).
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the request.
+ */
+@Remote resetFirstUseSheet(agent: Agent, signal: AbortSignal): void
+
+/**
+ * Read the unified Environment Control Plane: selectable Host/Container/SSH targets, lifecycle health,
+ * snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param signal - cancels the read.
+ * @returns registered target states and cached telemetry; does not sample container resource usage.
+ */
+@Remote async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane>
+
+/**
+ * Switch the Session's active execution target when the binding service supports dynamic rebinding.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param targetId - target identifier from {@link controlPlane}.
+ * @param signal - cancels the switch.
+ * @returns refreshed control-plane snapshot.
+ */
+@Remote async switchTarget(agent: Agent, targetId: string, signal: AbortSignal): Promise<EnvironmentControlPlane>
+
+/**
+ * Run a container lifecycle control (`start`, `stop`, `snapshot`, `restore`, or `reset`) on the bound environment.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param action - lifecycle operation to execute.
+ * @param snapshotId - snapshot id required when `action === 'restore'`.
+ * @param label - optional snapshot label when `action === 'snapshot'`.
+ * @param signal - cancels the operation.
+ * @returns refreshed control-plane snapshot.
+ */
+@Remote async containerAction( agent: Agent, action: ContainerActionKind, snapshotId: string | null, label: string | null, signal: AbortSignal, ): Promise<EnvironmentControlPlane>
+
+/**
+ * Solidify the active Session's recorded CUA trajectory into a deterministic zero-token routine skill.
+ * Gracefully returns `{ skillName, stepCount: 0, telemetry }` when no CUA steps have been recorded yet.
+ * @param agent - Session owner supplied by the Gateway.
+ * @param name - optional human-chosen skill name override.
+ * @param signal - cancels the compilation.
+ * @returns compiled skill name, step count, and refreshed CUA telemetry when mounted.
+ */
+@Remote async compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<CompileRoutineResult>
+
+/**
  * Attach one surface of the Session's environment to a stream: screen frames and takeover changes flow down, and the
  * human's input flows up. Only the stream that started or claimed a takeover can send human input.
  * @param agent - Session owner supplied by the Gateway.
@@ -810,6 +1269,30 @@ Typed Remote control of the environment view; it also owns the EnvironmentTakeov
 Types: [Agent](core.md) · [RemoteStream](typert.md)
 
 Source: [`packages/experimental/client-ui-environment-view/src/index.ts`](../../packages/experimental/client-ui-environment-view/src/index.ts)
+
+<a id="computer-events"></a>
+
+### `computer/*` events
+
+<a id="computertakeover--emit"></a>
+
+#### `computer/takeover` — emit
+
+A Session committed `computer/takeover` to its durable log.
+
+```ts cordis-catalog
+/**
+ * A Session committed `computer/takeover` to its durable log.
+ * @mode emit
+ * @param sessionId - the Session whose computer target changed hands.
+ * @param data - the logged takeover record.
+ */
+'computer/takeover'(sessionId: SessionId, data: ComputerTakeoverData): void
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/session-events.ts`](../../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 <a id="egress-events"></a>
 
@@ -896,6 +1379,26 @@ Emitted after every suspend, resume, destroy, snapshot, restore, restore refusal
 
 Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
 
+<a id="environmentpause--emit"></a>
+
+#### `environment/pause` — emit
+
+Standalone Agent pause state toggled for a Session.
+
+```ts cordis-catalog
+/**
+ * Standalone Agent pause state toggled for a Session.
+ * @mode emit
+ * @param sessionId - Session whose pause state changed.
+ * @param paused - `true` when paused, `false` when resumed.
+ */
+'environment/pause'(sessionId: SessionId, paused: boolean): void
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/experimental/client-ui-environment-view/src/takeover.ts`](../../packages/experimental/client-ui-environment-view/src/takeover.ts)
+
 <a id="environmentrestore-approval--waterfall"></a>
 
 #### `environment/restore-approval` — waterfall
@@ -914,26 +1417,6 @@ Ask composed answerers whether a snapshot restore may replace an environment's s
 ```
 
 Source: [`packages/experimental/environment/src/host-types.ts`](../../packages/experimental/environment/src/host-types.ts)
-
-<a id="environmenttakeover--emit"></a>
-
-#### `environment/takeover` — emit
-
-A Session committed `environment/takeover` to its durable log.
-
-```ts cordis-catalog
-/**
- * A Session committed `environment/takeover` to its durable log.
- * @mode emit
- * @param sessionId - the Session whose environment changed hands.
- * @param data - the logged takeover record.
- */
-'environment/takeover'(sessionId: SessionId, data: EnvironmentTakeoverData): void
-```
-
-Types: [SessionId](core.md)
-
-Source: [`packages/experimental/client-ui-environment-view/src/session-events.ts`](../../packages/experimental/client-ui-environment-view/src/session-events.ts)
 
 <a id="environmenttakeover-input-ready--emit"></a>
 

@@ -637,6 +637,9 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@moonweaveai/orsus-tool-subagent',
     dir: 'tool-subagent',
     source: {
+      dispatch_harness: 'packages/subagent/tool-subagent/src/harness-tools.ts',
+      fan_out_harnesses: 'packages/subagent/tool-subagent/src/harness-tools.ts',
+      list_harnesses: 'packages/subagent/tool-subagent/src/harness-tools.ts',
       list_subagent_models: 'packages/subagent/tool-subagent/src/list-models.ts',
       subagent: 'packages/subagent/tool-subagent/src/index.ts',
     },
@@ -657,6 +660,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     pkg: '@moonweaveai/orsus-tool-subagent-control',
     dir: 'tool-subagent-control',
     source: {
+      harness_run_control: 'packages/subagent/tool-subagent-control/src/harness-control.ts',
       interrupt_agent: 'packages/subagent/tool-subagent-control/src/index.ts',
       list_agents: 'packages/subagent/tool-subagent-control/src/list-agents.ts',
       send_message: 'packages/subagent/tool-subagent-control/src/index.ts',

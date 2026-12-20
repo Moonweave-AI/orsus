@@ -266,6 +266,27 @@ registerLifecycleAdmission(check: DutyLifecycleAdmission): () => void
  * @returns a disposer that removes the hook.
  */
 beforeDelivery(hook: DutyAdmissionHook): () => void
+
+/**
+ * Register the canonical Social Attention Interrupt Gate (`ctx.intervention`) so duty components delegate to one gate.
+ * @param gate - canonical gate delegate.
+ * @returns idempotent disposer detaching the gate if it is still current.
+ */
+setInterruptGate(gate: SocialAttentionGateDelegate): () => void
+
+/**
+ * Read the currently registered canonical Social Attention Interrupt Gate, if any.
+ * @returns canonical gate delegate or `undefined`.
+ */
+interruptGate(): SocialAttentionGateDelegate | undefined
+
+/**
+ * Subscribe to interactive human activity admitted through direct messages or `chat`/`owner` triggers so background
+ * proactive tasks can pause cleanly without cross-talk.
+ * @param listener - invoked with interactive activity details.
+ * @returns idempotent disposer.
+ */
+onUserActivity(listener: (activity: DutyUserActivity) => void): () => void
 ```
 
 Types: [MemberRef](resident.md) · [ResidentId](resident.md) · [TopicKey](resident.md)

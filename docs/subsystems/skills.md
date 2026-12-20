@@ -414,6 +414,13 @@ async readResource(name: string, relativePath: string, options: SkillViewOptions
 async pendingReviews(options: SkillViewOptions = {}): Promise<SkillPendingReview[]>
 
 /**
+ * Collect structured diagnostics from every provider visible to `scope`.
+ * @param scope - optional viewing scope selecting provider layers; omitted reads the global layer.
+ * @returns aggregated diagnostics in provider order.
+ */
+diagnostics(scope?: ScopeKey): SkillDiagnostic[]
+
+/**
  * Register the human-facing confirmation that lets {@link review} record decisions.
  * @param authority - answers whether a human submitted a given decision.
  * @returns the Cordis effect disposer that removes the authority.
@@ -432,7 +439,52 @@ registerReviewAuthority(authority: SkillReviewAuthority): () => Promise<void>
 async review(decision: SkillReviewDecision, options: SkillViewOptions = {}): Promise<SkillReviewRecord>
 ```
 
+Types: [ScopeKey](scope.md)
+
 Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts)
+
+<a id="skill-events"></a>
+
+### `skill/*` events
+
+<a id="skilldisabled-change--emit"></a>
+
+#### `skill/disabled-change` — emit
+
+A provider's disabled-skill override set changed; active executions matching disabled names abort.
+
+```ts cordis-catalog
+/**
+ * A provider's disabled-skill override set changed; active executions matching disabled names abort.
+ * @mode emit
+ * @param disabledNames - current disabled skill names.
+ */
+'skill/disabled-change'(disabledNames: ReadonlySet<string>): void
+```
+
+Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts)
+
+<a id="skill-filesystem-events"></a>
+
+### `skill-filesystem/*` events
+
+<a id="skill-filesystemreload--emit"></a>
+
+#### `skill-filesystem/reload` — emit
+
+Request local filesystem skill providers to invalidate cached catalogs immediately after a normalized skill is installed, edited, or removed outside the model's `fs` tools.
+
+```ts cordis-catalog
+/**
+ * Request local filesystem skill providers to invalidate cached catalogs immediately
+ * after a normalized skill is installed, edited, or removed outside the model's `fs` tools.
+ * @mode emit
+ * @param changedPath - optional absolute path of the changed skill file or directory; omitted invalidates unconditionally.
+ */
+'skill-filesystem/reload'(changedPath?: string): void
+```
+
+Source: [`packages/skill/skill-filesystem/src/index.ts`](../../packages/skill/skill-filesystem/src/index.ts)
 
 <a id="skills-events"></a>
 

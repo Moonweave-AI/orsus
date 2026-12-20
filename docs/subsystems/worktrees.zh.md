@@ -52,7 +52,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.worktrees` — `WorktreeService`
 
-Creates retained Git worktrees under the mounted filesystem and sandbox providers.
+Creates and manages isolated Git worktrees under the mounted filesystem and sandbox providers.
 
 ```ts cordis-catalog
 /**
@@ -68,6 +68,53 @@ Creates retained Git worktrees under the mounted filesystem and sandbox provider
  * @returns canonical checkout path, branch name, pinned commit, and source repository root.
  */
 async create(agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal): Promise<CreatedWorktree>
+
+/**
+ * Create an isolated Git branch and worktree checkout for a worker or fan-out run
+ * WITHOUT altering any Session's current working directory.
+ * @param target - Calling Agent or explicit source directory + sandbox policy.
+ * @param request - Optional branch name and base Git revision.
+ * @param signal - Optional cancellation signal.
+ * @returns Created isolated worktree coordinates.
+ */
+async createDetached( target: Agent | WorktreeTarget, request: CreateWorktreeRequest = {}, signal?: AbortSignal, ): Promise<CreatedWorktree>
+
+/**
+ * Capture a structured diff summary (`filesChanged`, `insertions`, `deletions`, per-file stats,
+ * and bounded unified patch) for tracked and untracked changes in an isolated worktree.
+ * @param worktreePath - Absolute path of the worktree checkout.
+ * @param options - Optional base commit, branch label, and calling Agent policy.
+ * @param signal - Optional cancellation signal.
+ * @returns Structured diff summary.
+ */
+async diff( worktreePath: string, options: WorktreeDiffOptions = {}, signal?: AbortSignal, ): Promise<WorktreeDiffSummary>
+
+/**
+ * Commit pending edits on a winning worktree branch (when `autoCommit !== false`) and
+ * cleanly merge that branch into the source repository with `--no-ff`. On merge conflicts,
+ * automatically aborts the merge so the source repository stays clean.
+ * @param request - Source repository root, worktree checkout path, branch name, and commit options.
+ * @param signal - Optional cancellation signal.
+ * @returns Merged branch name and resulting merge commit SHA.
+ */
+async merge(request: WorktreeMergeRequest, signal?: AbortSignal): Promise<WorktreeMergeResult>
+
+/**
+ * Safely remove an isolated worktree checkout (`git worktree remove --force`) and
+ * optionally delete its branch (`git branch -D`).
+ * @param worktreePath - Absolute path of the worktree checkout to dispose.
+ * @param options - Repository root, branch name, deleteBranch flag, and optional Agent policy.
+ * @param signal - Optional cancellation signal.
+ */
+async remove( worktreePath: string, options: WorktreeRemoveOptions = {}, signal?: AbortSignal, ): Promise<void>
+
+/**
+ * List active Git worktrees registered in the source repository.
+ * @param target - Calling Agent or explicit directory inside the repository.
+ * @param signal - Optional cancellation signal.
+ * @returns Parsed worktree entries in Git's registration order.
+ */
+async list(target: Agent | WorktreeTarget, signal?: AbortSignal): Promise<readonly WorktreeListEntry[]>
 ```
 
 Types: [Agent](core.zh.md)

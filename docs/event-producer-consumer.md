@@ -146,6 +146,8 @@ The [space-chat package](../packages/experimental/space-chat/README.md) delivers
 | --- | --- | --- |
 | `agent-tab/signin-state` | `browser-use-electron-tab` (`emit`) | `client-ui-environment-view` |
 | `agent/stream/delta` | - | [`subagent`](../packages/subagent/subagent) |
+| `connection/reset` | `gateway` (`emit`) | `terminal-controller`, `ui-layout`, `ui-settings` |
+| `conversation/before-send` | `ui-conversation` (`waterfall`) | - |
 | `cua/activity` | `computer-use-env` (`emit`), `computer-use-host-screen` (`emit`), [`cua`](../packages/experimental/cua) (`emit`) | `client-ui-environment-view`, `screen-session`, `ui-screen-bar` |
 | `cua/preview-frame` | `computer-use-host-screen` (`emit`), [`cua`](../packages/experimental/cua) (`emit`) | `client-ui-environment-view` |
 | `cua/step-in` | - | `client-ui-environment-view` |
@@ -156,11 +158,17 @@ The [space-chat package](../packages/experimental/space-chat/README.md) delivers
 | `internal/status` | - | [`agent`](../packages/core/agent), `inspector`, `translator`, [`web`](../packages/web/web) |
 | `internal/update` | - | [`app-boot`](../packages/boot/app-boot) |
 | `loader/volatile-update` | - | [`cua`](../packages/experimental/cua), [`llm-orsus`](../packages/llm/llm-orsus), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`plugin-market`](../packages/boot/plugin-market), `product-analytics`, `speech-to-text`, `ui-settings-general` |
+| `locale/change` | `locale` (`emit`) | `locale` |
 | `screen/first-use-reset` | `client-ui-environment-view` (`emit`) | `ui-screen-bar` |
 | `screen/preferences-updated` | `client-ui-environment-view` (`emit`) | - |
 | `screen/shortcut-configure` | `client-ui-environment-view` (`emit`) | `ui-screen-bar` |
 | `screen/shortcut-status` | `ui-screen-bar` (`emit`) | `client-ui-environment-view` |
+| `slash/input-begin-command` | - | `ui-conversation` |
+| `slash/input-consume-token` | - | `ui-conversation` |
+| `slash/input-insert-reference` | - | `ui-conversation` |
+| `slash/input-insert-text` | - | `ui-conversation` |
 | `slots/changed` | `ui-renderer` (`emit`) | - |
+| `theme/change` | `ui-theme` (`emit`) | `ui-layout`, `ui-theme` |
 <!-- END GENERATED event-producer-consumer:undeclared -->
 
 Maintenance mode: generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program.
