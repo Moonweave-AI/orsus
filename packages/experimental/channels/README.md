@@ -1,5 +1,5 @@
 ---
-description: "External chat channels for resident agents: signed Telegram, email, WeCom WeChat, QQ, Slack, and Discord messages become untrusted duty events, and outbound text follows owner and approval rules."
+description: "External chat channels for resident agents: signed Telegram, email, WeCom WeChat, WeChat Official Account, WeChat Customer Service, QQ, Slack, and Discord messages become untrusted duty events, and outbound text follows owner and approval rules."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Provides `ctx.channels`, the registry of adapters connecting a resident to outside chat platforms. An adapter verifies the platform signature, maps the sender to a stored principal (`owner`, `member`, `contact`, or `unknown`), and passes the message to duty admission as an untrusted CloudEvent with the `channel` source kind. Replies to the verified owner are routine; any other text is sent only after a one-time approval of its exact wording. Six adapters ship, all off unless configured: a Telegram Bot API webhook, an email poller, and signed webhooks for WeCom WeChat, QQ bot, Slack, and Discord.
+Provides `ctx.channels`, the registry of adapters connecting a resident to outside chat platforms. An adapter verifies the platform signature, maps the sender to a stored principal (`owner`, `member`, `contact`, or `unknown`), and passes the message to duty admission as an untrusted CloudEvent with the `channel` source kind. Replies to the verified owner are routine; any other text is sent only after a one-time approval of its exact wording. Eight adapters ship, all off unless configured: a Telegram Bot API webhook, an email poller, and signed webhooks for WeCom WeChat, WeChat Official Account, WeChat Customer Service, QQ bot, Slack, and Discord. Personal WeChat remains `PLATFORM_RESTRICTED` and is never emulated or substituted.
 
 ## Table of Contents
 
@@ -59,6 +59,12 @@ Choose this package when a resident should receive messages from, and answer to,
 | `adapters.wecomWechat.path` | required when enabled | Exact absolute path of the callback route; every enabled webhook adapter needs its own path. |
 | `adapters.wecomWechat.corpIdCredential`, `agentIdCredential`, `secretCredential`, `tokenCredential`, `encodingAesKeyCredential` | required when enabled | Credential references for the corp id, the numeric agent id, the app secret, the callback Token, and the callback EncodingAESKey. |
 | `adapters.wecomWechat.principals` | none | WeCom user ids with the role `owner` or `member`. Only listed members are admitted; any other sender is dropped. |
+| `adapters.wechatOfficialAccount.enabled` | `false` | Starts the WeChat Official Account adapter and its callback route (`GET` SHA-1 verification, `POST` XML with `encrypt_type=aes` required by default and DTD/ENTITY rejected). |
+| `adapters.wechatOfficialAccount.path`, `appIdCredential`, `appSecretCredential`, `tokenCredential`, `encodingAesKeyCredential` | required when enabled (`encodingAesKeyCredential` required when `requireEncrypted` is `true`) | Callback path and credential references; `requireEncrypted` defaults to `true`. |
+| `adapters.wechatOfficialAccount.principals` | none | `{ externalId, role }` entries with Official Account OpenIDs. |
+| `adapters.wechatCustomerService.enabled` | `false` | Starts the WeChat Customer Service (Kf) adapter and its `kf_msg_or_event` callback route with durable `sync_msg` cursors. |
+| `adapters.wechatCustomerService.path`, `corpIdCredential`, `secretCredential`, `tokenCredential`, `encodingAesKeyCredential` | required when enabled | Callback path and credential references; optional `openKfid`, `syncPageLimit` (`100`), and `maxSyncPages` (`20`). |
+| `adapters.wechatCustomerService.principals` | none | `{ externalId, role }` entries with customer `external_userid` values. |
 | `adapters.qq.enabled` | `false` | Starts the QQ bot adapter and its callback route. |
 | `adapters.qq.path`, `appIdCredential`, `appSecretCredential` | required when enabled | Callback path and the credential references for the bot app id and the bot secret, which derives the signing keys. |
 | `adapters.qq.principals` | none | `{ externalId, role }` entries with QQ user openids. |
@@ -124,7 +130,11 @@ An owner thread sends immediately and needs no `agent`. Every other thread requi
 
 **Email.** The poll loop runs on the injected clock and fetches up to `fetchLimit` messages after the persisted cursor. A message without a passing DKIM result is refused when `requireDkim` is set, and the cursor still advances so the same message is not fetched again. Replies reuse the thread subject and `inReplyTo`.
 
-**WeCom WeChat.** A self-built app callback on one route. `GET` is the URL verification: it checks `msg_signature` (SHA-1 over the sorted Token, timestamp, nonce, and `echostr`) and the replay window, decrypts `echostr`, checks that the receive id equals the corp id, and answers the plain text. `POST` reads only the `Encrypt` field, checks `msg_signature` over it, then the replay window, and only then decrypts (AES-256-CBC, key from the EncodingAESKey, PKCS#7 padding to 32 bytes) and checks the receive id. Text messages for the configured agent from a listed member are admitted; everything else, including any external contact, gets an empty 200. Replies use the app message API: each send fetches an access token from the corp id and app secret, then posts a text to the member (at most 682 characters, which fits the 2048-byte limit). The app secret and the access token travel in request URLs, so transport errors drop their cause.
+**WeCom WeChat.** A self-built app callback on one route. `GET` is the URL verification: it checks `msg_signature` (SHA-1 over the sorted Token, timestamp, nonce, and `echostr`) and the replay window, decrypts `echostr`, checks that the receive id equals the corp id, and answers the plain text. `POST` rejects DTD/ENTITY declarations (`400`), reads only the `Encrypt` field, checks `msg_signature` over it, then the replay window, and only then decrypts (AES-256-CBC, key from the EncodingAESKey, PKCS#7 padding to 32 bytes) and checks the receive id. Text messages for the configured agent from a listed member are admitted; everything else, including any external contact, gets an empty 200. Replies use the app message API: each send fetches an access token from the corp id and app secret, then posts a text to the member (at most 682 characters, which fits the 2048-byte limit). The app secret and the access token travel in request URLs, so transport errors drop their cause.
+
+**WeChat Official Account.** `GET` verifies SHA-1 `signature` (`token`, `timestamp`, `nonce`) and echoes `echostr`. `POST` rejects DTD/ENTITY declarations, verifies `signature` plus `msg_signature` and AES-256-CBC decryption with `receiveId === appId` (plaintext rejected while `requireEncrypted` is `true`), updates durable 48h/5-msg or 1m/3-msg reply windows, enqueues text messages into the bounded async queue, and responds HTTP `200` `'success'`. Outbound `custom/send` uses a single-flight access-token cache, refreshes once on `40001`/`40014`/`42001`, retries `429`/`45009`/`45011`/`-1` with backoff, and refuses expired/exhausted windows (plus `45015`/`45047`). `buildWechatOaPassiveReplyXml` formats optional encrypted passive XML replies.
+
+**WeChat Customer Service (Kf).** Uses WeCom Kf APIs on its own route, separate from self-built apps. `GET` decrypts `echostr`; `POST` verifies `msg_signature`, replay window, `corpId`, and DTD/ENTITY rejection, then responds HTTP `200` immediately while triggering a coalesced serialized `sync_msg` loop that persists `next_cursor` in `channel_thread.cursors` strictly after page enqueue succeeds. Outbound `send_msg` enforces the 48h/5-msg window and maps `95001`/`95002`/`95010`/`95011`; `sendMsgOnEvent` sends single-use 20s welcome replies outside quota, and `recallMsg` enforces the 2-minute recall window while preserving quota.
 
 **QQ bot.** An official QQ Bot webhook. The bot secret, repeated to 32 bytes, is the ed25519 seed. Events need a valid `X-Signature-Ed25519` over the timestamp header plus the raw body and a timestamp inside the replay window. The `op` 13 validation challenge is answered with a signature over `event_ts` and `plain_token`; because that is a signature over caller-chosen text, the challenge is accepted only for a URL-safe `plain_token` and a decimal `event_ts` inside the replay window, so the text can never be a signed event. `C2C_MESSAGE_CREATE` private messages are admitted. Replies are passive: each send fetches an access token, then answers the received message id with an increasing `msg_seq`.
 
@@ -196,7 +206,7 @@ A message appends to the end of the resident thread, so the existing prompt pref
 - **No model-facing send tool.** `ctx.channels.send` is a service method; a tool that lets a resident draft a reply is a follow-up.
 - **WeCom reaches members only, and the reply path is untested.** Delivery of a reply typed in personal WeChat through the WeChat plugin to the app callback is untested against a real tenant; the runbook above is the procedure to test it. Only listed members are admitted, and unofficial WeChat protocols are not used.
 - **Platform scope.** Discord admits slash-command text, not free direct messages, because the interactions endpoint carries no message events. QQ replies are passive: they answer a received message id and expire with it. Slack admits direct messages only. Other platforms register through `registerAdapter`.
-- **No access-token cache.** WeCom and QQ send fetch a fresh access token per message, which suits low send volume.
+- **No access-token cache on WeCom/QQ.** WeCom and QQ send fetch a fresh access token per message; Official Account and Customer Service use single-flight cached tokens.
 - **Private chats and plain text only.** Group chats, edited messages, attachments, and HTML mail bodies are dropped.
 - **No retry queue.** A failed outbound send is reported to the caller and is not queued.
 

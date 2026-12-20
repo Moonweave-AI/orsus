@@ -178,8 +178,8 @@ describe('F06 WeChat surface separation and WeCom hardening', () => {
   it('separates WeCom from Official Account, Customer Service, and PLATFORM_RESTRICTED Personal WeChat', () => {
     expect(WECHAT_SURFACE_STATUS).toEqual({
       wecom: 'supported',
-      'official-account': 'adapter-required',
-      'customer-service': 'adapter-required',
+      'official-account': 'supported',
+      'customer-service': 'supported',
       personal: 'PLATFORM_RESTRICTED',
     })
     expect(() => { assertWechatSurfaceSupported('wecom') }).not.toThrow()

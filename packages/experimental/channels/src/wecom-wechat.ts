@@ -22,6 +22,7 @@ import type {
   InboundChannelMessage,
 } from './types.ts'
 import {
+  assertSafeFlatXml,
   createAsyncWebhookQueue,
   createMemoryDedupStore,
   guardWebhook,
@@ -30,11 +31,13 @@ import {
   parseJson,
   readBoundedBody,
   respond,
+  safeFlatXmlField,
   secretsEqual,
   waitWithClock,
   withinReplayWindow,
   type WebhookDedupStore,
 } from './webhook-http.ts'
+import { parseWechatErrCode } from './wechat-shared.ts'
 
 /** Instance name of the WeCom WeChat adapter. */
 export const WECOM_WECHAT_ADAPTER_ID = 'wecom-wechat'
@@ -43,10 +46,10 @@ export const WECOM_WECHAT_ADAPTER_ID = 'wecom-wechat'
 export type WechatSurface = 'wecom' | 'official-account' | 'customer-service' | 'personal'
 
 /** Explicit onboarding and support status per WeChat surface. */
-export const WECHAT_SURFACE_STATUS: Readonly<Record<WechatSurface, 'supported' | 'adapter-required' | 'PLATFORM_RESTRICTED'>> = {
+export const WECHAT_SURFACE_STATUS: Readonly<Record<WechatSurface, 'supported' | 'PLATFORM_RESTRICTED'>> = {
   wecom: 'supported',
-  'official-account': 'adapter-required',
-  'customer-service': 'adapter-required',
+  'official-account': 'supported',
+  'customer-service': 'supported',
   personal: 'PLATFORM_RESTRICTED',
 }
 
@@ -82,12 +85,6 @@ const DEFAULT_RETRY_BASE_DELAY_MS = 100
 const WECOM_RATE_LIMIT_CODES = new Set([45009, 45011])
 
 const AGENT_ID = /^[0-9]{1,12}$/
-
-function parseWecomErrCode(body: string): number | undefined {
-  const parsed = parseJson(body)
-  if (typeof parsed !== 'object' || parsed === null || !('errcode' in parsed)) return undefined
-  return typeof parsed.errcode === 'number' && Number.isInteger(parsed.errcode) ? parsed.errcode : undefined
-}
 
 /** Dependencies of {@link createWecomWechatAdapter}. */
 export interface WecomWechatAdapterOptions {
@@ -163,7 +160,7 @@ export function createWecomWechatAdapter(options: WecomWechatAdapterOptions): Ch
         if (response.status === 200 && parsed.success && (parsed.data.invaliduser ?? '') === '') {
           return { messageId: `${delivery.recipient.externalId}:${parsed.data.msgid}` }
         }
-        const errCode = parseWecomErrCode(response.body)
+        const errCode = parseWechatErrCode(response.body)
         const rateLimited = response.status === 429 || (errCode !== undefined && WECOM_RATE_LIMIT_CODES.has(errCode))
         if (rateLimited && attempt < maxRetries) {
           const delayMs = retryBaseDelayMs * (2 ** attempt)
@@ -269,23 +266,15 @@ function verifyCallback(options: WecomWechatWebhookOptions, secrets: CallbackSec
   return plain.message
 }
 
-/**
- * Read one field of the flat XML that WeCom sends. The extractor expands no entity and follows no DTD, and it reads
- * only the first element of that name.
- */
-function xmlField(xml: string, tag: string): string | undefined {
-  const match = new RegExp(`<${tag}>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([^<]*))</${tag}>`).exec(xml)
-  return match === null ? undefined : match[1] ?? match[2]
-}
-
 function inboundOf(xml: string, secrets: CallbackSecrets, members: ReadonlySet<string>): InboundChannelMessage | undefined {
-  const sender = xmlField(xml, 'FromUserName')
-  const content = xmlField(xml, 'Content')
-  const messageId = xmlField(xml, 'MsgId')
-  const createdAt = parseDecimal(xmlField(xml, 'CreateTime'))
-  if (xmlField(xml, 'MsgType') !== 'text' || sender === undefined || !members.has(sender) || content === undefined
+  assertSafeFlatXml(xml)
+  const sender = safeFlatXmlField(xml, 'FromUserName')
+  const content = safeFlatXmlField(xml, 'Content')
+  const messageId = safeFlatXmlField(xml, 'MsgId')
+  const createdAt = parseDecimal(safeFlatXmlField(xml, 'CreateTime'))
+  if (safeFlatXmlField(xml, 'MsgType') !== 'text' || sender === undefined || !members.has(sender) || content === undefined
     || content.trim() === '' || messageId === undefined || messageId === '' || createdAt === undefined
-    || xmlField(xml, 'AgentID') !== secrets.agentId) {
+    || safeFlatXmlField(xml, 'AgentID') !== secrets.agentId) {
     return undefined
   }
   return {
@@ -338,7 +327,7 @@ export function createWecomWechatWebhook(
     }
     const body = await readBoundedBody(request, options.config.maxBodyBytes)
     if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeCom adapter is unbound')
-    const encrypted = xmlField(body, 'Encrypt')
+    const encrypted = safeFlatXmlField(body, 'Encrypt')
     if (encrypted === undefined) throw new HttpRefusal(400, 'request body is not a WeCom callback')
     const message = inboundOf(verifyCallback(options, secrets, query, encrypted), secrets, members)
     if (message !== undefined && !queue.enqueue(message, options.clock.now().getTime())) {

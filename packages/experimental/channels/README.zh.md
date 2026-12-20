@@ -1,5 +1,5 @@
 ---
-description: "驻留智能体的外部聊天渠道：带签名的 Telegram、电子邮件、企业微信（微信）、QQ、Slack 与 Discord 消息成为不可信的职责事件，出站文本遵循所有者与审批规则。"
+description: "驻留智能体的外部聊天渠道：带签名的 Telegram、电子邮件、企业微信（微信）、微信公众号、微信客服、QQ、Slack 与 Discord 消息成为不可信的职责事件，出站文本遵循所有者与审批规则。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-提供 `ctx.channels`，即把驻留智能体连接到外部聊天平台的适配器注册表。适配器验证平台签名，将发送者映射为已存储的主体（`owner`、`member`、`contact` 或 `unknown`），并把消息作为 `channel` 来源类型的不可信 CloudEvent 交给职责准入。发给已验证所有者的回复属于例行操作；其他任何文本只有在其确切文字获得一次性批准后才会发送。本包附带六个适配器，未配置时均关闭：Telegram Bot API webhook、电子邮件轮询器，以及企业微信（微信）、QQ 机器人、Slack 与 Discord 的带签名 webhook。
+提供 `ctx.channels`，即把驻留智能体连接到外部聊天平台的适配器注册表。适配器验证平台签名，将发送者映射为已存储的主体（`owner`、`member`、`contact` 或 `unknown`），并把消息作为 `channel` 来源类型的不可信 CloudEvent 交给职责准入。发给已验证所有者的回复属于例行操作；其他任何文本只有在其确切文字获得一次性批准后才会发送。本包附带八个适配器，未配置时均关闭：Telegram Bot API webhook、电子邮件轮询器，以及企业微信（微信）、微信公众号、微信客服、QQ 机器人、Slack 与 Discord 的带签名 webhook。个人微信保持 `PLATFORM_RESTRICTED`，绝不模拟或替代。
 
 ## 目录
 
@@ -59,6 +59,12 @@ kind: "package-reference"
 | `adapters.wecomWechat.path` | 启用时必填 | 回调路由的精确绝对路径；每个启用的 webhook 适配器都需要自己的路径。 |
 | `adapters.wecomWechat.corpIdCredential`、`agentIdCredential`、`secretCredential`、`tokenCredential`、`encodingAesKeyCredential` | 启用时必填 | 企业 id、数字形式的应用 agent id、应用 secret、回调 Token 与回调 EncodingAESKey 的凭据引用。 |
 | `adapters.wecomWechat.principals` | 无 | 角色为 `owner` 或 `member` 的企业微信用户 id。只有列出的成员被准入，其他发送者一律丢弃。 |
+| `adapters.wechatOfficialAccount.enabled` | `false` | 启动微信公众号适配器及其回调路由（`GET` SHA-1 校验、`POST` XML 默认要求 `encrypt_type=aes` 并拒绝 DTD/ENTITY）。 |
+| `adapters.wechatOfficialAccount.path`、`appIdCredential`、`appSecretCredential`、`tokenCredential`、`encodingAesKeyCredential` | 启用时必填（`requireEncrypted` 为 `true` 时须填 `encodingAesKeyCredential`） | 回调路径与凭据引用；`requireEncrypted` 默认为 `true`。 |
+| `adapters.wechatOfficialAccount.principals` | 无 | `{ externalId, role }` 条目，`externalId` 为公众号 OpenID。 |
+| `adapters.wechatCustomerService.enabled` | `false` | 启动微信客服（Kf）适配器及其带持久化 `sync_msg` 游标的 `kf_msg_or_event` 回调路由。 |
+| `adapters.wechatCustomerService.path`、`corpIdCredential`、`secretCredential`、`tokenCredential`、`encodingAesKeyCredential` | 启用时必填 | 回调路径与凭据引用；可选 `openKfid`、`syncPageLimit`（`100`）与 `maxSyncPages`（`20`）。 |
+| `adapters.wechatCustomerService.principals` | 无 | `{ externalId, role }` 条目，`externalId` 为客户 `external_userid`。 |
 | `adapters.qq.enabled` | `false` | 启动 QQ 机器人适配器及其回调路由。 |
 | `adapters.qq.path`、`appIdCredential`、`appSecretCredential` | 启用时必填 | 回调路径，以及机器人 app id 与机器人 secret（用于派生签名密钥）的凭据引用。 |
 | `adapters.qq.principals` | 无 | `{ externalId, role }` 条目，`externalId` 为 QQ 用户 openid。 |
@@ -124,7 +130,11 @@ const result = await ctx.channels.send({ threadId, text: 'Done: the report is at
 
 **电子邮件。** 轮询循环在注入的时钟上运行，并在已持久化的游标之后最多获取 `fetchLimit` 条消息。设置 `requireDkim` 时，没有通过 DKIM 结果的消息被拒绝，游标仍会前进，因此不会再次获取同一消息。回复沿用线程主题与 `inReplyTo`。
 
-**企业微信（微信）。** 一条路由承载自建应用回调。`GET` 是 URL 验证：它检查 `msg_signature`（对排序后的 Token、时间戳、nonce 与 `echostr` 做 SHA-1）和重放窗口，解密 `echostr`，检查接收方 id 等于企业 id，并以纯文本应答。`POST` 只读取 `Encrypt` 字段，先对其检查 `msg_signature`，再检查重放窗口，之后才解密（AES-256-CBC，密钥取自 EncodingAESKey，PKCS#7 填充到 32 字节）并检查接收方 id。来自已列出成员、发给已配置 agent 的文本消息被准入；其余一切（包括任何外部联系人）得到空的 200。回复使用应用消息 API：每次发送先用企业 id 与应用 secret 获取访问令牌，再向该成员发送文本（最多 682 个字符，可满足 2048 字节上限）。应用 secret 与访问令牌位于请求 URL 中，因此传输错误会丢弃其原因。
+**企业微信（微信）。** 一条路由承载自建应用回调。`GET` 是 URL 验证：它检查 `msg_signature`（对排序后的 Token、时间戳、nonce 与 `echostr` 做 SHA-1）和重放窗口，解密 `echostr`，检查接收方 id 等于企业 id，并以纯文本应答。`POST` 拒绝 DTD/ENTITY 声明（`400`），只读取 `Encrypt` 字段，先对其检查 `msg_signature`，再检查重放窗口，之后才解密（AES-256-CBC，密钥取自 EncodingAESKey，PKCS#7 填充到 32 字节）并检查接收方 id。来自已列出成员、发给已配置 agent 的文本消息被准入；其余一切（包括任何外部联系人）得到空的 200。回复使用应用消息 API：每次发送先用企业 id 与应用 secret 获取访问令牌，再向该成员发送文本（最多 682 个字符，可满足 2048 字节上限）。应用 secret 与访问令牌位于请求 URL 中，因此传输错误会丢弃其原因。
+
+**微信公众号。** `GET` 校验 SHA-1 `signature`（`token`、`timestamp`、`nonce`）并回显 `echostr`。`POST` 拒绝 DTD/ENTITY 声明，校验 `signature` 与 `msg_signature` 并执行带 `receiveId === appId` 校验的 AES-256-CBC 解密（`requireEncrypted` 为 `true` 时拒绝明文），更新持久化 48h/5 条或 1m/3 条回复窗口，将文本消息入队至有界异步队列，并返回 HTTP `200` `'success'`。出站 `custom/send` 使用单飞访问令牌缓存，遇 `40001`/`40014`/`42001` 刷新一次，对 `429`/`45009`/`45011`/`-1` 执行退避重试，并拒绝过期或耗尽的窗口（含 `45015`/`45047`）。`buildWechatOaPassiveReplyXml` 构造可选加密被动回复 XML。
+
+**微信客服（Kf）。** 在独立路由上调用企业微信客服 API，与自建应用严格隔离。`GET` 解密 `echostr`；`POST` 校验 `msg_signature`、重放窗口、`corpId` 并拒绝 DTD/ENTITY 后立即返回 HTTP `200`，同时触发按 `open_kfid` 合并串行的 `sync_msg` 循环，且仅在页消息入队成功后把 `next_cursor` 持久化到 `channel_thread.cursors`。出站 `send_msg` 强制检查 48h/5 条窗口并映射 `95001`/`95002`/`95010`/`95011`；`sendMsgOnEvent` 在配额外使用一次性 20s 欢迎码，`recallMsg` 强制 2 分钟撤回窗口且保留已消耗配额。
 
 **QQ 机器人。** 官方 QQ 机器人 webhook。机器人 secret 重复到 32 字节即为 ed25519 种子。事件请求需要对时间戳头加原始请求体的有效 `X-Signature-Ed25519`，且时间戳位于重放窗口内。`op` 13 校验挑战以对 `event_ts` 与 `plain_token` 的签名应答；由于这是对调用方选定文本的签名，仅当 `plain_token` 为 URL 安全文本且 `event_ts` 为位于重放窗口内的十进制数时才接受挑战，因此该文本绝不可能是已签名的事件。`C2C_MESSAGE_CREATE` 私聊消息被准入。回复是被动的：每次发送先获取访问令牌，再以递增的 `msg_seq` 回复所收消息的 id。
 
@@ -196,7 +206,7 @@ const result = await ctx.channels.send({ threadId, text: 'Done: the report is at
 - **没有面向模型的发送工具。** `ctx.channels.send` 是服务方法；让驻留智能体起草回复的工具属于后续工作。
 - **企业微信只触达成员，且回复路径未经测试。** 经微信插件把在个人微信中键入的回复送达应用回调，尚未在真实租户上测试；上文的流程即测试它的步骤。只有列出的成员被准入，且不使用非官方微信协议。
 - **平台范围。** Discord 准入斜杠命令文本而非自由私信，因为交互端点不携带消息事件。QQ 回复是被动的：它们回复所收消息的 id，并随之过期。Slack 只准入私信。其他平台通过 `registerAdapter` 注册。
-- **没有访问令牌缓存。** 企业微信与 QQ 每条消息都获取新的访问令牌，适合低发送量。
+- **企业微信/QQ 没有访问令牌缓存。** 企业微信与 QQ 每条消息都获取新的访问令牌；微信公众号与微信客服使用单飞令牌缓存。
 - **仅私聊与纯文本。** 群聊、已编辑消息、附件与 HTML 邮件正文会被丢弃。
 - **没有重试队列。** 失败的出站发送会报告给调用方，不会排队。
 
