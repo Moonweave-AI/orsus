@@ -720,7 +720,6 @@ describe('P1-19 & P1-29 regressions in TeamPanel and SwarmPage', () => {
       useSessions: bindSnapshotSelector(sessions),
       useSessionStatus: bindSnapshotSelector(statuses),
       useOrg: bindSnapshotSelector(orgStore),
-      createSwarmSession: vi.fn().mockResolvedValue(undefined),
       openOrgPage: vi.fn(),
       openSession: vi.fn(),
       t,
