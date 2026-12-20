@@ -337,7 +337,7 @@ body[data-ds-dark-theme],
   --dsw-ink-muted: var(--dsw-text-disabled);
 
   --dsw-accent: #9157d4;
-  --dsw-accent-hover: #a167e5;
+  --dsw-accent-hover: #8147c3;
   --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #dab9ff;
   --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 20%, transparent);
