@@ -150,7 +150,10 @@ export function MessagesPage({
     () => new Map(peopleView.items.map(person => [person.id, person.name] as const)),
     [peopleView.items],
   )
-  const [sel, setSel] = useState('')
+  const hasSharedSelection = useRailState !== undefined
+  const sharedSelectedChannelId = hasSharedSelection ? useRailState(state => state.selectedChannelId) : undefined
+  const [localSel, setLocalSel] = useState(() => railState?.getSnapshot().selectedChannelId ?? '')
+  const sel = sharedSelectedChannelId ?? localSel
   const openNewSheet = useCallback((): void => {
     if (railState !== undefined) railState.setNewSheetOpen(true)
     else setSheet(true)
@@ -161,8 +164,8 @@ export function MessagesPage({
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const [showScrollToLatest, setShowScrollToLatest] = useState(false)
   useEffect(() => onFocusChannel?.((channelId, options) => {
-    setSel(channelId)
     railState?.setSelectedChannelId(channelId)
+    if (!hasSharedSelection) setLocalSel(channelId)
     setDrawerOpen(false)
     setDialog(undefined)
     const messageId = options?.messageId?.trim()
@@ -175,7 +178,7 @@ export function MessagesPage({
       pendingAnchorRef.current = null
       setPendingAnchor(null)
     }
-  }), [onFocusChannel, railState])
+  }), [onFocusChannel, railState, hasSharedSelection])
   useEffect(() => () => {
     if (highlightTimerRef.current !== undefined) clearTimeout(highlightTimerRef.current)
   }, [])
@@ -419,8 +422,8 @@ export function MessagesPage({
     return outcome
   }
   const open = (id: string): void => {
-    setSel(id)
     railState?.setSelectedChannelId(id)
+    if (!hasSharedSelection) setLocalSel(id)
     setDrawerOpen(false)
     setThreadOf(undefined)
     setEditing(undefined)

@@ -8,6 +8,7 @@ import type { EntityBase, KindView } from '@moonweaveai/orsus-experimental-clien
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/kinds.ts'
 import { MessagesPage, type MessagesPageProps } from '../src/messages/MessagesPage.tsx'
+import { createMessagesRailState } from '../src/messages/rail-state.ts'
 import type { ActFn, ActOutcome } from '../src/messages/types.ts'
 import { en } from '../src/messages/locales.ts'
 
@@ -524,5 +525,41 @@ describe('Messages reactive self, typing indicator, delivery diagnostics, and st
     expect(details).toBeTruthy()
     expect(details?.textContent).toContain(longOutcome)
     expect(details?.textContent).toContain(longName)
+  })
+
+  it('syncs selected conversation with shared railState across remounts and avoids repeating Agent in DM headers', () => {
+    const railState = createMessagesRailState()
+    railState.setSelectedChannelId('dm-atlas')
+    const actFn = vi.fn<ActFn>(async (): Promise<ActOutcome> => ({ ok: true, value: 'ok' }))
+    const useRailState = bindSnapshotSelector(railState)
+    const useGroups = bindSnapshotSelector(createSnapshotStore(view(GROUPS)))
+    const useMessages = bindSnapshotSelector(createSnapshotStore(view(MESSAGES)))
+    const usePeople = bindSnapshotSelector(createSnapshotStore(view(PEOPLE)))
+    const props: MessagesPageProps = {
+      t: makeTranslate(en), self: SELF, useGroups, useMessages, usePeople,
+      useRailState, railState, act: actFn, reload: vi.fn(),
+    }
+
+    const first = render(<MessagesPage {...props} />)
+    expect(first.container.querySelector('[data-mid="m3"]')).toBeTruthy()
+    expect(first.container.querySelector('[data-mid="m1"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Atlas/ }).getAttribute('aria-current')).toBe('true')
+
+    // Agent DM header shows the Agent badge once and uses Direct as its subtitle.
+    const header = screen.getByRole('banner')
+    expect(within(header).getAllByText(en.agent)).toHaveLength(1)
+    expect(within(header).getByText(en.direct)).toBeTruthy()
+
+    // Unmount and remount: shared railState keeps the active thread synchronized with the rail.
+    first.unmount()
+    const remounted = render(<MessagesPage {...props} />)
+    expect(remounted.container.querySelector('[data-mid="m3"]')).toBeTruthy()
+    expect(remounted.container.querySelector('[data-mid="m1"]')).toBeNull()
+    expect(screen.getByRole('button', { name: /Atlas/ }).getAttribute('aria-current')).toBe('true')
+
+    // Selecting another thread writes back through railState.
+    fireEvent.click(screen.getByRole('button', { name: /Q4 close/ }))
+    expect(railState.getSnapshot().selectedChannelId).toBe('q4')
+    expect(remounted.container.querySelector('[data-mid="m1"]')).toBeTruthy()
   })
 })
