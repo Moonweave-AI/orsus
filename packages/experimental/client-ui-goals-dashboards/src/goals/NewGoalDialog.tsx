@@ -176,7 +176,7 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
             onChange={setPicked}
             trigger={({ ref, onClick, open }) => (
               <PropertyPill ref={ref} icon={<kit.I icon={IconUsersOutlineRegular} size={14} />} label={t('participants')} placeholder={t('participants')} aria-expanded={open} onClick={onClick}>
-                {picked.length > 0 ? t('participants.count', { count: picked.length }) : undefined}
+                {picked.length > 0 ? t(picked.length === 1 ? 'participants.countOne' : 'participants.count', { count: picked.length }) : undefined}
               </PropertyPill>
             )}
           />

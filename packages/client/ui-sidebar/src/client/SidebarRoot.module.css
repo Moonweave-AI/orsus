@@ -423,13 +423,14 @@
 }
 
 .backButton {
-  flex: 1;
+  flex: 0 0 auto;
+  width: auto;
   min-width: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--dsw-radius-8);
   background: transparent;

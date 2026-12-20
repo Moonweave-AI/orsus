@@ -110,16 +110,22 @@
   min-height: 0;
 }
 
-/* Unified trailing global controls pinned at the inset panel edge on ownHeader pages. */
+.centerMain[data-own-header] {
+  --dsw-own-header-top: var(--dsw-topbar-h, 54px);
+  --dsw-own-header-trailing: calc(14px + var(--dsw-frame-trailing-clearance, 0px) + var(--dsw-bar-controls-measured, 120px));
+}
+
+/* Unified trailing global controls positioned clear of the right-chrome cluster on ownHeader pages. */
 .barControls {
   position: absolute;
   z-index: 27;
   inset-block-start: 0;
-  inset-inline-end: 14px;
+  inset-inline-end: calc(14px + var(--dsw-frame-trailing-clearance, 0px));
   height: var(--dsw-topbar-h, 54px);
   display: flex;
   align-items: center;
   gap: 10px;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -154,11 +160,13 @@
   width: min(288px, 86vw);
   transform: translateX(-100%);
   visibility: hidden;
+  pointer-events: none;
   transition: transform var(--dsw-dur-move-slow) var(--dsw-ease-out), visibility var(--dsw-dur-move-slow);
 }
 
 .frame[data-drawer-open] .sidebarCol {
   visibility: visible;
+  pointer-events: auto;
   transform: none;
   box-shadow: var(--dsw-shadow-dialog);
 }

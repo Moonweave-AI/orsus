@@ -27,6 +27,7 @@ import { SIDEBAR_AUTO_COLLAPSE } from './columns.ts'
 import { createLayoutStore } from './stores.ts'
 import { LayoutController } from './service.ts'
 import { NavigationTrail, type DialogTrailTarget } from './navigation-trail.ts'
+import { attachHashRouting } from './hash-routing.ts'
 import type { ShortcutCommandId } from '@moonweaveai/orsus-client-shortcuts/client'
 import { en, zh } from './shortcut-locales.ts'
 import { ThemePresenter } from './theme-presenter.ts'
@@ -354,7 +355,14 @@ export function apply(ctx: ClientContext): void {
     const disposePanels = ctx.slots.subscribe('main', retainMainPanels)
     const disposePeekBodies = ctx.slots.subscribe('shell.peek', () => { sidePeek.retain() })
     retainMainPanels()
+    const disposeHashRouting = attachHashRouting({
+      selectPanel: (id) => { layout.selectPanel(id) },
+      hasPanel: id => ctx.slots.entries('main').some(entry => entry.options.key === id),
+      subscribePanel: listener => panelInfo.subscribe(listener),
+      getActivePanel: () => panelInfo.getSnapshot().activePanelId,
+    })
     return () => {
+      disposeHashRouting()
       stopReset()
       disposePeekBodies()
       sidePeek.reset()

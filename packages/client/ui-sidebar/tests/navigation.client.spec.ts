@@ -40,11 +40,11 @@ describe('arrangeNavigation', () => {
     expect(hasNavigationRow('planner')).toBe(false)
   })
 
-  it('splits canonical panels into 4 primary rows and More secondary rows', () => {
+  it('splits canonical panels into 4 primary rows and deduplicated More secondary rows (omitting goals/work-calendar tabs)', () => {
     const ids = ['home', 'comms-inbox', 'comms-messages', 'work-projects', 'work-calendar', 'goals', 'org-chart', 'automations', 'customize', 'swarm', 'memory-explorer']
     const result = splitNavigation(ids.map((id, order) => panel(id, order)))
     expect(result.primary.map(row => row.id)).toEqual(['home', 'comms-inbox', 'comms-messages', 'work-projects'])
-    expect(result.secondary.map(row => row.id)).toEqual(['goals', 'work-calendar', 'org-chart', 'automations', 'customize', 'swarm', 'memory-explorer'])
+    expect(result.secondary.map(row => row.id)).toEqual(['org-chart', 'automations', 'customize', 'swarm', 'memory-explorer'])
   })
 
   it('falls back to the first 4 rows when no canonical primary panel is registered', () => {

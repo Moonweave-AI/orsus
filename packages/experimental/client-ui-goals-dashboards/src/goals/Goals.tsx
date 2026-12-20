@@ -446,7 +446,7 @@ export function Goals({
               {hasDraft && <kit.Badge v="warning">{t('checkIn.hasDraft')}</kit.Badge>}
             </div>
             <span className={`${css.caption} ${css.c3} ${css.trunc}`}>
-              {t('row.subtitle', {
+              {t(goal.people.length === 1 ? 'row.subtitleOne' : 'row.subtitle', {
                 owner: ownerLabel,
                 count: goal.people.length,
                 from: fmtShortDate(goal.startsAt),

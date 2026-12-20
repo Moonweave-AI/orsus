@@ -47,7 +47,7 @@ type PanelRowProps =
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel'>
   & PropsRenderSlots<'sidebar.panellist' | 'sidebar.panel.badge'>
-  & { badge: boolean; hasView: boolean; onEnterView: (id: SidebarPanelMetadata['id'], source: HTMLButtonElement) => void }
+  & { badge: boolean; hasView: boolean; onEnterView: (id: SidebarPanelMetadata['id'], source: HTMLButtonElement, viaKeyboard: boolean) => void }
 
 /** Each panel row subscribes only to its own selection state. */
 function PanelRow({ id, label, badge, hasView, wide, usePanelInfo, selectPanel, onEnterView, renderSlot }: PanelRowProps) {
@@ -64,7 +64,7 @@ function PanelRow({ id, label, badge, hasView, wide, usePanelInfo, selectPanel, 
         aria-describedby={badge ? count : undefined}
         aria-current={active ? 'page' : undefined}
         onClick={(event) => {
-          if (hasView) onEnterView(id, event.currentTarget)
+          if (hasView) onEnterView(id, event.currentTarget, event.detail === 0)
           else selectPanel(id)
         }}
       >
@@ -129,17 +129,17 @@ export function SidebarRoot({
     && panels.some(panel => panel.id === activePanelId && panel.hasView === true)
     ? activePanelId
     : null
-  const openMore = (): void => {
+  const openMore = (viaKeyboard: boolean): void => {
     lastOriginRef.current = moreButtonRef.current
     setSidebarView({ kind: 'more' })
-    window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+    if (viaKeyboard) window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
   }
-  const openPanelView = (id: SidebarPanelMetadata['id'], source: HTMLButtonElement): void => {
+  const openPanelView = (id: SidebarPanelMetadata['id'], source: HTMLButtonElement, viaKeyboard: boolean): void => {
     lastOriginRef.current = source
     manualDismissedForRef.current = null
     setSidebarView({ kind: 'panel', id })
     if (collapsed) toggleSidebar()
-    window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+    if (viaKeyboard) window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
   }
   const returnHome = (): void => {
     const previous = sidebarView
@@ -315,6 +315,7 @@ export function SidebarRoot({
         css.root, !wide && css.collapsed, !wide && everWide.current && css.railIn,
         collapsed && wide && css.fading, !pointerInside && css.quietBars,
       )}
+      data-nav=""
       data-drawer={responsiveNavigation !== undefined || undefined}
       style={wide ? { width: collapsed ? lastWideWidth.current : width } : undefined}
       onPointerEnter={() => {
@@ -458,7 +459,7 @@ export function SidebarRoot({
                       data-sidebar-more
                       aria-label={t('nav.more')}
                       aria-current={secondaryActive ? 'page' : undefined}
-                      onClick={openMore}
+                      onClick={(event) => { openMore(event.detail === 0) }}
                     >
                       <span className={css.panelGlyph} aria-hidden="true">
                         <IconEllipsisOutlineRegular size={16} />
