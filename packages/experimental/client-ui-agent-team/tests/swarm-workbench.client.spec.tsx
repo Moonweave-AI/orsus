@@ -1070,9 +1070,7 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     expect(screen.getByText('Orsus Demo')).toBeTruthy()
     expect(screen.getByText('Nova')).toBeTruthy()
     expect(screen.getByText('Atlas')).toBeTruthy()
-
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(en['page.manageOrg'], 'u') }))
-    expect(openOrgPage).toHaveBeenCalledOnce()
+    expect(openOrgPage).not.toHaveBeenCalled()
 
     // U10: No session launch, adoption, config, or approval mutation controls inside the Agent Cluster monitor.
     expect(screen.queryByRole('button', { name: new RegExp(en['page.newSwarmSession'], 'u') })).toBeNull()
@@ -1095,18 +1093,14 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
       expect(container.querySelector(selector), selector).toBeNull()
     }
 
-    // Switching to Harness Fleet tab stays strictly read-only too (no launcher or engine-config controls) and omits duplicate inner tab.
+    // U10 strictly read-only Cluster: no Harness Fleet tab, no simulation toggle, and no Manage Org mutation link.
     expect(container.querySelector('[data-swarm-tab="harness-fleet"]')).toBeNull()
-    fireEvent.click(container.querySelector('[data-page-tab="harness-fleet"]') as Element)
-    expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
+    expect(container.querySelector('[data-page-tab="harness-fleet"]')).toBeNull()
+    expect(screen.queryByRole('button', { name: en['page.previewToggle'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: new RegExp(en['page.manageOrg'], 'u') })).toBeNull()
     expect(container.querySelector('[data-harness-launcher]')).toBeNull()
     expect(container.querySelector('[data-harness-engine-config]')).toBeNull()
     expect(container.querySelector('[data-engine-config-drawer]')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: en['page.previewToggle'] }))
-    const workbench = document.querySelector('[data-swarm-workbench]')
-    expect(workbench?.getAttribute('data-preview')).toBe('true')
-    expect(screen.getAllByRole('status').some(node => node.textContent?.includes(en['page.previewBanner']))).toBe(true)
   })
 
   it('lists sessions that carry team activity as runs, newest first, and skips sessions without a team', () => {

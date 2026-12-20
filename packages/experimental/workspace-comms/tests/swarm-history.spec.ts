@@ -72,7 +72,7 @@ function makeWave(spaceId: string, idx: number, status: CollabWaveSnapshot['stat
 }
 
 describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked proposals', () => {
-  it('auto-settles an open "任务待验收" proposal inbox item when the task leaves review for done or progress', async () => {
+  it('auto-settles an open "Task ready for review" proposal inbox item when the task leaves review for done or progress', async () => {
     const h = await fixture()
 
     // Register a minimal fake 'task' kind in workspaceDomain so domain-inbox-feed can project task entities.
@@ -105,7 +105,7 @@ describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked propo
       kind: 'proposal',
       from: { kind: 'agent', resident: ResidentId('scout') },
       to: [h.owner],
-      title: '任务待验收：Ship search index',
+      title: 'Task ready for review: Ship search index',
       body: 'Ready for review',
       section: 'work-updates',
       spaceId: h.space.id,
@@ -142,7 +142,7 @@ describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked propo
       kind: 'proposal',
       from: { kind: 'agent', resident: ResidentId('maker') },
       to: [h.owner],
-      title: '任务受阻：Migrate legacy auth',
+      title: 'Task blocked: Migrate legacy auth',
       body: 'Blocked on credentials',
       section: 'work-updates',
       spaceId: h.space.id,

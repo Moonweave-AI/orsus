@@ -234,6 +234,7 @@ body,
   --dsw-bg-sunken: #eef0ff;
   --dsw-bg-subtle: #f2f3ff;
   --dsw-bg-elevated: #ffffff;
+  --dsw-bg-float: #ffffff;
 
   /* Text roles (WCAG >= 4.5:1 on every surface role in both themes). */
   --dsw-text-1: #171b27;
@@ -328,6 +329,7 @@ body[data-ds-dark-theme],
   --dsw-bg-sunken: #040712;
   --dsw-bg-subtle: #191d29;
   --dsw-bg-elevated: #262a36;
+  --dsw-bg-float: #262a36;
 
   --dsw-text-1: #eef0ff;
   --dsw-text-2: #bfc6e0;

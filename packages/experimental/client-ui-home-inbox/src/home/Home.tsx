@@ -402,7 +402,13 @@ export function Home({
       <kit.PageFrame width="wide">
         <header className={css.greet}>
           <div className={css.greetText}>
-            <h1 className={css.display}>{t(greetingKey(hour), { name: home?.viewerName ?? '' })}</h1>
+            <h1 className={css.display}>
+              {(() => {
+                const key = greetingKey(hour)
+                const viewerName = home?.viewerName.trim() ?? ''
+                return viewerName === '' ? t(`${key}.noName`) : t(key, { name: viewerName })
+              })()}
+            </h1>
             <p className={`${css.uiReg} ${css.c3}`}>
               {view.status === 'loading' ? <span style={{ display: 'inline-block', width: 220, height: 12 }}><Skeleton height={12} width={220} /></span> : (
                 <>

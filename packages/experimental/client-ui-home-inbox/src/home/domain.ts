@@ -6,7 +6,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { AGENT_APPROVAL_SECTION, InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type { MemberPreferences } from '@moonweaveai/orsus-member-preferences'
@@ -94,11 +94,44 @@ export interface HomeInboxEntity {
   readonly risk?: { readonly level?: HomeRisk | undefined } | undefined
   readonly toolCall?: { readonly toolName?: string | undefined; readonly sessionId?: string | undefined } | undefined
   readonly channelId?: string | undefined
+  readonly section?: string | undefined
+  readonly dismissed?: boolean | undefined
+  readonly category?: string | undefined
+  readonly basis?: string | undefined
+  readonly task?: string | undefined
+  readonly project?: string | undefined
+  readonly calendar?: string | undefined
+  readonly goal?: string | undefined
   readonly targetHref?: string | undefined
 }
 
+function isDomainInboxItem(item: HomeInboxEntity): boolean {
+  if (
+    item.category !== undefined
+    || item.task !== undefined
+    || item.project !== undefined
+    || item.calendar !== undefined
+    || item.goal !== undefined
+  ) {
+    return true
+  }
+  const basis = item.basis
+  if (basis === undefined) return false
+  return basis.startsWith('task:')
+    || basis.startsWith('project:')
+    || basis.startsWith('milestone:')
+    || basis.startsWith('calendar:')
+    || basis.startsWith('block:')
+    || basis.startsWith('schedule:')
+    || basis.startsWith('goal:')
+    || basis.startsWith('kr:')
+}
+
 function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
-  const { id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall, channelId, targetHref } = row
+  const {
+    id, kind, agent, title, status, at, later, snoozedUntil, risk, toolCall,
+    channelId, section, dismissed, category, basis, task, project, calendar, goal, targetHref,
+  } = row
   if (typeof id !== 'string' || typeof kind !== 'string' || typeof agent !== 'string'
     || typeof title !== 'string' || typeof status !== 'string' || typeof at !== 'number') return undefined
   const riskObj = risk !== null && typeof risk === 'object' && !Array.isArray(risk) ? risk : undefined
@@ -110,6 +143,9 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
     ? toolObj['sessionId'].trim()
     : undefined
   const parsedChannelId = typeof channelId === 'string' && channelId.trim() !== '' ? channelId.trim() : undefined
+  const parsedSection = typeof section === 'string' && section.trim() !== '' ? section.trim() : undefined
+  const parsedCategory = typeof category === 'string' && category.trim() !== '' ? category.trim() : undefined
+  const parsedBasis = typeof basis === 'string' && basis.trim() !== '' ? basis.trim() : undefined
   const parsedTargetHref = typeof targetHref === 'string' && targetHref.trim() !== '' ? targetHref.trim() : undefined
   return {
     id, kind, agent, title, status, at,
@@ -120,6 +156,14 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
       ? {}
       : { toolCall: { ...(toolName === undefined ? {} : { toolName }), ...(sessionId === undefined ? {} : { sessionId }) } }),
     ...(parsedChannelId === undefined ? {} : { channelId: parsedChannelId }),
+    ...(parsedSection === undefined ? {} : { section: parsedSection }),
+    ...(typeof dismissed === 'boolean' ? { dismissed } : {}),
+    ...(parsedCategory === undefined ? {} : { category: parsedCategory }),
+    ...(parsedBasis === undefined ? {} : { basis: parsedBasis }),
+    ...(typeof task === 'string' ? { task } : {}),
+    ...(typeof project === 'string' ? { project } : {}),
+    ...(typeof calendar === 'string' ? { calendar } : {}),
+    ...(typeof goal === 'string' ? { goal } : {}),
     ...(parsedTargetHref === undefined ? {} : { targetHref: parsedTargetHref }),
   }
 }
@@ -199,7 +243,11 @@ function invalid(key: string, params?: Record<string, string | number>): Workspa
 export function waitingItems(
   items: readonly HomeInboxEntity[], now: number,
 ): { counted: HomeInboxEntity[]; listed: HomeInboxEntity[] } {
-  const counted = items.filter(item => item.status === 'open' && item.kind !== 'info')
+  const counted = items.filter(item =>
+    item.status === 'open'
+    && item.dismissed !== true
+    && item.section !== AGENT_APPROVAL_SECTION
+    && (item.kind !== 'info' || isDomainInboxItem(item)))
   const listed = counted.filter(item => item.kind !== 'mention'
     && item.later !== true
     && (item.snoozedUntil === undefined || item.snoozedUntil <= now))

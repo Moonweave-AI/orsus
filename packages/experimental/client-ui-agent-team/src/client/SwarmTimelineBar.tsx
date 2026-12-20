@@ -377,13 +377,14 @@ export function SwarmTimelineBar({ state, actions, t, compact = false }: SwarmTi
     ? `${formatWallClockTick(windowFromMs, nowRef)} — ${formatWallClockTick(windowToMs, nowRef)}`
     : t('timeline.empty')
 
+  const oneWave = state.totalWaves === 1
   const statsText = state.totalSpans > state.spans.length && state.spans.length > 0
-    ? t('timeline.statsLoaded', {
+    ? t(oneWave ? 'timeline.statsLoadedOneWave' : 'timeline.statsLoaded', {
       loaded: String(state.spans.length),
       total: String(state.totalSpans),
       waves: String(state.totalWaves),
     })
-    : t('timeline.stats', {
+    : t(oneWave ? 'timeline.statsOneWave' : 'timeline.stats', {
       waves: String(state.totalWaves),
       spans: String(state.totalSpans),
     })

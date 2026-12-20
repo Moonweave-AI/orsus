@@ -22,8 +22,11 @@ export const AUTOMATIONS_PANEL_ID = 'automations'
 /** Panel id of the Customize destination in the secondary navigation (`More`). */
 export const CUSTOMIZE_PANEL_ID = 'customize'
 
-/** Panels that have no navigation row (the work pages replace `teams`, `calendar`); reachable from the palette and jump keys. */
-export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner', 'teams', 'calendar'])
+/**
+ * Panels with no navigation row (work pages replace `teams`, `calendar`, `goals`, `work-calendar`);
+ * reachable from tabs, the palette, jump keys, and URL hashes.
+ */
+export const UNLISTED_PANEL_IDS: ReadonlySet<string> = new Set(['planner', 'teams', 'calendar', 'goals', 'work-calendar'])
 
 /**
  * Whether a panel has a row in the navigation list.

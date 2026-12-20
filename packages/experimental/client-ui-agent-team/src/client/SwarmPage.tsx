@@ -21,7 +21,6 @@ import {
   type SwarmSpaceScope,
 } from './org-swarm-store.ts'
 import {
-  buildPreviewSwarmModel,
   deriveUnifiedSwarmModel,
   mergeSwarmHistoryIntoModel,
   type SwarmViewId,
@@ -227,7 +226,6 @@ export function SwarmPage({
   useHarnessFleet,
   timelineActions,
   harnessFleetActions,
-  openOrgPage,
   openSession,
   setScope,
   setActiveView,
@@ -238,7 +236,6 @@ export function SwarmPage({
 }: SwarmPageProps) {
   const [localScope, setLocalScope] = useState<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const [localUi, setLocalUi] = useState<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
-  const [previewEnabled, setPreviewEnabled] = useState(false)
 
   const org = useOrg?.(state => state) ?? EMPTY_ORG_SNAPSHOT
   const spaceScope = useSpaceScope?.(state => state) ?? EMPTY_SWARM_SPACE_SCOPE
@@ -248,7 +245,7 @@ export function SwarmPage({
   const scope = sharedScope ?? localScope
   const sharedUi = useUi?.(state => state)
   const ui = sharedUi ?? localUi
-  const activeMode = ui.activeMode ?? 'swarm'
+  const activeMode = 'swarm' as const
 
   const updateActiveView = (view: SwarmViewId): void => {
     if (setActiveView !== undefined) setActiveView(view)
@@ -271,7 +268,6 @@ export function SwarmPage({
   }
 
   const updateScope = (next: SwarmObservatoryScope): void => {
-    setPreviewEnabled(false)
     updateActiveMode('swarm')
     if (next.kind === 'session' && next.sessionId !== undefined) {
       updateSelectedRunId(next.sessionId)
@@ -370,12 +366,7 @@ export function SwarmPage({
     [liveModel, timeline, org],
   )
 
-  const previewModel = useMemo(
-    () => (previewEnabled ? buildPreviewSwarmModel(t, org) : null),
-    [previewEnabled, t, org],
-  )
-
-  const displayedModel = previewEnabled && previewModel !== null ? previewModel : mergedLiveModel
+  const displayedModel = mergedLiveModel
   const headerCounts = displayedModel.orgCounts
   const hasHistory = timeline !== undefined && (timeline.totalSpans > 0 || timeline.totalWaves > 0)
   const hasAnyLiveData = displayedModel.agents.length > 0
@@ -403,22 +394,6 @@ export function SwarmPage({
           </p>
         </div>
 
-        <div className={css.headerActions}>
-          <button
-            type="button"
-            className={css.btn}
-            onClick={() => { setPreviewEnabled(current => !current) }}
-          >
-            {t(previewEnabled ? 'page.previewExit' : 'page.previewToggle')}
-          </button>
-          <button
-            type="button"
-            className={css.btn}
-            onClick={openOrgPage}
-          >
-            {t('page.manageOrg')} ↗
-          </button>
-        </div>
       </header>
 
       <div className={css.scopeBar}>
@@ -426,8 +401,8 @@ export function SwarmPage({
           <button
             type="button"
             role="tab"
-            aria-selected={activeMode === 'swarm' && !previewEnabled && scope.kind === 'org'}
-            className={activeMode === 'swarm' && !previewEnabled && scope.kind === 'org'
+            aria-selected={scope.kind === 'org'}
+            className={scope.kind === 'org'
               ? `${css.scopeTab} ${css.scopeTabActive}`
               : css.scopeTab}
             onClick={() => { updateScope({ kind: 'org' }) }}
@@ -435,22 +410,8 @@ export function SwarmPage({
             {t('page.scopeOverview')}
           </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeMode === 'harnessFleet'}
-            data-page-tab="harness-fleet"
-            className={activeMode === 'harnessFleet' ? `${css.scopeTab} ${css.scopeTabActive}` : css.scopeTab}
-            onClick={() => {
-              setPreviewEnabled(false)
-              updateActiveMode('harnessFleet')
-            }}
-          >
-            {t('harness.tab')}
-          </button>
-
           {org.teams.map((orgTeam) => {
-            const active = !previewEnabled && scope.kind === 'team' && scope.teamId === orgTeam.id
+            const active = scope.kind === 'team' && scope.teamId === orgTeam.id
             return (
               <button
                 key={orgTeam.id}
@@ -466,7 +427,7 @@ export function SwarmPage({
           })}
 
           {swarmRuns.map((run) => {
-            const active = !previewEnabled && scope.kind === 'session' && activeRunId === run.id
+            const active = scope.kind === 'session' && activeRunId === run.id
             return (
               <button
                 key={run.id}
@@ -486,7 +447,7 @@ export function SwarmPage({
           })}
         </div>
 
-        {activeRunId !== null && !previewEnabled && (
+        {activeRunId !== null && (
           <button
             type="button"
             className={css.btnQuiet}
@@ -497,12 +458,12 @@ export function SwarmPage({
         )}
       </div>
 
-      {activeMode === 'harnessFleet' || hasAnyLiveData
+      {hasAnyLiveData
         ? (
           <SwarmWorkbench
             model={displayedModel}
             t={t}
-            activeView={ui.activeView ?? (swarmRuns.length === 0 && !hasHistory && !previewEnabled ? 'org' : 'lanes')}
+            activeView={ui.activeView ?? (swarmRuns.length === 0 && !hasHistory ? 'org' : 'lanes')}
             onViewChange={updateActiveView}
             activeMode={activeMode}
             onModeChange={updateActiveMode}
@@ -511,9 +472,8 @@ export function SwarmPage({
             onOpenFleetSession={(sessionId) => { openSession(sessionId) }}
             {...ui.activeEntryId === null ? {} : { activeEntryId: ui.activeEntryId }}
             onSelectEntry={(entryId) => { updateActiveEntryId(entryId) }}
-            onExitPreview={() => { setPreviewEnabled(false) }}
-            {...!previewEnabled && timeline !== undefined ? { timeline } : {}}
-            {...!previewEnabled && timelineActions !== undefined ? { timelineActions } : {}}
+            {...timeline !== undefined ? { timeline } : {}}
+            {...timelineActions !== undefined ? { timelineActions } : {}}
             readOnly
             hideHarnessTab
             onOpenAgent={(agent) => {

@@ -42,25 +42,25 @@ function taskSummary(op: string, entity: WorkspaceEntity | undefined, title: str
   const status = stringField(entity, 'status')
   const priority = stringField(entity, 'priority')
   const metaParts: string[] = []
-  if (status !== undefined) metaParts.push(`状态：${status}`)
-  if (priority !== undefined) metaParts.push(`优先级：${priority}`)
+  if (status !== undefined) metaParts.push(`Status: ${status}`)
+  if (priority !== undefined) metaParts.push(`Priority: ${priority}`)
   const summary = stringField(entity, 'summary') ?? stringField(entity, 'description')
   if (summary !== undefined) metaParts.push(summary)
   const isBlocked = status === 'blocked' || entity?.['blocked'] === true
   const needsReview = isBlocked || status === 'review'
   const verb = op === 'createTask'
-    ? '新建任务'
+    ? 'Created task'
     : status === 'done'
-      ? '完成任务'
+      ? 'Completed task'
       : isBlocked
-        ? '任务受阻'
+        ? 'Task blocked'
         : status === 'review'
-          ? '任务待验收'
-          : '更新任务'
+          ? 'Task ready for review'
+          : 'Updated task'
   return {
     kind: needsReview ? 'proposal' : 'brief',
-    headline: `${verb}：${title}`,
-    body: `${actorName} ${verb}「${title}」${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    headline: `${verb}: ${title}`,
+    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
   }
 }
 
@@ -73,23 +73,23 @@ function projectSummary(kind: string, op: string, entity: WorkspaceEntity | unde
   const status = stringField(entity, 'status')
   const needsAttention = health === 'risk' || health === 'off'
   const verb = kind === 'milestone'
-    ? (op.startsWith('create') ? '新建里程碑' : '更新里程碑')
+    ? (op.startsWith('create') ? 'Created milestone' : 'Updated milestone')
     : op === 'createProject'
-      ? '新建项目'
+      ? 'Created project'
       : needsAttention
-        ? '项目风险提醒'
+        ? 'Project at risk'
         : status === 'done' || status === 'completed'
-          ? '项目完成'
-          : '更新项目'
+          ? 'Completed project'
+          : 'Updated project'
   const metaParts: string[] = []
-  if (health !== undefined) metaParts.push(`健康度：${health}`)
-  if (status !== undefined) metaParts.push(`状态：${status}`)
+  if (health !== undefined) metaParts.push(`Health: ${health}`)
+  if (status !== undefined) metaParts.push(`Status: ${status}`)
   const summary = stringField(entity, 'summary') ?? stringField(entity, 'description')
   if (summary !== undefined) metaParts.push(summary)
   return {
     kind: needsAttention ? 'proposal' : 'brief',
-    headline: `${verb}：${title}`,
-    body: `${actorName} ${verb}「${title}」${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    headline: `${verb}: ${title}`,
+    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
   }
 }
 
@@ -99,15 +99,15 @@ function calendarSummary(kind: string, op: string, entity: WorkspaceEntity | und
   readonly body: string
 } {
   const verb = kind === 'schedule'
-    ? (op.startsWith('create') ? '新建日程自动化' : '更新日程自动化')
-    : (op.startsWith('create') ? '新增日程安排' : '更新日程安排')
+    ? (op.startsWith('create') ? 'Created schedule' : 'Updated schedule')
+    : (op.startsWith('create') ? 'Added calendar event' : 'Updated calendar event')
   const state = stringField(entity, 'state') ?? stringField(entity, 'status')
   const summary = stringField(entity, 'summary') ?? stringField(entity, 'notes')
-  const metaParts = [state === undefined ? undefined : `状态：${state}`, summary].filter((part): part is string => part !== undefined)
+  const metaParts = [state === undefined ? undefined : `Status: ${state}`, summary].filter((part): part is string => part !== undefined)
   return {
     kind: 'reminder',
-    headline: `${verb}：${title}`,
-    body: `${actorName} ${verb}「${title}」${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    headline: `${verb}: ${title}`,
+    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
   }
 }
 
@@ -117,19 +117,19 @@ function goalSummary(op: string, entity: WorkspaceEntity | undefined, title: str
   readonly body: string
 } {
   const verb = op === 'createGoal'
-    ? '新建目标'
+    ? 'Created goal'
     : op === 'updateKeyResult'
-      ? '更新关键结果'
+      ? 'Updated key result'
       : op === 'checkIn'
-        ? '提交目标进展'
-        : '更新目标'
+        ? 'Goal check-in'
+        : 'Updated goal'
   const status = stringField(entity, 'status') ?? stringField(entity, 'health')
   const summary = stringField(entity, 'summary') ?? stringField(entity, 'description')
-  const metaParts = [status === undefined ? undefined : `状态：${status}`, summary].filter((part): part is string => part !== undefined)
+  const metaParts = [status === undefined ? undefined : `Status: ${status}`, summary].filter((part): part is string => part !== undefined)
   return {
     kind: 'brief',
-    headline: `${verb}：${title}`,
-    body: `${actorName} ${verb}「${title}」${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
+    headline: `${verb}: ${title}`,
+    body: `${actorName} · ${verb}: "${title}"${metaParts.length > 0 ? `\n${metaParts.join(' · ')}` : ''}`,
   }
 }
 

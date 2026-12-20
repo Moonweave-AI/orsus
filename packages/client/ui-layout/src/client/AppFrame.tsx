@@ -224,11 +224,12 @@ export function AppFrame({
   const activeLocale = useLocale(snapshot => snapshot.active)
   const labCopy = activeLocale.startsWith('zh') ? kit.zh : kit.en
   const layoutInfo = useStore(state => state.layoutInfo)
+  const ownHeader = usePanelInfo(info => info.activePanelId !== null && OWN_HEADER_PANELS.has(info.activePanelId))
   const frameRef = useRef<HTMLDivElement | null>(null)
   const viewport = layoutInfo.viewportWidth
 
-  // Track the frame's own box and top-right chrome width (not the window):
-  // one rAF-throttled ResizeObserver + MutationObserver keeps --dsw-right-chrome-measured exact.
+  // Track the frame's own box, top-right chrome width, and ownHeader barControls width:
+  // one rAF-throttled ResizeObserver + MutationObserver keeps clearance variables exact.
   useLayoutEffect(() => {
     const el = frameRef.current
     /* v8 ignore next -- the ref is always attached by effect time: the frame div renders unconditionally. */
@@ -236,6 +237,7 @@ export function AppFrame({
     let raf: number | null = null
     let disposed = false
     let observedChrome: Element | null = null
+    let observedBarControls: Element | null = null
     const scheduleMeasure = (): void => {
       if (disposed) return
       raf ??= requestAnimationFrame(() => {
@@ -244,39 +246,57 @@ export function AppFrame({
       })
     }
     const observer = new ResizeObserver(scheduleMeasure)
-    const measureChrome = (): void => {
-      const chrome = el.querySelector<HTMLElement>('[data-sidebar-right-chrome]')
-      if (chrome !== observedChrome) {
-        if (observedChrome !== null) observer.unobserve(observedChrome)
-        observedChrome = chrome
-        if (chrome !== null) observer.observe(chrome)
+    const measureVar = (
+      selector: string,
+      cssVar: string,
+      current: Element | null,
+    ): Element | null => {
+      const node = el.querySelector<HTMLElement>(selector)
+      if (node !== current) {
+        if (current !== null) observer.unobserve(current)
+        if (node !== null) observer.observe(node)
       }
-      if (chrome === null) {
-        el.style.removeProperty('--dsw-right-chrome-measured')
-        return
+      if (node === null) {
+        el.style.removeProperty(cssVar)
+        return null
       }
-      const rectWidth = chrome.getBoundingClientRect().width
-      const chromeWidth = rectWidth > 0 ? rectWidth : chrome.offsetWidth
-      if (chromeWidth > 0) {
-        el.style.setProperty('--dsw-right-chrome-measured', `${Math.ceil(chromeWidth)}px`)
+      const rectWidth = node.getBoundingClientRect().width
+      const nodeWidth = rectWidth > 0 ? rectWidth : node.offsetWidth
+      if (nodeWidth > 0) {
+        el.style.setProperty(cssVar, `${Math.ceil(nodeWidth)}px`)
       } else {
-        el.style.removeProperty('--dsw-right-chrome-measured')
+        el.style.removeProperty(cssVar)
       }
+      return node
     }
     const measure = () => {
       const width = el.getBoundingClientRect().width
       if (width > 0) actions.setViewportWidth(width)
-      measureChrome()
+      observedChrome = measureVar('[data-sidebar-right-chrome]', '--dsw-right-chrome-measured', observedChrome)
+      observedBarControls = measureVar('[data-shell-bar-controls]', '--dsw-bar-controls-measured', observedBarControls)
     }
     observer.observe(el)
     measure()
     const mutations = typeof MutationObserver === 'function'
       ? new MutationObserver((records) => {
-        if (disposed || (observedChrome !== null && el.contains(observedChrome))) return
-        const chromeInserted = records.some(record => [...record.addedNodes].some(node =>
-          node instanceof Element && (node.matches('[data-sidebar-right-chrome]')
-            || node.querySelector('[data-sidebar-right-chrome]') !== null)))
-        if (observedChrome !== null || chromeInserted) scheduleMeasure()
+        if (disposed) return
+        const chromeDetached = observedChrome !== null && !el.contains(observedChrome)
+        const controlsDetached = observedBarControls !== null && !el.contains(observedBarControls)
+        if (chromeDetached || controlsDetached) {
+          scheduleMeasure()
+          return
+        }
+        const selector = observedChrome === null && observedBarControls === null
+          ? '[data-sidebar-right-chrome], [data-shell-bar-controls]'
+          : observedChrome === null
+            ? '[data-sidebar-right-chrome]'
+            : observedBarControls === null
+              ? '[data-shell-bar-controls]'
+              : null
+        if (selector === null) return
+        const inserted = records.some(record => [...record.addedNodes].some(node =>
+          node instanceof Element && (node.matches(selector) || node.querySelector(selector) !== null)))
+        if (inserted) scheduleMeasure()
       })
       : null
     mutations?.observe(el, { childList: true, subtree: true })
@@ -460,7 +480,7 @@ export function AppFrame({
       {mobile && darwin && <div className={css.mobileChrome} aria-hidden="true" data-window-drag />}
       {drawer && <div ref={setNavigationSeat} className={css.responsiveNavigation} />}
       <CenterColumn>
-        <div className={css.centerMain}>
+        <div className={css.centerMain} data-own-header={ownHeader || undefined}>
           <HostConnectionBanner useConnectionState={useConnectionState} reconnectHost={reconnectHost} trailText={trailText} />
           {renderSlot('shell.notice', {})}
           <TopBar usePanelInfo={usePanelInfo} renderSlot={renderSlot}>

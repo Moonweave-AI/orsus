@@ -1,6 +1,6 @@
 /* Messages page: rail, thread, details, sheets. Roles come from the --dsw-* tokens only. */
-:where(.ms) button { background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; }
-:where(.ms) :is(input, textarea, select) { font: inherit; color: inherit; }
+:where(.ms, .rail) button { background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; }
+:where(.ms, .rail) :is(input, textarea, select) { font: inherit; color: inherit; }
 .grow { flex: 1; min-width: 0; }
 .col { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; }
@@ -138,7 +138,7 @@
 
 /* thread */
 .thread { container: thread / inline-size; position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.th { display: flex; align-items: center; gap: var(--dsw-space-3); min-height: 60px; padding: 10px var(--dsw-space-3) 10px 24px; flex: none; }
+.th { display: flex; align-items: center; gap: var(--dsw-space-3); min-height: 60px; box-sizing: border-box; padding: 10px var(--dsw-own-header-trailing, var(--dsw-space-3)) 10px 24px; flex: none; }
 .thFace { display: inline-flex; flex: none; }
 .ttl { display: flex; align-items: center; gap: var(--dsw-space-2); font: var(--dsw-type-title); font-size: var(--dsw-font-size-16); }
 .sub { font: var(--dsw-type-caption); color: var(--dsw-text-3); }

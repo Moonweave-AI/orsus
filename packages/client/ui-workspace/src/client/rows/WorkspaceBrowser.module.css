@@ -100,7 +100,6 @@
   min-height: 24px;
   line-height: 20px;
   opacity: 1;
-  visibility: visible;
   transition:
     max-width 180ms var(--dsw-ease-standard),
     margin-right 180ms var(--dsw-ease-standard),
@@ -151,7 +150,6 @@
   max-width: 60px;
   opacity: 1;
   overflow: hidden;
-  visibility: visible;
   transition:
     max-width 180ms var(--dsw-ease-standard),
     margin-left 180ms var(--dsw-ease-standard),
