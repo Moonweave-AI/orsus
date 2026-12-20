@@ -1,10 +1,10 @@
 /** Tooltip-labelled icon-only button atom. */
-import { forwardRef, type ComponentType } from 'react'
+import { forwardRef, type ReactNode } from 'react'
 import { Tooltip, type TooltipSide } from './Tooltip.tsx'
 import css from './IconButton.module.css'
 
 /** Icon component accepted by {@link IconButton}. */
-export type IconButtonGlyph = ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
+export type IconButtonGlyph = (props: { size?: number; 'aria-hidden'?: boolean | 'true' | 'false' }) => ReactNode
 
 /** Props of {@link IconButton}. */
 export interface IconButtonProps {
