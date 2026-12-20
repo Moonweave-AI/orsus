@@ -6,7 +6,11 @@ import { systemClock } from '@moonweaveai/orsus-util-time'
 import { describe, expect, it, vi } from 'vitest'
 import { ComputerUseSettingsCoordinator } from '../src/computer-use-settings.ts'
 import { Config } from '../src/config.ts'
-import { DeskCoordinator } from '../src/desks.ts'
+import {
+  DeskCoordinator,
+  fallbackContainerRuntimeReadiness,
+  readContainerRuntimeReadiness,
+} from '../src/desks.ts'
 import { EnvironmentViewError } from '../src/errors.ts'
 
 interface FakeEnvRecord {
@@ -601,11 +605,76 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
       expect(stalledPerms).toHaveBeenCalledOnce()
       expect(stalledRuntime.mock.calls[0]?.[0].aborted).toBe(true)
       expect(stalledPerms.mock.calls[0]?.[0].aborted).toBe(true)
-      expect(snapshot.agentsComputers.containerRuntime.available).toBe(true)
+      expect(snapshot.agentsComputers.containerRuntime).toMatchObject({
+        available: false,
+        canProvisionLocalContainer: false,
+        errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+        hasAlternativeIsolatedProvider: true,
+        otherProviders: ['ssh'],
+      })
+      expect(snapshot.agentsComputers.containerRuntime.runtime).toBeUndefined()
+      expect(snapshot.agentsComputers.containerRuntime.message).toMatch(/timed out/i)
       expect(snapshot.fullScreen.permissions).toEqual([
         { id: 'screen-recording', granted: false, required: true },
         { id: 'accessibility', granted: false, required: true },
       ])
+      Object.assign(runtimeService, { getStatus: h.getStatus })
+      const refreshed = await readContainerRuntimeReadiness(h.ctx, new AbortController().signal, true)
+      expect(h.reprobe).toHaveBeenCalledOnce()
+      expect(refreshed.available).toBe(true)
+      expect(refreshed.canProvisionLocalContainer).toBe(true)
+      await h.ctx.fiber.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports unconfirmed container runtime when only provider registration exists', async () => {
+    const h = createHostHarness()
+    const fallbackWithLocal = fallbackContainerRuntimeReadiness(h.ctx)
+    expect(fallbackWithLocal).toMatchObject({
+      available: false,
+      canProvisionLocalContainer: false,
+      errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      hasAlternativeIsolatedProvider: true,
+      otherProviders: ['ssh'],
+    })
+    expect(fallbackWithLocal.runtime).toBeUndefined()
+    expect(fallbackWithLocal.message).toMatch(/has not been confirmed/i)
+
+    Object.assign(h.ctx.environments, { listProviders: () => ['host'] })
+    const fallbackWithoutLocal = fallbackContainerRuntimeReadiness(h.ctx)
+    expect(fallbackWithoutLocal).toMatchObject({
+      available: false,
+      canProvisionLocalContainer: false,
+      errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE',
+      hasAlternativeIsolatedProvider: false,
+      otherProviders: [],
+    })
+    expect(fallbackWithoutLocal.message).toMatch(/Install Docker Desktop/i)
+    await h.ctx.fiber.dispose()
+  })
+
+  it('ignores late probe rejection when the outer signal aborts after timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = createHostHarness()
+      const outer = new AbortController()
+      const outerReason = new Error('outer-cancelled')
+      const lateProbe = vi.fn((probeSignal: AbortSignal) => new Promise((_resolve, reject) => {
+        probeSignal.addEventListener('abort', () => {
+          outer.abort(outerReason)
+          reject(new Error('late-probe-rejection'))
+        }, { once: true })
+      }))
+      const runtimeService = (h.ctx as { get(name: string): object }).get('containerRuntime')
+      Object.assign(runtimeService, { getStatus: lateProbe })
+      const settings = new ComputerUseSettingsCoordinator(h.ctx)
+      const pending = settings.snapshot(h.agent, outer.signal)
+      const assertion = expect(pending).rejects.toBe(outerReason)
+      await vi.advanceTimersByTimeAsync(2_100)
+      await assertion
+      expect(lateProbe).toHaveBeenCalledOnce()
       await h.ctx.fiber.dispose()
     } finally {
       vi.useRealTimers()
