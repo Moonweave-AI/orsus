@@ -437,9 +437,9 @@ describe('docsPages locale routes', () => {
 
   it('places the shared todo fragment alias on the translated todo section', () => {
     const catalog = readFileSync(resolve(repositoryRoot, 'docs/tool-catalog.zh.md'), 'utf8')
-    expect(catalog.match(/<a id="moonweaveaidsh-tool-todo"><\/a>/g)).toHaveLength(1)
+    expect(catalog.match(/<a id="moonweaveaiorsus-tool-todo"><\/a>/g)).toHaveLength(1)
     expect(catalog).toContain(
-      '<a id="moonweaveaidsh-tool-todo"></a>\n\n## `@moonweaveai/orsus-tool-todo`',
+      '<a id="moonweaveaiorsus-tool-todo"></a>\n\n## `@moonweaveai/orsus-tool-todo`',
     )
   })
 

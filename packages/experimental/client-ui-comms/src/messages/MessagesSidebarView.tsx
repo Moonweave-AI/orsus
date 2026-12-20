@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { ActFn, ActOutcome, MessagesT, UseKindView } from './types.ts'
 import type { GroupEntity, MessageEntity, PersonEntity } from './entities.ts'
-import { SECTIONS, createDirectory } from './model.ts'
+import { SECTIONS } from './model.ts'
+import { useMessagesContext } from './use-messages-context.ts'
 import { Rail, type ExternalSourcesInfo } from './Rail.tsx'
 import { NewSheet } from './NewSheet.tsx'
 import type { MessagesRailSnapshot, MessagesRailState } from './rail-state.ts'
@@ -55,12 +56,7 @@ export function MessagesSidebarView({
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
   }, [activePanelId, panelId, railState])
-  const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
-  const effectiveSelf = useMemo(
-    () => peopleView.items.find(person => person.self)?.id ?? self,
-    [peopleView.items, self],
-  )
-  const groups = useMemo(() => groupsView.items.filter(group => !group.trashed), [groupsView.items])
+  const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self)
   const lastByConv = useMemo(() => {
     const out = new Map<string, MessageEntity>()
     for (const message of messagesView.items) {
@@ -142,12 +138,7 @@ export function MessagesNewSheetOverlay({
   const open = useRailState(state => state.newSheetOpen)
   const groupsView = useGroups(view => view)
   const peopleView = usePeople(view => view)
-  const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
-  const effectiveSelf = useMemo(
-    () => peopleView.items.find(person => person.self)?.id ?? self,
-    [peopleView.items, self],
-  )
-  const groups = useMemo(() => groupsView.items.filter(group => !group.trashed), [groupsView.items])
+  const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self)
   if (!open) return null
   const created = (outcome: ActOutcome): void => {
     if (outcome.ok && typeof outcome.value === 'string') onOpenChannel(outcome.value)

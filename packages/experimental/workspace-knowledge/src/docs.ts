@@ -18,9 +18,10 @@ import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import type { DeletedPageSnapshot } from '@moonweaveai/orsus-space'
 import {
-  appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, captureProjectedLinksForPages,
-  docSpaceLockKey, initializeDocDb, isLiveDbDoc, linkedRowPages, persistProjectedLinksForPages, readDocDbJson,
-  syncDatabaseRowsForPages, withInFlightDbChildGuard,
+  appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, capturePageLifecycleSnapshot,
+  captureProjectedLinksForPages, docSpaceLockKey, initializeDocDb, isLiveDbDoc, linkedRowPages,
+  persistProjectedLinksForPages, readDocDbJson, syncDatabaseRowsForPages, withInFlightDbChildGuard,
+  type DbRowSyncAction, type PageLifecycleSnapshot,
 } from './db.ts'
 import { DOC_STATUSES, type DocDbRow, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
@@ -425,19 +426,13 @@ function normalizeHeadingText(raw: string): string {
   return raw.replace(/^#{1,6}\s+/u, '').replace(/\s*#+$/u, '').trim().toLowerCase()
 }
 
-function replaceMarkdownSection(existing: string, sectionHeading: string, replacement: string): string {
-  const targetNorm = normalizeHeadingText(sectionHeading)
-  const replacementLines = replacement.split('\n')
-  const firstReplacementHeading = HEADING_LINE_RE.exec(replacementLines[0] ?? '')
-  const replacementStartsWithTarget = firstReplacementHeading !== null
-    && normalizeHeadingText(firstReplacementHeading[2]!) === targetNorm
-
-  const lines = existing === '' ? [] : existing.split('\n')
+function findNextHeadingLine(
+  lines: readonly string[],
+  startIndex: number,
+  matches: (level: number, text: string) => boolean,
+): { readonly index: number; readonly level: number } | undefined {
   let inFence: string | null = null
-  let startIdx = -1
-  let startLevel = 0
-
-  for (let i = 0; i < lines.length; i += 1) {
+  for (let i = startIndex; i < lines.length; i += 1) {
     const line = lines[i]!
     const fence = FENCE_LINE_RE.exec(line.trimStart())
     if (fence !== null) {
@@ -448,32 +443,28 @@ function replaceMarkdownSection(existing: string, sectionHeading: string, replac
     }
     if (inFence !== null) continue
     const match = HEADING_LINE_RE.exec(line)
-    if (match !== null && normalizeHeadingText(match[2]!) === targetNorm) {
-      startIdx = i
-      startLevel = match[1]!.length
-      break
+    if (match !== null) {
+      const level = match[1]!.length
+      if (matches(level, match[2]!)) return { index: i, level }
     }
   }
+  return undefined
+}
 
-  if (startIdx >= 0) {
-    let endIdx = lines.length
-    inFence = null
-    for (let i = startIdx + 1; i < lines.length; i += 1) {
-      const line = lines[i]!
-      const fence = FENCE_LINE_RE.exec(line.trimStart())
-      if (fence !== null) {
-        const marker = fence[1]![0]!
-        if (inFence === null) inFence = marker
-        else if (inFence === marker) inFence = null
-        continue
-      }
-      if (inFence !== null) continue
-      const match = HEADING_LINE_RE.exec(line)
-      if (match !== null && match[1]!.length <= startLevel) {
-        endIdx = i
-        break
-      }
-    }
+function replaceMarkdownSection(existing: string, sectionHeading: string, replacement: string): string {
+  const targetNorm = normalizeHeadingText(sectionHeading)
+  const replacementLines = replacement.split('\n')
+  const firstReplacementHeading = HEADING_LINE_RE.exec(replacementLines[0] ?? '')
+  const replacementStartsWithTarget = firstReplacementHeading !== null
+    && normalizeHeadingText(firstReplacementHeading[2]!) === targetNorm
+
+  const lines = existing === '' ? [] : existing.split('\n')
+  const startHeading = findNextHeadingLine(lines, 0, (_level, text) => normalizeHeadingText(text) === targetNorm)
+
+  if (startHeading !== undefined) {
+    const startIdx = startHeading.index
+    const nextHeading = findNextHeadingLine(lines, startIdx + 1, level => level <= startHeading.level)
+    const endIdx = nextHeading?.index ?? lines.length
     const before = replacementStartsWithTarget ? lines.slice(0, startIdx) : lines.slice(0, startIdx + 1)
     const after = lines.slice(endIdx)
     const middle = replacement === '' ? [] : [replacement]
@@ -736,6 +727,30 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
 
   const target = (page: Page) => ({ kind: DOC_KIND, id: EntityId(page.id), label: page.title })
   const putAll = (ids: readonly string[]): ApplyOutcome<null> => ({ value: null, patches: ids.map(id => putPatch(ports, id)) })
+  const updateDocPageWithSync = async (
+    actor: WorkspaceActor,
+    id: string,
+    pagePatch: Parameters<KnowledgePorts['space']['updatePage']>[1],
+    rowPatch: Extract<DbRowSyncAction, { readonly kind: 'patch' }>,
+  ): Promise<ApplyOutcome<null>> => {
+    const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [id])
+    // Persist captured legacy v1 bindings before updatePage emits space/changed or domain.watch callbacks.
+    const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
+    try {
+      await guard(() => ports.space.updatePage(id, pagePatch))
+    } catch (error) {
+      try {
+        await rollbackProjected()
+      } catch (_rollbackError) {
+        // Best-effort rollback restores prior doc_db rows when updatePage fails.
+      }
+      throw error
+    }
+    const dbPatches = await syncDatabaseRowsForPages(
+      ports, actor.spaceId, [id], rowPatch, undefined, undefined, preResolvedLinks,
+    )
+    return { value: null, patches: mergeDocPatches(putAll([id]).patches, dbPatches) }
+  }
   const disposers = [
     workspace.registerKind(DOC_KIND, adapter(ports)),
     workspace.registerAction('createDoc', {
@@ -861,25 +876,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         return {
           target: target(before),
           text: { key: 'doc.renamed', params: { from: before.title, to: input.title } },
-          async apply() {
-            const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [input.id])
-            // Persist captured legacy v1 bindings before updatePage emits space/changed or domain.watch callbacks.
-            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
-            try {
-              await guard(() => ports.space.updatePage(input.id, { title: input.title }))
-            } catch (error) {
-              try {
-                await rollbackProjected()
-              } catch (_rollbackError) {
-                // Best-effort rollback restores prior doc_db rows when updatePage fails.
-              }
-              throw error
-            }
-            const dbPatches = await syncDatabaseRowsForPages(
-              ports, actor.spaceId, [input.id], { kind: 'patch', title: input.title }, undefined, undefined, preResolvedLinks,
-            )
-            return { value: null, patches: mergeDocPatches(putAll([input.id]).patches, dbPatches) }
-          },
+          apply: () => updateDocPageWithSync(actor, input.id, { title: input.title }, { kind: 'patch', title: input.title }),
           inverse: () => ({ action: 'renameDoc', input: { id: input.id, title: before.title } }),
         }
       },
@@ -918,25 +915,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         return {
           target: target(before),
           text: { key: 'doc.icon-changed', params: { title: before.title } },
-          async apply() {
-            const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [input.id])
-            // Persist captured legacy v1 bindings before updatePage emits space/changed or domain.watch callbacks.
-            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
-            try {
-              await guard(() => ports.space.updatePage(input.id, { icon: input.icon }))
-            } catch (error) {
-              try {
-                await rollbackProjected()
-              } catch (_rollbackError) {
-                // Best-effort rollback restores prior doc_db rows when updatePage fails.
-              }
-              throw error
-            }
-            const dbPatches = await syncDatabaseRowsForPages(
-              ports, actor.spaceId, [input.id], { kind: 'patch', icon: input.icon }, undefined, undefined, preResolvedLinks,
-            )
-            return { value: null, patches: mergeDocPatches(putAll([input.id]).patches, dbPatches) }
-          },
+          apply: () => updateDocPageWithSync(actor, input.id, { icon: input.icon }, { kind: 'patch', icon: input.icon }),
           inverse: () => ({ action: 'setDocIcon', input: { id: input.id, icon: before.icon } }),
         }
       },
@@ -963,25 +942,11 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             }
             const ids = [root.id, ...subtreeOf(ports, actor.spaceId, root.id, 'active').map(page => page.id)]
             const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, ids)
-            const priorPageSnapshots = new Map<string, {
-              readonly lifecycle: Page['lifecycle']
-              readonly parentId: Page['parentId']
-              readonly previousParentId: Page['previousParentId']
-              readonly trashedAt: Page['trashedAt']
-              readonly updatedAt: Page['updatedAt']
-            }>()
+            const priorPageSnapshots = new Map<string, PageLifecycleSnapshot>()
             const priorTrash = new Map<string, DocTrashRow | undefined>()
             for (const id of ids) {
               const priorPage = ports.space.getPage(id)
-              if (priorPage !== undefined) {
-                priorPageSnapshots.set(id, {
-                  lifecycle: priorPage.lifecycle,
-                  parentId: priorPage.parentId,
-                  previousParentId: priorPage.previousParentId,
-                  trashedAt: priorPage.trashedAt,
-                  updatedAt: priorPage.updatedAt,
-                })
-              }
+              if (priorPage !== undefined) priorPageSnapshots.set(id, capturePageLifecycleSnapshot(priorPage))
               const existingTrash = ports.domain.table('doc_trash').get(id)
               priorTrash.set(id, existingTrash === undefined ? undefined : structuredClone(existingTrash))
             }

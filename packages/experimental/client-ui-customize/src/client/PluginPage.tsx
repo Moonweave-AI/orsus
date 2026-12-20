@@ -5,11 +5,12 @@ import { Check, Copy, Sparkles } from 'lucide-react'
 import type { ConfigForm } from '@moonweaveai/orsus-client-ui-settings/client'
 import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import {
-  IconChevronLeftOutlineRegular, IconDownloadOutlineRegular, IconPluginPinwheelOutlineRegular,
+  IconDownloadOutlineRegular, IconPluginPinwheelOutlineRegular,
   IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, kit,
   Tabs, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
+import { DetailBackRow } from './DetailBackRow.tsx'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
 import { connectorBrandOf, iconToneOf, pluginIcon } from './icons.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
@@ -325,11 +326,7 @@ export function PluginPage({
 }: PluginPageProps): ReactNode {
   const [tab, setTab] = useState<DetailTab>('overview')
   const [copiedOnebot, setCopiedOnebot] = useState(false)
-  const back = (
-    <div className={css.backRow}>
-      <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular size={16} />} onClick={onBack}>{backLabel}</Button>
-    </div>
-  )
+  const back = <DetailBackRow label={backLabel} onBack={onBack} />
   if (item === undefined) {
     return <div className={css.main}><PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>{back}<EmptyState icon={<IconPluginPinwheelOutlineRegular size={20} />} title={t('pluginNotFound')} body={t('itMayHaveBeenRemoved')} /></PageFrame></div>
   }

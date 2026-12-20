@@ -2,9 +2,10 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import {
-  IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, kit, Button, EmptyState,
+  IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, kit, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeModel } from './controller.ts'
+import { DetailBackRow } from './DetailBackRow.tsx'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
 import type { CustomizeT } from './locales.ts'
 import { categoryLabelKey, humanizePluginName, PromptCards } from './PluginPage.tsx'
@@ -40,11 +41,7 @@ export function SkillDetailPage({
   t, model, skill, backLabel, onBack, onToggle, onEdit, onDelete,
 }: SkillDetailPageProps): ReactNode {
   const [copiedBody, setCopiedBody] = useState(false)
-  const back = (
-    <div className={css.backRow}>
-      <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular size={16} />} onClick={onBack}>{backLabel}</Button>
-    </div>
-  )
+  const back = <DetailBackRow label={backLabel} onBack={onBack} />
   if (skill === undefined) {
     return (
       <div className={css.main}>

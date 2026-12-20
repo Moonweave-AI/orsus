@@ -314,6 +314,21 @@ export function SidebarRoot({
     </Tooltip>
   )
 
+  const renderPanelRows = (items: readonly SidebarPanelMetadata[]) => items.map(panel => (
+    <PanelRow
+      key={panel.id}
+      id={panel.id}
+      label={panel.label}
+      badge={panel.badge === true}
+      hasView={panel.hasView === true}
+      wide={wide}
+      usePanelInfo={usePanelInfo}
+      selectPanel={openPanel}
+      onEnterView={openPanelView}
+      renderSlot={renderSlot}
+    />
+  ))
+
   return (
     <div
       ref={column}
@@ -395,20 +410,7 @@ export function SidebarRoot({
         <div ref={navBody} className={css.body} data-sidebar-body data-sidebar-scroll data-sidebar-view="more">
           <h2 className={css.moreHeading}>{t('nav.moreTools')}</h2>
           <div className={css.group}>
-            {secondaryNav.map(panel => (
-              <PanelRow
-                key={panel.id}
-                id={panel.id}
-                label={panel.label}
-                badge={panel.badge === true}
-                hasView={panel.hasView === true}
-                wide={wide}
-                usePanelInfo={usePanelInfo}
-                selectPanel={openPanel}
-                onEnterView={openPanelView}
-                renderSlot={renderSlot}
-              />
-            ))}
+            {renderPanelRows(secondaryNav)}
           </div>
           {hasFavoritesEntry && (
             <div className={css.placesInMore} data-sidebar-section="navigation">
@@ -441,20 +443,7 @@ export function SidebarRoot({
           {panels.length > 0 && (
             <nav className={css.panelList} aria-label={t('nav.primaryAria')} data-sidebar-nav>
               <div className={css.group}>
-                {primaryNav.map(panel => (
-                  <PanelRow
-                    key={panel.id}
-                    id={panel.id}
-                    label={panel.label}
-                    badge={panel.badge === true}
-                    hasView={panel.hasView === true}
-                    wide={wide}
-                    usePanelInfo={usePanelInfo}
-                    selectPanel={openPanel}
-                    onEnterView={openPanelView}
-                    renderSlot={renderSlot}
-                  />
-                ))}
+                {renderPanelRows(primaryNav)}
                 {secondaryNav.length > 0 && (
                   <Tooltip label={t('nav.more')} delayMs={500} disabled={wide} portal>
                     <button

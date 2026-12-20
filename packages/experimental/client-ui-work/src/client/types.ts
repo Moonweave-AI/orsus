@@ -181,3 +181,19 @@ export interface Notice {
   readonly text: string
   readonly undo?: () => void
 }
+
+/** Optional navigation and deep-link subscriptions shared by Work containers and {@link ProjectsPageProps}. */
+export interface WorkNavigationProps {
+  /** Optional external subscription to open the New Task or New Project dialog. */
+  readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
+  /** Optional external subscription to focus a task inside the Projects page. */
+  readonly onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
+  /** Optional external subscription to focus a project inside the Projects page. */
+  readonly onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
+  /** Optional callback updating the active project breadcrumb segment. */
+  readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
+  /** Optional callback to open a workspace document by id or title. */
+  readonly openDoc?: ((ref: string) => void) | undefined
+  /** Optional callback to open the standalone Goals panel when embedded Goals is unavailable. */
+  readonly openGoals?: (() => void) | undefined
+}
