@@ -497,9 +497,10 @@ describe('Design Lab v7 sidebar structure', () => {
     view.rerender(renderTree(false))
     expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
 
-    // Leaving and re-entering re-enables auto-open.
+    // Leaving and re-entering resets the level-2 view and re-enables auto-open.
     activePanelId = panelId('home')
     view.rerender(renderTree(false))
+    expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
     activePanelId = panelId('comms-messages')
     view.rerender(renderTree(false))
     expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()

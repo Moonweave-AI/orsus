@@ -40,7 +40,7 @@ describe('hash-routing', () => {
     })
 
     window.history.replaceState(null, '', '#/inbox')
-    const dispose = attachHashRouting({
+    const hashRouting = attachHashRouting({
       selectPanel,
       hasPanel: id => panels.has(id),
       subscribePanel: (listener) => {
@@ -65,6 +65,24 @@ describe('hash-routing', () => {
     selectPanel('home' as MainPanelId)
     expect(window.location.hash).toBe('#/custom-deep')
 
-    dispose()
+    hashRouting.dispose()
+  })
+
+  it('applies a pending hash route once the target main panel registers later', () => {
+    const panels = new Set(['home'])
+    let active: MainPanelId | null = 'home' as MainPanelId
+    const selectPanel = vi.fn((id: MainPanelId | null) => { active = id })
+    window.history.replaceState(null, '', '#/docs')
+    const hashRouting = attachHashRouting({
+      selectPanel,
+      hasPanel: id => panels.has(id),
+      subscribePanel: () => () => {},
+      getActivePanel: () => active,
+    })
+    expect(selectPanel).not.toHaveBeenCalled()
+    panels.add('docs')
+    hashRouting.applyPending()
+    expect(selectPanel).toHaveBeenCalledWith('docs')
+    hashRouting.dispose()
   })
 })
