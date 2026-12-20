@@ -55,8 +55,10 @@ export interface ContainerProps {
   readonly openCalendar?: (() => void) | undefined
   /** Optional callback to open the standalone Goals panel when embedded Goals is unavailable. */
   readonly openGoals?: (() => void) | undefined
-  /** Optional embedded Goals renderer supplied reactively by client-ui-goals-dashboards. */
-  readonly useGoalsEmbed?: SnapshotSelectorHook<((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null> | undefined
+  /** Optional embedded Goals renderer boxed in an object (so snapshot stores never invoke it as an updater). */
+  readonly useGoalsEmbed?: SnapshotSelectorHook<{
+    readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null
+  }> | undefined
   /** Optional external subscription to switch the active workspace tab. */
   readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
   /** Initial active tab for unified workspace entry points (defaults to `'tasks'`). */
@@ -146,7 +148,7 @@ export function ProjectsContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
   const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal', 'block'])
   const calendarState = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal'])
-  const goalsComponent = props.useGoalsEmbed?.(value => value) ?? null
+  const goalsComponent = props.useGoalsEmbed?.(value => value.component) ?? null
   const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>

@@ -111,7 +111,9 @@ describe('Unified 4-tab ProjectWorkspace', () => {
     }
     const props = {
       ...containerProps(baseKinds()),
-      useGoalsEmbed: <R,>(selector: (value: typeof EmbeddedGoals | null) => R): R => selector(EmbeddedGoals),
+      useGoalsEmbed: <R,>(selector: (value: { readonly component: typeof EmbeddedGoals | null }) => R): R => (
+        selector({ component: EmbeddedGoals })
+      ),
     }
     render(
       <kit.LabToastContext.Provider value={() => {}}>

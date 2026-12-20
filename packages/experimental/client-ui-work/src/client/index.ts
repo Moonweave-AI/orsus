@@ -148,11 +148,13 @@ export function apply(ctx: ClientContext): void {
     if (tabListeners.size === 0) pendingTab = tab
     else for (const listener of tabListeners) listener(tab)
   }
-  const goalsEmbedStore = createSnapshotStore<((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null>(null)
+  const goalsEmbedStore = createSnapshotStore<{
+    readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null
+  }>({ component: null })
   ctx.inject(['uiGoalsWorkspaceComponent'], (scope) => {
     const component = scope.get('uiGoalsWorkspaceComponent')
-    goalsEmbedStore.set(component ?? null)
-    scope.effect(() => () => { goalsEmbedStore.set(null) }, 'client-ui-work: goals embed component')
+    goalsEmbedStore.set({ component: component ?? null })
+    scope.effect(() => () => { goalsEmbedStore.set({ component: null }) }, 'client-ui-work: goals embed component')
   })
   ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
   ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')

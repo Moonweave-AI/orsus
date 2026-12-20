@@ -14,6 +14,10 @@ interface Injected {
     snapshot: { getSnapshot(): unknown; subscribe(listener: () => void): () => void }
     resetEpoch: { getSnapshot(): number; subscribe(listener: () => void): () => void }
     weekStartsOnSunday: { getSnapshot(): boolean; subscribe(listener: () => void): () => void }
+    goalsEmbed: {
+      getSnapshot(): { readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => unknown) | null }
+      subscribe(listener: () => void): () => void
+    }
   }
   load(kind: string): void
   act(name: string, input: unknown, options?: { readonly force?: boolean }): Promise<unknown>
@@ -491,5 +495,40 @@ describe('work client entry', () => {
       expect(store.act).toHaveBeenCalledWith('startRun', { task: 'CAN-2', title: 'CAN-2: Wire store', session: 'ses-ctl-1' })
       expect(store.act).not.toHaveBeenCalledWith('bindSessionAgent', expect.anything())
     })
+  })
+
+  it('stores and clears uiGoalsWorkspaceComponent without invoking it as a snapshot updater', async () => {
+    const ctx = new Context()
+    const registered: { slot: Slot; component: unknown }[] = []
+    ctx.provide('slots', {
+      inject: (_name: string, callback: () => unknown) => callback(),
+      register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+    })
+    ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+    ctx.provide('breadcrumbs', { register: () => () => {} })
+    const state = stateOf({})
+    ctx.provide('workspaceStore', {
+      getSnapshot: () => state, subscribe: () => () => {},
+      load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+      activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+    })
+    await ctx.plugin({ inject, apply }).await()
+
+    const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
+    expect(injected?.hooks.goalsEmbed.getSnapshot().component).toBeNull()
+
+    const embeddedFn = vi.fn(({ toolbarHost }: { readonly toolbarHost: HTMLElement | null }) => toolbarHost)
+    const disposeProvider = ctx.provide('uiGoalsWorkspaceComponent', embeddedFn)
+    await vi.waitFor(() => {
+      expect(injected?.hooks.goalsEmbed.getSnapshot().component).toBe(embeddedFn)
+    })
+    expect(embeddedFn).not.toHaveBeenCalled()
+
+    disposeProvider()
+    await vi.waitFor(() => {
+      expect(injected?.hooks.goalsEmbed.getSnapshot().component).toBeNull()
+    })
+    expect(embeddedFn).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
   })
 })
