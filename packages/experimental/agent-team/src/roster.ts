@@ -413,6 +413,91 @@ export class TeamRoster {
     await this.lifecycle.withTimeout(this.ctx.subagents.drainChildren(root, childIds))
   }
 
+  /**
+   * Plan the final immutable member slug and Org identity for a teammate spawn,
+   * matching the exact collision and disambiguation rules used during creation.
+   * @param root - exact live Team Lead Agent.
+   * @param input - requested slug, description, and optional explicit Org identity fields.
+   * @param childId - generated child session id when executing an actual spawn.
+   * @param extraMembers - optional simulated members already planned earlier in the same wave.
+   * @param extraNames - optional simulated member slugs already claimed earlier in the same wave.
+   * @returns resolved Lead/matched Org residents, collision flag, final slug, and planned Org identity.
+   */
+  planSpawnIdentity(
+    root: Agent,
+    input: OrgMemberIdentity & {
+      readonly requestedName: string
+      readonly description: string
+    },
+    childId?: SessionId,
+    extraMembers: readonly Pick<TeamMemberSnapshot, 'phase' | 'residentId' | 'displayName'>[] = [],
+    extraNames?: ReadonlySet<string>,
+  ): {
+    readonly leadOrg: ResolvedOrgResident | undefined
+    readonly matchedOrg: ResolvedOrgResident | undefined
+    readonly collided: boolean
+    readonly name: string
+    readonly orgIdentity: OrgMemberIdentity
+  } {
+    const state = this.journal.state(root)
+    const existingNames = new Set(state.members.map(existing => existing.name))
+    if (extraNames !== undefined) {
+      for (const extraName of extraNames) existingNames.add(extraName)
+    }
+    const { leadOrg, matchedOrg, collided } = this.resolveUnclaimedOrgResident(root, {
+      ...input.residentId === undefined ? {} : { residentId: input.residentId },
+      name: input.requestedName,
+      ...input.displayName === undefined ? {} : { displayName: input.displayName },
+      role: input.roleTitle ?? input.description,
+    }, extraMembers)
+
+    const leadDisplayNorm = normKey(leadOrg?.displayName)
+    const blockedSlugs = new Set<string>()
+    if (leadOrg !== undefined) {
+      const slugA = normKey(leadOrg.slug)
+      const slugB = residentSlug(leadOrg.displayName)
+      if (slugA.length > 0) blockedSlugs.add(slugA)
+      if (slugB.length > 0) blockedSlugs.add(slugB)
+    }
+    let name = input.requestedName
+    let orgIdentity: OrgMemberIdentity
+
+    if (!collided) {
+      orgIdentity = mergeOrgIdentity(input, matchedOrg)
+    } else if (matchedOrg !== undefined) {
+      orgIdentity = toOrgMemberIdentity(matchedOrg)
+      const nameCollides = existingNames.has(input.requestedName)
+        || blockedSlugs.has(normKey(input.requestedName))
+        || (leadDisplayNorm.length > 0 && normKey(input.requestedName) === leadDisplayNorm)
+      if (nameCollides) {
+        const replacementBase = matchedOrg.slug || residentSlug(matchedOrg.displayName) || input.requestedName
+        name = disambiguateMemberSlug(replacementBase, existingNames, blockedSlugs)
+      }
+    } else {
+      const rawRoleLabel = extractConciseRoleLabel(input.description)
+      const roleLabel = rawRoleLabel !== undefined && normKey(rawRoleLabel) !== leadDisplayNorm
+        ? rawRoleLabel
+        : undefined
+      const roleSlug = roleLabel === undefined ? '' : residentSlug(roleLabel)
+      if (
+        roleSlug.length > 0
+        && roleSlug !== 'lead'
+        && !blockedSlugs.has(roleSlug)
+        && !existingNames.has(roleSlug)
+      ) {
+        name = roleSlug
+      } else {
+        name = disambiguateMemberSlug(input.requestedName, existingNames, blockedSlugs)
+      }
+      orgIdentity = {
+        displayName: roleLabel ?? name,
+        ...childId === undefined ? {} : { avatarSeed: `member:${childId}` },
+      }
+    }
+
+    return { leadOrg, matchedOrg, collided, name, orgIdentity }
+  }
+
   /** Perform one creation admitted before the Team runtime disposal cutoff. */
   private async spawnAdmitted(
     caller: Agent,
@@ -433,57 +518,19 @@ export class TeamRoster {
 
     const prepared = await this.journal.transact(root.id, async () => {
       const state = this.journal.state(root)
-      const existingNames = new Set(state.members.map(existing => existing.name))
-      const { leadOrg, matchedOrg, collided } = this.resolveUnclaimedOrgResident(root, {
+      const planned = this.planSpawnIdentity(root, {
+        requestedName,
+        description,
         ...request.residentId === undefined ? {} : { residentId: request.residentId },
-        name: requestedName,
         ...request.displayName === undefined ? {} : { displayName: request.displayName },
-        role: request.roleTitle ?? description,
-      })
-
-      const leadDisplayNorm = normKey(leadOrg?.displayName)
-      const blockedSlugs = new Set<string>()
-      if (leadOrg !== undefined) {
-        const slugA = normKey(leadOrg.slug)
-        const slugB = residentSlug(leadOrg.displayName)
-        if (slugA.length > 0) blockedSlugs.add(slugA)
-        if (slugB.length > 0) blockedSlugs.add(slugB)
-      }
-      let name = requestedName
-      let orgIdentity: OrgMemberIdentity
-
-      if (!collided) {
-        orgIdentity = mergeOrgIdentity(request, matchedOrg)
-      } else if (matchedOrg !== undefined) {
-        orgIdentity = toOrgMemberIdentity(matchedOrg)
-        const nameCollides = existingNames.has(requestedName)
-          || blockedSlugs.has(normKey(requestedName))
-          || (leadDisplayNorm.length > 0 && normKey(requestedName) === leadDisplayNorm)
-        if (nameCollides) {
-          const replacementBase = matchedOrg.slug || residentSlug(matchedOrg.displayName) || requestedName
-          name = disambiguateMemberSlug(replacementBase, existingNames, blockedSlugs)
-        }
-      } else {
-        const rawRoleLabel = extractConciseRoleLabel(description)
-        const roleLabel = rawRoleLabel !== undefined && normKey(rawRoleLabel) !== leadDisplayNorm
-          ? rawRoleLabel
-          : undefined
-        const roleSlug = roleLabel === undefined ? '' : residentSlug(roleLabel)
-        if (
-          roleSlug.length > 0
-          && roleSlug !== 'lead'
-          && !blockedSlugs.has(roleSlug)
-          && !existingNames.has(roleSlug)
-        ) {
-          name = roleSlug
-        } else {
-          name = disambiguateMemberSlug(requestedName, existingNames, blockedSlugs)
-        }
-        orgIdentity = {
-          displayName: roleLabel ?? name,
-          avatarSeed: `member:${childId}`,
-        }
-      }
+        ...request.roleTitle === undefined ? {} : { roleTitle: request.roleTitle },
+        ...request.teamId === undefined ? {} : { teamId: request.teamId },
+        ...request.teamName === undefined ? {} : { teamName: request.teamName },
+        ...request.ownerId === undefined ? {} : { ownerId: request.ownerId },
+        ...request.avatarSeed === undefined ? {} : { avatarSeed: request.avatarSeed },
+      }, childId)
+      const { leadOrg, matchedOrg, name } = planned
+      let { orgIdentity } = planned
 
       if (state.members.some(existing => existing.name === name)) {
         throw new TeamError(`teammate name "${name}" was already used in this Team`, 'TEAM_MEMBER_NAME_TAKEN')
