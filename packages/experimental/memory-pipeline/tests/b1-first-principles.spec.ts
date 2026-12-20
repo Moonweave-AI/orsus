@@ -45,10 +45,12 @@ function makeMockModels(onSynth?: (user: string) => Record<string, unknown>): Me
     async embed(input) {
       return {
         vectors: input.texts.map(text => semanticTestVector(text, 1024)),
+        embedding_space_id: input.embedding_space_id,
         model_id: 'Qwen/Qwen3-Embedding-0.6B',
         model_revision: 'pinned-test-rev-001',
-        dimensions: 1024,
-        usage: { input_tokens: 4, output_tokens: 0 },
+        tokens_used: 4,
+        latency_ms: 1,
+        cache_hit: false,
       }
     },
     async generateJson(input) {
@@ -74,10 +76,10 @@ function makeMockModels(onSynth?: (user: string) => Record<string, unknown>): Me
           input_source_ids: input.input_source_ids,
           input_hash: sha256Hex(input.user),
           temperature: 0,
-          max_output_tokens: input.max_output_tokens,
+          max_output_tokens: input.max_output_tokens ?? 1024,
           attempt: 1,
           status: 'succeeded',
-          validation_status: 'valid',
+          validation_status: 'validated',
           usage: { input_tokens: 10, output_tokens: 10 },
           latency_ms: 1,
           cache_hit: false,
@@ -208,7 +210,6 @@ describe('Slice B1 First-Principles Regressions', () => {
       {
         tenant_id: tenantId,
         namespace: ns,
-        namespace_kind: 'project',
         access: 'write',
       },
       {
@@ -231,6 +232,7 @@ describe('Slice B1 First-Principles Regressions', () => {
     const res = await storage.commitObservation({
       observation: { ...record, observation_id: obsId, acl_version: state.acl_version },
       expected_scope_epoch: state.deletion_epoch,
+      enqueue_segmentation_job: false,
     })
     await storage.enqueueJob({
       tenant_id: tenantId,
@@ -296,7 +298,7 @@ describe('Slice B1 First-Principles Regressions', () => {
     const ns: QualifiedNamespace = 'project:lock'
     const storage = await openStorage('sqlite', tenantId, ns)
     const config = resolvePipelineConfig({ retain: { synthesis_enabled: false } })
-    const principal = makePrincipal(tenantId, [ns], ['read', 'write'])
+    const principal = makePrincipal(tenantId, [ns], { writableNamespaces: [ns] })
     const deps = {
       storage,
       models: makeMockModels(),
@@ -410,7 +412,7 @@ describe('Slice B1 First-Principles Regressions', () => {
     expect(hits.map(h => h.object_id)).toEqual(['fact_a_target'])
 
     const config = resolvePipelineConfig({ retain: { synthesis_enabled: false } })
-    const principal = makePrincipal(tenantA, [nsA], ['read', 'write'])
+    const principal = makePrincipal(tenantA, [nsA], { writableNamespaces: [nsA] })
     const deps = {
       storage,
       models: makeMockModels(),
@@ -434,12 +436,18 @@ describe('Slice B1 First-Principles Regressions', () => {
     }, { expected_scope_epoch: curState.deletion_epoch, expected_acl_version: curState.acl_version, observation_ids: [o1] })
     const flushed1 = await flushSessionMemCells(deps, principal, { namespace: nsA, session_id: 'stuck_s' })
     expect(flushed1.source_receipts?.[0]?.seq_end).toBe(1)
-    expect(flushed1.session_source_summary?.source_only_source_count).toBe(1)
+    expect(flushed1.session_source_summary?.schema_version === 'retain-session-sources.v2'
+      ? flushed1.session_source_summary.source_only_source_count
+      : undefined).toBe(1)
     const flushed2 = await flushSessionMemCells(deps, principal, { namespace: nsA, session_id: 'stuck_s' })
     expect(flushed2.source_receipts?.[0]?.seq_end).toBe(2)
-    expect(flushed2.session_source_summary?.source_only_source_count).toBe(2)
+    expect(flushed2.session_source_summary?.schema_version === 'retain-session-sources.v2'
+      ? flushed2.session_source_summary.source_only_source_count
+      : undefined).toBe(2)
     const flushed3 = await flushSessionMemCells(deps, principal, { namespace: nsA, session_id: 'stuck_s' })
-    expect(flushed3.session_source_summary?.source_only_source_count).toBe(2)
+    expect(flushed3.session_source_summary?.schema_version === 'retain-session-sources.v2'
+      ? flushed3.session_source_summary.source_only_source_count
+      : undefined).toBe(2)
     storage.close()
   })
 
@@ -478,7 +486,7 @@ describe('Slice B1 First-Principles Regressions', () => {
           seq_start: 1,
           seq_end: 2,
           observations: obsList,
-          recent_context_units: [],
+          recent_context: [],
           units: [],
           total_tokens: 10,
         },
@@ -591,7 +599,7 @@ describe('Slice B1 First-Principles Regressions', () => {
       const tenantId = `t_b1_${kind}_${randomUUID().slice(0, 8)}`
       const ns: QualifiedNamespace = `project:b1-${kind}`
       const storage = await openStorage(kind, tenantId, ns)
-      const principal = makePrincipal(tenantId, [ns], ['read', 'write'])
+      const principal = makePrincipal(tenantId, [ns], { writableNamespaces: [ns] })
       try {
         // MEM-FP-01: L3 consolidation propagates worst-case untrusted taint + default fail-closed.
         const oVerified = await seedObservation(storage, tenantId, ns, 'st', `ov_${kind}`, 'trusted fact alpha', { trust: 'verified' })
@@ -843,7 +851,7 @@ describe('Slice B1 First-Principles Regressions', () => {
       const tenantId = `t_b1_ft_${kind}_${randomUUID().slice(0, 8)}`
       const ns: QualifiedNamespace = `project:b1-ft-${kind}`
       const storage = await openStorage(kind, tenantId, ns)
-      const principal = makePrincipal(tenantId, [ns], ['read', 'write'])
+      const principal = makePrincipal(tenantId, [ns], { writableNamespaces: [ns] })
       try {
         const toolText = 'tool output payload gamma'
         const oTool = await seedObservation(

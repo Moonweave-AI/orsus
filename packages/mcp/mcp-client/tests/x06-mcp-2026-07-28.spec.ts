@@ -600,10 +600,7 @@ describe('X06 MCP 2026-07-28 conformance and security', () => {
   it('settles background MCP job with MCP_TASK_OUTCOME_UNKNOWN when durable store.record throws ENOSPC', async () => {
     const ctx = new Context()
     const warnings: string[] = []
-    ctx.logger = {
-      ...ctx.logger,
-      warn: (msg: unknown) => { warnings.push(String(msg)) },
-    }
+    vi.spyOn(ctx.logger, 'warn').mockImplementation((msg: unknown) => { warnings.push(String(msg)) })
     try {
       await ctx.plugin(LocalJobRegistry)
       ctx.jobs.attachController('x06-enospc-test')

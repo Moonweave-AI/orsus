@@ -634,6 +634,46 @@ export function registerAutomations(
     }
   }
 
+  const planEngineDuplicate = (
+    kind: RuleKind,
+    engine: AutomationsServicePort,
+    actor: WorkspaceActor,
+    ruleId: string,
+    inverseAction: string,
+  ) => {
+    const source = engineRule(engine, kind, ruleId, actor)
+    const priorMeta = metaByRule.get(source.id)
+    const copyTitle = `${source.name} (copy)`
+    const minted = { id: copyTitle }
+    return {
+      get target() { return { kind, id: EntityId(minted.id), label: copyTitle } },
+      text: { key: RULE_KEYS[kind].created, params: { title: copyTitle } },
+      async apply() {
+        try {
+          const rule = await engine.create({
+            scopePage: actor.spaceId,
+            authorizer: actor.id,
+            name: copyTitle,
+            trigger: structuredClone(source.trigger),
+            conditions: structuredClone(source.conditions),
+            actions: structuredClone(source.actions),
+            // Duplicates always start paused/disabled so cloning a live rule never double-fires unexpectedly.
+            enabled: false,
+            overlap: source.overlap ?? 'skip',
+            ...(source.project === undefined ? {} : { project: source.project }),
+            ...(source.notify === undefined ? {} : { notify: source.notify }),
+          }, editorOptions(actor, source.actions, true))
+          minted.id = rule.id
+          if (priorMeta !== undefined) metaByRule.set(rule.id, { ...priorMeta })
+          return putOutcome(kind, rule, [])
+        } catch (error: unknown) {
+          translateHostError(error)
+        }
+      },
+      inverse: () => ({ action: inverseAction, input: { id: minted.id } }),
+    }
+  }
+
   const planEngineUpdate = (
     kind: RuleKind,
     engine: AutomationsServicePort,
@@ -825,6 +865,9 @@ export function registerAutomations(
   }, { description: 'Enable or disable an event-driven automation rule.' })
 
   const deleteAutomationInput = sk.object({ id: automationIdField })
+  const duplicateScheduleInput = sk.object({ id: scheduleIdField }, { description: 'Duplicate a recurring schedule as a paused copy.' })
+  const duplicateAutomationInput = sk.object({ id: automationIdField }, { description: 'Duplicate an automation rule as a disabled copy.' })
+  const pauseAllInput = sk.object({}, { description: 'Pause every enabled schedule and automation rule in this Space.' })
 
   const runNowInput = sk.object({
     kind: sk.enum([SCHEDULE_KIND, AUTOMATION_KIND] as const),
@@ -933,6 +976,18 @@ export function registerAutomations(
         return planEngineDelete(SCHEDULE_KIND, engine, actor, input.id)
       },
     }),
+    workspace.registerAction('duplicateSchedule', {
+      authority: 'routine',
+      kind: SCHEDULE_KIND,
+      area: 'work',
+      summary: 'Duplicate a recurring schedule as a paused copy.',
+      lockKeys: scheduleLock,
+      input: duplicateScheduleInput,
+      plan(input, actor) {
+        const engine = requireEngine()
+        return planEngineDuplicate(SCHEDULE_KIND, engine, actor, input.id, 'deleteSchedule')
+      },
+    }),
     workspace.registerAction('createAutomation', {
       authority: 'routine',
       kind: AUTOMATION_KIND,
@@ -991,6 +1046,58 @@ export function registerAutomations(
       plan(input, actor) {
         const engine = requireEngine()
         return planEngineDelete(AUTOMATION_KIND, engine, actor, input.id)
+      },
+    }),
+    workspace.registerAction('duplicateAutomation', {
+      authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Duplicate an event-driven automation rule as a disabled copy.',
+      lockKeys: automationLock,
+      input: duplicateAutomationInput,
+      plan(input, actor) {
+        const engine = requireEngine()
+        return planEngineDuplicate(AUTOMATION_KIND, engine, actor, input.id, 'deleteAutomation')
+      },
+    }),
+    workspace.registerAction('pauseAllAutomations', {
+      authority: 'routine',
+      kind: AUTOMATION_KIND,
+      area: 'work',
+      summary: 'Pause every enabled schedule and automation rule in the current Space.',
+      input: pauseAllInput,
+      plan(_input, actor) {
+        const engine = requireEngine()
+        ensureRunSubscription()
+        const enabled = engine.list(actor.spaceId).filter(rule => rule.scopePage === actor.spaceId && rule.enabled)
+        return {
+          target: { kind: AUTOMATION_KIND, id: EntityId(actor.spaceId), label: actor.spaceId },
+          text: { key: 'automation.paused-all', params: { count: enabled.length } },
+          async apply() {
+            const paused: { readonly rule: HostAutomationRuleView; readonly next: HostAutomationRuleView }[] = []
+            try {
+              for (const rule of enabled) {
+                const next = await engine.update(rule.id, { enabled: false }, { principal: actor.id }, rule.revision)
+                paused.push({ rule, next })
+              }
+            } catch (error: unknown) {
+              for (const entry of paused) {
+                try {
+                  await engine.update(entry.rule.id, { enabled: true }, { principal: actor.id }, entry.next.revision)
+                } catch (_rollbackError: unknown) {
+                  // Best-effort restore of rules paused before a mid-loop failure; surface original error.
+                }
+              }
+              translateHostError(error)
+            }
+            const patches: EntityPatch[] = paused.map(({ next }) => {
+              const kind = next.trigger['kind'] === 'schedule' ? SCHEDULE_KIND : AUTOMATION_KIND
+              const entity = ruleToEntity(next, hostRuns(engine, next), metaByRule.get(next.id), resolveRunTitle)
+              return { kind, id: entity.id, rev: entity.rev, op: 'put' }
+            })
+            return { value: { pausedIds: paused.map(entry => entry.next.id), count: paused.length }, patches }
+          },
+        }
       },
     }),
     workspace.registerAction('runNow', {
