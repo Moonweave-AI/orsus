@@ -109,6 +109,8 @@ interface ExecuteOptions {
   readonly sessionId?: string
   /** True strictly when invoked by `undoHandler()` for a stored inverse. */
   readonly isUndo?: boolean
+  /** True only when the caller already holds the union of action lock keys (for composite batch undo). */
+  readonly skipLocks?: boolean
   /** Optional check executed after acquiring `lockKeys` and before `definition.plan()`. */
   readonly beforePlan?: () => void
   /** Optional idempotency key for deduplicating retried calls. */
@@ -436,12 +438,34 @@ export class WorkspaceDomain implements WorkspaceDomainService {
         const parsed = storedBatchInverseSchema.safeParse(command.input)
         if (!parsed.success) throw new SpaceStateError('activity/not-undoable', 'the stored inverse is not a workspace batch inverse')
         const actor: WorkspaceActor = { kind: 'human', id: command.actorId, spaceId: command.spaceId }
-        for (let i = parsed.data.steps.length - 1; i >= 0; i -= 1) {
-          const step = parsed.data.steps[i]
-          if (step === undefined) continue
-          const res = (await this.execute(step.action, step.input, actor, { force: true, record: false })).result
-          if (!res.ok) throw new SpaceStateError('page/forbidden', `${res.status}: ${res.reason.key}`)
+        const allLockKeys = new Set<string>()
+        for (const step of parsed.data.steps) {
+          const resolved = this.resolveActionEntry(step.action)
+          if (resolved === undefined) throw new SpaceStateError('activity/not-undoable', `unknown inverse action '${step.action}'`)
+          const stepInput = resolved.entry.definition.input.safeParse(step.input)
+          if (!stepInput.success) throw new SpaceStateError('activity/not-undoable', `invalid inverse input for '${step.action}'`)
+          for (const key of resolved.entry.definition.lockKeys?.(stepInput.data, actor) ?? []) allLockKeys.add(key)
         }
+        const runInverseSteps = async (): Promise<void> => {
+          // Verify every touched entity inside the lock union before reversing any step so concurrent edits cannot be overwritten.
+          for (const step of parsed.data.steps) {
+            this.verifyTouched(step, command.spaceId, command.actorId)
+          }
+          for (let i = parsed.data.steps.length - 1; i >= 0; i -= 1) {
+            const step = parsed.data.steps[i]
+            if (step === undefined) continue
+            const res = (await this.execute(step.action, step.input, actor, {
+              force: true,
+              record: false,
+              isUndo: true,
+              skipLocks: allLockKeys.size > 0,
+            })).result
+            if (!res.ok) throw new SpaceStateError('page/forbidden', `${res.status}: ${res.reason.key}`)
+          }
+        }
+        const lockKeys = [...allLockKeys]
+        if (lockKeys.length > 0) await this.mutex.withLocks(lockKeys, runInverseSteps)
+        else await runInverseSteps()
       },
     }
   }
@@ -662,7 +686,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       parsedData = parsed.data
     }
 
-    const lockKeys = definition.lockKeys?.(parsedData, actor) ?? []
+    const lockKeys = options.skipLocks === true ? [] : (definition.lockKeys?.(parsedData, actor) ?? [])
     const runBody = async (): Promise<{ readonly result: ActResult; readonly inverse?: StoredInverse }> => {
       options.beforePlan?.()
       let plan: ActionPlan

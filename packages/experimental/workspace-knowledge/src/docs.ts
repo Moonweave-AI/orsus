@@ -16,11 +16,13 @@ import {
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
+import type { DeletedPageSnapshot } from '@moonweaveai/orsus-space'
 import {
-  appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, docSpaceLockKey, initializeDocDb,
-  isLiveDbDoc, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
+  appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, captureProjectedLinksForPages,
+  docSpaceLockKey, initializeDocDb, isLiveDbDoc, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
+  withInFlightDbChildGuard,
 } from './db.ts'
-import { DOC_STATUSES, type DocMetaRow, type DocTrashRow } from './schema.ts'
+import { DOC_STATUSES, type DocDbRow, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
 /** Kind name of the doc entity. */
 export const DOC_KIND = 'doc'
@@ -752,7 +754,8 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         const existingReplayId = input.requestId !== undefined && typeof ports.space.findPageIdByCreationRequest === 'function'
           ? ports.space.findPageIdByCreationRequest(actor.spaceId, spaceActorId(ports, actor), input.requestId)
           : undefined
-        if (kind === 'db' && input.rows !== undefined && existingReplayId === undefined) {
+        let wasReplay = existingReplayId !== undefined
+        if (kind === 'db' && input.rows !== undefined && !wasReplay) {
           assertUniqueRowIds([], input.rows.flatMap(row => row.id === undefined ? [] : [{ id: row.id }]))
           const seenPages = new Set<string>()
           for (const row of input.rows) {
@@ -770,50 +773,78 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.created', params: { title: input.title } },
           async apply() {
             const effectiveActorId = spaceActorId(ports, actor)
-            const created = await guard(() => ports.space.createPage({
+            if (!wasReplay && input.requestId !== undefined && typeof ports.space.findPageIdByCreationRequest === 'function') {
+              wasReplay = ports.space.findPageIdByCreationRequest(actor.spaceId, effectiveActorId, input.requestId) !== undefined
+            }
+            const parentPage = input.parent !== null && input.parent !== undefined ? ports.space.getPage(input.parent) : undefined
+            const isParentDb = parentPage !== undefined
+              && parentPage.spaceId === actor.spaceId
+              && parentPage.organizationRole === 'database'
+              && parentPage.lifecycle !== 'purged'
+            const createPayload = {
               spaceId: actor.spaceId, title: input.title, parentId: input.parent ?? null, actorId: effectiveActorId, requestId,
-              kind: kind === 'page' ? 'content' : 'organization', bodyKind: 'prose', mediaType: 'text/markdown', text: initialText,
+              kind: kind === 'page' ? 'content' as const : 'organization' as const, bodyKind: 'prose' as const,
+              mediaType: 'text/markdown', text: initialText,
               ...kind === 'page' ? {} : { organizationRole: 'database' as const },
               ...kind === 'db' ? { databaseDefinition: { requestId, properties: [{ name: 'Name', type: 'text' as const }], viewName: 'Table' } } : {},
-            }))
-            if (
-              kind === 'db'
-              && (input.schema !== undefined || input.views !== undefined || input.rows !== undefined)
-              && ports.domain.table('doc_db').get(created.page.id) === undefined
-            ) {
-              await initializeDocDb(ports, created.page, actor, {
-                views: input.views,
-                schema: input.schema,
-                rows: input.rows,
-              })
             }
-            if (initialText !== '') {
-              if (typeof ports.space.writeReferences === 'function') {
-                const docTargets = docReferencesFromText(ports, actor.spaceId, created.page.id, initialText)
-                if (docTargets.length > 0) {
-                  await guard(() => ports.space.writeReferences({
-                    fromPageId: created.page.id,
-                    fromSpaceId: actor.spaceId,
-                    actorId: effectiveActorId,
-                    kind: 'cite',
-                    mode: 'replace',
-                    references: docTargets.map(toPageId => ({ toPageId, toSpaceId: actor.spaceId, pin: 'head', anchor: null })),
-                  }))
+            if (wasReplay) {
+              // On idempotent replay, skip DB initialization, reference re-indexing, row append, patches, and fresh undo.
+              const replayed = await guard(() => ports.space.createPage(createPayload))
+              return { value: { id: replayed.page.id }, patches: [] }
+            }
+            const runCreate = async (): Promise<ApplyOutcome<{ id: string }>> => {
+              const created = await guard(() => ports.space.createPage(createPayload))
+              try {
+                if (
+                  kind === 'db'
+                  && (input.schema !== undefined || input.views !== undefined || input.rows !== undefined)
+                  && ports.domain.table('doc_db').get(created.page.id) === undefined
+                ) {
+                  await initializeDocDb(ports, created.page, actor, {
+                    views: input.views,
+                    schema: input.schema,
+                    rows: input.rows,
+                  })
                 }
+                if (initialText !== '') {
+                  if (typeof ports.space.writeReferences === 'function') {
+                    const docTargets = docReferencesFromText(ports, actor.spaceId, created.page.id, initialText)
+                    if (docTargets.length > 0) {
+                      await guard(() => ports.space.writeReferences({
+                        fromPageId: created.page.id,
+                        fromSpaceId: actor.spaceId,
+                        actorId: effectiveActorId,
+                        kind: 'cite',
+                        mode: 'replace',
+                        references: docTargets.map(toPageId => ({ toPageId, toSpaceId: actor.spaceId, pin: 'head', anchor: null })),
+                      }))
+                    }
+                  }
+                  await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: created.page.id, title: created.page.title }, [initialText])
+                }
+                const patches: EntityPatch[] = [putPatch(ports, created.page.id)]
+                if (isParentDb) {
+                  const linkedPatch = await appendLinkedDbRow(ports, parentPage, created.page, actor)
+                  patches.push(linkedPatch)
+                }
+                return { value: { id: created.page.id }, patches }
+              } catch (error) {
+                if (isParentDb) {
+                  try {
+                    await ports.space.deletePage(created.page.id)
+                  } catch (_rollbackError) {
+                    // Best-effort cleanup removes a newly created DB child page if row linking aborts.
+                  }
+                }
+                throw error
               }
-              await workspace.indexEntityRefs(actor.spaceId, { kind: DOC_KIND, id: created.page.id, title: created.page.title }, [initialText])
             }
-            const patches: EntityPatch[] = [putPatch(ports, created.page.id)]
-            if (input.parent !== null && input.parent !== undefined) {
-              const parentPage = ports.space.getPage(input.parent)
-              if (parentPage !== undefined && parentPage.spaceId === actor.spaceId && parentPage.organizationRole === 'database') {
-                const linkedPatch = await appendLinkedDbRow(ports, parentPage, created.page, actor)
-                patches.push(linkedPatch)
-              }
-            }
-            return { value: { id: created.page.id }, patches }
+            return isParentDb
+              ? withInFlightDbChildGuard(ports, actor.spaceId, parentPage.id, runCreate)
+              : runCreate()
           },
-          inverse: outcome => ({ action: 'deleteDoc', input: { id: outcome.value.id } }),
+          inverse: outcome => wasReplay ? undefined : ({ action: 'deleteDoc', input: { id: outcome.value.id } }),
         }
       },
     } satisfies ActionDefinition<CreateInput, { id: string }>),
@@ -831,8 +862,11 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(before),
           text: { key: 'doc.renamed', params: { from: before.title, to: input.title } },
           async apply() {
+            const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [input.id])
             await guard(() => ports.space.updatePage(input.id, { title: input.title }))
-            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, [input.id], { kind: 'patch', title: input.title })
+            const dbPatches = await syncDatabaseRowsForPages(
+              ports, actor.spaceId, [input.id], { kind: 'patch', title: input.title }, undefined, undefined, preResolvedLinks,
+            )
             return { value: null, patches: mergeDocPatches(putAll([input.id]).patches, dbPatches) }
           },
           inverse: () => ({ action: 'renameDoc', input: { id: input.id, title: before.title } }),
@@ -874,8 +908,11 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(before),
           text: { key: 'doc.icon-changed', params: { title: before.title } },
           async apply() {
+            const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [input.id])
             await guard(() => ports.space.updatePage(input.id, { icon: input.icon }))
-            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, [input.id], { kind: 'patch', icon: input.icon })
+            const dbPatches = await syncDatabaseRowsForPages(
+              ports, actor.spaceId, [input.id], { kind: 'patch', icon: input.icon }, undefined, undefined, preResolvedLinks,
+            )
             return { value: null, patches: mergeDocPatches(putAll([input.id]).patches, dbPatches) }
           },
           inverse: () => ({ action: 'setDocIcon', input: { id: input.id, icon: before.icon } }),
@@ -903,17 +940,69 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               throw new WorkspaceActionInvalid({ key: 'doc.already-trashed' })
             }
             const ids = [root.id, ...subtreeOf(ports, actor.spaceId, root.id, 'active').map(page => page.id)]
-            for (const id of ids) await guard(() => ports.space.trashPage(id))
-            await ports.domain.transaction((tx) => {
-              for (const id of ids) {
-                const existingTrash = ports.domain.table('doc_trash').get(id)
-                tx.table('doc_trash').put(id, existingTrash?.detachedRow !== undefined
-                  ? { ...existingTrash, pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id }
-                  : { pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id })
+            const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, ids)
+            const priorPageSnapshots = new Map<string, {
+              readonly lifecycle: Page['lifecycle']
+              readonly parentId: Page['parentId']
+              readonly previousParentId: Page['previousParentId']
+              readonly trashedAt: Page['trashedAt']
+              readonly updatedAt: Page['updatedAt']
+            }>()
+            const priorTrash = new Map<string, DocTrashRow | undefined>()
+            for (const id of ids) {
+              const priorPage = ports.space.getPage(id)
+              if (priorPage !== undefined) {
+                priorPageSnapshots.set(id, {
+                  lifecycle: priorPage.lifecycle,
+                  parentId: priorPage.parentId,
+                  previousParentId: priorPage.previousParentId,
+                  trashedAt: priorPage.trashedAt,
+                  updatedAt: priorPage.updatedAt,
+                })
               }
-            })
-            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' })
-            return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
+              const existingTrash = ports.domain.table('doc_trash').get(id)
+              priorTrash.set(id, existingTrash === undefined ? undefined : structuredClone(existingTrash))
+            }
+            await guard(() => ports.space.trashPages(ids))
+            let trashWritten = false
+            try {
+              await ports.domain.transaction((tx) => {
+                for (const id of ids) {
+                  const existingTrash = ports.domain.table('doc_trash').get(id)
+                  tx.table('doc_trash').put(id, existingTrash?.detachedRow !== undefined
+                    ? { ...existingTrash, pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id }
+                    : { pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id })
+                }
+              })
+              trashWritten = true
+              const dbPatches = await syncDatabaseRowsForPages(
+                ports, actor.spaceId, ids, { kind: 'touch' }, undefined, undefined, preResolvedLinks,
+              )
+              return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
+            } catch (error) {
+              if (trashWritten) {
+                try {
+                  await ports.domain.transaction((tx) => {
+                    for (const [id, snap] of priorTrash) {
+                      if (snap !== undefined) tx.table('doc_trash').put(id, snap)
+                      else tx.table('doc_trash').delete(id)
+                    }
+                  })
+                } catch (_rollbackError) {
+                  // Best-effort rollback restores doc_trash after a failed subtree delete.
+                }
+              }
+              for (const id of [...ids].reverse()) {
+                const snap = priorPageSnapshots.get(id)
+                if (snap === undefined) continue
+                try {
+                  await ports.space.restorePageSnapshot(id, snap)
+                } catch (_rollbackError) {
+                  // Best-effort rollback restores exact prior page state and updatedAt.
+                }
+              }
+              throw error
+            }
           },
           inverse: () => ({ action: 'restoreDoc', input: { id: root.id } }),
         }
@@ -1125,17 +1214,64 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             const ids = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
               && (page.id === root.id || ports.domain.table('doc_trash').get(page.id)?.with === root.id))
               .map(page => ({ id: page.id, rev: currentDocRev(ports, page) }))
-            for (const { id } of ids) await guard(() => ports.space.deletePage(id))
+            const pageIds = ids.map(item => item.id)
+            const targetSet = new Set(pageIds)
+            const priorTrash = new Map<string, DocTrashRow>()
+            const priorDbs = new Map<string, DocDbRow>()
+            const priorMetas = new Map<string, DocMetaRow>()
+            for (const id of pageIds) {
+              const trash = ports.domain.table('doc_trash').get(id)
+              if (trash !== undefined) priorTrash.set(id, structuredClone(trash))
+              const db = ports.domain.table('doc_db').get(id)
+              if (db !== undefined) priorDbs.set(id, structuredClone(db))
+              const meta = ports.domain.table('doc_meta').get(id)
+              if (meta !== undefined) priorMetas.set(id, structuredClone(meta))
+            }
+            const priorOtherDbs = new Map<string, DocDbRow>()
+            for (const [dbId, db] of ports.domain.table('doc_db').entries()) {
+              if (db.spaceId !== actor.spaceId || targetSet.has(dbId)) continue
+              const refsTarget = db.rows.some(row => row.rowPageId !== undefined && targetSet.has(row.rowPageId))
+                || (db.unlinkedPageIds?.some(id => targetSet.has(id)) ?? false)
+              if (refsTarget) priorOtherDbs.set(dbId, structuredClone(db))
+            }
+            // Clear knowledge rows BEFORE deleting Space pages so knowledge aborts leave Space pages intact for retry.
             await ports.domain.transaction((tx) => {
-              for (const { id } of ids) {
+              for (const id of pageIds) {
                 tx.table('doc_trash').delete(id)
                 tx.table('doc_db').delete(id)
                 tx.table('doc_meta').delete(id)
               }
             })
-            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids.map(item => item.id), { kind: 'remove' })
-            const dropPatches = ids.map(({ id, rev }) => ({ kind: DOC_KIND, id: EntityId(id), rev: rev + 1, op: 'drop' as const }))
-            return { value: null, patches: mergeDocPatches(dropPatches, dbPatches) }
+            const deletedDone: DeletedPageSnapshot[] = []
+            try {
+              const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, pageIds, { kind: 'remove' })
+              for (const id of pageIds) {
+                const snap = ports.space.snapshotDeletedPage(id)
+                await guard(() => ports.space.deletePage(id))
+                if (snap !== undefined) deletedDone.push(snap)
+              }
+              const dropPatches = ids.map(({ id, rev }) => ({ kind: DOC_KIND, id: EntityId(id), rev: rev + 1, op: 'drop' as const }))
+              return { value: null, patches: mergeDocPatches(dropPatches, dbPatches) }
+            } catch (error) {
+              for (const snap of [...deletedDone].reverse()) {
+                try {
+                  await ports.space.restoreDeletedPage(snap)
+                } catch (_rollbackError) {
+                  // Best-effort rollback restores purged Space pages after a failed cleanup step.
+                }
+              }
+              try {
+                await ports.domain.transaction((tx) => {
+                  for (const [id, trash] of priorTrash) tx.table('doc_trash').put(id, trash)
+                  for (const [id, db] of priorDbs) tx.table('doc_db').put(id, db)
+                  for (const [id, meta] of priorMetas) tx.table('doc_meta').put(id, meta)
+                  for (const [dbId, db] of priorOtherDbs) tx.table('doc_db').put(dbId, db)
+                })
+              } catch (_rollbackError) {
+                // Best-effort rollback restores knowledge rows after a failed Space deletePage.
+              }
+              throw error
+            }
           },
         }
       },

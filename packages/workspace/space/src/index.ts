@@ -42,6 +42,7 @@ import { currentTaskAcceptance, acceptanceRequirementDigest, historicalTaskAccep
 import { WorkstreamLedger } from './workstream-ledger.ts'
 import { PublicDocumentLinks, revokeDocumentLinks, revokeSpaceDocumentLinks, spacePublicDocuments } from './public-document-links.ts'
 export { PublicDocumentLinkError, spacePublicDocuments } from './public-document-links.ts'
+import type { PublicDocumentLinkRecord } from './public-document-link-record.ts'
 import { phaseTaskEvidencePrerequisites } from './phase-task-prerequisites.ts'
 import type { ProjectApplyRequest, ProjectOverview, ProjectRecord, PlanApplyRequest, StructuredPlanRequestReceipt,
   StructuredPlanState, TaskDependency, TaskRelationsRequest, TaskRelations, ProjectTeamId, ProjectObjectiveId } from './workstreams.ts'
@@ -479,6 +480,18 @@ export class SpaceStateError extends Error {
   constructor(readonly code: 'directory-run/unavailable' | 'directory-run/inactive' | 'directory-run/widening' | 'directory-run/unwritable' | 'directory-run/read-only' | 'directory-run/outside-reference' | 'illegal-transition' | 'self-accept' | 'not-a-task' | 'not-member' | 'forbidden' | 'active-run' | 'dependency' | 'space/not-member' | 'page/forbidden' | 'page/not-found' | 'page/revision-conflict' | 'page/cycle' | 'page/mount-escape' | 'confirm/required' | 'task/active-run' | 'mount/workspace-taken' | 'view/unknown-kind' | 'view/invalid-config' | 'view/validator-failed' | 'property/invalid-value' | 'project/link-unknown' | 'project/link-unverifiable' | 'activity/not-undoable' | 'activity/changed-since', message: string, options?: ErrorOptions) {
     super(message, options)
   }
+}
+
+/** Snapshot of a page and its owned rows captured before `deletePage` for atomic compensation. */
+export interface DeletedPageSnapshot {
+  readonly pageId: string
+  readonly page: PageRecord
+  readonly agents: readonly (readonly [string, AgentRecord])[]
+  readonly revisions: readonly (readonly [string, RevisionRecord])[]
+  readonly comments: readonly (readonly [string, CommentRecord])[]
+  readonly grants: readonly (readonly [string, GrantRecord])[]
+  readonly publicLinks: readonly (readonly [string, PublicDocumentLinkRecord])[]
+  readonly publicLinkPointers: readonly (readonly [string, string])[]
 }
 
 /** A new project link whose target is missing, or whose owning service is not installed. Nothing was stored. */
@@ -1430,6 +1443,25 @@ export default class SpaceRegistry extends Service {
           })
           if (updated.aclMode !== current.aclMode || updated.parentId !== current.parentId) revokeDocumentLinks(tx, pageId, true)
           table.put(pageId, updated)
+          // Commit receipt and audit in the same transaction so receipt/audit aborts roll back the page metadata write.
+          tx.table('receipts').put(randomUUID(), {
+            spaceId: page.spaceId,
+            operation: 'update-page',
+            actorId: 'owner',
+            status: 'succeeded',
+            previewId: null,
+            writtenRevisionIds: [],
+            items: [{ targetId: pageId, result: 'written', message: 'page updated', status: 'succeeded', errorCode: null }],
+            createdAt: updated.updatedAt,
+          })
+          tx.table('audits').put(randomUUID(), {
+            spaceId: page.spaceId,
+            actorId: 'owner',
+            action: 'update-page',
+            pageId,
+            detail: 'succeeded: page updated',
+            at: updated.updatedAt,
+          })
           return updated
         })
         completed.push({ targetId: pageId, result: 'written', message: 'page metadata saved', status: 'succeeded', errorCode: null })
@@ -1443,11 +1475,14 @@ export default class SpaceRegistry extends Service {
           await this.settleAssignment(page.spaceId, pageId, { shared: next.title })
         }
         if (input.title !== undefined && input.title !== page.title) await this.addNotice(page.spaceId, pageId, 'update', input.title)
-        await this.note(page.spaceId, 'update-page', 'owner', 'succeeded', [{ targetId: pageId, result: 'written', message: 'page updated' }])
         this.changed(page.spaceId, 'page-updated')
         return { id: pageId, ...stored }
       } catch (error) {
-        await this.recordOperationFailure(page.spaceId, 'update-page', 'owner', pageId, error, completed, [], null)
+        try {
+          await this.recordOperationFailure(page.spaceId, 'update-page', 'owner', pageId, error, completed, [], null)
+        } catch (_failureReceiptError) {
+          // Preserve the original failure when receipt persistence itself aborts.
+        }
         throw error
       }
     }))
@@ -1622,6 +1657,102 @@ export default class SpaceRegistry extends Service {
       })
       this.changed(existing.spaceId, 'page-restored')
     })
+  }
+
+  /**
+   * Trash multiple pages atomically in a single transaction along with their receipt and audit entries.
+   * @param pageIds - Page identifiers to trash.
+   * @param preconditions - Optional complete-state revision and live authorization checks.
+   * @returns Stored page records in input order.
+   */
+  async trashPages(pageIds: readonly string[], preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>[]> {
+    const uniqueIds = [...new Set(pageIds)]
+    if (uniqueIds.length === 0) return []
+    const firstId = uniqueIds[0]
+    if (firstId === undefined) return []
+    const sortedIds = [...uniqueIds].sort()
+    const runLocked = async (index: number): Promise<Stored<PageRecord>[]> => {
+      const lockId = sortedIds[index]
+      if (lockId !== undefined) {
+        return this.exclusive(`page:${lockId}`, () => runLocked(index + 1))
+      }
+      const firstPage = this.requirePage(firstId)
+      const completed: ReceiptRecord['items'] = []
+      try {
+        for (const id of uniqueIds) {
+          if (this.openRun(id) !== undefined) throw new SpaceStateError('task/active-run', 'a task with an open run stays in the tree')
+          const page = this.requirePage(id)
+          this.assertPageWrite(page, preconditions)
+          if (page.lifecycle === 'purged') throw new SpaceStateError('page/not-found', 'a purged page cannot be trashed')
+        }
+        const now = new Date().toISOString()
+        const transitionedSpaces = new Set<string>()
+        const results = await this.requireDomain().transaction((tx) => {
+          const table = tx.table('pages')
+          const receiptItemsBySpace = new Map<string, ReceiptRecord['items']>()
+          const storedById = new Map<string, Stored<PageRecord>>()
+          for (const id of uniqueIds) {
+            const current = table.get(id)
+            if (current === undefined) throw new SpaceStateError('page/not-found', 'the page is unavailable')
+            this.assertPageWrite(current, preconditions)
+            if (current.lifecycle === 'purged') throw new SpaceStateError('page/not-found', 'a purged page cannot be trashed')
+            if (current.lifecycle === 'trashed') {
+              storedById.set(id, { id, ...current })
+              continue
+            }
+            const updated: PageRecord = {
+              ...current,
+              lifecycle: 'trashed',
+              previousParentId: current.parentId,
+              trashedAt: now,
+              updatedAt: now,
+            }
+            revokeDocumentLinks(tx, id, true)
+            table.put(id, updated)
+            storedById.set(id, { id, ...updated })
+            transitionedSpaces.add(current.spaceId)
+            const receiptItem = { targetId: id, result: 'written' as const, message: 'page-trashed', status: 'succeeded' as const, errorCode: null }
+            const items = receiptItemsBySpace.get(current.spaceId) ?? []
+            items.push(receiptItem)
+            receiptItemsBySpace.set(current.spaceId, items)
+            tx.table('audits').put(randomUUID(), {
+              spaceId: current.spaceId,
+              actorId: 'owner',
+              action: 'page-trashed',
+              pageId: id,
+              detail: 'succeeded: page-trashed',
+              at: now,
+            })
+          }
+          for (const [spaceId, items] of receiptItemsBySpace) {
+            tx.table('receipts').put(randomUUID(), {
+              spaceId,
+              operation: 'page-trashed',
+              actorId: 'owner',
+              status: 'succeeded',
+              previewId: null,
+              writtenRevisionIds: [],
+              items,
+              createdAt: now,
+            })
+          }
+          return pageIds.flatMap((id) => {
+            const stored = storedById.get(id)
+            return stored === undefined ? [] : [stored]
+          })
+        })
+        for (const spaceId of transitionedSpaces) this.changed(spaceId, 'page-trashed')
+        return results
+      } catch (error) {
+        try {
+          await this.recordOperationFailure(firstPage.spaceId, 'page-trashed', 'owner', firstId, error, completed, [], null)
+        } catch (_failureReceiptError) {
+          // Preserve the original failure when receipt persistence itself aborts.
+        }
+        throw error
+      }
+    }
+    return this.exclusive('run-state', () => runLocked(0))
   }
 
   private async setLifecycle(pageId: string, lifecycle: 'active' | 'trashed', parentWrites?: OperationWrites,
@@ -1899,22 +2030,101 @@ export default class SpaceRegistry extends Service {
   }
 
   /**
-   * Delete a page, its revisions, comments, and links. Disk bytes are not deleted.
+   * Capture a complete snapshot of a page and its owned rows before `deletePage` so a later failure can restore it intact.
+   * @param pageId - Page identifier.
+   * @returns Snapshot of the page and owned rows, or `undefined` when the page does not exist.
+   */
+  snapshotDeletedPage(pageId: string): DeletedPageSnapshot | undefined {
+    const page = this.requirePages().get(pageId)
+    if (page === undefined) return undefined
+    const domain = this.requireDomain()
+    const agents: (readonly [string, AgentRecord])[] = []
+    if (page.kind === 'agent') {
+      for (const [agentId, agent] of domain.table('agents').entries()) {
+        if (agent.pageId === pageId) agents.push([agentId, structuredClone(agent)])
+      }
+    }
+    const revisions: (readonly [string, RevisionRecord])[] = []
+    for (const [revId, revision] of domain.table('revisions').entries()) {
+      if (revision.pageId === pageId) revisions.push([revId, structuredClone(revision)])
+    }
+    const comments: (readonly [string, CommentRecord])[] = []
+    for (const [commentId, comment] of domain.table('comments').entries()) {
+      if (comment.pageId === pageId) comments.push([commentId, structuredClone(comment)])
+    }
+    const grants: (readonly [string, GrantRecord])[] = []
+    for (const [grantId, grant] of domain.table('grants').entries()) {
+      if (grant.pageId === pageId) grants.push([grantId, structuredClone(grant)])
+    }
+    const publicLinks: (readonly [string, PublicDocumentLinkRecord])[] = []
+    const publicLinkPointers: (readonly [string, string])[] = []
+    const isDescendantOrSelf = (candidateId: string): boolean => {
+      const seen = new Set<string>()
+      let cursor: string | null = candidateId
+      while (cursor !== null && !seen.has(cursor)) {
+        if (cursor === pageId) return true
+        seen.add(cursor)
+        cursor = domain.table('pages').get(cursor)?.parentId ?? null
+      }
+      return false
+    }
+    for (const [docPageId, digest] of domain.table('public_document_links_by_page').entries()) {
+      if (!isDescendantOrSelf(docPageId)) continue
+      publicLinkPointers.push([docPageId, digest])
+      const link = domain.table('public_document_links').get(digest)
+      if (link !== undefined) publicLinks.push([digest, structuredClone(link)])
+    }
+    return { pageId, page: structuredClone(page), agents, revisions, comments, grants, publicLinks, publicLinkPointers }
+  }
+
+  /**
+   * Restore a page and all owned rows captured by {@link snapshotDeletedPage} in one transaction.
+   * @param snapshot - Snapshot returned by {@link snapshotDeletedPage}.
+   */
+  async restoreDeletedPage(snapshot: DeletedPageSnapshot): Promise<void> {
+    await this.requireDomain().transaction((tx) => {
+      tx.table('pages').put(snapshot.pageId, structuredClone(snapshot.page))
+      for (const [agentId, agent] of snapshot.agents) tx.table('agents').put(agentId, structuredClone(agent))
+      for (const [revId, revision] of snapshot.revisions) tx.table('revisions').put(revId, structuredClone(revision))
+      for (const [commentId, comment] of snapshot.comments) tx.table('comments').put(commentId, structuredClone(comment))
+      for (const [grantId, grant] of snapshot.grants) tx.table('grants').put(grantId, structuredClone(grant))
+      for (const [digest, link] of snapshot.publicLinks) tx.table('public_document_links').put(digest, structuredClone(link))
+      for (const [docPageId, digest] of snapshot.publicLinkPointers) tx.table('public_document_links_by_page').put(docPageId, digest)
+    })
+    this.changed(snapshot.page.spaceId, 'page-restored')
+  }
+
+  /**
+   * Delete a page, its revisions, comments, and links in one transaction. Disk bytes are not deleted.
    * @param pageId - page id.
    * @returns whether a page was stored.
    */
   async deletePage(pageId: string): Promise<boolean> {
     const page = this.requirePages().get(pageId)
     if (page === undefined) return false
-    if (page.kind === 'agent') {
-      for (const [agentId, agent] of this.requireAgents().entries()) {
-        if (agent.pageId === pageId) await this.requireAgents().delete(agentId)
-      }
-    }
-    await this.deleteWhere(this.requireRevisions(), revision => revision.pageId === pageId)
-    await this.deleteWhere(this.requireComments(), comment => comment.pageId === pageId)
-    await this.deleteWhere(this.requireGrants(), grant => grant.pageId === pageId)
     await this.requireDomain().transaction((tx) => {
+      if (page.kind === 'agent') {
+        const agentIds: string[] = []
+        for (const [agentId, agent] of tx.table('agents').entries()) {
+          if (agent.pageId === pageId) agentIds.push(agentId)
+        }
+        for (const agentId of agentIds) tx.table('agents').delete(agentId)
+      }
+      const revIds: string[] = []
+      for (const [revId, revision] of tx.table('revisions').entries()) {
+        if (revision.pageId === pageId) revIds.push(revId)
+      }
+      for (const revId of revIds) tx.table('revisions').delete(revId)
+      const commentIds: string[] = []
+      for (const [commentId, comment] of tx.table('comments').entries()) {
+        if (comment.pageId === pageId) commentIds.push(commentId)
+      }
+      for (const commentId of commentIds) tx.table('comments').delete(commentId)
+      const grantIds: string[] = []
+      for (const [grantId, grant] of tx.table('grants').entries()) {
+        if (grant.pageId === pageId) grantIds.push(grantId)
+      }
+      for (const grantId of grantIds) tx.table('grants').delete(grantId)
       revokeDocumentLinks(tx, pageId, true)
       tx.table('pages').delete(pageId)
     })

@@ -661,14 +661,8 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     const p1 = ok<{ pageId: string }>(await domain.act('openDbRowPage', { docId: dbId, rowId: r1 }, actor)).value.pageId
     const p2 = ok<{ pageId: string }>(await domain.act('openDbRowPage', { docId: dbId, rowId: r2 }, actor)).value.pageId
 
-    // 1. One-shot failure on second trashPage in deleteDbRows rolls back first trashPage, doc_db, and doc_trash.
-    const origTrash = registry.trashPage.bind(registry)
-    let trashCalls = 0
-    vi.spyOn(registry, 'trashPage').mockImplementation(async (id) => {
-      trashCalls += 1
-      if (trashCalls === 2) throw new Error('injected trash failure')
-      return origTrash(id)
-    })
+    // 1. One-shot failure on atomic trashPages in deleteDbRows rolls back doc_db and doc_trash and keeps pages active.
+    vi.spyOn(registry, 'trashPages').mockRejectedValueOnce(new Error('injected trash failure'))
     await expect(domain.act('deleteDbRows', { docId: dbId, rowIds: [r1, r2] }, actor)).rejects.toThrow('injected trash failure')
     vi.restoreAllMocks()
     expect(registry.getPage(p1)?.lifecycle).toBe('active')
@@ -925,5 +919,319 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(agentRes.ok).toBe(true)
     expect(undoRes).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
     expect(readRows(domain, dbId, actor).find(row => row.id === rowId)?.note).toBe('agent-v3')
+  })
+
+  it('checks the first duplicate row id before filtering by pageId when assigning a linked page', async () => {
+    const { domain, knowledge, owner, human } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Dup Guard DB', kind: 'db' }, actor)).value.id
+    const pageB = ok<{ id: string }>(await domain.act('createDoc', { title: 'Page B' }, actor)).value.id
+    const stored = knowledge().table('doc_db').get(dbId)
+    await knowledge().transaction((tx) => {
+      tx.table('doc_db').put(dbId, {
+        pageId: dbId,
+        spaceId: actor.spaceId,
+        views: stored?.views ?? [],
+        schema: stored?.schema ?? [],
+        rows: [
+          { id: 'dup', title: 'First', status: 'todo', owner, date: '2026-12-19', area: [], risk: 'low' },
+          { id: 'dup', title: 'Second', status: 'todo', owner, date: '2026-12-19', area: [], risk: 'low', rowPageId: pageB },
+        ],
+        rev: (stored?.rev ?? 0) + 1,
+      })
+    })
+    const assign = await domain.act('updateDbRow', { docId: dbId, rowId: 'dup', patch: { rowPageId: pageB } }, actor)
+    expect(assign).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'doc.db-row-page-in-use' } })
+  })
+
+  it('guards in-flight child page creation from exact-title adoption and cleans up on doc_db abort', async () => {
+    const { ctx, domain, knowledge, registry, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Guard DB', kind: 'db' }, actor)).value.id
+    const agentRowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Spec' }, agent('full'))).value.id
+    const humanRowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Draft' }, actor)).value.id
+
+    const seenDuringCreate: (string | undefined)[] = []
+    const unsub = domain.watch(() => {
+      seenDuringCreate.push(readRows(domain, dbId, actor).find(row => row.id === agentRowId)?.rowPageId)
+    })
+    const disposeListener = ctx.on('space/changed', () => {
+      seenDuringCreate.push(readRows(domain, dbId, actor).find(row => row.id === agentRowId)?.rowPageId)
+    })
+
+    // 1. createDoc child with doc_db abort deletes the newly created page and leaves the Agent row unlinked.
+    const origTx = knowledge().transaction.bind(knowledge())
+    vi.spyOn(knowledge(), 'transaction').mockRejectedValueOnce(new Error('doc_db abort createDoc'))
+    await expect(domain.act('createDoc', { title: 'Spec', parent: dbId }, actor)).rejects.toThrow('doc_db abort createDoc')
+    expect(readRows(domain, dbId, actor).find(row => row.id === agentRowId)?.rowPageId).toBeUndefined()
+    expect(registry.listPages(actor.spaceId).filter(page => page.parentId === dbId)).toHaveLength(0)
+
+    // 2. openDbRowPage with doc_db abort deletes the newly created page.
+    vi.spyOn(knowledge(), 'transaction').mockRejectedValueOnce(new Error('doc_db abort openDbRowPage'))
+    await expect(domain.act('openDbRowPage', { docId: dbId, rowId: humanRowId }, actor)).rejects.toThrow('doc_db abort openDbRowPage')
+    expect(registry.listPages(actor.spaceId).filter(page => page.parentId === dbId)).toHaveLength(0)
+
+    // 3. Implicit title edit on unlinked row with doc_db abort deletes the newly created page.
+    vi.spyOn(knowledge(), 'transaction').mockRejectedValueOnce(new Error('doc_db abort implicit'))
+    await expect(domain.act('updateDbRow', { docId: dbId, rowId: humanRowId, patch: { title: 'Spec' } }, actor)).rejects.toThrow('doc_db abort implicit')
+    vi.spyOn(knowledge(), 'transaction').mockImplementation(origTx)
+    expect(registry.listPages(actor.spaceId).filter(page => page.parentId === dbId)).toHaveLength(0)
+    expect(readRows(domain, dbId, actor).find(row => row.id === agentRowId)?.rowPageId).toBeUndefined()
+    expect(readRows(domain, dbId, actor).find(row => row.id === humanRowId)?.title).toBe('Draft')
+    expect(seenDuringCreate.every(value => value === undefined)).toBe(true)
+    disposeListener?.()
+    unsub()
+  })
+
+  it('materializes projected v1 child bindings before renameDoc, deleteDoc, deleteDbRows, and updateDbRow undo', async () => {
+    const { domain, knowledge, registry, owner, human } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Legacy v1 DB', kind: 'db' }, actor)).value.id
+    const child = await registry.createPage({
+      spaceId: actor.spaceId, title: 'Shared', parentId: dbId, actorId: owner, requestId: 'v1-child',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'body',
+    })
+    // Flush any queued background reconcile before injecting the captured v1 image inside the space lock.
+    await new Promise(resolve => setImmediate(resolve))
+    await domain.withEntityLock(`doc_space:${actor.spaceId}`, () => knowledge().transaction((tx) => {
+      tx.table('doc_db').put(dbId, {
+        pageId: dbId,
+        spaceId: actor.spaceId,
+        views: [{ id: 'v-table', name: 'Table', kind: 'table' }],
+        schema: [{ id: 'name', name: 'Name', type: 'text', show: true, locked: true }],
+        rows: [
+          { id: 'r-agent', title: 'Agent Title', status: 'todo', owner: 'agent-1', date: '2026-12-19', area: [], risk: 'low' },
+          { id: 'r-legacy', title: 'Shared', status: 'todo', owner, date: '2026-12-19', area: [], risk: 'low' },
+        ],
+        rev: 1,
+      })
+    }))
+
+    // Rename projected child to earlier Agent row title: ownership stays on r-legacy.
+    ok(await domain.act('renameDoc', { id: child.page.id, title: 'Agent Title' }, actor))
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-agent')?.rowPageId).toBeUndefined()
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-legacy')?.rowPageId).toBe(child.page.id)
+
+    // Remove stored rowPageId (with distinct title 'Shared' restored) to test unlink undo and deleteDbRows on projected v1 state.
+    await new Promise(resolve => setImmediate(resolve))
+    await registry.updatePage(child.page.id, { title: 'Shared' })
+    await new Promise(resolve => setImmediate(resolve))
+    await domain.withEntityLock(`doc_space:${actor.spaceId}`, () => knowledge().transaction((tx) => {
+      const stored = tx.table('doc_db').get(dbId)!
+      tx.table('doc_db').put(dbId, {
+        ...stored,
+        rows: stored.rows.map((row) => {
+          if (row.id !== 'r-legacy') return row
+          const { rowPageId: _drop, ...rest } = row
+          return { ...rest, title: 'Shared' }
+        }),
+        rev: stored.rev + 1,
+      })
+    }))
+    const unlinked = ok(await domain.act('updateDbRow', { docId: dbId, rowId: 'r-legacy', patch: { rowPageId: null } }, actor))
+    ok(await domain.undo(unlinked.undo!.id, actor))
+    expect(readRows(domain, dbId, actor).find(row => row.id === 'r-legacy')?.rowPageId).toBe(child.page.id)
+
+    // Delete projected v1 row: child is trashed with detachedRow snapshot and undo restores both.
+    await new Promise(resolve => setImmediate(resolve))
+    await domain.withEntityLock(`doc_space:${actor.spaceId}`, () => knowledge().transaction((tx) => {
+      const stored = tx.table('doc_db').get(dbId)!
+      tx.table('doc_db').put(dbId, {
+        ...stored,
+        rows: stored.rows.map((row) => {
+          if (row.id !== 'r-legacy') return row
+          const { rowPageId: _drop, ...rest } = row
+          return rest
+        }),
+        rev: stored.rev + 1,
+      })
+    }))
+    const deleted = ok(await domain.act('deleteDbRows', { docId: dbId, rowIds: ['r-legacy'] }, actor))
+    expect(registry.getPage(child.page.id)?.lifecycle).toBe('trashed')
+    expect(knowledge().table('doc_trash').get(child.page.id)?.detachedRow?.row.rowPageId).toBe(child.page.id)
+    ok(await domain.undo(deleted.undo!.id, actor))
+    expect(registry.getPage(child.page.id)?.lifecycle).toBe('active')
+    expect(readRows(domain, dbId, actor).find(row => row.id === 'r-legacy')?.rowPageId).toBe(child.page.id)
+
+    // deleteDoc on a projected v1 child hides the row immediately.
+    await new Promise(resolve => setImmediate(resolve))
+    await domain.withEntityLock(`doc_space:${actor.spaceId}`, () => knowledge().transaction((tx) => {
+      const stored = tx.table('doc_db').get(dbId)!
+      tx.table('doc_db').put(dbId, {
+        ...stored,
+        rows: stored.rows.map((row) => {
+          if (row.id !== 'r-legacy') return row
+          const { rowPageId: _drop, ...rest } = row
+          return rest
+        }),
+        rev: stored.rev + 1,
+      })
+    }))
+    ok(await domain.act('deleteDoc', { id: child.page.id }, actor))
+    expect(readRows(domain, dbId, actor).find(row => row.id === 'r-legacy')).toBeUndefined()
+  })
+
+  it('skips row append, patches, and fresh undo handle on createDoc requestId replay', async () => {
+    const { domain, owner, human } = await mk()
+    const actor = human(owner)
+    const db1 = ok<{ id: string }>(await domain.act('createDoc', { title: 'DB1', kind: 'db' }, actor)).value.id
+    const db2 = ok<{ id: string }>(await domain.act('createDoc', { title: 'DB2', kind: 'db' }, actor)).value.id
+    const created = ok<{ id: string }>(await domain.act('createDoc', { title: 'Child', parent: db1, requestId: 'req-child-1' }, actor))
+    const rowId = readRows(domain, db1, actor).find(row => row.rowPageId === created.value.id)!.id
+    ok(await domain.act('updateDbRow', { docId: db1, rowId, patch: { rowPageId: null } }, actor))
+    ok(await domain.act('createDbRow', { docId: db2, title: 'Child', rowPageId: created.value.id }, actor))
+
+    const replay = ok<{ id: string }>(await domain.act('createDoc', { title: 'Child', parent: db1, requestId: 'req-child-1' }, actor))
+    expect(replay.value.id).toBe(created.value.id)
+    expect(replay.patches).toEqual([])
+    expect(replay.undo).toBeUndefined()
+    expect(readRows(domain, db1, actor).some(row => row.rowPageId === created.value.id)).toBe(false)
+    expect(readRows(domain, db2, actor).some(row => row.rowPageId === created.value.id)).toBe(true)
+
+    const dbCreated = ok<{ id: string }>(await domain.act('createDoc', { title: 'Replay DB', kind: 'db', requestId: 'req-db-1' }, actor))
+    ok(await domain.act('createDbRow', { docId: dbCreated.value.id, title: 'Later work' }, actor))
+    const dbReplay = ok<{ id: string }>(await domain.act('createDoc', { title: 'Replay DB', kind: 'db', requestId: 'req-db-1' }, actor))
+    expect(dbReplay.value.id).toBe(dbCreated.value.id)
+    expect(dbReplay.patches).toEqual([])
+    expect(dbReplay.undo).toBeUndefined()
+  })
+
+  it('propagates isUndo and in-lock touched verification across batch rollback and composite batch undo', async () => {
+    const { domain, knowledge, registry, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Batch DB', kind: 'db' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Draft', icon: 'R' }, actor)).value.id
+
+    // Batch rollback of implicit title creation removes the newly created page.
+    const beforeCount = registry.listPages(actor.spaceId).length
+    const failed = await domain.actBatch([
+      { id: 's1', action: 'updateDbRow', input: { docId: dbId, rowId, patch: { title: 'Published' } } },
+      { id: 's2', action: 'updateDbRow', input: { docId: 'missing-doc', rowId: 'missing', patch: { note: 'fail' } } },
+    ], actor)
+    expect(failed.ok).toBe(false)
+    expect(registry.listPages(actor.spaceId)).toHaveLength(beforeCount)
+    expect(readRows(domain, dbId, actor).find(row => row.id === rowId)?.title).toBe('Draft')
+
+    // Composite batch undo of deleteDbRows restores detached row and linked page.
+    const linked = ok<{ pageId: string }>(await domain.act('openDbRowPage', { docId: dbId, rowId }, actor)).value.pageId
+    const batchDel = await domain.actBatch([
+      { id: 'd1', action: 'deleteDbRows', input: { docId: dbId, rowIds: [rowId] } },
+    ], actor)
+    expect(batchDel.ok).toBe(true)
+    if (!batchDel.ok) throw new Error('expected ok')
+    expect(registry.getPage(linked)?.lifecycle).toBe('trashed')
+    ok(await domain.undo(batchDel.id, actor))
+    expect(registry.getPage(linked)?.lifecycle).toBe('active')
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === rowId)?.rowPageId).toBe(linked)
+
+    // Composite batch undo checks touched revisions inside the lock so queued edits refuse with undo.changed-since.
+    const batchEdit = await domain.actBatch([
+      { id: 'e1', action: 'updateDbRow', input: { docId: dbId, rowId, patch: { note: 'batch-v2' } } },
+    ], actor)
+    expect(batchEdit.ok).toBe(true)
+    if (!batchEdit.ok) throw new Error('expected ok')
+    let release!: () => void
+    let markEntered!: () => void
+    const entered = new Promise<void>((resolve) => { markEntered = resolve })
+    const held = domain.withEntityLock(`doc_space:${actor.spaceId}`, () => new Promise<void>((resolve) => {
+      release = resolve
+      markEntered()
+    }))
+    await entered
+    const agentEdit = domain.act('updateDbRow', { docId: dbId, rowId, patch: { note: 'agent-v3' } }, agent('full'))
+    const batchUndo = domain.undo(batchEdit.id, actor)
+    await new Promise(resolve => setImmediate(resolve))
+    release()
+    await held
+    const [agentRes, undoRes] = await Promise.all([agentEdit, batchUndo])
+    expect(agentRes.ok).toBe(true)
+    expect(undoRes).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(readRows(domain, dbId, actor).find(row => row.id === rowId)?.note).toBe('agent-v3')
+  })
+
+  it('refuses implicit page undo after comments, child pages, or body edits and rolls back on saveDocDb abort', async () => {
+    const { domain, knowledge, registry, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Collab DB', kind: 'db' }, actor)).value.id
+
+    // 1. Comment on implicit page refuses undo.
+    const rComment = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'D1' }, actor)).value.id
+    const uComment = ok<{ createdLinkedPageId?: string }>(await domain.act('updateDbRow', { docId: dbId, rowId: rComment, patch: { title: 'P1' } }, actor))
+    const p1 = uComment.value.createdLinkedPageId!
+    await registry.addComment({
+      pageId: p1,
+      revisionId: registry.getPage(p1)!.headRevisionId,
+      body: 'agent comment',
+      authorId: owner,
+    })
+    expect(await domain.undo(uComment.undo!.id, actor)).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(registry.listComments(p1)).toHaveLength(1)
+
+    // 2. Child page under implicit page refuses undo.
+    const rChild = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'D2' }, actor)).value.id
+    const uChild = ok<{ createdLinkedPageId?: string }>(await domain.act('updateDbRow', { docId: dbId, rowId: rChild, patch: { title: 'P2' } }, actor))
+    const p2 = uChild.value.createdLinkedPageId!
+    const nested = ok<{ id: string }>(await domain.act('createDoc', { title: 'Nested', parent: p2 }, agent('full'))).value.id
+    expect(await domain.undo(uChild.undo!.id, actor)).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(registry.getPage(nested)?.parentId).toBe(p2)
+
+    // 3. saveDocDb abort during implicit undo restores the deleted page and its revision so retry succeeds.
+    const rAbort = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'D3' }, actor)).value.id
+    const uAbort = ok<{ createdLinkedPageId?: string }>(await domain.act('updateDbRow', { docId: dbId, rowId: rAbort, patch: { title: 'P3' } }, actor))
+    const p3 = uAbort.value.createdLinkedPageId!
+    vi.spyOn(knowledge(), 'transaction').mockRejectedValueOnce(new Error('saveDocDb abort on undo'))
+    await expect(domain.undo(uAbort.undo!.id, actor)).rejects.toThrow()
+    expect(registry.getPage(p3)?.lifecycle).toBe('active')
+    expect(registry.listRevisions(p3)).toHaveLength(1)
+    expect(readRows(domain, dbId, actor).find(row => row.id === rAbort)?.rowPageId).toBe(p3)
+    ok(await domain.undo(uAbort.undo!.id, actor))
+    expect(registry.getPage(p3)).toBeUndefined()
+    expect(readRows(domain, dbId, actor).find(row => row.id === rAbort)?.rowPageId).toBeUndefined()
+  })
+
+  it('tracks detached page revision on unlink-with-title and repoint undo, and rolls back deleteDoc and purgeDoc', async () => {
+    const { domain, knowledge, registry, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Detach DB', kind: 'db' }, actor)).value.id
+    const pageA = ok<{ id: string }>(await domain.act('createDoc', { title: 'Page A' }, actor)).value.id
+    const pageB = ok<{ id: string }>(await domain.act('createDoc', { title: 'Page B' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Page A', rowPageId: pageA }, actor)).value.id
+
+    // Unlink with title, Agent renames detached Page A -> Human undo refuses undo.changed-since.
+    const unlinked = ok(await domain.act('updateDbRow', { docId: dbId, rowId, patch: { rowPageId: null, title: 'Local' } }, actor))
+    ok(await domain.act('renameDoc', { id: pageA, title: 'Agent Renamed A' }, agent('full')))
+    expect(await domain.undo(unlinked.undo!.id, actor)).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(registry.getPage(pageA)?.title).toBe('Agent Renamed A')
+
+    // Plain repoint to Page B, Agent renames detached Page B after repoint back -> undo refuses.
+    ok(await domain.act('updateDbRow', { docId: dbId, rowId, patch: { rowPageId: pageB } }, actor))
+    const repointed = ok(await domain.act('updateDbRow', { docId: dbId, rowId, patch: { rowPageId: pageA } }, actor))
+    ok(await domain.act('renameDoc', { id: pageB, title: 'Agent Renamed B' }, agent('full')))
+    expect(await domain.undo(repointed.undo!.id, actor)).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(registry.getPage(pageB)?.title).toBe('Agent Renamed B')
+
+    // deleteDoc rollback on doc_trash abort restores subtree pages to active.
+    const rootId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Folder' }, actor)).value.id
+    const subId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Sub', parent: rootId }, actor)).value.id
+    vi.spyOn(knowledge(), 'transaction').mockRejectedValueOnce(new Error('doc_trash abort'))
+    await expect(domain.act('deleteDoc', { id: rootId }, actor)).rejects.toThrow('doc_trash abort')
+    expect(registry.getPage(rootId)?.lifecycle).toBe('active')
+    expect(registry.getPage(subId)?.lifecycle).toBe('active')
+    expect(knowledge().table('doc_trash').get(rootId)).toBeUndefined()
+
+    // purgeDoc rollback on deletePage abort restores doc_db, doc_meta, and doc_trash intact.
+    const trashDb = ok<{ id: string }>(await domain.act('createDoc', { title: 'Trash DB', kind: 'db' }, actor)).value.id
+    ok(await domain.act('createDbRow', { docId: trashDb, title: 'Stored row' }, actor))
+    ok(await domain.act('setDocMeta', { id: trashDb, cover: 'amber' }, actor))
+    ok(await domain.act('deleteDoc', { id: trashDb }, actor))
+    vi.spyOn(registry, 'deletePage').mockRejectedValueOnce(new Error('deletePage abort'))
+    await expect(domain.act('purgeDoc', { id: trashDb }, actor, { force: true })).rejects.toThrow('deletePage abort')
+    expect(registry.getPage(trashDb)?.lifecycle).toBe('trashed')
+    expect(knowledge().table('doc_db').get(trashDb)).toBeDefined()
+    expect(knowledge().table('doc_meta').get(trashDb)?.cover).toBe('amber')
+    expect(knowledge().table('doc_trash').get(trashDb)).toBeDefined()
+    ok(await domain.act('purgeDoc', { id: trashDb }, actor, { force: true }))
+    expect(registry.getPage(trashDb)).toBeUndefined()
+    expect(knowledge().table('doc_db').get(trashDb)).toBeUndefined()
   })
 })

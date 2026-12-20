@@ -12,6 +12,7 @@ import {
   type ActionDefinition, type EntityPatch, type InferObject, type SchemaKit, type SemanticField,
   type WorkspaceActor, type WorkspaceDomainService,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
+import { SpaceStateError } from '@moonweaveai/orsus-space'
 import { guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
   DB_CHART_AGGREGATIONS, DB_CHART_TYPES, DB_FILTER_OPS, DB_PROP_TYPES, DB_ROW_RISKS, DB_ROW_STATUSES, DB_VIEW_KINDS,
@@ -312,6 +313,70 @@ function allClaimedRowPageIdsInSpace(ports: KnowledgePorts, spaceId: string): Se
   return claimed
 }
 
+interface InFlightChildGuard {
+  readonly dbPageId: string
+  readonly allowedChildIds: ReadonlySet<string>
+}
+
+const inFlightGuardsByDomain = new WeakMap<KnowledgePorts['domain'], InFlightChildGuard[]>()
+
+function enterInFlightDbChildGuard(ports: KnowledgePorts, spaceId: string, dbPageId: string): () => void {
+  const allowedChildIds = new Set(
+    ports.space.listPages(spaceId)
+      .filter(page => page.parentId === dbPageId)
+      .map(page => page.id),
+  )
+  let list = inFlightGuardsByDomain.get(ports.domain)
+  if (list === undefined) {
+    list = []
+    inFlightGuardsByDomain.set(ports.domain, list)
+  }
+  const entry: InFlightChildGuard = { dbPageId, allowedChildIds }
+  list.push(entry)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const current = inFlightGuardsByDomain.get(ports.domain)
+    if (current === undefined) return
+    const idx = current.indexOf(entry)
+    if (idx >= 0) current.splice(idx, 1)
+    if (current.length === 0) inFlightGuardsByDomain.delete(ports.domain)
+  }
+}
+
+function isBlockedByInFlightGuard(ports: KnowledgePorts, dbPageId: string, pageId: string): boolean {
+  const list = inFlightGuardsByDomain.get(ports.domain)
+  if (list === undefined) return false
+  for (const guardEntry of list) {
+    if (guardEntry.dbPageId === dbPageId && !guardEntry.allowedChildIds.has(pageId)) return true
+  }
+  return false
+}
+
+/**
+ * Exclude children created during `fn` under `dbPageId` from exact-title orphan matching and ledger reconciliation
+ * until `fn` persists their owning row link or rolls back the newly created page.
+ * @param ports - Host services.
+ * @param spaceId - Space containing `dbPageId`.
+ * @param dbPageId - Database doc id receiving a new child page.
+ * @param fn - Creation and row-linking operation.
+ * @returns whatever `fn` returns.
+ */
+export async function withInFlightDbChildGuard<T>(
+  ports: KnowledgePorts,
+  spaceId: string,
+  dbPageId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const release = enterInFlightDbChildGuard(ports, spaceId, dbPageId)
+  try {
+    return await fn()
+  } finally {
+    release()
+  }
+}
+
 function unclaimedActiveChildren(
   ports: KnowledgePorts,
   dbPage: Page | undefined,
@@ -329,8 +394,59 @@ function unclaimedActiveChildren(
       page.parentId === dbPage.id
       && page.lifecycle === 'active'
       && !claimed.has(page.id)
-      && !unlinked.has(page.id))
+      && !unlinked.has(page.id)
+      && !isBlockedByInFlightGuard(ports, dbPage.id, page.id))
     .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id))
+}
+
+function resolveRowLinkByIndex(
+  ports: KnowledgePorts,
+  dbPage: Page,
+  rows: readonly DbRowRecord[],
+  unlinkedPageIds?: readonly string[],
+): Map<number, string> {
+  const orphanChildren = unclaimedActiveChildren(ports, dbPage, rows, unlinkedPageIds)
+  const links = new Map<number, string>()
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const row = rows[idx]!
+    if (row.rowPageId !== undefined) continue
+    const matched = takeMatchingChild(orphanChildren, row.title)
+    if (matched !== undefined) links.set(idx, matched.id)
+  }
+  return links
+}
+
+/**
+ * Snapshot projected `rowPageId` bindings for rows that lack a persisted `rowPageId` before a ledger mutation alters
+ * the child page's title or lifecycle.
+ * @param ports - Host services.
+ * @param spaceId - Space containing the databases and target pages.
+ * @param pageIds - Target child page ids about to be renamed, re-iconed, or trashed.
+ * @returns map from database doc id to row index and resolved child page id.
+ */
+export function captureProjectedLinksForPages(
+  ports: KnowledgePorts,
+  spaceId: string,
+  pageIds: readonly string[],
+): Map<string, Map<number, string>> {
+  const targetSet = new Set(pageIds)
+  const captured = new Map<string, Map<number, string>>()
+  if (targetSet.size === 0) return captured
+  for (const [, stored] of ports.domain.table('doc_db').entries()) {
+    if (stored.spaceId !== spaceId || !isLiveDbDoc(ports, spaceId, stored.pageId)) continue
+    const dbPage = ports.space.getPage(stored.pageId)!
+    const resolved = resolveRowLinkByIndex(ports, dbPage, stored.rows, stored.unlinkedPageIds)
+    for (const [idx, linkedId] of resolved) {
+      if (!targetSet.has(linkedId)) continue
+      let perDb = captured.get(stored.pageId)
+      if (perDb === undefined) {
+        perDb = new Map()
+        captured.set(stored.pageId, perDb)
+      }
+      perDb.set(idx, linkedId)
+    }
+  }
+  return captured
 }
 
 function takeMatchingChild(children: Page[], title: string): Page | undefined {
@@ -501,13 +617,14 @@ export function assertRowPageAssignable(
 
   for (const [, stored] of ports.domain.table('doc_db').entries()) {
     if (stored.spaceId !== spaceId || !isLiveDbDoc(ports, spaceId, stored.pageId)) continue
-    let skippedSameRow = false
-    for (const existing of stored.rows) {
+    // Locate the first matching row id BEFORE filtering by pageId so legacy duplicate ids never exempt the wrong row.
+    const firstSameRowIndex = options?.ignoreSameRow === true && stored.pageId === dbPageId
+      ? stored.rows.findIndex(existing => existing.id === row.id)
+      : -1
+    for (let idx = 0; idx < stored.rows.length; idx += 1) {
+      const existing = stored.rows[idx]!
       if (existing.rowPageId !== pageId) continue
-      if (options?.ignoreSameRow === true && !skippedSameRow && stored.pageId === dbPageId && existing.id === row.id) {
-        skippedSameRow = true
-        continue
-      }
+      if (idx === firstSameRowIndex) continue
       throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-in-use', params: { pageId } })
     }
   }
@@ -682,6 +799,7 @@ async function saveDocDb(
  * @param action - Row synchronization action (`patch`, `touch`, or `remove`).
  * @param detachedRows - Optional deleted row snapshots captured before clearing `doc_trash` during restore.
  * @param extraClearTrashIds - Optional `doc_trash` ids to delete atomically inside the same transaction.
+ * @param preResolvedLinks - Optional projected row links captured before renaming or trashing child pages.
  * @returns entity patches for every affected database doc.
  */
 export async function syncDatabaseRowsForPages(
@@ -691,6 +809,7 @@ export async function syncDatabaseRowsForPages(
   action: DbRowSyncAction,
   detachedRows?: ReadonlyMap<string, NonNullable<DocTrashRow['detachedRow']>>,
   extraClearTrashIds?: readonly string[],
+  preResolvedLinks?: ReadonlyMap<string, ReadonlyMap<number, string>>,
 ): Promise<EntityPatch[]> {
   if (pageIds.length === 0 && (extraClearTrashIds?.length ?? 0) === 0) return []
   const targetSet = new Set(pageIds)
@@ -699,12 +818,17 @@ export async function syncDatabaseRowsForPages(
   for (const [, stored] of ports.domain.table('doc_db').entries()) {
     if (stored.spaceId !== spaceId || !isLiveDbDoc(ports, spaceId, stored.pageId)) continue
     const dbPage = ports.space.getPage(stored.pageId)!
+    const preForDb = preResolvedLinks?.get(stored.pageId)
+    const preClaimedPages = new Set(preForDb?.values() ?? [])
 
-    // Resolve any legacy orphan rows strictly by exact trimmed title match,
+    // Resolve any legacy orphan rows using pre-mutation bindings first, then exact trimmed title match
     // excluding globally claimed pages, explicitly unlinked pages, and detached snapshots.
     const orphanChildren = unclaimedActiveChildren(ports, dbPage, stored.rows, stored.unlinkedPageIds)
-    const resolvedRows = stored.rows.map((row) => {
+      .filter(child => !preClaimedPages.has(child.id))
+    const resolvedRows = stored.rows.map((row, idx) => {
       if (row.rowPageId !== undefined) return row
+      const preLinkedId = preForDb?.get(idx)
+      if (preLinkedId !== undefined) return { ...row, rowPageId: preLinkedId }
       const matched = takeMatchingChild(orphanChildren, row.title)
       return matched !== undefined && targetSet.has(matched.id) ? { ...row, rowPageId: matched.id } : row
     })
@@ -918,7 +1042,8 @@ export async function reconcileSpaceDatabasesFromLedger(
         && page.kind === 'content'
         && !liveDbClaims.has(page.id)
         && !pendingDetachedIds.has(page.id)
-        && !unlinkedSet.has(page.id))
+        && !unlinkedSet.has(page.id)
+        && !isBlockedByInFlightGuard(ports, dbPage.id, page.id))
       .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id))
 
     if (unclaimed.length > 0) {
@@ -1097,6 +1222,7 @@ export function buildDbSchemaFields(sk: SchemaKit) {
   const restorePageField = sk.struct({
     pageId: sk.string({ min: 1 }),
     removeCreatedPage: sk.optional(sk.boolean()),
+    initialHeadRevisionId: sk.optional(sk.string({ min: 1 })),
     restoreTitle: sk.optional(sk.boolean()),
     title: sk.optional(sk.string()),
     restoreIcon: sk.optional(sk.boolean()),
@@ -1347,7 +1473,12 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         type RestorePageInput = NonNullable<InferObject<typeof rowPatchFields>['restorePage']>
         const buildRestorePage = (createdPageId: string | undefined): RestorePageInput | undefined => {
           if (createdPageId !== undefined) {
-            return { pageId: createdPageId, removeCreatedPage: true }
+            const headRevisionId = ports.space.getPage(createdPageId)?.headRevisionId
+            return {
+              pageId: createdPageId,
+              removeCreatedPage: true,
+              ...(headRevisionId === undefined ? {} : { initialHeadRevisionId: headRevisionId }),
+            }
           }
           if (priorTargetPageSnapshot === undefined) return undefined
           const touchesTitle = input.patch.title !== undefined
@@ -1392,214 +1523,262 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             let updatedRow: DbRowRecord | undefined
             let priorLinkedPageId: string | undefined
             let createdLinkedPageId: string | undefined
+            let releaseCreateGuard: (() => void) | undefined
             let matched = false
-            const rows = await Promise.all(latest.rows.map(async (row) => {
-              if (row.id !== input.rowId || matched) return row
-              matched = true
-              priorLinkedPageId = row.rowPageId ?? liveProjectedRow?.rowPageId
-              const nextValues = mergeDbValues(row.values, p.values)
-              const {
-                values: _prevValues,
-                endDate: _prevEndDate,
-                note: _prevNote,
-                task: _prevTask,
-                hue: _prevHue,
-                cover: _prevCover,
-                icon: _prevIcon,
-                rowPageId: _prevRowPageId,
-                ...restRow
-              } = row
-              let resolvedRowPageId = resolveOptionalPatchField(p.rowPageId, row.rowPageId)
-              if (p.rowPageId !== null && resolvedRowPageId === undefined) {
-                const matchedChild = takeMatchingChild(orphanChildren, row.title)
-                if (matchedChild !== undefined) {
-                  resolvedRowPageId = matchedChild.id
-                } else if (p.title !== undefined && p.title.trim() !== '') {
-                  const created = await guard(() => ports.space.createPage({
-                    spaceId: actor.spaceId,
-                    title: p.title!.trim(),
-                    parentId: page.id,
-                    actorId: spaceActorId(ports, actor),
-                    requestId: randomUUID(),
-                    kind: 'content',
-                    bodyKind: 'prose',
-                    mediaType: 'text/markdown',
-                    text: (p.note ?? row.note) ? `${p.note ?? row.note}\n` : '',
-                  }))
-                  resolvedRowPageId = created.page.id
-                  createdLinkedPageId = created.page.id
-                }
-              }
-              const linkedOnAttach = p.rowPageId !== undefined && p.rowPageId !== null && p.title === undefined
-                ? ports.space.getPage(p.rowPageId)
-                : undefined
-              const nextTitle = p.title ?? (linkedOnAttach !== undefined && linkedOnAttach.spaceId === actor.spaceId ? linkedOnAttach.title : undefined)
-              const nextEndDate = resolveOptionalPatchField(p.endDate, row.endDate)
-              const nextNote = resolveOptionalPatchField(p.note, row.note)
-              const nextTask = resolveOptionalPatchField(p.task, row.task)
-              const nextHue = resolveOptionalPatchField(p.hue, row.hue)
-              const nextCover = resolveOptionalPatchField(p.cover, row.cover)
-              const nextIcon = resolveOptionalPatchField(p.icon, row.icon)
-              const nextRow: DbRowRecord = {
-                ...restRow,
-                ...(nextTitle === undefined ? {} : { title: nextTitle }),
-                ...(p.status === undefined ? {} : { status: p.status }),
-                ...(p.owner === undefined ? {} : { owner: p.owner }),
-                ...(p.date === undefined ? {} : { date: p.date }),
-                ...(nextEndDate === undefined ? {} : { endDate: nextEndDate }),
-                ...(p.area === undefined ? {} : { area: [...p.area] }),
-                ...(p.risk === undefined ? {} : { risk: p.risk }),
-                ...(nextNote === undefined ? {} : { note: nextNote }),
-                ...(nextTask === undefined ? {} : { task: nextTask }),
-                ...(nextHue === undefined ? {} : { hue: nextHue }),
-                ...(nextCover === undefined ? {} : { cover: nextCover }),
-                ...(nextIcon === undefined ? {} : { icon: nextIcon }),
-                ...(resolvedRowPageId === undefined ? {} : { rowPageId: resolvedRowPageId }),
-                ...(nextValues === undefined ? {} : { values: nextValues }),
-              }
-              updatedRow = nextRow
-              return nextRow
-            }))
-            if (updatedRow === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
-            const unlinkedSet = new Set(stored?.unlinkedPageIds ?? [])
-            if (restorePage?.removeCreatedPage === true) {
-              unlinkedSet.delete(restorePage.pageId)
-            } else if (p.rowPageId === null && priorLinkedPageId !== undefined) {
-              unlinkedSet.add(priorLinkedPageId)
-            } else if (p.rowPageId !== undefined && p.rowPageId !== null) {
-              if (priorLinkedPageId !== undefined && priorLinkedPageId !== p.rowPageId) {
-                unlinkedSet.add(priorLinkedPageId)
-              }
-              unlinkedSet.delete(p.rowPageId)
-            } else if (updatedRow.rowPageId !== undefined) {
-              unlinkedSet.delete(updatedRow.rowPageId)
-            }
-            const nextUnlinked = unlinkedSet.size === 0 ? undefined : [...unlinkedSet]
-
-            const metaTargetPageId = restorePage?.pageId ?? updatedRow.rowPageId ?? (p.rowPageId === null ? priorLinkedPageId : undefined)
-            const linked = metaTargetPageId === undefined ? undefined : ports.space.getPage(metaTargetPageId)
-            const validLinked = linked !== undefined && linked.spaceId === actor.spaceId && linked.lifecycle !== 'purged' ? linked : undefined
-            const rollbackPageSnap = validLinked === undefined ? undefined : {
-              title: validLinked.title,
-              icon: validLinked.icon,
-              updatedAt: validLinked.updatedAt,
-            }
-            const rollbackMetaSnap = validLinked === undefined ? undefined : ports.domain.table('doc_meta').get(validLinked.id)
-            const priorMetaClone = rollbackMetaSnap === undefined ? undefined : structuredClone(rollbackMetaSnap)
-            let pagePropsMutated = false
-            let metaMutated = false
-            let linkedChanged = validLinked !== undefined && createdLinkedPageId === validLinked.id
-            const rollbackLinked = async (): Promise<void> => {
-              if (validLinked === undefined) return
-              if (metaMutated) {
-                try {
-                  await ports.domain.transaction((tx) => {
-                    if (priorMetaClone !== undefined) tx.table('doc_meta').put(validLinked.id, priorMetaClone)
-                    else tx.table('doc_meta').delete(validLinked.id)
-                  })
-                } catch (_rollbackError) {
-                  // Best-effort rollback restores doc_meta after a failed linked row update.
-                }
-              }
-              if (pagePropsMutated && rollbackPageSnap !== undefined) {
-                try {
-                  await ports.space.restorePageSnapshot(validLinked.id, rollbackPageSnap)
-                } catch (_rollbackError) {
-                  // Best-effort rollback restores page title, icon, and updatedAt.
-                }
-              }
-            }
-
             try {
-              // Restore or update linked page title/icon and doc_meta BEFORE saving doc_db so an aborted
-              // page or metadata write never leaves the row unlinked or out of sync.
-              if (validLinked !== undefined && restorePage?.removeCreatedPage !== true) {
-                if (restorePage !== undefined) {
-                  const titlePatch = restorePage.restoreTitle === true && restorePage.title !== undefined
-                    ? { title: restorePage.title }
-                    : {}
-                  const iconPatch = restorePage.restoreIcon === true ? { icon: restorePage.icon ?? null } : {}
-                  if (Object.keys(titlePatch).length > 0 || Object.keys(iconPatch).length > 0) {
-                    await guard(() => ports.space.updatePage(validLinked.id, { ...titlePatch, ...iconPatch }))
-                    pagePropsMutated = true
-                    linkedChanged = true
+              const rows = await Promise.all(latest.rows.map(async (row) => {
+                if (row.id !== input.rowId || matched) return row
+                matched = true
+                priorLinkedPageId = row.rowPageId ?? liveProjectedRow?.rowPageId
+                const nextValues = mergeDbValues(row.values, p.values)
+                const {
+                  values: _prevValues,
+                  endDate: _prevEndDate,
+                  note: _prevNote,
+                  task: _prevTask,
+                  hue: _prevHue,
+                  cover: _prevCover,
+                  icon: _prevIcon,
+                  rowPageId: _prevRowPageId,
+                  ...restRow
+                } = row
+                let resolvedRowPageId = resolveOptionalPatchField(p.rowPageId, row.rowPageId)
+                if (p.rowPageId !== null && resolvedRowPageId === undefined) {
+                  const matchedChild = takeMatchingChild(orphanChildren, row.title)
+                  if (matchedChild !== undefined) {
+                    resolvedRowPageId = matchedChild.id
+                  } else if (p.title !== undefined && p.title.trim() !== '') {
+                    releaseCreateGuard = enterInFlightDbChildGuard(ports, actor.spaceId, page.id)
+                    const created = await guard(() => ports.space.createPage({
+                      spaceId: actor.spaceId,
+                      title: p.title!.trim(),
+                      parentId: page.id,
+                      actorId: spaceActorId(ports, actor),
+                      requestId: randomUUID(),
+                      kind: 'content',
+                      bodyKind: 'prose',
+                      mediaType: 'text/markdown',
+                      text: (p.note ?? row.note) ? `${p.note ?? row.note}\n` : '',
+                    }))
+                    resolvedRowPageId = created.page.id
+                    createdLinkedPageId = created.page.id
                   }
-                  if (restorePage.restoreMeta === true) {
-                    await ports.domain.transaction((tx) => {
-                      if (restorePage.metaExisted === false) {
-                        tx.table('doc_meta').delete(validLinked.id)
-                      } else {
-                        const metaRev = nextDbRev(ports, ports.space.getPage(validLinked.id)!)
-                        tx.table('doc_meta').put(validLinked.id, {
-                          pageId: validLinked.id,
-                          spaceId: actor.spaceId,
-                          rev: metaRev,
-                          ...(restorePage.status === undefined ? {} : { status: restorePage.status }),
-                          ...(restorePage.project === undefined ? {} : { project: restorePage.project }),
-                          ...(restorePage.owner === undefined ? {} : { owner: restorePage.owner }),
-                          ...(restorePage.goal === undefined ? {} : { goal: restorePage.goal }),
-                          ...(restorePage.agent === undefined ? {} : { agent: restorePage.agent }),
-                          ...(restorePage.cover === undefined ? {} : { cover: restorePage.cover }),
-                        })
-                      }
-                    })
-                    metaMutated = true
-                    linkedChanged = true
-                  }
-                } else {
-                  if ((p.title !== undefined && p.rowPageId !== null && createdLinkedPageId !== validLinked.id) || p.icon !== undefined) {
-                    const titlePatch = p.title === undefined || p.rowPageId === null || createdLinkedPageId === validLinked.id
-                      ? {}
-                      : { title: p.title.trim() || 'Untitled' }
-                    const iconPatch = p.icon === undefined ? {} : { icon: p.icon === null || p.icon === '' ? null : p.icon }
-                    if (Object.keys(titlePatch).length > 0 || Object.keys(iconPatch).length > 0) {
-                      await guard(() => ports.space.updatePage(validLinked.id, { ...titlePatch, ...iconPatch }))
-                      pagePropsMutated = true
-                      linkedChanged = true
+                }
+                const linkedOnAttach = p.rowPageId !== undefined && p.rowPageId !== null && p.title === undefined
+                  ? ports.space.getPage(p.rowPageId)
+                  : undefined
+                const nextTitle = p.title ?? (linkedOnAttach !== undefined && linkedOnAttach.spaceId === actor.spaceId ? linkedOnAttach.title : undefined)
+                const nextEndDate = resolveOptionalPatchField(p.endDate, row.endDate)
+                const nextNote = resolveOptionalPatchField(p.note, row.note)
+                const nextTask = resolveOptionalPatchField(p.task, row.task)
+                const nextHue = resolveOptionalPatchField(p.hue, row.hue)
+                const nextCover = resolveOptionalPatchField(p.cover, row.cover)
+                const nextIcon = resolveOptionalPatchField(p.icon, row.icon)
+                const nextRow: DbRowRecord = {
+                  ...restRow,
+                  ...(nextTitle === undefined ? {} : { title: nextTitle }),
+                  ...(p.status === undefined ? {} : { status: p.status }),
+                  ...(p.owner === undefined ? {} : { owner: p.owner }),
+                  ...(p.date === undefined ? {} : { date: p.date }),
+                  ...(nextEndDate === undefined ? {} : { endDate: nextEndDate }),
+                  ...(p.area === undefined ? {} : { area: [...p.area] }),
+                  ...(p.risk === undefined ? {} : { risk: p.risk }),
+                  ...(nextNote === undefined ? {} : { note: nextNote }),
+                  ...(nextTask === undefined ? {} : { task: nextTask }),
+                  ...(nextHue === undefined ? {} : { hue: nextHue }),
+                  ...(nextCover === undefined ? {} : { cover: nextCover }),
+                  ...(nextIcon === undefined ? {} : { icon: nextIcon }),
+                  ...(resolvedRowPageId === undefined ? {} : { rowPageId: resolvedRowPageId }),
+                  ...(nextValues === undefined ? {} : { values: nextValues }),
+                }
+                updatedRow = nextRow
+                return nextRow
+              }))
+              if (updatedRow === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+              const unlinkedSet = new Set(stored?.unlinkedPageIds ?? [])
+              if (restorePage?.removeCreatedPage === true) {
+                unlinkedSet.delete(restorePage.pageId)
+              } else if (p.rowPageId === null && priorLinkedPageId !== undefined) {
+                unlinkedSet.add(priorLinkedPageId)
+              } else if (p.rowPageId !== undefined && p.rowPageId !== null) {
+                if (priorLinkedPageId !== undefined && priorLinkedPageId !== p.rowPageId) {
+                  unlinkedSet.add(priorLinkedPageId)
+                }
+                unlinkedSet.delete(p.rowPageId)
+              } else if (updatedRow.rowPageId !== undefined) {
+                unlinkedSet.delete(updatedRow.rowPageId)
+              }
+              const nextUnlinked = unlinkedSet.size === 0 ? undefined : [...unlinkedSet]
+
+              const metaTargetPageId = restorePage?.pageId ?? updatedRow.rowPageId ?? (p.rowPageId === null ? priorLinkedPageId : undefined)
+              const linked = metaTargetPageId === undefined ? undefined : ports.space.getPage(metaTargetPageId)
+              const validLinked = linked !== undefined && linked.spaceId === actor.spaceId && linked.lifecycle !== 'purged' ? linked : undefined
+              const rollbackPageSnap = validLinked === undefined ? undefined : {
+                title: validLinked.title,
+                icon: validLinked.icon,
+                updatedAt: validLinked.updatedAt,
+              }
+              const rollbackMetaSnap = validLinked === undefined ? undefined : ports.domain.table('doc_meta').get(validLinked.id)
+              const priorMetaClone = rollbackMetaSnap === undefined ? undefined : structuredClone(rollbackMetaSnap)
+              let pagePropsMutated = false
+              let metaMutated = false
+              let linkedChanged = validLinked !== undefined && createdLinkedPageId === validLinked.id
+              const rollbackLinked = async (): Promise<void> => {
+                if (validLinked !== undefined) {
+                  if (metaMutated) {
+                    try {
+                      await ports.domain.transaction((tx) => {
+                        if (priorMetaClone !== undefined) tx.table('doc_meta').put(validLinked.id, priorMetaClone)
+                        else tx.table('doc_meta').delete(validLinked.id)
+                      })
+                    } catch (_rollbackError) {
+                      // Best-effort rollback restores doc_meta after a failed linked row update.
                     }
                   }
-                  if (p.owner !== undefined || p.status !== undefined || p.cover !== undefined) {
-                    const priorMeta = ports.domain.table('doc_meta').get(validLinked.id)
-                    const nextOwner = p.owner !== undefined ? (p.owner.trim() === '' ? undefined : p.owner) : priorMeta?.owner
-                    const nextMetaCover = p.cover !== undefined
-                      ? (p.cover === null || p.cover.trim() === '' ? undefined : p.cover)
-                      : priorMeta?.cover
-                    const nextStatus = p.status !== undefined && isDocStatus(p.status) ? p.status : priorMeta?.status
-                    const metaRev = nextDbRev(ports, ports.space.getPage(validLinked.id)!)
-                    await ports.domain.transaction((tx) => {
-                      tx.table('doc_meta').put(validLinked.id, {
-                        pageId: validLinked.id,
-                        spaceId: actor.spaceId,
-                        rev: metaRev,
-                        ...(nextStatus === undefined ? {} : { status: nextStatus }),
-                        ...(priorMeta?.project === undefined ? {} : { project: priorMeta.project }),
-                        ...(nextOwner === undefined ? {} : { owner: nextOwner }),
-                        ...(priorMeta?.goal === undefined ? {} : { goal: priorMeta.goal }),
-                        ...(priorMeta?.agent === undefined ? {} : { agent: priorMeta.agent }),
-                        ...(nextMetaCover === undefined ? {} : { cover: nextMetaCover }),
-                      })
-                    })
-                    metaMutated = true
-                    linkedChanged = true
+                  if (pagePropsMutated && rollbackPageSnap !== undefined) {
+                    try {
+                      await ports.space.restorePageSnapshot(validLinked.id, rollbackPageSnap)
+                    } catch (_rollbackError) {
+                      // Best-effort rollback restores page title, icon, and updatedAt.
+                    }
+                  }
+                }
+                if (createdLinkedPageId !== undefined) {
+                  try {
+                    await ports.space.deletePage(createdLinkedPageId)
+                  } catch (_rollbackError) {
+                    // Best-effort cleanup removes a newly created implicit page when doc_meta or doc_db aborts.
                   }
                 }
               }
-              await saveDocDb(ports, page, actor, { ...latest, rows, unlinkedPageIds: nextUnlinked })
-            } catch (error) {
-              await rollbackLinked()
-              throw error
-            }
-            if (restorePage?.removeCreatedPage === true && validLinked !== undefined) {
-              await ports.space.deletePage(validLinked.id)
-            }
-            const patches: EntityPatch[] = [dbPatch(page.id, currentLinkedRev(ports, ports.space.getPage(page.id)!))]
-            if (linkedChanged && validLinked !== undefined && restorePage?.removeCreatedPage !== true) {
-              const latestLinked = ports.space.getPage(validLinked.id)
-              if (latestLinked !== undefined) patches.push(dbPatch(validLinked.id, currentLinkedRev(ports, latestLinked)))
-            }
-            return {
-              value: { ...(createdLinkedPageId === undefined ? {} : { createdLinkedPageId }) },
-              patches,
+
+              if (restorePage?.removeCreatedPage === true && validLinked !== undefined) {
+                const hasActiveComments = ports.space.listComments(validLinked.id).some(comment => comment.deletedAt === null)
+                const hasActiveChildren = ports.space.listPages(actor.spaceId).some(child => child.parentId === validLinked.id && child.lifecycle !== 'purged')
+                const hasBodyEdits = ports.space.listRevisions(validLinked.id).length > 1
+                  || (restorePage.initialHeadRevisionId !== undefined && validLinked.headRevisionId !== restorePage.initialHeadRevisionId)
+                if (hasActiveComments || hasActiveChildren || hasBodyEdits) {
+                  throw new SpaceStateError('activity/changed-since', `implicit page '${validLinked.id}' changed since creation`)
+                }
+                // Delete the implicit page atomically BEFORE saving doc_db so delete aborts leave both stores untouched.
+                const deletedSnap = ports.space.snapshotDeletedPage(validLinked.id)
+                await ports.space.deletePage(validLinked.id)
+                try {
+                  await saveDocDb(ports, page, actor, { ...latest, rows, unlinkedPageIds: nextUnlinked })
+                } catch (error) {
+                  if (deletedSnap !== undefined) {
+                    try {
+                      await ports.space.restoreDeletedPage(deletedSnap)
+                    } catch (_rollbackError) {
+                      // Best-effort rollback restores the deleted implicit page and its revisions.
+                    }
+                  }
+                  throw error
+                }
+              } else {
+                try {
+                  // Restore or update linked page title/icon and doc_meta BEFORE saving doc_db so an aborted
+                  // page or metadata write never leaves the row unlinked or out of sync.
+                  if (validLinked !== undefined) {
+                    if (restorePage !== undefined) {
+                      const titlePatch = restorePage.restoreTitle === true && restorePage.title !== undefined
+                        ? { title: restorePage.title }
+                        : {}
+                      const iconPatch = restorePage.restoreIcon === true ? { icon: restorePage.icon ?? null } : {}
+                      if (Object.keys(titlePatch).length > 0 || Object.keys(iconPatch).length > 0) {
+                        await guard(() => ports.space.updatePage(validLinked.id, { ...titlePatch, ...iconPatch }))
+                        pagePropsMutated = true
+                        linkedChanged = true
+                      }
+                      if (restorePage.restoreMeta === true) {
+                        await ports.domain.transaction((tx) => {
+                          if (restorePage.metaExisted === false) {
+                            tx.table('doc_meta').delete(validLinked.id)
+                          } else {
+                            const metaRev = nextDbRev(ports, ports.space.getPage(validLinked.id)!)
+                            tx.table('doc_meta').put(validLinked.id, {
+                              pageId: validLinked.id,
+                              spaceId: actor.spaceId,
+                              rev: metaRev,
+                              ...(restorePage.status === undefined ? {} : { status: restorePage.status }),
+                              ...(restorePage.project === undefined ? {} : { project: restorePage.project }),
+                              ...(restorePage.owner === undefined ? {} : { owner: restorePage.owner }),
+                              ...(restorePage.goal === undefined ? {} : { goal: restorePage.goal }),
+                              ...(restorePage.agent === undefined ? {} : { agent: restorePage.agent }),
+                              ...(restorePage.cover === undefined ? {} : { cover: restorePage.cover }),
+                            })
+                          }
+                        })
+                        metaMutated = true
+                        linkedChanged = true
+                      }
+                    } else {
+                      if ((p.title !== undefined && p.rowPageId !== null && createdLinkedPageId !== validLinked.id) || p.icon !== undefined) {
+                        const titlePatch = p.title === undefined || p.rowPageId === null || createdLinkedPageId === validLinked.id
+                          ? {}
+                          : { title: p.title.trim() || 'Untitled' }
+                        const iconPatch = p.icon === undefined ? {} : { icon: p.icon === null || p.icon === '' ? null : p.icon }
+                        if (Object.keys(titlePatch).length > 0 || Object.keys(iconPatch).length > 0) {
+                          await guard(() => ports.space.updatePage(validLinked.id, { ...titlePatch, ...iconPatch }))
+                          pagePropsMutated = true
+                          linkedChanged = true
+                        }
+                      }
+                      if (p.owner !== undefined || p.status !== undefined || p.cover !== undefined) {
+                        const priorMeta = ports.domain.table('doc_meta').get(validLinked.id)
+                        const nextOwner = p.owner !== undefined ? (p.owner.trim() === '' ? undefined : p.owner) : priorMeta?.owner
+                        const nextMetaCover = p.cover !== undefined
+                          ? (p.cover === null || p.cover.trim() === '' ? undefined : p.cover)
+                          : priorMeta?.cover
+                        const nextStatus = p.status !== undefined && isDocStatus(p.status) ? p.status : priorMeta?.status
+                        const metaRev = nextDbRev(ports, ports.space.getPage(validLinked.id)!)
+                        await ports.domain.transaction((tx) => {
+                          tx.table('doc_meta').put(validLinked.id, {
+                            pageId: validLinked.id,
+                            spaceId: actor.spaceId,
+                            rev: metaRev,
+                            ...(nextStatus === undefined ? {} : { status: nextStatus }),
+                            ...(priorMeta?.project === undefined ? {} : { project: priorMeta.project }),
+                            ...(nextOwner === undefined ? {} : { owner: nextOwner }),
+                            ...(priorMeta?.goal === undefined ? {} : { goal: priorMeta.goal }),
+                            ...(priorMeta?.agent === undefined ? {} : { agent: priorMeta.agent }),
+                            ...(nextMetaCover === undefined ? {} : { cover: nextMetaCover }),
+                          })
+                        })
+                        metaMutated = true
+                        linkedChanged = true
+                      }
+                    }
+                  }
+                  await saveDocDb(ports, page, actor, { ...latest, rows, unlinkedPageIds: nextUnlinked })
+                } catch (error) {
+                  await rollbackLinked()
+                  throw error
+                }
+              }
+              const patches: EntityPatch[] = [dbPatch(page.id, currentLinkedRev(ports, ports.space.getPage(page.id)!))]
+              if (linkedChanged && validLinked !== undefined && restorePage?.removeCreatedPage !== true) {
+                const latestLinked = ports.space.getPage(validLinked.id)
+                if (latestLinked !== undefined) patches.push(dbPatch(validLinked.id, currentLinkedRev(ports, latestLinked)))
+              }
+              // Track the detached or repointed prior page revision in touched so undo cannot clobber later edits to it.
+              if (priorLinkedPageId !== undefined && (p.rowPageId === null || (p.rowPageId !== undefined && p.rowPageId !== priorLinkedPageId))) {
+                const priorPage = ports.space.getPage(priorLinkedPageId)
+                if (
+                  priorPage !== undefined
+                  && priorPage.spaceId === actor.spaceId
+                  && priorPage.lifecycle !== 'purged'
+                  && !patches.some(patch => patch.id === priorLinkedPageId)
+                ) {
+                  patches.push(dbPatch(priorLinkedPageId, currentLinkedRev(ports, priorPage)))
+                }
+              }
+              return {
+                value: { ...(createdLinkedPageId === undefined ? {} : { createdLinkedPageId }) },
+                patches,
+              }
+            } finally {
+              releaseCreateGuard?.()
             }
           },
           inverse: (outcome) => {
@@ -1627,8 +1806,8 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                   ...(outcome.value.createdLinkedPageId !== undefined
                     ? { rowPageId: null }
                     : input.patch.rowPageId !== undefined
-                      ? { rowPageId: prior.rowPageId ?? null }
-                      : prior.rowPageId === undefined && input.patch.title !== undefined && input.patch.title.trim() === ''
+                      ? { rowPageId: effectivePriorLinkedPageId ?? null }
+                      : effectivePriorLinkedPageId === undefined && input.patch.title !== undefined && input.patch.title.trim() === ''
                         ? { rowPageId: null }
                         : {}),
                   ...(restorePayload === undefined ? {} : { restorePage: restorePayload }),
@@ -1652,8 +1831,14 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
       plan(input, actor) {
         const page = ownDbDoc(ports, input.docId, actor)
         const removeSet = new Set(input.rowIds)
+        const storedPlan = ports.domain.table('doc_db').get(page.id)
         const current = readStoredDocDb(ports, page.id)
-        const { deletedRows: removed } = splitRowsById(current.rows, removeSet)
+        const projectedPlanLinks = resolveRowLinkByIndex(ports, page, current.rows, storedPlan?.unlinkedPageIds)
+        const projectedPlanRows = current.rows.map((row, idx) =>
+          row.rowPageId === undefined && removeSet.has(row.id) && projectedPlanLinks.has(idx)
+            ? { ...row, rowPageId: projectedPlanLinks.get(idx)! }
+            : row)
+        const { deletedRows: removed } = splitRowsById(projectedPlanRows, removeSet)
         if (removed.length === 0) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
         return {
           target: target(page),
@@ -1664,7 +1849,13 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             const latest = stored !== undefined
               ? { views: stored.views, schema: stored.schema, rows: stored.rows }
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
-            const { deletedRows, keptRows: rows } = splitRowsById(latest.rows, removeSet)
+            // Materialize pre-deletion projected rowPageId bindings for rows being deleted so detached snapshots survive.
+            const projectedLinks = resolveRowLinkByIndex(ports, page, latest.rows, stored?.unlinkedPageIds)
+            const projectedRows = latest.rows.map((row, idx) =>
+              row.rowPageId === undefined && removeSet.has(row.id) && projectedLinks.has(idx)
+                ? { ...row, rowPageId: projectedLinks.get(idx)! }
+                : row)
+            const { deletedRows, keptRows: rows } = splitRowsById(projectedRows, removeSet)
             const trashEntries: { readonly id: string; readonly row: DbRowRecord; readonly shouldTrash: boolean; readonly prior: DocTrashRow | undefined }[] = []
             for (const row of deletedRows) {
               if (row.rowPageId === undefined) continue
@@ -1711,43 +1902,12 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               }
               throw error
             }
-            const priorPageSnapshots = new Map<string, {
-              readonly lifecycle: Page['lifecycle']
-              readonly parentId: Page['parentId']
-              readonly previousParentId: Page['previousParentId']
-              readonly trashedAt: Page['trashedAt']
-              readonly updatedAt: Page['updatedAt']
-            }>()
-            for (const entry of trashEntries) {
-              if (!entry.shouldTrash) continue
-              const priorPage = ports.space.getPage(entry.id)
-              if (priorPage !== undefined) {
-                priorPageSnapshots.set(entry.id, {
-                  lifecycle: priorPage.lifecycle,
-                  parentId: priorPage.parentId,
-                  previousParentId: priorPage.previousParentId,
-                  trashedAt: priorPage.trashedAt,
-                  updatedAt: priorPage.updatedAt,
-                })
-              }
-            }
-            const trashedIdsDone: string[] = []
+            const toTrashIds = trashEntries.filter(entry => entry.shouldTrash).map(entry => entry.id)
             try {
-              for (const entry of trashEntries) {
-                if (!entry.shouldTrash) continue
-                await guard(() => ports.space.trashPage(entry.id))
-                trashedIdsDone.push(entry.id)
+              if (toTrashIds.length > 0) {
+                await guard(() => ports.space.trashPages(toTrashIds))
               }
             } catch (error) {
-              for (const id of [...trashedIdsDone].reverse()) {
-                const snap = priorPageSnapshots.get(id)
-                if (snap === undefined) continue
-                try {
-                  await ports.space.restorePageSnapshot(id, snap)
-                } catch (_rollbackError) {
-                  // Best-effort rollback restores exact prior page state and updatedAt.
-                }
-              }
               await ports.domain.transaction((tx) => {
                 if (priorStored !== undefined) tx.table('doc_db').put(page.id, priorStored)
                 else tx.table('doc_db').delete(page.id)
@@ -2031,24 +2191,36 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
               return { value: { pageId: matchedChild.id }, patches: [dbPatch(page.id, rev)] }
             }
-            const created = await guard(() => ports.space.createPage({
-              spaceId: actor.spaceId,
-              title: row.title.trim() || 'Untitled',
-              parentId: page.id,
-              actorId: spaceActorId(ports, actor),
-              requestId: randomUUID(),
-              kind: 'content',
-              bodyKind: 'prose',
-              mediaType: 'text/markdown',
-              text: row.note ? `${row.note}\n` : '',
-            }))
-            const rows = replaceFirstRow(latest.rows, row.id, item => ({ ...item, rowPageId: created.page.id }))
-            const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
-            const pageRev = Math.max(1, Date.parse(created.page.updatedAt))
-            return {
-              value: { pageId: created.page.id },
-              patches: [dbPatch(page.id, rev), dbPatch(created.page.id, pageRev)],
-            }
+            return withInFlightDbChildGuard(ports, actor.spaceId, page.id, async () => {
+              const created = await guard(() => ports.space.createPage({
+                spaceId: actor.spaceId,
+                title: row.title.trim() || 'Untitled',
+                parentId: page.id,
+                actorId: spaceActorId(ports, actor),
+                requestId: randomUUID(),
+                kind: 'content',
+                bodyKind: 'prose',
+                mediaType: 'text/markdown',
+                text: row.note ? `${row.note}\n` : '',
+              }))
+              const rows = replaceFirstRow(latest.rows, row.id, item => ({ ...item, rowPageId: created.page.id }))
+              let rev: number
+              try {
+                rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+              } catch (error) {
+                try {
+                  await ports.space.deletePage(created.page.id)
+                } catch (_rollbackError) {
+                  // Best-effort cleanup removes a newly created row page when doc_db aborts.
+                }
+                throw error
+              }
+              const pageRev = Math.max(1, Date.parse(created.page.updatedAt))
+              return {
+                value: { pageId: created.page.id },
+                patches: [dbPatch(page.id, rev), dbPatch(created.page.id, pageRev)],
+              }
+            })
           },
         }
       },

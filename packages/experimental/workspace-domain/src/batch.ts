@@ -110,7 +110,13 @@ export interface BatchExecutorHost {
     action: string,
     input: JsonValue,
     actor: WorkspaceActor,
-    options: { readonly force: boolean; readonly sessionId?: string; readonly approvedBy?: string; readonly record: boolean },
+    options: {
+      readonly force: boolean
+      readonly sessionId?: string
+      readonly approvedBy?: string
+      readonly record: boolean
+      readonly isUndo?: boolean
+    },
   ): Promise<{ readonly result: ActResult; readonly inverse?: StoredInverse }>
   recordBatchActivity(
     actor: WorkspaceActor,
@@ -176,6 +182,7 @@ export async function executeWorkspaceBatch(
         const undone = await host.runStep(inv.action, inv.input, actor, {
           force: true,
           record: false,
+          isUndo: true,
           ...(options.approvedBy === undefined ? {} : { approvedBy: options.approvedBy }),
         })
         if (undone.result.ok) rolledBack += 1
