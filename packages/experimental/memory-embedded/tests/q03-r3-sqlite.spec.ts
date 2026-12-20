@@ -90,7 +90,6 @@ async function seedObs(
       tool_execution_id: null,
       acl_version: 1,
       retention_policy_id: 'default',
-      retention_status: 'active',
       namespace_log_position: 0,
       original_source_id: `orig_${sessionId}_${String(idx)}`,
       evidence_family_id: `fam_${sessionId}_${String(idx)}`,
