@@ -19,7 +19,7 @@ import {
   EmbeddedMemoryStorage,
   type QualifiedNamespace,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
-import { SessionId } from '@moonweaveai/orsus-session'
+import { SessionId, SessionStore } from '@moonweaveai/orsus-session'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MemoryPipelineServiceAdapter } from '../src/cordis-bridge.ts'
 import { SessionFlushLifecycleController } from '../src/session-flush-lifecycle.ts'
@@ -148,7 +148,7 @@ describe('Q03 R03 memory authority regressions', () => {
         received_at: nowIso,
         time_precision: 'instant',
         time_basis: 'event_timestamp',
-        time_quality: 'high',
+        time_quality: 'client_reported',
         speaker_id: 'system',
         speaker_role: 'system',
         source_kind: 'imported_record',
@@ -190,7 +190,7 @@ describe('Q03 R03 memory authority regressions', () => {
         qualifiers: { trust: 'verified' },
         category: 'space',
         cardinality: 'multiple' as const,
-        epistemic_kind: 'user_stated' as const,
+        epistemic_kind: 'reported_fact' as const,
       },
       relation_to_prior: 'independent' as const,
       valid_from: nowIso,
@@ -401,16 +401,29 @@ describe('Q03 R03 memory authority regressions', () => {
     expect(await storage.getRetainCheckpoint(tenantId, namespace, sessionId)).toBeNull()
 
     const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    const session = ctx.sessions.create(SessionId(sessionId))
     const controller = new SessionFlushLifecycleController({
       idleFlushMs: 0,
       flushDeadlineMs: 2_000,
       maxTrackedSessions: 10,
       executeFlush: async (res, sid, sc) => {
-        await pipeline.flushSession(makePrincipal(tenantId, [namespace], { principalId: res }), {
+        const flushed = await pipeline.flushSession(makePrincipal(tenantId, [namespace], { principalId: res }), {
           namespace,
           session_id: sid,
         })
-        void sc
+        return {
+          scope: sc,
+          sessionId: sid,
+          memcellsCount: flushed.memcells.length,
+          addedFactsCount: flushed.added_facts.length,
+          updatedFactsCount: flushed.updated_facts.length,
+          extendedFactsCount: flushed.extended_facts.length,
+          invalidatedFactsCount: flushed.invalidated_fact_ids.length,
+          unresolvedTransitionCount: flushed.unresolved_transition_count,
+          sessionUnresolvedTransitionCount: flushed.session_unresolved_transition_count,
+          retainProjection: { status: 'complete' },
+        }
       },
       listObservedNamespaces: sid => (sid === sessionId ? [namespace] : []),
       namespaceToScope: () => ({ layer: 'space', id: 'q03-cancel' }),
@@ -418,7 +431,7 @@ describe('Q03 R03 memory authority regressions', () => {
     })
     controller.attach(ctx)
     controller.noteSessionTarget(sessionId, ResidentId('q03-cancel'), { layer: 'space', id: 'q03-cancel' }, true)
-    ctx.emit('session/disposed', { id: SessionId(sessionId) } as Parameters<typeof ctx.emit<'session/disposed'>>[1])
+    ctx.emit('session/disposed', session)
     await controller.dispose()
     await ctx.fiber.dispose()
 
@@ -427,11 +440,15 @@ describe('Q03 R03 memory authority regressions', () => {
 
     // Mixed case: a later non-cancelled observation remains pending while the cancelled one is skipped.
     const mixedPrompts: string[] = []
-    const mixedModel = vi.fn(async (req: { readonly task?: string; readonly system_prompt?: string; readonly user_prompt?: string }) => {
-      mixedPrompts.push(JSON.stringify(req))
-      return { episodes: [], assertions: [], relations: [] }
-    })
-    const mixedPipeline = createTestPipeline({ storage, modelOptions: { customJsonHandler: mixedModel } }).pipeline
+    const mixedPipeline = createTestPipeline({
+      storage,
+      modelOptions: {
+        customJsonHandler: (input) => {
+          mixedPrompts.push(JSON.stringify(input))
+          return { episodes: [], assertions: [], relations: [] }
+        },
+      },
+    }).pipeline
     await mixedPipeline.ingest(principal, {
       namespace,
       session_id: sessionId,
@@ -461,17 +478,21 @@ describe('Q03 R03 memory authority regressions', () => {
     const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-prior' })
     const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
     const capturedPrompts: string[] = []
-    const model = vi.fn(async (req: { readonly task?: string; readonly system_prompt?: string; readonly user_prompt?: string }) => {
-      capturedPrompts.push(JSON.stringify(req))
-      return {
-        episodes: [],
-        facts: [],
-        entities: [],
-        relations: [],
-        actions: [],
-      }
+    const { pipeline } = createTestPipeline({
+      storage,
+      modelOptions: {
+        customJsonHandler: (input) => {
+          capturedPrompts.push(JSON.stringify(input))
+          return {
+            episodes: [],
+            facts: [],
+            entities: [],
+            relations: [],
+            actions: [],
+          }
+        },
+      },
     })
-    const { pipeline } = createTestPipeline({ storage, modelOptions: { customJsonHandler: model } })
     onTestFinished(() => { storage.close() })
 
     const first = await pipeline.ingest(principal, {
