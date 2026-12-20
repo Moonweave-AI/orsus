@@ -6,7 +6,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
-import { AGENT_APPROVAL_SECTION, InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
+import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
 import type { MemberPreferences } from '@moonweaveai/orsus-member-preferences'
@@ -59,6 +59,7 @@ const DAY_MS = 86_400_000
 const PAGE_SIZE = 100
 const WORKSPACE_SCAN_LIMIT = 1000
 const WATCHED_KINDS: ReadonlySet<string> = new Set(['task', 'project', 'block', 'run', 'inbox', 'person', 'proactive'])
+const AGENT_APPROVAL_SECTION = 'resident-lifecycle'
 const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh', 'exec_command', 'write_stdin', 'run_code'])
 const MEDIUM_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'apply_patch', 'web_fetch', 'web_search'])
 

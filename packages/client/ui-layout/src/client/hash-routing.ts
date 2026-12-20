@@ -75,7 +75,7 @@ export function attachHashRouting(options: {
 }): () => void {
   if (typeof window === 'undefined') return () => {}
   let syncingFromHash = false
-  let pendingHashPanel: MainPanelId | null | undefined
+  let pendingHashPanel: MainPanelId | undefined
 
   const applyCurrentHash = (): void => {
     const parsed = parseHashRoute(window.location.hash)
