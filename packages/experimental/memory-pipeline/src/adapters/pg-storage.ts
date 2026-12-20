@@ -3094,7 +3094,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         fence: updated.fence,
         attempts: updated.attempts,
         max_attempts: updated.maxAttempts,
-        last_error: updated.lastError,
+        ...(updated.lastError === null ? {} : { last_error: updated.lastError }),
         created_at: updated.createdAt.toISOString(),
         updated_at: updated.updatedAt.toISOString(),
       }
