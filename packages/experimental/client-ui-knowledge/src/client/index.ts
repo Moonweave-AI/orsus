@@ -151,7 +151,7 @@ export async function apply(ctx: Context): Promise<void> {
   const t = ctx.locale.bind(NS)
   const reads = createEngineReads()
   const withReads = (child: ReactElement): ReactElement => createElement(EngineReadsContext.Provider, { value: reads }, child)
-  ctx.effect(() => reads.reset, 'client-ui-knowledge: engine status')
+  ctx.effect(() => () => { reads.reset() }, 'client-ui-knowledge: engine status')
   ctx.inject(['remote.knowledgePage'], (scope) => {
     const knowledgePage = scope.remote.knowledgePage
     let active = true

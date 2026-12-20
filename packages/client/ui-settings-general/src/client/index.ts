@@ -442,6 +442,24 @@ export function apply(ctx: ClientContext): void {
       ctx.layout.selectPanel(settingsPanel)
     }
     openFromPalette = openPage
+    const syncSectionFromHash = (): void => {
+      const normalized = window.location.hash.split('?')[0]?.trim().toLowerCase() ?? ''
+      if (normalized === '#/computer' || normalized.startsWith('#/computer/')) {
+        shellInstance.actions.select('computer-use')
+        return
+      }
+      if (normalized.startsWith('#/settings/')) {
+        const section = normalized.slice('#/settings/'.length).split('/')[0]?.trim() ?? ''
+        if (section !== '') shellInstance.actions.select(section)
+      }
+    }
+    const disposeSectionHash = (): void => {
+      if (typeof window !== 'undefined') window.removeEventListener('hashchange', syncSectionFromHash)
+    }
+    if (typeof window !== 'undefined') {
+      syncSectionFromHash()
+      window.addEventListener('hashchange', syncSectionFromHash)
+    }
     const withdrawNavigation = ctx.effect(
       () => ctx.provide('settingsNavigation', { openSection: (id: string) => { openPage(id) } }),
       'ui-settings-general: settings navigation')
@@ -505,7 +523,7 @@ export function apply(ctx: ClientContext): void {
     return () => {
       if (openFromPalette === openPage) openFromPalette = undefined
       void withdrawNavigation()
-      disposeJump(); disposeJumpHelp(); disposeCommand(); disposeSlot()
+      disposeSectionHash(); disposeJump(); disposeJumpHelp(); disposeCommand(); disposeSlot()
     }
   })
 

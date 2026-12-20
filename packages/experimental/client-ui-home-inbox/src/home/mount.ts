@@ -879,6 +879,7 @@ export function registerHome(ctx: ClientContext, changes?: EventTarget): void {
       if (current === undefined) return
       pending = false
       if (!current.blank) return
+      if (typeof window !== 'undefined' && /^#\/session(?:\/|\?|$)/i.test(window.location.hash.trim())) return
       // Retaining mainView fires before the Workspace commits its restored selection.
       queueMicrotask(() => {
         if (disposed || panels.getSnapshot().activePanelId !== null) return

@@ -116,6 +116,11 @@ describe('hash-routing', () => {
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     expect(active).toBeNull()
     expect(window.location.hash).toBe('#/session')
+
+    window.history.replaceState(null, '', '#/computer')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(active).toBe('settings')
+    expect(hashForPanel('settings' as MainPanelId)).toBe('#/settings')
     hashRouting.dispose()
   })
 })

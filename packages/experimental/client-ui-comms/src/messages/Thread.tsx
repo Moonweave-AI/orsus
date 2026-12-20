@@ -93,34 +93,38 @@ export function ThreadHeader({
   const peerKind = peer === undefined ? undefined : dir.person(peer)?.kind
   return (
     <header className={css.th}>
-      {onOpenRail !== undefined && (
-        <span className={css.railToggle}>
-          <IconButton icon={IconPanelLeftOutlineRegular} label={t('openConversations')} onClick={onOpenRail} />
-        </span>
-      )}
-      <span className={css.thFace}><ConvFace group={group} dir={dir} self={self} large /></span>
-      <div className={`${css.grow} ${css.col}`} style={{ gap: 1 }}>
-        <div className={css.ttl}>
-          <span className={css.trunc}>{name}</span>{peerKind === 'agent' && <Badge v="outline">{t('agent')}</Badge>}
-        </div>
-        <div className={`${css.sub} ${css.trunc}`}>
-          {group.kind === 'group'
-            ? t('membersLeads', { length: group.members.length, p2: dir.name(leadOf(group)) })
-            : peerKind === 'human' ? t('member') : t('agent')}
+      <div className={css.thLead}>
+        {onOpenRail !== undefined && (
+          <span className={css.railToggle}>
+            <IconButton icon={IconPanelLeftOutlineRegular} label={t('openConversations')} onClick={onOpenRail} />
+          </span>
+        )}
+        <span className={css.thFace}><ConvFace group={group} dir={dir} self={self} large /></span>
+        <div className={`${css.grow} ${css.col}`} style={{ gap: 1 }}>
+          <div className={css.ttl}>
+            <span className={css.trunc}>{name}</span>{peerKind === 'agent' && <Badge v="outline">{t('agent')}</Badge>}
+          </div>
+          <div className={`${css.sub} ${css.trunc}`}>
+            {group.kind === 'group'
+              ? t('membersLeads', { length: group.members.length, p2: dir.name(leadOf(group)) })
+              : peerKind === 'human' ? t('member') : t('agent')}
+          </div>
         </div>
       </div>
-      {permissionControl}
-      {pinned > 0 && (
-        <button type="button" className={css.pinsBtn} onClick={onPins} aria-label={t('pinned2', { pinned })}>
-          <IconPinOutlineRegular size={12} />{t('pinned2', { pinned })}
-        </button>
-      )}
-      <span data-comms-search-trigger="">
-        <IconButton icon={IconSearchOutlineRegular} label={t('searchThisConversation')} pressed={searchOpen} onClick={onSearch} />
-      </span>
-      {onEscalate !== undefined && <IconButton icon={SquareTerminalIcon} label={t('openAsWorkSession')} onClick={onEscalate} />}
-      <IconButton icon={IconSlidersTwoOutlineRegular} label={t('settings')} onClick={onSettings} />
-      <IconButton icon={PanelRightIcon} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
+      <div className={css.thActions}>
+        {permissionControl}
+        {pinned > 0 && (
+          <button type="button" className={css.pinsBtn} onClick={onPins} aria-label={t('pinned2', { pinned })}>
+            <IconPinOutlineRegular size={12} />{t('pinned2', { pinned })}
+          </button>
+        )}
+        <span data-comms-search-trigger="">
+          <IconButton icon={IconSearchOutlineRegular} label={t('searchThisConversation')} pressed={searchOpen} onClick={onSearch} />
+        </span>
+        {onEscalate !== undefined && <IconButton icon={SquareTerminalIcon} label={t('openAsWorkSession')} onClick={onEscalate} />}
+        <IconButton icon={IconSlidersTwoOutlineRegular} label={t('settings')} onClick={onSettings} />
+        <IconButton icon={PanelRightIcon} label={t('details')} pressed={detailsOpen} onClick={onDetails} />
+      </div>
     </header>
   )
 }

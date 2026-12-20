@@ -370,6 +370,19 @@ describe('home shell commands', () => {
       expect(await landed(shell)).toBe(1)
     })
 
+    it('stays put when the URL explicitly targets #/session', async () => {
+      const prevHash = window.location.hash
+      window.history.replaceState(null, '', '#/session')
+      try {
+        const shell = shellServices()
+        await setup(false, shell.services())
+        act(() => { shell.sessions.set({ byId: { s1: blank(1) } }) })
+        expect(await landed(shell)).toBe(0)
+      } finally {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${prevHash}`)
+      }
+    })
+
     it.each([
       ['the Session has content', (shell: ReturnType<typeof shellServices>) => {
         shell.sessions.set({ byId: { s1: blank(1, false) } })

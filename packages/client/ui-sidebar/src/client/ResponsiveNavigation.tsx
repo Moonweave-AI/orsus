@@ -24,11 +24,12 @@ export function ResponsiveNavigation({ mobile, open, openDrawer, usePanelInfo, u
         const panel = panels.find(candidate => candidate.id === id)
         if (panel === undefined) return null
         const active = panel.id === activeId
+        const tabLabel = panel.id === 'work-projects' ? t('tab.workProjects') : panel.label
         return (
-          <button key={panel.id} type="button" className={css.tab} aria-current={active ? 'page' : undefined}
+          <button key={panel.id} type="button" className={css.tab} aria-label={panel.label} aria-current={active ? 'page' : undefined}
             onClick={() => { selectPanel(panel.id) }}>
             {renderSlot('sidebar.panellist', { size: 20, active }, { only: panel.id })}
-            <span>{panel.label}</span>
+            <span>{tabLabel}</span>
           </button>
         )
       })}
