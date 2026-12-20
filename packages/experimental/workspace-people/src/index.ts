@@ -38,6 +38,7 @@ import {
 import {
   inspectInternetExtension, installUniversalExtension, normalizeSkillMarkdown, parseMcpServersPayload,
   registerExtensionNormalizer, sanitizeServerName,
+  type ExtensionHostLifecycle,
   type ExtensionInspectionResult, type InstalledMcpServerReceipt, type InstalledSkillReceipt,
   type NormalizedExtensionTrack, type NormalizedMcpServerPlan, type NormalizedSkillPlan,
   type NormalizerOptions, type UniversalInstallInput, type UniversalInstallResult,
@@ -175,10 +176,20 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         })
       })
     }
+    const extensionLifecycle: ExtensionHostLifecycle = {
+      activeInstalls: new Set(),
+      disposed: false,
+    }
     yield () => {
       closed = true
+      extensionLifecycle.disposed = true
       pendingInboxAgents.clear()
-      return inboxSyncChain.then(() => domain.close())
+      const drainExtensions = async (): Promise<void> => {
+        while (extensionLifecycle.activeInstalls.size > 0) {
+          await Promise.allSettled([...extensionLifecycle.activeInstalls])
+        }
+      }
+      return Promise.allSettled([inboxSyncChain, drainExtensions()]).then(() => domain.close())
     }
     yield registerPeople(ctx, domain, config, plugins, inFlightPersons)
     yield registerAutonomy(ctx, domain, config.defaultAutonomy, plugins, inFlightPersons)
@@ -187,7 +198,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield registerThemes(env)
     yield registerPlugins(env, plugins)
     yield registerSkills(env, skills, skillRegistrar)
-    yield registerExtensionNormalizer(env, plugins, skillRegistrar, skills)
+    yield registerExtensionNormalizer(env, plugins, skillRegistrar, skills, {}, extensionLifecycle)
     yield registerPurge(env)
     yield registerCredentials(env, plugins)
     const inboxItemAgentId = (
