@@ -27,4 +27,19 @@ describe('offline brand font', () => {
     expect(manifest.files).toContain('lib/styles')
     expect(manifest.exports['./brand-font.css']).toBe('./lib/styles/brand-font.css')
   })
+
+  it('bundles offline JetBrains Mono Variable WOFF2 subsets and SIL OFL 1.1 license', () => {
+    const css = readFileSync(new URL('../src/styles/brand-font.css', import.meta.url), 'utf8')
+    expect(css).toContain("font-family: 'JetBrains Mono Variable'")
+    expect(css).toContain("font-family: 'JetBrains Mono'")
+    expect(css).toContain('font-weight: 100 800')
+    expect(css).not.toMatch(/url\(["']?https?:\/\//i)
+    for (const file of ['jetbrains-mono-latin.woff2', 'jetbrains-mono-latin-ext.woff2']) {
+      expect(css).toContain(`url(./${file})`)
+      const font = readFileSync(new URL(`../src/styles/${file}`, import.meta.url))
+      expect(font.readUInt32BE(0)).toBe(0x774f4632)
+    }
+    const license = readFileSync(new URL('../src/styles/JetBrainsMono-OFL.txt', import.meta.url), 'utf8')
+    expect(license).toContain('SIL OPEN FONT LICENSE Version 1.1')
+  })
 })
