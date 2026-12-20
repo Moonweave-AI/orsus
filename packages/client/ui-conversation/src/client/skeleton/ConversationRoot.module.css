@@ -13,7 +13,7 @@
   align-items: center;
   flex: none;
   box-sizing: border-box;
-  min-height: 44px;
+  min-height: var(--dsw-topbar-h, 54px);
   padding: 0 calc(12px + var(--dsw-frame-trailing-clearance, 0px)) 0 20px;
   border-bottom: 1px solid var(--dsw-border-subtle);
   background: var(--dsw-bg-surface);
@@ -24,7 +24,7 @@
 }
 
 :global([data-platform='darwin']) :global([data-drawer]) .header {
-  min-height: 44px;
+  min-height: var(--dsw-topbar-h, 54px);
 }
 
 /* Blank Sessions retain navigation controls without conversation title or tabs. */
@@ -276,6 +276,7 @@ button.sessionState {
   display: flex;
   flex: none;
   align-items: center;
+  min-height: 30px;
   gap: 8px;
 }
 
@@ -283,6 +284,7 @@ button.sessionState {
   display: flex;
   flex: none;
   align-items: center;
+  min-height: 30px;
   gap: 8px;
   margin-left: 20px;
 }
@@ -295,6 +297,7 @@ button.sessionState {
   display: flex;
   flex: none;
   align-items: center;
+  min-height: 30px;
   margin-left: 8px;
 }
 

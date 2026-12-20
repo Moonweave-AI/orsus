@@ -1,5 +1,5 @@
 /* The Environment tab: unified control plane, toolbar, live stream surface, and virtual cursor overlay. */
-.tab { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
+.tab { container-type: inline-size; display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); }
 .controlPlane { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
 .targetRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .targetChip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -86,7 +86,8 @@
   max-width: calc(100% - 16px);
   box-sizing: border-box;
   padding: 6px 6px 6px 14px;
-  border-radius: 24px;
+  border-radius: 22px;
+  corner-shape: round;
   background: var(--dsw-bg-raised);
   border: 1px solid var(--dsw-alias-border-l3);
 }
@@ -130,21 +131,21 @@
 .cursorFrame { position: absolute; pointer-events: none; z-index: 4; }
 .cursorLayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
 .cursorTrajectory { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cursorHighlight { position: absolute; border-radius: 6px; border: 1px dashed color-mix(in srgb, var(--dsw-accent-fg) 55%, transparent); background: color-mix(in srgb, var(--dsw-accent-fg) 10%, transparent); transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out; }
+.cursorHighlight { position: absolute; border-radius: 6px; border: 1px dashed color-mix(in srgb, var(--dsw-accent-text) 55%, transparent); background: color-mix(in srgb, var(--dsw-accent-text) 10%, transparent); transition: left 140ms ease-out, top 140ms ease-out, width 140ms ease-out, height 140ms ease-out; }
 .cursorCornerTL, .cursorCornerTR, .cursorCornerBL, .cursorCornerBR { position: absolute; width: 8px; height: 8px; border-color: var(--dsw-accent); border-style: solid; border-width: 0; }
 .cursorCornerTL { top: -2px; left: -2px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 3px; }
 .cursorCornerTR { top: -2px; right: -2px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 3px; }
 .cursorCornerBL { bottom: -2px; left: -2px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 3px; }
 .cursorCornerBR { bottom: -2px; right: -2px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 3px; }
-.cursorTargetPill { position: absolute; left: 0; bottom: calc(100% + 4px); display: inline-flex; align-items: center; max-width: 220px; padding: 1px 6px; border-radius: 4px; border: 0.5px solid var(--dsw-accent-fg); background: var(--dsw-alias-bg-elevated); color: var(--dsw-alias-label-primary); font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cursorTargetPill { position: absolute; left: 0; bottom: calc(100% + 4px); display: inline-flex; align-items: center; max-width: 220px; padding: 1px 6px; border-radius: 4px; border: 0.5px solid var(--dsw-accent-text); background: var(--dsw-alias-bg-elevated); color: var(--dsw-alias-label-primary); font-size: 10px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cursorTargetInline { color: var(--dsw-alias-label-secondary); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cursorAnchor { position: absolute; transform: translate3d(0, 0, 0); transition: left 140ms cubic-bezier(0.22, 1, 0.36, 1), top 140ms cubic-bezier(0.22, 1, 0.36, 1); will-change: left, top, transform; }
-.cursorSvg { display: block; color: var(--dsw-accent-fg); }
-.cursorRipple { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; corner-shape: round; border: 2px solid var(--dsw-accent-fg); animation: cursorRipple 420ms ease-out forwards; }
-.cursorBadge { position: absolute; left: 16px; top: 14px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-accent-fg); background: var(--dsw-alias-bg-elevated); color: var(--dsw-alias-label-primary); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.cursorSvg { display: block; color: var(--dsw-accent-text); }
+.cursorRipple { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; corner-shape: round; border: 2px solid var(--dsw-accent-text); animation: cursorRipple 420ms ease-out forwards; }
+.cursorBadge { position: absolute; left: 16px; top: 14px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-accent-text); background: var(--dsw-alias-bg-elevated); color: var(--dsw-alias-label-primary); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .cursorAgent { color: var(--dsw-alias-label-primary); }
 .cursorSep { color: var(--dsw-alias-label-tertiary); }
-.cursorStatus { color: var(--dsw-accent-fg); }
+.cursorStatus { color: var(--dsw-accent-text); }
 .cursorTier { padding: 0 4px; border-radius: 4px; background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-secondary); font-size: 10px; }
 
 @keyframes cursorRipple {
@@ -191,11 +192,11 @@
 .targetPillWrap { position: relative; display: inline-flex; align-items: center; -webkit-app-region: no-drag; }
 .targetPillButton { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; -webkit-app-region: no-drag; }
 .targetPillButton:hover { border-color: var(--dsw-accent); }
-.targetPillButton[data-target-kind='ssh'] { border-color: color-mix(in srgb, var(--dsw-accent-fg) 60%, transparent); }
+.targetPillButton[data-target-kind='ssh'] { border-color: color-mix(in srgb, var(--dsw-accent-text) 60%, transparent); }
 .targetPillButton[data-target-kind='container'] { border-color: color-mix(in srgb, var(--dsw-ok-fg) 60%, transparent); }
 .targetPillButton[data-placement='composer'] { height: 26px; padding: 0 9px; font-size: 12px; }
 .targetPillLabel { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.targetPillMenu { position: fixed; z-index: 70; width: 284px; max-height: min(440px, calc(100vh - 32px)); padding: 6px; display: flex; flex-direction: column; gap: 2px; -webkit-app-region: no-drag; }
+.targetPillMenu { position: fixed; z-index: 70; width: 264px; max-width: calc(100vw - 24px); max-height: min(440px, calc(100vh - 32px)); padding: 6px; display: flex; flex-direction: column; gap: 2px; -webkit-app-region: no-drag; }
 .targetPillSearchWrap { position: relative; display: flex; align-items: center; padding: 2px 2px 6px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); margin-bottom: 2px; }
 .targetPillSearchIcon { position: absolute; inset-inline-start: 10px; color: var(--dsw-alias-label-tertiary); pointer-events: none; }
 .targetPillSearchInput { width: 100%; height: 28px; padding-inline-start: 28px; padding-inline-end: 8px; border-radius: 6px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-subtle); color: var(--dsw-alias-label-primary); font-size: 12px; outline: none; }
@@ -436,7 +437,7 @@
 .recordedStepShell { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-subtle); }
 .recordedStepHead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .recordedStepMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; flex: 1; }
-.recordedStepTag { padding: 2px 7px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-accent-fg); color: var(--dsw-accent-fg); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.recordedStepTag { padding: 2px 7px; border-radius: 999px; corner-shape: round; border: 0.5px solid var(--dsw-accent-text); color: var(--dsw-accent-text); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .recordedStepCaption { font-size: 12px; color: var(--dsw-alias-label-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recordedStepPreview { display: flex; align-items: center; justify-content: center; max-height: 220px; overflow: hidden; border-radius: 8px; border: 0.5px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
 .recordedStepImage { display: block; max-width: 100%; max-height: 220px; object-fit: contain; }
@@ -449,6 +450,19 @@
 
 @media (prefers-reduced-motion: reduce) {
   .deskTileWrap { transition: none; }
+}
+
+@container (max-width: 480px) {
+  .controlPlane { padding: 6px 8px; }
+  .toolbar { padding: 6px 8px; }
+  .controlBar { width: calc(100% - 16px); border-radius: 18px; padding: 6px 8px; justify-content: space-between; }
+  .controlBarActions { width: 100%; justify-content: flex-end; }
+  .toggle { min-height: 36px; }
+  .stepInBanner { flex-direction: column; align-items: stretch; }
+  .stepInActions { justify-content: flex-end; }
+  .sshStepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settingsSelect { max-width: 100%; width: 100%; }
+  .settingsMirrorRow { max-width: 100%; width: 100%; }
 }
 
 @media (max-width: 480px) {
