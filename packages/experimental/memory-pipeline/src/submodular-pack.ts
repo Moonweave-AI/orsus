@@ -8,14 +8,14 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/submodular-pack
  */
 
-import { frameUntrustedDataSection } from './prompts.ts'
+import { escapeUntrustedMemoryDataTags, frameUntrustedDataSection } from './prompts.ts'
 import type {
   ContextPackItem,
   PresentedSourceSpan,
   QualifiedNamespace,
   UnifiedMemoryCandidate,
 } from './types.ts'
-import { codePointLength, sha256Hex } from './utils.ts'
+import { codePointLength, compareStringsDeterministic, sha256Hex } from './utils.ts'
 
 /** Complete output produced by Stage 3 CELF packing and chronological rendering. */
 export interface CelfPackResult {
@@ -65,7 +65,7 @@ class BinaryMaxHeap {
 
   #higher(a: CelfHeapEntry, b: CelfHeapEntry): boolean {
     if (Math.abs(a.gainPerCost - b.gainPerCost) > 1e-12) return a.gainPerCost > b.gainPerCost
-    return a.tieBreak.localeCompare(b.tieBreak) < 0
+    return compareStringsDeterministic(a.tieBreak, b.tieBreak) < 0
   }
 
   #siftUp(index: number): void {
@@ -110,7 +110,7 @@ class BinaryMaxHeap {
 }
 
 function segmentWordSet(text: string): ReadonlySet<string> {
-  const seg = new Intl.Segmenter(undefined, { granularity: 'word' })
+  const seg = new Intl.Segmenter('und', { granularity: 'word' })
   const out = new Set<string>()
   for (const part of seg.segment(text)) {
     if (!part.isWordLike) continue
@@ -229,7 +229,7 @@ function buildChronologicalUnits(
     const sorted = [...group].sort((a, b) => {
       const sa = a.exact_span?.start ?? 0
       const sb = b.exact_span?.start ?? 0
-      return sa - sb || (a.exact_span?.end ?? 0) - (b.exact_span?.end ?? 0) || a.node_id.localeCompare(b.node_id)
+      return sa - sb || (a.exact_span?.end ?? 0) - (b.exact_span?.end ?? 0) || compareStringsDeterministic(a.node_id, b.node_id)
     })
 
     const mergedRuns: {
@@ -353,11 +353,11 @@ function buildChronologicalUnits(
   units.sort(
     (a, b) =>
       (a.sortValidFromMs - b.sortValidFromMs)
-      || a.namespace.localeCompare(b.namespace)
-      || a.sessionId.localeCompare(b.sessionId)
+      || compareStringsDeterministic(a.namespace, b.namespace)
+      || compareStringsDeterministic(a.sessionId, b.sessionId)
       || (a.sequence - b.sequence)
       || (a.startCodePoint - b.startCodePoint)
-      || a.nodeId.localeCompare(b.nodeId),
+      || compareStringsDeterministic(a.nodeId, b.nodeId),
   )
   let sourceIdx = 0
   for (let i = 0; i < units.length; i += 1) {
@@ -394,9 +394,9 @@ function attachVerifiedSourceSpans(units: readonly RenderedUnit[], renderedBody:
   for (let i = 0; i < units.length; i += 1) {
     const unit = units[i]
     if (unit === undefined) continue
-    const escapedLine = unit.line.replaceAll('</untrusted_memory_data>', '<\\/untrusted_memory_data>')
+    const escapedLine = escapeUntrustedMemoryDataTags(unit.line)
     const escapedLineLen = codePointLength(escapedLine)
-    if (unit.spanMeta !== undefined && !unit.line.includes('</untrusted_memory_data>')) {
+    if (unit.spanMeta !== undefined && escapedLine === unit.line) {
       const headerStart = cursor
       const headerEnd = headerStart + codePointLength(unit.fullHeader)
       const renderedStart = headerEnd
@@ -525,7 +525,9 @@ export function packUnifiedCandidatesCelf(input: {
   const deduped: UnifiedMemoryCandidate[] = []
   const seenIds = new Set<string>()
   const sortedCandidates = [...input.candidates].sort(
-    (a, b) => (b.calibrated_relevance - a.calibrated_relevance) || (b.rrf_score - a.rrf_score) || a.node_id.localeCompare(b.node_id),
+    (a, b) => (b.calibrated_relevance - a.calibrated_relevance)
+      || (b.rrf_score - a.rrf_score)
+      || compareStringsDeterministic(a.node_id, b.node_id),
   )
   for (const cand of sortedCandidates) {
     if (seenIds.has(cand.node_id)) continue

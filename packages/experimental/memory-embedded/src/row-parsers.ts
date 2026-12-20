@@ -497,6 +497,8 @@ export function parseTombstoneTargetType(value: unknown): DurableEmbeddedTombsto
     case 'trajectory':
     case 'memcell':
     case 'mental_model':
+    case 'v9_episode':
+    case 'v9_synthesis':
       return value
     default:
       throw new EmbeddedMemoryError('VALIDATION_FAILED', `Unknown persisted tombstone target_type "${String(value)}"`)

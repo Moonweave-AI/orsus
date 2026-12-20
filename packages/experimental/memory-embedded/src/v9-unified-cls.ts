@@ -54,6 +54,7 @@ import {
   type V9RelationTriple,
   type V9SynthesisRecord,
   type V9TemporalWindow,
+  type V9TrustLevel,
   type V9UnifiedBm25SearchInput,
   type V9UnifiedDenseSearchInput,
   type V9UnifiedStorageHit,
@@ -160,6 +161,7 @@ CREATE TABLE IF NOT EXISTS v9_syntheses (
   support_groups_json  TEXT NOT NULL,
   dirty                INTEGER NOT NULL DEFAULT 0 CHECK (dirty IN (0, 1)),
   retention_status     TEXT NOT NULL DEFAULT 'active' CHECK (retention_status IN ('active', 'archived', 'tombstoned', 'purged')),
+  trust                TEXT NOT NULL DEFAULT 'untrusted' CHECK (trust IN ('verified', 'internal', 'untrusted')),
   PRIMARY KEY (tenant_id, synthesis_id, revision)
 ) STRICT;
 
@@ -305,6 +307,55 @@ function parseStringArray(raw: unknown): readonly string[] {
 function parseRetentionStatus(raw: unknown): RetentionStatus {
   if (raw === 'active' || raw === 'archived' || raw === 'tombstoned' || raw === 'purged') return raw
   return 'active'
+}
+
+function parseV9Trust(raw: unknown): V9TrustLevel {
+  if (raw === 'verified' || raw === 'internal' || raw === 'untrusted') return raw
+  return 'untrusted'
+}
+
+function resolveObservationTrustInTx(
+  db: DatabaseSync,
+  tenantId: string,
+  namespace: QualifiedNamespace,
+  groups: readonly (readonly SourceRef[])[],
+): V9TrustLevel {
+  const obsIds = [...new Set(groups.flatMap(group => group.map(ref => ref.observation_id)))]
+  if (obsIds.length === 0) return 'untrusted'
+  const ph = sqlPlaceholders(obsIds.length)
+  const rows = queryAllRows(
+    db,
+    `SELECT observation_id, speaker_role, metadata_json FROM observations
+     WHERE tenant_id = ? AND namespace = ? AND observation_id IN (${ph})`,
+    tenantId,
+    namespace,
+    ...obsIds,
+  )
+  if (rows.length !== obsIds.length) return 'untrusted'
+  let hasInternal = false
+  for (const row of rows) {
+    let metaTrust: unknown
+    const rawMeta = row['metadata_json']
+    if (typeof rawMeta === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(rawMeta)
+        if (isPlainRecord(parsed)) metaTrust = parsed['trust']
+      } catch (_err) {
+        // Malformed metadata fails closed to untrusted.
+        return 'untrusted'
+      }
+    }
+    if (metaTrust === 'untrusted') return 'untrusted'
+    if (metaTrust === 'internal') {
+      hasInternal = true
+      continue
+    }
+    if (metaTrust === 'verified') continue
+    const role = colString(row['speaker_role'])
+    if (role === 'external' || role === 'tool') return 'untrusted'
+    hasInternal = true
+  }
+  return hasInternal ? 'internal' : 'verified'
 }
 
 function factSupportGroupsFromRefs(refs: readonly SourceRef[]): readonly (readonly SourceRef[])[] {
@@ -1364,6 +1415,7 @@ function buildL3Hit(
     embedding: preloadedVector ?? loadEmbeddingVectorInTx(db, tenantId, spaceId, 'synthesis', synthesisId, revision),
     raw_score: rawScore,
     rank: 0,
+    trust: parseV9Trust(row['trust']),
   }
 }
 
@@ -1379,7 +1431,7 @@ function isObjectTombstonedInTx(db: DatabaseSync, tenantId: string, namespace: s
 }
 
 function finalizeRankedHits(hits: V9UnifiedStorageHit[], limit: number): readonly V9UnifiedStorageHit[] {
-  hits.sort((a, b) => (b.raw_score - a.raw_score) || a.node_id.localeCompare(b.node_id))
+  hits.sort((a, b) => (b.raw_score - a.raw_score) || (a.node_id < b.node_id ? -1 : a.node_id > b.node_id ? 1 : 0))
   return hits.slice(0, limit).map((hit, idx) => ({ ...hit, rank: idx + 1 }))
 }
 
@@ -1522,7 +1574,7 @@ export function searchUnifiedDenseInTx(
        FROM v9_synthesis_embeddings se
        JOIN v9_syntheses s ON s.tenant_id = se.tenant_id AND s.synthesis_id = se.synthesis_id AND s.revision = se.revision
        WHERE se.tenant_id = ? AND se.embedding_space_id = ? AND se.namespace IN (${nsPh})
-         AND se.dimensions = ? AND s.retention_status = 'active' AND s.is_latest = 1
+         AND se.dimensions = ? AND s.retention_status = 'active' AND s.is_latest = 1 AND s.dirty = 0
          AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)`,
       input.tenant_id,
       input.embedding_space_id,
@@ -1654,10 +1706,14 @@ export function searchUnifiedBm25InTx(
               f.supersedes_fact_ids_json, f.extends_fact_ids_json, f.record_json, (-bm25(memory_fts)) AS score
        FROM memory_fts
        JOIN fact_versions f ON f.tenant_id = memory_fts.tenant_id AND f.fact_id = memory_fts.object_id AND f.revision = CAST(memory_fts.revision AS INTEGER)
-       WHERE memory_fts MATCH ? AND memory_fts.object_kind = 'fact' AND f.tenant_id = ? AND f.namespace IN (${nsPh})
+       WHERE memory_fts MATCH ? AND memory_fts.object_kind = 'fact'
+         AND memory_fts.tenant_id = ? AND memory_fts.namespace IN (${nsPh})
+         AND f.tenant_id = ? AND f.namespace IN (${nsPh})
          AND f.retention_status = 'active' AND f.epistemic_status <> 'invalidated'
        ORDER BY score DESC LIMIT ?`,
       matchQuery,
+      input.tenant_id,
+      ...input.namespaces,
       input.tenant_id,
       ...input.namespaces,
       perScaleLimit,
@@ -1691,7 +1747,7 @@ export function searchUnifiedBm25InTx(
        FROM v9_syntheses_fts
        JOIN v9_syntheses s ON s.tenant_id = v9_syntheses_fts.tenant_id AND s.synthesis_id = v9_syntheses_fts.synthesis_id AND s.revision = v9_syntheses_fts.revision
        WHERE v9_syntheses_fts MATCH ? AND s.tenant_id = ? AND s.namespace IN (${nsPh})
-         AND s.retention_status = 'active' AND s.is_latest = 1
+         AND s.retention_status = 'active' AND s.is_latest = 1 AND s.dirty = 0
          AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
        ORDER BY score DESC LIMIT ?`,
       scopedMatch,
@@ -1831,7 +1887,7 @@ export function searchUnifiedTemporalInTx(
     const rows = queryAllRows(
       db,
       `SELECT * FROM v9_syntheses
-       WHERE tenant_id = ? AND namespace IN (${nsPh}) AND retention_status = 'active' AND is_latest = 1
+       WHERE tenant_id = ? AND namespace IN (${nsPh}) AND retention_status = 'active' AND is_latest = 1 AND dirty = 0
          AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id)`,
       input.tenant_id,
       ...input.namespaces,
@@ -2020,6 +2076,7 @@ export function listActiveGraphForConsolidationInTx(
       community_key: colNullableString(row['community_key']),
       retention_status: parseRetentionStatus(row['retention_status']),
       content_sha256: colString(row['content_sha256']),
+      trust: resolveObservationTrustInTx(db, tenantId, namespace, groups),
     })
   }
 
@@ -2033,10 +2090,23 @@ export function listActiveGraphForConsolidationInTx(
     namespace,
   )
   const facts: FactVersionRecord[] = []
+  const factTrust: Record<string, V9TrustLevel> = {}
   for (const row of factRows) {
     const fact = parseJsonGuarded(row['record_json'], 'fact_versions.record_json', isFactVersionRecord)
     if (isObjectTombstonedInTx(db, tenantId, namespace, [fact.fact_id])) continue
+    const refIds = fact.source_refs.flatMap(ref => (
+      ref.original_source_id === undefined
+        ? [ref.observation_id]
+        : [ref.observation_id, ref.original_source_id]
+    ))
+    if (refIds.length > 0 && isObjectTombstonedInTx(db, tenantId, namespace, refIds)) continue
     facts.push(fact)
+    factTrust[`${fact.fact_id}:v${String(fact.revision)}`] = resolveObservationTrustInTx(
+      db,
+      tenantId,
+      namespace,
+      fact.source_refs.length > 0 ? [fact.source_refs] : [],
+    )
   }
 
   const incRows = queryAllRows(
@@ -2070,6 +2140,7 @@ export function listActiveGraphForConsolidationInTx(
     log_position: logPosition,
     episodes,
     facts,
+    fact_trust: factTrust,
     incidences,
     existing_syntheses: existingSyntheses,
   }
@@ -2127,6 +2198,7 @@ export function listV9SynthesesInTx(
     support_groups: parseSupportGroups(row['support_groups_json']),
     dirty: colNumber(row['dirty'], 0) === 1,
     retention_status: parseRetentionStatus(row['retention_status']),
+    trust: parseV9Trust(row['trust']),
   }))
 }
 
@@ -2168,7 +2240,17 @@ export function upsertV9SynthesisInTx(
     input.community_key,
   )
   const synthesisId = prev === undefined ? input.synthesis_id : colString(prev['synthesis_id'])
-  const nextRevision = prev === undefined ? 1 : colNumber(prev['revision'], 0) + 1
+  const maxRevRow = prev !== undefined
+    ? prev
+    : queryOneRow(
+      db,
+      `SELECT MAX(revision) AS revision FROM v9_syntheses
+       WHERE tenant_id = ? AND synthesis_id = ?`,
+      input.tenant_id,
+      synthesisId,
+    )
+  const priorMax = maxRevRow === undefined || maxRevRow['revision'] === null ? 0 : colNumber(maxRevRow['revision'], 0)
+  const nextRevision = priorMax + 1
   if (prev !== undefined) {
     db.prepare(
       `UPDATE v9_syntheses
@@ -2177,6 +2259,7 @@ export function upsertV9SynthesisInTx(
     ).run(input.now_iso, input.tenant_id, synthesisId, colNumber(prev['revision'], 1))
   }
 
+  const trust = parseV9Trust(input.trust)
   const record: V9SynthesisRecord = {
     synthesis_id: synthesisId,
     tenant_id: input.tenant_id,
@@ -2192,13 +2275,14 @@ export function upsertV9SynthesisInTx(
     support_groups: input.support_groups,
     dirty: false,
     retention_status: 'active',
+    trust,
   }
   db.prepare(
     `INSERT INTO v9_syntheses (
        synthesis_id, tenant_id, namespace, community_key, revision, is_latest,
        valid_from, valid_to, recorded_from, recorded_to, covered_log_position,
-       summary_text, support_groups_json, dirty, retention_status
-     ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, NULL, ?, ?, ?, 0, 'active')`,
+       summary_text, support_groups_json, dirty, retention_status, trust
+     ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, NULL, ?, ?, ?, 0, 'active', ?)`,
   ).run(
     record.synthesis_id,
     record.tenant_id,
@@ -2211,6 +2295,7 @@ export function upsertV9SynthesisInTx(
     record.covered_log_position,
     record.summary_text,
     canonicalJson(record.support_groups),
+    trust,
   )
   upsertSynthesisFtsInTx(db, spec, record)
 
@@ -2342,7 +2427,7 @@ export function getV9NodesByIdsInTx(
     } else {
       const row = queryOneRow(
         db,
-        `SELECT * FROM v9_syntheses WHERE tenant_id = ? AND synthesis_id = ? AND revision = ? AND retention_status = 'active'
+        `SELECT * FROM v9_syntheses WHERE tenant_id = ? AND synthesis_id = ? AND revision = ? AND retention_status = 'active' AND dirty = 0
            AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id)`,
         input.tenant_id,
         objId,
@@ -2380,7 +2465,7 @@ export function checkV9ReadVersionLiveInTx(
   versionId: string,
   expectedNamespace?: QualifiedNamespace,
 ): boolean | undefined {
-  const match = /^(L1|L2|L3):(.+):v([1-9]\d*)$/u.exec(versionId)
+  const match = /^(L1|L2|L3|F):(.+):v([1-9]\d*)$/u.exec(versionId)
   if (match === null) return undefined
   const prefix = match[1]
   const objId = match[2]
@@ -2404,7 +2489,7 @@ export function checkV9ReadVersionLiveInTx(
     return groups.length === 0 || isSupportGroupAliveInTx(db, tenantId, ns, groups).alive
   }
 
-  if (prefix === 'L2') {
+  if (prefix === 'L2' || prefix === 'F') {
     const row = queryOneRow(
       db,
       `SELECT namespace, record_json FROM fact_versions
@@ -2496,7 +2581,7 @@ export function purgeV9ClosureInTx(
     // Also clean incidences whose backing fact_version was purged by grouped-assertion pruning.
     const orphanRes = db.prepare(
       `UPDATE memory_entity_incidences SET retention_status = 'purged', recorded_to = COALESCE(recorded_to, ?)
-       WHERE tenant_id = ? AND namespace = ? AND retention_status = 'active'
+       WHERE tenant_id = ? AND namespace = ? AND retention_status IN ('active', 'archived')
          AND NOT EXISTS (
            SELECT 1 FROM fact_versions f
            WHERE f.tenant_id = memory_entity_incidences.tenant_id

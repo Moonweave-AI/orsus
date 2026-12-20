@@ -20,7 +20,7 @@ import { migrateUnifiedClsV9InTx } from './v9-unified-cls.ts'
 export type { EmbeddedJournalMode, OpenEmbeddedDbOptions, ResolvedEmbeddedMemorySpec }
 
 /** Monotonic schema version written by `@moonweaveai/orsus-experimental-memory-embedded`. */
-export const EMBEDDED_SCHEMA_VERSION = 20
+export const EMBEDDED_SCHEMA_VERSION = 21
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -1381,6 +1381,15 @@ function initializeEmbeddedSchema(db: DatabaseSync, spec: ResolvedEmbeddedMemory
       db.prepare('UPDATE meta SET schema_version = 20 WHERE singleton = 1').run()
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (20, ?, ?)')
         .run('fact_literal_search_pages', nowIso)
+    }
+    if (storedVersion < 21) {
+      const synCols = new Set(db.prepare('PRAGMA table_info(v9_syntheses)').all().map(r => (typeof r['name'] === 'string' ? r['name'] : '')))
+      if (!synCols.has('trust')) {
+        db.exec("ALTER TABLE v9_syntheses ADD COLUMN trust TEXT NOT NULL DEFAULT 'untrusted' CHECK (trust IN ('verified', 'internal', 'untrusted'))")
+      }
+      db.prepare('UPDATE meta SET schema_version = 21 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (21, ?, ?)')
+        .run('v9_syntheses_trust_taint', nowIso)
     }
   })
 }

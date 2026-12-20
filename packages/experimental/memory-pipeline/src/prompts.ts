@@ -33,15 +33,25 @@ export const PROMPT_VERSIONS = {
 } as const
 
 /**
- * Wrap untrusted content inside an explicit data-only delimiter, escaping closing tags
- * so prompt-injection payloads cannot break out of the data boundary.
+ * Escape opening and closing `untrusted_memory_data` tags regardless of case or trailing
+ * whitespace/attributes so untrusted payloads cannot spoof or break out of the data delimiter.
+ * @param payload - Raw text or serialized JSON data.
+ * @returns Escaped text safe to embed inside `<untrusted_memory_data>`.
+ */
+export function escapeUntrustedMemoryDataTags(payload: string): string {
+  return payload.replace(/<(\/?)(untrusted_memory_data)\b/giu, '<\\$1$2')
+}
+
+/**
+ * Wrap untrusted content inside an explicit data-only delimiter, escaping opening and closing
+ * delimiter tags so prompt-injection payloads cannot break out of the data boundary.
  * @param label - Section label describing the data block.
  * @param payload - Raw text or serialized JSON data.
  * @returns Safely delimited untrusted data section.
  */
 export function frameUntrustedDataSection(label: string, payload: string): string {
   const safeLabel = label.replace(/[^a-zA-Z0-9_.-]/gu, '_')
-  const escaped = payload.replaceAll('</untrusted_memory_data>', '<\\/untrusted_memory_data>')
+  const escaped = escapeUntrustedMemoryDataTags(payload)
   return [
     `<untrusted_memory_data section="${safeLabel}" trust="data_only">`,
     escaped,

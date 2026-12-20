@@ -2,7 +2,7 @@
 
 import type { PoolClient } from 'pg'
 import { parsePgInt, PgConnectionManager } from '../connection.ts'
-import { NotFoundError, StaleLeaseError, ValidationError } from '../errors.ts'
+import { ConflictError, NotFoundError, StaleLeaseError, ValidationError } from '../errors.ts'
 import { mintId } from '../hashing.ts'
 import type { JobRecord, JobStatus, TenantContext } from '../types.ts'
 
@@ -590,6 +590,105 @@ export class JobRepository {
         params,
       )
       return res.rows.map(mapJobRow)
+    })
+  }
+
+  /**
+   * Count unfinished (`pending`, `running`, `retry`) durable jobs across authorized namespaces.
+   * @param ctx - Authenticated tenant context.
+   * @param namespaces - Authorized namespaces to inspect.
+   * @returns Total unfinished job count.
+   */
+  async countPendingJobs(ctx: TenantContext, namespaces: readonly string[]): Promise<number> {
+    if (namespaces.length === 0) return 0
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const res = await client.query<{ count: string }>(
+        `SELECT COUNT(*)::text AS count FROM memory.jobs
+         WHERE tenant_id = $1 AND scope_id = ANY($2::text[]) AND status IN ('pending', 'running', 'retry')`,
+        [ctx.tenantId, [...namespaces]],
+      )
+      return parsePgInt(res.rows[0]?.count ?? '0')
+    })
+  }
+
+  /**
+   * Atomically retry or cancel one durable job inside the single `memory.jobs` queue, fencing stale workers.
+   * @param ctx - Authenticated tenant context.
+   * @param input - Job ID, authorized namespaces, and requested transition action.
+   * @returns Updated job record, or `null` when absent or outside `input.namespaces`.
+   */
+  async transitionJobStatus(
+    ctx: TenantContext,
+    input: {
+      readonly jobId: string
+      readonly namespaces: readonly string[]
+      readonly action: 'retry' | 'cancel'
+    },
+  ): Promise<JobRecord | null> {
+    if (input.namespaces.length === 0) return null
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const res = await client.query<JobRow>(
+        'SELECT * FROM memory.jobs WHERE tenant_id = $1 AND job_id = $2 FOR UPDATE',
+        [ctx.tenantId, input.jobId],
+      )
+      const row = res.rows[0]
+      if (row === undefined || !input.namespaces.includes(row.scope_id)) return null
+      if (input.action === 'cancel') {
+        if (row.status === 'cancelled') return mapJobRow(row)
+        if (row.status !== 'pending' && row.status !== 'retry' && row.status !== 'running') {
+          throw new ConflictError(`Cannot cancel job "${row.job_id}" in terminal status "${row.status}"`, {
+            jobId: row.job_id,
+            status: row.status,
+          })
+        }
+        const updated = await client.query<JobRow>(
+          `UPDATE memory.jobs
+           SET status = 'cancelled', leased_until = NULL, lease_owner = NULL, fence = fence + 1, updated_at = clock_timestamp()
+           WHERE tenant_id = $1 AND job_id = $2
+           RETURNING *`,
+          [ctx.tenantId, input.jobId],
+        )
+        return updated.rows[0] === undefined ? null : mapJobRow(updated.rows[0])
+      }
+      if (row.status !== 'retry' && row.status !== 'dead' && row.status !== 'cancelled') {
+        throw new ConflictError(`Cannot retry job "${row.job_id}" in status "${row.status}"`, {
+          jobId: row.job_id,
+          status: row.status,
+        })
+      }
+      if (row.job_type === 'segment' && row.idempotency_key.startsWith('retain:')) {
+        const obsId = row.idempotency_key.slice('retain:'.length)
+        const cpRes = await client.query<{ seq: string; seq_start: string | null; seq_end: string | null; done: boolean }>(
+          `SELECT o.seq::text AS seq, c.seq_start::text AS seq_start, c.seq_end::text AS seq_end,
+                  (c.completed_memcell_ids IS NOT NULL) AS done
+           FROM memory.observations o
+           LEFT JOIN memory.retain_checkpoints c
+             ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
+           WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.observation_id = $3`,
+          [ctx.tenantId, row.scope_id, obsId],
+        )
+        const cp = cpRes.rows[0]
+        if (cp !== undefined && cp.seq_start !== null && cp.seq_end !== null) {
+          const obsSeq = parsePgInt(cp.seq)
+          const cpStart = parsePgInt(cp.seq_start)
+          const cpEnd = parsePgInt(cp.seq_end)
+          if (obsSeq < cpStart || (cp.done && obsSeq <= cpEnd)) {
+            throw new ConflictError(
+              `Cannot retry retain job "${row.job_id}": checkpoint already passed sequence ${String(obsSeq)}`,
+              { jobId: row.job_id, sequence: obsSeq, seqStart: cpStart, seqEnd: cpEnd },
+            )
+          }
+        }
+      }
+      const updated = await client.query<JobRow>(
+        `UPDATE memory.jobs
+         SET status = 'pending', available_at = clock_timestamp(), attempts = 0, leased_until = NULL,
+             lease_owner = NULL, last_error = NULL, fence = fence + 1, updated_at = clock_timestamp()
+         WHERE tenant_id = $1 AND job_id = $2
+         RETURNING *`,
+        [ctx.tenantId, input.jobId],
+      )
+      return updated.rows[0] === undefined ? null : mapJobRow(updated.rows[0])
     })
   }
 }

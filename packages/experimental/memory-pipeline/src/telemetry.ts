@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { MemoryPipelineError } from './errors.ts'
+import { compareStringsDeterministic } from './utils.ts'
 
 /** High-cardinality keys prohibited as metric labels (allowed only on trace spans and structured logs). */
 export const FORBIDDEN_METRIC_LABELS: ReadonlySet<string> = new Set([
@@ -230,7 +231,7 @@ export class MemoryTelemetry {
   }
 
   #metricKey(name: string, labels: MetricLabels): string {
-    const entries = Object.entries(labels).sort(([a], [b]) => a.localeCompare(b))
+    const entries = Object.entries(labels).sort(([a], [b]) => compareStringsDeterministic(a, b))
     if (entries.length === 0) return name
     return `${name}{${entries.map(([k, v]) => `${k}=${String(v)}`).join(',')}}`
   }

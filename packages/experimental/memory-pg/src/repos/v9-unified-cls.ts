@@ -75,6 +75,7 @@ export interface PgV9EpisodeRow {
   readonly communityKey: string | null
   readonly retentionStatus: 'active' | 'archived' | 'tombstoned' | 'purged'
   readonly contentSha256: string
+  readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
 }
 
 /** Persisted entity-assertion incidence row from `memory.memory_entity_incidences`. */
@@ -111,6 +112,7 @@ export interface PgV9SynthesisRow {
   readonly supportGroups: readonly (readonly PgV9SourceRef[])[]
   readonly dirty: boolean
   readonly retentionStatus: 'active' | 'archived' | 'tombstoned' | 'purged'
+  readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
 }
 
 /** Homogeneous multi-scale record returned from PG V9 search and lookup operations. */
@@ -140,6 +142,7 @@ export interface PgV9UnifiedHit {
   readonly embedding?: readonly number[] | undefined
   readonly rawScore: number
   readonly rank: number
+  readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
 }
 
 /** One eligible incidence match paired with its L2 assertion and peer entities. */
@@ -253,6 +256,7 @@ export interface PgV9UpsertSynthesisInput {
   readonly expectedScopeEpoch: number
   readonly expectedAclVersion?: number | undefined
   readonly nowIso: string
+  readonly trust?: 'verified' | 'internal' | 'untrusted' | undefined
 }
 
 const ALL_GRANULARITIES: readonly PgV9Granularity[] = ['source_unit', 'episode', 'assertion', 'synthesis']
@@ -506,8 +510,58 @@ async function assertSpaceDimInTx(
   }
 }
 
+function parsePgV9Trust(raw: unknown): 'verified' | 'internal' | 'untrusted' {
+  if (raw === 'verified' || raw === 'internal' || raw === 'untrusted') return raw
+  return 'untrusted'
+}
+
+function parsePgFactSourceRefsForTrust(raw: unknown): readonly (readonly PgV9SourceRef[])[] {
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const refs: PgV9SourceRef[] = []
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) return []
+    const obsId = typeof entry['observationId'] === 'string' && entry['observationId'].length > 0
+      ? entry['observationId']
+      : typeof entry['observation_id'] === 'string' && entry['observation_id'].length > 0
+        ? entry['observation_id']
+        : undefined
+    if (obsId === undefined) return []
+    refs.push({ observationId: obsId, start: 0, end: 0, sourceContentHash: '' })
+  }
+  return [refs]
+}
+
+async function resolvePgObservationTrustInTx(
+  client: PoolClient,
+  tenantId: string,
+  namespace: string,
+  groups: readonly (readonly PgV9SourceRef[])[],
+): Promise<'verified' | 'internal' | 'untrusted'> {
+  const obsIds = [...new Set(groups.flatMap(g => g.map(r => r.observationId)))]
+  if (obsIds.length === 0) return 'untrusted'
+  const res = await client.query<{ observation_id: string; speaker_role: string; metadata: unknown }>(
+    `SELECT observation_id, speaker_role, metadata FROM memory.observations
+     WHERE tenant_id = $1 AND namespace = $2 AND observation_id = ANY($3::text[])`,
+    [tenantId, namespace, obsIds],
+  )
+  if (res.rows.length !== obsIds.length) return 'untrusted'
+  let hasInternal = false
+  for (const row of res.rows) {
+    const metaTrust = isPlainRecord(row.metadata) ? row.metadata['trust'] : undefined
+    if (metaTrust === 'untrusted') return 'untrusted'
+    if (metaTrust === 'internal') {
+      hasInternal = true
+      continue
+    }
+    if (metaTrust === 'verified') continue
+    if (row.speaker_role === 'external' || row.speaker_role === 'tool') return 'untrusted'
+    hasInternal = true
+  }
+  return hasInternal ? 'internal' : 'verified'
+}
+
 function finalizeRankedHits(hits: PgV9UnifiedHit[], limit: number): readonly PgV9UnifiedHit[] {
-  hits.sort((a, b) => (b.rawScore - a.rawScore) || a.nodeId.localeCompare(b.nodeId))
+  hits.sort((a, b) => (b.rawScore - a.rawScore) || (a.nodeId < b.nodeId ? -1 : a.nodeId > b.nodeId ? 1 : 0))
   return hits.slice(0, limit).map((hit, idx) => ({ ...hit, rank: idx + 1 }))
 }
 
@@ -621,7 +675,7 @@ export async function findLiveV9NodesInTx(
     } else {
       const res = await client.query<{ namespace: string; support_groups_json: unknown }>(
         `SELECT namespace, support_groups_json FROM memory.v9_syntheses
-         WHERE tenant_id = $1 AND synthesis_id = $2 AND revision = $3 AND retention_status = 'active'
+         WHERE tenant_id = $1 AND synthesis_id = $2 AND revision = $3 AND retention_status = 'active' AND NOT dirty
            AND NOT EXISTS (
              SELECT 1 FROM memory.v9_tombstones vt
              WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = $2
@@ -1759,17 +1813,18 @@ export class V9UnifiedClsRepository {
           recorded_to: Date | null
           summary_text: string
           support_groups_json: unknown
+          trust: string
           vector_text: string | null
           score: number
         }>(
           `SELECT s.synthesis_id, s.revision, s.namespace, s.valid_from, s.valid_to,
-                  s.recorded_from, s.recorded_to, s.summary_text, s.support_groups_json,
+                  s.recorded_from, s.recorded_to, s.summary_text, s.support_groups_json, s.trust,
                   se.vector_raw::text AS vector_text,
                   (1.0 - (se.vector_raw <=> $4::vector))::double precision AS score
            FROM memory.v9_synthesis_embeddings se
            JOIN memory.v9_syntheses s ON s.tenant_id = se.tenant_id AND s.synthesis_id = se.synthesis_id AND s.revision = se.revision
            WHERE se.tenant_id = $1 AND se.embedding_space_id = $2 AND se.namespace = ANY($3::text[])
-             AND se.dimensions = $5 AND s.retention_status = 'active' AND s.is_latest
+             AND se.dimensions = $5 AND s.retention_status = 'active' AND s.is_latest AND NOT s.dirty
              AND s.recorded_from <= $6::timestamptz AND (s.recorded_to IS NULL OR $6::timestamptz < s.recorded_to)
              AND ($7::timestamptz IS NULL OR s.valid_from <= $7::timestamptz)
              AND ($8::timestamptz IS NULL OR s.valid_to IS NULL OR $8::timestamptz < s.valid_to)
@@ -2027,7 +2082,7 @@ export class V9UnifiedClsRepository {
       if (granularities.has('synthesis')) {
         const res = await client.query<{ synthesis_id: string; revision: number }>(
           `SELECT synthesis_id, revision FROM memory.v9_syntheses
-           WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND retention_status = 'active' AND is_latest
+           WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND retention_status = 'active' AND is_latest AND NOT dirty
              AND recorded_from <= $3::timestamptz AND (recorded_to IS NULL OR $3::timestamptz < recorded_to)
              AND ($4::timestamptz IS NULL OR valid_from <= $4::timestamptz)
              AND ($5::timestamptz IS NULL OR valid_to IS NULL OR $5::timestamptz < valid_to)
@@ -2214,6 +2269,7 @@ export class V9UnifiedClsRepository {
     readonly logPosition: number
     readonly episodes: readonly PgV9EpisodeRow[]
     readonly facts: readonly PgFactRawRow[]
+    readonly factTrust: Readonly<Record<string, 'verified' | 'internal' | 'untrusted'>>
     readonly incidences: readonly PgV9EntityIncidenceRow[]
     readonly existingSyntheses: readonly PgV9SynthesisRow[]
   }> {
@@ -2266,16 +2322,26 @@ export class V9UnifiedClsRepository {
           communityKey: r.community_key,
           retentionStatus: 'active',
           contentSha256: r.content_sha256,
+          trust: await resolvePgObservationTrustInTx(client, ctx.tenantId, namespace, groups),
         })
       }
 
       const factRes = await client.query<PgFactRawRow>(
-        `SELECT fact_id, revision, namespace, statement, valid_from, valid_to, recorded_from, recorded_to,
-                source_refs, supersedes_fact_id, supersedes_fact_ids, extends_fact_ids, epistemic_kind, epistemic_status
-         FROM memory.fact_versions
-         WHERE tenant_id = $1 AND namespace = $2 AND retention_status = 'active'
-           AND recorded_to IS NULL AND valid_to IS NULL AND epistemic_status NOT IN ('invalidated', 'superseded')
-         ORDER BY valid_from ASC, fact_id ASC`,
+        `SELECT f.fact_id, f.revision, f.namespace, f.statement, f.valid_from, f.valid_to, f.recorded_from, f.recorded_to,
+                f.source_refs, f.supersedes_fact_id, f.supersedes_fact_ids, f.extends_fact_ids, f.epistemic_kind, f.epistemic_status
+         FROM memory.fact_versions f
+         WHERE f.tenant_id = $1 AND f.namespace = $2 AND f.retention_status = 'active'
+           AND f.recorded_to IS NULL AND f.valid_to IS NULL AND f.epistemic_status NOT IN ('invalidated', 'superseded')
+           AND NOT EXISTS (
+             SELECT 1 FROM memory.tombstones t
+             WHERE t.tenant_id = f.tenant_id AND t.target_type = 'fact' AND t.target_id = f.fact_id
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM jsonb_array_elements(f.source_refs) AS s(ref)
+             JOIN memory.tombstones t ON t.tenant_id = f.tenant_id AND t.target_type = 'observation'
+               AND t.target_id IN (s.ref->>'observationId', s.ref->>'originalSourceId', s.ref->>'observation_id', s.ref->>'original_source_id')
+           )
+         ORDER BY f.valid_from ASC, f.fact_id ASC`,
         [ctx.tenantId, namespace],
       )
 
@@ -2316,8 +2382,19 @@ export class V9UnifiedClsRepository {
         retentionStatus: 'active',
       }))
 
+      const factTrust: Record<string, 'verified' | 'internal' | 'untrusted'> = {}
+      for (const row of factRes.rows) {
+        const key = `${row.fact_id}:v${String(parsePgInt(row.revision))}`
+        factTrust[key] = await resolvePgObservationTrustInTx(
+          client,
+          ctx.tenantId,
+          namespace,
+          parsePgFactSourceRefsForTrust(row.source_refs),
+        )
+      }
+
       const existingSyntheses = await this.#listSynthesesInTx(client, ctx.tenantId, [namespace])
-      return { logPosition, episodes, facts: factRes.rows, incidences, existingSyntheses }
+      return { logPosition, episodes, facts: factRes.rows, factTrust, incidences, existingSyntheses }
     })
   }
 
@@ -2369,7 +2446,15 @@ export class V9UnifiedClsRepository {
       )
       const prev = prevRes.rows[0]
       const synthesisId = prev === undefined ? input.synthesisId : prev.synthesis_id
-      const nextRevision = prev === undefined ? 1 : prev.revision + 1
+      let priorMax = prev?.revision ?? 0
+      if (prev === undefined) {
+        const maxRes = await client.query<{ max_rev: number | null }>(
+          'SELECT MAX(revision) AS max_rev FROM memory.v9_syntheses WHERE tenant_id = $1 AND synthesis_id = $2',
+          [ctx.tenantId, synthesisId],
+        )
+        priorMax = maxRes.rows[0]?.max_rev ?? 0
+      }
+      const nextRevision = priorMax + 1
       if (prev !== undefined) {
         await client.query(
           `UPDATE memory.v9_syntheses SET is_latest = false, recorded_to = $4::timestamptz
@@ -2378,14 +2463,15 @@ export class V9UnifiedClsRepository {
         )
       }
 
+      const trust = parsePgV9Trust(input.trust)
       const docId = `${ctx.tenantId}:L3:${synthesisId}:v${String(nextRevision)}`
       const codeText = extractCodeTokens(input.summaryText)
       await client.query(
         `INSERT INTO memory.v9_syntheses (
            doc_id, synthesis_id, tenant_id, namespace, community_key, revision, is_latest,
            valid_from, valid_to, recorded_from, recorded_to, covered_log_position,
-           summary_text, search_text_code, support_groups_json, dirty, retention_status
-         ) VALUES ($1, $2, $3, $4, $5, $6, true, $7::timestamptz, $8::timestamptz, $9::timestamptz, NULL, $10, $11, $12, $13::jsonb, false, 'active')`,
+           summary_text, search_text_code, support_groups_json, dirty, retention_status, trust
+         ) VALUES ($1, $2, $3, $4, $5, $6, true, $7::timestamptz, $8::timestamptz, $9::timestamptz, NULL, $10, $11, $12, $13::jsonb, false, 'active', $14)`,
         [
           docId,
           synthesisId,
@@ -2400,6 +2486,7 @@ export class V9UnifiedClsRepository {
           input.summaryText,
           codeText,
           canonicalJson(input.supportGroups),
+          trust,
         ],
       )
 
@@ -2454,6 +2541,7 @@ export class V9UnifiedClsRepository {
         supportGroups: input.supportGroups,
         dirty: false,
         retentionStatus: 'active',
+        trust,
       }
     })
   }
@@ -2478,9 +2566,10 @@ export class V9UnifiedClsRepository {
       summary_text: string
       support_groups_json: unknown
       dirty: boolean
+      trust: string
     }>(
       `SELECT synthesis_id, namespace, community_key, revision, valid_from, valid_to,
-              recorded_from, recorded_to, covered_log_position, summary_text, support_groups_json, dirty
+              recorded_from, recorded_to, covered_log_position, summary_text, support_groups_json, dirty, trust
        FROM memory.v9_syntheses
        WHERE tenant_id = $1 AND namespace = ANY($2::text[]) AND retention_status = 'active' AND is_latest
          AND ($3::text IS NULL OR community_key = $3)
@@ -2503,6 +2592,7 @@ export class V9UnifiedClsRepository {
       supportGroups: parsePgSupportGroups(r.support_groups_json),
       dirty: r.dirty,
       retentionStatus: 'active',
+      trust: parsePgV9Trust(r.trust),
     }))
   }
 
@@ -2714,17 +2804,18 @@ export class V9UnifiedClsRepository {
         recorded_to: Date | null
         summary_text: string
         support_groups_json: unknown
+        trust: string
         vector_text: string | null
       }>(
         `SELECT s.synthesis_id, s.revision, s.namespace, s.valid_from, s.valid_to,
-                s.recorded_from, s.recorded_to, s.summary_text, s.support_groups_json,
+                s.recorded_from, s.recorded_to, s.summary_text, s.support_groups_json, s.trust,
                 se.vector_raw::text AS vector_text
          FROM memory.v9_syntheses s
          LEFT JOIN memory.v9_synthesis_embeddings se
            ON $4::text IS NOT NULL AND se.tenant_id = s.tenant_id AND se.synthesis_id = s.synthesis_id
            AND se.revision = s.revision AND se.embedding_space_id = $4
          WHERE s.tenant_id = $1 AND s.namespace = ANY($2::text[]) AND s.synthesis_id = ANY($3::text[])
-           AND s.retention_status = 'active'
+           AND s.retention_status = 'active' AND NOT s.dirty
            AND NOT EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = $1 AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
            AND NOT EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = $1 AND t.target_type = 'scope' AND t.scope_id = s.namespace)`,
         [tenantId, [...namespaces], synIds, spaceId ?? null],
@@ -2748,6 +2839,7 @@ export class V9UnifiedClsRepository {
           recordedFrom: r.recorded_from,
           recordedTo: r.recorded_to,
           supersedesIds: [],
+          trust: parsePgV9Trust(r.trust),
           extendsIds: [],
           supportGroups: groups,
           embedding: parsePgVectorText(r.vector_text),

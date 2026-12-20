@@ -168,20 +168,44 @@ FROM incoming_scopes
 ON CONFLICT (tenant_id, scope_id) DO NOTHING;
 
 -- Capture new deletions and newly supplied fences before importing the ledger.
-CREATE TEMP TABLE _advanced_closure_scopes ON COMMIT DROP AS
-WITH existing AS (
+CREATE TEMP TABLE _existing_tombstones (
+  tenant_id text,
+  scope_id text,
+  tombstone_id text,
+  target_type text,
+  target_id text,
+  fences jsonb
+) ON COMMIT DROP;
+
+DO $load_existing_tombstones$
+BEGIN
+  INSERT INTO _existing_tombstones
   SELECT tenant_id, scope_id, tombstone_id, target_type, target_id,
-         COALESCE(to_jsonb(t)->'closure_fences', '[]'::jsonb) AS fences
-  FROM memory.tombstones t
-  UNION ALL
-  SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb FROM memory.layer0_tombstones
-  UNION ALL
-  SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb FROM memory.v3_tombstones
-)
+         COALESCE(to_jsonb(t)->'closure_fences', '[]'::jsonb)
+  FROM memory.tombstones t;
+  IF to_regclass('memory.layer0_tombstones') IS NOT NULL THEN
+    INSERT INTO _existing_tombstones
+    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id,
+           COALESCE(to_jsonb(lt)->'closure_fences', '[]'::jsonb)
+    FROM memory.layer0_tombstones lt;
+  END IF;
+  IF to_regclass('memory.v3_tombstones') IS NOT NULL THEN
+    INSERT INTO _existing_tombstones
+    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb
+    FROM memory.v3_tombstones;
+  END IF;
+  IF to_regclass('memory.v9_tombstones') IS NOT NULL THEN
+    INSERT INTO _existing_tombstones
+    SELECT tenant_id, scope_id, tombstone_id, target_type, target_id, '[]'::jsonb
+    FROM memory.v9_tombstones;
+  END IF;
+END $load_existing_tombstones$;
+
+CREATE TEMP TABLE _advanced_closure_scopes ON COMMIT DROP AS
 SELECT s.tenant_id, s.scope_id, MAX((i.doc->>'deletion_epoch')::bigint) AS ledger_epoch
 FROM _incoming_tombstones i
 JOIN memory.scope_state s ON s.tenant_id = i.doc->>'tenant_id' AND s.scope_id = i.doc->>'scope_id'
-LEFT JOIN existing t ON t.tenant_id = s.tenant_id AND t.scope_id = s.scope_id
+LEFT JOIN _existing_tombstones t ON t.tenant_id = s.tenant_id AND t.scope_id = s.scope_id
   AND t.tombstone_id = i.doc->>'tombstone_id' AND t.target_type = i.doc->>'target_type' AND t.target_id = i.doc->>'target_id'
 WHERE t.tombstone_id IS NULL OR (i.doc->>'deletion_epoch')::bigint > s.deletion_epoch
   OR NOT (t.fences @> COALESCE(i.doc->'closure_fences', '[]'::jsonb))
@@ -229,7 +253,7 @@ ins_core AS (
     COALESCE(reason, 'backup_restore_tombstone_replay'),
     COALESCE(deleted_at, clock_timestamp())
   FROM incoming
-  WHERE target_type NOT IN ('passage', 'trajectory', 'memcell', 'mental_model')
+  WHERE target_type NOT IN ('passage', 'trajectory', 'memcell', 'mental_model', 'v9_episode', 'v9_synthesis')
   ON CONFLICT (tenant_id, tombstone_id) DO NOTHING
 ),
 ins_l0 AS (
@@ -282,6 +306,46 @@ SELECT
 FROM incoming
 WHERE target_type IN ('memcell', 'mental_model')
 ON CONFLICT (tenant_id, tombstone_id) DO NOTHING;
+
+DO $ins_v9$
+BEGIN
+  IF to_regclass('memory.v9_tombstones') IS NOT NULL THEN
+    INSERT INTO memory.v9_tombstones (
+      tenant_id,
+      tombstone_id,
+      scope_id,
+      target_type,
+      target_id,
+      deletion_epoch,
+      deleted_at
+    )
+    SELECT
+      x.tenant_id,
+      x.tombstone_id,
+      x.scope_id,
+      x.target_type,
+      x.target_id,
+      x.deletion_epoch,
+      COALESCE(x.deleted_at, clock_timestamp())
+    FROM _incoming_tombstones t,
+    LATERAL jsonb_to_record(t.doc) AS x(
+      tenant_id text,
+      tombstone_id text,
+      scope_id text,
+      target_type text,
+      target_id text,
+      deletion_epoch bigint,
+      deleted_at timestamptz
+    )
+    WHERE x.target_type IN ('v9_episode', 'v9_synthesis')
+    ON CONFLICT (tenant_id, tombstone_id) DO NOTHING;
+  ELSIF EXISTS (
+    SELECT 1 FROM _incoming_tombstones
+    WHERE doc->>'target_type' IN ('v9_episode', 'v9_synthesis')
+  ) THEN
+    RAISE EXCEPTION 'Cannot replay v9_episode/v9_synthesis tombstones into pre-v9 backup without memory.v9_tombstones';
+  END IF;
+END $ins_v9$;
 
 -- Advance the epoch for scopes with new deletion evidence.
 UPDATE memory.scope_state s
@@ -355,6 +419,24 @@ BEGIN
     WHERE t.tenant_id = i.doc->>'tenant_id' AND t.scope_id = i.doc->>'scope_id'
       AND t.target_id = i.doc->>'target_id' AND t.tombstone_id = i.doc->>'tombstone_id'
       AND t.target_type = 'observation' AND i.doc->>'target_type' = 'observation';
+    ALTER TABLE memory.layer0_tombstones
+      ADD COLUMN IF NOT EXISTS closure_fences jsonb NOT NULL DEFAULT '[]'::jsonb;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'memory.layer0_tombstones'::regclass AND conname = 'layer0_tombstones_closure_fences_array'
+    ) THEN
+      ALTER TABLE memory.layer0_tombstones ADD CONSTRAINT layer0_tombstones_closure_fences_array
+        CHECK (jsonb_typeof(closure_fences) = 'array');
+    END IF;
+    UPDATE memory.layer0_tombstones t
+    SET closure_fences = COALESCE((
+      SELECT jsonb_agg(DISTINCT fence)
+      FROM jsonb_array_elements(t.closure_fences || COALESCE(i.doc->'closure_fences', '[]'::jsonb)) AS entry(fence)
+    ), '[]'::jsonb)
+    FROM _incoming_tombstones i
+    WHERE t.tenant_id = i.doc->>'tenant_id' AND t.scope_id = i.doc->>'scope_id'
+      AND t.target_id = i.doc->>'target_id' AND t.tombstone_id = i.doc->>'tombstone_id'
+      AND t.target_type = 'passage' AND i.doc->>'target_type' = 'passage';
   END IF;
   IF to_regprocedure('memory.revoke_fact_closure_versions(text,text[],text[])') IS NOT NULL THEN
     FOR restored_scope IN
@@ -371,7 +453,7 @@ BEGIN
       FROM _incoming_tombstones i
       CROSS JOIN LATERAL jsonb_to_recordset(COALESCE(i.doc->'closure_fences', '[]'::jsonb))
         AS fence(fact_id text, prior_revision bigint, revised_revision bigint, recorded_cutoff timestamptz)
-      WHERE i.doc->>'target_type' = 'observation'
+      WHERE i.doc->>'target_type' IN ('observation', 'passage')
         AND fence.prior_revision >= 1 AND fence.revised_revision = fence.prior_revision + 1
         AND isfinite(fence.recorded_cutoff)
         AND NOT EXISTS (
@@ -980,16 +1062,18 @@ BEGIN
           WHERE NOT EXISTS (
             SELECT 1 FROM memory.observations o
             WHERE o.tenant_id = s.tenant_id AND o.namespace = s.namespace
-              AND o.observation_id = r.ref->>'observationId' AND o.retention_status IN ('active', 'archived')
+              AND o.observation_id = COALESCE(r.ref->>'observationId', r.ref->>'observation_id') AND o.retention_status IN ('active', 'archived')
           ) OR (
-            r.ref->>'passageId' IS NOT NULL AND NOT EXISTS (
+            COALESCE(r.ref->>'passageId', r.ref->>'passage_id') IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM memory.raw_passages rp
               WHERE rp.tenant_id = s.tenant_id AND rp.namespace = s.namespace
-                AND rp.passage_id = r.ref->>'passageId' AND rp.retention_status = 'active'
+                AND rp.passage_id = COALESCE(r.ref->>'passageId', r.ref->>'passage_id') AND rp.retention_status = 'active'
             )
           )
         ))
       );
+    -- Align with runtime D_closure DNF semantics: purge when zero live support groups remain;
+    -- when at least one group survives, clear summary_text and mark dirty for clean Phase 3 rebuild.
     UPDATE memory.v9_syntheses s
     SET summary_text = '[PURGED]', search_text_code = '', support_groups_json = '[]'::jsonb,
         dirty = true, is_latest = false, retention_status = 'purged',
@@ -998,20 +1082,61 @@ BEGIN
       AND (
         EXISTS (SELECT 1 FROM memory.tombstones t WHERE t.tenant_id = s.tenant_id AND t.target_type = 'scope' AND t.scope_id = s.namespace)
         OR EXISTS (SELECT 1 FROM memory.v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
-        OR (jsonb_array_length(s.support_groups_json) > 0 AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(s.support_groups_json) AS g(grp), jsonb_array_elements(grp) AS r(ref)
-          WHERE NOT EXISTS (
-            SELECT 1 FROM memory.observations o
-            WHERE o.tenant_id = s.tenant_id AND o.namespace = s.namespace
-              AND o.observation_id = r.ref->>'observationId' AND o.retention_status IN ('active', 'archived')
-          ) OR (
-            r.ref->>'passageId' IS NOT NULL AND NOT EXISTS (
-              SELECT 1 FROM memory.raw_passages rp
-              WHERE rp.tenant_id = s.tenant_id AND rp.namespace = s.namespace
-                AND rp.passage_id = r.ref->>'passageId' AND rp.retention_status = 'active'
+        OR (jsonb_array_length(s.support_groups_json) > 0 AND NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(s.support_groups_json) AS g(grp)
+          WHERE jsonb_typeof(grp) = 'array' AND jsonb_array_length(grp) > 0
+            AND NOT EXISTS (
+              SELECT 1 FROM jsonb_array_elements(grp) AS r(ref)
+              WHERE NOT EXISTS (
+                SELECT 1 FROM memory.observations o
+                WHERE o.tenant_id = s.tenant_id AND o.namespace = s.namespace
+                  AND o.observation_id = COALESCE(r.ref->>'observationId', r.ref->>'observation_id') AND o.retention_status IN ('active', 'archived')
+              ) OR (
+                COALESCE(r.ref->>'passageId', r.ref->>'passage_id') IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM memory.raw_passages rp
+                  WHERE rp.tenant_id = s.tenant_id AND rp.namespace = s.namespace
+                    AND rp.passage_id = COALESCE(r.ref->>'passageId', r.ref->>'passage_id') AND rp.retention_status = 'active'
+                )
+              )
             )
-          )
         ))
+      );
+    UPDATE memory.v9_syntheses s
+    SET summary_text = '', search_text_code = '', dirty = true,
+        support_groups_json = COALESCE((
+          SELECT jsonb_agg(grp)
+          FROM jsonb_array_elements(s.support_groups_json) AS g(grp)
+          WHERE jsonb_typeof(grp) = 'array' AND jsonb_array_length(grp) > 0
+            AND NOT EXISTS (
+              SELECT 1 FROM jsonb_array_elements(grp) AS r(ref)
+              WHERE NOT EXISTS (
+                SELECT 1 FROM memory.observations o
+                WHERE o.tenant_id = s.tenant_id AND o.namespace = s.namespace
+                  AND o.observation_id = COALESCE(r.ref->>'observationId', r.ref->>'observation_id') AND o.retention_status IN ('active', 'archived')
+              ) OR (
+                COALESCE(r.ref->>'passageId', r.ref->>'passage_id') IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM memory.raw_passages rp
+                  WHERE rp.tenant_id = s.tenant_id AND rp.namespace = s.namespace
+                    AND rp.passage_id = COALESCE(r.ref->>'passageId', r.ref->>'passage_id') AND rp.retention_status = 'active'
+                )
+              )
+            )
+        ), '[]'::jsonb)
+    WHERE s.retention_status <> 'purged'
+      AND jsonb_array_length(s.support_groups_json) > 0
+      AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(s.support_groups_json) AS g(grp), jsonb_array_elements(grp) AS r(ref)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM memory.observations o
+          WHERE o.tenant_id = s.tenant_id AND o.namespace = s.namespace
+            AND o.observation_id = COALESCE(r.ref->>'observationId', r.ref->>'observation_id') AND o.retention_status IN ('active', 'archived')
+        ) OR (
+          COALESCE(r.ref->>'passageId', r.ref->>'passage_id') IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM memory.raw_passages rp
+            WHERE rp.tenant_id = s.tenant_id AND rp.namespace = s.namespace
+              AND rp.passage_id = COALESCE(r.ref->>'passageId', r.ref->>'passage_id') AND rp.retention_status = 'active'
+          )
+        )
       );
   END IF;
 END

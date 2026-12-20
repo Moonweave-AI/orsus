@@ -185,7 +185,7 @@ import type {
   RetrievalCandidate,
   SourceRef,
 } from './types.ts'
-import { authorizeNamespace, codePointLength, isFactBitemporallyVisible, normalizeUtcTimestamp, sha256Hex } from './utils.ts'
+import { authorizeNamespace, codePointLength, compareStringsDeterministic, isFactBitemporallyVisible, normalizeUtcTimestamp, sha256Hex } from './utils.ts'
 import { syncWorkspaceSources } from './workspace-sync.ts'
 
 /**
@@ -2265,7 +2265,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       for (let offset = 0; ; offset += query.limit) {
         const page = await storage.listGraphEdgePage({ ...input, source, offset })
         for (const edge of page.rows) append(edge)
-        out.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime() || a.id.localeCompare(b.id))
+        out.sort((a, b) => b.recordedAt.getTime() - a.recordedAt.getTime() || compareStringsDeterministic(a.id, b.id))
         if (out.length > query.limit) out.length = query.limit
         if (page.nextRecordedAt === undefined) break
         const last = out[query.limit - 1]

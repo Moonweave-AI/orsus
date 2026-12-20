@@ -14,6 +14,7 @@ import {
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 import type { CompleteMemoryStoragePort, MemoryMathPort } from './ports.ts'
 import type { PipelineConfig, QualifiedNamespace } from './types.ts'
+import { compareStringsDeterministic } from './utils.ts'
 
 /** Dependencies required for query-aware bidirectional PPR expansion. */
 export interface GraphPprDeps {
@@ -33,7 +34,7 @@ export interface GraphPprResult {
 }
 
 function segmentWords(text: string): string[] {
-  const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
+  const segmenter = new Intl.Segmenter('und', { granularity: 'word' })
   const out: string[] = []
   for (const part of segmenter.segment(text)) {
     if (!part.isWordLike) continue
@@ -217,7 +218,7 @@ export async function runQueryAwareEntityPpr(
       }
     }
     frontier = [...nextFrontierScores.entries()]
-      .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+      .sort((a, b) => (b[1] - a[1]) || compareStringsDeterministic(a[0], b[0]))
       .slice(0, maxEntitySeeds)
       .map(([ent]) => ent)
   }
@@ -348,7 +349,7 @@ export async function runQueryAwareEntityPpr(
   if (allowedGranularities.has('source_unit') && l0Mass.size > 0) {
     const topL0Ids = [...l0Mass.entries()]
       .filter(([nid]) => !excluded.has(nid))
-      .sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]))
+      .sort((a, b) => (b[1] - a[1]) || compareStringsDeterministic(a[0], b[0]))
       .slice(0, Math.min(input.limit, deps.config.recall.ppr_graph_max_passages))
       .map(([nid]) => nid)
 
@@ -376,7 +377,7 @@ export async function runQueryAwareEntityPpr(
     }
   }
 
-  scoredHits.sort((a, b) => (b.raw_score - a.raw_score) || a.node_id.localeCompare(b.node_id))
+  scoredHits.sort((a, b) => (b.raw_score - a.raw_score) || compareStringsDeterministic(a.node_id, b.node_id))
   const ranked = scoredHits.slice(0, input.limit).map((hit, idx) => ({ ...hit, rank: idx + 1 }))
 
   const l0SupersededLineage = new Map<string, readonly string[]>()

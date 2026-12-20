@@ -1262,13 +1262,49 @@ export class EmbeddedMemoryStorage {
     const { tenant_id: tenantId, namespace, session_id: sessionId } = checkpoint
     return this.runInTransaction(() => {
       const scope = this.#ensureScopeInTx(tenantId, namespace, new Date().toISOString())
+      const scopeTombstone = queryOneRow(
+        this.#db,
+        `SELECT 1 AS found FROM tombstones
+         WHERE tenant_id = ? AND target_type = 'scope' AND target_id = ?
+         LIMIT 1`,
+        tenantId,
+        namespace,
+      )
       if (scope.deletion_epoch !== fence.expected_scope_epoch
         || (fence.expected_acl_version !== undefined && scope.acl_version !== fence.expected_acl_version)
+        || scopeTombstone !== undefined
         || fence.observation_ids.some(id => this.#isTombstonedInTx(tenantId, id))) {
         throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Retain checkpoint sources changed')
       }
       const previous = this.#readRetainCheckpoint(tenantId, namespace, sessionId)
-      const updating = checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined
+      const isInitialPlan = previous === null && checkpoint.completed_memcell_ids === null && checkpoint.prepared_plan !== undefined
+      const updating = !isInitialPlan && (checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined)
+      const hasUncancelledInRange = (rangeStart: number, rangeEnd: number, excludeStart?: number, excludeEnd?: number): boolean => {
+        if (rangeStart > rangeEnd) return false
+        return queryOneRow(
+          this.#db,
+          `SELECT 1 FROM observations o
+           WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
+             AND o.sequence BETWEEN ? AND ?
+             AND (? IS NULL OR o.sequence < ? OR o.sequence > ?)
+             AND o.retention_status IN ('active', 'archived')
+             AND NOT EXISTS (
+               SELECT 1 FROM jobs j
+               WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+                 AND j.job_type = 'segment' AND j.status = 'cancelled'
+                 AND j.idempotency_key = 'retain:' || o.observation_id
+             )
+           LIMIT 1`,
+          tenantId,
+          namespace,
+          sessionId,
+          rangeStart,
+          rangeEnd,
+          excludeStart ?? null,
+          excludeStart ?? null,
+          excludeEnd ?? null,
+        ) !== undefined
+      }
       const previousIntervalCancelled = previous !== null
         && previous.completed_memcell_ids === null
         && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
@@ -1293,17 +1329,27 @@ export class EmbeddedMemoryStorage {
           previous.seq_start,
           previous.seq_end,
         ) !== undefined
+      const validCancelledTransition = previous !== null && previousIntervalCancelled && (
+        checkpoint.completed_memcell_ids !== null
+          ? checkpoint.seq_start >= previous.seq_start
+            && checkpoint.seq_end <= previous.seq_end
+            && !hasUncancelledInRange(previous.seq_start, previous.seq_end, checkpoint.seq_start, checkpoint.seq_end)
+          : checkpoint.seq_start >= previous.seq_start
+            && !hasUncancelledInRange(previous.seq_start, Math.min(previous.seq_end, checkpoint.seq_start - 1))
+            && (checkpoint.seq_start <= previous.seq_end
+              || !hasUncancelledInRange(previous.seq_start, previous.seq_end))
+      )
       if (updating) {
         if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
-          && !previousIntervalCancelled) {
+          && !validCancelledTransition) {
           throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain checkpoint has advanced')
         }
-        if (!previousIntervalCancelled
+        if (!validCancelledTransition
           && (previous.completed_memcell_ids !== null
             || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === scope.deletion_epoch))) {
           return previous
         }
-      } else if (previous !== null && !previousIntervalCancelled
+      } else if (previous !== null && !validCancelledTransition
         && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
         return previous
       }
@@ -6373,6 +6419,33 @@ export class EmbeddedMemoryStorage {
             { job_id: current.job_id, status: current.status },
           )
         }
+        if (current.job_type === 'segment' && current.idempotency_key.startsWith('retain:')) {
+          const obsId = current.idempotency_key.slice('retain:'.length)
+          const obsRow = queryOneRow(
+            this.#db,
+            `SELECT o.session_id, o.sequence, c.seq_start, c.seq_end, c.completed_memcell_ids_json
+             FROM observations o
+             LEFT JOIN retain_checkpoints c
+               ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
+             WHERE o.tenant_id = ? AND o.namespace = ? AND o.observation_id = ?`,
+            input.tenant_id,
+            typeof current.payload['namespace'] === 'string' ? current.payload['namespace'] : '',
+            obsId,
+          )
+          if (obsRow !== undefined && typeof obsRow['seq_start'] === 'number') {
+            const obsSeq = colNumber(obsRow['sequence'])
+            const cpStart = colNumber(obsRow['seq_start'])
+            const cpEnd = colNumber(obsRow['seq_end'])
+            const cpDone = obsRow['completed_memcell_ids_json'] !== null
+            if (obsSeq < cpStart || (cpDone && obsSeq <= cpEnd)) {
+              throw new EmbeddedMemoryError(
+                'VERSION_CONFLICT',
+                `Cannot retry retain job "${current.job_id}": checkpoint already passed sequence ${String(obsSeq)}`,
+                { job_id: current.job_id, sequence: obsSeq, seq_start: cpStart, seq_end: cpEnd },
+              )
+            }
+          }
+        }
         this.#db.prepare(
           `UPDATE jobs
            SET status = 'pending', available_at = ?, attempts = 0, leased_until = NULL, lease_owner = NULL,
@@ -6783,7 +6856,7 @@ export class EmbeddedMemoryStorage {
           continue
         }
         for (const fact of versions) {
-          const affected = fact.source_refs.filter(ref => delObs.has(ref.observation_id))
+          const affected = fact.source_refs.filter(affectedSource)
           if (affected.length === 0) continue
           if (affected.length === fact.source_refs.length || affected.some(ref => ref.required_for_derivation === true)) {
             delFacts.add(factId)
@@ -7103,7 +7176,7 @@ export class EmbeddedMemoryStorage {
       for (const fid of revalFacts) {
         for (const f of allFacts.filter(row => row.fact_id === fid && row.recorded_to === null && row.retention_status !== 'purged'
           && !physicallyRetiredRevisions.has(versionIdOf('fact', row.fact_id, row.revision)))) {
-          const survivingRefs = f.source_refs.filter(ref => !delObs.has(ref.observation_id))
+          const survivingRefs = f.source_refs.filter(ref => !affectedSource(ref))
           const survivingFamilies = [
             ...new Set(survivingRefs.map(ref => ref.evidence_family_id ?? ref.original_source_id ?? ref.observation_id)),
           ].sort()
@@ -8217,6 +8290,9 @@ export class EmbeddedMemoryStorage {
     const v3Rows = tenantId === undefined
       ? queryAllRows(this.#db, 'SELECT * FROM v3_tombstones ORDER BY deleted_at ASC, tombstone_id ASC')
       : queryAllRows(this.#db, 'SELECT * FROM v3_tombstones WHERE tenant_id = ? ORDER BY deleted_at ASC, tombstone_id ASC', tenantId)
+    const v9Rows = tenantId === undefined
+      ? queryAllRows(this.#db, 'SELECT * FROM v9_tombstones ORDER BY deleted_at ASC, tombstone_id ASC')
+      : queryAllRows(this.#db, 'SELECT * FROM v9_tombstones WHERE tenant_id = ? ORDER BY deleted_at ASC, tombstone_id ASC', tenantId)
     const fencesByTombstone = new Map<string, FactClosureFence[]>()
     const fenceRows = tenantId === undefined
       ? queryAllRows(this.#db, 'SELECT * FROM fact_closure_fences ORDER BY fact_id, revised_revision')
@@ -8239,12 +8315,13 @@ export class EmbeddedMemoryStorage {
       target_type: parseTombstoneTargetType(r['target_type']),
       target_id: colString(r['target_id']),
       deletion_epoch: colNumber(r['deletion_epoch'], 1),
-      authorized_request_id: colString(r['authorized_request_id']),
+      authorized_request_id: typeof r['authorized_request_id'] === 'string' ? r['authorized_request_id'] : 'v9_closure',
       deleted_at: colString(r['deleted_at']),
       closure_fences: fencesByTombstone.get(JSON.stringify([r['tenant_id'], r['namespace'], r['tombstone_id']])),
     })
-    return [...coreRows.map(mapRow), ...l0Rows.map(mapRow), ...v3Rows.map(mapRow)].sort(
-      (a, b) => a.deleted_at.localeCompare(b.deleted_at) || a.tombstone_id.localeCompare(b.tombstone_id),
+    return [...coreRows.map(mapRow), ...l0Rows.map(mapRow), ...v3Rows.map(mapRow), ...v9Rows.map(mapRow)].sort(
+      (a, b) => (a.deleted_at < b.deleted_at ? -1 : a.deleted_at > b.deleted_at ? 1 : 0)
+        || (a.tombstone_id < b.tombstone_id ? -1 : a.tombstone_id > b.tombstone_id ? 1 : 0),
     )
   }
 
@@ -8491,6 +8568,47 @@ export class EmbeddedMemoryStorage {
                 t.authorized_request_id,
                 t.deleted_at,
               )
+            } else if (t.target_type === 'v9_episode' || t.target_type === 'v9_synthesis') {
+              db.prepare(
+                `INSERT OR IGNORE INTO v9_tombstones (
+                   tenant_id, tombstone_id, namespace, target_type, target_id, deletion_epoch, deleted_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              ).run(
+                t.tenant_id,
+                t.tombstone_id,
+                t.namespace,
+                t.target_type,
+                t.target_id,
+                t.deletion_epoch,
+                t.deleted_at,
+              )
+              if (t.target_type === 'v9_episode') {
+                db.prepare(
+                  `UPDATE v9_episodes
+                   SET narrative_text = '[PURGED]', support_groups_json = '[]', retention_status = 'purged',
+                       recorded_to = COALESCE(recorded_to, ?)
+                   WHERE tenant_id = ? AND episode_id = ?`,
+                ).run(nowIso, t.tenant_id, t.target_id)
+                ftsRowsPurged += Number(
+                  db.prepare('DELETE FROM v9_episodes_fts WHERE tenant_id = ? AND episode_id = ?').run(t.tenant_id, t.target_id).changes,
+                )
+                embeddingsPurged += Number(
+                  db.prepare('DELETE FROM v9_episode_embeddings WHERE tenant_id = ? AND episode_id = ?').run(t.tenant_id, t.target_id).changes,
+                )
+              } else {
+                db.prepare(
+                  `UPDATE v9_syntheses
+                   SET summary_text = '[PURGED]', support_groups_json = '[]', dirty = 1, is_latest = 0,
+                       retention_status = 'purged', recorded_to = COALESCE(recorded_to, ?)
+                   WHERE tenant_id = ? AND synthesis_id = ?`,
+                ).run(nowIso, t.tenant_id, t.target_id)
+                ftsRowsPurged += Number(
+                  db.prepare('DELETE FROM v9_syntheses_fts WHERE tenant_id = ? AND synthesis_id = ?').run(t.tenant_id, t.target_id).changes,
+                )
+                embeddingsPurged += Number(
+                  db.prepare('DELETE FROM v9_synthesis_embeddings WHERE tenant_id = ? AND synthesis_id = ?').run(t.tenant_id, t.target_id).changes,
+                )
+              }
             } else {
               db.prepare(
                 `INSERT OR IGNORE INTO tombstones (

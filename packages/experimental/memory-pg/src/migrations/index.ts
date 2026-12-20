@@ -39,6 +39,7 @@ import { MIGRATION_033_PASSAGE_PUBLICATION_VIEW_SQL } from './033_passage_public
 import { MIGRATION_034_FACT_ASSERTION_GROUPS_SQL } from './034_fact_assertion_groups.ts'
 import { MIGRATION_035_UNIFIED_CLS_V9_SQL } from './035_unified_cls_v9.ts'
 import { MIGRATION_036_FACT_LINEAGE_SQL } from './036_fact_lineage.ts'
+import { MIGRATION_037_B1_TRUST_AND_FENCES_SQL } from './037_b1_trust_and_fences.ts'
 
 /** One immutable schema migration unit. */
 export interface SqlMigration {
@@ -231,6 +232,11 @@ export const MEMORY_PG_MIGRATIONS: readonly SqlMigration[] = [
     version: '036',
     name: 'fact_lineage',
     sql: MIGRATION_036_FACT_LINEAGE_SQL,
+  },
+  {
+    version: '037',
+    name: 'b1_trust_and_fences',
+    sql: MIGRATION_037_B1_TRUST_AND_FENCES_SQL,
   },
 ]
 

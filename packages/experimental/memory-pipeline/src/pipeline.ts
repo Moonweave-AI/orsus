@@ -80,7 +80,7 @@ import type {
   SourceRef,
   WorkingState,
 } from './types.ts'
-import { authorizeNamespace, codePointLength, sha256Hex } from './utils.ts'
+import { authorizeNamespace, codePointLength, compareStringsDeterministic, sha256Hex } from './utils.ts'
 
 /** Options for constructing a {@link MemoryPipeline} instance. */
 export interface MemoryPipelineOptions {
@@ -402,7 +402,7 @@ export class MemoryPipeline {
       }
     }
     const ordered = [...mergedById.values()].sort(
-      (a, b) => b.updated_at.localeCompare(a.updated_at) || a.model_id.localeCompare(b.model_id),
+      (a, b) => compareStringsDeterministic(b.updated_at, a.updated_at) || compareStringsDeterministic(a.model_id, b.model_id),
     )
     return input.limit === undefined ? ordered : ordered.slice(0, Math.max(0, input.limit))
   }

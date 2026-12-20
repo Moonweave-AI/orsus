@@ -36,6 +36,7 @@ import type {
   UnresolvedTransitionWindow,
 } from './types.ts'
 import {
+  compareStringsDeterministic,
   estimateTokensConservative,
   isLlmNotConfiguredError,
   withTransientRetry,
@@ -191,8 +192,8 @@ async function recallExistingFactsForAssertion(
   const orderedIncHits = [...incOverlapByFact.values()]
     .sort((a, b) =>
       (b.overlap - a.overlap)
-      || b.hit.valid_from.localeCompare(a.hit.valid_from)
-      || a.hit.object_id.localeCompare(b.hit.object_id))
+      || compareStringsDeterministic(b.hit.valid_from, a.hit.valid_from)
+      || compareStringsDeterministic(a.hit.object_id, b.hit.object_id))
     .map(e => e.hit)
 
   const byFactId = new Map<string, {
@@ -238,8 +239,8 @@ async function recallExistingFactsForAssertion(
     })
     .sort((a, b) =>
       (b.rrf - a.rrf)
-      || b.summary.valid_from.localeCompare(a.summary.valid_from)
-      || a.summary.fact_id.localeCompare(b.summary.fact_id))
+      || compareStringsDeterministic(b.summary.valid_from, a.summary.valid_from)
+      || compareStringsDeterministic(a.summary.fact_id, b.summary.fact_id))
     .slice(0, limit)
     .map(e => e.summary)
 }
@@ -585,7 +586,7 @@ export async function reconcileExtractedWindowsSequentially(
     }
 
     // Reserve this window's checkpoint interval before committing or isolating a single-window failure.
-    await deps.storage.saveRetainCheckpoint(
+    const reserved = await deps.storage.saveRetainCheckpoint(
       {
         tenant_id: input.tenant_id,
         namespace: input.namespace,
@@ -602,6 +603,14 @@ export async function reconcileExtractedWindowsSequentially(
         observation_ids: sourceObsIds,
       },
     )
+    if (reserved.completed_memcell_ids !== null
+      || reserved.seq_start !== window.seq_start
+      || reserved.seq_end !== window.seq_end) {
+      throw new MemoryPipelineError({
+        code: 'VERSION_CONFLICT',
+        message: 'Another writer holds a different Retain window reservation for this session',
+      })
+    }
 
     if (outcome.status === 'failed') {
       // Single-window failure isolation: mark only this window's sequences unresolved and advance cursor.
@@ -626,7 +635,7 @@ export async function reconcileExtractedWindowsSequentially(
       }
       summary = accumulateSourceSummary(summary, receipt)
       sourceReceipts.push(receipt)
-      await deps.storage.saveRetainCheckpoint(
+      const savedFailure = await deps.storage.saveRetainCheckpoint(
         {
           tenant_id: input.tenant_id,
           namespace: input.namespace,
@@ -647,6 +656,7 @@ export async function reconcileExtractedWindowsSequentially(
           observation_ids: sourceObsIds,
         },
       )
+      summary = savedFailure.completed_source_summary ?? summary
       continue
     }
 
@@ -714,7 +724,7 @@ export async function reconcileExtractedWindowsSequentially(
       }
       summary = accumulateSourceSummary(summary, receipt)
       sourceReceipts.push(receipt)
-      await deps.storage.saveRetainCheckpoint(
+      const savedFailure = await deps.storage.saveRetainCheckpoint(
         {
           tenant_id: input.tenant_id,
           namespace: input.namespace,
@@ -735,6 +745,7 @@ export async function reconcileExtractedWindowsSequentially(
           observation_ids: sourceObsIds,
         },
       )
+      summary = savedFailure.completed_source_summary ?? summary
       continue
     }
 
@@ -921,7 +932,7 @@ export async function reconcileExtractedWindowsSequentially(
     }
     summary = accumulateSourceSummary(summary, receipt)
     sourceReceipts.push(receipt)
-    await deps.storage.saveRetainCheckpoint(
+    const savedCompleted = await deps.storage.saveRetainCheckpoint(
       {
         tenant_id: input.tenant_id,
         namespace: input.namespace,
@@ -942,6 +953,7 @@ export async function reconcileExtractedWindowsSequentially(
         observation_ids: sourceObsIds,
       },
     )
+    summary = savedCompleted.completed_source_summary ?? summary
   }
 
   return {

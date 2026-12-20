@@ -23,6 +23,7 @@ import type {
   UnifiedMemoryCandidate,
 } from './types.ts'
 import {
+  compareStringsDeterministic,
   isLlmNotConfiguredError,
   withTransientRetry,
 } from './utils.ts'
@@ -199,7 +200,7 @@ export function fuseUnifiedDiscoveryChannels(
     })
   }
 
-  fused.sort((a, b) => (b.rrf_score - a.rrf_score) || a.node_id.localeCompare(b.node_id))
+  fused.sort((a, b) => (b.rrf_score - a.rrf_score) || compareStringsDeterministic(a.node_id, b.node_id))
   return fused
 }
 
@@ -258,13 +259,13 @@ async function rerankHomogeneousBatch(
     const tailCeiling = Math.max(1e-4, minHeadRel * 0.5)
     const scoredTail = tail.map(c => ({
       ...c,
-      calibrated_relevance: tailCeiling * (c.rrf_score / maxTailRrf),
+      calibrated_relevance: maxTailRrf > 0 ? tailCeiling * (c.rrf_score / maxTailRrf) : 0,
     }))
     const merged = [...scoredHead, ...scoredTail]
     merged.sort((a, b) =>
       (b.calibrated_relevance - a.calibrated_relevance)
       || (b.rrf_score - a.rrf_score)
-      || a.node_id.localeCompare(b.node_id))
+      || compareStringsDeterministic(a.node_id, b.node_id))
     return {
       scored: merged,
       tokensUsed: res.tokens_used,
@@ -362,7 +363,7 @@ export async function scoreAndReflectEvidenceGaps(
       .sort((a, b) =>
         (b.calibrated_relevance - a.calibrated_relevance)
         || (b.rrf_score - a.rrf_score)
-        || a.node_id.localeCompare(b.node_id))
+        || compareStringsDeterministic(a.node_id, b.node_id))
       .slice(0, 20)
     for (const c of currentTop) shownToAssessorIds.add(c.node_id)
 
@@ -556,7 +557,9 @@ export async function scoreAndReflectEvidenceGaps(
   }
 
   const finalList = [...pool.values()].sort(
-    (a, b) => (b.calibrated_relevance - a.calibrated_relevance) || (b.rrf_score - a.rrf_score) || a.node_id.localeCompare(b.node_id),
+    (a, b) => (b.calibrated_relevance - a.calibrated_relevance)
+      || (b.rrf_score - a.rrf_score)
+      || compareStringsDeterministic(a.node_id, b.node_id),
   )
   return {
     candidates: finalList.slice(0, deps.config.recall.max_returned_candidates),

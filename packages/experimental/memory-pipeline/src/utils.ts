@@ -5,6 +5,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { compareStringsDeterministic } from '@moonweaveai/orsus-experimental-memory-math'
 import { MemoryPipelineError } from './errors.ts'
 import type {
   AuthorizedScope,
@@ -15,6 +16,8 @@ import type {
   TimePrecision,
   TimeQuality,
 } from './types.ts'
+
+export { compareStringsDeterministic }
 
 export {
   isFactBitemporallyVisible,
@@ -37,11 +40,14 @@ export function sha256Hex(input: string): string {
  * @returns deterministic canonical JSON string.
  */
 export function canonicalJson(value: unknown): string {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new RangeError('Non-finite numbers are forbidden in canonical JSON')
+  }
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
   if (Array.isArray(value)) return `[${value.map(item => canonicalJson(item)).join(',')}]`
   const entries = Object.entries(value)
     .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => compareStringsDeterministic(a, b))
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`
 }
 
@@ -63,7 +69,7 @@ export function canonicalizeObservationContent(content: string): string {
  * @returns deterministic SHA-256 deduplication key.
  */
 export function computeDedupKey(tenantId: string, sourceId: string, sourceEventId: string): string {
-  return sha256Hex(canonicalJson(['dedup.v1', tenantId, sourceId, sourceEventId]))
+  return sha256Hex(canonicalJson({ tenantId, sourceId, sourceEventId }))
 }
 
 /**
