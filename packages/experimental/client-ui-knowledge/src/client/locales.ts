@@ -229,7 +229,6 @@ export const zh = {
   'memory.tab.remembered': '已记住',
   'memory.tab.needsReview': '待审阅',
   'memory.tab.history': '历史',
-  'memory.graph.empty': '暂无实体关系图谱，添加记忆后会自动生成。',
   'memory.history.asOfLabel': '查看当时所知',
 
   'memory.view.list': '列表',
@@ -887,7 +886,6 @@ export const en = {
   'memory.tab.remembered': 'Remembered',
   'memory.tab.needsReview': 'Needs review',
   'memory.tab.history': 'History',
-  'memory.graph.empty': 'No entity graph yet. Add memories to see connections here.',
   'memory.history.asOfLabel': 'As of (recorded time)',
 
   'memory.view.list': 'List',
