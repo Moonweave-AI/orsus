@@ -51,7 +51,7 @@ describe('SidebarRoot.module.css', () => {
 
   it('keeps navigation rows compact and signals overflow', () => {
     expect(declarations('.root')?.get('--dsw-sidebar-section-height')).toBe('calc(32px + var(--dsw-ui-density-offset, 0px))')
-    expect(declarations('.panelRow')?.get('min-height')).toBe('calc(var(--dsw-control-h-md) - 2px)')
+    expect(declarations('.panelRow')?.get('min-height')).toBe('33px')
     expect(declarations('.panelList')?.get('scroll-snap-type')).toBeUndefined()
     // The fade sits in an @supports block that the flat declaration reader skips.
     expect(css).toMatch(/@supports \(animation-timeline: scroll\(\)\)[^}]*\.body \{[^}]*mask-image:[^}]*var\(--dsw-nav-fade\)/)

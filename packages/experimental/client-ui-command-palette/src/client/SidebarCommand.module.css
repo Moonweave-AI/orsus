@@ -1,30 +1,24 @@
 .command {
-  flex: 1;
-  min-width: 0;
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 8px;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--dsw-radius-8);
-  background: var(--dsw-field);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--dsw-border-default);
   color: var(--dsw-text-3);
   font: inherit;
-  font-size: 13px;
-  text-align: left;
+  font-size: 12px;
   cursor: pointer;
+  transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard);
 }
 
 .command > svg { flex: none; }
-
-.label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .keys {
   flex: none;
@@ -33,22 +27,23 @@
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 4px;
+  padding: 0;
   border-radius: 4px;
   font: 500 11px/1 var(--dsw-font-family);
   color: var(--dsw-text-3);
-  background: var(--dsw-state-hover);
-  box-shadow: inset 0 0 0 1px var(--dsw-border-subtle);
+  background: transparent;
+  box-shadow: none;
   font-variant-numeric: tabular-nums;
 }
 
 .command[data-wide='false'] {
   flex: none;
-  width: 32px;
+  width: 100%;
   height: 32px;
   padding: 0;
   justify-content: center;
   background: transparent;
+  box-shadow: none;
 }
 
 .command:focus-visible {
@@ -58,7 +53,7 @@
 
 @media (hover: hover) {
   .command:hover {
-    color: var(--dsw-text-2);
-    background: var(--dsw-field-hover);
+    color: var(--dsw-text-1);
+    background: var(--dsw-state-hover);
   }
 }

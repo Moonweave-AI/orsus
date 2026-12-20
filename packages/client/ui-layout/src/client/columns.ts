@@ -13,13 +13,13 @@ export const CENTER_MIN = 400
 export const SIDEBAR_MIN = 248
 /** Sidebar drag clamp ceiling. */
 export const SIDEBAR_MAX = 420
-/** Sidebar width before any user drag. */
-export const SIDEBAR_DEFAULT = 248
+/** Sidebar width before any user drag (matches Design Lab v7 AppShell.tsx initial 284). */
+export const SIDEBAR_DEFAULT = 284
 /** Closed-sidebar rail: 40px controls between 8px horizontal paddings. */
 export const SIDEBAR_COLLAPSED = 56
-/** Viewport width below which the sidebar auto-collapses to the rail (deepsuite
- * LG breakpoint); a manual toggle below it re-expands over the squeezed center
- * (stores.ts narrowExpanded). */
+/** Lower inclusive viewport width for the Web icon rail; narrower frames use an overlay drawer. */
+export const RAIL_MIN = 860
+/** Viewport width below which the expanded sidebar auto-collapses (to the rail on Web 860-1023px, drawer below 860px). */
 export const SIDEBAR_AUTO_COLLAPSE = 1024
 /** Web switches from a narrow header to bottom tabs at this inclusive width. */
 export const MOBILE_NAVIGATION_MAX = 760

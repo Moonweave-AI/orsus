@@ -549,6 +549,26 @@ describe('CommandPalette dialog', () => {
       trigger.remove()
     }
   })
+
+  it('offers Ask the assistant on zero query matches and truncates long query lists at 8 with Show all', async () => {
+    const { service } = await mounted((s) => {
+      s.registerMode({
+        id: 'ask', prefix: '@',
+        render: ({ text }) => createElement('div', { 'data-testid': 'ask-view' }, text),
+      })
+      for (let i = 0; i < 10; i++) {
+        s.registerItem({ id: `match:${String(i)}`, title: `Alpha match ${String(i)}`, section: 'commands', onSelect: () => {} })
+      }
+    })
+    act(() => { service.open({ query: 'Alpha match' }) })
+    expect(screen.getAllByRole('option')).toHaveLength(8)
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 10 results' }))
+    expect(screen.getAllByRole('option')).toHaveLength(10)
+
+    act(() => { service.setQuery('zzzz-no-hit') })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the assistant about “zzzz-no-hit”' }))
+    expect(screen.getByTestId('ask-view').textContent).toBe('zzzz-no-hit')
+  })
 })
 
 describe('Browser entry', () => {

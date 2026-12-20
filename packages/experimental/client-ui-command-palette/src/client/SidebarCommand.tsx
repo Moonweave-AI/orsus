@@ -20,9 +20,8 @@ export function SidebarCommand({ wide, open, dismissDrawer, useShortcuts, t }: P
   return <Tooltip label={t('sidebar.search')} shortcutKeys={shortcut?.keys} disabled={wide} portal>
     <button type="button" className={css.command} data-wide={wide} aria-label={t('sidebar.search')}
       aria-keyshortcuts={shortcut?.aria} onClick={() => { dismissDrawer?.(); open() }}>
-      <IconSearchOutlineRegular size={14} />
-      {wide && <><span className={css.label}>{t('sidebar.search')}</span>
-        {shortcut && <kbd className={css.keys} aria-hidden="true">{shortcut.keys.join('')}</kbd>}</>}
+      <IconSearchOutlineRegular size={15} />
+      {wide && shortcut && <kbd className={css.keys} aria-hidden="true">{shortcut.keys.join('')}</kbd>}
     </button>
   </Tooltip>
 }

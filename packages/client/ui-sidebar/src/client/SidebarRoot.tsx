@@ -3,14 +3,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import {
-  OrsusMark, IconNewChatOutlineRegular,
-  IconPanelLeftOutlineRegular, isDarwinDesktop, Tooltip,
+  OrsusMark, IconChevronLeftOutlineRegular, IconEllipsisOutlineRegular, IconNewChatOutlineRegular,
+  IconPanelLeftOutlineRegular, isDarwinDesktop, kit, Tooltip,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots, PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   SidebarPanelMetadata, SidebarRootComponentProps, SidebarRootInjected, SidebarSectionOwnerProps,
 } from './contract/slots.ts'
-import { arrangeNavigation, hasNavigationRow } from './navigation.ts'
+import { splitNavigation } from './navigation.ts'
 import { ResponsiveNavigation } from './ResponsiveNavigation.tsx'
 import css from './SidebarRoot.module.css'
 
@@ -90,6 +90,7 @@ export function SidebarRoot({
   selectPanel,
   attachIconRenderer,
   usePanels,
+  useNavIds,
   useShortcuts,
   usePanelInfo,
   t,
@@ -97,10 +98,29 @@ export function SidebarRoot({
 }: SidebarRootComponentProps) {
   useLayoutEffect(() => attachIconRenderer?.(renderSlot), [attachIconRenderer, renderSlot])
   const panels = usePanels(snapshot => snapshot)
+  const navIds = useNavIds(snapshot => snapshot)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
   const toggleLabel = collapsed ? t('toggle.open') : t('toggle.collapse')
-  const navigation = arrangeNavigation(panels).filter(panel => hasNavigationRow(panel.id))
+  const { primary: primaryNav, secondary: secondaryNav } = splitNavigation(panels)
+  const activePanelId = usePanelInfo(info => info.activePanelId)
+  const secondaryActive = secondaryNav.some(panel => panel.id === activePanelId)
+  const pagesEntryId = navIds.includes('docs-spaces') ? 'docs-spaces' : navIds.includes('spaces') ? 'spaces' : undefined
+  const hasFilesEntry = navIds.includes('space-files')
+  const hasFavoritesEntry = navIds.includes('favorites')
+  const hasSectionSwitcher = pagesEntryId !== undefined || hasFilesEntry
+  const [sidebarView, setSidebarView] = useState<'main' | 'more'>('main')
+  const [sectionTab, setSectionTab] = useState<'sessions' | 'pages' | 'files'>('sessions')
+  const backButtonRef = useRef<HTMLButtonElement>(null)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
+  const openMore = (): void => {
+    setSidebarView('more')
+    window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+  }
+  const returnHome = (): void => {
+    setSidebarView('main')
+    window.requestAnimationFrame(() => { moreButtonRef.current?.focus() })
+  }
   const openPanel = (id: SidebarPanelMetadata['id']): void => {
     selectPanel(id)
     onNavigate?.()
@@ -140,6 +160,25 @@ export function SidebarRoot({
   // hide rather than restarting from a hidden bar.
   const column = useRef<HTMLDivElement>(null)
   const navBody = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (sidebarView !== 'more' || !wide) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') !== null) return
+      const target = event.target
+      if (target instanceof Element && column.current?.contains(target) === true
+        && target.closest('input, textarea, [contenteditable]') === null) {
+        event.preventDefault()
+        returnHome()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => { window.removeEventListener('keydown', onKeyDown) }
+  }, [sidebarView, wide])
+  useEffect(() => {
+    if (hasSectionSwitcher && sectionTab === 'pages' && pagesEntryId === undefined) setSectionTab('sessions')
+    if (hasSectionSwitcher && sectionTab === 'files' && !hasFilesEntry) setSectionTab('sessions')
+  }, [hasSectionSwitcher, sectionTab, pagesEntryId, hasFilesEntry])
   useLayoutEffect(() => {
     const el = navBody.current
     if (el === null) return
@@ -229,66 +268,58 @@ export function SidebarRoot({
       {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
       <div className={css.logoRow} data-window-drag>
         {!darwinDesktop && toggle}
-        {/* Expanded, the brand doubles as a New Session shortcut — except on
-            macOS, where it stays part of the logo row's window-drag surface
-            (a button would subtract itself through the global no-drag rule);
-            the collapsed rail's logo is the expand toggle below instead. */}
-        {renderSlot('sidebar.space.switcher', { wide }, { fallback: wide && (() => {
-          const identity = (
-            <span className={css.brandIdentity} aria-hidden="true">
-              <span className={css.brandMark}>
-                {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: <OrsusMark size={24} /> })}
-              </span>
-              <span className={css.brandName}>
-                {renderSlot('sidebar.brand.name', {}, {
-                  fallback: buildVersion === undefined
-                    ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
-                    : (
-                      <span className={css.localBuildBrand}>
-                        <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
-                        <span className={css.buildVersion}>{buildVersion}</span>
-                      </span>
-                    ),
-                })}
-              </span>
-            </span>
-          )
-          return darwinDesktop
-            ? <span className={clsx(css.brand, css.wide)}>{identity}</span>
-            : (
-              <button
-                type="button"
-                className={clsx(css.brand, css.wide)}
-                aria-label={t('session.new.label')}
-                aria-keyshortcuts={newShortcut?.aria}
-                onClick={createSession}
-              >
-                {identity}
-              </button>
-            )
-        })() })}
-      </div>
-
-      <div className={css.quickRow}>
-        {renderSlot('sidebar.command', { wide, ...(onNavigate !== undefined ? { dismissDrawer: onNavigate } : {}) })}
-        <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} portal>
-          <button
-            type="button"
-            className={clsx(css.iconButton, css.newSession)}
-            aria-label={t('session.new.label')}
-            aria-keyshortcuts={newShortcut?.aria}
-            onClick={createSession}
-          >
-            <IconNewChatOutlineRegular size={16} />
-            {wide && <span className={css.newSessionLabel}>{t('session.new.label')}</span>}
+        {sidebarView === 'more' && wide ? (
+          <button ref={backButtonRef} type="button" className={clsx(css.backButton, css.wide)} onClick={returnHome}>
+            <IconChevronLeftOutlineRegular size={16} />
+            <span>{t('nav.back')}</span>
           </button>
-        </Tooltip>
+        ) : (
+          /* Expanded, the brand doubles as a New Session shortcut — except on
+             macOS, where it stays part of the logo row's window-drag surface
+             (a button would subtract itself through the global no-drag rule);
+             the collapsed rail's logo is the expand toggle below instead. */
+          renderSlot('sidebar.space.switcher', { wide }, { fallback: wide && (() => {
+            const identity = (
+              <span className={css.brandIdentity} aria-hidden="true">
+                <span className={css.brandMark}>
+                  {renderSlot('sidebar.brand.mark', { size: 24 }, { fallback: <OrsusMark size={24} /> })}
+                </span>
+                <span className={css.brandName}>
+                  {renderSlot('sidebar.brand.name', {}, {
+                    fallback: buildVersion === undefined
+                      ? <span className={css.fallbackBrandName}>{t('brand.localBuild')}</span>
+                      : (
+                        <span className={css.localBuildBrand}>
+                          <span className={css.localBuildTitle}>{t('brand.localBuild')}</span>
+                          <span className={css.buildVersion}>{buildVersion}</span>
+                        </span>
+                      ),
+                  })}
+                </span>
+              </span>
+            )
+            return darwinDesktop
+              ? <span className={clsx(css.brand, css.wide)}>{identity}</span>
+              : (
+                <button
+                  type="button"
+                  className={clsx(css.brand, css.wide)}
+                  aria-label={t('session.new.label')}
+                  aria-keyshortcuts={newShortcut?.aria}
+                  onClick={createSession}
+                >
+                  {identity}
+                </button>
+              )
+          })() })
+        )}
       </div>
 
-      {panels.length > 0 && (
-        <nav className={css.panelList} aria-label={t('panels.label')} data-sidebar-nav>
+      {sidebarView === 'more' && wide ? (
+        <div ref={navBody} className={css.body} data-sidebar-body data-sidebar-scroll data-sidebar-view="more">
+          <h2 className={css.moreHeading}>{t('nav.moreTools')}</h2>
           <div className={css.group}>
-            {navigation.map(panel => (
+            {secondaryNav.map(panel => (
               <PanelRow
                 key={panel.id}
                 id={panel.id}
@@ -301,40 +332,142 @@ export function SidebarRoot({
               />
             ))}
           </div>
-          {renderSlot('sidebar.actions', { wide })}
-        </nav>
-      )}
-
-      <div
-        ref={navBody}
-        className={css.body}
-        data-sidebar-body
-        data-sidebar-scroll
-        onScroll={(event) => {
-          try {
-            window.sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(event.currentTarget.scrollTop))
-          } catch (error) {
-            // Blocked sessionStorage only skips scroll persistence across reloads.
-            void error
-          }
-        }}
-      >
-        <div className={clsx(css.regionArea, panels.length > 0 && css.regionAfterNav)}>
-          <div className={css.section} data-sidebar-section="navigation">
-            {renderSlot('sidebar.navigation', {
-              wide,
-              expandSidebar: () => { if (collapsed) toggleSidebar() },
-              ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
-            })}
-          </div>
-          <div className={css.section} data-sidebar-section="workspaces">
-            {renderSlot('sidebar.workspaces', {
-              wide,
-              expandSidebar: () => { if (collapsed) toggleSidebar() },
-            })}
-          </div>
+          {hasFavoritesEntry && (
+            <div className={css.placesInMore} data-sidebar-section="navigation">
+              {renderSlot('sidebar.navigation', {
+                wide,
+                expandSidebar: () => { if (collapsed) toggleSidebar() },
+                ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+              }, { only: 'favorites' })}
+            </div>
+          )}
         </div>
-      </div>
+      ) : (
+        <>
+          <div className={css.quickRow} data-sidebar-actions>
+            <Tooltip label={t('session.new.label')} shortcutKeys={newShortcut?.keys} delayMs={500} side={captionTooltipSide} portal>
+              <button
+                type="button"
+                className={clsx(css.iconButton, css.newSession)}
+                aria-label={t('session.new.label')}
+                aria-keyshortcuts={newShortcut?.aria}
+                onClick={createSession}
+              >
+                <IconNewChatOutlineRegular size={16} />
+                {wide && <span className={css.newSessionLabel}>{t('session.new.label')}</span>}
+              </button>
+            </Tooltip>
+            {renderSlot('sidebar.command', { wide, ...(onNavigate !== undefined ? { dismissDrawer: onNavigate } : {}) })}
+          </div>
+
+          {panels.length > 0 && (
+            <nav className={css.panelList} aria-label={t('nav.primaryAria')} data-sidebar-nav>
+              <div className={css.group}>
+                {primaryNav.map(panel => (
+                  <PanelRow
+                    key={panel.id}
+                    id={panel.id}
+                    label={panel.label}
+                    badge={panel.badge === true}
+                    wide={wide}
+                    usePanelInfo={usePanelInfo}
+                    selectPanel={openPanel}
+                    renderSlot={renderSlot}
+                  />
+                ))}
+                {secondaryNav.length > 0 && (
+                  <Tooltip label={t('nav.more')} delayMs={500} disabled={wide} portal>
+                    <button
+                      ref={moreButtonRef}
+                      type="button"
+                      className={clsx(css.panelRow, secondaryActive && css.panelActive)}
+                      data-selected={secondaryActive || undefined}
+                      data-sidebar-more
+                      aria-label={t('nav.more')}
+                      aria-current={secondaryActive ? 'page' : undefined}
+                      onClick={openMore}
+                    >
+                      <span className={css.panelGlyph} aria-hidden="true">
+                        <IconEllipsisOutlineRegular size={16} />
+                      </span>
+                      {wide && <span className={clsx(css.panelTitle, css.wide)}>{t('nav.more')}</span>}
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+              {renderSlot('sidebar.actions', { wide })}
+            </nav>
+          )}
+
+          {wide && hasSectionSwitcher && (
+            <div className={css.sectionsBar} data-sidebar-sections>
+              <kit.Segmented
+                value={sectionTab}
+                aria-label={t('sections.aria')}
+                onChange={setSectionTab}
+                items={[
+                  { id: 'sessions', label: t('sections.sessions') },
+                  ...(pagesEntryId === undefined ? [] : [{ id: 'pages' as const, label: t('sections.pages') }]),
+                  ...(hasFilesEntry ? [{ id: 'files' as const, label: t('sections.files') }] : []),
+                ]}
+              />
+            </div>
+          )}
+
+          <div
+            ref={navBody}
+            className={css.body}
+            data-sidebar-body
+            data-sidebar-scroll
+            onScroll={(event) => {
+              try {
+                window.sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(event.currentTarget.scrollTop))
+              } catch (error) {
+                // Blocked sessionStorage only skips scroll persistence across reloads.
+                void error
+              }
+            }}
+          >
+            <div className={clsx(css.regionArea, panels.length > 0 && css.regionAfterNav)}>
+              {!hasSectionSwitcher && (
+                <div className={css.section} data-sidebar-section="navigation">
+                  {renderSlot('sidebar.navigation', {
+                    wide,
+                    expandSidebar: () => { if (collapsed) toggleSidebar() },
+                    ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+                  })}
+                </div>
+              )}
+              {(!hasSectionSwitcher || sectionTab === 'sessions') && (
+                <div className={css.section} data-sidebar-section="workspaces">
+                  {renderSlot('sidebar.workspaces', {
+                    wide,
+                    expandSidebar: () => { if (collapsed) toggleSidebar() },
+                  })}
+                </div>
+              )}
+              {hasSectionSwitcher && sectionTab === 'pages' && pagesEntryId !== undefined && (
+                <div className={css.section} data-sidebar-section="pages">
+                  {renderSlot('sidebar.navigation', {
+                    wide,
+                    expandSidebar: () => { if (collapsed) toggleSidebar() },
+                    ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+                  }, { only: pagesEntryId })}
+                </div>
+              )}
+              {hasSectionSwitcher && sectionTab === 'files' && hasFilesEntry && (
+                <div className={css.section} data-sidebar-section="files">
+                  {renderSlot('sidebar.navigation', {
+                    wide,
+                    expandSidebar: () => { if (collapsed) toggleSidebar() },
+                    ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+                  }, { only: 'space-files' })}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className={css.onboardingArea} data-sidebar-section="onboarding">
         {renderSlot('sidebar.onboarding', { wide })}

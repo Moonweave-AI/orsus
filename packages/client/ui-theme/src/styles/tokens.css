@@ -273,6 +273,8 @@ body,
   --dsw-accent-hover: #8147c3;
   --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #7a3fbb;
+  --dsw-accent-border: #dab9ff;
+  --dsw-accent-dot: #a167e5;
   --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 12%, transparent);
   --dsw-accent-grad: linear-gradient(180deg, color-mix(in srgb, var(--dsw-accent) 88%, white) 0%, var(--dsw-accent) 100%);
   --dsw-agent-fg: #6d28d9;
@@ -340,6 +342,8 @@ body[data-ds-dark-theme],
   --dsw-accent-hover: #8147c3;
   --dsw-accent-fg: #fffbff;
   --dsw-accent-text: #dab9ff;
+  --dsw-accent-border: #7a3fbb;
+  --dsw-accent-dot: #c695ff;
   --dsw-accent-soft: color-mix(in srgb, var(--dsw-accent) 20%, transparent);
   --dsw-agent-fg: #c4b5fd;
   --dsw-agent-bg: rgb(167 139 250 / 16%);

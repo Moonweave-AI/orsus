@@ -13,10 +13,13 @@ export const NAVIGATION_ORDER: readonly string[] = [
   'home', 'comms-inbox', 'comms-messages', 'work-projects', 'goals', 'work-calendar', 'org-chart', 'automations', 'customize', 'inbox', 'space-chat',
 ]
 
-/** Panel id of the Automations destination in the primary navigation. */
+/** Primary navigation rows kept directly visible above `More` (Design Lab v7 4+More order). */
+export const PRIMARY_NAV_IDS: readonly string[] = ['home', 'comms-inbox', 'comms-messages', 'work-projects']
+
+/** Panel id of the Automations destination in the secondary navigation (`More`). */
 export const AUTOMATIONS_PANEL_ID = 'automations'
 
-/** Panel id of the Customize destination in the primary navigation. */
+/** Panel id of the Customize destination in the secondary navigation (`More`). */
 export const CUSTOMIZE_PANEL_ID = 'customize'
 
 /** Panels that have no navigation row (the work pages replace `teams`, `calendar`); reachable from the palette and jump keys. */
@@ -47,4 +50,25 @@ export function arrangeNavigation(panels: readonly SidebarPanelMetadata[]): read
     return panel === undefined ? [] : [panel]
   })
   return [...rows, ...panels.filter(panel => !placed.has(panel.id))]
+}
+
+/**
+ * Partition visible navigation rows into the top-level primary group (up to 4) and the `More` secondary group.
+ * @param panels - active panel metadata, sorted by ascending `order`.
+ * @returns primary rows shown directly and secondary rows shown inside the in-place `More` view.
+ */
+export function splitNavigation(panels: readonly SidebarPanelMetadata[]): {
+  readonly primary: readonly SidebarPanelMetadata[]
+  readonly secondary: readonly SidebarPanelMetadata[]
+} {
+  const visible = arrangeNavigation(panels).filter(panel => hasNavigationRow(panel.id))
+  const hasCanonicalPrimary = visible.some(panel => PRIMARY_NAV_IDS.includes(panel.id))
+  if (!hasCanonicalPrimary) {
+    return { primary: visible.slice(0, 4), secondary: visible.slice(4) }
+  }
+  const primarySet = new Set(PRIMARY_NAV_IDS)
+  return {
+    primary: visible.filter(panel => primarySet.has(panel.id)),
+    secondary: visible.filter(panel => !primarySet.has(panel.id)),
+  }
 }

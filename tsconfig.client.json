@@ -51,7 +51,9 @@
   "exclude": [
     "packages/client/*/tests/**/*.host.spec.ts",
     "packages/client/*/tests/**/*.host.e2e.ts",
-    "packages/client/*/tests/**/*.host.ts"
+    "packages/client/*/tests/**/*.host.ts",
+    "packages/client/ui-screen-bar/tests/host-ipc-bridge.spec.ts",
+    "packages/client/ui-screen-bar/tests/voice-bridge.spec.ts"
   ],
   "references": [
     { "path": "./packages/experimental/client-ui-messages" },

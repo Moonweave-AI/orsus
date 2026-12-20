@@ -1,6 +1,6 @@
 /** Global command palette dialog mounted in the shell overlay. */
 
-import { Fragment, useId, useRef } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import clsx from 'clsx'
 import {
@@ -26,6 +26,7 @@ import css from './CommandPalette.module.css'
 type Tab = PaletteFilter | 'ask'
 const FILTERS: readonly Tab[] = ['all', 'navigate', 'create', 'commands', 'search']
 const ASK_FILTERS: readonly Tab[] = ['all', 'navigate', 'create', 'search', 'ask']
+const SEARCH_RESULT_LIMIT = 8
 
 /** Props of the palette overlay. */
 export type CommandPaletteProps = PropsLocale<'command-palette'> & InjectFace<CommandPaletteInjected>
@@ -76,6 +77,10 @@ export function CommandPalette({
   const mode = state.mode
   const activeTab = mode?.prefix === '@' ? 'ask' : parsed.filter
   const tabs = state.canAsk ? ASK_FILTERS : FILTERS
+  const [showAll, setShowAll] = useState(false)
+  useEffect(() => { setShowAll(false) }, [state.query, state.filter])
+  const shouldTruncate = mode === null && parsed.text !== '' && !showAll && rows.length > SEARCH_RESULT_LIMIT
+  const visibleRows = shouldTruncate ? rows.slice(0, SEARCH_RESULT_LIMIT) : rows
   const input = useRef<HTMLInputElement>(null)
   const listId = useId()
   const optionId = (index: number): string => `${listId}-${String(index)}`
@@ -112,7 +117,7 @@ export function CommandPalette({
       return
     }
     if (mode !== null) return
-    const last = rows.length - 1
+    const last = visibleRows.length - 1
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault()
@@ -124,14 +129,14 @@ export function CommandPalette({
         return
       case 'Enter': {
         event.preventDefault()
-        const row = rows[state.selectedIndex]
+        const row = visibleRows[state.selectedIndex]
         if (row !== undefined) void selectItem(row.id)
         return
       }
     }
   }
 
-  const active = rows[state.selectedIndex] === undefined ? undefined : optionId(state.selectedIndex)
+  const active = visibleRows[state.selectedIndex] === undefined ? undefined : optionId(state.selectedIndex)
 
   const scopeItems = tabs.map(filter => ({
     id: filter,
@@ -197,15 +202,17 @@ export function CommandPalette({
                       icon={<IconSearchOutlineRegular size={20} />}
                       title={state.searching ? t('searching') : t('empty.title')}
                       body={state.searching ? undefined : t('empty.description')}
-                      action={!state.searching && (state.query !== '' || state.filter !== 'all')
-                        ? <Button size="xs" variant="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</Button>
-                        : undefined}
+                      action={!state.searching && state.canAsk && parsed.text !== ''
+                        ? <Button size="xs" variant="primary" onClick={() => { setQuery(`@${parsed.text}`); input.current?.focus() }}>{t('ask.fallback', { query: parsed.text })}</Button>
+                        : !state.searching && (state.query !== '' || state.filter !== 'all')
+                          ? <Button size="xs" variant="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</Button>
+                          : undefined}
                     />
                   </div>
                 )
-                : rows.map((row, index) => (
+                : visibleRows.map((row, index) => (
                   <Fragment key={row.id}>
-                    {(rows[index - 1]?.section !== row.section || rows[index - 1]?.recent !== row.recent) && (
+                    {(visibleRows[index - 1]?.section !== row.section || visibleRows[index - 1]?.recent !== row.recent) && (
                       <div className={css.sectionHeading} role="presentation">{t(row.recent === true ? 'group.recent' : `group.${row.section}`)}</div>
                     )}
                     <div
@@ -236,6 +243,11 @@ export function CommandPalette({
                     </div>
                   </Fragment>
                 ))}
+              {shouldTruncate && (
+                <button type="button" className={css.showAll} onClick={() => { setShowAll(true); input.current?.focus() }}>
+                  {t('results.showAll', { count: String(rows.length) })}
+                </button>
+              )}
               {state.searching && rows.length > 0 && <div className={css.sectionHeading} role="status">{t('searching')}</div>}
             </MenuSurface>
           </div>
