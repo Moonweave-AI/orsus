@@ -135,6 +135,48 @@ describe('intervention plugin composition', () => {
     expect(h.warn).toHaveBeenCalledWith(expect.stringContaining("channel thread 'thread-1' failed"), expect.any(Error))
     await stopHost(h.ctx)
   })
+
+  it('excludes only the calling session from interactive-turn busy suppression while suppressing background and cross-session notifies', async () => {
+    const h = await boot()
+    const otherAgent = await h.ctx.residents.openThread(h.resident.id, TopicKey('notify-other'))
+    let seq = 0
+    const emitTurn = (event: { type: 'turn/start'; data: { turn: number } } | { type: 'turn/end'; data: { turn: number; reason: { kind: 'completed' } } }): void => {
+      h.ctx.emit('session/event', h.agent.session, { ...event, seq: seq++ } as never)
+    }
+    emitTurn({ type: 'turn/start', data: { turn: 1 } })
+
+    const selfResult = await call(h.ctx, strong, h.agent)
+    expect(JSON.parse(text(selfResult))).toMatchObject({ outcome: 'delivered', reason: 'positive-score', routes: ['inbox'] })
+
+    const background = await h.ctx.intervention.notify({
+      resident: h.resident.id,
+      human: 'principal-owner',
+      audience: 'owner',
+      title: 'Background alert',
+      body: 'Duty tick observation.',
+      value: 0.9,
+      urgency: 0.9,
+      confidence: 0.9,
+    })
+    expect(background).toMatchObject({ outcome: 'digest', reason: 'environment-busy' })
+
+    const crossSession = await call(h.ctx, { ...strong, title: 'Other session alert' }, otherAgent)
+    expect(JSON.parse(text(crossSession))).toMatchObject({ outcome: 'digest', reason: 'environment-busy' })
+
+    emitTurn({ type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+    const afterEnd = await h.ctx.intervention.notify({
+      resident: h.resident.id,
+      human: 'principal-owner',
+      audience: 'owner',
+      title: 'After turn',
+      body: 'Now idle.',
+      value: 0.9,
+      urgency: 0.9,
+      confidence: 0.9,
+    })
+    expect(afterEnd).toMatchObject({ outcome: 'delivered', reason: 'positive-score' })
+    await stopHost(h.ctx)
+  })
 })
 
 function ctxCallWithoutAgent(ctx: Context) {
