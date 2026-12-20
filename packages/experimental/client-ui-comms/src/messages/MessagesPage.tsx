@@ -549,7 +549,7 @@ export function MessagesPage({
           searchOpen={dialog?.kind === 'search'}
           onSearch={() => { setDialog(prev => prev?.kind === 'search' ? undefined : { kind: 'search' }) }}
           onSettings={() => { setDialog({ kind: 'settings' }) }}
-          onOpenRail={railEmbeddedInSidebar ? undefined : () => { setDrawerOpen(true) }}
+          {...(railEmbeddedInSidebar ? {} : { onOpenRail: () => { setDrawerOpen(true) } })}
           permissionControl={permissionControl} />
         {dialog?.kind === 'search' && <SearchBar t={t} dir={dir} messages={messages} onJump={(id) => { jumpToMessage(id) }} onClose={close} />}
         {groupsView.status === 'error' && <ErrorBar t={t} onRetry={reload} />}

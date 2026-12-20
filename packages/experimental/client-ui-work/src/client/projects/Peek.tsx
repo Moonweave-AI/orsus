@@ -21,7 +21,7 @@ const { cx } = kit
 /** Props of {@link Peek}. */
 export interface PeekProps {
   task: Task
-  all: Task[]
+  all: readonly Task[]
   onPatch: (p: Partial<Task>) => Promise<StoreResult> | void
   onClose: () => void
   /** Moves to the next (1) or previous (-1) task of the list. */

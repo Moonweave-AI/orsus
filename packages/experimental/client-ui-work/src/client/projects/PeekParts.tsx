@@ -101,7 +101,7 @@ export function Subtasks({ task: x, onPatch }: { task: Task; onPatch?: ((p: Part
  */
 export function RelationsEditor({ task, all, onPatch, onOpen }: {
   task: Task
-  all: Task[]
+  all: readonly Task[]
   onPatch: (p: Partial<Task>) => void
   onOpen: (id: string) => void
 }) {
