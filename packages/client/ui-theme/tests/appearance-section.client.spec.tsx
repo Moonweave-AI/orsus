@@ -113,11 +113,11 @@ describe('AppearanceSection', () => {
     expect(card('member.preset.light').getAttribute('data-active')).toBe('true')
     expect(card('member.preset.paper').getAttribute('data-active')).toBeNull()
     expect(card('Day')).toBeTruthy()
-    const headings = screen.getAllByRole('heading', { level: 4 }).map(node => node.textContent)
+    const headings = screen.getAllByRole('heading', { level: 3 }).map(node => node.textContent)
     expect(headings).toEqual(['member.gallery.light', 'member.gallery.dark'])
     fireEvent.click(tab('member.mode.dark'))
     await waitFor(() => {
-      expect(screen.getAllByRole('heading', { level: 4 }).map(node => node.textContent))
+      expect(screen.getAllByRole('heading', { level: 3 }).map(node => node.textContent))
         .toEqual(['member.gallery.dark', 'member.gallery.light'])
     })
   })

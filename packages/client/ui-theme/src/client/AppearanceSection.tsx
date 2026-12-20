@@ -167,7 +167,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         {notice !== undefined && <p role="status" className={css.notice}>{notice}</p>}
         {galleries.map(gallery => (
           <div key={gallery.scheme} className={css.subGallery}>
-            <h4 className={css.subHeading}>{gallery.label}</h4>
+            <h3 className={css.subHeading}>{gallery.label}</h3>
             <ul className={css.grid}>
               {gallery.items.map(entry => (
                 <li key={entry.id} className={css.card} data-active={isActive(entry) || undefined}>

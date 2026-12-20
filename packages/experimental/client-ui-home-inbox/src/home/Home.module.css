@@ -16,8 +16,8 @@
 .caption { margin: 0; font-size: var(--dsw-font-size-12); line-height: var(--dsw-leading-12); font-weight: 400; }
 .list { display: flex; flex-direction: column; }
 
-.greet { display: flex; align-items: flex-start; gap: var(--dsw-space-3); width: 100%; box-sizing: border-box; margin-bottom: var(--dsw-space-6); }
-.greetText { display: flex; flex-direction: column; gap: var(--dsw-space-1); flex: 1; min-width: 0; }
+.greet { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--dsw-space-3); width: 100%; box-sizing: border-box; margin-bottom: var(--dsw-space-6); }
+.greetText { display: flex; flex-direction: column; gap: var(--dsw-space-1); flex: 1 1 200px; min-width: 0; }
 .greetActions { display: flex; align-items: center; gap: var(--dsw-space-2); flex: none; }
 .link { color: var(--dsw-warn-fg); font: inherit; border: 0; background: none; padding: 0; cursor: pointer; border-radius: var(--dsw-radius-4); }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
