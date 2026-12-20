@@ -179,7 +179,10 @@ export function readWorkspaceManifests(repositoryRoot: string): WorkspaceManifes
 
 const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // CUA publishes its client API and attributed native source for local macOS builds.
-  '@moonweaveai/orsus-cua': ['lib/api.js', 'lib/bridge.js', 'lib/native-client.js', 'lib/protocol.js'],
+  '@moonweaveai/orsus-cua': ['lib/api.js', 'lib/bridge.js', 'lib/native-client.js', 'lib/protocol.js', 'lib/tree-diff.js', 'lib/router.js', 'lib/skill-compiler.js', 'lib/mcp-server.js', 'lib/drivers/windows-driver.js', 'lib/drivers/linux-driver.js'],
+  '@moonweaveai/orsus-experimental-computer-use-guard': ['runtime/default-app-rules.json'],
+  '@moonweaveai/orsus-experimental-environment-images': ['images/images.json', 'images/sbom'],
+  '@moonweaveai/orsus-experimental-memory-models': ['runtime-manifest.json'],
   '@moonweaveai/orsus-experimental-cua-macos': ['native/bin', 'native/Package.swift', 'native/Sources', 'native/tests/swift', 'native/tests/test_swift.py', 'native/LICENSE.cua-driver', 'native/upstream.json', 'native/README.md', 'native/README.zh.md', 'native/protocol.schema.json'],
   // The scholar MCP server is a self-contained bundle that environment MCP entries launch by path.
   '@moonweaveai/orsus-experimental-scholar': ['lib/mcp-server.js'],
@@ -206,6 +209,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // client.*.js is the preset's validated chunk namespace.
   '@moonweaveai/orsus-client-ui-space': ['lib/client.*.js'],
   '@moonweaveai/orsus-experimental-client-ui-environment-view': ['lib/client.*.js'],
+  '@moonweaveai/orsus-experimental-client-ui-screen-bar': ['lib/client.*.js'],
   '@moonweaveai/orsus-client-web': ['lib/**/*.css', 'lib/apply-injections.js'],
   '@moonweaveai/orsus-client-ui-theme': ['lib/styles'],
   // The physical-key protocol is a public entry usable without the browser service.
@@ -224,6 +228,7 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // Existing QQ preparation consumes its sibling probe and the hosted WeChat reader is distributed as source.
   '@moonweaveai/orsus-experimental-messages': ['native/qq/entry.cjs', 'native/qq/prepare_macos.py', 'native/macos/prepare_hosted_wechat_reader.py'],
   '@moonweaveai/orsus-experimental-speech-to-text-sensevoice': ['runtime/assets.json'],
+  '@moonweaveai/orsus-experimental-speech-to-text-stream': ['runtime/manifest.json'],
   // Node execution modes each launch a separately bundled bootstrap.
   '@moonweaveai/orsus-ptc-runtime-node': ['lib/process.js', 'lib/persistent-process.js'],
   // The Inspector owns a Worker and a mirrored frontend outside package export paths.
@@ -288,10 +293,10 @@ export function expectedDshPackageFiles(manifest: PackageManifest): readonly str
   const browserClient = exportDefault(manifest, './client')
   const bundle = manifest.orsus?.bundle
   const bundleFiles = bundle === undefined ? [] : bundlePatchFiles(bundle).map(file => file.replace(/^\.\//, ''))
-  const extras = [
+  const extras = [...new Set([
     ...bundleFiles,
     ...(manifest.name ? packageFileExtras[manifest.name] ?? [] : []),
-  ]
+  ])]
   const targets = (value: ExportTarget | undefined): string[] => typeof value === 'string' ? [value]
     : typeof value === 'object' && value !== null ? Object.values(value).flatMap(targets) : []
   const icons = [

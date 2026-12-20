@@ -6,7 +6,10 @@
  * server errors, expired tasks, and elicitation schema projection.
  */
 
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@moonweaveai/cordis'
 import { InMemoryTransport, type JSONRPCMessage, type Transport } from '@modelcontextprotocol/client'
 import {
@@ -48,6 +51,29 @@ import {
 
 const { mockTransport } = vi.hoisted(() => ({ mockTransport: vi.fn<() => Transport>() }))
 vi.mock('../src/transport.ts', () => ({ createTransport: mockTransport }))
+
+let isolatedHome: string | undefined
+let previousOrsusHome: string | undefined
+let previousDshHome: string | undefined
+
+beforeEach(() => {
+  previousOrsusHome = process.env['ORSUS_HOME']
+  previousDshHome = process.env['DSH_HOME']
+  isolatedHome = mkdtempSync(join(tmpdir(), 'orsus-mcp-tasks-jobs-'))
+  process.env['ORSUS_HOME'] = isolatedHome
+  delete process.env['DSH_HOME']
+})
+
+afterEach(() => {
+  if (previousOrsusHome === undefined) delete process.env['ORSUS_HOME']
+  else process.env['ORSUS_HOME'] = previousOrsusHome
+  if (previousDshHome === undefined) delete process.env['DSH_HOME']
+  else process.env['DSH_HOME'] = previousDshHome
+  if (isolatedHome !== undefined) {
+    rmSync(isolatedHome, { recursive: true, force: true })
+    isolatedHome = undefined
+  }
+})
 
 /** State returned by the in-process fake 2026-07-28 MCP task server on `tasks/get`. */
 type FakeTaskReply =

@@ -30,7 +30,7 @@ describe('lab Avatar and Bot', () => {
   })
 
   it('renders avatars with the state in the accessible name and stacks overflow', () => {
-    render(<><kit.Avatar name="Ada" state="working" stateLabel="working" /><kit.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
+    render(<><kit.Avatar kind="agent" name="Ada" state="working" stateLabel="working" /><kit.AvatarStack max={2} people={[{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]} /></>)
     expect(screen.getByRole('img', { name: 'Ada (working)' })).toBeTruthy()
     expect(screen.getByText('+2')).toBeTruthy()
   })

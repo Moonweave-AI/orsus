@@ -36,13 +36,13 @@ it('drops the deploy root link that points back into the payload', async () => {
   const project = join(workspace, 'python', 'sdk-runtime')
   const staging = join(project, 'src', 'runtime', 'node')
   await mkdir(join(staging, 'node_modules'), { recursive: true })
-  await writeFile(join(project, 'package.json'), '{"name":"dsh-python-runtime-closure"}\n')
-  await symlink(project, join(staging, 'node_modules', 'dsh-python-runtime-closure'), directoryLinkType)
+  await writeFile(join(project, 'package.json'), '{"name":"orsus-python-runtime-closure"}\n')
+  await symlink(project, join(staging, 'node_modules', 'orsus-python-runtime-closure'), directoryLinkType)
 
   await materializeStagedLinks(staging)
 
-  expect(existsSync(join(staging, 'node_modules', 'dsh-python-runtime-closure'))).toBe(false)
-  await expect(readFile(join(project, 'package.json'), 'utf8')).resolves.toContain('dsh-python-runtime-closure')
+  expect(existsSync(join(staging, 'node_modules', 'orsus-python-runtime-closure'))).toBe(false)
+  await expect(readFile(join(project, 'package.json'), 'utf8')).resolves.toContain('orsus-python-runtime-closure')
 })
 
 it('copies workspace package links as files and removes command shims', async () => {
@@ -54,7 +54,7 @@ it('copies workspace package links as files and removes command shims', async ()
   await writeFile(join(packageDirectory, 'lib', 'index.js'), 'export {}\n')
   await mkdir(join(staging, 'node_modules', '@moonweaveai'), { recursive: true })
   await mkdir(join(staging, 'node_modules', '.bin'), { recursive: true })
-  await writeFile(join(staging, 'package.json'), '{"name":"dsh-python-runtime-closure"}\n')
+  await writeFile(join(staging, 'package.json'), '{"name":"orsus-python-runtime-closure"}\n')
   await symlink(packageDirectory, join(staging, 'node_modules', '@moonweaveai', 'dsh-base'), directoryLinkType)
   await symlink(packageDirectory, join(staging, 'node_modules', '.bin', 'dsh'), directoryLinkType)
 

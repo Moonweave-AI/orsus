@@ -28,9 +28,9 @@
   },
   "files": [
     "lib/index.js",
+    "runtime/default-app-rules.json",
     "lib/types/**/*.js",
-    "lib/types/**/*.d.ts",
-    "runtime/default-app-rules.json"
+    "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
   "dependencies": {
