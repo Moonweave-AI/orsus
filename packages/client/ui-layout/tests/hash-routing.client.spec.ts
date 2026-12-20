@@ -85,4 +85,37 @@ describe('hash-routing', () => {
     expect(selectPanel).toHaveBeenCalledWith('docs')
     hashRouting.dispose()
   })
+
+  it('navigates cleanly from #/session to #/settings and back on hashchange', () => {
+    const panels = new Set(['home', 'settings'])
+    let active: MainPanelId | null = 'home' as MainPanelId
+    const listeners = new Set<() => void>()
+    const selectPanel = vi.fn((id: MainPanelId | null) => {
+      active = id
+      for (const listener of listeners) listener()
+    })
+    window.history.replaceState(null, '', '#/session')
+    const hashRouting = attachHashRouting({
+      selectPanel,
+      hasPanel: id => panels.has(id),
+      subscribePanel: (listener) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+      getActivePanel: () => active,
+    })
+    expect(active).toBeNull()
+    expect(window.location.hash).toBe('#/session')
+
+    window.history.replaceState(null, '', '#/settings')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(active).toBe('settings')
+    expect(window.location.hash).toBe('#/settings')
+
+    window.history.replaceState(null, '', '#/session')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    expect(active).toBeNull()
+    expect(window.location.hash).toBe('#/session')
+    hashRouting.dispose()
+  })
 })

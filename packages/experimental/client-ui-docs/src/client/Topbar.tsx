@@ -73,13 +73,29 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
     <div className={css.topslot}>
       {!isPage ? null : <span className={css.caption} data-doc-saved="" aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
       {!isPage ? null : (
-        <Button className={css.modeToggle} variant="ghost" size="sm" icon={sourceMode ? <FileText size={16} /> : <Code2 size={16} />} onClick={() => { commands.toggleSourceMode() }}>
-          {t(sourceMode ? 'mode.blocks' : 'mode.source')}
+        <Button
+          className={css.modeToggle}
+          variant="ghost"
+          size="sm"
+          icon={sourceMode ? <FileText size={16} /> : <Code2 size={16} />}
+          aria-label={t(sourceMode ? 'mode.blocks' : 'mode.source')}
+          onClick={() => { commands.toggleSourceMode() }}
+        >
+          <span className={css.topslotLabel}>{t(sourceMode ? 'mode.blocks' : 'mode.source')}</span>
         </Button>
       )}
       {!isPage ? null : <IconButton icon={ListTree} label={t('outline.title')} pressed={outlineOpen} onClick={() => { commands.toggleOutline() }} />}
       {!isPage ? null : <IconButton icon={MessageSquare} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
-      <Button variant="secondary" size="sm" icon={<Share2 size={16} />} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
+      <Button
+        className={css.shareButton}
+        variant="secondary"
+        size="sm"
+        icon={<Share2 size={16} />}
+        aria-label={t('share')}
+        onClick={() => { commands.openDialog('share') }}
+      >
+        <span className={css.topslotLabel}>{t('share')}</span>
+      </Button>
       <Menu align="end" label={t('menu.label')}
         trigger={p => <IconButton ref={p.ref} icon={MoreHorizontal} label={t('menu.more')} aria-expanded={p.open} onClick={p.onClick} />}
         items={menuItems} />
