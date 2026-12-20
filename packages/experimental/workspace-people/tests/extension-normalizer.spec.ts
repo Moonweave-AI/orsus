@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import SkillRegistry from '@moonweaveai/orsus-skill'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
-  inspectInternetExtension, normalizeSkillMarkdown, parseMcpServersPayload,
+  inspectInternetExtension, normalizeSkillMarkdown, parseMcpServersPayload, sanitizeServerName,
 } from '../src/index.ts'
 import { setup, type Host } from './harness.ts'
 
@@ -508,5 +508,77 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     const inspected = await inspectInternetExtension(execRoot)
     expect(inspected.track).toBe('orsus-bundle')
     await expect(readFile(marker, 'utf8')).rejects.toThrow()
+  })
+
+  it('normalizes dotted and truncated MCP names idempotently and records per-item prior state without duplicate receipts (Q02-07)', async () => {
+    for (const raw of ['mcp.example.com', 'weather.mcp', 'io.example/mcp-server-mcp-weather', `${'a'.repeat(28)}-mcp-extra`]) {
+      const once = sanitizeServerName(raw)
+      expect(sanitizeServerName(once)).toBe(once)
+    }
+    expect(sanitizeServerName('mcp.example.com')).toBe('example-com')
+    expect(sanitizeServerName('weather.mcp')).toBe('weather')
+    expect(sanitizeServerName(`${'a'.repeat(28)}-mcp-extra`)).toBe('a'.repeat(28))
+
+    const tempHome = await mkdtemp(join(tmpdir(), 'ext-r8-prior-'))
+    tempDirs.push(tempHome)
+    process.env.ORSUS_HOME = tempHome
+    const host = await setup({ withResidents: true })
+    hosts.push(host)
+    await host.ctx.plugin(SkillRegistry)
+    const admin = host.human(host.owner)
+
+    // Pre-seed one registered connector, one registered skill, and one unregistered skill dir with existing SKILL.md.
+    await host.act('installPlugin', { id: EntityId('mcp:existing-sec'), target: 'https://existing.example/mcp', transport: 'streamable-http' }, admin)
+    await host.act('createSkill', { name: 'existing-row', desc: ['d', 'd'], body: 'row-body', on: true }, admin)
+    const unregDir = join(tempHome, 'skills', 'unreg-dir')
+    await mkdir(join(unregDir, 'references'), { recursive: true })
+    await writeFile(join(unregDir, 'SKILL.md'), '---\nname: unreg-dir\ndescription: Old\n---\n\nold-body\n', 'utf8')
+    await writeFile(join(unregDir, 'references', 'keep.md'), 'keep', 'utf8')
+
+    // Local Claude plugin bundle containing new + pre-existing connectors (including duplicate normalized names) and skills.
+    const kitRoot = await mkdtemp(join(tmpdir(), 'ext-r8-kit-'))
+    tempDirs.push(kitRoot)
+    await mkdir(join(kitRoot, '.claude-plugin'), { recursive: true })
+    await writeFile(join(kitRoot, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'r8-kit', version: '1.0.0' }))
+    await writeFile(join(kitRoot, '.mcp.json'), JSON.stringify({
+      mcpServers: {
+        weather: { url: 'https://weather.example/mcp' },
+        'mcp.weather': { url: 'https://weather.example/mcp' },
+        'existing-sec': { url: 'https://existing.example/mcp' },
+      },
+    }))
+    for (const [slug, desc] of [['new-skill', 'New'], ['existing-row', 'Updated'], ['unreg-dir', 'Updated Unreg']] as const) {
+      await mkdir(join(kitRoot, 'skills', slug), { recursive: true })
+      await writeFile(join(kitRoot, 'skills', slug, 'SKILL.md'), `---\nname: ${slug}\ndescription: ${desc}\n---\n\n${slug} body\n`, 'utf8')
+    }
+
+    const installed = await host.act('installExtensionFromSource', { source: kitRoot, grantAgents: false }, admin)
+    expect(installed.ok).toBe(true)
+    const value = installed.value as {
+      installedMcpServers: Array<{ id: string; existedBefore?: boolean }>
+      installedSkills: Array<{
+        id: string
+        existedBefore?: boolean
+        prior?: { rowExisted: boolean; dirExisted: boolean; hadSkillMd: boolean; priorSkillText?: string }
+      }>
+    }
+    expect(value.installedMcpServers.map(item => [item.id, item.existedBefore])).toEqual([
+      ['mcp:weather', false],
+      ['mcp:existing-sec', true],
+    ])
+    expect(value.installedSkills.find(item => item.id === 'new-skill')).toMatchObject({
+      existedBefore: false,
+      prior: { rowExisted: false, dirExisted: false, hadSkillMd: false },
+    })
+    expect(value.installedSkills.find(item => item.id === 'existing-row')).toMatchObject({
+      existedBefore: true,
+      prior: { rowExisted: true, dirExisted: true, hadSkillMd: true },
+    })
+    expect(value.installedSkills.find(item => item.id === 'unreg-dir')?.prior).toMatchObject({
+      rowExisted: false,
+      dirExisted: true,
+      hadSkillMd: true,
+      priorSkillText: '---\nname: unreg-dir\ndescription: Old\n---\n\nold-body\n',
+    })
   })
 })

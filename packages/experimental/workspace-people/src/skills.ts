@@ -42,23 +42,34 @@ const DISABLED_OVERRIDES_FILENAME = '.disabled.json'
 const TRASH_STAGING_DIRNAME = '.skills-trash-staging'
 const TRASH_COMMITTED_SUFFIX = '.orsus-trash-committed'
 const TRASH_MARKER_KIND = 'orsus-skill-trash'
-const disabledOverrideLocks = new Map<string, Promise<void>>()
+// Share the per-file mutex across workspace-people and capability-catalog without adding a cross-package dependency.
+const DISABLED_OVERRIDE_LOCKS_KEY = Symbol.for('orsus.skills.disabledOverrideLocks')
+function getDisabledOverrideLocks(): Map<string, Promise<void>> {
+  const scope = globalThis as Record<PropertyKey, unknown>
+  const existing = scope[DISABLED_OVERRIDE_LOCKS_KEY]
+  if (existing instanceof Map) return existing as Map<string, Promise<void>>
+  const created = new Map<string, Promise<void>>()
+  scope[DISABLED_OVERRIDE_LOCKS_KEY] = created
+  return created
+}
 // Resolved staged directory paths owned by live in-flight delete calls; sweepTrashStaging never touches these.
 const activeTrashStagePaths = new Set<string>()
 
 async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
-  const previous = disabledOverrideLocks.get(disabledFile) ?? Promise.resolve()
+  const disabledOverrideLocks = getDisabledOverrideLocks()
+  const lockKey = resolve(disabledFile)
+  const previous = disabledOverrideLocks.get(lockKey) ?? Promise.resolve()
   let release!: () => void
   const gate = new Promise<void>((resolve) => { release = resolve })
   const tail = previous.then(() => gate)
-  disabledOverrideLocks.set(disabledFile, tail)
+  disabledOverrideLocks.set(lockKey, tail)
   await previous
   try {
     return await work()
   } finally {
     release()
-    if (disabledOverrideLocks.get(disabledFile) === tail) {
-      disabledOverrideLocks.delete(disabledFile)
+    if (disabledOverrideLocks.get(lockKey) === tail) {
+      disabledOverrideLocks.delete(lockKey)
     }
   }
 }
