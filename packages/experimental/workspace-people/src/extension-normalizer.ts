@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
@@ -23,8 +23,9 @@ import {
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, canonicalSkillDir,
   disabledOverridesPath, formatCanonicalSkillMarkdown, readDisabledSkillOverrideState,
-  resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
-  writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
+  resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, stashUnrestoredSkillManifest,
+  syncSkillToResidentCharter, writeCanonicalSkillFile, writeDisabledSkillOverride,
+  type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
 import type { ConnectorConfigRecord, ConnectorRecord, SkillRecord } from './schema.ts'
 import {
@@ -1930,6 +1931,7 @@ async function installNormalizedMcpServers(
   for (const item of servers) {
     const { serverName, connectorId, transport, auth, mergedEnv, mergedHeaders, cwd, category, displayTarget, mcpConfig, plan } = item
     const addedEntryId = mcpEntryId(serverName)
+    let addedEntry = false
     let pushedUndo = false
     const registerConnectorUndo = (): void => {
       if (pushedUndo) return
@@ -1937,10 +1939,12 @@ async function installNormalizedMcpServers(
       rollbackSteps.push({
         id: connectorId,
         run: async () => {
-          if (editor !== undefined && !item.hadUnownedEditorEntry) {
-            const currentEntry = editor.entries().find(entry => entry.options.id === addedEntryId)
-            if (currentEntry !== undefined) await translate(() => editor.removeEntry(currentEntry.options.id))
-            if (item.priorEditorEntry !== undefined) {
+          if (editor !== undefined) {
+            if (addedEntry) {
+              const currentEntry = editor.entries().find(entry => entry.options.id === addedEntryId)
+              if (currentEntry !== undefined) await translate(() => editor.removeEntry(currentEntry.options.id))
+            }
+            if (!item.hadUnownedEditorEntry && item.priorEditorEntry !== undefined) {
               const prior = item.priorEditorEntry
               await translate(() => editor.addEntry(prior))
             }
@@ -1962,11 +1966,17 @@ async function installNormalizedMcpServers(
 
     if (editor !== undefined) {
       const existing = findMcpEntry(editor, serverName)
-      if (existing !== undefined && (editor.describe?.(existing).profileOwned ?? true)) {
-        await translate(() => editor.removeEntry(existing.options.id))
-        registerConnectorUndo()
+      if (existing !== undefined) {
+        const owned = editor.describe?.(existing).profileOwned ?? true
+        if (owned) {
+          await translate(() => editor.removeEntry(existing.options.id))
+          registerConnectorUndo()
+        } else if (existing.options.id === addedEntryId) {
+          throw invalid('plugin.entry-unowned', { id: connectorId })
+        }
       }
       await translate(() => editor.addEntry({ id: addedEntryId, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+      addedEntry = true
       registerConnectorUndo()
     }
 
@@ -2010,7 +2020,14 @@ async function installNormalizedMcpServers(
     }
 
     if (overrides.grantAgents !== false) {
-      patches.push(...await grantMcpServerToActiveResidents(env, actor, serverName, catalog))
+      const granted = await grantMcpServerToActiveResidents(
+        env,
+        actor,
+        serverName,
+        catalog,
+        (residentId, undo) => { rollbackSteps.push({ id: `${connectorId}:charter:${residentId}`, run: undo }) },
+      )
+      patches.push(...granted)
     }
     const out = await pluginOutcome(env, actor, catalog, connectorId)
     patches.push(...out.patches)
@@ -2071,40 +2088,61 @@ async function installNormalizedSkills(
           } catch (error: unknown) {
             overrideErr = error
           }
+          let unresolvedError: Error | undefined
           if (overrideErr !== undefined && item.priorDisabled) {
-            // Preserve prior SKILL.md bytes outside skills/ and remove the active manifest so discovery fails closed.
-            let backupNote = ''
-            if (hadSkillMdBefore && priorSkillText !== undefined) {
-              const holdRoot = join(orsusHome, '.skills-trash-staging')
-              await mkdir(holdRoot, { recursive: true })
-              const holdFile = join(holdRoot, `.rollback-unrestored-${plan.slug}-${randomUUID()}.md`)
-              await writeFile(holdFile, priorSkillText, 'utf8')
-              backupNote = ` (original manifest preserved at ${holdFile})`
+            // Preserve prior SKILL.md bytes inside the verified staging root and remove active manifest fail-closed.
+            const backupNote = hadSkillMdBefore && priorSkillText !== undefined
+              ? await stashUnrestoredSkillManifest(orsusHome, plan.slug, priorSkillText)
+              : ''
+            let rmNote = ''
+            try {
+              await rm(skillPath, { force: true })
+            } catch (rmErr: unknown) {
+              rmNote = ` (failed to remove active manifest: ${formatUnknownError(rmErr)})`
             }
-            await rm(skillPath, { force: true })
-            emitter.emit('skill-filesystem/reload', skillPath)
-            throw new Error(
-              `Failed to restore disabled override for "${plan.slug}": ${formatUnknownError(overrideErr)}${backupNote}`,
+            unresolvedError = new Error(
+              `Failed to restore disabled override for "${plan.slug}": ${formatUnknownError(overrideErr)}${backupNote}${rmNote}`,
               { cause: overrideErr },
             )
+          } else {
+            if (overrideErr !== undefined) {
+              unresolvedError = new Error(
+                `Failed to restore disabled override for "${plan.slug}": ${formatUnknownError(overrideErr)}`,
+                { cause: overrideErr },
+              )
+            }
+            try {
+              await rollbackWrittenSkillFile(skillDir, existingSkillFile, dirExistedBefore, priorSkillText)
+            } catch (fileErr: unknown) {
+              unresolvedError ??= new Error(
+                `Failed to restore manifest for "${plan.slug}": ${formatUnknownError(fileErr)}`,
+                { cause: fileErr },
+              )
+            }
           }
-          await rollbackWrittenSkillFile(skillDir, existingSkillFile, dirExistedBefore, priorSkillText)
+          // Always revert DB row, transient metadata, registrar sync, and catalogs so skill cannot stay live.
           if (priorRow !== undefined) {
+            const restoredRow = (overrideErr !== undefined && item.priorDisabled)
+              ? { ...priorRow, on: false }
+              : priorRow
             await domain.transaction((tx) => {
-              scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, priorRow)
+              scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, restoredRow)
             })
             await bump(domain, actor.spaceId, SKILL_KIND, plan.slug)
             if (priorMeta !== undefined) skillRegistrar.setMeta(actor.spaceId, plan.slug, priorMeta)
+            else skillRegistrar.clearMeta(actor.spaceId, plan.slug)
             skillRegistrar.sync(actor.spaceId, plan.slug)
           } else {
             await domain.transaction((tx) => {
               scopedTxTable(tx.table('skill'), actor.spaceId).delete(plan.slug)
             })
+            skillRegistrar.clearMeta(actor.spaceId, plan.slug)
             skillRegistrar.sync(actor.spaceId, plan.slug)
           }
           emitter.emit('skill-filesystem/reload', skillPath)
           emitter.emit('skill-filesystem/reload', disabledOverridesPath(orsusHome))
           await skillCatalog.refresh()
+          if (unresolvedError !== undefined) throw unresolvedError
         },
       })
     }
@@ -2161,13 +2199,27 @@ async function installNormalizedSkills(
 
     if (explicitAgents.length > 0) {
       for (const agentId of explicitAgents) {
-        await syncSkillToResidentCharter(env, actor, agentId, plan.slug, true)
+        await syncSkillToResidentCharter(
+          env,
+          actor,
+          agentId,
+          plan.slug,
+          true,
+          (undo) => { rollbackSteps.push({ id: `${plan.slug}:charter:${agentId}`, run: undo }) },
+        )
       }
     } else if (overrides.grantAgents !== false) {
       for (const resident of ctx.residents.list()) {
         if (resident.state !== 'active' || resident.charter.personaPage.spaceId !== actor.spaceId) continue
         if (resident.charter.capabilities !== undefined) {
-          await syncSkillToResidentCharter(env, actor, resident.id, plan.slug, true)
+          await syncSkillToResidentCharter(
+            env,
+            actor,
+            resident.id,
+            plan.slug,
+            true,
+            (undo) => { rollbackSteps.push({ id: `${plan.slug}:charter:${resident.id}`, run: undo }) },
+          )
         }
       }
     }

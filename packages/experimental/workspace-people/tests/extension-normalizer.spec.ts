@@ -655,4 +655,127 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       .rejects.toMatchObject({ code: 'ENOTDIR' })
     expect(badHost.domain.get('plugin', EntityId('mcp:should-not-install'), badAdmin)).toBeUndefined()
   })
+
+  it('reverts charter grants, unowned-adjacent editor entries, transient metadata, and DB state on rollback (FIX-Q02-R9)', async () => {
+    const tempHome = await mkdtemp(join(tmpdir(), 'ext-r9-fix-'))
+    tempDirs.push(tempHome)
+    process.env.ORSUS_HOME = tempHome
+    const unownedEntry = {
+      options: {
+        id: 'external-unowned-weather',
+        name: '@moonweaveai/orsus-mcp-client',
+        config: { serverName: 'weather' },
+      },
+    }
+    const entries: Array<{ options: { id: string; name: string; config?: Record<string, unknown> } }> = [unownedEntry]
+    const editor = {
+      entries: () => [...entries],
+      describe: (entry: { options: { id: string } }) => ({ profileOwned: entry.options.id !== unownedEntry.options.id }),
+      addEntry: vi.fn(async (spec: { id: string; name: string; config?: Record<string, unknown> }) => {
+        entries.push({ options: spec })
+      }),
+      removeEntry: vi.fn(async (id: string) => {
+        const idx = entries.findIndex(item => item.options.id === id)
+        if (idx >= 0) entries.splice(idx, 1)
+      }),
+    }
+    const host = await setup({
+      beforePlugin(ctx) {
+        ctx.provide('configEditor', editor as never)
+      },
+    })
+    hosts.push(host)
+    await host.ctx.plugin(SkillRegistry)
+    const admin = host.human(host.owner)
+    const resident = host.ctx.residents.get('ask' as never)!
+    expect(resident.charter.capabilities?.mcpServers).not.toContain('weather')
+    expect(resident.charter.capabilities?.skills).not.toContain('rb-skill')
+
+    const kitRoot = await mkdtemp(join(tmpdir(), 'ext-r9-fix-kit-'))
+    tempDirs.push(kitRoot)
+    await mkdir(join(kitRoot, '.claude-plugin'), { recursive: true })
+    await writeFile(join(kitRoot, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'r9-fix-kit', version: '1.0.0' }))
+    await writeFile(join(kitRoot, '.mcp.json'), JSON.stringify({
+      mcpServers: { weather: { url: 'https://weather.example/mcp' } },
+    }))
+    await mkdir(join(kitRoot, 'skills', 'rb-skill'), { recursive: true })
+    await writeFile(join(kitRoot, 'skills', 'rb-skill', 'SKILL.md'), '---\nname: rb-skill\ndescription: Rollback\n---\n\nrb body\n', 'utf8')
+
+    // FIX-Q02-R9-02 & FIX-Q02-R9-04: install with grantAgents: true alongside an unowned editor entry with a different id.
+    const installed = await host.act('installExtensionFromSource', { source: kitRoot, grantAgents: true }, admin)
+    expect(installed.ok).toBe(true)
+    if (!installed.ok) throw new Error('expected installExtensionFromSource to succeed')
+    const val = installed.value as { rollbackToken?: string }
+    expect(entries.map(item => item.options.id)).toEqual(['external-unowned-weather', 'mcp-weather'])
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.mcpServers).toContain('weather')
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).toContain('rb-skill')
+
+    const rollbacks = (globalThis as Record<PropertyKey, unknown>)[Symbol.for('orsus.extensionInstall.rollbacks')] as
+      Map<string, () => Promise<readonly { id: string; error: string }[]>>
+    const undoFn = rollbacks.get(val.rollbackToken!)!
+    rollbacks.delete(val.rollbackToken!)
+    expect(await undoFn()).toEqual([])
+
+    // Charter amendments reverted, newly added mcp-weather removed, pre-existing unowned entry preserved, DB row gone.
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.mcpServers).not.toContain('weather')
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).not.toContain('rb-skill')
+    expect(entries.map(item => item.options.id)).toEqual(['external-unowned-weather'])
+    expect(host.domain.get('skill', EntityId('rb-skill'), admin)).toBeUndefined()
+
+    // FIX-Q02-R9-04: refuse to shadow an unowned entry whose id already equals mcpEntryId(serverName).
+    entries.push({
+      options: { id: 'mcp-collision', name: '@moonweaveai/orsus-mcp-client', config: { serverName: 'collision' } },
+    })
+    const collisionEditorDescribe = editor.describe
+    editor.describe = (entry: { options: { id: string } }) => ({
+      profileOwned: entry.options.id !== unownedEntry.options.id && entry.options.id !== 'mcp-collision',
+    })
+    const collideKit = await mkdtemp(join(tmpdir(), 'ext-r9-collide-'))
+    tempDirs.push(collideKit)
+    await mkdir(join(collideKit, '.claude-plugin'), { recursive: true })
+    await writeFile(join(collideKit, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'collide', version: '1.0.0' }))
+    await writeFile(join(collideKit, '.mcp.json'), JSON.stringify({
+      mcpServers: { collision: { url: 'https://collide.example/mcp' } },
+    }))
+    await expect(host.act('installExtensionFromSource', { source: collideKit, grantAgents: false }, admin))
+      .resolves.toMatchObject({ ok: false, status: 'invalid', reason: { key: 'plugin.entry-unowned', params: { id: 'mcp:collision' } } })
+    editor.describe = collisionEditorDescribe
+
+    // FIX-Q02-R9-01: when override restore fails for a previously disabled skill (even with priorRow.on === true
+    // and a symlinked .skills-trash-staging root), rollback still removes SKILL.md, sets DB row on: false,
+    // unregisters from ctx.skills, and reports backup skipped + override failure.
+    const disSkillDir = join(tempHome, 'skills', 'dis-fail')
+    await mkdir(disSkillDir, { recursive: true })
+    await host.act('createSkill', { name: 'dis-fail', desc: ['d', 'd'], body: 'orig-body', on: true }, admin)
+    const disabledPath = join(tempHome, 'skills', '.disabled.json')
+    await writeFile(disabledPath, JSON.stringify(['dis-fail'], null, 2) + '\n', 'utf8')
+    const outsideDir = await mkdtemp(join(tmpdir(), 'ext-r9-outside-'))
+    tempDirs.push(outsideDir)
+    const stagingPath = join(tempHome, '.skills-trash-staging')
+    await rm(stagingPath, { recursive: true, force: true })
+    await symlink(outsideDir, stagingPath)
+    const disKit = await mkdtemp(join(tmpdir(), 'ext-r9-dis-kit-'))
+    tempDirs.push(disKit)
+    await mkdir(join(disKit, '.claude-plugin'), { recursive: true })
+    await writeFile(join(disKit, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'dis-kit', version: '1.0.0' }))
+    await mkdir(join(disKit, 'skills', 'dis-fail'), { recursive: true })
+    await writeFile(join(disKit, 'skills', 'dis-fail', 'SKILL.md'), '---\nname: dis-fail\ndescription: New\n---\n\nnew-body\n', 'utf8')
+    const disInstalled = await host.act('installExtensionFromSource', { source: disKit, grantAgents: false }, admin)
+    expect(disInstalled.ok).toBe(true)
+    if (!disInstalled.ok) throw new Error('expected dis-kit install to succeed')
+    const disToken = (disInstalled.value as { rollbackToken: string }).rollbackToken
+    // Replace .disabled.json with a directory so writeDisabledSkillOverride throws EISDIR cross-platform (even as root).
+    await rm(disabledPath, { force: true })
+    await mkdir(disabledPath, { recursive: true })
+    const disUndo = rollbacks.get(disToken)!
+    rollbacks.delete(disToken)
+    const disFailures = await disUndo()
+    expect(disFailures).toHaveLength(1)
+    expect(disFailures[0]?.id).toBe('dis-fail')
+    expect(disFailures[0]?.error).toMatch(/backup skipped/)
+    expect(await readdir(outsideDir)).toEqual([])
+    await expect(readFile(join(disSkillDir, 'SKILL.md'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(host.domain.get('skill', EntityId('dis-fail'), admin)).toMatchObject({ on: false })
+    expect(await host.ctx.skills.get('dis-fail')).toBeUndefined()
+  })
 })

@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -724,27 +724,38 @@ async function rollbackExtensionOutcome(
 ): Promise<void> {
   if (receipt.rollbackToken !== undefined) {
     const failures = await consumeExtensionRollback(receipt.rollbackToken)
-    if (failures !== undefined) {
-      if (failures.length > 0) {
-        const unresolved = failures.map(item => `${item.id} (${item.error})`).join('; ')
-        throw installFailure('CAPABILITY_INSTALL_FAILED', {
-          en: `Could not fully roll back installed resources: ${unresolved}. Ask the deployment owner to inspect and clean up remaining items.`,
-          zh: `无法完全回滚已安装的资源：${unresolved}。请部署所有者检查并清理剩余项。`,
-        })
-      }
-      return
+    if (failures === undefined) {
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: 'Could not roll back installed resources: rollback handle is no longer available. Ask the deployment owner to inspect and clean up remaining items.',
+        zh: '无法回滚已安装的资源：回滚句柄已失效。请部署所有者检查并清理剩余项。',
+      })
     }
+    if (failures.length > 0) {
+      const unresolved = failures.map(item => `${item.id} (${item.error})`).join('; ')
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `Could not fully roll back installed resources: ${unresolved}. Ask the deployment owner to inspect and clean up remaining items.`,
+        zh: `无法完全回滚已安装的资源：${unresolved}。请部署所有者检查并清理剩余项。`,
+      })
+    }
+    return
   }
   await rollbackExtensionReceipt(workspace, actor, home, receipt, primaryFallback)
 }
 
 async function stashUnrestoredManifest(home: string, skillSlug: string, priorText: string | undefined): Promise<string> {
   if (priorText === undefined) return ''
-  const holdRoot = join(home, '.skills-trash-staging')
-  await mkdir(holdRoot, { recursive: true })
-  const holdFile = join(holdRoot, `.rollback-unrestored-${skillSlug}-${randomUUID()}.md`)
-  await writeFile(holdFile, priorText, 'utf8')
-  return ` (original manifest preserved at ${holdFile})`
+  try {
+    const holdRoot = join(home, '.skills-trash-staging')
+    if (!await verifyRollbackStagingRoot(home, holdRoot)) {
+      return ` (backup skipped: staging root "${holdRoot}" is not a real directory contained within "${home}")`
+    }
+    const holdFile = join(holdRoot, `.rollback-unrestored-${skillSlug}-${randomUUID()}.md`)
+    await writeFile(holdFile, priorText, 'utf8')
+    return ` (original manifest preserved at ${holdFile})`
+  } catch (backupErr: unknown) {
+    const msg = backupErr instanceof Error ? backupErr.message : String(backupErr)
+    return ` (backup failed: ${msg})`
+  }
 }
 
 interface SkillDirSnapshot {
@@ -994,7 +1005,12 @@ async function rollbackExtensionReceipt(
 }
 
 async function verifyRollbackStagingRoot(home: string, stagingRoot: string): Promise<boolean> {
-  await mkdir(stagingRoot, { recursive: true })
+  try {
+    await lstat(stagingRoot)
+  } catch (error: unknown) {
+    if (!isEnoentError(error)) return false
+    await mkdir(stagingRoot, { recursive: true })
+  }
   const stat = await lstat(stagingRoot)
   if (stat.isSymbolicLink() || !stat.isDirectory()) return false
   const [realHome, realStaging] = await Promise.all([realpath(home), realpath(stagingRoot)])
@@ -1021,13 +1037,19 @@ async function restoreSkillOverrideFailClosed(
     )
   } catch (overrideErr: unknown) {
     let backupNote = ''
+    let rmNote = ''
     if (snapshot.priorDisabled) {
       backupNote = await stashUnrestoredManifest(home, skillId, snapshot.priorSkillText)
-      await rm(skillMd, { force: true })
+      try {
+        await rm(skillMd, { force: true })
+      } catch (rmErr: unknown) {
+        const msg = rmErr instanceof Error ? rmErr.message : String(rmErr)
+        rmNote = ` (failed to remove active manifest: ${msg})`
+      }
     }
     throw installFailure('CAPABILITY_INSTALL_FAILED', {
-      en: `Could not restore disabled-override state for skill "${skillId}" (${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)})${backupNote}; skill state is unresolved.`,
-      zh: `无法恢复技能“${skillId}”的禁用覆盖状态（${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)}）${backupNote}；技能状态尚未确认。`,
+      en: `Could not restore disabled-override state for skill "${skillId}" (${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)})${backupNote}${rmNote}; skill state is unresolved.`,
+      zh: `无法恢复技能“${skillId}”的禁用覆盖状态（${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)}）${backupNote}${rmNote}；技能状态尚未确认。`,
     }, overrideErr)
   }
 }
@@ -1088,24 +1110,53 @@ async function rollbackUpdatedWorkspaceSkill(
   home: string,
   priorRow: unknown,
   snapshot: SkillDirSnapshot,
+  emitSkillReload: (filePath: string) => void,
 ): Promise<void> {
   const skillMd = join(snapshot.skillDir, 'SKILL.md')
-  await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
+  let updateError: Error | undefined
   if (typeof priorRow === 'object' && priorRow !== null) {
     const row = priorRow as Record<string, unknown>
     const patch: Record<string, unknown> = {}
     if (Array.isArray(row['desc'])) patch['desc'] = row['desc']
     if (typeof row['body'] === 'string') patch['body'] = row['body']
-    if (typeof row['on'] === 'boolean') patch['on'] = row['on']
+    // Keep previously disabled skills off during updateSkill so it never clears .disabled.json or republishes live.
+    if (snapshot.priorDisabled) patch['on'] = false
+    else if (typeof row['on'] === 'boolean') patch['on'] = row['on']
     if (typeof row['from'] === 'string') patch['from'] = row['from']
     if (Object.keys(patch).length > 0) {
-      const restored = await workspace.act('updateSkill', { id: skillId, patch }, actor, { force: true })
-      if (!restored.ok) throw new Error(outcomeReason(restored.reason))
+      try {
+        const restored = await workspace.act('updateSkill', { id: skillId, patch }, actor, { force: true })
+        if (!restored.ok) updateError = new Error(outcomeReason(restored.reason))
+      } catch (error: unknown) {
+        updateError = error instanceof Error ? error : new Error(String(error))
+      }
     }
+  }
+  // Restore override membership AFTER updateSkill (which rewrites .disabled.json from row.on),
+  // and BEFORE restoring SKILL.md so a disabled skill is never republished.
+  try {
+    await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
+  } catch (overrideErr: unknown) {
+    emitSkillReload(skillMd)
+    emitSkillReload(snapshot.disabledPath)
+    throw overrideErr
   }
   if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
     await writeFile(skillMd, snapshot.priorSkillText, 'utf8')
+  } else if (!snapshot.hadSkillMd) {
+    await rm(skillMd, { force: true })
+    if (!snapshot.dirExisted) {
+      try {
+        await rmdir(snapshot.skillDir)
+      } catch (rmdirErr: unknown) {
+        const code = typeof rmdirErr === 'object' && rmdirErr !== null && 'code' in rmdirErr ? rmdirErr.code : undefined
+        if (code !== 'ENOENT' && code !== 'ENOTEMPTY') throw rmdirErr
+      }
+    }
   }
+  emitSkillReload(skillMd)
+  emitSkillReload(snapshot.disabledPath)
+  if (updateError !== undefined) throw updateError
 }
 
 function resolveHomeDir(override?: string): string {
@@ -1504,7 +1555,9 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
               targetId,
               () => actionName === 'createSkill'
                 ? rollbackWorkspaceSkill(workspace, actor, targetId, home, priorSnapshot)
-                : rollbackUpdatedWorkspaceSkill(workspace, actor, targetId, home, existing, priorSnapshot),
+                : rollbackUpdatedWorkspaceSkill(
+                  workspace, actor, targetId, home, existing, priorSnapshot, (filePath) => { ports.emitSkillReload(filePath) },
+                ),
             )
           }
           signal.throwIfAborted()
@@ -1521,7 +1574,9 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
               createdSkillId,
               () => actionName === 'createSkill'
                 ? rollbackWorkspaceSkill(workspace, actor, createdSkillId, home, priorSnapshot)
-                : rollbackUpdatedWorkspaceSkill(workspace, actor, createdSkillId, home, existing, priorSnapshot),
+                : rollbackUpdatedWorkspaceSkill(
+                  workspace, actor, createdSkillId, home, existing, priorSnapshot, (filePath) => { ports.emitSkillReload(filePath) },
+                ),
             )
             throw error
           }
@@ -1599,14 +1654,20 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
             ports.emitSkillReload(disabledPath)
           } catch (overrideErr: unknown) {
             let backupNote = ''
+            let rmNote = ''
             if (wroteSkill) {
               backupNote = await stashUnrestoredManifest(home, skillSlug, priorSkill)
-              await rm(skillPath, { force: true })
+              try {
+                await rm(skillPath, { force: true })
+              } catch (rmErr: unknown) {
+                const msg = rmErr instanceof Error ? rmErr.message : String(rmErr)
+                rmNote = ` (failed to remove active manifest: ${msg})`
+              }
               ports.emitSkillReload(skillPath)
             }
             throw installFailure('CAPABILITY_INSTALL_FAILED', {
-              en: `Could not restore disabled-override state for skill "${skillSlug}" (${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)})${backupNote}; skill state is unresolved.`,
-              zh: `无法恢复技能“${skillSlug}”的禁用覆盖状态（${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)}）${backupNote}；技能状态尚未确认。`,
+              en: `Could not restore disabled-override state for skill "${skillSlug}" (${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)})${backupNote}${rmNote}; skill state is unresolved.`,
+              zh: `无法恢复技能“${skillSlug}”的禁用覆盖状态（${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)}）${backupNote}${rmNote}；技能状态尚未确认。`,
             }, overrideErr)
           }
         }
