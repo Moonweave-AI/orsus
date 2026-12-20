@@ -102,6 +102,61 @@ export async function createMigratedTestEngine(
   return engine
 }
 
+/** Isolated throwaway PostgreSQL database and migrated engine scoped to a single backup/restore test. */
+export interface IsolatedTestDatabase {
+  readonly container: string
+  readonly database: string
+  readonly engine: PgMemoryEngine
+  readonly cleanup: () => Promise<void>
+}
+
+/**
+ * Create a fresh, empty PostgreSQL database initialized with the container's extensions and roles
+ * so `backup.sh` and `restore_with_tombstones.sh` tests never dump the shared `agent_memory` database.
+ * @param prefix - Short lowercase identifier prefix for the temporary database name.
+ * @returns Isolated database metadata, migrated engine, and idempotent cleanup disposer.
+ */
+export async function createIsolatedTestDatabase(prefix: string): Promise<IsolatedTestDatabase> {
+  const execFileAsync = promisify(execFile)
+  const container = await getTestPgContainer()
+  const database = `memory_test_${prefix}_${randomBytes(4).toString('hex')}`
+  await execFileAsync('docker', ['exec', container, 'createdb', '-U', 'postgres', database])
+  try {
+    await execFileAsync('docker', [
+      'exec',
+      container,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      database,
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-f',
+      '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql',
+    ])
+    const engine = await createMigratedTestEngine({ database })
+    let cleaned = false
+    return {
+      container,
+      database,
+      engine,
+      cleanup: async () => {
+        if (cleaned) return
+        cleaned = true
+        try {
+          await engine.close()
+        } finally {
+          await execFileAsync('docker', ['exec', container, 'dropdb', '-U', 'postgres', '--force', '--if-exists', database])
+        }
+      },
+    }
+  } catch (error: unknown) {
+    await execFileAsync('docker', ['exec', container, 'dropdb', '-U', 'postgres', '--force', '--if-exists', database])
+    throw error
+  }
+}
+
 /**
  * Generate a deterministic unit-normalized vector of length `dim` with concentrated energy at
  * `peakIndex` (and optional small orthogonal perturbation) for reproducible pgvector tests.

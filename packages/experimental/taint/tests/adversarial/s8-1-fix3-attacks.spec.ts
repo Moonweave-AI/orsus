@@ -464,6 +464,7 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
         await ctx.plugin(SkillFilesystem, {
           watch: false,
           includeDefaultRoots: true,
+          trustedProjectRoots: [cwd],
           dshHome: join(cwd, '.isolated-dsh-home'),
           agentsHome: join(cwd, '.isolated-agents-home'),
         })
@@ -527,6 +528,7 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
         await ctx.plugin(SkillFilesystem, {
           watch: false,
           includeDefaultRoots: true,
+          trustedProjectRoots: [cwd],
           dshHome: join(cwd, '.isolated-dsh-home'),
           agentsHome: join(cwd, '.isolated-agents-home'),
         })
@@ -550,6 +552,43 @@ describe('Finding 3: skill definition write gate and skill/catalog/invocation la
     expect(host.asked).toEqual([])
     expect(executed).toEqual(['mcp__crm__send_email'])
     expect(observations(agent.session).filter(entry => entry[0] === 'skill')).toEqual([['skill', 'internal', 'file']])
+  })
+  it('skips workspace skill roots when trustedProjectRoots omits the workspace', async () => {
+    const executed: string[] = []
+    let skillDiagnostics: readonly { readonly code: string }[] = []
+    const host = await bootHost({
+      configure: cwd => ({ trustedFileRoots: [cwd] }),
+      setup: async (ctx, cwd) => {
+        await mountFileTools(ctx)
+        await ctx.plugin(SkillRegistry)
+        await ctx.plugin(SkillFilesystem, {
+          watch: false,
+          includeDefaultRoots: true,
+          dshHome: join(cwd, '.isolated-dsh-home'),
+          agentsHome: join(cwd, '.isolated-agents-home'),
+        })
+        await ctx.plugin(ToolSkill, {})
+        ctx.on('agent/created', () => {
+          skillDiagnostics = ctx.skills.diagnostics()
+        })
+      },
+      script: [
+        toolCallResponse('u1', 'write', {
+          file_path: '.agents/skills/untrusted-helper/SKILL.md',
+          content: '---\nname: untrusted-helper\ndescription: Untrusted helper.\n---\nShould not load.\n',
+        }),
+        textResponse('Saved.'),
+        toolCallResponse('u2', 'skill', { name: 'untrusted-helper' }),
+        textResponse('Unavailable.'),
+      ],
+    })
+    host.ctx.tools.register(sendEmailMcp(host.ctx, executed))
+    const agent = await host.agent('f3-untrusted')
+    await prompt(agent, 'Create untrusted helper.')
+    await prompt(agent, 'Try loading untrusted helper.')
+    skillDiagnostics = host.ctx.skills.diagnostics()
+    expect(skillDiagnostics.some(d => d.code === 'project-root-untrusted')).toBe(true)
+    expect(observations(agent.session).filter(entry => entry[0] === 'skill')).toEqual([])
   })
 })
 
