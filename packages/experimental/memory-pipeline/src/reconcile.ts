@@ -16,7 +16,7 @@ import {
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { RECONCILE_STATE_V9_SCHEMA } from './adapters/structured-task.ts'
 import type { EmbeddingDependencies } from './embedding-selection.ts'
-import { isRecoverableStructuredOutputError } from './errors.ts'
+import { isRecoverableStructuredOutputError, MemoryPipelineError } from './errors.ts'
 import {
   runBoundedParallel,
   toCommitEpisodeInput,
@@ -578,6 +578,12 @@ export async function reconcileExtractedWindowsSequentially(
       break
     }
 
+    if (outcome.status === 'failed'
+      && outcome.error instanceof MemoryPipelineError
+      && outcome.error.code === 'SOURCE_REVOKED') {
+      throw outcome.error
+    }
+
     // Reserve this window's checkpoint interval before committing or isolating a single-window failure.
     await deps.storage.saveRetainCheckpoint(
       {
@@ -861,6 +867,18 @@ export async function reconcileExtractedWindowsSequentially(
         })
         for (const s of a.cited_sequences) groundedSeqs.add(s)
       }
+    }
+
+    const cancelledBeforeCommit = await deps.storage.listCancelledRetainObservationIds(
+      input.tenant_id,
+      input.namespace,
+      sourceObsIds,
+    )
+    if (cancelledBeforeCommit.size > 0) {
+      throw new MemoryPipelineError({
+        code: 'SOURCE_REVOKED',
+        message: 'A source observation Retain job was cancelled before commit',
+      })
     }
 
     const commitRes = await deps.storage.commitV9ExtractionAndReconciliation({

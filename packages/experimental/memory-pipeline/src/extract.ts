@@ -15,7 +15,7 @@ import type {
 import { EXTRACT_WINDOW_V9_SCHEMA } from './adapters/structured-task.ts'
 import { partitionDiscourseUnits } from './discourse.ts'
 import { embedInSelectedSpace, type EmbeddingDependencies } from './embedding-selection.ts'
-import { isRecoverableStructuredOutputError } from './errors.ts'
+import { isRecoverableStructuredOutputError, MemoryPipelineError } from './errors.ts'
 import type { CompleteMemoryStoragePort } from './ports.ts'
 import { buildExtractWindowPrompt, PROMPT_VERSIONS } from './prompts.ts'
 import type { MemoryTelemetry } from './telemetry.ts'
@@ -314,6 +314,11 @@ export function partitionExtractionWindows(
   }
 
   for (const obs of observations) {
+    const prevObs = currentObs[currentObs.length - 1]
+    if (prevObs !== undefined && obs.sequence !== prevObs.sequence + 1) {
+      // Never combine noncontiguous observations across a cancelled or missing sequence into one window.
+      flushCurrent()
+    }
     const obsUnits = unitsByObsId.get(obs.observation_id) ?? []
     const obsTokens = obsUnits.reduce((sum, u) => sum + u.token_count, 0) + 12
     const pinningFirst = windows.length === 0 && config.pinned_first_window_end_seq !== undefined
@@ -547,6 +552,7 @@ function parseExtractWindowResponse(
 async function extractUnitsRecursive(
   deps: ExtractDeps,
   tenantId: string,
+  namespace: QualifiedNamespace,
   sessionId: string,
   rollingSummary: string,
   recentContext: readonly ExtractionDiscourseUnit[],
@@ -578,6 +584,7 @@ async function extractUnitsRecursive(
       slice => extractUnitsRecursive(
         deps,
         tenantId,
+        namespace,
         sessionId,
         rollingSummary,
         slice.sliceContext,
@@ -616,8 +623,8 @@ async function extractUnitsRecursive(
         const rightUnits = units.slice(mid)
         const rightContext = [...activeContext, ...leftUnits].slice(-deps.config.retain.recent_context_units)
         const [left, right] = await Promise.all([
-          extractUnitsRecursive(deps, tenantId, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
-          extractUnitsRecursive(deps, tenantId, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
+          extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
+          extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
         ])
         return {
           episodes: [...left.episodes, ...right.episodes],
@@ -631,6 +638,18 @@ async function extractUnitsRecursive(
       activeContext = []
       prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
     }
+  }
+
+  const cancelledBeforeInference = await deps.storage.listCancelledRetainObservationIds(
+    tenantId,
+    namespace,
+    inputSourceIds,
+  )
+  if (cancelledBeforeInference.size > 0) {
+    throw new MemoryPipelineError({
+      code: 'SOURCE_REVOKED',
+      message: 'Retain job was cancelled before model inference',
+    })
   }
 
   try {
@@ -783,6 +802,7 @@ export async function runParallelWindowExtraction(
         const extracted = await extractUnitsRecursive(
           deps,
           input.tenant_id,
+          input.namespace,
           windowSessionId,
           input.rolling_summary,
           window.recent_context,

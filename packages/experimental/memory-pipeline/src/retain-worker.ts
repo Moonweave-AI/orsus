@@ -112,7 +112,13 @@ export async function processNextRetainJob(
 
     if (!hasSource || !('projectScenes' in options)) return { status: 'invalid' }
     const readCheckpoint = () => storage.getRetainCheckpoint(tenantId, namespace, session_id)
-    if (!retainCheckpointCovers(await readCheckpoint(), target_seq)) {
+    const initialCheckpoint = await readCheckpoint()
+    if (retainCheckpointCovers(initialCheckpoint, target_seq)) {
+      if (initialCheckpoint !== null && target_seq < initialCheckpoint.seq_start
+        && !(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, session_id, target_seq))) {
+        return { status: 'invalid' }
+      }
+    } else {
       const result = await flushSessionMemCells(deps, principal, { namespace, session_id }, {
         maxWindows: 1,
         pageSize: deps.config.retain.worker_observation_page_size,
@@ -120,7 +126,12 @@ export async function processNextRetainJob(
         expectedScopeEpoch: scope.deletion_epoch,
       })
       if (result.derivation_failure !== undefined) return fail(result.derivation_failure.code)
-      if (!retainCheckpointCovers(await readCheckpoint(), target_seq)) return { status: 'continue' }
+      const afterCheckpoint = await readCheckpoint()
+      if (!retainCheckpointCovers(afterCheckpoint, target_seq)) return { status: 'continue' }
+      if (afterCheckpoint !== null && target_seq < afterCheckpoint.seq_start
+        && !(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, session_id, target_seq))) {
+        return { status: 'invalid' }
+      }
     }
     await options.projectScenes({
       tenant_id: tenantId, namespace, session_id, sequence: target_seq, observation_id,

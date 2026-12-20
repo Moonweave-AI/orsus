@@ -1244,6 +1244,21 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
   }
 
   /** @inheritdoc */
+  async hasRetainSourceReceiptForSequence(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    sessionId: string,
+    sequence: number,
+  ): Promise<boolean> {
+    return this.#engine.observations.hasRetainSourceReceiptForSequence(
+      this.#ctx(tenantId, [namespace]),
+      namespace,
+      sessionId,
+      sequence,
+    )
+  }
+
+  /** @inheritdoc */
   async listSessionObservations(
     tenantId: string,
     namespace: QualifiedNamespace,

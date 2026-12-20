@@ -1269,15 +1269,42 @@ export class EmbeddedMemoryStorage {
       }
       const previous = this.#readRetainCheckpoint(tenantId, namespace, sessionId)
       const updating = checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined
+      const previousIntervalCancelled = previous !== null
+        && previous.completed_memcell_ids === null
+        && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+        && queryOneRow(
+          this.#db,
+          `SELECT 1 FROM observations o
+           WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
+             AND o.sequence BETWEEN ? AND ?
+             AND (
+               o.retention_status NOT IN ('active', 'archived')
+               OR EXISTS (
+                 SELECT 1 FROM jobs j
+                 WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+                   AND j.job_type = 'segment' AND j.status = 'cancelled'
+                   AND j.idempotency_key = 'retain:' || o.observation_id
+               )
+             )
+           LIMIT 1`,
+          tenantId,
+          namespace,
+          sessionId,
+          previous.seq_start,
+          previous.seq_end,
+        ) !== undefined
       if (updating) {
-        if (previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end) {
+        if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+          && !previousIntervalCancelled) {
           throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain checkpoint has advanced')
         }
-        if (previous.completed_memcell_ids !== null
-          || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === scope.deletion_epoch)) {
+        if (!previousIntervalCancelled
+          && (previous.completed_memcell_ids !== null
+            || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === scope.deletion_epoch))) {
           return previous
         }
-      } else if (previous !== null && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
+      } else if (previous !== null && !previousIntervalCancelled
+        && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
         return previous
       }
       const receipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
@@ -1285,9 +1312,16 @@ export class EmbeddedMemoryStorage {
         if (!isRetainWindowSourceReceipt(receipt) || receipt.seq_start !== checkpoint.seq_start || receipt.seq_end !== checkpoint.seq_end) {
           throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Retain source receipt does not match the completed interval')
         }
-        const rows = queryAllRows(this.#db, `SELECT observation_id, sequence FROM observations
-          WHERE tenant_id = ? AND namespace = ? AND session_id = ?
-            AND sequence BETWEEN ? AND ? AND retention_status IN ('active', 'archived') ORDER BY sequence`,
+        const rows = queryAllRows(this.#db, `SELECT o.observation_id, o.sequence FROM observations o
+          WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
+            AND o.sequence BETWEEN ? AND ? AND o.retention_status IN ('active', 'archived')
+            AND NOT EXISTS (
+              SELECT 1 FROM jobs j
+              WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+                AND j.job_type = 'segment' AND j.status = 'cancelled'
+                AND j.idempotency_key = 'retain:' || o.observation_id
+            )
+          ORDER BY o.sequence`,
         tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end)
         const fenced = new Set(fence.observation_ids)
         if (fenced.size !== fence.observation_ids.length || rows.length !== fenced.size
@@ -1937,12 +1971,20 @@ export class EmbeddedMemoryStorage {
         const floor = namespaceRevoked === undefined ? undefined : colString(namespaceRevoked['deleted_at'])
         const sourceWithdrawn = queryOneRow(this.#db, `SELECT 1 FROM tombstones
           WHERE tenant_id = ? AND namespace = ? AND target_type = 'observation'
-            AND target_id IN (?, ?, ?) LIMIT 1`,
-        observation.tenant_id, observation.namespace, observation.observation_id, observation.original_source_id,
-        observation.source_event_id) !== undefined
+            AND target_id IN (?, ?, ?, ?) LIMIT 1`,
+        observation.tenant_id, observation.namespace, observation.observation_id, observation.dedup_key,
+        observation.original_source_id, observation.source_event_id) !== undefined
         if (sourceWithdrawn || (floor !== undefined
           && (recorded === null || !(Date.parse(recorded) > Date.parse(floor))))) {
           throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Session source predates a withdrawal or lacks a trusted recording time')
+        }
+      } else {
+        const observationRevoked = queryOneRow(this.#db, `SELECT 1 FROM tombstones
+          WHERE tenant_id = ? AND namespace = ? AND target_type = 'observation'
+            AND target_id IN (?, ?) LIMIT 1`,
+        observation.tenant_id, observation.namespace, observation.observation_id, observation.dedup_key) !== undefined
+        if (observationRevoked) {
+          throw new EmbeddedMemoryError('SOURCE_REVOKED', 'The original Session observation has been withdrawn')
         }
       }
 
@@ -2387,6 +2429,40 @@ export class EmbeddedMemoryStorage {
       if (key.startsWith('retain:')) cancelled.add(key.slice('retain:'.length))
     }
     return cancelled
+  }
+
+  /**
+   * Report whether a committed Retain window source receipt records a disposition for `sequence`.
+   * @param tenantId - Owning tenant.
+   * @param namespace - Qualified namespace containing the session.
+   * @param sessionId - Session identifier.
+   * @param sequence - Authored observation sequence.
+   * @returns `true` when a stored receipt covers `sequence`.
+   */
+  async hasRetainSourceReceiptForSequence(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    sessionId: string,
+    sequence: number,
+  ): Promise<boolean> {
+    this.#assertOpen()
+    return queryOneRow(
+      this.#db,
+      `SELECT 1 FROM retain_window_source_receipts r
+       WHERE r.tenant_id = ? AND r.namespace = ? AND r.session_id = ?
+         AND r.seq_start <= ? AND r.seq_end >= ?
+         AND EXISTS (
+           SELECT 1 FROM json_each(json_extract(r.receipt_json, '$.source_dispositions')) d
+           WHERE json_extract(d.value, '$.sequence') = ?
+         )
+       LIMIT 1`,
+      tenantId,
+      namespace,
+      sessionId,
+      sequence,
+      sequence,
+      sequence,
+    ) !== undefined
   }
 
   /**
@@ -3639,32 +3715,50 @@ export class EmbeddedMemoryStorage {
         const validFrom = action.valid_from ?? nowIso
 
         if (action.kind === 'new') {
-          let initialStatus: FactVersionRecord['epistemic_status'] = initialAuthoredFactStatus(action.proposition.epistemic_kind)
+          if (entry.on_equivalent_exists === 'create_distinct'
+            && ((action.proposition.cardinality !== 'multiple' && entry.new_epistemic_status !== 'hypothesis')
+              || entry.new_fact_id === undefined || entry.new_fact_id.trim().length === 0)) {
+            throw new EmbeddedMemoryError(
+              'VALIDATION_FAILED',
+              'A distinct equivalent fact requires a supplied fact ID and multiple cardinality or hypothesis status',
+            )
+          }
+          let initialStatus: FactVersionRecord['epistemic_status'] = entry.new_epistemic_status === 'hypothesis'
+            ? 'hypothesis'
+            : initialAuthoredFactStatus(action.proposition.epistemic_kind)
 
-          if (!guardFallback && entry.on_equivalent_exists !== 'create_distinct' && initialStatus === 'supported') {
-            const equivalentRow = queryAllRows(
+          const findEquivalentFact = (status: FactVersionRecord['epistemic_status']): FactVersionRecord | undefined => {
+            if (guardFallback || entry.on_equivalent_exists === 'create_distinct') return undefined
+            const row = queryAllRows(
               this.#db,
               `SELECT record_json, valid_from, valid_to FROM fact_versions
                WHERE tenant_id = ? AND namespace = ? AND slot_key = ? AND proposition_key = ?
                  AND recorded_to IS NULL
-                 AND epistemic_status = 'supported'
+                 AND epistemic_status = ?
                  AND retention_status = 'active'
                ORDER BY fact_id ASC, revision DESC`,
               input.tenant_id,
               input.namespace,
               entry.slot_key,
               entry.proposition_key,
+              status,
             ).find(r => validIntervalsOverlap(
               colString(r['valid_from']),
               colNullableString(r['valid_to']),
               validFrom,
               action.valid_to,
             ))
-            if (equivalentRow !== undefined) {
-              const existing = parseJsonGuarded(equivalentRow['record_json'], 'fact_versions.record_json', isFactVersionRecord)
-              if (this.#hasRevokedFactClosureInTx(existing)) {
-                throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Target fact closure is unavailable')
-              }
+            if (row === undefined) return undefined
+            const existing = parseJsonGuarded(row['record_json'], 'fact_versions.record_json', isFactVersionRecord)
+            if (this.#hasRevokedFactClosureInTx(existing)) {
+              throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Target fact closure is unavailable')
+            }
+            return existing
+          }
+
+          if (initialStatus === 'supported') {
+            const existing = findEquivalentFact('supported')
+            if (existing !== undefined) {
               if (entry.on_equivalent_exists === 'reject') {
                 throw new EmbeddedMemoryError(
                   'SLOT_CONFLICT',
@@ -3709,6 +3803,21 @@ export class EmbeddedMemoryStorage {
                   { slot_key: entry.slot_key, existing_fact_id: colString(conflicting['fact_id']) },
                 )
               }
+            }
+          }
+
+          if (initialStatus === 'hypothesis' || initialStatus === 'disputed') {
+            const existing = findEquivalentFact(initialStatus)
+            if (existing !== undefined) {
+              if (entry.on_equivalent_exists === 'reject') {
+                throw new EmbeddedMemoryError(
+                  'SLOT_CONFLICT',
+                  `Equivalent ${initialStatus} proposition already exists in slot "${entry.slot_key}"`,
+                  { slot_key: entry.slot_key, existing_fact_id: existing.fact_id, existing_revision: existing.revision },
+                )
+              }
+              reinforceExistingFact(existing, entry, action, nowIso)
+              continue
             }
           }
 
@@ -6778,8 +6887,29 @@ export class EmbeddedMemoryStorage {
       }
 
       for (const oid of delObs) {
+        const obsRow = queryOneRow(
+          this.#db,
+          'SELECT dedup_key FROM observations WHERE tenant_id = ? AND namespace = ? AND observation_id = ?',
+          input.tenant_id,
+          input.namespace,
+          oid,
+        )
         const tombstoneId = mintId('tmb')
         insertTombstone.run(input.tenant_id, tombstoneId, input.namespace, 'observation', oid, nextEpoch, input.request_id, input.now_iso)
+        // Record the deterministic dedup key so replay onto older backups lacking this row still blocks re-ingest.
+        const dedupKey = obsRow === undefined ? undefined : colString(obsRow['dedup_key'])
+        if (dedupKey !== undefined && dedupKey.length > 0 && dedupKey !== oid) {
+          insertTombstone.run(
+            input.tenant_id,
+            mintId('tmb'),
+            input.namespace,
+            'observation',
+            dedupKey,
+            nextEpoch,
+            input.request_id,
+            input.now_iso,
+          )
+        }
         this.#writeClosureFencesInTx(input.tenant_id, input.namespace, tombstoneId, observationFences.get(oid) ?? [])
         this.#db
           .prepare(

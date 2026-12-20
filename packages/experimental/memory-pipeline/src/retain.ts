@@ -1110,9 +1110,13 @@ export async function flushSessionMemCells(
       nowIso,
     )
 
-    const pinnedFirstEnd = checkpoint !== null && checkpoint.completed_memcell_ids === null
-      ? checkpoint.seq_end
-      : undefined
+    const canPinFirstEnd = checkpoint !== null
+      && checkpoint.completed_memcell_ids === null
+      && loaded[0] !== undefined
+      && loaded[0].sequence <= checkpoint.seq_end
+      && loaded.filter(o => o.sequence >= checkpoint.seq_start && o.sequence <= checkpoint.seq_end)
+        .length === (checkpoint.seq_end - checkpoint.seq_start + 1)
+    const pinnedFirstEnd = canPinFirstEnd ? checkpoint.seq_end : undefined
     const allWindows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
       window_target_tokens: deps.config.retain.window_target_tokens,
       window_max_tokens: deps.config.retain.window_max_tokens,
@@ -1125,6 +1129,19 @@ export async function flushSessionMemCells(
     // Reserve the first window's checkpoint interval before Phase 1 inference so mid-inference
     // scope ACL or deletion-epoch changes leave an explicit incomplete checkpoint.
     const firstWindow = windows[0]
+    if (firstWindow !== undefined) {
+      const cancelledBeforeReserve = await deps.storage.listCancelledRetainObservationIds(
+        tenantId,
+        namespace,
+        firstWindow.observations.map(o => o.observation_id),
+      )
+      if (cancelledBeforeReserve.size > 0) {
+        throw new MemoryPipelineError({
+          code: 'SOURCE_REVOKED',
+          message: 'A source observation Retain job was cancelled before window reservation',
+        })
+      }
+    }
     if (firstWindow !== undefined && pinnedFirstEnd === undefined) {
       await deps.storage.saveRetainCheckpoint(
         {
@@ -1349,9 +1366,13 @@ export async function flushSessionsMemCells(
       )
       for (const [pid, passage] of storedPassagesById) allStoredPassages.set(pid, passage)
 
-      const pinnedFirstEnd = checkpoint !== null && checkpoint.completed_memcell_ids === null
-        ? checkpoint.seq_end
-        : undefined
+      const canPinFirstEnd = checkpoint !== null
+        && checkpoint.completed_memcell_ids === null
+        && loaded[0] !== undefined
+        && loaded[0].sequence <= checkpoint.seq_end
+        && loaded.filter(o => o.sequence >= checkpoint.seq_start && o.sequence <= checkpoint.seq_end)
+          .length === (checkpoint.seq_end - checkpoint.seq_start + 1)
+      const pinnedFirstEnd = canPinFirstEnd ? checkpoint.seq_end : undefined
       const windows = partitionExtractionWindows(loaded, unitsByObsId, priorContextUnits, {
         window_target_tokens: deps.config.retain.window_target_tokens,
         window_max_tokens: deps.config.retain.window_max_tokens,
