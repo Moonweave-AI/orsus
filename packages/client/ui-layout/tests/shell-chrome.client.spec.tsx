@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** The hierarchy bar and the side-peek panel over real registries and real sheets. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector } from '@moonweaveai/orsus-client-test-runtime'
 import { RightPanelContext, Sheet, type RightPanelHost } from '@moonweaveai/orsus-client-ui-primitives'
@@ -211,4 +213,17 @@ it('keeps the shown body mounted when an entry below it is dropped', () => {
   const body = screen.getByText('Body a')
   act(() => { dispose() })
   expect(screen.getByText('Body a')).toBe(body)
+})
+
+it('hides non-dialog ancestor crumbs and clips segments inside narrow center columns', () => {
+  const styles = readFileSync(join(process.cwd(), 'packages/client/ui-layout/src/client/AppFrame.module.css'), 'utf8')
+  expect(styles).toContain('container: center-main / inline-size;')
+  expect(styles).toMatch(/\.trailCrumbs\s*\{[^}]*overflow:\s*hidden;/s)
+  expect(styles).toMatch(/\.trailSegment\s*\{[^}]*overflow:\s*hidden;/s)
+  expect(styles).toMatch(/\.trailCurrent\s*\{[^}]*flex:\s*1 1 4rem;[^}]*min-inline-size:\s*0;/s)
+  const narrow = new RegExp([
+    '@container center-main \\(max-width: 720px\\)\\s*\\{',
+    '\\s*\\.trailBar:not\\(\\[data-dialog-trail\\]\\) \\.trailSegment\\s*\\{\\s*display:\\s*none;',
+  ].join(''), 's')
+  expect(styles).toMatch(narrow)
 })

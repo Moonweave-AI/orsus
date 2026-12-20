@@ -1012,6 +1012,11 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
   .topslotLabel { display: none; }
   .modeToggle, .shareButton { min-width: 28px; padding-inline: 6px; }
 }
+@container (max-width: 720px) {
+  .topslot { gap: 2px; margin-right: 0; }
+  .topslot [data-doc-saved], .topslotLabel { display: none; }
+  .modeToggle, .shareButton { min-width: 28px; padding-inline: 6px; }
+}
 @container db-wrap (max-width: 700px) {
   .dbWrap { padding: 6px 16px 48px; }
   .dbBar { flex-wrap: wrap; height: auto; gap: 4px; padding-bottom: 8px; }

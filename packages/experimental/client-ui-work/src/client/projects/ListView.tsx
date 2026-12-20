@@ -120,7 +120,7 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
   const bulkLabel: Record<string, string> = { status: t('status'), assignee: t('assignee'), prio: t('priority'), due: t('due') }
   return (
     <>
-      <div ref={wrap} className={css['pj-list']} role="listbox" aria-multiselectable="true" aria-label={t('taskList')} tabIndex={0} onKeyDown={onKey}
+      <div ref={wrap} className={css['pj-list']} role="list" aria-label={t('taskList')} tabIndex={0} onKeyDown={onKey}
         onFocus={(e) => { const first = flat[0]; if (e.target === wrap.current && focus === null && first !== undefined) setFocus(first) }}>
         {groups.map((g) => {
           if (g.tasks.length === 0 && composing !== g.key) return null
@@ -228,7 +228,7 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
   const stop = (fn: () => void) => (e: MouseEvent) => { e.stopPropagation(); fn() }
   const labelNames = x.labels.map(id => labelOf(id)?.name[0] ?? id).join(', ') || t('none')
   return (
-    <div className={css['pj-row']} role="option" aria-selected={selected} data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
+    <div className={css['pj-row']} role="listitem" data-row={x.id} data-sel={selected} data-focus={focused} data-peek={peeked} data-any={anySel} data-done={x.status === 'done' || x.status === 'canceled'} onClick={() => { onFocus(); ops.open(x.id) }}>
       <button type="button" className={css['pj-chk']} aria-label={t('selectTask')} aria-pressed={selected} onClick={(e) => { e.stopPropagation(); onToggle(e.shiftKey) }}><kit.Check on={selected} /></button>
       <FieldPop kind="prio" task={x} onPatch={(p) => { ops.patch(x.id, p) }} render={({ ref, toggle }) => (
         <button type="button" ref={ref} className={css['pj-cell']} data-cell="prio" aria-label={`${t('priority')}: ${prioLabel(t, x.prio)}`} onClick={stop(toggle)}><PrioIcon prio={x.prio} /></button>

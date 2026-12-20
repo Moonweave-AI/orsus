@@ -25,3 +25,8 @@
   .button { padding: 0 6px; }
   .button > span, .kbd { display: none; }
 }
+@container (max-width: 720px) {
+  .launcher:not(:first-child) { padding-inline-start: 6px; }
+  .button { padding: 0 6px; }
+  .button > span, .kbd { display: none; }
+}
