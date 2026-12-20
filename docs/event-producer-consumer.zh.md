@@ -19,7 +19,7 @@
 | `agent-loop/config-start-failed` | `emit` | [`packages/core/agent-loop/src/index.ts:248`](../packages/core/agent-loop/src/index.ts) | [`agent-loop`](../packages/core/agent-loop) (`events.dispatch`) | - |
 | `agent-preset/selected` | `emit` | [`packages/preset/agent-preset-registry/src/types.ts:90`](../packages/preset/agent-preset-registry/src/types.ts) | [`agent-preset-registry`](../packages/preset/agent-preset-registry) (`emit`) | `remotes` |
 | `agent/assistant-stream` | `emit` | [`packages/core/agent/src/runtime-types.ts:373`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | `computer-use-env`, `computer-use-host-screen`, [`cua`](../packages/experimental/cua), [`headless`](../packages/bundle/headless), `session-controller`, `workspace-comms` |
-| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:271`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | `agent-team`, `browser-use-runtime`, `claude-code-mods`, `environment`, [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`loader-smoke`](../packages/test-support/loader-smoke), `research-loop`, `resident`, `session-controller`, `space-controller`, `tool-agent-team`, [`tool-subagent`](../packages/subagent/tool-subagent), `workspace-comms`, `workspace-domain` |
+| `agent/created` | `serial` | [`packages/core/agent/src/runtime-types.ts:271`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`serial`) | `agent-team`, `browser-use-runtime`, `claude-code-mods`, `environment`, [`feed-collector`](../packages/workspace/feed-collector), [`file-reference-local`](../packages/context/file-reference-local), [`goal`](../packages/goal/goal), [`goal-round-driver`](../packages/goal/goal-round-driver), [`hooks-claude-code`](../packages/experimental/hooks-claude-code), [`hooks-codex`](../packages/experimental/hooks-codex), [`loader-smoke`](../packages/test-support/loader-smoke), `research-loop`, `resident`, `session-controller`, `space-controller`, `tool-agent-team`, [`tool-subagent`](../packages/subagent/tool-subagent), `workspace-comms`, `workspace-domain` |
 | `agent/disposed` | `emit` | [`packages/core/agent/src/runtime-types.ts:280`](../packages/core/agent/src/runtime-types.ts) | [`agent`](../packages/core/agent) (`events.dispatch`) | [`agent-loop`](../packages/core/agent-loop), `claude-code-mods`, `client-ui-environment-view`, `environment`, [`file-reference-local`](../packages/context/file-reference-local), [`goal-round-driver`](../packages/goal/goal-round-driver), `mcp-environment`, `resident`, `session-controller`, [`subagent`](../packages/subagent/subagent), `tool-agent-team`, `tool-environment`, [`tool-subagent`](../packages/subagent/tool-subagent), `workspace-comms`, `workspace-work` |
 | `agent/error` | `emit` | [`packages/core/agent/src/runtime-types.ts:403`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), `duty`, [`goal-round-driver`](../packages/goal/goal-round-driver), [`headless`](../packages/bundle/headless), `orsus-account`, `server`, `session-controller`, [`session-telemetry`](../packages/session/session-telemetry), [`subagent`](../packages/subagent/subagent) |
 | `agent/inbox/claimed` | `emit` | [`packages/core/agent/src/runtime-types.ts:309`](../packages/core/agent/src/runtime-types.ts) | [`agent-loop`](../packages/core/agent-loop) (`emit`) | [`acp`](../packages/acp/acp), [`goal-round-driver`](../packages/goal/goal-round-driver), `resident`, [`subagent`](../packages/subagent/subagent), [`tool-jobs`](../packages/jobs/tool-jobs), [`user-questions`](../packages/interaction/user-questions) |
@@ -148,8 +148,6 @@
 | --- | --- | --- |
 | `agent-tab/signin-state` | `browser-use-electron-tab` (`emit`) | `client-ui-environment-view` |
 | `agent/stream/delta` | - | [`subagent`](../packages/subagent/subagent) |
-| `connection/reset` | `gateway` (`emit`) | `terminal-controller`, `ui-layout`, `ui-settings` |
-| `conversation/before-send` | `ui-conversation` (`waterfall`) | - |
 | `cua/activity` | `computer-use-env` (`emit`), `computer-use-host-screen` (`emit`), [`cua`](../packages/experimental/cua) (`emit`) | `client-ui-environment-view`, `screen-session`, `ui-screen-bar` |
 | `cua/preview-frame` | `computer-use-host-screen` (`emit`), [`cua`](../packages/experimental/cua) (`emit`) | `client-ui-environment-view` |
 | `cua/step-in` | - | `client-ui-environment-view` |
@@ -160,17 +158,11 @@
 | `internal/status` | - | [`agent`](../packages/core/agent), `inspector`, `translator`, [`web`](../packages/web/web) |
 | `internal/update` | - | [`app-boot`](../packages/boot/app-boot) |
 | `loader/volatile-update` | - | [`cua`](../packages/experimental/cua), [`llm-orsus`](../packages/llm/llm-orsus), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`plugin-market`](../packages/boot/plugin-market), `product-analytics`, `speech-to-text`, `ui-settings-general` |
-| `locale/change` | `locale` (`emit`) | `locale` |
 | `screen/first-use-reset` | `client-ui-environment-view` (`emit`) | `ui-screen-bar` |
 | `screen/preferences-updated` | `client-ui-environment-view` (`emit`) | - |
 | `screen/shortcut-configure` | `client-ui-environment-view` (`emit`) | `ui-screen-bar` |
 | `screen/shortcut-status` | `ui-screen-bar` (`emit`) | `client-ui-environment-view` |
-| `slash/input-begin-command` | - | `ui-conversation` |
-| `slash/input-consume-token` | - | `ui-conversation` |
-| `slash/input-insert-reference` | - | `ui-conversation` |
-| `slash/input-insert-text` | - | `ui-conversation` |
 | `slots/changed` | `ui-renderer` (`emit`) | - |
-| `theme/change` | `ui-theme` (`emit`) | `ui-layout`, `ui-theme` |
 <!-- END GENERATED event-producer-consumer:undeclared -->
 
 Maintenance mode: generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program.
