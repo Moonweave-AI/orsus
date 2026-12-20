@@ -121,15 +121,14 @@ function packageDir(file: string): string {
   return file.replaceAll('\\', '/').replace(/\/README\.zh\.md$/, '').replace(/\/README\.md$/, '')
 }
 
-/** Whether the package manifest declares `orsus.bundle.patch` (or legacy `dsh.bundle.patch`). */
+/** Whether the package manifest declares `orsus.bundle.patch`. */
 function declaresBundle(dir: string): boolean {
   const manifest = resolve(root, dir, 'package.json')
   if (!existsSync(manifest)) return false
   const metadata = JSON.parse(readFileSync(manifest, 'utf8')) as {
     orsus?: { bundle?: { patch?: unknown } }
-    dsh?: { bundle?: { patch?: unknown } }
   }
-  return (metadata.orsus ?? metadata.dsh)?.bundle?.patch !== undefined
+  return metadata.orsus?.bundle?.patch !== undefined
 }
 
 /** The expected kind for one package README, from the facts the skill documents. */

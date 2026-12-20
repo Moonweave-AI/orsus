@@ -238,7 +238,7 @@ export function verifyBuiltBundles(options: {
     if (!existsSync(entry) || !statSync(entry).isFile()) {
       throw new Error(`${name}: built runtime is missing at ${entry}; run pnpm run build:official first`)
     }
-    const meta = member.manifest.orsus ?? member.manifest.dsh
+    const meta = member.manifest.orsus
     if (!isRecord(meta) || !isRecord(meta.bundle)) throw new Error(`${name} declares no orsus.bundle`)
     const patches = declaredBundlePatches(member.manifest)
     if (patches.length === 0) throw new Error(`${name}: orsus.bundle.patch must be a file path or a list of file paths`)
@@ -739,7 +739,7 @@ function payloadPath(file: string): string {
  * @returns Package-relative patch paths, or nothing when the package is not a bundle.
  */
 function declaredBundlePatches(manifest: Record<string, unknown>): string[] {
-  const meta = manifest.orsus ?? manifest.dsh
+  const meta = manifest.orsus
   if (!isRecord(meta) || !isRecord(meta.bundle)) return []
   const declared = meta.bundle.patch
   if (typeof declared === 'string') return [declared]

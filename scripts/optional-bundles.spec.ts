@@ -17,7 +17,6 @@ const root = resolve(import.meta.dirname, '..')
 interface Manifest {
   name: string
   orsus?: { bundle?: DshBundleManifest }
-  dsh?: { bundle?: DshBundleManifest }
 }
 
 const bundles = new Map(globSync('packages/*/*/package.json', { cwd: root }).map((path) => {
@@ -27,7 +26,7 @@ const bundles = new Map(globSync('packages/*/*/package.json', { cwd: root }).map
 
 function bundle(name: string): { dir: string; patches: ReturnType<typeof loadOverlayPatches> } {
   const entry = bundles.get(name)
-  const bundleMeta = (entry?.manifest.orsus ?? entry?.manifest.dsh)?.bundle
+  const bundleMeta = entry?.manifest.orsus?.bundle
   if (entry === undefined || bundleMeta === undefined) throw new Error(`${name} is not a workspace bundle`)
   return { dir: entry.dir, patches: bundlePatchPaths(entry.dir, bundleMeta).flatMap(path => loadOverlayPatches('test', path)) }
 }
@@ -56,7 +55,7 @@ function profileLayers(surface: 'web' | 'desktop'): ReturnType<typeof loadOverla
   if (surface === 'desktop') createPluginProfile(directory)
   else initProfile(directory, PROFILE_TEMPLATES.web!.bundles)
   const profileManifest = readProfileManifest('test', directory)
-  const names = (profileManifest.orsus ?? profileManifest.dsh)?.profile?.bundles
+  const names = profileManifest.orsus?.profile?.bundles
   if (names === undefined) throw new Error(`${surface} profile has no bundle list`)
   return names.map(name => bundle(name).patches)
 }

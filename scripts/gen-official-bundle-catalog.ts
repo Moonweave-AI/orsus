@@ -28,14 +28,13 @@ export function generateOfficialBundleCatalog(root: string, names: readonly stri
       optionalDependencies?: Record<string, string>
       peerDependencies?: Record<string, string>
       orsus?: { bundle?: { patch?: unknown } }
-      dsh?: { bundle?: { patch?: unknown } }
     }
     if (manifests.has(manifest.name)) throw new Error(`duplicate workspace package ${manifest.name}`)
     const runtime = ['dependencies', 'optionalDependencies', 'peerDependencies'] as const
     manifests.set(manifest.name, {
       path,
       private: manifest.private === true,
-      bundle: (manifest.orsus ?? manifest.dsh)?.bundle?.patch !== undefined,
+      bundle: manifest.orsus?.bundle?.patch !== undefined,
       runtime: runtime.flatMap(section => Object.keys(manifest[section] ?? {})),
     })
   }

@@ -138,9 +138,8 @@ export function discoverPluginDirs(root = repoRoot): string[] {
   for (const manifestPath of globSync('packages/*/*/package.json', { cwd: root }).sort()) {
     const manifest = JSON.parse(readFileSync(join(root, manifestPath), 'utf8')) as {
       orsus?: { client?: { platform?: unknown } }
-      dsh?: { client?: { platform?: unknown } }
     }
-    if ((manifest.orsus ?? manifest.dsh)?.client?.platform === 'web') dirs.push(dirname(manifestPath).split(sep).join('/'))
+    if (manifest.orsus?.client?.platform === 'web') dirs.push(dirname(manifestPath).split(sep).join('/'))
   }
   return dirs
 }
@@ -165,9 +164,8 @@ export function discoverLibraryDirs(root = repoRoot): string[] {
     if (!readFileSync(join(root, configPath), 'utf8').includes('tsdown.client.ts')) continue
     const manifest = JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8')) as {
       orsus?: { client?: unknown }
-      dsh?: { client?: unknown }
     }
-    if ((manifest.orsus ?? manifest.dsh)?.client === undefined) dirs.push(dir)
+    if (manifest.orsus?.client === undefined) dirs.push(dir)
   }
   return dirs
 }
@@ -437,17 +435,16 @@ if (isMain) {
             const deps = record.dependencies
             const hasNoDeps = deps === undefined || (deps !== null && typeof deps === 'object' && !Array.isArray(deps)
               && Object.keys(deps).length === 0)
-            const meta = (record.orsus ?? record.dsh) as { profile?: { bundles?: unknown } } | undefined
+            const meta = record.orsus as { profile?: { bundles?: unknown } } | undefined
             const rawBundles = meta?.profile?.bundles
             if (hasNoDeps && Array.isArray(rawBundles)
               && rawBundles.length === baseWebBundles.length
               && rawBundles.every((item, idx) => item === baseWebBundles[idx])) {
-              const { dsh: _legacyDsh, ...rest } = record
-              const currentMeta = (record.orsus ?? record.dsh) as Record<string, unknown>
+              const currentMeta = record.orsus as Record<string, unknown>
               const currentProfile = (currentMeta.profile ?? {}) as Record<string, unknown>
               writeFileSync(
                 manifestPath,
-                `${JSON.stringify({ ...rest, orsus: { ...currentMeta, profile: { ...currentProfile, bundles: webBundles } } }, undefined, 2)}\n`,
+                `${JSON.stringify({ ...record, orsus: { ...currentMeta, profile: { ...currentProfile, bundles: webBundles } } }, undefined, 2)}\n`,
               )
             }
           }
