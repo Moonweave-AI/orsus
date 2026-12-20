@@ -248,7 +248,7 @@ p.hint { margin: 6px 0; }
 .recordButton:disabled { opacity: 0.5; cursor: default; }
 .ioActions { display: inline-flex; flex: none; align-items: center; gap: 8px; }
 .ioTextarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: var(--dsw-border-width) solid var(--dsw-border-default); border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-1); font-family: var(--dsw-font-mono); font-size: var(--dsw-font-size-12); line-height: 1.5; }
-.ioTextarea:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-accent)); outline-offset: 1px; }
+.ioTextarea:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 1px; }
 
 @container shortcuts (max-width: 520px) {
   .page .searchRow { flex-wrap: wrap; height: auto; gap: 8px; }
