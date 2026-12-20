@@ -498,4 +498,43 @@ describe('Domain 1B Comms execution trace, SearchBar guard, EditBox mentions, pe
     expect(container.textContent).toContain('cluster:prod')
     expect(container.textContent).toContain('shell.deploy')
   })
+
+  it('portals ChannelPermissionsMenu clamped inside a 390px viewport and restores focus on Escape', () => {
+    const origWidth = window.innerWidth
+    const origHeight = window.innerHeight
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+    try {
+      const agents = [person('agent-a', 'Atlas', 'agent', { autonomy: 'auto' })]
+      const { container } = render(
+        <ChannelPermissionsMenu
+          agents={agents}
+          allowances={[]}
+          plugins={[]}
+          t={t}
+          sessionT={sessionT}
+          act={vi.fn<ActFn>(async () => ({ ok: true, value: null }))}
+        />,
+      )
+      const wrap = container.firstElementChild as HTMLElement
+      wrap.getBoundingClientRect = () => ({
+        x: 160, y: 16, width: 74, height: 28, top: 16, left: 160, right: 234, bottom: 44, toJSON: () => ({}),
+      })
+      const trigger = screen.getByRole('button', { name: en['perm.buttonAria'] })
+      fireEvent.click(trigger)
+      const portal = document.body.querySelector('[data-popover-portal]') as HTMLElement
+      expect(portal).not.toBeNull()
+      expect(container.contains(portal)).toBe(false)
+      expect(Number.parseFloat(portal.style.left)).toBeGreaterThanOrEqual(8)
+      expect(Number.parseFloat(portal.style.width)).toBeLessThanOrEqual(374)
+      fireEvent.pointerDown(portal)
+      expect(document.body.querySelector('[data-popover-portal]')).not.toBeNull()
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(document.body.querySelector('[data-popover-portal]')).toBeNull()
+      expect(document.activeElement).toBe(trigger)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth })
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origHeight })
+    }
+  })
 })

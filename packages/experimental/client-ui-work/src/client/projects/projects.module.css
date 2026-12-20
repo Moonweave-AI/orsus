@@ -284,7 +284,7 @@
   .pj-tablist { border-bottom: 1px solid var(--dsw-border-subtle); justify-content: space-between; }
   .pj-tabbtn { justify-content: center; padding-inline: 4px; flex: 1; }
   .pj-tools { min-width: 0; margin: 0; gap: 6px; justify-content: flex-end; }
-  .pj-calbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-block: 9px; }
+  .pj-calbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; height: auto; min-height: 44px; padding-block: 9px; }
   .pj-calbar > .grow { display: none; }
   .pj-calbar > .t-heading { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 }
@@ -318,7 +318,7 @@
 
 .pj-diamond { width: 8px; height: 8px; flex: none; transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--dsw-accent); border-radius: 2px; margin: 0 2px; }
 .pj-msev { font-weight: 500; }
-.pj-calbar { flex-wrap: wrap; row-gap: 6px; } .pj-calbar :where(span, button) { white-space: nowrap; } .pj-calbar .seg { flex: none; } .pj-calbar .seg button { flex: none; }
+.pj-calbar { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; } .pj-calbar :where(span, button) { white-space: nowrap; } .pj-calbar .seg { flex: none; } .pj-calbar .seg button { flex: none; }
 
 /* ---- Dialog forms ---- */
 .pj-dt { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: var(--dsw-radius-8); background: var(--dsw-field); color: var(--dsw-text-1); font: inherit; font-size: 16px; font-weight: 500; box-shadow: inset 0 0 0 1px var(--dsw-border-subtle); outline: none; }

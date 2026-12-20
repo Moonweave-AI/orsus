@@ -68,8 +68,10 @@
      containment cannot collapse it. */
   container-type: inline-size;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0;
+  row-gap: 4px;
   min-height: 30px;
   /* Clears the frame's window-chrome band (traffic lights + shell.leading
      controls, ui-layout AppFrame) when it is published; the header already
@@ -343,6 +345,45 @@ button.sessionState {
   .headerActions, .headerUtilities { gap: 2px; }
   .headerUtilities { margin-left: 4px; }
   .tab { padding-inline: 5px; }
+}
+
+@container (width < 580px) {
+  .titleCluster {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding-block-start: 4px;
+  }
+
+  .titleDeck {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    overflow: visible;
+  }
+
+  .deckTop {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    overflow: visible;
+  }
+
+  .deckMeta {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .headerActions,
+  .headerUtilities,
+  .headerCorner {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+
+  .headerActions,
+  .headerUtilities {
+    gap: 4px;
+  }
 }
 
 .viewArea {

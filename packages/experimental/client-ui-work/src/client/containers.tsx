@@ -51,6 +51,8 @@ export interface ContainerProps extends WorkNavigationProps {
   }> | undefined
   /** Optional external subscription to switch the active workspace tab. */
   readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
+  /** Optional external subscription to clear open task and project side peeks. */
+  readonly onClearPeek?: ((listener: () => void) => () => void) | undefined
   /** Initial active tab for unified workspace entry points (defaults to `'tasks'`). */
   readonly initialTab?: WorkTab | undefined
   /** Optional callback to create/bind and open a Conversation Session for a task run. */
@@ -149,6 +151,7 @@ export function ProjectsContainer(props: ContainerProps) {
         onFocusTask={props.onFocusTask}
         onFocusProject={props.onFocusProject}
         onSelectTabRequest={props.onSelectTabRequest}
+        onClearPeek={props.onClearPeek}
         onProjectCrumb={props.onProjectCrumb}
         openDoc={props.openDoc}
         openGoals={props.openGoals}
