@@ -1073,6 +1073,8 @@ export interface AtomicConsolidationCommitInput {
     readonly canonical_claim_qualifiers?: Readonly<Record<string, unknown>>
     /** Preserve the predecessor’s claim identity when replaying a same-slot legacy update. */
     readonly inherit_canonical_claim_slot?: true
+    /** Keep a plan-owned multiple-cardinality or hypothesized fact distinct from equivalent propositions. */
+    readonly on_equivalent_exists?: 'create_distinct' | 'reject'
     readonly slot_key: string
     readonly proposition_key: string
     readonly independent_families: readonly string[]

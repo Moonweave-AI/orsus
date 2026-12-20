@@ -1975,9 +1975,8 @@ export class EmbeddedMemoryStorage {
           )
         }
         const existingObs = this.#mapObservationRow(existingRow)
-        if (input.native_source_recorded_at !== undefined
-          && (colString(existingRow['retention_status']) !== 'active'
-            || this.#isTombstonedInTx(existingObs.tenant_id, existingObs.observation_id))) {
+        if (colString(existingRow['retention_status']) !== 'active'
+          || this.#isTombstonedInTx(existingObs.tenant_id, existingObs.observation_id)) {
           throw new EmbeddedMemoryError('SOURCE_REVOKED', 'The original Session observation has been withdrawn')
         }
         const wsRow = queryOneRow(
@@ -2346,6 +2345,7 @@ export class EmbeddedMemoryStorage {
       `SELECT DISTINCT o.namespace, o.session_id FROM observations o
        JOIN jobs j ON j.tenant_id = o.tenant_id AND j.namespace = o.namespace
          AND j.job_type = 'segment' AND j.idempotency_key = 'retain:' || o.observation_id
+         AND j.status IN ('pending', 'running', 'retry')
        LEFT JOIN retain_checkpoints c ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
        WHERE o.tenant_id = ? AND o.namespace IN (SELECT value FROM json_each(?)) AND o.session_id IN (SELECT value FROM json_each(?))
          AND o.retention_status = 'active'
@@ -2355,6 +2355,38 @@ export class EmbeddedMemoryStorage {
        ORDER BY o.session_id, o.namespace`,
       tenantId, JSON.stringify(namespaces), JSON.stringify(sessionIds))
     return rows.map(row => ({ namespace: parseQualifiedNamespace(row['namespace']), sessionId: colString(row['session_id']) }))
+  }
+
+  /**
+   * Return the subset of observation IDs whose Retain segmentation job was explicitly cancelled.
+   * @param tenantId - Owning tenant.
+   * @param namespace - Qualified namespace containing the observations.
+   * @param observationIds - Observation IDs to inspect.
+   * @returns Set of observation IDs whose `segment` job has status `'cancelled'`.
+   */
+  async listCancelledRetainObservationIds(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    observationIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    this.#assertOpen()
+    if (observationIds.length === 0) return new Set()
+    const keys = observationIds.map(id => `retain:${id}`)
+    const rows = queryAllRows(
+      this.#db,
+      `SELECT idempotency_key FROM jobs
+       WHERE tenant_id = ? AND namespace = ? AND job_type = 'segment' AND status = 'cancelled'
+         AND idempotency_key IN (SELECT value FROM json_each(?))`,
+      tenantId,
+      namespace,
+      JSON.stringify(keys),
+    )
+    const cancelled = new Set<string>()
+    for (const row of rows) {
+      const key = colString(row['idempotency_key'])
+      if (key.startsWith('retain:')) cancelled.add(key.slice('retain:'.length))
+    }
+    return cancelled
   }
 
   /**
@@ -3542,6 +3574,61 @@ export class EmbeddedMemoryStorage {
         return fact
       }
 
+      const reinforceExistingFact = (
+        existing: FactVersionRecord,
+        entry: (typeof input.actions)[number],
+        action: (typeof input.actions)[number]['action'],
+        nowIso: string,
+      ): void => {
+        const mergedFamilies = [...new Set([...existing.independent_evidence_families, ...entry.independent_families])].sort()
+        const grouped = hasGroupedAssertionRefs(existing.source_refs) || hasGroupedAssertionRefs(action.source_refs)
+        let mergedRefs: readonly SourceRef[]
+        if (grouped) {
+          mergedRefs = mergeAssertionSourceRefs(existing.source_refs, action.source_refs)
+        } else {
+          const existingRefKeys = new Set(existing.source_refs.map(r => `${r.observation_id}:${String(r.start)}:${String(r.end)}`))
+          const addedRefs = action.source_refs.flatMap((ref) => {
+            const key = `${ref.observation_id}:${String(ref.start)}:${String(ref.end)}`
+            if (existingRefKeys.has(key)) return []
+            existingRefKeys.add(key)
+            return [{ ...ref, required_for_derivation: undefined }]
+          })
+          mergedRefs = [...existing.source_refs, ...addedRefs]
+        }
+        if (canonicalJson(mergedRefs) === canonicalJson(existing.source_refs)
+          && mergedFamilies.length === existing.independent_evidence_families.length) {
+          out.push(existing)
+          return
+        }
+        const recordedAt = new Date(Math.max(Date.parse(nowIso), Date.parse(existing.recorded_from) + 1)).toISOString()
+        closeCurrentFactRow(existing, recordedAt)
+        const newEmbedding = entry.embedding_vector !== undefined && entry.embedding_space_id != null
+          ? { embedding_space_id: entry.embedding_space_id, embedding_vector: entry.embedding_vector }
+          : undefined
+        const reinforced: FactVersionRecord = {
+          ...existing,
+          ...newEmbedding,
+          revision: existing.revision + 1,
+          recorded_from: recordedAt,
+          recorded_to: null,
+          source_refs: mergedRefs,
+          independent_evidence_families: mergedFamilies,
+          model_run_id: entry.model_run_id,
+        }
+        persistFactAlias(reinforced, existing.revision, newEmbedding?.embedding_vector)
+        out.push(reinforced)
+        this.#appendNamespaceLogInTx({
+          tenantId: input.tenant_id,
+          namespace: input.namespace,
+          eventType: 'fact.reinforced',
+          objectType: 'fact',
+          objectId: reinforced.fact_id,
+          objectRevision: reinforced.revision,
+          payload: { slot_key: reinforced.slot_key },
+          nowIso: recordedAt,
+        })
+      }
+
       const out: FactVersionRecord[] = []
       for (const entry of input.actions) {
         const { action } = entry
@@ -3553,6 +3640,42 @@ export class EmbeddedMemoryStorage {
 
         if (action.kind === 'new') {
           let initialStatus: FactVersionRecord['epistemic_status'] = initialAuthoredFactStatus(action.proposition.epistemic_kind)
+
+          if (!guardFallback && entry.on_equivalent_exists !== 'create_distinct' && initialStatus === 'supported') {
+            const equivalentRow = queryAllRows(
+              this.#db,
+              `SELECT record_json, valid_from, valid_to FROM fact_versions
+               WHERE tenant_id = ? AND namespace = ? AND slot_key = ? AND proposition_key = ?
+                 AND recorded_to IS NULL
+                 AND epistemic_status = 'supported'
+                 AND retention_status = 'active'
+               ORDER BY fact_id ASC, revision DESC`,
+              input.tenant_id,
+              input.namespace,
+              entry.slot_key,
+              entry.proposition_key,
+            ).find(r => validIntervalsOverlap(
+              colString(r['valid_from']),
+              colNullableString(r['valid_to']),
+              validFrom,
+              action.valid_to,
+            ))
+            if (equivalentRow !== undefined) {
+              const existing = parseJsonGuarded(equivalentRow['record_json'], 'fact_versions.record_json', isFactVersionRecord)
+              if (this.#hasRevokedFactClosureInTx(existing)) {
+                throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Target fact closure is unavailable')
+              }
+              if (entry.on_equivalent_exists === 'reject') {
+                throw new EmbeddedMemoryError(
+                  'SLOT_CONFLICT',
+                  `Equivalent supported proposition already exists in slot "${entry.slot_key}"`,
+                  { slot_key: entry.slot_key, existing_fact_id: existing.fact_id, existing_revision: existing.revision },
+                )
+              }
+              reinforceExistingFact(existing, entry, action, nowIso)
+              continue
+            }
+          }
 
           if (!guardFallback && action.proposition.cardinality === 'single' && initialStatus === 'supported') {
             const activeRows = queryAllRows(
@@ -3649,53 +3772,7 @@ export class EmbeddedMemoryStorage {
               `Revision mismatch on "${existing.fact_id}": expected ${String(action.expected_target_revision)}, got ${String(existing.revision)}`,
             )
           }
-          const mergedFamilies = [...new Set([...existing.independent_evidence_families, ...entry.independent_families])].sort()
-          const grouped = hasGroupedAssertionRefs(existing.source_refs) || hasGroupedAssertionRefs(action.source_refs)
-          let mergedRefs: readonly SourceRef[]
-          if (grouped) {
-            mergedRefs = mergeAssertionSourceRefs(existing.source_refs, action.source_refs)
-          } else {
-            const existingRefKeys = new Set(existing.source_refs.map(r => `${r.observation_id}:${String(r.start)}:${String(r.end)}`))
-            const addedRefs = action.source_refs.flatMap((ref) => {
-              const key = `${ref.observation_id}:${String(ref.start)}:${String(ref.end)}`
-              if (existingRefKeys.has(key)) return []
-              existingRefKeys.add(key)
-              return [{ ...ref, required_for_derivation: undefined }]
-            })
-            mergedRefs = [...existing.source_refs, ...addedRefs]
-          }
-          if (canonicalJson(mergedRefs) === canonicalJson(existing.source_refs)
-            && mergedFamilies.length === existing.independent_evidence_families.length) {
-            out.push(existing)
-            continue
-          }
-          const recordedAt = new Date(Math.max(Date.parse(nowIso), Date.parse(existing.recorded_from) + 1)).toISOString()
-          closeCurrentFactRow(existing, recordedAt)
-          const newEmbedding = entry.embedding_vector !== undefined && entry.embedding_space_id != null
-            ? { embedding_space_id: entry.embedding_space_id, embedding_vector: entry.embedding_vector }
-            : undefined
-          const reinforced: FactVersionRecord = {
-            ...existing,
-            ...newEmbedding,
-            revision: existing.revision + 1,
-            recorded_from: recordedAt,
-            recorded_to: null,
-            source_refs: mergedRefs,
-            independent_evidence_families: mergedFamilies,
-            model_run_id: entry.model_run_id,
-          }
-          persistFactAlias(reinforced, existing.revision, newEmbedding?.embedding_vector)
-          out.push(reinforced)
-          this.#appendNamespaceLogInTx({
-            tenantId: input.tenant_id,
-            namespace: input.namespace,
-            eventType: 'fact.reinforced',
-            objectType: 'fact',
-            objectId: reinforced.fact_id,
-            objectRevision: reinforced.revision,
-            payload: { slot_key: reinforced.slot_key },
-            nowIso: recordedAt,
-          })
+          reinforceExistingFact(existing, entry, action, nowIso)
         } else if (action.kind === 'update' && action.target_fact_id !== null) {
           const oldRow = loadCurrentFact(action.target_fact_id)
           if (action.expected_target_revision !== undefined && oldRow.revision !== action.expected_target_revision) {
@@ -6358,14 +6435,54 @@ export class EmbeddedMemoryStorage {
       const delObs = new Set<string>(input.observation_ids)
       const delEps = new Set<string>(input.episode_ids)
       const delFacts = new Set<string>(input.fact_ids)
-      // Legacy imports have a private copy of each declaration. It belongs to that fact alone.
+      // Legacy imports and structured bridge writes keep dedicated backing observations.
+      // Revoke them with their fact only when no surviving non-purged fact still cites them.
       if (delFacts.size > 0) {
+        const delFactsJson = JSON.stringify([...delFacts])
         for (const row of this.#db.prepare(`
-          SELECT o.observation_id FROM json_each(?) f CROSS JOIN observations o
+          WITH deleted_facts(fact_id) AS (SELECT value FROM json_each(?))
+          SELECT o.observation_id
+          FROM deleted_facts f
+          CROSS JOIN observations o
           WHERE o.tenant_id = ? AND o.namespace = ? AND o.source_id = 'orsus-bridge'
-            AND o.source_event_id = 'legacy:fact:' || f.value
-            AND json_extract(o.metadata_json, '$.orsus_write_origin') = 'legacy_memory_sqlite'`,
-        ).iterate(JSON.stringify([...delFacts]), input.tenant_id, input.namespace)) {
+            AND o.source_event_id = 'legacy:fact:' || f.fact_id
+            AND json_extract(o.metadata_json, '$.orsus_write_origin') = 'legacy_memory_sqlite'
+          UNION
+          SELECT o.observation_id
+          FROM observations o
+          WHERE o.tenant_id = ? AND o.namespace = ? AND o.source_id = 'orsus-bridge'
+            AND json_extract(o.metadata_json, '$.orsus_write_origin') IN ('declared_write', 'derived_receipt')
+            AND (
+              EXISTS (
+                SELECT 1 FROM evidence_edges e
+                WHERE e.tenant_id = o.tenant_id AND e.namespace = o.namespace
+                  AND e.parent_type = 'observation' AND e.parent_id = o.observation_id
+                  AND e.child_type = 'fact' AND e.child_id IN (SELECT fact_id FROM deleted_facts)
+              )
+              OR EXISTS (
+                SELECT 1 FROM fact_versions fv, json_each(json_extract(fv.record_json, '$.source_refs')) r
+                WHERE fv.tenant_id = o.tenant_id AND fv.namespace = o.namespace
+                  AND fv.fact_id IN (SELECT fact_id FROM deleted_facts)
+                  AND json_extract(r.value, '$.observation_id') = o.observation_id
+              )
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM evidence_edges e
+              JOIN fact_versions fv ON fv.tenant_id = e.tenant_id AND fv.namespace = e.namespace
+                AND fv.fact_id = e.child_id AND fv.retention_status <> 'purged'
+              WHERE e.tenant_id = o.tenant_id AND e.namespace = o.namespace
+                AND e.parent_type = 'observation'
+                AND (e.parent_id = o.observation_id OR e.original_source_id = o.observation_id)
+                AND e.child_type = 'fact' AND e.child_id NOT IN (SELECT fact_id FROM deleted_facts)
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM fact_versions fv, json_each(json_extract(fv.record_json, '$.source_refs')) r
+              WHERE fv.tenant_id = o.tenant_id AND fv.namespace = o.namespace
+                AND fv.retention_status <> 'purged'
+                AND fv.fact_id NOT IN (SELECT fact_id FROM deleted_facts)
+                AND json_extract(r.value, '$.observation_id') = o.observation_id
+            )`,
+        ).iterate(delFactsJson, input.tenant_id, input.namespace, input.tenant_id, input.namespace)) {
           delObs.add(colString(row['observation_id']))
         }
       }

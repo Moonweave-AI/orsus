@@ -888,6 +888,22 @@ export async function ingestObservationBatch(
   }
 }
 
+async function excludeCancelledRetainObservations(
+  storage: CompleteMemoryStoragePort,
+  tenantId: string,
+  namespace: QualifiedNamespace,
+  observations: readonly ObservationRecord[],
+): Promise<ObservationRecord[]> {
+  if (observations.length === 0) return []
+  const cancelledIds = await storage.listCancelledRetainObservationIds(
+    tenantId,
+    namespace,
+    observations.map(obs => obs.observation_id),
+  )
+  if (cancelledIds.size === 0) return [...observations]
+  return observations.filter(obs => !cancelledIds.has(obs.observation_id))
+}
+
 /**
  * Flush all pending contiguous observations for a session through the OrsusMem V9 three-phase
  * write pipeline: Phase 1 bounded parallel Map extraction, Phase 2 causal sequential state
@@ -936,20 +952,22 @@ export async function flushSessionMemCells(
       : (checkpoint.completed_memcell_ids === null ? checkpoint.seq_start : checkpoint.seq_end + 1)
 
     const pageSize = limits.pageSize ?? deps.config.retain.flush_observation_page_size
-    const loaded: ObservationRecord[] = []
+    const loadedRaw: ObservationRecord[] = []
     let cursorSeq = startSeq
     for (;;) {
       const page = await deps.storage.listSessionObservations(tenantId, namespace, sessionId, cursorSeq, pageSize)
       if (page.length === 0) break
       for (const obs of page) {
         if (limits.throughSequence !== undefined && obs.sequence > limits.throughSequence) break
-        loaded.push(obs)
+        loadedRaw.push(obs)
       }
       const last = page[page.length - 1]
       if (last === undefined || page.length < pageSize) break
       if (limits.throughSequence !== undefined && last.sequence >= limits.throughSequence) break
       cursorSeq = last.sequence + 1
     }
+
+    const loaded = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, loadedRaw)
 
     if (loaded.length === 0) {
       return {
@@ -1065,13 +1083,14 @@ export async function flushSessionMemCells(
     let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
     if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
       const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
-      const priorObs = await deps.storage.listSessionObservations(
+      const priorObsRaw = await deps.storage.listSessionObservations(
         tenantId,
         namespace,
         sessionId,
         priorFrom,
         startSeq - priorFrom,
       )
+      const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
       if (priorObs.length > 0) {
         const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
         const flat: ExtractionDiscourseUnit[] = []
@@ -1282,16 +1301,17 @@ export async function flushSessionsMemCells(
         ? 1
         : (checkpoint.completed_memcell_ids === null ? checkpoint.seq_start : checkpoint.seq_end + 1)
 
-      const loaded: ObservationRecord[] = []
+      const loadedRaw: ObservationRecord[] = []
       let cursorSeq = startSeq
       for (;;) {
         const page = await deps.storage.listSessionObservations(tenantId, namespace, sessionId, cursorSeq, pageSize)
         if (page.length === 0) break
-        for (const obs of page) loaded.push(obs)
+        for (const obs of page) loadedRaw.push(obs)
         const last = page[page.length - 1]
         if (last === undefined || page.length < pageSize) break
         cursorSeq = last.sequence + 1
       }
+      const loaded = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, loadedRaw)
 
       if (loaded.length === 0) {
         prepared.push({ sessionId, checkpoint, windows: [], windowOffset: allWindows.length })
@@ -1301,13 +1321,14 @@ export async function flushSessionsMemCells(
       let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
       if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
         const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
-        const priorObs = await deps.storage.listSessionObservations(
+        const priorObsRaw = await deps.storage.listSessionObservations(
           tenantId,
           namespace,
           sessionId,
           priorFrom,
           startSeq - priorFrom,
         )
+        const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
         if (priorObs.length > 0) {
           const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
           const flat: ExtractionDiscourseUnit[] = []

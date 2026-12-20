@@ -1231,6 +1231,19 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
   }
 
   /** @inheritdoc */
+  async listCancelledRetainObservationIds(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    observationIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    return this.#engine.observations.listCancelledRetainObservationIds(
+      this.#ctx(tenantId, [namespace]),
+      namespace,
+      observationIds,
+    )
+  }
+
+  /** @inheritdoc */
   async listSessionObservations(
     tenantId: string,
     namespace: QualifiedNamespace,
