@@ -811,7 +811,7 @@ function registerAgentActions(
     actor: WorkspaceActor,
     baseRequest: { readonly requestId: string; readonly name: string; readonly systemPrompt: string; readonly pluginPermissions: CreateAgentRequest['pluginPermissions'] },
     buildRequest: () => Promise<CreateAgentRequest>,
-    finalizeProfile: (createdId: string) => Promise<{ readonly value: string; readonly patches: EntityPatch[] }>,
+    finalizeProfile: (createdId: string) => Promise<{ readonly value: JsonValue; readonly patches: EntityPatch[] }>,
   ) => {
     const minted = { id: baseRequest.requestId }
     return {

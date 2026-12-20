@@ -1505,8 +1505,8 @@ export function createA2aPeerClient(
 
   const buildSendMessagePayload = (
     cfg: A2aPeerConfig,
-    message: { readonly text: string; readonly contextId?: string; readonly taskId?: string },
-    opts: { readonly messageId?: string },
+    message: { readonly text: string; readonly contextId?: string | undefined; readonly taskId?: string | undefined },
+    opts: { readonly messageId?: string | undefined },
   ): A2aSendMessageRequest => ({
     ...(cfg.tenant === undefined ? {} : { tenant: cfg.tenant }),
     message: {
