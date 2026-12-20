@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Floating Overview Panel trigger and popover behavior. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
@@ -220,5 +222,14 @@ describe('OverviewLauncher', () => {
     })
     expect(document.querySelector('[data-workbench-overview-panel]')).toBeNull()
     consoleError.mockRestore()
+  })
+
+  it('aligns overview popover surface, radius, width, weight cap, and narrow container query', () => {
+    const css = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-session-workbench/src/client/Workbench.module.css'), 'utf8')
+    expect(css).toMatch(/\.overviewPopover \{[^}]*width: min\(326px/u)
+    expect(css).toMatch(/\.overviewPopover \{[^}]*--dsw-radius-16/u)
+    expect(css).toMatch(/\.overviewPopover \{[^}]*--dsw-bg-float/u)
+    expect(css).toContain('@container (max-width: 340px)')
+    expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
   })
 })
