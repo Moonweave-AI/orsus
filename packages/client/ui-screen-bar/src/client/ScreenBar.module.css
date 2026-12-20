@@ -61,7 +61,7 @@
   align-items: center;
   gap: var(--dsw-space-1);
   padding: var(--dsw-space-1) var(--dsw-space-2) var(--dsw-space-1) var(--dsw-space-1);
-  border-radius: 22px;
+  border-radius: var(--dsw-radius-full);
   corner-shape: round;
   background: color-mix(in oklch, var(--dsw-bg-raised) 88%, transparent);
   backdrop-filter: blur(16px) saturate(1.3);

@@ -151,6 +151,12 @@ const LAYER_TITLE_KEYS: Readonly<Record<MemoryExplorerLayer, KnowledgeKey>> = {
   session: 'memory.layer.session',
 }
 
+const DOCTOR_STATUS_KEYS = {
+  ready: 'memory.settings.doctorStatus.ready',
+  degraded: 'memory.settings.doctorStatus.degraded',
+  not_ready: 'memory.settings.doctorStatus.not_ready',
+} as const satisfies Readonly<Record<'ready' | 'degraded' | 'not_ready', KnowledgeKey>>
+
 interface ToastNotice {
   readonly seq: number
   readonly text: string
@@ -1112,6 +1118,7 @@ export function MemoryExplorer({
       aria-label={t('memory.aria.explorer')}
       aria-busy={loading}
       data-memory-explorer=""
+      data-memory-calm="true"
       data-fullscreen={fullscreen || undefined}
       className={css.workspace}
     >
@@ -1381,6 +1388,25 @@ export function MemoryExplorer({
             />
           )}
         </div>
+        {engineStatus !== null && (
+          <button
+            type="button"
+            className={css.healthFooter}
+            data-memory-health-line=""
+            data-health-status={engineStatus.doctor.status}
+            data-degraded={engineStatus.doctor.status !== 'ready' || undefined}
+            aria-label={t('memory.settings.doctorHeading')}
+            onClick={() => { setSettingsOpen(true) }}
+          >
+            <span className={css.healthFooterLead}>
+              <span className={css.healthFooterDot} aria-hidden="true" />
+              <span>{t('memory.settings.doctorHeading')}</span>
+            </span>
+            <span className={css.healthFooterStatus}>
+              {t(DOCTOR_STATUS_KEYS[engineStatus.doctor.status])}
+            </span>
+          </button>
+        )}
       </div>
 
       <MemoryInspector

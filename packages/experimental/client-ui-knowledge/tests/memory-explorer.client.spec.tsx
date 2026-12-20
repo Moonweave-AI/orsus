@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** Interactive Client UI tests for the redesigned production Memory Workspace and MemoryGraphView. */
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -26,7 +28,7 @@ import {
 import { en, type KnowledgeKey } from '../src/client/locales.ts'
 import type { KnowledgePort } from '../src/client/port.ts'
 import type { KnowledgeTranslate } from '../src/client/QuestionMode.tsx'
-import { makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
+import { DEFAULT_STUB_ENGINE_STATUS, makeStubKnowledgePort } from './support/make-knowledge-port.client.ts'
 
 afterEach(() => { cleanup() })
 
@@ -1332,5 +1334,56 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(document.querySelector('[data-memory-nav="all"]')?.textContent).toContain('1')
     expect(document.querySelector('[data-memory-nav="layer:space"]')?.textContent).toContain('1')
     expect(document.querySelector('[data-memory-nav="comm:comm-orsus"]')?.textContent).toContain('1')
+  })
+
+  it('uses calm flat canvas tokens, container queries, dsw-enter, and a quiet doctor footer that opens settings', async () => {
+    const cssText = readFileSync(
+      resolve(process.cwd(), 'packages/experimental/client-ui-knowledge/src/client/memory/components/MemoryWorkspace.module.css'),
+      'utf8',
+    )
+    expect(cssText).not.toContain('var(--dsw-bg-surface)')
+    expect(cssText).not.toContain('color-mix(')
+    expect(cssText).not.toContain('@keyframes memEnter')
+    expect(cssText).not.toContain('@media (max-width:')
+    expect(cssText).toContain('animation: dsw-enter')
+    expect(cssText).toContain('container-name: memory-workspace;')
+    expect(cssText).toContain('container-name: memory-settings;')
+    expect(cssText).toContain('--dsw-focus-ring-color')
+
+    const healthyPort = makePort()
+    const { unmount } = render(<MemoryExplorer port={healthyPort} lease={new AbortController().signal} t={t} />)
+    await screen.findByText(sampleSnapshot.facts[0]!.statement)
+    expect(document.querySelector('[data-memory-explorer]')?.getAttribute('data-memory-calm')).toBe('true')
+    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
+    const healthLine = await waitFor(() => {
+      const el = document.querySelector('[data-memory-health-line]')
+      expect(el).not.toBeNull()
+      return el as HTMLButtonElement
+    })
+    expect(healthLine.getAttribute('data-health-status')).toBe('ready')
+    expect(healthLine.getAttribute('data-degraded')).toBeNull()
+    unmount()
+
+    const degradedPort = makePort({
+      getEngineStatus: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          ...DEFAULT_STUB_ENGINE_STATUS,
+          doctor: { ...DEFAULT_STUB_ENGINE_STATUS.doctor, status: 'degraded' as const },
+        },
+      })),
+    })
+    render(<MemoryExplorer port={degradedPort} lease={new AbortController().signal} t={t} />)
+    await screen.findByText(sampleSnapshot.facts[0]!.statement)
+    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
+    const degradedLine = await waitFor(() => {
+      const el = document.querySelector('[data-memory-health-line]')
+      expect(el).not.toBeNull()
+      return el as HTMLButtonElement
+    })
+    expect(degradedLine.getAttribute('data-health-status')).toBe('degraded')
+    expect(degradedLine.getAttribute('data-degraded')).toBe('true')
+    fireEvent.click(degradedLine)
+    expect(await screen.findByRole('tab', { name: en['memory.settings.tabRuntime'] })).toBeTruthy()
   })
 })
