@@ -19,4 +19,4 @@ English | [中文](guide.zh.md)
 2. For valid-time reads, pass `recordedBy` with the current instant to `recall` or `compile` wherever you pass a past `asOf`.
 3. Replace less trusted `supersedes` writes with a separate write and an explicit invalidation.
 4. Run `maintain` from a scheduler when you set `consolidationMode: external`.
-5. Confirm with a `compile` call that pre-upgrade episodes show `untrustedMarker: true`. See the [package README](../../../../packages/experimental/memory-sqlite/README.md).
+5. Confirm with a `compile` call that pre-upgrade episodes show `untrustedMarker: true`. The `memory-sqlite` package has since been retired in favor of `memory-embedded`.

@@ -19,4 +19,4 @@ description: "ctx.memory 的按时点召回与 compile 会隐藏在时点之后�
 2. 若需要按有效时间读取，在传入过去 `asOf` 的 `recall` 或 `compile` 调用中同时传入当前时刻作为 `recordedBy`。
 3. 把可信等级较低的 `supersedes` 写入改为单独写入加显式失效。
 4. 设置 `consolidationMode: external` 时，由调度方运行 `maintain`。
-5. 用一次 `compile` 调用确认升级前的 episode 显示 `untrustedMarker: true`。参见[包 README](../../../../packages/experimental/memory-sqlite/README.zh.md)。
+5. 用一次 `compile` 调用确认升级前的 episode 显示 `untrustedMarker: true`。`memory-sqlite` 包此后已退役，由 `memory-embedded` 取代。

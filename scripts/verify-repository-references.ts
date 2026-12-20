@@ -19,6 +19,8 @@ const frozenEvaluationRecords = [
   /^memory-system\/eval\/evaluation_plan[\w-]*\.freeze\.json$/,
   /^memory-system\/eval\/evaluation_plan_v5_(?:gemini|openai)\.yaml$/,
   /^memory-system\/reports\/runs\/[^/]+\/manifest\.json$/,
+  // Immutable evaluation run checkpoint receipts contain opaque request_sha256 digests that can match commit prefixes.
+  /^memory-system\/reports\/runs\/[^/]+\/checkpoints\/receipts__[^/]+\.jsonl$/,
   /^memory-system\/spec\/spec_fingerprint\.json$/,
 ]
 const gitOutputLimit = 64 * 1024 * 1024

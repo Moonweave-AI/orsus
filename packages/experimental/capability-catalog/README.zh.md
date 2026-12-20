@@ -147,7 +147,7 @@ const plan = ctx.capabilityInstalls.plan({ entry: 'plugin:diagram-render@1.0.0',
 <a id="known-limitations-and-deferred-work"></a>
 
 - **未使用 `capability_index` 存储域。** 快照保存在内存中并在启动时重建，因此重启后在首次刷新结束前索引为空；持久化需要带自己确认记录的存储域。
-- **只有 `plugin` 条目可安装。** MCP 服务器、技能、环境镜像与领域包在其安装器注册之前以 `CAPABILITY_INSTALL_UNSUPPORTED` 拒绝。
+- **环境镜像不可安装。** 默认安装器为 `plugin`、`pack`、`mcp-server` 与 `skill` 条目注册；其他类型以 `CAPABILITY_INSTALL_UNSUPPORTED` 拒绝。
 - **`agent` 范围的安装只持续到进程结束。** 包保留在配置中，`capability/installed` 作为可忽略的审计条目保留在会话日志中，但没有任何机制重放它：预设叠加层只存在于内存，恢复时重新挂载会在没有新审批的情况下运行插件代码。恢复后请再次请求该能力；包已在配置中，因此该请求会审批、校验固定值并挂载，不再安装。
 - **Web 客户端对两个工具使用通用工具卡片。** 宿主呈现器与持久化的结果元数据已具备，且审批询问已以文本给出完整差异，专用卡片只会重复它；待审批视图有结构化字段后再增加卡片。
 - **`agent` 范围到达预设，而非环境。** 面向环境的挂载要等环境安装器。
