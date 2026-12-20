@@ -9,6 +9,7 @@ export default defineConfig(Object.entries({
   'tree-diff': 'lib/types/tree-diff.js',
   router: 'lib/types/router.js',
   'skill-compiler': 'lib/types/skill-compiler.js',
+  'mcp-server': 'lib/types/mcp-server.js',
   'drivers/windows-driver': 'lib/types/drivers/windows-driver.js',
   'drivers/linux-driver': 'lib/types/drivers/linux-driver.js',
 }).map(([name, path]) => ({
