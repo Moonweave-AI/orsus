@@ -1,5 +1,6 @@
 /* Quiet 28px action button inside ui-layout's unified trailing bar-controls group (Lab page-bar.css). */
-.launcher { position: relative; display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 10px; border-inline-start: 1px solid var(--dsw-border-subtle); }
+.launcher { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.launcher:not(:first-child) { padding-inline-start: 10px; border-inline-start: 1px solid var(--dsw-border-subtle); }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--dsw-control-h-sm, 28px); height: 28px; flex: none; padding: 0 8px; font: 500 13px/1 var(--dsw-font-family); border: 0; border-radius: var(--dsw-radius-8); background: transparent; color: var(--dsw-text-2); cursor: pointer; transition: background-color var(--dsw-dur-color) var(--dsw-ease-standard), color var(--dsw-dur-color) var(--dsw-ease-standard); }
 .button[data-active] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
 .button:disabled { cursor: wait; }

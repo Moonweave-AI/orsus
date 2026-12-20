@@ -22,8 +22,8 @@
 .link { color: var(--dsw-warn-fg); font: inherit; border: 0; background: none; padding: 0; cursor: pointer; border-radius: var(--dsw-radius-4); }
 .link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.tourBanner { display: flex; align-items: center; gap: var(--dsw-space-4); margin-bottom: var(--dsw-space-5); padding: var(--dsw-space-4) var(--dsw-space-5); border-radius: var(--dsw-radius-12); background: color-mix(in oklch, var(--dsw-accent) 7%, var(--dsw-bg-elevated)); box-shadow: inset 0 0 0 var(--dsw-border-width) color-mix(in oklch, var(--dsw-accent) 28%, var(--dsw-border-default)); }
-.tourBannerIcon { flex: none; width: 36px; height: 36px; border-radius: var(--dsw-radius-8); display: grid; place-items: center; background: color-mix(in oklch, var(--dsw-accent) 14%, var(--dsw-bg-raised)); color: var(--dsw-accent-text); }
+.tourBanner { display: flex; align-items: center; gap: var(--dsw-space-3); margin-bottom: var(--dsw-space-5); padding: var(--dsw-space-3) var(--dsw-space-4); border-radius: var(--dsw-radius-12); background: transparent; box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle); }
+.tourBannerIcon { flex: none; width: 32px; height: 32px; border-radius: var(--dsw-radius-8); display: grid; place-items: center; background: var(--dsw-state-hover); color: var(--dsw-text-2); }
 .tourBannerText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .tourBannerTitle { margin: 0; font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
 
@@ -55,7 +55,7 @@
 .need:hover .go, .need:focus-visible .go { opacity: 1; color: var(--dsw-text-1); }
 .more { display: inline-flex; align-items: center; gap: 2px; height: 28px; margin: var(--dsw-space-1) 0 0 -4px; padding: 0 var(--dsw-space-1); border: 0; background: none; font-family: inherit; cursor: pointer; border-radius: var(--dsw-radius-6); transition: color var(--dsw-dur-color); }
 .more:hover { color: var(--dsw-text-1); }
-.clear { display: flex; align-items: center; gap: var(--dsw-space-3); padding: var(--dsw-space-3) var(--dsw-space-4); border-radius: var(--dsw-radius-12); background: var(--dsw-bg-surface); box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle); }
+.clear { display: flex; align-items: center; gap: var(--dsw-space-3); padding: var(--dsw-space-3) 0; }
 .clearIc { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; corner-shape: round; background: var(--dsw-success-bg); color: var(--dsw-success-fg); }
 .banner { display: flex; align-items: center; gap: var(--dsw-space-2); padding: var(--dsw-space-2) var(--dsw-space-3); border-radius: var(--dsw-radius-8); background: var(--dsw-danger-bg); box-shadow: inset 0 0 0 1px var(--dsw-danger-border); color: var(--dsw-danger-fg); }
 
@@ -81,7 +81,7 @@
 .awayR { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 6px; border: 0; background: none; font: inherit; text-align: left; }
 .awayEnd { display: flex; justify-content: flex-end; padding-top: var(--dsw-space-1); }
 
-.proactiveCard { display: flex; flex-direction: column; gap: 0; padding: var(--dsw-space-2) var(--dsw-space-4); border-radius: var(--dsw-radius-12); background: var(--dsw-bg-surface); box-shadow: inset 0 0 0 var(--dsw-border-width) var(--dsw-border-subtle); }
+.proactiveCard { display: flex; flex-direction: column; gap: 0; padding: 0; }
 .proactiveRow { display: flex; align-items: flex-start; gap: var(--dsw-space-3); padding: var(--dsw-space-3) 0; border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); }
 .proactiveRow:first-child { border-top: 0; }
 .proactiveCopy { gap: 3px; }
@@ -90,7 +90,24 @@
 .proactiveActions { display: flex; align-items: center; gap: var(--dsw-space-1); flex: none; }
 .proactiveDismissBtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--dsw-radius-6); background: transparent; color: var(--dsw-text-3); cursor: pointer; transition: background var(--dsw-dur-color), color var(--dsw-dur-color); }
 .proactiveDismissBtn:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
-.proactiveDismissBtn:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-accent); outline-offset: -2px; }
+.proactiveDismissBtn:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color); outline-offset: -2px; }
 
 @container (max-width: 1000px) { .pick { gap: 4px; } }
 @container (max-width: 640px) { .tourBanner { flex-direction: column; align-items: flex-start; } .greet { flex-wrap: wrap; } }
+@container (max-width: 540px) {
+  .secH > button:last-child { margin-right: 0; padding-inline: 6px 2px; }
+  .needw .need { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px 9px; }
+  .need > :first-child { grid-area: 1 / 1 / 3 / 2; }
+  .need > .col { display: contents; }
+  .need .col > :first-child { grid-area: 1 / 2 / 2 / -1; display: -webkit-box; white-space: normal; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .need .col > :last-child { grid-area: 2 / 2; }
+  .need .st { grid-area: 2 / 3; }
+  .need .go { display: none; }
+  .greet { gap: 6px; margin-bottom: 18px; }
+  .greet h1 { font-size: 20px; font-weight: 500; line-height: 28px; text-wrap: balance; }
+  .greet p { font-size: 12px; }
+  .greetActions .greetBtnLabel, .cap button:not([aria-busy='true']) > span[aria-hidden='true'] { display: none; }
+  .greetActions > button { width: 30px; padding: 0; }
+  .cap { height: 46px; padding-inline: 10px 6px; }
+  .cap input { font-size: 13px; text-overflow: ellipsis; }
+}

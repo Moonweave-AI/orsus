@@ -103,7 +103,7 @@ function TourWelcomeBanner({
         <h2 className={css.tourBannerTitle}>{t('tour.bannerTitle')}</h2>
         <p className={`${css.uiReg} ${css.c2}`}>{t('tour.bannerDesc')}</p>
       </div>
-      <Button variant="primary" size="sm" icon={<IconEnhanceOutlineRegular size={16} />} onClick={onOpenTour}>
+      <Button variant="secondary" size="sm" icon={<IconEnhanceOutlineRegular size={16} />} onClick={onOpenTour}>
         {t('tour.startButton')}
       </Button>
     </section>
@@ -422,9 +422,26 @@ export function Home({
           </div>
           <div className={css.greetActions}>
             {onOpenTour !== undefined && (
-              <Button size="sm" variant="ghost" icon={<IconEnhanceOutlineRegular size={16} />} onClick={onOpenTour}>{t('tour.reopenButton')}</Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t('tour.reopenButton')}
+                icon={<IconEnhanceOutlineRegular size={16} />}
+                onClick={onOpenTour}
+              >
+                <span className={css.greetBtnLabel}>{t('tour.reopenButton')}</span>
+              </Button>
             )}
-            <Button size="sm" variant="ghost" icon={<IconSlidersTwoOutlineRegular size={16} />} onClick={() => { setCustomizing(true) }} disabled={home === undefined}>{t('customize')}</Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t('customize')}
+              icon={<IconSlidersTwoOutlineRegular size={16} />}
+              onClick={() => { setCustomizing(true) }}
+              disabled={home === undefined}
+            >
+              <span className={css.greetBtnLabel}>{t('customize')}</span>
+            </Button>
           </div>
         </header>
         {onOpenTour !== undefined && (

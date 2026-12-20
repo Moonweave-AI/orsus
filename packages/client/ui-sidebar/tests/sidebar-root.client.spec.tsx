@@ -7,7 +7,7 @@ import { Tooltip } from '@moonweaveai/orsus-client-ui-primitives'
 import { allowAllAccess, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { ReactNode } from 'react'
 import type {
-  SidebarFooterActionOwnerProps, SidebarRootComponentProps, SidebarSectionOwnerProps,
+  SidebarFooterActionOwnerProps, SidebarPanelMetadata, SidebarRootComponentProps, SidebarSectionOwnerProps,
   SidebarSettingsOwnerProps,
 } from '../src/client/contract/slots.ts'
 import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
@@ -173,7 +173,7 @@ describe('SidebarRoot shell', () => {
       usePanelInfo={neverHook} useSessions={neverHook} useSessionStatus={neverHook}
       useSessionRetainInfo={neverHook} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
-      usePanels={select => select([])} useShortcuts={select => select([shortcut])} />)
+      usePanels={select => select([])} useNavIds={select => select([])} useShortcuts={select => select([shortcut])} />)
     const button = screen.getByRole('button', { name: 'New session' })
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+N')
     fireEvent.focus(button)
@@ -387,14 +387,15 @@ it('uses the same effective sidebar binding for hover/focus hints and ARIA', () 
 describe('Design Lab v7 sidebar structure', () => {
   it('places New session before sidebar.command, splits nav 4+More with stay-open level 2 and Escape, and switches Sessions/Pages/Files', () => {
     const selectPanel = vi.fn()
-    const panels = [
-      { id: 'home', order: 5, label: 'Home' },
-      { id: 'comms-inbox', order: 10, label: 'Inbox' },
-      { id: 'comms-messages', order: 15, label: 'Messages' },
-      { id: 'work-projects', order: 20, label: 'Projects' },
-      { id: 'org-chart', order: 30, label: 'Org' },
-      { id: 'customize', order: 44, label: 'Customize' },
-    ] as SidebarRootComponentProps['usePanels'] extends (s: (v: infer V) => unknown) => unknown ? V : never
+    const panelId = (id: string): SidebarPanelMetadata['id'] => id as SidebarPanelMetadata['id']
+    const panels: readonly SidebarPanelMetadata[] = [
+      { id: panelId('home'), order: 5, label: 'Home' },
+      { id: panelId('comms-inbox'), order: 10, label: 'Inbox' },
+      { id: panelId('comms-messages'), order: 15, label: 'Messages' },
+      { id: panelId('work-projects'), order: 20, label: 'Projects' },
+      { id: panelId('org-chart'), order: 30, label: 'Org' },
+      { id: panelId('customize'), order: 44, label: 'Customize' },
+    ]
     const renderedSlots: string[] = []
     render(<SidebarRoot
       collapsed={false} width={284}

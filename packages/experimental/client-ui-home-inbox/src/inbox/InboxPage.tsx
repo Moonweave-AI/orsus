@@ -7,7 +7,6 @@ import {
   SkeletonRows, Tabs, type TabItem, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
-import type { ApprovalCards } from './approval-cards.ts'
 import { Reading, personName, type InboxActionHandlers } from './Reading.tsx'
 import {
   INBOX_CATEGORIES, agoLabel, categoryLabel, inboxCategoryOf, isAck, isInboxItemDone, isSnoozed, isWorkspaceInboxItem,
@@ -34,12 +33,8 @@ export interface InboxPageProps extends InboxActionHandlers {
   readonly onSelect: (id: string | undefined) => void
   /** Reload after an error. */
   readonly onRetry?: (() => void) | undefined
-  /** Deprecated legacy prop retained for API compatibility; Inbox no longer exposes agent permission settings. */
-  readonly onOpenAllowances?: (() => void) | undefined
   /** Open the notification settings; the More menu offers it only when given. */
   readonly onOpenNotifications?: (() => void) | undefined
-  /** Deprecated legacy prop retained for API compatibility; runtime permission cards live only inside conversations. */
-  readonly cards?: ApprovalCards | undefined
 }
 
 /** Whether a key event comes from a field the member is typing in. */
@@ -223,7 +218,19 @@ export function InboxPage(props: InboxPageProps) {
     { type: 'sep' },
     { id: 'unread', label: t('unreadOnly'), checked: unreadOnly, onSelect: () => { setUnreadOnly(!unreadOnly) } },
   ]
+  const markAllItemsRead = (): void => {
+    const unread = domainItems.filter(item => item.unread)
+    void Promise.all(unread.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
+      const failed = outcomes.find(
+        (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
+      )
+      if (failed !== undefined) setNotice(failed.reason || t('couldNotCompleteThisAction'))
+    })
+  }
   const moreItems: kit.MenuEntry[] = [
+    ...(tab === 'open' && domainItems.some(item => item.unread)
+      ? [{ id: 'mark-all-read', label: t('markAllRead'), onSelect: markAllItemsRead }]
+      : []),
     ...props.onOpenNotifications === undefined ? [] : [{ id: 'notifications', label: t('notificationSettings'), onSelect: props.onOpenNotifications }],
   ]
   const empty = (): React.JSX.Element => {
@@ -271,15 +278,7 @@ export function InboxPage(props: InboxPageProps) {
                 )
                 : (
                   <kit.IconButton icon={IconCheckCheckOutlineRegular} label={t('markAllRead')}
-                    onClick={() => {
-                      const unread = domainItems.filter(item => item.unread)
-                      void Promise.all(unread.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
-                        const failed = outcomes.find(
-                          (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
-                        )
-                        if (failed !== undefined) setNotice(failed.reason || t('couldNotCompleteThisAction'))
-                      })
-                    }} />
+                    onClick={markAllItemsRead} />
                 )}
               {moreItems.length > 0 && (
                 <kit.Menu width={232} align="end" label={t('more')} items={moreItems}
@@ -396,11 +395,11 @@ export function InboxPage(props: InboxPageProps) {
                     leading={<kit.PersonAvatar id={agent?.id ?? item.agent} kind={agent?.kind ?? 'agent'} name={agent?.name ?? '?'} size={28} />}
                     title={<Highlight text={item.title} needle={needle} />}
                     subtitle={`${personName(byId, item.agent, t)} · ${itemCategory === undefined ? kindLabel(item.kind, t) : categoryLabel(itemCategory, t)}`}
-                    meta={agoLabel(item.at, now, t)}
+                    meta={<span data-inbox-meta="">{agoLabel(item.at, now, t)}</span>}
                     actions={isInboxItemDone(item)
                       ? undefined
                       : (
-                        <span onClick={(event) => { event.stopPropagation() }}>
+                        <span data-inbox-acts="" onClick={(event) => { event.stopPropagation() }}>
                           <kit.IconButton
                             icon={IconCheckOutlineRegular}
                             size="xs"
@@ -415,7 +414,7 @@ export function InboxPage(props: InboxPageProps) {
                         </span>
                       )}
                     badges={
-                      <>
+                      <span data-inbox-badges="">
                         {itemCategory !== undefined && <span className={css.catTag}>{categoryLabel(itemCategory, t)}</span>}
                         {item.kind === 'failure' && item.status === 'open' && <span className={css.st} data-v="danger">{t('failed')}</span>}
                         {item.status === 'withdrawn' && <span className={css.st} data-plain="true">{t('withdrawn')}</span>}
@@ -425,7 +424,7 @@ export function InboxPage(props: InboxPageProps) {
                           </span>
                         )}
                         {item.status === 'open' && isSnoozed(item, now) && <span className={css.st} data-plain="true">{t('later')}</span>}
-                      </>
+                      </span>
                     } />
                 </div>
               )
