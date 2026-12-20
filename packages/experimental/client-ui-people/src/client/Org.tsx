@@ -390,7 +390,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
           const fallbackHint = fallbackAsDefault ? t('team.default.hint') : t('unassigned.hint')
           return (
             <section className={css.colTeam} data-un aria-label={fallbackHeading}>
-              <header className={css.colHead}><span className={css.tdot} data-un /><h3 className={`${css.name} ${css.dim} ${css.grow}`}>{fallbackHeading}</h3><span className={`${css.caption} ${css.tnum}`}>{free.length}</span></header>
+              <header className={css.colHead}><span className={css.tdot} data-un /><h2 className={`${css.name} ${css.dim} ${css.grow}`}>{fallbackHeading}</h2><span className={`${css.caption} ${css.tnum}`}>{free.length}</span></header>
               <div className={css.caption} style={{ marginTop: -4, marginBottom: 2 }}>{fallbackHint}</div>
               {free.map((item) => {
                 const itemState = presence(item)

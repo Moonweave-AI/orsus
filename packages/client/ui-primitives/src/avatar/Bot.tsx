@@ -1,5 +1,5 @@
 /** Agent face from open-bot-avatar, with stable id/digest-driven identity, safe declarative SVG, and Orsus BrandMark. */
-import { createContext, createElement, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useEffect, useId, useMemo, useRef, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
 import { examples, renderAvatarSvg, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type MountedAvatar } from 'open-bot-avatar/dom'
 import { OrsusMark } from '../OrsusMark.tsx'
@@ -324,8 +324,12 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
 
 const ALLOWED_SVG_TAGS: ReadonlySet<string> = new Set([
   'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line',
-  'defs', 'clipPath', 'linearGradient', 'radialGradient', 'stop',
+  'defs', 'clipPath', 'linearGradient', 'radialGradient', 'stop', 'use',
 ])
+
+const SAFE_FRAGMENT_ID = /^[a-zA-Z0-9_-]+$/
+const LOCAL_FRAGMENT_REF = /^#([a-zA-Z0-9_-]+)$/
+const LOCAL_URL_REF = /^url\(#([a-z0-9_-]+)\)$/i
 
 const SVG_ATTR_MAP: Readonly<Record<string, string>> = {
   viewbox: 'viewBox',
@@ -371,22 +375,63 @@ function isSafeSvgValue(name: string, value: string): boolean {
   return !/(?:javascript:|data:|https?:|\/\/)/i.test(value)
 }
 
-function elementToReactNode(el: Element, key: string): ReactNode | null {
+function rewriteSvgRef(name: string, value: string, idPrefix: string | undefined): string {
+  if (idPrefix === undefined || idPrefix === '') return value
+  if (name === 'id' && SAFE_FRAGMENT_ID.test(value)) return `${idPrefix}-${value}`
+  if (name === 'clip-path' || name === 'fill' || name === 'stroke') {
+    const match = LOCAL_URL_REF.exec(value.trim())
+    if (match?.[1] !== undefined) return `url(#${idPrefix}-${match[1]})`
+  }
+  return value
+}
+
+function scopeDomSvgIds(root: Element, idPrefix: string): void {
+  if (idPrefix === '') return
+  for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+    const id = el.getAttribute('id')
+    if (id !== null && SAFE_FRAGMENT_ID.test(id)) el.setAttribute('id', `${idPrefix}-${id}`)
+    for (const attrName of ['href', 'xlink:href'] as const) {
+      const val = el.getAttribute(attrName)
+      if (val !== null) {
+        const match = LOCAL_FRAGMENT_REF.exec(val.trim())
+        if (match?.[1] !== undefined) el.setAttribute(attrName, `#${idPrefix}-${match[1]}`)
+      }
+    }
+    for (const attrName of ['clip-path', 'fill', 'stroke'] as const) {
+      const val = el.getAttribute(attrName)
+      if (val !== null) {
+        const rewritten = rewriteSvgRef(attrName, val, idPrefix)
+        if (rewritten !== val) el.setAttribute(attrName, rewritten)
+      }
+    }
+  }
+}
+
+function elementToReactNode(el: Element, key: string, idPrefix: string | undefined): ReactNode | null {
   const tag = el.tagName
   if (!ALLOWED_SVG_TAGS.has(tag)) return null
   const props: Record<string, string> = { key }
   for (const attr of Array.from(el.attributes)) {
     const lower = attr.name.toLowerCase()
-    if (lower.startsWith('on') || lower === 'href' || lower === 'xlink:href' || lower === 'style') continue
+    if (lower.startsWith('on') || lower === 'style') continue
+    if (lower === 'href' || lower === 'xlink:href') {
+      // Only allow intra-SVG fragment references on `<use>` (required by open-bot-avatar silhouettes).
+      if (tag !== 'use') continue
+      const match = LOCAL_FRAGMENT_REF.exec(attr.value.trim())
+      if (match?.[1] === undefined) continue
+      const scoped = idPrefix !== undefined && idPrefix !== '' ? `${idPrefix}-${match[1]}` : match[1]
+      props['href'] = `#${scoped}`
+      continue
+    }
     const reactName = SVG_ATTR_MAP[lower]
     if (reactName === undefined) continue
     if (!isSafeSvgValue(lower, attr.value)) continue
-    props[reactName] = attr.value
+    props[reactName] = rewriteSvgRef(lower, attr.value, idPrefix)
   }
   const children: ReactNode[] = []
   let idx = 0
   for (const child of Array.from(el.children)) {
-    const node = elementToReactNode(child, `${key}-${String(idx)}`)
+    const node = elementToReactNode(child, `${key}-${String(idx)}`, idPrefix)
     idx += 1
     if (node !== null) children.push(node)
   }
@@ -395,19 +440,21 @@ function elementToReactNode(el: Element, key: string): ReactNode | null {
 
 /**
  * Parse a declarative SVG string into sanitized React elements, dropping scripts,
- * foreignObject, event handlers, inline styles, and external references.
+ * foreignObject, event handlers, inline styles, and external references while
+ * preserving local `<use href="#id">` fragment links scoped per instance.
  * @param markup - Raw declarative SVG markup.
  * @param fallbackColor - Color for the minimal circle fallback if parsing fails.
  * @param size - Edge size in pixels for the fallback SVG.
+ * @param idPrefix - Optional per-instance prefix keeping SVG `<defs>` ids unique in the DOM.
  * @returns Sanitized declarative SVG React element.
  */
-export function renderSafeDeclarativeSvg(markup: string, fallbackColor: string, size: number): ReactElement {
+export function renderSafeDeclarativeSvg(markup: string, fallbackColor: string, size: number, idPrefix?: string): ReactElement {
   if (typeof DOMParser !== 'undefined' && markup.trim() !== '') {
     try {
       const doc = new DOMParser().parseFromString(markup, 'image/svg+xml')
       const root = doc.documentElement
       if (root.tagName === 'svg' && doc.querySelector('parsererror') === null) {
-        const node = elementToReactNode(root, 'bot-svg')
+        const node = elementToReactNode(root, 'bot-svg', idPrefix)
         if (node !== null) return node as ReactElement
       }
     } catch (error) {
@@ -449,6 +496,7 @@ export interface BotProps {
  * @returns the decorative face element.
  */
 export function Bot({ name, seedId, avatar, state = 'idle', size, live, mood = 'neutral', lookAt = null, still }: BotProps) {
+  const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const theme = useLabTheme()
   const look = useMemo(() => botLook(name, theme, avatar, seedId), [name, theme, avatar, seedId])
   const host = useRef<HTMLSpanElement>(null)
@@ -457,17 +505,19 @@ export function Bot({ name, seedId, avatar, state = 'idle', size, live, mood = '
   useEffect(() => {
     if (!canAnimate || host.current === null) return
     mounted.current = mountAvatar(host.current, { definition: look.def, color: look.color, state, mood, lookAt, ...(still === undefined ? {} : { still }), label: '', reducedMotion: 'system' })
+    const svg = host.current.querySelector('svg')
+    if (svg !== null) scopeDomSvgIds(svg, instanceId)
     return () => { mounted.current?.destroy(); mounted.current = null }
     // Later state changes go through `update` below; remounting on each would restart the animation.
-  }, [canAnimate, look])
+  }, [canAnimate, instanceId, look])
   useEffect(() => {
     mounted.current?.update({ state, mood, lookAt, ...(still === undefined ? {} : { still }) })
   }, [state, mood, lookAt, still])
   const staticNode = useMemo(() => {
     if (canAnimate) return null
     const svg = renderAvatarSvg(look.def, { color: look.color, state, mood, size, time: 1.2, stateAge: 1.2, reducedMotion: true })
-    return renderSafeDeclarativeSvg(svg, look.color, size)
-  }, [canAnimate, look, state, mood, size])
+    return renderSafeDeclarativeSvg(svg, look.color, size, instanceId)
+  }, [canAnimate, instanceId, look, state, mood, size])
   if (canAnimate) return <span key="live" ref={host} className={css.bot} data-bot-live="true" style={{ width: size, height: size }} aria-hidden="true" />
   return <span key="static" className={css.bot} data-bot-fallback={look.fallback || undefined} style={{ width: size, height: size }} aria-hidden="true">{staticNode}</span>
 }

@@ -9,10 +9,10 @@
   padding: 2px;
   border-inline: 0;
   border-block: 2px solid transparent;
-  background-clip: padding-box;
   border-radius: 999px;
   corner-shape: round;
   background: var(--dsw-alias-bg-sunken);
+  background-clip: padding-box;
   box-shadow: inset 0 0 0 1px var(--dsw-alias-control-outline);
   cursor: pointer;
   transition: background var(--dsw-dur-move-fast) var(--dsw-ease-standard), box-shadow var(--dsw-dur-move-fast) var(--dsw-ease-standard);
@@ -27,6 +27,7 @@
 
 .switch[aria-checked='true'] {
   background: var(--dsw-accent-grad);
+  background-clip: padding-box;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-accent) 70%, black), var(--dsw-highlight-top);
 }
 

@@ -313,9 +313,9 @@
 .input.textarea textarea { resize: none; line-height: 20px; }
 .check { width: 16px; height: 16px; border-radius: 4px; display: inline-grid; place-items: center; box-shadow: inset 0 0 0 1px var(--dsw-border-strong); color: var(--dsw-accent-fg); transition: background var(--dsw-dur-color); flex: none; }
 .check[data-on='true'] { background: var(--dsw-accent); box-shadow: none; }
-.switch { position: relative; width: 28px; height: 16px; border-radius: 9999px; corner-shape: round; background: color-mix(in srgb, var(--dsw-text-1) 22%, transparent); box-shadow: none; transition: background var(--dsw-dur-move-fast); flex: none; }
+.switch { box-sizing: border-box; position: relative; width: 28px; height: 24px; border-inline: 0; border-block: 4px solid transparent; border-radius: 9999px; corner-shape: round; background: color-mix(in srgb, var(--dsw-text-1) 22%, transparent); background-clip: padding-box; box-shadow: none; transition: background var(--dsw-dur-move-fast); flex: none; }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; corner-shape: round; background: var(--dsw-accent-fg); box-shadow: 0 1px 2px rgb(var(--dsw-shadow-rgb) / 14%); transition: transform var(--dsw-dur-move-fast) var(--dsw-ease-out), background var(--dsw-dur-move-fast); }
-.switch[aria-checked='true'] { background: var(--dsw-accent); box-shadow: none; } .switch[aria-checked='true']::after { transform: translateX(12px); background: var(--dsw-accent-fg); }
+.switch[aria-checked='true'] { background: var(--dsw-accent); background-clip: padding-box; box-shadow: none; } .switch[aria-checked='true']::after { transform: translateX(12px); background: var(--dsw-accent-fg); }
 .switch:disabled { opacity: .45; }
 
 /* menu / popover */
@@ -834,12 +834,15 @@ button.schip:hover { background: var(--dsw-state-hover); }
   appearance: none;
   flex: 1 1 auto;
   min-width: 112px;
-  height: 4px;
+  box-sizing: border-box;
+  height: 24px;
+  border-inline: 0;
+  border-block: 10px solid transparent;
   margin: 0;
-  border: 0;
   border-radius: var(--dsw-radius-full);
   corner-shape: round;
   background: linear-gradient(to right, var(--dsw-accent) var(--slider-pct, 0%), var(--dsw-border-default) var(--slider-pct, 0%));
+  background-clip: padding-box;
   cursor: pointer;
 }
 .sliderInput:disabled { opacity: 0.45; cursor: not-allowed; }

@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Avatar, hueOf, initialsOf, kit } from '../src/index.ts'
-import { renderSafeDeclarativeSvg } from '../src/avatar/Bot.tsx'
+import { Bot, renderSafeDeclarativeSvg } from '../src/avatar/Bot.tsx'
 
 const DIGEST = 'a'.repeat(64)
 const DIGEST_B = 'b'.repeat(64)
@@ -215,5 +215,41 @@ describe('V02 safe declarative SVG rendering', () => {
     expect(circle?.getAttribute('href')).toBeNull()
     expect(circle?.getAttribute('style')).toBeNull()
     expect(container.querySelector('path')?.getAttribute('stroke')).toBeNull()
+  })
+
+  it('preserves local <use href="#id"> links, scopes ids uniquely per Bot instance, and strips remote <use> links', () => {
+    const withRemoteUse = [
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">',
+      '<defs><path id="p1" d="M10 10h20v20z" /></defs>',
+      '<use href="#p1" />',
+      '<use href="https://evil.example/a#p1" />',
+      '<use xlink:href="javascript:alert(1)" />',
+      '</svg>',
+    ].join('')
+    const { container: safe } = render(renderSafeDeclarativeSvg(withRemoteUse, '#646b78', 32, 'inst1'))
+    const uses = safe.querySelectorAll('use')
+    expect(uses).toHaveLength(3)
+    expect(safe.querySelector('path')?.getAttribute('id')).toBe('inst1-p1')
+    expect(uses[0]?.getAttribute('href')).toBe('#inst1-p1')
+    expect(uses[1]?.getAttribute('href')).toBeNull()
+    expect(uses[2]?.getAttribute('href')).toBeNull()
+    expect(uses[2]?.getAttribute('xlink:href')).toBeNull()
+
+    const { container: duo } = render(
+      <div>
+        <Bot name="Atlas" size={16} live={false} />
+        <Bot name="Atlas" size={26} live={false} />
+      </div>,
+    )
+    const ids = [...duo.querySelectorAll('[id]')].map(el => el.getAttribute('id'))
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+    const botUses = [...duo.querySelectorAll('use')]
+    expect(botUses.length).toBeGreaterThan(0)
+    for (const node of botUses) {
+      const ref = node.getAttribute('href')
+      expect(ref?.startsWith('#')).toBe(true)
+      expect(duo.querySelector(`[id="${ref!.slice(1)}"]`)).not.toBeNull()
+    }
   })
 })
