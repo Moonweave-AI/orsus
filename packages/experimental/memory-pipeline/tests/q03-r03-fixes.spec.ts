@@ -1284,7 +1284,7 @@ describe('Q03 R03 memory authority regressions', () => {
       calls += 1
       if (calls === 1) {
         await pipeline.cancelJob(principal, targetJobId)
-        throw new MemoryPipelineError({ code: 'LLM_TRANSIENT_FAILURE', status: 429, message: 'HTTP 429 rate limited' })
+        throw new MemoryPipelineError({ code: 'RATE_LIMITED', status: 429, message: 'HTTP 429 rate limited' })
       }
       return originalGenerate(input)
     })
@@ -1325,7 +1325,7 @@ describe('Q03 R03 memory authority regressions', () => {
         ctxCalls += 1
         if (ctxCalls === 1) {
           await ctxPipeline.cancelJob(principal, ctxFirstJobId)
-          throw new MemoryPipelineError({ code: 'LLM_TRANSIENT_FAILURE', status: 429, message: 'HTTP 429 rate limited' })
+          throw new MemoryPipelineError({ code: 'RATE_LIMITED', status: 429, message: 'HTTP 429 rate limited' })
         }
       }
       return origCtxGen(input)

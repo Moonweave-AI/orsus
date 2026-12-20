@@ -13,10 +13,11 @@ import type { PreferenceItem } from '@moonweaveai/orsus-experimental-user-model'
 import { SessionId } from '@moonweaveai/orsus-session'
 import type { WebFetchResult } from '@moonweaveai/orsus-web'
 import type { ScholarPaper, ScholarSearchRequest, ScholarSearchResult, ScholarService } from '../../src/types.ts'
+import type { ScholarError as ScholarErrorType } from '../../src/errors.ts'
 import type { ConfigInput } from '../../src/literature/config.ts'
 import type { LiteratureDatabase } from '../../src/literature/database.ts'
 import type { ExtractionPorts } from '../../src/literature/extract.ts'
-import type { LiteratureServiceOptions } from '../../src/literature/service.ts'
+import type { LiteratureServiceImpl as LiteratureServiceImplType, LiteratureServiceOptions } from '../../src/literature/service.ts'
 import type { Candidate, CampaignInterest, PdfExtractor, WatchRequest } from '../../src/literature/types.ts'
 
 const isLib = process.env.ORSUS_EXAMPLE_MODE === 'lib'
@@ -91,7 +92,7 @@ export function rsaArchive(): Uint8Array {
 }
 
 /** Scholar failure with a stable code. */
-export function scholarFailure(code: 'SCHOLAR_NOT_FOUND' | 'SCHOLAR_HTTP_ERROR' | 'SCHOLAR_RATE_LIMITED' = 'SCHOLAR_HTTP_ERROR'): ScholarError {
+export function scholarFailure(code: 'SCHOLAR_NOT_FOUND' | 'SCHOLAR_HTTP_ERROR' | 'SCHOLAR_RATE_LIMITED' = 'SCHOLAR_HTTP_ERROR'): ScholarErrorType {
   return new ScholarError('the source failed', code, { source: 'arxiv' })
 }
 
@@ -258,7 +259,7 @@ export interface BootedFunnel {
   readonly clock: FakeClock
   readonly media: MemoryStorageMedia
   readonly evidence: EvidenceService
-  readonly service: LiteratureServiceImpl
+  readonly service: LiteratureServiceImplType
   readonly scholar: ScholarFake
   readonly web: WebFake
   readonly intervention: ReturnType<typeof interventionFake>

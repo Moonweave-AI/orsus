@@ -6,6 +6,7 @@
 
 import { onTestFinished } from 'vitest'
 import type { CompleteMemoryStoragePort, MemoryMathPort, MemoryModelPort } from '../src/ports.ts'
+import type { MemoryPipeline as MemoryPipelineType } from '../src/pipeline.ts'
 import type { PipelineConfig, PrincipalContext, QualifiedNamespace } from '../src/types.ts'
 
 const isLib = process.env.ORSUS_EXAMPLE_MODE === 'lib'
@@ -392,7 +393,7 @@ export function createTestPipeline(opts: {
   readonly storage?: CompleteMemoryStoragePort
   readonly now?: () => Date
 } = {}): {
-  readonly pipeline: MemoryPipeline
+  readonly pipeline: MemoryPipelineType
   readonly storage: CompleteMemoryStoragePort
   readonly models: MemoryModelPort & { readonly purgedObjectIds: string[] }
   readonly math: MemoryMathPort
