@@ -715,4 +715,215 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(knowledge().table('doc_trash').get(p1)).toBeUndefined()
     expect(readRows(domain, dbId, actor)).toMatchObject([{ id: r1, risk: 'high', note: 'n1', values: { k: 1 }, rowPageId: p1 }])
   })
+
+  it('rejects ordinary same-id CSV import against a detached page while keeping undo restore working', async () => {
+    const { domain, knowledge, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'CSV Auth DB', kind: 'db' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', {
+      docId: dbId, rowId: 'r-orig', title: 'High Risk', risk: 'high', area: ['sec'], note: 'keep', values: { score: 9 },
+    }, actor)).value.id
+    const pageId = ok<{ pageId: string }>(await domain.act('openDbRowPage', { docId: dbId, rowId }, actor)).value.pageId
+    const deleted = ok(await domain.act('deleteDbRows', { docId: dbId, rowIds: [rowId] }, actor))
+
+    // Ordinary Agent import using the EXACT same row ID and page ID must still be refused.
+    const ordinaryImport = await domain.act('importDbCsv', {
+      docId: dbId,
+      rows: [{ id: 'r-orig', title: 'Tampered', risk: 'low', area: [], rowPageId: pageId }],
+    }, agent('full'))
+    expect(ordinaryImport).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'doc.db-row-page-detached' } })
+    expect(domain.get('doc', EntityId(pageId), actor)).toMatchObject({ trashed: true })
+    expect(knowledge().table('doc_trash').get(pageId)?.detachedRow?.row).toMatchObject({ id: 'r-orig', risk: 'high', area: ['sec'], values: { score: 9 } })
+
+    // Internal undo succeeds and restores the exact original row and active page.
+    ok(await domain.undo(deleted.undo!.id, actor))
+    expect(domain.get('doc', EntityId(pageId), actor)?.['trashed']).toBeUndefined()
+    expect(readRows(domain, dbId, actor)).toMatchObject([{ id: 'r-orig', risk: 'high', area: ['sec'], note: 'keep', values: { score: 9 }, rowPageId: pageId }])
+  })
+
+  it('keeps pre-trashed pages trashed when undoing deleteDbRows', async () => {
+    const { domain, knowledge, registry, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'PreTrash DB', kind: 'db' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', {
+      docId: dbId, title: 'Row', risk: 'high', note: 'keep row', values: { k: 3 },
+    }, actor)).value.id
+    const pageId = ok<{ pageId: string }>(await domain.act('openDbRowPage', { docId: dbId, rowId }, actor)).value.pageId
+
+    // Agent deletes the page first (with its own trash attribution).
+    ok(await domain.act('deleteDoc', { id: pageId }, agent('full')))
+    const agentTrashBy = knowledge().table('doc_trash').get(pageId)?.by
+    // Human deletes the already-hidden row, then undoes ONLY the row deletion.
+    const rowDeleted = ok(await domain.act('deleteDbRows', { docId: dbId, rowIds: [rowId] }, actor))
+    expect(knowledge().table('doc_trash').get(pageId)?.detachedRow?.trashedByRowDelete).toBe(false)
+
+    ok(await domain.undo(rowDeleted.undo!.id, actor))
+    expect(registry.getPage(pageId)?.lifecycle).toBe('trashed')
+    expect(knowledge().table('doc_trash').get(pageId)?.by).toBe(agentTrashBy)
+    expect(knowledge().table('doc_trash').get(pageId)?.detachedRow).toBeUndefined()
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === rowId)).toMatchObject({
+      id: rowId, risk: 'high', note: 'keep row', values: { k: 3 }, rowPageId: pageId,
+    })
+  })
+
+  it('replays createDoc idempotently without rejecting own initial rows or erasing later rows', async () => {
+    const { domain, owner, human } = await mk()
+    const actor = human(owner)
+    const pageId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Init Page' }, actor)).value.id
+    const first = ok<{ id: string }>(await domain.act('createDoc', {
+      title: 'Replay DB',
+      kind: 'db',
+      requestId: 'req-replay-1',
+      rows: [{ id: 'r-init', title: 'Initial', rowPageId: pageId }],
+    }, actor))
+    ok(await domain.act('createDbRow', { docId: first.value.id, rowId: 'r-later', title: 'Later' }, actor))
+
+    const replay = ok<{ id: string }>(await domain.act('createDoc', {
+      title: 'Replay DB',
+      kind: 'db',
+      requestId: 'req-replay-1',
+      rows: [{ id: 'r-init', title: 'Initial', rowPageId: pageId }],
+    }, actor))
+    expect(replay.value.id).toBe(first.value.id)
+    expect(readRows(domain, first.value.id, actor).map(row => row.id)).toEqual(['r-init', 'r-later'])
+  })
+
+  it('enforces exact-title orphan matching, blocks cross-DB child stealing, and persists unlink on projected v1 children', async () => {
+    const { domain, knowledge, registry, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const db1 = ok<{ id: string }>(await domain.act('createDoc', { title: 'DB1', kind: 'db' }, actor)).value.id
+    const db2 = ok<{ id: string }>(await domain.act('createDoc', { title: 'DB2', kind: 'db' }, actor)).value.id
+    ok(await domain.act('createDbRow', { docId: db1, rowId: 'r-agent', title: 'Unrelated Agent' }, agent('full')))
+    ok(await domain.act('createDbRow', { docId: db1, rowId: 'r-human', title: 'Exact Match' }, actor))
+
+    // Directly created child 'Exact Match' matches only the exact-title row, never the earlier unrelated Agent row.
+    const child = await registry.createPage({
+      spaceId: actor.spaceId, title: 'Exact Match', parentId: db1, actorId: actor.id, requestId: 'exact-child-1',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'body\n',
+    })
+    await new Promise(resolve => setImmediate(resolve))
+    await reconcileSpaceDatabasesFromLedger({
+      space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+    }, actor.spaceId)
+    expect(readRows(domain, db1, actor).find(row => row.id === 'r-agent')?.rowPageId).toBeUndefined()
+    expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
+
+    // Moving a linked child page under DB2 must NOT auto-adopt it onto DB2 or dual-link it.
+    await registry.movePage(child.page.id, db2, undefined, actor.id)
+    await new Promise(resolve => setImmediate(resolve))
+    await reconcileSpaceDatabasesFromLedger({
+      space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+    }, actor.spaceId)
+    expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
+    expect(readRows(domain, db2, actor).some(row => row.rowPageId === child.page.id)).toBe(false)
+
+    // Projected v1 child without stored rowPageId records explicit null unlink durably.
+    const v1RowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: db2, title: 'V1 Child' }, actor)).value.id
+    const v1Child = await registry.createPage({
+      spaceId: actor.spaceId, title: 'V1 Child', parentId: db2, actorId: actor.id, requestId: 'v1-child',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'v1\n',
+    })
+    // Before reconciliation persists rowPageId, readDocDb projects v1Child onto v1RowId; unlinking must persist marker.
+    ok(await domain.act('updateDbRow', { docId: db2, rowId: v1RowId, patch: { rowPageId: null } }, actor))
+    expect(knowledge().table('doc_db').get(db2)?.unlinkedPageIds).toContain(v1Child.page.id)
+    await reconcileSpaceDatabasesFromLedger({
+      space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+    }, actor.spaceId)
+    expect(readRows(domain, db2, actor).some(row => row.rowPageId === v1Child.page.id)).toBe(false)
+  })
+
+  it('reconciles root-level pending detached rows, clears superseded snapshots, and handles purged DB claims/restores', async () => {
+    const { domain, knowledge, registry, owner, human } = await mk()
+    const actor = human(owner)
+    const db1 = ok<{ id: string }>(await domain.act('createDoc', { title: 'Root DB', kind: 'db' }, actor)).value.id
+    const rootPage = ok<{ id: string }>(await domain.act('createDoc', { title: 'Root Note' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', {
+      docId: db1, title: 'Linked Root', risk: 'high', note: 'root-meta', values: { x: 5 }, rowPageId: rootPage,
+    }, actor)).value.id
+    ok(await domain.act('deleteDbRows', { docId: db1, rowIds: [rowId] }, actor))
+
+    // Direct untrash of a root-level detached page restores the exact row into DB1 and clears doc_trash.
+    await registry.untrashPage(rootPage)
+    await new Promise(resolve => setImmediate(resolve))
+    await reconcileSpaceDatabasesFromLedger({
+      space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,
+      limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
+    }, actor.spaceId)
+    expect(knowledge().table('doc_trash').get(rootPage)).toBeUndefined()
+    expect(readRows(domain, db1, actor).find(row => row.id === rowId)).toMatchObject({
+      id: rowId, risk: 'high', note: 'root-meta', values: { x: 5 }, rowPageId: rootPage,
+    })
+
+    // Purging DB1 frees rootPage for DB2, while an independently trashed child of purged DB1 refuses restoreDoc.
+    const childRowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: db1, title: 'Orphaned Child', note: 'child-meta' }, actor)).value.id
+    const childPage = ok<{ pageId: string }>(await domain.act('openDbRowPage', { docId: db1, rowId: childRowId }, actor)).value.pageId
+    ok(await domain.act('deleteDbRows', { docId: db1, rowIds: [childRowId] }, actor))
+    ok(await domain.act('deleteDoc', { id: db1 }, actor))
+    ok(await domain.act('purgeDoc', { id: db1 }, actor, { force: true }))
+    expect(knowledge().table('doc_db').get(db1)).toBeUndefined()
+
+    const db2 = ok<{ id: string }>(await domain.act('createDoc', { title: 'DB2', kind: 'db' }, actor)).value.id
+    ok(await domain.act('createDbRow', { docId: db2, rowId: 'r-adopt-free', title: 'Adopted Free', rowPageId: rootPage }, actor))
+    const purgedRestore = await domain.act('restoreDoc', { id: childPage }, actor)
+    expect(purgedRestore).toMatchObject({ ok: false, status: 'invalid', reason: { key: 'doc.not-found' } })
+    expect(registry.getPage(childPage)?.lifecycle).toBe('trashed')
+    expect(knowledge().table('doc_trash').get(childPage)?.detachedRow?.row.id).toBe(childRowId)
+  })
+
+  it('restores independent prior page metadata before unlinking and removes implicitly created pages on undo', async () => {
+    const { domain, knowledge, registry, owner, human } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Meta Undo DB', kind: 'db' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Row', icon: 'R', cover: 'red' }, actor)).value.id
+    const pageId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Independent Page' }, actor)).value.id
+    await registry.updatePage(pageId, { icon: 'P' })
+    ok(await domain.act('setDocMeta', { id: pageId, cover: 'green' }, actor))
+
+    const attached = ok(await domain.act('updateDbRow', {
+      docId: dbId, rowId, patch: { rowPageId: pageId, icon: 'F', cover: 'blue' },
+    }, actor))
+    ok(await domain.undo(attached.undo!.id, actor))
+    expect(readRows(domain, dbId, actor).find(row => row.id === rowId)).toMatchObject({ id: rowId, icon: 'R', cover: 'red' })
+    expect(readRows(domain, dbId, actor).find(row => row.id === rowId)?.rowPageId).toBeUndefined()
+    expect(registry.getPage(pageId)?.icon).toBe('P')
+    expect(knowledge().table('doc_meta').get(pageId)?.cover).toBe('green')
+
+    // Implicit nonempty title edit on an unlinked row deletes its newly created page on undo.
+    const unlinkedId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Draft Row' }, actor)).value.id
+    const beforeCount = registry.listPages(actor.spaceId).length
+    const renamed = ok(await domain.act('updateDbRow', { docId: dbId, rowId: unlinkedId, patch: { title: 'Published Row' } }, actor))
+    expect(registry.listPages(actor.spaceId)).toHaveLength(beforeCount + 1)
+    ok(await domain.undo(renamed.undo!.id, actor))
+    expect(registry.listPages(actor.spaceId)).toHaveLength(beforeCount)
+    expect(readRows(domain, dbId, actor).find(row => row.id === unlinkedId)?.title).toBe('Draft Row')
+  })
+
+  it('verifies undo touched revisions inside the entity lock so queued edits are never overwritten', async () => {
+    const { domain, owner, human, agent } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Lock Undo DB', kind: 'db' }, actor)).value.id
+    const rowId = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Item', note: 'v1' }, actor)).value.id
+    const edit1 = ok(await domain.act('updateDbRow', { docId: dbId, rowId, patch: { note: 'v2' } }, actor))
+
+    let release!: () => void
+    let markEntered!: () => void
+    const entered = new Promise<void>((resolve) => { markEntered = resolve })
+    const held = domain.withEntityLock(`doc_space:${actor.spaceId}`, () => new Promise<void>((resolve) => {
+      release = resolve
+      markEntered()
+    }))
+    await entered
+    const agentEdit = domain.act('updateDbRow', { docId: dbId, rowId, patch: { note: 'agent-v3' } }, agent('full'))
+    const undoAttempt = domain.undo(edit1.undo!.id, actor)
+    await new Promise(resolve => setImmediate(resolve))
+    release()
+    await held
+    const [agentRes, undoRes] = await Promise.all([agentEdit, undoAttempt])
+    expect(agentRes.ok).toBe(true)
+    expect(undoRes).toMatchObject({ ok: false, status: 'refused', reason: { key: 'undo.changed-since' } })
+    expect(readRows(domain, dbId, actor).find(row => row.id === rowId)?.note).toBe('agent-v3')
+  })
 })

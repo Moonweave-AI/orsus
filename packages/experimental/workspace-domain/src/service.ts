@@ -107,6 +107,10 @@ interface ExecuteOptions {
   readonly itemId?: string
   /** Originating agent Session id when invoked from an agent tool call. */
   readonly sessionId?: string
+  /** True strictly when invoked by `undoHandler()` for a stored inverse. */
+  readonly isUndo?: boolean
+  /** Optional check executed after acquiring `lockKeys` and before `definition.plan()`. */
+  readonly beforePlan?: () => void
   /** Optional idempotency key for deduplicating retried calls. */
   readonly requestId?: string
   /** False while an undo or batch step runs: the caller writes the ledger row itself. */
@@ -493,7 +497,12 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       run: async (command) => {
         const stored = this.verifyTouched(command.input, command.spaceId, command.actorId)
         const actor: WorkspaceActor = { kind: 'human', id: command.actorId, spaceId: command.spaceId }
-        const result = (await this.execute(stored.action, stored.input, actor, { force: true, record: false })).result
+        const result = (await this.execute(stored.action, stored.input, actor, {
+          force: true,
+          record: false,
+          isUndo: true,
+          beforePlan: () => { this.verifyTouched(command.input, command.spaceId, command.actorId) },
+        })).result
         if (!result.ok) throw new SpaceStateError('page/forbidden', `${result.status}: ${result.reason.key}`)
       },
     }
@@ -655,9 +664,10 @@ export class WorkspaceDomain implements WorkspaceDomainService {
 
     const lockKeys = definition.lockKeys?.(parsedData, actor) ?? []
     const runBody = async (): Promise<{ readonly result: ActResult; readonly inverse?: StoredInverse }> => {
+      options.beforePlan?.()
       let plan: ActionPlan
       try {
-        plan = await definition.plan(parsedData, actor)
+        plan = await definition.plan(parsedData, actor, options.isUndo === true ? { isUndo: true } : undefined)
       } catch (error) {
         if (error instanceof WorkspaceActionInvalid) return { result: failure('invalid', error.reason) }
         if (error instanceof WorkspaceActionForbidden) {
@@ -927,7 +937,7 @@ export class WorkspaceDomain implements WorkspaceDomainService {
       if (adapter === undefined) throw new SpaceStateError('activity/not-undoable', `no owner serves the kind '${touch.kind}'`)
       const current = adapter.get(EntityId(touch.id), viewer)?.rev
       const unchanged = touch.op === 'drop' ? current === undefined || current === touch.rev : current === touch.rev
-      if (!unchanged) throw new SpaceStateError('page/revision-conflict', `${touch.kind} '${touch.id}' changed since the operation`)
+      if (!unchanged) throw new SpaceStateError('activity/changed-since', `${touch.kind} '${touch.id}' changed since the operation`)
     }
     return inverse
   }

@@ -225,6 +225,8 @@ export type DbRowRecord = z.infer<typeof dbRowSchema>
 const detachedDbRowSchema = z.object({
   dbPageId: z.string().min(1),
   row: dbRowSchema,
+  /** False when the linked page was already trashed before `deleteDbRows` ran; undo restores only the row. */
+  trashedByRowDelete: z.boolean().optional(),
 })
 
 /** Who trashed a doc page and with which subtree root; absent for pages trashed elsewhere. */

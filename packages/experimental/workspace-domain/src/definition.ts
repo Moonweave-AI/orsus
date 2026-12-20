@@ -93,6 +93,12 @@ export interface ActionPlan<R = JsonValue> {
   inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined
 }
 
+/** Internal execution context passed to `ActionDefinition.plan`. */
+export interface ActionPlanContext {
+  /** True strictly while `workspaceDomain.undo()` executes a stored inverse action. */
+  readonly isUndo?: boolean
+}
+
 /** One registered action. */
 export interface ActionDefinition<I = JsonValue, R = JsonValue> {
   /** Authority class; `registerAction` fixes it for the life of the registration. */
@@ -124,10 +130,11 @@ export interface ActionDefinition<I = JsonValue, R = JsonValue> {
    * Describe the action without changing anything.
    * @param input - validated input.
    * @param actor - who acts.
+   * @param context - optional execution context (`isUndo` is true strictly during `undo()`).
    * @returns the plan.
    * @throws WorkspaceActionInvalid when the input names something that does not exist or is not allowed.
    */
-  plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>
+  plan(input: I, actor: WorkspaceActor, context?: ActionPlanContext): ActionPlan<R> | Promise<ActionPlan<R>>
   /**
    * Check whether something other than the agent's autonomy already approves a sensitive call, such as a stored
    * allowance. It runs only for an agent's sensitive action without an approver.
