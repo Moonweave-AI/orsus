@@ -133,6 +133,7 @@ describe('Q03 R03 memory authority regressions', () => {
     const nowIso = '2026-12-01T10:00:00.000Z'
     const obs = await storage.commitObservation({
       observation: {
+        schema_version: 'observation.v1',
         observation_id: 'obs-shared-bridge',
         tenant_id: tenantId,
         namespace,
@@ -144,7 +145,6 @@ describe('Q03 R03 memory authority regressions', () => {
         idempotency_key: 'bridge:shared:1',
         dedup_key: 'bridge:shared:1',
         event_time: nowIso,
-        raw_event_time: nowIso,
         received_at: nowIso,
         time_precision: 'instant',
         time_basis: 'event_timestamp',
@@ -162,7 +162,6 @@ describe('Q03 R03 memory authority regressions', () => {
         tool_execution_id: null,
         acl_version: 1,
         retention_policy_id: 'default',
-        retention_status: 'active',
         metadata: { orsus_write_origin: 'declared_write', speaker_identity_kind: 'role' },
       },
       source_span_max_codepoints: 256,
