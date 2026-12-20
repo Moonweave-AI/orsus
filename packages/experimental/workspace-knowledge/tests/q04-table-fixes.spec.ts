@@ -1161,6 +1161,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await registry.addComment({
       pageId: p1,
       revisionId: registry.getPage(p1)!.headRevisionId,
+      anchor: '',
       body: 'agent comment',
       authorId: owner,
     })
