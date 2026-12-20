@@ -74,6 +74,31 @@ describe('rule storage', () => {
     expect(h.engine.get(AutomationId('none'))).toBeUndefined()
   })
 
+  it('stores, updates, validates, and clears project and notify metadata on rules', async () => {
+    const h = await bootEngine()
+    const created = await h.engine.create(ruleInput({ project: 'proj-alpha', notify: false }), { principal: ada })
+    expect(created.project).toBe('proj-alpha')
+    expect(created.notify).toBe(false)
+    expect(h.engine.get(created.id)).toMatchObject({ project: 'proj-alpha', notify: false })
+
+    // Unrelated update preserves both fields.
+    const renamed = await h.engine.update(created.id, { name: 'Renamed' }, { principal: ada }, created.revision)
+    expect(renamed.project).toBe('proj-alpha')
+    expect(renamed.notify).toBe(false)
+
+    // Invalid metadata fails loud without mutating the stored rule.
+    await expect(h.engine.update(created.id, { project: '   ' }, { principal: ada }, renamed.revision))
+      .rejects.toBeInstanceOf(AutomationInvalid)
+    await expect(h.engine.update(created.id, { notify: 'no' as never }, { principal: ada }, renamed.revision))
+      .rejects.toBeInstanceOf(AutomationInvalid)
+    expect(h.engine.get(created.id)).toMatchObject({ project: 'proj-alpha', notify: false })
+
+    // Explicit null clears project and notify back to absent.
+    const cleared = await h.engine.update(created.id, { project: null, notify: null }, { principal: ada }, renamed.revision)
+    expect(cleared).not.toHaveProperty('project')
+    expect(cleared).not.toHaveProperty('notify')
+  })
+
   it('refuses editors who are not the authorizer or cannot write the scope, and missing scope pages', async () => {
     const h = await bootEngine()
     await expect(h.engine.create(ruleInput(), { principal: 'eve' })).rejects.toBeInstanceOf(AutomationForbidden)

@@ -6,6 +6,7 @@ import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { EntityId, schemaKit } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ACCESS, Changes } from '../src/kernel.ts'
 import { apply as workApply, Config as workConfig, inject as workInject, resolveSpaceWorkspaceDir } from '../src/index.ts'
+import { registerAutomations, type AutomationsServicePort } from '../src/automations.ts'
 import { workDomainSpec } from '../src/schema.ts'
 import { setup } from './harness.ts'
 
@@ -1102,6 +1103,66 @@ describe('runs, schedules, and automations', () => {
         { title: 'Publish release notes', done: true },
         { title: 'Verify staging smoke', done: true },
       ])
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
+  it('persists project and notify on the engine rule so fresh registerAutomations retains and clears them (Q04-R06-AUTOMATION-METADATA)', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const sc = await h.domain.act('createSchedule', {
+        title: 'Pinned schedule', every: 'Daily 08:00', project: 'proj-1', notify: false,
+      }, actor)
+      expect(sc.ok).toBe(true)
+      const scId = sc.ok ? (sc.value as { id: string }).id : ''
+
+      const au = await h.domain.act('createAutomation', {
+        title: 'Pinned automation', trigger: 'On alert', project: 'proj-2', notify: false,
+      }, actor)
+      expect(au.ok).toBe(true)
+      const auId = au.ok ? (au.value as { id: string }).id : ''
+
+      // Verify the bridged entity reads project/notify straight from the engine.
+      expect(h.domain.get('schedule', EntityId(scId), actor)).toMatchObject({ project: 'proj-1', notify: false })
+      expect(h.domain.get('automation', EntityId(auId), actor)).toMatchObject({ project: 'proj-2', notify: false })
+
+      // Re-mount registerAutomations against the same engine with a fresh empty metaByRule map (simulating reconnect).
+      const engine = (h.ctx as { automations?: AutomationsServicePort }).automations
+      expect(engine).toBeDefined()
+      const freshCtx = new Context()
+      const registeredKinds = new Map<string, {
+        get(id: EntityId, viewer: typeof actor): Record<string, unknown> | undefined
+        list(filter: Record<string, unknown>, viewer: typeof actor): { items: readonly Record<string, unknown>[] }
+      }>()
+      const disposeFresh = registerAutomations(
+        {
+          schemaKit: h.domain.schemaKit,
+          registerKind: (kind: string, adapter: never) => {
+            registeredKinds.set(kind, adapter)
+            return () => { registeredKinds.delete(kind) }
+          },
+          registerAction: () => () => {},
+          announce: () => {},
+        } as never,
+        h.workDomain,
+        () => Date.now(),
+        () => engine,
+      )
+      try {
+        expect(registeredKinds.get('schedule')?.get(EntityId(scId), actor)).toMatchObject({ project: 'proj-1', notify: false })
+        expect(registeredKinds.get('automation')?.get(EntityId(auId), actor)).toMatchObject({ project: 'proj-2', notify: false })
+
+        // Clearing project via null removes it from the engine and never resurrects stale metaByRule state.
+        expect((await h.domain.act('updateSchedule', { id: scId, patch: { project: null } }, actor)).ok).toBe(true)
+        expect(h.domain.get('schedule', EntityId(scId), actor)).not.toHaveProperty('project')
+        expect(registeredKinds.get('schedule')?.get(EntityId(scId), actor)).not.toHaveProperty('project')
+        expect(h.domain.get('schedule', EntityId(scId), actor)?.['notify']).toBe(false)
+      } finally {
+        disposeFresh()
+        await freshCtx.fiber.dispose()
+      }
     } finally {
       await h.ctx.fiber.dispose()
     }

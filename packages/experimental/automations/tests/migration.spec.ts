@@ -54,3 +54,25 @@ it('keeps stored rules and revisions when adding the proposal decisions table', 
   expect(upgraded.table('revisions').get('retained-1')).toEqual(revision)
   expect([...upgraded.table('proposal_decisions').entries()]).toEqual([])
 })
+
+it('reads legacy v2 rules without project/notify and persists project/notify updates and clears across reopen', async () => {
+  const pool = new MemoryMediaPool()
+  const first = await (await facility(pool)).open(ruleDomainSpec)
+  const legacyRule = {
+    ...ruleInput(), id: AutomationId('legacy-v2'), revision: 1, enabled: true,
+    conditions: { kind: 'all' as const, of: [] }, createdAt: 1, updatedAt: 1,
+  }
+  const withMeta = {
+    ...ruleInput(), id: AutomationId('with-meta'), revision: 1, enabled: true,
+    conditions: { kind: 'all' as const, of: [] }, project: 'proj-alpha', notify: false, createdAt: 2, updatedAt: 2,
+  }
+  await first.table('rules').put(legacyRule.id, legacyRule)
+  await first.table('rules').put(withMeta.id, withMeta)
+  await first.close()
+
+  const reopened = await (await facility(pool)).open(ruleDomainSpec)
+  expect(reopened.table('rules').get(legacyRule.id)?.project).toBeUndefined()
+  expect(reopened.table('rules').get(legacyRule.id)?.notify).toBeUndefined()
+  expect(reopened.table('rules').get(withMeta.id)).toMatchObject({ project: 'proj-alpha', notify: false })
+  await reopened.close()
+})
