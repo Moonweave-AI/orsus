@@ -126,8 +126,6 @@
     "@moonweaveai/orsus-skill-filesystem": "workspace:*",
     "@moonweaveai/orsus-storage-sqlite": "workspace:*",
     "@moonweaveai/orsus-subagent-acp": "workspace:*",
-    "@moonweaveai/orsus-subagent-claude-code": "workspace:*",
-    "@moonweaveai/orsus-subagent-codex": "workspace:*",
     "@moonweaveai/orsus-time-context": "workspace:*",
     "@moonweaveai/orsus-tool-bash": "workspace:*",
     "@moonweaveai/orsus-tool-fs": "workspace:*",

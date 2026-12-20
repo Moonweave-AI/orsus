@@ -13402,12 +13402,6 @@ importers:
       '@moonweaveai/orsus-subagent-acp':
         specifier: workspace:*
         version: link:../../subagent/subagent-acp
-      '@moonweaveai/orsus-subagent-claude-code':
-        specifier: workspace:*
-        version: link:../../subagent/subagent-claude-code
-      '@moonweaveai/orsus-subagent-codex':
-        specifier: workspace:*
-        version: link:../../subagent/subagent-codex
       '@moonweaveai/orsus-time-context':
         specifier: workspace:*
         version: link:../../context/time-context
