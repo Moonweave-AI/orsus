@@ -249,7 +249,6 @@
       "@moonweaveai/orsus-llm/types": ["./packages/llm/llm/src/types.ts"],
       "@moonweaveai/orsus-llm/brand": ["./packages/llm/llm/src/brand.ts"],
       "@moonweaveai/orsus-llm/assistant-stream": ["./packages/llm/llm/src/assistant-stream.ts"],
-      "@moonweaveai/orsus-llm-api-extensions/types": ["./packages/llm/orsus-llm-api-extensions/src/types.ts"],
       "@moonweaveai/orsus-llm-retry/types": ["./packages/llm/llm-retry/src/types.ts"],
       "@moonweaveai/orsus-workflow/types": ["./packages/workflow/workflow/src/types.ts"],
       "@moonweaveai/orsus-tool-workflow/types": ["./packages/workflow/tool-workflow/src/types.ts"],
