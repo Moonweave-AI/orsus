@@ -162,11 +162,17 @@ interface CommunityEvidenceItem {
   readonly trust: V9TrustLevel
 }
 
-function resolveFactConsolidationTrust(fact: V9ActiveConsolidationGraph['facts'][number]): V9TrustLevel {
+function resolveFactConsolidationTrust(
+  fact: V9ActiveConsolidationGraph['facts'][number],
+  observationTrust: V9TrustLevel,
+): V9TrustLevel {
   const trustRaw = fact.qualifiers['trust']
-  if (trustRaw === 'verified' || trustRaw === 'internal' || trustRaw === 'untrusted') return trustRaw
-  if (fact.epistemic_kind === 'observed_fact' || fact.epistemic_kind === 'declared_policy') return 'verified'
-  return fact.epistemic_kind === 'reported_fact' ? 'internal' : 'untrusted'
+  if (trustRaw === undefined) return observationTrust
+  const qualifierTrust: V9TrustLevel =
+    trustRaw === 'verified' || trustRaw === 'internal' || trustRaw === 'untrusted'
+      ? trustRaw
+      : 'untrusted'
+  return resolveWorstV9Trust([observationTrust, qualifierTrust])
 }
 
 interface DetectedCommunityBucket {
@@ -324,6 +330,7 @@ function buildCommunityBuckets(
 
   const obsToCluster = new Map<string, number>()
   for (const fact of graph.facts) {
+    const observationTrust = graph.fact_trust?.[`${fact.fact_id}:v${String(fact.revision)}`] ?? 'untrusted'
     const item: CommunityEvidenceItem = {
       id: `F:${fact.fact_id}:v${String(fact.revision)}`,
       kind: 'assertion',
@@ -332,7 +339,7 @@ function buildCommunityBuckets(
       text: fact.statement,
       support_groups: fact.source_refs.length > 0 ? [fact.source_refs] : [],
       token_count: Math.max(1, countTokens(fact.statement)) + 16,
-      trust: resolveFactConsolidationTrust(fact),
+      trust: resolveFactConsolidationTrust(fact, observationTrust),
     }
     const ents = entitiesByFact.get(fact.fact_id)
     let assignedIdx: number | undefined

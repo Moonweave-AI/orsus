@@ -280,6 +280,8 @@ export interface V9ActiveConsolidationGraph {
   readonly log_position: number
   readonly episodes: readonly V9EpisodeRecord[]
   readonly facts: readonly FactVersionRecord[]
+  /** Worst-case backing observation trust keyed by `${fact_id}:v${revision}`. Omitted entries fail closed to `'untrusted'`. */
+  readonly fact_trust?: Readonly<Record<string, V9TrustLevel>> | undefined
   readonly incidences: readonly V9EntityIncidenceRecord[]
   readonly existing_syntheses: readonly V9SynthesisRecord[]
 }

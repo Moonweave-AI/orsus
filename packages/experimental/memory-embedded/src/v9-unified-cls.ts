@@ -2090,6 +2090,7 @@ export function listActiveGraphForConsolidationInTx(
     namespace,
   )
   const facts: FactVersionRecord[] = []
+  const factTrust: Record<string, V9TrustLevel> = {}
   for (const row of factRows) {
     const fact = parseJsonGuarded(row['record_json'], 'fact_versions.record_json', isFactVersionRecord)
     if (isObjectTombstonedInTx(db, tenantId, namespace, [fact.fact_id])) continue
@@ -2100,6 +2101,12 @@ export function listActiveGraphForConsolidationInTx(
     ))
     if (refIds.length > 0 && isObjectTombstonedInTx(db, tenantId, namespace, refIds)) continue
     facts.push(fact)
+    factTrust[`${fact.fact_id}:v${String(fact.revision)}`] = resolveObservationTrustInTx(
+      db,
+      tenantId,
+      namespace,
+      fact.source_refs.length > 0 ? [fact.source_refs] : [],
+    )
   }
 
   const incRows = queryAllRows(
@@ -2133,6 +2140,7 @@ export function listActiveGraphForConsolidationInTx(
     log_position: logPosition,
     episodes,
     facts,
+    fact_trust: factTrust,
     incidences,
     existing_syntheses: existingSyntheses,
   }

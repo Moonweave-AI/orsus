@@ -24,7 +24,8 @@ import {
 } from '../../memory-pg/tests/helpers/pg-test-env.ts'
 import { PgStorageAdapter } from '../src/adapters/pg-storage.ts'
 import { resolvePipelineConfig, DEFAULT_EMBEDDING_SPACE_ID } from '../src/config.ts'
-import { reflectScope, ReflectionScan } from '../src/consolidate.ts'
+import { reflectScope, ReflectionScan, runWeightedLabelPropagation } from '../src/consolidate.ts'
+import { extractQueryEntityCandidates } from '../src/graph-ppr.ts'
 import { buildObservationRecord } from '../src/observation.ts'
 import type { CompleteMemoryStoragePort, MemoryModelPort } from '../src/ports.ts'
 import { escapeUntrustedMemoryDataTags, frameUntrustedDataSection } from '../src/prompts.ts'
@@ -183,7 +184,12 @@ describe('Slice B1 First-Principles Regressions', () => {
     sessionId: string,
     obsId: string,
     content: string,
-    extra: { speakerRole?: 'user' | 'external' | 'tool'; trust?: 'verified' | 'internal' | 'untrusted'; writeOrigin?: string } = {},
+    extra: {
+      speakerRole?: 'user' | 'external' | 'tool'
+      sourceKind?: 'direct_statement' | 'external_doc' | 'tool_result'
+      trust?: 'verified' | 'internal' | 'untrusted'
+      writeOrigin?: string
+    } = {},
   ): Promise<string> {
     const state = await storage.getScopeState(tenantId, ns)
     const sourceId = extra.writeOrigin === undefined ? 'test-src' : 'orsus-bridge'
@@ -209,7 +215,13 @@ describe('Slice B1 First-Principles Regressions', () => {
         uuid: obsId,
         owner_id: 'owner_1',
         received_at: NOW,
-        source_kind: extra.speakerRole === 'external' ? 'external_doc' : 'direct_statement',
+        source_kind: extra.sourceKind ?? (
+          extra.speakerRole === 'tool'
+            ? 'tool_result'
+            : extra.speakerRole === 'external'
+              ? 'external_doc'
+              : 'direct_statement'
+        ),
         metadata: {
           ...(extra.trust === undefined ? {} : { trust: extra.trust }),
           ...(extra.writeOrigin === undefined ? {} : { orsus_write_origin: extra.writeOrigin }),
@@ -824,4 +836,247 @@ describe('Slice B1 First-Principles Regressions', () => {
     },
     30_000,
   )
+
+  it.each(['sqlite', 'pg'] as const)(
+    '%s: preserves untrusted taint for fact-only tool_result consolidation without episodes',
+    async (kind) => {
+      const tenantId = `t_b1_ft_${kind}_${randomUUID().slice(0, 8)}`
+      const ns: QualifiedNamespace = `project:b1-ft-${kind}`
+      const storage = await openStorage(kind, tenantId, ns)
+      const principal = makePrincipal(tenantId, [ns], ['read', 'write'])
+      try {
+        const toolText = 'tool output payload gamma'
+        const oTool = await seedObservation(
+          storage,
+          tenantId,
+          ns,
+          'sf_tool',
+          `ot_${kind}`,
+          toolText,
+          { speakerRole: 'tool', sourceKind: 'tool_result', trust: 'untrusted' },
+        )
+        const oVer = await seedObservation(
+          storage,
+          tenantId,
+          ns,
+          'sf_ver',
+          `ovf_${kind}`,
+          'verified user statement delta',
+          { speakerRole: 'user', sourceKind: 'direct_statement', trust: 'verified' },
+        )
+        const st = await storage.getScopeState(tenantId, ns)
+        const toolFactId = `ft_tool_${kind}`
+        const verFactId = `ft_ver_${kind}`
+        await storage.commitV9ExtractionAndReconciliation({
+          tenant_id: tenantId,
+          namespace: ns,
+          expected_scope_epoch: st.deletion_epoch,
+          expected_acl_version: st.acl_version,
+          source_observation_ids: [oTool, oVer],
+          episodes: [],
+          actions: [
+            {
+              kind: 'ADD',
+              fact_id: toolFactId,
+              statement: 'Gamma came from an untrusted tool result',
+              valid_from: NOW,
+              valid_to: null,
+              relations: [{ source: 'Gamma', relation: 'reported_by', target: 'ToolOutput' }],
+              source_refs: [{ observation_id: oTool, start: 0, end: toolText.length, source_content_hash: sha256Hex(toolText) }],
+            },
+            {
+              kind: 'ADD',
+              fact_id: verFactId,
+              statement: 'Delta came from a verified user statement',
+              valid_from: NOW,
+              valid_to: null,
+              relations: [{ source: 'Delta', relation: 'stated_by', target: 'VerifiedUser' }],
+              source_refs: [{
+                observation_id: oVer,
+                start: 0,
+                end: 'verified user statement delta'.length,
+                source_content_hash: sha256Hex('verified user statement delta'),
+              }],
+            },
+          ],
+          now_iso: NOW,
+        })
+
+        // Verify raw storage graph resolves per-fact backing observation trust directly (no episodes).
+        const graph = await storage.listActiveGraphForConsolidation(tenantId, ns)
+        expect(graph.episodes).toHaveLength(0)
+        expect(graph.fact_trust?.[`${toolFactId}:v1`]).toBe('untrusted')
+        expect(graph.fact_trust?.[`${verFactId}:v1`]).toBe('verified')
+
+        // Direct reflectScope on fact-only untrusted tool_result graph must keep trust='untrusted'.
+        const seenDirect: string[] = []
+        const directRes = await reflectScope({
+          storage,
+          models: makeMockModels((user) => {
+            seenDirect.push(user)
+            return { summary_text: 'Fact-only tool summary', cited_item_indices: [0], valid_from: NOW, valid_to: null }
+          }),
+          config: resolvePipelineConfig(),
+          telemetry: new MemoryTelemetry(),
+          reflectionScan: new ReflectionScan(),
+          now: () => new Date(NOW),
+        }, principal, { namespace: ns, force: true })
+        expect(directRes.updated_models.length).toBeGreaterThanOrEqual(1)
+        const toolPayload = seenDirect.find(p => p.includes('Gamma came from an untrusted tool result'))
+        expect(toolPayload).toBeDefined()
+        expect(toolPayload).toContain('"trust":"untrusted"')
+        expect(toolPayload).not.toContain('"trust":"internal"')
+        expect(toolPayload).not.toContain('"trust":"verified"')
+        const storedDirect = await storage.listV9Syntheses(tenantId, [ns])
+        const toolCommunities = new Set<string>()
+        const verifiedOnlyCommunities = new Set<string>()
+        for (const payload of seenDirect) {
+          const match = /"community_key":"([^"]+)"/.exec(payload)
+          const key = match?.[1]
+          if (key === undefined) continue
+          if (payload.includes('Gamma came from an untrusted tool result')) toolCommunities.add(key)
+          else if (payload.includes('Delta came from a verified user statement')) verifiedOnlyCommunities.add(key)
+        }
+        expect(toolCommunities.size).toBeGreaterThanOrEqual(1)
+        for (const syn of storedDirect) {
+          if (toolCommunities.has(syn.community_key) || syn.community_key === 'scope_rolling_summary') {
+            expect(syn.trust).toBe('untrusted')
+          } else if (verifiedOnlyCommunities.has(syn.community_key)) {
+            expect(syn.trust).toBe('verified')
+          }
+        }
+
+        // Ensure observed_fact + qualifiers.trust='verified' cannot escalate untrusted observation,
+        // and omitted fact_trust or malformed qualifier trust fails closed to 'untrusted'.
+        const modeRef: { current: 'observed_escalate' | 'reported_no_map' | 'bad_qualifier' | 'verified_ok' } = {
+          current: 'observed_escalate',
+        }
+        const wrappedStorage = new Proxy(storage, {
+          get(target, prop) {
+            if (prop === 'listActiveGraphForConsolidation') {
+              return async (tid: string, scopeNs: QualifiedNamespace) => {
+                const base = await target.listActiveGraphForConsolidation(tid, scopeNs)
+                if (modeRef.current === 'observed_escalate') {
+                  return {
+                    ...base,
+                    facts: base.facts
+                      .filter(f => f.fact_id === toolFactId)
+                      .map(f => ({ ...f, epistemic_kind: 'observed_fact' as const, qualifiers: { trust: 'verified' } })),
+                    existing_syntheses: [],
+                  }
+                }
+                if (modeRef.current === 'reported_no_map') {
+                  return {
+                    ...base,
+                    facts: base.facts
+                      .filter(f => f.fact_id === toolFactId)
+                      .map(f => ({ ...f, epistemic_kind: 'reported_fact' as const, qualifiers: {} })),
+                    fact_trust: undefined,
+                    existing_syntheses: [],
+                  }
+                }
+                if (modeRef.current === 'bad_qualifier') {
+                  return {
+                    ...base,
+                    facts: base.facts
+                      .filter(f => f.fact_id === verFactId)
+                      .map(f => ({ ...f, epistemic_kind: 'observed_fact' as const, qualifiers: { trust: 'bogus' } })),
+                    existing_syntheses: [],
+                  }
+                }
+                return {
+                  ...base,
+                  facts: base.facts
+                    .filter(f => f.fact_id === verFactId)
+                    .map(f => ({ ...f, epistemic_kind: 'observed_fact' as const, qualifiers: {} })),
+                  existing_syntheses: [],
+                }
+              }
+            }
+            const value: unknown = Reflect.get(target, prop, target)
+            if (typeof value === 'function') {
+              return (...args: readonly unknown[]): unknown => Reflect.apply(value, target, args)
+            }
+            return value
+          },
+        })
+
+        for (const [mode, expectedTrust] of [
+          ['observed_escalate', 'untrusted'],
+          ['reported_no_map', 'untrusted'],
+          ['bad_qualifier', 'untrusted'],
+          ['verified_ok', 'verified'],
+        ] as const) {
+          modeRef.current = mode
+          const seen: string[] = []
+          await reflectScope({
+            storage: wrappedStorage,
+            models: makeMockModels((user) => {
+              seen.push(user)
+              return { summary_text: `Mode ${mode} summary`, cited_item_indices: [0], valid_from: NOW, valid_to: null }
+            }),
+            config: resolvePipelineConfig(),
+            telemetry: new MemoryTelemetry(),
+            reflectionScan: new ReflectionScan(),
+            now: () => new Date(NOW),
+          }, principal, { namespace: ns, force: true })
+          expect(seen.length).toBeGreaterThanOrEqual(1)
+          expect(seen.every(p => p.includes(`"trust":"${expectedTrust}"`))).toBe(true)
+        }
+      } finally {
+        if (kind === 'sqlite') (storage as EmbeddedMemoryStorage).close()
+      }
+    },
+    30_000,
+  )
+
+  it('keeps canonicalJson, CELF pack, PPR candidates, and label propagation identical across locales', async () => {
+    const snippet = [
+      'import { canonicalJson } from "./packages/experimental/memory-pipeline/src/utils.ts"',
+      'import { packUnifiedCandidatesCelf } from "./packages/experimental/memory-pipeline/src/submodular-pack.ts"',
+      'import { extractQueryEntityCandidates } from "./packages/experimental/memory-pipeline/src/graph-ppr.ts"',
+      'import { runWeightedLabelPropagation } from "./packages/experimental/memory-pipeline/src/consolidate.ts"',
+      'const json = canonicalJson({ z: 1, a: 2, I: 3, i: 4, Ä: 5 })',
+      'const ppr = extractQueryEntityCandidates("İstanbul Işık 你好世界 alpha_beta-gamma", ["Zeta", "alpha"], 20)',
+      'const adj = new Map([',
+      '  ["I", new Map([["a", 1], ["i", 1]])],',
+      '  ["a", new Map([["I", 1]])],',
+      '  ["i", new Map([["I", 1], ["z", 1]])],',
+      '  ["z", new Map([["i", 1]])],',
+      '])',
+      'const clusters = runWeightedLabelPropagation(["z", "I", "i", "a"], adj)',
+      'const pack = packUnifiedCandidatesCelf({',
+      '  candidates: [',
+      '    {',
+      '      node_id: "L0:p1:v1", tenant_id: "t1", namespace: "project:p", granularity: "source_unit",',
+      '      canonical_text: "İstanbul hello 你好", raw_text: "Işık world 世界",',
+      '      valid_from: "2026-06-01T12:00:00.000Z", valid_to: null,',
+      '      recorded_from: "2026-06-01T12:00:00.000Z", recorded_to: null,',
+      '      support_groups: [], supersedes_ids: [], extends_ids: [],',
+      '      rrf_score: 0.5, calibrated_relevance: 0.8, channel_ranks: { bm25: 1 },',
+      '    },',
+      '  ],',
+      '  budget_tokens: 400,',
+      '  count_tokens: text => Math.ceil(text.length / 4),',
+      '  facet_count: 4,',
+      '  cost_exponent: 0.5,',
+      '})',
+      'console.log(JSON.stringify({ json, ppr, clusters, body: pack.body }))',
+    ].join('\n')
+
+    const runInLocale = async (locale: string, tz: string): Promise<string> => {
+      const { stdout } = await execFileAsync(process.execPath, ['--import', 'tsx/esm', '-e', snippet], {
+        env: { ...process.env, LC_ALL: locale, LANG: locale, TZ: tz },
+      })
+      return stdout.trim()
+    }
+
+    const [cOut, trOut] = await Promise.all([
+      runInLocale('C', 'UTC'),
+      runInLocale('tr_TR.UTF-8', 'Pacific/Auckland'),
+    ])
+    expect(cOut).toBe(trOut)
+    expect(extractQueryEntityCandidates('İstanbul Işık 你好世界', [], 10).length).toBeGreaterThan(0)
+    expect(runWeightedLabelPropagation(['b', 'a'], new Map([['a', new Map([['b', 1]])], ['b', new Map([['a', 1]])]]))).toHaveLength(1)
+  })
 })

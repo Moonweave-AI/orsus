@@ -515,6 +515,22 @@ function parsePgV9Trust(raw: unknown): 'verified' | 'internal' | 'untrusted' {
   return 'untrusted'
 }
 
+function parsePgFactSourceRefsForTrust(raw: unknown): readonly (readonly PgV9SourceRef[])[] {
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const refs: PgV9SourceRef[] = []
+  for (const entry of raw) {
+    if (!isPlainRecord(entry)) return []
+    const obsId = typeof entry['observationId'] === 'string' && entry['observationId'].length > 0
+      ? entry['observationId']
+      : typeof entry['observation_id'] === 'string' && entry['observation_id'].length > 0
+        ? entry['observation_id']
+        : undefined
+    if (obsId === undefined) return []
+    refs.push({ observationId: obsId, start: 0, end: 0, sourceContentHash: '' })
+  }
+  return [refs]
+}
+
 async function resolvePgObservationTrustInTx(
   client: PoolClient,
   tenantId: string,
@@ -2253,6 +2269,7 @@ export class V9UnifiedClsRepository {
     readonly logPosition: number
     readonly episodes: readonly PgV9EpisodeRow[]
     readonly facts: readonly PgFactRawRow[]
+    readonly factTrust: Readonly<Record<string, 'verified' | 'internal' | 'untrusted'>>
     readonly incidences: readonly PgV9EntityIncidenceRow[]
     readonly existingSyntheses: readonly PgV9SynthesisRow[]
   }> {
@@ -2365,8 +2382,19 @@ export class V9UnifiedClsRepository {
         retentionStatus: 'active',
       }))
 
+      const factTrust: Record<string, 'verified' | 'internal' | 'untrusted'> = {}
+      for (const row of factRes.rows) {
+        const key = `${row.fact_id}:v${String(parsePgInt(row.revision))}`
+        factTrust[key] = await resolvePgObservationTrustInTx(
+          client,
+          ctx.tenantId,
+          namespace,
+          parsePgFactSourceRefsForTrust(row.source_refs),
+        )
+      }
+
       const existingSyntheses = await this.#listSynthesesInTx(client, ctx.tenantId, [namespace])
-      return { logPosition, episodes, facts: factRes.rows, incidences, existingSyntheses }
+      return { logPosition, episodes, facts: factRes.rows, factTrust, incidences, existingSyntheses }
     })
   }
 

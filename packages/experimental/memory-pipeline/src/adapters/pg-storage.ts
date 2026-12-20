@@ -4116,6 +4116,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         log_position: snap.logPosition,
         episodes: snap.episodes.map(mapPgV9EpisodeRow),
         facts,
+        fact_trust: snap.factTrust,
         incidences: snap.incidences.map(mapPgV9IncidenceRow),
         existing_syntheses: snap.existingSyntheses.map(mapPgV9SynthesisRow),
       }

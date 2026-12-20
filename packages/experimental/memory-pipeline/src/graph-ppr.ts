@@ -34,7 +34,7 @@ export interface GraphPprResult {
 }
 
 function segmentWords(text: string): string[] {
-  const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
+  const segmenter = new Intl.Segmenter('und', { granularity: 'word' })
   const out: string[] = []
   for (const part of segmenter.segment(text)) {
     if (!part.isWordLike) continue
