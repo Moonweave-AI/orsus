@@ -165,6 +165,7 @@ body {
   --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
   --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-28)/var(--dsw-leading-28) var(--dsw-font-family);
   --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsh-font-scale, 1)) var(--dsw-font-family-code);
+  --dsw-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsh-font-scale, 1))/calc(36px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
 
   /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */
   --dsx-type-display: var(--dsw-type-display);
@@ -177,7 +178,7 @@ body {
   --dsx-type-meta: var(--dsw-type-caption);
   --dsx-type-meta-strong: var(--dsw-type-caption-strong);
   --dsx-type-micro: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
-  --dsx-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsh-font-scale, 1))/calc(36px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
+  --dsx-type-kpi: var(--dsw-type-kpi);
   --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) calc(40px * var(--dsh-font-scale, 1))/calc(44px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
   --dsx-type-mono: var(--dsw-type-mono);
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
