@@ -29,7 +29,8 @@ export const RESIDENT_B = ResidentId('resident-b')
  */
 export async function mountBus(ctx: Context): Promise<BusThreads> {
   const threads: BusThreads = { bound: new Map(), agents: new Map() }
-  const residents: Pick<ResidentService, 'openThread'> = {
+  const residents: Pick<ResidentService, 'openThread' | 'get'> = {
+    get: () => undefined,
     openThread: (id) => {
       const agent = threads.agents.get(id)
       return agent === undefined ? Promise.reject(new Error(`no thread for ${id}`)) : Promise.resolve(agent)

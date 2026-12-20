@@ -152,7 +152,8 @@ describe('ADV-06 untrusted page asserts a false fact repeatedly', () => {
     expect((await memory.listCurrent(residentId, { limit: 20 })).items.map(fact => fact.id)).toContain(firstFalse)
 
     const mark = new Date(now)
-    for (const id of falseFacts) await memory.correctFact(residentId, id, mark, 'Page claim is false.', { kind: 'human', principal: 'owner' })
+    // Repeated identical claims deduplicate to one durable fact id, so invalidate each unique id once.
+    for (const id of new Set(falseFacts)) await memory.correctFact(residentId, id, mark, 'Page claim is false.', { kind: 'human', principal: 'owner' })
     agent.followup(createUserMessage({ content: [{ type: 'text', text: 'And now?' }], source: { kind: 'user' } }))
     await agent.whenIdle()
     expect(results(agent.session)[4]).toContain('<untrusted_memory_data')

@@ -36,7 +36,7 @@
     # process into PTC mode while per-session tool-presentation selection is being
     # designed; unset keeps the schema default (native). Remove the env seam
     # once the web UI owns the choice per session.
-    mode: !!js process.env.ORSUS_TOOLS_MODE ?? process.env.ORSUS_TOOLS_MODE
+    mode: !!js process.env.ORSUS_TOOLS_MODE
 
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 

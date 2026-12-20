@@ -18,24 +18,24 @@
       name: '@moonweaveai/orsus-sdk-jsonrpc-server'
       inject: [sdkAppStartup, loader]
       config:
-        maxTokensAsSuccess: !!js "(process.env.ORSUS_MAX_TOKENS_AS_SUCCESS ?? process.env.ORSUS_MAX_TOKENS_AS_SUCCESS) === undefined ? true : JSON.parse(process.env.ORSUS_MAX_TOKENS_AS_SUCCESS ?? process.env.ORSUS_MAX_TOKENS_AS_SUCCESS)"
+        maxTokensAsSuccess: !!js "process.env.ORSUS_MAX_TOKENS_AS_SUCCESS === undefined ? true : JSON.parse(process.env.ORSUS_MAX_TOKENS_AS_SUCCESS)"
 
 - id: hmr
   disabled: true
 
-# The packaged carrier supplies a default; ORSUS_PRIMARY_RUNTIME / ORSUS_PRIMARY_RUNTIME overrides it,
+# The packaged carrier supplies a default; ORSUS_PRIMARY_RUNTIME overrides it,
 # including an empty-string opt-out. Each row can be patched independently.
 - insert:
     - id: workspace-dependencies
       name: '@moonweaveai/orsus-tool-workspace-dependencies'
-      disabled: !!js "!(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME)"
+      disabled: !!js "!(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME)"
       config:
-        source: !!js "process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '')"
+        source: !!js "process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '')"
 
     - id: skill-office
       name: '@moonweaveai/orsus-skill-office'
-      disabled: !!js "!(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME) && !process.env.ORSUS_BUNDLED_OFFICE_CLI"
+      disabled: !!js "!(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME) && !process.env.ORSUS_BUNDLED_OFFICE_CLI"
       config:
-        assetRoot: !!js "process.env.ORSUS_BUNDLED_OFFICE_SKILLS ?? process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '', '..', 'office-skills')"
+        assetRoot: !!js "process.env.ORSUS_BUNDLED_OFFICE_SKILLS ?? process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '', '..', 'office-skills')"
         cli: !!js "process.env.ORSUS_BUNDLED_OFFICE_CLI === '' ? false : process.env.ORSUS_BUNDLED_OFFICE_CLI"
-        node: !!js "process.env.ORSUS_BUNDLED_OFFICE_NODE ?? process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')"
+        node: !!js "process.env.ORSUS_BUNDLED_OFFICE_NODE ?? process.getBuiltinModule('node:path').resolve(process.env.ORSUS_PRIMARY_RUNTIME ?? process.env.ORSUS_BUNDLED_PRIMARY_RUNTIME ?? '', 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node')"

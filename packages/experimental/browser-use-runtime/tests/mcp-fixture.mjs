@@ -17,10 +17,19 @@ lines.on('line', line => {
   switch (request.method) {
     case 'server/discover':
       record('probe')
-      if (mode === 'fail') process.exit(1)
+      if (mode === 'fail') { record('initialize'); process.exit(1) }
       if (mode === 'hold') return
       {
-        const respond = () => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32601, message: 'Legacy browser fixture' } }) + '\n')
+        const respond = () => {
+          record('initialize')
+          reply(request.id, {
+            resultType: 'complete',
+            supportedVersions: ['2026-07-28'],
+            capabilities: { tools: {}, resources: {} },
+            serverInfo: { name: 'browser-fixture', version: '1' },
+            instructions: 'BROWSER_FIXTURE_INSTRUCTION: use this Session browser.',
+          })
+        }
         if (mode === 'gate' && !existsSync(join(root, 'release'))) {
           const watcher = watch(root, () => {
             if (!existsSync(join(root, 'release'))) return
@@ -31,38 +40,34 @@ lines.on('line', line => {
         } else respond()
       }
       break
-    case 'initialize':
-      record('initialize')
-      if (mode === 'fail') process.exit(1)
-      if (mode === 'hold') return
-      reply(request.id, {
-        protocolVersion: request.params.protocolVersion, capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'browser-fixture', version: '1' }, instructions: 'BROWSER_FIXTURE_INSTRUCTION: use this Session browser.',
-      })
-      break
     case 'tools/list':
-      reply(request.id, { tools: [
-        { name: 'visit', description: 'Visit the fixture page.', inputSchema: { type: 'object', properties: { label: { type: 'string' } }, required: ['label'], additionalProperties: false } },
-        { name: 'disconnect', description: 'Disconnect the fixture.', inputSchema: { type: 'object', properties: {} } },
-      ] })
+      reply(request.id, {
+        resultType: 'complete',
+        ttlMs: 0,
+        cacheScope: 'public',
+        tools: [
+          { name: 'visit', description: 'Visit the fixture page.', inputSchema: { type: 'object', properties: { label: { type: 'string' } }, required: ['label'], additionalProperties: false } },
+          { name: 'disconnect', description: 'Disconnect the fixture.', inputSchema: { type: 'object', properties: {} } },
+        ],
+      })
       break
     case 'tools/call':
       record('call', { name: request.params.name, cwd: process.cwd() })
       if (request.params.name === 'disconnect') process.exit(0)
       counter += 1
-      reply(request.id, { content: [{ type: 'text', text: `Visit ${counter}: ${request.params.arguments.label}` }], structuredContent: { counter, pid: process.pid } })
+      reply(request.id, { resultType: 'complete', content: [{ type: 'text', text: `Visit ${counter}: ${request.params.arguments.label}` }], structuredContent: { counter, pid: process.pid } })
       break
     case 'resources/list':
       record('resource', { name: request.method })
-      reply(request.id, { resources: [{ uri: 'browser-fixture://state', name: 'Browser state' }] })
+      reply(request.id, { resultType: 'complete', ttlMs: 0, cacheScope: 'public', resources: [{ uri: 'browser-fixture://state', name: 'Browser state' }] })
       break
     case 'resources/templates/list':
       record('resource', { name: request.method })
-      reply(request.id, { resourceTemplates: [] })
+      reply(request.id, { resultType: 'complete', ttlMs: 0, cacheScope: 'public', resourceTemplates: [] })
       break
     case 'resources/read':
       record('resource', { name: request.method })
-      reply(request.id, { contents: [{ uri: request.params.uri, text: JSON.stringify({ counter, pid: process.pid }) }] })
+      reply(request.id, { resultType: 'complete', ttlMs: 0, cacheScope: 'public', contents: [{ uri: request.params.uri, text: JSON.stringify({ counter, pid: process.pid }) }] })
       break
     default:
       throw new Error(`Unexpected method ${request.method}`)

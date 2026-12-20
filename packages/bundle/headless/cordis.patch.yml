@@ -14,7 +14,7 @@
 - id: tools
   config:
     # Keep the same temporary process-wide PTC mode opt-in as the Web surface.
-    mode: !!js process.env.ORSUS_TOOLS_MODE ?? process.env.ORSUS_TOOLS_MODE
+    mode: !!js process.env.ORSUS_TOOLS_MODE
 
 - insert:
     - id: headless-startup
