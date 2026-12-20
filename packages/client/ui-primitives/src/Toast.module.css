@@ -76,11 +76,15 @@
   to { opacity: 0; visibility: hidden; }
 }
 
-@media (max-width: 900px) {
+/* Keep mobile toasts above the 56px bottom tab bar (MOBILE_NAVIGATION_MAX = 760px in ui-layout/columns.ts). */
+@media (max-width: 760px) {
   .toast {
-    top: calc(var(--dsw-topbar-h, 54px) + 12px);
-    bottom: auto;
+    left: 16px;
     right: 16px;
+    width: auto;
+    max-width: 360px;
+    margin-inline: auto;
+    bottom: calc(56px + 12px + env(safe-area-inset-bottom, 0px));
   }
 }
 

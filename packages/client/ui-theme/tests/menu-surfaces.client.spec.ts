@@ -100,7 +100,6 @@ describe('shared menu material', () => {
       'experimental/client-ui-files/src/client/Explorer.tsx: listbox',
       'experimental/client-ui-files/src/client/Extra.tsx: listbox',
       'experimental/client-ui-files/src/client/Files.tsx: listbox',
-      'experimental/client-ui-goals-dashboards/src/goals/Goals.tsx: listbox',
       'experimental/client-ui-work/src/client/calendar/Calendar.tsx: listbox',
       'experimental/client-ui-work/src/client/projects/Dialogs.tsx: listbox',
       'experimental/client-ui-work/src/client/projects/Labels.tsx: listbox',

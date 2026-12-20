@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
+import { modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { Goals, type GoalOutcome, type GoalRow, type GoalsAux, type GoalsProps, type GoalsView } from '../src/goals/Goals.tsx'
 import { en } from '../src/goals/locales.ts'
 
@@ -202,7 +203,7 @@ describe('create dialog and peek actions', () => {
     const undo = vi.fn(async (): Promise<GoalOutcome> => ({ ok: true }))
     const { run, openProject } = setup(ready(goal()), { ok: true, value: 'p-new', undo })
 
-    fireEvent.click(screen.getByRole('option', { name: /Ship Orsus 2\.0/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Ship Orsus 2\.0/ }))
     expect(await screen.findByRole('complementary', { name: en['peek.label'] })).toBeTruthy()
     expect(await screen.findByText('Updated key result')).toBeTruthy()
 
@@ -259,16 +260,18 @@ describe('create dialog and peek actions', () => {
     await waitFor(() => { expect(undo).toHaveBeenCalled() })
   })
 
-  it('supports J/K keyboard focus navigation and hides write controls in readOnly mode', () => {
+  it('supports J/K keyboard focus navigation, leaves no modal-layer match at rest, and hides write controls in readOnly mode', () => {
     setup(ready(goal(), goal({ id: 'g2', title: 'Second goal' })), { ok: true }, { readOnly: true })
     expect(screen.queryByRole('button', { name: new RegExp(en.newGoal) })).toBeNull()
-    const options = screen.getAllByRole('option')
-    options[0]!.focus()
-    fireEvent.keyDown(options[0]!, { key: 'j' })
-    expect(document.activeElement).toBe(options[1])
-    fireEvent.keyDown(options[1]!, { key: 'k' })
-    expect(document.activeElement).toBe(options[0])
-    fireEvent.click(options[0]!)
+    expect(document.querySelector(modalSelector)).toBeNull()
+    const list = screen.getByRole('list', { name: en.panel })
+    const rows = [...list.querySelectorAll<HTMLButtonElement>('[data-goal-row]')]
+    rows[0]!.focus()
+    fireEvent.keyDown(rows[0]!, { key: 'j' })
+    expect(document.activeElement).toBe(rows[1])
+    fireEvent.keyDown(rows[1]!, { key: 'k' })
+    expect(document.activeElement).toBe(rows[0])
+    fireEvent.click(rows[0]!)
     expect(screen.getByText(en['readonly.banner'])).toBeTruthy()
   })
 
@@ -287,7 +290,7 @@ describe('create dialog and peek actions', () => {
     expect(screen.queryByText('Ship Orsus 2.0')).toBeNull()
 
     // Open GoalPeek and edit KR current above target (10) -> clamped to 10.
-    fireEvent.click(screen.getByRole('option', { name: /Sam goal/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Sam goal/ }))
     const peek = await screen.findByRole('complementary', { name: en['peek.label'] })
     const currentField = within(peek).getAllByLabelText(en['result.current'])[0]!
     currentField.textContent = '999'
@@ -318,7 +321,7 @@ describe('create dialog and peek actions', () => {
       { ok: true },
       { openGoalSession },
     )
-    fireEvent.click(screen.getByRole('option', { name: /Grow activation/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Grow activation/ }))
     const peek = await screen.findByRole('complementary', { name: en['peek.label'] })
     const advanceBtn = within(peek).getByRole('button', { name: en['agentSession.advance'] })
     fireEvent.click(advanceBtn)
@@ -376,7 +379,7 @@ describe('create dialog and peek actions', () => {
     // Footer last check-in renders EntityRichText without raw orsus:// syntax
     expect(document.body.textContent).not.toContain('orsus://project/launch')
 
-    fireEvent.click(screen.getByRole('option', { name: /Unified Goals/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Unified Goals/ }))
     const peek = await screen.findByRole('complementary', { name: en['peek.label'] })
     await waitFor(() => { expect(loadActivity).toHaveBeenCalled() })
 
