@@ -362,7 +362,7 @@ export function PluginPage({
   ]
   const activeTab: DetailTab = tab === 'settings' && !hasSettingsTab ? 'overview' : tab
   return (
-    <div className={css.main} role="region" aria-label={copy.name}>
+    <div className={css.main} data-plugin-page="" role="region" aria-label={copy.name}>
       <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
         {back}
         <div className={css.dh}>

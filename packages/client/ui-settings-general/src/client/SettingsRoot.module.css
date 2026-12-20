@@ -239,6 +239,7 @@
   min-height: 0;
   padding: 0 var(--dsw-space-6) var(--dsw-space-6);
   overflow-y: auto;
+  container-type: inline-size;
 }
 
 .hiddenLabel {
@@ -256,11 +257,14 @@
   min-width: 0;
   overflow: hidden;
   container-type: inline-size;
+  background: var(--dsw-bg-canvas, var(--dsw-bg-surface));
 }
 
 .pageLayout {
   height: 100%;
+  min-height: 0;
   color: var(--dsw-text-1);
+  background: var(--dsw-bg-canvas, var(--dsw-bg-surface));
 }
 
 .pagePanel {
@@ -280,6 +284,14 @@
   border-right: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
+.pagePanel .nav button:focus-visible {
+  box-shadow: none;
+}
+
+.pagePanel .nav button:global([data-dsh-automatic-focus]) {
+  outline: none;
+}
+
 .mobilePicker {
   display: none;
   padding: 12px 20px 0;
@@ -287,18 +299,142 @@
 
 .pagePanel .content {
   min-height: 0;
+  min-width: 0;
 }
 
 .pageScroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  container-type: inline-size;
 }
 
 .pageFrame {
-  max-width: calc(720px + 96px);
+  --dsw-page-pad: clamp(20px, 4cqi, 44px);
+  max-width: calc(720px + 2 * var(--dsw-page-pad));
   margin-inline: 0;
-  padding: 24px 48px 64px;
+  padding: 24px var(--dsw-page-pad) 64px;
+}
+
+.pageLayout section,
+.panel section {
+  min-width: 0;
+}
+
+/* Flatten registered general-item slot hosts so Settings rows sit directly on canvas. */
+:is(.pageLayout, .panel) :global(:has(> [data-slot='settings.general.item'])) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > * {
+  padding-inline: 0;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > div:has([role='switch']) {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > div:has([role='switch']) > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) :is(p, span) {
+  overflow-wrap: anywhere;
+}
+
+:is(.pageLayout, .panel) :global([data-slot='settings.general.item']) [role='group'] {
+  max-width: 100%;
+}
+
+/* Agents policy radio-ring indicator matching Lab settings.css. */
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group']:has(> button[data-selected='true']) > button[aria-pressed] {
+  position: relative;
+  padding: 14px 48px 14px 16px;
+  gap: 3px;
+  height: auto;
+  min-height: 64px;
+  white-space: normal;
+  text-align: start;
+  background: transparent;
+  box-shadow: none;
+}
+
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group']:has(> button[data-selected='true']) > button[aria-pressed]:hover {
+  background: var(--dsw-state-hover);
+}
+
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group']:has(> button[data-selected='true']) > button[aria-pressed]::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  border-radius: 50%;
+  corner-shape: round;
+  width: 16px;
+  height: 16px;
+  box-shadow: inset 0 0 0 var(--policy-ring, 1.5px) var(--policy-color, var(--dsw-text-3));
+}
+
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group'] > button[data-selected='true'][aria-pressed] {
+  --policy-color: var(--dsw-accent);
+  --policy-ring: 5px;
+}
+
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group'] > button[aria-pressed] > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 20px;
+}
+
+:is(.pageLayout, .panel)[data-section='agents'] section [role='group'] > button[aria-pressed] > span + span {
+  font-size: var(--dsw-font-size-12);
+  color: var(--dsw-text-3);
+}
+
+/* Leave room for enlarged switch pointer targets in Privacy and Appearance. */
+:is(.pageLayout, .panel)[data-section='privacy'] div:has(> [role='switch']),
+:is(.pageLayout, .panel)[data-section='appearance'] div:has(> [role='switch']) {
+  min-width: 0;
+  padding-inline-end: 8px;
+}
+
+/* Memory settings section alignment matching Lab settings.css. */
+:is(.pageLayout, .panel) :global([data-settings-memory-section]) {
+  --dsw-bg-surface: var(--dsw-bg-raised);
+}
+
+:is(.pageLayout, .panel) :global([data-settings-memory-section]) > :first-child {
+  justify-content: flex-start;
+}
+
+:is(.pageLayout, .panel) :global([data-settings-memory-section]) > :first-child > div:has(> h2) {
+  display: none;
+}
+
+:is(.pageLayout, .panel) :global([data-settings-memory-section]) :is(input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+:is(.pageLayout, .panel) :global([data-settings-memory-section]) dl dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: visible;
+}
+
+:is(.pageLayout, .panel)[data-section='computer-use'] section:has([data-cu-shortcut-value], [data-cu-default-source]) {
+  container-type: inline-size;
 }
 
 .description {
@@ -327,7 +463,87 @@
   }
 
   .pageFrame {
-    padding: 20px 20px 64px;
+    padding: 20px clamp(20px, 4cqi, 44px) 64px;
+  }
+}
+
+@container (max-width: 560px) {
+  :is(.pageLayout, .panel) div:has(> div > [data-cu-default-source]),
+  :is(.pageLayout, .panel) div:has(> div > div > [data-cu-shortcut-value]) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  :is(.pageLayout, .panel) div:has(> [data-cu-default-source]),
+  :is(.pageLayout, .panel) div:has(> [data-cu-shortcut-value]) {
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  :is(.pageLayout, .panel) :global([data-cu-default-source]) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  :is(.pageLayout, .panel) :global([data-cu-shortcut-value]) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@container (max-width: 530px) {
+  :is(.pageLayout, .panel) :global([data-settings-memory-section]) dl > div:has(> dt + dd) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  :is(.pageLayout, .panel)[data-section='models'] ul > li > div {
+    height: auto;
+    padding-block: 6px;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  :is(.pageLayout, .panel)[data-section='models'] ul > li > div > :first-child {
+    flex-basis: 205px;
+  }
+
+  :is(.pageLayout, .panel)[data-section='models'] ul > li > div > :last-child {
+    margin-inline-start: auto;
+  }
+
+  :is(.pageLayout, .panel)[data-section='models'] ul > li span:has(> span + span) {
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+}
+
+@container (max-width: 480px) {
+  :is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > * {
+    padding-inline: 0;
+    flex-wrap: wrap;
+  }
+
+  :is(.pageLayout, .panel) :global([data-slot='settings.general.item']) > * > :last-child {
+    max-width: 100%;
+  }
+
+  :is(.pageLayout, .panel) :global([data-slot='settings.general.item']) button {
+    flex-shrink: 0;
+  }
+
+  :is(.pageLayout, .panel)[data-section='appearance'] :is(button, input, select) {
+    max-width: 100%;
+  }
+
+  :is(.pageLayout, .panel)[data-section='appearance'] :is(h2, h3, p) {
+    overflow-wrap: anywhere;
   }
 }
 

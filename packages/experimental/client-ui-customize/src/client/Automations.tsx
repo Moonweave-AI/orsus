@@ -11,7 +11,7 @@ import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { AutomationDraft, AutomationHistoryEntry, AutomationItem, CustomizeController, CustomizeModel, Outcome } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import { useOutcomeNotice } from './outcome-notice.ts'
-import css from './Customize.module.css'
+import css from './Automations.module.css'
 
 const {
   Badge, Chip, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PeekFrame,
@@ -175,7 +175,7 @@ export function AutomationsTab({
                 <PersonAvatar id={item.owner} kind="agent" name={owner} avatar={ownerAgent?.avatar} size={32} />
                 <span className={css.shelfBody}>
                   <span className={css.shelfTop}>
-                    <span className={`${css.shelfTitle} ${css.trunc}`}>{item.title}</span>
+                    <span className={css.shelfTitle}>{item.title}</span>
                   </span>
                   <span className={`${css.ds} ${css.trunc}`}>{proj === undefined ? owner : `${owner} · ${proj}`}</span>
                   {item.instruction !== undefined && item.instruction !== '' && (
@@ -916,13 +916,13 @@ export function AutomationsPage({ t, useModel, commands }: AutomationsPageProps)
     )
   }
   return (
-    <div className={css.cz}>
+    <div className={css.cz} data-automation-page="">
       <div className={css.mainPane} role="region" aria-label={t('automations')}>
         <PageFrame
           width="wide"
           className={css.in}
           style={{ boxSizing: 'border-box' }}
-          footer={<KeyHintBar hints={[{ keys: ['N'], label: t('newAutomation') }]} />}
+          footer={<div data-auto-hintbar=""><KeyHintBar hints={[{ keys: ['N'], label: t('newAutomation') }]} /></div>}
         >
           <PageHeader title={t('automations')} subtitle={t('letAnAgentStartOnASchedule')} actions={headerActions} />
           {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}

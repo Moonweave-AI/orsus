@@ -264,17 +264,19 @@ export function ShortcutReference({
         {query !== '' && <button type="button" className={css.clearSearch} aria-label={t('clear-search')}
           onClick={() => { actions.search(''); search.current?.focus() }}><IconCloseOutlineRegular size={10} /></button>}
       </div>
-      {embedded && <>
-        <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
-          setIoText(JSON.stringify(profileOverrides, null, 2))
-          setIoMode('export')
-        }}>{t('export-action')}</Button>
-        <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
-          setIoText('')
-          setIoMode('import')
-        }}>{t('import-action')}</Button>
-        {resetButton}
-      </>}
+      {embedded && (
+        <div className={css.ioActions} data-shortcuts-io="">
+          <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
+            setIoText(JSON.stringify(profileOverrides, null, 2))
+            setIoMode('export')
+          }}>{t('export-action')}</Button>
+          <Button size="sm" variant="outline" disabled={busy || config.status !== 'ready'} onClick={() => {
+            setIoText('')
+            setIoMode('import')
+          }}>{t('import-action')}</Button>
+          {resetButton}
+        </div>
+      )}
     </div>
     <div className={css.list} aria-busy={config.status === 'loading'}>
       {(embedded ? embeddedGroups : dialogGroups).map((group) => {
@@ -332,12 +334,12 @@ export function ShortcutReference({
           onClick={() => { void applyImport() }}>{t('import-action')}</Button>}
       </>}>
       <textarea
+        className={css.ioTextarea}
         aria-label={t('io-json-label')}
         rows={6}
         readOnly={ioMode === 'export'}
         value={ioText}
         onChange={(event) => { if (ioMode === 'import') setIoText(event.target.value) }}
-        style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--dsw-font-mono)', fontSize: '12px' }}
       />
       {ioMode === 'import' && ioText.trim() !== '' && parsedImport === null && <p role="alert">{t('io-invalid-json')}</p>}
       {ioMode === 'import' && parsedImport !== null && parsedImport.unknown.length > 0 && (

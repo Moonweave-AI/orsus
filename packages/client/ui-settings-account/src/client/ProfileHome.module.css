@@ -8,6 +8,19 @@
   container-type: inline-size;
   gap: 20px;
   padding: 12px 0 4px;
+  --dsw-bg-sunken: var(--dsw-bg-raised);
+}
+
+.home input {
+  color-scheme: light dark;
+}
+
+:global([data-theme='dark']) .home input {
+  color-scheme: dark;
+}
+
+:global([data-theme='light']) .home input {
+  color-scheme: light;
 }
 
 .identity {
@@ -269,6 +282,12 @@
   pointer-events: none;
 }
 
+/* Keep the final three month labels inside the horizontally scrollable activity grid. */
+.months > .month:nth-last-child(-n + 3) > span {
+  left: auto;
+  right: 0;
+}
+
 .cropDialog { width: min(420px, calc(100% - 32px)); }
 
 .cropFrame {
@@ -319,7 +338,7 @@
 .spaceGroup { display: flex; flex-direction: column; gap: 6px; }
 .spaceGroupTitle { margin: 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); font-weight: var(--dsw-font-weight-medium); }
 .spaceRows { display: flex; flex-direction: column; }
-.spaceRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.spaceRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 16px; padding: 14px 0; border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
 .spaceRow:last-child { border-bottom: 0; }
 .spaceRowCopy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .spaceRowLabel { color: var(--dsw-text-1); font-size: var(--dsw-font-size-14); font-weight: var(--dsw-font-weight-medium); }

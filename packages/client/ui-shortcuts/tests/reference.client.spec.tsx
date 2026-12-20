@@ -684,3 +684,9 @@ it('returns focus to the row Record button on Escape and save in embedded mode, 
   fireEvent.keyDown(vanishedRecorder, { key: 'Escape' })
   expect(document.activeElement).toBe(hostDialog)
 })
+
+it('wraps embedded shortcut import/export controls and styles the JSON textarea via CSS module', () => {
+  const { json } = embeddedFixture()
+  expect(document.querySelector('[data-shortcuts-io]')).not.toBeNull()
+  expect(json.getAttribute('style')).toBeNull()
+})
