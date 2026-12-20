@@ -776,6 +776,7 @@ interface StoredExtractionReceipt {
   readonly id: string
   readonly resident: string
   readonly digest: string
+  readonly digestVersion?: 1 | 2 | undefined
   readonly session: string
   readonly fromSeq: number
   readonly toSeq: number
@@ -809,8 +810,10 @@ function canonicalizeDigestValue(value: unknown): unknown {
   return value
 }
 
-function computeExtractionDigest(extraction: MemoryExtraction): string {
-  const canonical = {
+const EXTRACTION_DIGEST_VERSION = 2
+
+function buildCanonicalExtractionPayload(extraction: MemoryExtraction, includeV2Fields: boolean): Record<string, unknown> {
+  return {
     id: String(extraction.id),
     episode: {
       resident: String(extraction.episode.resident),
@@ -836,11 +839,37 @@ function computeExtractionDigest(extraction: MemoryExtraction): string {
       predicate: f.predicate ?? null,
       validFrom: f.validFrom.toISOString(),
       trust: f.trust,
-      clientId: f.clientId ?? null,
+      ...(includeV2Fields ? { clientId: f.clientId ?? null } : {}),
       tags: f.tags === undefined ? null : [...f.tags],
-      metadata: f.metadata === undefined ? null : canonicalizeDigestValue(f.metadata),
+      ...(includeV2Fields ? { metadata: f.metadata === undefined ? null : canonicalizeDigestValue(f.metadata) } : {}),
     })),
+    ...(includeV2Fields ? {
+      updates: extraction.facts.map(fact => ({
+        supersedes: fact.supersedes, retract: fact.retract, relations: fact.relations,
+      })),
+    } : {}),
   }
+}
+
+function computeExtractionDigestV1(extraction: MemoryExtraction): string {
+  const canonical = buildCanonicalExtractionPayload(extraction, false)
+  if (extraction.evidence === undefined) return sha256Hex(JSON.stringify(canonical))
+  return sha256Hex(JSON.stringify({
+    ...canonical,
+    evidence: {
+      sources: extraction.evidence.sources.map(({ seq, speaker, role, at, text }) => ({
+        seq, speaker, role, at: at.toISOString(), text,
+      })),
+      factSourceSeqs: extraction.evidence.factSourceSeqs,
+    },
+    updates: extraction.facts.map(fact => ({
+      supersedes: fact.supersedes, retract: fact.retract, relations: fact.relations,
+    })),
+  }))
+}
+
+function computeExtractionDigest(extraction: MemoryExtraction): string {
+  const canonical = buildCanonicalExtractionPayload(extraction, true)
   if (extraction.evidence === undefined) return sha256Hex(JSON.stringify(canonical))
   return sha256Hex(JSON.stringify({
     ...canonical,
@@ -850,10 +879,14 @@ function computeExtractionDigest(extraction: MemoryExtraction): string {
       })),
       factSourceSeqs: extraction.evidence.factSourceSeqs,
     },
-    updates: extraction.facts.map(fact => ({
-      supersedes: fact.supersedes, retract: fact.retract, relations: fact.relations,
-    })),
   }))
+}
+
+function matchesStoredExtractionDigest(stored: StoredExtractionReceipt, extraction: MemoryExtraction): boolean {
+  const expected = stored.digestVersion === EXTRACTION_DIGEST_VERSION
+    ? computeExtractionDigest(extraction)
+    : computeExtractionDigestV1(extraction)
+  return stored.digest === expected
 }
 
 const DEFAULT_BRIDGE_TENANT_ID = 'default'
@@ -920,6 +953,7 @@ function parseStoredExtractionReceipt(raw: unknown): StoredExtractionReceipt | n
     id: raw['id'],
     resident: raw['resident'],
     digest: raw['digest'],
+    digestVersion: raw['digestVersion'] === EXTRACTION_DIGEST_VERSION ? EXTRACTION_DIGEST_VERSION : 1,
     session: raw['session'],
     fromSeq: raw['fromSeq'],
     toSeq: raw['toSeq'],
@@ -2469,7 +2503,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     const digest = computeExtractionDigest(extraction)
     const existing = await this.loadStoredExtractionReceipt(pipeline, String(extraction.id), ns)
     if (existing !== null) {
-      if (existing.resident === String(extraction.episode.resident) && existing.digest === digest) {
+      if (existing.resident === String(extraction.episode.resident) && matchesStoredExtractionDigest(existing, extraction)) {
         if (await this.hasLiveExtractionEvidence(pipeline, existing, ns)) return { facts: existing.factIds.map(FactId) }
         throw new MemoryError('memory: extraction source has been withdrawn', 'MEMORY_INVALID_REQUEST')
       }
@@ -2500,6 +2534,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
       id: String(extraction.id),
       resident: String(extraction.episode.resident),
       digest,
+      digestVersion: EXTRACTION_DIGEST_VERSION,
       session: String(extraction.episode.session),
       fromSeq: extraction.episode.fromSeq,
       toSeq: extraction.episode.toSeq,
@@ -2770,7 +2805,7 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     for (const { write, factId } of writes) await this.recordBackedFactRelations(pipeline, write, scope, FactId(factId))
 
     const receipt: StoredExtractionReceipt = {
-      id, resident: String(episode.resident), digest, session,
+      id, resident: String(episode.resident), digest, digestVersion: EXTRACTION_DIGEST_VERSION, session,
       fromSeq: episode.fromSeq, toSeq: episode.toSeq, factIds,
       episodeId, observationIds,
     }
@@ -2808,10 +2843,9 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
     if (stored === null) return false
     if (stored.resident !== String(expected.episode.resident) || !await this.hasLiveExtractionEvidence(pipeline, stored, ns)) return false
 
-    const expectedDigest = computeExtractionDigest(expected)
     const expectedCommitmentsJson = encodeCanonicalCommitments(expected.episode.commitments)
     const uniqueNonEmptyFactIds = new Set(stored.factIds.filter(id => id.trim().length > 0))
-    const matches = stored.digest === expectedDigest
+    const matches = matchesStoredExtractionDigest(stored, expected)
       && stored.session === String(expected.episode.session)
       && stored.fromSeq === expected.episode.fromSeq
       && stored.toSeq === expected.episode.toSeq

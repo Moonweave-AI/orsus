@@ -618,339 +618,371 @@ export async function reconcileExtractedWindowsSequentially(
       })
     }
 
-    if (outcome.status === 'failed') {
-      // Single-window failure isolation: mark only this window's sequences unresolved and advance cursor.
-      const windowUnresolved = Math.max(1, seqs.length)
-      cumulativeUnresolved += windowUnresolved
-      unresolvedTotalInFlush += windowUnresolved
-      unresolvedWindows.push({
-        seq_start: window.seq_start,
-        seq_end: window.seq_end,
-        unresolved_transition_count: windowUnresolved,
-      })
-      const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
-        sequence,
-        disposition: 'unresolved',
-        cause: 'invalid_model_result',
-      }))
-      const receipt: RetainWindowSourceReceipt = {
-        schema_version: 'retain-window-sources.v2',
-        seq_start: window.seq_start,
-        seq_end: window.seq_end,
-        source_dispositions: dispositions,
-      }
-      summary = accumulateSourceSummary(summary, receipt)
-      sourceReceipts.push(receipt)
-      const savedFailure = await deps.storage.saveRetainCheckpoint(
-        {
-          tenant_id: input.tenant_id,
-          namespace: input.namespace,
-          session_id: input.session_id,
+    let reservationClosed = false
+    try {
+
+      if (outcome.status === 'failed') {
+        // Single-window failure isolation: mark only this window's sequences unresolved and advance cursor.
+        const windowUnresolved = Math.max(1, seqs.length)
+        cumulativeUnresolved += windowUnresolved
+        unresolvedTotalInFlush += windowUnresolved
+        unresolvedWindows.push({
           seq_start: window.seq_start,
           seq_end: window.seq_end,
-          passage_target_tokens: deps.config.retain.passage_target_tokens,
-          passage_max_tokens: deps.config.retain.passage_max_tokens,
-          reservation_owner: reservationOwner,
-          completed_memcell_ids: [],
-          completed_source_receipt: receipt,
-          completed_source_summary: summary,
-          unresolved_transition_count: cumulativeUnresolved,
-          window_unresolved_transition_count: windowUnresolved,
-        },
-        {
-          expected_scope_epoch: input.expected_scope_epoch,
-          expected_acl_version: input.expected_acl_version,
-          observation_ids: sourceObsIds,
-        },
-      )
-      summary = savedFailure.completed_source_summary ?? summary
-      continue
-    }
-
-    // Ungated hybrid candidate recall for every assertion in this window (storage errors propagate).
-    const candidateEntries = await runBoundedParallel(
-      outcome.assertions,
-      deps.config.retain.max_parallel_windows,
-      async (assertion, idx) => ({
-        assertion_index: idx,
-        assertion,
-        existing_candidates: await recallExistingFactsForAssertion(
-          deps,
-          input.tenant_id,
-          input.namespace,
-          assertion,
-          nowIso,
-        ),
-      }),
-    )
-
-    const hasAnyExisting = candidateEntries.some(e => e.existing_candidates.length > 0)
-    const needsReconcileCall = outcome.assertions.length > 0
-      && (hasAnyExisting || hasIntraWindowEntityOverlap(outcome.assertions))
-
-    let decisionMap = new Map<number, ReconcileDecision>()
-    let modelReconcileFailed = false
-    if (needsReconcileCall) {
-      try {
-        const adjudicated = await adjudicateBatchRecursive(deps, input.tenant_id, candidateEntries, [], 0)
-        decisionMap = adjudicated.decisions
-        for (const runId of adjudicated.modelRunIds) modelRunIds.push(runId)
-      } catch (error: unknown) {
-        if (isLlmNotConfiguredError(error)) {
-          derivationFailure = {
-            code: 'LLM_NOT_CONFIGURED',
+          unresolved_transition_count: windowUnresolved,
+        })
+        const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
+          sequence,
+          disposition: 'unresolved',
+          cause: 'invalid_model_result',
+        }))
+        const receipt: RetainWindowSourceReceipt = {
+          schema_version: 'retain-window-sources.v2',
+          seq_start: window.seq_start,
+          seq_end: window.seq_end,
+          source_dispositions: dispositions,
+        }
+        summary = accumulateSourceSummary(summary, receipt)
+        sourceReceipts.push(receipt)
+        const savedFailure = await deps.storage.saveRetainCheckpoint(
+          {
+            tenant_id: input.tenant_id,
+            namespace: input.namespace,
+            session_id: input.session_id,
             seq_start: window.seq_start,
             seq_end: window.seq_end,
-          }
-          break
-        }
-        modelReconcileFailed = true
-      }
-    }
-
-    if (modelReconcileFailed) {
-      // Single-window model reconciliation isolation: keep prior committed windows intact and continue.
-      const windowUnresolved = Math.max(1, seqs.length)
-      cumulativeUnresolved += windowUnresolved
-      unresolvedTotalInFlush += windowUnresolved
-      unresolvedWindows.push({
-        seq_start: window.seq_start,
-        seq_end: window.seq_end,
-        unresolved_transition_count: windowUnresolved,
-      })
-      const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
-        sequence,
-        disposition: 'unresolved',
-        cause: 'invalid_model_result',
-      }))
-      const receipt: RetainWindowSourceReceipt = {
-        schema_version: 'retain-window-sources.v2',
-        seq_start: window.seq_start,
-        seq_end: window.seq_end,
-        source_dispositions: dispositions,
-      }
-      summary = accumulateSourceSummary(summary, receipt)
-      sourceReceipts.push(receipt)
-      const savedFailure = await deps.storage.saveRetainCheckpoint(
-        {
-          tenant_id: input.tenant_id,
-          namespace: input.namespace,
-          session_id: input.session_id,
-          seq_start: window.seq_start,
-          seq_end: window.seq_end,
-          passage_target_tokens: deps.config.retain.passage_target_tokens,
-          passage_max_tokens: deps.config.retain.passage_max_tokens,
-          reservation_owner: reservationOwner,
-          completed_memcell_ids: [],
-          completed_source_receipt: receipt,
-          completed_source_summary: summary,
-          unresolved_transition_count: cumulativeUnresolved,
-          window_unresolved_transition_count: windowUnresolved,
-        },
-        {
-          expected_scope_epoch: input.expected_scope_epoch,
-          expected_acl_version: input.expected_acl_version,
-          observation_ids: sourceObsIds,
-        },
-      )
-      summary = savedFailure.completed_source_summary ?? summary
-      continue
-    }
-
-    const actions: V9ReconcileCommitAction[] = []
-    const groundedSeqs = new Set<number>()
-    const committedInWindowIds = new Set<string>()
-
-    for (const ep of outcome.episodes) {
-      for (const s of ep.cited_sequences) groundedSeqs.add(s)
-    }
-
-    for (const entry of candidateEntries) {
-      const a = entry.assertion
-      const offeredIds = new Set<string>([
-        ...entry.existing_candidates.map(c => c.fact_id),
-        ...committedInWindowIds,
-      ])
-      const decision = decisionMap.get(entry.assertion_index)
-      if (decision === undefined) {
-        actions.push({
-          kind: 'ADD',
-          fact_id: a.fact_id,
-          statement: a.statement,
-          valid_from: a.valid_from,
-          valid_to: a.valid_to,
-          relations: a.relations,
-          source_refs: a.source_refs,
-          ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-        })
-        committedInWindowIds.add(a.fact_id)
-        for (const s of a.cited_sequences) groundedSeqs.add(s)
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            reservation_owner: reservationOwner,
+            completed_memcell_ids: [],
+            completed_source_receipt: receipt,
+            completed_source_summary: summary,
+            unresolved_transition_count: cumulativeUnresolved,
+            window_unresolved_transition_count: windowUnresolved,
+          },
+          {
+            expected_scope_epoch: input.expected_scope_epoch,
+            expected_acl_version: input.expected_acl_version,
+            observation_ids: sourceObsIds,
+          },
+        )
+        summary = savedFailure.completed_source_summary ?? summary
+        reservationClosed = true
         continue
       }
 
-      const validTargets = decision.target_fact_ids.filter(id => id !== a.fact_id && offeredIds.has(id))
-      if (decision.op === 'ADD') {
-        actions.push({
-          kind: 'ADD',
-          fact_id: a.fact_id,
-          statement: a.statement,
-          valid_from: decision.effective_at ?? a.valid_from,
-          valid_to: a.valid_to,
-          relations: a.relations,
-          source_refs: a.source_refs,
-          ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-        })
-        committedInWindowIds.add(a.fact_id)
-        for (const s of a.cited_sequences) groundedSeqs.add(s)
-      } else if (decision.op === 'UPDATE') {
-        if (validTargets.length === 0) {
-          actions.push({
-            kind: 'ADD',
-            fact_id: a.fact_id,
-            statement: a.statement,
-            valid_from: decision.effective_at ?? a.valid_from,
-            valid_to: a.valid_to,
-            relations: a.relations,
-            source_refs: a.source_refs,
-            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-          })
-          committedInWindowIds.add(a.fact_id)
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-          continue
+      // Ungated hybrid candidate recall for every assertion in this window (storage errors propagate).
+      const candidateEntries = await runBoundedParallel(
+        outcome.assertions,
+        deps.config.retain.max_parallel_windows,
+        async (assertion, idx) => ({
+          assertion_index: idx,
+          assertion,
+          existing_candidates: await recallExistingFactsForAssertion(
+            deps,
+            input.tenant_id,
+            input.namespace,
+            assertion,
+            nowIso,
+          ),
+        }),
+      )
+
+      const hasAnyExisting = candidateEntries.some(e => e.existing_candidates.length > 0)
+      const needsReconcileCall = outcome.assertions.length > 0
+        && (hasAnyExisting || hasIntraWindowEntityOverlap(outcome.assertions))
+
+      let decisionMap = new Map<number, ReconcileDecision>()
+      let modelReconcileFailed = false
+      if (needsReconcileCall) {
+        try {
+          const adjudicated = await adjudicateBatchRecursive(deps, input.tenant_id, candidateEntries, [], 0)
+          decisionMap = adjudicated.decisions
+          for (const runId of adjudicated.modelRunIds) modelRunIds.push(runId)
+        } catch (error: unknown) {
+          if (isLlmNotConfiguredError(error)) {
+            derivationFailure = {
+              code: 'LLM_NOT_CONFIGURED',
+              seq_start: window.seq_start,
+              seq_end: window.seq_end,
+            }
+            break
+          }
+          modelReconcileFailed = true
         }
-        actions.push({
-          kind: 'UPDATE',
-          fact_id: a.fact_id,
-          target_fact_ids: validTargets,
-          statement: a.statement,
-          valid_from: decision.effective_at ?? a.valid_from,
-          valid_to: a.valid_to,
-          relations: a.relations,
-          source_refs: a.source_refs,
-          ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-        })
-        committedInWindowIds.add(a.fact_id)
-        for (const s of a.cited_sequences) groundedSeqs.add(s)
-      } else if (decision.op === 'EXTEND') {
-        const targetId = validTargets[0]
-        if (targetId === undefined) {
-          actions.push({
-            kind: 'ADD',
-            fact_id: a.fact_id,
-            statement: a.statement,
-            valid_from: decision.effective_at ?? a.valid_from,
-            valid_to: a.valid_to,
-            relations: a.relations,
-            source_refs: a.source_refs,
-            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-          })
-          committedInWindowIds.add(a.fact_id)
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-          continue
-        }
-        actions.push({
-          kind: 'EXTEND',
-          fact_id: a.fact_id,
-          target_fact_id: targetId,
-          statement: a.statement,
-          valid_from: decision.effective_at ?? a.valid_from,
-          valid_to: a.valid_to,
-          relations: a.relations,
-          source_refs: a.source_refs,
-          ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
-        })
-        committedInWindowIds.add(a.fact_id)
-        for (const s of a.cited_sequences) groundedSeqs.add(s)
-      } else if (decision.op === 'INVALIDATE') {
-        if (validTargets.length === 0) {
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-          continue
-        }
-        actions.push({
-          kind: 'INVALIDATE',
-          target_fact_ids: validTargets,
-          effective_at: decision.effective_at ?? a.valid_from,
-          closure_source_refs: a.source_refs,
-        })
-        for (const s of a.cited_sequences) groundedSeqs.add(s)
-      } else {
-        const targetId = validTargets[0]
-        if (targetId === undefined) {
-          for (const s of a.cited_sequences) groundedSeqs.add(s)
-          continue
-        }
-        actions.push({
-          kind: 'NOOP',
-          target_fact_id: targetId,
-          source_refs: a.source_refs,
-        })
-        for (const s of a.cited_sequences) groundedSeqs.add(s)
       }
-    }
 
-    const cancelledBeforeCommit = await deps.storage.listCancelledRetainObservationIds(
-      input.tenant_id,
-      input.namespace,
-      sourceObsIds,
-    )
-    if (cancelledBeforeCommit.size > 0) {
-      throw new MemoryPipelineError({
-        code: 'SOURCE_REVOKED',
-        message: 'A source observation Retain job was cancelled before commit',
-      })
-    }
+      if (modelReconcileFailed) {
+        // Single-window model reconciliation isolation: keep prior committed windows intact and continue.
+        const windowUnresolved = Math.max(1, seqs.length)
+        cumulativeUnresolved += windowUnresolved
+        unresolvedTotalInFlush += windowUnresolved
+        unresolvedWindows.push({
+          seq_start: window.seq_start,
+          seq_end: window.seq_end,
+          unresolved_transition_count: windowUnresolved,
+        })
+        const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
+          sequence,
+          disposition: 'unresolved',
+          cause: 'invalid_model_result',
+        }))
+        const receipt: RetainWindowSourceReceipt = {
+          schema_version: 'retain-window-sources.v2',
+          seq_start: window.seq_start,
+          seq_end: window.seq_end,
+          source_dispositions: dispositions,
+        }
+        summary = accumulateSourceSummary(summary, receipt)
+        sourceReceipts.push(receipt)
+        const savedFailure = await deps.storage.saveRetainCheckpoint(
+          {
+            tenant_id: input.tenant_id,
+            namespace: input.namespace,
+            session_id: input.session_id,
+            seq_start: window.seq_start,
+            seq_end: window.seq_end,
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            reservation_owner: reservationOwner,
+            completed_memcell_ids: [],
+            completed_source_receipt: receipt,
+            completed_source_summary: summary,
+            unresolved_transition_count: cumulativeUnresolved,
+            window_unresolved_transition_count: windowUnresolved,
+          },
+          {
+            expected_scope_epoch: input.expected_scope_epoch,
+            expected_acl_version: input.expected_acl_version,
+            observation_ids: sourceObsIds,
+          },
+        )
+        summary = savedFailure.completed_source_summary ?? summary
+        reservationClosed = true
+        continue
+      }
 
-    const windowHasDerivations = outcome.episodes.length > 0 || outcome.assertions.length > 0
-    const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
-      sequence,
-      disposition: groundedSeqs.has(sequence)
-        ? 'grounded'
-        : (windowHasDerivations ? 'nonassertion' : (outcome.rejected_rows > 0 ? 'unsupported' : 'source_only')),
-    }))
-    const receipt: RetainWindowSourceReceipt = {
-      schema_version: 'retain-window-sources.v2',
-      seq_start: window.seq_start,
-      seq_end: window.seq_end,
-      source_dispositions: dispositions,
-    }
-    const commitRes = await deps.storage.commitV9ExtractionAndReconciliation({
-      tenant_id: input.tenant_id,
-      namespace: input.namespace,
-      expected_scope_epoch: input.expected_scope_epoch,
-      expected_acl_version: input.expected_acl_version,
-      source_observation_ids: sourceObsIds,
-      episodes: outcome.episodes.map(toCommitEpisodeInput),
-      actions,
-      embedding_space_id: spaceId,
-      model_fingerprint: fingerprint,
-      model_run_id: modelRunIds[modelRunIds.length - 1] ?? null,
-      now_iso: nowIso,
-      checkpoint_completion: {
-        session_id: input.session_id,
+      const actions: V9ReconcileCommitAction[] = []
+      const groundedSeqs = new Set<number>()
+      const committedInWindowIds = new Set<string>()
+
+      for (const ep of outcome.episodes) {
+        for (const s of ep.cited_sequences) groundedSeqs.add(s)
+      }
+
+      for (const entry of candidateEntries) {
+        const a = entry.assertion
+        const offeredIds = new Set<string>([
+          ...entry.existing_candidates.map(c => c.fact_id),
+          ...committedInWindowIds,
+        ])
+        const decision = decisionMap.get(entry.assertion_index)
+        if (decision === undefined) {
+          actions.push({
+            kind: 'ADD',
+            fact_id: a.fact_id,
+            statement: a.statement,
+            valid_from: a.valid_from,
+            valid_to: a.valid_to,
+            relations: a.relations,
+            source_refs: a.source_refs,
+            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+          })
+          committedInWindowIds.add(a.fact_id)
+          for (const s of a.cited_sequences) groundedSeqs.add(s)
+          continue
+        }
+
+        const validTargets = decision.target_fact_ids.filter(id => id !== a.fact_id && offeredIds.has(id))
+        if (decision.op === 'ADD') {
+          actions.push({
+            kind: 'ADD',
+            fact_id: a.fact_id,
+            statement: a.statement,
+            valid_from: decision.effective_at ?? a.valid_from,
+            valid_to: a.valid_to,
+            relations: a.relations,
+            source_refs: a.source_refs,
+            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+          })
+          committedInWindowIds.add(a.fact_id)
+          for (const s of a.cited_sequences) groundedSeqs.add(s)
+        } else if (decision.op === 'UPDATE') {
+          if (validTargets.length === 0) {
+            actions.push({
+              kind: 'ADD',
+              fact_id: a.fact_id,
+              statement: a.statement,
+              valid_from: decision.effective_at ?? a.valid_from,
+              valid_to: a.valid_to,
+              relations: a.relations,
+              source_refs: a.source_refs,
+              ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+            })
+            committedInWindowIds.add(a.fact_id)
+            for (const s of a.cited_sequences) groundedSeqs.add(s)
+            continue
+          }
+          actions.push({
+            kind: 'UPDATE',
+            fact_id: a.fact_id,
+            target_fact_ids: validTargets,
+            statement: a.statement,
+            valid_from: decision.effective_at ?? a.valid_from,
+            valid_to: a.valid_to,
+            relations: a.relations,
+            source_refs: a.source_refs,
+            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+          })
+          committedInWindowIds.add(a.fact_id)
+          for (const s of a.cited_sequences) groundedSeqs.add(s)
+        } else if (decision.op === 'EXTEND') {
+          const targetId = validTargets[0]
+          if (targetId === undefined) {
+            actions.push({
+              kind: 'ADD',
+              fact_id: a.fact_id,
+              statement: a.statement,
+              valid_from: decision.effective_at ?? a.valid_from,
+              valid_to: a.valid_to,
+              relations: a.relations,
+              source_refs: a.source_refs,
+              ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+            })
+            committedInWindowIds.add(a.fact_id)
+            for (const s of a.cited_sequences) groundedSeqs.add(s)
+            continue
+          }
+          actions.push({
+            kind: 'EXTEND',
+            fact_id: a.fact_id,
+            target_fact_id: targetId,
+            statement: a.statement,
+            valid_from: decision.effective_at ?? a.valid_from,
+            valid_to: a.valid_to,
+            relations: a.relations,
+            source_refs: a.source_refs,
+            ...(a.embedding_vector === undefined ? {} : { embedding_vector: a.embedding_vector }),
+          })
+          committedInWindowIds.add(a.fact_id)
+          for (const s of a.cited_sequences) groundedSeqs.add(s)
+        } else if (decision.op === 'INVALIDATE') {
+          if (validTargets.length === 0) {
+            for (const s of a.cited_sequences) groundedSeqs.add(s)
+            continue
+          }
+          actions.push({
+            kind: 'INVALIDATE',
+            target_fact_ids: validTargets,
+            effective_at: decision.effective_at ?? a.valid_from,
+            closure_source_refs: a.source_refs,
+          })
+          for (const s of a.cited_sequences) groundedSeqs.add(s)
+        } else {
+          const targetId = validTargets[0]
+          if (targetId === undefined) {
+            for (const s of a.cited_sequences) groundedSeqs.add(s)
+            continue
+          }
+          actions.push({
+            kind: 'NOOP',
+            target_fact_id: targetId,
+            source_refs: a.source_refs,
+          })
+          for (const s of a.cited_sequences) groundedSeqs.add(s)
+        }
+      }
+
+      const cancelledBeforeCommit = await deps.storage.listCancelledRetainObservationIds(
+        input.tenant_id,
+        input.namespace,
+        sourceObsIds,
+      )
+      if (cancelledBeforeCommit.size > 0) {
+        throw new MemoryPipelineError({
+          code: 'SOURCE_REVOKED',
+          message: 'A source observation Retain job was cancelled before commit',
+        })
+      }
+
+      const windowHasDerivations = outcome.episodes.length > 0 || outcome.assertions.length > 0
+      const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
+        sequence,
+        disposition: groundedSeqs.has(sequence)
+          ? 'grounded'
+          : (windowHasDerivations ? 'nonassertion' : (outcome.rejected_rows > 0 ? 'unsupported' : 'source_only')),
+      }))
+      const receipt: RetainWindowSourceReceipt = {
+        schema_version: 'retain-window-sources.v2',
         seq_start: window.seq_start,
         seq_end: window.seq_end,
-        passage_target_tokens: deps.config.retain.passage_target_tokens,
-        passage_max_tokens: deps.config.retain.passage_max_tokens,
-        reservation_token: reservationOwner,
-        source_receipt: receipt,
-        unresolved_transition_count: cumulativeUnresolved,
-        window_unresolved_transition_count: 0,
-      },
-    })
+        source_dispositions: dispositions,
+      }
+      const commitRes = await deps.storage.commitV9ExtractionAndReconciliation({
+        tenant_id: input.tenant_id,
+        namespace: input.namespace,
+        expected_scope_epoch: input.expected_scope_epoch,
+        expected_acl_version: input.expected_acl_version,
+        source_observation_ids: sourceObsIds,
+        episodes: outcome.episodes.map(toCommitEpisodeInput),
+        actions,
+        embedding_space_id: spaceId,
+        model_fingerprint: fingerprint,
+        model_run_id: modelRunIds[modelRunIds.length - 1] ?? null,
+        now_iso: nowIso,
+        checkpoint_completion: {
+          session_id: input.session_id,
+          seq_start: window.seq_start,
+          seq_end: window.seq_end,
+          passage_target_tokens: deps.config.retain.passage_target_tokens,
+          passage_max_tokens: deps.config.retain.passage_max_tokens,
+          reservation_token: reservationOwner,
+          source_receipt: receipt,
+          unresolved_transition_count: cumulativeUnresolved,
+          window_unresolved_transition_count: 0,
+        },
+      })
 
-    for (const f of commitRes.added_facts) addedFacts.push(f)
-    for (const f of commitRes.updated_facts) updatedFacts.push(f)
-    for (const f of commitRes.extended_facts) extendedFacts.push(f)
-    for (const fid of commitRes.invalidated_fact_ids) invalidatedFactIds.push(fid)
-    episodesCommitted += commitRes.episodes.length
-    incidencesCreated += commitRes.incidences_created
-    incidencesClosed += commitRes.incidences_closed
-    passagesSuperseded += commitRes.passages_superseded
-    synthesesMarkedDirty += commitRes.syntheses_marked_dirty
-    committedTokens += window.total_tokens
+      for (const f of commitRes.added_facts) addedFacts.push(f)
+      for (const f of commitRes.updated_facts) updatedFacts.push(f)
+      for (const f of commitRes.extended_facts) extendedFacts.push(f)
+      for (const fid of commitRes.invalidated_fact_ids) invalidatedFactIds.push(fid)
+      episodesCommitted += commitRes.episodes.length
+      incidencesCreated += commitRes.incidences_created
+      incidencesClosed += commitRes.incidences_closed
+      passagesSuperseded += commitRes.passages_superseded
+      synthesesMarkedDirty += commitRes.syntheses_marked_dirty
+      committedTokens += window.total_tokens
 
-    summary = commitRes.completed_source_summary ?? accumulateSourceSummary(summary, receipt)
-    sourceReceipts.push(receipt)
+      summary = commitRes.completed_source_summary ?? accumulateSourceSummary(summary, receipt)
+      sourceReceipts.push(receipt)
+      reservationClosed = true
+    } catch (error: unknown) {
+      if (!reservationClosed) {
+        await deps.storage.saveRetainCheckpoint(
+          {
+            tenant_id: input.tenant_id,
+            namespace: input.namespace,
+            session_id: input.session_id,
+            seq_start: window.seq_start,
+            seq_end: window.seq_end,
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            reservation_owner: reservationOwner,
+            reservation_expires_at: new Date(0).toISOString(),
+            completed_memcell_ids: null,
+          },
+          {
+            expected_scope_epoch: input.expected_scope_epoch,
+            expected_acl_version: input.expected_acl_version,
+            observation_ids: sourceObsIds,
+          },
+        ).catch(() => {
+          // Best-effort release must not mask the original error or disturb a successor owner.
+        })
+      }
+      throw error
+    }
   }
 
   return {
