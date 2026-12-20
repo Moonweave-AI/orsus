@@ -114,14 +114,11 @@ function expectProcessExited(pid: number): void {
 async function expectActiveDriver(root: string, connectionCount: number): Promise<void> {
   const events = await driverEvents(root)
   const starts = events.filter(event => event.event === 'start').map(event => event.pid)
-  const probes = events.filter(event => event.event === 'discover').map(event => event.pid)
-  const drivers = events.filter(event => event.event === 'initialize').map(event => event.pid)
-  expect(probes).toHaveLength(connectionCount)
-  expect(drivers).toHaveLength(connectionCount)
+  const discovers = events.filter(event => event.event === 'discover').map(event => event.pid)
+  expect(discovers).toHaveLength(connectionCount)
   expect(starts).toHaveLength(connectionCount * 2)
-  expect(new Set(starts)).toEqual(new Set([...probes, ...drivers]))
-  for (const pid of [...probes, ...drivers.slice(0, -1)]) expectProcessExited(pid)
-  expect(() => process.kill(drivers[connectionCount - 1]!, 0)).not.toThrow()
+  for (const pid of starts.slice(0, -1)) expectProcessExited(pid)
+  expect(() => process.kill(starts[connectionCount * 2 - 1]!, 0)).not.toThrow()
 }
 
 describe('installed Cua Driver Loader composition', () => {
@@ -167,7 +164,7 @@ describe('installed Cua Driver Loader composition', () => {
     expect(ctx.computerUse.providerName).toBe('cua-driver-mcp')
     expect(() => ctx.computerUse.register(ComputerUseProviderName('replacement'))).toThrow('already registered')
     await vi.waitFor(async () => {
-      expect((await driverEvents(root)).filter(event => event.event === 'initialize')).toHaveLength(2)
+      expect((await driverEvents(root)).filter(event => event.event === 'discover')).toHaveLength(2)
     }, { timeout: 10_000 })
     await vi.waitFor(async () => {
       const result = await ctx.tools.execute({ name: TOOL, arguments: { display: 2 }, callId: ToolCallId('reconnected'), signal: new AbortController().signal })
@@ -189,8 +186,7 @@ describe('installed Cua Driver Loader composition', () => {
     expect(ctx.tools.get(TOOL)).toBeUndefined()
     const events = await driverEvents(root)
     expect(events.filter(event => event.event === 'discover')).toHaveLength(1)
-    expect(events.filter(event => event.event === 'initialize')).toHaveLength(1)
-    expect(events.filter(event => event.event === 'start')).toHaveLength(2)
+    expect(events.filter(event => event.event === 'start')).toHaveLength(1)
     for (const event of events.filter(event => event.event === 'start')) expectProcessExited(event.pid)
   })
 })

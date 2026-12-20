@@ -188,9 +188,20 @@ describe('EnvironmentTab unified control plane', () => {
   it('renders clean header + bottom control bar without debug toolbar clutter, and switches targets via [...]->Advanced menu', async () => {
     const { view, remote } = renderControlPlane()
     const menuTrigger = await view.findByRole('button', { name: en['header.moreActions'] })
+    act(() => {
+      remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+      remote.handle.emit({
+        type: 'browser-meta',
+        url: 'https://example.com/',
+        title: 'Example',
+        canGoBack: false,
+        canGoForward: false,
+        tabs: [{ targetId: 't1', title: 'Example', url: 'https://example.com/', active: true }],
+      })
+    })
     // Debug CUA telemetry pill is no longer rendered above the live browser viewport.
     expect(view.queryByText('L0 14 · L1 4 · L2 1 · Skills 3')).toBeNull()
-    expect(view.getAllByRole('button', { name: en['action.takeover'] })).toHaveLength(1)
+    expect(await view.findAllByRole('button', { name: en['action.takeover'] })).toHaveLength(1)
 
     fireEvent.click(menuTrigger)
     fireEvent.click(view.getByRole('menuitem', { name: en['header.advanced'] }))
@@ -204,10 +215,18 @@ describe('EnvironmentTab unified control plane', () => {
 
   it('renders the virtual cursor overlay with Agent name, localized status, target highlight, and click ripple', async () => {
     const { view, remote } = renderControlPlane()
-    await view.findByRole('button', { name: en['action.takeover'] })
+    await view.findByRole('button', { name: en['header.moreActions'] })
     act(() => {
       remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
       remote.handle.emit({ type: 'frame', data: 'IMG', width: 1280, height: 800 })
+      remote.handle.emit({
+        type: 'browser-meta',
+        url: 'https://example.com/',
+        title: 'Example',
+        canGoBack: false,
+        canGoForward: false,
+        tabs: [{ targetId: 't1', title: 'Example', url: 'https://example.com/', active: true }],
+      })
       remote.handle.emit({
         type: 'cursor',
         cursor: {
@@ -224,6 +243,7 @@ describe('EnvironmentTab unified control plane', () => {
         },
       })
     })
+    await view.findByRole('button', { name: en['action.takeover'] })
     await view.findByText('Planner')
     expect(view.getByText(en['cursor.clicking'])).toBeTruthy()
     const viewport = view.container.querySelector<HTMLElement>('[data-frame-viewport]')!
@@ -316,6 +336,18 @@ describe('EnvironmentTab unified control plane', () => {
       createViewer: () => Promise.resolve({ viewOnly: true, disconnect: vi.fn() }),
     } as EnvironmentTabProps
     const view = render(<EnvironmentTab {...props} />)
+    await view.findByRole('button', { name: en['header.moreActions'] })
+    act(() => {
+      remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
+      remote.handle.emit({
+        type: 'browser-meta',
+        url: 'https://example.com/',
+        title: 'Example',
+        canGoBack: false,
+        canGoForward: false,
+        tabs: [{ targetId: 't1', title: 'Example', url: 'https://example.com/', active: true }],
+      })
+    })
     await view.findByRole('button', { name: en['action.takeover'] })
 
     const stage = view.container.querySelector('[data-control-glow]')

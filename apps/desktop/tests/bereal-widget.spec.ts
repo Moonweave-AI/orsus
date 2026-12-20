@@ -77,6 +77,9 @@ it('uses the actual main protocol callback without forwarding the SDK origin to 
   const handler: unknown = runInNewContext(`(${main.slice(begin, end)})`, {
     URL, Promise, Response, join, resources: { dsh: root }, app: { getAppPath: () => '/unused-shell' },
     serveBeRealWidget, serveWebDocument, forwardWebRequest,
+    SCREEN_BAR_HOST: 'screen-bar', SCREEN_OVERLAY_HOST: 'screen-overlay',
+    serveScreenBarDocument: () => new Response('unused-screen-bar', { status: 404 }),
+    serveScreenOverlayDocument: () => new Response('unused-screen-overlay', { status: 404 }),
     backend: { host: 'fixture' }, hostUrl: 'https://host.invalid/', hostCookie: 'fixture-only',
   })
   function isHandler(value: unknown): value is (request: Request) => Promise<Response> { return typeof value === 'function' }

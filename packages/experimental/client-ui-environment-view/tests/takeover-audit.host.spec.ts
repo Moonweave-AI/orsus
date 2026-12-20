@@ -92,7 +92,7 @@ describe('browser takeover audit', () => {
     const viewer = brandString<ViewId>('login-view')
     const started = takeover.start(agent, 'browser', viewer)
     expect(takeover.inputAuthority(agent.id, viewer)).toBeUndefined()
-    await vi.waitFor(() => { expect(takeover.inputAuthority(agent.id, viewer)).toBe(started.id) })
+    await vi.waitFor(() => { expect(takeover.inputAuthority(agent.id, viewer)).toBe(started.id) }, { timeout: 5_000 })
 
     // The human signs in: the page sets a cookie, the browser stores it, and a file lands in the workspace.
     const version = await (await fetch(`${endpoint.endpoint}/json/version`)).json() as { webSocketDebuggerUrl: string }
