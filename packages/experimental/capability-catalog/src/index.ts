@@ -395,6 +395,12 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
     )
     const residentGrants = createResidentGrantBridge(ctx)
     const canonicalPorts = createCanonicalPorts(ctx, residentGrants)
+    const rejectMissingApprover = (entry: { readonly name: string; readonly version: string }): Promise<never> => (
+      Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
+        en: `Granting plugin ${entry.name}@${entry.version} requires an authenticated human approver.`,
+        zh: `授权插件 ${entry.name}@${entry.version} 需要已验证的人类审批人身份。`,
+      }))
+    )
     yield installs.registerDefaultInstaller(createPluginInstaller({
       manager: () => ctx.get('pluginManager'),
       presets: () => ctx.get('agentPresets'),
@@ -409,24 +415,14 @@ function start(ctx: Context, config: Config, options: CapabilityCatalogPluginOpt
               zh: `授权智能体范围插件 ${request.entry.name}@${request.entry.version} 需要已固定的所属常驻智能体。`,
             }))
           }
-          if (request.approver === undefined) {
-            return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
-              en: `Granting plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
-              zh: `授权插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
-            }))
-          }
+          if (request.approver === undefined) return rejectMissingApprover(request.entry)
           return residentGrants.grantPlugins(targets, resolvedOwner.spaceId, {
             approverId: request.approver.id,
             residentId: resolvedOwner.residentId,
           })
         }
         if (!hasResidentSurface()) return Promise.resolve(undefined)
-        if (request.approver === undefined) {
-          return Promise.reject(installFailure('CAPABILITY_APPROVAL_REQUIRED', {
-            en: `Granting plugin ${request.entry.name}@${request.entry.version} requires an authenticated human approver.`,
-            zh: `授权插件 ${request.entry.name}@${request.entry.version} 需要已验证的人类审批人身份。`,
-          }))
-        }
+        if (request.approver === undefined) return rejectMissingApprover(request.entry)
         return residentGrants.grantPlugins(targets, undefined, { approverId: request.approver.id })
       },
     }))

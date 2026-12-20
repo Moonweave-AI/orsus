@@ -22,7 +22,7 @@ import {
 } from './plugins.ts'
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, canonicalSkillDir,
-  disabledOverridesPath, formatCanonicalSkillMarkdown, readDisabledSkillOverrideState,
+  disabledOverridesPath, formatCanonicalSkillMarkdown, parseIndentedMetadataEntry, readDisabledSkillOverrideState,
   resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, stashUnrestoredSkillManifest,
   syncSkillToResidentCharter, writeCanonicalSkillFile, writeDisabledSkillOverride,
   type SkillCatalog, type SkillRegistrarHandle,
@@ -261,12 +261,7 @@ function extractFrontmatter(raw: string): {
       continue
     }
     if (inMetadata && /^\s{2,}/.test(rawLine)) {
-      const kv = /^\s+([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(rawLine)
-      if (kv !== null) {
-        const key = kv[1] as string
-        const val = unquoteYamlScalar(kv[2] ?? '')
-        if (val !== '') metadata[key] = val
-      }
+      parseIndentedMetadataEntry(rawLine, metadata)
       continue
     }
     inMetadata = false

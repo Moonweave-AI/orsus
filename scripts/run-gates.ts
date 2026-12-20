@@ -363,9 +363,8 @@ export function gatesForMode(selected: Mode): Gate[] {
   }
 }
 
-function ciSharedStaticGates(): Gate[] {
+function sharedPolicyGates(): Gate[] {
   return [
-    pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
     pnpmScript('default-product-isolation', 'verify-default-product-isolation', { label: 'default product isolation' }),
     pnpmScript('product-use', 'verify-product-use', { label: 'product package classification' }),
     pnpmScript('u0-ownership', 'verify-u0-ownership', { label: 'U0 single-owner invariants' }),
@@ -375,6 +374,13 @@ function ciSharedStaticGates(): Gate[] {
     pnpmScript('constraints', 'constraints'),
     pnpmScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
     pnpmScript('orsus-package-licenses', 'verify-orsus-package-licenses', { label: 'DSH package licenses' }),
+  ]
+}
+
+function ciSharedStaticGates(): Gate[] {
+  return [
+    pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
+    ...sharedPolicyGates(),
     pnpmScript('package-meta', 'verify-package-meta', { label: 'package metadata' }),
     pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
     ...sharedHygieneGates(),
@@ -792,15 +798,7 @@ function hygieneLeafGates(options: { artifactNeeds?: string[] } = {}): Gate[] {
   return [
     pnpmScript('rescope-vendor', 'rescope-vendor:check', { label: 'vendor rescope' }),
     pnpmScript('publint', 'publint', artifactOptions),
-    pnpmScript('constraints', 'constraints'),
-    pnpmScript('default-product-isolation', 'verify-default-product-isolation', { label: 'default product isolation' }),
-    pnpmScript('product-use', 'verify-product-use', { label: 'product package classification' }),
-    pnpmScript('u0-ownership', 'verify-u0-ownership', { label: 'U0 single-owner invariants' }),
-    pnpmScript('official-bundle-catalog', 'verify-official-bundle-catalog', { label: 'Official bundle catalog' }),
-    pnpmScript('provider-data', 'verify-provider-data', { label: 'pi-ai provider metadata' }),
-    pnpmScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
-    pnpmScript('application-entrypoints', 'verify-application-entrypoints', { label: 'application entrypoints' }),
-    pnpmScript('orsus-package-licenses', 'verify-orsus-package-licenses', { label: 'DSH package licenses' }),
+    ...sharedPolicyGates(),
     pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
       ...artifactOptions,

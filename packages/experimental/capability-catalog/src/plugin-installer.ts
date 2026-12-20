@@ -114,6 +114,19 @@ function assertGrantCompleted(outcome: ResidentGrantOutcome | void, name: string
 }
 
 /**
+ * Serialize async operations onto one FIFO promise chain so rollbacks finish before subsequent runs begin.
+ * @returns runner that queues each work callback behind the prior one.
+ */
+export function createSerialRunner<T>(): (work: () => Promise<T>) => Promise<T> {
+  let pending: Promise<unknown> = Promise.resolve()
+  return (work) => {
+    const run = pending.then(work)
+    pending = run.catch(() => undefined)
+    return run
+  }
+}
+
+/**
  * Build the installer of plugin entries. A pinned entry installs only content the profile's lockfile resolves to the
  * pin, and an entry without a pin never reuses a package that is already in the profile.
  * @param ports - lazy reads of `pluginManager` and `agentPresets`.
@@ -122,13 +135,8 @@ function assertGrantCompleted(outcome: ResidentGrantOutcome | void, name: string
 export function createPluginInstaller(ports: PluginInstallerPorts): CapabilityInstaller {
   const mounted = new WeakMap<Agent, Map<string, OverlayRows>>()
   const pendingGrants = new Map<string, { readonly version: string; readonly digest: string | undefined }>()
-  let pending: Promise<unknown> = Promise.resolve()
   // The package and overlay layer can be shared by concurrent calls. A rollback must finish before the next install.
-  const serial = (work: () => Promise<InstalledPackage>): Promise<InstalledPackage> => {
-    const run = pending.then(work)
-    pending = run.catch(() => undefined)
-    return run
-  }
+  const serial = createSerialRunner<InstalledPackage>()
   return {
     kind: 'plugin',
     preview(request): InstallPreview {
@@ -714,18 +722,21 @@ function discardExtensionRollback(rollbacks: ExtensionRollbackPort | undefined, 
   rollbacks?.discard(token)
 }
 
-async function rollbackExtensionOutcome(
-  workspace: WorkspaceDomainInstallPort,
-  rollbacks: ExtensionRollbackPort | undefined,
-  actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
-  home: string,
-  receipt: ParsedExtensionReceipt,
-  primaryFallback: {
+interface ExtensionRollbackParams {
+  readonly workspace: WorkspaceDomainInstallPort
+  readonly rollbacks: ExtensionRollbackPort | undefined
+  readonly actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string }
+  readonly home: string
+  readonly receipt: ParsedExtensionReceipt
+  readonly primaryFallback: {
     readonly mcp?: { readonly id: string; readonly existedBefore: boolean }
     readonly skill?: { readonly id: string; readonly existedBefore: boolean }
-  },
-  emitSkillReload: (filePath: string) => void,
-): Promise<void> {
+  }
+  readonly emitSkillReload: (filePath: string) => void
+}
+
+async function rollbackExtensionOutcome(params: ExtensionRollbackParams): Promise<void> {
+  const { rollbacks, receipt } = params
   if (receipt.rollbackToken !== undefined) {
     const failures = rollbacks === undefined ? undefined : await rollbacks.consume(receipt.rollbackToken)
     if (failures === undefined) {
@@ -743,7 +754,7 @@ async function rollbackExtensionOutcome(
     }
     return
   }
-  await rollbackExtensionReceipt(workspace, actor, home, receipt, primaryFallback, emitSkillReload, rollbacks)
+  await rollbackExtensionReceipt(params)
 }
 
 async function stashUnrestoredManifest(home: string, skillSlug: string, priorText: string | undefined): Promise<string> {
@@ -943,18 +954,8 @@ function snapshotFromSkillPrior(home: string, skillId: string, prior: SkillPrior
   }
 }
 
-async function rollbackExtensionReceipt(
-  workspace: WorkspaceDomainInstallPort,
-  actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
-  home: string,
-  receipt: ParsedExtensionReceipt,
-  primaryFallback: {
-    readonly mcp?: { readonly id: string; readonly existedBefore: boolean }
-    readonly skill?: { readonly id: string; readonly existedBefore: boolean }
-  },
-  emitSkillReload: (filePath: string) => void,
-  rollbacks: ExtensionRollbackPort | undefined,
-): Promise<void> {
+async function rollbackExtensionReceipt(params: ExtensionRollbackParams): Promise<void> {
+  const { workspace, actor, home, receipt, primaryFallback, emitSkillReload, rollbacks } = params
   const mcpTargets: readonly ReceiptItem[] = receipt.hasMcpField
     ? receipt.mcpServers
     : (primaryFallback.mcp === undefined ? [] : [{ id: primaryFallback.mcp.id, existedBefore: primaryFallback.mcp.existedBefore }])
@@ -1110,6 +1111,58 @@ async function failClosedRemoveRejectedManifest(
   return `${backupNote}${rmNote}`
 }
 
+function throwSkillRollbackErrors(
+  skillId: string,
+  errors: {
+    readonly overrideError?: unknown
+    readonly restoreError?: unknown
+    readonly restoreNote?: string
+    readonly deleteError?: Error | undefined
+    readonly deactivateNote: string
+  },
+): void {
+  const { overrideError, restoreError, restoreNote = '', deleteError, deactivateNote } = errors
+  if (overrideError !== undefined) {
+    const base = describeErr(overrideError)
+    if (deactivateNote !== '') {
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `${base}${deactivateNote}`,
+        zh: `${base}${deactivateNote}`,
+      }, overrideError)
+    }
+    throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
+  }
+  if (restoreError !== undefined) {
+    const msg = describeErr(restoreError)
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not restore prior manifest for skill "${skillId}" (${msg})${restoreNote}${deactivateNote}; skill state is unresolved.`,
+      zh: `无法恢复技能“${skillId}”的先前清单（${msg}）${restoreNote}${deactivateNote}；技能状态尚未确认。`,
+    }, restoreError)
+  }
+  if (deleteError !== undefined) {
+    if (deactivateNote !== '') {
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `Failed to roll back skill "${skillId}" (${deleteError.message})${deactivateNote}; skill state is unresolved.`,
+        zh: `无法回滚技能“${skillId}”（${deleteError.message}）${deactivateNote}；技能状态尚未确认。`,
+      }, deleteError)
+    }
+    throw deleteError
+  }
+}
+
+async function deleteSkillForRollback(
+  workspace: WorkspaceDomainInstallPort,
+  skillId: string,
+  actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
+): Promise<Error | undefined> {
+  try {
+    const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
+    return undo.ok ? undefined : new Error(outcomeReason(undo.reason))
+  } catch (error: unknown) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+}
+
 async function rollbackWorkspaceSkill(
   workspace: WorkspaceDomainInstallPort,
   actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
@@ -1121,13 +1174,7 @@ async function rollbackWorkspaceSkill(
 ): Promise<void> {
   if (snapshot === undefined || !snapshot.dirExisted || !existsSync(snapshot.skillDir)) {
     const skillMd = snapshot === undefined ? undefined : join(snapshot.skillDir, 'SKILL.md')
-    let deleteError: Error | undefined
-    try {
-      const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
-      if (!undo.ok) deleteError = new Error(outcomeReason(undo.reason))
-    } catch (error: unknown) {
-      deleteError = error instanceof Error ? error : new Error(String(error))
-    }
+    const deleteError = await deleteSkillForRollback(workspace, skillId, actor)
     let overrideError: unknown
     let deactivateNote = ''
     if (snapshot !== undefined && skillMd !== undefined) {
@@ -1143,25 +1190,7 @@ async function rollbackWorkspaceSkill(
       emitSkillReload(skillMd)
       emitSkillReload(snapshot.disabledPath)
     }
-    if (overrideError !== undefined) {
-      const base = describeErr(overrideError)
-      if (deactivateNote !== '') {
-        throw installFailure('CAPABILITY_INSTALL_FAILED', {
-          en: `${base}${deactivateNote}`,
-          zh: `${base}${deactivateNote}`,
-        }, overrideError)
-      }
-      throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
-    }
-    if (deleteError !== undefined) {
-      if (deactivateNote !== '') {
-        throw installFailure('CAPABILITY_INSTALL_FAILED', {
-          en: `Failed to roll back skill "${skillId}" (${deleteError.message})${deactivateNote}; skill state is unresolved.`,
-          zh: `无法回滚技能“${skillId}”（${deleteError.message}）${deactivateNote}；技能状态尚未确认。`,
-        }, deleteError)
-      }
-      throw deleteError
-    }
+    throwSkillRollbackErrors(skillId, { overrideError, deleteError, deactivateNote })
     return
   }
   const skillMd = join(snapshot.skillDir, 'SKILL.md')
@@ -1197,10 +1226,7 @@ async function rollbackWorkspaceSkill(
   let restoreError: unknown
   let restoreNote = ''
   try {
-    const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
-    if (!undo.ok) deleteError = new Error(outcomeReason(undo.reason))
-  } catch (error: unknown) {
-    deleteError = error instanceof Error ? error : new Error(String(error))
+    deleteError = await deleteSkillForRollback(workspace, skillId, actor)
   } finally {
     await rename(holdDir, snapshot.skillDir)
     try {
@@ -1230,32 +1256,7 @@ async function rollbackWorkspaceSkill(
   }
   emitSkillReload(skillMd)
   emitSkillReload(snapshot.disabledPath)
-  if (overrideError !== undefined) {
-    const base = describeErr(overrideError)
-    if (deactivateNote !== '') {
-      throw installFailure('CAPABILITY_INSTALL_FAILED', {
-        en: `${base}${deactivateNote}`,
-        zh: `${base}${deactivateNote}`,
-      }, overrideError)
-    }
-    throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
-  }
-  if (restoreError !== undefined) {
-    const msg = describeErr(restoreError)
-    throw installFailure('CAPABILITY_INSTALL_FAILED', {
-      en: `Could not restore prior manifest for skill "${skillId}" (${msg})${restoreNote}${deactivateNote}; skill state is unresolved.`,
-      zh: `无法恢复技能“${skillId}”的先前清单（${msg}）${restoreNote}${deactivateNote}；技能状态尚未确认。`,
-    }, restoreError)
-  }
-  if (deleteError !== undefined) {
-    if (deactivateNote !== '') {
-      throw installFailure('CAPABILITY_INSTALL_FAILED', {
-        en: `Failed to roll back skill "${skillId}" (${deleteError.message})${deactivateNote}; skill state is unresolved.`,
-        zh: `无法回滚技能“${skillId}”（${deleteError.message}）${deactivateNote}；技能状态尚未确认。`,
-      }, deleteError)
-    }
-    throw deleteError
-  }
+  throwSkillRollbackErrors(skillId, { overrideError, restoreError, restoreNote, deleteError, deactivateNote })
 }
 
 async function rollbackUpdatedWorkspaceSkill(
@@ -1463,6 +1464,112 @@ function buildCanonicalMcpSpec(request: InstallRequest): {
   }
 }
 
+function resolveInstallScopeContext(
+  ports: CanonicalInstallerPorts,
+  request: Parameters<CapabilityInstaller['install']>[0],
+  approverId: string,
+  subjectLabelEn: string,
+  subjectLabelZh: string,
+): {
+  readonly grants: ResidentGrantPort | undefined
+  readonly workspace: WorkspaceDomainInstallPort | undefined
+  readonly spaceId: string | undefined
+  readonly grantScope: ResidentGrantScope
+  readonly agentGrants: ResidentGrantPort | undefined
+} {
+  const grants = typeof ports.residentGrants === 'function' ? ports.residentGrants() : undefined
+  const workspace = ports.workspaceDomain()
+  let spaceId = ports.defaultSpaceId()
+  let grantScope: ResidentGrantScope = { approverId }
+  let agentGrants: ResidentGrantPort | undefined
+  if (request.scope === 'agent') {
+    // Resolve and pin the session's owning resident and space before any workspace or config/SKILL.md mutation.
+    if (grants === undefined || typeof grants.resolveAgentSpace !== 'function') {
+      throw installFailure('CAPABILITY_SCOPE_DENIED', {
+        en: `Agent-scoped install of ${subjectLabelEn} requires an owner resolver for session '${request.agent.id}'.`,
+        zh: `智能体范围安装${subjectLabelZh}需要为会话 '${request.agent.id}' 提供所属常驻智能体解析器。`,
+      })
+    }
+    const resolvedOwner = grants.resolveAgentSpace(request.agent.id)
+    if (resolvedOwner === undefined) {
+      throw installFailure('CAPABILITY_SCOPE_DENIED', {
+        en: `Agent-scoped install of ${subjectLabelEn} requires an active resident owner for session '${request.agent.id}'.`,
+        zh: `智能体范围安装${subjectLabelZh}需要会话 '${request.agent.id}' 的活跃常驻智能体。`,
+      })
+    }
+    spaceId = resolvedOwner.spaceId
+    grantScope = { approverId, residentId: resolvedOwner.residentId }
+    agentGrants = grants
+  }
+  return { grants, workspace, spaceId, grantScope, agentGrants }
+}
+
+async function applyWorkspaceExtensionInstall(params: {
+  readonly workspace: WorkspaceDomainInstallPort
+  readonly ports: CanonicalInstallerPorts
+  readonly request: Parameters<CapabilityInstaller['install']>[0]
+  readonly signal: AbortSignal
+  readonly actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string }
+  readonly source: string
+  readonly targetName: string
+  readonly fallbackKind: 'mcp' | 'skill'
+  readonly fallbackId: string
+  readonly agentGrants: ResidentGrantPort | undefined
+  readonly grantScope: ResidentGrantScope
+  readonly grantFromReceipt: (
+    grants: ResidentGrantPort,
+    receipt: ParsedExtensionReceipt,
+    spaceId: string,
+    scope: ResidentGrantScope,
+  ) => Promise<ResidentGrantOutcome | void>
+  readonly rejectMessage: (reason: string) => { readonly en: string; readonly zh: string }
+}): Promise<InstalledPackage> {
+  const { workspace, ports, request, signal, actor, source, targetName, fallbackKind, fallbackId, agentGrants, grantScope } = params
+  const home = resolveHomeDir(ports.orsusHome?.())
+  const existedBefore = workspace.get?.(fallbackKind === 'mcp' ? 'plugin' : 'skill', fallbackId, actor) !== undefined
+  signal.throwIfAborted()
+  const rollbacks = ports.extensionRollbacks?.()
+  const outcome = await workspace.act(
+    'installExtensionFromSource',
+    { source, name: targetName, grantAgents: request.scope === 'deployment' },
+    actor,
+    { force: true },
+  )
+  const receipt = parseExtensionReceipt(outcome.value)
+  const rollbackParams: ExtensionRollbackParams = {
+    workspace,
+    rollbacks,
+    actor,
+    home,
+    receipt,
+    primaryFallback: { [fallbackKind]: { id: fallbackId, existedBefore } },
+    emitSkillReload: (filePath) => { ports.emitSkillReload(filePath) },
+  }
+  if (signal.aborted) {
+    if (outcome.ok) await rollbackExtensionOutcome(rollbackParams)
+    else discardExtensionRollback(rollbacks, receipt.rollbackToken)
+    signal.throwIfAborted()
+  }
+  if (outcome.ok) {
+    if (agentGrants !== undefined) {
+      let grantOutcome: ResidentGrantOutcome | void
+      try {
+        grantOutcome = await params.grantFromReceipt(agentGrants, receipt, actor.spaceId, grantScope)
+      } catch (error: unknown) {
+        await rollbackExtensionOutcome(rollbackParams)
+        throw error
+      }
+      discardExtensionRollback(rollbacks, receipt.rollbackToken)
+      assertGrantCompleted(grantOutcome, request.entry.name, request.entry.version)
+    } else {
+      discardExtensionRollback(rollbacks, receipt.rollbackToken)
+    }
+    return { packageName: request.entry.name, version: request.entry.version }
+  }
+  discardExtensionRollback(rollbacks, receipt.rollbackToken)
+  throw installFailure('CAPABILITY_INSTALL_FAILED', params.rejectMessage(outcomeReason(outcome.reason)))
+}
+
 /**
  * Build the canonical installer for `mcp-server` catalog entries. Delegates through `workspace-people`'s
  * `installExtensionFromSource` action when mounted, or writes the identical `@moonweaveai/orsus-mcp-client`
@@ -1492,82 +1599,36 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const approverId = request.approver.id
-      const grants = typeof ports.residentGrants === 'function' ? ports.residentGrants() : undefined
-      const workspace = ports.workspaceDomain()
-      let spaceId = ports.defaultSpaceId()
-      let grantScope: ResidentGrantScope = { approverId }
-      let agentGrants: ResidentGrantPort | undefined
-      if (request.scope === 'agent') {
-        // Resolve and pin the session's owning resident and space before any workspace or config mutation.
-        if (grants === undefined || typeof grants.resolveAgentSpace !== 'function') {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of MCP server ${request.entry.name} requires an owner resolver for session '${request.agent.id}'.`,
-            zh: `智能体范围安装 MCP 服务器 ${request.entry.name} 需要为会话 '${request.agent.id}' 提供所属常驻智能体解析器。`,
-          })
-        }
-        const resolvedOwner = grants.resolveAgentSpace(request.agent.id)
-        if (resolvedOwner === undefined) {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of MCP server ${request.entry.name} requires an active resident owner for session '${request.agent.id}'.`,
-            zh: `智能体范围安装 MCP 服务器 ${request.entry.name} 需要会话 '${request.agent.id}' 的活跃常驻智能体。`,
-          })
-        }
-        spaceId = resolvedOwner.spaceId
-        grantScope = { approverId, residentId: resolvedOwner.residentId }
-        agentGrants = grants
-      }
+      const { grants, workspace, spaceId, grantScope, agentGrants } = resolveInstallScopeContext(
+        ports,
+        request,
+        approverId,
+        `MCP server ${request.entry.name}`,
+        ` MCP 服务器 ${request.entry.name}`,
+      )
       if (workspace !== undefined && spaceId !== undefined) {
-        const actor = { kind: 'human' as const, id: approverId, spaceId }
-        const home = resolveHomeDir(ports.orsusHome?.())
         const connectorId = `mcp:${serverName}`
-        const existedBefore = workspace.get?.('plugin', connectorId, actor) !== undefined
-        signal.throwIfAborted()
-        const rollbacks = ports.extensionRollbacks?.()
-        const outcome = await workspace.act(
-          'installExtensionFromSource',
-          { source, name: serverName, grantAgents: request.scope === 'deployment' },
-          actor,
-          { force: true },
-        )
-        const receipt = parseExtensionReceipt(outcome.value)
-        if (signal.aborted) {
-          if (outcome.ok) {
-            await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
-              mcp: { id: connectorId, existedBefore },
-            }, (filePath) => { ports.emitSkillReload(filePath) })
-          } else {
-            discardExtensionRollback(rollbacks, receipt.rollbackToken)
-          }
-          signal.throwIfAborted()
-        }
-        if (outcome.ok) {
-          if (agentGrants !== undefined) {
-            let grantOutcome: ResidentGrantOutcome | void
-            try {
-              if (receipt.hasMcpField && receipt.mcpServers.length === 0 && receipt.bundles.length > 0) {
-                grantOutcome = await agentGrants.grantPlugins(receipt.bundles.map(item => item.id), spaceId, grantScope)
-              } else {
-                const targetServerName = receipt.mcpServers[0]?.id.replace(/^mcp:/, '') ?? serverName
-                grantOutcome = await agentGrants.grantMcpServer(targetServerName, spaceId, grantScope)
-              }
-            } catch (error: unknown) {
-              await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
-                mcp: { id: connectorId, existedBefore },
-              }, (filePath) => { ports.emitSkillReload(filePath) })
-              throw error
-            }
-            discardExtensionRollback(rollbacks, receipt.rollbackToken)
-            assertGrantCompleted(grantOutcome, request.entry.name, request.entry.version)
-          } else {
-            discardExtensionRollback(rollbacks, receipt.rollbackToken)
-          }
-          return { packageName: request.entry.name, version: request.entry.version }
-        }
-        discardExtensionRollback(rollbacks, receipt.rollbackToken)
-        const reason = outcomeReason(outcome.reason)
-        throw installFailure('CAPABILITY_INSTALL_FAILED', {
-          en: `Workspace rejected installing MCP server ${request.entry.name}@${request.entry.version}: ${reason}.`,
-          zh: `工作区拒绝安装 MCP 服务器 ${request.entry.name}@${request.entry.version}：${reason}。`,
+        return applyWorkspaceExtensionInstall({
+          workspace,
+          ports,
+          request,
+          signal,
+          actor: { kind: 'human' as const, id: approverId, spaceId },
+          source,
+          targetName: serverName,
+          fallbackKind: 'mcp',
+          fallbackId: connectorId,
+          agentGrants,
+          grantScope,
+          grantFromReceipt: (grantsPort, receipt, targetSpaceId, scope) => (
+            receipt.hasMcpField && receipt.mcpServers.length === 0 && receipt.bundles.length > 0
+              ? grantsPort.grantPlugins(receipt.bundles.map(item => item.id), targetSpaceId, scope)
+              : grantsPort.grantMcpServer(receipt.mcpServers[0]?.id.replace(/^mcp:/, '') ?? serverName, targetSpaceId, scope)
+          ),
+          rejectMessage: reason => ({
+            en: `Workspace rejected installing MCP server ${request.entry.name}@${request.entry.version}: ${reason}.`,
+            zh: `工作区拒绝安装 MCP 服务器 ${request.entry.name}@${request.entry.version}：${reason}。`,
+          }),
         })
       }
       const editor = ports.configEditor()
@@ -1650,30 +1711,13 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       }
       const approverId = request.approver.id
       const skillSlug = sanitizeSkillSlug(entry.name)
-      const grants = typeof ports.residentGrants === 'function' ? ports.residentGrants() : undefined
-      const workspace = ports.workspaceDomain()
-      let spaceId = ports.defaultSpaceId()
-      let grantScope: ResidentGrantScope = { approverId }
-      let agentGrants: ResidentGrantPort | undefined
-      if (request.scope === 'agent') {
-        // Resolve and pin the session's owning resident and space before any workspace or SKILL.md mutation.
-        if (grants === undefined || typeof grants.resolveAgentSpace !== 'function') {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of skill ${entry.name} requires an owner resolver for session '${request.agent.id}'.`,
-            zh: `智能体范围安装技能 ${entry.name} 需要为会话 '${request.agent.id}' 提供所属常驻智能体解析器。`,
-          })
-        }
-        const resolvedOwner = grants.resolveAgentSpace(request.agent.id)
-        if (resolvedOwner === undefined) {
-          throw installFailure('CAPABILITY_SCOPE_DENIED', {
-            en: `Agent-scoped install of skill ${entry.name} requires an active resident owner for session '${request.agent.id}'.`,
-            zh: `智能体范围安装技能 ${entry.name} 需要会话 '${request.agent.id}' 的活跃常驻智能体。`,
-          })
-        }
-        spaceId = resolvedOwner.spaceId
-        grantScope = { approverId, residentId: resolvedOwner.residentId }
-        agentGrants = grants
-      }
+      const { grants, workspace, spaceId, grantScope, agentGrants } = resolveInstallScopeContext(
+        ports,
+        request,
+        approverId,
+        `skill ${entry.name}`,
+        `技能 ${entry.name} `,
+      )
       const externalSpec = entry.installTarget?.spec.trim()
 
       if (workspace !== undefined && spaceId !== undefined) {
@@ -1681,53 +1725,27 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const home = resolveHomeDir(ports.orsusHome?.())
         const rollbacks = ports.extensionRollbacks?.()
         if (externalSpec !== undefined && externalSpec !== '') {
-          const existedBefore = workspace.get?.('skill', skillSlug, actor) !== undefined
-          signal.throwIfAborted()
-          const outcome = await workspace.act(
-            'installExtensionFromSource',
-            { source: externalSpec, name: skillSlug, grantAgents: request.scope === 'deployment' },
+          return applyWorkspaceExtensionInstall({
+            workspace,
+            ports,
+            request,
+            signal,
             actor,
-            { force: true },
-          )
-          const receipt = parseExtensionReceipt(outcome.value)
-          if (signal.aborted) {
-            if (outcome.ok) {
-              await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
-                skill: { id: skillSlug, existedBefore },
-              }, (filePath) => { ports.emitSkillReload(filePath) })
-            } else {
-              discardExtensionRollback(rollbacks, receipt.rollbackToken)
-            }
-            signal.throwIfAborted()
-          }
-          if (outcome.ok) {
-            if (agentGrants !== undefined) {
-              let grantOutcome: ResidentGrantOutcome | void
-              try {
-                if (receipt.hasSkillField && receipt.skills.length === 0 && receipt.bundles.length > 0) {
-                  grantOutcome = await agentGrants.grantPlugins(receipt.bundles.map(item => item.id), spaceId, grantScope)
-                } else {
-                  const primarySkillId = receipt.skills[0]?.id ?? skillSlug
-                  grantOutcome = await agentGrants.grantSkill(primarySkillId, spaceId, grantScope)
-                }
-              } catch (error: unknown) {
-                await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
-                  skill: { id: skillSlug, existedBefore },
-                }, (filePath) => { ports.emitSkillReload(filePath) })
-                throw error
-              }
-              discardExtensionRollback(rollbacks, receipt.rollbackToken)
-              assertGrantCompleted(grantOutcome, entry.name, entry.version)
-            } else {
-              discardExtensionRollback(rollbacks, receipt.rollbackToken)
-            }
-            return { packageName: entry.name, version: entry.version }
-          }
-          discardExtensionRollback(rollbacks, receipt.rollbackToken)
-          const reason = outcomeReason(outcome.reason)
-          throw installFailure('CAPABILITY_INSTALL_FAILED', {
-            en: `Workspace rejected installing skill ${entry.name}@${entry.version} from source: ${reason}.`,
-            zh: `工作区拒绝从来源安装技能 ${entry.name}@${entry.version}：${reason}。`,
+            source: externalSpec,
+            targetName: skillSlug,
+            fallbackKind: 'skill',
+            fallbackId: skillSlug,
+            agentGrants,
+            grantScope,
+            grantFromReceipt: (grantsPort, receipt, targetSpaceId, scope) => (
+              receipt.hasSkillField && receipt.skills.length === 0 && receipt.bundles.length > 0
+                ? grantsPort.grantPlugins(receipt.bundles.map(item => item.id), targetSpaceId, scope)
+                : grantsPort.grantSkill(receipt.skills[0]?.id ?? skillSlug, targetSpaceId, scope)
+            ),
+            rejectMessage: reason => ({
+              en: `Workspace rejected installing skill ${entry.name}@${entry.version} from source: ${reason}.`,
+              zh: `工作区拒绝从来源安装技能 ${entry.name}@${entry.version}：${reason}。`,
+            }),
           })
         }
         const loaded = await ports.skills()?.get?.(entry.name)

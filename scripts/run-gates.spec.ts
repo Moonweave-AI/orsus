@@ -368,8 +368,8 @@ describe('gate graph validation', () => {
     const ids = withPnpmEntrypoint(() => gatesForMode('hygiene').map(subject => subject.id))
 
     expect(ids).toEqual([
-      'rescope-vendor', 'publint', 'constraints', 'default-product-isolation', 'product-use', 'official-bundle-catalog', 'provider-data', 'package-dependencies', 'application-entrypoints',
-      'orsus-package-licenses', 'node-next-types',
+      'rescope-vendor', 'publint', 'default-product-isolation', 'product-use', 'u0-ownership', 'official-bundle-catalog', 'provider-data',
+      'application-entrypoints', 'constraints', 'package-dependencies', 'orsus-package-licenses', 'node-next-types',
       'optional-dependency-imports', 'client-packages', 'client-ui-i18n', 'client-route-resolution', 'no-bare-dispatcher',
       'plugin-record-callers', 'no-unknown-casts', 'no-top-level-await',
       'workspace-contracts', 'entity-surface-coverage', 'tenant-isolation',

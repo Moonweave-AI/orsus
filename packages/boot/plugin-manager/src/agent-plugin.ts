@@ -1584,6 +1584,25 @@ export async function stageAndActivateAgentPlugin(
   }
 }
 
+async function readInstalledPointer(
+  root: string,
+  pointerPath: string,
+): Promise<
+  | { readonly ok: true; readonly pointer: AgentPluginPointer }
+  | { readonly ok: false; readonly diagnostics: readonly AgentPluginDiagnostic[] }
+> {
+  let current: AgentPluginPointer | undefined
+  try {
+    current = await readAgentPluginPointer(root)
+  } catch (error) {
+    return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'invalid-pointer', pointerPath, `Invalid active.json: ${(error as Error).message}`)] }
+  }
+  if (current === undefined) {
+    return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'not-installed', root, 'No active plugin is installed.')] }
+  }
+  return { ok: true, pointer: current }
+}
+
 /**
  * Atomically roll back `active.json` to its retained previous release under the install lock while preserving `PLUGIN_DATA`.
  * Verifies containment under `<installRoot>/releases/`, reloads the previous release, and checks its recorded digest.
@@ -1601,15 +1620,9 @@ export async function rollbackAgentPlugin(
   const pointerPath = join(root, 'active.json')
   const pointerTmp = join(root, `.active-rollback-${randomUUID().slice(0, 8)}.tmp`)
   try {
-    let current: AgentPluginPointer | undefined
-    try {
-      current = await readAgentPluginPointer(root)
-    } catch (error) {
-      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'invalid-pointer', pointerPath, `Invalid active.json: ${(error as Error).message}`)] }
-    }
-    if (current === undefined) {
-      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'not-installed', root, 'No active plugin is installed.')] }
-    }
+    const loadedPointer = await readInstalledPointer(root, pointerPath)
+    if (!loadedPointer.ok) return loadedPointer
+    const current = loadedPointer.pointer
     if (current.previousRoot === undefined) {
       return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'no-previous-release', root, 'No previous release is retained for rollback.')] }
     }
@@ -1672,15 +1685,9 @@ export async function setAgentPluginEnabled(installRoot: string, enabled: boolea
   const pointerPath = join(root, 'active.json')
   const pointerTmp = join(root, `.active-enable-${randomUUID().slice(0, 8)}.tmp`)
   try {
-    let current: AgentPluginPointer | undefined
-    try {
-      current = await readAgentPluginPointer(root)
-    } catch (error) {
-      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'invalid-pointer', pointerPath, `Invalid active.json: ${(error as Error).message}`)] }
-    }
-    if (current === undefined) {
-      return { ok: false, diagnostics: [diagnostic('error', 'plugin', 'not-installed', root, 'No active plugin is installed.')] }
-    }
+    const loadedPointer = await readInstalledPointer(root, pointerPath)
+    if (!loadedPointer.ok) return loadedPointer
+    const current = loadedPointer.pointer
     const next: AgentPluginPointer = { ...current, enabled, updatedAt: new Date().toISOString() }
     await writePointerAtomic(pointerPath, pointerTmp, next)
     return { ok: true, pointer: next }
