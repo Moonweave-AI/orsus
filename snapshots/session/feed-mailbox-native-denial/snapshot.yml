@@ -6,4 +6,3 @@ recording: authored
 header:
   class: feed-mailbox-native-denial
   pin: true
-  systemPromptSource: orsus-messages-replay

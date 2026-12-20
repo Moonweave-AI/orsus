@@ -67,6 +67,15 @@ export async function apply(ctx: Context): Promise<void> {
     yield seat.activate()
   })
   ctx.provide('residentToolPolicy', seat)
+  // Register fixture tools synchronously in apply() so step 1 observes the complete pinned toolset.
+  for (const { name } of tools) {
+    const definition: ToolDefinition = {
+      name, description: `Fixture tool ${name}.`, parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
+      execute: () => Promise.resolve(`${name} ran`),
+    }
+    ctx.effect(() => ctx.tools.register(definition))
+  }
   await ctx.plugin(humanInbox, humanInbox.Config({}))
   await ctx.plugin(autonomy, autonomy.Config({}))
   ctx.inject(['autonomy', 'humanInbox'], (scope) => {
@@ -78,15 +87,9 @@ export async function apply(ctx: Context): Promise<void> {
       })
     })
     for (const { name, actionClass } of tools) {
-      const definition: ToolDefinition = {
-        name, description: `Fixture tool ${name}.`, parameters: {},
-        output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value as string }] },
-        execute: () => Promise.resolve(`${name} ran`),
+      if (actionClass !== undefined) {
+        scope.effect(() => scope.autonomy.declare(name, actionClass))
       }
-      scope.effect(function* () {
-        yield scope.tools.register(definition)
-        if (actionClass !== undefined) yield scope.autonomy.declare(name, actionClass)
-      })
     }
   })
   let asking = false
