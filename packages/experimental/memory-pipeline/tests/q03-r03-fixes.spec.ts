@@ -866,9 +866,8 @@ describe('Q03 R03 memory authority regressions', () => {
         .run(tenantId, stuckJobId)
     })
     let claimed = false
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       const worked = await pipeline.processNextRetainJob(principal, 'q03-worker', {
-        sessionId: stuckSession,
         jobType: 'segment',
       })
       if (!worked) break
@@ -1039,7 +1038,6 @@ describe('Q03 R03 memory authority regressions', () => {
     let workedAny = false
     for (let i = 0; i < 4; i += 1) {
       const worked = await pipeline.processNextRetainJob(principal, 'q03-synth-off-worker', {
-        sessionId,
         jobType: 'segment',
       })
       if (!worked) break
