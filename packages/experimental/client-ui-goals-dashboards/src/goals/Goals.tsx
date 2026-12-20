@@ -506,6 +506,23 @@ export function Goals({
   const desc = view.status === 'ready' && goals.length === 0
     ? t('subtitle.empty')
     : t('subtitle', { active: activeTotal, done: doneTotal })
+  const moreMenu = (
+    <kit.Dropdown align="end" width={200} label={t('more')}
+      trigger={({ ref, onClick, open, ...aria }) => (
+        <Button variant="secondary" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
+      )}>
+      {close => (
+        <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); exportCsv() }}>
+          <IconDownloadOutlineRegular size={14} /><span className={css.grow}>{t('exportCsv')}</span>
+        </button>
+      )}
+    </kit.Dropdown>
+  )
+  const newGoalButton = !readOnly && (
+    <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} kbd="N" onClick={() => { setCreating(true) }}>
+      {t('newGoal')}
+    </Button>
+  )
 
   return (
     <div className={css.shell}>
@@ -523,23 +540,8 @@ export function Goals({
           {(() => {
             const headerActions = (
               <>
-                {view.status === 'ready' && (
-                  <kit.Dropdown align="end" width={200} label={t('more')}
-                    trigger={({ ref, onClick, open, ...aria }) => (
-                      <Button variant="secondary" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
-                    )}>
-                    {close => (
-                      <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); exportCsv() }}>
-                        <IconDownloadOutlineRegular size={14} /><span className={css.grow}>{t('exportCsv')}</span>
-                      </button>
-                    )}
-                  </kit.Dropdown>
-                )}
-                {!readOnly && (
-                  <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} kbd="N" onClick={() => { setCreating(true) }}>
-                    {t('newGoal')}
-                  </Button>
-                )}
+                {view.status === 'ready' && moreMenu}
+                {newGoalButton}
               </>
             )
             if (embedded) {
@@ -560,21 +562,8 @@ export function Goals({
               <span className={css.grow} />
               {embedded && toolbarHost === null && (
                 <>
-                  <kit.Dropdown align="end" width={200} label={t('more')}
-                    trigger={({ ref, onClick, open, ...aria }) => (
-                      <Button variant="secondary" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
-                    )}>
-                    {close => (
-                      <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); exportCsv() }}>
-                        <IconDownloadOutlineRegular size={14} /><span className={css.grow}>{t('exportCsv')}</span>
-                      </button>
-                    )}
-                  </kit.Dropdown>
-                  {!readOnly && (
-                    <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} kbd="N" onClick={() => { setCreating(true) }}>
-                      {t('newGoal')}
-                    </Button>
-                  )}
+                  {moreMenu}
+                  {newGoalButton}
                 </>
               )}
               {searchOpen || query !== ''

@@ -19,6 +19,7 @@ import { TimelineView } from './TimelineView.tsx'
 import { actions, useDo, useName, usePersonOf, useT, useWork, type Project, type SavedView, type Task } from './model.tsx'
 import { useFmtDate } from './model.tsx'
 import { G } from './icons.tsx'
+import type { WorkNavigationProps } from '../types.ts'
 import { ProjectPeekSlot, ProjectToolbar, ProjectWorkspace, useProjectWorkspace, type WorkTab } from './Workspace.tsx'
 import css from './projects.module.css'
 
@@ -31,19 +32,13 @@ interface Layout { view: View; by: string; filters: Record<string, string[]>; q:
 const layoutOf = (v: SavedView): Layout => ({ view: v.layout === 'board' || v.layout === 'timeline' ? v.layout : 'list', by: v.group ?? 'status', filters: v.filters ?? {}, q: v.q ?? '' })
 
 /** Props of {@link ProjectsPage}. */
-export interface ProjectsPageProps {
+export interface ProjectsPageProps extends WorkNavigationProps {
   readonly state: 'loading' | 'error' | 'ready'
   readonly onRetry: () => void
   readonly initialTab?: WorkTab | undefined
   readonly calendarState?: 'loading' | 'error' | 'ready' | undefined
-  readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
-  readonly onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
-  readonly onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
   readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
-  readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
-  readonly openDoc?: ((ref: string) => void) | undefined
   readonly renderGoals?: ((toolbarHost: HTMLElement | null) => ReactNode) | undefined
-  readonly openGoals?: (() => void) | undefined
 }
 
 /**

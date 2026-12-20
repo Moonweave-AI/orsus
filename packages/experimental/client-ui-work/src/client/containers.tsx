@@ -14,11 +14,11 @@ import { Peek } from './projects/Peek.tsx'
 import { ProjectsPage } from './projects/Projects.tsx'
 import type { WorkTab } from './projects/Workspace.tsx'
 import { WorkProvider, actions, buildModel, useDo, usePersonOf, useT, type Call, type Task, type WorkModel } from './projects/model.tsx'
-import type { PageState } from './types.ts'
+import type { PageState, WorkNavigationProps } from './types.ts'
 import entityCss from './entity-cards.module.css'
 
 /** Props both containers receive: the store state through the renderer's `hooks` compartment, plus bound callbacks. */
-export interface ContainerProps {
+export interface ContainerProps extends WorkNavigationProps {
   /** Selector hook the renderer synthesizes from the `snapshot` source; the identity selector returns the whole state. */
   readonly useSnapshot: SnapshotSelectorHook<WorkspaceState>
   /** Request a kind once; the store keeps it current. */
@@ -35,26 +35,16 @@ export interface ContainerProps {
   readonly locale: string
   /** Current time in epoch milliseconds. */
   readonly now: () => number
-  /** Optional external subscription to open the New Task or New Project dialog. */
-  readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
-  /** Optional external subscription to focus a task inside the Projects page. */
-  readonly onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
-  /** Optional external subscription to focus a project inside the Projects page. */
-  readonly onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
   /** Optional callback opening another task inside the shell SidePeek. */
   readonly openTaskPeek?: ((taskId: string) => boolean) | undefined
   /** Optional callback closing the shell SidePeek. */
   readonly closePeek?: (() => void) | undefined
-  /** Optional callback updating the active project breadcrumb segment. */
-  readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
   /** Optional callback to open an Inbox approval item. */
   readonly openInboxItem?: ((id: string) => void) | undefined
   /** Optional callback to navigate to the Projects panel. */
   readonly openProjects?: (() => void) | undefined
   /** Optional callback to navigate to the Calendar panel. */
   readonly openCalendar?: (() => void) | undefined
-  /** Optional callback to open the standalone Goals panel when embedded Goals is unavailable. */
-  readonly openGoals?: (() => void) | undefined
   /** Optional embedded Goals renderer boxed in an object (so snapshot stores never invoke it as an updater). */
   readonly useGoalsEmbed?: SnapshotSelectorHook<{
     readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null
@@ -63,8 +53,6 @@ export interface ContainerProps {
   readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
   /** Initial active tab for unified workspace entry points (defaults to `'tasks'`). */
   readonly initialTab?: WorkTab | undefined
-  /** Optional callback to open a workspace document by id or title. */
-  readonly openDoc?: ((ref: string) => void) | undefined
   /** Optional callback to create/bind and open a Conversation Session for a task run. */
   readonly openTaskSession?: WorkModel['openTaskSession'] | undefined
   /** Optional reactive selector hook reading whether the workspace week starts on Sunday. */

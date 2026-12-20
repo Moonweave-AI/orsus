@@ -10,7 +10,8 @@ import type { SessionTranslate } from '../session/translate.ts'
 import type { ApprovalCards } from '../shared/approval-cards.ts'
 import { ChannelApprovalBar } from './ChannelApprovalBar.tsx'
 import { ChannelPermissionsMenu } from './ChannelPermissionsMenu.tsx'
-import { SECTIONS, createDirectory, dmPeer, repliesOf, topLevel } from './model.ts'
+import { SECTIONS, dmPeer, repliesOf, topLevel } from './model.ts'
+import { useMessagesContext } from './use-messages-context.ts'
 import { Rail, type ExternalSourcesInfo } from './Rail.tsx'
 import { ErrorBar, ThreadBody, ThreadComposer, ThreadHeader, failureText } from './Thread.tsx'
 import { Details } from './Details.tsx'
@@ -211,12 +212,7 @@ export function MessagesPage({
   const root = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const dir = useMemo(() => createDirectory(peopleView.items), [peopleView.items])
-  const effectiveSelf = useMemo(
-    () => peopleView.items.find(person => person.self)?.id ?? self,
-    [peopleView.items, self],
-  )
-  const groups = useMemo(() => groupsView.items.filter(group => !group.trashed), [groupsView.items])
+  const { dir, effectiveSelf, groups } = useMessagesContext(peopleView.items, groupsView.items, self)
   const all = messagesView.items
   const live = groups.find(group => group.id === sel) ?? SECTIONS.flatMap(section => groups.filter(group => group.sec === section))[0]
   const messages = useMemo(() => (live === undefined ? [] : topLevel(all, live.id)), [all, live])

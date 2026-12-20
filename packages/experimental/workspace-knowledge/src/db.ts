@@ -50,6 +50,36 @@ export interface DocDbPayload {
   readonly rows: readonly DbRowRecord[]
 }
 
+/** Snapshot of page lifecycle fields captured before mutating or trashing pages. */
+export interface PageLifecycleSnapshot {
+  readonly lifecycle: Page['lifecycle']
+  readonly parentId: Page['parentId']
+  readonly previousParentId: Page['previousParentId']
+  readonly trashedAt: Page['trashedAt']
+  readonly updatedAt: Page['updatedAt']
+}
+
+/**
+ * Capture the lifecycle fields needed to roll back a page trash or untrash operation.
+ * @param page - ledger page snapshot prior to mutation.
+ * @returns lifecycle and parent-link fields.
+ */
+export function capturePageLifecycleSnapshot(page: Page): PageLifecycleSnapshot {
+  return {
+    lifecycle: page.lifecycle,
+    parentId: page.parentId,
+    previousParentId: page.previousParentId,
+    trashedAt: page.trashedAt,
+    updatedAt: page.updatedAt,
+  }
+}
+
+function readLatestDb(stored: DocDbRow | undefined): DocDbPayload {
+  return stored !== undefined
+    ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+    : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] }
+}
+
 type JsonVal = string | number | boolean | null | JsonVal[] | { [key: string]: JsonVal }
 type JsonRecord = { [key: string]: JsonVal }
 
@@ -1560,9 +1590,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-row-updated', params: { title: input.patch.title ?? prior.title } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
-            const latest = stored !== undefined
-              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
-              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+            const latest = readLatestDb(stored)
             const p = input.patch
             const restorePage = isUndo ? p.restorePage : undefined
             if (p.rowPageId !== undefined && p.rowPageId !== null) {
@@ -1896,9 +1924,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const priorStored = stored === undefined ? undefined : structuredClone(stored)
-            const latest = stored !== undefined
-              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
-              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+            const latest = readLatestDb(stored)
             // Materialize pre-deletion projected rowPageId bindings for rows being deleted so detached snapshots survive.
             const projectedLinks = resolveRowLinkByIndex(ports, page, latest.rows, stored?.unlinkedPageIds)
             const projectedRows = latest.rows.map((row, idx) =>
@@ -2022,9 +2048,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-row-duplicated', params: { title: source.title } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
-            const latest = stored !== undefined
-              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
-              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+            const latest = readLatestDb(stored)
             const index = latest.rows.findIndex(row => row.id === input.rowId)
             const liveSource = index >= 0 ? latest.rows[index]! : source
             const values = cloneDbValues(liveSource.values)
@@ -2063,9 +2087,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-views-saved', params: { title: page.title } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
-            const latest = stored !== undefined
-              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
-              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+            const latest = readLatestDb(stored)
             const rev = await saveDocDb(ports, page, actor, {
               views: input.views === undefined ? latest.views : input.views.map(cleanDbView),
               schema: input.schema === undefined ? latest.schema : input.schema.map(cleanSchemaCol),
@@ -2118,32 +2140,16 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
             const priorStored = stored === undefined ? undefined : structuredClone(stored)
-            const latest = stored !== undefined
-              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
-              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+            const latest = readLatestDb(stored)
             assertUniqueRowIds(latest.rows, added)
             const { untrashIds, stripDetachedOnlyIds } = resolveCsvUntrashIds(ports, page.id, actor.spaceId, added, isUndo)
             const importedPageIds = added.flatMap(row => row.rowPageId === undefined ? [] : [row.rowPageId])
             const nextUnlinked = withoutUnlinkedIds(stored?.unlinkedPageIds, importedPageIds)
             const nextRows = [...latest.rows, ...added]
-            const priorPageSnapshots = new Map<string, {
-              readonly lifecycle: Page['lifecycle']
-              readonly parentId: Page['parentId']
-              readonly previousParentId: Page['previousParentId']
-              readonly trashedAt: Page['trashedAt']
-              readonly updatedAt: Page['updatedAt']
-            }>()
+            const priorPageSnapshots = new Map<string, PageLifecycleSnapshot>()
             for (const id of untrashIds) {
               const priorPage = ports.space.getPage(id)
-              if (priorPage !== undefined) {
-                priorPageSnapshots.set(id, {
-                  lifecycle: priorPage.lifecycle,
-                  parentId: priorPage.parentId,
-                  previousParentId: priorPage.previousParentId,
-                  trashedAt: priorPage.trashedAt,
-                  updatedAt: priorPage.updatedAt,
-                })
-              }
+              if (priorPage !== undefined) priorPageSnapshots.set(id, capturePageLifecycleSnapshot(priorPage))
             }
             // Save restored rows BEFORE untrashing pages or deleting doc_trash snapshots so a failing
             // doc_db write leaves both the trashed pages and their detached snapshots intact.
@@ -2224,9 +2230,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-row-opened', params: { title: targetRow.title || 'Untitled' } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
-            const latest = stored !== undefined
-              ? { views: stored.views, schema: stored.schema, rows: stored.rows }
-              : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
+            const latest = readLatestDb(stored)
             const row = latest.rows.find(item => item.id === input.rowId)
             if (row === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
             if (row.rowPageId !== undefined) {
