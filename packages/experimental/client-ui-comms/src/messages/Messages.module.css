@@ -592,7 +592,7 @@
 @container (max-width: 680px) {
   .railToggle { display: inline-flex; }
   .th { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 12px; min-height: 52px; }
-  .thLead { padding-inline-end: var(--dsw-own-header-trailing, 0px); }
+  .thLead { min-height: 40px; padding-inline-end: var(--dsw-own-header-trailing, 0px); }
   .thActions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; flex-wrap: wrap; }
   .rail {
     position: absolute; inset: 0 auto 0 0; z-index: 20; width: 264px; background: var(--dsw-bg-canvas);
@@ -624,7 +624,7 @@
   .quickBar { flex-wrap: wrap; }
 }
 @container pmain (max-width: 380px) {
-  .th > .thFace { display: none; }
+  .thLead > .thFace { display: none; }
 }
 
 /* Live appearance settings: compact message display density and full-width layout. */
