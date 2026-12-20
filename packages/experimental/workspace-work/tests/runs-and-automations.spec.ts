@@ -975,7 +975,7 @@ describe('runs, schedules, and automations', () => {
         const openHealDomain = healCtx.storageDomain.open.bind(healCtx.storageDomain)
         healCtx.storageDomain.open = async (...args) => {
           const opened = await openHealDomain(...args)
-          if (args[0].name === workDomainSpec.name) healedDomain = opened
+          if (args[0].name === workDomainSpec.name) healedDomain = opened as never
           return opened
         }
         try {

@@ -178,7 +178,7 @@ export async function setup(options: SetupOptions = {}) {
   const openDomain = ctx.storageDomain.open.bind(ctx.storageDomain)
   ctx.storageDomain.open = async (...args) => {
     const opened = await openDomain(...args)
-    if (args[0].name === work.workDomainSpec.name) workDomain = opened
+    if (args[0].name === work.workDomainSpec.name) workDomain = opened as never
     return opened
   }
   try {

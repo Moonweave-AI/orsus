@@ -1338,7 +1338,7 @@ describe('SkillRegistry scoped layers', () => {
     let otherControl: { invalidate(): void } | undefined
     registerProvider(ctx, {
       name: 'race-primary',
-      list: () => (disabled ? [] : [{
+      list: async () => (disabled ? [] : [{
         name: 'race-skill', description: 'Race', source: 'race-primary', provider: 'race-primary', rank: 10,
         invocation: { modelInvocable: true, userInvocable: true }, locator: 'race',
       }]),
@@ -1349,7 +1349,7 @@ describe('SkillRegistry scoped layers', () => {
     })
     ctx.skills.registerProvider((ctl) => {
       otherControl = ctl
-      return { name: 'race-other', list: () => [], get: () => undefined }
+      return { name: 'race-other', list: async () => [], get: () => undefined }
     })
     // Populate initial complete cache.
     expect((await ctx.skills.snapshot()).skills.map(s => s.name)).toEqual(['race-skill'])
