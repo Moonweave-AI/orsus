@@ -117,6 +117,14 @@ export function readDesktopUpdateBridge(): ShellUpdateBridge | undefined {
 }
 
 /**
+ * Check whether the booted Host advertised the optional `/api/updates/status` HTTP routes.
+ * @returns `true` only when the Host injected `__ORSUS_HOST_UPDATE_STATUS__ = true`.
+ */
+export function hasHostUpdateStatusCapability(): boolean {
+  return (globalThis as { __ORSUS_HOST_UPDATE_STATUS__?: unknown }).__ORSUS_HOST_UPDATE_STATUS__ === true
+}
+
+/**
  * Owns update status subscriptions for the sidebar footer pill and Settings card.
  * Prefers the Electron preload carrier when available and optionally polls the
  * Host HTTP update status endpoint in Web/CLI environments.

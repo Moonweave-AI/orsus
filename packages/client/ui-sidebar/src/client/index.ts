@@ -55,6 +55,7 @@ import {
 } from './SidebarUpdatePill.tsx'
 import {
   ShellUpdateSource,
+  hasHostUpdateStatusCapability,
   readDesktopUpdateBridge,
   type ShellUpdateBridge,
   type ShellUpdateFailureKind,
@@ -242,9 +243,10 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.navigation', id: 'favorites', order: 5, locale: NS, inject: placesProps,
   }, FavoritesSection))
   const desktopBridge = readDesktopUpdateBridge()
+  const hostUpdateStatusEnabled = hasHostUpdateStatusCapability()
   const updateSource = new ShellUpdateSource({
     ...(desktopBridge === undefined ? {} : { bridge: desktopBridge }),
-    ...(remote === undefined ? {} : {
+    ...(remote === undefined || !hostUpdateStatusEnabled ? {} : {
       hostStatusEndpoint: '/api/updates/status',
       hostCheckEndpoint: '/api/updates/check',
     }),

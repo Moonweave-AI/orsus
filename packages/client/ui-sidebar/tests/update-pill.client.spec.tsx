@@ -236,4 +236,46 @@ describe('sidebar shell update pill', () => {
     expect(screen.getByText('45%')).toBeTruthy()
     expect(screen.getByText('2.5 MB/s')).toBeTruthy()
   })
+
+  it('skips polling /api/updates/status unless the Host advertises __ORSUS_HOST_UPDATE_STATUS__', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ phase: 'idle', currentVersion: '0.2.0', checkedAt: '2026-12-19T00:00:00Z' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const mountRemoteSidebar = async (enabled: boolean) => {
+      if (enabled) vi.stubGlobal('__ORSUS_HOST_UPDATE_STATUS__', true)
+      else vi.stubGlobal('__ORSUS_HOST_UPDATE_STATUS__', undefined)
+      const runtime = await SlotTestRuntime.create()
+      runtime.ctx.provide('shortcuts', {
+        catalog: createSnapshotStore([]),
+        registerFixed: () => () => {},
+        observeFixedInput: () => () => {},
+      } as never)
+      runtime.ctx.provide('layout', { toggleSidebar: vi.fn(), panelInfo: runtime.panelInfo })
+      runtime.ctx.provide('uiWorkspace', { startSession: vi.fn() } as never)
+      const locale = new LocaleRuntime(runtime.ctx)
+      locale.register('common', { zh: commonZh, en: commonEn })
+      runtime.ctx.provide('locale', locale)
+      runtime.slots.installLocale(locale)
+      await runtime.declare({ sidebar: { kind: 'single', scope: 'root' } })
+      await runtime.mount({ inject: [...inject], apply })
+      return runtime
+    }
+
+    const web = await mountRemoteSidebar(false)
+    try {
+      await new Promise(resolve => setTimeout(resolve, 25))
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      await web.dispose()
+    }
+
+    const desktopHost = await mountRemoteSidebar(true)
+    try {
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith('/api/updates/status', expect.objectContaining({ method: 'GET' }))
+      })
+    } finally {
+      await desktopHost.dispose()
+    }
+  })
 })

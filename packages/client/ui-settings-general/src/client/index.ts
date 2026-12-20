@@ -220,7 +220,12 @@ export function apply(ctx: ClientContext): void {
       }
     }
   }
-  if (desktopBridge === undefined || process.env.ORSUS_CLIENT_VERSION === undefined || process.env.ORSUS_CLIENT_VERSION === '') {
+  const hasHostUpdateStatusCapability = (): boolean =>
+    (globalThis as { __ORSUS_HOST_UPDATE_STATUS__?: unknown }).__ORSUS_HOST_UPDATE_STATUS__ === true
+  if (
+    hasHostUpdateStatusCapability()
+    && (desktopBridge === undefined || process.env.ORSUS_CLIENT_VERSION === undefined || process.env.ORSUS_CLIENT_VERSION === '')
+  ) {
     void pollHostUpdate('/api/updates/status', 'GET', false)
   }
   ctx.effect(() => () => {
@@ -245,7 +250,7 @@ export function apply(ctx: ClientContext): void {
       })
       return
     }
-    void pollHostUpdate('/api/updates/check', 'POST', true)
+    if (hasHostUpdateStatusCapability()) void pollHostUpdate('/api/updates/check', 'POST', true)
   }
   const updateAndRestart = (): void => {
     if (!hostUpdateLive || hostUpdateStore.getSnapshot().busy) return
