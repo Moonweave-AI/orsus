@@ -42,16 +42,24 @@ export async function apply(ctx: Context): Promise<void> {
   const controls: Pick<ResidentControlService, 'verifyEditor'> = {
     verifyEditor: () => Promise.reject(new Error('This fixture has no persona editors.')),
   }
-  ctx.provide('residentBindings', bindings)
-  ctx.provide('residentCharters', charters as ResidentCharterService)
-  ctx.provide('residents', residents as ResidentService)
-  ctx.provide('residentControls', controls as ResidentControlService)
-  const seat = new ResidentToolPolicySeat(bindings, id => ctx.sessions.get(id))
-  ctx.effect(function* () {
-    yield ctx.tools.guardBody(seat.guard)
-    yield seat.activate()
+  // Provide the resident stubs in an active child fiber so `autonomy` sees them as ACTIVE and finishes mounting
+  // before this fixture's `apply()` returns (Cordis hides services provided by a LOADING fiber).
+  await ctx.plugin({
+    name: 'autonomy-continuation-stubs',
+    inject: ['tools', 'sessions'],
+    apply(stubCtx: Context) {
+      stubCtx.provide('residentBindings', bindings)
+      stubCtx.provide('residentCharters', charters as ResidentCharterService)
+      stubCtx.provide('residents', residents as ResidentService)
+      stubCtx.provide('residentControls', controls as ResidentControlService)
+      const seat = new ResidentToolPolicySeat(bindings, id => stubCtx.sessions.get(id))
+      stubCtx.effect(function* () {
+        yield stubCtx.tools.guardBody(seat.guard)
+        yield seat.activate()
+      })
+      stubCtx.provide('residentToolPolicy', seat)
+    },
   })
-  ctx.provide('residentToolPolicy', seat)
   await ctx.plugin(humanInbox, humanInbox.Config({}))
   await ctx.plugin(autonomy, autonomy.Config({}))
   ctx.inject(['humanInbox'], (scope) => {
@@ -71,14 +79,28 @@ export async function apply(ctx: Context): Promise<void> {
   }
   ctx.effect(function* () { yield ctx.tools.register(definition) })
   let bound = false
-  ctx.on('agent/pre-step', ({ agent }, next) => {
+  ctx.on('agent/pre-step', async ({ agent }, next) => {
     const service = ctx.get('autonomy')
     const token = service?.turnToken(agent.session)
+    let markDutyTrigger = false
     if (token !== undefined && !bound) {
       bound = true
+      markDutyTrigger = true
       service?.noteInput(agent.session, token, 'internal')
       service?.applyTriggerLimits?.(agent.session, { dutyId: DutyId('heartbeat'), dutyAutonomy: 4, autonomyCap: 4, budgetCap: 1_000_000 })
     }
-    return next()
+    const decision = await next()
+    if (!markDutyTrigger || decision.kind !== 'enter') return decision
+    // Mark the simulated heartbeat prompt as a duty-trigger message so isUnattendedActivation recognizes it.
+    return {
+      ...decision,
+      messages: decision.messages.map(message =>
+        message.source.kind === 'user'
+          ? {
+            ...message,
+            source: { kind: 'duty-trigger', dutyId: DutyId('heartbeat'), eventId: 'heartbeat-1', source: 'heartbeat', trust: 'internal' },
+          }
+          : message),
+    }
   })
 }

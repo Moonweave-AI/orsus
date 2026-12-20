@@ -1503,22 +1503,28 @@ export function createA2aPeerClient(
     return a2aTaskSchema.parse(await readJsonOrThrow(res))
   }
 
+  const buildSendMessagePayload = (
+    cfg: A2aPeerConfig,
+    message: { readonly text: string; readonly contextId?: string; readonly taskId?: string },
+    opts: { readonly messageId?: string },
+  ): A2aSendMessageRequest => ({
+    ...(cfg.tenant === undefined ? {} : { tenant: cfg.tenant }),
+    message: {
+      messageId: opts.messageId ?? randomUUID(),
+      role: 'ROLE_USER',
+      parts: [{ text: message.text }],
+      ...(message.contextId === undefined ? {} : { contextId: message.contextId }),
+      ...(message.taskId === undefined ? {} : { taskId: message.taskId }),
+    },
+  })
+
   return {
     discover,
     async sendMessage(peer, message, opts): Promise<{ readonly task: A2aTask }> {
       const cfg = getPeer(peer)
       await ensureVerified(peer, opts.signal)
       const url = `${cfg.baseUrl.replace(/\/+$/u, '')}${tenantPrefix(cfg)}/message:send`
-      const payload: A2aSendMessageRequest = {
-        ...(cfg.tenant === undefined ? {} : { tenant: cfg.tenant }),
-        message: {
-          messageId: opts.messageId ?? randomUUID(),
-          role: 'ROLE_USER',
-          parts: [{ text: message.text }],
-          ...(message.contextId === undefined ? {} : { contextId: message.contextId }),
-          ...(message.taskId === undefined ? {} : { taskId: message.taskId }),
-        },
-      }
+      const payload = buildSendMessagePayload(cfg, message, opts)
       const res = await fetchFn(url, {
         method: 'POST',
         headers: headersOf(cfg),
@@ -1557,16 +1563,7 @@ export function createA2aPeerClient(
       const cfg = getPeer(peer)
       await ensureVerified(peer, opts.signal)
       const url = `${cfg.baseUrl.replace(/\/+$/u, '')}${tenantPrefix(cfg)}/message:stream`
-      const payload: A2aSendMessageRequest = {
-        ...(cfg.tenant === undefined ? {} : { tenant: cfg.tenant }),
-        message: {
-          messageId: opts.messageId ?? randomUUID(),
-          role: 'ROLE_USER',
-          parts: [{ text: message.text }],
-          ...(message.contextId === undefined ? {} : { contextId: message.contextId }),
-          ...(message.taskId === undefined ? {} : { taskId: message.taskId }),
-        },
-      }
+      const payload = buildSendMessagePayload(cfg, message, opts)
       const res = await fetchFn(url, {
         method: 'POST',
         headers: headersOf(cfg, 'text/event-stream'),

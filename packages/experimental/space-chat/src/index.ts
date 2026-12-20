@@ -9,7 +9,7 @@ import z from '@moonweaveai/schemastery'
 import { systemClock, type Clock } from '@moonweaveai/orsus-util-time'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import type {} from '@moonweaveai/orsus-experimental-resident'
-import { DEFAULT_MAX_HOP } from '@moonweaveai/orsus-experimental-agent-bus'
+import { createOrderedRetryQueue, DEFAULT_MAX_HOP } from '@moonweaveai/orsus-experimental-agent-bus'
 import type {} from '@moonweaveai/orsus-experimental-duty'
 import type {} from '@moonweaveai/orsus-space'
 import type { BusEnvelope } from './types.ts'
@@ -122,52 +122,19 @@ export function createOrderedProjectionWatcher(
   report: (error: unknown) => void,
   maxGaps = MAX_RETAINED_PROJECTION_GAPS,
 ): OrderedProjectionWatcher {
-  const tails = new Map<string, Promise<void>>()
-  const retained: EnvelopeProjectionGap[] = []
-  const recordGap = (gap: EnvelopeProjectionGap): void => {
-    retained.push(gap)
-    if (retained.length > maxGaps) retained.shift()
-  }
-  const runOne = async (envelope: BusEnvelope): Promise<void> => {
-    try {
-      await project(envelope)
-    } catch (error: unknown) {
-      recordGap({ envelope, error })
-      report(error)
-    }
-  }
+  const queue = createOrderedRetryQueue<BusEnvelope, EnvelopeProjectionGap>(
+    project,
+    (envelope, error) => ({ envelope, error }),
+    gap => gap.envelope,
+    report,
+    maxGaps,
+  )
   return {
-    enqueue(envelope) {
-      const key = String(envelope.threadId)
-      const prev = tails.get(key) ?? Promise.resolve()
-      const next = prev.then(() => runOne(envelope))
-      tails.set(key, next)
-      void next.finally(() => {
-        if (tails.get(key) === next) tails.delete(key)
-      })
-    },
-    gaps: () => [...retained],
-    async replayGaps(): Promise<number> {
-      const snapshot = retained.splice(0, retained.length)
-      let replayed = 0
-      for (const gap of snapshot) {
-        try {
-          await project(gap.envelope)
-          replayed += 1
-        } catch (error: unknown) {
-          recordGap({ envelope: gap.envelope, error })
-          report(error)
-        }
-      }
-      return replayed
-    },
-    async drain(): Promise<void> {
-      await Promise.allSettled([...tails.values()])
-    },
-    clear(): void {
-      tails.clear()
-      retained.length = 0
-    },
+    enqueue: (envelope) => { queue.enqueue(String(envelope.threadId), envelope) },
+    gaps: () => queue.gaps(),
+    replayGaps: () => queue.replayGaps(),
+    drain: () => queue.drain(),
+    clear: () => { queue.clear() },
   }
 }
 
