@@ -281,6 +281,17 @@ body,
   --dsw-cat-amber: #f59e0b;
   --dsw-cat-rose: #f43f5e;
   --dsw-cat-sky: #0ea5e9;
+  --dsw-cat-indigo: #6366f1;
+  --dsw-cat-indigo-tint: #ecedfd;
+  --dsw-cat-indigo-text: #575ad4;
+  --dsw-cat-violet-text: #784fd4;
+  --dsw-cat-sky-tint: #e2f4fc;
+  --dsw-cat-sky-text: #0a73a3;
+  --dsw-cat-teal: #14b8a6;
+  --dsw-cat-amber-tint: #fef3e2;
+  --dsw-cat-amber-text: #935f07;
+  --dsw-cat-slate: #64748b;
+  --dsw-ring: color-mix(in srgb, var(--dsw-accent) 70%, transparent);
 
   /* Interaction and line roles aligned with Design Lab v7 light palette. */
   --dsw-state-hover: #e7eafb;
@@ -350,6 +361,17 @@ body[data-ds-dark-theme],
   --dsw-info-bg: rgb(161 201 255 / 12%);
   --dsw-info-border: rgb(161 201 255 / 40%);
   --dsw-info-dot: #81aee8;
+  --dsw-cat-indigo: #6366f1;
+  --dsw-cat-indigo-tint: #1e1f37;
+  --dsw-cat-indigo-text: #7c7ef3;
+  --dsw-cat-violet-text: #9b73f7;
+  --dsw-cat-sky-tint: #112935;
+  --dsw-cat-sky-text: #0ea5e9;
+  --dsw-cat-teal: #14b8a6;
+  --dsw-cat-amber-tint: #352812;
+  --dsw-cat-amber-text: #f59e0b;
+  --dsw-cat-slate: #64748b;
+  --dsw-ring: color-mix(in srgb, var(--dsw-accent-text) 70%, transparent);
 
   --dsw-state-hover: #212532;
   --dsw-state-selected: #2a2e3a;

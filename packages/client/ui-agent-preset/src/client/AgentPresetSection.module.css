@@ -22,7 +22,7 @@
 .presetSheet { --dsw-sheet-w: 480px; }
 .presetSheet > [data-dialog-trail] { display: none; }
 .authoringForm { display: flex; flex-direction: column; gap: 14px; }
-.authoringForm label { display: flex; flex-direction: column; gap: 6px; font: var(--dsx-type-ui); }
+.authoringForm label { display: flex; flex-direction: column; gap: 6px; font: var(--dsw-type-label); }
 .authoringForm textarea {
   padding: 8px;
   border: var(--dsw-border-width) solid var(--dsw-border-subtle);
@@ -32,7 +32,7 @@
   background: var(--dsw-field);
   font: inherit;
 }
-.authoringForm p { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsx-type-meta); }
+.authoringForm p { margin: 0; color: var(--dsw-alias-label-secondary); font: var(--dsw-type-caption); }
 .tools {
   border: 0;
   padding: 0;
@@ -42,7 +42,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.tools legend { padding: 0 0 8px; font: var(--dsx-type-ui); }
+.tools legend { padding: 0 0 8px; font: var(--dsw-type-label); }
 .tools label { flex-direction: row; align-items: center; }
 .tools input { margin: 0; accent-color: var(--dsw-alias-state-business-primary); }
 .tools p { grid-column: 1 / -1; }
@@ -99,7 +99,7 @@
    has no alias-layer name). */
 .cardActive {
   background: var(--dsw-bg-raised);
-  border-color: var(--dsx-accent-fill);
+  border-color: var(--dsw-accent);
 }
 
 /* Mode selection is off, not the preset itself: mute only the selectable
@@ -368,8 +368,8 @@
   line-height: 1.5;
   white-space: pre;
   tab-size: 2;
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  --dsw-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsw-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .error {
@@ -433,19 +433,19 @@
   width: 36px;
   height: 36px;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsx-cat-sky-tint);
-  color: var(--dsx-cat-sky-text);
-  font: var(--dsx-type-card);
+  background: var(--dsw-cat-sky-tint);
+  color: var(--dsw-cat-sky-text);
+  font: var(--dsw-type-body-strong);
 }
 
 .cardActive .presetMark {
-  background: var(--dsx-cat-amber-tint);
-  color: var(--dsx-cat-amber-text);
+  background: var(--dsw-cat-amber-tint);
+  color: var(--dsw-cat-amber-text);
 }
 
 .section[data-full-page] .cardDesc { grid-column: 2; -webkit-line-clamp: 2; }
 
-.section[data-full-page] .cardName { font: var(--dsx-type-ui); }
+.section[data-full-page] .cardName { font: var(--dsw-type-label); }
 .section[data-full-page] .cardFoot { border: 0; padding: 4px 0 4px 12px; }
 @media (max-width: 560px) {
   .section[data-full-page] .card { flex-direction: column; align-items: stretch; }

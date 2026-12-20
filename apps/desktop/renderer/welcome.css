@@ -94,9 +94,9 @@ body {
 }
 .brand-inbox { top: 6px; left: 0; width: min(300px, 78%); }
 .brand-inbox strong, .brand-progress strong { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.brand-inbox strong svg { color: var(--dsx-cat-amber-text); }
+.brand-inbox strong svg { color: var(--dsw-cat-amber-text); }
 .brand-inbox > span { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; background: var(--dsw-bg-sunken); color: var(--dsw-text-2); font-size: 12px; }
-.brand-inbox > span::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsx-cat-amber-text); }
+.brand-inbox > span::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-cat-amber-text); }
 .brand-inbox > span + span::before { background: var(--dsw-accent); }
 .brand-progress { top: 128px; right: 0; width: min(270px, 72%); }
 .brand-progress-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--dsw-accent) 68%, var(--dsw-bg-sunken) 68%); }
@@ -152,7 +152,7 @@ button {
 }
 button:disabled { opacity: 0.5; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible {
-  outline: 2px solid var(--dsx-ring);
+  outline: 2px solid var(--dsw-ring);
   outline-offset: 2px;
 }
 .actions button:not(.choice) {
@@ -185,7 +185,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .choice.accent { background: var(--dsw-accent-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-accent) 30%, transparent); }
 .choice > svg:first-child { justify-self: center; color: var(--dsw-accent-text); }
 .choice:nth-child(2) > svg:first-child { color: var(--dsw-success-fg); }
-.choice:nth-child(3) > svg:first-child { color: var(--dsx-cat-amber-text); }
+.choice:nth-child(3) > svg:first-child { color: var(--dsw-cat-amber-text); }
 .choice > svg:last-child { color: var(--dsw-text-3); }
 .choice strong, .choice small { display: block; }
 .choice strong { font-size: 14px; line-height: 20px; font-weight: 500; }
@@ -249,7 +249,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 .account-mode button { min-height: 28px; border-radius: var(--dsw-radius-6); color: var(--dsw-text-2); font-size: 13px; font-weight: 500; }
 .account-mode button:hover { color: var(--dsw-text-1); }
-.account-mode [aria-pressed='true'] { background: var(--dsw-bg-raised); color: var(--dsw-text-1); box-shadow: 0 0 0 1px var(--dsw-border-subtle), 0 1px 2px rgb(var(--dsx-shadow-rgb) / 12%); }
+.account-mode [aria-pressed='true'] { background: var(--dsw-bg-raised); color: var(--dsw-text-1); box-shadow: 0 0 0 1px var(--dsw-border-subtle), 0 1px 2px rgb(var(--dsw-shadow-rgb) / 12%); }
 .providers { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .provider { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; border-radius: var(--dsw-radius-8); box-shadow: 0 0 0 1px var(--dsw-border-default); font-weight: 500; }
 .provider svg { width: 16px; height: 16px; flex: none; }

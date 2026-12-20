@@ -107,7 +107,7 @@ body {
   --dsx-text-2: var(--dsw-text-2);
   --dsx-text-3: var(--dsw-text-3);
   --dsx-disabled: var(--dsw-text-disabled);
-  --dsx-ring: color-mix(in srgb, var(--dsw-accent) 70%, transparent);
+  --dsx-ring: var(--dsw-ring);
   --dsx-ring-stroke: var(--dsw-accent);
   --dsx-ring-halo: color-mix(in srgb, var(--dsw-accent) 25%, transparent);
   --dsx-focus: 0 0 0 1px var(--dsx-ring-stroke), 0 0 0 4px var(--dsx-ring-halo);
@@ -312,7 +312,7 @@ body {
 body[data-ds-dark-theme] {
   --dsx-ink-rgb: 255 255 255;
   --dsx-control-outline: rgb(255 255 255 / 42%);
-  --dsx-ring: color-mix(in srgb, var(--dsw-accent-text) 70%, transparent);
+  --dsx-ring: var(--dsw-ring);
   --dsx-ring-stroke: var(--dsw-accent-text);
   --dsx-ring-halo: color-mix(in srgb, var(--dsw-accent-text) 32%, transparent);
 
@@ -519,25 +519,25 @@ html[data-platform='darwin'] body[data-ds-dark-theme] {
 
 /* Categorical palette (projects, Spaces, chart series, tags) and avatar gradients. */
 body {
-  --dsx-cat-indigo: #6366f1;
-  --dsx-cat-indigo-tint: #ecedfd;
-  --dsx-cat-indigo-text: #575ad4;
+  --dsx-cat-indigo: var(--dsw-cat-indigo);
+  --dsx-cat-indigo-tint: var(--dsw-cat-indigo-tint);
+  --dsx-cat-indigo-text: var(--dsw-cat-indigo-text);
   --dsx-cat-indigo-ring: rgb(99 102 241 / 22%);
   --dsx-avatar-indigo: linear-gradient(135deg, #ddddfc 0%, #e5dbfd 100%);
   --dsx-avatar-indigo-text: #5154c6;
   --dsx-cat-violet: #8b5cf6;
   --dsx-cat-violet-tint: #f1ebfe;
-  --dsx-cat-violet-text: #784fd4;
+  --dsx-cat-violet-text: var(--dsw-cat-violet-text);
   --dsx-cat-violet-ring: rgb(139 92 246 / 22%);
   --dsx-avatar-violet: linear-gradient(135deg, #e5dbfd 0%, #caebfa 100%);
   --dsx-avatar-violet-text: #6f4ac5;
   --dsx-cat-sky: #0ea5e9;
-  --dsx-cat-sky-tint: #e2f4fc;
-  --dsx-cat-sky-text: #0a73a3;
+  --dsx-cat-sky-tint: var(--dsw-cat-sky-tint);
+  --dsx-cat-sky-text: var(--dsw-cat-sky-text);
   --dsx-cat-sky-ring: rgb(14 165 233 / 22%);
   --dsx-avatar-sky: linear-gradient(135deg, #caebfa 0%, #cbefeb 100%);
   --dsx-avatar-sky-text: #096a95;
-  --dsx-cat-teal: #14b8a6;
+  --dsx-cat-teal: var(--dsw-cat-teal);
   --dsx-cat-teal-tint: #e3f6f4;
   --dsx-cat-teal-text: #0d796e;
   --dsx-cat-teal-ring: rgb(20 184 166 / 22%);
@@ -549,9 +549,9 @@ body {
   --dsx-cat-emerald-ring: rgb(16 185 129 / 22%);
   --dsx-avatar-emerald: linear-gradient(135deg, #caf0e3 0%, #fdeac9 100%);
   --dsx-avatar-emerald-text: #0a7350;
-  --dsx-cat-amber: #f59e0b;
-  --dsx-cat-amber-tint: #fef3e2;
-  --dsx-cat-amber-text: #935f07;
+  --dsx-cat-amber: var(--dsw-cat-amber);
+  --dsx-cat-amber-tint: var(--dsw-cat-amber-tint);
+  --dsx-cat-amber-text: var(--dsw-cat-amber-text);
   --dsx-cat-amber-ring: rgb(245 158 11 / 22%);
   --dsx-avatar-amber: linear-gradient(135deg, #fdeac9 0%, #fee0cc 100%);
   --dsx-avatar-amber-text: #895806;
@@ -573,7 +573,7 @@ body {
   --dsx-cat-fuchsia-ring: rgb(217 70 239 / 22%);
   --dsx-avatar-fuchsia: linear-gradient(135deg, #f7d6fb 0%, #dde0e5 100%);
   --dsx-avatar-fuchsia-text: #9831a7;
-  --dsx-cat-slate: #64748b;
+  --dsx-cat-slate: var(--dsw-cat-slate);
   --dsx-cat-slate-tint: #eceef1;
   --dsx-cat-slate-text: #5c6b80;
   --dsx-cat-slate-ring: rgb(100 116 139 / 22%);
@@ -582,25 +582,25 @@ body {
 }
 
 body[data-ds-dark-theme] {
-  --dsx-cat-indigo: #6366f1;
-  --dsx-cat-indigo-tint: #1e1f37;
-  --dsx-cat-indigo-text: #7c7ef3;
+  --dsx-cat-indigo: var(--dsw-cat-indigo);
+  --dsx-cat-indigo-tint: var(--dsw-cat-indigo-tint);
+  --dsx-cat-indigo-text: var(--dsw-cat-indigo-text);
   --dsx-cat-indigo-ring: rgb(99 102 241 / 34%);
   --dsx-avatar-indigo: linear-gradient(135deg, #2a2b56 0%, #362857 100%);
   --dsx-avatar-indigo-text: #8f91f5;
   --dsx-cat-violet: #8b5cf6;
   --dsx-cat-violet-tint: #251d37;
-  --dsx-cat-violet-text: #9b73f7;
+  --dsx-cat-violet-text: var(--dsw-cat-violet-text);
   --dsx-cat-violet-ring: rgb(139 92 246 / 34%);
   --dsx-avatar-violet: linear-gradient(135deg, #362857 0%, #103d53 100%);
   --dsx-avatar-violet-text: #b293f9;
   --dsx-cat-sky: #0ea5e9;
-  --dsx-cat-sky-tint: #112935;
-  --dsx-cat-sky-text: #0ea5e9;
+  --dsx-cat-sky-tint: var(--dsw-cat-sky-tint);
+  --dsx-cat-sky-text: var(--dsw-cat-sky-text);
   --dsx-cat-sky-ring: rgb(14 165 233 / 34%);
   --dsx-avatar-sky: linear-gradient(135deg, #103d53 0%, #12433f 100%);
   --dsx-avatar-sky-text: #35b3ed;
-  --dsx-cat-teal: #14b8a6;
+  --dsx-cat-teal: var(--dsw-cat-teal);
   --dsx-cat-teal-tint: #112c2b;
   --dsx-cat-teal-text: #14b8a6;
   --dsx-cat-teal-ring: rgb(20 184 166 / 34%);
@@ -612,9 +612,9 @@ body[data-ds-dark-theme] {
   --dsx-cat-emerald-ring: rgb(16 185 129 / 34%);
   --dsx-avatar-emerald: linear-gradient(135deg, #114334 0%, #553b11 100%);
   --dsx-avatar-emerald-text: #31c393;
-  --dsx-cat-amber: #f59e0b;
-  --dsx-cat-amber-tint: #352812;
-  --dsx-cat-amber-text: #f59e0b;
+  --dsx-cat-amber: var(--dsw-cat-amber);
+  --dsx-cat-amber-tint: var(--dsw-cat-amber-tint);
+  --dsx-cat-amber-text: var(--dsw-cat-amber-text);
   --dsx-cat-amber-ring: rgb(245 158 11 / 34%);
   --dsx-avatar-amber: linear-gradient(135deg, #553b11 0%, #572e14 100%);
   --dsx-avatar-amber-text: #f59e0b;
@@ -636,7 +636,7 @@ body[data-ds-dark-theme] {
   --dsx-cat-fuchsia-ring: rgb(217 70 239 / 34%);
   --dsx-avatar-fuchsia: linear-gradient(135deg, #4d2155 0%, #2a2f37 100%);
   --dsx-avatar-fuchsia-text: #e16ff3;
-  --dsx-cat-slate: #64748b;
+  --dsx-cat-slate: var(--dsw-cat-slate);
   --dsx-cat-slate-tint: #1e2126;
   --dsx-cat-slate-text: #7d8a9e;
   --dsx-cat-slate-ring: rgb(100 116 139 / 34%);
