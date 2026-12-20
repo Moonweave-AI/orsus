@@ -363,7 +363,7 @@ body[data-accent='violet'] {
 body[data-accent='violet'][data-ds-dark-theme] {
   --dsw-accent-text: #c2a5ff;
   --dsw-accent: #7c4de0;
-  --dsw-accent-hover: #8c60e8;
+  --dsw-accent-hover: #6e3fd4;
   --dsw-accent-soft: rgb(124 77 224 / 18%);
   --dsw-ring: rgb(194 165 255 / 70%);
   --dsw-ring-stroke: rgb(194 165 255);
