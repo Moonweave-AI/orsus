@@ -477,6 +477,18 @@ function parseDisabledListStrict(raw: string, path: string): Set<string> {
   return out
 }
 
+function readDisabledSkillOverridesStrict(orsusHome?: string): Set<string> {
+  const path = disabledOverridesPath(orsusHome)
+  let raw: string
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch (error: unknown) {
+    if (isEnoentError(error)) return new Set<string>()
+    throw error
+  }
+  return parseDisabledListStrict(raw, path)
+}
+
 /**
  * Read and strictly validate `$ORSUS_HOME/skills/.disabled.json` in one operation so callers distinguish true
  * `ENOENT` absence from `EACCES`/`ENOTDIR`/`EIO` failures without an `existsSync` TOCTOU window.
@@ -1067,9 +1079,19 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     const skills = ctx.get('skills')
     if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) return
     if (isBuiltinOverride(id, row)) return
-    const meta = getMeta(spaceId, id)
-    const fullBody = resolveFullBody(id, row, meta)
     const skillName = slug(row.name[1])
+    let disabled: Set<string>
+    try {
+      disabled = readDisabledSkillOverridesStrict()
+    } catch (_disabledReadErr: unknown) {
+      // Fail closed when disabled overrides are unreadable or corrupt so quarantined skills cannot republish.
+      return
+    }
+    if (disabled.has(id) || disabled.has(skillName)) return
+    const meta = getMeta(spaceId, id)
+    // File-backed skills fail closed when their canonical SKILL.md is absent so unresolved rollbacks never serve row.body.
+    if (row.requiresManifest === true && readDiskRecordForSkill(id, meta?.filePath) === undefined) return
+    const fullBody = resolveFullBody(id, row, meta)
     const metadata: Record<string, string> = {
       ...(meta?.category === undefined ? {} : { category: meta.category }),
       ...(meta?.source === undefined ? {} : { source: meta.source }),
@@ -1226,6 +1248,7 @@ function registerSkillActions(
     const storedRow: SkillRecord = row.body.length > KV_SKILL_BODY_MAX
       ? { ...row, body: row.body.slice(0, KV_SKILL_BODY_MAX) }
       : row
+    let persistedRow: SkillRecord = storedRow
     const active = storedRow.on && storedRow.draft !== true && storedRow.trashed !== true
     const skillNameSlug = slug(storedRow.name[1])
     const overrideKey = options.builtinOverride === true ? id : skillNameSlug
@@ -1376,15 +1399,16 @@ function registerSkillActions(
       })
       emitSkillFilesystemReload(ctx, written.path)
       emitSkillFilesystemReload(ctx, disabledFile)
+      persistedRow = { ...storedRow, requiresManifest: true }
     }
 
-    await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), storedRow.spaceId).put(id, storedRow) })
-    await bump(domain, storedRow.spaceId, SKILL_KIND, id)
-    registrar.sync(storedRow.spaceId, id)
+    await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), persistedRow.spaceId).put(id, persistedRow) })
+    await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
+    registrar.sync(persistedRow.spaceId, id)
     if (catalog !== undefined) await catalog.refresh()
     return {
       value: id,
-      patches: [putPatch(SKILL_KIND, registrar.entityOf(storedRow.spaceId, id, storedRow)), ...extraPatches],
+      patches: [putPatch(SKILL_KIND, registrar.entityOf(persistedRow.spaceId, id, persistedRow)), ...extraPatches],
     }
   }
   const mutate = (

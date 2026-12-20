@@ -2193,6 +2193,17 @@ async function installNormalizedSkills(
             }
           } catch (dbErr: unknown) {
             storageError = dbErr
+            // Best-effort quarantine in .disabled.json when SQLite UPDATE/DELETE failed so remounts stay fail-closed.
+            if (!(overrideErr !== undefined && item.priorDisabled)) {
+              try {
+                await writeDisabledSkillOverride(plan.slug, true, orsusHome)
+              } catch (quarantineErr: unknown) {
+                storageError = new Error(
+                  `${formatUnknownError(dbErr)}; quarantine failed: ${formatUnknownError(quarantineErr)}`,
+                  { cause: dbErr },
+                )
+              }
+            }
           } finally {
             // Replace transient metadata hints completely so rejected source/digest/version fields never survive rollback.
             skillRegistrar.clearMeta(actor.spaceId, plan.slug)
@@ -2259,6 +2270,7 @@ async function installNormalizedSkills(
       from: plan.source.slice(0, 200),
       on: true,
       agents,
+      requiresManifest: true,
       updatedAt: Date.now(),
       by: actor.id,
     }
@@ -2538,6 +2550,14 @@ export function registerExtensionNormalizer(
         }
       } catch (error: unknown) {
         txError = error
+        try {
+          await writeDisabledSkillOverride(skillId, true, options.orsusHome)
+        } catch (quarantineErr: unknown) {
+          txError = new Error(
+            `${formatUnknownError(error)}; quarantine failed: ${formatUnknownError(quarantineErr)}`,
+            { cause: error },
+          )
+        }
       }
       // Always clear hints and unregister/refresh fail-closed even when DB write or bump throws.
       skillRegistrar.clearMeta(spaceId, skillId)

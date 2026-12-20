@@ -156,6 +156,8 @@ export const skillSchema = z.object({
   draft: z.boolean().optional(),
   agents: z.array(z.string().min(1)),
   trashed: z.boolean().optional(),
+  /** True when backed by a canonical `SKILL.md` manifest; missing manifests fail closed instead of serving `row.body`. */
+  requiresManifest: z.boolean().optional(),
   updatedAt: z.number().int().nonnegative(),
   by: z.string().min(1),
 })
