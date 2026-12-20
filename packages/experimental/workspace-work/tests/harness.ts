@@ -44,6 +44,8 @@ function createMemoryAutomations(): AutomationsServicePort {
         enabled: input.enabled ?? false,
         revision: 1,
         ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
+        ...(input.project === undefined ? {} : { project: input.project }),
+        ...(input.notify === undefined ? {} : { notify: input.notify }),
         createdAt: now,
         updatedAt: now,
       }
@@ -52,14 +54,25 @@ function createMemoryAutomations(): AutomationsServicePort {
     },
     update(id, patch) {
       const before = requireRule(id)
+      const { project: priorProject, notify: priorNotify, ...rest } = before
       const next: HostAutomationRuleView = {
-        ...before,
+        ...rest,
         ...(patch.name === undefined ? {} : { name: patch.name }),
         ...(patch.trigger === undefined ? {} : { trigger: patch.trigger }),
         ...(patch.conditions === undefined ? {} : { conditions: patch.conditions }),
         ...(patch.actions === undefined ? {} : { actions: [...patch.actions] }),
         ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
         ...(patch.overlap === undefined ? {} : { overlap: patch.overlap }),
+        ...(patch.project === null
+          ? {}
+          : patch.project === undefined
+            ? (priorProject === undefined ? {} : { project: priorProject })
+            : { project: patch.project }),
+        ...(patch.notify === null
+          ? {}
+          : patch.notify === undefined
+            ? (priorNotify === undefined ? {} : { notify: priorNotify })
+            : { notify: patch.notify }),
         revision: before.revision + 1,
         updatedAt: Date.now(),
       }

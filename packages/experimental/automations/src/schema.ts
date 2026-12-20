@@ -142,6 +142,8 @@ export const ruleSchema: z.ZodType<AutomationRule> = z.object({
   externalApproval: approval.optional(),
   binding: bindingSchema.optional(),
   overlap: z.enum(OVERLAP_POLICIES).optional(),
+  project: name.optional(),
+  notify: z.boolean().optional(),
   createdAt: epochMs,
   updatedAt: epochMs,
 }).strict()

@@ -213,6 +213,10 @@ export interface AutomationRule {
   readonly binding?: AutomationBinding | undefined
   /** Overlap policy. Absent means `queue`. */
   readonly overlap?: OverlapPolicy | undefined
+  /** Optional linked project id stored with the rule. */
+  readonly project?: string | undefined
+  /** Whether to alert on failure (absent defaults to `true` in workspace views). */
+  readonly notify?: boolean | undefined
   /** Epoch milliseconds. */
   readonly createdAt: number
   /** Epoch milliseconds. */
@@ -239,6 +243,10 @@ export interface NewAutomationRule {
   readonly binding?: AutomationBinding | undefined
   /** Overlap policy; defaults to `allow`. */
   readonly overlap?: OverlapPolicy | undefined
+  /** Optional linked project id stored with the rule. */
+  readonly project?: string | undefined
+  /** Whether to alert on failure; absent defaults to `true` in workspace views. */
+  readonly notify?: boolean | undefined
 }
 
 /** Fields of a rule that {@link AutomationsService.update} replaces. `scopePage` and `authorizer` never change. */
@@ -252,6 +260,10 @@ export interface AutomationRulePatch {
   readonly binding?: AutomationBinding | null | undefined
   /** Replaces the overlap policy; undefined keeps it. */
   readonly overlap?: OverlapPolicy | undefined
+  /** `null` removes the stored project link; undefined keeps it. */
+  readonly project?: string | null | undefined
+  /** `null` resets notification preference to default (absent); undefined keeps it. */
+  readonly notify?: boolean | null | undefined
 }
 
 /** Who changes a rule and whether they approve its external actions. */

@@ -21,7 +21,7 @@ import {
 import { adaptLegacyTrigger, isLegacyId } from './legacy.ts'
 import type { PendingExternal, ruleDomainSpec, runDomainSpec } from './schema.ts'
 import { firesBetween } from './next-fire.ts'
-import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, OVERLAP_POLICIES, TRIGGER_KINDS } from './types.ts'
+import { AutomationId, AutomationRunId, EXTERNAL_ACTION_KINDS, MAX_NAME_CHARS, OVERLAP_POLICIES, TRIGGER_KINDS } from './types.ts'
 import type {
   ActionReceipt, AutomationAction, AutomationApprovalAuthority,
   AutomationEditor, AutomationEvent, AutomationProposalDecision, AutomationProposalId,
@@ -110,6 +110,8 @@ function alertCause(diagnostics: string): string {
 }
 
 const overlapSchema = z.enum(OVERLAP_POLICIES)
+const projectSchema = z.string().min(1).max(MAX_NAME_CHARS).refine(value => value.trim().length > 0, 'project must not be blank')
+const notifySchema = z.boolean()
 
 /** The stored overlap field after a create or an update; undefined keeps the stored policy. */
 function overlapField(next: OverlapPolicy | undefined, stored?: OverlapPolicy): { readonly overlap?: OverlapPolicy } {
@@ -117,6 +119,24 @@ function overlapField(next: OverlapPolicy | undefined, stored?: OverlapPolicy): 
   const parsed = overlapSchema.safeParse(next)
   if (!parsed.success) throw new AutomationInvalid(`overlap must be one of ${OVERLAP_POLICIES.join(', ')}`)
   return { overlap: parsed.data }
+}
+
+/** The stored project field after a create or an update; null clears it, undefined keeps the stored value. */
+function projectField(next: string | null | undefined, stored?: string): { readonly project?: string } {
+  if (next === null) return {}
+  if (next === undefined) return stored === undefined ? {} : { project: stored }
+  const parsed = projectSchema.safeParse(next)
+  if (!parsed.success) throw new AutomationInvalid(`project must be a non-blank string up to ${MAX_NAME_CHARS} characters`)
+  return { project: parsed.data }
+}
+
+/** The stored notify field after a create or an update; null clears it, undefined keeps the stored value. */
+function notifyField(next: boolean | null | undefined, stored?: boolean): { readonly notify?: boolean } {
+  if (next === null) return {}
+  if (next === undefined) return stored === undefined ? {} : { notify: stored }
+  const parsed = notifySchema.safeParse(next)
+  if (!parsed.success) throw new AutomationInvalid('notify must be a boolean')
+  return { notify: parsed.data }
 }
 
 /** Most fires one tick hands to the engine for one rule, so a long timer stall cannot flood it. */
@@ -245,6 +265,8 @@ export class AutomationsEngine implements AutomationsService {
       ...body,
       ...bindingField(input.binding),
       ...overlapField(input.overlap),
+      ...projectField(input.project),
+      ...notifyField(input.notify),
       enabled: input.enabled ?? false,
       revision: 1,
       ...(editor.approveExternal === true && digest !== undefined ? { externalApproval: { digest, by: editor.principal, at: now } } : {}),
@@ -322,10 +344,12 @@ export class AutomationsEngine implements AutomationsService {
     const now = this.now()
     const kept = current.externalApproval !== undefined && current.externalApproval.digest === digest ? current.externalApproval : undefined
     const approval = editor.approveExternal === true && digest !== undefined ? { digest, by: editor.principal, at: now } : kept
-    const { externalApproval: _dropped, binding, overlap, ...rest } = current
+    const { externalApproval: _dropped, binding, overlap, project, notify, ...rest } = current
     const next: AutomationRule = {
       ...bindingField(patch.binding, binding),
       ...overlapField(patch.overlap, overlap),
+      ...projectField(patch.project, project),
+      ...notifyField(patch.notify, notify),
       ...rest, ...body, enabled: patch.enabled ?? current.enabled, revision: current.revision + 1, updatedAt: now,
       ...(approval === undefined ? {} : { externalApproval: approval }),
     }

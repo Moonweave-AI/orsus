@@ -38,6 +38,8 @@ export interface HostAutomationRuleView {
   readonly enabled: boolean
   readonly revision: number
   readonly overlap?: string | undefined
+  readonly project?: string | undefined
+  readonly notify?: boolean | undefined
   readonly createdAt: number
   readonly updatedAt: number
 }
@@ -78,6 +80,8 @@ export interface AutomationsServicePort {
       readonly actions: readonly Record<string, unknown>[]
       readonly enabled?: boolean | undefined
       readonly overlap?: string | undefined
+      readonly project?: string | undefined
+      readonly notify?: boolean | undefined
     },
     editor: { readonly principal: string; readonly approveExternal?: boolean | undefined },
   ): Promise<HostAutomationRuleView>
@@ -90,6 +94,8 @@ export interface AutomationsServicePort {
       readonly actions?: readonly Record<string, unknown>[] | undefined
       readonly enabled?: boolean | undefined
       readonly overlap?: string | undefined
+      readonly project?: string | null | undefined
+      readonly notify?: boolean | null | undefined
     },
     editor: { readonly principal: string; readonly approveExternal?: boolean | undefined },
     expectedRevision?: number,
@@ -398,9 +404,7 @@ function mapHostRuns(runs: readonly HostAutomationRun[]): RunLogRecord[] {
 
 interface RuleUiMeta {
   readonly owner?: string | undefined
-  readonly project?: string | undefined
   readonly instruction?: string | undefined
-  readonly notify?: boolean | undefined
   readonly cadence?: string | undefined
 }
 
@@ -447,11 +451,11 @@ function ruleToEntity(
     title,
     owner,
     overlap,
-    notify: meta?.notify ?? true,
+    notify: rule.notify ?? true,
     triggerSpec: toJson(rule.trigger),
     actions: toJson(rule.actions),
     history: toJson(mapHostRuns(runs)),
-    ...(meta?.project === undefined ? {} : { project: meta.project }),
+    ...(rule.project === undefined ? {} : { project: rule.project }),
     ...(instruction === undefined ? {} : { instruction }),
     ...(isSchedule
       ? { every: summary, paused: !rule.enabled }
@@ -614,11 +618,12 @@ export function registerAutomations(
             actions,
             enabled: spec.enabled,
             overlap: input.overlap ?? 'skip',
+            ...(input.project === undefined ? {} : { project: input.project }),
+            notify: input.notify ?? true,
           }, editorOptions(actor, actions, input.approveExternal))
           minted.id = rule.id
           metaByRule.set(rule.id, {
-            owner: input.owner, project: input.project, instruction: input.instruction,
-            notify: input.notify ?? true, cadence: spec.cadence,
+            owner: input.owner, instruction: input.instruction, cadence: spec.cadence,
           })
           return putOutcome(kind, rule, [])
         } catch (error: unknown) {
@@ -669,13 +674,13 @@ export function registerAutomations(
             ...(patch.conditions === undefined ? {} : { conditions: patch.conditions }),
             ...(nextActions === undefined ? {} : { actions: nextActions }),
             ...(patch.overlap === undefined || patch.overlap === null ? {} : { overlap: patch.overlap }),
+            ...(patch.project === undefined ? {} : { project: patch.project }),
+            ...(patch.notify === undefined ? {} : { notify: patch.notify }),
           }, editorOptions(actor, nextActions ?? before.actions, patch.approveExternal), before.revision)
           metaByRule.set(before.id, {
             ...priorMeta,
             ...(patch.owner === undefined ? {} : { owner: patch.owner }),
-            ...(patch.project === undefined ? {} : { project: patch.project ?? undefined }),
             ...(patch.instruction === undefined ? {} : { instruction: patch.instruction ?? undefined }),
-            ...(patch.notify === undefined ? {} : { notify: patch.notify ?? undefined }),
             ...(trigger.input === undefined ? {} : { cadence: trigger.input }),
           })
           return putOutcome(kind, updated, hostRuns(engine, updated))
