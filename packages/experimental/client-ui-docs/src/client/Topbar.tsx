@@ -3,7 +3,7 @@
  * save state, outline, source mode, comments, Share, and the page menu.
  * Every non-database document (including legacy `folder` docs) exposes full page controls.
  */
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { Code2, FileText, ListTree, MessageSquare, MoreHorizontal, Share2 } from 'lucide-react'
 import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
@@ -12,6 +12,21 @@ import type { DocsT } from './locales.ts'
 import css from './Docs.module.css'
 
 const { IconButton, Menu, fullWidthEntry, usePageFullWidth } = kit
+
+const COMPACT_TOPBAR_QUERY = '(max-width: 480px)'
+
+function subscribeCompactTopbar(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {}
+  const media = window.matchMedia(COMPACT_TOPBAR_QUERY)
+  media.addEventListener('change', onStoreChange)
+  return () => { media.removeEventListener('change', onStoreChange) }
+}
+
+function getCompactTopbar(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(COMPACT_TOPBAR_QUERY).matches
+    : false
+}
 
 /** Main-panel id of the Docs page. */
 export const DOCS_PANEL = 'docs'
@@ -44,6 +59,7 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
   const model = useModel(current => current)
   const node = model.docs.find(doc => doc.id === model.ui.docId && doc.trashed !== true)
   const fullWidth = usePageFullWidth(node?.id)
+  const compact = useSyncExternalStore(subscribeCompactTopbar, getCompactTopbar, () => false)
   if (!isDocsPanelId(panel) || model.status !== 'ready' || node === undefined) return null
   const { save, outlineOpen, sourceMode } = model.ui
   const isDb = node.kind === 'db'
@@ -54,6 +70,12 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
     })
   }
   const menuItems: kit.MenuEntry[] = [
+    ...(compact && isPage ? [
+      { id: 'mode', label: t(sourceMode ? 'mode.blocks' : 'mode.source'), onSelect: () => { commands.toggleSourceMode() } },
+      { id: 'outline', label: t('outline.title'), onSelect: () => { commands.toggleOutline() } },
+      { id: 'comments', label: t('comments.title'), onSelect: () => { commands.toggleComments() } },
+      { type: 'sep' as const },
+    ] : []),
     fullWidthEntry(node.id, fullWidth.full, t('menu.fullWidth')),
     { type: 'sep' },
     ...(isDb ? [] : [{ id: 'new', label: t('menu.new'), onSelect: () => { commands.openDialog('templates', node.id) } }]),
@@ -72,7 +94,7 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
   return (
     <div className={css.topslot}>
       {!isPage ? null : <span className={css.caption} data-doc-saved="" aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
-      {!isPage ? null : (
+      {!isPage || compact ? null : (
         <Button
           className={css.modeToggle}
           variant="ghost"
@@ -84,8 +106,8 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
           <span className={css.topslotLabel}>{t(sourceMode ? 'mode.blocks' : 'mode.source')}</span>
         </Button>
       )}
-      {!isPage ? null : <IconButton icon={ListTree} label={t('outline.title')} pressed={outlineOpen} onClick={() => { commands.toggleOutline() }} />}
-      {!isPage ? null : <IconButton icon={MessageSquare} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
+      {!isPage || compact ? null : <IconButton icon={ListTree} label={t('outline.title')} pressed={outlineOpen} onClick={() => { commands.toggleOutline() }} />}
+      {!isPage || compact ? null : <IconButton icon={MessageSquare} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
       <Button
         className={css.shareButton}
         variant="secondary"

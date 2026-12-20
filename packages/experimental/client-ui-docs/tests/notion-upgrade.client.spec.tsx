@@ -739,3 +739,45 @@ describe('P1-26 Full Notion Block Ecosystem', () => {
     expect(normalizeEmbedUrl('file:///etc/passwd')).toBeNull()
   })
 })
+
+describe('DocsTopbar compact mobile overflow', () => {
+  it('moves Source, Outline, and Comments into More when viewport is <= 480px', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+    const fakeMedia = {
+      matches: true,
+      media: '(max-width: 480px)',
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: () => false,
+    }
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => fakeMedia })
+    try {
+      const page = doc('p-compact', { title: 'Narrow note', body: 'Hello' })
+      const fake = fakeStore([page])
+      const controller = new DocsController(fake.store as never, peopleSource)
+      const useModel = makeModelHook(controller)
+      render(
+        <>
+          <DocsTopbar t={t} useModel={useModel} usePanel={useDocsPanel} commands={controller} />
+          <Docs t={t} useModel={useModel} commands={controller} lang={() => 'en'} now={() => NOW} />
+        </>,
+      )
+      await screen.findByLabelText('Narrow note')
+      expect(screen.getByRole('button', { name: en.share })).toBeTruthy()
+      const more = screen.getByRole('button', { name: en['menu.more'] })
+      expect(screen.queryByRole('button', { name: en['mode.source'] })).toBeNull()
+      expect(screen.queryByRole('button', { name: en['outline.title'] })).toBeNull()
+      expect(screen.queryByRole('button', { name: en['comments.title'] })).toBeNull()
+      fireEvent.click(more)
+      expect(await screen.findByRole('menuitem', { name: en['mode.source'] })).toBeTruthy()
+      expect(screen.getByRole('menuitem', { name: en['outline.title'] })).toBeTruthy()
+      expect(screen.getByRole('menuitem', { name: en['comments.title'] })).toBeTruthy()
+    } finally {
+      if (original === undefined) Reflect.deleteProperty(window, 'matchMedia')
+      else Object.defineProperty(window, 'matchMedia', original)
+    }
+  })
+})
