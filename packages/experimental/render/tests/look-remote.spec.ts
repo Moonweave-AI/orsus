@@ -115,7 +115,7 @@ describe('URL targets', () => {
     const { failure } = await boot()
     const error = await failure({ target: 'https://example.test/' })
     expect(error.code).toBe('LOOK_SERVICE_UNAVAILABLE')
-    expect(error.message).toContain('dsh-experimental-browser-use-env')
+    expect(error.message).toContain('orsus-experimental-browser-use-env')
     expect(error.message).toContain('not mounted')
   })
 

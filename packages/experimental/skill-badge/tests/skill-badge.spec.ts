@@ -47,7 +47,7 @@ describe('dsh-skill-badge', () => {
     expect(image.readUInt32BE(16)).toBe(726)
     expect(image.readUInt32BE(20)).toBe(120)
     expect(createHash('sha256').update(image).digest('hex')).toBe(
-      'f2c4f5ec9cbe847c0c763545c4d839efa8485bc74203733d0a0e8259f233c653',
+      '6acd5b62b6acab6ed2c7a94d21144be43b32e115a56ae70be1e257dbcb5f4c72',
     )
   })
 })

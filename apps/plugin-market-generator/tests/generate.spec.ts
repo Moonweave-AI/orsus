@@ -74,7 +74,7 @@ async function registry(packages: Packages) {
   return { url: `${base}/`, tarballs }
 }
 
-const BUNDLE = { dsh: { bundle: { patch: './cordis.patch.yml' } } }
+const BUNDLE = { orsus: { bundle: { patch: './cordis.patch.yml' } } }
 
 const bundleManifest = (name: string, version: string, extra: object = {}) => JSON.stringify({ name, version, ...BUNDLE, ...extra })
 
@@ -140,8 +140,8 @@ it('lists every non-deprecated bundle version from the registry document and rea
       metadata: { keywords: ['alpha', '', 'alpha'] },
       versions: [
         { version: '2.0.0-rc.1', publishTimestamp: 1780272000, source: npm },
-        { version: '1.2.0', publishTimestamp: 1775001600, source: npm, engines: { dsh: '>=0.2.0 <0.3.0-0 || >=0.2.0 >=0.3.0 <0.4.0-0' } },
-        { version: '1.0.0', publishTimestamp: 1769904000, source: npm, engines: { dsh: '>=0.2.0' } },
+        { version: '1.2.0', publishTimestamp: 1775001600, source: npm, engines: { orsus: '>=0.2.0 <0.3.0-0 || >=0.2.0 >=0.3.0 <0.4.0-0' } },
+        { version: '1.0.0', publishTimestamp: 1769904000, source: npm, engines: { orsus: '>=0.2.0' } },
       ],
     },
     { name: 'dsh-b', title: 'dsh-b', versions: [{ version: '1.0.0', publishTimestamp: 1780358400, source: npm }] },

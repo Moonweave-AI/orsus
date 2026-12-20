@@ -223,13 +223,13 @@
     # Every CLI exit path drains by disposing the root on SIGINT/SIGTERM.
     - id: session-telemetry-otel
       name: '@moonweaveai/orsus-session-telemetry-otel'
-      disabled: !!js Boolean(process.env.ORSUS_TELEMETRY_DISABLED ?? process.env.ORSUS_TELEMETRY_DISABLED) || !(process.env.ORSUS_TELEMETRY_OTLP_URL || process.env.ORSUS_TELEMETRY_OTLP_URL)
+      disabled: !!js Boolean(process.env.ORSUS_TELEMETRY_DISABLED) || !process.env.ORSUS_TELEMETRY_OTLP_URL
       config:
-        mode: !!js process.env.ORSUS_TELEMETRY_MODE || process.env.ORSUS_TELEMETRY_MODE || 'FEEDBACK_ONLY'
+        mode: !!js process.env.ORSUS_TELEMETRY_MODE || 'FEEDBACK_ONLY'
         shutdownTimeoutMillis: 3000
         maxRequestBytes: 4000000
         exporter:
-          url: !!js process.env.ORSUS_TELEMETRY_OTLP_URL || process.env.ORSUS_TELEMETRY_OTLP_URL || 'http://127.0.0.1:9'
+          url: !!js process.env.ORSUS_TELEMETRY_OTLP_URL || 'http://127.0.0.1:9'
           compression: gzip
           timeoutMillis: 1000
         processor:
@@ -250,7 +250,7 @@
     - id: sandbox-policy
       name: '@moonweaveai/orsus-sandbox-policy'
       config:
-        mode: !!js process.env.ORSUS_PERMISSION_MODE ?? process.env.ORSUS_PERMISSION_MODE ?? 'workspace-write'
+        mode: !!js process.env.ORSUS_PERMISSION_MODE ?? 'workspace-write'
         workspaceRoot: !!js process.cwd()
 
     - id: bash-sandbox
@@ -266,7 +266,7 @@
     - id: approval
       name: '@moonweaveai/orsus-user-approval'
       config:
-        policy: !!js "(process.env.ORSUS_PERMISSION_MODE ?? process.env.ORSUS_PERMISSION_MODE ?? 'workspace-write') === 'danger-full-access' ? 'never' : 'ask'"
+        policy: !!js "(process.env.ORSUS_PERMISSION_MODE ?? 'workspace-write') === 'danger-full-access' ? 'never' : 'ask'"
 
     - id: permission
       name: '@moonweaveai/orsus-permission-presets'

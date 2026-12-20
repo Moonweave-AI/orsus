@@ -7,7 +7,7 @@ import { Config } from '@moonweaveai/orsus-experimental-watchdog/monitor'
 interface Manifest {
   private?: boolean
   publishConfig?: { access?: string }
-  dsh?: { bundle?: { patch?: string } }
+  orsus?: { bundle?: { patch?: string } }
   dependencies?: Record<string, string>
 }
 
@@ -16,7 +16,7 @@ describe('watchdog profile layer', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as Manifest
     expect(manifest.private).toBeUndefined()
     expect(manifest.publishConfig?.access).toBe('public')
-    expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
+    expect(manifest.orsus?.bundle?.patch).toBe('./cordis.patch.yml')
     expect(manifest.dependencies?.['@moonweaveai/orsus-experimental-watchdog']).toBe('workspace:*')
 
     const parsed = yaml.load(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8'), {

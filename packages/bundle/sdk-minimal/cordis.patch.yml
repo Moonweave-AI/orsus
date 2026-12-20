@@ -27,7 +27,7 @@
       name: '@moonweaveai/orsus-llm-orsus-api-key'
       config:
         apiKeyEnv: ORSUS_API_KEY
-        defaultContextWindow: !!js Number(process.env.ORSUS_CONTEXT_WINDOW ?? process.env.ORSUS_CONTEXT_WINDOW ?? 1000000)
+        defaultContextWindow: !!js Number(process.env.ORSUS_CONTEXT_WINDOW ?? 1000000)
         streamIdleTimeoutMs: 172800000
 
     - id: sandbox
@@ -115,7 +115,7 @@
       config:
         includeHarnessIdentity: false
         includeRuntimeContext: false
-        personaPrefix: !!js process.env.ORSUS_SYSTEM_PROMPT ?? process.env.ORSUS_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
+        personaPrefix: !!js process.env.ORSUS_SYSTEM_PROMPT ?? 'You are a helpful software engineer assistant.'
 
     - id: tools
       name: '@moonweaveai/orsus-tools'
