@@ -477,6 +477,18 @@ function parseDisabledListStrict(raw: string, path: string): Set<string> {
   return out
 }
 
+function readDisabledSkillOverridesStrict(orsusHome?: string): Set<string> {
+  const path = disabledOverridesPath(orsusHome)
+  let raw: string
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch (error: unknown) {
+    if (isEnoentError(error)) return new Set<string>()
+    throw error
+  }
+  return parseDisabledListStrict(raw, path)
+}
+
 /**
  * Read and strictly validate `$ORSUS_HOME/skills/.disabled.json` in one operation so callers distinguish true
  * `ENOENT` absence from `EACCES`/`ENOTDIR`/`EIO` failures without an `existsSync` TOCTOU window.
@@ -1070,7 +1082,7 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     const skillName = slug(row.name[1])
     let disabled: Set<string>
     try {
-      disabled = readDisabledSkillOverrides()
+      disabled = readDisabledSkillOverridesStrict()
     } catch (_disabledReadErr: unknown) {
       // Fail closed when disabled overrides are unreadable or corrupt so quarantined skills cannot republish.
       return

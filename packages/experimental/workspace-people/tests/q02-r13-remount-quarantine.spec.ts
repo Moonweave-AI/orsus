@@ -237,4 +237,20 @@ describe('Q02-R11-DENIED-MANIFEST-REPUBLISHED remount quarantine', () => {
     expect(await h2.ctx.skills.get('m3-sk')).toBeUndefined()
     expect((await h2.ctx.skills.snapshot()).skills.map(s => s.name)).not.toContain('m3-sk')
   })
+
+  it.each(['{broken', '{}', '[123]'])('fails closed on corrupt .disabled.json (%s) during registrar sync', async (corruptJson) => {
+    const home = await mkdtemp(join(tmpdir(), 'q02r13-corrupt-'))
+    tempDirs.push(home)
+    process.env.ORSUS_HOME = home
+    const media = new MemoryStorageMedia()
+    const h1 = await bootHost(media)
+    await h1.ctx.workspaceDomain.act('createSkill', { name: 'corrupt-sk', desc: ['C', 'C'], body: 'valid-body', on: true }, h1.actor)
+    expect((await h1.ctx.skills.get('corrupt-sk'))?.content).toBe('valid-body')
+    await h1.ctx.fiber.dispose()
+
+    await writeFile(join(home, 'skills', '.disabled.json'), corruptJson, 'utf8')
+    const h2 = await bootHost(media, { owner: h1.owner, spaceId: h1.spaceId })
+    expect(await h2.ctx.skills.get('corrupt-sk')).toBeUndefined()
+    expect((await h2.ctx.skills.snapshot()).skills.map(s => s.name)).not.toContain('corrupt-sk')
+  })
 })
