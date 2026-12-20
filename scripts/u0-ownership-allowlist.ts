@@ -8,12 +8,5 @@
 
 import type { U0AllowlistEntry } from './verify-u0-ownership.ts'
 
-/** Legacy U0 findings awaiting removal in their owning Wave 2 / Wave 3 task. */
-export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
-  {
-    rule: 'U0-G06',
-    key: 'duplicate-writer:packages/experimental/workspace-work/src/automations.ts',
-    deleteInTask: 'Z01',
-    reason: 'live SCHEDULE_KIND/AUTOMATION_KIND bridge with fallback local writer until ctx.automations is always mounted (W04 audit)',
-  },
-]
+/** Legacy U0 findings awaiting removal (cleared to zero; new unexempted duplicates fail immediately). */
+export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = []

@@ -59,7 +59,7 @@ const actorOf = (host: Host) => host.human(host.owner)
 
 describe('engine-backed schedules', () => {
   it('creates with a requested id, updates cadence and fields, toggles, and deletes, with undo for create and toggle', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { updates, rules } = fakeEngine(h)
@@ -93,7 +93,7 @@ describe('engine-backed schedules', () => {
   })
 
   it('undoes a creation by deleting the rule', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { rules } = fakeEngine(h)
@@ -107,7 +107,7 @@ describe('engine-backed schedules', () => {
   })
 
   it('refuses unknown rules, rules of the other kind, and rules of another Space', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { rules } = fakeEngine(h)
@@ -133,7 +133,7 @@ describe('engine-backed schedules', () => {
   })
 
   it('reports an engine failure as an invalid action for every operation', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { rules, control } = fakeEngine(h)
@@ -155,7 +155,7 @@ describe('engine-backed schedules', () => {
 
 describe('engine-backed automations', () => {
   it('updates the trigger and toggles and deletes the rule', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { rules, updates } = fakeEngine(h)
@@ -177,7 +177,7 @@ describe('engine-backed automations', () => {
   })
 
   it('samples a rule with the kind of its trigger, an explicit kind, or the webhook default', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { rules, engine } = fakeEngine(h)
@@ -200,7 +200,7 @@ describe('engine-backed automations', () => {
 
 describe('rules of an engine that predate this host', () => {
   it('derives the cadence of an update from the stored trigger when only the trigger spec changes', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
       const { rules, updates } = fakeEngine(h)
@@ -216,15 +216,17 @@ describe('rules of an engine that predate this host', () => {
   })
 })
 
-describe('rules kept in the local work domain', () => {
-  it('samples a local automation and refuses an unknown one', async () => {
-    const h = await setup()
+describe('unmounted automation engine', () => {
+  it('fails closed without writing local schedule or automation rows', async () => {
+    const h = await setup({ automations: false })
     try {
       const actor = actorOf(h)
-      const created = await h.domain.act('createAutomation', { id: 'local-au', title: 'Local', trigger: 'webhook:x' }, actor)
-      expect(created.ok).toBe(true)
-      expect(await h.domain.act('testAutomation', { id: 'local-au' }, actor)).toMatchObject({ ok: true, value: { matched: true } })
-      expect(await h.domain.act('testAutomation', { id: 'unknown' }, actor)).toMatchObject({ ok: false, reason: { key: 'automation.not-found' } })
+      expect(await h.domain.act('createAutomation', { id: 'local-au', title: 'Local', trigger: 'webhook:x' }, actor))
+        .toMatchObject({ ok: false, reason: { key: 'automation.engine-unavailable' } })
+      expect(await h.domain.act('testAutomation', { id: 'local-au' }, actor))
+        .toMatchObject({ ok: false, reason: { key: 'automation.engine-unavailable' } })
+      expect(h.domain.query('automation', {}, actor)).toEqual({ items: [], nextCursor: null })
+      expect(h.domain.get('automation', EntityId('local-au'), actor)).toBeUndefined()
     } finally {
       await h.ctx.fiber.dispose()
     }

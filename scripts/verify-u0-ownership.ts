@@ -553,14 +553,35 @@ function checkRetiredPackagesAndWriters(root: string, files: readonly string[], 
     })
   }
   const duplicateWriters = [
-    ['packages/experimental/workspace-work/src/automations.ts', 'duplicate automation writer overlapping ctx.automations'],
     ['packages/experimental/workspace-work/src/legacy-space-reconcile.ts', 'legacy space reconcile writer'],
   ] as const
   const fileSet = new Set(files)
+  const workspaceWorkAutomationsPath = 'packages/experimental/workspace-work/src/automations.ts'
+  const workspaceWorkAutomationsWriteRe = new RegExp(
+    [
+      '\\b(?:localPlan|localDelete|localRunNow|localScheduleAdapter|localAutomationAdapter)\\b',
+      '\\bnew\\s+Changes\\s*\\(',
+      '\\bACCESS\\.(?:schedule|automation)\\b',
+      '\\.(?:put|removing|transaction)\\s*\\(',
+      '(?<!metaByRule)\\.delete\\s*\\(',
+    ].join('|'),
+    'u',
+  )
+  if (fileSet.has(workspaceWorkAutomationsPath)) {
+    const text = safeReadText(root, workspaceWorkAutomationsPath)
+    if (text !== undefined && workspaceWorkAutomationsWriteRe.test(stripComments(text))) {
+      findings.push({
+        rule: 'U0-G06',
+        key: `duplicate-writer:${workspaceWorkAutomationsPath}`,
+        path: workspaceWorkAutomationsPath,
+        message: 'workspace-work/src/automations.ts must remain a fail-closed bridge to ctx.automations with zero local schedule/automation storage writes',
+      })
+    }
+  }
   const automationsLegacyPath = 'packages/experimental/automations/src/legacy.ts'
   if (fileSet.has(automationsLegacyPath)) {
     const text = safeReadText(root, automationsLegacyPath)
-    if (text !== undefined && /\.(?:put|delete|transaction)\s*\(|\bstorageDomain\b/u.test(text)) {
+    if (text !== undefined && /\.(?:put|set|delete|transaction)\s*\(|\bstorageDomain\b/u.test(stripComments(text))) {
       findings.push({
         rule: 'U0-G06',
         key: `duplicate-writer:${automationsLegacyPath}`,
