@@ -350,6 +350,8 @@ export interface SkillRegistrarHandle {
   setMeta(spaceId: string, id: string, meta: SkillRuntimeMeta): void
   /** Clear any in-memory supplementary metadata hints stored for one skill. */
   clearMeta(spaceId: string, id: string): void
+  /** Unregister a skill from `ctx.skills` immediately without re-reading the DB row. */
+  unregister(spaceId: string, id: string): void
   /** Read metadata for one skill from canonical disk `SKILL.md` first, falling back to any in-memory hint. */
   getMeta(spaceId: string, id: string): SkillRuntimeMeta | undefined
   /** Build a full `WorkspaceEntity` for one stored skill row with category, tags, and unclipped body. */
@@ -695,27 +697,42 @@ export function parseCanonicalSkillFile(filePath: string): CanonicalSkillDiskRec
 }
 
 /**
- * Write a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file to disk.
+ * Atomically replace `filePath` via a sibling temporary file and rename, removing the temp file on error.
+ * @param filePath - destination file path whose parent directory exists.
+ * @param content - UTF-8 file contents to persist.
+ * @returns resolves once `rename` commits the new file.
+ */
+export async function writeFileAtomic(filePath: string, content: string): Promise<void> {
+  const tmpPath = join(dirname(filePath), `.skill-tmp-${randomUUID()}.md`)
+  try {
+    await writeFile(tmpPath, content, 'utf8')
+    await rename(tmpPath, filePath)
+  } catch (error: unknown) {
+    await rm(tmpPath, { force: true }).catch((_rmErr: unknown) => {
+      // Preserve the primary write/rename error while best-effort cleaning the unpublished temp file.
+    })
+    throw error
+  }
+}
+
+/**
+ * Write a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file to disk atomically via temp file + rename.
  * @param input - canonical skill attributes and body.
  * @param orsusHome - optional explicit home directory override.
+ * @param onCommitted - optional hook invoked strictly after `rename` commits the destination manifest.
  * @returns written path, digest, and rendered Markdown.
  */
 export async function writeCanonicalSkillFile(
   input: CanonicalSkillFormatInput,
   orsusHome?: string,
+  onCommitted?: () => void,
 ): Promise<{ readonly path: string; readonly digest: string; readonly markdown: string }> {
   const { markdown, digest } = formatCanonicalSkillMarkdown(input)
   const dir = canonicalSkillDir(input.slug, orsusHome)
   const path = join(dir, 'SKILL.md')
   await mkdir(dir, { recursive: true })
-  const tmpPath = join(dir, `.skill-tmp-${randomUUID()}.md`)
-  try {
-    await writeFile(tmpPath, markdown, 'utf8')
-    await rename(tmpPath, path)
-  } catch (error: unknown) {
-    await rm(tmpPath, { force: true }).catch(() => undefined)
-    throw error
-  }
+  await writeFileAtomic(path, markdown)
+  onCommitted?.()
   return { path, digest, markdown }
 }
 
@@ -744,7 +761,7 @@ export async function rollbackWrittenSkillFile(
   priorSkillText: string | undefined,
 ): Promise<void> {
   if (priorSkillText !== undefined) {
-    await writeFile(skillFile, priorSkillText, 'utf8')
+    await writeFileAtomic(skillFile, priorSkillText)
     return
   }
   await rm(skillFile, { force: true })
@@ -1038,10 +1055,14 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   const clearMeta = (spaceId: string, id: string): void => {
     transientHints.delete(scopedKey(spaceId, id))
   }
-  const sync = (spaceId: string, id: string): void => {
+  const unregister = (spaceId: string, id: string): void => {
     const physicalKey = scopedKey(spaceId, id)
     live.get(physicalKey)?.()
     live.delete(physicalKey)
+  }
+  const sync = (spaceId: string, id: string): void => {
+    const physicalKey = scopedKey(spaceId, id)
+    unregister(spaceId, id)
     const row = scopedTable(domain.table('skill'), spaceId).get(id)
     const skills = ctx.get('skills')
     if (row === undefined || skills === undefined || row.trashed === true || !row.on || row.draft === true) return
@@ -1068,6 +1089,7 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     sync,
     setMeta,
     clearMeta,
+    unregister,
     getMeta,
     entityOf: (spaceId, id, row) => entityOf(domain, spaceId, id, row, transientHints.get(scopedKey(spaceId, id))),
     dispose: () => {

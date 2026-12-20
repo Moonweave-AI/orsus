@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { lstat, mkdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { brandString } from '@moonweaveai/orsus-brand'
@@ -1059,6 +1059,55 @@ async function restoreSkillOverrideFailClosed(
   }
 }
 
+async function writeFileAtomic(filePath: string, content: string): Promise<void> {
+  const tmpPath = join(dirname(filePath), `.skill-tmp-${randomUUID()}.md`)
+  try {
+    await writeFile(tmpPath, content, 'utf8')
+    await rename(tmpPath, filePath)
+  } catch (error: unknown) {
+    await rm(tmpPath, { force: true }).catch((_rmErr: unknown) => {
+      // Preserve the primary write/rename error while best-effort cleaning the unpublished temp file.
+    })
+    throw error
+  }
+}
+
+async function runDeactivateFailClosed(
+  rollbacks: ExtensionRollbackPort | undefined,
+  spaceId: string,
+  skillId: string,
+): Promise<string | undefined> {
+  if (rollbacks === undefined) return undefined
+  try {
+    await rollbacks.deactivateSkillFailClosed(spaceId, skillId)
+    return undefined
+  } catch (deactivateErr: unknown) {
+    const msg = deactivateErr instanceof Error ? deactivateErr.message : String(deactivateErr)
+    return ` (deactivation failed: ${msg})`
+  }
+}
+
+function describeErr(error: unknown): string {
+  return error instanceof Error ? error.message : typeof error === 'string' ? error : 'unknown error'
+}
+
+async function failClosedRemoveRejectedManifest(
+  home: string,
+  skillId: string,
+  skillMd: string,
+  priorSkillText: string | undefined,
+): Promise<string> {
+  const backupNote = await stashUnrestoredManifest(home, skillId, priorSkillText)
+  let rmNote = ''
+  try {
+    await rm(skillMd, { force: true })
+  } catch (rmErr: unknown) {
+    const msg = rmErr instanceof Error ? rmErr.message : String(rmErr)
+    rmNote = ` (failed to remove rejected manifest: ${msg})`
+  }
+  return `${backupNote}${rmNote}`
+}
+
 async function rollbackWorkspaceSkill(
   workspace: WorkspaceDomainInstallPort,
   actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
@@ -1078,6 +1127,7 @@ async function rollbackWorkspaceSkill(
       deleteError = error instanceof Error ? error : new Error(String(error))
     }
     let overrideError: unknown
+    let deactivateNote = ''
     if (snapshot !== undefined && skillMd !== undefined) {
       try {
         await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
@@ -1085,16 +1135,31 @@ async function rollbackWorkspaceSkill(
         overrideError = error
       }
       if (overrideError !== undefined || deleteError !== undefined) {
-        await rollbacks?.deactivateSkillFailClosed(actor.spaceId, skillId).catch(() => undefined)
+        deactivateNote = (await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? ''
       }
       // Emit reload AFTER restoring .disabled.json so alternate-root skills unpublish immediately.
       emitSkillReload(skillMd)
       emitSkillReload(snapshot.disabledPath)
     }
     if (overrideError !== undefined) {
+      const base = describeErr(overrideError)
+      if (deactivateNote !== '') {
+        throw installFailure('CAPABILITY_INSTALL_FAILED', {
+          en: `${base}${deactivateNote}`,
+          zh: `${base}${deactivateNote}`,
+        }, overrideError)
+      }
       throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
     }
-    if (deleteError !== undefined) throw deleteError
+    if (deleteError !== undefined) {
+      if (deactivateNote !== '') {
+        throw installFailure('CAPABILITY_INSTALL_FAILED', {
+          en: `Failed to roll back skill "${skillId}" (${deleteError.message})${deactivateNote}; skill state is unresolved.`,
+          zh: `无法回滚技能“${skillId}”（${deleteError.message}）${deactivateNote}；技能状态尚未确认。`,
+        }, deleteError)
+      }
+      throw deleteError
+    }
     return
   }
   const stagingRoot = join(home, '.skills-trash-staging')
@@ -1105,6 +1170,8 @@ async function rollbackWorkspaceSkill(
   await rename(snapshot.skillDir, holdDir)
   let deleteError: Error | undefined
   let overrideError: unknown
+  let restoreError: unknown
+  let restoreNote = ''
   const skillMd = join(snapshot.skillDir, 'SKILL.md')
   try {
     const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
@@ -1116,24 +1183,54 @@ async function rollbackWorkspaceSkill(
     try {
       // Restore override membership BEFORE restoring any manifest so a disabled skill is never republished.
       await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
-      if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
-        await writeFile(skillMd, snapshot.priorSkillText, 'utf8')
-      } else if (!snapshot.hadSkillMd) {
-        await rm(skillMd, { force: true })
-      }
     } catch (error: unknown) {
       overrideError = error
     }
+    if (overrideError === undefined) {
+      try {
+        if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
+          await writeFileAtomic(skillMd, snapshot.priorSkillText)
+        } else if (!snapshot.hadSkillMd) {
+          await rm(skillMd, { force: true })
+        }
+      } catch (error: unknown) {
+        restoreError = error
+        restoreNote = await failClosedRemoveRejectedManifest(home, skillId, skillMd, snapshot.priorSkillText)
+      }
+    }
   }
-  if (overrideError !== undefined || deleteError !== undefined) {
-    await rollbacks?.deactivateSkillFailClosed(actor.spaceId, skillId).catch(() => undefined)
+  let deactivateNote = ''
+  if (overrideError !== undefined || restoreError !== undefined || deleteError !== undefined) {
+    deactivateNote = (await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? ''
   }
   emitSkillReload(skillMd)
   emitSkillReload(snapshot.disabledPath)
   if (overrideError !== undefined) {
+    const base = describeErr(overrideError)
+    if (deactivateNote !== '') {
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `${base}${deactivateNote}`,
+        zh: `${base}${deactivateNote}`,
+      }, overrideError)
+    }
     throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
   }
-  if (deleteError !== undefined) throw deleteError
+  if (restoreError !== undefined) {
+    const msg = describeErr(restoreError)
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not restore prior manifest for skill "${skillId}" (${msg})${restoreNote}${deactivateNote}; skill state is unresolved.`,
+      zh: `无法恢复技能“${skillId}”的先前清单（${msg}）${restoreNote}${deactivateNote}；技能状态尚未确认。`,
+    }, restoreError)
+  }
+  if (deleteError !== undefined) {
+    if (deactivateNote !== '') {
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `Failed to roll back skill "${skillId}" (${deleteError.message})${deactivateNote}; skill state is unresolved.`,
+        zh: `无法回滚技能“${skillId}”（${deleteError.message}）${deactivateNote}；技能状态尚未确认。`,
+      }, deleteError)
+    }
+    throw deleteError
+  }
 }
 
 async function rollbackUpdatedWorkspaceSkill(
@@ -1171,27 +1268,57 @@ async function rollbackUpdatedWorkspaceSkill(
   try {
     await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
   } catch (overrideErr: unknown) {
-    await rollbacks?.deactivateSkillFailClosed(actor.spaceId, skillId).catch(() => undefined)
+    const deactivateNote = (await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? ''
     emitSkillReload(skillMd)
     emitSkillReload(snapshot.disabledPath)
+    if (deactivateNote !== '') {
+      const base = overrideErr instanceof Error ? overrideErr.message : String(overrideErr)
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `${base}${deactivateNote}`,
+        zh: `${base}${deactivateNote}`,
+      }, overrideErr)
+    }
     throw overrideErr
   }
-  if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
-    await writeFile(skillMd, snapshot.priorSkillText, 'utf8')
-  } else if (!snapshot.hadSkillMd) {
-    await rm(skillMd, { force: true })
-    if (!snapshot.dirExisted) {
-      try {
-        await rmdir(snapshot.skillDir)
-      } catch (rmdirErr: unknown) {
-        const code = typeof rmdirErr === 'object' && rmdirErr !== null && 'code' in rmdirErr ? rmdirErr.code : undefined
-        if (code !== 'ENOENT' && code !== 'ENOTEMPTY') throw rmdirErr
+  try {
+    if (snapshot.hadSkillMd && snapshot.priorSkillText !== undefined) {
+      await writeFileAtomic(skillMd, snapshot.priorSkillText)
+    } else if (!snapshot.hadSkillMd) {
+      await rm(skillMd, { force: true })
+      if (!snapshot.dirExisted) {
+        try {
+          await rmdir(snapshot.skillDir)
+        } catch (rmdirErr: unknown) {
+          const code = typeof rmdirErr === 'object' && rmdirErr !== null && 'code' in rmdirErr ? rmdirErr.code : undefined
+          if (code !== 'ENOENT' && code !== 'ENOTEMPTY') throw rmdirErr
+        }
       }
     }
+  } catch (restoreErr: unknown) {
+    const restoreNote = await failClosedRemoveRejectedManifest(home, skillId, skillMd, snapshot.priorSkillText)
+    const deactivateNote = (await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? ''
+    emitSkillReload(skillMd)
+    emitSkillReload(snapshot.disabledPath)
+    const msg = restoreErr instanceof Error ? restoreErr.message : String(restoreErr)
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not restore prior manifest for skill "${skillId}" (${msg})${restoreNote}${deactivateNote}; skill state is unresolved.`,
+      zh: `无法恢复技能“${skillId}”的先前清单（${msg}）${restoreNote}${deactivateNote}；技能状态尚未确认。`,
+    }, restoreErr)
   }
+  const deactivateNote = updateError === undefined
+    ? ''
+    : ((await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? '')
   emitSkillReload(skillMd)
   emitSkillReload(snapshot.disabledPath)
-  if (updateError !== undefined) throw updateError
+  if (updateError !== undefined) {
+    if (deactivateNote !== '') {
+      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+        en: `Failed to restore updated skill "${skillId}" (${updateError.message})${deactivateNote}; skill state is unresolved.`,
+        zh: `无法恢复已更新技能“${skillId}”（${updateError.message}）${deactivateNote}；技能状态尚未确认。`,
+      }, updateError)
+    }
+    throw updateError
+  }
 }
 
 function resolveHomeDir(override?: string): string {
@@ -1741,12 +1868,15 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         if (wroteSkill) {
           try {
             if (priorSkill === undefined) await rm(skillPath, { force: true })
-            else await writeFile(skillPath, priorSkill, 'utf8')
+            else await writeFileAtomic(skillPath, priorSkill)
             ports.emitSkillReload(skillPath)
           } catch (restoreErr: unknown) {
+            const restoreNote = await failClosedRemoveRejectedManifest(home, skillSlug, skillPath, priorSkill)
+            ports.emitSkillReload(skillPath)
+            const msg = restoreErr instanceof Error ? restoreErr.message : String(restoreErr)
             throw installFailure('CAPABILITY_INSTALL_FAILED', {
-              en: `Could not restore prior manifest for skill "${skillSlug}"; skill state is unresolved.`,
-              zh: `无法恢复技能“${skillSlug}”的先前清单；技能状态尚未确认。`,
+              en: `Could not restore prior manifest for skill "${skillSlug}" (${msg})${restoreNote}; skill state is unresolved.`,
+              zh: `无法恢复技能“${skillSlug}”的先前清单（${msg}）${restoreNote}；技能状态尚未确认。`,
             }, restoreErr)
           }
         }
