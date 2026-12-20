@@ -298,7 +298,7 @@ describe('scrollbar.css base-surface binding', () => {
     const thumbColor = declaration(scrollbarRules, 'scrollbar-color', 'body')
     expect(thumbColor).toBeDefined()
     const indirections = varReferences(thumbColor!)
-    expect(indirections).toEqual(['--dsw-scrollbar-thumb', `${INDIRECTION_PREFIX}thumb`])
+    expect(indirections).toEqual([`${INDIRECTION_PREFIX}thumb`])
     expect(varReferences(declaration(scrollbarRules, 'background', '::-webkit-scrollbar-thumb')!)).toEqual(indirections)
   })
 })

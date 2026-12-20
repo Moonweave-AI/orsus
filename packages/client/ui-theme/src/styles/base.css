@@ -62,7 +62,7 @@ html[data-density='comfortable'],
  * falls back to the built-in stack itself; the repeated families are inert. */
 body {
   --dsw-font-family: var(--dsw-font-family-text, var(--dsw-font-family-text-default)), var(--dsw-font-family-text-default);
-  --dsw-font-family-code: var(--dsw-font-family-code, var(--dsw-font-family-code-default)), var(--dsw-font-family-code-default);
+  --dsw-font-family-code: var(--dsw-font-family-code-user, var(--dsw-font-family-code-default)), var(--dsw-font-family-code-default);
   /* Live root font-scale derivation: scaling --dsw-font-scale scales every type step and role across the app. */
   --dsw-font-size-12: calc(12px * var(--dsw-font-scale, 1));
   --dsw-font-size-13: calc(13px * var(--dsw-font-scale, 1));

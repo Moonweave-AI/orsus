@@ -51,7 +51,7 @@ const FONT_SIZE_VARIABLES = {
 /** Body variables carrying the user's normalized font lists; absent selects the built-in stack. */
 const FONT_FAMILY_VARIABLES = {
   text: '--dsw-font-family-text',
-  code: '--dsw-font-family-code',
+  code: '--dsw-font-family-code-user',
   terminal: '--dsw-font-family-terminal',
 } as const satisfies Record<FontRole, string>
 

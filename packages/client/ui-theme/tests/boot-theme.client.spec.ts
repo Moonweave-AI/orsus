@@ -100,7 +100,7 @@ describe('theme bootstrap row', () => {
     expect(body.text).not.toContain('<')
     runInNewContext(body.text, { document, matchMedia: globalThis.matchMedia })
     expect(document.body.style.getPropertyValue('--dsw-font-family-text')).toBe('"Inter"')
-    expect(document.body.style.getPropertyValue('--dsw-font-family-code')).toBe('')
+    expect(document.body.style.getPropertyValue('--dsw-font-family-code-user')).toBe('')
     expect(document.body.style.getPropertyValue('--dsw-font-family-terminal')).toBe('"MesloLGS NF/script", monospace')
   })
 

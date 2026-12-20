@@ -37,7 +37,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 ### 字体
 
-三行分别独立设置正文字体（界面与会话正文）、代码字体（代码块、行内代码及其他使用 `--ds-font-family-code` 的文本）与侧栏终端字体。每个输入框接受逗号分隔的字体名，失焦或按 Enter 时提交；清空输入框即恢复内置字体栈。服务会规范化每个列表：去掉引号、反斜杠、尖括号与控制字符，并给 CSS 通用字体族以外的名称加双引号，然后存入 `textFontFamily`、`codeFontFamily` 或 `terminalFontFamily`。用户列表排在该类内置字体栈之前，因此本机缺少的字体会回退到默认字体。输入框接受任何已安装字体的名称，但不枚举本地字体。
+三行分别独立设置正文字体（界面与会话正文）、代码字体（代码块、行内代码及其他使用 `--dsw-font-family-code` 的文本）与侧栏终端字体。每个输入框接受逗号分隔的字体名，失焦或按 Enter 时提交；清空输入框即恢复内置字体栈。服务会规范化每个列表：去掉引号、反斜杠、尖括号与控制字符，并给 CSS 通用字体族以外的名称加双引号，然后存入 `textFontFamily`、`codeFontFamily` 或 `terminalFontFamily`。用户列表排在该类内置字体栈之前，因此本机缺少的字体会回退到默认字体。输入框接受任何已安装字体的名称，但不枚举本地字体。
 
 ### 注册主题
 
@@ -45,7 +45,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 ### 插件前调色板
 
-当主机组合包含 HTTP 服务器时，宿主侧会把已注册的 `ui-theme` 设置或 schema 默认值嵌入每份 index 响应。head CSS 会在任何脚本运行前选择文档画布的配色方案，其中 `system` 偏好使用 `prefers-color-scheme` 查询；随后，body 脚本会在加载页面和应用脚本之前设置 `body[data-ds-dark-theme]`、`--dsw-content-font-size`、`--dsw-code-font-size`、`--dsw-terminal-font-size` 以及每个非空的 `--dsw-font-family-<role>` 列表，因此首帧绘制就采用所选调色板与正文、代码字号，`ThemeRuntime` 也从已保存的字号与字体开始，不会先渲染默认值。
+当主机组合包含 HTTP 服务器时，宿主侧会把已注册的 `ui-theme` 设置或 schema 默认值嵌入每份 index 响应。head CSS 会在任何脚本运行前选择文档画布的配色方案，其中 `system` 偏好使用 `prefers-color-scheme` 查询；随后，body 脚本会在加载页面和应用脚本之前设置 `body[data-ds-dark-theme]`、`--dsw-content-font-size`、`--dsw-code-font-size`、`--dsw-terminal-font-size` 以及每个非空的字体列表变量（`--dsw-font-family-text`、`--dsw-font-family-code-user`、`--dsw-font-family-terminal`），因此首帧绘制就采用所选调色板与正文、代码字号，`ThemeRuntime` 也从已保存的字号与字体开始，不会先渲染默认值。
 
 -----
 
@@ -61,7 +61,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 ### 样式表
 
-`base.css` 持有共享圆角尺度、字体 token 与设置卡片材质别名。`--dsw-font-family-text-default` 与 `--dsw-font-family-code-default` 在 `:root` 上保存内置字体栈；在 `body` 上，`--dsw-font-family` 与 `--ds-font-family-code` 把 `--dsw-font-family-text` 与 `--dsw-font-family-code` 排在这些字体栈之前，未设置的列表解析为内置字体栈（重复一次，字体匹配会忽略重复项）。材质别名在 `body` 上随当前色板解析。组件圆角选择遵循 [Web 样式参考](../../../docs/web-styling.zh.md#corner-radii-and-settings-cards)。`tokens.css` 还定义状态角色 `--dsw-danger-*`、`--dsw-success-*` 和 `--dsw-warn-*`，两种主题下各有 `-fg`、`-bg`、`-border` 成员（`-fg` 文字色在每个表面角色上都满足 4.5:1），以及别名用户所选代码字体的 `--dsw-font-family-code`。
+`base.css` 持有共享圆角尺度、字体 token 与设置卡片材质别名。`--dsw-font-family-text-default` 与 `--dsw-font-family-code-default` 在 `:root` 上保存内置字体栈；在 `body` 上，`--dsw-font-family` 与 `--dsw-font-family-code` 把 `--dsw-font-family-text` 与 `--dsw-font-family-code-user` 排在这些字体栈之前，未设置的列表解析为内置字体栈（重复一次，字体匹配会忽略重复项）。材质别名在 `body` 上随当前色板解析。组件圆角选择遵循 [Web 样式参考](../../../docs/web-styling.zh.md#corner-radii-and-settings-cards)。`tokens.css` 还定义状态角色 `--dsw-danger-*`、`--dsw-success-*` 和 `--dsw-warn-*`，两种主题下各有 `-fg`、`-bg`、`-border` 成员（`-fg` 文字色在每个表面角色上都满足 4.5:1），以及别名用户所选代码字体的 `--dsw-font-family-code`。
 
 `tokens.css` 是规范 token 样式表；新代码只读取其中的 `--dsw-*` 名称。间距为 4px 网格上的 `--dsw-space-1`…`16`。字号为 `--dsw-font-size-12`/`13`/`14`/`16`/`20`（另有展示字号 `24` 与 `32`），字重为 `--dsw-font-weight-regular`/`medium`/`semibold`（400/500/600），行高为 `--dsw-leading-<字号>`；`base.css` 将它们组合为 `--dsw-type-caption`、`-label`、`-body`、`-heading`、`-title` 与 `-display` 字体简写。圆角为 `--dsw-radius-4`/`6`/`8`/`12`/`full`；结构线为 `--dsw-border-width`（1px）。控件高度为 `--dsw-control-h-xs`/`sm`/`md`/`lg`（默认密度下 24/28/32/36，由 `md` 派生）；窗口窄于 768px 或使用粗指针时，四者都变为 `--dsw-control-h-touch`（44px）。动效为 `--dsw-dur-color`（100ms）、`--dsw-dur-move-fast`/`move`/`move-slow`（150/200/250ms）、`--dsw-dur-menu-enter`/`-exit`（140/90ms）、`--dsw-ease-out`、`--dsw-ease-standard` 与 `--dsw-press-scale`（0.97）；`prefers-reduced-motion` 把所有时长设为 1ms，并取消位移与按下缩放。中性色阶 `--dsw-gray-*` 是偏暖、不带色相的灰；组件读取角色 token `--dsw-bg-canvas`/`surface`/`raised`/`sunken`/`elevated`、`--dsw-text-1`/`2`/`3`、`--dsw-state-*` 与 `--dsw-border-subtle`/`default`/`strong`，三级文字角色在两种主题的每个表面上都保持 4.5:1。阴影只用于浮层：`--dsw-shadow-menu`、`-popover`、`-dialog` 与 `-toast`；卡片和面板使用边框。
 

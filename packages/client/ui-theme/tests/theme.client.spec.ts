@@ -118,11 +118,11 @@ describe('ThemeRuntime', () => {
   })
 
   it('seeds initial font lists from the boot-script body variables, normalizing them', () => {
-    document.body.style.setProperty('--dsw-font-family-code', 'Iosevka')
+    document.body.style.setProperty('--dsw-font-family-code-user', 'Iosevka')
     try {
       expect(make().theme.getTheme().fontFamilies).toEqual({ text: '', code: '"Iosevka"', terminal: '' })
     } finally {
-      document.body.style.removeProperty('--dsw-font-family-code')
+      document.body.style.removeProperty('--dsw-font-family-code-user')
     }
   })
 

@@ -171,7 +171,7 @@ export function appearancePresentation(prefs: AppearancePrefs, systemReducesMoti
   const stack = UI_FONT_STACKS[prefs.typography.uiFont]
   if (stack !== '') tokens['--dsw-font-family-text'] = stack
   const code = prefs.typography.codeFont.trim()
-  if (code !== '') tokens['--dsw-font-family-code'] = code
+  if (code !== '') tokens['--dsw-font-family-code-user'] = code
   if (prefs.typography.lineSpacing === 'compact') {
     for (const [size, px] of LEADINGS) tokens[`--dsw-leading-${size}`] = `${px - 2}px`
   }

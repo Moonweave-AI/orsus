@@ -103,13 +103,13 @@ describe('ThemePresenter', () => {
     }
     presenter.apply(snapshot('light', {}, 14, 'light', { text: '"Inter"', code: '"Iosevka"', terminal: '' }))
     expect(document.body.style.getPropertyValue('--dsw-font-family-text')).toBe('"Inter"')
-    expect(document.body.style.getPropertyValue('--dsw-font-family-code')).toBe('"Iosevka"')
+    expect(document.body.style.getPropertyValue('--dsw-font-family-code-user')).toBe('"Iosevka"')
     expect(document.body.style.getPropertyValue('--dsw-font-family-terminal')).toBe('')
     presenter.apply(snapshot('light', {}, 14, 'light', { text: '', code: '"Iosevka"', terminal: '"MesloLGS NF"' }))
     expect(document.body.style.getPropertyValue('--dsw-font-family-text')).toBe('')
     expect(document.body.style.getPropertyValue('--dsw-font-family-terminal')).toBe('"MesloLGS NF"')
     presenter.dispose()
-    expect(document.body.style.getPropertyValue('--dsw-font-family-code')).toBe('')
+    expect(document.body.style.getPropertyValue('--dsw-font-family-code-user')).toBe('')
     expect(document.body.style.getPropertyValue('--dsw-font-family-terminal')).toBe('')
   })
 

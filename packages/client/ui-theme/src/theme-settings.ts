@@ -121,7 +121,7 @@ export const FONT_FAMILY_FIELDS = {
  * @returns the CSS custom property name.
  */
 export function fontFamilyVariable(kind: FontRole): string {
-  return `--dsw-font-family-${kind}`
+  return kind === 'code' ? '--dsw-font-family-code-user' : `--dsw-font-family-${kind}`
 }
 
 /** Normalized CSS font-family lists by role; `''` selects the built-in stack. */
