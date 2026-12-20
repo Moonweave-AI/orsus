@@ -604,11 +604,8 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
 
     // Invoking the registered rollbackToken restores replaced connector, disabled skill, trashed row, and deletes new row.
     expect(typeof value.rollbackToken).toBe('string')
-    const rollbacks = (globalThis as Record<PropertyKey, unknown>)[Symbol.for('orsus.extensionInstall.rollbacks')] as
-      Map<string, () => Promise<readonly { id: string; error: string }[]>>
-    const undoFn = rollbacks.get(value.rollbackToken!)!
-    rollbacks.delete(value.rollbackToken!)
-    expect(await undoFn()).toEqual([])
+    const rollbacks = host.ctx.extensionInstallRollbacks!
+    expect(await rollbacks.consume(value.rollbackToken!)).toEqual([])
     expect(host.domain.get('skill', EntityId('new-skill'), admin)).toBeUndefined()
     expect(host.domain.get('skill', EntityId('existing-row'), admin)).toMatchObject({ on: false, body: 'row-body' })
     expect(host.domain.get('skill', EntityId('trashed-row'), admin)).toMatchObject({ trashed: true })
@@ -627,9 +624,7 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       existedBefore: false,
       prior: { rowState: 'trashed' },
     })
-    const undoSecond = rollbacks.get(secondVal.rollbackToken!)!
-    rollbacks.delete(secondVal.rollbackToken!)
-    expect(await undoSecond()).toEqual([])
+    expect(await rollbacks.consume(secondVal.rollbackToken!)).toEqual([])
     expect(host.domain.get('skill', EntityId('trashed-row'), admin)).toMatchObject({ trashed: true })
 
     // Non-ENOENT stat failure (ENOTDIR via file at skills/) must fail closed BEFORE mutating MCP connectors or skills.
@@ -710,11 +705,8 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.mcpServers).toContain('weather')
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).toContain('rb-skill')
 
-    const rollbacks = (globalThis as Record<PropertyKey, unknown>)[Symbol.for('orsus.extensionInstall.rollbacks')] as
-      Map<string, () => Promise<readonly { id: string; error: string }[]>>
-    const undoFn = rollbacks.get(val.rollbackToken!)!
-    rollbacks.delete(val.rollbackToken!)
-    expect(await undoFn()).toEqual([])
+    const rollbacks = host.ctx.extensionInstallRollbacks!
+    expect(await rollbacks.consume(val.rollbackToken!)).toEqual([])
 
     // Charter amendments reverted, newly added mcp-weather removed, pre-existing unowned entry preserved, DB row gone.
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.mcpServers).not.toContain('weather')
@@ -767,9 +759,7 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     // Replace .disabled.json with a directory so writeDisabledSkillOverride throws EISDIR cross-platform (even as root).
     await rm(disabledPath, { force: true })
     await mkdir(disabledPath, { recursive: true })
-    const disUndo = rollbacks.get(disToken)!
-    rollbacks.delete(disToken)
-    const disFailures = await disUndo()
+    const disFailures = await rollbacks.consume(disToken)
     expect(disFailures).toHaveLength(1)
     expect(disFailures[0]?.id).toBe('dis-fail')
     expect(disFailures[0]?.error).toMatch(/backup skipped/)

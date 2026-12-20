@@ -545,7 +545,12 @@ interface ConfigEntryLike {
 /** Structural view of `ctx.configEditor` when mounted on the Host context. */
 export interface ConfigEditorLike {
   entries(): readonly ConfigEntryLike[]
-  addEntry(row: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> }): Promise<void>
+  addEntry(row: {
+    readonly id: string
+    readonly name: string
+    readonly disabled?: boolean
+    readonly config?: Record<string, unknown>
+  }): Promise<void>
   removeEntry(id: string): Promise<void>
   profileOwnedEntryIds?(): ReadonlySet<string>
   describe?(entry: ConfigEntryLike): { readonly profileOwned?: boolean }
@@ -1731,9 +1736,9 @@ export async function grantMcpServerToActiveResidents(
           pluginPermissions: nextPluginPermissions,
         },
       }, approverId)
-      await bump(domain, actor.spaceId, PERSON_KIND, current.id)
       const targetResidentId = current.id
       if (onAmended !== undefined) {
+        // Register undo immediately after amendCharter commits so a failing bump() still reverts the charter grant.
         onAmended(targetResidentId, async () => {
           await withInFlightPerson(inFlightPersons, actor.spaceId, targetResidentId, async () => {
             const latest = ctx.residents.get(ResidentId(targetResidentId))
@@ -1773,6 +1778,7 @@ export async function grantMcpServerToActiveResidents(
           })
         })
       }
+      await bump(domain, actor.spaceId, PERSON_KIND, current.id)
       const updated = personEntity(ctx, domain, current.id, actor.spaceId, catalog)
       if (updated !== undefined) patches.push(putPatch(PERSON_KIND, updated))
     })

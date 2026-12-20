@@ -708,7 +708,14 @@ export async function writeCanonicalSkillFile(
   const dir = canonicalSkillDir(input.slug, orsusHome)
   const path = join(dir, 'SKILL.md')
   await mkdir(dir, { recursive: true })
-  await writeFile(path, markdown, 'utf8')
+  const tmpPath = join(dir, `.skill-tmp-${randomUUID()}.md`)
+  try {
+    await writeFile(tmpPath, markdown, 'utf8')
+    await rename(tmpPath, path)
+  } catch (error: unknown) {
+    await rm(tmpPath, { force: true }).catch(() => undefined)
+    throw error
+  }
   return { path, digest, markdown }
 }
 
@@ -952,9 +959,9 @@ export async function syncSkillToResidentCharter(
         pluginPermissions: nextPluginPermissions,
       },
     }, approverId)
-    await bump(domain, actor.spaceId, PERSON_KIND, current.id)
     amended = true
     if (onAmended !== undefined) {
+      // Register undo immediately after amendCharter commits so a failing bump() still reverts the charter grant.
       onAmended(async () => {
         await withInFlightPerson(inFlightPersons, actor.spaceId, agentId, async () => {
           const latest = ctx.residents.get(ResidentId(agentId))
@@ -970,7 +977,8 @@ export async function syncSkillToResidentCharter(
           const revertedPerms: Record<string, PluginPermission> = { ...resolvePluginPermissions(latestCaps) }
           let nextPerms: Record<string, PluginPermission> = revertedPerms
           let pluginsChanged = false
-          if (needsSkillPlugin && revertedSkills.length === 0) {
+          // Revert SKILL_PLUGIN_ID permission whenever this operation added it, even when pre-existing skills remain.
+          if (needsSkillPlugin) {
             if (!hadSkillPlugin) {
               const filtered = revertedPlugins.filter(item => item !== SKILL_PLUGIN_ID)
               if (filtered.length !== revertedPlugins.length) {
@@ -1006,6 +1014,7 @@ export async function syncSkillToResidentCharter(
         })
       })
     }
+    await bump(domain, actor.spaceId, PERSON_KIND, current.id)
   })
   return amended
 }

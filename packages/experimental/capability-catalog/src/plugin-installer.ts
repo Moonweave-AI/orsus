@@ -15,7 +15,7 @@ import { brandString } from '@moonweaveai/orsus-brand'
 import { AGENT_APPROVAL_SECTION, agentApprovalTrigger, canonicalizeJson } from '@moonweaveai/orsus-experimental-human-inbox'
 import type { PluginInstallRequestId } from '@moonweaveai/orsus-plugin-manager'
 import type { Context } from '@moonweaveai/cordis'
-import { installFailure, type CapabilityError } from './errors.ts'
+import { CapabilityError, installFailure } from './errors.ts'
 import type { CapabilityInstaller, InstallPreview, InstallRequest, InstalledPackage } from './install-types.ts'
 
 /** Overlay layer that holds every capability mounted in one Agent. */
@@ -365,6 +365,7 @@ async function restoreActivation(name: string, restore: () => Promise<void>): Pr
   try {
     await restore()
   } catch (error: unknown) {
+    if (error instanceof CapabilityError && /unresolved/i.test(error.message)) throw error
     throw installFailure('CAPABILITY_INSTALL_FAILED', {
       en: `Could not restore the previous state of ${name}. Ask the deployment owner to check whether it is still installed or active.`,
       zh: `无法恢复 ${name} 的先前状态。请让部署所有者检查它是否仍已安装或处于启用状态。`,
@@ -439,7 +440,12 @@ export interface ConfigEditorPort {
       readonly config?: Record<string, unknown>
     }
   }[]
-  addEntry(row: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> }): Promise<void>
+  addEntry(row: {
+    readonly id: string
+    readonly name: string
+    readonly disabled?: boolean
+    readonly config?: Record<string, unknown>
+  }): Promise<void>
   removeEntry(id: string): Promise<void>
 }
 
@@ -498,10 +504,15 @@ export interface CanonicalInstallerPorts {
    */
   defaultSpaceId(): string | undefined
   /**
-   * Resolve the authorizing principal ID for canonical `workspaceDomain` delegation.
+   * Resolve the default authorizing principal ID for canonical `workspaceDomain` delegation.
    * @returns active owner/admin principal ID, or `undefined`.
    */
   defaultApproverId(): string | undefined
+  /**
+   * Read the Cordis-scoped rollback service owned by `workspace-people` for this Host.
+   * @returns rollback port, or `undefined` when `workspace-people` is unmounted.
+   */
+  extensionRollbacks?(): ExtensionRollbackPort | undefined
   /**
    * Required resident charter grant bridge.
    * @returns resident grant port, or `undefined` when unavailable.
@@ -689,31 +700,21 @@ interface RollbackFailure {
   readonly error: string
 }
 
-type ExtensionRollbackFn = () => Promise<readonly RollbackFailure[]>
-
-const EXTENSION_ROLLBACKS_KEY = Symbol.for('orsus.extensionInstall.rollbacks')
-
-function getExtensionRollbackRegistry(): Map<string, ExtensionRollbackFn> | undefined {
-  const scope = globalThis as Record<PropertyKey, unknown>
-  const existing = scope[EXTENSION_ROLLBACKS_KEY]
-  return existing instanceof Map ? existing as Map<string, ExtensionRollbackFn> : undefined
+/** Cordis-scoped rollback handle service owned by `workspace-people` for one Host instance. */
+export interface ExtensionRollbackPort {
+  consume(token: string): Promise<readonly RollbackFailure[] | undefined>
+  discard(token: string | undefined): void
+  deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void>
 }
 
-function discardExtensionRollback(token: string | undefined): void {
+function discardExtensionRollback(rollbacks: ExtensionRollbackPort | undefined, token: string | undefined): void {
   if (token === undefined) return
-  getExtensionRollbackRegistry()?.delete(token)
-}
-
-async function consumeExtensionRollback(token: string): Promise<readonly RollbackFailure[] | undefined> {
-  const registry = getExtensionRollbackRegistry()
-  const fn = registry?.get(token)
-  if (registry === undefined || fn === undefined) return undefined
-  registry.delete(token)
-  return await fn()
+  rollbacks?.discard(token)
 }
 
 async function rollbackExtensionOutcome(
   workspace: WorkspaceDomainInstallPort,
+  rollbacks: ExtensionRollbackPort | undefined,
   actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
   home: string,
   receipt: ParsedExtensionReceipt,
@@ -721,9 +722,10 @@ async function rollbackExtensionOutcome(
     readonly mcp?: { readonly id: string; readonly existedBefore: boolean }
     readonly skill?: { readonly id: string; readonly existedBefore: boolean }
   },
+  emitSkillReload: (filePath: string) => void,
 ): Promise<void> {
   if (receipt.rollbackToken !== undefined) {
-    const failures = await consumeExtensionRollback(receipt.rollbackToken)
+    const failures = rollbacks === undefined ? undefined : await rollbacks.consume(receipt.rollbackToken)
     if (failures === undefined) {
       throw installFailure('CAPABILITY_INSTALL_FAILED', {
         en: 'Could not roll back installed resources: rollback handle is no longer available. Ask the deployment owner to inspect and clean up remaining items.',
@@ -739,7 +741,7 @@ async function rollbackExtensionOutcome(
     }
     return
   }
-  await rollbackExtensionReceipt(workspace, actor, home, receipt, primaryFallback)
+  await rollbackExtensionReceipt(workspace, actor, home, receipt, primaryFallback, emitSkillReload, rollbacks)
 }
 
 async function stashUnrestoredManifest(home: string, skillSlug: string, priorText: string | undefined): Promise<string> {
@@ -947,6 +949,8 @@ async function rollbackExtensionReceipt(
     readonly mcp?: { readonly id: string; readonly existedBefore: boolean }
     readonly skill?: { readonly id: string; readonly existedBefore: boolean }
   },
+  emitSkillReload: (filePath: string) => void,
+  rollbacks: ExtensionRollbackPort | undefined,
 ): Promise<void> {
   const mcpTargets: readonly ReceiptItem[] = receipt.hasMcpField
     ? receipt.mcpServers
@@ -983,7 +987,7 @@ async function rollbackExtensionReceipt(
     const snap = snapshotFromSkillPrior(home, skill.id, skill.skillPrior)
     undoSteps.push({
       id: skill.id,
-      run: () => rollbackWorkspaceSkill(workspace, actor, skill.id, home, snap),
+      run: () => rollbackWorkspaceSkill(workspace, actor, skill.id, home, snap, emitSkillReload, rollbacks),
     })
   }
 
@@ -1060,13 +1064,36 @@ async function rollbackWorkspaceSkill(
   skillId: string,
   home: string,
   snapshot: SkillDirSnapshot | undefined,
+  emitSkillReload: (filePath: string) => void,
+  rollbacks: ExtensionRollbackPort | undefined,
 ): Promise<void> {
   if (snapshot === undefined || !snapshot.dirExisted || !existsSync(snapshot.skillDir)) {
-    const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
-    if (!undo.ok) throw new Error(outcomeReason(undo.reason))
-    if (snapshot !== undefined) {
-      await restoreSkillOverrideFailClosed(home, skillId, snapshot, join(snapshot.skillDir, 'SKILL.md'))
+    const skillMd = snapshot === undefined ? undefined : join(snapshot.skillDir, 'SKILL.md')
+    let deleteError: Error | undefined
+    try {
+      const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
+      if (!undo.ok) deleteError = new Error(outcomeReason(undo.reason))
+    } catch (error: unknown) {
+      deleteError = error instanceof Error ? error : new Error(String(error))
     }
+    let overrideError: unknown
+    if (snapshot !== undefined && skillMd !== undefined) {
+      try {
+        await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
+      } catch (error: unknown) {
+        overrideError = error
+      }
+      if (overrideError !== undefined || deleteError !== undefined) {
+        await rollbacks?.deactivateSkillFailClosed(actor.spaceId, skillId).catch(() => undefined)
+      }
+      // Emit reload AFTER restoring .disabled.json so alternate-root skills unpublish immediately.
+      emitSkillReload(skillMd)
+      emitSkillReload(snapshot.disabledPath)
+    }
+    if (overrideError !== undefined) {
+      throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
+    }
+    if (deleteError !== undefined) throw deleteError
     return
   }
   const stagingRoot = join(home, '.skills-trash-staging')
@@ -1077,6 +1104,7 @@ async function rollbackWorkspaceSkill(
   await rename(snapshot.skillDir, holdDir)
   let deleteError: Error | undefined
   let overrideError: unknown
+  const skillMd = join(snapshot.skillDir, 'SKILL.md')
   try {
     const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
     if (!undo.ok) deleteError = new Error(outcomeReason(undo.reason))
@@ -1084,7 +1112,6 @@ async function rollbackWorkspaceSkill(
     deleteError = error instanceof Error ? error : new Error(String(error))
   } finally {
     await rename(holdDir, snapshot.skillDir)
-    const skillMd = join(snapshot.skillDir, 'SKILL.md')
     try {
       // Restore override membership BEFORE restoring any manifest so a disabled skill is never republished.
       await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
@@ -1097,6 +1124,11 @@ async function rollbackWorkspaceSkill(
       overrideError = error
     }
   }
+  if (overrideError !== undefined || deleteError !== undefined) {
+    await rollbacks?.deactivateSkillFailClosed(actor.spaceId, skillId).catch(() => undefined)
+  }
+  emitSkillReload(skillMd)
+  emitSkillReload(snapshot.disabledPath)
   if (overrideError !== undefined) {
     throw overrideError instanceof Error ? overrideError : new Error('Failed to restore skill disabled-override state.')
   }
@@ -1111,6 +1143,7 @@ async function rollbackUpdatedWorkspaceSkill(
   priorRow: unknown,
   snapshot: SkillDirSnapshot,
   emitSkillReload: (filePath: string) => void,
+  rollbacks: ExtensionRollbackPort | undefined,
 ): Promise<void> {
   const skillMd = join(snapshot.skillDir, 'SKILL.md')
   let updateError: Error | undefined
@@ -1137,6 +1170,7 @@ async function rollbackUpdatedWorkspaceSkill(
   try {
     await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
   } catch (overrideErr: unknown) {
+    await rollbacks?.deactivateSkillFailClosed(actor.spaceId, skillId).catch(() => undefined)
     emitSkillReload(skillMd)
     emitSkillReload(snapshot.disabledPath)
     throw overrideErr
@@ -1334,6 +1368,7 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         const connectorId = `mcp:${serverName}`
         const existedBefore = workspace.get?.('plugin', connectorId, actor) !== undefined
         signal.throwIfAborted()
+        const rollbacks = ports.extensionRollbacks?.()
         const outcome = await workspace.act(
           'installExtensionFromSource',
           { source, name: serverName, grantAgents: request.scope === 'deployment' },
@@ -1343,11 +1378,11 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         const receipt = parseExtensionReceipt(outcome.value)
         if (signal.aborted) {
           if (outcome.ok) {
-            await rollbackExtensionOutcome(workspace, actor, home, receipt, {
+            await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
               mcp: { id: connectorId, existedBefore },
-            })
+            }, (filePath) => { ports.emitSkillReload(filePath) })
           } else {
-            discardExtensionRollback(receipt.rollbackToken)
+            discardExtensionRollback(rollbacks, receipt.rollbackToken)
           }
           signal.throwIfAborted()
         }
@@ -1362,19 +1397,19 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
                 grantOutcome = await agentGrants.grantMcpServer(targetServerName, spaceId, grantScope)
               }
             } catch (error: unknown) {
-              await rollbackExtensionOutcome(workspace, actor, home, receipt, {
+              await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
                 mcp: { id: connectorId, existedBefore },
-              })
+              }, (filePath) => { ports.emitSkillReload(filePath) })
               throw error
             }
-            discardExtensionRollback(receipt.rollbackToken)
+            discardExtensionRollback(rollbacks, receipt.rollbackToken)
             assertGrantCompleted(grantOutcome, request.entry.name, request.entry.version)
           } else {
-            discardExtensionRollback(receipt.rollbackToken)
+            discardExtensionRollback(rollbacks, receipt.rollbackToken)
           }
           return { packageName: request.entry.name, version: request.entry.version }
         }
-        discardExtensionRollback(receipt.rollbackToken)
+        discardExtensionRollback(rollbacks, receipt.rollbackToken)
         const reason = outcomeReason(outcome.reason)
         throw installFailure('CAPABILITY_INSTALL_FAILED', {
           en: `Workspace rejected installing MCP server ${request.entry.name}@${request.entry.version}: ${reason}.`,
@@ -1484,6 +1519,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       if (workspace !== undefined && spaceId !== undefined) {
         const actor = { kind: 'human' as const, id: approverId, spaceId }
         const home = resolveHomeDir(ports.orsusHome?.())
+        const rollbacks = ports.extensionRollbacks?.()
         if (externalSpec !== undefined && externalSpec !== '') {
           const existedBefore = workspace.get?.('skill', skillSlug, actor) !== undefined
           signal.throwIfAborted()
@@ -1496,11 +1532,11 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           const receipt = parseExtensionReceipt(outcome.value)
           if (signal.aborted) {
             if (outcome.ok) {
-              await rollbackExtensionOutcome(workspace, actor, home, receipt, {
+              await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
                 skill: { id: skillSlug, existedBefore },
-              })
+              }, (filePath) => { ports.emitSkillReload(filePath) })
             } else {
-              discardExtensionRollback(receipt.rollbackToken)
+              discardExtensionRollback(rollbacks, receipt.rollbackToken)
             }
             signal.throwIfAborted()
           }
@@ -1515,19 +1551,19 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
                   grantOutcome = await agentGrants.grantSkill(primarySkillId, spaceId, grantScope)
                 }
               } catch (error: unknown) {
-                await rollbackExtensionOutcome(workspace, actor, home, receipt, {
+                await rollbackExtensionOutcome(workspace, rollbacks, actor, home, receipt, {
                   skill: { id: skillSlug, existedBefore },
-                })
+                }, (filePath) => { ports.emitSkillReload(filePath) })
                 throw error
               }
-              discardExtensionRollback(receipt.rollbackToken)
+              discardExtensionRollback(rollbacks, receipt.rollbackToken)
               assertGrantCompleted(grantOutcome, entry.name, entry.version)
             } else {
-              discardExtensionRollback(receipt.rollbackToken)
+              discardExtensionRollback(rollbacks, receipt.rollbackToken)
             }
             return { packageName: entry.name, version: entry.version }
           }
-          discardExtensionRollback(receipt.rollbackToken)
+          discardExtensionRollback(rollbacks, receipt.rollbackToken)
           const reason = outcomeReason(outcome.reason)
           throw installFailure('CAPABILITY_INSTALL_FAILED', {
             en: `Workspace rejected installing skill ${entry.name}@${entry.version} from source: ${reason}.`,
@@ -1554,9 +1590,18 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
             await restoreActivation(
               targetId,
               () => actionName === 'createSkill'
-                ? rollbackWorkspaceSkill(workspace, actor, targetId, home, priorSnapshot)
+                ? rollbackWorkspaceSkill(
+                  workspace, actor, targetId, home, priorSnapshot, (filePath) => { ports.emitSkillReload(filePath) }, rollbacks,
+                )
                 : rollbackUpdatedWorkspaceSkill(
-                  workspace, actor, targetId, home, existing, priorSnapshot, (filePath) => { ports.emitSkillReload(filePath) },
+                  workspace,
+                  actor,
+                  targetId,
+                  home,
+                  existing,
+                  priorSnapshot,
+                  (filePath) => { ports.emitSkillReload(filePath) },
+                  rollbacks,
                 ),
             )
           }
@@ -1573,9 +1618,18 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
             await restoreActivation(
               createdSkillId,
               () => actionName === 'createSkill'
-                ? rollbackWorkspaceSkill(workspace, actor, createdSkillId, home, priorSnapshot)
+                ? rollbackWorkspaceSkill(
+                  workspace, actor, createdSkillId, home, priorSnapshot, (filePath) => { ports.emitSkillReload(filePath) }, rollbacks,
+                )
                 : rollbackUpdatedWorkspaceSkill(
-                  workspace, actor, createdSkillId, home, existing, priorSnapshot, (filePath) => { ports.emitSkillReload(filePath) },
+                  workspace,
+                  actor,
+                  createdSkillId,
+                  home,
+                  existing,
+                  priorSnapshot,
+                  (filePath) => { ports.emitSkillReload(filePath) },
+                  rollbacks,
                 ),
             )
             throw error
@@ -1640,7 +1694,14 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         wroteDisabled = cleared.changed
         signal.throwIfAborted()
         await mkdir(skillDir, { recursive: true })
-        await writeFile(skillPath, markdown, 'utf8')
+        const tmpSkillPath = join(skillDir, `.skill-tmp-${randomUUID()}.md`)
+        try {
+          await writeFile(tmpSkillPath, markdown, 'utf8')
+          await rename(tmpSkillPath, skillPath)
+        } catch (writeErr: unknown) {
+          await rm(tmpSkillPath, { force: true }).catch(() => undefined)
+          throw writeErr
+        }
         wroteSkill = true
         signal.throwIfAborted()
         ports.emitSkillReload(skillPath)
@@ -1653,18 +1714,17 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
             await applyDisabledSkillOverrideMembership(disabledPath, [{ slug: skillSlug, disabled: true }], !priorDisabledState.existed)
             ports.emitSkillReload(disabledPath)
           } catch (overrideErr: unknown) {
-            let backupNote = ''
+            // Unconditionally remove any active manifest (even if cancelled before wroteSkill) so it fails closed.
+            const backupNote = await stashUnrestoredManifest(home, skillSlug, priorSkill)
             let rmNote = ''
-            if (wroteSkill) {
-              backupNote = await stashUnrestoredManifest(home, skillSlug, priorSkill)
-              try {
-                await rm(skillPath, { force: true })
-              } catch (rmErr: unknown) {
-                const msg = rmErr instanceof Error ? rmErr.message : String(rmErr)
-                rmNote = ` (failed to remove active manifest: ${msg})`
-              }
-              ports.emitSkillReload(skillPath)
+            try {
+              await rm(skillPath, { force: true })
+            } catch (rmErr: unknown) {
+              const msg = rmErr instanceof Error ? rmErr.message : String(rmErr)
+              rmNote = ` (failed to remove active manifest: ${msg})`
             }
+            ports.emitSkillReload(skillPath)
+            ports.emitSkillReload(disabledPath)
             throw installFailure('CAPABILITY_INSTALL_FAILED', {
               en: `Could not restore disabled-override state for skill "${skillSlug}" (${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)})${backupNote}${rmNote}; skill state is unresolved.`,
               zh: `无法恢复技能“${skillSlug}”的禁用覆盖状态（${overrideErr instanceof Error ? overrideErr.message : String(overrideErr)}）${backupNote}${rmNote}；技能状态尚未确认。`,

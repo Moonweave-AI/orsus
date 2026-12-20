@@ -1639,20 +1639,25 @@ interface RollbackFailure {
 
 type ExtensionRollbackFn = () => Promise<readonly RollbackFailure[]>
 
-const EXTENSION_ROLLBACKS_KEY = Symbol.for('orsus.extensionInstall.rollbacks')
-const MAX_EXTENSION_ROLLBACKS = 64
-
-function getExtensionRollbackRegistry(): Map<string, ExtensionRollbackFn> {
-  const scope = globalThis as Record<PropertyKey, unknown>
-  const existing = scope[EXTENSION_ROLLBACKS_KEY]
-  if (existing instanceof Map) return existing as Map<string, ExtensionRollbackFn>
-  const created = new Map<string, ExtensionRollbackFn>()
-  scope[EXTENSION_ROLLBACKS_KEY] = created
-  return created
+/** Per-host rollback port registered on `ctx.extensionInstallRollbacks` by {@link registerExtensionNormalizer}. */
+export interface ExtensionRollbackPort {
+  /** Consume and execute one pending rollback handle issued by this Host. */
+  consume(token: string): Promise<readonly RollbackFailure[] | undefined>
+  /** Discard one pending rollback handle issued by this Host once installation succeeds or rejects. */
+  discard(token: string | undefined): void
+  /** Fail-closed deactivation of a workspace skill row and live registrar entry when override state is unreadable. */
+  deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void>
 }
 
-function registerExtensionRollback(fn: ExtensionRollbackFn): string {
-  const registry = getExtensionRollbackRegistry()
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    extensionInstallRollbacks?: ExtensionRollbackPort
+  }
+}
+
+const MAX_EXTENSION_ROLLBACKS = 64
+
+function registerExtensionRollback(registry: Map<string, ExtensionRollbackFn>, fn: ExtensionRollbackFn): string {
   while (registry.size >= MAX_EXTENSION_ROLLBACKS) {
     const oldest = registry.keys().next()
     if (oldest.done) break
@@ -1710,7 +1715,12 @@ interface PreflightMcpItem {
   readonly displayTarget: string
   readonly mcpConfig: Record<string, unknown>
   readonly existedBefore: boolean
-  readonly priorEditorEntry: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> } | undefined
+  readonly priorEditorEntry: {
+    readonly id: string
+    readonly name: string
+    readonly disabled?: boolean
+    readonly config?: Record<string, unknown>
+  } | undefined
   readonly hadUnownedEditorEntry: boolean
   readonly priorConfigRow: ConnectorConfigRecord | undefined
   readonly priorConnectorRow: ConnectorRecord | undefined
@@ -1789,6 +1799,7 @@ function preflightMcpServers(
       ? {
         id: existing.options.id,
         name: existing.options.name,
+        ...(existing.options.disabled === undefined ? {} : { disabled: existing.options.disabled }),
         ...(existing.options.config === undefined ? {} : { config: structuredClone(existing.options.config) }),
       }
       : undefined
@@ -2129,8 +2140,9 @@ async function installNormalizedSkills(
               scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, restoredRow)
             })
             await bump(domain, actor.spaceId, SKILL_KIND, plan.slug)
+            // Replace transient metadata hints completely so rejected source/digest/version fields never survive rollback.
+            skillRegistrar.clearMeta(actor.spaceId, plan.slug)
             if (priorMeta !== undefined) skillRegistrar.setMeta(actor.spaceId, plan.slug, priorMeta)
-            else skillRegistrar.clearMeta(actor.spaceId, plan.slug)
             skillRegistrar.sync(actor.spaceId, plan.slug)
           } else {
             await domain.transaction((tx) => {
@@ -2147,7 +2159,10 @@ async function installNormalizedSkills(
       })
     }
 
-    const written = await writeCanonicalSkillFile({
+    const skillPath = join(skillDir, 'SKILL.md')
+    // Register undo before writing so even a failed write or newly created directory is cleaned up.
+    registerSkillUndo(skillPath)
+    await writeCanonicalSkillFile({
       slug: plan.slug,
       description: plan.description,
       body: plan.body,
@@ -2158,8 +2173,6 @@ async function installNormalizedSkills(
       version: plan.version,
       approvedBy: actor.id,
     }, orsusHome)
-    const skillPath = written.path
-    registerSkillUndo(skillPath)
     await writeDisabledSkillOverride(plan.slug, false, orsusHome)
 
     // Notify local filesystem skill providers immediately so both Work Sessions and Residents observe the new skill without waiting.
@@ -2250,6 +2263,7 @@ async function installNormalizedSkills(
  * @param skillCatalog - live built-in/filesystem skill catalog.
  * @param input - source text plus optional name, category, env, cwd, headers, auth, transport, and agent overrides.
  * @param options - optional fetch/home overrides for tests.
+ * @param rollbackRegistry - optional per-host rollback registry map owned by the caller's Cordis context.
  * @returns canonical installation receipts and workspace entity patches.
  */
 export async function installUniversalExtension(
@@ -2260,6 +2274,7 @@ export async function installUniversalExtension(
   skillCatalog: SkillCatalog,
   input: UniversalInstallInput,
   options: NormalizerOptions = {},
+  rollbackRegistry?: Map<string, ExtensionRollbackFn>,
 ): Promise<{ readonly result: UniversalInstallResult; readonly patches: EntityPatch[] }> {
   const inspected = await inspectInternetExtension(input.source, options)
   const orsusHome = resolveOrsusHomeDir(options.orsusHome)
@@ -2346,8 +2361,8 @@ export async function installUniversalExtension(
     throw error
   }
 
-  const rollbackToken = rollbackSteps.length > 0
-    ? registerExtensionRollback(() => runRollbackSteps(rollbackSteps))
+  const rollbackToken = rollbackSteps.length > 0 && rollbackRegistry !== undefined
+    ? registerExtensionRollback(rollbackRegistry, () => runRollbackSteps(rollbackSteps))
     : undefined
 
   return {
@@ -2384,6 +2399,35 @@ export function registerExtensionNormalizer(
   const { ctx } = env
   const workspace = ctx.workspaceDomain
   const sk = workspace.schemaKit
+  const rollbackRegistry = new Map<string, ExtensionRollbackFn>()
+  const rollbackPort: ExtensionRollbackPort = {
+    async consume(token: string): Promise<readonly RollbackFailure[] | undefined> {
+      const fn = rollbackRegistry.get(token)
+      if (fn === undefined) return undefined
+      rollbackRegistry.delete(token)
+      return await fn()
+    },
+    discard(token: string | undefined): void {
+      if (token !== undefined) rollbackRegistry.delete(token)
+    },
+    async deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void> {
+      const skillTable = scopedTable(env.domain.table('skill'), spaceId)
+      const current = skillTable.get(skillId)
+      if (current === undefined) {
+        skillRegistrar.clearMeta(spaceId, skillId)
+        skillRegistrar.sync(spaceId, skillId)
+        await skillCatalog.refresh()
+        return
+      }
+      await env.domain.transaction((tx) => {
+        scopedTxTable(tx.table('skill'), spaceId).put(skillId, { ...current, on: false })
+      })
+      await bump(env.domain, spaceId, SKILL_KIND, skillId)
+      skillRegistrar.sync(spaceId, skillId)
+      await skillCatalog.refresh()
+    },
+  }
+  const disposeRollbackService = ctx.provide('extensionInstallRollbacks', rollbackPort)
   const envField = stringRecordField('Extra environment variables for stdio MCP servers.', 'Environment variable', 4000)
   const headersField = stringRecordField('Extra HTTP headers for Streamable HTTP MCP servers.', 'Header', 2000)
 
@@ -2445,7 +2489,7 @@ export function registerExtensionNormalizer(
           ask: { key: 'people.plugin-install-ask', params: { name: label } },
           async apply() {
             const { result, patches } = await installUniversalExtension(
-              env, actor, catalog, skillRegistrar, skillCatalog, input, options,
+              env, actor, catalog, skillRegistrar, skillCatalog, input, options, rollbackRegistry,
             )
             return { value: JSON.parse(JSON.stringify(result)) as JsonValue, patches }
           },
@@ -2485,7 +2529,7 @@ export function registerExtensionNormalizer(
               throw error
             }
             const rollbackToken = rollbackSteps.length > 0
-              ? registerExtensionRollback(() => runRollbackSteps(rollbackSteps))
+              ? registerExtensionRollback(rollbackRegistry, () => runRollbackSteps(rollbackSteps))
               : undefined
             const result: UniversalInstallResult = {
               track: 'mcp-server',
@@ -2501,5 +2545,9 @@ export function registerExtensionNormalizer(
       },
     }),
   ]
-  return () => { for (const dispose of disposers) dispose() }
+  return () => {
+    rollbackRegistry.clear()
+    disposeRollbackService()
+    for (const dispose of disposers) dispose()
+  }
 }
