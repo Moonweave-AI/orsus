@@ -975,4 +975,79 @@ describe('Q03 R03 memory authority regressions', () => {
       }],
     })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
   })
+
+  it('Q03-R2-R03-007 rejects skipped interior cancelled seq covered by a synthesis_enabled=false checkpoint', async () => {
+    const tenantId = 'tenant-q03-synth-off'
+    const namespace = 'team:q03-synth-off' as QualifiedNamespace
+    const sessionId = 'q03-synth-off-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-synth-off', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({
+      storage,
+      config: { retain: { synthesis_enabled: false } },
+    })
+    onTestFinished(() => { storage.close() })
+
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'so-1',
+      idempotency_key: 'so-1',
+      event_time: '2026-12-01T16:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SYNTH_OFF_ACTIVE_1.',
+    })
+    const second = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'so-2',
+      idempotency_key: 'so-2',
+      event_time: '2026-12-01T16:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SYNTH_OFF_CANCELLED_2.',
+    })
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'so-3',
+      idempotency_key: 'so-3',
+      event_time: '2026-12-01T16:02:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SYNTH_OFF_ACTIVE_3.',
+    })
+    const cancelledJobId = second.segmentation_job_id
+    if (cancelledJobId === null || cancelledJobId === undefined) throw new Error('Expected segmentation job id')
+    await pipeline.cancelJob(principal, cancelledJobId)
+
+    const flushed = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(flushed.source_receipts).toMatchObject([
+      { seq_start: 1, seq_end: 3, source_dispositions: [{ sequence: 1 }, { sequence: 3 }] },
+    ])
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 2)).toBe(false)
+
+    await expect(pipeline.retryJob(principal, cancelledJobId)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+    storage.runInTransaction((db) => {
+      db.prepare("UPDATE jobs SET status = 'pending' WHERE tenant_id = ? AND job_id = ?")
+        .run(tenantId, cancelledJobId)
+    })
+    let workedAny = false
+    for (let i = 0; i < 4; i += 1) {
+      const worked = await pipeline.processNextRetainJob(principal, 'q03-synth-off-worker', {
+        sessionId,
+        jobType: 'segment',
+      })
+      if (!worked) break
+      workedAny = true
+    }
+    expect(workedAny).toBe(true)
+    const afterWorker = await storage.getJob({ tenant_id: tenantId, job_id: cancelledJobId, namespaces: [namespace] })
+    expect(afterWorker?.status).toBe('dead')
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 2)).toBe(false)
+  })
 })

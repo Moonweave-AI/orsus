@@ -1382,6 +1382,19 @@ export async function flushSessionsMemCells(
       })
 
       const firstWindow = windows[0]
+      if (firstWindow !== undefined) {
+        const cancelledBeforeReserve = await deps.storage.listCancelledRetainObservationIds(
+          tenantId,
+          namespace,
+          firstWindow.observations.map(o => o.observation_id),
+        )
+        if (cancelledBeforeReserve.size > 0) {
+          throw new MemoryPipelineError({
+            code: 'SOURCE_REVOKED',
+            message: 'A source observation Retain job was cancelled before window reservation',
+          })
+        }
+      }
       if (firstWindow !== undefined && pinnedFirstEnd === undefined) {
         await deps.storage.saveRetainCheckpoint(
           {

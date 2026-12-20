@@ -34,6 +34,7 @@ import {
   ingestObservationBatch,
   type NativeSourceCommit,
   proposeStructuredFacts,
+  retainCheckpointCovers,
   RetainSessionBuffer,
 } from './retain.ts'
 import { processNextRetainJob } from './retain-worker.ts'
@@ -780,7 +781,7 @@ export class MemoryPipeline {
       const targetSeq = existing.payload['target_seq']
       if (namespace !== undefined && typeof sessionId === 'string' && typeof targetSeq === 'number' && Number.isSafeInteger(targetSeq)) {
         const checkpoint = await this.storage.getRetainCheckpoint(principal.tenant_id, namespace, sessionId)
-        if (checkpoint !== null && targetSeq < checkpoint.seq_start
+        if (retainCheckpointCovers(checkpoint, targetSeq)
           && !(await this.storage.hasRetainSourceReceiptForSequence(
             principal.tenant_id,
             namespace,

@@ -114,8 +114,7 @@ export async function processNextRetainJob(
     const readCheckpoint = () => storage.getRetainCheckpoint(tenantId, namespace, session_id)
     const initialCheckpoint = await readCheckpoint()
     if (retainCheckpointCovers(initialCheckpoint, target_seq)) {
-      if (initialCheckpoint !== null && target_seq < initialCheckpoint.seq_start
-        && !(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, session_id, target_seq))) {
+      if (!(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, session_id, target_seq))) {
         return { status: 'invalid' }
       }
     } else {
@@ -128,8 +127,7 @@ export async function processNextRetainJob(
       if (result.derivation_failure !== undefined) return fail(result.derivation_failure.code)
       const afterCheckpoint = await readCheckpoint()
       if (!retainCheckpointCovers(afterCheckpoint, target_seq)) return { status: 'continue' }
-      if (afterCheckpoint !== null && target_seq < afterCheckpoint.seq_start
-        && !(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, session_id, target_seq))) {
+      if (!(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, session_id, target_seq))) {
         return { status: 'invalid' }
       }
     }
