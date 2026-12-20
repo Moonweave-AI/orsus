@@ -71,7 +71,7 @@ export function SessionHierarchy({ rows, hierarchy, currentId, revealSessionId, 
     const visible = showAll ? branch.sessions : branch.sessions.filter((row, index) => index < 5
       || row.id === currentId || row.id === revealSessionId || row.running || row.completed || row.pendingInteraction !== undefined)
     const hiddenCount = branch.sessions.length - visible.length
-    const style = { '--dsh-workspace-indent': `${Math.min(depth, 6) * 10}px` } as CSSProperties
+    const style = { '--dsw-workspace-indent': `${Math.min(depth, 6) * 10}px` } as CSSProperties
     return <div key={branch.key} role="group" aria-label={branch.group.label}>
       <Tooltip label={branch.group.label} side="right"><button type="button" className={css.group} style={style} aria-expanded={expanded}
         onClick={() => { setCollapsed((previous) => {
@@ -86,7 +86,7 @@ export function SessionHierarchy({ rows, hierarchy, currentId, revealSessionId, 
       </button></Tooltip>
       {!expanded ? null : <>
         {[...branch.children.values()].map(child => renderBranch(child, depth + 1))}
-        <div style={{ '--dsh-workspace-indent': `${Math.min(depth + 1, 6) * 10}px` } as CSSProperties}>
+        <div style={{ '--dsw-workspace-indent': `${Math.min(depth + 1, 6) * 10}px` } as CSSProperties}>
           {visible.map(node => <SessionNodeItem key={node.id} node={node} currentId={currentId} now={now}
             onOpen={open} onRenameRequest={requestSessionRename} renderSlot={renderSlot} t={t} showIdentity={branch.group.kind !== 'agent'}
             onReveal={node.id === revealSessionId ? () => { onSessionRevealed(node.id) } : undefined} />)}

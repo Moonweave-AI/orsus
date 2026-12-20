@@ -7,7 +7,7 @@ import type { ThemeAccent, ThemeDensity } from './theme-settings.ts'
  * @returns CSS expression for its fixed swatch.
  */
 export function accentSwatch(accent: ThemeAccent): string {
-  return `var(--dsx-preset-${accent})`
+  return `var(--dsw-preset-${accent})`
 }
 
 /**
@@ -17,5 +17,5 @@ export function accentSwatch(accent: ThemeAccent): string {
  */
 export function appearanceTokens(density: ThemeDensity): Record<string, string> {
   if (density === 'default') return {}
-  return { '--dsh-ui-density-offset': density === 'compact' ? '-4px' : '4px' }
+  return { '--dsw-ui-density-offset': density === 'compact' ? '-4px' : '4px' }
 }

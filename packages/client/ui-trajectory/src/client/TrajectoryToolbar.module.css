@@ -4,7 +4,7 @@
   z-index: 4;
   box-sizing: border-box;
   width: 100%;
-  height: var(--dsh-trajectory-toolbar-height);
+  height: var(--dsw-trajectory-toolbar-height);
   background: var(--dsw-alias-bg-layer-1);
 }
 

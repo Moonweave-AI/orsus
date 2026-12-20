@@ -134,7 +134,7 @@ it('applies personal row density and accent and restores both from the Host on r
 
   await density.getByRole('button', { name: 'Comfortable', exact: true }).click()
   await accent.getByRole('button', { name: 'Teal', exact: true }).click()
-  await expect.poll(() => bodyToken('--dsh-ui-density-offset')).toBe('4px')
+  await expect.poll(() => bodyToken('--dsw-ui-density-offset')).toBe('4px')
   await expect.poll(rowHeight).toBe(defaultRow + 4)
   await expect.poll(() => bodyToken('--dsw-alias-link')).toBe('#166d73')
   await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-theme')?.value)

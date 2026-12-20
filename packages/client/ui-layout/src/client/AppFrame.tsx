@@ -210,7 +210,7 @@ export function AppFrame({
   const viewport = layoutInfo.viewportWidth
 
   // Track the frame's own box and top-right chrome width (not the window):
-  // one rAF-throttled ResizeObserver + MutationObserver keeps --dsh-right-chrome-measured exact.
+  // one rAF-throttled ResizeObserver + MutationObserver keeps --dsw-right-chrome-measured exact.
   useLayoutEffect(() => {
     const el = frameRef.current
     /* v8 ignore next -- the ref is always attached by effect time: the frame div renders unconditionally. */
@@ -234,15 +234,15 @@ export function AppFrame({
         if (chrome !== null) observer.observe(chrome)
       }
       if (chrome === null) {
-        el.style.removeProperty('--dsh-right-chrome-measured')
+        el.style.removeProperty('--dsw-right-chrome-measured')
         return
       }
       const rectWidth = chrome.getBoundingClientRect().width
       const chromeWidth = rectWidth > 0 ? rectWidth : chrome.offsetWidth
       if (chromeWidth > 0) {
-        el.style.setProperty('--dsh-right-chrome-measured', `${Math.ceil(chromeWidth)}px`)
+        el.style.setProperty('--dsw-right-chrome-measured', `${Math.ceil(chromeWidth)}px`)
       } else {
-        el.style.removeProperty('--dsh-right-chrome-measured')
+        el.style.removeProperty('--dsw-right-chrome-measured')
       }
     }
     const measure = () => {
@@ -391,7 +391,7 @@ export function AppFrame({
   // hidden sidebar column on macOS desktop leaves window chrome without a
   // home — the Windows zero-width collapse keeps its controls in the caption
   // row (ui-sidebar). AppFrame.module.css publishes the matching
-  // --dsh-frame-leading-clearance under the same collapsed condition.
+  // --dsw-frame-leading-clearance under the same collapsed condition.
   const leading = useMemo(() => renderSlot('shell.leading', {}), [renderSlot])
   const leadingMounted = darwin && sidebarCollapsed && !drawer
   const dialogTrail = useMemo<DialogTrail>(() => ({
@@ -407,7 +407,7 @@ export function AppFrame({
       className={css.frame}
       style={{
         ...(windowsTitlebar
-          ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
+          ? { '--dsw-windows-sidebar-width': `${cols.sidebar}px` } : {}),
         gridTemplateColumns:
           `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       }}

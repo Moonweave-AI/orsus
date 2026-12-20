@@ -64,12 +64,18 @@
 
   /* Fixed preset swatches (accent pickers, Space tiles). */
   --dsx-on-accent: #fff;
-  --dsx-preset-indigo: #4f46e5;
-  --dsx-preset-violet: #7a3fd6;
-  --dsx-preset-teal: #0f766e;
-  --dsx-preset-green: #16722f;
-  --dsx-preset-amber: #9a5b00;
-  --dsx-preset-rose: #c2255c;
+  --dsw-preset-indigo: #4f46e5;
+  --dsw-preset-violet: #7a3fd6;
+  --dsw-preset-teal: #0f766e;
+  --dsw-preset-green: #16722f;
+  --dsw-preset-amber: #9a5b00;
+  --dsw-preset-rose: #c2255c;
+  --dsx-preset-indigo: var(--dsw-preset-indigo);
+  --dsx-preset-violet: var(--dsw-preset-violet);
+  --dsx-preset-teal: var(--dsw-preset-teal);
+  --dsx-preset-green: var(--dsw-preset-green);
+  --dsx-preset-amber: var(--dsw-preset-amber);
+  --dsx-preset-rose: var(--dsw-preset-rose);
 }
 
 :root:lang(en) {

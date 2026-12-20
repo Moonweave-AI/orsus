@@ -14,7 +14,7 @@
   flex: none;
   box-sizing: border-box;
   min-height: 44px;
-  padding: 0 calc(12px + var(--dsh-frame-trailing-clearance, 0px)) 0 20px;
+  padding: 0 calc(12px + var(--dsw-frame-trailing-clearance, 0px)) 0 20px;
   border-bottom: 1px solid var(--dsw-border-subtle);
   background: var(--dsw-bg-surface);
 }
@@ -75,7 +75,7 @@
      controls, ui-layout AppFrame) when it is published; the header already
      pads 20px of it. Zero everywhere else (the fallback makes the max
      negative). */
-  padding-inline-start: max(0px, calc(var(--dsh-frame-leading-clearance, 0px) - 20px));
+  padding-inline-start: max(0px, calc(var(--dsw-frame-leading-clearance, 0px) - 20px));
 }
 
 .titleCluster {
@@ -175,7 +175,7 @@
 }
 
 .headerLeading:not(:empty) {
-  padding-inline-start: max(0px, calc(var(--dsh-frame-leading-clearance, 0px) - 20px));
+  padding-inline-start: max(0px, calc(var(--dsw-frame-leading-clearance, 0px) - 20px));
   padding-inline-end: 4px;
 }
 

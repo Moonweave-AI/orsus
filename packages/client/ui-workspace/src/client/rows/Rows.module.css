@@ -9,7 +9,7 @@
   box-sizing: border-box;
   border-radius: var(--dsw-radius-md);
   padding: 0 8px;
-  padding-inline-start: calc(8px + var(--dsh-workspace-indent, 0px));
+  padding-inline-start: calc(8px + var(--dsw-workspace-indent, 0px));
   cursor: pointer;
   user-select: none;
   color: var(--dsw-alias-label-primary);

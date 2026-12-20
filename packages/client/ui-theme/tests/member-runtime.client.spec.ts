@@ -42,7 +42,7 @@ describe('ThemeRuntime member appearance', () => {
     expect(snapshot.fontFamilies.code).toBe('"Fira Code"')
     expect(snapshot.fontFamilies.text).toContain('serif')
     expect(snapshot.appearance).toMatchObject({ density: 'compact', writable: false })
-    expect(snapshot.active.tokens).toMatchObject({ '--dsw-radius-8': '12px', '--dsh-ui-density-offset': '-4px' })
+    expect(snapshot.active.tokens).toMatchObject({ '--dsw-radius-8': '12px', '--dsw-ui-density-offset': '-4px' })
     expect(snapshot.active.tokens['--dsw-content-font-size']).toBeUndefined()
     expect(document.body.getAttribute('data-message-display')).toBe('compact')
   })

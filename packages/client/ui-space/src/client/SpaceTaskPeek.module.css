@@ -1,5 +1,5 @@
 .peek { position: absolute; z-index: 15; inset: 0 0 0 auto; display: flex; flex-direction: column; width: min(480px, 100%); min-width: 0; outline: none; border: 0; border-inline-start: 0.5px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); font-size: var(--dsw-font-size-13); line-height: 1.6; color: var(--dsw-alias-label-primary); }
-.peekHeader { display: grid; flex: none; gap: 8px; min-width: 0; padding: calc(8px + var(--dsh-frame-top-clearance, 0px)) 20px 8px; }
+.peekHeader { display: grid; flex: none; gap: 8px; min-width: 0; padding: calc(8px + var(--dsw-frame-top-clearance, 0px)) 20px 8px; }
 .peekCrumb { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--dsw-font-size-12); color: var(--dsw-alias-label-secondary); }
 .peekCrumb > span:first-child { margin-inline-end: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .peekHeader h2 { display: flex; align-items: start; gap: 4px; margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--dsw-font-size-20); line-height: 28px; font-weight: 600; }

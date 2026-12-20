@@ -1,4 +1,4 @@
-.sections { flex: none; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 0 var(--dsh-sidebar-inline-padding, 8px) 10px 0; font-size: var(--dsw-font-size-13); }
+.sections { flex: none; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 0 var(--dsw-sidebar-inline-padding, 8px) 10px 0; font-size: var(--dsw-font-size-13); }
 .section { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .head, .item { display: flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; gap: 2px; }
 .rows { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; padding: 0; list-style: none; }
