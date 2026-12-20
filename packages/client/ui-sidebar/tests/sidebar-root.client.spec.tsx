@@ -505,6 +505,24 @@ describe('Design Lab v7 sidebar structure', () => {
     view.rerender(renderTree(false))
     expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
 
+    // Leaving from another panel via hash navigation closes an in-place panel view too.
+    activePanelId = panelId('home')
+    view.rerender(renderTree(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
+    expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
+    activePanelId = panelId('work-projects')
+    view.rerender(renderTree(false))
+    expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+
+    // Mouse-clicking Back (detail: 1) closes the panel view without forcing keyboard focus back onto Messages.
+    const messagesRow = screen.getByRole('button', { name: 'Messages' })
+    fireEvent.click(messagesRow)
+    expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
+    messagesRow.blur()
+    fireEvent.click(screen.getByRole('button', { name: en['nav.back'] }), { detail: 1 })
+    expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+    expect(document.activeElement).not.toBe(messagesRow)
+
     // Collapsed rail expands when entering a hasView panel.
     vi.useFakeTimers()
     activePanelId = panelId('home')

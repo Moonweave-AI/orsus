@@ -273,6 +273,31 @@ function inferPresetFromResources(resources?: { readonly cpus?: number; readonly
 }
 
 /**
+ * Build container-runtime readiness from registered `ctx.environments` providers without blocking on a socket probe.
+ * @param ctx - Host Cordis context.
+ * @returns Structured readiness and per-OS installation guidance.
+ */
+export function fallbackContainerRuntimeReadiness(ctx: Context): ContainerRuntimeReadiness {
+  const platform = hostPlatform()
+  const providers = typeof ctx.environments.listProviders === 'function' ? ctx.environments.listProviders() : []
+  const hasLocal = providers.includes('docker') || providers.includes('apple-container')
+  const otherProviders = providers.filter(kind => kind !== 'host' && kind !== 'docker' && kind !== 'apple-container')
+  return {
+    available: hasLocal,
+    ...(hasLocal ? { runtime: providers.includes('apple-container') ? 'Apple Container' : 'Docker' } : { errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' as const }),
+    platform,
+    message: hasLocal
+      ? 'Local container runtime is available.'
+      : 'Install Docker Desktop, OrbStack, Colima, or Podman to give agents their own local virtual computer.',
+    installOptions: defaultInstallOptions(platform),
+    canProvisionLocalContainer: hasLocal,
+    hasAlternativeIsolatedProvider: otherProviders.length > 0,
+    otherProviders,
+    defaultSizePreset: 'medium',
+  }
+}
+
+/**
  * Probe local container runtime readiness from `DK-4` `ctx.containerRuntime` (or fallback provider list).
  * @param ctx - Host Cordis context.
  * @param signal - Cancels the probe.
@@ -333,22 +358,7 @@ export async function readContainerRuntimeReadiness(
     }
   }
 
-  const providers = typeof ctx.environments.listProviders === 'function' ? ctx.environments.listProviders() : []
-  const hasLocal = providers.includes('docker') || providers.includes('apple-container')
-  const otherProviders = providers.filter(kind => kind !== 'host' && kind !== 'docker' && kind !== 'apple-container')
-  return {
-    available: hasLocal,
-    ...(hasLocal ? { runtime: providers.includes('apple-container') ? 'Apple Container' : 'Docker' } : { errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' as const }),
-    platform,
-    message: hasLocal
-      ? 'Local container runtime is available.'
-      : 'Install Docker Desktop, OrbStack, Colima, or Podman to give agents their own local virtual computer.',
-    installOptions: defaultInstallOptions(platform),
-    canProvisionLocalContainer: hasLocal,
-    hasAlternativeIsolatedProvider: otherProviders.length > 0,
-    otherProviders,
-    defaultSizePreset: 'medium',
-  }
+  return fallbackContainerRuntimeReadiness(ctx)
 }
 
 /**

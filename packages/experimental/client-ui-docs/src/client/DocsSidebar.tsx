@@ -156,11 +156,33 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
       ? (favSelected && activeId === doc.id)
       : (activeId === doc.id && !(favSelected && doc.fav === true))
     const isRenaming = renaming?.id === doc.id && scope === 'tree'
+    const activateDoc = (): void => {
+      if (!isRenaming) {
+        setFavSelected(scope === 'fav')
+        openDoc(doc.id)
+      }
+    }
     return (
       <div
         key={`${scope}:${doc.id}`}
-        {...(scope === 'tree' ? { role: 'treeitem', 'aria-expanded': hasKids ? isOpen : undefined, 'aria-selected': selected } : {})}
+        {...(scope === 'tree' ? {
+          role: 'treeitem',
+          'aria-expanded': hasKids ? isOpen : undefined,
+          'aria-selected': selected,
+          tabIndex: 0,
+        } : {})}
         data-depth={depth}
+        onClick={(event) => {
+          event.stopPropagation()
+          activateDoc()
+        }}
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            activateDoc()
+          }
+        }}
       >
         <div
           className={css.sideRow}
@@ -169,12 +191,6 @@ export function DocsSidebar(props: DocsSidebarProps): ReactNode {
           data-sel={selected || undefined}
           data-depth={depth}
           style={{ paddingLeft: SIDEBAR_BASE_INDENT_PX + depth * SIDEBAR_DEPTH_STEP_PX }}
-          onClick={() => {
-            if (!isRenaming) {
-              setFavSelected(scope === 'fav')
-              openDoc(doc.id)
-            }
-          }}
         >
           <span className={css.sideIconSlot} data-has-kids={hasKids ? 'true' : undefined}>
             <span className={css.sideIcon}>{docIcon(doc, 14)}</span>

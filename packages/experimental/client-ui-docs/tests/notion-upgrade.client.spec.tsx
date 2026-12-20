@@ -164,6 +164,17 @@ describe('P1-27 Monotonic Left Sidebar Tree Alignment', () => {
     const favRow = favLabel.parentElement as HTMLElement
     expect(favRow.querySelector('[data-chev-slot]')).toBeTruthy()
     expect(Number.parseInt(favRow.style.paddingLeft, 10)).toBe(SIDEBAR_BASE_INDENT_PX)
+
+    // Clicking a [role="treeitem"] wrapper directly selects that doc; child clicks do not bubble to parents.
+    const selectSpy = vi.spyOn(controller, 'select')
+    const grandchildItem = screen.getAllByRole('treeitem').find(el => (el.firstElementChild?.textContent ?? '').includes('Grandchild Leaf'))!
+    fireEvent.click(grandchildItem)
+    expect(selectSpy).toHaveBeenCalledTimes(1)
+    expect(selectSpy).toHaveBeenLastCalledWith('grandchild')
+    const rootLeafItem = screen.getAllByRole('treeitem').find(el => (el.firstElementChild?.textContent ?? '').includes('Root Leaf'))!
+    fireEvent.click(rootLeafItem)
+    expect(selectSpy).toHaveBeenCalledTimes(2)
+    expect(selectSpy).toHaveBeenLastCalledWith('root-leaf')
     controller.dispose()
   })
 })
