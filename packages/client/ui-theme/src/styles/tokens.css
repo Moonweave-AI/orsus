@@ -232,6 +232,7 @@ body,
   --dsw-bg-surface: #fafaff;
   --dsw-bg-raised: #f2f3ff;
   --dsw-bg-sunken: #eef0ff;
+  --dsw-bg-inset: #eef0ff;
   --dsw-bg-subtle: #f2f3ff;
   --dsw-bg-elevated: #ffffff;
   --dsw-bg-float: #ffffff;
@@ -327,6 +328,7 @@ body[data-ds-dark-theme],
   --dsw-bg-surface: #131723;
   --dsw-bg-raised: #191d29;
   --dsw-bg-sunken: #040712;
+  --dsw-bg-inset: #040712;
   --dsw-bg-subtle: #191d29;
   --dsw-bg-elevated: #262a36;
   --dsw-bg-float: #262a36;

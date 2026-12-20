@@ -846,7 +846,7 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
               {teams.map(team => <button key={team.id} type="button" className={css.menuItem} role="menuitemradio" aria-checked={filters.team === team.id} onClick={() => { setFilters({ ...filters, team: team.id }); close() }}><span className={css.tdot} data-cat={teamColor(teams, team.id)} /><span className={css.grow}>{team.name}</span></button>)}
             </>)}
           </Dropdown>
-          <Dropdown width={176} label={t('kind')} trigger={p => <button type="button" className={css.chipM} data-on={filters.kind !== 'all'} ref={p.ref} onClick={p.onClick} aria-haspopup="menu" aria-expanded={p['aria-expanded']}>{kindLabel}<I icon={IconChevronDownOutlineRegular} size={12} /></button>}>
+          <Dropdown align="end" width={176} label={t('kind')} trigger={p => <button type="button" className={css.chipM} data-on={filters.kind !== 'all'} ref={p.ref} onClick={p.onClick} aria-haspopup="menu" aria-expanded={p['aria-expanded']}>{kindLabel}<I icon={IconChevronDownOutlineRegular} size={12} /></button>}>
             {close => (<>
               <div className={css.menuLabel}>{t('kind')}</div>
               {([['all', t('kind.all')], ['human', t('people')], ['agent', t('agents')]] as const).map(([id, label]) => <button key={id} type="button" className={css.menuItem} role="menuitemradio" aria-checked={filters.kind === id} onClick={() => { setFilters({ ...filters, kind: id }); close() }}><span className={css.grow}>{label}</span></button>)}

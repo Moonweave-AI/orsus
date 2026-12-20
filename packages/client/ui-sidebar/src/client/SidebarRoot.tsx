@@ -125,6 +125,7 @@ export function SidebarRoot({
   const lastOriginRef = useRef<HTMLButtonElement | null>(null)
   const manualDismissedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
   const autoOpenedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
+  const prevActiveViewPanelIdRef = useRef<SidebarPanelMetadata['id'] | null>(null)
   const activeViewPanelId = activePanelId !== null
     && panels.some(panel => panel.id === activePanelId && panel.hasView === true)
     ? activePanelId
@@ -200,9 +201,14 @@ export function SidebarRoot({
   const column = useRef<HTMLDivElement>(null)
   const navBody = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    const previousViewPanelId = prevActiveViewPanelIdRef.current
+    prevActiveViewPanelIdRef.current = activeViewPanelId
     if (activeViewPanelId === null) {
       autoOpenedForRef.current = null
       manualDismissedForRef.current = null
+      if (previousViewPanelId !== null) {
+        setSidebarView(current => (current.kind === 'panel' && current.id === previousViewPanelId ? { kind: 'main' } : current))
+      }
       return
     }
     if (manualDismissedForRef.current === activeViewPanelId || autoOpenedForRef.current === activeViewPanelId) return

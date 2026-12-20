@@ -215,8 +215,8 @@
 
 /* The mounted slot has a display: contents wrapper. Its control and the
    unwrapped fallback both occupy the available space beside the leading toggle. */
-.root:not(.collapsed) .logoRow > :not(.toggle),
-.root:not(.collapsed) .logoRow > :not(.toggle) > :first-child {
+.root:not(.collapsed) .logoRow > :not(.toggle, .backButton),
+.root:not(.collapsed) .logoRow > :not(.toggle, .backButton) > :first-child {
   flex: 1;
   min-width: 0;
 }

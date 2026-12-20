@@ -18,7 +18,7 @@ export interface PopoverProps {
   /** Use the anchor's width. */
   matchWidth?: boolean | undefined
   children: ReactNode
-  role?: 'menu' | 'listbox' | undefined
+  role?: 'menu' | 'listbox' | 'presentation' | undefined
   /** Accessible name. */
   label?: string | undefined
 }
@@ -41,8 +41,10 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
       if (anchor.current === null || ref.current === null) return
       const a = anchor.current.getBoundingClientRect()
       const p = ref.current.getBoundingClientRect()
-      const w = matchWidth === true ? a.width : width
-      const popWidth = w ?? p.width
+      const maxW = Math.max(120, innerWidth - 16)
+      const rawW = matchWidth === true ? a.width : width
+      const w = rawW === undefined ? undefined : Math.min(rawW, maxW)
+      const popWidth = Math.min(w ?? p.width, maxW)
       const left = Math.max(8, Math.min(align === 'end' ? a.right - popWidth : a.left, innerWidth - popWidth - 8))
       const below = a.bottom + 4
       const flip = below + p.height > innerHeight - 8 && a.top - 4 - p.height > 8
@@ -120,9 +122,18 @@ export function Popover({ anchor, open, onClose, align = 'start', width, matchWi
       />
       <div
         ref={ref} className={cx(css.pop, css.popoverPortal)} data-popover-portal="" data-nk={numberKeys === true ? true : undefined} role={role}
-        aria-label={label} onKeyDown={onKeyDown}
+        aria-label={role === 'presentation' ? undefined : label} onKeyDown={onKeyDown}
         onClick={(event) => { event.stopPropagation() }}
-        style={{ position: 'fixed', zIndex: 1100, top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.w, transformOrigin: pos?.origin, visibility: pos === null ? 'hidden' : 'visible' }}>
+        style={{
+          position: 'fixed',
+          zIndex: 1100,
+          top: pos?.top ?? -9999,
+          left: pos?.left ?? -9999,
+          width: pos?.w,
+          maxWidth: 'calc(100vw - 16px)',
+          transformOrigin: pos?.origin,
+          visibility: pos === null ? 'hidden' : 'visible',
+        }}>
         {children}
       </div>
     </>,

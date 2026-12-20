@@ -293,7 +293,7 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
         align={align}
         matchWidth={matchWidth && trigger === undefined}
         width={width}
-        label={ariaLabel}
+        role="presentation"
       >
         <MenuSurface compact>
           {searchable && (

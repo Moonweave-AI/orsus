@@ -61,19 +61,27 @@ export function hashForPanel(panelId: MainPanelId | null): string | undefined {
   return PANEL_TO_HASH.get(panelId)
 }
 
+/** Controls returned by {@link attachHashRouting}. */
+export interface HashRoutingHandle {
+  /** Re-check `window.location.hash` after a late main panel registers. */
+  readonly applyPending: () => void
+  /** Remove listeners and panel subscriptions. */
+  readonly dispose: () => void
+}
+
 /**
  * Wire bidirectional `hashchange`/`popstate` synchronization between `window.location.hash`
  * and the layout controller's active main panel.
  * @param options - selection hook, panel existence predicate, and active panel observer.
- * @returns cleanup disposer removing listeners and observable subscriptions.
+ * @returns handle exposing `applyPending` (for late panel registrations) and `dispose`.
  */
 export function attachHashRouting(options: {
   readonly selectPanel: (id: MainPanelId | null) => void
   readonly hasPanel: (id: MainPanelId) => boolean
   readonly subscribePanel: (listener: () => void) => () => void
   readonly getActivePanel: () => MainPanelId | null
-}): () => void {
-  if (typeof window === 'undefined') return () => {}
+}): HashRoutingHandle {
+  if (typeof window === 'undefined') return { applyPending: () => {}, dispose: () => {} }
   let syncingFromHash = false
   let pendingHashPanel: MainPanelId | undefined
 
@@ -121,9 +129,17 @@ export function attachHashRouting(options: {
   const unsubscribe = options.subscribePanel(syncHashFromPanel)
   applyCurrentHash()
 
-  return () => {
-    unsubscribe()
-    window.removeEventListener('hashchange', onHashOrPop)
-    window.removeEventListener('popstate', onHashOrPop)
+  return {
+    applyPending: () => {
+      if (pendingHashPanel !== undefined && options.hasPanel(pendingHashPanel)) {
+        applyCurrentHash()
+      }
+    },
+    dispose: () => {
+      pendingHashPanel = undefined
+      unsubscribe()
+      window.removeEventListener('hashchange', onHashOrPop)
+      window.removeEventListener('popstate', onHashOrPop)
+    },
   }
 }

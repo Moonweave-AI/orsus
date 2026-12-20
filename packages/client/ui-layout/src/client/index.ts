@@ -241,11 +241,13 @@ export function apply(ctx: ClientContext): void {
     const handle = createLayoutStore({ onSelectPanel: () => { sidePeek.navigated() } })
     const instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
+    const hashHooks: { applyPending?: () => void } = {}
     const retainMainPanels = (): void => {
       const keys = ctx.slots.entries('main').flatMap(entry => entry.options.key === undefined ? [] : [entry.options.key])
       const active = instance.getSnapshot().panelInfo.activePanelId
       if (active !== null && !keys.includes(active)) trail.clear()
       instance.actions.retainMainPanels(keys)
+      hashHooks.applyPending?.()
     }
     let lastPanelInfo: PanelInfo | undefined
     const panelInfo: HostObservable<PanelInfo> = {
@@ -355,14 +357,16 @@ export function apply(ctx: ClientContext): void {
     const disposePanels = ctx.slots.subscribe('main', retainMainPanels)
     const disposePeekBodies = ctx.slots.subscribe('shell.peek', () => { sidePeek.retain() })
     retainMainPanels()
-    const disposeHashRouting = attachHashRouting({
+    const hashRouting = attachHashRouting({
       selectPanel: (id) => { layout.selectPanel(id) },
       hasPanel: id => ctx.slots.entries('main').some(entry => entry.options.key === id),
       subscribePanel: listener => panelInfo.subscribe(listener),
       getActivePanel: () => panelInfo.getSnapshot().activePanelId,
     })
+    hashHooks.applyPending = hashRouting.applyPending
     return () => {
-      disposeHashRouting()
+      hashHooks.applyPending = undefined
+      hashRouting.dispose()
       stopReset()
       disposePeekBodies()
       sidePeek.reset()
