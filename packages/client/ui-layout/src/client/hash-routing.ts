@@ -21,11 +21,13 @@ const HASH_TO_PANEL: readonly (readonly [string, MainPanelId | null])[] = [
   ['#/automations', 'automations' as MainPanelId],
   ['#/customize', 'customize' as MainPanelId],
   ['#/settings', 'settings' as MainPanelId],
+  ['#/computer', 'settings' as MainPanelId],
 ]
 
-const PANEL_TO_HASH = new Map<string, string>(
-  HASH_TO_PANEL.flatMap(([hash, panelId]) => panelId === null ? [] : [[panelId, hash]]),
-)
+const PANEL_TO_HASH = new Map<string, string>()
+for (const [hash, panelId] of HASH_TO_PANEL) {
+  if (panelId !== null && !PANEL_TO_HASH.has(panelId)) PANEL_TO_HASH.set(panelId, hash)
+}
 
 /** Result of parsing `window.location.hash`. */
 export type ParsedHashRoute =

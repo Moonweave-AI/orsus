@@ -3,7 +3,7 @@
 .toast {
   position: fixed;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 1100;
   pointer-events: none;
   display: flex;
@@ -74,6 +74,14 @@
 
 @keyframes dsh-toast-fade {
   to { opacity: 0; visibility: hidden; }
+}
+
+@media (max-width: 900px) {
+  .toast {
+    top: calc(var(--dsw-topbar-h, 54px) + 12px);
+    bottom: auto;
+    right: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -123,6 +123,23 @@ describe('ui-settings-general shell', () => {
     expect(injectedOf(c).pageHost!.getSnapshot()).toBeNull()
   }, COLD_BOOT_TIMEOUT_MS)
 
+  it('syncs the active Settings section from #/computer and #/settings/<section> hash routes', async ({ start }) => {
+    const prevHash = window.location.hash
+    try {
+      const c = await start()
+      const entry = c.ctx.slots.entries('sidebar.settings')[0]!
+      const store = (entry.store as { create(): { getSnapshot(): { readonly activeId: string | undefined } } }).create()
+      window.history.replaceState(null, '', '#/computer')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(store.getSnapshot().activeId).toBe('computer-use')
+      window.history.replaceState(null, '', '#/settings/models')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      expect(store.getSnapshot().activeId).toBe('models')
+    } finally {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${prevHash}`)
+    }
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('projects the section ledger: product sections in order, defaults for bare rows, stable snapshots', async ({ start }) => {
     const c = await start()
     const { sections } = injectedOf(c).hooks
