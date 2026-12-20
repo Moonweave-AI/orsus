@@ -5,7 +5,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -475,22 +475,51 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
       ))
     expect(epRow.rows[0]).toEqual({ retention_status: 'purged', narrative_text: '[PURGED]' })
 
-    // Verify real restore_with_tombstones.sh preserves target_revision=1 on a pre-deletion pg_dump without purging rev 2!
+    // Verify real backup.sh exports v9_tombstones (with target_revision) and layer0_tombstones.closure_fences,
+    // and real restore_with_tombstones.sh preserves syn_shared:v2 while replaying without spurious epoch bumps (024/025).
+    const fencePayload = [{ fact_id: 'f_fence', prior_revision: 1, revised_revision: 2, recorded_cutoff: '2026-12-01T00:02:00.000Z' }]
+    await engine.conn.withTenantTransaction(tenant, async (client) => {
+      await client.query(
+        `INSERT INTO memory.layer0_tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id,
+           deletion_epoch, authorized_request_id, reason, closure_fences
+         ) VALUES ($1, 'tmb_l0_fence', $2, 'passage', 'pass_fence_1', $3, 'req_l0', 'fence_test', $4::jsonb)`,
+        [tenant.tenantId, ns, epNow, JSON.stringify(fencePayload)],
+      )
+      await client.query(
+        `INSERT INTO memory.tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id,
+           target_revision, deletion_epoch, authorized_request_id, reason
+         ) VALUES ($1, 'tmb_core_rev1', $2, 'fact', 'fact_rev_target', 1, $3, 'req_core_rev', 'rev_test')`,
+        [tenant.tenantId, ns, epNow],
+      )
+    })
     const tmpDir = await mkdtemp(join(tmpdir(), 'orsus-q03-restore-'))
+    const replayDir = await mkdtemp(join(tmpdir(), 'orsus-q03-replay-'))
     const restoredDb = `memory_test_q03rst_${Date.now().toString(36)}`
     const backupEnv = { ...process.env, MEMORY_PG_CONTAINER: isolated.container, POSTGRES_DB: isolated.database }
     try {
       await execFileAsync(join(INFRA_DIR, 'backup.sh'), [tmpDir], { timeout: 60_000, env: backupEnv })
-      const dumpFile = (await execFileAsync('ls', [tmpDir])).stdout.split('\n').map(s => s.trim()).find(f => f.endsWith('.dump'))
-      const tombFile = join(tmpDir, 'tombstones.jsonl')
-      await writeFile(tombFile, `${JSON.stringify({
-        tenant_id: tenant.tenantId, tombstone_id: 'tmb_syn_v1_ext', scope_id: ns,
-        target_type: 'v9_synthesis', target_id: 'syn_shared', target_revision: 1,
-        deletion_epoch: epNow + 2, authorized_request_id: 'rst_v1', reason: 'rev1_only', deleted_at: '2026-12-02T00:00:00Z',
-      })}\n`, 'utf8')
+      const files = (await execFileAsync('ls', [tmpDir])).stdout.split('\n').map(s => s.trim())
+      const dumpFile = files.find(f => f.endsWith('.dump')) ?? ''
+      const exportedTombFile = files.find(f => f.startsWith('tombstones_') && f.endsWith('.jsonl')) ?? ''
+      const tombLines = (await readFile(join(tmpDir, exportedTombFile), 'utf8'))
+        .split('\n')
+        .filter(Boolean)
+        .map(line => JSON.parse(line) as {
+          tombstone_id: string
+          target_type: string
+          target_id: string
+          target_revision: number | null
+          closure_fences: unknown[]
+        })
+      expect(tombLines.find(t => t.tombstone_id === 'tmb_ep_live')?.target_type).toBe('v9_episode')
+      expect(tombLines.find(t => t.target_type === 'v9_synthesis' && t.target_id === 'syn_shared')?.target_revision).toBe(1)
+      expect(tombLines.find(t => t.tombstone_id === 'tmb_l0_fence')?.closure_fences).toEqual(fencePayload)
+
       await execFileAsync(
         join(INFRA_DIR, 'restore_with_tombstones.sh'),
-        [join(tmpDir, dumpFile ?? ''), tombFile, restoredDb],
+        [join(tmpDir, dumpFile), join(tmpDir, exportedTombFile), restoredDb],
         { timeout: 60_000, env: backupEnv },
       )
       const rstEngine = createPgMemoryEngine(getTestPgConfig({ database: restoredDb }))
@@ -504,12 +533,40 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
           { revision: 1, retention_status: 'purged' },
           { revision: 2, retention_status: 'active' },
         ])
+        const epRowRst = await rstEngine.conn.withTenantTransaction(tenant, client =>
+          client.query<{ retention_status: string }>(
+            "SELECT retention_status FROM memory.v9_episodes WHERE tenant_id = $1 AND episode_id = 'ep_live_tomb'",
+            [tenant.tenantId],
+          ))
+        expect(epRowRst.rows[0]?.retention_status).toBe('purged')
+        const l0RowRst = await rstEngine.conn.withTenantTransaction(tenant, client =>
+          client.query<{ closure_fences: unknown[] }>(
+            "SELECT closure_fences FROM memory.layer0_tombstones WHERE tenant_id = $1 AND tombstone_id = 'tmb_l0_fence'",
+            [tenant.tenantId],
+          ))
+        expect(l0RowRst.rows[0]?.closure_fences).toEqual(fencePayload)
+
+        // Q03-R4-024: replaying the exact same ledger (with non-null core target_revision=1) must NOT bump deletion_epoch.
+        const epochBeforeReplay = (await rstEngine.scopes.getScope(tenant, ns))?.deletionEpoch ?? -1
+        const replayEnv = { ...process.env, MEMORY_PG_CONTAINER: isolated.container, POSTGRES_DB: restoredDb }
+        await execFileAsync(join(INFRA_DIR, 'backup.sh'), [replayDir], { timeout: 60_000, env: replayEnv })
+        const replayFiles = (await execFileAsync('ls', [replayDir])).stdout.split('\n').map(s => s.trim())
+        const replayDump = replayFiles.find(f => f.endsWith('.dump')) ?? ''
+        const replayTombs = replayFiles.find(f => f.startsWith('tombstones_') && f.endsWith('.jsonl')) ?? ''
+        await execFileAsync(
+          join(INFRA_DIR, 'restore_with_tombstones.sh'),
+          [join(replayDir, replayDump), join(replayDir, replayTombs), restoredDb],
+          { timeout: 60_000, env: replayEnv },
+        )
+        const epochAfterReplay = (await rstEngine.scopes.getScope(tenant, ns))?.deletionEpoch ?? -2
+        expect(epochAfterReplay).toBe(epochBeforeReplay)
       } finally {
         await rstEngine.close()
       }
     } finally {
       await execFileAsync('docker', ['exec', isolated.container, 'dropdb', '-U', 'postgres', '--force', '--if-exists', restoredDb])
       await rm(tmpDir, { recursive: true, force: true })
+      await rm(replayDir, { recursive: true, force: true })
     }
   }, 90_000)
 
@@ -630,4 +687,174 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
     const cancelled = await cancelPromise
     expect(cancelled?.status).toBe('cancelled')
   }, 30_000)
+
+  it('Q03-r4 PG parity: 010 deferred update, 011 gap, 012 late writer, 015 tomb rev floor, 017 two-phase/seq, 022 self-release', async () => {
+    const tenant = createTestTenant('r04_pg_parity')
+    const ns = 'project:r04_pg_parity'
+    await engine.scopes.ensureScope(tenant, { scopeId: ns, namespaceKind: 'project' })
+    const o1 = await engine.observations.ingest(tenant, {
+      namespace: ns, ownerId: 'u1', sessionId: 's_r4', sourceId: 'chat', sourceEventId: 'r4_1',
+      speakerId: 'u1', speakerRole: 'user', sourceKind: 'direct_statement', content: 'R4 turn one', enqueueSegmentation: false,
+    })
+    const o2 = await engine.observations.ingest(tenant, {
+      namespace: ns, ownerId: 'u1', sessionId: 's_r4', sourceId: 'chat', sourceEventId: 'r4_2',
+      speakerId: 'u1', speakerRole: 'user', sourceKind: 'direct_statement', content: 'R4 turn two', enqueueSegmentation: false,
+    })
+    const o3 = await engine.observations.ingest(tenant, {
+      namespace: ns, ownerId: 'u1', sessionId: 's_r4', sourceId: 'chat', sourceEventId: 'r4_3',
+      speakerId: 'u1', speakerRole: 'user', sourceKind: 'direct_statement', content: 'R4 turn three', enqueueSegmentation: false,
+    })
+    const epoch0 = (await engine.scopes.getScope(tenant, ns))?.deletionEpoch ?? 0
+
+    // Q03-R3-010: untrusted supersession stores epistemic_status = 'deferred', not 'supported'.
+    const created = await engine.facts.commitConsolidation(tenant, {
+      actorId: 'u1', expectedScopeEpochs: { [ns]: epoch0 },
+      actions: [{
+        kind: 'new', namespace: ns, cardinality: 'single', subjectId: 'svc', predicate: 'mode', value: 'v1',
+        qualifiers: { trust: 'untrusted' }, epistemicKind: 'inference', statement: 'Draft v1',
+        validFrom: '2026-12-01T00:00:00Z', recordedAt: '2026-12-01T00:00:01Z',
+        sourceRefs: [{ observationId: o1.observation.observationId }],
+        evidenceLinks: [{
+          parentType: 'observation', parentId: o1.observation.observationId, parentRevision: 1, relation: 'supports',
+          originalSourceId: o1.observation.observationId, evidenceFamilyId: o1.observation.observationId,
+        }],
+      }],
+    })
+    const oldFactId = created.results[0]?.factId ?? ''
+    const updated = await engine.facts.commitConsolidation(tenant, {
+      actorId: 'u1', expectedScopeEpochs: { [ns]: epoch0 },
+      actions: [{
+        kind: 'update', targetFactId: oldFactId, expectedRevision: 1, namespace: ns, cardinality: 'single',
+        subjectId: 'svc', predicate: 'mode', value: 'v2', qualifiers: { trust: 'untrusted' },
+        epistemicKind: 'inference', epistemicStatus: 'deferred', statement: 'Draft v2',
+        changeValidAt: '2026-12-01T00:01:00Z', recordedAt: '2026-12-01T00:01:01Z', relationToPrior: 'supersedes',
+        sourceRefs: [{ observationId: o2.observation.observationId }],
+        evidenceLinks: [{
+          parentType: 'observation', parentId: o2.observation.observationId, parentRevision: 1, relation: 'supports',
+          originalSourceId: o2.observation.observationId, evidenceFamilyId: o2.observation.observationId,
+        }],
+      }],
+    })
+    const newFactId = updated.results[0]?.factId ?? ''
+    const newHist = await engine.facts.getFactHistory(tenant, newFactId)
+    expect(newHist[0]?.epistemicStatus).toBe('deferred')
+
+    // Q03-R3-011 (initial gap), Q03-R4-022 (self-owner expired release), Q03-R3-012 (tokenless + late writer).
+    const futureIso = new Date(Date.now() + 60_000).toISOString()
+    await expect(engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 2, seq_end: 2,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: null,
+      reservation_owner: 'writer-a', reservation_expires_at: futureIso,
+    }, epoch0, [o2.observation.observationId])).rejects.toBeInstanceOf(ConflictError)
+
+    await engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 1, seq_end: 1,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: null,
+      reservation_owner: 'writer-a', reservation_expires_at: futureIso,
+    }, epoch0, [o1.observation.observationId])
+    // Self-owner immediate expiry releases lock so writer-b can reclaim immediately without waiting for TTL.
+    await engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 1, seq_end: 1,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: null,
+      reservation_owner: 'writer-a', reservation_expires_at: new Date(0).toISOString(),
+    }, epoch0, [o1.observation.observationId])
+    await engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 1, seq_end: 1,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: null,
+      reservation_owner: 'writer-b', reservation_expires_at: futureIso,
+    }, epoch0, [o1.observation.observationId])
+    // Tokenless completion against writer-b's active reservation must fail.
+    await expect(engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 1, seq_end: 1,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: [],
+    }, epoch0, [o1.observation.observationId])).rejects.toBeInstanceOf(ConflictError)
+    // Writer-b completes [1, 1]; delayed writer-a must abort atomically without committing ep_stale.
+    await engine.v9.commitV9ExtractionAndReconciliation(tenant, {
+      namespace: ns, expectedScopeEpoch: epoch0, sourceObservationIds: [o1.observation.observationId],
+      episodes: [{
+        episodeId: 'ep_r4_b', sessionId: 's_r4', seqStart: 1, seqEnd: 1,
+        validFrom: '2026-12-01T00:00:00Z', validTo: null, narrativeText: 'Writer B win',
+        supportGroups: [[{ observationId: o1.observation.observationId, start: 0, end: 4, sourceContentHash: sha256Hex('R4 turn one') }]],
+      }],
+      actions: [], nowIso: '2026-12-01T00:00:00Z',
+      checkpointCompletion: {
+        sessionId: 's_r4', seqStart: 1, seqEnd: 1, passageTargetTokens: 100, passageMaxTokens: 200,
+        reservationToken: 'writer-b',
+        sourceReceipt: {
+          schema_version: 'retain-window-sources.v2', seq_start: 1, seq_end: 1,
+          source_dispositions: [{ sequence: 1, disposition: 'grounded' }],
+        },
+      },
+    })
+    await expect(engine.v9.commitV9ExtractionAndReconciliation(tenant, {
+      namespace: ns, expectedScopeEpoch: epoch0, sourceObservationIds: [o1.observation.observationId],
+      episodes: [{
+        episodeId: 'ep_r4_stale_a', sessionId: 's_r4', seqStart: 1, seqEnd: 1,
+        validFrom: '2026-12-01T00:00:00Z', validTo: null, narrativeText: 'Writer A stale',
+        supportGroups: [[{ observationId: o1.observation.observationId, start: 0, end: 4, sourceContentHash: sha256Hex('R4 turn one') }]],
+      }],
+      actions: [], nowIso: '2026-12-01T00:01:00Z',
+      checkpointCompletion: {
+        sessionId: 's_r4', seqStart: 1, seqEnd: 1, passageTargetTokens: 100, passageMaxTokens: 200,
+        reservationToken: 'writer-a',
+        sourceReceipt: {
+          schema_version: 'retain-window-sources.v2', seq_start: 1, seq_end: 1,
+          source_dispositions: [{ sequence: 1, disposition: 'grounded' }],
+        },
+      },
+    })).rejects.toBeInstanceOf(ConflictError)
+    const staleCnt = await engine.conn.withTenantTransaction(tenant, client =>
+      client.query<{ cnt: string }>(
+        "SELECT count(*)::text AS cnt FROM memory.v9_episodes WHERE tenant_id = $1 AND episode_id = 'ep_r4_stale_a'",
+        [tenant.tenantId],
+      ))
+    expect(staleCnt.rows[0]?.cnt).toBe('0')
+
+    // Q03-R3-011 (post-completed gap): skipping live seq 2 after completed [1, 1] throws ConflictError.
+    await expect(engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 3, seq_end: 3,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: null,
+      reservation_owner: 'writer-c', reservation_expires_at: futureIso,
+    }, epoch0, [o3.observation.observationId])).rejects.toBeInstanceOf(ConflictError)
+
+    // Q03-R3-015: imported rev-specific tombstone for v2 forces upsertV9Synthesis to allocate v3 above active v1.
+    await engine.v9.upsertV9Synthesis(tenant, {
+      namespace: ns, synthesisId: 'syn_floor', communityKey: 'ck_floor',
+      validFrom: '2026-12-01T00:00:00Z', validTo: null, coveredLogPosition: 1, summaryText: 'Floor rev one',
+      supportGroups: [[{ observationId: o3.observation.observationId, start: 0, end: 4, sourceContentHash: sha256Hex('R4 turn three') }]],
+      expectedScopeEpoch: epoch0, nowIso: '2026-12-01T00:00:00Z', trust: 'internal',
+    })
+    await engine.conn.withTenantTransaction(tenant, client =>
+      client.query(
+        `INSERT INTO memory.v9_tombstones (
+           tenant_id, tombstone_id, scope_id, target_type, target_id, target_revision, deletion_epoch
+         ) VALUES ($1, 'tmb_floor_v2', $2, 'v9_synthesis', 'syn_floor', 2, $3)`,
+        [tenant.tenantId, ns, epoch0],
+      ))
+    const rev3 = await engine.v9.upsertV9Synthesis(tenant, {
+      namespace: ns, synthesisId: 'syn_floor', communityKey: 'ck_floor',
+      validFrom: '2026-12-01T00:00:00Z', validTo: null, coveredLogPosition: 2, summaryText: 'Floor rev three live',
+      supportGroups: [[{ observationId: o3.observation.observationId, start: 0, end: 4, sourceContentHash: sha256Hex('R4 turn three') }]],
+      expectedScopeEpoch: epoch0, nowIso: '2026-12-01T00:02:00Z', trust: 'internal',
+    })
+    expect(rev3.revision).toBe(3)
+    const floorGraph = await engine.v9.listActiveGraphForConsolidation(tenant, ns)
+    expect(floorGraph.existingSyntheses.map(s => `${s.synthesisId}:v${String(s.revision)}`)).toEqual(['syn_floor:v3'])
+
+    // Q03-R3-017: two-phase finalization persists closure arrays (and is idempotent); later request omits earlier obs.
+    const phase1 = await engine.deletion.executeDeletion(tenant, {
+      authorizedRequestId: 'r4_del_1',
+      targets: [{ scopeId: ns, targetType: 'observation', targetId: o1.observation.observationId }],
+      stopAfterTombstonePhase: true,
+    })
+    const finalized = await engine.deletion.finalizeDeletionClosure(tenant, phase1.receiptId)
+    const finalizedAgain = await engine.deletion.finalizeDeletionClosure(tenant, phase1.receiptId)
+    expect(finalized.closureObservationIds).toContain(o1.observation.observationId)
+    expect(finalizedAgain).toEqual(finalized)
+    const del2 = await engine.deletion.executeDeletion(tenant, {
+      authorizedRequestId: 'r4_del_2',
+      targets: [{ scopeId: ns, targetType: 'observation', targetId: o2.observation.observationId }],
+    })
+    expect(del2.closureObservationIds).toEqual([o2.observation.observationId])
+  }, 60_000)
 })

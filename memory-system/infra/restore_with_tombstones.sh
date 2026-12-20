@@ -182,7 +182,8 @@ DO $load_existing_tombstones$
 BEGIN
   INSERT INTO _existing_tombstones
   SELECT tenant_id, scope_id, tombstone_id, target_type, target_id,
-         COALESCE(to_jsonb(t)->'closure_fences', '[]'::jsonb), NULL::bigint
+         COALESCE(to_jsonb(t)->'closure_fences', '[]'::jsonb),
+         (to_jsonb(t)->>'target_revision')::bigint
   FROM memory.tombstones t;
   IF to_regclass('memory.layer0_tombstones') IS NOT NULL THEN
     INSERT INTO _existing_tombstones

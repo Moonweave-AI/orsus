@@ -1688,12 +1688,8 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
           sourceOffsets: ref,
         }))
 
-        if (action.kind === 'new') {
-          pgActions.push({
-            kind: 'new',
-            ...(entry.new_fact_id === undefined ? {} : { factId: entry.new_fact_id }),
-            ...(action.on_conflict === undefined ? {} : { onConflictValue: action.on_conflict }),
-            ...(entry.on_equivalent_exists === undefined ? {} : { onEquivalentExists: entry.on_equivalent_exists }),
+        if (action.kind === 'new' || (action.kind === 'update' && action.target_fact_id !== null)) {
+          const sharedFields = {
             namespace: input.namespace,
             cardinality: action.proposition.cardinality,
             subjectId: action.proposition.subject_id,
@@ -1712,8 +1708,6 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
               ? { epistemicStatus: 'deferred' as const }
               : {}),
             statement: action.proposition.statement,
-            validFrom: action.valid_from ?? input.now_iso,
-            validTo: action.valid_to,
             timePrecision: action.time_precision,
             timeBasis: action.time_basis,
             recordedAt: input.now_iso,
@@ -1724,42 +1718,31 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
             ...(entry.source_memcell_id === undefined ? {} : { sourceMemcellId: entry.source_memcell_id }),
             ...(entry.memory_kind === undefined ? {} : { memoryKind: entry.memory_kind }),
             ...(entry.relation_kind === undefined ? {} : { relationKind: entry.relation_kind }),
-          })
-        } else if (action.kind === 'update' && action.target_fact_id !== null) {
-          pgActions.push({
-            kind: 'update',
-            ...(entry.new_fact_id === undefined ? {} : { newFactId: entry.new_fact_id }),
-            ...(entry.inherit_canonical_claim_slot === true ? { inheritCanonicalClaimSlot: true as const } : {}),
-            targetFactId: action.target_fact_id,
-            expectedRevision: action.expected_target_revision,
-            namespace: input.namespace,
-            cardinality: action.proposition.cardinality,
-            subjectId: action.proposition.subject_id,
-            predicate: action.proposition.predicate,
-            value: action.proposition.value,
-            qualifiers: action.proposition.qualifiers,
-            ...(entry.canonical_claim_qualifiers === undefined
-              ? {} : { canonicalClaimQualifiers: entry.canonical_claim_qualifiers }),
-            polarity: action.proposition.polarity,
-            modality: action.proposition.modality,
-            category: action.proposition.category,
-            epistemicKind: toPgEpistemicKind(action.proposition.epistemic_kind),
-            statement: action.proposition.statement,
-            changeValidAt: action.valid_from ?? input.now_iso,
-            newValidTo: action.valid_to,
-            timePrecision: action.time_precision,
-            timeBasis: action.time_basis,
-            recordedAt: input.now_iso,
-            relationToPrior: action.change_type ?? 'supersedes',
-            sourceRefs,
-            ...(closureSourceRefs === undefined ? {} : { closureSourceRefs }),
-            evidenceLinks,
-            mandatoryConstraint: action.mandatory_constraint === true,
-            modelRunId: entry.model_run_id,
-            ...(entry.source_memcell_id === undefined ? {} : { sourceMemcellId: entry.source_memcell_id }),
-            ...(entry.memory_kind === undefined ? {} : { memoryKind: entry.memory_kind }),
-            ...(entry.relation_kind === undefined ? {} : { relationKind: entry.relation_kind }),
-          })
+          }
+          if (action.kind === 'new') {
+            pgActions.push({
+              kind: 'new',
+              ...(entry.new_fact_id === undefined ? {} : { factId: entry.new_fact_id }),
+              ...(action.on_conflict === undefined ? {} : { onConflictValue: action.on_conflict }),
+              ...(entry.on_equivalent_exists === undefined ? {} : { onEquivalentExists: entry.on_equivalent_exists }),
+              ...sharedFields,
+              validFrom: action.valid_from ?? input.now_iso,
+              validTo: action.valid_to,
+            })
+          } else if (action.target_fact_id !== null) {
+            pgActions.push({
+              kind: 'update',
+              ...(entry.new_fact_id === undefined ? {} : { newFactId: entry.new_fact_id }),
+              ...(entry.inherit_canonical_claim_slot === true ? { inheritCanonicalClaimSlot: true as const } : {}),
+              targetFactId: action.target_fact_id,
+              expectedRevision: action.expected_target_revision,
+              ...sharedFields,
+              changeValidAt: action.valid_from ?? input.now_iso,
+              newValidTo: action.valid_to,
+              relationToPrior: action.change_type ?? 'supersedes',
+              ...(closureSourceRefs === undefined ? {} : { closureSourceRefs }),
+            })
+          }
         } else if (action.kind === 'reinforce' && action.target_fact_id !== null) {
           pgActions.push({
             kind: 'reinforce',

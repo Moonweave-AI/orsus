@@ -2536,14 +2536,15 @@ export class V9UnifiedClsRepository {
       )
       const prev = prevRes.rows[0]
       const synthesisId = prev === undefined ? input.synthesisId : prev.synthesis_id
-      let priorMax = prev?.revision ?? 0
-      if (prev === undefined) {
-        const maxRes = await client.query<{ max_rev: number | null }>(
-          'SELECT MAX(revision) AS max_rev FROM memory.v9_syntheses WHERE tenant_id = $1 AND synthesis_id = $2',
-          [ctx.tenantId, synthesisId],
-        )
-        priorMax = maxRes.rows[0]?.max_rev ?? 0
-      }
+      const maxRes = await client.query<{ max_rev: string | null }>(
+        `SELECT GREATEST(
+           COALESCE((SELECT MAX(revision)::bigint FROM memory.v9_syntheses WHERE tenant_id = $1 AND synthesis_id = $2), 0),
+           COALESCE((SELECT MAX(target_revision) FROM memory.v9_tombstones
+             WHERE tenant_id = $1 AND target_type = 'v9_synthesis' AND target_id = $2), 0)
+         )::bigint AS max_rev`,
+        [ctx.tenantId, synthesisId],
+      )
+      const priorMax = Math.max(prev?.revision ?? 0, parsePgInt(maxRes.rows[0]?.max_rev ?? '0'))
       const nextRevision = priorMax + 1
       if (prev !== undefined) {
         await client.query(
