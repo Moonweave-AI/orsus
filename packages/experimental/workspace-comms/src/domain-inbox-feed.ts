@@ -267,19 +267,17 @@ export function registerDomainInboxFeed(c: CommsContext): () => void {
           : category === 'calendar'
             ? calendarSummary(patch.kind, activityEntry.op, entity, title, actorName)
             : goalSummary(activityEntry.op, entity, title, actorName)
-      for (const human of humans) {
-        if (!remember(`${human}:${trigger}`)) continue
-        void c.inbox.post({
-          kind: built.kind,
-          to: [human],
-          from,
-          title: built.headline,
-          body: built.body,
-          section: DOMAIN_SECTION,
-          spaceId: change.spaceId,
-          basis: { trigger },
-        }).catch(() => undefined)
-      }
+      if (!remember(`${change.spaceId}:${trigger}`)) continue
+      void c.inbox.post({
+        kind: built.kind,
+        to: humans,
+        from,
+        title: built.headline,
+        body: built.body,
+        section: DOMAIN_SECTION,
+        spaceId: change.spaceId,
+        basis: { trigger },
+      }).catch(() => undefined)
     }
   }
 

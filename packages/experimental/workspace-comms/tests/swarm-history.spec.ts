@@ -163,6 +163,50 @@ describe('P1-17A: domain-inbox-feed auto-settles stale task review/blocked propo
 
     expect(h.inbox.get(blockedProposal.id)?.state).toBe('rejected')
   })
+
+  it('posts a single deduplicated inbox item addressed to all active humans on agent task creation', async () => {
+    const h = await fixture()
+    await h.registry.inviteMember(h.space.id, null, 'Co-owner', 'member', 'test-pass-12345')
+    const tasks = new Map<string, WorkspaceEntity>()
+    h.domain.registerKind('task', {
+      descriptor: {
+        summary: 'Test task kind',
+        searchableFields: ['title'],
+        summarize: entity => ({
+          title: typeof entity['title'] === 'string' ? entity['title'] : String(entity.id),
+          href: `orsus://task/${String(entity.id)}`,
+        }),
+      },
+      list: () => ({ items: [...tasks.values()], nextCursor: null }),
+      get: id => tasks.get(String(id)),
+    })
+    h.domain.registerAction('createTask', {
+      authority: 'routine',
+      actionClass: 'task',
+      kind: 'task',
+      area: 'work',
+      summary: 'Create test task',
+      input: { safeParse: (raw: unknown) => ({ success: true as const, data: raw as { id: string; title: string } }) },
+      plan: (input: { id: string; title: string }) => ({
+        text: { key: 'task.created', params: { title: input.title } },
+        target: { kind: 'task', id: EntityId(input.id), label: input.title },
+        apply: () => {
+          tasks.set(input.id, { id: EntityId(input.id), rev: 1, title: input.title, status: 'todo' })
+          return {
+            value: { id: input.id },
+            patches: [{ kind: 'task', id: EntityId(input.id), op: 'put', rev: 1 }],
+          }
+        },
+      }),
+    } as never)
+
+    await h.domain.act('createTask', { id: 'T-1', title: 'Smoke test installer' }, { kind: 'agent', id: 'scout', spaceId: h.space.id })
+    await h.settle()
+
+    const matching = h.inbox.list(h.owner, undefined, { limit: 20 }).items.filter(item => item.title.includes('Smoke test installer'))
+    expect(matching).toHaveLength(1)
+    expect(matching[0]?.to.length).toBeGreaterThanOrEqual(2)
+  })
 })
 
 describe('P1-22: Durable SwarmHistoryStore & querySwarmTimeline', () => {

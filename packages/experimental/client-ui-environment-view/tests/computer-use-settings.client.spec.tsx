@@ -280,7 +280,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(getComputerUseSettings).toHaveBeenLastCalledWith(sid('next'), expect.any(AbortSignal))
   })
 
-  it('settles to loadFailed instead of stalling when getComputerUseSettings is absent or resolveSessionId hangs', async () => {
+  it('reports unavailable without an error retry when getComputerUseSettings is absent, and times out when resolveSessionId hangs', async () => {
     const resolveNever = vi.fn<() => Promise<typeof SESSION>>(() => new Promise(() => {}))
     const absent = render(
       <ComputerUseSettingsSection
@@ -290,7 +290,9 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
         t={makeTranslator(en)}
       />,
     )
-    await absent.findByText(en['settings.loadFailed'])
+    await absent.findByText(en['settings.unavailable'])
+    expect(absent.queryByRole('alert')).toBeNull()
+    expect(absent.queryByRole('button', { name: en['settings.retry'] })).toBeNull()
     expect(resolveNever).not.toHaveBeenCalled()
     absent.unmount()
 
@@ -306,7 +308,7 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
           t={makeTranslator(en)}
         />,
       )
-      await act(async () => { await vi.advanceTimersByTimeAsync(2_100) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_100) })
       expect(view.getByText(en['settings.loadFailed'])).toBeTruthy()
       expect(view.getByRole('button', { name: en['settings.retry'] })).toBeTruthy()
     } finally {

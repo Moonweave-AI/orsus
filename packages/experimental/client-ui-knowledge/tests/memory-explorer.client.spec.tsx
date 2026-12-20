@@ -1371,7 +1371,6 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     const { unmount } = render(<MemoryExplorer port={healthyPort} lease={new AbortController().signal} t={t} />)
     await screen.findByText(sampleSnapshot.facts[0]!.statement)
     expect(document.querySelector('[data-memory-explorer]')?.getAttribute('data-memory-calm')).toBe('true')
-    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
     const healthLine = await waitFor(() => {
       const el = document.querySelector('[data-memory-health-line]')
       expect(el).not.toBeNull()
@@ -1392,7 +1391,6 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     })
     render(<MemoryExplorer port={degradedPort} lease={new AbortController().signal} t={t} />)
     await screen.findByText(sampleSnapshot.facts[0]!.statement)
-    fireEvent.click(document.querySelector('[data-memory-nav="models"]')!)
     const degradedLine = await waitFor(() => {
       const el = document.querySelector('[data-memory-health-line]')
       expect(el).not.toBeNull()
