@@ -1,12 +1,13 @@
 /** Projects & tasks page: Tasks and Projects tabs, saved views, filters, list, board and timeline layouts, and the create dialogs. */
 
-import { useEffect, useMemo, useState } from 'react'
-import { Bookmark, CalendarDays, Diamond, Download, History, Search, Tags, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Bookmark, Diamond, Download, History, Search, Tags, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { kit, Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
+import { CalendarPage } from '../calendar/Calendar.tsx'
 import { BoardView } from './BoardView.tsx'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
 import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskDrawerMenuItems, taskRowMenuItems } from './Flows.tsx'
-import { ActivityDialog, ApprovalBanners } from './Activity.tsx'
+import { ActivityDialog } from './Activity.tsx'
 import { CancelTaskDialog, ManageViewsDialog, MergeTasksDialog, MilestonesDialog, ProjectDialog, SaveViewDialog, TrashDialog } from './Dialogs.tsx'
 import { ExportDialog, ImportDialog } from './ImportExport.tsx'
 import { ManageLabelsDialog } from './ManageLabels.tsx'
@@ -18,6 +19,7 @@ import { TimelineView } from './TimelineView.tsx'
 import { actions, useDo, useName, usePersonOf, useT, useWork, type Project, type SavedView, type Task } from './model.tsx'
 import { useFmtDate } from './model.tsx'
 import { G } from './icons.tsx'
+import { ProjectPeekSlot, ProjectToolbar, ProjectWorkspace, useProjectWorkspace, type WorkTab } from './Workspace.tsx'
 import css from './projects.module.css'
 
 const { cx } = kit
@@ -28,35 +30,52 @@ interface Layout { view: View; by: string; filters: Record<string, string[]>; q:
 
 const layoutOf = (v: SavedView): Layout => ({ view: v.layout === 'board' || v.layout === 'timeline' ? v.layout : 'list', by: v.group ?? 'status', filters: v.filters ?? {}, q: v.q ?? '' })
 
+/** Props of {@link ProjectsPage}. */
+export interface ProjectsPageProps {
+  readonly state: 'loading' | 'error' | 'ready'
+  readonly onRetry: () => void
+  readonly initialTab?: WorkTab | undefined
+  readonly calendarState?: 'loading' | 'error' | 'ready' | undefined
+  readonly onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
+  readonly onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
+  readonly onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
+  readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
+  readonly onProjectCrumb?: ((projectName: string | null) => void) | undefined
+  readonly openDoc?: ((ref: string) => void) | undefined
+  readonly renderGoals?: ((toolbarHost: HTMLElement | null) => ReactNode) | undefined
+  readonly openGoals?: (() => void) | undefined
+}
+
 /**
- * The page.
- * @param props.state - load state of the store kinds the page reads.
- * @param props.onRetry - reloads the kinds.
+ * Unified 4-tab workspace page (`Tasks | Projects | Goals | Calendar`).
+ * @param props - load state, deep-link subscriptions, optional Goals embed renderer, and retry callback.
  * @returns the page element.
  */
-export function ProjectsPage({
-  state, onRetry, onCreateRequest, onFocusTask, onFocusProject, onProjectCrumb, openDoc,
-}: {
-  state: 'loading' | 'error' | 'ready'
-  onRetry: () => void
-  onCreateRequest?: ((listener: (kind: 'task' | 'project') => void) => () => void) | undefined
-  onFocusTask?: ((listener: (taskId: string) => void) => () => void) | undefined
-  onFocusProject?: ((listener: (projectId: string) => void) => () => void) | undefined
-  onProjectCrumb?: ((projectName: string | null) => void) | undefined
-  openDoc?: ((ref: string) => void) | undefined
-}) {
+export function ProjectsPage(props: ProjectsPageProps) {
+  const work = useWork()
+  const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
+  const projects = work.projects.filter(p => p.status !== 'trashed')
+  const open = tasks.filter(x => x.status !== 'done' && x.status !== 'canceled').length
+  return (
+    <ProjectWorkspace initialTab={props.initialTab} openCount={open} projectCount={projects.length}>
+      <ProjectsWorkspaceBody {...props} tasks={tasks} projects={projects} />
+    </ProjectWorkspace>
+  )
+}
+
+function ProjectsWorkspaceBody({
+  state, calendarState, onRetry, onCreateRequest, onFocusTask, onFocusProject,
+  onSelectTabRequest, onProjectCrumb, openDoc, renderGoals, openGoals, tasks, projects,
+}: ProjectsPageProps & { readonly tasks: readonly Task[]; readonly projects: readonly Project[] }) {
+  const ws = useProjectWorkspace()
+  if (ws === null) throw new Error('ProjectsWorkspaceBody requires an enclosing ProjectWorkspace')
+  const {
+    tab, setTab, view, setView, zoom, setZoom, by, setBy,
+    activeView, setActiveView, filters, setFilters, q, setQ, toolbarHost,
+  } = ws
   const t = useT(); const work = useWork(); const d = useDo(); const name = useName(); const personOf = usePersonOf(); const fmt =
     useFmtDate()
   const push = kit.useLabToast()
-  const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
-  const projects = work.projects.filter(p => p.status !== 'trashed')
-  const [tab, setTab] = useState<'tasks' | 'projects'>('tasks')
-  const [view, setView] = useState<View>('list')
-  const [zoom, setZoom] = useState<'week' | 'month'>('week')
-  const [by, setBy] = useState<GroupBy>('status')
-  const [activeView, setActiveView] = useState<string | null>(null)
-  const [filters, setFilters] = useState<Filters>(emptyFilters)
-  const [q, setQ] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [peekId, setPeekId] = useState<string | null>(null)
   const [peekProjectId, setPeekProjectId] = useState<string | null>(null)
@@ -74,12 +93,13 @@ export function ProjectsPage({
   const visible = useMemo(() => applyFilters(tasks, filters, q), [tasks, filters, q])
 
   useEffect(() => onCreateRequest?.((kind) => { setDlg(kind) }), [onCreateRequest])
-  useEffect(() => onFocusTask?.((taskId) => { setTab('tasks'); setPeekProjectId(null); setPeekId(taskId) }), [onFocusTask])
+  useEffect(() => onFocusTask?.((taskId) => { setTab('tasks'); setPeekProjectId(null); setPeekId(taskId) }), [onFocusTask, setTab])
   useEffect(() => onFocusProject?.((projectId) => {
     setTab('projects')
     setPeekId(null)
     setPeekProjectId(projectId)
-  }), [onFocusProject])
+  }), [onFocusProject, setTab])
+  useEffect(() => onSelectTabRequest?.((nextTab) => { setTab(nextTab) }), [onSelectTabRequest, setTab])
 
   useEffect(() => {
     if (onProjectCrumb === undefined) return
@@ -165,7 +185,6 @@ export function ProjectsPage({
     { id: 'list' as const, label: t('list'), icon: G.list }, { id: 'board' as const, label: t('board'), icon: G.columns }, { id: 'timeline' as const, label: t('timeline'), icon: G.gantt },
   ]
   const groupOpts = [{ id: 'status', label: t('status') }, { id: 'assignee', label: t('assignee') }, { id: 'project', label: t('project') }, { id: 'priority', label: t('priority') }]
-  const open = tasks.filter(x => x.status !== 'done' && x.status !== 'canceled').length
 
   const moreMenu = (
     <kit.Menu align="end" label={t('moreMenu')} width={240}
@@ -203,25 +222,34 @@ export function ProjectsPage({
   )
 
   return (
-    <div className={css['pj-frame']}>
-      <div className={css['pj']}>
-        <div className={css['pj-main']}>
-          <div className={css['pj-head']}>
-            <div role="tablist" style={{ display: 'flex', alignItems: 'stretch' }}>
-              <button type="button" className={css['pj-tabbtn']} role="tab" aria-selected={tab === 'tasks'} onClick={() => { setTab('tasks') }}>{t('tab.tasks')}<span className={css['pj-tabcount']}>{open}</span></button>
-              <button type="button" className={css['pj-tabbtn']} data-testid="pj-tab-projects" role="tab" aria-selected={tab === 'projects'} onClick={() => { setTab('projects') }}>{t('projects')}<span className={css['pj-tabcount']}>{projects.length}</span></button>
-            </div>
-            <ApprovalBanners />
-            <span className={css['grow']} />
-            {tab === 'tasks' ? (
-              <>
-                <button type="button" className={css['pj-plain']} style={{ alignSelf: 'center' }} onClick={() => { work.openCalendar?.() }}><CalendarDays size={14} />{t('openInCalendar')}</button>
-                <div style={{ alignSelf: 'center' }}><kit.Segmented collapse items={layouts} value={view} onChange={(v) => { setView(v); setComposing(null) }} /></div>
-                <div style={{ alignSelf: 'center' }}>{moreMenu}</div>
-                <div style={{ alignSelf: 'center' }}><Button variant={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={<G.plus size={16} />} kbd="C" onClick={() => { setDlg('task') }}>{t('newTask')}</Button></div>
-              </>
-            ) : <div style={{ alignSelf: 'center' }}><Button variant="primary" size="sm" icon={<G.plus size={16} />} onClick={() => { setDlg('project') }}>{t('newProject')}</Button></div>}
+    <>
+      {tab === 'tasks' && (
+        <ProjectToolbar>
+          <kit.Segmented collapse items={layouts} value={view} onChange={(v) => { setView(v); setComposing(null) }} />
+          {moreMenu}
+          <Button variant={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={<G.plus size={16} />} kbd="C" onClick={() => { setDlg('task') }}>{t('newTask')}</Button>
+        </ProjectToolbar>
+      )}
+      {tab === 'projects' && (
+        <ProjectToolbar>
+          <Button variant="primary" size="sm" icon={<G.plus size={16} />} onClick={() => { setDlg('project') }}>{t('newProject')}</Button>
+        </ProjectToolbar>
+      )}
+      {tab === 'goals' ? (
+        renderGoals !== undefined ? renderGoals(toolbarHost) : (
+          <div className={css['pj-emptyWrap']}>
+            <EmptyState
+              icon={<G.listChecks size={20} />}
+              title={t('tab.goals')}
+              body={t('goals.unavailable')}
+              action={openGoals === undefined ? undefined : <Button variant="secondary" onClick={openGoals}>{t('goals.openStandalone')}</Button>}
+            />
           </div>
+        )
+      ) : tab === 'calendar' ? (
+        <CalendarPage embedded state={calendarState ?? state} onRetry={onRetry} openDoc={openDoc} />
+      ) : (
+        <div className={css['pj-embed']}>
           {tab === 'tasks' && !empty && phase !== 'loading' && (
             <div className={css['pj-bar']}>
               {viewsMenu}<FilterChips tasks={tasks} filters={filters} setFilters={setFilters} />
@@ -262,7 +290,9 @@ export function ProjectsPage({
             </div>
           </kit.ContextMenu>
         </div>
-        <kit.OverlayPanel open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
+      )}
+      <ProjectPeekSlot>
+        <kit.OverlayPanel defaultDocked open={peeked !== undefined && tab === 'tasks'} onClose={() => { setPeekId(null) }} dockKey="peek.projects" label={t('taskDetails')}>
           {peeked !== undefined && (
             <Peek key={peeked.id} task={peeked} all={tasks}
               onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}
@@ -272,7 +302,7 @@ export function ProjectsPage({
               openDoc={openDoc} />
           )}
         </kit.OverlayPanel>
-        <kit.OverlayPanel open={peekedProject !== undefined && tab === 'projects'} onClose={() => { setPeekProjectId(null) }} dockKey="peek.project" label={t('projectDetails')}>
+        <kit.OverlayPanel defaultDocked open={peekedProject !== undefined && tab === 'projects'} onClose={() => { setPeekProjectId(null) }} dockKey="peek.project" label={t('projectDetails')}>
           {peekedProject !== undefined && (
             <ProjectPeek
               key={peekedProject.id}
@@ -287,30 +317,30 @@ export function ProjectsPage({
             />
           )}
         </kit.OverlayPanel>
-        {dlg === 'task' && <NewTaskDialog onClose={() => { setDlg(null) }} onCreate={(title, def) => { void d.create(title, def, { onId: setPeekId }) }} />}
-        {dlg === 'project' && <NewProjectDialog onClose={() => { setDlg(null) }} onCreate={(p) => { void d.act(() => actions.createProject({ ...p }), { ok: t('createdProjectP1', { p1: p.name }) }).then((r) => { if (r.ok) setTab('projects') }) }} />}
-        {dlg === 'saveview' && <SaveViewDialog draft={{ view: cur.view, by: cur.by, filters: cur.filters, q: cur.q }} onClose={() => { setDlg(null) }} onSaved={setActiveView} />}
-        {del !== null && <DeleteTaskDialog tasks={tasks.filter(x => del.includes(x.id))} onClose={() => { setDel(null) }}
-          onConfirm={() => { void d.remove(del); setPeekId(p => (p !== null && del.includes(p) ? null : p)) }} />}
-        {more === 'labels' && <ManageLabelsDialog onClose={() => { setMore(null) }} onShow={(id) => { setTab('tasks'); setFilters({ ...emptyFilters(), label: new Set([id]) }); setActiveView(null) }} />}
-        {more === 'activity' && <ActivityDialog onClose={() => { setMore(null) }} onOpenTask={(id) => { setTab('tasks'); setPeekId(id) }} />}
-        {more === 'views' && <ManageViewsDialog onClose={() => { setMore(null) }} />}
-        {more === 'import' && <ImportDialog onClose={() => { setMore(null) }} />}
-        {more === 'export' && <ExportDialog tasks={visible} onClose={() => { setMore(null) }} />}
-        {more === 'trash' && <TrashDialog onClose={() => { setMore(null) }} />}
-        {more === 'milestones' && <MilestonesDialog project={msProject} onClose={() => { setMore(null) }} />}
-        {editProj !== null && <ProjectDialog project={editProj} onClose={() => { setEditProj(null) }} />}
-        {merge !== null && (
-          <MergeTasksDialog ids={merge} tasks={tasks} onClose={() => { setMerge(null) }} onDone={() => { setSel(new Set()) }} />
-        )}
-        {cancel !== null && (
-          <CancelTaskDialog tasks={tasks.filter(x => cancel.includes(x.id))} onClose={() => { setCancel(null) }}
-            onDone={() => { setSel(new Set()) }} />
-        )}
-        {d.node}
-        <span hidden>{filterCount(filters)}</span>
-      </div>
-    </div>
+      </ProjectPeekSlot>
+      {dlg === 'task' && <NewTaskDialog onClose={() => { setDlg(null) }} onCreate={(title, def) => { void d.create(title, def, { onId: setPeekId }) }} />}
+      {dlg === 'project' && <NewProjectDialog onClose={() => { setDlg(null) }} onCreate={(p) => { void d.act(() => actions.createProject({ ...p }), { ok: t('createdProjectP1', { p1: p.name }) }).then((r) => { if (r.ok) setTab('projects') }) }} />}
+      {dlg === 'saveview' && <SaveViewDialog draft={{ view: cur.view, by: cur.by, filters: cur.filters, q: cur.q }} onClose={() => { setDlg(null) }} onSaved={setActiveView} />}
+      {del !== null && <DeleteTaskDialog tasks={tasks.filter(x => del.includes(x.id))} onClose={() => { setDel(null) }}
+        onConfirm={() => { void d.remove(del); setPeekId(p => (p !== null && del.includes(p) ? null : p)) }} />}
+      {more === 'labels' && <ManageLabelsDialog onClose={() => { setMore(null) }} onShow={(id) => { setTab('tasks'); setFilters({ ...emptyFilters(), label: new Set([id]) }); setActiveView(null) }} />}
+      {more === 'activity' && <ActivityDialog onClose={() => { setMore(null) }} onOpenTask={(id) => { setTab('tasks'); setPeekId(id) }} />}
+      {more === 'views' && <ManageViewsDialog onClose={() => { setMore(null) }} />}
+      {more === 'import' && <ImportDialog onClose={() => { setMore(null) }} />}
+      {more === 'export' && <ExportDialog tasks={visible} onClose={() => { setMore(null) }} />}
+      {more === 'trash' && <TrashDialog onClose={() => { setMore(null) }} />}
+      {more === 'milestones' && <MilestonesDialog project={msProject} onClose={() => { setMore(null) }} />}
+      {editProj !== null && <ProjectDialog project={editProj} onClose={() => { setEditProj(null) }} />}
+      {merge !== null && (
+        <MergeTasksDialog ids={merge} tasks={tasks} onClose={() => { setMerge(null) }} onDone={() => { setSel(new Set()) }} />
+      )}
+      {cancel !== null && (
+        <CancelTaskDialog tasks={tasks.filter(x => cancel.includes(x.id))} onClose={() => { setCancel(null) }}
+          onDone={() => { setSel(new Set()) }} />
+      )}
+      {d.node}
+      <span hidden>{filterCount(filters)}</span>
+    </>
   )
 }
 

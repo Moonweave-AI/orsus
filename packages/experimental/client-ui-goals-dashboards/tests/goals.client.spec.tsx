@@ -412,4 +412,19 @@ describe('create dialog and peek actions', () => {
     // launch: 3/5, onboard: 2/2 -> total 5/7 = 71%
     expect(screen.getByText('71%')).toBeTruthy()
   })
+
+  it('omits standalone PageHeader and portals New Goal into toolbarHost when embedded', () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    try {
+      setup(ready(goal({ id: 'g-embed', title: 'Embedded Goal' })), { ok: true, value: 'g-new' }, {
+        embedded: true,
+        toolbarHost: host,
+      })
+      expect(host.textContent).toContain(en.newGoal)
+      expect(document.querySelector('header h1')).toBeNull()
+    } finally {
+      host.remove()
+    }
+  })
 })

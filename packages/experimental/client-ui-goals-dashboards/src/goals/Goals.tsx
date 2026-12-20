@@ -1,5 +1,6 @@
 /** Goals page: Design Lab v7 flat rows, indented KRs, linked-project footer, side peek, and create dialog. */
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   ConfirmDialog, EntityRichText, IconArchiveOutlineRegular, IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
@@ -79,6 +80,10 @@ export interface GoalsProps extends GoalsInjected {
   readonly t: GoalsTranslate
   readonly useView: SnapshotSelectorHook<GoalsView>
   readonly useAux?: SnapshotSelectorHook<GoalsAux> | undefined
+  /** Render inside the unified 4-tab workspace, omitting the standalone PageHeader. */
+  readonly embedded?: boolean | undefined
+  /** Optional portal destination supplied by the enclosing workspace toolbar. */
+  readonly toolbarHost?: HTMLElement | null | undefined
   /** Aborted when the member or their permissions change; the registration remounts the page then. */
   readonly accessSignal?: AbortSignal
 }
@@ -129,6 +134,7 @@ function targetColor(health: GoalCardHealth): string {
  */
 export function Goals({
   t, useView, useAux, run, reload, nameOf, now, viewerId, readOnly = false, openProject, openGoalSession, loadActivity,
+  embedded = false, toolbarHost = null,
 }: GoalsProps): ReactNode {
   const view = useView(current => current)
   const aux = useAux === undefined ? EMPTY_AUX : useAux(current => current)
@@ -514,8 +520,8 @@ export function Goals({
         ) : null}
       >
         <div className={css.page}>
-          <PageHeader title={t('panel')} subtitle={desc}
-            actions={(
+          {(() => {
+            const headerActions = (
               <>
                 {view.status === 'ready' && (
                   <kit.Dropdown align="end" width={200} label={t('more')}
@@ -535,13 +541,42 @@ export function Goals({
                   </Button>
                 )}
               </>
-            )} />
+            )
+            if (embedded) {
+              return (
+                <>
+                  <h1 className={css.srOnly}>{t('panel')}</h1>
+                  {toolbarHost !== null && createPortal(headerActions, toolbarHost)}
+                </>
+              )
+            }
+            return <PageHeader title={t('panel')} subtitle={desc} actions={headerActions} />
+          })()}
 
           {view.status === 'ready' && <GoalBanners approvals={aux.approvals} />}
 
-          {view.status === 'ready' && goals.length > 0 && (
+          {view.status === 'ready' && (goals.length > 0 || (embedded && toolbarHost === null)) && (
             <div className={css.barToolbar} role="toolbar" aria-label={t('filter.label')}>
               <span className={css.grow} />
+              {embedded && toolbarHost === null && (
+                <>
+                  <kit.Dropdown align="end" width={200} label={t('more')}
+                    trigger={({ ref, onClick, open, ...aria }) => (
+                      <Button variant="secondary" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
+                    )}>
+                    {close => (
+                      <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); exportCsv() }}>
+                        <IconDownloadOutlineRegular size={14} /><span className={css.grow}>{t('exportCsv')}</span>
+                      </button>
+                    )}
+                  </kit.Dropdown>
+                  {!readOnly && (
+                    <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} kbd="N" onClick={() => { setCreating(true) }}>
+                      {t('newGoal')}
+                    </Button>
+                  )}
+                </>
+              )}
               {searchOpen || query !== ''
                 ? (
                   <div className={css.searchBox}>

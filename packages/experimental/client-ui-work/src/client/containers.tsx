@@ -1,18 +1,18 @@
 /** Containers: read the workspace store, run actions with undo, and pass props to the prop-driven pages. */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createElement, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-store'
 import type { PeekId } from '@moonweaveai/orsus-client-ui-layout/client'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { KindName, StoreResult, WorkspaceState } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
-import { CalendarPage } from './calendar/Calendar.tsx'
 import type { Translate } from './locales.ts'
 import { dayOf } from './model.ts'
 import { CancelTaskDialog } from './projects/Dialogs.tsx'
 import { DeleteTaskDialog, taskDrawerMenuItems } from './projects/Flows.tsx'
 import { Peek } from './projects/Peek.tsx'
 import { ProjectsPage } from './projects/Projects.tsx'
+import type { WorkTab } from './projects/Workspace.tsx'
 import { WorkProvider, actions, buildModel, useDo, usePersonOf, useT, type Call, type Task, type WorkModel } from './projects/model.tsx'
 import type { PageState } from './types.ts'
 import entityCss from './entity-cards.module.css'
@@ -53,6 +53,14 @@ export interface ContainerProps {
   readonly openProjects?: (() => void) | undefined
   /** Optional callback to navigate to the Calendar panel. */
   readonly openCalendar?: (() => void) | undefined
+  /** Optional callback to open the standalone Goals panel when embedded Goals is unavailable. */
+  readonly openGoals?: (() => void) | undefined
+  /** Optional embedded Goals renderer supplied reactively by client-ui-goals-dashboards. */
+  readonly useGoalsEmbed?: SnapshotSelectorHook<((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null> | undefined
+  /** Optional external subscription to switch the active workspace tab. */
+  readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
+  /** Initial active tab for unified workspace entry points (defaults to `'tasks'`). */
+  readonly initialTab?: WorkTab | undefined
   /** Optional callback to open a workspace document by id or title. */
   readonly openDoc?: ((ref: string) => void) | undefined
   /** Optional callback to create/bind and open a Conversation Session for a task run. */
@@ -136,37 +144,37 @@ function useWorkModel(props: ContainerProps, snapshot: Parameters<typeof buildMo
 
 export function ProjectsContainer(props: ContainerProps) {
   const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal'])
+  const state = useKinds(props, snapshot, ['project', 'task', 'label', 'view', 'milestone', 'person'], ['comment', 'attachment', 'run', 'inbox', 'doc', 'goal', 'block'])
+  const calendarState = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal'])
+  const goalsComponent = props.useGoalsEmbed?.(value => value) ?? null
   const model = useWorkModel(props, snapshot)
   return (
     <WorkProvider model={model}>
       <ProjectsPage
         state={state}
+        calendarState={calendarState}
+        initialTab={props.initialTab}
         onRetry={props.refetch}
         onCreateRequest={props.onCreateRequest}
         onFocusTask={props.onFocusTask}
         onFocusProject={props.onFocusProject}
+        onSelectTabRequest={props.onSelectTabRequest}
         onProjectCrumb={props.onProjectCrumb}
         openDoc={props.openDoc}
+        openGoals={props.openGoals}
+        renderGoals={goalsComponent === null ? undefined : toolbarHost => createElement(goalsComponent, { toolbarHost })}
       />
     </WorkProvider>
   )
 }
 
 /**
- * Calendar page bound to the store.
+ * Calendar entry bound to the store: opens the unified 4-tab workspace directly on the Calendar tab.
  * @param props - container props.
- * @returns the page element.
+ * @returns the unified workspace element focused on Calendar.
  */
 export function CalendarContainer(props: ContainerProps) {
-  const snapshot = props.useSnapshot(state => state)
-  const state = useKinds(props, snapshot, ['block', 'task', 'project', 'label', 'milestone', 'person'], ['inbox', 'run', 'comment', 'attachment', 'doc', 'goal'])
-  const model = useWorkModel(props, snapshot)
-  return (
-    <WorkProvider model={model}>
-      <CalendarPage state={state} onRetry={props.refetch} openDoc={props.openDoc} />
-    </WorkProvider>
-  )
+  return <ProjectsContainer {...props} initialTab="calendar" />
 }
 
 function WorkTaskPeekBody({

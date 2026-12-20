@@ -1,7 +1,7 @@
 /** Browser entry of the work pages: registers the Projects and Calendar main panels and their sidebar entries. */
 
 import type { Context as ClientContext } from '@moonweaveai/cordis'
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
 import type {} from '@moonweaveai/orsus-client-ui-renderer/client'
@@ -12,6 +12,7 @@ import { createSnapshotStore, type SnapshotSelectorHook, type SnapshotStore } fr
 import { IconCalendarOutlineRegular, IconFolderKanbanOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Crumb, MainPanelId, PeekId, PeekKind } from '@moonweaveai/orsus-client-ui-layout/client'
 import { CalendarContainer, ProjectsContainer, WorkTaskPeekContainer, type ContainerProps } from './containers.tsx'
+import type { WorkTab } from './projects/Workspace.tsx'
 import { registerWorkEntityAdapters } from './entity-adapters.tsx'
 import { en, NS, zh, type WorkKey } from './locales.ts'
 
@@ -27,6 +28,12 @@ declare module '@moonweaveai/cordis' {
     uiWorkNewProject?: () => boolean
     /** Open the Projects page and focus one project in ProjectPeek. */
     uiWorkOpenProject?: (projectId: string) => boolean
+    /** Open the unified workspace directly on the Goals tab. */
+    uiWorkOpenGoals?: () => boolean
+    /** Open the unified workspace directly on the Calendar tab. */
+    uiWorkOpenCalendar?: () => boolean
+    /** Embedded Goals renderer provided by client-ui-goals-dashboards for the unified 4-tab workspace. */
+    uiGoalsWorkspaceComponent?: (props: { readonly toolbarHost: HTMLElement | null }) => ReactNode
     /** Optional Inbox item opener provided by client-ui-comms. */
     uiCommsOpenInboxItem?: (id: string) => void
     /** Optional Comms channel opener provided by client-ui-comms, with optional message anchor. */
@@ -125,9 +132,33 @@ export function apply(ctx: ClientContext): void {
   const closePeek = (): void => {
     ctx.get('sidePeek')?.close()
   }
+  const tabListeners = new Set<(tab: WorkTab) => void>()
+  let pendingTab: WorkTab | undefined
+  const onSelectTabRequest = (listener: (tab: WorkTab) => void): () => void => {
+    tabListeners.add(listener)
+    if (pendingTab !== undefined) {
+      const next = pendingTab
+      pendingTab = undefined
+      listener(next)
+    }
+    return () => { tabListeners.delete(listener) }
+  }
+  const selectWorkTab = (tab: WorkTab): void => {
+    ctx.get('layout')?.selectPanel(PROJECTS_PANEL)
+    if (tabListeners.size === 0) pendingTab = tab
+    else for (const listener of tabListeners) listener(tab)
+  }
+  const goalsEmbedStore = createSnapshotStore<((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null>(null)
+  ctx.inject(['uiGoalsWorkspaceComponent'], (scope) => {
+    const component = scope.get('uiGoalsWorkspaceComponent')
+    goalsEmbedStore.set(component ?? null)
+    scope.effect(() => () => { goalsEmbedStore.set(null) }, 'client-ui-work: goals embed component')
+  })
   ctx.effect(() => ctx.provide('uiWorkNewTask', () => { triggerCreate('task'); return true }), 'client-ui-work: new task trigger')
   ctx.effect(() => ctx.provide('uiWorkNewProject', () => { triggerCreate('project'); return true }), 'client-ui-work: new project trigger')
   ctx.effect(() => ctx.provide('uiWorkOpenProject', (projectId: string) => { focusProject(projectId); return true }), 'client-ui-work: open project trigger')
+  ctx.effect(() => ctx.provide('uiWorkOpenGoals', () => { selectWorkTab('goals'); return true }), 'client-ui-work: open goals tab trigger')
+  ctx.effect(() => ctx.provide('uiWorkOpenCalendar', () => { selectWorkTab('calendar'); return true }), 'client-ui-work: open calendar tab trigger')
   let activeProject: string | null = null
   const resetEpoch = createSnapshotStore(0)
   const readDocWeekStartsSunday = (): boolean => (
@@ -187,6 +218,7 @@ export function apply(ctx: ClientContext): void {
         snapshot: { getSnapshot: () => store.getSnapshot(), subscribe: (listener: () => void) => store.subscribe(listener) },
         resetEpoch,
         weekStartsOnSunday,
+        goalsEmbed: goalsEmbedStore,
       },
       load: (kind: KindName) => {
         void store.load(kind)
@@ -200,6 +232,7 @@ export function apply(ctx: ClientContext): void {
       onCreateRequest,
       onFocusTask,
       onFocusProject,
+      onSelectTabRequest,
       openTaskPeek,
       closePeek,
       onProjectCrumb,
@@ -209,7 +242,8 @@ export function apply(ctx: ClientContext): void {
         else ctx.get('layout')?.selectPanel('comms-inbox' as MainPanelId)
       },
       openProjects: () => { ctx.get('layout')?.selectPanel(PROJECTS_PANEL) },
-      openCalendar: () => { ctx.get('layout')?.selectPanel(CALENDAR_PANEL) },
+      openCalendar: () => { selectWorkTab('calendar') },
+      openGoals: () => { ctx.get('layout')?.selectPanel('goals' as MainPanelId) },
       openDoc: (ref: string) => {
         const opener = ctx.get('uiSpaceDocsOpener')
         if (opener === undefined) return

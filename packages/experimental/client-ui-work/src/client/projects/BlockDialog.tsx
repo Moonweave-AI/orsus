@@ -192,7 +192,6 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
         </>
       )}>
       <div className={css['pj-dialogForm']}>
-        <span className={css['pj-dialogScale']} hidden />
         {saveErr !== null && <div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{saveErr}</div>}
         {changed !== undefined && <div className={css['banner']} data-v="warning" role="alert"><TriangleAlert size={16} />{t('cal.changedThisBlockWhileYou', { p1: nm(personOf(changed.by)) || t('cal.someone'), p2: day(changed.day), p3: fmtHour(changed.from), p4: fmtHour(changed.to) })}</div>}
         {history && (

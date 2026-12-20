@@ -221,11 +221,18 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
     const startOff = weekStart(firstOff)
     const lastOff = monthOff(curDate.getUTCFullYear(), curDate.getUTCMonth() + 1) - 1
     const weeks = Math.ceil((lastOff - startOff + 1) / 7)
+    const agendaItems: { key: string; node: ReactNode }[] = []
+    for (const m of msOn(selDay)) agendaItems.push({ key: m.id, node: msButton(m, false) })
+    for (const b of blocksOn(selDay)) {
+      const blockLabel = displayBlockTitle(b)
+      agendaItems.push({ key: b.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={() => { if (b.task !== undefined) ops.open(b.task); else setDlg(b) }}><span className={cx(css['tnum'], css['c3'])}>{fmtHour(b.from)}</span><span className={css['trunc']}>{blockLabel}</span></button> })
+    }
+    for (const x of dueOn(selDay)) agendaItems.push({ key: x.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} data-done={x.status === 'done'} data-peek={peekId === x.id} style={{ '--ev': hue(x) } as CSSProperties} onClick={() => { ops.open(x.id) }}><span className={css['trunc']}>{l(x.title)}</span></button> })
     return (
       <div className={css['pj-calrow']}>
         <div className={css['pj-cal']}>
           {header}
-          <div className={css['pj-calwrap']}>
+          <div className={cx(css['pj-calwrap'], css['pj-monthwrap'])}>
             <div ref={monthFlip} className={cx(css['cal'], css['pj-month'])} style={{ '--weeks': weeks } as CSSProperties}>
               {wdNames.map((d, i) => <div key={i} className={css['cal-h']}>{d}</div>)}
               {Array.from({ length: weeks * 7 }, (_, i) => {
@@ -252,6 +259,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                       setDropDay(null)
                     }}>
                     <span className={css['cal-d']}>{dateOf(off).getUTCDate()}</span>
+                    {items.length > 0 && <span className={css['pj-markers']} aria-hidden="true">{items.slice(0, 3).map(it => <i key={it.key} />)}</span>}
                     <span className={css['cal-add']}><IconButton icon={G.plus} size="xs" label={t('cal.addOnThisDay')} onClick={() => { setCur(off); setMode('day') }} /></span>
                     {items.slice(0, 3).map(it => <span key={it.key} style={{ display: 'contents' }}>{it.node}</span>)}
                     {items.length > 3 && <button type="button" className={css['ev-more']} style={{ textAlign: 'left' }} onClick={(e) => { e.stopPropagation(); setCur(off); setMode('day') }}>{t('cal.more', { p1: items.length - 3 })}</button>}
@@ -259,6 +267,12 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                   </div>
                 )
               })}
+            </div>
+            <div className={css['pj-agenda']} aria-live="polite">
+              <h3>{fmt(selDay, { weekday: 'short', month: 'short', day: 'numeric' })}</h3>
+              {agendaItems.length === 0
+                ? <span className={cx(css['t-caption'], css['c3'])}>{t('cal.nothingOnTheCalendar')}</span>
+                : agendaItems.map(it => <div key={it.key}>{it.node}</div>)}
             </div>
           </div>
         </div>
