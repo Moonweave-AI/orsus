@@ -8,7 +8,6 @@ import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-sessio
 import { errorMessage, TeamError } from './error.ts'
 import type { TeamJournal } from './journal.ts'
 import type { TeamRuntimeLifecycle } from './lifecycle.ts'
-import { mergeOrgIdentity, toOrgMemberIdentity } from './org-bridge.ts'
 import type { TeamMembership, TeamRoster } from './roster.ts'
 import { extractConciseRoleLabel, resolveActiveMember } from './roster.ts'
 import type { TeamTaskBoard } from './task-board.ts'
@@ -270,7 +269,7 @@ function orderWaveTasks(
 export class TeamSwarmCoordinator {
   private readonly trackedSpans = new Map<SessionId, TrackedWorkerSpan>()
   private readonly pendingTelemetry = new Map<SessionId, PendingChildTelemetry>()
-  private readonly waveLocks = new Map<SessionId, Promise<void>>()
+  private readonly leadAdmissionLocks = new Map<SessionId, Promise<void>>()
 
   /**
    * @param ctx - Team service context for resolving live Lead Agents and logging.
@@ -365,20 +364,26 @@ export class TeamSwarmCoordinator {
     }
   }
 
-  /** Serialize wave admission and creation per Lead so concurrent waves cannot race past capacity. */
-  private async withWaveLock<T>(rootId: SessionId, work: () => Promise<T>): Promise<T> {
-    const previous = this.waveLocks.get(rootId) ?? Promise.resolve()
+  /**
+   * Serialize capacity-checked admission operations (waves, direct task creation, and teammate spawns)
+   * per Team Lead so concurrent calls cannot race past `maxTasks` or `maxMembers`.
+   * @param rootId - Team Lead session id whose admission queue is acquired.
+   * @param work - critical section executed exclusively for this Lead.
+   * @returns result of `work`.
+   */
+  async withLeadAdmissionLock<T>(rootId: SessionId, work: () => Promise<T>): Promise<T> {
+    const previous = this.leadAdmissionLocks.get(rootId) ?? Promise.resolve()
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
     const tail = previous.then(() => gate, () => gate)
-    this.waveLocks.set(rootId, tail)
+    this.leadAdmissionLocks.set(rootId, tail)
     await previous.catch(() => undefined)
     try {
       return await work()
     } finally {
       release()
-      if (this.waveLocks.get(rootId) === tail) {
-        this.waveLocks.delete(rootId)
+      if (this.leadAdmissionLocks.get(rootId) === tail) {
+        this.leadAdmissionLocks.delete(rootId)
       }
     }
   }
@@ -387,6 +392,7 @@ export class TeamSwarmCoordinator {
   private resolveWaveWorkerTarget(
     root: Agent,
     spec: SwarmWaveTaskInput,
+    roleDescription: string,
     workerIndex: number,
     members: ReturnType<TeamJournal['state']>['members'],
     assignedMembers: ReadonlySet<string>,
@@ -395,6 +401,7 @@ export class TeamSwarmCoordinator {
   ): {
     readonly existingMember: ReturnType<TeamJournal['state']>['members'][number] | undefined
     readonly desiredName: string
+    readonly spawnName: string
     readonly simulatedClaim: Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>
   } {
     const resolvedOrg = this.roster.resolveUnclaimedOrgResident(root, {
@@ -427,23 +434,36 @@ export class TeamSwarmCoordinator {
           )
         ),
     )
-    const desiredName = existingMember !== undefined
-      ? existingMember.name
-      : deduplicateMemberName(baseName, existingNames)
-    // Mirror roster.spawn identity merging so subsequent tasks in the same wave see
-    // both the residentId and displayName claims produced by earlier planned spawns.
-    const orgIdentity = !resolvedOrg.collided
-      ? mergeOrgIdentity(spec, resolvedOrg.matchedOrg)
-      : resolvedOrg.matchedOrg !== undefined
-        ? toOrgMemberIdentity(resolvedOrg.matchedOrg)
-        : {}
+    if (existingMember !== undefined) {
+      return {
+        existingMember,
+        desiredName: existingMember.name,
+        spawnName: existingMember.name,
+        simulatedClaim: { phase: 'active' },
+      }
+    }
+    const desiredName = deduplicateMemberName(baseName, existingNames)
+    // Run the exact spawn planner with the generated desiredName and roleDescription
+    // so preflight predicts the same residentId, displayName, and final slug as roster.spawn.
+    const planned = this.roster.planSpawnIdentity(root, {
+      requestedName: desiredName,
+      description: roleDescription,
+      ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
+      ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
+      ...spec.roleTitle === undefined ? {} : { roleTitle: spec.roleTitle },
+      ...spec.teamId === undefined ? {} : { teamId: spec.teamId },
+      ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
+      ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
+      ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
+    }, undefined, extraMembers, existingNames)
     return {
-      existingMember,
+      existingMember: undefined,
       desiredName,
+      spawnName: planned.name,
       simulatedClaim: {
         phase: 'active',
-        ...orgIdentity.residentId === undefined ? {} : { residentId: orgIdentity.residentId },
-        ...orgIdentity.displayName === undefined ? {} : { displayName: orgIdentity.displayName },
+        ...planned.orgIdentity.residentId === undefined ? {} : { residentId: planned.orgIdentity.residentId },
+        ...planned.orgIdentity.displayName === undefined ? {} : { displayName: planned.orgIdentity.displayName },
       },
     }
   }
@@ -470,7 +490,7 @@ export class TeamSwarmCoordinator {
     }
     request.signal.throwIfAborted()
     const root = membership.root
-    return this.withWaveLock(root.id, async () => {
+    return this.withLeadAdmissionLock(root.id, async () => {
       if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
       request.signal.throwIfAborted()
       const initialState = this.journal.state(root)
@@ -518,7 +538,7 @@ export class TeamSwarmCoordinator {
       let plannedWorkerIndex = 0
       let plannedNewSpawns = 0
       for (const prepared of preparedTasks) {
-        const { spec } = prepared
+        const { spec, roleDescription } = prepared
         const initiallyReady = (spec.dependsOn ?? []).every(
           dep => !waveLocalIds.has(dep) && completedTaskIds.has(TeamTaskId(dep)),
         )
@@ -527,16 +547,17 @@ export class TeamSwarmCoordinator {
         const target = this.resolveWaveWorkerTarget(
           root,
           spec,
+          roleDescription,
           plannedWorkerIndex,
           initialState.members,
           plannedAssignedMembers,
           plannedExistingNames,
           simulatedClaims,
         )
-        plannedAssignedMembers.add(target.desiredName)
+        plannedAssignedMembers.add(target.spawnName)
         if (target.existingMember === undefined) {
           this.roster.assertMemberName(target.desiredName)
-          plannedExistingNames.add(target.desiredName)
+          plannedExistingNames.add(target.spawnName)
           simulatedClaims.push(target.simulatedClaim)
           plannedNewSpawns += 1
         }
@@ -585,6 +606,7 @@ export class TeamSwarmCoordinator {
         const { existingMember, desiredName } = this.resolveWaveWorkerTarget(
           root,
           spec,
+          roleDescription,
           workerIndex,
           currentState.members,
           assignedMembers,

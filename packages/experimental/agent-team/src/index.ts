@@ -116,7 +116,13 @@ export class TeamService extends Service {
       this.journal,
       this.roster,
       this.tasks,
-      (caller, request) => this.sendMessage(caller, request),
+      async (caller, request) => {
+        if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+        return await this.lifecycle.track(this.sendAdmitted(caller, {
+          ...request,
+          signal: AbortSignal.any([request.signal, this.lifecycle.signal]),
+        }, false))
+      },
     )
 
     ctx.on('agent/created', ({ agent }) => { this.scheduleRecovery(agent) })
@@ -179,7 +185,16 @@ export class TeamService extends Service {
    * @returns the active roster row.
    */
   async spawnTeammate(caller: Agent, request: SpawnTeammateRequest): Promise<SpawnTeammateResult> {
-    return await this.roster.spawn(caller, request)
+    const membership = this.roster.membership(caller)
+    if (membership.role !== 'lead') {
+      throw new TeamError('only the Team Lead can create teammates', 'TEAM_LEAD_REQUIRED')
+    }
+    if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+    return await this.lifecycle.track(this.swarm.withLeadAdmissionLock(membership.root.id, async () => {
+      if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+      request.signal.throwIfAborted()
+      return await this.roster.spawn(caller, request)
+    }))
   }
 
   /**
@@ -203,7 +218,8 @@ export class TeamService extends Service {
    * @returns the revision-one task view.
    */
   async createTask(caller: Agent, request: CreateTeamTaskRequest): Promise<TeamTaskView> {
-    return await this.tasks.create(this.roster.membership(caller), request)
+    const membership = this.roster.membership(caller)
+    return await this.swarm.withLeadAdmissionLock(membership.root.id, () => this.tasks.create(membership, request))
   }
 
   /**
@@ -346,7 +362,11 @@ export class TeamService extends Service {
   }
 
   /** Deliver an admitted send using the Lead's authority and the actual sender's identity. */
-  private async sendAdmitted(caller: Agent, request: SendTeamMessageRequest): Promise<SendTeamMessageResult> {
+  private async sendAdmitted(
+    caller: Agent,
+    request: SendTeamMessageRequest,
+    allowAutoSpawn = true,
+  ): Promise<SendTeamMessageResult> {
     const membership = this.roster.membership(caller)
     request.signal.throwIfAborted()
     const { root } = membership
@@ -355,36 +375,58 @@ export class TeamService extends Service {
     try {
       target = resolveActiveMember(root, state, request.target)
     } catch (error: unknown) {
-      if (!(error instanceof TeamError) || error.code !== 'TEAM_MEMBER_NOT_FOUND' || membership.role !== 'lead') {
+      if (
+        !allowAutoSpawn
+        || !(error instanceof TeamError)
+        || error.code !== 'TEAM_MEMBER_NOT_FOUND'
+        || membership.role !== 'lead'
+      ) {
         throw error
       }
-      const raw = request.target.trim()
-      const slug = residentSlug(raw)
-      const { matchedOrg, collided } = this.roster.resolveUnclaimedOrgResident(root, {
-        residentId: raw,
-        displayName: raw,
-        ...(slug.length > 0 ? { name: slug } : {}),
+      const outcome = await this.swarm.withLeadAdmissionLock(root.id, async (): Promise<
+        | { readonly kind: 'existing'; readonly target: { id: SessionId; name: string } }
+        | { readonly kind: 'spawned'; readonly messageId: SendTeamMessageResult['messageId'] }
+      > => {
+        if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+        request.signal.throwIfAborted()
+        const latestState = this.journal.state(root)
+        try {
+          return { kind: 'existing', target: resolveActiveMember(root, latestState, request.target) }
+        } catch (retryError: unknown) {
+          if (!(retryError instanceof TeamError) || retryError.code !== 'TEAM_MEMBER_NOT_FOUND') {
+            throw retryError
+          }
+        }
+        const raw = request.target.trim()
+        const slug = residentSlug(raw)
+        const { matchedOrg, collided } = this.roster.resolveUnclaimedOrgResident(root, {
+          residentId: raw,
+          displayName: raw,
+          ...(slug.length > 0 ? { name: slug } : {}),
+        })
+        if (matchedOrg === undefined || collided) throw error
+        const content = [
+          { type: 'text' as const, text: `Team message from ${membership.name}:` },
+          ...structuredClone(request.content),
+        ]
+        if (Buffer.byteLength(JSON.stringify(content), 'utf8') > this.config.maxMessageBytes) {
+          throw new TeamError(`team message exceeds ${this.config.maxMessageBytes} bytes`, 'TEAM_MESSAGE_TOO_LARGE')
+        }
+        const spawned = await this.roster.spawn(caller, {
+          name: matchedOrg.slug || residentSlug(matchedOrg.displayName) || 'teammate',
+          displayName: matchedOrg.displayName,
+          residentId: matchedOrg.residentId,
+          description: matchedOrg.roleTitle ?? matchedOrg.displayName,
+          context: 'fresh',
+          provider: 'spawn',
+          prompt: content,
+          signal: request.signal,
+        })
+        this.activity.notify(membership.id)
+        return { kind: 'spawned', messageId: spawned.initialMessageId }
       })
-      if (matchedOrg === undefined || collided) throw error
-      const content = [
-        { type: 'text' as const, text: `Team message from ${membership.name}:` },
-        ...structuredClone(request.content),
-      ]
-      if (Buffer.byteLength(JSON.stringify(content), 'utf8') > this.config.maxMessageBytes) {
-        throw new TeamError(`team message exceeds ${this.config.maxMessageBytes} bytes`, 'TEAM_MESSAGE_TOO_LARGE')
-      }
-      const spawned = await this.roster.spawn(caller, {
-        name: matchedOrg.slug || residentSlug(matchedOrg.displayName) || 'teammate',
-        displayName: matchedOrg.displayName,
-        residentId: matchedOrg.residentId,
-        description: matchedOrg.roleTitle ?? matchedOrg.displayName,
-        context: 'fresh',
-        provider: 'spawn',
-        prompt: content,
-        signal: request.signal,
-      })
-      this.activity.notify(membership.id)
-      return { messageId: spawned.initialMessageId }
+      if (outcome.kind === 'spawned') return { messageId: outcome.messageId }
+      target = outcome.target
     }
     if (target.id === caller.id) throw new TeamError('a Team member cannot message itself', 'TEAM_SELF_MESSAGE')
     const content = [

@@ -1058,4 +1058,205 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
     expect(memberRaceProj.waves).toHaveLength(1)
     expect(memberRaceProj.members).toHaveLength(2) // Lead + 1 admitted teammate
   })
+
+  it('unifies preflight and spawn lookup on desiredName for Lead-name collision waves', async () => {
+    const mountWithExisting = async (
+      existingName: string,
+      maxMembers: number,
+      script: ConstructorParameters<typeof MockAdapter>[0],
+    ) => {
+      const h = await setup(script, { maxMembers })
+      const residents = [
+        { id: 'boss', name: 'Boss', state: 'active', charter: { role: { title: 'Lead' } } },
+        { id: 'writer', name: 'Writer', state: 'active', charter: { role: { title: 'Writer' } } },
+      ]
+      h.ctx.provide('residents' as never, {
+        get: (id: string) => residents.find(r => r.id === id),
+        list: () => residents,
+      } as never)
+      h.ctx.provide('residentBindings' as never, {
+        boundResidentId: (sessionId: SessionId) => (sessionId === h.lead.id ? 'boss' : undefined),
+      } as never)
+      const existing = await h.ctx.agentTeams.spawnTeammate(h.lead, {
+        name: existingName,
+        description: `Existing ${existingName}`,
+        prompt: [{ type: 'text', text: 'Stand by.' }],
+        context: 'fresh',
+        provider: 'spawn',
+        signal: SIGNAL,
+      })
+      await vi.waitFor(() => { expect(h.ctx.agents.get(existing.member.id)).toBeUndefined() }, { timeout: 5_000 })
+      return h
+    }
+
+    // Variant 1: existing reviewer + tasks boss/Reviewer then author/Reviewer at cap 2.
+    // Spawn resolves desiredName 'writer' (no Lead collision), claiming displayName 'Reviewer',
+    // so task 2 collides onto 'author' and needs 2 new members (> cap 2). Preflight must reject cleanly.
+    const over = await mountWithExisting('reviewer', 2, [textResponse('reviewer ready')])
+    await expect(over.ctx.agentTeams.dispatchWave(over.lead, {
+      label: 'Lead Collision Over Admission',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'boss', displayName: 'Reviewer', objective: 'Fallback to writer with Reviewer display' },
+        { id: 't2', role: 'author', displayName: 'Reviewer', objective: 'Cannot reuse reviewer after display collision' },
+      ],
+    })).rejects.toMatchObject({ code: 'TEAM_MEMBER_LIMIT' })
+    const overProj = over.ctx.sessionProjections.snapshot(over.lead.session).values.agentTeam!
+    expect(overProj.tasks).toEqual([])
+    expect(overProj.members).toHaveLength(2) // Lead + existing reviewer only
+    expect(overProj.handoffs ?? []).toEqual([])
+    expect(overProj.spans ?? []).toEqual([])
+    expect(overProj.waves ?? []).toEqual([])
+
+    // Variant 2: existing author + tasks boss/Reviewer then author/Reviewer at cap 2.
+    // Task 1 spawns writer claiming displayName 'Reviewer', so task 2 falls back to 'author' and reuses it.
+    const fits = await mountWithExisting('author', 2, [
+      textResponse('author ready'),
+      textResponse('writer done'),
+      textResponse('author done'),
+      textResponse('lead settled'),
+    ])
+    const okWave = await fits.ctx.agentTeams.dispatchWave(fits.lead, {
+      label: 'Lead Collision Reuse Fits',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'boss', displayName: 'Reviewer', objective: 'Fallback to writer with Reviewer display' },
+        { id: 't2', role: 'author', displayName: 'Reviewer', objective: 'Reuse existing author on display collision' },
+      ],
+    })
+    expect(okWave.spawnedMembers).toHaveLength(1)
+    expect(okWave.spawnedMembers[0]?.name).toBe('writer')
+    expect(okWave.spawnedMembers[0]?.displayName).toBe('Reviewer')
+    expect(okWave.tasks).toHaveLength(2)
+    expect(okWave.wave.memberNames).toContain('author')
+    for (const member of okWave.spawnedMembers) {
+      await vi.waitFor(() => { expect(fits.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
+
+  it('serializes direct createTask, spawnTeammate, and auto-spawn sendMessage with dispatchWave at the planning flush', async () => {
+    const replayTeam = async (h: Awaited<ReturnType<typeof setup>>) => {
+      await h.ctx.sessions.flush(h.lead.session)
+      const events = h.lead.session.snapshotEvents()
+      let state = teamProjectionDefinition.init({ id: h.lead.id, header: h.lead.session.header })
+      for (const event of events) {
+        state = teamProjectionDefinition.apply(state, event)
+      }
+      return teamProjectionDefinition.wire.view(state)
+    }
+
+    // 1. dispatchWave (2 tasks) + direct createTask triggered during wave planning flush at maxTasks=2.
+    const taskMix = await setup([textResponse('a1'), textResponse('a2'), textResponse('lead1')], { maxTasks: 2 })
+    let directTaskPromise: ReturnType<typeof taskMix.ctx.agentTeams.createTask> | undefined
+    const origTaskFlush = taskMix.ctx.sessions.flush.bind(taskMix.ctx.sessions)
+    vi.spyOn(taskMix.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      if (session.id === taskMix.lead.id && directTaskPromise === undefined) {
+        directTaskPromise = taskMix.ctx.agentTeams.createTask(taskMix.lead, {
+          subject: 'Direct competitor task',
+          description: 'Must wait for the active wave lock',
+        })
+      }
+      await origTaskFlush(session)
+    })
+    const waveTaskRes = await taskMix.ctx.agentTeams.dispatchWave(taskMix.lead, {
+      label: 'Mixed Task Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 'w1', role: 'alpha-one', objective: 'Wave task 1' },
+        { id: 'w2', role: 'alpha-two', objective: 'Wave task 2' },
+      ],
+    })
+    expect(directTaskPromise).toBeDefined()
+    await expect(directTaskPromise).rejects.toMatchObject({ code: 'TEAM_TASK_LIMIT' })
+    const replayedTasks = await replayTeam(taskMix)
+    expect(replayedTasks.tasks).toHaveLength(2)
+    expect(replayedTasks.waves).toHaveLength(1)
+    for (const member of waveTaskRes.spawnedMembers) {
+      await vi.waitFor(() => { expect(taskMix.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+
+    // 2. dispatchWave (1 task) + direct spawnTeammate triggered during wave planning flush at maxMembers=1.
+    const spawnMix = await setup([textResponse('m1'), textResponse('lead1')], { maxMembers: 1 })
+    let directSpawnPromise: ReturnType<typeof spawnMix.ctx.agentTeams.spawnTeammate> | undefined
+    const origSpawnFlush = spawnMix.ctx.sessions.flush.bind(spawnMix.ctx.sessions)
+    vi.spyOn(spawnMix.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      if (session.id === spawnMix.lead.id && directSpawnPromise === undefined) {
+        directSpawnPromise = spawnMix.ctx.agentTeams.spawnTeammate(spawnMix.lead, {
+          name: 'competitor',
+          description: 'Direct competitor teammate',
+          prompt: [{ type: 'text', text: 'Wait for wave lock.' }],
+          context: 'fresh',
+          provider: 'spawn',
+          signal: SIGNAL,
+        })
+      }
+      await origSpawnFlush(session)
+    })
+    const waveSpawnRes = await spawnMix.ctx.agentTeams.dispatchWave(spawnMix.lead, {
+      label: 'Mixed Spawn Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [{ id: 's1', role: 'solo-wave', objective: 'Wave task' }],
+    })
+    expect(directSpawnPromise).toBeDefined()
+    await expect(directSpawnPromise).rejects.toMatchObject({ code: 'TEAM_MEMBER_LIMIT' })
+    const replayedMembers = await replayTeam(spawnMix)
+    expect(replayedMembers.tasks).toHaveLength(1)
+    expect(replayedMembers.waves).toHaveLength(1)
+    expect(replayedMembers.members).toHaveLength(2) // Lead + 1 wave teammate
+    for (const member of waveSpawnRes.spawnedMembers) {
+      await vi.waitFor(() => { expect(spawnMix.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+
+    // 3. dispatchWave (1 task) + sendMessage auto-spawn triggered during wave planning flush at maxMembers=1.
+    const msgMix = await setup([textResponse('w1'), textResponse('lead1')], { maxMembers: 1 })
+    const residents = [
+      { id: 'boss', name: 'Boss', state: 'active', charter: { role: { title: 'Lead' } } },
+      { id: 'writer', name: 'Writer', state: 'active', charter: { role: { title: 'Writer' } } },
+    ]
+    msgMix.ctx.provide('residents' as never, {
+      get: (id: string) => residents.find(r => r.id === id),
+      list: () => residents,
+    } as never)
+    msgMix.ctx.provide('residentBindings' as never, {
+      boundResidentId: (sessionId: SessionId) => (sessionId === msgMix.lead.id ? 'boss' : undefined),
+    } as never)
+    let autoSpawnPromise: ReturnType<typeof msgMix.ctx.agentTeams.sendMessage> | undefined
+    const origMsgFlush = msgMix.ctx.sessions.flush.bind(msgMix.ctx.sessions)
+    vi.spyOn(msgMix.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      if (session.id === msgMix.lead.id && autoSpawnPromise === undefined) {
+        autoSpawnPromise = msgMix.ctx.agentTeams.sendMessage(msgMix.lead, {
+          target: 'writer',
+          content: [{ type: 'text', text: 'Should wait and deliver to the wave-spawned writer.' }],
+          signal: SIGNAL,
+        })
+      }
+      await origMsgFlush(session)
+    })
+    const waveMsgRes = await msgMix.ctx.agentTeams.dispatchWave(msgMix.lead, {
+      label: 'Mixed Auto-Spawn Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [{ id: 'w1', role: 'writer', residentId: 'writer', objective: 'Spawn writer in wave' }],
+    })
+    expect(autoSpawnPromise).toBeDefined()
+    const autoSpawnResult = await autoSpawnPromise!
+    expect(typeof autoSpawnResult.messageId).toBe('string')
+    expect(autoSpawnResult.messageId.length).toBeGreaterThan(0)
+    const replayedMsg = await replayTeam(msgMix)
+    expect(replayedMsg.tasks).toHaveLength(1)
+    expect(replayedMsg.waves).toHaveLength(1)
+    expect(replayedMsg.members).toHaveLength(2) // Lead + single writer
+    for (const member of waveMsgRes.spawnedMembers) {
+      await vi.waitFor(() => { expect(msgMix.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
 })
