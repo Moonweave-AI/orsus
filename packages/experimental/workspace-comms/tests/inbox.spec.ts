@@ -343,7 +343,7 @@ describe('inbox kind', () => {
     ] as const
     for (const entry of cases) {
       const plainId = await post(host, {
-        kind: 'decision',
+        kind: 'approval',
         section: 'work-updates',
         from: { kind: 'human', principal: host.owner },
         title: `Plain ${entry.id}`,
@@ -351,7 +351,7 @@ describe('inbox kind', () => {
         basis: { trigger: entry.trigger },
       })
       const triagedId = await post(host, {
-        kind: 'decision',
+        kind: 'approval',
         section: 'work-updates',
         from: { kind: 'human', principal: host.owner },
         title: `Triaged ${entry.id}`,
@@ -362,7 +362,7 @@ describe('inbox kind', () => {
       expect(host.domain.get('inbox', triagedId as never, actor)?.['basis']).toBe(entry.trigger)
     }
     const nonRuntimeId = await post(host, {
-      kind: 'decision',
+      kind: 'approval',
       section: 'work-updates',
       from: { kind: 'human', principal: host.owner },
       title: 'Non-runtime task decision',
