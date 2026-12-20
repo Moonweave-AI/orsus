@@ -5,6 +5,7 @@ import { Plus, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import {
   Dialog, IconCheckCircleOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
   IconWarningTriangleOutlineRegular, Toast, kit,
+  Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { Outcome } from './controller.ts'
@@ -16,7 +17,7 @@ import css from './Settings.module.css'
 
 const {
   AgentAvatarPicker, Badge, Button, EmptyState, ErrorState, Field, I, Input, PersonAvatar, Segmented, SelectMenu,
-  SettingCard, SettingItem, SettingSection, Skeleton,
+  SettingCard, SettingItem, SettingSection,
 } = kit
 
 /** Services the registration injects. */
@@ -302,7 +303,7 @@ function useReport(t: CustomizeT): {
 function Frame({ t, model, commands, children }: { readonly t: CustomizeT; readonly model: SettingsModel; readonly commands: SettingsController; readonly children: ReactNode }): ReactNode {
   let body: ReactNode = children
   if (model.status === 'error') body = <ErrorState title={t('couldNotLoadSettings')} desc={t('theConnectionToTheWorkspace')} retryLabel={t('retry')} onRetry={() => { commands.reload() }} />
-  else if (model.status === 'loading') body = <div className={css.skeleton} aria-busy="true" aria-label={t('loading')}>{[0, 1, 2].map(row => <Skeleton key={row} h={44} r={8} />)}</div>
+  else if (model.status === 'loading') body = <div className={css.skeleton} aria-busy="true" aria-label={t('loading')}>{[0, 1, 2].map(row => <Skeleton key={row} height={44} radius={8} />)}</div>
   return <>{!model.online && <div className={css.banner} role="status">{t('youAreOfflineChangesSync')}</div>}{body}</>
 }
 

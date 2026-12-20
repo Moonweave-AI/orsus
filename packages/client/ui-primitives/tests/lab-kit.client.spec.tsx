@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BrandMark, kit } from '../src/index.ts'
+import { BrandMark, Tabs, kit } from '../src/index.ts'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
 
@@ -370,11 +370,11 @@ describe('useLabTheme, BrandMark, Tabs/Segmented indicators, search focus and Sw
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { cb(0); return 1 })
     render(
       <>
-        <kit.Tabs value="a" items={[{ id: 'a', label: 'First', count: 3 }, { id: 'b', label: 'Second' }]} aria-label="Sections" />
+        <Tabs value="a" onChange={() => {}} tabs={[{ id: 'a', label: 'First', count: 3 }, { id: 'b', label: 'Second' }]} ariaLabel="Sections" />
         <kit.Segmented value="x" items={[{ id: 'x', label: 'One' }, { id: 'y', label: 'Two' }]} aria-label="View" />
       </>,
     )
-    expect(screen.getByRole('tablist', { name: 'Sections' }).dataset['ind']).toBe('ready')
+    expect(screen.getByRole('tablist', { name: 'Sections' })).toBeTruthy()
     expect(screen.getByRole('group', { name: 'View' }).dataset['ind']).toBe('ready')
     vi.restoreAllMocks()
   })

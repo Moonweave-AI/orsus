@@ -1,13 +1,13 @@
 /** Org change log: the workspace activity rows of the organization kinds, newest first. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconClockOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit, Skeleton } from '@moonweaveai/orsus-client-ui-primitives'
 import type { ActivityEntry } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import { outcomeErrorText, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleKey, PeopleT } from './locales.ts'
 import type { PersonEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Badge, Button, EmptyState, ErrorState, PersonAvatar, Skeleton } = kit
+const { Badge, Button, EmptyState, ErrorState, PersonAvatar } = kit
 
 /** Props of {@link Activity}. */
 export interface ActivityProps {
@@ -97,7 +97,7 @@ export function Activity({ t, commands, people, locale, openInbox, entityId, com
       else setNotice({ text: outcomeErrorText(outcome, t), tone: 'danger' })
     })
   }
-  if (state === 'loading') return <div className={css.list} aria-busy="true" aria-label={t('loading.activity')}>{[0, 1, 2, 3].map(row => <Skeleton key={row} h={40} r={8} />)}</div>
+  if (state === 'loading') return <div className={css.list} aria-busy="true" aria-label={t('loading.activity')}>{[0, 1, 2, 3].map(row => <Skeleton key={row} height={40} radius={8} />)}</div>
   if (state === 'error') return compact ? <p className={css.caption}>{t('activity.error')}</p> : <ErrorState title={t('activity.error')} desc={t('error.desc')} retryLabel={t('retry')} onRetry={() => { setState('loading'); load() }} />
   if (rows.length === 0) return compact ? <p className={css.caption}>{t('org.changes.none')}</p> : <EmptyState icon={IconClockOutlineRegular} title={t('activity.empty')} desc={t('subtitle.empty')} />
   return (

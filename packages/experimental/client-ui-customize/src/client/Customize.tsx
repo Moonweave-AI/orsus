@@ -8,6 +8,7 @@ import {
   Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular,
   IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSparkleRegular,
   IconWarningTriangleOutlineRegular, Toast, kit,
+  PageHeader, Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -38,8 +39,8 @@ import {
 import css from './Customize.module.css'
 
 const {
-  Badge, Button, Chip, EmptyState, ErrorState, I, Menu, PageFrame, PageHeader,
-  Segmented, Skeleton, Switch,
+  Badge, Button, Chip, EmptyState, ErrorState, I, Menu, PageFrame,
+  Segmented, Switch,
 } = kit
 
 const isDedicatedFeedItem = (item: PluginEntity): boolean => item.id === 'feeds'
@@ -242,10 +243,10 @@ function ShelfSkeleton({ label }: { readonly label: string }): ReactNode {
     <div className={css.shelfGrid} aria-busy="true" aria-label={label}>
       {[0, 1, 2, 3, 4, 5].map(card => (
         <div key={card} className={css.shelfCard}>
-          <Skeleton h={40} w={40} r={10} />
+          <Skeleton height={40} width={40} radius={10} />
           <div className={css.skText}>
-            <Skeleton h={14} w={130 + (card % 3) * 24} />
-            <Skeleton h={11} w={210 + (card % 2) * 30} />
+            <Skeleton height={14} width={130 + (card % 3) * 24} />
+            <Skeleton height={11} width={210 + (card % 2) * 30} />
           </div>
         </div>
       ))}
@@ -1713,7 +1714,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
       {page === null && (
         <div className={css.main} data-page-scroll="" role="region" aria-label={t('customize')}>
           <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
-            <PageHeader title={t('customize')} desc={t('managePluginsConnectedAppsAnd')} actions={headerActions} />
+            <PageHeader title={t('customize')} subtitle={t('managePluginsConnectedAppsAnd')} actions={headerActions} />
             {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}
             <div className={css.toolbar}>
               <div className={css.filterPills} role="group" aria-label={t('filters')}>

@@ -7,6 +7,7 @@ import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconChevronLeftOutlineRegular, IconDownloadOutlineRegular, IconPluginPinwheelOutlineRegular,
   IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, kit,
+  Tabs,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
@@ -21,7 +22,7 @@ import {
 } from './types.ts'
 import css from './Customize.module.css'
 
-const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch, Tabs } = kit
+const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch } = kit
 
 const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
 
@@ -425,7 +426,7 @@ export function PluginPage({
             )}
           </div>
         )}
-        <Tabs value={activeTab} onChange={(id) => { setTab(id as DetailTab) }} items={tabItems} />
+        <Tabs ariaLabel={copy.name} value={activeTab} onChange={(id) => { setTab(id as DetailTab) }} tabs={tabItems} />
         <div className={css.dgrid} data-has-config={activeTab === 'settings' ? 'true' : undefined}>
           <div className={css.dmain}>
             {activeTab === 'overview' && (

@@ -5,6 +5,7 @@ import {
   IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit,
+  PageHeader, SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -513,7 +514,7 @@ export function Goals({
         ) : null}
       >
         <div className={css.page}>
-          <kit.PageHeader title={t('panel')} desc={desc}
+          <PageHeader title={t('panel')} subtitle={desc}
             actions={(
               <>
                 {view.status === 'ready' && (
@@ -602,7 +603,7 @@ export function Goals({
 
           {view.status === 'loading' && (
             <div className={css.col} style={{ gap: 18, marginTop: 8 }} aria-busy="true" aria-label={t('loading')}>
-              <kit.SkeletonRows n={3} avatar={16} label={t('loading')} />
+              <SkeletonRows rows={3} avatar label={t('loading')} />
             </div>
           )}
 

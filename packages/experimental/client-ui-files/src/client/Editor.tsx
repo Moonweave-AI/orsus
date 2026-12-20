@@ -256,5 +256,5 @@ export function ImageView({ file, src }: { readonly file: FNode; readonly src?: 
 
 /** Loading skeleton for an editor whose file is still being read. */
 export function EditorSkeleton() {
-  return <div className={k('fl-sk')} aria-busy="true">{[62, 38, 74, 52, 28, 66, 44, 58].map((w, i) => <Skeleton key={i} w={`${w}%`} h={12} delay={0} />)}</div>
+  return <div className={k('fl-sk')} aria-busy="true">{[62, 38, 74, 52, 28, 66, 44, 58].map((w, i) => <Skeleton key={i} width={`${w}%`} height={12} delayMs={0} />)}</div>
 }

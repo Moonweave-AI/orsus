@@ -5,6 +5,7 @@ import {
   IconCloseOutlineRegular, IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular,
   IconRightOutlineRegular, IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular,
   Toast, kit,
+  Skeleton, SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -204,7 +205,7 @@ export function Home({
         <span className={css.grow} />
         {openInbox !== undefined && <kit.Button v="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<kit.I icon={IconRightOutlineRegular} size={14} /></kit.Button>}
       </div>
-      {view.status === 'loading' && <kit.SkeletonRows n={3} avatar={28} label={t('loading')} />}
+      {view.status === 'loading' && <SkeletonRows rows={3} avatar label={t('loading')} />}
       {view.status === 'error' && (
         <div className={css.banner} role="alert">
           <IconWarningTriangleOutlineRegular size={16} /><span className={css.grow}>{t('needs.error')}</span>
@@ -250,7 +251,7 @@ export function Home({
         <span className={css.grow} />
         {openCalendar !== undefined && <kit.Button v="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<kit.I icon={IconRightOutlineRegular} size={14} /></kit.Button>}
       </div>
-      {view.status === 'loading' && <kit.SkeletonRows n={4} avatar={20} label={t('loading')} />}
+      {view.status === 'loading' && <SkeletonRows rows={4} avatar label={t('loading')} />}
       {view.status === 'error' && <p className={`${css.uiReg} ${css.c3}`} style={{ padding: '4px 0' }}>{t('today.error')}</p>}
       {h !== undefined && h.today.length === 0 && (
         <kit.EmptyState icon={IconCalendarOutlineRegular} title={t('today.empty')} desc={t('today.emptyHint')} />
@@ -403,7 +404,7 @@ export function Home({
           <div className={css.greetText}>
             <h1 className={css.display}>{t(greetingKey(hour), { name: home?.viewerName ?? '' })}</h1>
             <p className={`${css.uiReg} ${css.c3}`}>
-              {view.status === 'loading' ? <span style={{ display: 'inline-block', width: 220, height: 12 }}><kit.Skeleton h={12} w={220} /></span> : (
+              {view.status === 'loading' ? <span style={{ display: 'inline-block', width: 220, height: 12 }}><Skeleton height={12} width={220} /></span> : (
                 <>
                   <span className={css.tnum}>{date}</span>
                   {home !== undefined && (

@@ -15,6 +15,7 @@ import {
   defaultIntelligentMarkdownLabels,
   kit,
   type EntityStatusTone,
+  SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseEntityUri, truncateEntitySafeText } from '@moonweaveai/orsus-entity-ref/types'
 import type {
@@ -1162,7 +1163,7 @@ export function DocPeekBody({ id, store, peopleSource, t, openFullPage }: DocPee
         : displayBody !== undefined && displayBody.trim() !== ''
           ? <DocPeekRichBody body={displayBody} store={store} t={t} />
           : loadingBody
-            ? <kit.SkeletonRows n={5} label={t('peek.loading')} />
+            ? <SkeletonRows rows={5} label={t('peek.loading')} />
             : <span className={css.entityMuted}>{t('embed.emptyDoc')}</span>}
     </div>
   )
