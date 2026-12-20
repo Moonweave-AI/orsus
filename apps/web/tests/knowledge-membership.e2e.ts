@@ -7,7 +7,7 @@ import { launchWebScaffold, webSnapshotMode } from './scaffold.ts'
 import { signInSpaceMember } from './space-sign-in.ts'
 import { newEnglishPage } from './support.ts'
 
-const orgProfile = new URL('../../../packages/experimental/org-profile/', import.meta.url)
+const orgProfile = new URL('../../../packages/experimental/org-system-profile/', import.meta.url)
 const password = 'knowledge-browser-fixture-password'
 const excerpt = 'Browser evidence for the release readiness question.'
 

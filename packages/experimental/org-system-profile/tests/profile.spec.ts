@@ -104,21 +104,11 @@ describe('organization system profile bundle', () => {
     for (const dependency of Object.values(manifest.dependencies!)) expect(dependency).toBe('workspace:*')
   })
 
-  it('repeats the org-profile rows unchanged so it can replace that bundle', () => {
-    const residentStack = load('../../org-profile/cordis.patch.yml')
-    const shared = rows.slice(0, residentStack.length).map((row) => {
-      if (row.id === 'space-peer-auth') return { id: row.id, name: row.name }
-      // This bundle also verifies owner prompts, which needs the Web profile's Session prompt Remote.
-      if (row.id === 'autonomy') return { id: row.id, name: row.name }
-      if (row.id !== 'resident') return row
-      // This bundle also requires the budget and Workforce gates that org-profile does not mount.
-      const { requireBudgetAdmission: _budget, requireWorkforceAdmission: _workforce, ...config } = row.config as object & {
-        requireBudgetAdmission?: unknown
-        requireWorkforceAdmission?: unknown
-      }
-      return { ...row, config }
-    })
-    expect(shared).toEqual(residentStack)
+  it('mounts the resident stack before organization services and verifies owner prompts', () => {
+    expect(rows.slice(0, 10).map(entry => entry.id)).toEqual([
+      'resident', 'autonomy', 'human-inbox', 'memory-pipeline', 'tool-memory', 'tool-resident',
+      'space-peer-auth', 'resident-profile-controller', 'command-palette', 'client-ui-knowledge',
+    ])
     expect(row('autonomy').config).toEqual({ verifyHumanPrompts: true })
     expect(evaluate(row('space-peer-auth').config, {})).toEqual({ localOwner: { spaceId: undefined, bindOrganization: true, waitForOrganizationPages: true } })
   })

@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它重复 [`org-profile`](../org-profile/README.zh.md) 的全部行，并加入组织、人力准入、职责、目标、自动化、Space 聊天，以及总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
+`dsh-experimental-org-system-profile` 用一次 `dsh plugin add` 把整个[组织系统](../org/README.zh.md)加入已初始化的 Web 或 Desktop profile。它挂载常驻栈，并加入组织、人力准入、职责、目标、自动化、Space 聊天，以及总线工具的 Host 服务。它还挂载 Web 页面：主页、收件箱、计划页、组织、常驻 agent、聊天、知识、命令面板、目标、仪表盘和自动化。默认值保守：没有人工批准不会雇用常驻 agent，自动化不能访问任何 HTTP 主机，A2A 不打开监听端口。
 
 ## 目录
 
@@ -33,7 +33,7 @@ Desktop 配置启用 Electron 进程间通信时，获准使用本机浏览器�
 
 ### 安装到 profile
 
-若 profile 已含 `@moonweaveai/orsus-experimental-org-profile`，请先移除：本组合包重复其各行，行 id 会冲突。然后把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
+把本组合包加入已初始化的 Web 或 Desktop profile 并启动：
 
 ```sh
 dsh plugin --profile web add @moonweaveai/orsus-experimental-org-system-profile
@@ -62,7 +62,7 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 
 | 行 | 包 | 作用 |
 |---|---|---|
-| `resident`、`autonomy`、`human-inbox`、`memory-pipeline`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`org-profile`](../org-profile/README.zh.md) 的各行。`autonomy` 另设置 `verifyHumanPrompts` | 常驻 agent、自动查找当前 profile 旧数据库的记忆服务、人工审批和档案控制器。 |
+| `resident`、`autonomy`、`human-inbox`、`memory-pipeline`、`tool-memory`、`tool-resident`、`space-peer-auth`、`resident-profile-controller` | [`resident`](../resident/README.zh.md)、[`autonomy`](../autonomy/README.zh.md)、[`human-inbox`](../human-inbox/README.zh.md)、[`memory-pipeline`](../memory-pipeline/README.zh.md)、[`tool-memory`](../tool-memory/README.zh.md)、[`tool-resident`](../tool-resident/README.zh.md)、[`space-peer-auth`](../space-peer-auth/README.zh.md)、[`resident-profile-controller`](../resident-profile-controller/README.zh.md) | 常驻 agent、自动查找当前 profile 旧数据库的记忆服务、人工审批（启用 `verifyHumanPrompts`）和档案控制器。 |
 | `org`、`workforce` | [`org`](../org/README.zh.md)、[`workforce`](../workforce/README.zh.md) | 圈子与角色；基于已存生命周期记录的准入、凭据授权和访问撤销。`workforce` 把 `ORSUS_API_KEY` 列为常驻成员无需授权即可读取；其他凭据都需要授权。 |
 | `duty` | [`duty`](../duty/README.zh.md) | 常驻 agent 的事件准入。每 60 分钟一次心跳，所有常驻 agent 每天最多 100 次激活，每个常驻 agent 最多 2 个打开的线程，14 天仅摘要。 |
 | `objectives` | [`objectives`](../objectives/README.zh.md) | 共享目标。 |
@@ -90,13 +90,13 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 <details>
 <summary>实现内部细节 — 点击展开</summary>
 
-本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。各行排在它们所注入的服务之后，读者可据此看到依赖顺序；Cordis 在注入的服务存在时启动每一行。服务来自 Web 应用的行（`space-peer-auth`、`resident-profile-controller` 和绑定 Space 的页面）在没有这些服务的 profile（例如 `headless`）上保持待定。客户端包的 Host 控制器和浏览器入口共用一行，每个页面行先挂载生成的 Remote 再注册页面。测试 [`profile.spec.ts`](tests/profile.spec.ts) 让 `org-profile` 的各行保持一致，在设置与不设置环境变量两种情况下用各包的 schema 验证每行解析后的配置，并检查顺序。
+本包的运行时内容是 [`cordis.patch.yml`](cordis.patch.yml)。各行排在它们所注入的服务之后，读者可据此看到依赖顺序；Cordis 在注入的服务存在时启动每一行。服务来自 Web 应用的行（`space-peer-auth`、`resident-profile-controller` 和绑定 Space 的页面）在没有这些服务的 profile（例如 `headless`）上保持待定。客户端包的 Host 控制器和浏览器入口共用一行，每个页面行先挂载生成的 Remote 再注册页面。测试 [`profile.spec.ts`](tests/profile.spec.ts) 检查常驻栈各行与顺序，并在设置与不设置环境变量两种情况下用各包的 schema 验证每行解析后的配置。
 
 | 文件 | 作用 |
 |---|---|
 | [`cordis.patch.yml`](cordis.patch.yml) | 作用于 `dsh-base` 和 `dsh-web-app` 的有序补丁 |
 | [`src/index.ts`](src/index.ts) | 空模块入口；补丁即运行时内容 |
-| [`tests/profile.spec.ts`](tests/profile.spec.ts) | 行顺序、与 `org-profile` 一致、配置验证、保守限制 |
+| [`tests/profile.spec.ts`](tests/profile.spec.ts) | 行顺序、常驻栈组合、配置验证、保守限制 |
 
 </details>
 
@@ -106,7 +106,6 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 ## 延伸阅读
 
 - [实验性包](../README.zh.md) — 孵化状态与发布策略。
-- [Org profile](../org-profile/README.zh.md) — 本组合包重复的常驻层。
 - [Duty](../duty/README.zh.md) — 事件准入与分诊模型。
 - [Watchdog](../watchdog/README.zh.md) — Host 侧的凭据设置。
 - [Web 应用组合包](../../bundle/web-app/README.zh.md) — 本补丁所扩展的 profile 层。
@@ -127,7 +126,6 @@ profile 必须已含 `@moonweaveai/orsus-base` 和 `@moonweaveai/orsus-web-app`�
 - **仅可选启用** — 本包不属于安装自带集合，也没有任何已发布的 profile 启用它。
 - **目标页面需要 Space** — 仅监听回环地址的 Host 持久保存首个可唯一确认所有者的 Space。归档该 Space 会暂停访问。共享 Host 使用 `ORSUS_ORG_SPACE_ID` 明确指定 Space。
 - **需要 Web profile** — Space 和 Connection 来自 Web 应用组合包。
-- **取代 `org-profile`** — 两个组合包不能同时选用。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -1,13 +1,11 @@
-# Experimental organization system, composed for the Web and Desktop profiles. This layer
-# supersedes `org-profile`: it repeats that layer's rows and adds the organization services,
-# their tools, and the Web pages. Apply it after dsh-base and dsh-web-app, and do not add both layers
-# (their row ids collide).
+# Experimental organization system, composed for the Web and Desktop profiles. Apply it after
+# dsh-base and dsh-web-app.
 #
 # A loopback-only Host binds organization data to its first authorized Space. Multi-user
 # deployments select the Space and its owner explicitly.
 
 - insert:
-    # ── resident stack (identical to org-profile) ───────────────────────────
+    # ── resident stack ──────────────────────────────────────────────────────
     - id: resident
       name: '@moonweaveai/orsus-experimental-resident'
       config:

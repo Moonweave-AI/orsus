@@ -9727,7 +9727,6 @@ Imported as libraries by other packages; a `cordis.yml` cannot load them.
 | `@moonweaveai/orsus-experimental-memory-models` | — | [`packages/experimental/memory-models/src/index.ts`](../packages/experimental/memory-models/src/index.ts) |
 | `@moonweaveai/orsus-experimental-memory-pg` | — | [`packages/experimental/memory-pg/src/index.ts`](../packages/experimental/memory-pg/src/index.ts) |
 | `@moonweaveai/orsus-experimental-messages-profile` | — | [`packages/experimental/messages-profile/src/index.ts`](../packages/experimental/messages-profile/src/index.ts) |
-| `@moonweaveai/orsus-experimental-org-profile` | — | [`packages/experimental/org-profile/src/index.ts`](../packages/experimental/org-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-org-system-profile` | — | [`packages/experimental/org-system-profile/src/index.ts`](../packages/experimental/org-system-profile/src/index.ts) |
 | `@moonweaveai/orsus-experimental-plugin-market-bundle` | — | [`packages/experimental/plugin-market-bundle/src/index.ts`](../packages/experimental/plugin-market-bundle/src/index.ts) |
 | `@moonweaveai/orsus-experimental-ralph-bundle` | — | [`packages/experimental/ralph-bundle/src/index.ts`](../packages/experimental/ralph-bundle/src/index.ts) |

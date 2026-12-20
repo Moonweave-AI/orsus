@@ -11,12 +11,6 @@ import type { U0AllowlistEntry } from './verify-u0-ownership.ts'
 /** Legacy U0 findings awaiting removal in their owning Wave 2 / Wave 3 task. */
 export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   {
-    rule: 'U0-G02',
-    key: 'unlisted-profile:packages/experimental/org-profile',
-    deleteInTask: 'Z01',
-    reason: 'superseded by org-system-profile (B07 cap.org.profile-bundle)',
-  },
-  {
     rule: 'U0-G03',
     key: 'dup-primitive:packages/client/ui-primitives/src/kit/Button.tsx',
     deleteInTask: 'Z01',
