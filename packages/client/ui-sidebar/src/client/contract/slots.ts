@@ -75,6 +75,10 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
      * package's 'sidebar' entry; each action receives only the column state.
      */
     'sidebar.account.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
+    /**
+     * Optional utility actions in the sidebar footer row beside Settings. Declared by this
+     * package's 'sidebar' entry; each action receives only the column state.
+     */
     'sidebar.footer.action': { kind: 'list'; scope: 'root'; owner: SidebarFooterActionOwnerProps }
   }
 }

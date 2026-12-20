@@ -147,7 +147,8 @@ describe('offline runtime bundle manifests', () => {
 
   it('rejects duplicate images, OCI platform mismatches, and host OS/CPU architecture mismatches', () => {
     const duplicate = makeSignedBundle('linux-arm64-podman-rootless', privateKeyPem)
-    ;(duplicate.images as unknown[]).push((duplicate.images as unknown[])[0])
+    const images = duplicate.images as Record<string, unknown>[]
+    duplicate.images = [...images, images[0]]
     expectCode(() => parseOfflineBundleManifest(duplicate), 'ENVIRONMENT_INPUT_INVALID', /twice/)
 
     const wrongOci = makeSignedBundle('macos-arm64-apple-container', privateKeyPem)

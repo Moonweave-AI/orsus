@@ -32,12 +32,12 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
+    "cordis.patch.yml",
     "lib/mcp.js",
     "lib/mcp-server.js",
     "lib/suite.js",
-    "cordis.patch.yml",
-    "locale/*.json",
     "eval",
     "image",
     "pixi.toml",

@@ -39,7 +39,7 @@ export interface AvatarProps {
   status?: AvatarStatus | undefined
   /** Corner dot / ring state (accepts both ds and kit state values). */
   state?: AvState | undefined
-  /** Caller-localized name of `state`, appended to the accessible name. */
+  /** Agents only: caller-localized name of `state`, appended to the accessible name. */
   stateLabel?: string | undefined
   /** Color of the ring that separates the presence dot from the surface behind. */
   ring?: string | undefined
@@ -128,7 +128,7 @@ export function Avatar({ kind = 'human', agentId, avatar, name, src, size = 28, 
       className={clsx(css.avatar, kind === 'agent' ? css.agent : css.human, className)}
       style={style}
       role="img"
-      aria-label={state !== undefined && state !== 'none' && stateLabel !== undefined ? `${name} (${stateLabel})` : name}
+      aria-label={kind === 'agent' && state !== undefined && state !== 'none' && stateLabel !== undefined ? `${name} (${stateLabel})` : name}
       data-kind={kind}
       data-k={kind}
       data-size={size}
@@ -167,7 +167,7 @@ export interface PersonAvatarProps {
   readonly live?: boolean | undefined
   /** Color of the ring that separates the presence dot from the surface behind. */
   readonly ring?: string | undefined
-  /** Caller-localized word for the human presence state, appended to the accessible name. */
+  /** Agents only: caller-localized name of `activity`, appended to the accessible name. */
   readonly stateLabel?: string | undefined
 }
 

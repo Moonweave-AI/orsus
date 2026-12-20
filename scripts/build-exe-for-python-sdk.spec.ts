@@ -40,7 +40,7 @@ describe('Python runtime executable builder CLI', () => {
     const commands = result.stdout.split('\n').filter(line => line.includes('C:\\tools\\pnpm.cjs '))
     expect(commands[0]).toMatch(/ run verify-runtime-closure$/)
     expect(commands[1]?.endsWith(' ' + command)).toBe(true)
-    expect(commands[2]).toContain(' --filter dsh-python-runtime-closure deploy ')
+    expect(commands[2]).toContain(' --filter orsus-python-runtime-closure deploy ')
   })
 
   it('rejects simultaneous build modes before invoking pnpm', () => {
@@ -132,8 +132,8 @@ describe('Python runtime executable builder CLI', () => {
     expect(result.status).toBe(0)
     expect(result.stdout).toContain(`${process.execPath} C:\\tools\\pnpm.cjs run verify-runtime-closure`)
     expect(result.stdout).not.toMatch(/\[dry-run\] .* run build(?::src)?$/m)
-    expect(result.stdout).toContain(`${process.execPath} C:\\tools\\pnpm.cjs --filter dsh-python-runtime-closure deploy`)
-    const deploy = result.stdout.split('\n').find(line => line.includes(' --filter dsh-python-runtime-closure deploy'))
+    expect(result.stdout).toContain(`${process.execPath} C:\\tools\\pnpm.cjs --filter orsus-python-runtime-closure deploy`)
+    const deploy = result.stdout.split('\n').find(line => line.includes(' --filter orsus-python-runtime-closure deploy'))
     expect(deploy).toContain('--prod --config.allow-unused-patches=true')
     expect(deploy).toContain('--config.hoist-workspace-packages=false')
     expect(result.stdout.split('--config.allow-unused-patches=true')).toHaveLength(2)

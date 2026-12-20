@@ -207,7 +207,7 @@ export function ProjectPeek({
                   trigger={({ ref, onClick, open }) => (
                     <button ref={ref} type="button" className={css['pj-ipval']} aria-haspopup="listbox" aria-expanded={open} disabled={ro} onClick={onClick}>
                       <span className={cx(css['row'], css['gap2'])}>
-                        {stackPeople.length > 0 && <kit.AvatarStack people={stackPeople} max={4} size={20} />}
+                        {stackPeople.length > 0 && <span aria-hidden="true" style={{ display: 'inline-flex' }}><kit.AvatarStack people={stackPeople} max={4} size={20} /></span>}
                         <span className={stackPeople.length > 0 ? css['c2'] : css['c3']}>{t('p1People', { p1: project.members.length })}</span>
                       </span>
                     </button>

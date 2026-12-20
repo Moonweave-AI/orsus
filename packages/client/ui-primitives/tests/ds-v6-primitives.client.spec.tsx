@@ -288,7 +288,7 @@ describe('Avatar agent state', () => {
   })
 
   it('renders geometric Bot face for agents when no artwork or src is provided', () => {
-    const { container, rerender } = render(<Avatar kind="agent" name="Ops" state="idle" />)
+    const { container, rerender } = render(<Avatar kind="agent" name="Ops" state="idle" live />)
     expect(container.querySelector('[data-bot-live="true"]')).not.toBeNull()
     expect(container.textContent).not.toBe('OP')
     rerender(<Avatar kind="agent" name="Ops" state="idle" live={false} />)
