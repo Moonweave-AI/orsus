@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-19-z01-event-unions.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-19-z01-event-unions.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-19-z01-event-unions:
+  en: 5ff785904e202d96
+  zh: d095a276ffb3e824
+/2026-12-19-z01-event-unions/summary:
+  en: e3949f45365c5d64
+  zh: 57e4d2f97c08fd8a
+/2026-12-19-z01-event-unions/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-19-z01-event-unions/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-19-z01-event-unions/compatibility:
+  en: 37d1b4bb448ec922
+  zh: 9bb8036c339723b1
+/2026-12-19-z01-event-unions/verification:
+  en: 3dc516d907ec6cfb
+  zh: 83bb2a0b4f175fe4
+/2026-12-19-z01-event-unions/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

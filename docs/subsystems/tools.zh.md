@@ -76,6 +76,12 @@ interface ToolDefinition extends ToolSchema {
    */
   readonly mcpServer?: string
   /**
+   * Untrusted advisory annotations advertised by an MCP server (`ToolAnnotations`).
+   * Retained for UI risk display and retry context only; never trusted to waive
+   * taint, approval, or write-effect attestation, and never model-visible.
+   */
+  readonly mcpAnnotations?: McpToolAdvisoryHints
+  /**
    * Pure synchronous classifier for overlap with sibling tool calls. Only
    * `true` opts in; omission, exceptions, non-`true` returns, and invalid
    * `defineTool` arguments are exclusive. This metadata is never model-visible.

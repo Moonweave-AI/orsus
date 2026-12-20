@@ -47,6 +47,7 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 
 | Rank | 来源 | 路径 |
 |---|---|---|
+| 50 | `project-orsus` | `<projectRoot>/.orsus/skills` |
 | 100 | `project-dsh` | `<projectRoot>/.dsh/skills` |
 | 200 | `project-agents` | `<projectRoot>/.agents/skills` |
 | 300 | `custom` | `Config.customSkillDirs` |
@@ -54,7 +55,7 @@ skill 可以是被扫描根目录顶层的目录 bundle `<name>/SKILL.md`，也�
 | 500 | `user-agents` | `<agentsHome>/skills` |
 | 700 | `third-party` | `Config.thirdPartySkillDirs`；人工批准目录摘要前不可见 |
 
-项目根目录是包含 `.git` 的最近祖先目录；如果不存在，则使用当前 cwd。用户 DSH 根目录会跳过其 `.system` 子目录。`includeDefaultRoots: false` 会省略项目根、用户根以及 `$ORSUS_BUNDLED_SKILL_DIR` 默认值，使隔离提供方只看到自身配置的根；`bundledSkillDir` 会按 rank 600 添加一个随包提供的根目录。
+项目根目录仅在列于 `Config.trustedProjectRoots`（或 `Config.trustProjectRoots: true`）时加载，对不受信任的仓库执行 fail-closed。项目根目录是包含 `.git` 的最近祖先目录；如果不存在，则使用当前 cwd。用户 DSH 根目录会跳过其 `.system` 子目录。`includeDefaultRoots: false` 会省略项目根、用户根以及 `$ORSUS_BUNDLED_SKILL_DIR` 默认值，使隔离提供方只看到自身配置的根；`bundledSkillDir` 会按 rank 600 添加一个随包提供的根目录。损坏或不可读的 `.disabled.json` 会 fail-closed 并扣留本地技能，而不会重新启用已禁用的技能。
 
 ### 挂载与配置
 

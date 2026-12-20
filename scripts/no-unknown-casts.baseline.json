@@ -1039,7 +1039,7 @@
     "ac27d4e89088933a10cd991087d462ec6159a2174c42d2edf4ee2cdbfe212062": 2
   },
   "packages/experimental/inspector/src/shared/cordis/collector.ts": {
-    "539af7158f6057075289d3b1543bd5b692887755287d81f91d9b9c7cc14cf9cb": 2,
+    "539af7158f6057075289d3b1543bd5b692887755287d81f91d9b9c7cc14cf9cb": 1,
     "b49bec37d69d567c1d190deba3d328cc9249239df7f68457e38f48b61a11ba28": 1
   },
   "packages/experimental/inspector/src/shared/cordis/publisher.ts": {

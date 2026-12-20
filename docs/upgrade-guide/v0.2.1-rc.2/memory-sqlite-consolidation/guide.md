@@ -18,4 +18,4 @@ The `decayAfterDays` default changes from 30 to 60. Deployments that leave it un
 1. Back up the memory database file before starting the new build.
 2. Start the new build once; the migration runs on open and no manual step is required.
 3. To keep the former decay timing, set `decayAfterDays: 30` in the `memory-sqlite` plugin `config` in `cordis.yml`.
-4. Confirm with a consolidation pass that `decayed` counts match your expectation. See the [package README](../../../../packages/experimental/memory-sqlite/README.md).
+4. Confirm with a consolidation pass that `decayed` counts match your expectation. The `memory-sqlite` package has since been retired in favor of `memory-embedded`.
