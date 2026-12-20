@@ -807,6 +807,40 @@ function registerAgentActions(
     objectives: sk.optional(sk.array(sk.entityRef('goal'))),
   })
   const target = (id: string, label: string) => ({ kind: PERSON_KIND, id: EntityId(id), label })
+  const planResidentCreate = (
+    actor: WorkspaceActor,
+    baseRequest: { readonly requestId: string; readonly name: string; readonly systemPrompt: string; readonly pluginPermissions: CreateAgentRequest['pluginPermissions'] },
+    buildRequest: () => Promise<CreateAgentRequest>,
+    finalizeProfile: (createdId: string) => Promise<{ readonly value: string; readonly patches: EntityPatch[] }>,
+  ) => {
+    const minted = { id: baseRequest.requestId }
+    return {
+      // The id is minted by the lifecycle; the activity row is written after apply and reads it here.
+      get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: baseRequest.name } },
+      text: { key: 'people.agent-created', params: { name: baseRequest.name } },
+      ask: { key: 'people.agent-create-ask', params: { name: baseRequest.name } },
+      async apply() {
+        const request = await buildRequest()
+        const createKey = scopedKey(actor.spaceId, `__creating__:${baseRequest.requestId}`)
+        inFlightPersons?.add(createKey)
+        let personKey: string | undefined
+        try {
+          const result = await translate(() => lifecycleFor(ctx, actor).create(request))
+          minted.id = result.residentId
+          personKey = scopedKey(actor.spaceId, minted.id)
+          inFlightPersons?.add(personKey)
+        } finally {
+          inFlightPersons?.delete(createKey)
+        }
+        try {
+          return await finalizeProfile(minted.id)
+        } finally {
+          inFlightPersons?.delete(personKey)
+        }
+      },
+      inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
+    }
+  }
   return [
     workspace.registerAction('createAgent', {
       authority: 'routine', actionClass: 'workforce', area: 'people', kind: PERSON_KIND,
@@ -855,47 +889,29 @@ function registerAgentActions(
           requestId: input.id ?? randomUUID(), name: input.name, systemPrompt: input.prompt ?? '',
           pluginPermissions: pluginPermissions(input.perms, actor.kind),
         }
-        const minted = { id: baseRequest.requestId }
-        return {
-          // The id is minted by the lifecycle; the activity row is written after apply and reads it here.
-          get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: input.name } },
-          text: { key: 'people.agent-created', params: { name: input.name } },
-          ask: { key: 'people.agent-create-ask', params: { name: input.name } },
-          async apply() {
+        return planResidentCreate(
+          actor, baseRequest,
+          async () => {
             const resolvedModel = model ?? await firstAvailableLlmModel(ctx)
             if (resolvedModel === undefined) throw invalid('agent.model-required')
             const resolvedPermissions = actor.kind === 'human' && !hasExplicitPerms
               ? await resolveDefaultPluginPermissions(ctx)
               : baseRequest.pluginPermissions
-            const request: CreateAgentRequest = { ...baseRequest, model: resolvedModel, pluginPermissions: resolvedPermissions }
-            const createKey = scopedKey(actor.spaceId, `__creating__:${baseRequest.requestId}`)
-            inFlightPersons?.add(createKey)
-            let personKey: string | undefined
-            try {
-              const result = await translate(() => lifecycleFor(ctx, actor).create(request))
-              minted.id = result.residentId
-              personKey = scopedKey(actor.spaceId, minted.id)
-              inFlightPersons?.add(personKey)
-            } finally {
-              inFlightPersons?.delete(createKey)
-            }
-            try {
-              let rolePatchList: EntityPatch[] = []
-              const outcome = await apply(ctx, domain, minted.id, actor, async () => {
-                await writeProfile(domain, actor.spaceId, minted.id, profile)
-                if (assignRoleId !== undefined) {
-                  rolePatchList = await setHeldRole(ctx, domain, actor.spaceId, { kind: 'agent', resident: ResidentId(minted.id) }, undefined, assignRoleId)
-                }
-                const created = ctx.residents.get(ResidentId(minted.id)) as ResidentView
-                await alignCharter(ctx, created, input.autonomy ?? defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy), actor)
-              }, catalog, inFlightPersons)
-              return { ...outcome, patches: [...outcome.patches, ...rolePatchList] }
-            } finally {
-              inFlightPersons?.delete(personKey)
-            }
+            return { ...baseRequest, model: resolvedModel, pluginPermissions: resolvedPermissions }
           },
-          inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
-        }
+          async (createdId) => {
+            let rolePatchList: EntityPatch[] = []
+            const outcome = await apply(ctx, domain, createdId, actor, async () => {
+              await writeProfile(domain, actor.spaceId, createdId, profile)
+              if (assignRoleId !== undefined) {
+                rolePatchList = await setHeldRole(ctx, domain, actor.spaceId, { kind: 'agent', resident: ResidentId(createdId) }, undefined, assignRoleId)
+              }
+              const created = ctx.residents.get(ResidentId(createdId)) as ResidentView
+              await alignCharter(ctx, created, input.autonomy ?? defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy), actor)
+            }, catalog, inFlightPersons)
+            return { ...outcome, patches: [...outcome.patches, ...rolePatchList] }
+          },
+        )
       },
     }),
     workspace.registerAction('renameAgent', {
@@ -1345,43 +1361,24 @@ function registerAgentActions(
           systemPrompt: source.charter.capabilities?.systemPrompt ?? '',
           pluginPermissions: copiedPerms,
         }
-        const minted = { id: baseRequest.requestId }
-        return {
-          get target() { return { kind: PERSON_KIND, id: EntityId(minted.id), label: input.name } },
-          text: { key: 'people.agent-created', params: { name: input.name } },
-          ask: { key: 'people.agent-create-ask', params: { name: input.name } },
-          async apply() {
+        return planResidentCreate(
+          actor, baseRequest,
+          async () => {
             const resolvedModel = copiedModel ?? await firstAvailableLlmModel(ctx)
             if (resolvedModel === undefined) throw invalid('agent.model-required')
             const resolvedPermissions = await clampPluginPermissionsToHost(ctx, baseRequest.pluginPermissions)
-            const request: CreateAgentRequest = { ...baseRequest, model: resolvedModel, pluginPermissions: resolvedPermissions }
-            const createKey = scopedKey(actor.spaceId, `__creating__:${baseRequest.requestId}`)
-            inFlightPersons?.add(createKey)
-            let personKey: string | undefined
-            try {
-              const result = await translate(() => lifecycleFor(ctx, actor).create(request))
-              minted.id = result.residentId
-              personKey = scopedKey(actor.spaceId, minted.id)
-              inFlightPersons?.add(personKey)
-            } finally {
-              inFlightPersons?.delete(createKey)
-            }
-            try {
-              return await apply(ctx, domain, minted.id, actor, async () => {
-                // Never clone credentials, charter scopes, private memory, sessions, allowances, role seats, or paused state.
-                await writeProfile(domain, actor.spaceId, minted.id, copiedProfile)
-                const created = ctx.residents.get(ResidentId(minted.id)) as ResidentView
-                const targetAutonomy = actor.kind === 'human' && sourceProfile?.autonomy !== undefined
-                  ? sourceProfile.autonomy
-                  : defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy)
-                await alignCharter(ctx, created, targetAutonomy, actor)
-              }, catalog, inFlightPersons)
-            } finally {
-              inFlightPersons?.delete(personKey)
-            }
+            return { ...baseRequest, model: resolvedModel, pluginPermissions: resolvedPermissions }
           },
-          inverse: () => ({ action: 'retireAgent', input: { id: minted.id } }),
-        }
+          async createdId => apply(ctx, domain, createdId, actor, async () => {
+            // Never clone credentials, charter scopes, private memory, sessions, allowances, role seats, or paused state.
+            await writeProfile(domain, actor.spaceId, createdId, copiedProfile)
+            const created = ctx.residents.get(ResidentId(createdId)) as ResidentView
+            const targetAutonomy = actor.kind === 'human' && sourceProfile?.autonomy !== undefined
+              ? sourceProfile.autonomy
+              : defaultAutonomy(domain, actor.spaceId, settings.defaultAutonomy)
+            await alignCharter(ctx, created, targetAutonomy, actor)
+          }, catalog, inFlightPersons),
+        )
       },
     }),
     workspace.registerAction('retireAgent', {

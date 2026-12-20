@@ -894,6 +894,19 @@ export async function acquireOrRenewLease<S extends ExecutionDomainSpec>(
   })
 }
 
+function requireTaskLease<S extends ExecutionDomainSpec>(
+  tx: Parameters<Parameters<Domain<S>['transaction']>[0]>[0],
+  spaceId: SpaceId,
+  taskId: TaskId,
+) {
+  const leases = scopedExecTx(tx, 'task_leases', spaceId)
+  const existing = leases.get(taskId)
+  if (existing === undefined) {
+    throw new ExecutionError('record-not-found', `task '${taskId}' not found in space '${spaceId}'`)
+  }
+  return { leases, existing }
+}
+
 /**
  * Advance a long-running task's state under its active lease, enforcing monotonic
  * `seq`, matching `leaseId`/`fencingToken`, non-expired lease, and the closed
@@ -917,11 +930,7 @@ export async function transitionTask<S extends ExecutionDomainSpec>(
   },
 ): Promise<TaskLeaseRecord> {
   return domain.transaction((tx) => {
-    const leases = scopedExecTx(tx, 'task_leases', input.spaceId)
-    const existing = leases.get(input.taskId)
-    if (existing === undefined) {
-      throw new ExecutionError('record-not-found', `task '${input.taskId}' not found in space '${input.spaceId}'`)
-    }
+    const { leases, existing } = requireTaskLease<S>(tx, input.spaceId, input.taskId)
     if (existing.state === 'terminal') {
       throw new ExecutionError('task-terminal', `task '${input.taskId}' is already terminal`)
     }
@@ -981,11 +990,7 @@ export async function requestTaskCancel<S extends ExecutionDomainSpec>(
   },
 ): Promise<TaskLeaseRecord> {
   return domain.transaction((tx) => {
-    const leases = scopedExecTx(tx, 'task_leases', input.spaceId)
-    const existing = leases.get(input.taskId)
-    if (existing === undefined) {
-      throw new ExecutionError('record-not-found', `task '${input.taskId}' not found in space '${input.spaceId}'`)
-    }
+    const { leases, existing } = requireTaskLease<S>(tx, input.spaceId, input.taskId)
     if (existing.state === 'cancel_requested') return existing
     if (!canTransitionTaskState(existing.state, 'cancel_requested')) {
       throw new ExecutionError(
@@ -1030,11 +1035,7 @@ export async function reconcileTaskOutcome<S extends ExecutionDomainSpec>(
     throw new ExecutionError('invalid-reconciliation', 'reconciliation note must be non-empty')
   }
   return domain.transaction((tx) => {
-    const leases = scopedExecTx(tx, 'task_leases', input.spaceId)
-    const existing = leases.get(input.taskId)
-    if (existing === undefined) {
-      throw new ExecutionError('record-not-found', `task '${input.taskId}' not found in space '${input.spaceId}'`)
-    }
+    const { leases, existing } = requireTaskLease<S>(tx, input.spaceId, input.taskId)
     if (existing.state !== 'external_outcome_unknown') {
       throw new ExecutionError('invalid-reconciliation', `task '${input.taskId}' is '${existing.state}', not external_outcome_unknown`)
     }

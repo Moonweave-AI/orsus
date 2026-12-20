@@ -8,7 +8,7 @@ import type { Agent } from '@moonweaveai/orsus-agent'
 import type { PresetOverlay } from '@moonweaveai/orsus-agent-preset-registry'
 import { installFailure } from './errors.ts'
 import type { CapabilityInstaller, InstallPreview, InstalledPackage } from './install-types.ts'
-import type { PresetPort } from './plugin-installer.ts'
+import { createSerialRunner, type PresetPort } from './plugin-installer.ts'
 import type { CapabilityEntry } from './types.ts'
 
 /** Overlay layer holding domain packs mounted into one Agent's preset composition. */
@@ -63,12 +63,7 @@ function mergeOverlays(overlays: ReadonlyMap<string, ResolvedPackOverlay>): Pres
  */
 export function createPackInstaller(ports: PackInstallerPorts): CapabilityInstaller {
   const mounted = new WeakMap<Agent, Map<string, ResolvedPackOverlay>>()
-  let pending: Promise<unknown> = Promise.resolve()
-  const serial = (work: () => Promise<InstalledPackage>): Promise<InstalledPackage> => {
-    const run = pending.then(work)
-    pending = run.catch(() => undefined)
-    return run
-  }
+  const serial = createSerialRunner<InstalledPackage>()
   return {
     kind: 'pack',
     preview(request): InstallPreview {

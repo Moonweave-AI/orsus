@@ -462,21 +462,24 @@ function parseDisabledList(raw: string): Set<string> {
   }
 }
 
+function readDisabledOverrideRaw(orsusHome?: string): { readonly path: string; readonly raw: string } | undefined {
+  const path = disabledOverridesPath(orsusHome)
+  try {
+    return { path, raw: readFileSync(path, 'utf8') }
+  } catch (error: unknown) {
+    if (isEnoentError(error)) return undefined
+    throw error
+  }
+}
+
 /**
  * Read the current set of disabled skill names from `$ORSUS_HOME/skills/.disabled.json`.
  * @param orsusHome - optional explicit home directory override.
  * @returns set of disabled skill names.
  */
 export function readDisabledSkillOverrides(orsusHome?: string): Set<string> {
-  const path = disabledOverridesPath(orsusHome)
-  let raw: string
-  try {
-    raw = readFileSync(path, 'utf8')
-  } catch (error: unknown) {
-    if (isEnoentError(error)) return new Set<string>()
-    throw error
-  }
-  return parseDisabledList(raw)
+  const loaded = readDisabledOverrideRaw(orsusHome)
+  return loaded === undefined ? new Set<string>() : parseDisabledList(loaded.raw)
 }
 
 function parseDisabledListStrict(raw: string, path: string): Set<string> {
@@ -506,15 +509,8 @@ function parseDisabledListStrict(raw: string, path: string): Set<string> {
 }
 
 function readDisabledSkillOverridesStrict(orsusHome?: string): Set<string> {
-  const path = disabledOverridesPath(orsusHome)
-  let raw: string
-  try {
-    raw = readFileSync(path, 'utf8')
-  } catch (error: unknown) {
-    if (isEnoentError(error)) return new Set<string>()
-    throw error
-  }
-  return parseDisabledListStrict(raw, path)
+  const loaded = readDisabledOverrideRaw(orsusHome)
+  return loaded === undefined ? new Set<string>() : parseDisabledListStrict(loaded.raw, loaded.path)
 }
 
 /**
@@ -656,6 +652,19 @@ export function formatCanonicalSkillMarkdown(
 }
 
 /**
+ * Parse one indented `key: value` frontmatter metadata line and store non-empty values in `metadata`.
+ * @param rawLine - raw indented YAML line inside a `metadata:` block.
+ * @param metadata - target metadata map mutated in place when a non-empty value matches.
+ */
+export function parseIndentedMetadataEntry(rawLine: string, metadata: Record<string, string>): void {
+  const kv = /^\s+([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(rawLine)
+  if (kv === null) return
+  const key = kv[1] as string
+  const val = unquoteYamlScalar(kv[2] ?? '')
+  if (val !== '') metadata[key] = val
+}
+
+/**
  * Read and parse a canonical `$ORSUS_HOME/skills/<slug>/SKILL.md` file from disk.
  * @param filePath - absolute path to `SKILL.md`.
  * @returns parsed frontmatter fields and full unclipped body, or `undefined` if absent or unreadable.
@@ -693,12 +702,7 @@ export function parseCanonicalSkillFile(filePath: string): CanonicalSkillDiskRec
       continue
     }
     if (section === 'metadata' && /^\s{2,}/.test(rawLine)) {
-      const kv = /^\s+([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(rawLine)
-      if (kv !== null) {
-        const key = kv[1] as string
-        const val = unquoteYamlScalar(kv[2] ?? '')
-        if (val !== '') metadata[key] = val
-      }
+      parseIndentedMetadataEntry(rawLine, metadata)
       continue
     }
     if (section === 'tags' && /^\s*-\s+/.test(rawLine)) {
@@ -1312,6 +1316,7 @@ function registerSkillActions(
         ? { ...row, body: row.body.slice(0, KV_SKILL_BODY_MAX) }
         : row
       let persistedRow: SkillRecord = storedRow
+      let committedInBranch = false
       const active = storedRow.on && storedRow.draft !== true && storedRow.trashed !== true
       const overrideKey = options.builtinOverride === true ? id : skillNameSlug
 
@@ -1486,16 +1491,12 @@ function registerSkillActions(
         })
         emitSkillFilesystemReload(ctx, written.path)
         emitSkillFilesystemReload(ctx, disabledFile)
-        await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
-        registrar.sync(persistedRow.spaceId, id)
-        if (catalog !== undefined) await catalog.refresh()
-        return {
-          value: id,
-          patches: [putPatch(SKILL_KIND, registrar.entityOf(persistedRow.spaceId, id, persistedRow)), ...extraPatches],
-        }
+        committedInBranch = true
       }
 
-      await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), persistedRow.spaceId).put(id, persistedRow) })
+      if (!committedInBranch) {
+        await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), persistedRow.spaceId).put(id, persistedRow) })
+      }
       await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
       registrar.sync(persistedRow.spaceId, id)
       if (catalog !== undefined) await catalog.refresh()
