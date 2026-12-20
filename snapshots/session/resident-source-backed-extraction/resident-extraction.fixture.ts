@@ -1,13 +1,14 @@
 /** Run one work turn and its automatic maintenance turn before the headless fixture exits. */
 
 import type { Context } from '@moonweaveai/cordis'
-import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
-import { createUserMessage } from '@moonweaveai/orsus-llm'
-import { Config, TopicKey, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
-import { extractionJobSchema } from '../../../packages/experimental/resident/src/episodes-schema.ts'
-import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
-import { createEmbeddedMemoryTestPlugin } from '../../../packages/experimental/resident/tests/memory-fixture.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { default: AgentPresets } = await loadFixtureModule('packages/preset/agent-preset-registry/src/index.ts') as typeof import('@moonweaveai/orsus-agent-preset-registry')
+const { createUserMessage } = await loadFixtureModule('packages/llm/llm/src/index.ts') as typeof import('@moonweaveai/orsus-llm')
+const { Config, TopicKey, apply: resident } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
+const { extractionJobSchema } = await loadFixtureModule('packages/experimental/resident/src/episodes-schema.ts') as typeof import('../../../packages/experimental/resident/src/episodes-schema.ts')
+const { acceptAllResolver } = await import('../../../packages/experimental/resident/tests/charter-fixtures.ts') as typeof import('../../../packages/experimental/resident/tests/charter-fixtures.ts')
+const { createEmbeddedMemoryTestPlugin } = await import('../../../packages/experimental/resident/tests/memory-fixture.ts') as typeof import('../../../packages/experimental/resident/tests/memory-fixture.ts')
 const FixtureMemory = createEmbeddedMemoryTestPlugin()
 
 /**

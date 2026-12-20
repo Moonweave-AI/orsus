@@ -1,15 +1,16 @@
 /** MCP wire fixture returning a non-terminating discovery pagination. */
 
 import { McpServer } from '@modelcontextprotocol/server'
-import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
+import { serveStdio } from '@modelcontextprotocol/server/stdio'
 
-const server = new McpServer(
-  { name: 'pagination-limit', version: '1.0.0' },
-  { capabilities: { tools: {} } },
-)
 let requests = 0
-server.server.setRequestHandler('tools/list', () => {
-  return { tools: [], nextCursor: String(++requests) }
+serveStdio(() => {
+  const server = new McpServer(
+    { name: 'pagination-limit', version: '1.0.0' },
+    { capabilities: { tools: {} } },
+  )
+  server.server.setRequestHandler('tools/list', () => {
+    return { tools: [], nextCursor: String(++requests) }
+  })
+  return server
 })
-
-await server.connect(new StdioServerTransport())

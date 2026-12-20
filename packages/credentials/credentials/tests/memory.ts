@@ -1,5 +1,4 @@
 import type { Context } from '@moonweaveai/cordis'
-import { CredentialProvider } from '../src/index.ts'
 import type {
   CredentialInfo,
   CredentialKey,
@@ -9,6 +8,10 @@ import type {
   CredentialRef,
   ResolvedCredential,
 } from '../src/index.ts'
+
+const { CredentialProvider } = await import(
+  process.env.ORSUS_EXAMPLE_MODE === 'lib' ? '../lib/index.js' : '../src/index.ts',
+) as typeof import('../src/index.ts')
 
 /**
  * In-memory credentials provider for interface and consumer tests: one

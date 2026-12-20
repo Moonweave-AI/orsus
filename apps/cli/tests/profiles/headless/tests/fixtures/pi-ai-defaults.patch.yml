@@ -11,7 +11,7 @@
 - id: llm-pi-ai
   config:
     providers:
-      orsus:
+      deepseek:
         apiKeyEnv: ORSUS_API_KEY
         baseURL: !!js process.env.ORSUS_SNAPSHOT_BASE_URL
         reasoning: low
@@ -24,7 +24,7 @@
   config:
     agents:
       - id: main
-        provider: orsus
+        provider: deepseek
         model: deepseek-flash
         cwd: !!js process.cwd()
 

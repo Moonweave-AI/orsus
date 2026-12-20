@@ -61,7 +61,10 @@ it('edits a retained task through built Remote bindings and preserves its identi
   }
   await withDefaultWeb(test, async ({ root, url }) => {
     const rpc = await connect(url, test.signal)
-    expect(await rpc('schedule/catalog', {})).toEqual({ ok: true, value: [{ ...record, sessionId, status: 'active', lastDelivery }] })
+    expect(await rpc('schedule/catalog', {})).toEqual({
+      ok: true,
+      value: [{ ...record, sessionId, status: 'active', lastDelivery, recentDeliveries: [lastDelivery] }],
+    })
     expect(await rpc('schedule/history', historyRequest)).toEqual(expectedHistory)
     const target = new Date(Date.now() + 12 * 60 * 60 * 1_000)
     target.setUTCMilliseconds(125)
@@ -86,7 +89,10 @@ it('edits a retained task through built Remote bindings and preserves its identi
 
   await withDefaultWeb(test, async ({ root, url }) => {
     const rpc = await connect(url, test.signal)
-    expect(await rpc('schedule/catalog', {})).toEqual({ ok: true, value: [{ ...updated, sessionId, status: 'active', lastDelivery }] })
+    expect(await rpc('schedule/catalog', {})).toEqual({
+      ok: true,
+      value: [{ ...updated, sessionId, status: 'active', lastDelivery, recentDeliveries: [lastDelivery] }],
+    })
     expect(await rpc('schedule/history', historyRequest)).toEqual(expectedHistory)
     expect(await rpc('schedule/update', { request: {
       sessionId, id, expected: updated, change: { kind: 'daily', daily: { time: updated.time, time_zone: 'Etc/UTC' } },

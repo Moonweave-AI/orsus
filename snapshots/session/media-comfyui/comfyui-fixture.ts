@@ -1,11 +1,11 @@
 /** Scenario services: the ComfyUI provider over its bundled templates and an in-process simulated server. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { solidPng } from '@moonweaveai/orsus-experimental-media/replay'
-import {
-  BUNDLED_TEMPLATE_DIRECTORY, createComfyProvider, loadTemplates, type ComfyTransport, type ComfyResponse,
-} from '@moonweaveai/orsus-experimental-media-comfyui'
+import type { ComfyTransport, ComfyResponse } from '@moonweaveai/orsus-experimental-media-comfyui'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { solidPng } = await loadFixtureModule('packages/experimental/media/src/replay.ts') as typeof import('@moonweaveai/orsus-experimental-media/replay')
+const { BUNDLED_TEMPLATE_DIRECTORY, createComfyProvider, loadTemplates } = await loadFixtureModule('packages/experimental/media-comfyui/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-media-comfyui')
 export const name = 'media-comfyui-fixture'
 
 export const inject = ['media']

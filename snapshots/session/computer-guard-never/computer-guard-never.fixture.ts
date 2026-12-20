@@ -6,17 +6,12 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import {
-  enforceCuaBeforeAction,
-  type CuaActionIntent,
-  type CuaBeforeActionKind,
-} from '@moonweaveai/orsus-cua'
-import { defineTool } from '@moonweaveai/orsus-tools'
-import {
-  Config as GuardConfig,
-  createComputerUseGuardPlugin,
-} from '../../../packages/experimental/computer-use-guard/src/index.ts'
+import type { CuaActionIntent, CuaBeforeActionKind } from '@moonweaveai/orsus-cua'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { enforceCuaBeforeAction } = await loadFixtureModule('packages/experimental/cua/src/index.ts') as typeof import('@moonweaveai/orsus-cua')
+const { defineTool } = await loadFixtureModule('packages/core/tools/src/index.ts') as typeof import('@moonweaveai/orsus-tools')
+const { Config: GuardConfig, createComputerUseGuardPlugin } = await loadFixtureModule('packages/experimental/computer-use-guard/src/index.ts') as typeof import('../../../packages/experimental/computer-use-guard/src/index.ts')
 export const name = 'computer-guard-never-fixture'
 
 const TOOL_NAME = 'computer_guard_action'

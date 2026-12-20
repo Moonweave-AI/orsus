@@ -10,27 +10,16 @@
 
 import { Buffer } from 'node:buffer'
 import type { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/orsus-llm'
-import {
-  normalizeTimerDelay,
-  type Clock,
-  type ClockCallback,
-  type TimerHandle,
-} from '@moonweaveai/orsus-util-time'
-import ComputerUseRegistry from '../../../packages/computer-use/computer-use/src/index.ts'
-import {
-  Config as ScreenSessionConfig,
-  createScreenSessionPlugin,
-  DisplayId,
-  type ScreenSessionHandle,
-} from '../../../packages/experimental/screen-session/src/index.ts'
-import {
-  createHostScreenPlugin,
-  FakeHostScreenDriver,
-  type DriverCaptureOptions,
-  type DriverCaptureResult,
-} from '../../../packages/experimental/computer-use-host-screen/src/index.ts'
+import type { Clock, ClockCallback, TimerHandle } from '@moonweaveai/orsus-util-time'
+import type { ScreenSessionHandle } from '../../../packages/experimental/screen-session/src/index.ts'
+import type { DriverCaptureOptions, DriverCaptureResult } from '../../../packages/experimental/computer-use-host-screen/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { createUserMessage } = await loadFixtureModule('packages/llm/llm/src/index.ts') as typeof import('@moonweaveai/orsus-llm')
+const { normalizeTimerDelay } = await loadFixtureModule('packages/util/time/src/index.ts') as typeof import('@moonweaveai/orsus-util-time')
+const { default: ComputerUseRegistry } = await loadFixtureModule('packages/computer-use/computer-use/src/index.ts') as typeof import('../../../packages/computer-use/computer-use/src/index.ts')
+const { Config: ScreenSessionConfig, createScreenSessionPlugin, DisplayId } = await loadFixtureModule('packages/experimental/screen-session/src/index.ts') as typeof import('../../../packages/experimental/screen-session/src/index.ts')
+const { createHostScreenPlugin, FakeHostScreenDriver } = await loadFixtureModule('packages/experimental/computer-use-host-screen/src/index.ts') as typeof import('../../../packages/experimental/computer-use-host-screen/src/index.ts')
 export const name = 'screen-session-teach-fixture'
 
 // Fixed 160x100 PNG fixture keeps SHA-256 attachment hashes byte-identical across macOS and Linux CI.
@@ -95,7 +84,9 @@ class DeterministicFixtureClock implements Clock {
 }
 
 class TeachSnapshotDriver extends FakeHostScreenDriver {
-  constructor(private readonly clock: DeterministicFixtureClock) {
+  private readonly clock: DeterministicFixtureClock
+
+  constructor(clock: DeterministicFixtureClock) {
     super({
       displays: [{
         id: DisplayId('display-1'),
@@ -106,6 +97,7 @@ class TeachSnapshotDriver extends FakeHostScreenDriver {
       }],
       now: () => clock.now().getTime(),
     })
+    this.clock = clock
   }
 
   override captureDisplay(options?: DriverCaptureOptions): Promise<DriverCaptureResult> {

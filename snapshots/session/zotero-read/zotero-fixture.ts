@@ -1,9 +1,11 @@
 /** Scenario services: the Zotero connector over a recorded two-item library and a made-up credential. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { Config, createZoteroPlugin, type ZoteroTransport } from '@moonweaveai/orsus-experimental-scholar/zotero'
-import { MemoryCredentials } from '../../../packages/credentials/credentials/tests/memory.ts'
+import type { ZoteroTransport } from '@moonweaveai/orsus-experimental-scholar/zotero'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { Config, createZoteroPlugin } = await loadFixtureModule('packages/experimental/scholar/src/zotero.ts') as typeof import('@moonweaveai/orsus-experimental-scholar/zotero')
+const { MemoryCredentials } = await import('../../../packages/credentials/credentials/tests/memory.ts') as typeof import('../../../packages/credentials/credentials/tests/memory.ts')
 export const name = 'zotero-read-fixture'
 
 const library = [

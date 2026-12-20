@@ -1,9 +1,10 @@
 /** Scenario credential store: in-memory, holding one made-up Gmail app password so the native mailbox is protected. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { credentialKey } from '@moonweaveai/orsus-credentials'
-import { MemoryCredentials } from '../../../packages/credentials/credentials/tests/memory.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { credentialKey } = await loadFixtureModule('packages/credentials/credentials/src/index.ts') as typeof import('@moonweaveai/orsus-credentials')
+const { MemoryCredentials } = await import('../../../packages/credentials/credentials/tests/memory.ts') as typeof import('../../../packages/credentials/credentials/tests/memory.ts')
 export const name = 'feed-mailbox-credentials'
 
 export const inject = []

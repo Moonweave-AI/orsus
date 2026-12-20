@@ -2,15 +2,14 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
-import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
+import type { Charter, ResidentBindingService, ResidentCharterService, ResidentControlService, ResidentService } from '../../../packages/experimental/resident/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { Stage2ActionClass } from '../../../packages/experimental/autonomy/src/index.ts'
-import {
-  ResidentId, ResidentToolPolicySeat, type Charter, type ResidentBindingService, type ResidentCharterService,
-  type ResidentControlService, type ResidentService,
-} from '../../../packages/experimental/resident/src/index.ts'
 
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const humanInbox = await loadFixtureModule('packages/experimental/human-inbox/src/index.ts') as typeof import('../../../packages/experimental/human-inbox/src/index.ts')
+const autonomy = await loadFixtureModule('packages/experimental/autonomy/src/index.ts') as typeof import('../../../packages/experimental/autonomy/src/index.ts')
+const { ResidentId, ResidentToolPolicySeat } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
 const residentId = ResidentId('resident-operator')
 const owner = 'fixture-owner'
 

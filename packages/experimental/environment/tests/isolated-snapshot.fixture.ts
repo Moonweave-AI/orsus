@@ -1,13 +1,22 @@
 /** Mounts an isolated environment over an in-memory helper in a headless replay Agent, so replay needs no container runtime. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { RemoteHelperService, SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
-import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
-import * as environment from '../src/index.ts'
+import type { RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { EnvironmentProvider } from '../src/index.ts'
-import { EnvironmentBindings, describeEnvironment } from '../src/binding.ts'
 import type { EnvironmentFacts } from '../src/binding-types.ts'
 import type { EnvironmentLease } from '../src/host-types.ts'
+
+const isLib = process.env.ORSUS_EXAMPLE_MODE === 'lib'
+const { RemoteHelperService, SSH_PROTOCOL_VERSION } = await import(
+  isLib ? '../../../ssh/remote-helper/lib/index.js' : '../../../ssh/remote-helper/src/index.ts',
+) as typeof import('@moonweaveai/orsus-remote-helper')
+const { default: AgentPresets } = await import(
+  isLib ? '../../../preset/agent-preset-registry/lib/index.js' : '../../../preset/agent-preset-registry/src/index.ts',
+) as typeof import('@moonweaveai/orsus-agent-preset-registry')
+const environment = await import(isLib ? '../lib/index.js' : '../src/index.ts') as typeof import('../src/index.ts')
+const { EnvironmentBindings, describeEnvironment } = await import(
+  isLib ? '../lib/types/binding.js' : '../src/binding.ts',
+) as typeof import('../src/binding.ts')
 
 export const name = 'environment-isolated-fixture'
 
