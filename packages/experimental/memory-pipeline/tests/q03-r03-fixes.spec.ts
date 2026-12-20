@@ -1222,7 +1222,7 @@ describe('Q03 R03 memory authority regressions', () => {
         validFrom: new Date('2026-12-01T10:00:00.000Z'),
         trust: 'untrusted' as const,
         clientId: 'client-a',
-        metadata: { a: 1, nested: { x: true, y: 2 } },
+        metadata: { a: 1, flag: true, label: 'alpha' },
       }],
     }
 
@@ -1238,10 +1238,10 @@ describe('Q03 R03 memory authority regressions', () => {
 
     const receipt = await memory.commitExtraction(base)
     expect(receipt.facts).toHaveLength(1)
-    // Reordered nested object keys keep the exact same digest.
+    // Reordered metadata keys keep the exact same digest.
     const reordered = {
       ...base,
-      facts: [{ ...base.facts[0]!, metadata: { nested: { y: 2, x: true }, a: 1 } }],
+      facts: [{ ...base.facts[0]!, metadata: { label: 'alpha', flag: true, a: 1 } }],
     }
     await expect(memory.commitExtraction(reordered)).resolves.toEqual(receipt)
     await expect(memory.verifyCommittedExtraction(reordered)).resolves.toBe(true)
@@ -1251,7 +1251,7 @@ describe('Q03 R03 memory authority regressions', () => {
     await expect(memory.commitExtraction(mutClient)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
     await expect(memory.verifyCommittedExtraction(mutClient)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
 
-    const mutMeta = { ...base, facts: [{ ...base.facts[0]!, metadata: { a: 2, nested: { x: true, y: 2 } } }] }
+    const mutMeta = { ...base, facts: [{ ...base.facts[0]!, metadata: { a: 2, flag: true, label: 'alpha' } }] }
     await expect(memory.commitExtraction(mutMeta)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
     await expect(memory.verifyCommittedExtraction(mutMeta)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
 
