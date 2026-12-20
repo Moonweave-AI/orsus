@@ -339,4 +339,25 @@ describe('ui-settings-general apply', () => {
     await c.flush()
     expect(overlay()).toBeUndefined()
   })
+
+  it('skips polling /api/updates/status unless the Host advertises __ORSUS_HOST_UPDATE_STATUS__', async ({ mock, start }) => {
+    const fetchMock = vi.fn(async () => Response.json({ phase: 'idle', currentVersion: '0.2.0', checkedAt: '2026-12-19T00:00:00Z' }))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('__ORSUS_HOST_UPDATE_STATUS__', undefined)
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    await client(mock, start)
+    await new Promise(resolve => setTimeout(resolve, 25))
+    expect(fetchMock.mock.calls.filter(call => String(call[0]) === '/api/updates/status')).toHaveLength(0)
+  })
+
+  it('polls /api/updates/status when the Host advertises __ORSUS_HOST_UPDATE_STATUS__', async ({ mock, start }) => {
+    const fetchMock = vi.fn(async () => Response.json({ phase: 'idle', currentVersion: '0.2.0', checkedAt: '2026-12-19T00:00:00Z' }))
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('__ORSUS_HOST_UPDATE_STATUS__', true)
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    await client(mock, start)
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/updates/status', expect.objectContaining({ method: 'GET' }))
+    })
+  })
 })

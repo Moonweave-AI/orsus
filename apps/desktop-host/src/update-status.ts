@@ -12,6 +12,9 @@ export const UPDATE_STATUS_PATH = '/api/updates/status'
 /** Endpoint path triggering an immediate release check. */
 export const UPDATE_CHECK_PATH = '/api/updates/check'
 
+/** Global capability flag injected into index HTML when the Host mounts the update status routes. */
+export const HOST_UPDATE_STATUS_GLOBAL = '__ORSUS_HOST_UPDATE_STATUS__'
+
 /** Default GitHub repository polled for release metadata. */
 export const DEFAULT_HOST_UPDATE_REPO = 'Moonweave-AI/orsus'
 
@@ -281,6 +284,10 @@ export function installDesktopUpdateStatusEndpoint(
     res.end()
     return true
   }
+
+  ctx.effect(() => ctx.on('webserver/index-inject', (table) => {
+    table.push({ kind: 'global', name: HOST_UPDATE_STATUS_GLOBAL, value: true })
+  }), 'desktop-host: update status capability')
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

@@ -2,6 +2,7 @@ import { Context } from '@moonweaveai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  HOST_UPDATE_STATUS_GLOBAL,
   UPDATE_CHECK_PATH,
   UPDATE_STATUS_PATH,
   installDesktopUpdateStatusEndpoint,
@@ -155,5 +156,26 @@ describe('desktop-host update status endpoint', () => {
     } finally {
       vi.unstubAllEnvs()
     }
+  })
+
+  it('injects the host update status capability flag while mounted and removes it on dispose', async () => {
+    const ctx = new Context()
+    ctx.provide('connection', { requestRejection: () => undefined } as never)
+    ctx.provide('webServer', {
+      register() { return () => {} },
+    } as never)
+    installDesktopUpdateStatusEndpoint(ctx, {
+      currentVersion: '0.1.0-beta.1',
+      fetchImpl: (async () => Response.json([])),
+    })
+
+    const mounted: unknown[] = []
+    ctx.emit('webserver/index-inject', mounted as never)
+    expect(mounted).toEqual([{ kind: 'global', name: HOST_UPDATE_STATUS_GLOBAL, value: true }])
+
+    await ctx.fiber.dispose()
+    const disposed: unknown[] = []
+    ctx.emit('webserver/index-inject', disposed as never)
+    expect(disposed).toEqual([])
   })
 })
