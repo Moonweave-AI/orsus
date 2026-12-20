@@ -281,14 +281,25 @@ function projectRowWithLinkedPage(ports: KnowledgePorts, row: DbRowRecord, linke
   }
 }
 
-function unclaimedActiveChildren(ports: KnowledgePorts, dbPage: Page | undefined, rows: readonly DbRowRecord[]): Page[] {
+function unclaimedActiveChildren(
+  ports: KnowledgePorts,
+  dbPage: Page | undefined,
+  rows: readonly DbRowRecord[],
+  unlinkedPageIds?: readonly string[],
+): Page[] {
   if (dbPage === undefined) return []
   const claimed = new Set<string>()
   for (const row of rows) {
     if (row.rowPageId !== undefined) claimed.add(row.rowPageId)
   }
+  const unlinked = new Set(unlinkedPageIds ?? [])
   return ports.space.listPages(dbPage.spaceId)
-    .filter(page => page.parentId === dbPage.id && page.lifecycle === 'active' && !claimed.has(page.id))
+    .filter(page =>
+      page.parentId === dbPage.id
+      && page.lifecycle === 'active'
+      && !claimed.has(page.id)
+      && !unlinked.has(page.id)
+      && ports.domain.table('doc_trash').get(page.id)?.detachedRow === undefined)
     .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id))
 }
 
@@ -309,11 +320,14 @@ function takeMatchingChild(children: Page[], title: string): Page | undefined {
  * @returns views, schema, and live-projected rows.
  */
 export function readDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
-  const stored = readStoredDocDb(ports, pageId)
+  const stored = ports.domain.table('doc_db').get(pageId)
+  const payload = stored !== undefined
+    ? { views: stored.views, schema: stored.schema, rows: stored.rows }
+    : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
   const dbPage = ports.space.getPage(pageId)
-  const orphanChildren = unclaimedActiveChildren(ports, dbPage, stored.rows)
+  const orphanChildren = unclaimedActiveChildren(ports, dbPage, payload.rows, stored?.unlinkedPageIds)
   const rows: DbRowRecord[] = []
-  for (const row of stored.rows) {
+  for (const row of payload.rows) {
     if (row.rowPageId === undefined) {
       const matched = takeMatchingChild(orphanChildren, row.title)
       rows.push(matched === undefined ? row : projectRowWithLinkedPage(ports, row, matched))
@@ -327,7 +341,7 @@ export function readDocDb(ports: KnowledgePorts, pageId: string): DocDbPayload {
     if (linked.lifecycle !== 'active') continue
     rows.push(projectRowWithLinkedPage(ports, row, linked))
   }
-  return { views: stored.views, schema: stored.schema, rows }
+  return { views: payload.views, schema: payload.schema, rows }
 }
 
 function ownDbDoc(ports: KnowledgePorts, id: string, actor: WorkspaceActor): Page {
@@ -390,6 +404,15 @@ function currentLinkedRev(ports: KnowledgePorts, page: Page): number {
 }
 
 /**
+ * Space-wide lock key serializing document lifecycle, `doc_db`, `doc_trash`, and reconciliation mutations.
+ * @param spaceId - Space identifier.
+ * @returns canonical mutex key for `workspace.withEntityLock` or action `lockKeys`.
+ */
+export function docSpaceLockKey(spaceId: string): string {
+  return `doc_space:${spaceId}`
+}
+
+/**
  * Reject duplicate row ids across existing stored rows and incoming rows.
  * @param existingRows - Rows already persisted in the database doc.
  * @param incomingRows - Rows being created, imported, or initialized.
@@ -405,6 +428,64 @@ export function assertUniqueRowIds(
       throw new WorkspaceActionInvalid({ key: 'doc.db-row-exists', params: { rowId: row.id } })
     }
     seen.add(row.id)
+  }
+}
+
+/**
+ * Ensure a `rowPageId` is not already claimed by another row in any database in `spaceId` and is not reserved
+ * by a `doc_trash.detachedRow` snapshot (whether the page is trashed or active awaiting reconciliation).
+ * @param ports - Host services.
+ * @param spaceId - Space owning the database and linked page.
+ * @param dbPageId - Target database doc id.
+ * @param row - Incoming row identity and optional linked page id.
+ * @param options - Assignment options (batch uniqueness, same-row update allowance, and CSV undo restore allowance).
+ * @throws WorkspaceActionInvalid with `doc.db-row-page-detached` or `doc.db-row-page-in-use`.
+ */
+export function assertRowPageAssignable(
+  ports: KnowledgePorts,
+  spaceId: string,
+  dbPageId: string,
+  row: { readonly id: string; readonly rowPageId?: string | undefined },
+  options?: {
+    readonly ignoreSameRow?: boolean
+    readonly allowDetachedRestore?: boolean
+  },
+): void {
+  const pageId = row.rowPageId
+  if (pageId === undefined) return
+
+  const detached = ports.domain.table('doc_trash').get(pageId)?.detachedRow
+  if (detached !== undefined) {
+    const linked = ports.space.getPage(pageId)
+    const isValidUndoRestore = options?.allowDetachedRestore === true
+      && linked !== undefined
+      && linked.spaceId === spaceId
+      && linked.lifecycle === 'trashed'
+      && detached.dbPageId === dbPageId
+      && detached.row.id === row.id
+    if (!isValidUndoRestore) {
+      throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-detached', params: { rowId: row.id, pageId } })
+    }
+  }
+
+  for (const [, stored] of ports.domain.table('doc_db').entries()) {
+    if (stored.spaceId !== spaceId) continue
+    for (const existing of stored.rows) {
+      if (existing.rowPageId !== pageId) continue
+      if (options?.ignoreSameRow === true && stored.pageId === dbPageId && existing.id === row.id) continue
+      throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-in-use', params: { pageId } })
+    }
+  }
+}
+
+function assertUniqueBatchRowPages(rows: readonly { readonly rowPageId?: string | undefined }[]): void {
+  const seen = new Set<string>()
+  for (const row of rows) {
+    if (row.rowPageId === undefined) continue
+    if (seen.has(row.rowPageId)) {
+      throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-in-use', params: { pageId: row.rowPageId } })
+    }
+    seen.add(row.rowPageId)
   }
 }
 
@@ -432,34 +513,24 @@ function resolveCsvUntrashIds(
   spaceId: string,
   rows: readonly DbRowRecord[],
 ): string[] {
+  assertUniqueBatchRowPages(rows)
   const untrashIds: string[] = []
   for (const row of rows) {
+    assertRowPageAssignable(ports, spaceId, dbPageId, row, { allowDetachedRestore: true })
     if (row.rowPageId === undefined) continue
     const linked = ports.space.getPage(row.rowPageId)
     if (linked === undefined || linked.spaceId !== spaceId || linked.lifecycle !== 'trashed') continue
     const detached = ports.domain.table('doc_trash').get(linked.id)?.detachedRow
-    if (detached === undefined) continue
-    if (detached.dbPageId !== dbPageId || detached.row.id !== row.id) {
-      throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-detached', params: { rowId: row.id, pageId: linked.id } })
-    }
-    untrashIds.push(linked.id)
+    if (detached !== undefined) untrashIds.push(linked.id)
   }
   return untrashIds
 }
 
-function assertRowPageNotDetached(
-  ports: KnowledgePorts,
-  dbPageId: string,
-  spaceId: string,
-  row: { readonly id: string; readonly rowPageId?: string | undefined },
-): void {
-  if (row.rowPageId === undefined) return
-  const linked = ports.space.getPage(row.rowPageId)
-  if (linked === undefined || linked.spaceId !== spaceId || linked.lifecycle !== 'trashed') return
-  const detached = ports.domain.table('doc_trash').get(linked.id)?.detachedRow
-  if (detached !== undefined && (detached.dbPageId !== dbPageId || detached.row.id !== row.id)) {
-    throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-detached', params: { rowId: row.id, pageId: linked.id } })
-  }
+function withoutUnlinkedIds(existing: readonly string[] | undefined, removeIds: Iterable<string>): string[] | undefined {
+  if (existing === undefined || existing.length === 0) return undefined
+  const removeSet = new Set(removeIds)
+  const next = existing.filter(id => !removeSet.has(id))
+  return next.length === 0 ? undefined : next
 }
 
 function allocateUniqueRowId(existingRows: readonly DbRowRecord[]): string {
@@ -508,15 +579,23 @@ interface DbUpdate {
   readonly clearTrashIds?: readonly string[]
 }
 
-/** Stores every updated database record in one transaction; returns the patches, or none when nothing changed. */
-async function commitDbUpdates(ports: KnowledgePorts, updates: readonly DbUpdate[]): Promise<EntityPatch[]> {
-  if (updates.length === 0) return []
+/** Stores every updated database record and trash deletions in one atomic transaction. */
+async function commitDbUpdates(
+  ports: KnowledgePorts,
+  updates: readonly DbUpdate[],
+  extraClearTrashIds?: readonly string[],
+): Promise<EntityPatch[]> {
+  const hasTrashDeletes = (extraClearTrashIds?.length ?? 0) > 0
+  if (updates.length === 0 && !hasTrashDeletes) return []
   await ports.domain.transaction((tx) => {
     for (const { record, clearTrashIds } of updates) {
       tx.table('doc_db').put(record.pageId, record)
       if (clearTrashIds !== undefined) {
         for (const trashId of clearTrashIds) tx.table('doc_trash').delete(trashId)
       }
+    }
+    if (extraClearTrashIds !== undefined) {
+      for (const trashId of extraClearTrashIds) tx.table('doc_trash').delete(trashId)
     }
   })
   return updates.map(update => update.patch)
@@ -530,8 +609,15 @@ async function saveDocDb(
   ports: KnowledgePorts,
   page: Page,
   actor: WorkspaceActor,
-  next: { readonly views: readonly DbViewRecord[]; readonly schema: readonly DbPropertyRecord[]; readonly rows: readonly DbRowRecord[] },
+  next: {
+    readonly views: readonly DbViewRecord[]
+    readonly schema: readonly DbPropertyRecord[]
+    readonly rows: readonly DbRowRecord[]
+    readonly unlinkedPageIds?: readonly string[] | undefined
+  },
 ): Promise<number> {
+  const stored = ports.domain.table('doc_db').get(page.id)
+  const unlinkedPageIds = 'unlinkedPageIds' in next ? next.unlinkedPageIds : stored?.unlinkedPageIds
   const rev = nextDbRev(ports, page, next.rows)
   await ports.domain.transaction((tx) => {
     const record: DocDbRow = {
@@ -540,6 +626,7 @@ async function saveDocDb(
       views: [...next.views],
       schema: [...next.schema],
       rows: [...next.rows],
+      ...(unlinkedPageIds === undefined || unlinkedPageIds.length === 0 ? {} : { unlinkedPageIds: [...unlinkedPageIds] }),
       rev,
     }
     tx.table('doc_db').put(page.id, record)
@@ -555,6 +642,7 @@ async function saveDocDb(
  * @param pageIds - Linked page ids that changed.
  * @param action - Row synchronization action (`patch`, `touch`, or `remove`).
  * @param detachedRows - Optional deleted row snapshots captured before clearing `doc_trash` during restore.
+ * @param extraClearTrashIds - Optional `doc_trash` ids to delete atomically inside the same transaction.
  * @returns entity patches for every affected database doc.
  */
 export async function syncDatabaseRowsForPages(
@@ -563,8 +651,9 @@ export async function syncDatabaseRowsForPages(
   pageIds: readonly string[],
   action: DbRowSyncAction,
   detachedRows?: ReadonlyMap<string, NonNullable<DocTrashRow['detachedRow']>>,
+  extraClearTrashIds?: readonly string[],
 ): Promise<EntityPatch[]> {
-  if (pageIds.length === 0) return []
+  if (pageIds.length === 0 && (extraClearTrashIds?.length ?? 0) === 0) return []
   const targetSet = new Set(pageIds)
   const updates: DbUpdate[] = []
 
@@ -574,17 +663,11 @@ export async function syncDatabaseRowsForPages(
     if (dbPage === undefined || dbPage.spaceId !== spaceId || dbPage.lifecycle === 'purged') continue
 
     // Resolve any legacy orphan rows whose backing child page lives under this database,
-    // excluding pages that have a saved detachedRow snapshot awaiting exact restoration.
-    const detachedForDb = new Set<string>()
-    if (action.kind === 'touch' && detachedRows !== undefined && detachedRows.size > 0) {
-      for (const id of pageIds) {
-        if (detachedRows.get(id)?.dbPageId === stored.pageId) detachedForDb.add(id)
-      }
-    }
-    const orphanChildren = unclaimedActiveChildren(ports, dbPage, stored.rows)
-      .filter(candidate => !detachedForDb.has(candidate.id))
+    // excluding explicitly unlinked pages and pages holding a detachedRow snapshot.
+    const orphanChildren = unclaimedActiveChildren(ports, dbPage, stored.rows, stored.unlinkedPageIds)
+    const unlinkedSet = new Set(stored.unlinkedPageIds ?? [])
     const orphanTargets = pageIds
-      .filter(id => !detachedForDb.has(id))
+      .filter(id => !unlinkedSet.has(id) && ports.domain.table('doc_trash').get(id)?.detachedRow === undefined)
       .map(id => ports.space.getPage(id))
       .filter((candidate): candidate is Page => candidate !== undefined && candidate.spaceId === spaceId && candidate.parentId === stored.pageId)
     const resolvedRows = stored.rows.map((row) => {
@@ -607,7 +690,9 @@ export async function syncDatabaseRowsForPages(
       }
     }
 
-    if (!resolvedRows.some(row => row.rowPageId !== undefined && targetSet.has(row.rowPageId)) && restoredForDb.length === 0) continue
+    const removedUnlinked = action.kind === 'remove' ? withoutUnlinkedIds(stored.unlinkedPageIds, targetSet) : stored.unlinkedPageIds
+    const unlinkedChanged = action.kind === 'remove' && (removedUnlinked?.length ?? 0) !== (stored.unlinkedPageIds?.length ?? 0)
+    if (!resolvedRows.some(row => row.rowPageId !== undefined && targetSet.has(row.rowPageId)) && restoredForDb.length === 0 && !unlinkedChanged) continue
 
     let nextRows: DbRowRecord[]
     if (action.kind === 'remove') {
@@ -637,14 +722,20 @@ export async function syncDatabaseRowsForPages(
       })
     }
 
+    const { unlinkedPageIds: _oldUnlinked, ...restStored } = stored
     const rev = nextDbRev(ports, dbPage, nextRows)
     updates.push({
-      record: { ...stored, rows: nextRows, rev },
+      record: {
+        ...restStored,
+        rows: nextRows,
+        ...(removedUnlinked === undefined || removedUnlinked.length === 0 ? {} : { unlinkedPageIds: removedUnlinked }),
+        rev,
+      },
       patch: dbPatch(dbPage.id, rev),
     })
   }
 
-  return commitDbUpdates(ports, updates)
+  return commitDbUpdates(ports, updates, extraClearTrashIds)
 }
 
 /**
@@ -746,14 +837,25 @@ export async function reconcileSpaceDatabasesFromLedger(
     for (const row of nextRows) {
       if (row.rowPageId !== undefined) claimed.add(row.rowPageId)
     }
+    const unlinkedSet = new Set(stored?.unlinkedPageIds ?? [])
+    const nextUnlinked = stored?.unlinkedPageIds?.filter((id) => {
+      const linked = ports.space.getPage(id)
+      return linked !== undefined && linked.spaceId === spaceId && linked.lifecycle !== 'purged' && !claimed.has(id)
+    })
+    if ((nextUnlinked?.length ?? 0) !== (stored?.unlinkedPageIds?.length ?? 0)) changed = true
     const unclaimed = pages
-      .filter(page => page.parentId === dbPage.id && page.lifecycle === 'active' && page.kind === 'content' && !claimed.has(page.id))
+      .filter(page =>
+        page.parentId === dbPage.id
+        && page.lifecycle === 'active'
+        && page.kind === 'content'
+        && !claimed.has(page.id)
+        && !unlinkedSet.has(page.id))
       .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt) || left.id.localeCompare(right.id))
 
     if (unclaimed.length > 0) {
       const detachedForDb = new Set<string>()
       for (const child of unclaimed) {
-        if (ports.domain.table('doc_trash').get(child.id)?.detachedRow?.dbPageId === dbPage.id) {
+        if (ports.domain.table('doc_trash').get(child.id)?.detachedRow !== undefined) {
           detachedForDb.add(child.id)
         }
       }
@@ -777,7 +879,8 @@ export async function reconcileSpaceDatabasesFromLedger(
       for (const child of unclaimed) {
         if (claimed.has(child.id)) continue
         const detached = ports.domain.table('doc_trash').get(child.id)?.detachedRow
-        if (detached !== undefined && detached.dbPageId === dbPage.id) {
+        if (detached !== undefined) {
+          if (detached.dbPageId !== dbPage.id) continue
           const restoredId = nextRows.some(existing => existing.id === detached.row.id)
             ? allocateUniqueRowId(nextRows)
             : detached.row.id
@@ -810,6 +913,7 @@ export async function reconcileSpaceDatabasesFromLedger(
         views: [...base.views],
         schema: [...base.schema],
         rows: nextRows,
+        ...(nextUnlinked === undefined || nextUnlinked.length === 0 ? {} : { unlinkedPageIds: nextUnlinked }),
         rev,
       },
       patch: dbPatch(dbPage.id, rev),
@@ -999,6 +1103,8 @@ export async function initializeDocDb(
     }
   })
   assertUniqueRowIds([], rows)
+  assertUniqueBatchRowPages(rows)
+  for (const row of rows) assertRowPageAssignable(ports, actor.spaceId, page.id, row)
   return saveDocDb(ports, page, actor, { views, schema, rows })
 }
 
@@ -1012,7 +1118,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
   const sk = workspace.schemaKit
   const { dbViewField, dbPropertyField, rowCreateFields, rowPatchFields, dbImportRowField } = buildDbSchemaFields(sk)
   const docIdField = sk.entityRef(DOC_KIND, { aliases: ['id', 'pageId'], description: 'Database doc id.' })
-  const dbLockKey = (input: { readonly docId: string }, actor: WorkspaceActor): readonly string[] => [`doc_db:${actor.spaceId}:${input.docId}`]
+  const dbLockKey = (_input: { readonly docId: string }, actor: WorkspaceActor): readonly string[] => [docSpaceLockKey(actor.spaceId)]
 
   const createDbRowFields = {
     docId: docIdField,
@@ -1082,7 +1188,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         const page = ownDbDoc(ports, input.docId, actor)
         const rowId = input.rowId ?? `r-${randomUUID().slice(0, 8)}`
         assertUniqueRowIds(readStoredDocDb(ports, page.id).rows, [{ id: rowId }])
-        assertRowPageNotDetached(ports, page.id, actor.spaceId, { id: rowId, rowPageId: input.rowPageId })
+        assertRowPageAssignable(ports, actor.spaceId, page.id, { id: rowId, rowPageId: input.rowPageId })
         return {
           target: target(page),
           text: { key: 'doc.db-row-created', params: { title: input.title ?? 'Untitled' } },
@@ -1092,7 +1198,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               ? { views: stored.views, schema: stored.schema, rows: stored.rows }
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             assertUniqueRowIds(current.rows, [{ id: rowId }])
-            assertRowPageNotDetached(ports, page.id, actor.spaceId, { id: rowId, rowPageId: input.rowPageId })
+            assertRowPageAssignable(ports, actor.spaceId, page.id, { id: rowId, rowPageId: input.rowPageId })
             const today = new Date(ports.now()).toISOString().slice(0, 10)
             const values = cloneDbValues(input.values)
             const row: DbRowRecord = {
@@ -1112,7 +1218,8 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               ...(input.rowPageId === undefined ? {} : { rowPageId: input.rowPageId }),
               ...(values === undefined ? {} : { values }),
             }
-            const rev = await saveDocDb(ports, page, actor, { ...current, rows: [...current.rows, row] })
+            const nextUnlinked = input.rowPageId === undefined ? stored?.unlinkedPageIds : withoutUnlinkedIds(stored?.unlinkedPageIds, [input.rowPageId])
+            const rev = await saveDocDb(ports, page, actor, { ...current, rows: [...current.rows, row], unlinkedPageIds: nextUnlinked })
             return { value: { id: rowId }, patches: [dbPatch(page.id, rev)] }
           },
           inverse: outcome => ({ action: 'deleteDbRows', input: { docId: page.id, rowIds: [outcome.value.id] } }),
@@ -1133,6 +1240,9 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
         const current = readStoredDocDb(ports, page.id)
         const prior = current.rows.find(row => row.id === input.rowId)
         if (prior === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+        if (input.patch.rowPageId !== undefined && input.patch.rowPageId !== null) {
+          assertRowPageAssignable(ports, actor.spaceId, page.id, { id: input.rowId, rowPageId: input.patch.rowPageId }, { ignoreSameRow: true })
+        }
         const inverseValues: Record<string, DbCellValue | null> | undefined = input.patch.values === undefined
           ? undefined
           : Object.fromEntries(
@@ -1150,13 +1260,18 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               ? { views: stored.views, schema: stored.schema, rows: stored.rows }
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const p = input.patch
-            const orphanChildren = unclaimedActiveChildren(ports, page, latest.rows)
+            if (p.rowPageId !== undefined && p.rowPageId !== null) {
+              assertRowPageAssignable(ports, actor.spaceId, page.id, { id: input.rowId, rowPageId: p.rowPageId }, { ignoreSameRow: true })
+            }
+            const orphanChildren = unclaimedActiveChildren(ports, page, latest.rows, stored?.unlinkedPageIds)
             let updatedRow: DbRowRecord | undefined
+            let priorLinkedPageId: string | undefined
             let createdLinkedPageId: string | undefined
             let matched = false
             const rows = await Promise.all(latest.rows.map(async (row) => {
               if (row.id !== input.rowId || matched) return row
               matched = true
+              priorLinkedPageId = row.rowPageId
               const nextValues = mergeDbValues(row.values, p.values)
               const {
                 values: _prevValues,
@@ -1190,6 +1305,10 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                   createdLinkedPageId = created.page.id
                 }
               }
+              const linkedOnAttach = p.rowPageId !== undefined && p.rowPageId !== null && p.title === undefined
+                ? ports.space.getPage(p.rowPageId)
+                : undefined
+              const nextTitle = p.title ?? (linkedOnAttach !== undefined && linkedOnAttach.spaceId === actor.spaceId ? linkedOnAttach.title : undefined)
               const nextEndDate = resolveOptionalPatchField(p.endDate, row.endDate)
               const nextNote = resolveOptionalPatchField(p.note, row.note)
               const nextTask = resolveOptionalPatchField(p.task, row.task)
@@ -1198,7 +1317,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               const nextIcon = resolveOptionalPatchField(p.icon, row.icon)
               const nextRow: DbRowRecord = {
                 ...restRow,
-                ...(p.title === undefined ? {} : { title: p.title }),
+                ...(nextTitle === undefined ? {} : { title: nextTitle }),
                 ...(p.status === undefined ? {} : { status: p.status }),
                 ...(p.owner === undefined ? {} : { owner: p.owner }),
                 ...(p.date === undefined ? {} : { date: p.date }),
@@ -1217,14 +1336,22 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               return nextRow
             }))
             if (updatedRow === undefined) throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
-            const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
+            const unlinkedSet = new Set(stored?.unlinkedPageIds ?? [])
+            if (p.rowPageId === null && priorLinkedPageId !== undefined) {
+              unlinkedSet.add(priorLinkedPageId)
+            } else if (updatedRow.rowPageId !== undefined) {
+              unlinkedSet.delete(updatedRow.rowPageId)
+            }
+            const nextUnlinked = unlinkedSet.size === 0 ? undefined : [...unlinkedSet]
+            const rev = await saveDocDb(ports, page, actor, { ...latest, rows, unlinkedPageIds: nextUnlinked })
             const patches: EntityPatch[] = [dbPatch(page.id, rev)]
-            if (updatedRow.rowPageId !== undefined) {
-              const linked = ports.space.getPage(updatedRow.rowPageId)
+            const metaTargetPageId = updatedRow.rowPageId ?? (p.rowPageId === null ? priorLinkedPageId : undefined)
+            if (metaTargetPageId !== undefined) {
+              const linked = ports.space.getPage(metaTargetPageId)
               if (linked !== undefined && linked.spaceId === actor.spaceId && linked.lifecycle !== 'purged') {
                 let linkedChanged = createdLinkedPageId === linked.id
-                if ((p.title !== undefined && createdLinkedPageId !== linked.id) || p.icon !== undefined) {
-                  const titlePatch = p.title === undefined || createdLinkedPageId === linked.id ? {} : { title: p.title.trim() || 'Untitled' }
+                if ((p.title !== undefined && p.rowPageId !== null && createdLinkedPageId !== linked.id) || p.icon !== undefined) {
+                  const titlePatch = p.title === undefined || p.rowPageId === null || createdLinkedPageId === linked.id ? {} : { title: p.title.trim() || 'Untitled' }
                   const iconPatch = p.icon === undefined ? {} : { icon: p.icon === null || p.icon === '' ? null : p.icon }
                   if (Object.keys(titlePatch).length > 0 || Object.keys(iconPatch).length > 0) {
                     await guard(() => ports.space.updatePage(linked.id, { ...titlePatch, ...iconPatch }))
@@ -1268,19 +1395,25 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
               docId: page.id,
               rowId: input.rowId,
               patch: {
-                title: prior.title,
-                status: prior.status,
-                owner: prior.owner,
-                date: prior.date,
-                ...(prior.endDate !== undefined ? { endDate: prior.endDate } : input.patch.endDate !== undefined ? { endDate: null } : {}),
-                area: [...prior.area],
-                risk: prior.risk,
-                ...(prior.note !== undefined ? { note: prior.note } : input.patch.note !== undefined ? { note: null } : {}),
-                ...(prior.task !== undefined ? { task: prior.task } : input.patch.task !== undefined ? { task: null } : {}),
-                ...(prior.hue !== undefined ? { hue: prior.hue } : input.patch.hue !== undefined ? { hue: null } : {}),
-                ...(prior.cover !== undefined ? { cover: prior.cover } : input.patch.cover !== undefined ? { cover: null } : {}),
-                ...(prior.icon !== undefined ? { icon: prior.icon } : input.patch.icon !== undefined ? { icon: null } : {}),
-                ...(prior.rowPageId !== undefined ? { rowPageId: prior.rowPageId } : input.patch.rowPageId !== undefined ? { rowPageId: null } : {}),
+                ...(input.patch.title !== undefined || (input.patch.rowPageId !== undefined && input.patch.rowPageId !== null)
+                  ? { title: prior.title }
+                  : {}),
+                ...(input.patch.status === undefined ? {} : { status: prior.status }),
+                ...(input.patch.owner === undefined ? {} : { owner: prior.owner }),
+                ...(input.patch.date === undefined ? {} : { date: prior.date }),
+                ...(input.patch.endDate === undefined ? {} : { endDate: prior.endDate ?? null }),
+                ...(input.patch.area === undefined ? {} : { area: [...prior.area] }),
+                ...(input.patch.risk === undefined ? {} : { risk: prior.risk }),
+                ...(input.patch.note === undefined ? {} : { note: prior.note ?? null }),
+                ...(input.patch.task === undefined ? {} : { task: prior.task ?? null }),
+                ...(input.patch.hue === undefined ? {} : { hue: prior.hue ?? null }),
+                ...(input.patch.cover === undefined ? {} : { cover: prior.cover ?? null }),
+                ...(input.patch.icon === undefined ? {} : { icon: prior.icon ?? null }),
+                ...(input.patch.rowPageId !== undefined
+                  ? { rowPageId: prior.rowPageId ?? null }
+                  : prior.rowPageId === undefined && input.patch.title !== undefined && input.patch.title.trim() === ''
+                    ? { rowPageId: null }
+                    : {}),
                 ...(inverseValues === undefined ? {} : { values: inverseValues }),
               },
             },
@@ -1308,29 +1441,45 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-rows-deleted', params: { count: removed.length } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
+            const priorStored = stored === undefined ? undefined : structuredClone(stored)
             const latest = stored !== undefined
               ? { views: stored.views, schema: stored.schema, rows: stored.rows }
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             const { deletedRows, keptRows: rows } = splitRowsById(latest.rows, removeSet)
-            const trashedEntries: { readonly id: string; readonly row: DbRowRecord }[] = []
+            const trashEntries: { readonly id: string; readonly row: DbRowRecord; readonly shouldTrash: boolean; readonly prior: DocTrashRow | undefined }[] = []
             for (const row of deletedRows) {
               if (row.rowPageId === undefined) continue
               const linked = ports.space.getPage(row.rowPageId)
-              if (linked === undefined || linked.spaceId !== actor.spaceId || linked.lifecycle !== 'active') continue
-              trashedEntries.push({ id: linked.id, row })
+              if (linked === undefined || linked.spaceId !== actor.spaceId || linked.lifecycle === 'purged') continue
+              const priorTrash = ports.domain.table('doc_trash').get(linked.id)
+              if (linked.lifecycle === 'trashed' && priorTrash?.detachedRow !== undefined) continue
+              trashEntries.push({
+                id: linked.id,
+                row,
+                shouldTrash: linked.lifecycle === 'active',
+                prior: priorTrash === undefined ? undefined : structuredClone(priorTrash),
+              })
+            }
+            const restoreTrash = (tx: { table(name: 'doc_trash'): { put(k: string, v: DocTrashRow): void; delete(k: string): void } }): void => {
+              for (const entry of trashEntries) {
+                if (entry.prior !== undefined) tx.table('doc_trash').put(entry.id, entry.prior)
+                else tx.table('doc_trash').delete(entry.id)
+              }
             }
             // Record detached snapshots before removing rows or trashing pages so reconciliation never
             // observes an unclaimed active child without its original row metadata.
-            if (trashedEntries.length > 0) {
+            if (trashEntries.length > 0) {
               await ports.domain.transaction((tx) => {
-                for (const { id, row } of trashedEntries) {
-                  tx.table('doc_trash').put(id, {
-                    pageId: id,
-                    spaceId: actor.spaceId,
-                    with: id,
-                    by: actor.id,
-                    detachedRow: { dbPageId: page.id, row: structuredClone(row) },
-                  })
+                for (const { id, row, prior } of trashEntries) {
+                  tx.table('doc_trash').put(id, prior !== undefined
+                    ? { ...prior, detachedRow: { dbPageId: page.id, row: structuredClone(row) } }
+                    : {
+                      pageId: id,
+                      spaceId: actor.spaceId,
+                      with: id,
+                      by: actor.id,
+                      detachedRow: { dbPageId: page.id, row: structuredClone(row) },
+                    })
                 }
               })
             }
@@ -1338,20 +1487,38 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
             try {
               rev = await saveDocDb(ports, page, actor, { ...latest, rows })
             } catch (error) {
-              if (trashedEntries.length > 0) {
-                await ports.domain.transaction((tx) => {
-                  for (const { id } of trashedEntries) tx.table('doc_trash').delete(id)
-                })
+              if (trashEntries.length > 0) {
+                await ports.domain.transaction((tx) => { restoreTrash(tx) })
               }
               throw error
             }
-            const patches: EntityPatch[] = [dbPatch(page.id, rev)]
-            for (const { id } of trashedEntries) {
-              await guard(() => ports.space.trashPage(id))
+            const trashedIdsDone: string[] = []
+            try {
+              for (const entry of trashEntries) {
+                if (!entry.shouldTrash) continue
+                await guard(() => ports.space.trashPage(entry.id))
+                trashedIdsDone.push(entry.id)
+              }
+            } catch (error) {
+              for (const id of [...trashedIdsDone].reverse()) {
+                try {
+                  await ports.space.untrashPage(id)
+                } catch {
+                  // Best-effort rollback restores pages trashed before the failing ledger write.
+                }
+              }
+              await ports.domain.transaction((tx) => {
+                if (priorStored !== undefined) tx.table('doc_db').put(page.id, priorStored)
+                else tx.table('doc_db').delete(page.id)
+                restoreTrash(tx)
+              })
+              throw error
             }
-            for (const { id } of trashedEntries) {
-              const trashedPage = ports.space.getPage(id)
-              if (trashedPage !== undefined) patches.push(dbPatch(id, currentLinkedRev(ports, trashedPage)))
+            const patches: EntityPatch[] = [dbPatch(page.id, rev)]
+            for (const entry of trashEntries) {
+              if (!entry.shouldTrash) continue
+              const trashedPage = ports.space.getPage(entry.id)
+              if (trashedPage !== undefined) patches.push(dbPatch(entry.id, currentLinkedRev(ports, trashedPage)))
             }
             return { value: { count: deletedRows.length }, patches }
           },
@@ -1498,18 +1665,54 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
           text: { key: 'doc.db-csv-imported', params: { count: added.length } },
           async apply() {
             const stored = ports.domain.table('doc_db').get(page.id)
+            const priorStored = stored === undefined ? undefined : structuredClone(stored)
             const latest = stored !== undefined
               ? { views: stored.views, schema: stored.schema, rows: stored.rows }
               : { views: [...DEFAULT_DB_VIEWS], schema: [...DEFAULT_DB_SCHEMA], rows: [] as DbRowRecord[] }
             assertUniqueRowIds(latest.rows, added)
             const untrashIds = resolveCsvUntrashIds(ports, page.id, actor.spaceId, added)
-            for (const id of untrashIds) await guard(() => ports.space.untrashPage(id))
-            if (untrashIds.length > 0) {
+            const importedPageIds = added.flatMap(row => row.rowPageId === undefined ? [] : [row.rowPageId])
+            const nextUnlinked = withoutUnlinkedIds(stored?.unlinkedPageIds, importedPageIds)
+            const nextRows = [...latest.rows, ...added]
+            // Save restored rows BEFORE untrashing pages or deleting doc_trash snapshots so a failing
+            // doc_db write leaves both the trashed pages and their detached snapshots intact.
+            let rev = await saveDocDb(ports, page, actor, { ...latest, rows: nextRows, unlinkedPageIds: nextUnlinked })
+            const untrashedDone: string[] = []
+            try {
+              for (const id of untrashIds) {
+                await guard(() => ports.space.untrashPage(id))
+                untrashedDone.push(id)
+              }
+              if (untrashIds.length > 0) {
+                rev = nextDbRev(ports, page, nextRows)
+                const finalRecord: DocDbRow = {
+                  pageId: page.id,
+                  spaceId: actor.spaceId,
+                  views: [...latest.views],
+                  schema: [...latest.schema],
+                  rows: nextRows,
+                  ...(nextUnlinked === undefined || nextUnlinked.length === 0 ? {} : { unlinkedPageIds: [...nextUnlinked] }),
+                  rev,
+                }
+                await ports.domain.transaction((tx) => {
+                  tx.table('doc_db').put(page.id, finalRecord)
+                  for (const id of untrashIds) tx.table('doc_trash').delete(id)
+                })
+              }
+            } catch (error) {
+              for (const id of [...untrashedDone].reverse()) {
+                try {
+                  await ports.space.trashPage(id)
+                } catch {
+                  // Best-effort rollback re-trashes pages restored before the failing commit.
+                }
+              }
               await ports.domain.transaction((tx) => {
-                for (const id of untrashIds) tx.table('doc_trash').delete(id)
+                if (priorStored !== undefined) tx.table('doc_db').put(page.id, priorStored)
+                else tx.table('doc_db').delete(page.id)
               })
+              throw error
             }
-            const rev = await saveDocDb(ports, page, actor, { ...latest, rows: [...latest.rows, ...added] })
             const patches: EntityPatch[] = [dbPatch(page.id, rev)]
             for (const id of untrashIds) {
               const untrashedPage = ports.space.getPage(id)
@@ -1553,7 +1756,7 @@ export function registerDb(workspace: WorkspaceDomainService, ports: KnowledgePo
                 return { value: { pageId: existing.id }, patches: [] }
               }
             }
-            const matchedChild = takeMatchingChild(unclaimedActiveChildren(ports, page, latest.rows), row.title)
+            const matchedChild = takeMatchingChild(unclaimedActiveChildren(ports, page, latest.rows, stored?.unlinkedPageIds), row.title)
             if (matchedChild !== undefined) {
               const rows = replaceFirstRow(latest.rows, row.id, item => ({ ...item, rowPageId: matchedChild.id, title: matchedChild.title }))
               const rev = await saveDocDb(ports, page, actor, { ...latest, rows })
