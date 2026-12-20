@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ImagePlus, SmilePlus } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController } from './controller.ts'
 import { DocIconPicker } from './DocIconPicker.tsx'
 import type { DocsT } from './locales.ts'
@@ -15,7 +15,7 @@ import { docIcon } from './tree.ts'
 import type { DocEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Button, InlineText, Menu, PageFrame } = kit
+const { InlineText, Menu, PageFrame } = kit
 
 /** Supported cover banner gradient preset names. */
 export const COVER_PRESETS = ['aurora', 'dusk', 'ocean', 'forest', 'amber', 'slate'] as const
@@ -149,10 +149,10 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
             <Menu
               align="end"
               label={t('cover.change')}
-              trigger={p => <Button ref={p.ref} v="secondary" size="xs" onClick={p.onClick}>{t('cover.change')}</Button>}
+              trigger={p => <Button ref={p.ref} variant="secondary" size="xs" onClick={p.onClick}>{t('cover.change')}</Button>}
               items={coverItems}
             />
-            <Button v="secondary" size="xs" onClick={() => { void commands.run('setDocMeta', { id: doc.id, cover: null }) }}>
+            <Button variant="secondary" size="xs" onClick={() => { void commands.run('setDocMeta', { id: doc.id, cover: null }) }}>
               {t('cover.remove')}
             </Button>
           </div>
@@ -189,14 +189,14 @@ export function SpaceDocHeader(props: SpaceDocHeaderProps): ReactNode {
                       t={t}
                       value={doc.icon}
                       onSelect={setIcon}
-                      trigger={p => <Button ref={p.ref} v="ghost" size="xs" icon={SmilePlus} onClick={p.onClick}>{t('icon.add')}</Button>}
+                      trigger={p => <Button ref={p.ref} variant="ghost" size="xs" icon={<SmilePlus size={14} />} onClick={p.onClick}>{t('icon.add')}</Button>}
                     />
                   )}
                   {coverPresentation === null && (
                     <Menu
                       align="start"
                       label={t('cover.add')}
-                      trigger={p => <Button ref={p.ref} v="ghost" size="xs" icon={ImagePlus} onClick={p.onClick}>{t('cover.add')}</Button>}
+                      trigger={p => <Button ref={p.ref} variant="ghost" size="xs" icon={<ImagePlus size={14} />} onClick={p.onClick}>{t('cover.add')}</Button>}
                       items={coverItems}
                     />
                   )}

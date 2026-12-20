@@ -2,45 +2,47 @@
 /** The lab primitives keep the design lab's data attributes, roles and accessible names. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, PageHeader, Skeleton, SkeletonRows, Tabs, kit } from '../src/index.ts'
+import { Button, EmptyState, ErrorState, IconButton, IconPlusOutlineRegular, PageHeader, Skeleton, SkeletonRows, Tabs, kit } from '../src/index.ts'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
-describe('lab Button and IconButton', () => {
-  it('renders variant, size, leading icon and shortcut hint as data attributes and children', () => {
-    render(<kit.Button v="primary" size="sm" icon={IconPlusOutlineRegular} kbd="⌘K">Create</kit.Button>)
+describe('Button and IconButton', () => {
+  it('renders variant, size, leading icon and shortcut hint', () => {
+    render(<Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={16} />} kbd="⌘K">Create</Button>)
     const button = screen.getByRole('button', { name: /Create/ })
-    expect(button.getAttribute('data-v')).toBe('primary')
-    expect(button.getAttribute('data-size')).toBe('sm')
+    expect(button.className).toMatch(/primary/)
+    expect(button.className).toMatch(/sm/)
     expect(button.querySelector('svg')).not.toBeNull()
     expect(button.textContent).toContain('⌘K')
   })
 
-  it('defaults to a secondary medium button without icon or hint', () => {
-    render(<kit.Button>Plain</kit.Button>)
+  it('defaults to a ghost medium button without icon or hint', () => {
+    render(<Button>Plain</Button>)
     const button = screen.getByRole('button', { name: 'Plain' })
-    expect(button.getAttribute('data-v')).toBe('secondary')
+    expect(button.className).toMatch(/ghost/)
     expect(button.querySelector('svg')).toBeNull()
   })
 
-  it('uses a smaller icon in the xs size', () => {
-    render(<kit.Button size="xs" icon={IconPlusOutlineRegular}>Tiny</kit.Button>)
-    expect(screen.getByRole('button', { name: 'Tiny' }).querySelector('svg')?.getAttribute('width')).toBe('14')
+  it('supports xs size with a 14px icon', () => {
+    render(<Button size="xs" icon={<IconPlusOutlineRegular size={14} />}>Tiny</Button>)
+    const button = screen.getByRole('button', { name: 'Tiny' })
+    expect(button.className).toMatch(/xs/)
+    expect(button.querySelector('svg')?.getAttribute('width')).toBe('14')
   })
 
-  it('swaps the icon for a spinner while loading and disables a disabled state', () => {
-    const { rerender } = render(<kit.Button s="loading" icon={IconPlusOutlineRegular}>Save</kit.Button>)
-    expect(screen.getByRole('button').querySelector('svg')).toBeNull()
-    expect(screen.getByRole('button').querySelector('[aria-hidden="true"]')).not.toBeNull()
-    rerender(<kit.Button s="disabled">Save</kit.Button>)
-    expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(true)
-    rerender(<kit.Button disabled>Save</kit.Button>)
+  it('swaps the icon for a spinner while loading and disables the button', () => {
+    const { rerender } = render(<Button loading icon={<IconPlusOutlineRegular size={16} />}>Save</Button>)
+    const loadingButton = screen.getByRole<HTMLButtonElement>('button')
+    expect(loadingButton.disabled).toBe(true)
+    expect(loadingButton.querySelector('svg')).toBeNull()
+    expect(loadingButton.querySelector('[aria-hidden="true"]')).not.toBeNull()
+    rerender(<Button disabled>Save</Button>)
     expect(screen.getByRole<HTMLButtonElement>('button').disabled).toBe(true)
   })
 
   it('names an icon button by its label, reports toggle state and activates', () => {
     const onClick = vi.fn()
-    render(<kit.IconButton icon={IconPlusOutlineRegular} label="Add" size="xs" pressed kbd="C" onClick={onClick} aria-expanded />)
+    render(<IconButton icon={IconPlusOutlineRegular} label="Add" size="xs" pressed kbd="C" onClick={onClick} aria-expanded />)
     const button = screen.getByRole('button', { name: /Add/ })
     expect(button.getAttribute('aria-pressed')).toBe('true')
     expect(button.getAttribute('aria-expanded')).toBe('true')
@@ -50,7 +52,7 @@ describe('lab Button and IconButton', () => {
   })
 
   it('omits the shortcut from a plain icon button', () => {
-    render(<kit.IconButton icon={IconPlusOutlineRegular} label="Plain" disabled />)
+    render(<IconButton icon={IconPlusOutlineRegular} label="Plain" disabled />)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Plain' }).disabled).toBe(true)
   })
 })
@@ -181,7 +183,7 @@ describe('lab Skeleton and SkeletonRows', () => {
 
 describe('lab EmptyState, ErrorState and PageHeader', () => {
   it('renders an empty state with its action', () => {
-    render(<kit.EmptyState icon={IconPlusOutlineRegular} title="Nothing yet" desc="Create one" action={<button type="button">Go</button>} />)
+    render(<EmptyState icon={<IconPlusOutlineRegular size={20} />} title="Nothing yet" body="Create one" action={<button type="button">Go</button>} />)
     expect(screen.getByText('Nothing yet')).not.toBeNull()
     expect(screen.getByText('Create one')).not.toBeNull()
     expect(screen.getByRole('button', { name: 'Go' })).not.toBeNull()
@@ -189,11 +191,11 @@ describe('lab EmptyState, ErrorState and PageHeader', () => {
 
   it('announces an error and offers retry only when a handler exists', () => {
     const onRetry = vi.fn()
-    const { rerender } = render(<kit.ErrorState title="Failed" desc="Try again" retryLabel="Retry" onRetry={onRetry} />)
+    const { rerender } = render(<ErrorState title="Failed" desc="Try again" retryLabel="Retry" onRetry={onRetry} />)
     expect(screen.getByRole('alert').textContent).toContain('Failed')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(onRetry).toHaveBeenCalledOnce()
-    rerender(<kit.ErrorState title="Failed" desc="Try again" retryLabel="Retry" />)
+    rerender(<ErrorState title="Failed" desc="Try again" retryLabel="Retry" />)
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
 

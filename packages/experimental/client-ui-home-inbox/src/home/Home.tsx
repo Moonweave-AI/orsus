@@ -5,7 +5,7 @@ import {
   IconCloseOutlineRegular, IconEnhanceOutlineRegular, IconFolderKanbanOutlineRegular, IconRefreshOutlineRegular,
   IconRightOutlineRegular, IconSlidersTwoOutlineRegular, IconUserOutlineRegular, IconWarningTriangleOutlineRegular,
   Toast, kit,
-  Skeleton, SkeletonRows,
+  Skeleton, SkeletonRows, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -103,9 +103,9 @@ function TourWelcomeBanner({
         <h2 className={css.tourBannerTitle}>{t('tour.bannerTitle')}</h2>
         <p className={`${css.uiReg} ${css.c2}`}>{t('tour.bannerDesc')}</p>
       </div>
-      <kit.Button v="primary" size="sm" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
+      <Button variant="primary" size="sm" icon={<IconEnhanceOutlineRegular size={16} />} onClick={onOpenTour}>
         {t('tour.startButton')}
-      </kit.Button>
+      </Button>
     </section>
   )
 }
@@ -203,13 +203,13 @@ export function Home({
         <h2 id="home-needs" className={css.heading}>{t('needs.title')}</h2>
         {h !== undefined && h.needs.length > 0 && <span className={css.needsCount}>{h.needsCount}</span>}
         <span className={css.grow} />
-        {openInbox !== undefined && <kit.Button v="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<kit.I icon={IconRightOutlineRegular} size={14} /></kit.Button>}
+        {openInbox !== undefined && <Button variant="ghost" size="sm" onClick={openInbox}>{t('needs.openInbox')}<kit.I icon={IconRightOutlineRegular} size={14} /></Button>}
       </div>
       {view.status === 'loading' && <SkeletonRows rows={3} avatar label={t('loading')} />}
       {view.status === 'error' && (
         <div className={css.banner} role="alert">
           <IconWarningTriangleOutlineRegular size={16} /><span className={css.grow}>{t('needs.error')}</span>
-          <kit.Button size="xs" v="ghost" icon={IconRefreshOutlineRegular} onClick={reload}>{t('retry')}</kit.Button>
+          <Button size="xs" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />} onClick={reload}>{t('retry')}</Button>
         </div>
       )}
       {h !== undefined && h.needs.length === 0 && (
@@ -249,12 +249,12 @@ export function Home({
       <div className={css.secH}>
         <h2 id="home-today" className={css.heading}>{t('today.title')}</h2>
         <span className={css.grow} />
-        {openCalendar !== undefined && <kit.Button v="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<kit.I icon={IconRightOutlineRegular} size={14} /></kit.Button>}
+        {openCalendar !== undefined && <Button variant="ghost" size="sm" onClick={openCalendar}>{t('today.openCalendar')}<kit.I icon={IconRightOutlineRegular} size={14} /></Button>}
       </div>
       {view.status === 'loading' && <SkeletonRows rows={4} avatar label={t('loading')} />}
       {view.status === 'error' && <p className={`${css.uiReg} ${css.c3}`} style={{ padding: '4px 0' }}>{t('today.error')}</p>}
       {h !== undefined && h.today.length === 0 && (
-        <kit.EmptyState icon={IconCalendarOutlineRegular} title={t('today.empty')} desc={t('today.emptyHint')} />
+        <EmptyState icon={<IconCalendarOutlineRegular size={20} />} title={t('today.empty')} body={t('today.emptyHint')} />
       )}
       {h !== undefined && h.today.length > 0 && (
         <div className={css.list} role="list">{h.today.map(row => renderAgendaRow(row, h))}</div>
@@ -281,7 +281,7 @@ export function Home({
             </div>
           ))}
           <div className={css.awayEnd}>
-            <kit.Button size="xs" v="ghost" onClick={() => { void act('markAwaySeen', { at: h.now }, t('away.seenDone')) }}>{t('away.seen')}</kit.Button>
+            <Button size="xs" variant="ghost" onClick={() => { void act('markAwaySeen', { at: h.now }, t('away.seenDone')) }}>{t('away.seen')}</Button>
           </div>
         </kit.CollapsedSummary>
       </section>
@@ -320,9 +320,9 @@ export function Home({
               </div>
               <div className={css.proactiveActions}>
                 {openInbox !== undefined && (
-                  <kit.Button size="xs" v="ghost" onClick={openInbox}>
+                  <Button size="xs" variant="ghost" onClick={openInbox}>
                     {t('needs.review')}
-                  </kit.Button>
+                  </Button>
                 )}
                 <button
                   type="button"
@@ -343,13 +343,13 @@ export function Home({
                 <p className={css.proactiveBody}><EntityRichText text={item.body} /></p>
               </div>
               <div className={css.proactiveActions}>
-                <kit.Button
+                <Button
                   size="xs"
-                  v="primary"
+                  variant="primary"
                   onClick={() => { void act('promoteDigest', { id: item.id }, t('proactive.action.promoted')) }}
                 >
                   {t('proactive.action.promote')}
-                </kit.Button>
+                </Button>
                 <button
                   type="button"
                   className={css.proactiveDismissBtn}
@@ -369,13 +369,13 @@ export function Home({
                 <p className={css.proactiveBody}><EntityRichText text={thought.summary} /></p>
               </div>
               <div className={css.proactiveActions}>
-                <kit.Button
+                <Button
                   size="xs"
-                  v="ghost"
+                  variant="ghost"
                   onClick={() => { void act('promoteThought', { id: thought.id }, t('proactive.action.promoted')) }}
                 >
                   {t('proactive.action.promote')}
-                </kit.Button>
+                </Button>
                 <button
                   type="button"
                   className={css.proactiveDismissBtn}
@@ -422,9 +422,9 @@ export function Home({
           </div>
           <div className={css.greetActions}>
             {onOpenTour !== undefined && (
-              <kit.Button size="sm" v="ghost" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>{t('tour.reopenButton')}</kit.Button>
+              <Button size="sm" variant="ghost" icon={<IconEnhanceOutlineRegular size={16} />} onClick={onOpenTour}>{t('tour.reopenButton')}</Button>
             )}
-            <kit.Button size="sm" v="ghost" icon={IconSlidersTwoOutlineRegular} onClick={() => { setCustomizing(true) }} disabled={home === undefined}>{t('customize')}</kit.Button>
+            <Button size="sm" variant="ghost" icon={<IconSlidersTwoOutlineRegular size={16} />} onClick={() => { setCustomizing(true) }} disabled={home === undefined}>{t('customize')}</Button>
           </div>
         </header>
         {onOpenTour !== undefined && (
@@ -434,8 +434,8 @@ export function Home({
         {proactiveSection(home)}
         {order.map(id => sections[id](home))}
         {order.length === 0 && (
-          <kit.EmptyState icon={IconEyeOff} title={t('hidden.title')} desc={t('hidden.hint')}
-            action={<kit.Button size="sm" onClick={() => { void act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, t('customize.saved')) }}>{t('hidden.showAll')}</kit.Button>} />
+          <EmptyState icon={<IconEyeOff size={20} />} title={t('hidden.title')} body={t('hidden.hint')}
+            action={<Button variant="secondary" size="sm" onClick={() => { void act('setHomeLayout', { order: ['needs', 'today', 'away'], hidden: [] }, t('customize.saved')) }}>{t('hidden.showAll')}</Button>} />
         )}
         {customizing && home !== undefined && (
           <CustomizeHome t={t} layout={home.layout} onClose={() => { setCustomizing(false) }}

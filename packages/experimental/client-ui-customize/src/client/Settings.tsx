@@ -5,7 +5,7 @@ import { Plus, RotateCcw, Trash2, UserPlus } from 'lucide-react'
 import {
   Dialog, IconCheckCircleOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
   IconWarningTriangleOutlineRegular, Toast, kit,
-  Skeleton,
+  Skeleton, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { Outcome } from './controller.ts'
@@ -16,7 +16,7 @@ import { EnvironmentSettingsSection } from './EnvironmentSettings.tsx'
 import css from './Settings.module.css'
 
 const {
-  AgentAvatarPicker, Badge, Button, EmptyState, ErrorState, Field, I, Input, PersonAvatar, Segmented, SelectMenu,
+  AgentAvatarPicker, Badge, ErrorState, Field, I, Input, PersonAvatar, Segmented, SelectMenu,
   SettingCard, SettingItem, SettingSection,
 } = kit
 
@@ -119,7 +119,7 @@ function AgentsSection({
             <SettingItem
               label={t('perAgent')}
               description={t('overrideCountDesc', { overrides: overrideCount, inherited: inheritedCount })}
-              control={<Button size="xs" onClick={onApplyDefaultToAll}>{t('applyDefaultToAll')}</Button>}
+              control={<Button variant="secondary" size="xs" onClick={onApplyDefaultToAll}>{t('applyDefaultToAll')}</Button>}
             />
           )}
         </SettingCard>
@@ -152,7 +152,7 @@ function AgentsSection({
                 <SettingItem
                   key={agent.id}
                   label={<LeadLabel lead={<PersonAvatar id={agent.id} kind="agent" name={agent.name} avatar={agent.avatar} size={24} />}>{agent.name}</LeadLabel>}
-                  control={<Button size="xs" icon={RotateCcw} onClick={() => { onRestore(agent.id) }}>{t('restore')}</Button>}
+                  control={<Button variant="secondary" size="xs" icon={<RotateCcw size={14} />} onClick={() => { onRestore(agent.id) }}>{t('restore')}</Button>}
                 />
               ))}
             </SettingCard>
@@ -176,7 +176,7 @@ function AgentsSection({
       <SettingSection title={t('activeAllowances')} action={<span className={css.n}>{model.allowances.length}</span>}>
         {model.allowances.length === 0 ? (
           <SettingCard>
-            <EmptyState icon={IconCheckCircleOutlineRegular} title={t('noActiveAllowances')} desc={t('allowForThisSessionOr')} />
+            <EmptyState icon={<IconCheckCircleOutlineRegular size={20} />} title={t('noActiveAllowances')} body={t('allowForThisSessionOr')} />
           </SettingCard>
         ) : (
           <SettingCard>
@@ -190,7 +190,7 @@ function AgentsSection({
                   key={grant.id}
                   label={<LeadLabel lead={<PersonAvatar id={grant.agent} kind="agent" name={name(grant.agent)} avatar={grantAgent?.avatar} size={24} />}>{capabilityLabel(t, grant.capability)}</LeadLabel>}
                   description={`${name(grant.agent)} · ${grantScope} · ${t('byApprover', { name: name(grant.by ?? '') })}`}
-                  control={<Button size="xs" onClick={() => { onRevoke(grant.id) }}>{t('revoke')}</Button>}
+                  control={<Button variant="secondary" size="xs" onClick={() => { onRevoke(grant.id) }}>{t('revoke')}</Button>}
                 />
               )
             })}
@@ -209,7 +209,7 @@ function CredentialsSection({ t, model, onAdd, onRotate, onDelete }: { readonly 
     <SettingSection
       title={t('credentialReferences')}
       description={t('pluginsConnectorsAndAgentsHold')}
-      action={<Button size="xs" v="ghost" icon={IconPlusOutlineRegular} onClick={onAdd}>{t('addCredential')}</Button>}
+      action={<Button size="xs" variant="ghost" icon={<IconPlusOutlineRegular size={14} />} onClick={onAdd}>{t('addCredential')}</Button>}
     >
       {model.credentials.length === 0 ? <p className={css.muted}>{t('noCredentialsYetTheyAre')}</p> : (
         <SettingCard>
@@ -223,8 +223,8 @@ function CredentialsSection({ t, model, onAdd, onRotate, onDelete }: { readonly 
                 hint={credential.usedBy.length === 0 ? t('notUsed') : t('usedBy2', { names: credential.usedBy.map(id => model.plugins.get(id) ?? id).join(t('list.sep')) })}
                 control={(
                   <div className={css.ctl}>
-                    <Button size="xs" icon={IconRefreshOutlineRegular} onClick={() => { onRotate(credential.id) }}>{t('rotate')}</Button>
-                    <Button size="xs" v="ghost" icon={IconTrashOutlineRegular} aria-label={t('delete2', { name: credential.name })} onClick={() => { onDelete(credential) }} />
+                    <Button variant="secondary" size="xs" icon={<IconRefreshOutlineRegular size={14} />} onClick={() => { onRotate(credential.id) }}>{t('rotate')}</Button>
+                    <Button size="xs" variant="ghost" icon={<IconTrashOutlineRegular size={14} />} aria-label={t('delete2', { name: credential.name })} onClick={() => { onDelete(credential) }} />
                   </div>
                 )}
               />
@@ -268,7 +268,7 @@ function AddDialog({
   return (
     <Dialog title={t('addACredential')} description={t('afterSavingOnlyTheReference')} size="sm" closeLabel={t('close')} onClose={onClose} onSubmit={add}
       dirty={name !== '' || customProvider !== ''} discard={discard}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={t('add')} disabled={!ok} onClick={add}>{t('add')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={t('add')} disabled={!ok} onClick={add}>{t('add')}</Button></>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
         <Field label={t('referenceName')} {...error === undefined ? { hint: t('agentsUseThisNameTo') } : { error }}><Input value={name} onChange={(event) => { setName(event.target.value) }} placeholder={t('credRefPlaceholder')} /></Field>
@@ -409,7 +409,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
                     <div className={css.ctl}>
                       <Input aria-label={t('spaceName')} value={spaceName} onChange={(event) => { setSpaceName(event.target.value) }} />
                       {dirtyName && (
-                        <Button size="sm" v="primary" onClick={() => { void run(commands.renameSpace(space.id, spaceName.trim()), t('spaceRenamed')) }}>{t('save')}</Button>
+                        <Button size="sm" variant="primary" onClick={() => { void run(commands.renameSpace(space.id, spaceName.trim()), t('spaceRenamed')) }}>{t('save')}</Button>
                       )}
                     </div>
                   )}
@@ -426,8 +426,8 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             action={(
               <div className={css.ctl}>
                 <span className={css.n}>{model.members.length}</span>
-                <Button size="xs" v="ghost" icon={Plus} onClick={() => { setAgentName(''); setAgentRole(''); setAgentModel(''); setAgentAvatar(''); setDialogError(null); setDialog({ kind: 'agent' }) }}>{t('addAgent')}</Button>
-                <Button size="xs" v="primary" icon={UserPlus} onClick={() => { setInviteEmail(''); setInviteRole('member'); setDialogError(null); setDialog({ kind: 'invite' }) }}>{t('invite')}</Button>
+                <Button size="xs" variant="ghost" icon={<Plus size={14} />} onClick={() => { setAgentName(''); setAgentRole(''); setAgentModel(''); setAgentAvatar(''); setDialogError(null); setDialog({ kind: 'agent' }) }}>{t('addAgent')}</Button>
+                <Button size="xs" variant="primary" icon={<UserPlus size={14} />} onClick={() => { setInviteEmail(''); setInviteRole('member'); setDialogError(null); setDialog({ kind: 'invite' }) }}>{t('invite')}</Button>
               </div>
             )}
           >
@@ -466,8 +466,8 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
                           />
                         )}
                         {member.kind === 'agent' && member.status === 'retired'
-                          ? <Button size="xs" icon={RotateCcw} onClick={() => { void run(commands.restoreAgent(member.id), t('agentRestored')) }}>{t('restore')}</Button>
-                          : <Button size="xs" v="ghost" icon={Trash2} aria-label={t('delete2', { name: member.name })} onClick={() => { setDialogError(null); setDialog({ kind: 'removeMember', member }) }} />}
+                          ? <Button variant="secondary" size="xs" icon={<RotateCcw size={14} />} onClick={() => { void run(commands.restoreAgent(member.id), t('agentRestored')) }}>{t('restore')}</Button>
+                          : <Button size="xs" variant="ghost" icon={<Trash2 size={14} />} aria-label={t('delete2', { name: member.name })} onClick={() => { setDialogError(null); setDialog({ kind: 'removeMember', member }) }} />}
                       </div>
                     )}
                   />
@@ -480,7 +480,7 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
               <SettingCard>
                 <SettingItem
                   label={t('deleteThisSpace')}
-                  control={<Button size="sm" v="danger" onClick={() => { setDeleteConfirm(''); setDialogError(null); setDialog({ kind: 'deleteSpace' }) }}>{t('deleteThisSpace')}</Button>}
+                  control={<Button size="sm" variant="danger" onClick={() => { setDeleteConfirm(''); setDialogError(null); setDialog({ kind: 'deleteSpace' }) }}>{t('deleteThisSpace')}</Button>}
                 />
               </SettingCard>
             </SettingSection>
@@ -494,8 +494,8 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
             submitDialog(commands.inviteMember(inviteEmail.trim(), inviteRole), t('memberInvited'))
           }}
           footer={<>
-            <Button v="ghost" onClick={closeDialog}>{t('cancel')}</Button>
-            <Button v="primary" kbd="⌘↵" aria-label={t('invite')} disabled={!inviteEmail.includes('@') || dialogBusy} onClick={() => {
+            <Button variant="ghost" onClick={closeDialog}>{t('cancel')}</Button>
+            <Button variant="primary" kbd="⌘↵" aria-label={t('invite')} disabled={!inviteEmail.includes('@') || dialogBusy} onClick={() => {
               submitDialog(commands.inviteMember(inviteEmail.trim(), inviteRole), t('memberInvited'))
             }}>{t('invite')}</Button>
           </>}>
@@ -526,8 +526,8 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
           <Dialog title={t('addAgent')} size="md" closeLabel={t('close')} onClose={closeDialog}
             onSubmit={submitAgentCreate}
             footer={<>
-              <Button v="ghost" onClick={closeDialog}>{t('cancel')}</Button>
-              <Button v="primary" kbd="⌘↵" aria-label={t('create')} disabled={agentName.trim() === '' || dialogBusy} onClick={submitAgentCreate}>{t('create')}</Button>
+              <Button variant="ghost" onClick={closeDialog}>{t('cancel')}</Button>
+              <Button variant="primary" kbd="⌘↵" aria-label={t('create')} disabled={agentName.trim() === '' || dialogBusy} onClick={submitAgentCreate}>{t('create')}</Button>
             </>}>
             <div className={css.form}>
               {dialogError !== null && <div className={css.banner} role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{dialogError}</span></div>}
@@ -544,8 +544,8 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
       {dialog?.kind === 'removeMember' && (
         <Dialog title={t('remove', { name: dialog.member.name })} size="sm" closeLabel={t('close')} onClose={closeDialog}
           footer={<>
-            <Button v="ghost" onClick={closeDialog}>{t('cancel')}</Button>
-            <Button v="danger" disabled={dialogBusy} onClick={() => {
+            <Button variant="ghost" onClick={closeDialog}>{t('cancel')}</Button>
+            <Button variant="danger" disabled={dialogBusy} onClick={() => {
               const { member } = dialog
               if (member.kind === 'agent') submitDialog(commands.retireAgent(member.id), t('agentRetired'))
               else submitDialog(commands.removeMember(member.id), t('memberRemoved'))
@@ -560,8 +560,8 @@ export function WorkspaceSettings({ t, useModel, commands, loadModels }: Setting
       {dialog?.kind === 'deleteSpace' && space !== undefined && (
         <Dialog title={t('deleteThisSpace')} description={t('deleteSpaceConfirm', { name: space.name })} size="sm" closeLabel={t('close')} onClose={closeDialog}
           footer={<>
-            <Button v="ghost" onClick={closeDialog}>{t('cancel')}</Button>
-            <Button v="danger" disabled={deleteConfirm.trim() !== space.name || dialogBusy} onClick={() => {
+            <Button variant="ghost" onClick={closeDialog}>{t('cancel')}</Button>
+            <Button variant="danger" disabled={deleteConfirm.trim() !== space.name || dialogBusy} onClick={() => {
               submitDialog(commands.deleteSpace(space.id), t('spaceDeleted'))
             }}>{t('delete')}</Button>
           </>}>
@@ -629,7 +629,7 @@ export function CredentialsSettings({ t, useModel, commands }: SettingsProps): R
       )}
       {dialog?.kind === 'delete' && (
         <Dialog title={t('delete3', { name: dialog.credential.name })} size="sm" closeLabel={t('close')} onClose={() => { setDialog(null) }}
-          footer={<><Button v="ghost" onClick={() => { setDialog(null) }}>{t('cancel')}</Button><Button v="danger" onClick={() => { const { credential } = dialog; setDialog(null); void run(commands.deleteCredential(credential.id, credential.usedBy.length > 0), t('credentialDeleted')) }}>{t('delete')}</Button></>}>
+          footer={<><Button variant="ghost" onClick={() => { setDialog(null) }}>{t('cancel')}</Button><Button variant="danger" onClick={() => { const { credential } = dialog; setDialog(null); void run(commands.deleteCredential(credential.id, credential.usedBy.length > 0), t('credentialDeleted')) }}>{t('delete')}</Button></>}>
           <ul className={css.cons}>{dialog.credential.usedBy.length > 0 && <li data-v="danger">{t('loseAccessAtOnceAnd', { names: dialog.credential.usedBy.map(id => model.plugins.get(id) ?? id).join(t('list.sep')) })}</li>}<li>{t('theReferenceIsRemovedThe')}</li></ul>
         </Dialog>
       )}

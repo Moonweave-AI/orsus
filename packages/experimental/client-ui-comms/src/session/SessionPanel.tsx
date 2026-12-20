@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   IconBranchOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular, IconShieldOutlineRegular,
   kit, useDismissOnOutsidePointer,
-  Skeleton, SkeletonRows,
+  Skeleton, SkeletonRows, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { CheckpointList, type CheckpointRequest } from './CheckpointList.tsx'
@@ -122,8 +122,8 @@ function Header({ session, agent, viewer, allowances, t, onRename, onClose, onRe
       <kit.IconButton icon={IconShieldOutlineRegular} label={t('allowances', { allowances })} pressed={grantsOpen}
         aria-expanded={grantsOpen} onClick={onGrants} />
       {closed
-        ? <kit.Button size="sm" icon={IconPlayOutlineRegular} disabled={viewer} onClick={onReopen}>{t('reopen')}</kit.Button>
-        : <kit.Button size="sm" icon={IconCloseOutlineRegular} disabled={viewer} onClick={onClose}>{t('endSession')}</kit.Button>}
+        ? <Button variant="secondary" size="sm" icon={<IconPlayOutlineRegular size={16} />} disabled={viewer} onClick={onReopen}>{t('reopen')}</Button>
+        : <Button variant="secondary" size="sm" icon={<IconCloseOutlineRegular size={16} />} disabled={viewer} onClick={onClose}>{t('endSession')}</Button>}
     </header>
   )
 }
@@ -150,8 +150,8 @@ export function SessionPanel(props: SessionPanelProps): ReactNode {
   if (session === undefined) {
     return (
       <div className={css.panel}>
-        <kit.EmptyState icon={IconBranchOutlineRegular} title={t('noSession')}
-          desc={t('pickASessionOrStart')} />
+        <EmptyState icon={<IconBranchOutlineRegular size={20} />} title={t('noSession')}
+          body={t('pickASessionOrStart')} />
       </div>
     )
   }

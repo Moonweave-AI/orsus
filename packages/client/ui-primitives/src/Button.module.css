@@ -88,6 +88,22 @@
   to { transform: scaleX(1); }
 }
 
+.xs {
+  height: var(--dsw-control-h-xs, 24px);
+  padding: 0 var(--dsw-space-2, 8px);
+  gap: var(--dsw-space-1, 4px);
+  font-size: var(--dsw-font-size-12, 12px);
+  line-height: var(--dsw-leading-12, 16px);
+  font-weight: var(--dsw-font-weight-medium, 500);
+  border-radius: var(--dsw-radius-6);
+}
+
+.xs .icon,
+.xs .icon svg {
+  width: 14px;
+  height: 14px;
+}
+
 .sm {
   height: var(--dsw-control-h-sm, 28px);
   padding: 0 10px;
@@ -117,17 +133,20 @@
 }
 
 /* Secondary (v7 raised surface + crisp 1px inset border). */
+.secondary,
 .outline {
   --dsw-btn-sh: inset 0 0 0 1px var(--dsw-border-default);
   background: var(--dsw-bg-raised);
   color: var(--dsw-text-1);
 }
 
+.secondary:hover:not(:disabled),
 .outline:hover:not(:disabled) {
   --dsw-btn-sh: inset 0 0 0 1px var(--dsw-border-strong);
   background: var(--dsw-state-hover);
 }
 
+.secondary:active:not(:disabled),
 .outline:active:not(:disabled) {
   background: var(--dsw-state-selected);
   transform: scale(var(--dsw-press-scale, 0.97));
@@ -179,6 +198,16 @@
 }
 
 /* Solid danger confirm: only ConfirmDialog places it. Danger text is the quiet danger-zone action. */
+.danger {
+  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-danger-border);
+  background: var(--dsw-danger-bg);
+  color: var(--dsw-danger-fg);
+}
+
+.danger:hover:not(:disabled) {
+  --dsw-btn-sh: inset 0 0 0 1px var(--dsw-danger-fg);
+}
+
 .danger-solid {
   --dsw-btn-sh: var(--dsw-elevation-xs);
   background: var(--dsw-alias-state-error-secondary);
@@ -226,4 +255,25 @@
   .ghost:active:not(:disabled) {
     transform: none;
   }
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  corner-shape: round;
+  border: 1.5px solid currentcolor;
+  border-right-color: transparent;
+  animation: dsw-btn-spin 0.7s linear infinite;
+  opacity: 0.85;
+}
+
+@keyframes dsw-btn-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2s; }
 }

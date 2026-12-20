@@ -112,7 +112,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel, dang
   const t = useT()
   return (
     <Dialog title={title} size="sm" onClose={onClose} onSubmit={onConfirm} className="dlg-confirm"
-      footer={<><Button v="ghost" onClick={onClose} data-autofocus>{cancelLabel ?? t('cancel')}</Button><Button v={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose} data-autofocus>{cancelLabel ?? t('cancel')}</Button><Button variant={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button></>}>
       {children != null && <div className={k('dlg-consequence')}>{children}</div>}
     </Dialog>
   )

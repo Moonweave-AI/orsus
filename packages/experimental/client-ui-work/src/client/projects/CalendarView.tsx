@@ -3,7 +3,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Bot, ChevronLeft, ChevronRight, ExternalLink, ListTodo, Repeat } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { weekStartOf } from '../model.ts'
 import { BlockDialog } from './BlockDialog.tsx'
 import type { Ops } from './ListView.tsx'
@@ -12,7 +12,7 @@ import { displayBlockTitle, useDo, useFmtDate, useL, useName, usePersonOf, useT,
 import { G } from './icons.tsx'
 import css from './projects.module.css'
 
-const { Button, IconButton, Segmented, cx } = kit
+const { IconButton, Segmented, cx } = kit
 
 /** Calendar zoom. */
 export type CalMode = 'month' | 'week' | 'day'
@@ -201,7 +201,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
       <span className={css['t-heading']} style={{ minWidth: 0 }}>{title}</span>
       <span className={css['row']} style={{ gap: 2 }}>
         <IconButton icon={ChevronLeft} size="xs" label={t('cal.previous')} onClick={() => { step(-1) }} />
-        <Button v="ghost" size="xs" onClick={() => { setCur(0) }}>{t('cal.today')}</Button>
+        <Button variant="ghost" size="xs" onClick={() => { setCur(0) }}>{t('cal.today')}</Button>
         <IconButton icon={ChevronRight} size="xs" label={t('cal.next')} onClick={() => { step(1) }} />
       </span>
       <span className={css['grow']} />

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import {
   FileTypeIcon, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRightUpOutlineRegular,
-  kit, renderTexToReact, useEntitySurface,
+  kit, renderTexToReact, useEntitySurface, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { BodyState, DocsController } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -29,7 +29,7 @@ import { backlinksOf, docIcon, parseDocIcon } from './tree.ts'
 import type { CommentEntity, DocEntity, DocRefFile, DocRefTask, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, Button, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = kit
+const { Badge, BlockEditor, CollapsedSummary, I, InlineProperty, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, searchEmojiCatalog, useRemembered } = kit
 
 const DIRECTIVE_SET: ReadonlySet<string> = new Set(DIRECTIVE_BLOCK_TYPES)
 const RICH_BASIC_VIEW_SET: ReadonlySet<string> = new Set(['rich_toggle', 'rich_code', 'rich_callout'])
@@ -1016,9 +1016,9 @@ export function DocPage(props: DocPageProps): ReactNode {
               style={{ top: headingAnchor.top, left: headingAnchor.left }}
             >
               <Button
-                v="ghost"
+                variant="ghost"
                 size="xs"
-                icon={ListCollapse}
+                icon={<ListCollapse size={14} />}
                 onMouseDown={(e) => { e.preventDefault() }}
                 onClick={() => {
                   const lvl = activeHeading.type.slice(1) as '1' | '2' | '3'
@@ -1104,7 +1104,7 @@ export function DocPage(props: DocPageProps): ReactNode {
                     onChange={(e) => { setTimeDraft(e.target.value) }}
                   />
                   <Button
-                    v="primary"
+                    variant="primary"
                     size="xs"
                     onClick={() => {
                       const d = dateDraft.trim() || isoDay(now)
@@ -1152,7 +1152,7 @@ export function DocPage(props: DocPageProps): ReactNode {
                       }}
                     />
                     <Button
-                      v="primary"
+                      variant="primary"
                       size="xs"
                       disabled={mathDraft.trim() === ''}
                       onClick={() => {
@@ -1235,7 +1235,7 @@ export function DocPage(props: DocPageProps): ReactNode {
               <span className={css.subpagesLabel}>{t('subpages.title')}</span>
               <Badge>{subpages.length}</Badge>
             </button>
-            <Button v="ghost" size="xs" icon={Plus} onClick={() => { void createSubpage() }}>
+            <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { void createSubpage() }}>
               {t('subpages.new')}
             </Button>
           </div>

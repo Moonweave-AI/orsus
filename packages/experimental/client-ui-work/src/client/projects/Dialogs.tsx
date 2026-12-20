@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Calendar, Diamond, Plus, RotateCcw, TriangleAlert } from 'lucide-react'
-import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, QuietArea, QuietField, SettingsDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon } from './parts.tsx'
 import { actions, storeResultError, useDo, useName, useT, useWork, type Id, type Project, type Task } from './model.tsx'
@@ -109,7 +109,7 @@ export function SaveViewDialog({ draft, onClose, onSaved }: {
   return (
     <Dialog title={t('saveView')} description={t('savesTheCurrentLayoutGrouping')} width={440} closeLabel={t('close')} onClose={onClose}
       dirty={name.trim() !== ''} discard={discardLabels(t)} onSubmit={() => { if (name.trim() !== '') submit() }}
-      footer={<><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button><kit.Button v="primary" disabled={name.trim() === ''} onClick={submit}>{t('save')}</kit.Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" disabled={name.trim() === ''} onClick={submit}>{t('save')}</Button></>}>
       <QuietField autoFocus value={name} onChange={(v) => { setName(v); setErr('') }} label={t('viewName')} invalid={err !== ''} placeholder={t('viewNameForExampleThis')} maxLength={60} />
       {err !== '' && <Err text={err} />}
     </Dialog>
@@ -177,7 +177,7 @@ export function MilestonesDialog({ project: initial, onClose }: { project: Id; o
           <QuietField value={name} onChange={(v) => { setName(v); setErr('') }} label={t('newMilestoneName')} invalid={err !== ''} placeholder={t('newMilestoneNameEnterTo')} size="sm" />
         </span>
         <DateField days={at} label={t('date')} onChange={setAt} />
-        <kit.Button v="primary" size="sm" icon={Plus} onClick={add}>{t('add')}</kit.Button>
+        <Button variant="primary" size="sm" icon={<Plus size={16} />} onClick={add}>{t('add')}</Button>
       </div>
       {err !== '' && <Err text={err} />}
       {list.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])}>{t('thisProjectHasNoMilestones')}</p>}
@@ -209,12 +209,12 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Dialog title={t('trash')} description={t('deletedTasksStayInThe')} width={520} closeLabel={t('close')} onClose={onClose}
-        {...(trash.length > 0 ? { footer: <kit.Button v="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</kit.Button> } : {})}>
+        {...(trash.length > 0 ? { footer: <Button variant="danger-text" onClick={() => { setSure(true) }}>{t('emptyTrash')}</Button> } : {})}>
         {trash.length === 0 && <p className={cx(css['t-ui-reg'], css['c3'])} role="status">{t('theTrashIsEmpty')}</p>}
         {trash.map(x => (
           <div key={x.id} className={css['pj-agrow']}>
             <StatusIcon status={x.status} size={14} /><span className={cx(css['mono'], css['c3'], css['tnum'])}>{x.id}</span><span className={cx(css['t-ui-reg'], css['c1'], css['trunc'], css['grow'])}>{x.title[0]}</span>
-            <kit.Button size="xs" v="ghost" icon={RotateCcw} onClick={() => { void d.act(() => actions.restoreTask({ id: x.id }), { ok: t('restored', { id: x.id }) }) }}>{t('restore')}</kit.Button>
+            <Button size="xs" variant="ghost" icon={<RotateCcw size={14} />} onClick={() => { void d.act(() => actions.restoreTask({ id: x.id }), { ok: t('restored', { id: x.id }) }) }}>{t('restore')}</Button>
           </div>
         ))}
       </Dialog>
@@ -281,7 +281,7 @@ export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
   return (
     <>
       <Dialog title={t('mergeTasks')} description={t('keepOneTaskTheOther')} width={500} closeLabel={t('close')} onClose={onClose}
-        footer={<><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button><kit.Button v="primary" icon={Archive} onClick={merge}>{t('merge')}</kit.Button></>}>
+        footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon={<Archive size={16} />} onClick={merge}>{t('merge')}</Button></>}>
         <div className={cx(css['col'], css['gap2'])} role="radiogroup" aria-label={t('keepWhich')}>
           {pair.map(x => x !== undefined && (
             <button key={x.id} type="button" role="radio" aria-checked={x.id === into} className={css['pj-pick']} data-on={x.id === into || undefined} onClick={() => { setInto(x.id) }}>
@@ -372,7 +372,7 @@ export function ProjectDialog({ project: p, onClose }: { project: Project; onClo
     <>
       <SettingsDialog title={name} onTitle={(v) => { setName(v); setErr('') }} nameLabel={t('projectName')} description={t('tasksMilestones', { n, length: ms.length })} onClose={onClose} closeLabel={t('close')}
         dirty={dirty} discard={discardLabels(t)} size="md"
-        footer={<><span className={css['grow']} /><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button><kit.Button v="primary" kbd="⌘↵" disabled={busy} onClick={save}>{t('save')}</kit.Button></>}
+        footer={<><span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy} onClick={save}>{t('save')}</Button></>}
         danger={[
           { title: archived ? t('unarchive') : t('archiveProject'), desc: archived ? t('theProjectShowsInPickers') : t('itNoLongerShowsIn'), label: archived ? t('unarchive') : t('archive'),
             onClick: () => {

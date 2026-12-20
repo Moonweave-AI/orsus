@@ -5,7 +5,7 @@
  * - Bottom: Active temporary allowances with `Revoke`, quick capability requests, and link to the agent's full Permissions profile.
  */
 import type { ReactNode } from 'react'
-import { IconShieldOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconShieldOutlineRegular, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity } from '../kinds.ts'
 import { CapabilityRequests, capabilityLabel, type GrantChoice } from './CapabilityRequests.tsx'
 import type { SessionPluginItem } from './container.ts'
@@ -156,8 +156,8 @@ export function GrantsPopover({
                     {` · ${t('usedX', { uses })}`}
                   </span>
                 </span>
-                <kit.Button size="xs" v="ghost" disabled={viewer} aria-label={t('revoke', { name })}
-                  onClick={() => { onRevoke(allowance.id) }}>{t('revoke2')}</kit.Button>
+                <Button size="xs" variant="ghost" disabled={viewer} aria-label={t('revoke', { name })}
+                  onClick={() => { onRevoke(allowance.id) }}>{t('revoke2')}</Button>
               </div>
             )
           })}

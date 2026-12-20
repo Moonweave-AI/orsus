@@ -4,7 +4,7 @@ import {
   EntityRichText, kit, IconCheckOutlineRegular, IconAlarmClockOutlineRegular, IconCloseOutlineRegular, IconInboxOutlineRegular,
   IconSearchOutlineRegular, IconChecklistOutlineRegular, IconCheckCheckOutlineRegular, IconFilterOutlineRegular,
   IconEllipsisOutlineRegular,
-  SkeletonRows, Tabs, type TabItem,
+  SkeletonRows, Tabs, type TabItem, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
 import type { ApprovalCards } from './approval-cards.ts'
@@ -228,22 +228,22 @@ export function InboxPage(props: InboxPageProps) {
   ]
   const empty = (): React.JSX.Element => {
     if (needle !== '') {
-      return <kit.EmptyState icon={IconSearchOutlineRegular} title={t('noResultsFor', { query: query.trim() })}
-        desc={t('tryAnotherWordOrSearch')}
-        action={<kit.Button size="sm" onClick={() => { setQuery('') }}>{t('clearSearch')}</kit.Button>} />
+      return <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={t('noResultsFor', { query: query.trim() })}
+        body={t('tryAnotherWordOrSearch')}
+        action={<Button variant="secondary" size="sm" onClick={() => { setQuery('') }}>{t('clearSearch')}</Button>} />
     }
     if (category !== 'all' || unreadOnly) {
-      return <kit.EmptyState icon={IconChecklistOutlineRegular} title={t('nothingMatchesTheFilter')}
-        desc={t('clearTheFilterToSee')}
-        action={<kit.Button size="sm" onClick={() => { setCategory('all'); setUnreadOnly(false) }}>{t('clearFilter')}</kit.Button>} />
+      return <EmptyState icon={<IconChecklistOutlineRegular size={20} />} title={t('nothingMatchesTheFilter')}
+        body={t('clearTheFilterToSee')}
+        action={<Button variant="secondary" size="sm" onClick={() => { setCategory('all'); setUnreadOnly(false) }}>{t('clearFilter')}</Button>} />
     }
     switch (tab) {
-      case 'later': return <kit.EmptyState icon={IconAlarmClockOutlineRegular} title={t('nothingInLater')}
-        desc={t('useTheClockToBe')} />
-      case 'done': return <kit.EmptyState icon={IconCheckOutlineRegular} title={t('nothingHandledYet')}
-        desc={t('handledItemsStayHere')} />
-      case 'open': return <kit.EmptyState icon={IconInboxOutlineRegular} title={t('nothingNeedsYou')}
-        desc={t('approvalsAndQuestionsThatNeed')} />
+      case 'later': return <EmptyState icon={<IconAlarmClockOutlineRegular size={20} />} title={t('nothingInLater')}
+        body={t('useTheClockToBe')} />
+      case 'done': return <EmptyState icon={<IconCheckOutlineRegular size={20} />} title={t('nothingHandledYet')}
+        body={t('handledItemsStayHere')} />
+      case 'open': return <EmptyState icon={<IconInboxOutlineRegular size={20} />} title={t('nothingNeedsYou')}
+        body={t('approvalsAndQuestionsThatNeed')} />
     }
   }
   const tabItem = (id: InboxStatusTab, label: string, showCount = true): TabItem => {
@@ -341,18 +341,18 @@ export function InboxPage(props: InboxPageProps) {
           {checked.length > 0 && (
             <div className={css.bulk} role="toolbar" aria-label={t('bulkActions')}>
               <span className={css.bulkCount}>{t('nSelected', { n: checked.length })}</span><span className={css.grow} />
-              <kit.Button size="xs" v="secondary" onClick={() => {
+              <Button size="xs" variant="secondary" onClick={() => {
                 void Promise.all(selected.map(item => Promise.resolve(onRead(item.id, true)))).then((outcomes) => {
                   const failed = outcomes.find((res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok)
                   if (failed !== undefined) { setNotice(failed.reason || t('couldNotCompleteThisAction')); return }
                   setChecked([])
                 })
-              }}>{t('markRead')}</kit.Button>
+              }}>{t('markRead')}</Button>
               {tab === 'open' && (
-                <kit.Button size="xs" v="secondary" onClick={markDone}>{t('markDone')}</kit.Button>
+                <Button size="xs" variant="secondary" onClick={markDone}>{t('markDone')}</Button>
               )}
               {tab === 'later' && (
-                <kit.Button size="xs" v="secondary" onClick={() => {
+                <Button size="xs" variant="secondary" onClick={() => {
                   void Promise.all(selected.map(item => Promise.resolve(props.onSnooze(item.id, null)))).then((outcomes) => {
                     const failed = outcomes.find(
                       (res): res is Extract<InboxOutcome, { readonly ok: false }> => !res.ok,
@@ -360,9 +360,9 @@ export function InboxPage(props: InboxPageProps) {
                     if (failed !== undefined) { setNotice(failed.reason || t('couldNotCompleteThisAction')); return }
                     setChecked([])
                   })
-                }}>{t('wakeNow')}</kit.Button>
+                }}>{t('wakeNow')}</Button>
               )}
-              <kit.Button size="xs" v="ghost" onClick={() => { setChecked([]) }}>{t('clear')}</kit.Button>
+              <Button size="xs" variant="ghost" onClick={() => { setChecked([]) }}>{t('clear')}</Button>
             </div>
           )}
           {notice !== undefined && <div className={css.banner} data-v="warning" role="status">{notice}</div>}
@@ -370,7 +370,7 @@ export function InboxPage(props: InboxPageProps) {
             {unreadOnly && <kit.Chip on onClick={() => { setUnreadOnly(false) }}>{t('unread')}</kit.Chip>}
             <span className={css.grow} />
             {status === 'ready' && list.length > 1 && checked.length === 0 && tab !== 'done' && (
-              <kit.Button size="xs" v="ghost" onClick={() => { setChecked(list.map(item => item.id)) }}>{t('selectAllN', { n: list.length })}</kit.Button>
+              <Button size="xs" variant="ghost" onClick={() => { setChecked(list.map(item => item.id)) }}>{t('selectAllN', { n: list.length })}</Button>
             )}
           </div>
           <div className={css.scroll}>
@@ -381,8 +381,8 @@ export function InboxPage(props: InboxPageProps) {
                 {...(onRetry === undefined ? {} : { onRetry })} retryLabel={t('retry')} />
             )}
             {status === 'ready' && domainItems.length === 0 && (
-              <kit.EmptyState icon={IconInboxOutlineRegular} title={t('inboxZero')}
-                desc={t('approvalsAndQuestionsThatNeed')} />
+              <EmptyState icon={<IconInboxOutlineRegular size={20} />} title={t('inboxZero')}
+                body={t('approvalsAndQuestionsThatNeed')} />
             )}
             {status === 'ready' && domainItems.length > 0 && list.length === 0 && empty()}
             {status === 'ready' && list.map((item) => {

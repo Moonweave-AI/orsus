@@ -141,8 +141,8 @@ export function LeadDialog({ t, dir, group, initial, onApply, onClose }: LeadDia
       description={t('handoffsInProgressAreNot')}
       footer={(
         <>
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="primary" disabled={pick === current} onClick={apply}>{t('change')}</Button>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={pick === current} onClick={apply}>{t('change')}</Button>
         </>
       )}>
       <div className={css.dlgRows}>
@@ -258,8 +258,8 @@ export function GroupSettings({ t, dir, self, group, takenNames, onSave, onLeave
       footer={dirty
         ? (
           <>
-            <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-            <Button v="primary" disabled={error !== ''} onClick={save}>{t('save')}</Button>
+            <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+            <Button variant="primary" disabled={error !== ''} onClick={save}>{t('save')}</Button>
           </>
         )
         : undefined}>

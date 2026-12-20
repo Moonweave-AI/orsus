@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import {
   CodeBlock, FileTypeIcon, IntelligentArtifactBlock, MarkdownText, defaultIntelligentMarkdownLabels,
-  intelligentUiEn, intelligentUiZh, kit, renderTexToReact, resolveIntelligentUiLabels, writeClipboard,
+  intelligentUiEn, intelligentUiZh, kit, renderTexToReact, resolveIntelligentUiLabels, writeClipboard, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AiBlockPreset } from './ai-runner.ts'
 import { extractDocAssetId, type DocsController } from './controller.ts'
@@ -38,7 +38,7 @@ import { buildTree, docIcon, flatten } from './tree.ts'
 import type { DbViewKind, DocAssetPayload, DocEntity, Person, SyncedBlockEntity } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, BlockEditor, Button, IconButton, searchEmojiCatalog } = kit
+const { Badge, BlockEditor, IconButton, searchEmojiCatalog } = kit
 
 /* ---------- Shared reactive store for Synced Blocks across pages ---------- */
 const syncedMap = new Map<string, string>()
@@ -606,9 +606,9 @@ function CodeBlockCard({
         <span className={css.grow} />
         {codeLang === 'mermaid' && (
           <Button
-            v="ghost"
+            variant="ghost"
             size="xs"
-            icon={mermaidPreview ? Code2 : Eye}
+            icon={mermaidPreview ? <Code2 size={14} /> : <Eye size={14} />}
             onClick={() => { setMermaidPreview(v => !v); setEditing(false) }}
           >
             {mermaidPreview ? t('block.mermaid.code') : t('block.mermaid.preview')}
@@ -943,7 +943,7 @@ function SyncedBlockCard({
             onChange={(e) => { setLinkDraft(e.target.value) }}
           />
           <Button
-            v="primary"
+            variant="primary"
             size="xs"
             onClick={() => {
               const targetId = linkDraft.trim()
@@ -1093,7 +1093,7 @@ function ImageBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
                 aria-label={t('block.image.urlPh')}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit({ url: urlDraft.trim() }) } }}
               />
-              <Button v="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
+              <Button variant="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
             </div>
           )}
           {tab === 'upload' && (
@@ -1271,7 +1271,7 @@ function VideoBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
                 aria-label={t('block.video.urlPh')}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit({ url: urlDraft.trim() }) } }}
               />
-              <Button v="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
+              <Button variant="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
             </div>
           ) : (
             <label className={css.nbDropzoneArea}>
@@ -1394,7 +1394,7 @@ function AudioBlockCard({ block, doc, commands, t, onUpdate }: MediaBlockCardPro
                 aria-label={t('block.audio.urlPh')}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit({ url: urlDraft.trim() }) } }}
               />
-              <Button v="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
+              <Button variant="primary" size="xs" onClick={() => { commit({ url: urlDraft.trim() }) }}>{t('block.apply')}</Button>
             </div>
           ) : (
             <label className={css.nbDropzoneArea}>
@@ -1589,7 +1589,7 @@ function FileBlockCard({
               }}
             />
             <Button
-              v="primary"
+              variant="primary"
               size="xs"
               onClick={() => {
                 const u = urlDraft.trim()
@@ -1787,9 +1787,9 @@ function BookmarkBlockCard({
             aria-label={t('block.bookmark.urlPh')}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl() } }}
           />
-          <Button v="primary" size="xs" onClick={applyUrl}>{t('block.apply')}</Button>
+          <Button variant="primary" size="xs" onClick={applyUrl}>{t('block.apply')}</Button>
           {payload.url !== '' && (
-            <Button v="ghost" size="xs" onClick={() => { setEditing(false) }}>{t('cancel')}</Button>
+            <Button variant="ghost" size="xs" onClick={() => { setEditing(false) }}>{t('cancel')}</Button>
           )}
         </div>
       </div>
@@ -1965,9 +1965,9 @@ function EmbedBlockCard({
             aria-label={t('block.embed.urlPh')}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl() } }}
           />
-          <Button v="primary" size="xs" onClick={applyUrl}>{t('block.apply')}</Button>
+          <Button variant="primary" size="xs" onClick={applyUrl}>{t('block.apply')}</Button>
           {payload.url !== '' && (
-            <Button v="ghost" size="xs" onClick={() => { setEditing(false); setErrorMsg(null) }}>{t('cancel')}</Button>
+            <Button variant="ghost" size="xs" onClick={() => { setEditing(false); setErrorMsg(null) }}>{t('cancel')}</Button>
           )}
         </div>
         <div className={css.nbEmbedHint}>{t('block.embed.supportedHint')}</div>
@@ -2133,7 +2133,7 @@ function MathBlockCard({
               }
             }}
           />
-          <Button v="primary" size="xs" onClick={() => { setEditing(false) }}>{t('done')}</Button>
+          <Button variant="primary" size="xs" onClick={() => { setEditing(false) }}>{t('done')}</Button>
         </div>
       )}
     </div>
@@ -2372,10 +2372,10 @@ function ColumnsBlockCard({
         <span className={css.caption}>{t('block.columns.count', { count: cols.length })}</span>
         <span className={css.grow} />
         {cols.length < MAX_COLUMNS && (
-          <Button v="ghost" size="xs" icon={Plus} onClick={() => { save([...cols, '']) }}>{t('block.columns.add')}</Button>
+          <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={() => { save([...cols, '']) }}>{t('block.columns.add')}</Button>
         )}
         {cols.length > MIN_COLUMNS && (
-          <Button v="ghost" size="xs" icon={Trash2} onClick={() => { save(cols.slice(0, -1)) }}>{t('block.columns.remove')}</Button>
+          <Button variant="ghost" size="xs" icon={<Trash2 size={14} />} onClick={() => { save(cols.slice(0, -1)) }}>{t('block.columns.remove')}</Button>
         )}
       </div>
       <div ref={containerRef} className={css.nbColsFlex}>
@@ -2593,7 +2593,7 @@ function ActionButtonCard({
   return (
     <div className={css.nbButtonWrap}>
       <div className={css.row}>
-        <Button v="secondary" size="sm" icon={Play} onClick={() => { void execute() }}>
+        <Button variant="secondary" size="sm" icon={<Play size={16} />} onClick={() => { void execute() }}>
           {payload.label || t('block.button.defaultLabel')}
         </Button>
         {steps.length > 1 && <Badge>{`${steps.length}`}</Badge>}
@@ -2697,9 +2697,9 @@ function ActionButtonCard({
           ))}
           <div>
             <Button
-              v="ghost"
+              variant="ghost"
               size="xs"
-              icon={Plus}
+              icon={<Plus size={14} />}
               onClick={() => { saveSteps(payload.label, [...steps, { action: 'add_block', payload: '', targetId: '' }]) }}
             >
               {t('block.button.addStep')}
@@ -2829,9 +2829,9 @@ function AiAssistCard({
           onKeyDown={(e) => { if (e.key === 'Enter' && !streaming) { e.preventDefault(); void runAi() } }}
         />
         {streaming ? (
-          <Button v="secondary" size="xs" icon={Square} onClick={stopAi}>{t('block.ai.stop')}</Button>
+          <Button variant="secondary" size="xs" icon={<Square size={14} />} onClick={stopAi}>{t('block.ai.stop')}</Button>
         ) : (
-          <Button v="primary" size="xs" icon={Sparkles} onClick={() => { void runAi() }}>{t('block.ai.generate')}</Button>
+          <Button variant="primary" size="xs" icon={<Sparkles size={14} />} onClick={() => { void runAi() }}>{t('block.ai.generate')}</Button>
         )}
       </div>
 
@@ -2856,9 +2856,9 @@ function AiAssistCard({
           {!streaming && (
             <div className={css.nbAiActions}>
               <Button
-                v="primary"
+                variant="primary"
                 size="xs"
-                icon={Check}
+                icon={<Check size={14} />}
                 onClick={() => {
                   const inserted = parseBlocks(displayedOutput).map(b => ({ ...b, id: newBlockId() }))
                   if (inserted.length === 0) return
@@ -2872,10 +2872,10 @@ function AiAssistCard({
               >
                 {t('block.ai.insert')}
               </Button>
-              <Button v="secondary" size="xs" icon={RotateCcw} onClick={() => { void runAi() }}>
+              <Button variant="secondary" size="xs" icon={<RotateCcw size={14} />} onClick={() => { void runAi() }}>
                 {t('block.ai.regenerate')}
               </Button>
-              <Button v="ghost" size="xs" icon={Trash2} onClick={() => { setErrorMsg(null); save({ output: '' }) }}>
+              <Button variant="ghost" size="xs" icon={<Trash2 size={14} />} onClick={() => { setErrorMsg(null); save({ output: '' }) }}>
                 {t('block.ai.discard')}
               </Button>
             </div>
@@ -3063,9 +3063,9 @@ export function NotionSpecialBlock(props: NotionSpecialBlockProps): ReactNode {
               <span className={css.name}>{t('slash.inline_db')}</span>
               <span className={css.grow} />
               <Button
-                v="primary"
+                variant="primary"
                 size="xs"
-                icon={Plus}
+                icon={<Plus size={14} />}
                 onClick={() => {
                   void commands.run('createDoc', { title: `${doc.title} · ${t('starter.db')}`, parent: doc.id, kind: 'db' }).then((res) => {
                     if (res.ok) {

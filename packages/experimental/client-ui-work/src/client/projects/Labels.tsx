@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Check, Plus, Search, Tags, TriangleAlert } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { LabelDot } from './parts.tsx'
 import { actions, useDo, useT, useWork, type Id } from './model.tsx'
 import css from './projects.module.css'
@@ -81,7 +81,7 @@ export function LabelPicker({ value, onChange, trigger, onManage, readOnly }: {
           )}
         </div>
         {(err !== '' || tooLong) && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{tooLong ? t('namesAreLimitedToP1', { p1: LABEL_MAX }) : err}</p>}
-        {onManage !== undefined && <div className={css['pj-pfoot2']}><kit.Button v="ghost" size="xs" icon={Tags} onClick={() => { close(); onManage() }}>{t('manageLabels')}</kit.Button></div>}
+        {onManage !== undefined && <div className={css['pj-pfoot2']}><Button variant="ghost" size="xs" icon={<Tags size={14} />} onClick={() => { close(); onManage() }}>{t('manageLabels')}</Button></div>}
       </kit.Popover>
     </>
   )

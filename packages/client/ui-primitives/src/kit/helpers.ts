@@ -2,7 +2,7 @@
 
 import { KeyRound } from 'lucide-react'
 import { createElement, useCallback, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
-import { Button } from './Button.tsx'
+import { Button } from '../Button.tsx'
 import { useLabT } from './shared/copy.ts'
 import css from './kit.module.css'
 
@@ -74,7 +74,7 @@ export function MemberSignInGate(props: MemberSignInGateProps): ReactNode {
       createElement('p', null, desc ?? labT('signInRequiredDesc')),
     ),
     onSignIn !== undefined
-      ? createElement(Button, { size: 'sm', v: 'primary', onClick: onSignIn }, labT('signInAction'))
+      ? createElement(Button, { size: 'sm', variant: 'primary', onClick: onSignIn }, labT('signInAction'))
       : null,
   )
 }

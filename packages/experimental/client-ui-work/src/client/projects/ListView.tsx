@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Bot, ChevronDown, ChevronRight, CopyPlus, Plus, Repeat, ShieldAlert, Tag } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { FieldPop, dueTone, prioLabel, statusLabel, useDueText, type FieldKind } from './cells.tsx'
 import { LabelPicker } from './Labels.tsx'
 import { Kbd, LabelDot, PrioIcon, projectIcon, STATUSES, StatusIcon, Who } from './parts.tsx'
@@ -185,7 +185,7 @@ export function ListView({ tasks, by, ops, peekId, sel, setSel, composing, setCo
               { id: 'cancel', label: t('cancelTasks'), icon: G.ban, onSelect: () => { ops.askCancel?.([...sel]) } },
             ]} />
           <span className={css['pj-bsep']} />
-          <kit.Button v="ghost" size="sm" icon={G.trash} onClick={() => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([...sel]); setSel(new Set()) }}>{t('delete')}</kit.Button>
+          <Button variant="ghost" size="sm" icon={<G.trash size={16} />} onClick={() => { ((ops.askDelete ?? ops.remove) as (ids: string[]) => void)([...sel]); setSel(new Set()) }}>{t('delete')}</Button>
           <kit.IconButton icon={G.x} size="xs" label={t('clearSelection')} onClick={() => { setSel(new Set()) }} />
         </div>
       )}

@@ -1,0 +1,25 @@
+/* Tooltip-labelled icon-only button. */
+.ibtn {
+  font-family: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  width: var(--dsw-control-h-sm);
+  height: var(--dsw-control-h-sm);
+  padding: 0;
+  border-radius: var(--dsw-radius-6);
+  color: var(--dsw-text-2);
+  transition: background var(--dsw-dur-color), color var(--dsw-dur-color);
+}
+.ibtn[data-size='xs'] { width: var(--dsw-control-h-xs); height: var(--dsw-control-h-xs); }
+.ibtn[data-size='md'] { width: var(--dsw-control-h-md); height: var(--dsw-control-h-md); border-radius: var(--dsw-radius-8); }
+.ibtn:hover, .ibtn[data-s='hover'] { background: var(--dsw-state-hover); color: var(--dsw-text-1); }
+.ibtn:active, .ibtn[data-s='active'], .ibtn[aria-pressed='true'] { background: var(--dsw-state-selected); color: var(--dsw-text-1); }
+.ibtn:active { transform: scale(var(--dsw-press-scale)); }
+.ibtn:disabled, .ibtn[data-s='disabled'] { color: var(--dsw-text-disabled); pointer-events: none; }
+.ibtn:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}

@@ -6,7 +6,7 @@ import {
   ConfirmDialog, IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular,
   IconListPenOutlineRegular, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, kit,
-  PageHeader, Skeleton,
+  PageHeader, Skeleton, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -20,7 +20,7 @@ import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow } = kit
+const { ApprovalBanner, AvatarStack, Badge, CollapsedSummary, Dropdown, ErrorState, I, IconButton, KeyHintBar, PageFrame, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow } = kit
 const PencilIcon: kit.LabIcon = ({ size = 14 }) => <Pencil size={size} strokeWidth={1.5} aria-hidden="true" />
 const TeamsIcon: kit.LabIcon = ({ size = 14 }) => <Layers size={size} strokeWidth={1.5} aria-hidden="true" />
 const MessageIcon: kit.LabIcon = ({ size = 14 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
@@ -167,7 +167,7 @@ interface ListProps {
 
 function AssignRoleMenu({ t, options, onPick }: { readonly t: PeopleT; readonly options: readonly { readonly id: string; readonly text: string }[]; readonly onPick: (id: string) => void }): ReactNode {
   return (
-    <Dropdown width={220} label={t('assign')} trigger={p => <Button size="xs" v="secondary" icon={IconUserOutlineRegular} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('assign')}</Button>}>
+    <Dropdown width={220} label={t('assign')} trigger={p => <Button size="xs" variant="secondary" icon={<IconUserOutlineRegular size={14} />} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('assign')}</Button>}>
       {close => (<>
         <div className={css.menuLabel}>{t('choose')}</div>
         {options.length > 0 ? options.map(option => (
@@ -190,7 +190,7 @@ function AssignPersonPicker({ t, candidates, onPick }: { readonly t: PeopleT; re
       agentBadgeLabel={t('agent')}
       onChange={(picked) => { if (picked !== null) onPick(picked) }}
       trigger={({ ref, onClick, open }) => (
-        <Button size="xs" v="secondary" icon={IconUserOutlineRegular} ref={ref} onClick={onClick} aria-haspopup="listbox" aria-expanded={open}>
+        <Button size="xs" variant="secondary" icon={<IconUserOutlineRegular size={14} />} ref={ref} onClick={onClick} aria-haspopup="listbox" aria-expanded={open}>
           {t('assign')}
         </Button>
       )}
@@ -466,10 +466,10 @@ function TeamsView({
   if (teams.length === 0) {
     return (
       <EmptyState
-        icon={TeamsIcon}
+        icon={<TeamsIcon size={20} />}
         title={t('teams.empty')}
-        desc={t('teams.empty.desc')}
-        action={<Button v="primary" icon={IconPlusOutlineRegular} onClick={onCreateTeam}>{t('quick.team.create')}</Button>}
+        body={t('teams.empty.desc')}
+        action={<Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} onClick={onCreateTeam}>{t('quick.team.create')}</Button>}
       />
     )
   }
@@ -664,8 +664,8 @@ function Roster({ t, people, teams, roles, filters, onOpen, onMessage, onPauseAg
                   <span className={`${css.name} ${css.trunc}`} style={{ width: 150 }}>{item.name}</span>
                   <span className={`${css.dim} ${css.grow}`}>{t('retired.note')}</span>
                 </button>
-                <Button size="xs" v="ghost" onClick={() => { onRestoreAgent(item) }}>{t('restore')}</Button>
-                <Button size="xs" v="ghost" onClick={() => { onPurgeAgent(item) }}>{t('delete.forever')}</Button>
+                <Button size="xs" variant="ghost" onClick={() => { onRestoreAgent(item) }}>{t('restore')}</Button>
+                <Button size="xs" variant="ghost" onClick={() => { onPurgeAgent(item) }}>{t('delete.forever')}</Button>
               </div>
             ))}
           </div>
@@ -675,9 +675,9 @@ function Roster({ t, people, teams, roles, filters, onOpen, onMessage, onPauseAg
       {selectedAgents.length > 0 && (
         <div className={css.ogBulk} role="toolbar" aria-label={t('roster.selected', { n: selectedAgents.length })}>
           <span className={`${css.name} ${css.tnum}`}>{t('roster.selected', { n: selectedAgents.length })}</span>
-          <Button size="xs" v="secondary" onClick={() => { onPauseAgents(selectedAgents.map(a => a.id)); setSelected(new Set()) }}>{t('roster.pause')}</Button>
-          <Button size="xs" v="ghost" onClick={() => { const first = selectedAgents[0]; if (first !== undefined) onRetireAgent(first); setSelected(new Set()) }}>{t('retire')}</Button>
-          <Button size="xs" v="ghost" onClick={() => { setSelected(new Set()) }}>{t('roster.clear')}</Button>
+          <Button size="xs" variant="secondary" onClick={() => { onPauseAgents(selectedAgents.map(a => a.id)); setSelected(new Set()) }}>{t('roster.pause')}</Button>
+          <Button size="xs" variant="ghost" onClick={() => { const first = selectedAgents[0]; if (first !== undefined) onRetireAgent(first); setSelected(new Set()) }}>{t('retire')}</Button>
+          <Button size="xs" variant="ghost" onClick={() => { setSelected(new Set()) }}>{t('roster.clear')}</Button>
         </div>
       )}
     </div>
@@ -789,9 +789,9 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
   let body: ReactNode
   if (model.status === 'error') body = <ErrorState title={t('error.title')} desc={t('error.desc')} retryLabel={t('retry')} onRetry={() => { commands.reload() }} />
   else if (model.status === 'loading') body = <OrgSkeleton label={t('loading')} />
-  else if (empty) body = <EmptyState icon={IconNetworkOutlineRegular} title={t('empty.title')} desc={t('empty.desc')} />
+  else if (empty) body = <EmptyState icon={<IconNetworkOutlineRegular size={20} />} title={t('empty.title')} body={t('empty.desc')} />
   else if (view === 'activity') body = <Activity t={t} commands={commands} people={people} locale={locale} openInbox={openInbox} onNotice={report} />
-  else if (none) body = <EmptyState icon={IconSearchOutlineRegular} title={t('nomatch.title')} desc={t('nomatch.desc')} action={<Button onClick={clear}>{t('clear.filters')}</Button>} />
+  else if (none) body = <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={t('nomatch.title')} body={t('nomatch.desc')} action={<Button variant="secondary" onClick={clear}>{t('clear.filters')}</Button>} />
   else if (view === 'graph') body = <GraphView t={t} workspace={t('graph.space')} people={active} roles={roles} teams={teams} selected={peekId} onOpen={handleOpen} dim={dimGraphNode} />
   else if (view === 'teams') body = <TeamsView {...lists} />
   else body = view === 'chart' ? <Chart {...lists} /> : view === 'roles' ? <Roles {...lists} /> : <Roster {...lists} />
@@ -810,8 +810,8 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
   }
   const newMenu = (
     <div className={css.headActions}>
-      <Button v="secondary" icon={IconNetworkOutlineRegular} onClick={dispatchOrgSwarm}>{t('swarm.launch')}</Button>
-      <Dropdown align="end" width={208} label={t('new')} trigger={p => <Button v="primary" icon={IconPlusOutlineRegular} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('new')}<I icon={IconChevronDownOutlineRegular} size={12} /></Button>}>
+      <Button variant="secondary" icon={<IconNetworkOutlineRegular size={16} />} onClick={dispatchOrgSwarm}>{t('swarm.launch')}</Button>
+      <Dropdown align="end" width={208} label={t('new')} trigger={p => <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} ref={p.ref} onClick={p.onClick} aria-haspopup={p['aria-haspopup']} aria-expanded={p['aria-expanded']}>{t('new')}<I icon={IconChevronDownOutlineRegular} size={12} /></Button>}>
         {close => (
           <>
             {(['agent', 'role', 'team', 'invite'] as const).map(entry => <button key={entry} type="button" className={css.menuItem} role="menuitem" onClick={() => { setRoleDefaultTeam(undefined); setCreating(entry); close() }}>{t(`new.${entry}`)}</button>)}
@@ -848,7 +848,7 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
               {([['all', t('kind.all')], ['human', t('people')], ['agent', t('agents')]] as const).map(([id, label]) => <button key={id} type="button" className={css.menuItem} role="menuitemradio" aria-checked={filters.kind === id} onClick={() => { setFilters({ ...filters, kind: id }); close() }}><span className={css.grow}>{label}</span></button>)}
             </>)}
           </Dropdown>
-          {filtered && <Button size="sm" v="ghost" onClick={clear}>{t('clear')}</Button>}</>}
+          {filtered && <Button size="sm" variant="ghost" onClick={clear}>{t('clear')}</Button>}</>}
           <span className={css.grow} />
           <Segmented collapse value={view} onChange={setView} items={items} />
         </div>

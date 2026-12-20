@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
-import { IconButton } from '../Button.tsx'
+import { IconButton } from '../../IconButton.tsx'
 import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
 import { useIndicator } from '../motion.ts'

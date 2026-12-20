@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Globe, Plus, Sparkles, Trash2 } from 'lucide-react'
 import {
-  Dialog, IconWarningTriangleOutlineRegular, kit,
+  Dialog, IconWarningTriangleOutlineRegular, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { Outcome, UniversalExtensionInstallInput } from './controller.ts'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
@@ -19,7 +19,7 @@ import {
 } from './types.ts'
 import css from './Customize.module.css'
 
-const { Badge, Button, Chip, I } = kit
+const { Badge, Chip, I } = kit
 
 /** One editable KEY=VALUE row in {@link EnvVarsEditor}. */
 export interface EnvRow {
@@ -110,8 +110,8 @@ export function EnvVarsEditor({
               />
               <Button
                 size="xs"
-                v="ghost"
-                icon={Trash2}
+                variant="ghost"
+                icon={<Trash2 size={14} />}
                 aria-label={t('removeEnvVar')}
                 onClick={() => { onChange(rows.filter(item => item.id !== row.id)) }}
               />
@@ -120,7 +120,7 @@ export function EnvVarsEditor({
         </div>
       )}
       <div>
-        <Button size="xs" v="secondary" icon={Plus} onClick={() => { onChange([...rows, makeEnvRow()]) }}>
+        <Button size="xs" variant="secondary" icon={<Plus size={14} />} onClick={() => { onChange([...rows, makeEnvRow()]) }}>
           {t('addEnvVar')}
         </Button>
       </div>
@@ -370,11 +370,11 @@ export function AddFromInternetDialog({
       onSubmit={submit}
       footer={(
         <>
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="secondary" disabled={source.trim() === '' || inspecting || busy} onClick={runInspect}>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={source.trim() === '' || inspecting || busy} onClick={runInspect}>
             {inspecting ? t('inspectingSource') : t('detectSource')}
           </Button>
-          <Button v="primary" kbd="⌘↵" aria-label={t('installAndEnable')} disabled={!valid} onClick={submit}>
+          <Button variant="primary" kbd="⌘↵" aria-label={t('installAndEnable')} disabled={!valid} onClick={submit}>
             {busy ? t('installingExtension') : t('installAndEnable')}
           </Button>
         </>
@@ -388,17 +388,17 @@ export function AddFromInternetDialog({
             {failedOutcome.draftId !== undefined && <Badge v="outline">{t('pendingDraftRef', { id: failedOutcome.draftId })}</Badge>}
             {needsApproval && (
               onOpenInbox !== undefined
-                ? <Button size="xs" v="secondary" onClick={() => { onOpenInbox(failedOutcome.draftId) }}>{t('openInboxAction')}</Button>
+                ? <Button size="xs" variant="secondary" onClick={() => { onOpenInbox(failedOutcome.draftId) }}>{t('openInboxAction')}</Button>
                 : <span className={css.caption}>{t('openInboxHint')}</span>
             )}
             {digestMismatch && (
-              <Button size="xs" v="secondary" disabled={inspecting || busy} onClick={runInspect}>{t('reinspectSource')}</Button>
+              <Button size="xs" variant="secondary" disabled={inspecting || busy} onClick={runInspect}>{t('reinspectSource')}</Button>
             )}
             {showRetry && (
-              <Button size="xs" v="secondary" disabled={retryDisabled} onClick={retryHandler}>{t('retry')}</Button>
+              <Button size="xs" variant="secondary" disabled={retryDisabled} onClick={retryHandler}>{t('retry')}</Button>
             )}
             {failedOutcome.rollback !== undefined && (
-              <Button size="xs" v="secondary" disabled={busy || inspecting} onClick={runRollback}>{t('rollbackAction')}</Button>
+              <Button size="xs" variant="secondary" disabled={busy || inspecting} onClick={runRollback}>{t('rollbackAction')}</Button>
             )}
           </div>
         )}
@@ -657,8 +657,8 @@ export function AddMarketplaceDialog({
       onSubmit={submit}
       footer={(
         <>
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="primary" kbd="⌘↵" aria-label={t('addMarketplaceSubmit')} disabled={!valid} onClick={submit}>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" kbd="⌘↵" aria-label={t('addMarketplaceSubmit')} disabled={!valid} onClick={submit}>
             {busy ? t('addingMarketplace') : t('addMarketplaceSubmit')}
           </Button>
         </>

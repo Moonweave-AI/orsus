@@ -1,7 +1,7 @@
 /** Header seat of the Session chrome: Plan/Output floating panels and distinct Grants and Branches popovers. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { IconChecklistOutlineRegular, kit, useDismissOnOutsidePointer } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconChecklistOutlineRegular, kit, useDismissOnOutsidePointer, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { PropsRuntime } from '@moonweaveai/orsus-client-ui-slots'
 import type {
   ConversationNode, ConversationSnapshot, RunningToolCall, ToolResultNode,
@@ -394,9 +394,9 @@ function OutputFloatBody({ output, t }: { readonly output: LatestOutput | null; 
   return (
     <div className={css.outBody}>
       <div className={css.outBar}>
-        <kit.Button size="xs" v="ghost" icon={CopyGlyph} onClick={copy}>
+        <Button size="xs" variant="ghost" icon={<CopyGlyph size={14} />} onClick={copy}>
           {copied ? t('copied') : t('copy')}
-        </kit.Button>
+        </Button>
         <span className={css.grow} />
         <span className={css.caption}>{t('last200Lines')}</span>
       </div>
@@ -706,16 +706,16 @@ export function SessionChrome(props: SessionChromeProps): ReactNode {
                 </span>
               </span>
               {!branch.isCurrent && openSession !== undefined && (
-                <kit.Button
+                <Button
                   size="xs"
-                  v="ghost"
+                  variant="ghost"
                   onClick={() => {
                     openSession(branch.id)
                     setOpenPopover(null)
                   }}
                 >
                   {t('switchBranch')}
-                </kit.Button>
+                </Button>
               )}
             </div>
           ))}

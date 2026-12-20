@@ -6,7 +6,7 @@ import {
   IconInfoOutlineRegular,
   IconWarningOutlineRegular,
   IconWarningTriangleOutlineRegular,
-  kit,
+  kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import css from './AppFrame.module.css'
 
@@ -85,16 +85,16 @@ export function LabToastHost({ children }: { readonly children: ReactNode }) {
                 {entry.toast.desc !== undefined && <div className={css.toastDesc}>{entry.toast.desc}</div>}
                 {entry.toast.action !== undefined && (
                   <div className={css.toastAction}>
-                    <kit.Button
+                    <Button
                       size="xs"
-                      v="secondary"
+                      variant="secondary"
                       onClick={() => {
                         entry.toast.onAction?.()
                         dismiss(entry.id)
                       }}
                     >
                       {entry.toast.action}
-                    </kit.Button>
+                    </Button>
                   </div>
                 )}
               </div>

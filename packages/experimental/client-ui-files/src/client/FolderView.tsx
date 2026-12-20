@@ -78,30 +78,30 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
         <span className={k('pj-sel')}><SelectMenu<Sort> value={sort} onChange={setSort} size="sm" matchWidth={false} numberKeys ariaLabel={t('sort')} options={[{ id: 'name', label: t('sortName') }, { id: 'mod', label: t('sortModified') }, { id: 'size', label: t('sortSize') }]} /></span>
         <Segmented collapse value={view} onChange={setView} items={[{ id: 'list', label: t('list'), icon: LayoutList }, { id: 'grid', label: t('grid'), icon: Grid2x2 }]} />
         <IconButton icon={Trash2} size="xs" label={t('recentlyDeleted')} onClick={() => setFsState({ dlg: { kind: 'trash', id: '' } })} />
-        <Button size="sm" v="secondary" icon={Upload} disabled={ro} onClick={onUpload}>{t('upload2')}</Button>
-        {canMountFolder && <Button size="sm" v="secondary" icon={FolderOpen} disabled={ro} onClick={() => { void mountFolder() }}>{t('mountFolder')}</Button>}
-        <Button size="sm" v="secondary" icon={FolderPlus} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
-        <Button size="sm" v="secondary" icon={FilePlus2} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
+        <Button size="sm" variant="secondary" icon={<Upload size={16} />} disabled={ro} onClick={onUpload}>{t('upload2')}</Button>
+        {canMountFolder && <Button size="sm" variant="secondary" icon={<FolderOpen size={16} />} disabled={ro} onClick={() => { void mountFolder() }}>{t('mountFolder')}</Button>}
+        <Button size="sm" variant="secondary" icon={<FolderPlus size={16} />} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
+        <Button size="sm" variant="secondary" icon={<FilePlus2 size={16} />} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
       </div>
       {phase === 'loading' ? <div className={k('fl-pad')} aria-busy="true"><SkeletonRows rows={7} avatar delayMs={0} label={t('loading')} /></div>
         : phase === 'error' ? <div className={k('fl-pad')}><ErrorState title={t('cannotReadThisFolder')} desc={t('theFileServiceDidNot')} onRetry={onRetry} retryLabel={t('retry')} /></div>
           : items.length === 0 ? (
             <EmptyState
-              icon={q ? Search : Folder}
+              icon={q ? <Search size={20} /> : <Folder size={20} />}
               title={q ? t('noMatchingFiles') : t('thisFolderIsEmpty')}
-              desc={q ? t('tryAnotherWordOrClear') : t('emptyFolderDesc')}
-              action={q ? <Button onClick={() => setQ('')}>{t('clearFilter')}</Button> : (
+              body={q ? t('tryAnotherWordOrClear') : t('emptyFolderDesc')}
+              action={q ? <Button variant="secondary" onClick={() => setQ('')}>{t('clearFilter')}</Button> : (
                 <div className={k('row gap2')}>
-                  <Button v="primary" icon={FilePlus2} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
-                  <Button v="secondary" icon={FolderPlus} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
-                  {canMountFolder && <Button v="secondary" icon={FolderOpen} disabled={ro} onClick={() => { void mountFolder() }}>{t('mountFolder')}</Button>}
+                  <Button variant="primary" icon={<FilePlus2 size={16} />} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
+                  <Button variant="secondary" icon={<FolderPlus size={16} />} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
+                  {canMountFolder && <Button variant="secondary" icon={<FolderOpen size={16} />} disabled={ro} onClick={() => { void mountFolder() }}>{t('mountFolder')}</Button>}
                 </div>
               )}
             />
           )
             : view === 'list' ? (
               <div className={k('fl-list')} role="list">
-                {chk.length > 0 && !ro && <div className={k('fl-bulk')} role="toolbar" aria-label={t('bulkActions')}><span className={k('t-ui c1 tnum')}>{t('selected', { length: chk.length })}</span><span className={k('grow')} /><Button size="xs" v="secondary" icon={Download} onClick={() => { void downloadSelected() }}>{t('download')}</Button><Button size="xs" v="danger" icon={Trash2} onClick={() => { const ids = [...chk]; setChk([]); void (async () => { for (const id of ids) await deleteNode(id, true); push({ v: 'success', title: t('movedItemsToTrash', { length: ids.length }), action: t('undo'), onAction: () => { void (async () => { for (const id of ids) await restoreNode(id) })() } }) })() }}>{t('moveToTrash')}</Button><IconButton icon={X} size="xs" label={t('clearSelection')} onClick={() => setChk([])} /></div>}
+                {chk.length > 0 && !ro && <div className={k('fl-bulk')} role="toolbar" aria-label={t('bulkActions')}><span className={k('t-ui c1 tnum')}>{t('selected', { length: chk.length })}</span><span className={k('grow')} /><Button size="xs" variant="secondary" icon={<Download size={14} />} onClick={() => { void downloadSelected() }}>{t('download')}</Button><Button size="xs" variant="danger" icon={<Trash2 size={14} />} onClick={() => { const ids = [...chk]; setChk([]); void (async () => { for (const id of ids) await deleteNode(id, true); push({ v: 'success', title: t('movedItemsToTrash', { length: ids.length }), action: t('undo'), onAction: () => { void (async () => { for (const id of ids) await restoreNode(id) })() } }) })() }}>{t('moveToTrash')}</Button><IconButton icon={X} size="xs" label={t('clearSelection')} onClick={() => setChk([])} /></div>}
                 {rerr && <div className={k('fl-tr-err')} role="alert">{rerr}</div>}
                 <div className={k('fl-row fl-head t-caption c3')}><span className={k('grow')}>{t('name')}</span><span className={k('fl-c-mod')}>{t('modified')}</span><span className={k('fl-c-size')}>{t('size')}</span><span style={{ width: 28 }} /></div>
                 {page.map(f => (

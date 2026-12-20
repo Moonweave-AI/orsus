@@ -5,7 +5,7 @@ import {
   IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular, IconGoalOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit,
-  PageHeader, SkeletonRows,
+  PageHeader, SkeletonRows, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -520,7 +520,7 @@ export function Goals({
                 {view.status === 'ready' && (
                   <kit.Dropdown align="end" width={200} label={t('more')}
                     trigger={({ ref, onClick, open, ...aria }) => (
-                      <kit.Button icon={IconEllipsisOutlineRegular} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
+                      <Button variant="secondary" icon={<IconEllipsisOutlineRegular size={16} />} aria-label={t('more')} {...aria} ref={ref} onClick={onClick} aria-expanded={open} />
                     )}>
                     {close => (
                       <button type="button" className={css.menuItem} role="menuitem" onClick={() => { close(); exportCsv() }}>
@@ -530,9 +530,9 @@ export function Goals({
                   </kit.Dropdown>
                 )}
                 {!readOnly && (
-                  <kit.Button v="primary" icon={IconPlusOutlineRegular} kbd="N" onClick={() => { setCreating(true) }}>
+                  <Button variant="primary" icon={<IconPlusOutlineRegular size={16} />} kbd="N" onClick={() => { setCreating(true) }}>
                     {t('newGoal')}
-                  </kit.Button>
+                  </Button>
                 )}
               </>
             )} />
@@ -555,10 +555,10 @@ export function Goals({
 
               <kit.Dropdown align="end" width={220} label={t('filter.label')}
                 trigger={({ ref, onClick, open, ...aria }) => (
-                  <kit.Button v={activeFilterCount > 0 ? 'secondary' : 'ghost'} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>
+                  <Button variant={activeFilterCount > 0 ? 'secondary' : 'ghost'} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>
                     {t('filter.label')}{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
                     <kit.I icon={IconChevronDownOutlineRegular} size={12} />
-                  </kit.Button>
+                  </Button>
                 )}>
                 {close => (
                   <>
@@ -608,7 +608,7 @@ export function Goals({
           )}
 
           {view.status === 'ready' && goals.length === 0 && (
-            <kit.EmptyState icon={IconGoalOutlineRegular} title={t('empty')} desc={t('empty.desc')} />
+            <EmptyState icon={<IconGoalOutlineRegular size={20} />} title={t('empty')} body={t('empty.desc')} />
           )}
 
           {view.status === 'ready' && goals.length > 0 && (
@@ -617,9 +617,9 @@ export function Goals({
               {active.length > 0
                 ? active.map(goal => <Fragment key={goal.id}>{renderRow(goal)}</Fragment>)
                 : done.length === 0 && archived.length === 0 && (
-                  <kit.EmptyState icon={IconSearchOutlineRegular} title={t('emptyFiltered')} desc={t('emptyFiltered.desc')}
+                  <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={t('emptyFiltered')} body={t('emptyFiltered.desc')}
                     action={(
-                      <kit.Button onClick={() => { setFilter('all'); setMine(false); setQuery('') }}>{t('clearFilter')}</kit.Button>
+                      <Button variant="secondary" onClick={() => { setFilter('all'); setMine(false); setQuery('') }}>{t('clearFilter')}</Button>
                     )} />
                 )}
 
@@ -631,7 +631,7 @@ export function Goals({
                       <span>{t('group.done')}</span>
                       <span className={css.tnum}>{done.length}</span>
                     </button>
-                    {!readOnly && <kit.Button size="xs" v="ghost" onClick={archiveDone}>{t('archiveAll')}</kit.Button>}
+                    {!readOnly && <Button size="xs" variant="ghost" onClick={archiveDone}>{t('archiveAll')}</Button>}
                   </div>
                   {doneOpen && done.map(goal => <Fragment key={goal.id}>{renderRow(goal)}</Fragment>)}
                 </>

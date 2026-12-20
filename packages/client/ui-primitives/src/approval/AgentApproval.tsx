@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
-import { Button } from '../kit/Button.tsx'
+import { Button } from '../Button.tsx'
 import { Badge } from '../kit/Badge.tsx'
 import { I } from '../kit/Icon.tsx'
 import { cx } from '../kit/cx.ts'
@@ -46,7 +46,7 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
     <div className={css.apv} data-s="resolved"><div className={css.apvFold}>
       <I icon={done.d === 'allow' ? Check : ShieldAlert} size={14} />
       <span className={cx(css.grow, css.trunc)}>{done.d === 'allow' ? (repeatable && done.scope !== 'once' ? t('allowedByFor', { who: approver, scope: L(done.scope).toLowerCase(), title }) : t('allowedBy', { who: approver, title })) : t('deniedBy', { who: approver, title })}</span>
-      <Button size="xs" v="ghost" icon={Undo2} onClick={() => { setDone(null); onRevoke?.(); push({ v: 'info', title: done.d === 'allow' ? t('allowanceRevoked') : t('denialWithdrawn') }) }}>{done.d === 'allow' && done.scope !== 'once' ? t('revoke') : t('undo')}</Button>
+      <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { setDone(null); onRevoke?.(); push({ v: 'info', title: done.d === 'allow' ? t('allowanceRevoked') : t('denialWithdrawn') }) }}>{done.d === 'allow' && done.scope !== 'once' ? t('revoke') : t('undo')}</Button>
     </div></div>
   )
   const selfTip = self ? t('selfApproval') : undefined
@@ -60,12 +60,12 @@ export function AgentApproval({ actor, title, consequence, why, rows, risk = 'me
       {lock ? <div className={css.apvF}><Lock size={16} strokeWidth={1.5} /><div className={cx(css.col, css.grow)}><span className={cx(css.tUi, css.c1)}>{lock.title}</span><span className={cx(css.tUiReg, css.c2)}>{lock.body}</span></div></div> :
         <div className={css.apvF}>
           <span className={css.apvSplit}>
-            <Button size="sm" v="primary" s={self ? 'disabled' : undefined} title={selfTip} onClick={() =>{  decide('allow') }}><span className={css.kbd}>⌘↵</span>{L('allow')}</Button>
-            {repeatable && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" v="primary" s={self ? 'disabled' : undefined} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
+            <Button size="sm" variant="primary" disabled={self} title={selfTip} onClick={() =>{  decide('allow') }}><span className={css.kbd}>⌘↵</span>{L('allow')}</Button>
+            {repeatable && <Dropdown align="start" width={200} label={t('howLong')} trigger={p => <Button ref={p.ref} size="sm" variant="primary" disabled={self} aria-label={t('howLong')} aria-haspopup="menu" aria-expanded={p['aria-expanded']} onClick={p.onClick}><ChevronDown size={14} /></Button>}>
               {close => (['once', 'session', 'hour', 'always'] as const).map(sc => <button key={sc} type="button" role="menuitem" tabIndex={-1} className={css.menuItem} onClick={() => { close(); decide('allow', sc) }}>{t(sc === 'once' ? 'allowOnce' : sc === 'session' ? 'allowSession' : sc === 'hour' ? 'allowHour' : 'allowAlways')}</button>)}
             </Dropdown>}
           </span>
-          <span className={css.grow} /><Button size="sm" v="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>{t('kbdDeny')}</span>{L('deny')}</Button>
+          <span className={css.grow} /><Button size="sm" variant="ghost" onClick={() =>{  decide('deny') }}><span className={css.kbd}>{t('kbdDeny')}</span>{L('deny')}</Button>
         </div>}
     </div>
   )
@@ -84,5 +84,5 @@ export function ApprovalBanner({ actor, text, itemId }: { actor: Actor; text: st
 export function AgentDone({ actor, text, source, onUndo }: { actor: Actor; text: string; source?: string | undefined; onUndo?: (() => void) | undefined }) {
   const t = useLabT(); const [gone, setGone] = useState(false)
   if (gone) return null
-  return <div className={css.agdone} role="status">{actor.avatar}<span className={cx(css.grow, css.trunc)}>{text}<span className={css.c3}> · {source ?? t('allowedByWorkspacePolicy')}</span></span><Button size="xs" v="ghost" icon={Undo2} onClick={() => { setGone(true); onUndo?.() }}>{t('undo')}</Button></div>
+  return <div className={css.agdone} role="status">{actor.avatar}<span className={cx(css.grow, css.trunc)}>{text}<span className={css.c3}> · {source ?? t('allowedByWorkspacePolicy')}</span></span><Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { setGone(true); onUndo?.() }}>{t('undo')}</Button></div>
 }

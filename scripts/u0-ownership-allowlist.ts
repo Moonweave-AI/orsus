@@ -11,18 +11,6 @@ import type { U0AllowlistEntry } from './verify-u0-ownership.ts'
 /** Legacy U0 findings awaiting removal in their owning Wave 2 / Wave 3 task. */
 export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   {
-    rule: 'U0-G03',
-    key: 'dup-primitive:packages/client/ui-primitives/src/kit/Button.tsx',
-    deleteInTask: 'Z01',
-    reason: 'duplicate Button alongside src/Button.tsx; collapse after kit callers migrate',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'dup-primitive:packages/client/ui-primitives/src/kit/EmptyState.tsx',
-    deleteInTask: 'Z01',
-    reason: 'duplicate EmptyState alongside src/ds/EmptyState.tsx; collapse after kit callers migrate',
-  },
-  {
     rule: 'U0-G06',
     key: 'duplicate-writer:packages/experimental/workspace-work/src/automations.ts',
     deleteInTask: 'Z01',

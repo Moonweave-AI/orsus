@@ -1,12 +1,12 @@
 /** Environment section of the Agents settings: per-agent binding mode and a details dialog for the request. */
 import { useState, type ReactNode } from 'react'
-import { Dialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeKey, CustomizeT } from './locales.ts'
 import type { AutonomyRow, SettingsModel } from './settings-controller.ts'
 import type { EnvironmentMode, EnvironmentPosture, EnvironmentSection } from './types.ts'
 import css from './Settings.module.css'
 
-const { Badge, Button, Field, Input, PersonAvatar, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = kit
+const { Badge, Field, Input, PersonAvatar, Segmented, SelectMenu, SettingCard, SettingItem, SettingSection } = kit
 
 const MODE_KEYS: Readonly<Record<EnvironmentMode | 'none', CustomizeKey>> = {
   none: 'environmentModeNone',
@@ -87,7 +87,7 @@ function DetailsDialog({ t, agent, onClose, onSave }: {
   const save = (): void => { onSave(sectionFromForm(mode, { provider, image, cpus, memoryMiB, gpus, idle, destroy, posture })) }
   return (
     <Dialog title={t('environmentDetailsTitle', { name: agent.name })} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={save}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" onClick={save}>{t('environmentRequestChange')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" onClick={save}>{t('environmentRequestChange')}</Button></>}>
       <div className={css.form}>
         <p className={css.muted}>{t('environmentApprovalHint')}</p>
         <Field label={t('environmentMode')}>
@@ -138,7 +138,7 @@ export function EnvironmentSettingsSection({ t, model, onChange }: EnvironmentSe
                 ? <Badge v="outline">{t(MODE_KEYS[agent.environment?.mode ?? 'none'])}</Badge>
                 : (
                   <>
-                    {agent.environment !== undefined && <Button size="xs" v="ghost" onClick={() => { setDetailsFor(agent.id) }}>{t('environmentDetails')}</Button>}
+                    {agent.environment !== undefined && <Button size="xs" variant="ghost" onClick={() => { setDetailsFor(agent.id) }}>{t('environmentDetails')}</Button>}
                     <SelectMenu
                       ariaLabel={t('environmentFor', { name: agent.name })}
                       value={agent.environment?.mode ?? 'none'}

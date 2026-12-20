@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronLeft, Clock, Copy, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import {
   Dialog, IconCloseOutlineRegular, IconSearchOutlineRegular, Toast, kit,
-  PageHeader, Skeleton,
+  PageHeader, Skeleton, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -14,7 +14,7 @@ import { useOutcomeNotice } from './outcome-notice.ts'
 import css from './Customize.module.css'
 
 const {
-  Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PeekFrame,
+  Badge, Chip, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PeekFrame,
   PersonAvatar, PersonPicker, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Switch, useResizable,
 } = kit
 
@@ -154,10 +154,10 @@ export function AutomationsTab({
     return q === '' || [item.title, item.cadence, ownerName(model, item.owner)].some(text => text.toLowerCase().includes(q.toLowerCase()))
   })
   if (model.automations.length === 0) {
-    return <EmptyState icon={Clock} title={t('noAutomationsYet')} desc={t('automationsEmptyHint')} />
+    return <EmptyState icon={<Clock size={20} />} title={t('noAutomationsYet')} body={t('automationsEmptyHint')} />
   }
   if (list.length === 0) {
-    return <EmptyState icon={Clock} title={q === '' ? t('noMatches') : t('noAutomationsMatch', { q })} desc={t('tryAnotherKeywordOrCreate')} />
+    return <EmptyState icon={<Clock size={20} />} title={q === '' ? t('noMatches') : t('noAutomationsMatch', { q })} body={t('tryAnotherKeywordOrCreate')} />
   }
   return (
     <div className={css.autoGrid} role="table" aria-label={t('automations')}>
@@ -250,13 +250,13 @@ function RunPage({
 }): ReactNode {
   return (
     <>
-      <Button v="ghost" size="sm" icon={ChevronLeft} onClick={onBack}>{t('back')}</Button>
+      <Button variant="ghost" size="sm" icon={<ChevronLeft size={16} />} onClick={onBack}>{t('back')}</Button>
       <h2 className={css.title}>{t('runLog')}</h2>
       {run.status === 'failed' && (
         <div className={css.banner} data-v="danger" role="alert">
           <I icon={AlertTriangle} size={14} />
           <span className={css.grow}>{t('runFailedBanner')}</span>
-          <Button size="xs" onClick={onRunNow}>{t('retry')}</Button>
+          <Button variant="secondary" size="xs" onClick={onRunNow}>{t('retry')}</Button>
         </div>
       )}
       <div className={css.peekCard}>
@@ -310,10 +310,10 @@ export function AutomationPeek({
         <>
           <h2 className={css.title}>{item.title}</h2>
           <div className={css.actions}>
-            <Button size="sm" icon={Play} onClick={onRunNow}>{t('runNow')}</Button>
-            <Button size="sm" icon={item.on ? Pause : Play} onClick={() => { onToggle(!item.on) }}>{item.on ? t('pause') : t('resume')}</Button>
-            <Button size="sm" v="ghost" icon={Pencil} onClick={onEdit}>{t('edit')}</Button>
-            {onDuplicate !== undefined && <Button size="sm" v="ghost" icon={Copy} onClick={onDuplicate}>{t('duplicate')}</Button>}
+            <Button variant="secondary" size="sm" icon={<Play size={16} />} onClick={onRunNow}>{t('runNow')}</Button>
+            <Button variant="secondary" size="sm" icon={item.on ? <Pause size={16} /> : <Play size={16} />} onClick={() => { onToggle(!item.on) }}>{item.on ? t('pause') : t('resume')}</Button>
+            <Button size="sm" variant="ghost" icon={<Pencil size={16} />} onClick={onEdit}>{t('edit')}</Button>
+            {onDuplicate !== undefined && <Button size="sm" variant="ghost" icon={<Copy size={16} />} onClick={onDuplicate}>{t('duplicate')}</Button>}
           </div>
           <div className={css.peekCard}>
             <div className={css.props}>
@@ -351,7 +351,7 @@ export function AutomationPeek({
               </div>
             )}
           </div>
-          <div className={css.foot}><Button v="danger" size="sm" icon={Trash2} onClick={onDelete}>{t('delete')}</Button></div>
+          <div className={css.foot}><Button variant="danger" size="sm" icon={<Trash2 size={16} />} onClick={onDelete}>{t('delete')}</Button></div>
         </>
       )}
     </PeekFrame>
@@ -559,7 +559,7 @@ export function AutomationEditor({
 
   return (
     <Dialog title={item === undefined ? t('newAutomation') : t('editAutomation')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={save}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={item === undefined ? t('create') : t('save')} disabled={!valid} onClick={save}>{item === undefined ? t('create') : t('save')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={item === undefined ? t('create') : t('save')} disabled={!valid} onClick={save}>{item === undefined ? t('create') : t('save')}</Button></>}>
       <div className={css.form}>
         {submitError !== null && (
           <div className={css.banner} data-v="danger" role="alert">
@@ -686,7 +686,7 @@ export function AutomationEditor({
               <div className={css.cardBlock}>
                 <div className={css.channelUrl}>
                   <code>{t('autoWebhookPostEndpoint', { url: webhookEndpoint })}</code>
-                  <Button size="xs" v="ghost" icon={Copy} onClick={() => {
+                  <Button size="xs" variant="ghost" icon={<Copy size={14} />} onClick={() => {
                     const clip = typeof navigator !== 'undefined' ? (navigator as { readonly clipboard?: Clipboard }).clipboard : undefined
                     if (clip !== undefined) void clip.writeText(webhookEndpoint)
                     setCopiedWebhook(true)
@@ -890,11 +890,11 @@ export function AutomationsPage({ t, useModel, commands }: AutomationsPageProps)
     <div className={css.headActions}>
       {model.automations.length > 0 && (
         <Menu
-          trigger={triggerProps => <Button {...triggerProps} v="ghost" size="sm" icon={MoreHorizontal} aria-label={t('moreActions')} />}
+          trigger={triggerProps => <Button {...triggerProps} variant="ghost" size="sm" icon={<MoreHorizontal size={16} />} aria-label={t('moreActions')} />}
           items={moreItems}
         />
       )}
-      <Button v="primary" icon={Plus} kbd="N" aria-label={t('newAutomation')} onClick={() => { setDialog({ kind: 'edit' }) }}>{t('newAutomation')}</Button>
+      <Button variant="primary" icon={<Plus size={16} />} kbd="N" aria-label={t('newAutomation')} onClick={() => { setDialog({ kind: 'edit' }) }}>{t('newAutomation')}</Button>
     </div>
   )
   let body: ReactNode
@@ -989,7 +989,7 @@ export function AutomationsPage({ t, useModel, commands }: AutomationsPageProps)
       )}
       {dialog?.kind === 'delete' && (
         <Dialog title={t('deleteAutomation', { name: dialog.item.title })} size="sm" closeLabel={t('close')} onClose={() => { setDialog(null) }}
-          footer={<><Button v="ghost" onClick={() => { setDialog(null) }}>{t('cancel')}</Button><Button v="danger" onClick={() => { const { item } = dialog; setDialog(null); setSel(''); void run(commands.deleteAutomationItem(item.kind, item.id), t('automationDeleted')) }}>{t('delete')}</Button></>}>
+          footer={<><Button variant="ghost" onClick={() => { setDialog(null) }}>{t('cancel')}</Button><Button variant="danger" onClick={() => { const { item } = dialog; setDialog(null); setSel(''); void run(commands.deleteAutomationItem(item.kind, item.id), t('automationDeleted')) }}>{t('delete')}</Button></>}>
           <ul className={css.cons}><li>{t('deleteAutomationConfirm')}</li></ul>
         </Dialog>
       )}

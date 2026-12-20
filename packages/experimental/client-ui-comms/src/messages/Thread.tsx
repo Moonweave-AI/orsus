@@ -957,7 +957,7 @@ export function ThreadComposer({
           <div className={css.runRow}>
             <span className={css.dot} data-v="info" />
             <span className={css.grow}>{t('workingSummary', { n: activeHandoffs.length })}</span>
-            {onStopAll !== undefined && <Button size="xs" v="ghost" onClick={onStopAll}>{t('stopAll')}</Button>}
+            {onStopAll !== undefined && <Button size="xs" variant="ghost" onClick={onStopAll}>{t('stopAll')}</Button>}
           </div>
         )}
         <WaveActivityCapsule
@@ -970,7 +970,7 @@ export function ThreadComposer({
         {outsider !== undefined && onInvite !== undefined && (
           <div className={css.outsiderBar}>
             <span className={css.grow}>{t('outsiderNotice', { name: outsider.name })}</span>
-            <Button size="xs" v="primary" onClick={() => {
+            <Button size="xs" variant="primary" onClick={() => {
               void Promise.resolve(onInvite(outsider.id)).then((outcome) => {
                 if (outcome === undefined || outcome.ok) send()
                 else setError(failureText(t, outcome))
@@ -1173,7 +1173,7 @@ export function ErrorBar({ t, onRetry }: ErrorBarProps) {
     <div className={`${css.notice} ${css.bar}`} data-v="danger" role="alert">
       <IconWarningTriangleOutlineRegular size={16} />
       <span className={css.grow}>{t('couldNotRefreshShowingWhat')}</span>
-      <Button size="xs" icon={IconRefreshOutlineRegular} onClick={onRetry}>{t('retry')}</Button>
+      <Button variant="secondary" size="xs" icon={<IconRefreshOutlineRegular size={14} />} onClick={onRetry}>{t('retry')}</Button>
     </div>
   )
 }

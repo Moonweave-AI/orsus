@@ -3,14 +3,14 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Copy, ExternalLink, Play, Square, Trash2, TriangleAlert } from 'lucide-react'
-import { QuietField, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { QuietField, SettingsDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { fmtHour } from './CalendarView.tsx'
 import { discardLabels } from './Flows.tsx'
 import { StatusIcon, Who } from './parts.tsx'
 import { actions, displayBlockTitle, storeResultError, useDo, useFmtDate, useL, useName, usePersonOf, useT, useWork, type Block, type Result, type Task } from './model.tsx'
 import css from './projects.module.css'
 
-const { Button, IconButton, Segmented, Picker, SelectMenu, SettingRow, cx } = kit
+const { IconButton, Segmented, Picker, SelectMenu, SettingRow, cx } = kit
 const KINDS = ['focus', 'meeting', 'run'] as const
 
 /** Props of {@link BlockDialog}. */
@@ -95,7 +95,7 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
     <Picker<string> value={[b.task ?? 'none']} onChange={(v) => { const next = v[0]; setB({ ...(next === undefined || next === 'none' ? { task: undefined } : { task: next }) }) }} searchable ariaLabel={t('cal.linkedTask')} width={320} searchPlaceholder={t('cal.searchTasks')}
       options={[{ id: 'none', label: t('cal.noLinkedTask') }, ...open.slice(0, 40).map(x => ({ id: x.id, label: l(x.title), sub: x.id, art: <StatusIcon status={x.status} size={14} /> }))]}
       trigger={({ ref, onClick, open: isOpen }) => (
-        <Button ref={ref} v="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick} style={{ maxWidth: 260 }}>
+        <Button ref={ref} variant="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick} style={{ maxWidth: 260 }}>
           {linked === undefined ? t('cal.noLinkedTask') : <><StatusIcon status={linked.status} size={14} /><span className={css['trunc']}>{l(linked.title)}</span></>}
         </Button>
       )} />
@@ -175,20 +175,20 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
       dirty={dirty && !history} discard={discardLabels(t)}
       footer={(
         <>
-          {onDelete !== undefined && !history && <Button v="danger-text" icon={Trash2} onClick={() => { onDelete(); onClose() }}>{b.repeat === undefined ? t('cal.delete') : t('cal.deleteSeries')}</Button>}
-          {onDuplicate !== undefined && !isNew && !history && <Button v="ghost" icon={Copy} onClick={() => { onDuplicate(b); onClose() }}>{t('cal.duplicateToNextDay')}</Button>}
+          {onDelete !== undefined && !history && <Button variant="danger-text" icon={<Trash2 size={16} />} onClick={() => { onDelete(); onClose() }}>{b.repeat === undefined ? t('cal.delete') : t('cal.deleteSeries')}</Button>}
+          {onDuplicate !== undefined && !isNew && !history && <Button variant="ghost" icon={<Copy size={16} />} onClick={() => { onDuplicate(b); onClose() }}>{t('cal.duplicateToNextDay')}</Button>}
           <span className={css['grow']} />
-          {onOpenTask !== undefined && <Button v="ghost" icon={ExternalLink} onClick={() => { onOpenTask(); onClose() }}>{t('cal.openTask')}</Button>}
+          {onOpenTask !== undefined && <Button variant="ghost" icon={<ExternalLink size={16} />} onClick={() => { onOpenTask(); onClose() }}>{t('cal.openTask')}</Button>}
           {b.kind === 'run' && !history && work.openTaskSession !== undefined && (
             blockSessionId !== undefined
-              ? <Button v="secondary" icon={ExternalLink} disabled={saving} onClick={() => { openBlockSession(); onClose() }}>{linkedSessionTitle !== undefined ? `${t('cal.openSession')} · ${linkedSessionTitle}` : t('cal.openLinkedSession')}</Button>
-              : <Button v="secondary" icon={Play} disabled={saving} onClick={runNowAndOpen}>{t('cal.runNowAndOpenSession')}</Button>
+              ? <Button variant="secondary" icon={<ExternalLink size={16} />} disabled={saving} onClick={() => { openBlockSession(); onClose() }}>{linkedSessionTitle !== undefined ? `${t('cal.openSession')} · ${linkedSessionTitle}` : t('cal.openLinkedSession')}</Button>
+              : <Button variant="secondary" icon={<Play size={16} />} disabled={saving} onClick={runNowAndOpen}>{t('cal.runNowAndOpenSession')}</Button>
           )}
           {b.kind === 'run' && history && blockSessionId !== undefined && work.openTaskSession !== undefined && (
-            <Button v="primary" icon={ExternalLink} onClick={() => { openBlockSession(); onClose() }}>{linkedSessionTitle !== undefined ? `${t('cal.openSession')} · ${linkedSessionTitle}` : t('cal.openSession')}</Button>
+            <Button variant="primary" icon={<ExternalLink size={16} />} onClick={() => { openBlockSession(); onClose() }}>{linkedSessionTitle !== undefined ? `${t('cal.openSession')} · ${linkedSessionTitle}` : t('cal.openSession')}</Button>
           )}
-          <Button v="ghost" onClick={onClose}>{history ? t('cal.close') : t('cal.cancel')}</Button>
-          {!history && <Button v="primary" disabled={saving} onClick={save}>{changed !== undefined ? t('cal.saveAnyway') : t('cal.save')}</Button>}
+          <Button variant="ghost" onClick={onClose}>{history ? t('cal.close') : t('cal.cancel')}</Button>
+          {!history && <Button variant="primary" disabled={saving} onClick={save}>{changed !== undefined ? t('cal.saveAnyway') : t('cal.save')}</Button>}
         </>
       )}>
       <div className={css['pj-dialogForm']}>
@@ -198,10 +198,10 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
         {history && (
           <div className={css['banner']} data-v="info" role="status"><Play size={16} />{b.state === 'running' ? t('cal.isRunningNowThisBlock', { p1: nm(agent) }) : t('cal.thisRecordsAFinishedRun')}<span className={css['grow']} />
             {b.state === 'running' && b.run !== undefined && (
-              <Button size="xs" v="ghost" icon={Square} onClick={() => { void dx.act(() => actions.stopRun({ id: b.run }), { ok: t('runStoppedToast'), onOk: onClose }) }}>{t('cal.stopRun')}</Button>
+              <Button size="xs" variant="ghost" icon={<Square size={14} />} onClick={() => { void dx.act(() => actions.stopRun({ id: b.run }), { ok: t('runStoppedToast'), onOk: onClose }) }}>{t('cal.stopRun')}</Button>
             )}
             {work.openTaskSession !== undefined && (
-              <Button size="xs" v="ghost" icon={ExternalLink} onClick={() => { openBlockSession(); onClose() }}>{t('cal.openLinkedSession')}</Button>
+              <Button size="xs" variant="ghost" icon={<ExternalLink size={14} />} onClick={() => { openBlockSession(); onClose() }}>{t('cal.openLinkedSession')}</Button>
             )}
           </div>
         )}
@@ -223,7 +223,7 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
               ariaLabel={t('cal.agent')}
               width={240}
               disabled={history}
-              trigger={({ ref, onClick, open: isOpen }) => <Button ref={ref} v="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick}><Who id={b.who} size={16} />{nm(personOf(b.who))}</Button>}
+              trigger={({ ref, onClick, open: isOpen }) => <Button ref={ref} variant="ghost" size="sm" disabled={history} aria-expanded={isOpen} onClick={onClick}><Who id={b.who} size={16} />{nm(personOf(b.who))}</Button>}
             />
           )} />
         )}
@@ -231,7 +231,7 @@ export function BlockDialog({ block, others, tasks, onSave, onDelete, onDuplicat
         {b.kind === 'run' && linkedSessionTitle !== undefined && (
           <SettingRow label={t('cal.openLinkedSession')} control={(
             work.openTaskSession !== undefined
-              ? <Button v="ghost" size="sm" icon={ExternalLink} onClick={() => { openBlockSession(); onClose() }} style={{ maxWidth: 260 }}><span className={css['trunc']}>{linkedSessionTitle}</span></Button>
+              ? <Button variant="ghost" size="sm" icon={<ExternalLink size={16} />} onClick={() => { openBlockSession(); onClose() }} style={{ maxWidth: 260 }}><span className={css['trunc']}>{linkedSessionTitle}</span></Button>
               : <span className={cx(css['t-ui-reg'], css['c1'], css['trunc'])} style={{ maxWidth: 260 }}>{linkedSessionTitle}</span>
           )} />
         )}

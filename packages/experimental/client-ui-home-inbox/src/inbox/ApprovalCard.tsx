@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf } from '@moonweaveai/orsus-client-ui-approval/client'
-import { EntityRichText, kit, IconChevronDownOutlineRegular, IconShieldOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, kit, IconChevronDownOutlineRegular, IconShieldOutlineRegular, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
 import { RISK_TONE, riskLabel, riskOf, scopeLabel, scopesOf, type AllowScope, type InboxTranslate } from './model.ts'
 import type { ApprovalCards } from './approval-cards.ts'
@@ -94,28 +94,28 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
       )}
       <div className={css.apvFoot}>
         <span className={css.apvSplit}>
-          <kit.Button size="sm" v="primary" kbd="⌘↵" {...(busy ? { s: 'disabled' as const } : {})}
+          <Button size="sm" variant="primary" kbd="⌘↵" disabled={busy}
             onClick={() => { onAllow(defaultScope) }}>
             {item.repeatable ? t('allowSession') : t('allow')}
-          </kit.Button>
+          </Button>
           {item.repeatable && (
             <kit.Dropdown
               align="start"
               width={212}
               label={t('howLong')}
               trigger={p => (
-                <kit.Button
+                <Button
                   ref={p.ref}
                   size="sm"
-                  v="primary"
+                  variant="primary"
                   aria-label={t('howLong')}
                   aria-haspopup="menu"
                   aria-expanded={p['aria-expanded']}
-                  {...(busy ? { s: 'disabled' as const } : {})}
+                  disabled={busy}
                   onClick={p.onClick}
                 >
                   <IconChevronDownOutlineRegular size={14} />
-                </kit.Button>
+                </Button>
               )}
             >
               {close => scopes.map(sc => (
@@ -133,14 +133,14 @@ export function ApprovalCard({ item, agent, t, busy, globalKeys = true, onAllow,
           )}
         </span>
         {item.repeatable && (
-          <kit.Button size="sm" v="secondary" {...(busy ? { s: 'disabled' as const } : {})}
+          <Button size="sm" variant="secondary" disabled={busy}
             onClick={() => { onAllow('always') }}>
             {t('alwaysAllow')}
-          </kit.Button>
+          </Button>
         )}
         <span className={css.grow} />
-        <kit.Button size="sm" v="ghost" kbd="D" {...(busy ? { s: 'disabled' as const } : {})}
-          onClick={onDeny}>{t('deny')}</kit.Button>
+        <Button size="sm" variant="ghost" kbd="D" disabled={busy}
+          onClick={onDeny}>{t('deny')}</Button>
       </div>
     </div>
   )

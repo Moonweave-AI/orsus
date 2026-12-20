@@ -1,6 +1,6 @@
 /** Agent profile: transactional draft editor for overview, permission mode, duties, and activity. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Dialog, IconTrashOutlineRegular, SettingsDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, IconTrashOutlineRegular, SettingsDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { Activity } from './Activity.tsx'
 import {
   PurgeDialog,
@@ -17,7 +17,7 @@ import type { AgentEnvironment, AllowanceEntity, Duty, PersonEntity, RoleEntity,
 import css from './Org.module.css'
 
 const {
-  AgentAvatarPicker, Button, IconButton, PersonAvatar, SelectMenu,
+  AgentAvatarPicker, IconButton, PersonAvatar, SelectMenu,
   SettingCard, SettingItem, SettingRow, Switch, TextField,
 } = kit
 
@@ -425,19 +425,19 @@ export function AgentProfile({
               <SettingItem
                 label={t('profile.danger.restore')}
                 description={t('profile.danger.restoreDesc')}
-                control={<Button size="sm" v="secondary" disabled={saving} onClick={triggerRestore}>{t('profile.danger.restore')}</Button>}
+                control={<Button size="sm" variant="secondary" disabled={saving} onClick={triggerRestore}>{t('profile.danger.restore')}</Button>}
               />
             ) : (
               <SettingItem
                 label={t('profile.danger.deactivate')}
                 description={t('profile.danger.deactivateDesc')}
-                control={<Button size="sm" v="secondary" disabled={saving} onClick={triggerRetire}>{t('profile.danger.deactivate')}</Button>}
+                control={<Button size="sm" variant="secondary" disabled={saving} onClick={triggerRetire}>{t('profile.danger.deactivate')}</Button>}
               />
             )}
             <SettingItem
               label={t('profile.danger.delete')}
               description={t('profile.danger.deleteDesc')}
-              control={<Button size="sm" v="danger" disabled={saving} onClick={triggerPurge}>{t('profile.danger.delete')}</Button>}
+              control={<Button size="sm" variant="danger" disabled={saving} onClick={triggerPurge}>{t('profile.danger.delete')}</Button>}
             />
           </SettingCard>
         </section>
@@ -472,7 +472,7 @@ export function AgentProfile({
               {t('profile.autonomy.inherit', { mode: t(`autonomy.${inheritedAutonomy}`) })}
             </span>
           ) : (
-            <Button size="xs" v="ghost" onClick={() => { setDraft(prev => ({ ...prev, autonomy: null })); setErrorText(null) }}>
+            <Button size="xs" variant="ghost" onClick={() => { setDraft(prev => ({ ...prev, autonomy: null })); setErrorText(null) }}>
               {t('profile.autonomy.resetDefault')}
             </Button>
           )}
@@ -497,7 +497,7 @@ export function AgentProfile({
           </SettingCard>
           {draft.environment !== null && (
             <div className={css.line}>
-              <Button size="xs" v="ghost" onClick={() => { setDraft(prev => ({ ...prev, environment: null })); setErrorText(null) }}>
+              <Button size="xs" variant="ghost" onClick={() => { setDraft(prev => ({ ...prev, environment: null })); setErrorText(null) }}>
                 {t('profile.env.default')}
               </Button>
             </div>
@@ -517,7 +517,7 @@ export function AgentProfile({
                   control={(
                     <Button
                       size="xs"
-                      v="ghost"
+                      variant="ghost"
                       disabled={revokingId === item.id}
                       onClick={() => {
                         setRevokingId(item.id)
@@ -605,11 +605,11 @@ export function AgentProfile({
       </span>
       <span className={css.profileFootBtns}>
         {isDirty && (
-          <Button size="sm" v="ghost" disabled={saving} onClick={discardDraft}>
+          <Button size="sm" variant="ghost" disabled={saving} onClick={discardDraft}>
             {t('profile.reset')}
           </Button>
         )}
-        <Button size="sm" v="primary" disabled={!isDirty || saving} onClick={() => { void commitSave() }}>
+        <Button size="sm" variant="primary" disabled={!isDirty || saving} onClick={() => { void commitSave() }}>
           {t('profile.save')}
         </Button>
       </span>
@@ -638,17 +638,17 @@ export function AgentProfile({
           onClose={() => { setConfirmDiscard(false) }}
           footer={(
             <>
-              <Button v="ghost" disabled={saving} onClick={() => { setConfirmDiscard(false) }}>
+              <Button variant="ghost" disabled={saving} onClick={() => { setConfirmDiscard(false) }}>
                 {t('profile.discard.cancel')}
               </Button>
-              <Button v="danger" disabled={saving} onClick={() => {
+              <Button variant="danger" disabled={saving} onClick={() => {
                 setConfirmDiscard(false)
                 discardDraft()
                 onClose()
               }}>
                 {t('profile.discard.confirm')}
               </Button>
-              <Button v="primary" disabled={saving} onClick={() => {
+              <Button variant="primary" disabled={saving} onClick={() => {
                 setConfirmDiscard(false)
                 void commitSave().then((ok) => { if (ok) onClose() })
               }}>
@@ -711,7 +711,7 @@ function NewDuty({ t, onAdd }: { readonly t: PeopleT; readonly onAdd: (text: str
         <TextField value={text} onChange={setText} placeholder={t('duty.placeholder')} />
       </div>
       <SelectMenu<(typeof CADENCES)[number]> quiet value={cadence} ariaLabel={t('duties')} options={CADENCES.map(id => ({ id, label: t(`cadence.${id}`) }))} onChange={setCadence} />
-      <Button size="sm" disabled={text.trim() === ''} onClick={() => { onAdd(text.trim(), cadence); setText('') }}>{t('duty.add')}</Button>
+      <Button variant="secondary" size="sm" disabled={text.trim() === ''} onClick={() => { onAdd(text.trim(), cadence); setText('') }}>{t('duty.add')}</Button>
     </div>
   )
 }

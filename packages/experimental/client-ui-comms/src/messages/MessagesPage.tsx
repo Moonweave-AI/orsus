@@ -441,9 +441,9 @@ export function MessagesPage({
     return (
       <div className={css.ms}>
         <div className={css.msFill}>
-          <EmptyState icon={IconMessagesOutlineRegular} title={t('noConversationsYet')}
-            desc={t('agentsLineUpHereLike')}
-            action={<Button v="primary" icon={IconNewChatOutlineRegular} onClick={() => { setSheet(true) }}>{t('newMessage')}</Button>} />
+          <EmptyState icon={<IconMessagesOutlineRegular size={20} />} title={t('noConversationsYet')}
+            body={t('agentsLineUpHereLike')}
+            action={<Button variant="primary" icon={<IconNewChatOutlineRegular size={16} />} onClick={() => { setSheet(true) }}>{t('newMessage')}</Button>} />
         </div>
         {sheetNode}
       </div>

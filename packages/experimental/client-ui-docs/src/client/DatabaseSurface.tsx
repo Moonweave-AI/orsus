@@ -15,7 +15,7 @@ import {
   GanttChart, Gauge, Hash, Layers, LayoutGrid, Link2, List, ListFilter, MoreHorizontal, Newspaper, Paperclip, Pencil,
   PieChart, Plus, Rows3, Search, Sigma, Table2, Tags, Trash2, TrendingUp, Type, Upload, User, X,
 } from 'lucide-react'
-import { ConfirmDialog, Dialog, EntityRichText, MenuSurface, QuietArea, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, EntityRichText, MenuSurface, QuietArea, QuietField, kit, Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import { serializeDbView, type DocsController, type Outcome } from './controller.ts'
 import { ChartDbView, DashboardDbView, FeedDbView, FormDbView, ListDbView, TimelineDbView } from './DatabaseViews.tsx'
@@ -30,7 +30,7 @@ import type {
 import css from './Docs.module.css'
 
 const {
-  Badge, Button, Check, EmptyState, I, IconButton, InlineProperty, InlineText, Menu, OverlayPanel,
+  Badge, Check, I, IconButton, InlineProperty, InlineText, Menu, OverlayPanel,
   PersonAvatar, PersonPicker, Picker, Popover, PropertyGrid, PropertyRow, SelectMenu, useIndicator,
 } = kit
 
@@ -1261,7 +1261,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             matchWidth={false}
             onChange={(next) => { void patchValue(row.id, col.id, next[0] ?? null) }}
             footer={val === '' ? undefined : (
-              <Button v="ghost" size="xs" onClick={() => { void patchValue(row.id, col.id, null) }}>
+              <Button variant="ghost" size="xs" onClick={() => { void patchValue(row.id, col.id, null) }}>
                 {t('db.clearValue')}
               </Button>
             )}
@@ -1396,7 +1396,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         )}
       </PropertyGrid>
       <div>
-        <Button v="ghost" size="xs" icon={Plus} onClick={openAddProp}>{t('db.addProperty')}</Button>
+        <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={openAddProp}>{t('db.addProperty')}</Button>
       </div>
       <div className={css.hrSoft} />
       <InlineText
@@ -1420,8 +1420,8 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           closeLabel={t('close')}
           footer={
             <>
-              <Button v="ghost" onClick={() => { setAddPropOpen(false) }}>{t('cancel')}</Button>
-              <Button v="primary" disabled={newPropName.trim() === ''} onClick={commitAddProp}>{t('db.propAddAction')}</Button>
+              <Button variant="ghost" onClick={() => { setAddPropOpen(false) }}>{t('cancel')}</Button>
+              <Button variant="primary" disabled={newPropName.trim() === ''} onClick={commitAddProp}>{t('db.propAddAction')}</Button>
             </>
           }
         >
@@ -1471,8 +1471,8 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           closeLabel={t('close')}
           footer={
             <>
-              <Button v="ghost" onClick={() => { setRenamingProp(null) }}>{t('cancel')}</Button>
-              <Button v="primary" disabled={renamingProp.name.trim() === ''} onClick={commitRenameProp}>{t('db.propSaveAction')}</Button>
+              <Button variant="ghost" onClick={() => { setRenamingProp(null) }}>{t('cancel')}</Button>
+              <Button variant="primary" disabled={renamingProp.name.trim() === ''} onClick={commitRenameProp}>{t('db.propSaveAction')}</Button>
             </>
           }
         >
@@ -1638,7 +1638,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             <strong className={css.name}>{doc.title}</strong>
           </span>
           <span className={css.grow} />
-          <Button v="ghost" size="xs" icon={ExternalLink} onClick={() => { onOpenDoc(doc.id) }}>
+          <Button variant="ghost" size="xs" icon={<ExternalLink size={14} />} onClick={() => { onOpenDoc(doc.id) }}>
             {t('db.openSource')}
           </Button>
         </div>
@@ -1722,9 +1722,9 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         {/* Filter Builder Popover */}
         <Button
           ref={filterBtnRef}
-          v="ghost"
+          variant="ghost"
           size="sm"
-          icon={ListFilter}
+          icon={<ListFilter size={16} />}
           aria-expanded={filterOpen}
           onClick={() => { setFilterOpen(v => !v) }}
         >
@@ -1803,7 +1803,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                 )
               })}
               <div className={css.dbRuleFoot}>
-                <Button v="ghost" size="xs" icon={Plus} onClick={addFilterRule}>{t('db.addFilter')}</Button>
+                <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={addFilterRule}>{t('db.addFilter')}</Button>
                 {activeFilters.length > 1 && (
                   <select
                     className={css.dbChartSelect}
@@ -1817,7 +1817,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                 )}
                 <span className={css.grow} />
                 {nFilters > 0 && (
-                  <Button v="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ filters: [] }) }}>{t('db.clearFilters')}</Button>
+                  <Button variant="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ filters: [] }) }}>{t('db.clearFilters')}</Button>
                 )}
               </div>
             </div>
@@ -1827,9 +1827,9 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         {/* Multi-Column Sort Builder Popover */}
         <Button
           ref={sortBtnRef}
-          v="ghost"
+          variant="ghost"
           size="sm"
-          icon={ArrowUpDown}
+          icon={<ArrowUpDown size={16} />}
           aria-expanded={sortOpen}
           onClick={() => { setSortOpen(v => !v) }}
         >
@@ -1863,10 +1863,10 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                 </div>
               ))}
               <div className={css.dbRuleFoot}>
-                <Button v="ghost" size="xs" icon={Plus} onClick={addSortRule}>{t('db.addSort')}</Button>
+                <Button variant="ghost" size="xs" icon={<Plus size={14} />} onClick={addSortRule}>{t('db.addSort')}</Button>
                 <span className={css.grow} />
                 {nSorts > 0 && (
-                  <Button v="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ sorts: [] }) }}>{t('db.clearSort')}</Button>
+                  <Button variant="ghost" size="xs" onClick={() => { updateCurrentViewConfig({ sorts: [] }) }}>{t('db.clearSort')}</Button>
                 )}
               </div>
             </div>
@@ -1877,7 +1877,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           <Menu
             align="end"
             label={t('db.groupBy')}
-            trigger={p => <Button ref={p.ref} v="ghost" size="sm" icon={Layers} onClick={p.onClick}>{t('db.groupBy')}</Button>}
+            trigger={p => <Button ref={p.ref} variant="ghost" size="sm" icon={<Layers size={16} />} onClick={p.onClick}>{t('db.groupBy')}</Button>}
             items={groupableOptions.map(opt => ({
               id: `grp-${opt.id}`,
               label: opt.label,
@@ -1904,7 +1904,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
         <Menu
           align="end"
           label={t('db.properties')}
-          trigger={p => <Button ref={p.ref} v="ghost" size="sm" icon={Eye} onClick={p.onClick}>{t('db.properties')}</Button>}
+          trigger={p => <Button ref={p.ref} variant="ghost" size="sm" icon={<Eye size={16} />} onClick={p.onClick}>{t('db.properties')}</Button>}
           items={[
             ...schema.map((col) => {
               const isVisible = col.show && !activeHiddenSet.has(col.id)
@@ -1957,7 +1957,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           />
         )}
 
-        <Button v="primary" size="sm" icon={Plus} onClick={() => { void addRow() }}>{t('db.new')}</Button>
+        <Button variant="primary" size="sm" icon={<Plus size={16} />} onClick={() => { void addRow() }}>{t('db.new')}</Button>
       </div>
 
       <div className={css.dbBody}>
@@ -1968,7 +1968,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
             <Menu
               align="end"
               label={t('db.setStatus')}
-              trigger={p => <Button ref={p.ref} v="secondary" size="sm" onClick={p.onClick}>{t('db.setStatus')}</Button>}
+              trigger={p => <Button ref={p.ref} variant="secondary" size="sm" onClick={p.onClick}>{t('db.setStatus')}</Button>}
               items={STATUS_LIST.map(s => ({
                 id: s,
                 label: t(`db.status.${s}`),
@@ -1985,33 +1985,33 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
               align="end"
               onChange={(nextOwner) => { for (const id of checked) void patchRow(id, { owner: nextOwner ?? '' }) }}
               trigger={tp => (
-                <Button ref={tp.ref} v="secondary" size="sm" onClick={tp.onClick}>{t('db.setOwner')}</Button>
+                <Button ref={tp.ref} variant="secondary" size="sm" onClick={tp.onClick}>{t('db.setOwner')}</Button>
               )}
             />
-            <Button v="secondary" size="sm" icon={Download} onClick={() => { exportCsv(rows.filter(r => checked.includes(r.id))) }}>{t('db.exportSelected')}</Button>
-            <Button v="ghost" size="sm" icon={Trash2} onClick={() => { setDeletingRows(checked) }}>{t('db.delete')}</Button>
+            <Button variant="secondary" size="sm" icon={<Download size={16} />} onClick={() => { exportCsv(rows.filter(r => checked.includes(r.id))) }}>{t('db.exportSelected')}</Button>
+            <Button variant="ghost" size="sm" icon={<Trash2 size={16} />} onClick={() => { setDeletingRows(checked) }}>{t('db.delete')}</Button>
             <IconButton icon={X} size="xs" label={t('db.clearSelection')} onClick={() => { setChecked([]) }} />
           </div>
         )}
 
         {rows.length === 0 && showEmptyWhenNoRows ? (
           <EmptyState
-            icon={Table2}
+            icon={<Table2 size={20} />}
             title={t('db.noRowsTitle')}
-            desc={t('db.noRowsDesc')}
+            body={t('db.noRowsDesc')}
             action={
               <span className={css.row}>
-                <Button v="primary" icon={Plus} onClick={() => { void addRow() }}>{t('db.newRow')}</Button>
-                <Button v="secondary" icon={Upload} onClick={openImportDialog}>{t('db.importCsv')}</Button>
+                <Button variant="primary" icon={<Plus size={16} />} onClick={() => { void addRow() }}>{t('db.newRow')}</Button>
+                <Button variant="secondary" icon={<Upload size={16} />} onClick={openImportDialog}>{t('db.importCsv')}</Button>
               </span>
             }
           />
         ) : shown.length === 0 && showEmptyWhenNoRows ? (
           <EmptyState
-            icon={ListFilter}
+            icon={<ListFilter size={20} />}
             title={t('db.noMatchTitle')}
-            desc={t('db.noMatchDesc', { count: rows.length })}
-            action={<Button v="secondary" onClick={() => { updateCurrentViewConfig({ filters: [] }); setQuery('') }}>{t('db.clearFilters')}</Button>}
+            body={t('db.noMatchDesc', { count: rows.length })}
+            action={<Button variant="secondary" onClick={() => { updateCurrentViewConfig({ filters: [] }); setQuery('') }}>{t('db.clearFilters')}</Button>}
           />
         ) : (
           <>
@@ -2305,7 +2305,7 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
                     {new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(calFirst)}
                   </span>
                   <IconButton icon={ChevronLeft} size="xs" label={t('db.prevMonth')} onClick={() => { setCalMonthOffset(m => m - 1) }} />
-                  <Button v="ghost" size="xs" onClick={() => { setCalMonthOffset(0) }}>{t('db.today')}</Button>
+                  <Button variant="ghost" size="xs" onClick={() => { setCalMonthOffset(0) }}>{t('db.today')}</Button>
                   <IconButton icon={ChevronRight} size="xs" label={t('db.nextMonth')} onClick={() => { setCalMonthOffset(m => m + 1) }} />
                 </div>
                 <div className={css.dbCalGrid}>
@@ -2407,8 +2407,8 @@ export function DatabaseSurface(props: DatabaseSurfaceProps): ReactNode {
           closeLabel={t('close')}
           footer={
             <>
-              <Button v="ghost" onClick={() => { setImportOpen(false) }}>{t('cancel')}</Button>
-              <Button v="primary" icon={Upload} onClick={() => { void importCsv() }}>{t('db.csvImportAction')}</Button>
+              <Button variant="ghost" onClick={() => { setImportOpen(false) }}>{t('cancel')}</Button>
+              <Button variant="primary" icon={<Upload size={16} />} onClick={() => { void importCsv() }}>{t('db.csvImportAction')}</Button>
             </>
           }
         >

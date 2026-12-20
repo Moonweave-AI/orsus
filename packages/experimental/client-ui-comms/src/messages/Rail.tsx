@@ -95,7 +95,7 @@ export function Rail(props: RailProps) {
         <h1>{t('messages')}</h1>
         {collapsed
           ? <IconButton icon={IconNewChatOutlineRegular} label={t('new')} onClick={onNew} />
-          : <Button size="sm" icon={IconNewChatOutlineRegular} kbd="⌘N" onClick={onNew}>{t('new')}</Button>}
+          : <Button variant="secondary" size="sm" icon={<IconNewChatOutlineRegular size={16} />} kbd="⌘N" onClick={onNew}>{t('new')}</Button>}
       </div>
       <div className={`${css.field} ${css.search}`}>
         <IconSearchOutlineRegular size={14} />
@@ -132,7 +132,7 @@ export function Rail(props: RailProps) {
               <span>{externalSources.connected ? t('externalConnected') : t('externalNotConfigured')}</span>
             </span>
           </div>
-          <Button size="xs" v="ghost" onClick={externalSources.onConfigure}>{t('configureWeChatQQ')}</Button>
+          <Button size="xs" variant="ghost" onClick={externalSources.onConfigure}>{t('configureWeChatQQ')}</Button>
         </div>
       )}
     </aside>

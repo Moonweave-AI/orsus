@@ -21,7 +21,9 @@ export type { SliderProps } from './kit/Slider.tsx'
 export { SettingSection, SettingCard, SettingItem } from './kit/SettingCard.tsx'
 export type { SettingSectionProps, SettingCardProps, SettingItemProps } from './kit/SettingCard.tsx'
 export { Button } from './Button.tsx'
-export type { ButtonVariant } from './Button.tsx'
+export type { ButtonProps, ButtonVariant } from './Button.tsx'
+export { IconButton } from './IconButton.tsx'
+export type { IconButtonGlyph, IconButtonProps } from './IconButton.tsx'
 export { Pill } from './Pill.tsx'
 export { SegmentedTabs } from './SegmentedTabs.tsx'
 export type { SegmentedTab } from './SegmentedTabs.tsx'
@@ -208,6 +210,7 @@ export type { StatusChipStatus } from './ds/StatusChip.tsx'
 export { Illustration, ILLUSTRATION_VARIANTS } from './ds/Illustration.tsx'
 export type { IllustrationVariant } from './ds/Illustration.tsx'
 export { EmptyState } from './ds/EmptyState.tsx'
+export { ErrorState } from './ds/ErrorState.tsx'
 export { SKELETON_DELAY_MS, Skeleton, SkeletonRows } from './ds/Skeleton.tsx'
 export { PageFrame, type PageFrameProps } from './ds/PageFrame.tsx'
 export { PageHeader, type PageHeaderProps } from './ds/PageHeader.tsx'
@@ -220,8 +223,8 @@ export { Card, type CardProps } from './ds/Card.tsx'
 export { ListRow, type ListRowProps } from './ds/ListRow.tsx'
 export { TreeRow, useTreeKeys, type TreeRowProps } from './ds/TreeRow.tsx'
 /**
- * Shared UI kit primitives (Button, IconButton, Badge, Count, Chip, Tabs, Segmented, Field, Skeleton, EmptyState,
- * ErrorState, PageHeader, Spin) and the shared kit (Avatar, Bot, Input, Select, Switch, menus, trees, decision and approval
+ * Shared UI kit primitives (Badge, Count, Chip, Segmented, Field, Spin; IconButton and ErrorState re-exported for kit callers)
+ * and the shared kit (Avatar, Bot, Input, Select, Switch, menus, trees, decision and approval
  * cards, resizable panes, right panel, fields, editors); the product's own atoms keep their names beside them.
  */
 export * as kit from './kit/index.ts'

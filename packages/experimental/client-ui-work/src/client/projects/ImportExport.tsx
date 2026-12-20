@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { Copy, Download, FileUp, TriangleAlert } from 'lucide-react'
-import { Dialog, PropertyPill, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, PropertyPill, QuietArea, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { discardLabels } from './Flows.tsx'
 import { STATUSES } from './parts.tsx'
@@ -76,9 +76,9 @@ export function ExportDialog({ tasks, onClose }: { tasks: Task[]; onClose: () =>
     <Dialog title={t('exportTasks')} description={t('exportsTheTasksInThe', { length: tasks.length })} width={560} closeLabel={t('close')} onClose={onClose}
       onSubmit={() => { if (cols.size > 0 && tasks.length > 0) save() }}
       footer={<>
-        <kit.Button v="ghost" icon={Copy} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('copied') }) }}>{t('copy2')}</kit.Button>
-        <span className={css['grow']} /><kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button>
-        <kit.Button v="primary" icon={Download} disabled={cols.size === 0 || tasks.length === 0} onClick={save}>{t('download')}</kit.Button>
+        <Button variant="ghost" icon={<Copy size={16} />} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('copied') }) }}>{t('copy2')}</Button>
+        <span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="primary" icon={<Download size={16} />} disabled={cols.size === 0 || tasks.length === 0} onClick={save}>{t('download')}</Button>
       </>}>
       <kit.SettingRow label={t('format')} control={<kit.Segmented variant="light" aria-label={t('format')} value={fmt} onChange={setFmt} items={FORMATS.map(id => ({ id, label: id.toUpperCase() }))} />} />
       <kit.SettingRow layout="stacked" label={t('columns')} control={
@@ -165,11 +165,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       onSubmit={() => { if (good.length > 0 && !tooMany) void run() }}
       footer={<>
         <span className={cx(css['t-caption'], css['c3'], css['grow'], css['tnum'])}>{parsed !== null && 'list' in parsed ? t('readyWithErrorsDuplicates', { length: good.length, p2: list.filter(r => r.errors.length > 0).length, p3: list.filter(r => r.dupe).length }) : ''}</span>
-        <kit.Button v="ghost" onClick={onClose}>{t('cancel')}</kit.Button>
-        <kit.Button v="primary" disabled={good.length === 0 || tooMany} onClick={() => { void run() }}>{t('importTasks2', { length: good.length })}</kit.Button>
+        <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="primary" disabled={good.length === 0 || tooMany} onClick={() => { void run() }}>{t('importTasks2', { length: good.length })}</Button>
       </>}>
       <div className={cx(css['row'], css['gap2'])}>
-        <kit.Button size="sm" icon={FileUp} onClick={() => { file.current?.click() }}>{t('chooseACsvFile')}</kit.Button>
+        <Button variant="secondary" size="sm" icon={<FileUp size={16} />} onClick={() => { file.current?.click() }}>{t('chooseACsvFile')}</Button>
         <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => {
           const f = e.target.files?.[0]
           if (f === undefined) return

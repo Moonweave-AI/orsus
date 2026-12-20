@@ -5,7 +5,7 @@ import { Download, FileText, History, RotateCcw, Trash2, Upload } from 'lucide-r
 import {
   Button, ConfirmDialog, CreateDialog, Dialog, IconChevronRightOutlineRegular, IconCopyOutlineRegular, IconDatabaseOutlineRegular,
   IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, PropertyPill, QuietField,
-  SettingRow, SettingsDialog, kit,
+  SettingRow, SettingsDialog, kit, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -14,7 +14,7 @@ import { backlinksOf, buildTree, descendantsOf, docIcon, flatten, type TreeNode 
 import type { DocEntity, DocRevision, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, EmptyState, I, Menu, PersonAvatar, PersonPicker, Segmented, SelectMenu } = kit
+const { Badge, I, Menu, PersonAvatar, PersonPicker, Segmented, SelectMenu } = kit
 
 /** Props every dialog shares. */
 export interface DialogProps {
@@ -340,7 +340,7 @@ export function ManageTemplatesDialog({ t, report, onClose }: DialogProps): Reac
       footer={<><span className={css.grow} /><Button variant="primary" onClick={onClose}>{t('done')}</Button></>}
     >
       {list.length === 0 ? (
-        <EmptyState icon={FileText} title={t('tpl.emptyTitle')} desc={t('tpl.emptyDesc')} />
+        <EmptyState icon={<FileText size={20} />} title={t('tpl.emptyTitle')} body={t('tpl.emptyDesc')} />
       ) : (
         <div role="list">
           {list.map(tpl => (
@@ -452,7 +452,7 @@ export function HistoryDialog({ t, lang, now, commands, doc, people, report, onC
       {revisions === null ? (
         <p className={css.caption}>{t('history.loading')}</p>
       ) : filtered.length === 0 ? (
-        <EmptyState icon={History} title={t('history.emptyTitle')} desc={t('history.emptyDesc')} />
+        <EmptyState icon={<History size={20} />} title={t('history.emptyTitle')} body={t('history.emptyDesc')} />
       ) : (
         <div className={css.histGrid}>
           <div className={css.histList} role="listbox" aria-label={t('menu.history')}>
@@ -747,7 +747,7 @@ export function TrashDialog({ t, lang, now, commands, docs, people, report, onCl
     <Dialog title={t('trash.title')} description={t('trash.desc')} size="md" onClose={onClose} closeLabel={t('close')}
       footer={<><Button variant="ghost" disabled={roots.length === 0} onClick={() => { setAsking('all') }}>{t('trash.empty.action')}</Button><span className={css.grow} /><Button variant="primary" onClick={onClose}>{t('done')}</Button></>}>
       {roots.length === 0
-        ? <EmptyState icon={IconTrashOutlineRegular} title={t('trash.empty.title')} desc={t('trash.empty.desc')} />
+        ? <EmptyState icon={<IconTrashOutlineRegular size={20} />} title={t('trash.empty.title')} body={t('trash.empty.desc')} />
         : <>
           <div className={css.trashBar}>
             <div className={css.trashSearch}>

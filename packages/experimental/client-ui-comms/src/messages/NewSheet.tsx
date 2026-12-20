@@ -57,8 +57,8 @@ export function NewSheet({ t, dir, self, groups, onCreate, onClose }: NewSheetPr
     <Dialog title={t('newMessage')} size="md" onClose={onClose} onSubmit={create} closeLabel={t('close')}
       footer={(
         <>
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="primary" disabled={!ready} onClick={create}>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={!ready} onClick={create}>
             {group ? t('createGroup') : to.length === 1 ? t('openDm') : t('start')}
           </Button>
         </>

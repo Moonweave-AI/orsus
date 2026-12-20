@@ -1,6 +1,6 @@
 /* oxlint-disable @stylistic/max-len, eslint/no-unused-expressions -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
 import type { LabIcon } from '../types.ts'
-import { IconButton } from '../Button.tsx'
+import { IconButton } from '../../IconButton.tsx'
 import { I } from '../Icon.tsx'
 import { cx } from '../cx.ts'
 import { useLabT } from './copy.ts'
