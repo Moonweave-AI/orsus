@@ -36,7 +36,7 @@ function parseWorkerProviderKeys(indexSource: string, mediaSource: string): stri
 describe('F03 Feed unification and OWN-FEED-AUTH', () => {
   it('folds services/feed-auth into pnpm-workspace.yaml without a standalone package-lock.json', async () => {
     expect(existsSync(resolve(REPO_ROOT, 'services/feed-auth/package-lock.json'))).toBe(false)
-    expect(existsSync(resolve(REPO_ROOT, 'packages/workspace/feed-collector/src/legacy-mailbox-providers.ts'))).toBe(false)
+    expect(existsSync(resolve(REPO_ROOT, 'packages/workspace/feed-collector/src', 'legacy-mailbox-providers.ts'))).toBe(false)
     const workspaceYaml = await readFile(resolve(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8')
     expect(workspaceYaml).toMatch(/^\s*-\s+services\/feed-auth\s*$/m)
   })

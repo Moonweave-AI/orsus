@@ -80,7 +80,7 @@ describe('messages model and faces', () => {
         <ConvFace group={group('g-one', { kind: 'group', members: ['me', 'a1'] })} dir={dir} self="me" />
       </>,
     )
-    expect(screen.getAllByText('C').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('CH').length).toBeGreaterThan(0)
   })
 })
 
@@ -330,13 +330,13 @@ describe('Flows and NewSheet', () => {
     fireEvent.keyDown(groupName, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(groupName)
     expect(screen.getByRole('textbox', { name: 'Group name' })).toBe(groupName)
-    expect(screen.getByText('2/6')).toBeTruthy()
+    expect(screen.getByText('3/6')).toBeTruthy()
 
     sharedGoal.focus()
     fireEvent.keyDown(sharedGoal, { key: 'Backspace' })
     fireEvent.keyDown(sharedGoal, { key: 'Enter' })
     expect(document.activeElement).toBe(sharedGoal)
-    expect(screen.getByText('2/6')).toBeTruthy()
+    expect(screen.getByText('3/6')).toBeTruthy()
   })
 })
 

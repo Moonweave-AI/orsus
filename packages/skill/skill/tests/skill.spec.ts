@@ -1349,7 +1349,7 @@ describe('SkillRegistry scoped layers', () => {
     })
     ctx.skills.registerProvider((ctl) => {
       otherControl = ctl
-      return { name: 'race-other', list: async () => [], get: () => undefined }
+      return { name: 'race-other', list: async () => [], get: async () => undefined }
     })
     // Populate initial complete cache.
     expect((await ctx.skills.snapshot()).skills.map(s => s.name)).toEqual(['race-skill'])
