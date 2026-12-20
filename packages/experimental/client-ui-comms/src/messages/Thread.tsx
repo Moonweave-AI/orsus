@@ -107,7 +107,7 @@ export function ThreadHeader({
           <div className={`${css.sub} ${css.trunc}`}>
             {group.kind === 'group'
               ? t('membersLeads', { length: group.members.length, p2: dir.name(leadOf(group)) })
-              : peerKind === 'human' ? t('member') : t('agent')}
+              : peerKind === 'human' ? t('member') : t('direct')}
           </div>
         </div>
       </div>
