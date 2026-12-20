@@ -25,6 +25,7 @@ import { resolveEmbeddedMemoryConfig } from '../src/config.ts'
 import {
   createEmbeddedMemoryStorage,
   EmbeddedMemoryStorage,
+  sha256Hex,
   type QualifiedNamespace,
   type RetainWindowSourceReceipt,
 } from '../src/index.ts'
@@ -85,12 +86,12 @@ async function seedObs(
       modality: 'text',
       content,
       object_uri: null,
-      content_sha256: `hash-${sessionId}-${String(idx)}`,
+      content_sha256: sha256Hex(content),
       parent_observation_id: null,
       tool_execution_id: null,
       acl_version: 1,
       retention_policy_id: 'default',
-      namespace_log_position: 0,
+      schema_version: 'observation.v2',
       original_source_id: `orig_${sessionId}_${String(idx)}`,
       evidence_family_id: `fam_${sessionId}_${String(idx)}`,
       metadata: {},
@@ -527,5 +528,261 @@ describe('Q03 R3 SQLite v22 regressions', () => {
       recorded_time_cutoff: '2026-12-02T00:00:00.000Z',
     }))
     expect([...nodes.keys()]).toEqual(['L1:ep_live:v1'])
+  })
+
+  it('Q03-R3-R03-010/011/012/015/022 enforce untrusted update status, gap checks, tokenless completion rejection, tombstone revision floor, and immediate release', async () => {
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    onTestFinished(() => { storage.close() })
+    const tenantId = 'tenant-r4-sqlite'
+    const namespace = 'team:r4-sqlite' as QualifiedNamespace
+    const obs1 = await seedObs(storage, tenantId, namespace, 's-r4', 1, 'alpha')
+    const obs2 = await seedObs(storage, tenantId, namespace, 's-r4', 2, 'beta')
+    const obs3 = await seedObs(storage, tenantId, namespace, 's-r4', 3, 'gamma')
+    const obs4 = await seedObs(storage, tenantId, namespace, 's-r4', 4, 'delta')
+
+    // 010: untrusted update (supersedes) must write epistemic_status='hypothesis', never 'supported'.
+    const ref1 = {
+      observation_id: obs1.obsId,
+      start: 0,
+      end: 5,
+      source_content_hash: obs1.hash,
+      original_source_id: obs1.obsId,
+      evidence_family_id: obs1.obsId,
+    }
+    const baseFact = await storage.commitConsolidation({
+      tenant_id: tenantId,
+      namespace,
+      episode_id: null,
+      pipeline_version: 'pipeline.v9',
+      expected_scope_epoch: 0,
+      source_observation_ids: [obs1.obsId],
+      now_iso: '2026-12-01T10:10:00.000Z',
+      actions: [{
+        action: {
+          kind: 'new',
+          target_fact_id: null,
+          proposition: {
+            subject_id: 'svc',
+            predicate: 'mode',
+            value: 'safe',
+            statement: 'Mode is safe.',
+            polarity: 'positive',
+            modality: 'fact',
+            qualifiers: {},
+            category: 'project',
+            cardinality: 'single',
+            epistemic_kind: 'inference',
+          },
+          relation_to_prior: 'independent',
+          valid_from: '2026-12-01T10:00:00.000Z',
+          valid_to: null,
+          time_precision: 'instant',
+          time_basis: 'event_timestamp',
+          source_refs: [ref1],
+          reason_code: 'new_evidence',
+          brief_justification: 'initial inference',
+          uncertainty: 'low',
+        },
+        new_fact_id: 'fact_inf_1',
+        slot_key: 'svc:mode',
+        proposition_key: 'svc:mode:safe',
+        independent_families: [obs1.obsId],
+        model_run_id: null,
+      }],
+    })
+    expect(baseFact[0]?.epistemic_status).toBe('hypothesis')
+    const superseded = await storage.commitConsolidation({
+      tenant_id: tenantId,
+      namespace,
+      episode_id: null,
+      pipeline_version: 'pipeline.v9',
+      expected_scope_epoch: 0,
+      source_observation_ids: [obs2.obsId],
+      now_iso: '2026-12-01T10:12:00.000Z',
+      actions: [{
+        action: {
+          kind: 'update',
+          target_fact_id: 'fact_inf_1',
+          proposition: {
+            subject_id: 'svc',
+            predicate: 'mode',
+            value: 'strict',
+            statement: 'Mode is strict.',
+            polarity: 'positive',
+            modality: 'fact',
+            qualifiers: {},
+            category: 'project',
+            cardinality: 'single',
+            epistemic_kind: 'inference',
+          },
+          relation_to_prior: 'temporally_supersedes',
+          valid_from: '2026-12-01T10:05:00.000Z',
+          valid_to: null,
+          time_precision: 'instant',
+          time_basis: 'event_timestamp',
+          source_refs: [{
+            observation_id: obs2.obsId,
+            start: 0,
+            end: 4,
+            source_content_hash: obs2.hash,
+            original_source_id: obs2.obsId,
+            evidence_family_id: obs2.obsId,
+          }],
+          reason_code: 'state_change',
+          brief_justification: 'untrusted supersession',
+          uncertainty: 'low',
+        },
+        new_fact_id: 'fact_inf_2',
+        slot_key: 'svc:mode',
+        proposition_key: 'svc:mode:strict',
+        independent_families: [obs2.obsId],
+        model_run_id: null,
+      }],
+    })
+    expect(superseded[0]?.epistemic_status).toBe('hypothesis')
+
+    // 011: initial reservation cannot skip live seq 1..2; completed [1, 1] cannot jump to [3, 4] past live seq 2.
+    await expect(storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: 's-r4',
+        seq_start: 3,
+        seq_end: 4,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'owner-skip',
+        reservation_expires_at: '2099-01-01T00:00:00.000Z',
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs3.obsId, obs4.obsId] },
+    )).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+
+    // 012 + 022: tokenless completion over owned reservation throws; owner expiring own reservation lets successor reclaim immediately.
+    await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: 's-r4',
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'owner-live',
+        reservation_expires_at: '2099-01-01T00:00:00.000Z',
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs1.obsId] },
+    )
+    await expect(storage.commitV9ExtractionAndReconciliation({
+      tenant_id: tenantId,
+      namespace,
+      expected_scope_epoch: 0,
+      source_observation_ids: [obs1.obsId],
+      episodes: [{
+        episode_id: 'ep_tokenless',
+        session_id: 's-r4',
+        seq_start: 1,
+        seq_end: 1,
+        valid_from: '2026-12-01T10:00:00.000Z',
+        valid_to: null,
+        narrative_text: 'Must fail tokenless',
+        support_groups: [],
+      }],
+      actions: [],
+      now_iso: '2026-12-01T10:15:00.000Z',
+      checkpoint_completion: {
+        session_id: 's-r4',
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        source_receipt: makeReceipt(1, 1, [1]),
+      },
+    })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+
+    await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: 's-r4',
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'owner-live',
+        reservation_expires_at: new Date(0).toISOString(),
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs1.obsId] },
+    )
+    const reclaimed = await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: 's-r4',
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'owner-next',
+        reservation_expires_at: '2099-01-01T00:00:00.000Z',
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs1.obsId] },
+    )
+    expect(reclaimed.reservation_owner).toBe('owner-next')
+
+    await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: 's-r4',
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'owner-next',
+        completed_memcell_ids: [],
+        completed_source_receipt: makeReceipt(1, 1, [1]),
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs1.obsId] },
+    )
+    await expect(storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: 's-r4',
+        seq_start: 3,
+        seq_end: 4,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'owner-gap',
+        reservation_expires_at: '2099-01-01T00:00:00.000Z',
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs3.obsId, obs4.obsId] },
+    )).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+
+    // 015: tombstone-only target_revision prevents reusing withdrawn synthesis revision.
+    const spec = resolveEmbeddedMemoryConfig({ dbPath: ':memory:' })
+    storage.runInTransaction((db) => {
+      db.prepare("INSERT INTO v9_tombstones (tenant_id, tombstone_id, namespace, target_type, target_id, target_revision, deletion_epoch, deleted_at) VALUES (?, 'tmb_only_rev1', ?, 'v9_synthesis', 'syn_rebuilt', 1, 1, '2026-12-01T10:00:00.000Z')")
+        .run(tenantId, namespace)
+    })
+    const rebuilt = storage.runInTransaction(db => upsertV9SynthesisInTx(db, spec, {
+      synthesis_id: 'syn_rebuilt',
+      tenant_id: tenantId,
+      namespace,
+      community_key: 'comm-rebuilt',
+      valid_from: '2026-12-01T10:20:00.000Z',
+      valid_to: null,
+      covered_log_position: 2,
+      summary_text: 'Rebuilt after restore',
+      support_groups: [],
+      expected_scope_epoch: 0,
+      now_iso: '2026-12-01T10:21:00.000Z',
+    }))
+    expect(rebuilt.revision).toBe(2)
   })
 })

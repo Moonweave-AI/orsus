@@ -652,39 +652,40 @@ async function extractUnitsRecursive(
     }
   }
 
-  const cancelledBeforeInference = await deps.storage.listCancelledRetainObservationIds(
-    tenantId,
-    namespace,
-    inputSourceIds,
-  )
-  if (cancelledBeforeInference.size > 0) {
-    throw new MemoryPipelineError({
-      code: 'SOURCE_REVOKED',
-      message: 'Retain job was cancelled before model inference',
-    })
-  }
-  if (activeContext.length > 0) {
-    const filteredContext = await filterLiveContextUnits(activeContext)
-    if (filteredContext.length !== activeContext.length) {
-      activeContext = filteredContext
-      prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
-    }
-  }
-
   try {
     const generated = await withTransientRetry(
-      () => deps.models.generateJson({
-        role: 'writer_llm',
-        task_type: 'extract_window',
-        prompt_version: PROMPT_VERSIONS.extract_window,
-        schema_version: 'extract_window.v9',
-        response_schema: EXTRACT_WINDOW_V9_SCHEMA,
-        system: prompt.system,
-        user: prompt.user,
-        input_source_ids: inputSourceIds,
-        max_output_tokens: deps.config.runtime.retain_max_output_tokens,
-        deadline_ms: deps.config.runtime.llm_deadline_ms,
-      }),
+      async () => {
+        const cancelledBeforeInference = await deps.storage.listCancelledRetainObservationIds(
+          tenantId,
+          namespace,
+          inputSourceIds,
+        )
+        if (cancelledBeforeInference.size > 0) {
+          throw new MemoryPipelineError({
+            code: 'SOURCE_REVOKED',
+            message: 'Retain job was cancelled before model inference',
+          })
+        }
+        if (activeContext.length > 0) {
+          const filteredContext = await filterLiveContextUnits(activeContext)
+          if (filteredContext.length !== activeContext.length) {
+            activeContext = filteredContext
+            prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
+          }
+        }
+        return deps.models.generateJson({
+          role: 'writer_llm',
+          task_type: 'extract_window',
+          prompt_version: PROMPT_VERSIONS.extract_window,
+          schema_version: 'extract_window.v9',
+          response_schema: EXTRACT_WINDOW_V9_SCHEMA,
+          system: prompt.system,
+          user: prompt.user,
+          input_source_ids: inputSourceIds,
+          max_output_tokens: deps.config.runtime.retain_max_output_tokens,
+          deadline_ms: deps.config.runtime.llm_deadline_ms,
+        })
+      },
       {
         maxRetries: deps.config.runtime.transient_retry_attempts,
         baseMs: deps.config.runtime.transient_retry_base_ms,

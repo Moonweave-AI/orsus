@@ -22,6 +22,7 @@ import {
 import { SessionId, SessionStore } from '@moonweaveai/orsus-session'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MemoryPipelineServiceAdapter } from '../src/cordis-bridge.ts'
+import { MemoryPipelineError } from '../src/errors.ts'
 import { SessionFlushLifecycleController } from '../src/session-flush-lifecycle.ts'
 import { sha256Hex } from '../src/utils.ts'
 import { createTestPipeline, makePrincipal } from './helpers.ts'
@@ -1264,5 +1265,257 @@ describe('Q03 R03 memory authority regressions', () => {
     }
     await expect(memory.commitExtraction(mutSpeaker)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
     await expect(memory.verifyCommittedExtraction(mutSpeaker)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
+  })
+
+  it('Q03-R03-003 re-checks cancellation inside withTransientRetry for current and recent_context units', async () => {
+    const tenantId = 'tenant-q03-retry-fence'
+    const namespace = 'team:q03-retry-fence' as QualifiedNamespace
+    const sessionId = 'q03-retry-fence-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-retry', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    let calls = 0
+    let targetJobId = ''
+    const { pipeline, models } = createTestPipeline({
+      storage,
+      config: { runtime: { transient_retry_attempts: 2, transient_retry_base_ms: 1 } },
+    })
+    const originalGenerate = models.generateJson.bind(models)
+    vi.spyOn(models, 'generateJson').mockImplementation(async (input) => {
+      calls += 1
+      if (calls === 1) {
+        await pipeline.cancelJob(principal, targetJobId)
+        throw new MemoryPipelineError({ code: 'LLM_TRANSIENT_FAILURE', status: 429, message: 'HTTP 429 rate limited' })
+      }
+      return originalGenerate(input)
+    })
+    onTestFinished(() => { storage.close() })
+
+    const obs = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'rf-1',
+      idempotency_key: 'rf-1',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Cancel before transient retry.',
+    })
+    targetJobId = obs.segmentation_job_id ?? ''
+    await expect(pipeline.flushSession(principal, { namespace, session_id: sessionId }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    expect(calls).toBe(1)
+
+    // Also verify cancelling an earlier recent_context observation during attempt 1 strips it on attempt 2.
+    const ctxSession = 'q03-retry-ctx-session'
+    const ctxPrompts: string[] = []
+    let ctxCalls = 0
+    let ctxFirstJobId = ''
+    const { pipeline: ctxPipeline, models: ctxModels } = createTestPipeline({
+      storage,
+      config: {
+        retain: { window_max_spans: 1, recent_context_units: 2, max_parallel_windows: 1 },
+        runtime: { transient_retry_attempts: 2, transient_retry_base_ms: 1 },
+      },
+    })
+    const origCtxGen = ctxModels.generateJson.bind(ctxModels)
+    vi.spyOn(ctxModels, 'generateJson').mockImplementation(async (input) => {
+      ctxPrompts.push(input.user)
+      if (input.user.includes('RETRY_WINDOW_TWO.')) {
+        ctxCalls += 1
+        if (ctxCalls === 1) {
+          await ctxPipeline.cancelJob(principal, ctxFirstJobId)
+          throw new MemoryPipelineError({ code: 'LLM_TRANSIENT_FAILURE', status: 429, message: 'HTTP 429 rate limited' })
+        }
+      }
+      return origCtxGen(input)
+    })
+    const c1 = await ctxPipeline.ingest(principal, {
+      namespace,
+      session_id: ctxSession,
+      source_id: 'chat',
+      source_event_id: 'rf-ctx-1',
+      idempotency_key: 'rf-ctx-1',
+      event_time: '2026-12-01T10:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'RETRY_SECRET_CONTEXT_1.',
+    })
+    ctxFirstJobId = c1.segmentation_job_id ?? ''
+    await ctxPipeline.ingest(principal, {
+      namespace,
+      session_id: ctxSession,
+      source_id: 'chat',
+      source_event_id: 'rf-ctx-2',
+      idempotency_key: 'rf-ctx-2',
+      event_time: '2026-12-01T10:02:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'RETRY_WINDOW_TWO.',
+    })
+    await expect(ctxPipeline.flushSession(principal, { namespace, session_id: ctxSession }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    const windowTwoPrompts = ctxPrompts.filter(p => p.includes('RETRY_WINDOW_TWO.'))
+    expect(windowTwoPrompts).toHaveLength(2)
+    expect(windowTwoPrompts[0]).toContain('RETRY_SECRET_CONTEXT_1.')
+    expect(windowTwoPrompts[1]).not.toContain('RETRY_SECRET_CONTEXT_1.')
+  })
+
+  it('Q03-R4-R03-022 releases reservation immediately after commit failure so retry succeeds', async () => {
+    const tenantId = 'tenant-q03-release-022'
+    const namespace = 'team:q03-release-022' as QualifiedNamespace
+    const sessionId = 'q03-release-022-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-rel', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const originalCommit = storage.commitV9ExtractionAndReconciliation.bind(storage)
+    let injected = false
+    vi.spyOn(storage, 'commitV9ExtractionAndReconciliation').mockImplementation(async (input) => {
+      if (!injected) {
+        injected = true
+        throw new Error('simulated transient commit abort')
+      }
+      return originalCommit(input)
+    })
+    const { pipeline } = createTestPipeline({
+      storage,
+      config: { retain: { worker_lease_ms: 600_000 } },
+    })
+    onTestFinished(() => { storage.close() })
+
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'rel-1',
+      idempotency_key: 'rel-1',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Retry must reclaim immediately.',
+    })
+    await expect(pipeline.flushSession(principal, { namespace, session_id: sessionId }))
+      .rejects.toThrow('simulated transient commit abort')
+    const res = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(res.source_receipts).toHaveLength(1)
+  })
+
+  it('Q03-R4-R03-023 keeps legacy v1 receipts valid and Q03-R4-R03-026 digests non-evidence updates', async () => {
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({ storage })
+    const ctx = new Context()
+    const memory = new MemoryPipelineServiceAdapter(ctx, { pipeline, tenantId: 'default' })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      storage.close()
+    })
+
+    const resident = ResidentId('q03-v2-owner')
+    const session = SessionId('q03-v2-session')
+    const nonEvidence = {
+      id: ExtractionId('q03-no-ev-updates'),
+      episode: { resident, session, fromSeq: 1, toSeq: 1, summary: 'No evidence updates.', commitments: [] },
+      facts: [{
+        statement: 'Check non-evidence updates.',
+        entities: ['Update'],
+        validFrom: new Date('2026-12-01T10:00:00.000Z'),
+        trust: 'untrusted' as const,
+        retract: false,
+      }],
+    }
+    const receipt = await memory.commitExtraction(nonEvidence)
+    const mutRetract = {
+      ...nonEvidence,
+      facts: [{ ...nonEvidence.facts[0]!, retract: true }],
+    }
+    await expect(memory.commitExtraction(mutRetract)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+    await expect(memory.verifyCommittedExtraction(mutRetract)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
+
+    // Simulate a legacy v1 receipt (no digestVersion, pre-r4 canonical digest without clientId/metadata/updates).
+    const legacy = {
+      id: ExtractionId('q03-legacy-v1-extract'),
+      episode: { resident, session, fromSeq: 2, toSeq: 2, summary: 'Legacy v1.', commitments: [] },
+      facts: [{
+        statement: 'Legacy fact.',
+        entities: ['Legacy'],
+        validFrom: new Date('2026-12-01T10:00:00.000Z'),
+        trust: 'untrusted' as const,
+        clientId: 'client-legacy',
+        metadata: { k: 'v' },
+      }],
+    }
+    const legacyV1Digest = sha256Hex(JSON.stringify({
+      id: String(legacy.id),
+      episode: {
+        resident: String(resident),
+        scope: null,
+        session: String(session),
+        fromSeq: 2,
+        toSeq: 2,
+        summary: 'Legacy v1.',
+        trust: 'internal',
+        commitments: [],
+      },
+      facts: [{
+        scope: null,
+        kind: 'fact',
+        pinned: false,
+        statement: 'Legacy fact.',
+        entities: ['Legacy'],
+        entity: null,
+        predicate: null,
+        validFrom: '2026-12-01T10:00:00.000Z',
+        trust: 'untrusted',
+        tags: null,
+      }],
+    }))
+    const legacyReceipt = {
+      id: String(legacy.id),
+      resident: String(resident),
+      digest: legacyV1Digest,
+      session: String(session),
+      fromSeq: 2,
+      toSeq: 2,
+      summary: 'Legacy v1.',
+      commitmentsJson: '[]',
+      factIds: [...receipt.facts],
+    }
+    await storage.commitObservation({
+      observation: {
+        observation_id: 'obs_legacy_receipt_v1',
+        tenant_id: 'default',
+        namespace: `agent_private:${resident}`,
+        owner_id: 'system',
+        session_id: `__extraction_receipt__:${legacy.id}`,
+        sequence: 0,
+        source_id: 'orsus-extraction-receipt',
+        source_event_id: String(legacy.id),
+        idempotency_key: `extraction-receipt:${legacy.id}`,
+        dedup_key: `default:orsus-extraction-receipt:${legacy.id}`,
+        event_time: '2026-12-01T10:00:00.000Z',
+        received_at: '2026-12-01T10:00:00.000Z',
+        time_precision: 'instant',
+        time_basis: 'event_timestamp',
+        time_quality: 'verified_clock',
+        speaker_id: 'system',
+        speaker_role: 'system',
+        source_kind: 'agent_output',
+        modality: 'text',
+        content: 'Legacy v1.',
+        object_uri: null,
+        content_sha256: sha256Hex('Legacy v1.'),
+        parent_observation_id: null,
+        tool_execution_id: null,
+        acl_version: 1,
+        retention_policy_id: 'default',
+        schema_version: 'observation.v2',
+        original_source_id: 'obs_legacy_receipt_v1',
+        evidence_family_id: 'obs_legacy_receipt_v1',
+        metadata: { extraction_receipt: legacyReceipt },
+      },
+      source_span_max_codepoints: 200,
+      enqueue_segmentation_job: false,
+    })
+    await expect(memory.commitExtraction(legacy)).resolves.toEqual({ facts: receipt.facts })
+    await expect(memory.verifyCommittedExtraction(legacy)).resolves.toBe(true)
   })
 })

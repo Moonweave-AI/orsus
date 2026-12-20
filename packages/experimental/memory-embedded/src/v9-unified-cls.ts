@@ -2255,7 +2255,16 @@ export function upsertV9SynthesisInTx(
       input.tenant_id,
       synthesisId,
     )
-  const priorMax = maxRevRow === undefined || maxRevRow['revision'] === null ? 0 : colNumber(maxRevRow['revision'], 0)
+  const rowMax = maxRevRow === undefined || maxRevRow['revision'] === null ? 0 : colNumber(maxRevRow['revision'], 0)
+  const tombRevRow = queryOneRow(
+    db,
+    `SELECT MAX(target_revision) AS revision FROM v9_tombstones
+     WHERE tenant_id = ? AND target_type = 'v9_synthesis' AND target_id = ?`,
+    input.tenant_id,
+    synthesisId,
+  )
+  const tombMax = tombRevRow === undefined || tombRevRow['revision'] === null ? 0 : colNumber(tombRevRow['revision'], 0)
+  const priorMax = Math.max(rowMax, tombMax)
   const nextRevision = priorMax + 1
   if (prev !== undefined) {
     db.prepare(

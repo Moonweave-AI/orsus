@@ -1367,7 +1367,6 @@ export class EmbeddedMemoryStorage {
       }
       if (checkpoint.completed_memcell_ids !== null
         && previous.reservation_owner !== undefined
-        && checkpoint.reservation_owner !== undefined
         && previous.reservation_owner !== checkpoint.reservation_owner) {
         throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Another writer owns this Retain window reservation')
       }
@@ -1376,14 +1375,20 @@ export class EmbeddedMemoryStorage {
       if (previous.completed_memcell_ids === null && checkpoint.reservation_owner !== undefined) {
         const sameBounds = previous.seq_start === checkpoint.seq_start && previous.seq_end === checkpoint.seq_end
         if (sameBounds && previous.reservation_owner === checkpoint.reservation_owner) {
-          return previous
-        }
-        if (!sameBounds || (previous.reservation_owner !== undefined && !reservationExpired(previous))) {
+          if (!reservationExpired(checkpoint)) return previous
+        } else if (!sameBounds || (previous.reservation_owner !== undefined && !reservationExpired(previous))) {
           throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Another writer holds this Retain window reservation')
         }
       } else {
         return previous
       }
+    } else if (previous === null && checkpoint.seq_start > 1
+      && hasUncancelledInRange(1, checkpoint.seq_start - 1)) {
+      throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain checkpoint cannot skip live earlier observations')
+    } else if (previous !== null && previous.completed_memcell_ids !== null
+      && checkpoint.seq_start > previous.seq_end + 1
+      && hasUncancelledInRange(previous.seq_end + 1, checkpoint.seq_start - 1)) {
+      throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain checkpoint cannot skip live observations after the prior completed window')
     }
     const receipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
     if (receipt !== undefined) {
@@ -4046,7 +4051,9 @@ export class EmbeddedMemoryStorage {
             modality: action.proposition.modality,
             category: action.proposition.category,
             epistemic_kind: action.proposition.epistemic_kind,
-            epistemic_status: 'supported',
+            epistemic_status: entry.new_epistemic_status === 'hypothesis'
+              ? 'hypothesis'
+              : initialAuthoredFactStatus(action.proposition.epistemic_kind),
             retention_status: 'active',
             statement: action.proposition.statement,
             valid_from: validFrom,
