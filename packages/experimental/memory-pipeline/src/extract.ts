@@ -599,9 +599,21 @@ async function extractUnitsRecursive(
       rejectedRows: parts.reduce((sum, p) => sum + p.rejectedRows, 0),
     }
   }
+  const filterLiveContextUnits = async (
+    contextUnits: readonly ExtractionDiscourseUnit[],
+  ): Promise<readonly ExtractionDiscourseUnit[]> => {
+    if (contextUnits.length === 0) return contextUnits
+    const contextSourceIds = [...new Set(contextUnits.map(u => u.observation_id))]
+    const [cancelledCtx, liveCtxRows] = await Promise.all([
+      deps.storage.listCancelledRetainObservationIds(tenantId, namespace, contextSourceIds),
+      deps.storage.getObservationsByIds(tenantId, contextSourceIds, [namespace]),
+    ])
+    const liveCtxIds = new Set(liveCtxRows.map(obs => obs.observation_id))
+    return contextUnits.filter(u => !cancelledCtx.has(u.observation_id) && liveCtxIds.has(u.observation_id))
+  }
   const inputSourceIds = [...new Set(units.map(u => u.observation_id))]
   let activeSummary = rollingSummary
-  let activeContext = recentContext
+  let activeContext = await filterLiveContextUnits(recentContext)
   let prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
 
   // Negotiate live input token budget against the bound model without double-charging schema tokens.
@@ -650,6 +662,13 @@ async function extractUnitsRecursive(
       code: 'SOURCE_REVOKED',
       message: 'Retain job was cancelled before model inference',
     })
+  }
+  if (activeContext.length > 0) {
+    const filteredContext = await filterLiveContextUnits(activeContext)
+    if (filteredContext.length !== activeContext.length) {
+      activeContext = filteredContext
+      prompt = buildExtractWindowPrompt(serializeExtractPayload(activeSummary, activeContext, units))
+    }
   }
 
   try {

@@ -796,6 +796,19 @@ function encodeCanonicalCommitments(commitments: MemoryExtraction['episode']['co
   )
 }
 
+function canonicalizeDigestValue(value: unknown): unknown {
+  if (value instanceof Date) return value.toISOString()
+  if (Array.isArray(value)) return value.map(canonicalizeDigestValue)
+  if (isPlainObject(value)) {
+    const sorted: Record<string, unknown> = {}
+    for (const key of Object.keys(value).sort()) {
+      sorted[key] = canonicalizeDigestValue(value[key])
+    }
+    return sorted
+  }
+  return value
+}
+
 function computeExtractionDigest(extraction: MemoryExtraction): string {
   const canonical = {
     id: String(extraction.id),
@@ -823,14 +836,18 @@ function computeExtractionDigest(extraction: MemoryExtraction): string {
       predicate: f.predicate ?? null,
       validFrom: f.validFrom.toISOString(),
       trust: f.trust,
+      clientId: f.clientId ?? null,
       tags: f.tags === undefined ? null : [...f.tags],
+      metadata: f.metadata === undefined ? null : canonicalizeDigestValue(f.metadata),
     })),
   }
   if (extraction.evidence === undefined) return sha256Hex(JSON.stringify(canonical))
   return sha256Hex(JSON.stringify({
     ...canonical,
     evidence: {
-      sources: extraction.evidence.sources.map(({ seq, speaker, role, at, text }) => ({ seq, speaker, role, at: at.toISOString(), text })),
+      sources: extraction.evidence.sources.map(({ seq, speaker, speakerIdentityKind, role, at, text }) => ({
+        seq, speaker, speakerIdentityKind: speakerIdentityKind ?? null, role, at: at.toISOString(), text,
+      })),
       factSourceSeqs: extraction.evidence.factSourceSeqs,
     },
     updates: extraction.facts.map(fact => ({
@@ -2444,6 +2461,10 @@ export class MemoryPipelineServiceAdapter extends MemoryService {
   private async commitExtractionInOrder(
     pipeline: MemoryPipeline, extraction: MemoryExtraction, scope: MemoryScope, ns: QualifiedNamespace,
   ): Promise<MemoryExtractionReceipt> {
+    const factsToCheck: readonly { readonly trust: Trust }[] = extraction.facts
+    if (factsToCheck.some(fact => fact.trust !== 'untrusted')) {
+      throw new MemoryError('memory: extraction facts must have untrusted trust', 'MEMORY_INVALID_REQUEST')
+    }
     this.knownNamespaces.add(ns)
     const digest = computeExtractionDigest(extraction)
     const existing = await this.loadStoredExtractionReceipt(pipeline, String(extraction.id), ns)
