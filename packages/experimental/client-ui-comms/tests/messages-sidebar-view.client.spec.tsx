@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createSnapshotStore } from '@moonweaveai/orsus-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import type { MainPanelId } from '@moonweaveai/orsus-client-ui-layout/client'
-import type { KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
+import type { EntityBase, KindView } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { GroupEntity, MessageEntity, PersonEntity } from '../src/kinds.ts'
 import { createMessagesRailState } from '../src/messages/rail-state.ts'
@@ -34,7 +34,7 @@ const message = (id: string, patch: Partial<MessageEntity> = {}): MessageEntity 
   rx: {}, files: [], attachments: [], refs: [], card: false, ...patch,
 })
 
-function kindView<T extends { readonly id: string }>(items: readonly T[]): KindView<T> {
+function kindView<T extends EntityBase>(items: readonly T[]): KindView<T> {
   return { status: 'ready', refreshing: false, items, byId: new Map(items.map(item => [item.id, item])) }
 }
 
