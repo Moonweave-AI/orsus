@@ -407,6 +407,9 @@ export function createWechatOfficialAccountWebhook(
     if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeChat Official Account adapter is unbound')
     assertSafeFlatXml(rawBody)
     const isEncrypted = query.encryptType === 'aes'
+    if (query.encryptType !== undefined && query.encryptType !== 'raw' && query.encryptType !== 'aes') {
+      throw new HttpRefusal(400, 'unsupported encrypt_type')
+    }
     if (options.config.requireEncrypted && !isEncrypted) {
       throw new HttpRefusal(401, 'encrypted callback mode is required')
     }

@@ -166,23 +166,55 @@ function kfErrorMessage(prefix: string, status: number, errCode: number | undefi
   return `${prefix} was refused with HTTP status ${String(status)}${errDetail}`
 }
 
+function pruneBoundedMap<V>(map: Map<string, V>, maxEntries: number, isExpired: (value: V) => boolean): void {
+  for (const [key, value] of map) {
+    if (isExpired(value)) map.delete(key)
+  }
+  while (map.size >= maxEntries) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
+
+function setSentTimestamp(shared: WechatKfSharedState, msgId: string, nowMs: number, maxEntries: number): void {
+  if (!shared.sentAt.has(msgId) && shared.sentAt.size >= maxEntries) {
+    pruneBoundedMap(shared.sentAt, maxEntries, sentAtMs => nowMs - sentAtMs > WECHAT_KF_RECALL_WINDOW_MS)
+  }
+  shared.sentAt.delete(msgId)
+  shared.sentAt.set(msgId, nowMs)
+}
+
+function setWelcomeCode(shared: WechatKfSharedState, key: string, entry: WechatKfWelcomeEntry, nowMs: number, maxEntries: number): void {
+  if (!shared.welcomeCodes.has(key) && shared.welcomeCodes.size >= maxEntries) {
+    pruneBoundedMap(shared.welcomeCodes, maxEntries, current => nowMs >= current.expiresAtMs)
+  }
+  shared.welcomeCodes.delete(key)
+  shared.welcomeCodes.set(key, entry)
+}
+
 /** Shared state between the WeChat Customer Service adapter and webhook handler. */
 export interface WechatKfSharedState {
   readonly windows: WechatWindowStore
   readonly sentAt: Map<string, number>
   readonly welcomeCodes: Map<string, WechatKfWelcomeEntry>
+  /** Maximum retained entries in `sentAt` and `welcomeCodes`. */
+  readonly maxTrackedEntries: number
 }
 
 /**
  * Create mutable runtime coordination state shared by the Kf webhook sync loop and outbound adapter.
  * @param clock - clock driving window pruning.
+ * @param maxTrackedEntries - optional upper bound for `sentAt` and `welcomeCodes` maps.
  * @returns {@link WechatKfSharedState}.
  */
-export function createWechatKfSharedState(clock: Clock): WechatKfSharedState {
+export function createWechatKfSharedState(clock: Clock, maxTrackedEntries = DEFAULT_WECHAT_DEDUP_MAX_ENTRIES): WechatKfSharedState {
+  const limit = Math.max(1, maxTrackedEntries)
   return {
-    windows: createMemoryWechatWindowStore(DEFAULT_WECHAT_DEDUP_MAX_ENTRIES, clock),
+    windows: createMemoryWechatWindowStore(limit, clock),
     sentAt: new Map(),
     welcomeCodes: new Map(),
+    maxTrackedEntries: limit,
   }
 }
 
@@ -314,7 +346,7 @@ export function createWechatCustomerServiceAdapter(
       if (result.status === 200 && parsed.success) {
         const nowMs = clock.now().getTime()
         consumeWindowQuota(windows, windowKey, nowMs)
-        shared.sentAt.set(parsed.data.msgid, nowMs)
+        setSentTimestamp(shared, parsed.data.msgid, nowMs, shared.maxTrackedEntries)
         return { messageId: parsed.data.msgid }
       }
       if (result.errCode !== undefined && KF_QUOTA_ERRORS.has(result.errCode)) {
@@ -353,7 +385,7 @@ export function createWechatCustomerServiceAdapter(
       }, signal)
       const parsed = kfSendResponseSchema.safeParse(parseJson(result.body))
       if (result.status === 200 && parsed.success) {
-        shared.sentAt.set(parsed.data.msgid, clock.now().getTime())
+        setSentTimestamp(shared, parsed.data.msgid, clock.now().getTime(), shared.maxTrackedEntries)
         return { messageId: parsed.data.msgid }
       }
       throw new ChannelError(kfErrorMessage('WeChat Customer Service send_msg_on_event', result.status, result.errCode, result.rateLimited), 'CHANNEL_SEND_FAILED')
@@ -485,18 +517,26 @@ function verifyKfCallback(options: WechatCustomerServiceWebhookOptions, secrets:
   return plain.message
 }
 
+/** HTTP callback handler returned by {@link createWechatCustomerServiceWebhook}, exposing graceful drain disposal. */
+export interface WechatCustomerServiceWebhookHandler {
+  (request: IncomingMessage, response: ServerResponse): Promise<void>
+  /** Abort in-flight `sync_msg` drains, clear pending triggers, and await drain completion before domain close. */
+  dispose(): Promise<void>
+}
+
 /**
  * Create the callback handler for WeChat Customer Service (`kf_msg_or_event`).
  * `GET` answers URL verification with the decrypted `echostr`. `POST` verifies `msg_signature`, replay window,
  * AES-256-CBC decryption, `corpId`, and DTD/ENTITY rejection, then responds HTTP `200` immediately while scheduling a
  * coalesced serialized `sync_msg` drain loop per `open_kfid`. Cursor advancement happens strictly after every eligible
- * message on a page is durably enqueued (or already deduplicated).
+ * message on a page is durably enqueued (or already deduplicated). Call `handler.dispose()` before closing storage
+ * domains so active `sync_msg` drains abort and settle cleanly.
  * @param options - settings, adapter, credentials, clock, cursor/dedup/window stores, and logger.
- * @returns HTTP request handler that always completes the response.
+ * @returns {@link WechatCustomerServiceWebhookHandler}.
  */
 export function createWechatCustomerServiceWebhook(
   options: WechatCustomerServiceWebhookOptions,
-): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
+): WechatCustomerServiceWebhookHandler {
   const members = new Set(options.config.principals.map(principal => principal.externalId))
   const cursors = options.cursorStore ?? createMemoryWechatKfCursorStore()
   const dedup = options.dedupStore ?? createMemoryDedupStore(DEFAULT_WECHAT_DEDUP_MAX_ENTRIES, options.clock)
@@ -516,6 +556,9 @@ export function createWechatCustomerServiceWebhook(
   })
   const running = new Set<string>()
   const pendingTokens = new Map<string, string>()
+  const activeDrains = new Map<string, Promise<void>>()
+  const drainControllers = new Map<string, AbortController>()
+  let disposed = false
 
   const safeWarn = (message: string): void => {
     try {
@@ -525,32 +568,49 @@ export function createWechatCustomerServiceWebhook(
     }
   }
 
-  const drain = async (openKfid: string, initialToken: string): Promise<void> => {
+  const isClosed = (): boolean => disposed || options.isActive?.() === false
+
+  const isUnavailable = (controller: AbortController): boolean => (
+    isClosed() || controller.signal.aborted
+  )
+
+  const drain = async (openKfid: string, initialToken: string, controller: AbortController): Promise<void> => {
     let token = initialToken
     let pages = 0
     let ok = true
     try {
       for (;;) {
         for (let pageIndex = 0; pageIndex < options.config.maxSyncPages; pageIndex += 1) {
-          if (options.isActive?.() === false) {
+          if (isUnavailable(controller)) {
             ok = false
             return
           }
           const currentCursor = cursors.read(openKfid)
-          const page = await options.adapter.syncPage({ openKfid, token, cursor: currentCursor }, new AbortController().signal)
+          const page = await options.adapter.syncPage({ openKfid, token, cursor: currentCursor }, controller.signal)
+          if (isUnavailable(controller)) {
+            ok = false
+            return
+          }
           pages += 1
           const nowMs = options.clock.now().getTime()
           let backpressured = false
           for (const item of page.msg_list ?? []) {
+            if (isUnavailable(controller)) {
+              ok = false
+              return
+            }
             const itemKfid = item.open_kfid ?? item.event?.open_kfid ?? openKfid
             if (options.config.openKfid !== undefined && itemKfid !== options.config.openKfid) continue
             if (item.msgtype === 'event' && item.event?.event_type === 'enter_session') {
               const user = item.event.external_userid ?? item.external_userid
               if (user !== undefined && members.has(user) && item.event.welcome_code !== undefined) {
-                shared.welcomeCodes.set(wechatKfConversationId(itemKfid, user), {
-                  code: item.event.welcome_code,
-                  expiresAtMs: nowMs + WECHAT_KF_WELCOME_TTL_MS,
-                })
+                setWelcomeCode(
+                  shared,
+                  wechatKfConversationId(itemKfid, user),
+                  { code: item.event.welcome_code, expiresAtMs: nowMs + WECHAT_KF_WELCOME_TTL_MS },
+                  nowMs,
+                  shared.maxTrackedEntries,
+                )
               }
               continue
             }
@@ -579,9 +639,11 @@ export function createWechatCustomerServiceWebhook(
               })
             }
           }
-          if (backpressured) {
+          if (backpressured || isUnavailable(controller)) {
             ok = false
-            safeWarn(`channels: ${WECHAT_CUSTOMER_SERVICE_ADAPTER_ID} inbound queue is full; cursor held for retry`)
+            if (backpressured) {
+              safeWarn(`channels: ${WECHAT_CUSTOMER_SERVICE_ADAPTER_ID} inbound queue is full; cursor held for retry`)
+            }
             return
           }
           const nextCursor = page.next_cursor
@@ -595,6 +657,10 @@ export function createWechatCustomerServiceWebhook(
             safeWarn(`channels: ${WECHAT_CUSTOMER_SERVICE_ADAPTER_ID} reached maxSyncPages; cursor saved at last completed page`)
           }
         }
+        if (isUnavailable(controller)) {
+          ok = false
+          return
+        }
         const queuedToken = pendingTokens.get(openKfid)
         if (queuedToken === undefined) break
         pendingTokens.delete(openKfid)
@@ -606,6 +672,8 @@ export function createWechatCustomerServiceWebhook(
       safeWarn(`channels: ${WECHAT_CUSTOMER_SERVICE_ADAPTER_ID} sync_msg failed (${code})`)
     } finally {
       running.delete(openKfid)
+      if (drainControllers.get(openKfid) === controller) drainControllers.delete(openKfid)
+      activeDrains.delete(openKfid)
       try {
         options.onSyncSettled?.({ openKfid, ok, pages })
       } catch (_callbackError) {
@@ -615,44 +683,60 @@ export function createWechatCustomerServiceWebhook(
   }
 
   const scheduleSync = (openKfid: string, token: string): void => {
+    if (isClosed()) return
     if (running.has(openKfid)) {
       pendingTokens.set(openKfid, token)
       return
     }
+    const controller = new AbortController()
     running.add(openKfid)
-    void drain(openKfid, token)
+    drainControllers.set(openKfid, controller)
+    const promise = drain(openKfid, token, controller)
+    activeDrains.set(openKfid, promise)
   }
 
-  return (request, response) => guardWebhook(WECHAT_CUSTOMER_SERVICE_ADAPTER_ID, options.logger, response, async () => {
-    if (request.method !== 'GET' && request.method !== 'POST') {
-      response.setHeader('allow', 'GET, POST')
-      throw new HttpRefusal(405, 'method not allowed')
-    }
-    if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
-    const query = queryOf(request)
-    const secrets = await loadKfSecrets(options)
-    if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
-    if (request.method === 'GET') {
-      if (query.echostr === undefined) throw new HttpRefusal(400, 'callback query is incomplete')
-      respond(response, 200, verifyKfCallback(options, secrets, query, query.echostr))
-      return
-    }
-    const rawBody = await readBoundedBody(request, options.config.maxBodyBytes)
-    if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
-    assertSafeFlatXml(rawBody)
-    const encrypted = safeFlatXmlField(rawBody, 'Encrypt')
-    if (encrypted === undefined) throw new HttpRefusal(400, 'request body is not a WeChat Customer Service callback')
-    const xml = verifyKfCallback(options, secrets, query, encrypted)
-    assertSafeFlatXml(xml)
-    const msgType = safeFlatXmlField(xml, 'MsgType')
-    const event = safeFlatXmlField(xml, 'Event')
-    const syncToken = safeFlatXmlField(xml, 'Token')
-    const eventOpenKfid = safeFlatXmlField(xml, 'OpenKfId') ?? options.config.openKfid
-    if (msgType === 'event' && event === 'kf_msg_or_event' && syncToken !== undefined && syncToken !== '' && eventOpenKfid !== undefined) {
-      if (options.config.openKfid === undefined || eventOpenKfid === options.config.openKfid) {
-        scheduleSync(eventOpenKfid, syncToken)
+  const handler = (request: IncomingMessage, response: ServerResponse): Promise<void> =>
+    guardWebhook(WECHAT_CUSTOMER_SERVICE_ADAPTER_ID, options.logger, response, async () => {
+      if (request.method !== 'GET' && request.method !== 'POST') {
+        response.setHeader('allow', 'GET, POST')
+        throw new HttpRefusal(405, 'method not allowed')
       }
-    }
-    respond(response, 200)
+      if (isClosed()) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
+      const query = queryOf(request)
+      const secrets = await loadKfSecrets(options)
+      if (isClosed()) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
+      if (request.method === 'GET') {
+        if (query.echostr === undefined) throw new HttpRefusal(400, 'callback query is incomplete')
+        respond(response, 200, verifyKfCallback(options, secrets, query, query.echostr))
+        return
+      }
+      const rawBody = await readBoundedBody(request, options.config.maxBodyBytes)
+      if (isClosed()) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
+      assertSafeFlatXml(rawBody)
+      const encrypted = safeFlatXmlField(rawBody, 'Encrypt')
+      if (encrypted === undefined) throw new HttpRefusal(400, 'request body is not a WeChat Customer Service callback')
+      const xml = verifyKfCallback(options, secrets, query, encrypted)
+      assertSafeFlatXml(xml)
+      const msgType = safeFlatXmlField(xml, 'MsgType')
+      const event = safeFlatXmlField(xml, 'Event')
+      const syncToken = safeFlatXmlField(xml, 'Token')
+      const eventOpenKfid = safeFlatXmlField(xml, 'OpenKfId') ?? options.config.openKfid
+      if (msgType === 'event' && event === 'kf_msg_or_event' && syncToken !== undefined && syncToken !== '' && eventOpenKfid !== undefined) {
+        if (options.config.openKfid === undefined || eventOpenKfid === options.config.openKfid) {
+          scheduleSync(eventOpenKfid, syncToken)
+        }
+      }
+      respond(response, 200)
+    })
+
+  return Object.assign(handler, {
+    async dispose(): Promise<void> {
+      disposed = true
+      pendingTokens.clear()
+      for (const controller of drainControllers.values()) controller.abort()
+      while (activeDrains.size > 0) {
+        await Promise.allSettled([...activeDrains.values()])
+      }
+    },
   })
 }

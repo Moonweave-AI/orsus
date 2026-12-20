@@ -279,6 +279,7 @@ describe('WeChat OA/Kf config and XXE protection', () => {
     const decrypted = decryptWecom(oaAesBuf(), encrypt)
     expect(decrypted?.receiveId).toBe(OA_APP_ID)
     expect(decrypted?.message).toContain('hello ]]]]><![CDATA[> world')
+    expect(safeFlatXmlField(decrypted!.message, 'Content')).toBe('hello ]]> world')
   })
 
   it('blocks XXE payloads on the WeCom webhook too', async () => {
@@ -879,5 +880,163 @@ describe('WeChat Customer Service (Kf) adapter, sync_msg loop, and restart durab
     expect(syncOutcomes[1]?.ok).toBe(true)
     expect(syncTokensSeen.slice(1)).toEqual(['c1', 'c3'])
     expect(cursorStore.read(KF_OPEN_ID)).toBe('cur-c3')
+  })
+
+  it('aborts in-flight sync_msg drain on dispose without writing cursor/window/dedup, and bounds sentAt/welcomeCodes', async () => {
+    const clock = createFakeClock(new Date(Date.UTC(2026, 11, 20, 10, 0, 0)))
+    const ts = String(Math.floor(clock.now().getTime() / 1000))
+    const cursorStore = createMemoryWechatKfCursorStore()
+    const shared = createWechatKfSharedState(clock, 2)
+    let syncStarted!: () => void
+    const startedPromise = new Promise<void>((resolve) => {
+      syncStarted = resolve
+    })
+    let releaseSync!: () => void
+    const syncGate = new Promise<void>((resolve) => {
+      releaseSync = resolve
+    })
+    let observedAbort = false
+    let ingestCalls = 0
+    let sendSeq = 0
+    let syncCall = 0
+    let welcomeDone!: () => void
+    const welcomeFinished = new Promise<void>((resolve) => {
+      welcomeDone = resolve
+    })
+    const http: ChannelHttpClient = async (req, signal) => {
+      if (req.url.includes('/cgi-bin/gettoken')) {
+        return { status: 200, body: '{"errcode":0,"access_token":"kf-disp-tok","expires_in":7200}' }
+      }
+      if (req.url.includes('/cgi-bin/kf/sync_msg')) {
+        syncCall += 1
+        if (syncCall === 1) {
+          return {
+            status: 200,
+            body: JSON.stringify({
+              errcode: 0,
+              has_more: 0,
+              msg_list: [KF_USER, 'wm_u2', 'wm_u3'].map((user, idx) => ({
+                msgid: `wc-ev-${String(idx)}`,
+                open_kfid: KF_OPEN_ID,
+                msgtype: 'event',
+                event: { event_type: 'enter_session', external_userid: user, welcome_code: `wc-${String(idx)}` },
+              })),
+            }),
+          }
+        }
+        signal.addEventListener('abort', () => { observedAbort = true }, { once: true })
+        syncStarted()
+        await syncGate
+        return {
+          status: 200,
+          body: JSON.stringify({
+            errcode: 0,
+            next_cursor: 'must-never-persist-after-dispose',
+            has_more: 0,
+            msg_list: [
+              { msgid: 'late-1', open_kfid: KF_OPEN_ID, external_userid: KF_USER, send_time: Number(ts), origin: 3, msgtype: 'text', text: { content: 'late' } },
+            ],
+          }),
+        }
+      }
+      sendSeq += 1
+      return { status: 200, body: JSON.stringify({ errcode: 0, msgid: `bounded-${String(sendSeq)}` }) }
+    }
+    const cfg = kfConfigOf('https://qyapi.weixin.qq.com', {
+      principals: [
+        { externalId: KF_USER, role: 'owner' },
+        { externalId: 'wm_u2', role: 'member' },
+        { externalId: 'wm_u3', role: 'member' },
+      ],
+    })
+    const adapter = createWechatCustomerServiceAdapter({
+      config: cfg,
+      credentials: fakeCredentials({ KF_CORP_ID, KF_SECRET, KF_TOKEN, KF_AES_KEY }),
+      http,
+      clock,
+      sharedState: shared,
+      retryBaseDelayMs: 0,
+    })
+    // Bound check on sentAt (maxTrackedEntries=2): 3 sends retain only latest 2 entries
+    const convId = wechatKfConversationId(KF_OPEN_ID, KF_USER)
+    shared.windows.set(convId, { lastInboundAt: clock.now().getTime(), expiresAt: clock.now().getTime() + WECHAT_WINDOW_48H_MS, kind: '48h', remaining: 5 })
+    await adapter.send({ conversationId: convId, recipient: { externalId: KF_USER }, text: '1' }, new AbortController().signal)
+    await adapter.send({ conversationId: convId, recipient: { externalId: KF_USER }, text: '2' }, new AbortController().signal)
+    await adapter.send({ conversationId: convId, recipient: { externalId: KF_USER }, text: '3' }, new AbortController().signal)
+    expect(shared.sentAt.size).toBe(2)
+    expect([...shared.sentAt.keys()]).toEqual(['bounded-2', 'bounded-3'])
+
+    let handlerRef!: ReturnType<typeof createWechatCustomerServiceWebhook>
+    const f = await platformFixture(
+      { KF_CORP_ID, KF_SECRET, KF_TOKEN, KF_AES_KEY },
+      '/wechat-kf',
+      ({ logger }) => {
+        handlerRef = createWechatCustomerServiceWebhook({
+          config: cfg,
+          adapter,
+          credentials: fakeCredentials({ KF_CORP_ID, KF_SECRET, KF_TOKEN, KF_AES_KEY }),
+          clock,
+          cursorStore,
+          sharedState: shared,
+          ingest: async () => { ingestCalls += 1 },
+          onSyncSettled: () => { if (syncCall === 1) welcomeDone() },
+          logger,
+        })
+        return { adapter, principals: cfg.principals, handler: handlerRef }
+      },
+    )
+
+    // Bound check on welcomeCodes (maxTrackedEntries=2): 3 enter_session events retain only latest 2 entries
+    const wcCb = kfEncryptedBody(
+      `<xml><ToUserName><![CDATA[${KF_CORP_ID}]]></ToUserName><CreateTime>${ts}</CreateTime><MsgType><![CDATA[event]]></MsgType><Event><![CDATA[kf_msg_or_event]]></Event><Token><![CDATA[wc-tok]]></Token><OpenKfId><![CDATA[${KF_OPEN_ID}]]></OpenKfId></xml>`,
+      KF_CORP_ID,
+      ts,
+      'nd0',
+    )
+    expect((await f.fetch({ method: 'POST', body: wcCb.body }, wcCb.query)).status).toBe(200)
+    await welcomeFinished
+    expect(shared.welcomeCodes.size).toBe(2)
+    expect([...shared.welcomeCodes.keys()]).toEqual([
+      wechatKfConversationId(KF_OPEN_ID, 'wm_u2'),
+      wechatKfConversationId(KF_OPEN_ID, 'wm_u3'),
+    ])
+
+    const cb = kfEncryptedBody(
+      `<xml><ToUserName><![CDATA[${KF_CORP_ID}]]></ToUserName><CreateTime>${ts}</CreateTime><MsgType><![CDATA[event]]></MsgType><Event><![CDATA[kf_msg_or_event]]></Event><Token><![CDATA[disp-tok]]></Token><OpenKfId><![CDATA[${KF_OPEN_ID}]]></OpenKfId></xml>`,
+      KF_CORP_ID,
+      ts,
+      'nd1',
+    )
+    expect((await f.fetch({ method: 'POST', body: cb.body }, cb.query)).status).toBe(200)
+    await startedPromise
+    const disposing = handlerRef.dispose()
+    releaseSync()
+    await disposing
+    expect(observedAbort).toBe(true)
+    expect(ingestCalls).toBe(0)
+    expect(cursorStore.read(KF_OPEN_ID)).toBeUndefined()
+    // Subsequent POST after dispose fails closed with 503
+    expect((await f.fetch({ method: 'POST', body: cb.body }, cb.query)).status).toBe(503)
+  })
+
+  it('rejects unsupported encrypt_type when requireEncrypted is false while permitting raw and omitted modes', async () => {
+    const f = await platformFixture(
+      { OA_APP_ID, OA_SECRET, OA_TOKEN },
+      '/wechat-oa-plain',
+      ({ h, api, credentials, logger }) => {
+        const cfg = oaConfigOf(api.baseUrl, { path: '/wechat-oa-plain', encodingAesKeyCredential: undefined, requireEncrypted: false })
+        return {
+          adapter: createWechatOfficialAccountAdapter({ config: cfg, credentials, http: fetchHttpClient, clock: h.clock }),
+          principals: cfg.principals,
+          handler: createWechatOfficialAccountWebhook({ config: cfg, credentials, clock: h.clock, ingest: async () => undefined, logger }),
+        }
+      },
+    )
+    const ts = String(f.nowSeconds)
+    const baseQuery = `?signature=${oaSignature(OA_TOKEN, ts, 'np')}&timestamp=${ts}&nonce=np`
+    const body = `<xml><FromUserName><![CDATA[${OA_USER}]]></FromUserName><CreateTime>${ts}</CreateTime><MsgType><![CDATA[text]]></MsgType><Content><![CDATA[ok]]></Content><MsgId>plain-1</MsgId></xml>`
+    expect((await f.fetch({ method: 'POST', body }, `${baseQuery}&encrypt_type=aes256`)).status).toBe(400)
+    expect((await f.fetch({ method: 'POST', body }, `${baseQuery}&encrypt_type=raw`)).status).toBe(200)
+    expect((await f.fetch({ method: 'POST', body }, baseQuery)).status).toBe(200)
   })
 })

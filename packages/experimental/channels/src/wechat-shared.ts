@@ -320,7 +320,8 @@ export async function runWechatJsonPost(
 ): Promise<{ readonly status: number; readonly body: string; readonly errCode: number | undefined; readonly rateLimited: boolean }> {
   const rateLimitCodes = options.rateLimitCodes ?? WECHAT_RATE_LIMIT_CODES
   let tokenRefreshed = false
-  for (let attempt = 0; ; attempt += 1) {
+  let rateLimitAttempts = 0
+  for (;;) {
     if (options.isActive?.() === false) {
       options.tokenCache.invalidate()
       throw new ChannelError(`${options.label} adapter is unbound`, 'CHANNEL_CREDENTIAL_UNAVAILABLE')
@@ -347,8 +348,9 @@ export async function runWechatJsonPost(
       continue
     }
     const rateLimited = response.status === 429 || (errCode !== undefined && rateLimitCodes.has(errCode))
-    if (rateLimited && attempt < options.maxRateLimitRetries) {
-      const delayMs = options.retryBaseDelayMs * (2 ** attempt)
+    if (rateLimited && rateLimitAttempts < options.maxRateLimitRetries) {
+      const delayMs = options.retryBaseDelayMs * (2 ** rateLimitAttempts)
+      rateLimitAttempts += 1
       if (delayMs > 0) await waitWithClock(options.clock, delayMs, signal, `${options.label} request was aborted during retry backoff`)
       continue
     }

@@ -150,7 +150,7 @@ interface WebhookPlan {
   readonly principals: Parameters<ChannelServiceImpl['syncPrincipals']>[1]
   readonly path: string
   readonly handler: (request: IncomingMessage, response: ServerResponse) => Promise<void>
-  readonly onDispose?: (() => void) | undefined
+  readonly onDispose?: (() => void | Promise<void>) | undefined
 }
 
 const DURABLE_DEDUP_MAX_ENTRIES = 1_000
@@ -470,24 +470,28 @@ function webhookPlans(
       sharedState,
       isActive,
     })
+    const handler = createWechatCustomerServiceWebhook({
+      config: wechatCustomerService,
+      adapter,
+      credentials,
+      clock,
+      ingest,
+      logger,
+      cursorStore,
+      dedupStore,
+      windowStore,
+      sharedState,
+      isActive,
+    })
     plans.push({
       adapter,
       principals: wechatCustomerService.principals,
       path: wechatCustomerService.path,
-      onDispose: () => { adapter.invalidateTokenCache() },
-      handler: createWechatCustomerServiceWebhook({
-        config: wechatCustomerService,
-        adapter,
-        credentials,
-        clock,
-        ingest,
-        logger,
-        cursorStore,
-        dedupStore,
-        windowStore,
-        sharedState,
-        isActive,
-      }),
+      onDispose: async () => {
+        adapter.invalidateTokenCache()
+        await handler.dispose()
+      },
+      handler,
     })
   }
   if (qq !== undefined) {
@@ -587,7 +591,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     ctx.effect(function* () {
       yield async () => {
         active = false
-        for (const plan of plans) plan.onDispose?.()
+        await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
         await service.dispose()
         while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
         await threadDomain.close()
@@ -608,7 +612,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     }
   } catch (error: unknown) {
     active = false
-    for (const plan of plans) plan.onDispose?.()
+    await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
     await service.dispose()
     while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
     await threadDomain.close()

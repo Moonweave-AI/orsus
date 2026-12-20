@@ -130,8 +130,12 @@ export function assertSafeFlatXml(xml: string): void {
  */
 export function safeFlatXmlField(xml: string, tag: string): string | undefined {
   assertSafeFlatXml(xml)
-  const match = new RegExp(`<${tag}>(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([^<]*))</${tag}>`).exec(xml)
-  return match === null ? undefined : match[1] ?? match[2]
+  const match = new RegExp(`<${tag}>((?:<!\\[CDATA\\[[\\s\\S]*?\\]\\]>)+|[^<]*)</${tag}>`).exec(xml)
+  if (match === null) return undefined
+  const inner = match[1]
+  if (inner === undefined) return undefined
+  if (!inner.startsWith('<![CDATA[')) return inner
+  return inner.replaceAll(']]><![CDATA[', '').slice('<![CDATA['.length, -']]>'.length)
 }
 
 /**
