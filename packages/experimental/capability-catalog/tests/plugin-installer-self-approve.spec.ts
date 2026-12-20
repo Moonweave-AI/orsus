@@ -1491,4 +1491,32 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       await rm(tmpHome, { recursive: true, force: true })
     }
   })
+
+  it('fails closed on non-ENOENT errors when reading .disabled.json (NOTE-Q02-R8-EXT-DISABLED-EXIST-READ)', async () => {
+    const { mkdtemp, rm, writeFile } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const pathMod = await import('node:path')
+    const tmpHome = await mkdtemp(pathMod.join(tmpdir(), 'cap-r8-enotdir-'))
+    try {
+      // A regular file at skills/ forces ENOTDIR where existsSync would silently return false.
+      await writeFile(pathMod.join(tmpHome, 'skills'), 'not-a-directory', 'utf8')
+      const inst = createSkillInstaller({
+        workspaceDomain: () => undefined, configEditor: () => undefined, skills: () => undefined,
+        emitSkillReload: vi.fn(), defaultSpaceId: () => undefined, defaultApproverId: () => undefined,
+        orsusHome: () => tmpHome,
+        residentGrants: () => undefined,
+      })
+      await expect(inst.install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'enotdir-skill', '1.0.0'), kind: 'skill', name: 'enotdir-skill', digest: undefined },
+        scope: 'deployment', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+        typeof error === 'object' && error !== null
+        && 'code' in error && error.code === 'CAPABILITY_INSTALL_FAILED'
+        && 'cause' in error && typeof error.cause === 'object' && error.cause !== null
+        && 'code' in error.cause && error.cause.code === 'ENOTDIR'
+      ))
+    } finally {
+      await rm(tmpHome, { recursive: true, force: true })
+    }
+  })
 })

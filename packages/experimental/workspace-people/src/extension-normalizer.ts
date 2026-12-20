@@ -21,8 +21,8 @@ import {
   stringRecordField, type Catalog, type ExtensionDomainCategory,
 } from './plugins.ts'
 import {
-  KV_SKILL_BODY_MAX, SKILL_BODY_MAX, assertDisabledSkillOverridesReadable, canonicalSkillDir,
-  disabledOverridesPath, formatCanonicalSkillMarkdown,
+  KV_SKILL_BODY_MAX, SKILL_BODY_MAX, canonicalSkillDir,
+  disabledOverridesPath, formatCanonicalSkillMarkdown, readDisabledSkillOverrideState,
   resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
   writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
@@ -1788,9 +1788,8 @@ async function installNormalizedSkills(
         approvedBy: actor.id,
       })
 
-    // Validate disabled overrides before mutating SKILL.md, and capture prior state only for this affected slug.
-    const priorDisabledFileExisted = existsSync(disabledOverridesPath(orsusHome))
-    const priorDisabledSet = await assertDisabledSkillOverridesReadable(orsusHome)
+    // Validate disabled overrides in one read so non-ENOENT failures fail closed without an existsSync TOCTOU window.
+    const { existed: priorDisabledFileExisted, slugs: priorDisabledSet } = await readDisabledSkillOverrideState(orsusHome)
     const skillDir = canonicalSkillDir(plan.slug, orsusHome)
     const existingSkillFile = join(skillDir, 'SKILL.md')
     const dirExistedBefore = existsSync(skillDir)

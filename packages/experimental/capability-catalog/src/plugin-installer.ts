@@ -611,17 +611,22 @@ function parseDisabledOverridesStrict(raw: string, filePath: string): Set<string
   return out
 }
 
+function isEnoentError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
 async function readDisabledOverrideState(disabledPath: string): Promise<{ readonly existed: boolean; readonly slugs: Set<string> }> {
-  if (!existsSync(disabledPath)) return { existed: false, slugs: new Set<string>() }
+  let raw: string
   try {
-    return { existed: true, slugs: parseDisabledOverridesStrict(await readFile(disabledPath, 'utf8'), disabledPath) }
+    raw = await readFile(disabledPath, 'utf8')
   } catch (err: unknown) {
-    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'CAPABILITY_INSTALL_FAILED') throw err
+    if (isEnoentError(err)) return { existed: false, slugs: new Set<string>() }
     throw installFailure('CAPABILITY_INSTALL_FAILED', {
       en: `Could not read the existing skill disabled-overrides file (${disabledPath}); refusing to overwrite it.`,
       zh: `无法读取现有的技能禁用覆盖文件（${disabledPath}），已拒绝覆盖。`,
     }, err)
   }
+  return { existed: true, slugs: parseDisabledOverridesStrict(raw, disabledPath) }
 }
 
 async function applyDisabledSkillOverrideMembership(
@@ -630,8 +635,14 @@ async function applyDisabledSkillOverrideMembership(
   removeWhenEmptyIfUnowned: boolean,
 ): Promise<boolean> {
   return await withDisabledOverrideLock(disabledPath, async () => {
-    const fileExists = existsSync(disabledPath)
-    const current = fileExists ? parseDisabledOverridesStrict(await readFile(disabledPath, 'utf8'), disabledPath) : new Set<string>()
+    let raw: string | undefined
+    try {
+      raw = await readFile(disabledPath, 'utf8')
+    } catch (err: unknown) {
+      if (!isEnoentError(err)) throw err
+    }
+    const fileExists = raw !== undefined
+    const current = raw !== undefined ? parseDisabledOverridesStrict(raw, disabledPath) : new Set<string>()
     let changed = false
     for (const update of updates) {
       const had = current.has(update.slug)
@@ -970,7 +981,6 @@ async function clearSkillDisabledOverride(
 ): Promise<{ readonly filePath: string; readonly changed: boolean }> {
   const skillsDir = join(resolveHomeDir(orsusHome), 'skills')
   const filePath = join(skillsDir, '.disabled.json')
-  if (!existsSync(filePath)) return { filePath, changed: false }
   const changed = await applyDisabledSkillOverrideMembership(filePath, [{ slug: skillSlug, disabled: false }], false)
   return { filePath, changed }
 }
