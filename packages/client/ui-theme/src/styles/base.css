@@ -1,19 +1,16 @@
-/* Font stacks, legacy aliases of the tokens.css scales (radius, motion, type,
- * control height), and density geometry. New code reads the `--dsw-*` tokens in
- * tokens.css; every `--dsx-*`, `--ds-*`, and size-named `--dsw-radius-*` name
- * below is a LEGACY ALIAS kept until its consumers migrate. Code
+/* Font stacks, radius aliases of the tokens.css scale, type roles, and
+ * density geometry. Every custom property uses the canonical `--dsw-*` prefix. Code
  * font stack deliberately omits a bare `monospace` tail (Windows CJK falls
  * back to SimSun otherwise). */
 :root {
-  --dsh-font-family-text-default: 'Inter Variable', 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
+  --dsw-font-family-text-default: 'Inter Variable', 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC',
     'Microsoft YaHei', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --dsw-font-family: var(--dsh-font-family-text-default);
-  --dsw-font-family-brand: 'Orsus Display', 'Montserrat', var(--dsh-font-family-text-default);
-  --dsh-font-family-code-default: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo,
+  --dsw-font-family: var(--dsw-font-family-text-default);
+  --dsw-font-family-brand: 'Orsus Display', 'Montserrat', var(--dsw-font-family-text-default);
+  --dsw-font-family-code-default: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo,
     'PingFang SC';
-  --ds-font-family-code: var(--dsh-font-family-code-default);
+  --dsw-font-family-code: var(--dsw-font-family-code-default);
 
-  /* LEGACY ALIAS radii. Sizes 10/16/20 collapse to the 8/12 steps. */
   --dsw-radius-xs: var(--dsw-radius-6);
   --dsw-radius-sm: var(--dsw-radius-8);
   --dsw-radius-md: var(--dsw-radius-8);
@@ -21,99 +18,35 @@
   --dsw-radius-xl: var(--dsw-radius-12);
   --dsw-radius-panel: var(--dsw-radius-12);
   --dsw-radius-2xl: var(--dsw-radius-12);
-  --dsx-radius-2xl: var(--dsw-radius-12);
-  --dsx-radius-pill: var(--dsw-radius-full);
-
-  /* LEGACY ALIAS motion. */
-  --dsx-ease-out: var(--dsw-ease-out);
-  --dsx-ease-standard: var(--dsw-ease-standard);
-  --dsx-ease-pop: var(--dsw-ease-out);
-  --dsx-dur-instant: var(--dsw-dur-color);
-  --dsx-dur-quick: var(--dsw-dur-move-fast);
-  --dsx-dur-std: var(--dsw-dur-move);
-  --dsx-dur-calm: var(--dsw-dur-move-slow);
-  --dsx-dur-slow: var(--dsw-dur-move-slow);
-  --dsx-exit-factor: 0.65;
-  --ds-ease-in-out: var(--dsw-ease-standard);
-  --ds-transition-duration: var(--dsw-dur-move);
-  --ds-transition-duration-fast: var(--dsw-dur-color);
-  --ds-transition-duration-slow: var(--dsw-dur-move-slow);
 
   /* Type roles (size / line-height, family). Latin tracking only under :lang(en). */
-  --dsx-track-display: 0;
-  --dsx-track-title: 0;
-  --dsx-track-section: 0;
-  --dsx-track-kpi: 0;
-  --dsx-features: 'cv11', 'ss03';
-  --dsx-features-num: 'cv11', 'ss03', 'tnum';
+  --dsw-features: 'cv11', 'ss03';
+  --dsw-features-num: 'cv11', 'ss03', 'tnum';
   --dsw-font-scale: 1;
-  --dsh-font-scale: var(--dsw-font-scale, 1);
-  --dsx-body-lh: var(--dsw-leading-14);
 
   /* Density: html[data-density] re-derives these. */
-  --dsx-row-h: 52px;
-  --dsx-table-row-h: 44px;
-  --dsx-nav-h: 32px;
-  --dsx-gap: 12px;
-  --dsx-page-pad: var(--dsw-page-pad);
-  --dsx-card-pad: 20px;
-  --dsx-rail-w: var(--dsw-rail-w);
-  --dsx-content-w: var(--dsw-chat-max);
-  --dsx-wide-w: var(--dsw-page-max);
-  --dsx-sidebar-w: var(--dsw-sidebar-w);
 
   /* Fixed preset swatches (accent pickers, Space tiles). */
-  --dsx-on-accent: #fff;
   --dsw-preset-indigo: #4f46e5;
   --dsw-preset-violet: #7a3fd6;
   --dsw-preset-teal: #0f766e;
   --dsw-preset-green: #16722f;
   --dsw-preset-amber: #9a5b00;
   --dsw-preset-rose: #c2255c;
-  --dsx-preset-indigo: var(--dsw-preset-indigo);
-  --dsx-preset-violet: var(--dsw-preset-violet);
-  --dsx-preset-teal: var(--dsw-preset-teal);
-  --dsx-preset-green: var(--dsw-preset-green);
-  --dsx-preset-amber: var(--dsw-preset-amber);
-  --dsx-preset-rose: var(--dsw-preset-rose);
-}
-
-:root:lang(en) {
-  --dsx-track-display: -0.025em;
-  --dsx-track-title: -0.02em;
-  --dsx-track-section: -0.01em;
-  --dsx-track-kpi: -0.02em;
 }
 
 html[data-density='compact'],
 [data-density-scope='compact'] {
-  --dsx-row-h: 44px;
-  --dsx-table-row-h: 36px;
-  --dsx-nav-h: 28px;
-  --dsx-gap: 8px;
   --dsw-page-pad: 20px;
-  --dsx-page-pad: var(--dsw-page-pad);
-  --dsx-card-pad: 14px;
 }
 
 html[data-density='comfortable'],
 [data-density-scope='comfortable'] {
-  --dsx-row-h: 60px;
-  --dsx-table-row-h: 52px;
-  --dsx-nav-h: 36px;
-  --dsx-gap: 16px;
   --dsw-page-pad: 36px;
-  --dsx-page-pad: var(--dsw-page-pad);
-  --dsx-card-pad: 24px;
 }
 
-/* LEGACY ALIAS control heights; re-resolve wherever a density is applied. */
 :root,
 [data-density-scope] {
-  --dsx-h-md: var(--dsw-control-h-md);
-  --dsx-h-sm: var(--dsw-control-h-sm);
-  --dsx-h-lg: var(--dsw-control-h-lg);
-  --dsx-h-input: var(--dsw-control-h-lg);
 }
 
 /* Touch: control heights come from tokens.css; rows and nav match them. */
@@ -121,20 +54,16 @@ html[data-density='comfortable'],
   :root,
   html[data-density],
   [data-density-scope] {
-    --dsx-nav-h: var(--dsw-control-h-touch);
-    --dsx-row-h: 56px;
   }
 }
 
-/* User font lists (--dsh-font-family-text/-code, written on body by the theme
+/* User font lists (--dsw-font-family-text/-code, written on body by the theme
  * boot script and ThemePresenter) lead the built-in stacks. An unset list
  * falls back to the built-in stack itself; the repeated families are inert. */
 body {
-  --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
-  --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
+  --dsw-font-family: var(--dsw-font-family-text, var(--dsw-font-family-text-default)), var(--dsw-font-family-text-default);
+  --dsw-font-family-code: var(--dsw-font-family-code-user, var(--dsw-font-family-code-default)), var(--dsw-font-family-code-default);
   /* Live root font-scale derivation: scaling --dsw-font-scale scales every type step and role across the app. */
-  --dsh-font-scale: var(--dsw-font-scale, 1);
-  --dsh-content-font-size: var(--dsw-content-font-size, 14px);
   --dsw-font-size-12: calc(12px * var(--dsw-font-scale, 1));
   --dsw-font-size-13: calc(13px * var(--dsw-font-scale, 1));
   --dsw-font-size-14: calc(14px * var(--dsw-font-scale, 1));
@@ -153,23 +82,14 @@ body {
   --dsw-leading-24: calc(32px * var(--dsw-font-scale, 1));
   --dsw-leading-28: calc(36px * var(--dsw-font-scale, 1));
   --dsw-leading-32: calc(40px * var(--dsw-font-scale, 1));
-  --dsx-body-lh: var(--dsw-leading-14);
   /* Message display density defaults (cozy); overridden by body[data-message-display='compact']. */
   --dsw-message-flow-gap: 6px;
   --dsw-message-response-gap: 12px;
   --dsw-message-turn-gap: 16px;
-  --dsh-message-flow-gap: var(--dsw-message-flow-gap);
-  --dsh-message-response-gap: var(--dsw-message-response-gap);
-  --dsh-message-turn-gap: var(--dsw-message-turn-gap);
   --dsw-message-bubble-pad-y: 10px;
   --dsw-message-bubble-pad-x: 16px;
   --dsw-message-block-gap: 16px;
   --dsw-message-actions-gap: 16px;
-  --dsh-message-bubble-pad-y: var(--dsw-message-bubble-pad-y);
-  --dsh-message-bubble-pad-x: var(--dsw-message-bubble-pad-x);
-  --dsh-message-block-gap: var(--dsw-message-block-gap);
-  --dsh-message-actions-gap: var(--dsw-message-actions-gap);
-  --dsh-message-avatar-size: 32px;
   /* Type roles: weight size/line-height family. Weights are 400/500/600 only. */
   --dsw-type-caption: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
   --dsw-type-caption-strong: var(--dsw-font-weight-semibold) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
@@ -184,25 +104,11 @@ body {
   --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsw-font-scale, 1)) var(--dsw-font-family-code);
   --dsw-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsw-font-scale, 1))/calc(36px * var(--dsw-font-scale, 1)) var(--dsw-font-family);
 
-  /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */
-  --dsx-type-display: var(--dsw-type-display);
-  --dsx-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-24)/var(--dsw-leading-24) var(--dsw-font-family);
-  --dsx-type-section: var(--dsw-type-heading);
-  --dsx-type-card: var(--dsw-type-body-strong);
-  --dsx-type-body: var(--dsw-type-body);
-  --dsx-type-ui: var(--dsw-type-label);
-  --dsx-type-ui-regular: var(--dsw-type-label-regular);
-  --dsx-type-meta: var(--dsw-type-caption);
-  --dsx-type-meta-strong: var(--dsw-type-caption-strong);
-  --dsx-type-micro: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
-  --dsx-type-kpi: var(--dsw-type-kpi);
-  --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) calc(40px * var(--dsw-font-scale, 1))/calc(44px * var(--dsw-font-scale, 1)) var(--dsw-font-family);
-  --dsx-type-mono: var(--dsw-type-mono);
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
   font-size: var(--dsw-font-size-14);
   line-height: var(--dsw-leading-14);
-  font-feature-settings: var(--dsx-features);
+  font-feature-settings: var(--dsw-features);
   font-synthesis: none;
   text-autospace: normal;
   -webkit-font-smoothing: antialiased;
@@ -217,7 +123,6 @@ body[data-message-display='compact'] {
   --dsw-message-bubble-pad-x: 12px;
   --dsw-message-block-gap: 10px;
   --dsw-message-actions-gap: 8px;
-  --dsh-message-avatar-size: 20px;
 }
 
 body:lang(zh) {
@@ -225,7 +130,6 @@ body:lang(zh) {
   --dsw-leading-20: calc(30px * var(--dsw-font-scale, 1));
   --dsw-leading-24: calc(34px * var(--dsw-font-scale, 1));
   --dsw-leading-32: calc(44px * var(--dsw-font-scale, 1));
-  --dsx-body-lh: var(--dsw-leading-14);
 }
 
 /* CJK: no italics, no negative tracking. */
@@ -238,7 +142,7 @@ body:lang(zh) {
 .dsx-num,
 [data-tabular] {
   font-variant-numeric: tabular-nums;
-  font-feature-settings: var(--dsx-features-num);
+  font-feature-settings: var(--dsw-features-num);
 }
 
 /* Lab typography utilities. */

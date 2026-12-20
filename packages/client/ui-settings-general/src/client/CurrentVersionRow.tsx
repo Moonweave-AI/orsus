@@ -231,7 +231,7 @@ export function CurrentVersionRow({
           rel="noopener noreferrer"
           style={{
             fontSize: 'var(--dsw-font-size-12)',
-            color: 'var(--dsx-accent-text, var(--dsw-text-1))',
+            color: 'var(--dsw-accent-text, var(--dsw-text-1))',
             textDecoration: 'none',
           }}
         >
@@ -272,7 +272,7 @@ export function CurrentVersionRow({
             margin: '4px 0 0',
             fontSize: 'var(--dsw-font-size-12)',
             lineHeight: '18px',
-            color: isError ? 'var(--dsx-danger-text, var(--dsw-text-1))' : 'var(--dsw-text-3)',
+            color: isError ? 'var(--dsw-danger-fg, var(--dsw-text-1))' : 'var(--dsw-text-3)',
           }}
         >
           {summary}
@@ -299,7 +299,7 @@ export function CurrentVersionRow({
                 width: `${String(progress)}%`,
                 height: '100%',
                 borderRadius: 'inherit',
-                background: 'var(--dsx-accent-fill, var(--dsw-alias-state-business-primary))',
+                background: 'var(--dsw-accent, var(--dsw-alias-state-business-primary))',
               }}
             />
           </div>

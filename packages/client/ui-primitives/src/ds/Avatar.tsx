@@ -120,7 +120,7 @@ export function Avatar({ kind = 'human', agentId, avatar, name, src, size = 28, 
   const botState = state === undefined || state === 'online' || state === 'none' ? 'idle' : state
   const style = {
     '--dsw-avatar': `${size}px`,
-    ...(kind === 'human' ? { '--dsw-av-bg': `var(--dsx-avatar-${hue})`, '--dsw-av-fg': `var(--dsx-avatar-${hue}-text)` } : {}),
+    ...(kind === 'human' ? { '--dsw-av-bg': `var(--dsw-avatar-${hue})`, '--dsw-av-fg': `var(--dsw-avatar-${hue}-text)` } : {}),
     ...(ring === undefined ? {} : { '--dsw-ring': ring }),
   } as CSSProperties
   return (

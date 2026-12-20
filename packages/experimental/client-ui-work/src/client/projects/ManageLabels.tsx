@@ -12,7 +12,7 @@ import css from './projects.module.css'
 const { cx } = kit
 
 /** Colors offered for a label. */
-export const SWATCH_TOKENS = ['var(--dsx-cat-rose)', 'var(--dsx-cat-amber)', 'var(--dsx-cat-emerald)', 'var(--dsx-cat-sky)', 'var(--dsx-cat-violet)', 'var(--dsx-cat-indigo)', 'var(--dsx-cat-teal)', 'var(--dsx-cat-fuchsia)']
+export const SWATCH_TOKENS = ['var(--dsw-cat-rose)', 'var(--dsw-cat-amber)', 'var(--dsw-cat-emerald)', 'var(--dsw-cat-sky)', 'var(--dsw-cat-violet)', 'var(--dsw-cat-indigo)', 'var(--dsw-cat-teal)', 'var(--dsw-cat-fuchsia)']
 
 /**
  * Color swatches for a label.

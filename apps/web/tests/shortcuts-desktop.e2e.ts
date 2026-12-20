@@ -141,8 +141,8 @@ it.each([
           const style = document.body.style
           return {
             text: Number.parseInt(style.getPropertyValue('--dsw-content-font-size'), 10),
-            code: Number.parseInt(style.getPropertyValue('--dsh-code-font-size'), 10),
-            terminal: Number.parseInt(style.getPropertyValue('--dsh-terminal-font-size'), 10),
+            code: Number.parseInt(style.getPropertyValue('--dsw-code-font-size'), 10),
+            terminal: Number.parseInt(style.getPropertyValue('--dsw-terminal-font-size'), 10),
           }
         })
         const defaults = { text: 14, code: 11, terminal: 13 }

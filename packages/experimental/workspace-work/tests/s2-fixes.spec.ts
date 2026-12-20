@@ -177,7 +177,7 @@ describe('S2 work fixes', () => {
           members: [],
           health: 'on',
           due: null,
-          hue: 'var(--dsx-cat-violet)',
+          hue: 'var(--dsw-cat-violet)',
           status: 'active',
         } as never)
       })

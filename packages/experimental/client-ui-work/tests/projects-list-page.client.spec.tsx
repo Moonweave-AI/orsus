@@ -19,9 +19,9 @@ const PEOPLE = [
   { id: 'atlas', kind: 'agent' as const, name: 'Atlas', status: 'active' as const },
 ]
 const LABELS = [
-  { id: id('l1'), rev: 1, name: 'Bug', color: 'var(--dsx-cat-rose)' },
-  { id: id('l2'), rev: 1, name: 'UI', color: 'var(--dsx-cat-sky)' },
-  { id: id('l3'), rev: 1, name: 'API', color: 'var(--dsx-cat-emerald)' },
+  { id: id('l1'), rev: 1, name: 'Bug', color: 'var(--dsw-cat-rose)' },
+  { id: id('l2'), rev: 1, name: 'UI', color: 'var(--dsw-cat-sky)' },
+  { id: id('l3'), rev: 1, name: 'API', color: 'var(--dsw-cat-emerald)' },
 ]
 
 function makeModel(): WorkModel {

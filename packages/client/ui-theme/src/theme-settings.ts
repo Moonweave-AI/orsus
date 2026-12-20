@@ -95,8 +95,8 @@ export interface FontSizeSpec {
  */
 export const FONT_SIZE_SPECS = {
   text: { field: FONT_SIZE_FIELD, variable: '--dsw-content-font-size', min: FONT_SIZE_MIN, max: FONT_SIZE_MAX, default: DEFAULT_FONT_SIZE },
-  code: { field: 'codeFontSize', variable: '--dsh-code-font-size', min: 10, max: 16, default: 11 },
-  terminal: { field: 'terminalFontSize', variable: '--dsh-terminal-font-size', min: 10, max: 20, default: 13 },
+  code: { field: 'codeFontSize', variable: '--dsw-code-font-size', min: 10, max: 16, default: 11 },
+  terminal: { field: 'terminalFontSize', variable: '--dsw-terminal-font-size', min: 10, max: 20, default: 13 },
 } as const satisfies Record<FontRole, FontSizeSpec>
 
 /** Integer px font sizes by role. */
@@ -121,7 +121,7 @@ export const FONT_FAMILY_FIELDS = {
  * @returns the CSS custom property name.
  */
 export function fontFamilyVariable(kind: FontRole): string {
-  return `--dsh-font-family-${kind}`
+  return kind === 'code' ? '--dsw-font-family-code-user' : `--dsw-font-family-${kind}`
 }
 
 /** Normalized CSS font-family lists by role; `''` selects the built-in stack. */

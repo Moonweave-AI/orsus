@@ -18,8 +18,8 @@
   /* A 6px draggable rail carries a quiet 2px thumb, inset from the card's
      rounded ends. ui-theme's global scrollbar sheet renders these values. */
   --dsw-scrollbar-width: 6px;
-  --dsh-scrollbar-thumb-border: 2px;
-  --dsh-scrollbar-track-margin: 12px;
+  --dsw-scrollbar-thumb-border: 2px;
+  --dsw-scrollbar-track-margin: 12px;
   padding: 4px;
   display: flex;
   flex-direction: column;

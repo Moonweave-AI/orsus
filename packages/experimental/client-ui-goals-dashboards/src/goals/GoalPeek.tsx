@@ -115,7 +115,7 @@ export function ProjectGlyph({ state }: { readonly state: GoalProjectInfo['state
   if (state === 'done') return <span style={{ color: 'var(--dsw-success-fg)', display: 'inline-flex' }}><IconCheckCircleOutlineRegular size={14} /></span>
   if (state === 'blocked') return <span style={{ color: 'var(--dsw-danger-fg)', display: 'inline-flex' }}><IconWarningOutlineRegular size={14} /></span>
   if (state === 'waiting') return <span style={{ color: 'var(--dsw-warn-fg)', display: 'inline-flex' }}><IconWarningOutlineRegular size={14} /></span>
-  return <span style={{ color: 'var(--dsx-info)', display: 'inline-flex' }}><IconCircleDot size={14} /></span>
+  return <span style={{ color: 'var(--dsw-info-fg)', display: 'inline-flex' }}><IconCircleDot size={14} /></span>
 }
 
 /**

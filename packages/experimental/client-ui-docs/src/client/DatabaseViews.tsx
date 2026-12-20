@@ -614,8 +614,8 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
                   </g>
                 )
               })}
-              {areaPath && <path d={areaPath} fill="var(--dsx-accent-fill, #3b82f6)" opacity="0.14" />}
-              {linePath && <path d={linePath} fill="none" stroke="var(--dsx-accent-fill, #3b82f6)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+              {areaPath && <path d={areaPath} fill="var(--dsw-accent, #3b82f6)" opacity="0.14" />}
+              {linePath && <path d={linePath} fill="none" stroke="var(--dsw-accent, #3b82f6)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
               {pts.map(p => (
                 <g key={p.label} onMouseEnter={() => { setHovered(p.label) }} onMouseLeave={() => { setHovered(null) }}>
                   <circle cx={p.x} cy={p.y} r={hovered === p.label ? 6 : 4.5} fill={p.color} stroke="var(--dsw-bg-canvas)" strokeWidth="2" />

@@ -452,7 +452,7 @@ export function registerTasks(
                   members: [actor.id],
                   health: 'on',
                   due: Math.floor(clock() / 86_400_000) + 30,
-                  hue: 'var(--dsx-cat-violet)',
+                  hue: 'var(--dsw-cat-violet)',
                   status: 'active',
                   by: actor.id,
                   rev: 1,

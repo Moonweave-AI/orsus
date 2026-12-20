@@ -99,13 +99,13 @@ describe('ThemeRuntime', () => {
   })
 
   it('seeds code and terminal sizes from the boot-script body variables, ignoring junk', () => {
-    document.body.style.setProperty('--dsh-code-font-size', '14px')
-    document.body.style.setProperty('--dsh-terminal-font-size', '99px')
+    document.body.style.setProperty('--dsw-code-font-size', '14px')
+    document.body.style.setProperty('--dsw-terminal-font-size', '99px')
     try {
       expect(make().theme.getTheme().fontSizes).toEqual({ text: 14, code: 14, terminal: 13 })
     } finally {
-      document.body.style.removeProperty('--dsh-code-font-size')
-      document.body.style.removeProperty('--dsh-terminal-font-size')
+      document.body.style.removeProperty('--dsw-code-font-size')
+      document.body.style.removeProperty('--dsw-terminal-font-size')
     }
   })
 
@@ -118,11 +118,11 @@ describe('ThemeRuntime', () => {
   })
 
   it('seeds initial font lists from the boot-script body variables, normalizing them', () => {
-    document.body.style.setProperty('--dsh-font-family-code', 'Iosevka')
+    document.body.style.setProperty('--dsw-font-family-code-user', 'Iosevka')
     try {
       expect(make().theme.getTheme().fontFamilies).toEqual({ text: '', code: '"Iosevka"', terminal: '' })
     } finally {
-      document.body.style.removeProperty('--dsh-font-family-code')
+      document.body.style.removeProperty('--dsw-font-family-code-user')
     }
   })
 

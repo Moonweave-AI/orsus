@@ -23,9 +23,9 @@ afterEach(() => {
   delete document.documentElement.dataset.dsThemeSource
   delete document.body.dataset.layoutFullWidth
   document.body.removeAttribute(DARK_ATTRIBUTE)
-  for (const name of ['--dsw-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size', '--dsw-font-scale']) document.body.style.removeProperty(name)
+  for (const name of ['--dsw-content-font-size', '--dsw-code-font-size', '--dsw-terminal-font-size', '--dsw-font-scale']) document.body.style.removeProperty(name)
   document.documentElement.style.removeProperty('--dsw-font-scale')
-  for (const kind of ['text', 'code', 'terminal']) document.body.style.removeProperty(`--dsh-font-family-${kind}`)
+  for (const kind of ['text', 'code', 'terminal']) document.body.style.removeProperty(`--dsw-font-family-${kind}`)
 })
 
 describe('theme bootstrap row', () => {
@@ -84,13 +84,13 @@ describe('theme bootstrap row', () => {
     expect(document.body.style.getPropertyValue('--dsw-content-font-size')).toBe('22px')
     expect(document.documentElement.style.getPropertyValue('--dsw-font-scale')).toBe('1.5714')
     expect(document.body.style.getPropertyValue('--dsw-font-scale')).toBe('1.5714')
-    expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('15px')
-    expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('18px')
+    expect(document.body.style.getPropertyValue('--dsw-code-font-size')).toBe('15px')
+    expect(document.body.style.getPropertyValue('--dsw-terminal-font-size')).toBe('18px')
     executeBootstrap('light')
     expect(document.body.style.getPropertyValue('--dsw-content-font-size')).toBe('14px')
     expect(document.documentElement.style.getPropertyValue('--dsw-font-scale')).toBe('1')
-    expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('11px')
-    expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('13px')
+    expect(document.body.style.getPropertyValue('--dsw-code-font-size')).toBe('11px')
+    expect(document.body.style.getPropertyValue('--dsw-terminal-font-size')).toBe('13px')
   })
 
   it('writes normalized durable font lists and leaves empty lists unset', () => {
@@ -99,9 +99,9 @@ describe('theme bootstrap row', () => {
     if (body?.kind !== 'script') throw new Error('theme body bootstrap row is not a script')
     expect(body.text).not.toContain('<')
     runInNewContext(body.text, { document, matchMedia: globalThis.matchMedia })
-    expect(document.body.style.getPropertyValue('--dsh-font-family-text')).toBe('"Inter"')
-    expect(document.body.style.getPropertyValue('--dsh-font-family-code')).toBe('')
-    expect(document.body.style.getPropertyValue('--dsh-font-family-terminal')).toBe('"MesloLGS NF/script", monospace')
+    expect(document.body.style.getPropertyValue('--dsw-font-family-text')).toBe('"Inter"')
+    expect(document.body.style.getPropertyValue('--dsw-font-family-code-user')).toBe('')
+    expect(document.body.style.getPropertyValue('--dsw-font-family-terminal')).toBe('"MesloLGS NF/script", monospace')
   })
 
   it('sets data-layout-full-width at boot from server flag or localStorage fallback', () => {

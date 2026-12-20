@@ -66,7 +66,7 @@ export function projectTaskCounts(domain: WorkDomain, spaceId: string, projectId
 }
 
 /** Default tint of a new project, as the lab picks it. */
-const DEFAULT_HUE = 'var(--dsx-cat-violet)'
+const DEFAULT_HUE = 'var(--dsw-cat-violet)'
 
 /** Days a new project's due date lies after its creation. */
 const DEFAULT_DUE_DAYS = 30

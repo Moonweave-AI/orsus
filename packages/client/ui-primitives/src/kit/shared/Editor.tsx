@@ -806,8 +806,8 @@ function createChipElement(token: InlineRefToken, theme: LabTheme, renderInlineC
       el.style.background = `color-mix(in srgb, ${look.color} 16%, transparent)`
       el.style.color = 'var(--dsw-text-1)'
     } else {
-      el.style.background = spec.accent ? 'var(--dsx-accent-soft, var(--dsw-state-selected))' : 'var(--dsw-state-selected)'
-      el.style.color = spec.accent ? 'var(--dsx-accent-text, var(--dsw-text-1))' : 'var(--dsw-text-1)'
+      el.style.background = spec.accent ? 'var(--dsw-accent-soft, var(--dsw-state-selected))' : 'var(--dsw-state-selected)'
+      el.style.color = spec.accent ? 'var(--dsw-accent-text, var(--dsw-text-1))' : 'var(--dsw-text-1)'
     }
     el.style.fontSize = 'var(--dsw-font-size-13)'
     el.style.fontWeight = 'var(--dsw-font-weight-medium)'

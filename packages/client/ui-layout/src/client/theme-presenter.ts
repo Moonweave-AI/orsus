@@ -4,8 +4,8 @@
  * controls), `body[data-ds-dark-theme]` for the token palette, the active
  * theme's alias-token overrides as inline CSS variables on body, the content
  * font-size axis (`--dsw-content-font-size`), the code and terminal sizes
- * (`--dsh-code-font-size`, `--dsh-terminal-font-size`), the user font lists
- * (`--dsh-font-family-<role>`), `html[data-ds-theme-source]`
+ * (`--dsw-code-font-size`, `--dsw-terminal-font-size`), the user font lists
+ * (`--dsw-font-family-<role>`), `html[data-ds-theme-source]`
  * for native-chrome mirroring, and one presenter-owned
  * `meta[name="theme-color"]` for surrounding browser UI. Pure DOM writes, no
  * React involvement; the presenter only ever retracts what it wrote itself,
@@ -44,15 +44,15 @@ const BASE_FONT_SIZE_PX = 14
 /** Body variables carrying the user's font sizes in px by role. */
 const FONT_SIZE_VARIABLES = {
   text: CONTENT_FONT_SIZE_VARIABLE,
-  code: '--dsh-code-font-size',
-  terminal: '--dsh-terminal-font-size',
+  code: '--dsw-code-font-size',
+  terminal: '--dsw-terminal-font-size',
 } as const satisfies Record<FontRole, string>
 
 /** Body variables carrying the user's normalized font lists; absent selects the built-in stack. */
 const FONT_FAMILY_VARIABLES = {
-  text: '--dsh-font-family-text',
-  code: '--dsh-font-family-code',
-  terminal: '--dsh-font-family-terminal',
+  text: '--dsw-font-family-text',
+  code: '--dsw-font-family-code-user',
+  terminal: '--dsw-font-family-terminal',
 } as const satisfies Record<FontRole, string>
 
 /** Applies theme snapshots to the document; one instance per plugin fiber. */
