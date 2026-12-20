@@ -36,6 +36,7 @@ import * as humanInbox from '@moonweaveai/orsus-experimental-human-inbox'
 import * as agentBus from '@moonweaveai/orsus-experimental-agent-bus'
 import * as spaceChat from '@moonweaveai/orsus-experimental-space-chat'
 import * as autonomy from '@moonweaveai/orsus-experimental-autonomy'
+import * as automations from '@moonweaveai/orsus-experimental-automations'
 import * as org from '@moonweaveai/orsus-experimental-org'
 import * as objectives from '@moonweaveai/orsus-experimental-objectives'
 import { GoalsDomain } from '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
@@ -1003,114 +1004,19 @@ export async function seedV7Demo(
   await ctx.plugin(SpaceRegistry)
   await ctx.plugin(memberPreferences)
   await ctx.plugin(objectives)
-  const seededRules = new Map<string, {
-    id: string
-    scopePage: string
-    authorizer: string
-    name: string
-    trigger: Record<string, unknown>
-    conditions: Record<string, unknown>
-    actions: readonly Record<string, unknown>[]
-    enabled: boolean
-    revision: number
-    overlap?: string | undefined
-    project?: string | undefined
-    notify?: boolean | undefined
-    createdAt: number
-    updatedAt: number
-  }>()
-  const seededRuns: {
-    id: string
-    ruleId: string
-    ruleRevision: number
-    eventId: string
-    eventKind: string
-    startedAt: number
-    finishedAt?: number
-    outcome: string
-    manualBy?: string
-    receipts: readonly []
-  }[] = []
-  let seedRuleSeq = 0
-  let seedRunSeq = 0
-  ctx.provide('automations' as never, {
-    create: (input: {
-      scopePage: string
-      authorizer: string
-      name: string
-      trigger: Record<string, unknown>
-      conditions?: Record<string, unknown>
-      actions: readonly Record<string, unknown>[]
-      enabled?: boolean
-      overlap?: string
-      project?: string
-      notify?: boolean
-    }) => {
-      seedRuleSeq += 1
-      const id = `rule-${seedRuleSeq}`
-      const row = {
-        id,
-        scopePage: input.scopePage,
-        authorizer: input.authorizer,
-        name: input.name,
-        trigger: input.trigger,
-        conditions: input.conditions ?? {},
-        actions: input.actions,
-        enabled: input.enabled ?? true,
-        revision: 1,
-        ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
-        ...(input.project === undefined ? {} : { project: input.project }),
-        ...(input.notify === undefined ? {} : { notify: input.notify }),
-        createdAt: now,
-        updatedAt: now,
-      }
-      seededRules.set(id, row)
-      return Promise.resolve(row)
-    },
-    update: (id: string, patch: Record<string, unknown>) => {
-      const current = seededRules.get(id)
-      if (current === undefined) return Promise.reject(new Error(`missing automation rule ${id}`))
-      const next = { ...current, ...patch, revision: current.revision + 1, updatedAt: now }
-      seededRules.set(id, next)
-      return Promise.resolve(next)
-    },
-    remove: (id: string) => {
-      seededRules.delete(id)
-      return Promise.resolve()
-    },
-    get: (id: string) => seededRules.get(id),
-    list: () => [...seededRules.values()],
-    previewRunNow: (id: string) => {
-      const rule = seededRules.get(id)
-      return { revision: rule?.revision ?? 1, wouldRun: [], needsApproval: false, disabled: rule?.enabled === false }
-    },
-    runNow: (id: string, editor: { principal: string }, confirmedRevision: number) => {
-      seedRunSeq += 1
-      const run = {
-        id: `auto-run-${seedRunSeq}`,
-        ruleId: id,
-        ruleRevision: confirmedRevision,
-        eventId: `evt-${seedRunSeq}`,
-        eventKind: 'manual',
-        startedAt: now,
-        finishedAt: now,
-        outcome: 'completed',
-        manualBy: editor.principal,
-        receipts: [] as const,
-      }
-      seededRuns.push(run)
-      return Promise.resolve(run)
-    },
-    test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
-    runs: (query?: { ruleId?: string; limit?: number }) => {
-      const list = query?.ruleId === undefined ? seededRuns : seededRuns.filter(r => r.ruleId === query.ruleId)
-      return query?.limit === undefined ? list : list.slice(-query.limit)
-    },
-    onRun: () => () => {},
-  } as never)
   for (const plugin of [resident, humanInbox, agentBus, spaceChat, autonomy] as const) {
     await ctx.plugin(plugin, plugin.Config({}))
   }
+  // Seeded demos persist schedules, automations, and runs in real SQLite via `automations`; `duties` is stubbed for offline seeding.
+  ctx.provide('duties' as never, {
+    deliver: () => Promise.resolve({ decision: 'deferred', reason: 'seeded-demo' }),
+    isPaused: () => false,
+    pause: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
+    setPaused: () => Promise.resolve(),
+    list: () => [],
+  } as never)
+  await ctx.plugin(automations, automations.Config({}))
 
   const registry = ctx.spaceRegistry
   if (registry.listSpaces().length > 0) throw new Error(`seed-v7-demo: ${resolved} already holds a Space`)

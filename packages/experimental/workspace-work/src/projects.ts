@@ -651,33 +651,33 @@ export function registerProjects(
           bindings,
           apply: async () => {
             const pausedRules: { readonly id: string; readonly revision: number }[] = []
-            if (automationsService !== undefined) {
-              for (const rule of linkedRules) {
-                const updated = await automationsService.update(rule.id, { enabled: false }, { principal: actor.id }, rule.revision)
-                pausedRules.push({ id: rule.id, revision: updated.revision })
-              }
-            }
-            const pausedAutomationIds = pausedRules.map(entry => entry.id)
-            const trashedProject: ProjectRecord = pausedAutomationIds.length > 0
-              ? { ...before, status: 'trashed', pausedAutomationIds, rev: before.rev + 1 }
-              : { ...before, status: 'trashed', rev: before.rev + 1 }
-            const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, trashedProject)
-            const now = Date.now()
-            for (const task of tasks) {
-              changes.put('task', ACCESS.task, task, { ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, lastBy: actor.id, rev: task.rev + 1 })
-            }
-            for (const block of spaceRows(domain, ACCESS.block, actor)) {
-              if (block.project === before.id && block.state !== 'done' && block.state !== 'canceled') {
-                changes.put('block', ACCESS.block, block, { ...block, state: 'canceled', canceledWith: before.id, rev: block.rev + 1 })
-              }
-            }
-            for (const milestone of spaceRows(domain, ACCESS.milestone, actor)) {
-              if (milestone.project === before.id) {
-                changes.put('milestone', ACCESS.milestone, milestone, { ...milestone, trashed: true, rev: milestone.rev + 1 })
-              }
-            }
             let outcome: Awaited<ReturnType<Changes['apply']>>
             try {
+              if (automationsService !== undefined) {
+                for (const rule of linkedRules) {
+                  const updated = await automationsService.update(rule.id, { enabled: false }, { principal: actor.id }, rule.revision)
+                  pausedRules.push({ id: rule.id, revision: updated.revision })
+                }
+              }
+              const pausedAutomationIds = pausedRules.map(entry => entry.id)
+              const trashedProject: ProjectRecord = pausedAutomationIds.length > 0
+                ? { ...before, status: 'trashed', pausedAutomationIds, rev: before.rev + 1 }
+                : { ...before, status: 'trashed', rev: before.rev + 1 }
+              const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, trashedProject)
+              const now = Date.now()
+              for (const task of tasks) {
+                changes.put('task', ACCESS.task, task, { ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, lastBy: actor.id, rev: task.rev + 1 })
+              }
+              for (const block of spaceRows(domain, ACCESS.block, actor)) {
+                if (block.project === before.id && block.state !== 'done' && block.state !== 'canceled') {
+                  changes.put('block', ACCESS.block, block, { ...block, state: 'canceled', canceledWith: before.id, rev: block.rev + 1 })
+                }
+              }
+              for (const milestone of spaceRows(domain, ACCESS.milestone, actor)) {
+                if (milestone.project === before.id) {
+                  changes.put('milestone', ACCESS.milestone, milestone, { ...milestone, trashed: true, rev: milestone.rev + 1 })
+                }
+              }
               outcome = await changes.apply(null)
             } catch (error: unknown) {
               if (automationsService !== undefined) {
@@ -685,7 +685,7 @@ export function registerProjects(
                   try {
                     await automationsService.update(entry.id, { enabled: true }, { principal: actor.id }, entry.revision)
                   } catch (_rollbackError: unknown) {
-                    // Best-effort rule re-enable when project trash fails; surface original error.
+                    // Best-effort rule re-enable when project trash or pause fails; surface original error.
                   }
                 }
               }
@@ -720,6 +720,15 @@ export function registerProjects(
           text: { key: 'project.restored', params: { name: before.name } },
           apply: async () => {
             const { pausedAutomationIds, ...restBefore } = before
+            const automationsService = getAutomations?.()
+            if (automationsService !== undefined && pausedAutomationIds !== undefined) {
+              for (const ruleId of pausedAutomationIds) {
+                const live = automationsService.get(ruleId)
+                if (live !== undefined && !live.enabled) {
+                  await automationsService.update(ruleId, { enabled: true }, { principal: actor.id }, live.revision)
+                }
+              }
+            }
             const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, { ...restBefore, status: 'active', rev: before.rev + 1 })
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
               if (task.trashedWith !== before.id) continue
@@ -737,17 +746,7 @@ export function registerProjects(
                 changes.put('milestone', ACCESS.milestone, milestone, { ...rest, rev: milestone.rev + 1 })
               }
             }
-            const outcome = await changes.apply(null)
-            const automationsService = getAutomations?.()
-            if (automationsService !== undefined && pausedAutomationIds !== undefined) {
-              for (const ruleId of pausedAutomationIds) {
-                const live = automationsService.get(ruleId)
-                if (live !== undefined && !live.enabled) {
-                  await automationsService.update(ruleId, { enabled: true }, { principal: actor.id }, live.revision)
-                }
-              }
-            }
-            return outcome
+            return await changes.apply(null)
           },
           inverse: () => ({ action: before.status === 'trashed' ? 'deleteProject' : 'archiveProject', input: { id: before.id } }),
         }

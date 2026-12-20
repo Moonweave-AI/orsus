@@ -557,6 +557,27 @@ describe('stream and isolation', () => {
         ok(await act('restoreProject', { id: projId }))
         expect(liveRules.find(rule => rule.id === 'sc-proj-1')).toMatchObject({ enabled: true, revision: 3 })
         expect(liveRules.find(rule => rule.id === 'au-proj-1')).toMatchObject({ enabled: true, revision: 3 })
+
+        // Partial pause failure during deleteProject rolls back rule #1 and keeps the project active.
+        let failSecondOnce = true
+        const origUpdate = host.ctx.get('automations') as { update: (id: string, patch: { enabled?: boolean }, editor: unknown, expectedRevision?: number) => Promise<unknown> }
+        const updateSpy = vi.spyOn(origUpdate, 'update').mockImplementation(async (id, patch, editor, expectedRevision) => {
+          if (id === 'au-proj-1' && patch.enabled === false && failSecondOnce) {
+            failSecondOnce = false
+            throw new Error('pause rule #2 failed')
+          }
+          const current = liveRules.find(rule => rule.id === id)
+          if (current === undefined) throw new Error(`missing rule ${id}`)
+          if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new Error('rev mismatch')
+          const next = { ...current, ...patch, revision: current.revision + 1 }
+          liveRules = liveRules.map(rule => (rule.id === id ? next : rule))
+          return next
+        })
+        await expect(act('deleteProject', { id: projId }, actor, true)).rejects.toThrow('pause rule #2 failed')
+        updateSpy.mockRestore()
+        expect(get('project', projId)).toMatchObject({ status: 'active' })
+        expect(liveRules.find(rule => rule.id === 'sc-proj-1')).toMatchObject({ enabled: true })
+        expect(liveRules.find(rule => rule.id === 'au-proj-1')).toMatchObject({ enabled: true })
       } finally {
         disposeAutomations()
       }

@@ -987,14 +987,15 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             }
             // Persist captured legacy v1 bindings before trashPages emits space/changed or domain.watch callbacks.
             const reconcileGuard = ports.beginDeleteRollbackGuard?.(actor.spaceId)
-            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
+            let rollbackProjected: () => Promise<void> = async () => {}
             try {
+              rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
               await guard(() => ports.space.trashPages(ids))
             } catch (error) {
               try {
                 await rollbackProjected()
               } catch (_rollbackError) {
-                // Best-effort rollback restores prior doc_db rows when trashPages fails.
+                // Best-effort rollback restores prior doc_db rows when projection persist or trashPages fails.
               }
               reconcileGuard?.rollback()
               throw error

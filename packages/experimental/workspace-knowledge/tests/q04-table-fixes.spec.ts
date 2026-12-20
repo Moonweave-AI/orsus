@@ -1309,7 +1309,21 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await expect(domain.act('deleteDoc', { id: child.page.id }, actor)).rejects.toThrow('trashPages abort')
     expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-legacy')?.rowPageId).toBeUndefined()
 
-    // 5. Post-trash doc_trash abort restores prior doc_db without queued space/changed re-materializing legacy v1 binding.
+    // 5. Pre-trash persistProjectedLinksForPages failure must release deleteGuardDepth so later reconciliation runs.
+    await writeLegacyV1('Shared')
+    const origTxPre = knowledge().transaction.bind(knowledge())
+    vi.spyOn(knowledge(), 'transaction').mockImplementationOnce(async () => {
+      throw new Error('pre-trash doc_db abort')
+    })
+    await expect(domain.act('deleteDoc', { id: child.page.id }, actor)).rejects.toThrow('pre-trash doc_db abort')
+    vi.restoreAllMocks()
+    // Trigger space/changed via renameDoc; if deleteGuardDepth leaked, reconciliation would stay permanently suppressed.
+    knowledge().transaction = origTxPre
+    ok(await domain.act('renameDoc', { id: child.page.id, title: 'Renamed After Abort' }, actor))
+    await new Promise<void>(resolve => setTimeout(resolve, 25))
+    expect(knowledge().table('doc_db').get(dbId)?.rows.some(row => row.rowPageId === child.page.id && row.title === 'Renamed After Abort')).toBe(true)
+
+    // 6. Post-trash doc_trash abort restores prior doc_db without queued space/changed re-materializing legacy v1 binding.
     await writeLegacyV1('Shared')
     const beforeAbort = structuredClone(knowledge().table('doc_db').get(dbId)!)
     const origTx = knowledge().transaction.bind(knowledge())
