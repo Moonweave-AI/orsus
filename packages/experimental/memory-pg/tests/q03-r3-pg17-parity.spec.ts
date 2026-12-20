@@ -810,6 +810,39 @@ describe('Q03 r3 PG17 parity, migration 038, locking, and restore replay', () =>
       ))
     expect(staleCnt.rows[0]?.cnt).toBe('0')
 
+    // MEM-FP-06: delayed tokenless atomic completion and mismatched tokenless checkpoint must both reject cleanly.
+    await expect(engine.v9.commitV9ExtractionAndReconciliation(tenant, {
+      namespace: ns, expectedScopeEpoch: epoch0, sourceObservationIds: [o1.observation.observationId],
+      episodes: [{
+        episodeId: 'ep_r4_tokenless_late', sessionId: 's_r4', seqStart: 1, seqEnd: 1,
+        validFrom: '2026-12-01T00:00:00Z', validTo: null, narrativeText: 'Late tokenless write',
+        supportGroups: [[{ observationId: o1.observation.observationId, start: 0, end: 4, sourceContentHash: sha256Hex('R4 turn one') }]],
+      }],
+      actions: [], nowIso: '2026-12-01T00:02:00Z',
+      checkpointCompletion: {
+        sessionId: 's_r4', seqStart: 1, seqEnd: 1, passageTargetTokens: 100, passageMaxTokens: 200,
+        sourceReceipt: {
+          schema_version: 'retain-window-sources.v2', seq_start: 1, seq_end: 1,
+          source_dispositions: [{ sequence: 1, disposition: 'grounded' }],
+        },
+      },
+    })).rejects.toBeInstanceOf(ConflictError)
+    const tokenlessCnt = await engine.conn.withTenantTransaction(tenant, client =>
+      client.query<{ cnt: string }>(
+        "SELECT count(*)::text AS cnt FROM memory.v9_episodes WHERE tenant_id = $1 AND episode_id = 'ep_r4_tokenless_late'",
+        [tenant.tenantId],
+      ))
+    expect(tokenlessCnt.rows[0]?.cnt).toBe('0')
+    await expect(engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 1, seq_end: 1,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: ['ep_wrong'],
+    }, epoch0, [o1.observation.observationId])).rejects.toBeInstanceOf(ConflictError)
+    const idempotent = await engine.v3.saveRetainCheckpoint(tenant, {
+      tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 1, seq_end: 1,
+      passage_target_tokens: 100, passage_max_tokens: 200, completed_memcell_ids: ['ep_r4_b'],
+    }, epoch0, [o1.observation.observationId])
+    expect(idempotent.completed_memcell_ids).toEqual(['ep_r4_b'])
+
     // Q03-R3-011 (post-completed gap): skipping live seq 2 after completed [1, 1] throws ConflictError.
     await expect(engine.v3.saveRetainCheckpoint(tenant, {
       tenant_id: tenant.tenantId, namespace: ns, session_id: 's_r4', seq_start: 3, seq_end: 3,

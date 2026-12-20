@@ -1358,10 +1358,12 @@ export class EmbeddedMemoryStorage {
       if (!validCancelledTransition
         && (previous.completed_memcell_ids !== null
           || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === scope.deletion_epoch))) {
-        if (checkpoint.completed_memcell_ids !== null
-          && checkpoint.reservation_owner !== undefined
-          && previous.completed_memcell_ids !== null) {
-          throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain window was already completed by another writer')
+        if (checkpoint.completed_memcell_ids !== null && previous.completed_memcell_ids !== null) {
+          const sameMemcells = checkpoint.completed_memcell_ids.length === previous.completed_memcell_ids.length
+            && checkpoint.completed_memcell_ids.every((id, index) => id === previous.completed_memcell_ids?.[index])
+          if (checkpoint.reservation_owner !== undefined || !sameMemcells) {
+            throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain window was already completed by another writer')
+          }
         }
         return previous
       }
@@ -8198,8 +8200,14 @@ export class EmbeddedMemoryStorage {
   async commitV9ExtractionAndReconciliation(input: V9CommitWindowInput): Promise<V9CommitWindowResult> {
     this.#assertOpen()
     return this.runInTransaction(() => {
-      const res = commitV9ExtractionAndReconciliationInTx(this.#db, this.#spec, input)
       const completion = input.checkpoint_completion
+      if (completion !== undefined) {
+        const previous = this.#readRetainCheckpoint(input.tenant_id, input.namespace, completion.session_id)
+        if (previous !== null && previous.completed_memcell_ids !== null && completion.seq_start <= previous.seq_end) {
+          throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain window was already completed by another writer')
+        }
+      }
+      const res = commitV9ExtractionAndReconciliationInTx(this.#db, this.#spec, input)
       if (completion === undefined) return res
       const saved = this.#saveRetainCheckpointInTx(
         {

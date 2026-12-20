@@ -1518,4 +1518,251 @@ describe('Q03 R03 memory authority regressions', () => {
     await expect(memory.commitExtraction(legacy)).resolves.toEqual({ facts: receipt.facts })
     await expect(memory.verifyCommittedExtraction(legacy)).resolves.toBe(true)
   })
+
+  it('Q03-R4-R03-022 releases reservation on LLM_NOT_CONFIGURED resolver exit so next attempt succeeds', async () => {
+    const tenantId = 'tenant-q03-resolver-022'
+    const namespace = 'team:q03-resolver-022' as QualifiedNamespace
+    const sessionId = 'q03-resolver-022-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-res022', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    let reconcileCalls = 0
+    const { pipeline, models } = createTestPipeline({
+      storage,
+      config: {
+        retain: { worker_lease_ms: 300_000, worker_retry_ms: 1 },
+        runtime: { transient_retry_attempts: 0, transient_retry_base_ms: 1 },
+      },
+    })
+    const origGen = models.generateJson.bind(models)
+    vi.spyOn(models, 'generateJson').mockImplementation(async (input) => {
+      if (input.task_type === 'extract_window') {
+        const base = await origGen(input)
+        return {
+          ...base,
+          data: {
+            episodes: [{
+              narrative_text: 'Alice lives in Austin and plays violin.',
+              valid_from: '2026-12-01T10:00:00.000Z',
+              valid_to: null,
+              unit_indices: [0],
+            }],
+            assertions: [
+              {
+                statement: 'Alice lives in Austin.',
+                valid_from: '2026-12-01T10:00:00.000Z',
+                valid_to: null,
+                relations: [{ source: 'Alice', relation: 'lives_in', target: 'Austin' }],
+                unit_indices: [0],
+              },
+              {
+                statement: 'Alice plays violin.',
+                valid_from: '2026-12-01T10:00:00.000Z',
+                valid_to: null,
+                relations: [{ source: 'Alice', relation: 'plays', target: 'violin' }],
+                unit_indices: [0],
+              },
+            ],
+          },
+        }
+      }
+      if (input.task_type === 'reconcile_state') {
+        reconcileCalls += 1
+        if (reconcileCalls === 1) {
+          throw new MemoryPipelineError({ code: 'LLM_NOT_CONFIGURED', message: 'resolver missing on attempt 1' })
+        }
+      }
+      return origGen(input)
+    })
+    onTestFinished(() => { storage.close() })
+
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'res022-1',
+      idempotency_key: 'res022-1',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Alice lives in Austin and plays violin.',
+    })
+
+    const first = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(first.derivation_failure?.code).toBe('LLM_NOT_CONFIGURED')
+    const afterFirst = await storage.getRetainCheckpoint(tenantId, namespace, sessionId)
+    expect(afterFirst?.completed_memcell_ids).toBeNull()
+    expect(afterFirst?.reservation_expires_at).toBe(new Date(0).toISOString())
+
+    // Immediate next attempt succeeds without waiting for the 300s lease to expire.
+    const second = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(second.derivation_failure).toBeUndefined()
+    expect(second.source_receipts).toHaveLength(1)
+    expect(reconcileCalls).toBe(2)
+  })
+
+  it('MEM-FP-10 rejects active leases and reclaims expired owned checkpoints when synthesis is disabled', async () => {
+    const tenantId = 'tenant-mem-fp-10'
+    const namespace = 'team:mem-fp-10' as QualifiedNamespace
+    const sessionId = 'mem-fp-10-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'fp10', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const baseMs = Date.parse('2026-12-01T10:00:00.000Z')
+    vi.useFakeTimers({ now: baseMs })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      storage.close()
+    })
+
+    const { pipeline } = createTestPipeline({
+      storage,
+      now: () => new Date(),
+      config: { retain: { synthesis_enabled: false, worker_lease_ms: 300_000 } },
+    })
+    const obs = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'fp10-1',
+      idempotency_key: 'fp10-1',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Synthesis disabled reclaim test.',
+    })
+    await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'crashed-owner',
+        reservation_expires_at: new Date(baseMs + 300_000).toISOString(),
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs.observation_id] },
+    )
+
+    vi.setSystemTime(baseMs + 299_000)
+    await expect(pipeline.flushSession(principal, { namespace, session_id: sessionId }))
+      .rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+
+    vi.setSystemTime(baseMs + 301_000)
+    const completed = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(completed.source_receipts).toHaveLength(1)
+    expect(completed.source_receipts?.[0]?.source_dispositions).toEqual([
+      { sequence: 1, disposition: 'source_only' },
+    ])
+  })
+
+  it('Q03-R5-R03-028 suppresses resolver invocation and retry after segment cancellation', async () => {
+    const tenantId = 'tenant-q03-cancel-028'
+    const namespace = 'team:q03-cancel-028' as QualifiedNamespace
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-c028', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    onTestFinished(() => { storage.close() })
+
+    const twoAssertionData = {
+      episodes: [{
+        narrative_text: 'Alice lives in Austin and plays violin.',
+        valid_from: '2026-12-01T10:00:00.000Z',
+        valid_to: null,
+        unit_indices: [0],
+      }],
+      assertions: [
+        {
+          statement: 'Alice lives in Austin.',
+          valid_from: '2026-12-01T10:00:00.000Z',
+          valid_to: null,
+          relations: [{ source: 'Alice', relation: 'lives_in', target: 'Austin' }],
+          unit_indices: [0],
+        },
+        {
+          statement: 'Alice plays violin.',
+          valid_from: '2026-12-01T10:00:00.000Z',
+          valid_to: null,
+          relations: [{ source: 'Alice', relation: 'plays', target: 'violin' }],
+          unit_indices: [0],
+        },
+      ],
+    }
+
+    // Case A: cancel during writer extract_window -> zero reconcile_state calls.
+    let jobA = ''
+    let reconcileCallsA = 0
+    const { pipeline: pipeA, models: modelsA } = createTestPipeline({
+      storage,
+      config: { runtime: { transient_retry_attempts: 2, transient_retry_base_ms: 1 } },
+    })
+    const origA = modelsA.generateJson.bind(modelsA)
+    vi.spyOn(modelsA, 'generateJson').mockImplementation(async (input) => {
+      if (input.task_type === 'extract_window') {
+        await pipeA.cancelJob(principal, jobA)
+        const base = await origA(input)
+        return { ...base, data: twoAssertionData }
+      }
+      if (input.task_type === 'reconcile_state') {
+        reconcileCallsA += 1
+      }
+      return origA(input)
+    })
+    const obsA = await pipeA.ingest(principal, {
+      namespace,
+      session_id: 'cancel-028-a',
+      source_id: 'chat',
+      source_event_id: 'c028-a',
+      idempotency_key: 'c028-a',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'CANCEL_MARKER_A Alice lives in Austin and plays violin.',
+    })
+    jobA = obsA.segmentation_job_id ?? ''
+    await expect(pipeA.flushSession(principal, { namespace, session_id: 'cancel-028-a' }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    expect(reconcileCallsA).toBe(0)
+    const cpA = await storage.getRetainCheckpoint(tenantId, namespace, 'cancel-028-a')
+    expect(cpA?.completed_memcell_ids ?? null).toBeNull()
+
+    // Case B: cancel during first reconcile_state returning 429 -> zero retry calls.
+    let jobB = ''
+    let reconcileCallsB = 0
+    const { pipeline: pipeB, models: modelsB } = createTestPipeline({
+      storage,
+      config: { runtime: { transient_retry_attempts: 2, transient_retry_base_ms: 1 } },
+    })
+    const origB = modelsB.generateJson.bind(modelsB)
+    vi.spyOn(modelsB, 'generateJson').mockImplementation(async (input) => {
+      if (input.task_type === 'extract_window') {
+        const base = await origB(input)
+        return { ...base, data: twoAssertionData }
+      }
+      if (input.task_type === 'reconcile_state') {
+        reconcileCallsB += 1
+        await pipeB.cancelJob(principal, jobB)
+        throw new MemoryPipelineError({ code: 'RATE_LIMITED', status: 429, message: 'HTTP 429 rate limited' })
+      }
+      return origB(input)
+    })
+    const obsB = await pipeB.ingest(principal, {
+      namespace,
+      session_id: 'cancel-028-b',
+      source_id: 'chat',
+      source_event_id: 'c028-b',
+      idempotency_key: 'c028-b',
+      event_time: '2026-12-01T10:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'CANCEL_MARKER_B Alice lives in Austin and plays violin.',
+    })
+    jobB = obsB.segmentation_job_id ?? ''
+    await expect(pipeB.flushSession(principal, { namespace, session_id: 'cancel-028-b' }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    expect(reconcileCallsB).toBe(1)
+    const cpB = await storage.getRetainCheckpoint(tenantId, namespace, 'cancel-028-b')
+    expect(cpB?.completed_memcell_ids ?? null).toBeNull()
+    expect(cpB?.reservation_expires_at).toBe(new Date(0).toISOString())
+  })
 })

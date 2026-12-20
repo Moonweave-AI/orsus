@@ -303,9 +303,27 @@ function parseReconcileDecisions(
   return { decisions, diagnostics }
 }
 
+async function assertRetainWindowNotCancelled(
+  deps: ReconcileDeps,
+  tenantId: string,
+  namespace: QualifiedNamespace,
+  observationIds: readonly string[],
+): Promise<void> {
+  if (observationIds.length === 0) return
+  const cancelled = await deps.storage.listCancelledRetainObservationIds(tenantId, namespace, observationIds)
+  if (cancelled.size > 0) {
+    throw new MemoryPipelineError({
+      code: 'SOURCE_REVOKED',
+      message: 'Retain job was cancelled before model inference',
+    })
+  }
+}
+
 async function adjudicateBatchRecursive(
   deps: ReconcileDeps,
   tenantId: string,
+  namespace: QualifiedNamespace,
+  windowSourceObsIds: readonly string[],
   entries: readonly {
     readonly assertion_index: number
     readonly assertion: ExtractedV9Assertion
@@ -370,10 +388,13 @@ async function adjudicateBatchRecursive(
   })
 
   const prompt = buildReconcileStatePrompt(payload)
+  const inputSourceIds = [...new Set(entries.flatMap(e => e.assertion.source_refs.map(r => r.observation_id)))]
+  const checkIds = [...new Set([...windowSourceObsIds, ...inputSourceIds])]
   const countTokens = (text: string): number => deps.models.countTokens?.(text) ?? estimateTokensConservative(text)
   const approxInputTokens = countTokens(prompt.system) + countTokens(prompt.user)
   let withinBudget = approxInputTokens <= deps.config.retain.reconcile_batch_max_input_tokens
 
+  await assertRetainWindowNotCancelled(deps, tenantId, namespace, checkIds)
   if (withinBudget && deps.models.planStructuredRequest !== undefined) {
     const plan = await deps.models.planStructuredRequest({
       role: 'resolver_llm',
@@ -392,7 +413,7 @@ async function adjudicateBatchRecursive(
     const mid = Math.floor(entries.length / 2)
     const leftEntries = entries.slice(0, mid)
     const rightEntries = entries.slice(mid)
-    const left = await adjudicateBatchRecursive(deps, tenantId, leftEntries, priorStagedFacts, depth + 1)
+    const left = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, leftEntries, priorStagedFacts, depth + 1)
     const leftStaged: CandidateFactSummary[] = [
       ...priorStagedFacts,
       ...leftEntries.map(e => ({
@@ -403,27 +424,29 @@ async function adjudicateBatchRecursive(
         staged_in_window: true,
       })),
     ]
-    const right = await adjudicateBatchRecursive(deps, tenantId, rightEntries, leftStaged, depth + 1)
+    const right = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, rightEntries, leftStaged, depth + 1)
     const merged = new Map<number, ReconcileDecision>(left.decisions)
     for (const [k, v] of right.decisions) merged.set(k, v)
     return { decisions: merged, modelRunIds: [...left.modelRunIds, ...right.modelRunIds] }
   }
 
-  const inputSourceIds = [...new Set(entries.flatMap(e => e.assertion.source_refs.map(r => r.observation_id)))]
   try {
     const generated = await withTransientRetry(
-      () => deps.models.generateJson({
-        role: 'resolver_llm',
-        task_type: 'reconcile_state',
-        prompt_version: PROMPT_VERSIONS.reconcile_state,
-        schema_version: 'reconcile_state.v9',
-        response_schema: RECONCILE_STATE_V9_SCHEMA,
-        system: prompt.system,
-        user: prompt.user,
-        input_source_ids: inputSourceIds,
-        max_output_tokens: deps.config.runtime.retain_max_output_tokens,
-        deadline_ms: deps.config.runtime.llm_deadline_ms,
-      }),
+      async () => {
+        await assertRetainWindowNotCancelled(deps, tenantId, namespace, checkIds)
+        return deps.models.generateJson({
+          role: 'resolver_llm',
+          task_type: 'reconcile_state',
+          prompt_version: PROMPT_VERSIONS.reconcile_state,
+          schema_version: 'reconcile_state.v9',
+          response_schema: RECONCILE_STATE_V9_SCHEMA,
+          system: prompt.system,
+          user: prompt.user,
+          input_source_ids: inputSourceIds,
+          max_output_tokens: deps.config.runtime.retain_max_output_tokens,
+          deadline_ms: deps.config.runtime.llm_deadline_ms,
+        })
+      },
       {
         maxRetries: deps.config.runtime.transient_retry_attempts,
         baseMs: deps.config.runtime.transient_retry_base_ms,
@@ -456,7 +479,7 @@ async function adjudicateBatchRecursive(
       const mid = Math.floor(entries.length / 2)
       const leftEntries = entries.slice(0, mid)
       const rightEntries = entries.slice(mid)
-      const left = await adjudicateBatchRecursive(deps, tenantId, leftEntries, priorStagedFacts, depth + 1)
+      const left = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, leftEntries, priorStagedFacts, depth + 1)
       const leftStaged: CandidateFactSummary[] = [
         ...priorStagedFacts,
         ...leftEntries.map(e => ({
@@ -467,7 +490,7 @@ async function adjudicateBatchRecursive(
           staged_in_window: true,
         })),
       ]
-      const right = await adjudicateBatchRecursive(deps, tenantId, rightEntries, leftStaged, depth + 1)
+      const right = await adjudicateBatchRecursive(deps, tenantId, namespace, windowSourceObsIds, rightEntries, leftStaged, depth + 1)
       const merged = new Map<number, ReconcileDecision>(left.decisions)
       for (const [k, v] of right.decisions) merged.set(k, v)
       return { decisions: merged, modelRunIds: [...left.modelRunIds, ...right.modelRunIds] }
@@ -588,7 +611,9 @@ export async function reconcileExtractedWindowsSequentially(
 
     // Reserve this window's checkpoint interval before committing or isolating a single-window failure.
     const reservationOwner = randomUUID()
-    const reservationExpiresAt = new Date(Date.now() + deps.config.retain.worker_lease_ms).toISOString()
+    const reservationExpiresAt = new Date(
+      (deps.now ?? (() => new Date()))().getTime() + deps.config.retain.worker_lease_ms,
+    ).toISOString()
     const reserved = await deps.storage.saveRetainCheckpoint(
       {
         tenant_id: input.tenant_id,
@@ -671,6 +696,8 @@ export async function reconcileExtractedWindowsSequentially(
         continue
       }
 
+      await assertRetainWindowNotCancelled(deps, input.tenant_id, input.namespace, sourceObsIds)
+
       // Ungated hybrid candidate recall for every assertion in this window (storage errors propagate).
       const candidateEntries = await runBoundedParallel(
         outcome.assertions,
@@ -696,10 +723,21 @@ export async function reconcileExtractedWindowsSequentially(
       let modelReconcileFailed = false
       if (needsReconcileCall) {
         try {
-          const adjudicated = await adjudicateBatchRecursive(deps, input.tenant_id, candidateEntries, [], 0)
+          const adjudicated = await adjudicateBatchRecursive(
+            deps,
+            input.tenant_id,
+            input.namespace,
+            sourceObsIds,
+            candidateEntries,
+            [],
+            0,
+          )
           decisionMap = adjudicated.decisions
           for (const runId of adjudicated.modelRunIds) modelRunIds.push(runId)
         } catch (error: unknown) {
+          if (error instanceof MemoryPipelineError && error.code === 'SOURCE_REVOKED') {
+            throw error
+          }
           if (isLlmNotConfiguredError(error)) {
             derivationFailure = {
               code: 'LLM_NOT_CONFIGURED',
@@ -957,7 +995,7 @@ export async function reconcileExtractedWindowsSequentially(
       summary = commitRes.completed_source_summary ?? accumulateSourceSummary(summary, receipt)
       sourceReceipts.push(receipt)
       reservationClosed = true
-    } catch (error: unknown) {
+    } finally {
       if (!reservationClosed) {
         await deps.storage.saveRetainCheckpoint(
           {
@@ -978,10 +1016,9 @@ export async function reconcileExtractedWindowsSequentially(
             observation_ids: sourceObsIds,
           },
         ).catch(() => {
-          // Best-effort release must not mask the original error or disturb a successor owner.
+          // Best-effort release must not mask an exit error or disturb a successor owner.
         })
       }
-      throw error
     }
   }
 
