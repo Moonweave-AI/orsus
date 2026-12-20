@@ -372,10 +372,10 @@ export class FileSystemSkillProvider implements SkillProvider {
       await screenStagedOrUnverifiablePath(locator.directory) !== 'clean'
       || await screenStagedOrUnverifiablePath(locator.path) !== 'clean'
     ) {
-      this.invalidate()
+      // SkillRegistry.get() invalidates once on undefined so concurrent revision bumps cannot skip cleanup.
       return undefined
     }
-    const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
+    const snapshot = await this.approvedSnapshot(candidate, locator, options.signal, false)
     if (snapshot === 'withheld') return undefined
     const strict = specOptions(candidate.source === 'third-party', locator)
     const loadDiagnostics: SkillDiagnostic[] = []
@@ -432,7 +432,7 @@ export class FileSystemSkillProvider implements SkillProvider {
       this.invalidate()
       return undefined
     }
-    const snapshot = await this.approvedSnapshot(candidate, locator, options.signal)
+    const snapshot = await this.approvedSnapshot(candidate, locator, options.signal, true)
     if (snapshot === 'withheld') return undefined
     // The approved bytes are the bytes served: a file replaced after the digest check cannot reach the caller.
     if (snapshot !== undefined) return snapshot.files.get(relativePath)?.toString('utf8')
@@ -534,24 +534,27 @@ export class FileSystemSkillProvider implements SkillProvider {
    *   or `'withheld'` when the approval or the bytes no longer match.
    */
   private async approvedSnapshot(
-    candidate: SkillCandidate, locator: LocalLocator, signal: AbortSignal | undefined,
+    candidate: SkillCandidate,
+    locator: LocalLocator,
+    signal: AbortSignal | undefined,
+    invalidateOnWithhold = true,
   ): Promise<SkillDirectorySnapshot | 'withheld' | undefined> {
     const publication = candidate.publication
     if (publication === undefined) return undefined
     const approved = await this.approvedDigests()
     if (approved.get(candidate.name) !== publication.digest) {
-      this.invalidate()
+      if (invalidateOnWithhold) this.invalidate()
       return 'withheld'
     }
     try {
       const snapshot = await snapshotSkillDirectory(locator.directory, this.digestLimits, signal)
       if (snapshot.digest === publication.digest) return snapshot
-      this.invalidate()
+      if (invalidateOnWithhold) this.invalidate()
       return 'withheld'
     } catch (error) {
       signal?.throwIfAborted()
       this.ctx.logger.warn(`third-party skill "${candidate.name}" withheld: ${errorMessage(error)}`)
-      this.invalidate()
+      if (invalidateOnWithhold) this.invalidate()
       return 'withheld'
     }
   }

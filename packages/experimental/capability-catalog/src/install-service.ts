@@ -210,7 +210,13 @@ export class CapabilityInstallations implements CapabilityInstallService {
       }
     } catch (error: unknown) {
       if (error instanceof CapabilityError || guard.signal.aborted) throw error
-      throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      const unresolvedDetail = error instanceof Error && /rollback unresolved|unresolved/i.test(error.message)
+        ? error.message
+        : undefined
+      throw installFailure('CAPABILITY_INSTALL_FAILED', unresolvedDetail !== undefined ? {
+        en: `The installer for ${current.id} failed and rollback is unresolved (${unresolvedDetail}); inspect and clean up remaining items.`,
+        zh: `${current.id} 的安装器失败且回滚尚未完成（${unresolvedDetail}）；请检查并清理剩余项。`,
+      } : {
         en: `The installer for ${current.id} failed; nothing was installed.`, zh: `${current.id} 的安装器失败，未安装任何内容。`,
       }, error)
     } finally {

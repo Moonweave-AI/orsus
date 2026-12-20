@@ -26,7 +26,7 @@ import type { CapabilityInstallService } from './install-types.ts'
 import { createPackInstaller, type ResolvedPackOverlay } from './pack-installer.ts'
 import {
   createMcpInstaller, createPluginInstaller, createResidentGrantBridge, createSkillInstaller,
-  type CanonicalInstallerPorts, type ConfigEditorPort, type WorkspaceDomainInstallPort,
+  type CanonicalInstallerPorts, type ConfigEditorPort, type ExtensionRollbackPort, type WorkspaceDomainInstallPort,
 } from './plugin-installer.ts'
 import { CapabilityCatalog } from './service.ts'
 import { createFindTool, createRequestTool, registerRequestGate } from './tools.ts'
@@ -490,6 +490,7 @@ function createCanonicalPorts(
     },
     defaultSpaceId,
     defaultApproverId,
+    extensionRollbacks: () => ctx.get('extensionInstallRollbacks' as string) as ExtensionRollbackPort | undefined,
     residentGrants: () => residentGrants,
   }
 }

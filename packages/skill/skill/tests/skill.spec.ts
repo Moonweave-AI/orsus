@@ -1328,4 +1328,40 @@ describe('SkillRegistry scoped layers', () => {
     expect(() => scoped.registerGate(() => ({ name: 'local', admits: () => true }))).toThrow(/in this scope/)
     await preset.dispose()
   })
+
+  it('still invalidates cached skill after unrelated revision bump during paused get() (Q02-R10-SKILL-CACHE-REVISION-RACE)', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    let releaseGet!: () => void
+    const getGate = new Promise<void>((resolve) => { releaseGet = resolve })
+    let disabled = false
+    let otherControl: { invalidate(): void } | undefined
+    registerProvider(ctx, {
+      name: 'race-primary',
+      list: () => (disabled ? [] : [{
+        name: 'race-skill', description: 'Race', source: 'race-primary', provider: 'race-primary', rank: 10,
+        invocation: { modelInvocable: true, userInvocable: true }, locator: 'race',
+      }]),
+      get: async () => {
+        await getGate
+        return disabled ? undefined : { name: 'race-skill', description: 'Race', content: 'body', source: 'race-primary', provider: 'race-primary', invocation: { modelInvocable: true, userInvocable: true } }
+      },
+    })
+    ctx.skills.registerProvider((ctl) => {
+      otherControl = ctl
+      return { name: 'race-other', list: () => [], get: () => undefined }
+    })
+    // Populate initial complete cache.
+    expect((await ctx.skills.snapshot()).skills.map(s => s.name)).toEqual(['race-skill'])
+    // Start paused get(), trigger unrelated invalidation + repopulate cache while still enabled, then disable & resolve get().
+    const pendingGet = ctx.skills.get('race-skill')
+    await new Promise((r) => { setTimeout(r, 5) })
+    otherControl?.invalidate()
+    expect((await ctx.skills.snapshot()).skills.map(s => s.name)).toEqual(['race-skill'])
+    disabled = true
+    releaseGet()
+    expect(await pendingGet).toBeUndefined()
+    // Next snapshot must NOT serve the stale cached entry.
+    expect((await ctx.skills.snapshot()).skills).toEqual([])
+  })
 })

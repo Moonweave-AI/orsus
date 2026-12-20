@@ -1799,6 +1799,65 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
         && error instanceof Error && /rollback handle is no longer available/.test(error.message)
       ))
       expect(wsAct).toHaveBeenCalledTimes(1)
+
+      // 8. Q02-R8-CANCEL-DURING-SNAPSHOT: emitSkillReload for .disabled.json fires AFTER restoring .disabled.json.
+      const reloadEvents: Array<{ path: string | undefined; disabledAtEmit: string[] }> = []
+      const ghost2Ctrl = new AbortController()
+      await rm(disabledPath, { recursive: true, force: true })
+      await writeFile(disabledPath, JSON.stringify(['ghost-reload'], null, 2) + '\n', 'utf8')
+      const ghost2Ws = {
+        get: () => undefined,
+        act: vi.fn(async (name: string) => {
+          if (name === 'createSkill') {
+            await writeFile(disabledPath, '[]\n', 'utf8')
+            ghost2Ctrl.abort(new DOMException('cancel ghost2', 'AbortError'))
+            return { ok: true, value: 'ghost-reload' }
+          }
+          return { ok: true }
+        }),
+      }
+      await expect(createSkillInstaller({
+        workspaceDomain: () => ghost2Ws, configEditor: () => undefined, skills: () => undefined,
+        emitSkillReload: (changedPath?: string) => {
+          const parsed = readFile(disabledPath, 'utf8').then(t => JSON.parse(t) as string[], () => [] as string[])
+          void parsed.then((list) => { reloadEvents.push({ path: changedPath, disabledAtEmit: list }) })
+        },
+        defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome, residentGrants: () => undefined,
+      }).install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'ghost-reload', '1.0.0'), kind: 'skill', name: 'ghost-reload', digest: undefined },
+        scope: 'deployment', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, ghost2Ctrl.signal)).rejects.toMatchObject({ name: 'AbortError' })
+      await new Promise((r) => { setTimeout(r, 10) })
+      expect(reloadEvents.some(e => e.path === disabledPath && e.disabledAtEmit.includes('ghost-reload'))).toBe(true)
+
+      // 9. Q02-R9-SKILL-ROLLBACK-READ-FAILURE: local deleteSkill failure + persistent override failure calls deactivateSkillFailClosed.
+      await rm(disabledPath, { recursive: true, force: true })
+      const deactivateSpy = vi.fn(async () => undefined)
+      await expect(createSkillInstaller({
+        workspaceDomain: () => ({
+          get: () => undefined,
+          act: vi.fn(async (name: string) => {
+            if (name === 'createSkill') {
+              await mkdir(disabledPath, { recursive: true })
+              return { ok: true, value: 'persist-fail' }
+            }
+            return { ok: false, reason: 'EISDIR' }
+          }),
+        }),
+        configEditor: () => undefined, skills: () => undefined, emitSkillReload: vi.fn(),
+        defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a', orsusHome: () => tmpHome,
+        extensionRollbacks: () => ({ consume: async () => undefined, discard: () => undefined, deactivateSkillFailClosed: deactivateSpy }),
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined, grantMcpServer: async () => undefined,
+          grantSkill: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' }) },
+        }),
+      }).install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'persist-fail', '1.0.0'), kind: 'skill', name: 'persist-fail', digest: undefined },
+        scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toThrow(/EISDIR/)
+      expect(deactivateSpy).toHaveBeenCalledWith('sp-a', 'persist-fail')
     } finally {
       await rm(tmpHome, { recursive: true, force: true })
     }

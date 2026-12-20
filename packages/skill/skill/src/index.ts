@@ -742,13 +742,12 @@ export class SkillRegistry extends Service {
     throwIfAborted(options.signal)
     const match = collected.entries.get(name)
     if (match === undefined) return undefined
-    const revisionBefore = this.revision
     const definition = await waitWithAbort(
       match.provider.get(match.candidate, options),
       options.signal,
     )
     if (definition === undefined) {
-      if (this.revision === revisionBefore) this.invalidateEntry(match)
+      this.invalidateEntry(match)
       return undefined
     }
     validateDefinition(definition)
