@@ -213,6 +213,7 @@ describe('Slice B1 First-Principles Regressions', () => {
       {
         tenant_id: tenantId,
         namespace: ns,
+        acl_version: state.acl_version,
       },
       {
         uuid: obsId,

@@ -620,7 +620,7 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
   it('keeps Skydive bar pill geometry, sheet caps, font weights, and narrow media rules in ScreenBar.module.css', () => {
     const css = readFileSync(join(process.cwd(), 'packages/client/ui-screen-bar/src/client/ScreenBar.module.css'), 'utf8')
     expect(css).toContain('min-height: 42px;')
-    expect(css).toContain('border-radius: 22px;')
+    expect(css).toContain('border-radius: var(--dsw-radius-full);')
     expect(css).toContain('max-width: 440px;')
     expect(css).toContain('max-height: 367px;')
     expect(css).toContain('border-radius: var(--dsw-radius-16);')
