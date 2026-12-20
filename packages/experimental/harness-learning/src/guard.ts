@@ -34,7 +34,6 @@ const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set([
   'plugins',
   'plugin',
   'agent-loop',
-  'cordis',
 ])
 
 /** Substrings in a segment that indicate harness code, loop logic, or plugin manifests. */

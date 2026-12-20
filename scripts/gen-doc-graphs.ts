@@ -1728,7 +1728,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Entity reference URI registry',
     mode: 'core',
     consumers: ['experimental-workspace-domain'],
-    note: 'Parses, formats, scans, and resolves canonical orsus://<kind>/<id> entity links across markdown, backlinks, and tool outputs.',
+    note: 'Parses, formats, scans, and resolves canonical `orsus://<kind>/<id>` entity links across markdown, backlinks, and tool outputs.',
   },
   {
     key: 'executionEnvelope',
