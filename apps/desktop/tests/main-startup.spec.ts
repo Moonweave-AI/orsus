@@ -171,6 +171,7 @@ const harness = await vi.hoisted(async () => {
     getVersion: () => '1.0.0',
     getAppPath: (): string => 'desktop-test-app',
     setAppLogsPath: vi.fn(),
+    commandLine: { hasSwitch: vi.fn((_name: string) => false) },
     getPath: vi.fn<(name: string) => string>(),
     setAboutPanelOptions: vi.fn<(options: Electron.AboutPanelOptionsOptions) => void>(),
     requestSingleInstanceLock: () => true,
@@ -2613,4 +2614,12 @@ it('disables native product events for a disabled Desktop launch', async () => {
   await harness.navigated.promise
   expect(harness.analytics).not.toHaveBeenCalled()
   harness.analyticsEnabled = true
+})
+
+it('redirects logs underneath explicit --user-data-dir for isolated launches', async () => {
+  harness.app.commandLine.hasSwitch.mockImplementation(name => name === 'user-data-dir')
+  harness.app.getPath.mockImplementation(name => name === 'userData' ? '/tmp/isolated-user-data' : `/default-${name}`)
+  await import('../src/main.ts')
+  expect(harness.app.setAppLogsPath).toHaveBeenCalledWith(join('/tmp/isolated-user-data', 'logs'))
+  harness.app.commandLine.hasSwitch.mockImplementation(() => false)
 })

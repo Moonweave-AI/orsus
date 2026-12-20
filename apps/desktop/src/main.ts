@@ -128,8 +128,13 @@ let backendReady = false
 const rendererConsole = new RendererConsoleTail()
 
 // Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
-// set before ready so the first fatal report already resolves under it.
-app.setAppLogsPath()
+// set before ready so the first fatal report already resolves under it. An explicit --user-data-dir
+// keeps crash-report reads, pruning, and writes inside that directory instead of ~/Library/Logs/Orsus.
+if (app.commandLine.hasSwitch('user-data-dir')) {
+  app.setAppLogsPath(join(app.getPath('userData'), 'logs'))
+} else {
+  app.setAppLogsPath()
+}
 
 function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
   return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
