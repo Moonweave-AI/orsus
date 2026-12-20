@@ -125,6 +125,7 @@ export function SidebarRoot({
   const lastOriginRef = useRef<HTMLButtonElement | null>(null)
   const manualDismissedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
   const autoOpenedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
+  const prevActivePanelIdRef = useRef<SidebarPanelMetadata['id'] | null>(activePanelId)
   const prevActiveViewPanelIdRef = useRef<SidebarPanelMetadata['id'] | null>(null)
   const activeViewPanelId = activePanelId !== null
     && panels.some(panel => panel.id === activePanelId && panel.hasView === true)
@@ -142,12 +143,13 @@ export function SidebarRoot({
     if (collapsed) toggleSidebar()
     if (viaKeyboard) window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
   }
-  const returnHome = (): void => {
+  const returnHome = (viaKeyboard = true): void => {
     const previous = sidebarView
     if (previous.kind === 'panel' && activePanelId === previous.id) {
       manualDismissedForRef.current = previous.id
     }
     setSidebarView({ kind: 'main' })
+    if (!viaKeyboard) return
     window.requestAnimationFrame(() => {
       const origin = lastOriginRef.current
       if (origin !== null && origin.isConnected) {
@@ -201,20 +203,22 @@ export function SidebarRoot({
   const column = useRef<HTMLDivElement>(null)
   const navBody = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    const previousPanelId = prevActivePanelIdRef.current
+    prevActivePanelIdRef.current = activePanelId
     const previousViewPanelId = prevActiveViewPanelIdRef.current
     prevActiveViewPanelIdRef.current = activeViewPanelId
     if (activeViewPanelId === null) {
       autoOpenedForRef.current = null
       manualDismissedForRef.current = null
-      if (previousViewPanelId !== null) {
-        setSidebarView(current => (current.kind === 'panel' && current.id === previousViewPanelId ? { kind: 'main' } : current))
+      if (previousViewPanelId !== null || previousPanelId !== activePanelId) {
+        setSidebarView(current => (current.kind === 'panel' && current.id !== activePanelId ? { kind: 'main' } : current))
       }
       return
     }
     if (manualDismissedForRef.current === activeViewPanelId || autoOpenedForRef.current === activeViewPanelId) return
     autoOpenedForRef.current = activeViewPanelId
     setSidebarView({ kind: 'panel', id: activeViewPanelId })
-  }, [activeViewPanelId])
+  }, [activePanelId, activeViewPanelId])
   useEffect(() => {
     if (!wide) return
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -351,7 +355,7 @@ export function SidebarRoot({
       <div className={css.logoRow} data-window-drag>
         {!darwinDesktop && toggle}
         {sidebarView.kind !== 'main' && wide ? (
-          <button ref={backButtonRef} type="button" className={clsx(css.backButton, css.wide)} onClick={returnHome}>
+          <button ref={backButtonRef} type="button" className={clsx(css.backButton, css.wide)} onClick={(event) => { returnHome(event.detail === 0) }}>
             <IconChevronLeftOutlineRegular size={16} />
             <span>{t('nav.back')}</span>
           </button>

@@ -71,7 +71,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .trashText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 
 /* Topbar */
-.topslot { container: doc-head / inline-size; display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; min-width: 0; }
+.topslot { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-right: 4px; white-space: nowrap; }
 .modeToggle { min-width: 78px; justify-content: center; }
 
 /* Comments */
@@ -1003,7 +1003,7 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
 .dbLegendRow { width: 100%; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; }
 .dbLegendRow[data-hidden] { opacity: 0.48; text-decoration: line-through; }
 
-@container doc-head (max-width: 620px) {
+@media (max-width: 1024px) {
   .topslot { gap: 2px; }
   .topslot [data-doc-saved] { display: none; }
 }

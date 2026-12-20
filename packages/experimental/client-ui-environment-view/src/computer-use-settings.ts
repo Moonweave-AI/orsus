@@ -10,6 +10,7 @@ import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
 import { assertNever } from '@moonweaveai/orsus-util-values'
 import {
+  fallbackContainerRuntimeReadiness,
   readContainerRuntimeReadiness,
   resolveAgentBrowserTabs,
   resolveResidentsService,
@@ -28,6 +29,45 @@ import type {
   ScreenPermissionItem,
   VoiceStreamingModeSetting,
 } from './types.ts'
+
+const INITIAL_SETTINGS_PROBE_TIMEOUT_MS = 2_000
+
+const DEFAULT_DENIED_PERMISSIONS: readonly ScreenPermissionItem[] = [
+  { id: 'screen-recording', granted: false, required: true },
+  { id: 'accessibility', granted: false, required: true },
+]
+
+async function runBoundedProbe<T>(
+  outerSignal: AbortSignal,
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+  fallback: () => T,
+): Promise<T> {
+  outerSignal.throwIfAborted()
+  const controller = new AbortController()
+  const onOuterAbort = (): void => { controller.abort(outerSignal.reason) }
+  outerSignal.addEventListener('abort', onOuterAbort, { once: true })
+  let timedOut = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+      resolve(fallback())
+    }, timeoutMs)
+  })
+  try {
+    const work = run(controller.signal).catch((error: unknown) => {
+      if (outerSignal.aborted) throw error
+      if (timedOut) return fallback()
+      throw error
+    })
+    return await Promise.race([work, timeout])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+    outerSignal.removeEventListener('abort', onOuterAbort)
+  }
+}
 
 interface PersistedComputerUseState {
   browserMode: BrowserModeSetting
@@ -240,8 +280,18 @@ export class ComputerUseSettingsCoordinator {
   async snapshot(agent: Agent, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot> {
     signal.throwIfAborted()
     const [containerRuntime, permissions, preferences] = await Promise.all([
-      readContainerRuntimeReadiness(this.ctx, signal, false),
-      this.readPermissions(signal),
+      runBoundedProbe(
+        signal,
+        INITIAL_SETTINGS_PROBE_TIMEOUT_MS,
+        probeSignal => readContainerRuntimeReadiness(this.ctx, probeSignal, false),
+        () => fallbackContainerRuntimeReadiness(this.ctx),
+      ),
+      runBoundedProbe(
+        signal,
+        INITIAL_SETTINGS_PROBE_TIMEOUT_MS,
+        probeSignal => this.readPermissions(probeSignal),
+        () => [...DEFAULT_DENIED_PERMISSIONS],
+      ),
       this.readPreferences(),
     ])
     signal.throwIfAborted()
@@ -481,12 +531,7 @@ export class ComputerUseSettingsCoordinator {
 
   private async readPermissions(signal: AbortSignal): Promise<readonly ScreenPermissionItem[]> {
     const hostScreen = resolveHostScreenService(this.ctx)
-    if (hostScreen === undefined) {
-      return [
-        { id: 'screen-recording', granted: false, required: true },
-        { id: 'accessibility', granted: false, required: true },
-      ]
-    }
+    if (hostScreen === undefined) return [...DEFAULT_DENIED_PERMISSIONS]
     try {
       const perms = await hostScreen.checkPermissions(signal)
       return [
@@ -494,10 +539,7 @@ export class ComputerUseSettingsCoordinator {
         { id: 'accessibility', granted: perms.accessibility, required: true },
       ]
     } catch (_probeErr) {
-      return [
-        { id: 'screen-recording', granted: false, required: true },
-        { id: 'accessibility', granted: false, required: true },
-      ]
+      return [...DEFAULT_DENIED_PERMISSIONS]
     }
   }
 }

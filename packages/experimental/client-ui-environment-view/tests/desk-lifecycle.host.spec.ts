@@ -579,4 +579,36 @@ describe('DK-2 / DK-3 / CU-11 host desk lifecycle and settings coordinators', ()
     coordinator.dispose()
     await h.ctx.fiber.dispose()
   })
+
+  it('bounds initial ComputerUseSettingsCoordinator probes so stalled runtime/permission checks settle calmly', async () => {
+    vi.useFakeTimers()
+    try {
+      const h = createHostHarness()
+      const stalledRuntime = vi.fn((signal: AbortSignal) => new Promise(() => { void signal }))
+      const stalledPerms = vi.fn((signal: AbortSignal) => new Promise(() => { void signal }))
+      const runtimeService = (h.ctx as { get(name: string): object }).get('containerRuntime')
+      Object.assign(runtimeService, { getStatus: stalledRuntime })
+      h.ctx.provide('hostScreen' as never, {
+        checkPermissions: stalledPerms,
+        listDisplays: vi.fn().mockResolvedValue([]),
+        cropLatestFrame: vi.fn().mockResolvedValue(undefined),
+      } as never)
+      const settings = new ComputerUseSettingsCoordinator(h.ctx)
+      const pending = settings.snapshot(h.agent, new AbortController().signal)
+      await vi.advanceTimersByTimeAsync(2_100)
+      const snapshot = await pending
+      expect(stalledRuntime).toHaveBeenCalledOnce()
+      expect(stalledPerms).toHaveBeenCalledOnce()
+      expect(stalledRuntime.mock.calls[0]?.[0].aborted).toBe(true)
+      expect(stalledPerms.mock.calls[0]?.[0].aborted).toBe(true)
+      expect(snapshot.agentsComputers.containerRuntime.available).toBe(true)
+      expect(snapshot.fullScreen.permissions).toEqual([
+        { id: 'screen-recording', granted: false, required: true },
+        { id: 'accessibility', granted: false, required: true },
+      ])
+      await h.ctx.fiber.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
