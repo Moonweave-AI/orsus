@@ -817,6 +817,117 @@ function fallbackHydratedSpecialist(
   }
 }
 
+interface SpecialistProvisioningContext {
+  readonly residents: DuckResidentService
+  readonly org: DuckOrgService | undefined
+  readonly safeName: string
+  readonly roleTitle: string
+  readonly model: string | undefined
+  readonly systemPrompt: string
+  readonly pluginPermissions: Readonly<Record<string, OrgPluginPermission>>
+  readonly spaceId: string | undefined
+  readonly principalId: string | undefined
+  readonly workspaceDomain: DuckWorkspaceDomainService | undefined
+  readonly agentManagement: DuckAgentManagementService | undefined
+  readonly agentLifecycle: DuckAgentLifecycleService | undefined
+  readonly hasProvisioningHook: boolean
+}
+
+function resolveSpecialistProvisioningContext(
+  ctx: Context,
+  request: ProvisionSpecialistOrgResidentRequest,
+  extraExistingResidents: readonly DuckResidentView[] = [],
+): SpecialistProvisioningContext | undefined {
+  const residents = optionalService<DuckResidentService>(ctx, 'residents')
+  if (residents === undefined) return undefined
+
+  let existingRows: readonly DuckResidentView[] = []
+  if (residents.list !== undefined) {
+    try {
+      existingRows = residents.list()
+    } catch {
+      existingRows = []
+    }
+  }
+  const allExistingRows = extraExistingResidents.length === 0
+    ? existingRows
+    : [...existingRows, ...extraExistingResidents]
+
+  let leadView: DuckResidentView | undefined
+  if (request.leadResidentId !== undefined && residents.get !== undefined) {
+    try {
+      leadView = residents.get(request.leadResidentId)
+    } catch {
+      leadView = undefined
+    }
+  }
+
+  const safeName = uniqueSpecialistName(request.name, allExistingRows)
+  const roleTitle = request.roleTitle?.trim() || safeName
+  const model = request.model?.trim() || leadView?.charter?.capabilities?.model?.trim() || undefined
+  const systemPrompt = buildSpecialistPrompt(request.description, request.brief)
+  const leadPerms = readLeadPluginPermissions(leadView)
+  const pluginPermissions = deriveSpecialistPluginPermissions(leadPerms, request.requestedPermissions)
+  const { spaceId, principalId } = resolveSpaceAndManager(ctx, leadView, request.leadOwnerId)
+  const org = optionalService<DuckOrgService>(ctx, 'org')
+  const workspaceDomain = optionalService<DuckWorkspaceDomainService>(ctx, 'workspaceDomain')
+  const agentManagement = optionalService<DuckAgentManagementService>(ctx, 'agentManagement')
+  const agentLifecycle = optionalService<DuckAgentLifecycleService>(ctx, 'agentLifecycle')
+  const hasProvisioningHook = typeof residents.create === 'function'
+    || (typeof workspaceDomain?.act === 'function' && spaceId !== undefined && principalId !== undefined)
+    || (typeof agentManagement?.create === 'function' && spaceId !== undefined && principalId !== undefined && model !== undefined)
+    || (typeof agentLifecycle?.create === 'function' && request.leadResidentId !== undefined && model !== undefined)
+
+  return {
+    residents,
+    org,
+    safeName,
+    roleTitle,
+    model,
+    systemPrompt,
+    pluginPermissions,
+    spaceId,
+    principalId,
+    workspaceDomain,
+    agentManagement,
+    agentLifecycle,
+    hasProvisioningHook,
+  }
+}
+
+/**
+ * Pure, side-effect-free preview of the Org Resident that {@link provisionSpecialistOrgResident}
+ * would create during spawn execution, used by wave preflight to simulate residentId and
+ * displayName claims for later tasks in the same wave.
+ * @param ctx - Cordis context that may optionally carry Org provisioning services.
+ * @param request - specialist name, role, description, model, and Lead identity context.
+ * @param previewId - synthetic non-colliding resident id assigned to the simulated record.
+ * @param extraResidents - specialists already simulated for earlier tasks in the same wave.
+ * @returns the simulated {@link ResolvedOrgResident}, or undefined when no provisioning hook is available.
+ */
+export function previewSpecialistOrgResident(
+  ctx: Context,
+  request: ProvisionSpecialistOrgResidentRequest,
+  previewId: string,
+  extraResidents: readonly ResolvedOrgResident[] = [],
+): ResolvedOrgResident | undefined {
+  const extraViews: DuckResidentView[] = extraResidents.map(row => ({
+    id: row.residentId,
+    name: row.displayName,
+    state: 'active',
+  }))
+  const resolved = resolveSpecialistProvisioningContext(ctx, request, extraViews)
+  if (resolved === undefined || !resolved.hasProvisioningHook) return undefined
+  return fallbackHydratedSpecialist(
+    previewId,
+    resolved.safeName,
+    resolved.roleTitle,
+    resolved.model,
+    resolved.systemPrompt,
+    resolved.principalId,
+  )
+}
+
 /**
  * Auto-provision a durable Org Resident in the Lead's Space when a Team spawns a specialist
  * worker without an existing unclaimed Org Resident. Permissions are strictly capped by the
@@ -830,35 +941,22 @@ export async function provisionSpecialistOrgResident(
   ctx: Context,
   request: ProvisionSpecialistOrgResidentRequest,
 ): Promise<ResolvedOrgResident | undefined> {
-  const residents = optionalService<DuckResidentService>(ctx, 'residents')
-  if (residents === undefined) return undefined
-
-  let existingRows: readonly DuckResidentView[] = []
-  if (residents.list !== undefined) {
-    try {
-      existingRows = residents.list()
-    } catch {
-      existingRows = []
-    }
-  }
-
-  let leadView: DuckResidentView | undefined
-  if (request.leadResidentId !== undefined && residents.get !== undefined) {
-    try {
-      leadView = residents.get(request.leadResidentId)
-    } catch {
-      leadView = undefined
-    }
-  }
-
-  const safeName = uniqueSpecialistName(request.name, existingRows)
-  const roleTitle = request.roleTitle?.trim() || safeName
-  const model = request.model?.trim() || leadView?.charter?.capabilities?.model?.trim() || undefined
-  const systemPrompt = buildSpecialistPrompt(request.description, request.brief)
-  const leadPerms = readLeadPluginPermissions(leadView)
-  const pluginPermissions = deriveSpecialistPluginPermissions(leadPerms, request.requestedPermissions)
-  const { spaceId, principalId } = resolveSpaceAndManager(ctx, leadView, request.leadOwnerId)
-  const org = optionalService<DuckOrgService>(ctx, 'org')
+  const resolved = resolveSpecialistProvisioningContext(ctx, request)
+  if (resolved === undefined) return undefined
+  const {
+    residents,
+    org,
+    safeName,
+    roleTitle,
+    model,
+    systemPrompt,
+    pluginPermissions,
+    spaceId,
+    principalId,
+    workspaceDomain,
+    agentManagement,
+    agentLifecycle,
+  } = resolved
 
   const hydrateById = (createdId: string): ResolvedOrgResident => {
     if (residents.get !== undefined) {
@@ -905,7 +1003,6 @@ export async function provisionSpecialistOrgResident(
   }
 
   // 2. Canonical `workspaceDomain` `createAgent` action (syncs Org UI + profile + charter).
-  const workspaceDomain = optionalService<DuckWorkspaceDomainService>(ctx, 'workspaceDomain')
   if (typeof workspaceDomain?.act === 'function' && spaceId !== undefined && principalId !== undefined) {
     try {
       const result = await workspaceDomain.act(
@@ -930,7 +1027,6 @@ export async function provisionSpecialistOrgResident(
   }
 
   // 3. `agentManagement.create` when ResidentProfileController is mounted without workspace-people.
-  const agentManagement = optionalService<DuckAgentManagementService>(ctx, 'agentManagement')
   if (
     typeof agentManagement?.create === 'function'
     && spaceId !== undefined
@@ -955,7 +1051,6 @@ export async function provisionSpecialistOrgResident(
   }
 
   // 4. `agentLifecycle.create` on behalf of the Lead resident.
-  const agentLifecycle = optionalService<DuckAgentLifecycleService>(ctx, 'agentLifecycle')
   if (
     typeof agentLifecycle?.create === 'function'
     && request.leadResidentId !== undefined

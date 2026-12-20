@@ -48,6 +48,16 @@ async function setup(
   return { ctx, lead, adapter }
 }
 
+async function replayTeam(h: Awaited<ReturnType<typeof setup>>) {
+  await h.ctx.sessions.flush(h.lead.session)
+  const events = h.lead.session.snapshotEvents()
+  let state = teamProjectionDefinition.init(h.lead.session.header)
+  for (const event of events) {
+    state = teamProjectionDefinition.apply(state, event)
+  }
+  return teamProjectionDefinition.wire.view(state)
+}
+
 describe('Agent Teams swarm orchestration and context engineering', () => {
   it('fans out a parallel DAG wave, unlocks blocked downstream tasks, and settles the wave on completion', async () => {
     const { ctx, lead } = await setup([textResponse('api done'), textResponse('ui done')])
@@ -1139,16 +1149,6 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
   })
 
   it('serializes direct createTask, spawnTeammate, and auto-spawn sendMessage with dispatchWave at the planning flush', async () => {
-    const replayTeam = async (h: Awaited<ReturnType<typeof setup>>) => {
-      await h.ctx.sessions.flush(h.lead.session)
-      const events = h.lead.session.snapshotEvents()
-      let state = teamProjectionDefinition.init(h.lead.session.header)
-      for (const event of events) {
-        state = teamProjectionDefinition.apply(state, event)
-      }
-      return teamProjectionDefinition.wire.view(state)
-    }
-
     // 1. dispatchWave (2 tasks) + direct createTask triggered during wave planning flush at maxTasks=2.
     const taskMix = await setup([textResponse('a1'), textResponse('a2'), textResponse('lead1')], { maxTasks: 2 })
     let directTaskPromise: ReturnType<typeof taskMix.ctx.agentTeams.createTask> | undefined
@@ -1258,5 +1258,319 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
     for (const member of waveMsgRes.spawnedMembers) {
       await vi.waitFor(() => { expect(msgMix.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
     }
+  })
+
+  it('simulates specialist provisioning in wave preflight across residents.create and workspaceDomain.createAgent', async () => {
+    const mountProvisioner = async (
+      hook: 'residents.create' | 'workspaceDomain.createAgent',
+      maxMembers: number,
+      script: ConstructorParameters<typeof MockAdapter>[0],
+    ) => {
+      const h = await setup(script, { maxMembers })
+      const residents: {
+        id: string
+        name: string
+        state: string
+        charter?: { role?: { title?: string } }
+      }[] = [
+        { id: 'boss', name: 'Boss', state: 'active', charter: { role: { title: 'Lead' } } },
+      ]
+      let provisionCalls = 0
+      const registerSpecialist = (name: string, roleTitle: string | undefined) => {
+        provisionCalls += 1
+        const row = {
+          id: `spec-${provisionCalls}`,
+          name,
+          state: 'active',
+          ...roleTitle === undefined ? {} : { charter: { role: { title: roleTitle } } },
+        }
+        residents.push(row)
+        return row
+      }
+      if (hook === 'residents.create') {
+        h.ctx.provide('residents' as never, {
+          get: (id: string) => residents.find(r => r.id === id),
+          list: () => residents,
+          create: (req: { name: string; roleTitle?: string }) => registerSpecialist(req.name, req.roleTitle),
+        } as never)
+      } else {
+        h.ctx.provide('residents' as never, {
+          get: (id: string) => residents.find(r => r.id === id),
+          list: () => residents,
+        } as never)
+        h.ctx.provide('spaceRegistry' as never, {
+          listSpaces: () => [{ id: 'space-1' }],
+          listMembers: () => [{ principalId: 'human-1', role: 'owner', status: 'active' }],
+        } as never)
+        h.ctx.provide('workspaceDomain' as never, {
+          act: (action: string, input: { name: string; title?: string; role?: string }) => {
+            if (action !== 'createAgent') return { ok: false }
+            const created = registerSpecialist(input.name, input.title ?? input.role)
+            return { ok: true, value: created.id }
+          },
+        } as never)
+      }
+      h.ctx.provide('residentBindings' as never, {
+        boundResidentId: (sessionId: SessionId) => (sessionId === h.lead.id ? 'boss' : undefined),
+      } as never)
+      const existing = await h.ctx.agentTeams.spawnTeammate(h.lead, {
+        name: 'reviewer',
+        description: 'Existing reviewer',
+        prompt: [{ type: 'text', text: 'Stand by.' }],
+        context: 'fresh',
+        provider: 'spawn',
+        signal: SIGNAL,
+      })
+      await vi.waitFor(() => { expect(h.ctx.agents.get(existing.member.id)).toBeUndefined() }, { timeout: 5_000 })
+      const callsBeforeWave = provisionCalls
+      return { h, getProvisionCalls: () => provisionCalls - callsBeforeWave }
+    }
+
+    for (const hook of ['residents.create', 'workspaceDomain.createAgent'] as const) {
+      // Over-admission: writer/Writer provisions Writer (claiming role 'writer'), so writer/Reviewer
+      // collides onto 'writer' and needs 2 new members (> cap 2). Preflight rejects before provisioning.
+      const over = await mountProvisioner(hook, 2, [textResponse('reviewer ready')])
+      await expect(over.h.ctx.agentTeams.dispatchWave(over.h.lead, {
+        label: `Specialist Over ${hook}`,
+        freshProvider: 'spawn',
+        forkProvider: 'fork',
+        signal: SIGNAL,
+        tasks: [
+          { id: 't1', role: 'writer', displayName: 'Writer', objective: 'Provision writer specialist' },
+          { id: 't2', role: 'writer', displayName: 'Reviewer', objective: 'Cannot reuse reviewer after specialist claim' },
+        ],
+      })).rejects.toMatchObject({ code: 'TEAM_MEMBER_LIMIT' })
+      expect(over.getProvisionCalls()).toBe(0)
+      const overProj = over.h.ctx.sessionProjections.snapshot(over.h.lead.session).values.agentTeam!
+      expect(overProj.tasks).toEqual([])
+      expect(overProj.members).toHaveLength(2) // Lead + existing reviewer
+      expect(overProj.handoffs ?? []).toEqual([])
+      expect(overProj.spans ?? []).toEqual([])
+      expect(overProj.waves ?? []).toEqual([])
+
+      // Reuse-fits: writer/Writer provisions Writer (displayName 'Writer'), so reviewer/Writer
+      // collides onto role 'reviewer' and reuses existing reviewer (1 new spawn fits cap 2).
+      const fits = await mountProvisioner(hook, 2, [
+        textResponse('reviewer ready'),
+        textResponse('writer done'),
+        textResponse('reviewer done'),
+        textResponse('lead settled'),
+      ])
+      const okWave = await fits.h.ctx.agentTeams.dispatchWave(fits.h.lead, {
+        label: `Specialist Fits ${hook}`,
+        freshProvider: 'spawn',
+        forkProvider: 'fork',
+        signal: SIGNAL,
+        tasks: [
+          { id: 't1', role: 'writer', displayName: 'Writer', objective: 'Provision writer specialist' },
+          { id: 't2', role: 'reviewer', displayName: 'Writer', objective: 'Reuse existing reviewer on specialist display collision' },
+        ],
+      })
+      expect(fits.getProvisionCalls()).toBe(1)
+      expect(okWave.spawnedMembers).toHaveLength(1)
+      expect(okWave.tasks).toHaveLength(2)
+      expect(okWave.wave.memberNames).toContain('reviewer')
+      for (const member of okWave.spawnedMembers) {
+        await vi.waitFor(() => { expect(fits.h.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+      }
+    }
+  })
+
+  it('serializes public updateTask with dispatchWave during planning and execution', async () => {
+    // 1. Completing a blocker during wave planning flush waits until the wave commits cleanly.
+    const completeMix = await setup([textResponse('lead1')], { maxMembers: 1 })
+    const createdBlocker = await completeMix.ctx.agentTeams.createTask(completeMix.lead, {
+      subject: 'External blocker',
+      description: 'Must finish serializing behind wave admission',
+    })
+    const blockerComplete = await completeMix.ctx.agentTeams.updateTask(completeMix.lead, {
+      taskId: createdBlocker.id,
+      expectedRevision: createdBlocker.revision,
+      action: 'claim',
+    })
+    let completePromise: ReturnType<typeof completeMix.ctx.agentTeams.updateTask> | undefined
+    const origCompleteFlush = completeMix.ctx.sessions.flush.bind(completeMix.ctx.sessions)
+    vi.spyOn(completeMix.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      if (session.id === completeMix.lead.id && completePromise === undefined) {
+        const hasPlanning = session.snapshotEvents().some(e => e.type === 'team/state')
+        if (hasPlanning) {
+          completePromise = completeMix.ctx.agentTeams.updateTask(completeMix.lead, {
+            taskId: blockerComplete.id,
+            expectedRevision: blockerComplete.revision,
+            action: 'complete',
+          })
+        }
+      }
+      return await origCompleteFlush(session)
+    })
+    const completeWave = await completeMix.ctx.agentTeams.dispatchWave(completeMix.lead, {
+      label: 'Blocked Complete Race',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'worker-a', dependsOn: [blockerComplete.id], objective: 'Blocked task 1' },
+        { id: 't2', role: 'worker-b', dependsOn: [blockerComplete.id], objective: 'Blocked task 2' },
+      ],
+    })
+    expect(completePromise).toBeDefined()
+    await expect(completePromise!).resolves.toMatchObject({ status: 'completed' })
+    expect(completeWave.blockedTaskIds).toHaveLength(2)
+    const completeReplay = await replayTeam(completeMix)
+    expect(completeReplay.waves).toHaveLength(1)
+    expect(completeReplay.tasks).toHaveLength(3)
+
+    // 2. Deleting a blocker during wave planning flush waits until the wave commits cleanly.
+    const deleteMix = await setup([textResponse('lead1')], { maxMembers: 1 })
+    const blockerDelete = await deleteMix.ctx.agentTeams.createTask(deleteMix.lead, {
+      subject: 'Delete blocker',
+      description: 'Must wait for wave admission before deleting',
+    })
+    let deletePromise: ReturnType<typeof deleteMix.ctx.agentTeams.updateTask> | undefined
+    const origDeleteFlush = deleteMix.ctx.sessions.flush.bind(deleteMix.ctx.sessions)
+    vi.spyOn(deleteMix.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      if (session.id === deleteMix.lead.id && deletePromise === undefined) {
+        const hasPlanning = session.snapshotEvents().some(e => e.type === 'team/state')
+        if (hasPlanning) {
+          deletePromise = deleteMix.ctx.agentTeams.updateTask(deleteMix.lead, {
+            taskId: blockerDelete.id,
+            expectedRevision: blockerDelete.revision,
+            action: 'delete',
+          })
+        }
+      }
+      return await origDeleteFlush(session)
+    })
+    const deleteWave = await deleteMix.ctx.agentTeams.dispatchWave(deleteMix.lead, {
+      label: 'Blocked Delete Race',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [{ id: 't1', role: 'worker-a', dependsOn: [blockerDelete.id], objective: 'Blocked task' }],
+    })
+    expect(deletePromise).toBeDefined()
+    await expect(deletePromise!).rejects.toMatchObject({ code: 'TEAM_TASK_HAS_DEPENDENTS' })
+    expect(deleteWave.blockedTaskIds).toHaveLength(1)
+    const deleteReplay = await replayTeam(deleteMix)
+    expect(deleteReplay.waves).toHaveLength(1)
+
+    // 3. Claiming a newly visible wave task during execution waits until wave assignment finishes.
+    const claimMix = await setup([textResponse('w1 done'), textResponse('lead1')], { maxMembers: 1 })
+    let claimPromise: ReturnType<typeof claimMix.ctx.agentTeams.updateTask> | undefined
+    const origClaimFlush = claimMix.ctx.sessions.flush.bind(claimMix.ctx.sessions)
+    vi.spyOn(claimMix.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      if (session.id === claimMix.lead.id && claimPromise === undefined) {
+        const taskEvent = session.snapshotEvents().find(e => e.type === 'team/task')
+        if (taskEvent !== undefined) {
+          claimPromise = claimMix.ctx.agentTeams.updateTask(claimMix.lead, {
+            taskId: taskEvent.data.task.id,
+            expectedRevision: 1,
+            action: 'claim',
+          })
+        }
+      }
+      return await origClaimFlush(session)
+    })
+    const claimWave = await claimMix.ctx.agentTeams.dispatchWave(claimMix.lead, {
+      label: 'Claim Race Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [{ id: 'c1', role: 'solo-worker', objective: 'Wave owned task' }],
+    })
+    expect(claimPromise).toBeDefined()
+    await expect(claimPromise!).rejects.toMatchObject({ code: 'TEAM_TASK_STALE_REVISION' })
+    expect(claimWave.tasks[0]?.revision).toBe(2)
+    expect(claimWave.tasks[0]?.ownerName).toBe('solo-worker')
+    const claimReplay = await replayTeam(claimMix)
+    expect(claimReplay.waves).toHaveLength(1)
+    for (const member of claimWave.spawnedMembers) {
+      await vi.waitFor(() => { expect(claimMix.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
+
+  it('tracks direct createTask through runtime lifecycle and rejects queued or post-cutoff calls on disposal', async () => {
+    // 1. Disposal awaits an in-flight direct createTask flush before resolving.
+    const held = await setup([textResponse('idle')])
+    const heldService = held.ctx.agentTeams
+    let releaseFlush!: () => void
+    const flushGate = new Promise<void>((resolve) => { releaseFlush = resolve })
+    let flushEntered!: () => void
+    const flushStarted = new Promise<void>((resolve) => { flushEntered = resolve })
+    const origHeldFlush = held.ctx.sessions.flush.bind(held.ctx.sessions)
+    let intercepted = false
+    vi.spyOn(held.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      const flushed = await origHeldFlush(session)
+      if (session.id === held.lead.id && !intercepted) {
+        intercepted = true
+        flushEntered()
+        await flushGate
+      }
+      return flushed
+    })
+    const inFlightCreate = heldService.createTask(held.lead, {
+      subject: 'In-flight direct task',
+      description: 'Must finish before disposal resolves',
+    })
+    await flushStarted
+    let disposeSettled = false
+    const disposePromise = held.ctx.fiber.dispose().then(() => { disposeSettled = true })
+    await Promise.resolve()
+    await new Promise(resolve => setTimeout(resolve, 25))
+    expect(disposeSettled).toBe(false)
+    releaseFlush()
+    await expect(inFlightCreate).resolves.toMatchObject({ revision: 1 })
+    await disposePromise
+    expect(disposeSettled).toBe(true)
+
+    // 2. Post-cutoff direct createTask rejects TEAM_DISPOSED immediately.
+    await expect(heldService.createTask(held.lead, {
+      subject: 'Post-cutoff direct task',
+      description: 'Must be rejected after disposal',
+    })).rejects.toMatchObject({ code: 'TEAM_DISPOSED' })
+
+    // 3. Direct createTask queued behind an active wave when disposal starts rejects TEAM_DISPOSED cleanly.
+    const queued = await setup([textResponse('idle')])
+    const queuedService = queued.ctx.agentTeams
+    let releaseWaveFlush!: () => void
+    const waveFlushGate = new Promise<void>((resolve) => { releaseWaveFlush = resolve })
+    let queuedTaskPromise: ReturnType<typeof queuedService.createTask> | undefined
+    let waveEntered!: () => void
+    const waveStarted = new Promise<void>((resolve) => { waveEntered = resolve })
+    const origQueuedFlush = queued.ctx.sessions.flush.bind(queued.ctx.sessions)
+    let waveIntercepted = false
+    vi.spyOn(queued.ctx.sessions, 'flush').mockImplementation(async (session) => {
+      const flushed = await origQueuedFlush(session)
+      if (session.id === queued.lead.id && !waveIntercepted) {
+        waveIntercepted = true
+        queuedTaskPromise = queuedService.createTask(queued.lead, {
+          subject: 'Queued direct task',
+          description: 'Must reject once disposal closes admission',
+        })
+        waveEntered()
+        await waveFlushGate
+      }
+      return flushed
+    })
+    const wavePromise = queuedService.dispatchWave(queued.lead, {
+      label: 'Disposal Queue Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [{ id: 'q1', role: 'solo-worker', objective: 'Hold admission lock' }],
+    })
+    await waveStarted
+    const queuedDispose = queued.ctx.fiber.dispose()
+    releaseWaveFlush()
+    expect(queuedTaskPromise).toBeDefined()
+    const [waveOutcome, queuedTaskOutcome] = await Promise.allSettled([wavePromise, queuedTaskPromise!])
+    expect(waveOutcome.status).toBe('rejected')
+    expect(queuedTaskOutcome.status).toBe('rejected')
+    if (queuedTaskOutcome.status === 'rejected') {
+      expect(queuedTaskOutcome.reason).toMatchObject({ code: 'TEAM_DISPOSED' })
+    }
+    await queuedDispose
+    const queuedEvents = queued.lead.session.snapshotEvents().filter(e => e.type === 'team/task')
+    expect(queuedEvents.some(e => e.data.task.subject === 'Queued direct task')).toBe(false)
   })
 })

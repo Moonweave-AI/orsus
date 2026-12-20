@@ -8,6 +8,7 @@ import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-sessio
 import { errorMessage, TeamError } from './error.ts'
 import type { TeamJournal } from './journal.ts'
 import type { TeamRuntimeLifecycle } from './lifecycle.ts'
+import type { ResolvedOrgResident } from './org-bridge.ts'
 import type { TeamMembership, TeamRoster } from './roster.ts'
 import { extractConciseRoleLabel, resolveActiveMember } from './roster.ts'
 import type { TeamTaskBoard } from './task-board.ts'
@@ -398,18 +399,20 @@ export class TeamSwarmCoordinator {
     assignedMembers: ReadonlySet<string>,
     existingNames: ReadonlySet<string>,
     extraMembers: readonly Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>[] = [],
+    extraResidents: readonly ResolvedOrgResident[] = [],
   ): {
     readonly existingMember: ReturnType<TeamJournal['state']>['members'][number] | undefined
     readonly desiredName: string
     readonly spawnName: string
     readonly simulatedClaim: Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>
+    readonly simulatedResident?: ResolvedOrgResident
   } {
     const resolvedOrg = this.roster.resolveUnclaimedOrgResident(root, {
       ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
       name: spec.role,
       ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
       role: spec.roleTitle ?? spec.role,
-    }, extraMembers)
+    }, extraMembers, extraResidents)
     const leadId = resolvedOrg.leadOrg?.residentId
     const leadSlugLower = resolvedOrg.leadOrg?.slug.trim().toLowerCase() ?? ''
     const specRoleLabel = extractConciseRoleLabel(spec.role)
@@ -455,7 +458,8 @@ export class TeamSwarmCoordinator {
       ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
       ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
       ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
-    }, undefined, extraMembers, existingNames)
+      ...spec.model === undefined ? {} : { model: spec.model },
+    }, undefined, extraMembers, existingNames, extraResidents)
     return {
       existingMember: undefined,
       desiredName,
@@ -465,6 +469,7 @@ export class TeamSwarmCoordinator {
         ...planned.orgIdentity.residentId === undefined ? {} : { residentId: planned.orgIdentity.residentId },
         ...planned.orgIdentity.displayName === undefined ? {} : { displayName: planned.orgIdentity.displayName },
       },
+      ...planned.simulatedResident === undefined ? {} : { simulatedResident: planned.simulatedResident },
     }
   }
 
@@ -535,6 +540,7 @@ export class TeamSwarmCoordinator {
       const plannedExistingNames = new Set(initialState.members.map(member => member.name))
       const plannedAssignedMembers = new Set<string>()
       const simulatedClaims: Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>[] = []
+      const simulatedResidents: ResolvedOrgResident[] = []
       let plannedWorkerIndex = 0
       let plannedNewSpawns = 0
       for (const prepared of preparedTasks) {
@@ -553,12 +559,16 @@ export class TeamSwarmCoordinator {
           plannedAssignedMembers,
           plannedExistingNames,
           simulatedClaims,
+          simulatedResidents,
         )
         plannedAssignedMembers.add(target.spawnName)
         if (target.existingMember === undefined) {
           this.roster.assertMemberName(target.desiredName)
           plannedExistingNames.add(target.spawnName)
           simulatedClaims.push(target.simulatedClaim)
+          if (target.simulatedResident !== undefined) {
+            simulatedResidents.push(target.simulatedResident)
+          }
           plannedNewSpawns += 1
         }
       }
