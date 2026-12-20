@@ -395,7 +395,7 @@ export function AgentAvatar({
   return (
     <span ref={rootRef} className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
-        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live || forced !== undefined ? spec.state : 'idle'} mood={live || forced !== undefined ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
+        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live || forced !== undefined ? spec.state : 'idle'} activity={live || forced !== undefined ? a : 'idle'} mood={live || forced !== undefined ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
       </span>
       {isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
       {presence && (

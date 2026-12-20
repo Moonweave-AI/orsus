@@ -3,6 +3,7 @@ import { createContext, createElement, useContext, useEffect, useId, useMemo, us
 import { examples, renderAvatarSvg, type AvatarDefinition } from 'open-bot-avatar'
 import { mountAvatar, type MountedAvatar } from 'open-bot-avatar/dom'
 import { OrsusMark } from '../OrsusMark.tsx'
+import { AnimeAvatar, getAnimeAvatarById, type AnimeActivity, type AnimeAvatarDef } from './anime-avatar.tsx'
 import css from '../kit/kit.module.css'
 
 /** Agent states the avatar library animates; `online` and `none` render as idle. */
@@ -274,6 +275,7 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
   readonly shapeId: BotShapeId
   readonly colorId: BotColorId
   readonly assetRef?: AvatarAssetRef
+  readonly animeSeat?: AnimeAvatarDef
   readonly fallback: boolean
 } {
   const trimmedAvatar = avatar?.trim() ?? ''
@@ -288,6 +290,29 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
         fallback: true,
       }
     }
+    const animeSeat = getAnimeAvatarById(ref.assetId)
+    if (animeSeat !== undefined) {
+      if (ref.sha256 !== animeSeat.sha256) {
+        return {
+          def: FALLBACK_SHAPE.def,
+          color: FALLBACK_COLOR[theme],
+          shapeId: FALLBACK_SHAPE.id,
+          colorId: FALLBACK_COLOR.id,
+          fallback: true,
+        }
+      }
+      const tintKey = ref.fallbackTint ?? animeSeat.fallbackTint
+      const colorPreset = COLOR_BY_ID.get(tintKey) ?? FALLBACK_COLOR
+      return {
+        def: FALLBACK_SHAPE.def,
+        color: colorPreset[theme],
+        shapeId: FALLBACK_SHAPE.id,
+        colorId: colorPreset.id,
+        assetRef: ref,
+        animeSeat,
+        fallback: false,
+      }
+    }
     const presetShape = SHAPE_BY_ID.get(ref.assetId)
     const refHash = hash(`${ref.assetId}:${ref.sha256}`)
     const def = presetShape?.def ?? examples[refHash % examples.length] ?? FALLBACK_SHAPE.def
@@ -300,6 +325,18 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
       shapeId: presetShape?.id ?? (def.id as BotShapeId),
       colorId: colorPreset.id,
       assetRef: ref,
+      fallback: false,
+    }
+  }
+  const bareAnime = trimmedAvatar !== '' && !trimmedAvatar.startsWith('#') ? getAnimeAvatarById(trimmedAvatar) : undefined
+  if (bareAnime !== undefined) {
+    const colorPreset = COLOR_BY_ID.get(bareAnime.fallbackTint) ?? FALLBACK_COLOR
+    return {
+      def: FALLBACK_SHAPE.def,
+      color: colorPreset[theme],
+      shapeId: FALLBACK_SHAPE.id,
+      colorId: colorPreset.id,
+      animeSeat: bareAnime,
       fallback: false,
     }
   }
@@ -479,6 +516,8 @@ export interface BotProps {
   /** Optional persisted avatar specification (`"<shape>:<color>"`) or `v1:<assetId>:<sha256>[:<tint>]` ref. */
   avatar?: string | undefined
   state?: BotState | undefined
+  /** Full 12-state activity pose forwarded to first-party anime SVG portraits. */
+  activity?: AnimeActivity | undefined
   /** Pixel box. */
   size: number
   /** Mount the animated renderer; otherwise a static declarative SVG frame is rendered. */
@@ -495,30 +534,69 @@ export interface BotProps {
  * @param props - agent identity, optional avatar spec/ref, state, size and live mode.
  * @returns the decorative face element.
  */
-export function Bot({ name, seedId, avatar, state = 'idle', size, live, mood = 'neutral', lookAt = null, still }: BotProps) {
+function stateToAnimeActivity(state: BotState): AnimeActivity {
+  switch (state) {
+    case 'thinking': return 'thinking'
+    case 'working': return 'tool'
+    case 'waiting': return 'approval'
+    case 'blocked': return 'blocked'
+    case 'done': return 'done'
+    default: return 'idle'
+  }
+}
+
+export function Bot({ name, seedId, avatar, state = 'idle', activity, size, live, mood = 'neutral', lookAt = null, still }: BotProps) {
   const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const theme = useLabTheme()
   const look = useMemo(() => botLook(name, theme, avatar, seedId), [name, theme, avatar, seedId])
   const host = useRef<HTMLSpanElement>(null)
   const mounted = useRef<MountedAvatar | null>(null)
+  const isAnime = look.animeSeat !== undefined
   const canAnimate = live === true && !look.fallback
+  const canAnimateClassic = canAnimate && !isAnime
   useEffect(() => {
-    if (!canAnimate || host.current === null) return
+    if (!canAnimateClassic || host.current === null) return
     mounted.current = mountAvatar(host.current, { definition: look.def, color: look.color, state, mood, lookAt, ...(still === undefined ? {} : { still }), label: '', reducedMotion: 'system' })
     const svg = host.current.querySelector('svg')
     if (svg !== null) scopeDomSvgIds(svg, instanceId)
     return () => { mounted.current?.destroy(); mounted.current = null }
     // Later state changes go through `update` below; remounting on each would restart the animation.
-  }, [canAnimate, instanceId, look])
+  }, [canAnimateClassic, instanceId, look])
   useEffect(() => {
     mounted.current?.update({ state, mood, lookAt, ...(still === undefined ? {} : { still }) })
   }, [state, mood, lookAt, still])
   const staticNode = useMemo(() => {
-    if (canAnimate) return null
+    if (canAnimateClassic || isAnime) return null
     const svg = renderAvatarSvg(look.def, { color: look.color, state, mood, size, time: 1.2, stateAge: 1.2, reducedMotion: true })
     return renderSafeDeclarativeSvg(svg, look.color, size, instanceId)
-  }, [canAnimate, instanceId, look, state, mood, size])
-  if (canAnimate) return <span key="live" ref={host} className={css.bot} data-bot-live="true" style={{ width: size, height: size }} aria-hidden="true" />
+  }, [canAnimateClassic, isAnime, instanceId, look, state, mood, size])
+  if (look.animeSeat !== undefined) {
+    const resolvedActivity = activity ?? stateToAnimeActivity(state)
+    const accentOverride = look.assetRef?.fallbackTint !== undefined ? look.color : undefined
+    return (
+      <span
+        key={canAnimate ? 'anime-live' : 'anime-static'}
+        className={css.bot}
+        data-bot-live={canAnimate ? 'true' : undefined}
+        data-anime-avatar={look.animeSeat.assetId}
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+      >
+        <AnimeAvatar
+          seat={look.animeSeat}
+          size={size}
+          theme={theme}
+          activity={resolvedActivity}
+          live={canAnimate}
+          mood={mood}
+          lookAt={lookAt}
+          still={still}
+          accentOverride={accentOverride}
+        />
+      </span>
+    )
+  }
+  if (canAnimateClassic) return <span key="live" ref={host} className={css.bot} data-bot-live="true" style={{ width: size, height: size }} aria-hidden="true" />
   return <span key="static" className={css.bot} data-bot-fallback={look.fallback || undefined} style={{ width: size, height: size }} aria-hidden="true">{staticNode}</span>
 }
 
