@@ -961,6 +961,14 @@ export async function seedV7Demo(
       | undefined
   } = { current: undefined }
   ctx.provide('agentManagement', {
+    amendCharter: async (
+      _manager: unknown,
+      residentId: string,
+      expectedRevision: number,
+      amendment: Parameters<typeof ctx.residents.amendCharter>[1],
+    ) => {
+      await ctx.residents.amendCharter(ResidentId(residentId), amendment, expectedRevision, approvalRef.current)
+    },
     update: async (_manager: unknown, req: {
       residentId: string
       expectedRevision: number
@@ -995,6 +1003,111 @@ export async function seedV7Demo(
   await ctx.plugin(SpaceRegistry)
   await ctx.plugin(memberPreferences)
   await ctx.plugin(objectives)
+  const seededRules = new Map<string, {
+    id: string
+    scopePage: string
+    authorizer: string
+    name: string
+    trigger: Record<string, unknown>
+    conditions: Record<string, unknown>
+    actions: readonly Record<string, unknown>[]
+    enabled: boolean
+    revision: number
+    overlap?: string | undefined
+    project?: string | undefined
+    notify?: boolean | undefined
+    createdAt: number
+    updatedAt: number
+  }>()
+  const seededRuns: {
+    id: string
+    ruleId: string
+    ruleRevision: number
+    eventId: string
+    eventKind: string
+    startedAt: number
+    finishedAt?: number
+    outcome: string
+    manualBy?: string
+    receipts: readonly []
+  }[] = []
+  let seedRuleSeq = 0
+  let seedRunSeq = 0
+  ctx.provide('automations' as never, {
+    create: (input: {
+      scopePage: string
+      authorizer: string
+      name: string
+      trigger: Record<string, unknown>
+      conditions?: Record<string, unknown>
+      actions: readonly Record<string, unknown>[]
+      enabled?: boolean
+      overlap?: string
+      project?: string
+      notify?: boolean
+    }) => {
+      seedRuleSeq += 1
+      const id = `rule-${seedRuleSeq}`
+      const row = {
+        id,
+        scopePage: input.scopePage,
+        authorizer: input.authorizer,
+        name: input.name,
+        trigger: input.trigger,
+        conditions: input.conditions ?? {},
+        actions: input.actions,
+        enabled: input.enabled ?? true,
+        revision: 1,
+        ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
+        ...(input.project === undefined ? {} : { project: input.project }),
+        ...(input.notify === undefined ? {} : { notify: input.notify }),
+        createdAt: now,
+        updatedAt: now,
+      }
+      seededRules.set(id, row)
+      return Promise.resolve(row)
+    },
+    update: (id: string, patch: Record<string, unknown>) => {
+      const current = seededRules.get(id)
+      if (current === undefined) return Promise.reject(new Error(`missing automation rule ${id}`))
+      const next = { ...current, ...patch, revision: current.revision + 1, updatedAt: now }
+      seededRules.set(id, next)
+      return Promise.resolve(next)
+    },
+    remove: (id: string) => {
+      seededRules.delete(id)
+      return Promise.resolve()
+    },
+    get: (id: string) => seededRules.get(id),
+    list: () => [...seededRules.values()],
+    previewRunNow: (id: string) => {
+      const rule = seededRules.get(id)
+      return { revision: rule?.revision ?? 1, wouldRun: [], needsApproval: false, disabled: rule?.enabled === false }
+    },
+    runNow: (id: string, editor: { principal: string }, confirmedRevision: number) => {
+      seedRunSeq += 1
+      const run = {
+        id: `auto-run-${seedRunSeq}`,
+        ruleId: id,
+        ruleRevision: confirmedRevision,
+        eventId: `evt-${seedRunSeq}`,
+        eventKind: 'manual',
+        startedAt: now,
+        finishedAt: now,
+        outcome: 'completed',
+        manualBy: editor.principal,
+        receipts: [] as const,
+      }
+      seededRuns.push(run)
+      return Promise.resolve(run)
+    },
+    test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+    runs: (query?: { ruleId?: string; limit?: number }) => {
+      const list = query?.ruleId === undefined ? seededRuns : seededRuns.filter(r => r.ruleId === query.ruleId)
+      return query?.limit === undefined ? list : list.slice(-query.limit)
+    },
+    onRun: () => () => {},
+  } as never)
   for (const plugin of [resident, humanInbox, agentBus, spaceChat, autonomy] as const) {
     await ctx.plugin(plugin, plugin.Config({}))
   }
@@ -1112,14 +1225,14 @@ export async function seedV7Demo(
   }
   await act('createView', { id: 'v-bugs', name: 'Bugs', owner, labels: ['bug'] })
   await act('createView', { id: 'v-docs-ops', name: 'Docs and ops', owner, labels: ['docs', 'ops'] })
-  await act('createSchedule', { id: 'sc1', title: 'Scout weekly competitor digest', owner: 'scout', every: 'Mondays', project: 'onboard', paused: false })
+  const sc1 = await act('createSchedule', { id: 'sc1', title: 'Scout weekly competitor digest', owner: 'scout', every: 'Mondays', project: 'onboard', paused: false }) as { id: string }
   await act('createSchedule', { id: 'sc2', title: 'Ledger monthly income report', owner: 'ledger', every: '1st of the month', project: 'finance', paused: false })
-  await act('createSchedule', { id: 'sc3', title: 'Atlas daily CI check', owner: 'atlas', every: 'Daily 09:00', project: 'launch', paused: false })
+  const sc3 = await act('createSchedule', { id: 'sc3', title: 'Atlas daily CI check', owner: 'atlas', every: 'Daily 09:00', project: 'launch', paused: false }) as { id: string }
   await act('createAutomation', { id: 'au1', title: 'Relay sorts customer mail', owner: 'relay', trigger: 'New customer email', on: false })
-  await act('createAutomation', { id: 'au2', title: 'Run tests when a PR asks for review', owner: 'atlas', trigger: 'PR review requested', project: 'launch', on: true })
-  await act('runNow', { kind: 'schedule', id: 'sc1', durationMs: 4_200 })
-  await act('runNow', { kind: 'schedule', id: 'sc3', durationMs: 1_850 })
-  await act('runNow', { kind: 'automation', id: 'au2', durationMs: 6_100 })
+  const au2 = await act('createAutomation', { id: 'au2', title: 'Run tests when a PR asks for review', owner: 'atlas', trigger: 'PR review requested', project: 'launch', on: true }) as { id: string }
+  await act('runNow', { kind: 'schedule', id: sc1.id, durationMs: 4_200 })
+  await act('runNow', { kind: 'schedule', id: sc3.id, durationMs: 1_850 })
+  await act('runNow', { kind: 'automation', id: au2.id, durationMs: 6_100 })
   await act('createComment', { id: 'cm1', on: { kind: 'task', id: 'CAN-142' }, text: 'Can we reproduce this on staging?' }, actorOf('sam'))
   await act('createComment', { id: 'cm2', on: { kind: 'task', id: 'CAN-142' }, text: 'Yes, 30 minutes idle is enough.' }, actorOf('atlas'))
   await act('addAttachment', { id: 'at1', on: { kind: 'task', id: 'CAN-142' }, name: 'trace.har', size: 52_000 }, actorOf('atlas'))

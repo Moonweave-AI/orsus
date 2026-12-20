@@ -11,6 +11,7 @@ import {
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { ACCESS, Changes, applyPatch, entityOf, isActiveWorkTask, ownRow, resolveKindRef, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, slug } from './ids.ts'
+import type { AutomationsServicePort } from './automations.ts'
 import { PROJECT_HEALTH, type ProjectRecord } from './schema.ts'
 
 /** Kind name of a project. */
@@ -389,6 +390,7 @@ export async function syncProjectsFromObjectiveChange(
  * @param domain - the open work domain.
  * @param today - the current UTC day number.
  * @param getObjectives - optional resolver returning the mounted `ctx.objectives` service for bi-directional goal sync.
+ * @param getAutomations - optional resolver returning the mounted `ctx.automations` service for linked rule bindings and pause/restore.
  * @returns one disposer that removes every registration.
  */
 export function registerProjects(
@@ -396,6 +398,7 @@ export function registerProjects(
   domain: WorkDomain,
   today: () => number,
   getObjectives?: () => ObjectivesSyncPort | undefined,
+  getAutomations?: () => AutomationsServicePort | undefined,
 ): () => void {
   const sk = workspace.schemaKit
   const idStr = sk.string({ min: 1, max: 120 })
@@ -627,14 +630,17 @@ export function registerProjects(
         const before = ownProject(domain, input.id, actor)
         if (before.status === 'trashed') throw new WorkspaceActionInvalid({ key: 'project.trashed' })
         const tasks = spaceRows(domain, ACCESS.task, actor).filter(task => task.project === before.id && task.trashed !== true)
-        const schedules = spaceRows(domain, ACCESS.schedule, actor).filter(schedule => schedule.project === before.id && !schedule.paused)
-        const automations = spaceRows(domain, ACCESS.automation, actor)
-          .filter(automation => automation.project === before.id && automation.on)
+        const automationsService = getAutomations?.()
+        const linkedRules = (automationsService?.list() ?? [])
+          .filter(rule => rule.project === before.id && rule.enabled)
         const goals = linkedGoalsOf(workspace, before.id, actor)
         const bindings: Binding[] = [
           ...liveBlocks(domain, actor, block => block.project === before.id),
-          ...schedules.map(schedule => ({ kind: 'schedule', id: EntityId(schedule.id), label: schedule.title, why: 'schedule' })),
-          ...automations.map(automation => ({ kind: 'automation', id: EntityId(automation.id), label: automation.title, why: 'automation' })),
+          ...linkedRules.map((rule) => {
+            const isSchedule = rule.trigger['kind'] === 'schedule'
+            const kind = isSchedule ? 'schedule' : 'automation'
+            return { kind, id: EntityId(rule.id), label: rule.name, why: kind }
+          }),
           ...goals.map(goal => ({ kind: 'goal', id: goal.id, label: goal.label, why: 'goal' })),
         ]
         return {
@@ -644,7 +650,18 @@ export function registerProjects(
           consequence: { key: 'project.delete-consequence', params: { tasks: tasks.length, bindings: bindings.length } },
           bindings,
           apply: async () => {
-            const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, { ...before, status: 'trashed', rev: before.rev + 1 })
+            const pausedRules: { readonly id: string; readonly revision: number }[] = []
+            if (automationsService !== undefined) {
+              for (const rule of linkedRules) {
+                const updated = await automationsService.update(rule.id, { enabled: false }, { principal: actor.id }, rule.revision)
+                pausedRules.push({ id: rule.id, revision: updated.revision })
+              }
+            }
+            const pausedAutomationIds = pausedRules.map(entry => entry.id)
+            const trashedProject: ProjectRecord = pausedAutomationIds.length > 0
+              ? { ...before, status: 'trashed', pausedAutomationIds, rev: before.rev + 1 }
+              : { ...before, status: 'trashed', rev: before.rev + 1 }
+            const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, trashedProject)
             const now = Date.now()
             for (const task of tasks) {
               changes.put('task', ACCESS.task, task, { ...task, trashed: true, trashedWith: before.id, trashedAt: now, trashedBy: actor.id, lastBy: actor.id, rev: task.rev + 1 })
@@ -659,13 +676,21 @@ export function registerProjects(
                 changes.put('milestone', ACCESS.milestone, milestone, { ...milestone, trashed: true, rev: milestone.rev + 1 })
               }
             }
-            for (const schedule of schedules) {
-              changes.put('schedule', ACCESS.schedule, schedule, { ...schedule, paused: true, pausedBy: 'project', rev: schedule.rev + 1 })
+            let outcome: Awaited<ReturnType<Changes['apply']>>
+            try {
+              outcome = await changes.apply(null)
+            } catch (error: unknown) {
+              if (automationsService !== undefined) {
+                for (const entry of pausedRules) {
+                  try {
+                    await automationsService.update(entry.id, { enabled: true }, { principal: actor.id }, entry.revision)
+                  } catch (_rollbackError: unknown) {
+                    // Best-effort rule re-enable when project trash fails; surface original error.
+                  }
+                }
+              }
+              throw error
             }
-            for (const automation of automations) {
-              changes.put('automation', ACCESS.automation, automation, { ...automation, on: false, pausedBy: 'project', rev: automation.rev + 1 })
-            }
-            const outcome = await changes.apply(null)
             const objectives = getObjectives?.()
             const hasGoalKind = goals.length > 0
             for (const goal of goals) {
@@ -693,8 +718,9 @@ export function registerProjects(
         return {
           target: target(before),
           text: { key: 'project.restored', params: { name: before.name } },
-          apply: () => {
-            const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, { ...before, status: 'active', rev: before.rev + 1 })
+          apply: async () => {
+            const { pausedAutomationIds, ...restBefore } = before
+            const changes = new Changes(domain).put(PROJECT_KIND, ACCESS.project, before, { ...restBefore, status: 'active', rev: before.rev + 1 })
             for (const task of spaceRows(domain, ACCESS.task, actor)) {
               if (task.trashedWith !== before.id) continue
               const { trashedWith: _with, trashedAt: _at, trashedBy: _by, ...rest } = task
@@ -711,7 +737,17 @@ export function registerProjects(
                 changes.put('milestone', ACCESS.milestone, milestone, { ...rest, rev: milestone.rev + 1 })
               }
             }
-            return changes.apply(null)
+            const outcome = await changes.apply(null)
+            const automationsService = getAutomations?.()
+            if (automationsService !== undefined && pausedAutomationIds !== undefined) {
+              for (const ruleId of pausedAutomationIds) {
+                const live = automationsService.get(ruleId)
+                if (live !== undefined && !live.enabled) {
+                  await automationsService.update(ruleId, { enabled: true }, { principal: actor.id }, live.revision)
+                }
+              }
+            }
+            return outcome
           },
           inverse: () => ({ action: before.status === 'trashed' ? 'deleteProject' : 'archiveProject', input: { id: before.id } }),
         }

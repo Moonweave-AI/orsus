@@ -8,9 +8,10 @@ import {
   type EntitySummary, type KindDescriptor, type WorkspaceActor, type WorkspaceDomainService, type WorkspaceEntity,
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { scopedKey } from '@moonweaveai/orsus-storage-domain'
+import type { AutomationsServicePort } from './automations.ts'
 import { dayOf, opaqueId } from './ids.ts'
 import { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type WorkDomain } from './kernel.ts'
-import { RUN_STATUS, type AutomationRecord, type BlockRecord, type ProjectRecord, type RunRecord, type ScheduleRecord, type TaskRecord } from './schema.ts'
+import { RUN_STATUS, type BlockRecord, type ProjectRecord, type RunRecord, type TaskRecord } from './schema.ts'
 import type { ResolveCallerOriginPort, ResolvePersonIdPort } from './tasks.ts'
 
 /** Kind name of agent runs. */
@@ -571,10 +572,8 @@ async function applyTitleUpdates(
   spaceId: string,
   runs: readonly { readonly before: RunRecord; readonly title: string }[],
   blocks: readonly { readonly before: BlockRecord; readonly title: string }[],
-  schedules: readonly { readonly before: ScheduleRecord; readonly title: string }[] = [],
-  automations: readonly { readonly before: AutomationRecord; readonly title: string }[] = [],
 ): Promise<number> {
-  if (runs.length === 0 && blocks.length === 0 && schedules.length === 0 && automations.length === 0) return 0
+  if (runs.length === 0 && blocks.length === 0) return 0
   const changes = new Changes(domain)
   for (const entry of runs) {
     changes.put(RUN_KIND, ACCESS.run, entry.before, { ...entry.before, title: entry.title, rev: entry.before.rev + 1 })
@@ -582,21 +581,24 @@ async function applyTitleUpdates(
   for (const entry of blocks) {
     changes.put('block', ACCESS.block, entry.before, { ...entry.before, title: entry.title, rev: entry.before.rev + 1 })
   }
-  for (const entry of schedules) {
-    changes.put('schedule', ACCESS.schedule, entry.before, { ...entry.before, title: entry.title, rev: entry.before.rev + 1 })
-  }
-  for (const entry of automations) {
-    changes.put('automation', ACCESS.automation, entry.before, { ...entry.before, title: entry.title, rev: entry.before.rev + 1 })
-  }
   try {
     const outcome = await changes.apply(null)
     workspace.announce(spaceId, outcome.patches)
-    return runs.length + blocks.length + schedules.length + automations.length
+    return runs.length + blocks.length
   } catch (error: unknown) {
     // Concurrent edit bumped a row revision; skip stale batch without throwing.
     if (error instanceof WorkspaceActionInvalid) return 0
     throw error
   }
+}
+
+function getOrCreateTitleBucket<T>(bySpace: Map<string, T>, spaceId: string, create: () => T): T {
+  let bucket = bySpace.get(spaceId)
+  if (bucket === undefined) {
+    bucket = create()
+    bySpace.set(spaceId, bucket)
+  }
+  return bucket
 }
 
 /**
@@ -624,19 +626,15 @@ export async function syncRunAndBlockTitlesBySession(
     runs: { readonly before: RunRecord; readonly title: string }[]
     blocks: { readonly before: BlockRecord; readonly title: string }[]
   }>()
-  const bucketOf = (spaceId: string) => {
-    let bucket = bySpace.get(spaceId)
-    if (bucket === undefined) {
-      bucket = { runs: [], blocks: [] }
-      bySpace.set(spaceId, bucket)
-    }
-    return bucket
-  }
+  const makeBucket = () => ({
+    runs: [] as { readonly before: RunRecord; readonly title: string }[],
+    blocks: [] as { readonly before: BlockRecord; readonly title: string }[],
+  })
   for (const run of matchedRuns) {
-    if (run.title !== clean) bucketOf(run.spaceId).runs.push({ before: run, title: clean })
+    if (run.title !== clean) getOrCreateTitleBucket(bySpace, run.spaceId, makeBucket).runs.push({ before: run, title: clean })
   }
   for (const block of matchedBlocks) {
-    if (block.title !== clean) bucketOf(block.spaceId).blocks.push({ before: block, title: clean })
+    if (block.title !== clean) getOrCreateTitleBucket(bySpace, block.spaceId, makeBucket).blocks.push({ before: block, title: clean })
   }
   let updated = 0
   for (const [spaceId, bucket] of bySpace) {
@@ -651,44 +649,35 @@ export async function syncRunAndBlockTitlesBySession(
  * @param workspace - workspace domain service announcing entity patches to clients.
  * @param domain - open work storage domain.
  * @param resolveTitle - host title resolver for `(spaceId, agentId, task, sessionId, currentTitle)`.
- * @returns number of rows (runs and blocks) repaired.
+ * @param getAutomations - optional resolver returning the mounted `ctx.automations` service for rule titles.
+ * @returns number of rows (runs, blocks, and automation rules) repaired.
  */
 export async function healOpaqueRunAndBlockTitles(
   workspace: WorkspaceDomainService,
   domain: WorkDomain,
   resolveTitle: ResolveRunTitlePort,
+  getAutomations?: () => AutomationsServicePort | undefined,
 ): Promise<number> {
   const bySpace = new Map<string, {
     runs: { readonly before: RunRecord; readonly title: string }[]
     blocks: { readonly before: BlockRecord; readonly title: string }[]
-    schedules: { readonly before: ScheduleRecord; readonly title: string }[]
-    automations: { readonly before: AutomationRecord; readonly title: string }[]
   }>()
-  const bucketOf = (spaceId: string) => {
-    let bucket = bySpace.get(spaceId)
-    if (bucket === undefined) {
-      bucket = { runs: [], blocks: [], schedules: [], automations: [] }
-      bySpace.set(spaceId, bucket)
-    }
-    return bucket
-  }
+  const bucketOf = (spaceId: string) => getOrCreateTitleBucket(bySpace, spaceId, () => ({ runs: [], blocks: [] }))
+  const automationsService = getAutomations?.()
   const healedRuleTitles = new Map<string, string>()
-  for (const schedule of ACCESS.schedule.rows(domain)) {
-    if (!needsTitleHealing(schedule.title)) continue
-    const nextTitle = resolveTitle(schedule.spaceId, schedule.owner, undefined, undefined, schedule.title)
-      ?? fallbackRunTitle(schedule.owner, undefined, schedule.title)
-    if (nextTitle !== schedule.title && !needsTitleHealing(nextTitle)) {
-      healedRuleTitles.set(scopedKey(schedule.spaceId, schedule.id), nextTitle)
-      bucketOf(schedule.spaceId).schedules.push({ before: schedule, title: nextTitle })
-    }
-  }
-  for (const automation of ACCESS.automation.rows(domain)) {
-    if (!needsTitleHealing(automation.title)) continue
-    const nextTitle = resolveTitle(automation.spaceId, automation.owner, undefined, undefined, automation.title)
-      ?? fallbackRunTitle(automation.owner, undefined, automation.title)
-    if (nextTitle !== automation.title && !needsTitleHealing(nextTitle)) {
-      healedRuleTitles.set(scopedKey(automation.spaceId, automation.id), nextTitle)
-      bucketOf(automation.spaceId).automations.push({ before: automation, title: nextTitle })
+  let healed = 0
+  for (const rule of automationsService?.list() ?? []) {
+    if (!needsTitleHealing(rule.name)) continue
+    const nextTitle = resolveTitle(rule.scopePage, rule.authorizer, undefined, undefined, rule.name)
+      ?? fallbackRunTitle(rule.authorizer, undefined, rule.name)
+    if (nextTitle !== rule.name && !needsTitleHealing(nextTitle)) {
+      try {
+        await automationsService?.update(rule.id, { name: nextTitle }, { principal: rule.authorizer }, rule.revision)
+        healedRuleTitles.set(rule.id, nextTitle)
+        healed += 1
+      } catch (_error: unknown) {
+        // Concurrent rule edit bumped revision; skip stale heal without failing startup.
+      }
     }
   }
   const healedRunTitles = new Map<string, string>()
@@ -705,16 +694,14 @@ export async function healOpaqueRunAndBlockTitles(
   for (const block of ACCESS.block.rows(domain)) {
     if (!needsTitleHealing(block.title)) continue
     const linkedRun = block.run === undefined ? undefined : ACCESS.run.get(domain, block.spaceId, block.run)
-    const linkedRule = block.run === undefined
-      ? undefined
-      : ACCESS.schedule.get(domain, block.spaceId, block.run) ?? ACCESS.automation.get(domain, block.spaceId, block.run)
+    const linkedRule = block.run === undefined ? undefined : automationsService?.get(block.run)
     const linkedRuleTitle = block.run === undefined
       ? undefined
-      : healedRuleTitles.get(scopedKey(block.spaceId, block.run)) ?? cleanHumanTitle(linkedRule?.title)
+      : healedRuleTitles.get(block.run) ?? cleanHumanTitle(linkedRule?.name)
     const taskId = block.task ?? linkedRun?.task
     const task = taskId === undefined ? undefined : ACCESS.task.get(domain, block.spaceId, taskId)
     const sessionId = block.session ?? linkedRun?.session
-    const agentId = block.who ?? linkedRun?.agent ?? linkedRule?.owner ?? ''
+    const agentId = block.who ?? linkedRun?.agent ?? linkedRule?.authorizer ?? ''
     const resolved = resolveTitle(block.spaceId, agentId, task, sessionId, block.title)
     const resolvedIsGeneric = resolved === undefined || isGenericRunTitle(resolved)
     const nextTitle = resolved !== undefined && !needsTitleHealing(resolved) && (!resolvedIsGeneric || linkedRuleTitle === undefined)
@@ -726,9 +713,8 @@ export async function healOpaqueRunAndBlockTitles(
       bucketOf(block.spaceId).blocks.push({ before: block, title: nextTitle })
     }
   }
-  let healed = 0
   for (const [spaceId, bucket] of bySpace) {
-    healed += await applyTitleUpdates(workspace, domain, spaceId, bucket.runs, bucket.blocks, bucket.schedules, bucket.automations)
+    healed += await applyTitleUpdates(workspace, domain, spaceId, bucket.runs, bucket.blocks)
   }
   return healed
 }

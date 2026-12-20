@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellExecutor, ShellRunResult } from '@moonweaveai/orsus-shell'
-import { DEFAULT_HOOK_TIMEOUT_MS, runHook } from '@moonweaveai/orsus-hook-protocol'
+import { DEFAULT_HOOK_TIMEOUT_MS, runHook, runPortableHook } from '@moonweaveai/orsus-hook-protocol'
 import type { RunHookOptions } from '@moonweaveai/orsus-hook-protocol'
 
 /**
@@ -164,5 +164,30 @@ describe('runHook — outcome decoding + duration', () => {
     // A PreToolUse block on a Stop hook is malformed → its decision is discarded.
     expect(output.hookEventName).toBe('PreToolUse')
     expect(output.decision).toBeUndefined()
+  })
+})
+
+describe('runPortableHook — SIGKILL escalation', () => {
+  it('escalates from SIGTERM to SIGKILL when a timed-out child ignores SIGTERM', async () => {
+    const start = Date.now()
+    const { output } = await runPortableHook(
+      {
+        command: process.execPath,
+        args: ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 10_000)"],
+      },
+      {
+        event: 'PreToolUse',
+        payload: { test: true },
+        pluginRoot: process.cwd(),
+        pluginDataDir: process.cwd(),
+        signal: new AbortController().signal,
+        timeoutMs: 120,
+        killGraceMs: 100,
+      },
+      () => Date.now(),
+    )
+    const elapsed = Date.now() - start
+    expect(output.stderr).toMatch(/timed out/)
+    expect(elapsed).toBeLessThan(3_000)
   })
 })

@@ -596,4 +596,103 @@ describe('X06 MCP 2026-07-28 conformance and security', () => {
       await ctx.fiber.dispose()
     }
   })
+
+  it('settles background MCP job with MCP_TASK_OUTCOME_UNKNOWN when durable store.record throws ENOSPC', async () => {
+    const ctx = new Context()
+    const warnings: string[] = []
+    ctx.logger = {
+      ...ctx.logger,
+      warn: (msg: unknown) => { warnings.push(String(msg)) },
+    }
+    try {
+      await ctx.plugin(LocalJobRegistry)
+      ctx.jobs.attachController('x06-enospc-test')
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+      const nowIso = new Date().toISOString()
+      serverTransport.onmessage = (message: JSONRPCMessage) => {
+        if (!('method' in message) || !('id' in message)) return
+        if (message.method === 'server/discover') {
+          void serverTransport.send({
+            jsonrpc: '2.0',
+            id: message.id,
+            result: {
+              resultType: 'complete',
+              supportedVersions: [PINNED_PROTOCOL_VERSION],
+              capabilities: { tools: {}, extensions: { [TASKS_EXTENSION]: {} } },
+              ttlMs: 0,
+              cacheScope: 'private',
+              _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'srv-enospc', version: '1.0.0' } },
+            },
+          })
+          return
+        }
+        if (message.method === 'tools/call') {
+          void serverTransport.send({
+            jsonrpc: '2.0',
+            id: message.id,
+            result: {
+              resultType: 'task',
+              taskId: 'remote-task-enospc',
+              status: 'working',
+              createdAt: nowIso,
+              lastUpdatedAt: nowIso,
+              ttlMs: 60_000,
+              pollIntervalMs: 10,
+            },
+          })
+          return
+        }
+        if (message.method === 'tasks/get') {
+          void clientTransport.close()
+        }
+      }
+      const client = new Client(
+        { name: 'orsus-mcp-client', version: '0.0.1' },
+        {
+          capabilities: { extensions: { [TASKS_EXTENSION]: {} } },
+          versionNegotiation: { mode: { pin: PINNED_PROTOCOL_VERSION } },
+        },
+      )
+      await client.connect(clientTransport)
+      const controller = installTasks({
+        ctx,
+        client,
+        transport: clientTransport,
+        serverName: 'srv-enospc',
+        policy: resolveTaskPolicy({ tasks: { initialPollIntervalMs: 10 } }, 'test'),
+        requestTimeoutMs: 5000,
+        renderResult: renderTaskToolResult,
+        reportCancelFailure: () => {},
+        unreconciledStore: {
+          list: () => [],
+          hasUnreconciled: () => undefined,
+          record: () => { throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }) },
+          clear: () => false,
+        },
+      })
+      const outcome = await controller.callTool(
+        { name: 'deploy', inputSchema: { type: 'object', properties: {} } },
+        {},
+        {
+          name: 'mcp__srv-enospc__deploy',
+          arguments: {},
+          callId: ToolCallId('c-enospc'),
+          rootCallId: ToolCallId('c-enospc'),
+          token: Symbol('c-enospc') as never,
+          signal: new AbortController().signal,
+        },
+        5000,
+      )
+      if (outcome.kind !== 'background') throw new Error('expected background task')
+      const settled = await ctx.jobs.wait(outcome.jobId, 2000)
+      expect(settled.status).toBe('failed')
+      expect(settled.detail).toContain('MCP_TASK_OUTCOME_UNKNOWN')
+      expect(settled.detail).toContain('ENOSPC')
+      expect(controller.listUnreconciledTasks()).toHaveLength(1)
+      expect(warnings.some(line => line.includes('producer contract violation'))).toBe(false)
+      await controller.dispose()
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
 })

@@ -760,7 +760,8 @@ export async function apply(ctx: Context): Promise<void> {
   const resolvePersonId = createPersonIdResolver(ctx)
   const resolveCallerOrigin = createCallerOriginResolver(ctx, activeSessions, turnSeqBySession)
   await sweepZombieRuns(ctx.workspaceDomain, domain, sessionId => isSessionActivelyRunning(ctx, sessionId))
-  await healOpaqueRunAndBlockTitles(ctx.workspaceDomain, domain, resolveRunTitle)
+  const getAutomations = (): AutomationsServicePort | undefined => readAutomationsService(ctx)
+  await healOpaqueRunAndBlockTitles(ctx.workspaceDomain, domain, resolveRunTitle, getAutomations)
   await normalizeLegacyTaskActors(ctx.workspaceDomain, domain, resolvePersonId)
   const initialObjectives = readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives')
   if (initialObjectives !== undefined) {
@@ -828,13 +829,13 @@ export async function apply(ctx: Context): Promise<void> {
       turnSeqBySession.clear()
       return settleQueue.then(() => domain.close())
     }
-    yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()), () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'))
+    yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()), () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'), getAutomations)
     yield registerTasks(ctx.workspaceDomain, domain, now, taskOptions)
     yield registerMilestones(ctx.workspaceDomain, domain)
     yield registerViews(ctx.workspaceDomain, domain)
-    yield registerBlocks(ctx.workspaceDomain, domain, resolveRunTitle)
+    yield registerBlocks(ctx.workspaceDomain, domain, resolveRunTitle, getAutomations)
     yield registerRuns(ctx.workspaceDomain, domain, now, () => readLaunchTaskSession(ctx), resolveRunTitle, notifyWorkNode, runOptions)
-    yield registerAutomations(ctx.workspaceDomain, domain, now, () => readAutomationsService(ctx), resolveRunTitle)
+    yield registerAutomations(ctx.workspaceDomain, domain, now, getAutomations, resolveRunTitle)
     yield bus.on('session/event', (session, event) => {
       if (event.type === 'turn/start') {
         activeSessions.add(session.id)
@@ -885,6 +886,9 @@ export async function apply(ctx: Context): Promise<void> {
       enqueueSettle(session.id, 'stopped')
     })
   }, 'workspace-work')
+  ctx.inject(['automations'], () => {
+    enqueueStartupReconcile(() => healOpaqueRunAndBlockTitles(ctx.workspaceDomain, domain, resolveRunTitle, getAutomations), 'automation rule title healing')
+  })
   ctx.inject(['residents'], () => {
     enqueueStartupReconcile(() => normalizeLegacyTaskActors(ctx.workspaceDomain, domain, resolvePersonId), 'legacy task actor normalization')
   })

@@ -156,4 +156,67 @@ describe('Q02 r11 capability-catalog manifest restore and deactivation propagati
       && /unresolved/.test(error.message)
     ))
   })
+
+  it('restores prior sparse skill metadata hint closure on failed local update compensation', async () => {
+    const tmpHome = await mkdtemp(join(tmpdir(), 'cap-r11-sparse-'))
+    tempDirs.push(tmpHome)
+    const skillDir = join(tmpHome, 'skills', 'sparse-sk')
+    const skillMd = join(skillDir, 'SKILL.md')
+    await mkdir(skillDir, { recursive: true })
+    await writeFile(skillMd, '---\nname: sparse-sk\ndescription: sparse\n---\norig sparse body\n', 'utf8')
+    const events: string[] = []
+    const restoreMeta = vi.fn(() => { events.push('restoreMeta') })
+
+    await expect(createSkillInstaller({
+      workspaceDomain: () => ({
+        get: (kind: string, id: string) => kind === 'skill' && id === 'sparse-sk'
+          ? { id: 'sparse-sk', desc: ['sparse', 'sparse'], body: 'orig sparse body', on: true }
+          : undefined,
+        act: vi.fn(async () => {
+          events.push('updateSkill')
+          await writeFile(skillMd, '---\nname: sparse-sk\nsource: workspace\nversion: 1.0.0\n---\nnew body\n', 'utf8')
+          return { ok: true, value: 'sparse-sk' }
+        }),
+      }),
+      configEditor: () => undefined,
+      skills: () => undefined,
+      emitSkillReload: (p?: string) => { if (p === skillMd) events.push('reload') },
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      orsusHome: () => tmpHome,
+      extensionRollbacks: () => ({
+        consume: async () => undefined,
+        discard: () => undefined,
+        deactivateSkillFailClosed: async () => undefined,
+        captureSkillMetaRestore: () => restoreMeta,
+      }),
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined,
+        grantMcpServer: async () => undefined,
+        grantSkill: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' }) },
+      }),
+    }).install({
+      entry: {
+        id: capabilityEntryId('skill', 'sparse-sk', '2.0.0'),
+        kind: 'skill',
+        name: 'sparse-sk',
+        version: '2.0.0',
+        publisher: 'acme',
+        publisherEvidence: 'none',
+        digest: undefined,
+        costNotes: '',
+        description: 'updated',
+        permissions: [],
+        network: [],
+        credentials: [],
+      },
+      scope: 'agent',
+      agent: { id: 'a-3', ctx: new Context() } as never,
+      approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toThrow(/denied/)
+
+    expect(restoreMeta).toHaveBeenCalledTimes(1)
+    expect(events.indexOf('restoreMeta')).toBeLessThan(events.indexOf('reload'))
+  })
 })

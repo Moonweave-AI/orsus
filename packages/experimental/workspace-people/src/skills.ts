@@ -44,34 +44,58 @@ const TRASH_COMMITTED_SUFFIX = '.orsus-trash-committed'
 const TRASH_MARKER_KIND = 'orsus-skill-trash'
 // Share the per-file mutex across workspace-people and capability-catalog without adding a cross-package dependency.
 const DISABLED_OVERRIDE_LOCKS_KEY = Symbol.for('orsus.skills.disabledOverrideLocks')
-function getDisabledOverrideLocks(): Map<string, Promise<void>> {
+const SKILL_WRITE_LOCKS_KEY = Symbol.for('orsus.skills.writeLocks')
+function getLockMap(symbol: symbol): Map<string, Promise<void>> {
   const scope = globalThis as Record<PropertyKey, unknown>
-  const existing = scope[DISABLED_OVERRIDE_LOCKS_KEY]
+  const existing = scope[symbol]
   if (existing instanceof Map) return existing as Map<string, Promise<void>>
   const created = new Map<string, Promise<void>>()
-  scope[DISABLED_OVERRIDE_LOCKS_KEY] = created
+  scope[symbol] = created
   return created
 }
 // Resolved staged directory paths owned by live in-flight delete calls; sweepTrashStaging never touches these.
 const activeTrashStagePaths = new Set<string>()
 
-async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
-  const disabledOverrideLocks = getDisabledOverrideLocks()
-  const lockKey = resolve(disabledFile)
-  const previous = disabledOverrideLocks.get(lockKey) ?? Promise.resolve()
+async function withKeyedLock<T>(locks: Map<string, Promise<void>>, lockKey: string, work: () => Promise<T>): Promise<T> {
+  const previous = locks.get(lockKey) ?? Promise.resolve()
   let release!: () => void
-  const gate = new Promise<void>((resolve) => { release = resolve })
-  const tail = previous.then(() => gate)
-  disabledOverrideLocks.set(lockKey, tail)
+  const current = new Promise<void>((resolveLock) => { release = resolveLock })
+  const tail = previous.then(() => current)
+  locks.set(lockKey, tail)
   await previous
   try {
     return await work()
   } finally {
     release()
-    if (disabledOverrideLocks.get(lockKey) === tail) {
-      disabledOverrideLocks.delete(lockKey)
-    }
+    if (locks.get(lockKey) === tail) locks.delete(lockKey)
   }
+}
+
+async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
+  return await withKeyedLock(getLockMap(DISABLED_OVERRIDE_LOCKS_KEY), resolve(disabledFile), work)
+}
+
+async function withSkillWriteLocks<T>(keys: readonly string[], work: () => Promise<T>): Promise<T> {
+  const uniqueSorted = [...new Set(keys)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const locks = getLockMap(SKILL_WRITE_LOCKS_KEY)
+  const acquire = (index: number): Promise<T> => {
+    const key = uniqueSorted[index]
+    if (key === undefined) return work()
+    return withKeyedLock(locks, key, () => acquire(index + 1))
+  }
+  return await acquire(0)
+}
+
+function cloneSkillRuntimeMeta(meta: SkillRuntimeMeta | undefined): SkillRuntimeMeta | undefined {
+  if (meta === undefined) return undefined
+  return {
+    ...meta,
+    ...(meta.tags === undefined ? {} : { tags: [...meta.tags] }),
+  }
+}
+
+function sha256Text(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
 function isEnoentError(error: unknown): boolean {
@@ -348,6 +372,10 @@ export interface SkillRegistrarHandle {
   sync(spaceId: string, id: string): void
   /** Store supplementary metadata hints for one skill (disk `SKILL.md` remains authoritative when present). */
   setMeta(spaceId: string, id: string, meta: SkillRuntimeMeta): void
+  /** Read raw in-memory metadata hints without merging canonical disk `SKILL.md`. */
+  getRawMeta?(spaceId: string, id: string): SkillRuntimeMeta | undefined
+  /** Replace or clear raw in-memory metadata hints exactly as captured earlier. */
+  restoreMeta?(spaceId: string, id: string, meta: SkillRuntimeMeta | undefined): void
   /** Clear any in-memory supplementary metadata hints stored for one skill. */
   clearMeta(spaceId: string, id: string): void
   /** Unregister a skill from `ctx.skills` immediately without re-reading the DB row. */
@@ -765,13 +793,27 @@ export async function removeCanonicalSkillDir(skillSlug: string, orsusHome?: str
  * @param skillFile - canonical `SKILL.md` file path.
  * @param dirExistedBefore - whether `skillDir` existed before the failed write.
  * @param priorSkillText - previous `SKILL.md` contents, or `undefined` when absent before the write.
+ * @param expectedWrittenHash - optional SHA-256 hex digest of the file written by this attempt;
+ *   skips rollback if a concurrent writer changed `SKILL.md`.
  */
 export async function rollbackWrittenSkillFile(
   skillDir: string,
   skillFile: string,
   dirExistedBefore: boolean,
   priorSkillText: string | undefined,
+  expectedWrittenHash?: string,
 ): Promise<void> {
+  if (expectedWrittenHash !== undefined) {
+    let currentHash: string | undefined
+    try {
+      const currentText = await readFile(skillFile, 'utf8')
+      currentHash = sha256Text(currentText)
+    } catch (_readErr: unknown) {
+      // File already missing; do not recreate or overwrite concurrently removed content.
+      return
+    }
+    if (currentHash !== expectedWrittenHash) return
+  }
   if (priorSkillText !== undefined) {
     await writeFileAtomic(skillFile, priorSkillText)
     return
@@ -1064,6 +1106,14 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
     const key = scopedKey(spaceId, id)
     transientHints.set(key, { ...transientHints.get(key), ...meta })
   }
+  const getRawMeta = (spaceId: string, id: string): SkillRuntimeMeta | undefined =>
+    cloneSkillRuntimeMeta(transientHints.get(scopedKey(spaceId, id)))
+  const restoreMeta = (spaceId: string, id: string, meta: SkillRuntimeMeta | undefined): void => {
+    const key = scopedKey(spaceId, id)
+    const cloned = cloneSkillRuntimeMeta(meta)
+    if (cloned === undefined) transientHints.delete(key)
+    else transientHints.set(key, cloned)
+  }
   const clearMeta = (spaceId: string, id: string): void => {
     transientHints.delete(scopedKey(spaceId, id))
   }
@@ -1110,6 +1160,8 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   return {
     sync,
     setMeta,
+    getRawMeta,
+    restoreMeta,
     clearMeta,
     unregister,
     getMeta,
@@ -1243,173 +1295,215 @@ function registerSkillActions(
     extraPatches: readonly EntityPatch[] = [],
     options: { readonly builtinOverride?: boolean } = {},
   ) => {
-    const priorMeta = registrar.getMeta(row.spaceId, id)
-    const fullBody = metaPatch?.fullBody ?? (row.body.length > KV_SKILL_BODY_MAX ? row.body : undefined) ?? priorMeta?.fullBody ?? row.body
-    const storedRow: SkillRecord = row.body.length > KV_SKILL_BODY_MAX
-      ? { ...row, body: row.body.slice(0, KV_SKILL_BODY_MAX) }
-      : row
-    let persistedRow: SkillRecord = storedRow
-    const active = storedRow.on && storedRow.draft !== true && storedRow.trashed !== true
-    const skillNameSlug = slug(storedRow.name[1])
-    const overrideKey = options.builtinOverride === true ? id : skillNameSlug
+    const skillNameSlug = slug(row.name[1])
+    const lockKeys = [
+      resolve(canonicalSkillDir(id)),
+      ...(skillNameSlug === id ? [] : [resolve(canonicalSkillDir(skillNameSlug))]),
+      scopedKey(row.spaceId, id),
+    ]
+    return await withSkillWriteLocks(lockKeys, async () => {
+      const priorRawMeta = registrar.getRawMeta?.(row.spaceId, id)
+      const priorMeta = registrar.getMeta(row.spaceId, id)
+      const fullBody = metaPatch?.fullBody
+        ?? (row.body.length > KV_SKILL_BODY_MAX ? row.body : undefined)
+        ?? priorMeta?.fullBody
+        ?? row.body
+      const storedRow: SkillRecord = row.body.length > KV_SKILL_BODY_MAX
+        ? { ...row, body: row.body.slice(0, KV_SKILL_BODY_MAX) }
+        : row
+      let persistedRow: SkillRecord = storedRow
+      const active = storedRow.on && storedRow.draft !== true && storedRow.trashed !== true
+      const overrideKey = options.builtinOverride === true ? id : skillNameSlug
 
-    if (options.builtinOverride === true) {
-      await assertDisabledSkillOverridesReadable()
-      await writeDisabledSkillOverride(overrideKey, !active)
-      emitSkillFilesystemReload(ctx, disabledOverridesPath())
-    } else if (storedRow.trashed === true) {
-      // Validate overrides and stage the directory outside skills/ so failed cleanup never rediscovers trashed skills.
-      await assertDisabledSkillOverridesReadable()
-      const skillDir = canonicalSkillDir(id)
-      const disabledFile = disabledOverridesPath()
-      const homeDir = resolveOrsusHomeDir()
-      const stagingRoot = join(homeDir, TRASH_STAGING_DIRNAME)
-      const dirExisted = existsSync(skillDir)
-      const stagedEntryName = `${id}-${randomUUID()}`
-      const stagedTrashDir = join(stagingRoot, stagedEntryName)
-      const stagedKey = resolve(stagedTrashDir)
-      const overrideUpdates = skillNameSlug === id
-        ? [{ slug: id, disabled: false }]
-        : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
-      let stagedRootId: VerifiedStagingRoot | undefined
-      let sourceDirId: { readonly dev: string; readonly ino: string } | undefined
-      if (dirExisted) {
-        // Capture the original source directory (dev, ino) BEFORE staging or awaiting override writes.
-        try {
-          const preStat = await lstat(skillDir, { bigint: true })
-          if (!preStat.isSymbolicLink() && preStat.isDirectory()) {
-            sourceDirId = { dev: preStat.dev.toString(), ino: preStat.ino.toString() }
-          }
-        } catch (_preStatError: unknown) {
-          sourceDirId = undefined
-        }
-        await mkdir(stagingRoot, { recursive: true })
-        stagedRootId = await verifyStagingRoot(homeDir, stagingRoot)
-        if (stagedRootId === undefined) {
-          throw new Error(`Skill trash staging root "${stagingRoot}" is not a real directory contained within "${homeDir}"; refusing to stage deletion.`)
-        }
-        activeTrashStagePaths.add(stagedKey)
-      }
-      try {
+      if (options.builtinOverride === true) {
+        await assertDisabledSkillOverridesReadable()
+        await writeDisabledSkillOverride(overrideKey, !active)
+        emitSkillFilesystemReload(ctx, disabledOverridesPath())
+      } else if (storedRow.trashed === true) {
+        // Validate overrides and stage the directory outside skills/ so failed cleanup never rediscovers trashed skills.
+        await assertDisabledSkillOverridesReadable()
+        const skillDir = canonicalSkillDir(id)
+        const disabledFile = disabledOverridesPath()
+        const homeDir = resolveOrsusHomeDir()
+        const stagingRoot = join(homeDir, TRASH_STAGING_DIRNAME)
+        const dirExisted = existsSync(skillDir)
+        const stagedEntryName = `${id}-${randomUUID()}`
+        const stagedTrashDir = join(stagingRoot, stagedEntryName)
+        const stagedKey = resolve(stagedTrashDir)
+        const overrideUpdates = skillNameSlug === id
+          ? [{ slug: id, disabled: false }]
+          : [{ slug: id, disabled: false }, { slug: skillNameSlug, disabled: false }]
+        let stagedRootId: VerifiedStagingRoot | undefined
+        let sourceDirId: { readonly dev: string; readonly ino: string } | undefined
         if (dirExisted) {
-          await rename(skillDir, stagedTrashDir)
+          // Capture the original source directory (dev, ino) BEFORE staging or awaiting override writes.
+          try {
+            const preStat = await lstat(skillDir, { bigint: true })
+            if (!preStat.isSymbolicLink() && preStat.isDirectory()) {
+              sourceDirId = { dev: preStat.dev.toString(), ino: preStat.ino.toString() }
+            }
+          } catch (_preStatError: unknown) {
+            sourceDirId = undefined
+          }
+          await mkdir(stagingRoot, { recursive: true })
+          stagedRootId = await verifyStagingRoot(homeDir, stagingRoot)
+          if (stagedRootId === undefined) {
+            throw new Error(`Skill trash staging root "${stagingRoot}" is not a real directory contained within "${homeDir}"; refusing to stage deletion.`)
+          }
+          activeTrashStagePaths.add(stagedKey)
         }
         try {
-          await applyDisabledSkillOverrides(overrideUpdates)
-        } catch (error: unknown) {
           if (dirExisted) {
-            await rename(stagedTrashDir, skillDir)
+            await rename(skillDir, stagedTrashDir)
           }
-          throw error
-        }
-        if (dirExisted && stagedRootId !== undefined && sourceDirId !== undefined) {
-          const preMarkerRoot = await verifyStagingRoot(homeDir, stagingRoot)
-          if (preMarkerRoot !== undefined && sameRootId(stagedRootId, preMarkerRoot)) {
-            const marker = await writeTrashCommittedMarker(stagingRoot, stagedTrashDir, stagedEntryName, sourceDirId)
-            if (marker !== undefined) {
-              try {
-                const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
-                if (
-                  latestRoot !== undefined
-                  && sameRootId(stagedRootId, latestRoot)
-                  && await matchesCommittedDirectory(stagedTrashDir, marker.dev, marker.ino)
-                ) {
-                  await rm(stagedTrashDir, { recursive: true, force: true })
-                  await rm(marker.markerPath, { force: true })
+          try {
+            await applyDisabledSkillOverrides(overrideUpdates)
+          } catch (error: unknown) {
+            if (dirExisted) {
+              await rename(stagedTrashDir, skillDir)
+            }
+            throw error
+          }
+          if (dirExisted && stagedRootId !== undefined && sourceDirId !== undefined) {
+            const preMarkerRoot = await verifyStagingRoot(homeDir, stagingRoot)
+            if (preMarkerRoot !== undefined && sameRootId(stagedRootId, preMarkerRoot)) {
+              const marker = await writeTrashCommittedMarker(stagingRoot, stagedTrashDir, stagedEntryName, sourceDirId)
+              if (marker !== undefined) {
+                try {
+                  const latestRoot = await verifyStagingRoot(homeDir, stagingRoot)
+                  if (
+                    latestRoot !== undefined
+                    && sameRootId(stagedRootId, latestRoot)
+                    && await matchesCommittedDirectory(stagedTrashDir, marker.dev, marker.ino)
+                  ) {
+                    await rm(stagedTrashDir, { recursive: true, force: true })
+                    await rm(marker.markerPath, { force: true })
+                  }
+                } catch (cleanupError: unknown) {
+                  ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
                 }
-              } catch (cleanupError: unknown) {
-                ctx.logger.warn(`workspace-people: deferred cleanup for staged trashed skill "${stagedTrashDir}": ${String(cleanupError)}`)
               }
             }
           }
+        } finally {
+          if (dirExisted) {
+            activeTrashStagePaths.delete(stagedKey)
+          }
         }
-      } finally {
-        if (dirExisted) {
-          activeTrashStagePaths.delete(stagedKey)
+        await sweepTrashStaging(homeDir, stagingRoot)
+        registrar.setMeta(row.spaceId, id, {
+          ...priorMeta,
+          ...metaPatch,
+          fullBody,
+          enabled: false,
+        })
+        emitSkillFilesystemReload(ctx, skillDir)
+        emitSkillFilesystemReload(ctx, disabledFile)
+      } else {
+        // Validate overrides before writing SKILL.md so corrupt state cannot produce a partial canonical write.
+        await assertDisabledSkillOverridesReadable()
+        const category = metaPatch?.category ?? priorMeta?.category ?? classifyExtensionCategory({
+          id,
+          name: `${storedRow.name[0]} ${storedRow.name[1]}`,
+          desc: `${storedRow.desc[0]} ${storedRow.desc[1]}`,
+          target: storedRow.from,
+          keywords: [storedRow.scope, ...(metaPatch?.tags ?? priorMeta?.tags ?? [])],
+        })
+        const tags = (metaPatch?.tags !== undefined && metaPatch.tags.length > 0)
+          ? [...metaPatch.tags]
+          : (priorMeta?.tags !== undefined && priorMeta.tags.length > 0)
+            ? [...priorMeta.tags]
+            : deriveExtensionTags({
+              id,
+              name: storedRow.name[1],
+              category,
+              scope: storedRow.scope,
+              from: storedRow.from,
+              keywords: ['skill'],
+            })
+        const frontmatterDesc = storedRow.desc[1].trim() || storedRow.desc[0].trim() || storedRow.name[1].trim() || id
+        const skillDir = canonicalSkillDir(id)
+        const skillFile = join(skillDir, 'SKILL.md')
+        const dirExistedBefore = existsSync(skillDir)
+        const priorSkillText = existsSync(skillFile) ? await readFile(skillFile, 'utf8') : undefined
+        const disabledFile = disabledOverridesPath()
+        const overrideUpdates = skillNameSlug === id
+          ? [{ slug: id, disabled: !active }]
+          : [{ slug: id, disabled: !active }, { slug: skillNameSlug, disabled: !active }]
+        const priorDisabledSlugs = readDisabledSkillOverridesStrict()
+        const restoreOverrideUpdates = overrideUpdates.map(entry => ({
+          slug: entry.slug,
+          disabled: priorDisabledSlugs.has(entry.slug),
+        }))
+        const written = await writeCanonicalSkillFile({
+          slug: id,
+          description: frontmatterDesc,
+          body: fullBody,
+          enabled: active,
+          category,
+          tags,
+          source: metaPatch?.source ?? priorMeta?.source ?? storedRow.from ?? 'workspace',
+          version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
+          approvedBy: storedRow.by,
+        })
+        const writtenHash = sha256Text(written.markdown)
+        try {
+          // Atomic single temp+rename commit guarantees .disabled.json is untouched if writing fails.
+          await applyDisabledSkillOverrides(overrideUpdates)
+        } catch (error: unknown) {
+          await rollbackWrittenSkillFile(skillDir, skillFile, dirExistedBefore, priorSkillText, writtenHash)
+          emitSkillFilesystemReload(ctx, written.path)
+          throw error
         }
-      }
-      await sweepTrashStaging(homeDir, stagingRoot)
-      registrar.setMeta(row.spaceId, id, {
-        ...priorMeta,
-        ...metaPatch,
-        fullBody,
-        enabled: false,
-      })
-      emitSkillFilesystemReload(ctx, skillDir)
-      emitSkillFilesystemReload(ctx, disabledFile)
-    } else {
-      // Validate overrides before writing SKILL.md so corrupt state cannot produce a partial canonical write.
-      await assertDisabledSkillOverridesReadable()
-      const category = metaPatch?.category ?? priorMeta?.category ?? classifyExtensionCategory({
-        id,
-        name: `${storedRow.name[0]} ${storedRow.name[1]}`,
-        desc: `${storedRow.desc[0]} ${storedRow.desc[1]}`,
-        target: storedRow.from,
-        keywords: [storedRow.scope, ...(metaPatch?.tags ?? priorMeta?.tags ?? [])],
-      })
-      const tags = (metaPatch?.tags !== undefined && metaPatch.tags.length > 0)
-        ? [...metaPatch.tags]
-        : (priorMeta?.tags !== undefined && priorMeta.tags.length > 0)
-          ? [...priorMeta.tags]
-          : deriveExtensionTags({
-            id,
-            name: storedRow.name[1],
-            category,
-            scope: storedRow.scope,
-            from: storedRow.from,
-            keywords: ['skill'],
-          })
-      const frontmatterDesc = storedRow.desc[1].trim() || storedRow.desc[0].trim() || storedRow.name[1].trim() || id
-      const skillDir = canonicalSkillDir(id)
-      const skillFile = join(skillDir, 'SKILL.md')
-      const dirExistedBefore = existsSync(skillDir)
-      const priorSkillText = existsSync(skillFile) ? await readFile(skillFile, 'utf8') : undefined
-      const disabledFile = disabledOverridesPath()
-      const overrideUpdates = skillNameSlug === id
-        ? [{ slug: id, disabled: !active }]
-        : [{ slug: id, disabled: !active }, { slug: skillNameSlug, disabled: !active }]
-      const written = await writeCanonicalSkillFile({
-        slug: id,
-        description: frontmatterDesc,
-        body: fullBody,
-        enabled: active,
-        category,
-        tags,
-        source: metaPatch?.source ?? priorMeta?.source ?? storedRow.from ?? 'workspace',
-        version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
-        approvedBy: storedRow.by,
-      })
-      try {
-        // Atomic single temp+rename commit guarantees .disabled.json is untouched if writing fails.
-        await applyDisabledSkillOverrides(overrideUpdates)
-      } catch (error: unknown) {
-        await rollbackWrittenSkillFile(skillDir, skillFile, dirExistedBefore, priorSkillText)
+        persistedRow = { ...storedRow, requiresManifest: true }
+        try {
+          await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), persistedRow.spaceId).put(id, persistedRow) })
+        } catch (txError: unknown) {
+          try {
+            await applyDisabledSkillOverrides(restoreOverrideUpdates)
+          } catch (_overrideRollbackErr: unknown) {
+            // Best-effort restore of .disabled.json when DB transaction aborts; surface txError.
+          }
+          try {
+            await rollbackWrittenSkillFile(skillDir, skillFile, dirExistedBefore, priorSkillText, writtenHash)
+          } catch (_fileRollbackErr: unknown) {
+            // Best-effort restore of SKILL.md when DB transaction aborts; surface txError.
+          }
+          registrar.restoreMeta?.(row.spaceId, id, priorRawMeta)
+          emitSkillFilesystemReload(ctx, written.path)
+          emitSkillFilesystemReload(ctx, disabledFile)
+          throw txError
+        }
+        registrar.setMeta(row.spaceId, id, {
+          category,
+          tags,
+          fullBody,
+          digest: written.digest,
+          source: metaPatch?.source ?? priorMeta?.source ?? storedRow.from ?? 'workspace',
+          version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
+          filePath: written.path,
+          enabled: active,
+        })
         emitSkillFilesystemReload(ctx, written.path)
-        throw error
+        emitSkillFilesystemReload(ctx, disabledFile)
+        await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
+        registrar.sync(persistedRow.spaceId, id)
+        if (catalog !== undefined) await catalog.refresh()
+        return {
+          value: id,
+          patches: [putPatch(SKILL_KIND, registrar.entityOf(persistedRow.spaceId, id, persistedRow)), ...extraPatches],
+        }
       }
-      registrar.setMeta(row.spaceId, id, {
-        category,
-        tags,
-        fullBody,
-        digest: written.digest,
-        source: metaPatch?.source ?? priorMeta?.source ?? storedRow.from ?? 'workspace',
-        version: metaPatch?.version ?? priorMeta?.version ?? '1.0.0',
-        filePath: written.path,
-        enabled: active,
-      })
-      emitSkillFilesystemReload(ctx, written.path)
-      emitSkillFilesystemReload(ctx, disabledFile)
-      persistedRow = { ...storedRow, requiresManifest: true }
-    }
 
-    await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), persistedRow.spaceId).put(id, persistedRow) })
-    await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
-    registrar.sync(persistedRow.spaceId, id)
-    if (catalog !== undefined) await catalog.refresh()
-    return {
-      value: id,
-      patches: [putPatch(SKILL_KIND, registrar.entityOf(persistedRow.spaceId, id, persistedRow)), ...extraPatches],
-    }
+      await domain.transaction((tx) => { scopedTxTable(tx.table('skill'), persistedRow.spaceId).put(id, persistedRow) })
+      await bump(domain, persistedRow.spaceId, SKILL_KIND, id)
+      registrar.sync(persistedRow.spaceId, id)
+      if (catalog !== undefined) await catalog.refresh()
+      return {
+        value: id,
+        patches: [putPatch(SKILL_KIND, registrar.entityOf(persistedRow.spaceId, id, persistedRow)), ...extraPatches],
+      }
+    })
   }
   const mutate = (
     id: string,

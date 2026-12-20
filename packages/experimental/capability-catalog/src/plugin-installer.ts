@@ -706,6 +706,7 @@ export interface ExtensionRollbackPort {
   consume(token: string): Promise<readonly RollbackFailure[] | undefined>
   discard(token: string | undefined): void
   deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void>
+  captureSkillMetaRestore?(spaceId: string, skillId: string): () => void
 }
 
 function discardExtensionRollback(rollbacks: ExtensionRollbackPort | undefined, token: string | undefined): void {
@@ -770,6 +771,7 @@ interface SkillDirSnapshot {
   readonly disabledPath: string
   readonly priorDisabledFileExisted: boolean
   readonly priorDisabled: boolean
+  readonly restoreMeta?: (() => void) | undefined
 }
 
 async function captureSkillDirSnapshot(home: string, skillSlug: string): Promise<SkillDirSnapshot> {
@@ -1223,6 +1225,8 @@ async function rollbackWorkspaceSkill(
   let deactivateNote = ''
   if (overrideError !== undefined || restoreError !== undefined || deleteError !== undefined) {
     deactivateNote = (await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? ''
+  } else if (snapshot.hadSkillMd) {
+    snapshot.restoreMeta?.()
   }
   emitSkillReload(skillMd)
   emitSkillReload(snapshot.disabledPath)
@@ -1329,6 +1333,7 @@ async function rollbackUpdatedWorkspaceSkill(
   const deactivateNote = updateError === undefined
     ? ''
     : ((await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? '')
+  if (updateError === undefined) snapshot.restoreMeta?.()
   emitSkillReload(skillMd)
   emitSkillReload(snapshot.disabledPath)
   if (updateError !== undefined) {
@@ -1731,7 +1736,10 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const desc = entry.description || loaded?.description || `Skill ${skillSlug}`
         const existing = workspace.get?.('skill', skillSlug, actor)
         const actionName = existing === undefined ? 'createSkill' : 'updateSkill'
-        const priorSnapshot = await captureSkillDirSnapshot(home, skillSlug)
+        const priorSnapshot: SkillDirSnapshot = {
+          ...(await captureSkillDirSnapshot(home, skillSlug)),
+          restoreMeta: rollbacks?.captureSkillMetaRestore?.(actor.spaceId, skillSlug),
+        }
         signal.throwIfAborted()
         const payload = existing === undefined
           ? { name: skillSlug, desc: [desc, desc], body, on: true, from: entry.publisher }

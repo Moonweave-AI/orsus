@@ -65,6 +65,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     throw new Error(`workspace-knowledge trashDirectory '${config.trashDirectory}' must be one hidden directory name such as .dsh-trash`)
   }
   const domain = await ctx.storageDomain.open(workspaceKnowledgeSpec)
+  const deleteGuardDepth = new Map<string, number>()
+  const deferredDbReconcile = new Set<string>()
+  let flushDeferredReconcile: ((spaceId: string) => void) | undefined
   const ports: KnowledgePorts = {
     space: ctx.spaceRegistry,
     domain,
@@ -79,6 +82,26 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       if (resolved !== undefined) return resolved
       const workspaceId = ctx.spaceRegistry.getSpace(spaceId)?.mountWorkspaceId
       return workspaceId == null ? undefined : ctx.get('workspaceRegistry')?.get(WorkspaceId(workspaceId))?.path
+    },
+    beginDeleteRollbackGuard: (spaceId) => {
+      deleteGuardDepth.set(spaceId, (deleteGuardDepth.get(spaceId) ?? 0) + 1)
+      let done = false
+      const release = (shouldFlush: boolean): void => {
+        if (done) return
+        done = true
+        const next = (deleteGuardDepth.get(spaceId) ?? 1) - 1
+        if (next <= 0) {
+          deleteGuardDepth.delete(spaceId)
+          const hadDeferred = deferredDbReconcile.delete(spaceId)
+          if (shouldFlush && hadDeferred) flushDeferredReconcile?.(spaceId)
+        } else {
+          deleteGuardDepth.set(spaceId, next)
+        }
+      }
+      return {
+        commit: () => { release(true) },
+        rollback: () => { release(false) },
+      }
     },
     limits: config,
   }
@@ -136,6 +159,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       })
       dbSyncChains.set(spaceId, next)
     }
+    flushDeferredReconcile = scheduleDbReconcile
+    yield () => { flushDeferredReconcile = undefined }
     yield ctx.on('space-fs/touched', ({ spaceId }) => {
       if (disposed) return
       if (ports.rootOf(spaceId) !== undefined) triggerFileSync(spaceId)
@@ -158,7 +183,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         }
       }
       if (patches.length > 0) ctx.workspaceDomain.announce(spaceId, patches)
-      scheduleDbReconcile(spaceId)
+      if ((deleteGuardDepth.get(spaceId) ?? 0) > 0) deferredDbReconcile.add(spaceId)
+      else scheduleDbReconcile(spaceId)
       if (reason === 'space-created') ensureAndSyncSpace(spaceId)
       else if (FILE_SYNC_REASONS.has(reason)) triggerFileSync(spaceId)
     })

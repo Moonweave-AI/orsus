@@ -1309,7 +1309,24 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     await expect(domain.act('deleteDoc', { id: child.page.id }, actor)).rejects.toThrow('trashPages abort')
     expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-legacy')?.rowPageId).toBeUndefined()
 
-    // 5. deleteDoc on projected v1 child: visible row count stays 1 on every synchronous observer callback.
+    // 5. Post-trash doc_trash abort restores prior doc_db without queued space/changed re-materializing legacy v1 binding.
+    await writeLegacyV1('Shared')
+    const beforeAbort = structuredClone(knowledge().table('doc_db').get(dbId)!)
+    const origTx = knowledge().transaction.bind(knowledge())
+    let failDocTrashOnce = true
+    vi.spyOn(knowledge(), 'transaction').mockImplementationOnce(async (fn) => {
+      if (failDocTrashOnce) {
+        failDocTrashOnce = false
+        throw new Error('doc_trash abort')
+      }
+      return await origTx(fn)
+    })
+    await expect(domain.act('deleteDoc', { id: child.page.id }, actor)).rejects.toThrow('doc_trash abort')
+    await new Promise<void>(resolve => setTimeout(resolve, 25))
+    expect(knowledge().table('doc_db').get(dbId)?.rev).toBe(beforeAbort.rev)
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-legacy')?.rowPageId).toBeUndefined()
+
+    // 6. deleteDoc on projected v1 child: visible row count stays 1 on every synchronous observer callback.
     await writeLegacyV1('Shared')
     const obsDelete = observe('delete-projected')
     ok(await domain.act('deleteDoc', { id: child.page.id }, actor))

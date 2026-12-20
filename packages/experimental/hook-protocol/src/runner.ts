@@ -17,6 +17,9 @@ export const DEFAULT_PORTABLE_HOOK_TIMEOUT_MS = 30_000
 /** Default per-stream byte cap (1 MiB) for portable Agent Plugins 1.1.0 hook stdout/stderr. */
 export const DEFAULT_PORTABLE_HOOK_MAX_OUTPUT_BYTES = 1024 * 1024
 
+/** Default grace period (2s) between `SIGTERM` and `SIGKILL` escalation for portable hook processes. */
+export const DEFAULT_PORTABLE_HOOK_KILL_GRACE_MS = 2_000
+
 /**
  * The reference default per-hook timeout, in ms (10 minutes) — the value both
  * Claude Code and Codex apply to a hook whose config sets no `timeout`. It
@@ -138,6 +141,8 @@ export interface RunPortableHookOptions {
   readonly timeoutMs?: number
   /** Maximum captured bytes per output stream (defaults to {@link DEFAULT_PORTABLE_HOOK_MAX_OUTPUT_BYTES}). */
   readonly maxOutputBytes?: number
+  /** Grace period in ms between `SIGTERM` and `SIGKILL` escalation (defaults to {@link DEFAULT_PORTABLE_HOOK_KILL_GRACE_MS}). */
+  readonly killGraceMs?: number
 }
 
 /** Decoded result and wall-clock duration of one portable hook invocation. */
@@ -163,6 +168,7 @@ export async function runPortableHook(
   const started = now()
   const timeoutMs = options.timeoutMs ?? DEFAULT_PORTABLE_HOOK_TIMEOUT_MS
   const maxBytes = options.maxOutputBytes ?? DEFAULT_PORTABLE_HOOK_MAX_OUTPUT_BYTES
+  const killGraceMs = options.killGraceMs ?? DEFAULT_PORTABLE_HOOK_KILL_GRACE_MS
   const env: NodeJS.ProcessEnv = {
     ...(options.baseEnv ?? {}),
     PLUGIN_ROOT: options.pluginRoot,
@@ -204,12 +210,23 @@ export async function runPortableHook(
       return
     }
 
+    let killTimer: ReturnType<typeof setTimeout> | undefined
     const terminate = (): void => {
       try {
         child.kill('SIGTERM')
-      } catch (_error) {
+      } catch (_error: unknown) {
         // Process may already have exited before signal delivery.
       }
+      if (killTimer !== undefined || settled) return
+      killTimer = setTimeout(() => {
+        if (settled) return
+        try {
+          child.kill('SIGKILL')
+        } catch (_error: unknown) {
+          // Process may already have exited before SIGKILL escalation.
+        }
+      }, killGraceMs)
+      killTimer.unref()
     }
 
     const onAbort = (): void => {
@@ -227,6 +244,10 @@ export async function runPortableHook(
       if (settled) return
       settled = true
       clearTimeout(timer)
+      if (killTimer !== undefined) {
+        clearTimeout(killTimer)
+        killTimer = undefined
+      }
       options.signal.removeEventListener('abort', onAbort)
       const rawOut = Buffer.concat(stdoutChunks).toString('utf8')
       const rawErr = Buffer.concat(stderrChunks).toString('utf8')

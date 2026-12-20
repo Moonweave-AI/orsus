@@ -86,7 +86,7 @@ A tool provider attests its own definitions with [`ctx.tools.attestEffect()`](..
 | Permission | Attested read | Attested write |
 |---|---|---|
 | plugin missing from a stored map | `AUTONOMY_PLUGIN_UNAVAILABLE` | `AUTONOMY_PLUGIN_UNAVAILABLE` |
-| `read` | by autonomy level | `AUTONOMY_PLUGIN_READ_ONLY`, without a draft |
+| `read` | by autonomy level | refused without a draft |
 | `ask` | by autonomy level | by autonomy level, after a human approves the inbox item of this call |
 | `write` | by autonomy level | by autonomy level |
 
@@ -184,7 +184,7 @@ An activation bound to a duty has no human waiting. With a `humanInbox` provider
 
 #### What the model sees
 
-A refusal under plugin permissions names the plugin and says whether it is unavailable (`AUTONOMY_PLUGIN_UNAVAILABLE`) or read-only (`AUTONOMY_PLUGIN_READ_ONLY`). A draft result carries the code `AUTONOMY_DRAFTED`, names its inbox id, and says the action did not run. An L3 result whose report failed ends with a notice containing `AUTONOMY_REPORT_FAILED`. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. A call of a `never` class fails with `AUTONOMY_NEVER_CLASS` and says the owner completes it. A call of an unattended activation that needs an approval fails with `AUTONOMY_SUSPENDED`, says it was held in the inbox, and tells the model to end the turn; after approval the identical repeated call returns its own tool result. Approval must come through the Host approval service.
+A refusal under plugin permissions names the plugin and reports that it is unavailable (`AUTONOMY_PLUGIN_UNAVAILABLE`). A draft result carries the code `AUTONOMY_DRAFTED`, names its inbox id, and says the action did not run. An L3 result whose report failed ends with a notice containing `AUTONOMY_REPORT_FAILED`. A tool error reports a refusal, scope violation, unavailable resident authority, or unsupported execution capability. A call of a `never` class fails with `AUTONOMY_NEVER_CLASS` and says the owner completes it. A call of an unattended activation that needs an approval fails with `AUTONOMY_SUSPENDED`, says it was held in the inbox, and tells the model to end the turn; after approval the identical repeated call returns its own tool result. Approval must come through the Host approval service.
 
 #### Token effect
 
