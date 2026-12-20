@@ -52,12 +52,6 @@
     "@moonweaveai/orsus-experimental-memory": {
       "optional": true
     },
-    "@moonweaveai/orsus-experimental-resident": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-llm": {
-      "optional": true
-    },
     "@moonweaveai/orsus-system-prompt": {
       "optional": true
     },

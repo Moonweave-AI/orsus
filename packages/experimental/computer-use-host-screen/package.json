@@ -58,13 +58,7 @@
     "@moonweaveai/orsus-user-approval": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/orsus-experimental-screen-session": {
-      "optional": true
-    },
     "@moonweaveai/orsus-experimental-taint": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-user-approval": {
       "optional": true
     },
     "@moonweaveai/orsus-subprocess": {

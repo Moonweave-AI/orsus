@@ -95,9 +95,6 @@
     },
     "@moonweaveai/orsus-session-projection": {
       "optional": true
-    },
-    "@moonweaveai/orsus-user-approval": {
-      "optional": true
     }
   }
 }

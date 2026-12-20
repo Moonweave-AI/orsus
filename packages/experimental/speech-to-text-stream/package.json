@@ -42,11 +42,6 @@
     "@moonweaveai/orsus-credentials": "workspace:*",
     "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*"
   },
-  "peerDependenciesMeta": {
-    "@moonweaveai/orsus-credentials": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-credentials": "workspace:*",

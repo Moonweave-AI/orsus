@@ -58,13 +58,7 @@
     "@moonweaveai/orsus-storage-domain": "workspace:*"
   },
   "peerDependenciesMeta": {
-    "@moonweaveai/orsus-credentials": {
-      "optional": true
-    },
     "@moonweaveai/orsus-remote-helper": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-storage-domain": {
       "optional": true
     }
   },
