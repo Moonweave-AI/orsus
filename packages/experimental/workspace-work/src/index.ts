@@ -49,7 +49,10 @@ export {
   type LaunchTaskSessionPort, type OnRunStartedPort, type RegisterRunsOptions, type ResolveRunTitlePort,
   type TaskSessionLaunchRequest, type TaskSessionLaunchResult,
 } from './runs.ts'
-export { SCHEDULE_KIND, AUTOMATION_KIND, registerAutomations, type AutomationsServicePort } from './automations.ts'
+export {
+  SCHEDULE_KIND, AUTOMATION_KIND, AutomationCompensationError, compensateAutomationEnabled, registerAutomations,
+  type AutomationToggleEntry, type AutomationsServicePort,
+} from './automations.ts'
 export { ACCESS, Changes, adapterOf, applyPatch, entityOf, ownRow, spaceRows, undoPatch, type Access, type ListedAccess, type WorkDomain } from './kernel.ts'
 export { DAY_MS, dayOf, freshId, opaqueId, slug } from './ids.ts'
 

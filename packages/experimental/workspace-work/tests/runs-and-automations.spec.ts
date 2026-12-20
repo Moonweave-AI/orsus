@@ -6,7 +6,7 @@ import { mountMemoryStorageDomain } from '@moonweaveai/orsus-agent-loop-testkit'
 import { EntityId, schemaKit } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { ACCESS, Changes } from '../src/kernel.ts'
 import { apply as workApply, Config as workConfig, inject as workInject, resolveSpaceWorkspaceDir } from '../src/index.ts'
-import { registerAutomations, type AutomationsServicePort } from '../src/automations.ts'
+import { AutomationCompensationError, registerAutomations, type AutomationsServicePort } from '../src/automations.ts'
 import { workDomainSpec } from '../src/schema.ts'
 import { setup } from './harness.ts'
 
@@ -1227,6 +1227,26 @@ describe('runs, schedules, and automations', () => {
       expect(failedPause.ok).toBe(false)
       expect(h.domain.get('schedule', EntityId(scId), actor)).toMatchObject({ paused: false })
       expect(h.domain.get('automation', EntityId(auId), actor)).toMatchObject({ on: true })
+
+      // When rollback of an already-paused rule also fails, pauseAllAutomations throws AutomationCompensationError.
+      const compSpy = vi.spyOn(engine, 'update').mockImplementation(async (id, patch, editor, rev) => {
+        if (id === auId && patch.enabled === false) throw new Error('pause boom 2')
+        if (id === scId && patch.enabled === true) throw new Error('rollback boom')
+        return await origUpdate(id, patch, editor, rev)
+      })
+      let pauseCompErr: unknown
+      try {
+        await h.domain.act('pauseAllAutomations', {}, actor)
+      } catch (error: unknown) {
+        pauseCompErr = error
+      }
+      compSpy.mockRestore()
+      expect(pauseCompErr).toBeInstanceOf(AutomationCompensationError)
+      expect(pauseCompErr).toMatchObject({
+        action: 'pauseAllAutomations',
+        unresolvedRuleIds: [scId],
+      })
+      await origUpdate(scId, { enabled: true }, { principal: actor.id })
 
       // Healthy pauseAllAutomations pauses both enabled rules and leaves already-disabled copies untouched.
       const pausedAll = await h.domain.act('pauseAllAutomations', {}, actor)
