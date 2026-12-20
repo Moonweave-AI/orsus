@@ -5,9 +5,11 @@
   position: relative;
   flex: 0 0 auto;
   width: 36px;
-  height: 20px;
+  height: 24px;
   padding: 2px;
-  border: 0;
+  border-inline: 0;
+  border-block: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 999px;
   corner-shape: round;
   background: var(--dsw-alias-bg-sunken);
@@ -75,8 +77,9 @@
 
 .switch[data-size='sm'] {
   width: 28px;
-  height: 16px;
+  height: 24px;
   padding: 2px;
+  border-block: 4px solid transparent;
 }
 
 .switch[data-size='sm'] .thumb {
@@ -97,6 +100,7 @@
   .switch {
     width: 44px;
     height: 26px;
+    border-block: 0;
   }
   .thumb {
     width: 22px;

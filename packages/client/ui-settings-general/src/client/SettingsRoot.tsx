@@ -42,6 +42,8 @@ const SECTION_GLYPHS: Readonly<Record<string, readonly string[]>> = {
   'web-search': ['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z', 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20', 'M2 12h20'],
   'session-log': ['M16 14v2.2l1.6 1', 'M7 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2', 'M16 10a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z'],
   privacy: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+  'computer-use': ['M3 4h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z', 'M8 20h8', 'M12 16v4'],
+  memory: ['M12 8c4.97 0 9-1.343 9-3s-4.03-3-9-3-9 1.343-9 3 4.03 3 9 3Z', 'M3 5v14c0 1.657 4.03 3 9 3s9-1.343 9-3V5', 'M3 12c0 1.657 4.03 3 9 3s9-1.343 9-3'],
 }
 
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */

@@ -88,7 +88,7 @@ it('creates a task from an arbitrary nested page menu with the current actor', a
   await store.createPage('content', 'Nested parent', store.getSnapshot().pageId)
   const parentId = store.getSnapshot().pageId!
   render(<Workspace host={host} store={store} />)
-  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(within(document.querySelector('[data-space-main]') as HTMLElement).getByRole('button', { name: en['page.menu'] }))
   fireEvent.click(await screen.findByRole('menuitem', { name: en['task.child'] }))
   await waitFor(() => {
     const current = store.getSnapshot()
@@ -104,7 +104,7 @@ it('opens the page-write requirements from the document menu without creating a 
   await store.createPage('content', 'Plan')
   const pageId = store.getSnapshot().pageId!
   render(<Workspace host={host} store={store} />)
-  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(within(document.querySelector('[data-space-main]') as HTMLElement).getByRole('button', { name: en['page.menu'] }))
   fireEvent.click(await screen.findByRole('menuitem', { name: en['page.draftInto'] }))
   await waitFor(() => { expect(store.getSnapshot().executionPageId).toBe(pageId) })
   expect(store.getSnapshot().executionSelection).toMatchObject({ allowWrite: true, start: 0, end: 0 })
@@ -216,7 +216,7 @@ it('toggles the favorite state from the document menu', async () => {
   await store.createSpace('Favorites')
   await store.createPage('content', 'Plan')
   render(<Workspace host={host} store={store} />)
-  fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: en['page.menu'] }))
+  fireEvent.click(within(document.querySelector('[data-space-main]') as HTMLElement).getByRole('button', { name: en['page.menu'] }))
   fireEvent.click(await screen.findByRole('menuitem', { name: en.favorite }))
   await waitFor(() => {
     const current = store.getSnapshot()

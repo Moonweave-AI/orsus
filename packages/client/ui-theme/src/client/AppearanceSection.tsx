@@ -148,18 +148,17 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
   ].join(' / ')
   return (
     <div className={css.page}>
-      <p className={css.scope}>{t('member.scope')}</p>
       {state.error !== undefined && <p role="alert" className={css.error}>{t('member.saveFailed', { message: state.error })}</p>}
       <section className={css.group} aria-label={t('member.mode')}>
         <div className={css.row}>
-          <div><h3>{t('member.mode')}</h3><p>{t('member.mode.description')}</p></div>
+          <div><h2>{t('member.mode')}</h2><p>{t('member.mode.description')}</p></div>
           {choice('mode', a.mode, APPEARANCE_MODES, m => t(`member.mode.${m}`), (mode) => { change({ mode }) })}
         </div>
         {a.mode === 'system' && <div className={css.slots}>{slot('light')}{slot('dark')}</div>}
       </section>
       <section className={css.group} aria-label={t('member.gallery')}>
         <div className={css.row}>
-          <h3>{t('member.gallery')}<small>{t('member.gallery.count', { n: String(entries.length) })}</small></h3>
+          <h2>{t('member.gallery')}<small>{t('member.gallery.count', { n: String(entries.length) })}</small></h2>
           <span className={css.actions}>
             <Button size="sm" onClick={() => { setImporting(true) }}>{t('member.theme.import')}</Button>
             <Button size="sm" variant="primary" onClick={() => { setBuilder({ name: '', spec: DEFAULT_THEME_SPEC }) }}>{t('member.theme.new')}</Button>
@@ -201,7 +200,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         ))}
       </section>
       <section className={css.group} aria-label={t('member.typography')}>
-        <h3>{t('member.typography')}</h3>
+        <h2>{t('member.typography')}</h2>
         <div className={css.row}><span>{t('member.typography.uiFont')}</span>
           {choice('typography.uiFont', a.typography.uiFont, UI_FONTS, f => t(`member.typography.uiFont.${f}`), (uiFont) => { change({ typography: { uiFont } }) })}</div>
         <div className={css.row}><span>{t('member.typography.codeFont')}</span>
@@ -234,7 +233,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
           {choice('typography.lineSpacing', a.typography.lineSpacing, LINE_SPACINGS, l => t(`member.typography.line.${l}`), (lineSpacing) => { change({ typography: { lineSpacing } }) })}</div>
       </section>
       <section className={css.group} aria-label={t('member.density')}>
-        <h3>{t('member.density')}</h3>
+        <h2>{t('member.density')}</h2>
         <div className={css.row}><span>{t('member.density')}</span>
           {choice('density', a.density, APPEARANCE_DENSITIES, d => t(`member.density.${d}`), (density) => { change({ density }) })}</div>
         <div className={css.row}><span>{t('member.message')}</span>
@@ -245,7 +244,7 @@ export function AppearanceSection({ t, service, effects }: AppearanceSectionProp
         </div>
       </section>
       <section className={css.group} aria-label={t('member.shape')}>
-        <h3>{t('member.shape')}</h3>
+        <h2>{t('member.shape')}</h2>
         <div className={css.row}><span>{t('member.shape')}</span>
           {choice('shape', a.shape, SHAPES, s => t(`member.shape.${s}`), (shape) => { change({ shape }) })}</div>
         <div className={css.row}><span>{t('member.motion')}</span>

@@ -41,7 +41,7 @@ it('requires independent followed-channel consent and provides an actionable fai
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()
   expect(connect).not.toHaveBeenCalled()
   expect(readInput).not.toHaveBeenCalled()
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('separate followed-channel consent')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('separate followed-channel consent')
   fireEvent.click(consent)
   await screen.findByText(en.appleNewsFollowingCacheConnected)
   const input = screen.getByLabelText(en.appleNewsFollowingCacheChannel)

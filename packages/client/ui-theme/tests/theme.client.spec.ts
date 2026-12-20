@@ -7,7 +7,7 @@ import type {
   ThemeSnapshot,
   ThemeTokenOverrides,
 } from '@moonweaveai/orsus-client-ui-theme/client'
-import { ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
+import { DEFAULT_APPEARANCE, ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
 
 const make = (host = stubConfigForm<ThemeSettings>()): {
   ctx: Context
@@ -333,20 +333,25 @@ describe('ThemeRuntime', () => {
 
   describe('prefers-color-scheme resolution (stubbed matchMedia)', () => {
     type Listener = () => void
-    const stubMedia = (initialMatches: boolean) => {
-      const listeners = new Set<Listener>()
-      const media = {
-        matches: initialMatches,
-        addEventListener: (_: 'change', fn: Listener) => { listeners.add(fn) },
-        removeEventListener: (_: 'change', fn: Listener) => { listeners.delete(fn) },
-        flip() {
-          this.matches = !this.matches
-          for (const fn of listeners) fn()
-        },
-        listenerCount: () => listeners.size,
+    const stubMedia = (initialMatches: boolean, initialReduceMotion = false) => {
+      const makeEntry = (initial: boolean) => {
+        const listeners = new Set<Listener>()
+        return {
+          matches: initial,
+          addEventListener: (_: 'change', fn: Listener) => { listeners.add(fn) },
+          removeEventListener: (_: 'change', fn: Listener) => { listeners.delete(fn) },
+          flip() {
+            this.matches = !this.matches
+            for (const fn of listeners) fn()
+          },
+          listenerCount: () => listeners.size,
+        }
       }
-      vi.stubGlobal('matchMedia', () => media)
-      return media
+      const scheme = makeEntry(initialMatches)
+      const reduceMotion = makeEntry(initialReduceMotion)
+      vi.stubGlobal('matchMedia', (query: string) =>
+        query.includes('prefers-reduced-motion') ? reduceMotion : scheme)
+      return Object.assign(scheme, { reduceMotion })
     }
 
     afterEach(() => { vi.unstubAllGlobals() })
@@ -375,8 +380,22 @@ describe('ThemeRuntime', () => {
       const media = stubMedia(false)
       const { ctx } = make()
       expect(media.listenerCount()).toBe(1)
+      expect(media.reduceMotion.listenerCount()).toBe(1)
       await ctx.fiber.dispose()
       expect(media.listenerCount()).toBe(0)
+      expect(media.reduceMotion.listenerCount()).toBe(0)
+    })
+
+    it('updates data-reduce-motion when prefers-reduced-motion flips dynamically', () => {
+      const media = stubMedia(false, false)
+      const { theme } = make()
+      theme.applyMember(DEFAULT_APPEARANCE, [])
+      expect(document.body.getAttribute('data-reduce-motion')).toBe('false')
+      media.reduceMotion.flip()
+      expect(document.body.getAttribute('data-reduce-motion')).toBe('true')
+      media.reduceMotion.flip()
+      expect(document.body.getAttribute('data-reduce-motion')).toBe('false')
+      theme.clearMember()
     })
   })
 })

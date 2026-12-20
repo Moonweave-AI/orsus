@@ -1,5 +1,6 @@
 .wizard { box-sizing: border-box; display: flex; flex-direction: column; gap: 24px; width: min(100%, 560px); min-width: 0; margin-inline: auto; padding: 38px 16px 56px; color: var(--dsw-alias-label-primary); }
 .wizard h1 { margin: 0; font-size: var(--dsw-font-size-24); line-height: 32px; font-weight: 650; }
+.wizard h1:focus { outline: none; }
 .lead { max-width: 68ch; margin: 4px 0 0; font-size: var(--dsw-font-size-13); line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .steps li { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--dsw-alias-label-secondary); font-size: var(--dsw-font-size-12); }

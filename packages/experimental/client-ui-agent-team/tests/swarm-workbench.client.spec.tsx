@@ -1095,7 +1095,8 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
       expect(container.querySelector(selector), selector).toBeNull()
     }
 
-    // Switching to Harness Fleet tab stays strictly read-only too (no launcher or engine-config controls).
+    // Switching to Harness Fleet tab stays strictly read-only too (no launcher or engine-config controls) and omits duplicate inner tab.
+    expect(container.querySelector('[data-swarm-tab="harness-fleet"]')).toBeNull()
     fireEvent.click(container.querySelector('[data-page-tab="harness-fleet"]') as Element)
     expect(container.querySelector('[data-swarm-view="harness-fleet"]')).not.toBeNull()
     expect(container.querySelector('[data-harness-launcher]')).toBeNull()

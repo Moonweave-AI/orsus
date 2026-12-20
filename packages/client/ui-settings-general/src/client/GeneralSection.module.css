@@ -38,6 +38,7 @@
   gap: var(--dsw-space-6);
 }
 
+.section h2,
 .section h3 {
   margin: 0 0 var(--dsw-space-1);
   font-size: var(--dsw-font-size-13);

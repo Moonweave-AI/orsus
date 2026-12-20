@@ -8,7 +8,7 @@
 .c1 { color: var(--dsw-text-1); }
 .c2 { color: var(--dsw-text-2); }
 .c3 { color: var(--dsw-text-3); }
-.c4 { color: var(--dsw-text-disabled); }
+.c4 { color: var(--dsw-text-3); }
 .display { margin: 0; font-size: var(--dsw-font-size-24); line-height: var(--dsw-leading-24); font-weight: var(--dsw-font-weight-medium); letter-spacing: -0.02em; color: var(--dsw-text-1); }
 .heading { margin: 0; font-size: var(--dsw-font-size-16); line-height: var(--dsw-leading-16); font-weight: var(--dsw-font-weight-medium); letter-spacing: -0.008em; color: var(--dsw-text-1); }
 .ui { font-size: var(--dsw-font-size-13); line-height: var(--dsw-leading-13); font-weight: var(--dsw-font-weight-medium); }

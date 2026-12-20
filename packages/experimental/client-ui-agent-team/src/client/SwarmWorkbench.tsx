@@ -144,6 +144,8 @@ export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   readonly compact?: boolean
   /** Disable all launch, adoption, configuration, approval, steering, and worktree mutation controls (monitor-only). */
   readonly readOnly?: boolean
+  /** Omit the inner Harness Fleet tab when an enclosing page switch already renders it. */
+  readonly hideHarnessTab?: boolean
 }
 
 function findMatchingWaveEntry(
@@ -253,6 +255,7 @@ export function SwarmWorkbench({
   initialMode = 'swarm',
   activeMode: controlledMode,
   readOnly = false,
+  hideHarnessTab = false,
   onModeChange,
   compact = false,
 }: SwarmWorkbenchProps) {
@@ -542,16 +545,18 @@ export function SwarmWorkbench({
                 </button>
               )
             })}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === 'harnessFleet'}
-              data-swarm-tab="harness-fleet"
-              className={activeMode === 'harnessFleet' ? `${css.groupTab} ${css.groupTabActive}` : css.groupTab}
-              onClick={() => { selectMode('harnessFleet') }}
-            >
-              {t('harness.tab')}
-            </button>
+            {!hideHarnessTab && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === 'harnessFleet'}
+                data-swarm-tab="harness-fleet"
+                className={activeMode === 'harnessFleet' ? `${css.groupTab} ${css.groupTabActive}` : css.groupTab}
+                onClick={() => { selectMode('harnessFleet') }}
+              >
+                {t('harness.tab')}
+              </button>
+            )}
           </div>
 
           <div className={css.metricsStrip}>

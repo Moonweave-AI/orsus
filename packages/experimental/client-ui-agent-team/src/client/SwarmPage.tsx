@@ -515,6 +515,7 @@ export function SwarmPage({
             {...!previewEnabled && timeline !== undefined ? { timeline } : {}}
             {...!previewEnabled && timelineActions !== undefined ? { timelineActions } : {}}
             readOnly
+            hideHarnessTab
             onOpenAgent={(agent) => {
               if (activeRunId !== null && agent.sessionId !== undefined) {
                 openSession(activeRunId, agent.sessionId)
