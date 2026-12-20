@@ -29,6 +29,7 @@ const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/
 
 const REQUIRED_ASAR_SCREEN_ASSETS = [
   'lib/main.js',
+  'lib/screen-bar/index.html',
   'lib/screen-bar/bar.js',
   'lib/screen-bar/bar.css',
   'lib/screen-bar-preload.cjs',

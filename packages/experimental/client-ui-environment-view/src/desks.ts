@@ -274,23 +274,29 @@ function inferPresetFromResources(resources?: { readonly cpus?: number; readonly
 
 /**
  * Build container-runtime readiness from registered `ctx.environments` providers without blocking on a socket probe.
+ * Provider registration alone does not confirm a local runtime daemon is reachable, so local provisioning stays
+ * unavailable until `ctx.containerRuntime` reports readiness.
  * @param ctx - Host Cordis context.
+ * @param timedOut - Whether a live runtime probe exceeded its timeout before confirming readiness.
  * @returns Structured readiness and per-OS installation guidance.
  */
-export function fallbackContainerRuntimeReadiness(ctx: Context): ContainerRuntimeReadiness {
+export function fallbackContainerRuntimeReadiness(ctx: Context, timedOut = false): ContainerRuntimeReadiness {
   const platform = hostPlatform()
   const providers = typeof ctx.environments.listProviders === 'function' ? ctx.environments.listProviders() : []
-  const hasLocal = providers.includes('docker') || providers.includes('apple-container')
+  const hasLocalProvider = providers.includes('docker') || providers.includes('apple-container')
   const otherProviders = providers.filter(kind => kind !== 'host' && kind !== 'docker' && kind !== 'apple-container')
+  const message = timedOut
+    ? 'Local container runtime status could not be confirmed before the probe timed out. Refresh to retry detection.'
+    : hasLocalProvider
+      ? 'Local container runtime readiness has not been confirmed yet. Start or verify your container runtime, then refresh.'
+      : 'Install Docker Desktop, OrbStack, Colima, or Podman to give agents their own local virtual computer.'
   return {
-    available: hasLocal,
-    ...(hasLocal ? { runtime: providers.includes('apple-container') ? 'Apple Container' : 'Docker' } : { errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE' as const }),
+    available: false,
+    errorCode: 'ENVIRONMENT_PROVIDER_UNAVAILABLE',
     platform,
-    message: hasLocal
-      ? 'Local container runtime is available.'
-      : 'Install Docker Desktop, OrbStack, Colima, or Podman to give agents their own local virtual computer.',
+    message,
     installOptions: defaultInstallOptions(platform),
-    canProvisionLocalContainer: hasLocal,
+    canProvisionLocalContainer: false,
     hasAlternativeIsolatedProvider: otherProviders.length > 0,
     otherProviders,
     defaultSizePreset: 'medium',

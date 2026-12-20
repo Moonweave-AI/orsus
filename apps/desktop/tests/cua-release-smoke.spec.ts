@@ -81,6 +81,7 @@ describe('cua-release-smoke (DP-5)', () => {
   it('verifies packaged bar and overlay assets and rejects missing assets or non-hidden startup', async () => {
     const validEntries = new Map<string, Buffer>([
       ['lib/main.js', Buffer.from('const opts = { show: false }; load("orsus-app://screen-bar", "orsus-app://screen-overlay")')],
+      ['lib/screen-bar/index.html', Buffer.from('<!doctype html><script src="./bar.js"></script>')],
       ['lib/screen-bar/bar.js', Buffer.from('console.log("bar")')],
       ['lib/screen-bar/bar.css', Buffer.from('.bar {}')],
       ['lib/screen-bar-preload.cjs', Buffer.from('module.exports = {}')],
@@ -89,8 +90,15 @@ describe('cua-release-smoke (DP-5)', () => {
     const ok = await verifyScreenWindowAssets({
       readEntry: async (entry: string) => validEntries.get(entry),
     })
-    expect(ok.verifiedAssets).toBe(5)
+    expect(ok.verifiedAssets).toBe(6)
     expect(ok.hiddenStartupWired).toBe(true)
+
+    // Rejects missing screen-bar HTML entry.
+    const missingHtml = new Map(validEntries)
+    missingHtml.delete('lib/screen-bar/index.html')
+    await expect(verifyScreenWindowAssets({
+      readEntry: async (entry: string) => missingHtml.get(entry),
+    })).rejects.toThrow(/lib\/screen-bar\/index\.html/)
 
     // Rejects missing screen-bar preload.
     const missingPreload = new Map(validEntries)

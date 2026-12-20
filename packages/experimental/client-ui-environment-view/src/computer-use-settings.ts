@@ -58,8 +58,8 @@ async function runBoundedProbe<T>(
   })
   try {
     const work = run(controller.signal).catch((error: unknown) => {
-      if (outerSignal.aborted) throw error
       if (timedOut) return fallback()
+      if (outerSignal.aborted) throw error
       throw error
     })
     return await Promise.race([work, timeout])
@@ -284,7 +284,7 @@ export class ComputerUseSettingsCoordinator {
         signal,
         INITIAL_SETTINGS_PROBE_TIMEOUT_MS,
         probeSignal => readContainerRuntimeReadiness(this.ctx, probeSignal, false),
-        () => fallbackContainerRuntimeReadiness(this.ctx),
+        () => fallbackContainerRuntimeReadiness(this.ctx, true),
       ),
       runBoundedProbe(
         signal,
