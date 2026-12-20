@@ -18,7 +18,7 @@ import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
   appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, docSpaceLockKey, initializeDocDb,
-  linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
+  isLiveDbDoc, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
 } from './db.ts'
 import { DOC_STATUSES, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
@@ -749,7 +749,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         // Normalize legacy `folder` requests to editable `page` documents (Everything-is-a-Page).
         const kind: 'page' | 'db' = input.kind === 'db' ? 'db' : 'page'
         const requestId = input.requestId ?? randomUUID()
-        if (kind === 'db' && input.rows !== undefined) {
+        const existingReplayId = input.requestId !== undefined && typeof ports.space.findPageIdByCreationRequest === 'function'
+          ? ports.space.findPageIdByCreationRequest(actor.spaceId, spaceActorId(ports, actor), input.requestId)
+          : undefined
+        if (kind === 'db' && input.rows !== undefined && existingReplayId === undefined) {
           assertUniqueRowIds([], input.rows.flatMap(row => row.id === undefined ? [] : [{ id: row.id }]))
           const seenPages = new Set<string>()
           for (const row of input.rows) {
@@ -773,7 +776,11 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               ...kind === 'page' ? {} : { organizationRole: 'database' as const },
               ...kind === 'db' ? { databaseDefinition: { requestId, properties: [{ name: 'Name', type: 'text' as const }], viewName: 'Table' } } : {},
             }))
-            if (kind === 'db' && (input.schema !== undefined || input.views !== undefined || input.rows !== undefined)) {
+            if (
+              kind === 'db'
+              && (input.schema !== undefined || input.views !== undefined || input.rows !== undefined)
+              && ports.domain.table('doc_db').get(created.page.id) === undefined
+            ) {
               await initializeDocDb(ports, created.page, actor, {
                 views: input.views,
                 schema: input.schema,
@@ -935,12 +942,15 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         }
         const assertNoDetachedIdCollision = (detachedRows: ReadonlyMap<string, NonNullable<DocTrashRow['detachedRow']>>) => {
           for (const [id, detached] of detachedRows) {
+            if (!isLiveDbDoc(ports, actor.spaceId, detached.dbPageId)) {
+              throw new WorkspaceActionInvalid({ key: 'doc.not-found' })
+            }
             const storedDb = ports.domain.table('doc_db').get(detached.dbPageId)
             if (storedDb?.rows.some(row => row.id === detached.row.id)) {
               throw new WorkspaceActionInvalid({ key: 'doc.db-row-exists', params: { rowId: detached.row.id } })
             }
             for (const [, otherDb] of ports.domain.table('doc_db').entries()) {
-              if (otherDb.spaceId !== actor.spaceId) continue
+              if (otherDb.spaceId !== actor.spaceId || !isLiveDbDoc(ports, actor.spaceId, otherDb.pageId)) continue
               if (otherDb.rows.some(row => row.rowPageId === id)) {
                 throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-in-use', params: { pageId: id } })
               }
@@ -955,6 +965,25 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           async apply() {
             const { ids, detachedRows } = collectRestoreScope()
             assertNoDetachedIdCollision(detachedRows)
+            const priorSnapshots = new Map<string, {
+              readonly lifecycle: Page['lifecycle']
+              readonly parentId: Page['parentId']
+              readonly previousParentId: Page['previousParentId']
+              readonly trashedAt: Page['trashedAt']
+              readonly updatedAt: Page['updatedAt']
+            }>()
+            for (const id of ids) {
+              const priorPage = ports.space.getPage(id)
+              if (priorPage !== undefined) {
+                priorSnapshots.set(id, {
+                  lifecycle: priorPage.lifecycle,
+                  parentId: priorPage.parentId,
+                  previousParentId: priorPage.previousParentId,
+                  trashedAt: priorPage.trashedAt,
+                  updatedAt: priorPage.updatedAt,
+                })
+              }
+            }
             const untrashedDone: string[] = []
             try {
               for (const id of ids) {
@@ -965,10 +994,12 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
             } catch (error) {
               for (const id of [...untrashedDone].reverse()) {
+                const snap = priorSnapshots.get(id)
+                if (snap === undefined) continue
                 try {
-                  await ports.space.trashPage(id)
-                } catch {
-                  // Best-effort rollback re-trashes pages restored before the failing atomic commit.
+                  await ports.space.restorePageSnapshot(id, snap)
+                } catch (_rollbackError) {
+                  // Best-effort rollback restores the exact prior page snapshot and updatedAt.
                 }
               }
               throw error
@@ -1095,7 +1126,13 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               && (page.id === root.id || ports.domain.table('doc_trash').get(page.id)?.with === root.id))
               .map(page => ({ id: page.id, rev: currentDocRev(ports, page) }))
             for (const { id } of ids) await guard(() => ports.space.deletePage(id))
-            await ports.domain.transaction((tx) => { for (const { id } of ids) tx.table('doc_trash').delete(id) })
+            await ports.domain.transaction((tx) => {
+              for (const { id } of ids) {
+                tx.table('doc_trash').delete(id)
+                tx.table('doc_db').delete(id)
+                tx.table('doc_meta').delete(id)
+              }
+            })
             const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids.map(item => item.id), { kind: 'remove' })
             const dropPatches = ids.map(({ id, rev }) => ({ kind: DOC_KIND, id: EntityId(id), rev: rev + 1, op: 'drop' as const }))
             return { value: null, patches: mergeDocPatches(dropPatches, dbPatches) }

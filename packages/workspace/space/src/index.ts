@@ -1578,6 +1578,52 @@ export default class SpaceRegistry extends Service {
     }
   }
 
+  /**
+   * Look up the page id previously created with `(spaceId, actorId, requestId)`.
+   * @param spaceId - Space identifier.
+   * @param actorId - Creation actor principal id.
+   * @param requestId - Idempotency key supplied to `createPage`.
+   * @returns existing page id, or `undefined` when no matching creation request is recorded.
+   */
+  findPageIdByCreationRequest(spaceId: string, actorId: string, requestId: string): string | undefined {
+    const existing = this.rows(this.requirePageMeta(), meta => meta.creationRequest?.requestId === requestId
+      && meta.creationRequest.spaceId === spaceId && meta.creationRequest.actorId === actorId)[0]
+    return existing?.id
+  }
+
+  /**
+   * Restore a page's exact prior lifecycle and/or metadata fields in place without advancing `updatedAt`
+   * or appending receipts. Intended for error compensation when a multi-store action aborts.
+   * @param pageId - Page identifier.
+   * @param snapshot - Prior fields captured before the mutation.
+   * @returns after persisting the restored page record (no-op if the page is missing or purged).
+   */
+  async restorePageSnapshot(
+    pageId: string,
+    snapshot: Partial<Pick<PageRecord, 'lifecycle' | 'parentId' | 'previousParentId' | 'trashedAt' | 'updatedAt' | 'title' | 'icon'>>,
+  ): Promise<void> {
+    await this.exclusive(`page:${pageId}`, async () => {
+      const existing = this.requirePages().get(pageId)
+      if (existing === undefined || existing.lifecycle === 'purged') return
+      await this.requireDomain().transaction((tx) => {
+        const table = tx.table('pages')
+        const current = table.get(pageId)
+        if (current === undefined || current.lifecycle === 'purged') return
+        table.put(pageId, {
+          ...current,
+          ...('lifecycle' in snapshot ? { lifecycle: snapshot.lifecycle } : {}),
+          ...('parentId' in snapshot ? { parentId: snapshot.parentId } : {}),
+          ...('previousParentId' in snapshot ? { previousParentId: snapshot.previousParentId } : {}),
+          ...('trashedAt' in snapshot ? { trashedAt: snapshot.trashedAt } : {}),
+          ...('updatedAt' in snapshot ? { updatedAt: snapshot.updatedAt } : {}),
+          ...('title' in snapshot ? { title: snapshot.title } : {}),
+          ...('icon' in snapshot ? { icon: snapshot.icon } : {}),
+        })
+      })
+      this.changed(existing.spaceId, 'page-restored')
+    })
+  }
+
   private async setLifecycle(pageId: string, lifecycle: 'active' | 'trashed', parentWrites?: OperationWrites,
     preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>> {
     return this.exclusive(`page:${pageId}`, async () => {
@@ -1593,26 +1639,51 @@ export default class SpaceRegistry extends Service {
         const restoredParentId = previousParent?.lifecycle === 'active' && previousParent.spaceId === page.spaceId
           ? previousParentId : null
         const now = new Date().toISOString()
+        const receiptItem = { targetId: pageId, result: 'written' as const, message: reason, status: 'succeeded' as const, errorCode: null }
         const next = await this.requireDomain().transaction((tx) => {
           const table = tx.table('pages')
           const current = table.get(pageId)
           if (current === undefined) throw new SpaceStateError('page/not-found', 'the page is unavailable')
           this.assertPageWrite(current, preconditions)
-          const next = { ...current, lifecycle,
+          const updated = { ...current, lifecycle,
             previousParentId: lifecycle === 'trashed' ? current.parentId : current.previousParentId,
             parentId: lifecycle === 'active' ? restoredParentId : current.parentId,
             trashedAt: lifecycle === 'trashed' ? now : current.trashedAt, updatedAt: now }
           if (lifecycle === 'trashed') revokeDocumentLinks(tx, pageId, true)
-          table.put(pageId, next)
-          return next
+          table.put(pageId, updated)
+          if (parentWrites === undefined) {
+            // Write receipt and audit inside the same transaction so an aborted receipt rolls back the lifecycle change.
+            tx.table('receipts').put(randomUUID(), {
+              spaceId: page.spaceId,
+              operation: reason,
+              actorId: 'owner',
+              status: 'succeeded',
+              previewId: null,
+              writtenRevisionIds: [],
+              items: [receiptItem],
+              createdAt: now,
+            })
+            tx.table('audits').put(randomUUID(), {
+              spaceId: page.spaceId,
+              actorId: 'owner',
+              action: reason,
+              pageId,
+              detail: `succeeded: ${reason}`,
+              at: now,
+            })
+          }
+          return updated
         })
-        completed.push({ targetId: pageId, result: 'written', message: reason, status: 'succeeded', errorCode: null })
-        if (parentWrites === undefined) await this.note(page.spaceId, reason, 'owner', 'succeeded', completed)
+        completed.push(receiptItem)
         this.changed(page.spaceId, reason)
         return { id: pageId, ...next }
       } catch (error) {
         if (parentWrites === undefined) {
-          await this.recordOperationFailure(page.spaceId, reason, 'owner', pageId, error, completed, [], null)
+          try {
+            await this.recordOperationFailure(page.spaceId, reason, 'owner', pageId, error, completed, [], null)
+          } catch (_failureReceiptError) {
+            // Preserve the original failure when receipt persistence itself aborts.
+          }
         }
         throw error
       }

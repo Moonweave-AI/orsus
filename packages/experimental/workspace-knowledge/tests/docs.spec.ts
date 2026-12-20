@@ -602,8 +602,8 @@ describe('doc sharing and access', () => {
     const { domain, registry, owner, human } = await fixture()
     const actor = human(owner)
     const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: '嗷嗷 · 数据库', kind: 'db' }, actor)).value.id
-    // Create a legacy row without rowPageId (e.g. untitled pre-existing row)
-    const orphanRow = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: '无标题', status: 'todo' }, actor))
+    // Create a legacy row without rowPageId whose title matches the child page created directly in SpaceRegistry.
+    const orphanRow = ok<{ id: string }>(await domain.act('createDbRow', { docId: dbId, title: 'Synced Child Title', status: 'todo' }, actor))
     // Create an active child page directly in SpaceRegistry (simulating an unlinked child page under the database)
     const child = await registry.createPage({
       spaceId: actor.spaceId,
