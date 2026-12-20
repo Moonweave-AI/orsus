@@ -60,7 +60,7 @@ it('uses Plugins enablement without installing packages and reads only after the
   fireEvent.click(view.getByRole('button', { name: 'Find WeChat accounts' }))
   await view.findByText('Enable the bundled WeChat provider to discover and authorize local accounts.')
   expect(view.queryByRole('button', { name: 'Read' })).toBeNull()
-  expect(view.getByRole('main').textContent).toMatchSnapshot('bundled provider disabled')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('bundled provider disabled')
   fireEvent.click(view.getByRole('button', { name: 'Enable bundled WeChat collection' }))
   const account = await view.findByRole('combobox', { name: 'Local WeChat account' })
   expect(setBundleEnabled).toHaveBeenCalledExactlyOnceWith('@moonweaveai/orsus-experimental-messages-profile', true)

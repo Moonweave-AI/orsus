@@ -844,7 +844,7 @@ export function FeedPage({
   const selectedConnectionHelp: FeedKey = !flow ? 'sourceChooseFlowHelp' : accountConnected ? 'sourceConnectedHelp'
     : desktopStatus === 'saved-session' ? 'sourceBrowserHelp'
       : selectedConnectionKey === 'catalogPublic' ? 'sourcePublicHelp' : 'sourceConnectionHelp'
-  return <main className={css.page}>
+  return <div className={css.page} data-feed-page="">
     {subscriptionError && <p role="alert">
       {t('subscriptionError')} {listSubscriptions && <Button onClick={() => { setSubscriptionReload(value => value + 1) }}>{t('retry')}</Button>}
     </p>}
@@ -1332,5 +1332,5 @@ export function FeedPage({
       <FeedSearch key={collectionGeneration} mode="collected" search={searchItems} desktop={desktop} readItem={readItem}
         sources={sources} selected={selected} flow={flow} t={t} />
     </section>}
-  </main>
+  </div>
 }

@@ -247,40 +247,44 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
           itemId={topApproval.id}
         />
       )}
-      <section className={css.owners} aria-label={t('owners')}>
-        <div className={css.ownerNodes}>
-          <div className={`${css.caption} ${css.sect}`}>{t('owners')}</div>
-          <div className={css.ownerRow}>
-            {owners.map((owner) => {
-              const owned = teams.filter(team => team.owner === owner.id).map(team => team.name).join(t('list.sep'))
-              const waitingCount = escalations.filter(item => item.to?.id === owner.id).length
-              return (
-                <button key={owner.id} type="button" className={css.onode} data-nav="1" onClick={() => { onOpen(owner.id) }}>
-                  <PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} online size={32} />
-                  <span className={css.col}><span className={css.name}>{owner.name}</span><span className={`${css.caption} ${css.trunc}`}>{owned}</span></span>
-                  {waitingCount > 0 && <Badge v="warning">{t('owner.waiting', { n: waitingCount })}</Badge>}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        {escalations.length > 0 && (
-          <div className={css.ownerEsc}>
-            <CollapsedSummary pageKey="org.waiting" label={<span className={css.line}><I icon={IconWarningTriangleOutlineRegular} size={14} />{t('esc.title', { n: escalations.length })}</span>}
-              state={[...new Set(escalations.map(item => item.from.name))].join(t('list.sep'))}>
-              <div className={css.col} style={{ gap: 2 }}>
-                {escalations.map(item => (
-                  <button key={item.id} type="button" className={css.escRow} data-nav="1" onClick={() => { onOpen(item.from.id) }}>
-                    <PersonAvatar id={item.from.id} kind={item.from.kind} name={item.from.name} avatar={item.from.avatar} live={item.from.kind === 'agent'} size={20} />
-                    <span className={`${css.sub} ${css.grow} ${css.trunc}`}>{item.to === undefined ? t('esc.row.solo', { from: item.from.name, title: item.title }) : t('esc.row', { from: item.from.name, to: item.to.name, title: item.title })}</span>
-                    <span className={`${css.caption} ${css.tnum}`}>{ago(t, item.at)}</span><I icon={IconChevronRightOutlineRegular} size={12} />
-                  </button>
-                ))}
+      {(owners.length > 0 || escalations.length > 0) && (
+        <section className={css.owners} aria-label={t('owners')}>
+          {owners.length > 0 && (
+            <div className={css.ownerNodes}>
+              <div className={`${css.caption} ${css.sect}`}>{t('owners')}</div>
+              <div className={css.ownerRow}>
+                {owners.map((owner) => {
+                  const owned = teams.filter(team => team.owner === owner.id).map(team => team.name).join(t('list.sep'))
+                  const waitingCount = escalations.filter(item => item.to?.id === owner.id).length
+                  return (
+                    <button key={owner.id} type="button" className={css.onode} data-nav="1" onClick={() => { onOpen(owner.id) }}>
+                      <PersonAvatar id={owner.id} kind={owner.kind} name={owner.name} avatar={owner.avatar} online size={32} />
+                      <span className={css.col}><span className={css.name}>{owner.name}</span><span className={`${css.caption} ${css.trunc}`}>{owned}</span></span>
+                      {waitingCount > 0 && <Badge v="warning">{t('owner.waiting', { n: waitingCount })}</Badge>}
+                    </button>
+                  )
+                })}
               </div>
-            </CollapsedSummary>
-          </div>
-        )}
-      </section>
+            </div>
+          )}
+          {escalations.length > 0 && (
+            <div className={css.ownerEsc}>
+              <CollapsedSummary pageKey="org.waiting" label={<span className={css.line}><I icon={IconWarningTriangleOutlineRegular} size={14} />{t('esc.title', { n: escalations.length })}</span>}
+                state={[...new Set(escalations.map(item => item.from.name))].join(t('list.sep'))}>
+                <div className={css.col} style={{ gap: 2 }}>
+                  {escalations.map(item => (
+                    <button key={item.id} type="button" className={css.escRow} data-nav="1" onClick={() => { onOpen(item.from.id) }}>
+                      <PersonAvatar id={item.from.id} kind={item.from.kind} name={item.from.name} avatar={item.from.avatar} live={item.from.kind === 'agent'} size={20} />
+                      <span className={`${css.sub} ${css.grow} ${css.trunc}`}>{item.to === undefined ? t('esc.row.solo', { from: item.from.name, title: item.title }) : t('esc.row', { from: item.from.name, to: item.to.name, title: item.title })}</span>
+                      <span className={`${css.caption} ${css.tnum}`}>{ago(t, item.at)}</span><I icon={IconChevronRightOutlineRegular} size={12} />
+                    </button>
+                  ))}
+                </div>
+              </CollapsedSummary>
+            </div>
+          )}
+        </section>
+      )}
       <div className={css.cols}>
         {shown.map((team) => {
           const owner = person(team.owner)
@@ -296,7 +300,7 @@ function Chart({ t, people, teams, roles, filters, escalations, approvals, onAss
               <header className={css.colHead}>
                 <span className={css.tdot} data-cat={teamColor(teams, team.id)} />
                 <button type="button" className={`${css.linkBtn} ${css.grow} ${css.trunc}`} onClick={() => { onOpen(`${TEAM_PEEK_PREFIX}${team.id}`) }}>
-                  <h3 className={`${css.name} ${css.trunc}`}>{team.name}</h3>
+                  <h2 className={`${css.name} ${css.trunc}`}>{team.name}</h2>
                 </button>
                 {team.isDefault === true && <Badge v="outline">{t('team.default.badge')}</Badge>}
                 <span className={`${css.caption} ${css.tnum}`}>{totalCount}</span>

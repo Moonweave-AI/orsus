@@ -883,6 +883,7 @@ select.input {
   flex-wrap: wrap;
   gap: var(--dsw-space-2);
 }
+.providerHeader h2,
 .providerHeader h3 {
   margin: 0;
   font-size: var(--dsw-font-size-14);
@@ -947,6 +948,7 @@ select.input {
   flex: 1 1 220px;
 }
 
+.defaultModelCopy h2,
 .defaultModelCopy h3 {
   margin: 0;
   font-size: var(--dsw-font-size-14);

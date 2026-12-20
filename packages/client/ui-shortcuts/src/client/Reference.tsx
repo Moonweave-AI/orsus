@@ -281,7 +281,7 @@ export function ShortcutReference({
         const rows = matches.filter(row => row.group === group)
         if (rows.length === 0) return null
         return <section key={group} aria-label={t(group)}>
-          {group !== 'application' && <h3 className={css.group}>{t(group)}</h3>}
+          {group !== 'application' && <h2 className={css.group}>{t(group)}</h2>}
           <ul className={css.rows}>{rows.map(row => <li key={row.id} className={css.row}>
             {!embedded && 'modified' in row && target?.id !== row.id && <button type="button" className={css.rowButton}
               aria-label={t('edit-label', { command: row.label })} disabled={busy || config.status !== 'ready'}

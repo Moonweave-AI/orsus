@@ -51,8 +51,8 @@
 .btn[data-size='sm'] { height: var(--dsw-control-h-sm); padding: 0 10px; border-radius: var(--dsw-radius-6); }
 .btn[data-size='lg'] { height: var(--dsw-control-h-lg); padding: 0 var(--dsw-space-4); font-size: var(--dsw-font-size-14); line-height: var(--dsw-leading-14); }
 .btn:active:not(:disabled), .btn[data-s='active'] { transform: scale(var(--dsw-press-scale)); }
-.btn[data-v='primary'] { background: var(--dsw-accent); background: oklch(from var(--dsw-accent) calc(l + 0.02) calc(c * 1.28) h); color: var(--dsw-accent-fg); box-shadow: none; }
-.btn[data-v='primary']:hover:not(:disabled), .btn[data-v='primary'][data-s='hover'] { background: var(--dsw-accent-hover); background: oklch(from var(--dsw-accent-hover) calc(l + 0.02) calc(c * 1.28) h); }
+.btn[data-v='primary'] { background: var(--dsw-accent); color: var(--dsw-accent-fg); box-shadow: none; }
+.btn[data-v='primary']:hover:not(:disabled), .btn[data-v='primary'][data-s='hover'] { background: var(--dsw-accent-hover); }
 .btn[data-v='secondary'] { background: var(--dsw-bg-raised); color: var(--dsw-text-1); box-shadow: inset 0 0 0 1px var(--dsw-border-default); }
 .btn[data-v='secondary']:hover:not(:disabled), .btn[data-v='secondary'][data-s='hover'] { background: var(--dsw-state-hover); box-shadow: inset 0 0 0 1px var(--dsw-border-strong); }
 .btn[data-v='ghost'] { color: var(--dsw-text-2); }
@@ -97,7 +97,7 @@
   background: var(--dsw-bg-subtle, var(--dsw-state-hover));
   box-shadow: inset 0 0 0 1px var(--dsw-border-default);
 }
-.btn[data-v='primary'] .kbd { background: color-mix(in srgb, var(--dsw-accent-fg) 18%, transparent); color: var(--dsw-accent-fg); box-shadow: none; }
+.btn[data-v='primary'] .kbd { background: color-mix(in srgb, black 22%, transparent); color: var(--dsw-accent-fg); box-shadow: none; }
 
 /* ===== Field ===== */
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -164,7 +164,6 @@
   opacity: 0;
   pointer-events: none;
 }
-.seg[data-v='light']::before { background: var(--dsw-bg-raised); }
 .seg[data-ind]::before { opacity: 1; }
 .seg[data-ind='ready']::before { transition: left var(--dsw-dur-move) var(--dsw-ease-out-strong), width var(--dsw-dur-move) var(--dsw-ease-out-strong); }
 .seg button {

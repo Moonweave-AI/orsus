@@ -79,7 +79,7 @@ it('gates the normal Feed page Yangshipin Following read until native phone veri
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Followed creator update')
   expect(read).toHaveBeenCalledExactlyOnceWith(source, 'F2')
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('connected Following collection')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('connected Following collection')
 })
 
 it('accepts one active official-widget result and still waits for server acceptance and SMS verification', async () => {

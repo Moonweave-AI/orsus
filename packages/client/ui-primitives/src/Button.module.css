@@ -55,12 +55,10 @@
   box-shadow: none;
   color: var(--dsw-accent-fg);
   background: var(--dsw-accent);
-  background: oklch(from var(--dsw-accent) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .accent:hover:not(:disabled) {
   background: var(--dsw-accent-hover);
-  background: oklch(from var(--dsw-accent-hover) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .accent:active:not(:disabled) {
@@ -118,13 +116,11 @@
 .primary {
   box-shadow: none;
   background: var(--dsw-accent);
-  background: oklch(from var(--dsw-accent) calc(l + 0.02) calc(c * 1.28) h);
   color: var(--dsw-accent-fg);
 }
 
 .primary:hover:not(:disabled) {
   background: var(--dsw-accent-hover);
-  background: oklch(from var(--dsw-accent-hover) calc(l + 0.02) calc(c * 1.28) h);
 }
 
 .primary:active:not(:disabled) {
@@ -192,7 +188,7 @@
 
 .primary .kbd,
 .accent .kbd {
-  background: color-mix(in srgb, var(--dsw-accent-fg) 18%, transparent);
+  background: color-mix(in srgb, black 22%, transparent);
   color: var(--dsw-accent-fg);
   box-shadow: none;
 }

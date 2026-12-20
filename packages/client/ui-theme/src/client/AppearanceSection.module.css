@@ -2,7 +2,9 @@
 .status { color: var(--dsw-text-3); font-size: var(--dsw-font-size-13); }
 .scope { margin: 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
 .group { display: flex; flex-direction: column; gap: var(--dsw-space-2); padding-bottom: var(--dsw-space-4); border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle); }
+.group h2,
 .group h3 { margin: 0; font-size: var(--dsw-font-size-14); font-weight: var(--dsw-font-weight-medium); color: var(--dsw-text-1); }
+.group h2 small,
 .group h3 small { margin-inline-start: var(--dsw-space-2); color: var(--dsw-text-3); font-weight: var(--dsw-font-weight-regular); font-size: var(--dsw-font-size-12); }
 .group p { margin: 0; color: var(--dsw-text-3); font-size: var(--dsw-font-size-12); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: var(--dsw-space-3); flex-wrap: wrap; min-height: var(--dsw-control-h-md); color: var(--dsw-text-1); font-size: var(--dsw-font-size-13); }

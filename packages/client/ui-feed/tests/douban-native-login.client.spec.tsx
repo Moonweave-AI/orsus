@@ -152,7 +152,7 @@ it('gates the normal Feed page saved-song read until trusted-window sign-in veri
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Native saved song')
   expect(read).toHaveBeenCalledExactlyOnceWith(source, 'F6')
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('connected saved-song collection')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('connected saved-song collection')
 })
 
 it('keeps the normal Feed page private read unavailable after authorization cancellation', async () => {
@@ -168,7 +168,7 @@ it('keeps the normal Feed page private read unavailable after authorization canc
   await act(async () => { result.resolve({ ok: false, code: 'denied' }) })
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()
   expect(read).not.toHaveBeenCalled()
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('cancelled authorization keeps private collection gated')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('cancelled authorization keeps private collection gated')
 })
 
 
@@ -183,5 +183,5 @@ it('uses the existing verified native account for the normal followed-updates fl
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Native followed update')
   expect(read).toHaveBeenCalledExactlyOnceWith(source, 'F2')
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('connected followed-update collection')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('connected followed-update collection')
 })

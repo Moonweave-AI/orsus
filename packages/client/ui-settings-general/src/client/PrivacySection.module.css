@@ -13,6 +13,7 @@
   border-bottom: var(--dsw-border-width) solid var(--dsw-border-subtle);
 }
 
+.row h2,
 .row h3 {
   margin: 0;
   font-size: var(--dsw-font-size-14);

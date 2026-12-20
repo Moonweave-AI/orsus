@@ -55,7 +55,7 @@ export type AppFrameProps =
 
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode }) {
-  return <div id="main" className={css.centerCol}>{props.children}</div>
+  return <main id="main" className={css.centerCol}>{props.children}</main>
 }
 
 /**

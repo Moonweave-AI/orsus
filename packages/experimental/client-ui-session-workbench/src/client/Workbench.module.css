@@ -28,6 +28,7 @@
 .searchForm:focus-within {
   border-color: var(--dsw-alias-brand-primary);
   background: var(--dsw-bg-canvas, var(--dsw-alias-bg-base));
+  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary);
 }
 
 .searchIcon {

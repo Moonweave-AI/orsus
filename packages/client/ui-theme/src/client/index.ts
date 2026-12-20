@@ -225,6 +225,22 @@ export class ThemeRuntime {
         return () => { media.removeEventListener('change', onChange) }
       }, 'ui-theme: prefers-color-scheme listener')
     }
+    const reduceMotionMedia = typeof matchMedia === 'undefined' ? undefined : matchMedia('(prefers-reduced-motion: reduce)')
+    if (reduceMotionMedia !== undefined) {
+      const onReduceMotionChange = (): void => {
+        if (this.member === undefined) return
+        const presentation = appearancePresentation(this.member.appearance, reduceMotionMedia.matches)
+        this.member = { appearance: this.member.appearance, tokens: presentation.tokens }
+        if (typeof document !== 'undefined') {
+          for (const [name, value] of Object.entries(presentation.attributes)) document.body.setAttribute(name, value)
+        }
+        this.publish()
+      }
+      ctx.effect(() => {
+        reduceMotionMedia.addEventListener('change', onReduceMotionChange)
+        return () => { reduceMotionMedia.removeEventListener('change', onReduceMotionChange) }
+      }, 'ui-theme: prefers-reduced-motion listener')
+    }
     ctx.effect(() => host.subscribe(() => { this.adopt() }), 'ui-theme: settings scope adoption')
     this.adopt()
     installFontSizeShortcuts(ctx, (delta) => { this.adjustFontSizes(delta) })

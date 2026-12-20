@@ -160,7 +160,7 @@ it('gates normal Feed F2 reads until the native password response verifies the o
   fireEvent.click(screen.getByRole('button', { name: 'Read' }))
   await screen.findByText('Native subscribed voice')
   expect(read).toHaveBeenCalledExactlyOnceWith(source, 'F2')
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('verified native subscription collection')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('verified native subscription collection')
 })
 
 it('keeps normal Feed F2 unavailable after sign-in cancellation', async () => {

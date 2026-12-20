@@ -414,7 +414,7 @@ export function SpacePage({
   }
   return (
     <div className={css.shell}>
-      <main className={css.main}>
+      <div className={css.main} data-space-main="">
         {!landingOpen && page !== undefined && snapshot !== null && (readingPage || management)
           && <header className={css.toolbar} data-record={standardRecord ? isDatabase ? 'database' : 'page' : undefined} data-window-drag>
             <div className={css.toolbarActions}>
@@ -1013,7 +1013,7 @@ export function SpacePage({
             activeId={activeCommentId} actions={store} pages={snapshot.pages} t={t}
             onSelect={openComment} onOpenPage={openPage} onClose={() => { setPanel(null) }} onNew={() => { void beginComment('page', 'page') }} /> : null}
         </div>
-      </main>
+      </div>
       <Modal open={centerCard !== null} onClose={() => { setCenterCard(null) }} title={t('database.rowName')}
         closeLabel={t('confirm.cancel')} className={css.modal ?? ''}>
         {centerCard === null || screen.spaceId === null ? null : <SpaceCardPeek id={spaceCardPeekId({ spaceId: screen.spaceId,

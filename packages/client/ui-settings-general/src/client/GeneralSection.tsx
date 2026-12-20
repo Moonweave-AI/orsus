@@ -18,7 +18,7 @@ export function GeneralSection({ renderSlot, generalItemIds, fullPage, t }: Gene
     const advanced = generalItemIds.filter(id => id !== 'current-version' && id !== 'settings-file')
     return <div className={css.sections}>
       <section className={css.section}>
-        <h3>{t('general.about')}</h3>
+        <h2>{t('general.about')}</h2>
         <div className={css.card}>
           {renderSlot('settings.general.item', { fullPage }, { only: 'current-version' })}
           {showSettingsFile && renderSlot('settings.general.item', { fullPage }, { only: 'settings-file' })}

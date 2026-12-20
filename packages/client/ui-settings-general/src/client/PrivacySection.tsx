@@ -63,12 +63,12 @@ export function PrivacySection({ usePrivacySettings, ensureSettings, save, t }:
         {status === 'idle' && <Button size="sm" onClick={() => { void ensureSettings() }}>{t('privacy.retry')}</Button>}
       </div> : <p role="status" className={css.message}>{t('privacy.loading')}</p> : <>
         <div className={css.row}>
-          <div><h3>{t('privacy.telemetry.title')}</h3><p>{t('privacy.telemetry.description')}</p></div>
+          <div><h2>{t('privacy.telemetry.title')}</h2><p>{t('privacy.telemetry.description')}</p></div>
           <Switch checked={diagnostics} label={t('privacy.telemetry.title')} disabled={pending || !view?.writable}
             onChange={(value) => { void change('diagnosticsEnabled', value) }} />
         </div>
         <div className={css.row}>
-          <div><h3>{t('privacy.indexing.title')}</h3><p>{t('privacy.indexing.description')}</p></div>
+          <div><h2>{t('privacy.indexing.title')}</h2><p>{t('privacy.indexing.description')}</p></div>
           <Switch checked={indexing} label={t('privacy.indexing.title')} disabled={pending || !view?.writable}
             onChange={(value) => { void change('localIndexingEnabled', value) }} />
         </div>

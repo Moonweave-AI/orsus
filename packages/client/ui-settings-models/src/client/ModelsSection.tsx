@@ -594,7 +594,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
         <section className={styles['defaultModelCard']} aria-label={t('defaultModel')} aria-busy={state.catalogPending}>
           <div className={styles['defaultModelHeader']}>
             <div className={styles['defaultModelCopy']}>
-              <h3>{t('defaultModel')}</h3>
+              <h2>{t('defaultModel')}</h2>
               <p className={styles['intro']}>{t('defaultModelHint')}</p>
             </div>
             {defaultModelOptions.length > 0 ? (
@@ -619,7 +619,7 @@ function Loaded({ injected, renderSlot, fullPage }: {
         </section>
       ) : null}
       {fullPage ? <div className={styles['providerHeader']}>
-        <div><h3>{t('providers')}</h3><p className={styles['intro']}>{t('intro')}</p></div>
+        <div><h2>{t('providers')}</h2><p className={styles['intro']}>{t('intro')}</p></div>
         {addButton}
       </div> : <p className={styles['intro']}>{t('intro')}</p>}
       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}

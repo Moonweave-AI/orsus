@@ -34,7 +34,7 @@ it('keeps cached-channel access separate from saved consent and uses the selecte
   expect(screen.queryByRole('button', { name: 'Read' })).toBeNull()
   expect(connect).not.toHaveBeenCalled()
   expect(readInput).not.toHaveBeenCalled()
-  expect(screen.getByRole('main').textContent).toMatchSnapshot('separate cached-channel consent')
+  expect(document.querySelector('[data-feed-page]')?.textContent).toMatchSnapshot('separate cached-channel consent')
   fireEvent.click(consent)
   await screen.findByText(en.appleNewsCacheConnected)
   const input = screen.getByLabelText(en.appleNewsCacheChannel)

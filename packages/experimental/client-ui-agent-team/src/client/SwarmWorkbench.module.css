@@ -132,7 +132,7 @@
 .pillBlue {
   background: color-mix(in srgb, var(--aui-blue) 12%, transparent);
   border-color: color-mix(in srgb, var(--aui-blue) 28%, transparent);
-  color: var(--aui-blue);
+  color: var(--dsw-info-fg, var(--aui-blue));
 }
 
 .pillGreen {
@@ -1981,7 +1981,8 @@
   font: inherit;
   font-size: 11px;
   line-height: 16px;
-  padding: 3px 7px;
+  min-height: 24px;
+  padding: 4px 7px;
   border-radius: var(--dsw-radius-6, 6px);
   cursor: pointer;
   white-space: nowrap;

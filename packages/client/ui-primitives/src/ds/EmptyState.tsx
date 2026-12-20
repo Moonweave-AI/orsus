@@ -34,7 +34,7 @@ export function EmptyState({ icon, illustration, title, body, action, primary, s
       {illustration !== undefined
         ? <Illustration variant={illustration} size={compact ? 104 : 144} className={css.art} />
         : icon !== undefined && <span className={css.tile} aria-hidden="true">{icon}</span>}
-      <h3 className={css.title}>{title}</h3>
+      <h2 className={css.title}>{title}</h2>
       {body !== undefined && <p className={css.body}>{body}</p>}
       {(main !== undefined || secondary !== undefined) && <div className={css.actions}>{main}{secondary}</div>}
     </div>
