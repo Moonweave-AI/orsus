@@ -36,16 +36,21 @@ function localBuildVersion(): string | undefined {
     + (process.env.ORSUS_CLIENT_GIT_DIRTY === 'true' ? '-dirty' : '')
 }
 
+type SidebarView =
+  | { readonly kind: 'main' }
+  | { readonly kind: 'more' }
+  | { readonly kind: 'panel'; readonly id: SidebarPanelMetadata['id'] }
+
 type PanelRowProps =
   Pick<SidebarPanelMetadata, 'id' | 'label'>
   & Pick<SidebarSectionOwnerProps, 'wide'>
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel'>
   & PropsRenderSlots<'sidebar.panellist' | 'sidebar.panel.badge'>
-  & { badge: boolean }
+  & { badge: boolean; hasView: boolean; onEnterView: (id: SidebarPanelMetadata['id'], source: HTMLButtonElement) => void }
 
 /** Each panel row subscribes only to its own selection state. */
-function PanelRow({ id, label, badge, wide, usePanelInfo, selectPanel, renderSlot }: PanelRowProps) {
+function PanelRow({ id, label, badge, hasView, wide, usePanelInfo, selectPanel, onEnterView, renderSlot }: PanelRowProps) {
   const active = usePanelInfo(info => info.activePanelId === id)
   const count = useId()
   return (
@@ -53,11 +58,15 @@ function PanelRow({ id, label, badge, wide, usePanelInfo, selectPanel, renderSlo
       <button
         type="button"
         className={clsx(css.panelRow, active && css.panelActive)}
+        data-panel-id={id}
         data-selected={active || undefined}
         aria-label={label}
         aria-describedby={badge ? count : undefined}
         aria-current={active ? 'page' : undefined}
-        onClick={() => { selectPanel(id) }}
+        onClick={(event) => {
+          if (hasView) onEnterView(id, event.currentTarget)
+          else selectPanel(id)
+        }}
       >
         <span className={css.panelGlyph} aria-hidden="true">
           {renderSlot('sidebar.panellist', { size: 16, active }, { only: id })}
@@ -109,17 +118,47 @@ export function SidebarRoot({
   const hasFilesEntry = navIds.includes('space-files')
   const hasFavoritesEntry = navIds.includes('favorites')
   const hasSectionSwitcher = pagesEntryId !== undefined || hasFilesEntry
-  const [sidebarView, setSidebarView] = useState<'main' | 'more'>('main')
+  const [sidebarView, setSidebarView] = useState<SidebarView>({ kind: 'main' })
   const [sectionTab, setSectionTab] = useState<'sessions' | 'pages' | 'files'>('sessions')
   const backButtonRef = useRef<HTMLButtonElement>(null)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
+  const lastOriginRef = useRef<HTMLButtonElement | null>(null)
+  const manualDismissedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
+  const autoOpenedForRef = useRef<SidebarPanelMetadata['id'] | null>(null)
+  const activeViewPanelId = activePanelId !== null
+    && panels.some(panel => panel.id === activePanelId && panel.hasView === true)
+    ? activePanelId
+    : null
   const openMore = (): void => {
-    setSidebarView('more')
+    lastOriginRef.current = moreButtonRef.current
+    setSidebarView({ kind: 'more' })
+    window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+  }
+  const openPanelView = (id: SidebarPanelMetadata['id'], source: HTMLButtonElement): void => {
+    lastOriginRef.current = source
+    manualDismissedForRef.current = null
+    setSidebarView({ kind: 'panel', id })
+    if (collapsed) toggleSidebar()
     window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
   }
   const returnHome = (): void => {
-    setSidebarView('main')
-    window.requestAnimationFrame(() => { moreButtonRef.current?.focus() })
+    const previous = sidebarView
+    if (previous.kind === 'panel' && activePanelId === previous.id) {
+      manualDismissedForRef.current = previous.id
+    }
+    setSidebarView({ kind: 'main' })
+    window.requestAnimationFrame(() => {
+      const origin = lastOriginRef.current
+      if (origin !== null && origin.isConnected) {
+        origin.focus()
+        return
+      }
+      if (previous.kind === 'panel') {
+        column.current?.querySelector<HTMLButtonElement>(`[data-panel-id="${previous.id}"]`)?.focus()
+        return
+      }
+      moreButtonRef.current?.focus()
+    })
   }
   const openPanel = (id: SidebarPanelMetadata['id']): void => {
     selectPanel(id)
@@ -161,9 +200,30 @@ export function SidebarRoot({
   const column = useRef<HTMLDivElement>(null)
   const navBody = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (sidebarView !== 'more' || !wide) return
+    if (activeViewPanelId === null) {
+      autoOpenedForRef.current = null
+      manualDismissedForRef.current = null
+      return
+    }
+    if (manualDismissedForRef.current === activeViewPanelId || autoOpenedForRef.current === activeViewPanelId) return
+    autoOpenedForRef.current = activeViewPanelId
+    setSidebarView({ kind: 'panel', id: activeViewPanelId })
+  }, [activeViewPanelId])
+  useEffect(() => {
+    if (!wide) return
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return
+      if (event.defaultPrevented || event.isComposing) return
+      if (activeViewPanelId !== null && (event.metaKey || event.ctrlKey) && event.shiftKey && event.code === 'Backslash') {
+        event.preventDefault()
+        if (sidebarView.kind === 'panel' && sidebarView.id === activeViewPanelId) returnHome()
+        else {
+          manualDismissedForRef.current = null
+          setSidebarView({ kind: 'panel', id: activeViewPanelId })
+          window.requestAnimationFrame(() => { backButtonRef.current?.focus() })
+        }
+        return
+      }
+      if (sidebarView.kind === 'main' || event.key !== 'Escape') return
       if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') !== null) return
       const target = event.target
       if (target instanceof Element && column.current?.contains(target) === true
@@ -174,7 +234,7 @@ export function SidebarRoot({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => { window.removeEventListener('keydown', onKeyDown) }
-  }, [sidebarView, wide])
+  }, [sidebarView, activeViewPanelId, wide])
   useEffect(() => {
     if (hasSectionSwitcher && sectionTab === 'pages' && pagesEntryId === undefined) setSectionTab('sessions')
     if (hasSectionSwitcher && sectionTab === 'files' && !hasFilesEntry) setSectionTab('sessions')
@@ -268,7 +328,7 @@ export function SidebarRoot({
       {darwinDesktop && <div className={css.topStrip} data-window-drag>{toggle}</div>}
       <div className={css.logoRow} data-window-drag>
         {!darwinDesktop && toggle}
-        {sidebarView === 'more' && wide ? (
+        {sidebarView.kind !== 'main' && wide ? (
           <button ref={backButtonRef} type="button" className={clsx(css.backButton, css.wide)} onClick={returnHome}>
             <IconChevronLeftOutlineRegular size={16} />
             <span>{t('nav.back')}</span>
@@ -315,7 +375,16 @@ export function SidebarRoot({
         )}
       </div>
 
-      {sidebarView === 'more' && wide ? (
+      {sidebarView.kind === 'panel' && wide ? (
+        <div className={css.panelViewArea} data-sidebar-view={sidebarView.id}>
+          {renderSlot('sidebar.panel.view', {
+            wide,
+            activePanelId,
+            ...(onNavigate === undefined ? {} : { dismissDrawer: onNavigate }),
+            returnToMain: returnHome,
+          }, { only: sidebarView.id })}
+        </div>
+      ) : sidebarView.kind === 'more' && wide ? (
         <div ref={navBody} className={css.body} data-sidebar-body data-sidebar-scroll data-sidebar-view="more">
           <h2 className={css.moreHeading}>{t('nav.moreTools')}</h2>
           <div className={css.group}>
@@ -325,9 +394,11 @@ export function SidebarRoot({
                 id={panel.id}
                 label={panel.label}
                 badge={panel.badge === true}
+                hasView={panel.hasView === true}
                 wide={wide}
                 usePanelInfo={usePanelInfo}
                 selectPanel={openPanel}
+                onEnterView={openPanelView}
                 renderSlot={renderSlot}
               />
             ))}
@@ -369,9 +440,11 @@ export function SidebarRoot({
                     id={panel.id}
                     label={panel.label}
                     badge={panel.badge === true}
+                    hasView={panel.hasView === true}
                     wide={wide}
                     usePanelInfo={usePanelInfo}
                     selectPanel={openPanel}
+                    onEnterView={openPanelView}
                     renderSlot={renderSlot}
                   />
                 ))}

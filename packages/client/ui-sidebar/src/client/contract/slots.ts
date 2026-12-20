@@ -43,6 +43,11 @@ declare module '@moonweaveai/orsus-client-ui-slots' {
     /** Optional attention count. Register by main panel id and render one span for a positive count. */
     'sidebar.panel.badge': { kind: 'list'; scope: 'root'; owner: SidebarSettingsOwnerProps }
     /**
+     * Optional in-place level-2 sidebar view bound to a main panel id (e.g. Messages conversation rail).
+     * Clicking a panel row with a registered view opens this slot inside the sidebar without changing the open main panel.
+     */
+    'sidebar.panel.view': { kind: 'list'; scope: 'root'; owner: SidebarPanelViewOwnerProps }
+    /**
      * The workspace/session browsing region: section header, search, the
      * grouped/flat session list, and every workspace dialog. Declared by this
      * package's 'sidebar' entry (declaring is claiming); ui-workspace
@@ -113,6 +118,20 @@ export interface SidebarPanelMetadata {
   label: string
   /** Whether this panel has an installed attention count contributor. */
   badge?: true
+  /** Whether this panel registers an in-place level-2 `sidebar.panel.view` rail. */
+  hasView?: true
+}
+
+/** Owner share supplied to a keyed `sidebar.panel.view` level-2 sidebar rail. */
+export interface SidebarPanelViewOwnerProps {
+  /** Always true while the expanded level-2 view is mounted. */
+  readonly wide: boolean
+  /** Active main panel id (`null` for Conversation view), so selection highlights only when its panel is open. */
+  readonly activePanelId: MainPanelId | null
+  /** Dismiss the responsive drawer after activating a leaf destination inside it. */
+  readonly dismissDrawer?: () => void
+  /** Exit level-2 view back to level-1 navigation and restore focus. */
+  readonly returnToMain: () => void
 }
 
 /**
@@ -218,6 +237,7 @@ export type SidebarRootComponentProps =
     | 'sidebar.toggle.badge'
     | 'sidebar.panellist'
     | 'sidebar.panel.badge'
+    | 'sidebar.panel.view'
     | 'sidebar.workspaces'
     | 'sidebar.recent'
     | 'sidebar.onboarding'

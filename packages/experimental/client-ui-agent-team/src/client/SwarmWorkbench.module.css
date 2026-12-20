@@ -10,9 +10,9 @@
 }
 
 .auiRoot {
-  --aui-tray: color-mix(in srgb, var(--dsw-bg-surface) 94%, var(--dsw-text-1, #000000) 6%);
+  --aui-tray: var(--dsw-bg-sunken);
   --aui-surface: var(--dsw-bg-raised);
-  --aui-surface-2: color-mix(in srgb, var(--aui-surface) 96%, var(--dsw-text-1, #000000) 4%);
+  --aui-surface-2: var(--dsw-bg-surface);
   --aui-border: var(--dsw-border-subtle, var(--dsw-alias-border-l2, rgba(128, 128, 144, 0.18)));
   --aui-border-strong: var(--dsw-border-default, var(--dsw-alias-border-l1, rgba(128, 128, 144, 0.3)));
   --aui-slate: #64748b;
@@ -41,7 +41,7 @@
   flex-direction: column;
   border-radius: var(--dsw-radius-12, 12px);
   background: var(--aui-surface);
-  box-shadow: 0 0 0 1px var(--aui-border), 0 1px 2px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 0 0 1px var(--aui-border);
   min-width: 0;
   overflow: hidden;
 }
@@ -187,6 +187,7 @@
 /* ── Full-screen Observatory Page ── */
 
 .page {
+  container: cluster / inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -196,6 +197,7 @@
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
+  background: var(--dsw-bg-canvas);
   color: var(--dsw-text-1, var(--dsw-alias-label-primary));
 }
 
@@ -224,7 +226,7 @@
 .pageTitle {
   margin: 0;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: var(--dsw-font-weight-medium, 500);
   letter-spacing: -0.02em;
   line-height: 24px;
 }
@@ -344,7 +346,7 @@
 .scopeTabActive {
   background: var(--aui-surface);
   color: var(--dsw-text-1);
-  box-shadow: 0 0 0 1px var(--aui-border), 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 0 0 1px var(--aui-border);
 }
 
 /* ── Session Header trigger pill ── */

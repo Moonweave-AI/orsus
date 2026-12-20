@@ -445,4 +445,71 @@ describe('Design Lab v7 sidebar structure', () => {
     expect(document.querySelector('[data-sidebar-view="more"]')).toBeNull()
     expect(renderedSlots).toContain('sidebar.navigation:favorites')
   })
+
+  it('opens a hasView panel in-place without changing main, auto-opens on deep link, suppresses reopen after Back, and expands from rail', () => {
+    const selectPanel = vi.fn()
+    const onNavigate = vi.fn()
+    const toggleSidebar = vi.fn()
+    const panelId = (id: string): SidebarPanelMetadata['id'] => id as SidebarPanelMetadata['id']
+    const panels: readonly SidebarPanelMetadata[] = [
+      { id: panelId('home'), order: 5, label: 'Home' },
+      { id: panelId('comms-messages'), order: 15, label: 'Messages', hasView: true },
+    ]
+    let activePanelId: SidebarPanelMetadata['id'] | null = panelId('home')
+    const renderTree = (collapsed: boolean) => (
+      <SidebarRoot
+        collapsed={collapsed} width={284} onNavigate={onNavigate}
+        useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+        usePanelInfo={selector => selector({ activePanelId })} selectPanel={selectPanel}
+        usePanels={selector => selector(panels)}
+        useNavIds={selector => selector([])}
+        useShortcuts={selector => selector([])}
+        useResource={useResource} useWorkspaces={neverHook}
+        {...allowAllAccess}
+        startSession={vi.fn()} toggleSidebar={toggleSidebar} t={t}
+        renderSlot={((key: string, owner: { activePanelId?: string | null; dismissDrawer?: () => void }, options?: { only?: string }) => {
+          if (key === 'sidebar.panel.view') {
+            return (
+              <div data-testid={`panel-view-${options?.only ?? 'all'}`} data-active={owner.activePanelId ?? 'null'} />
+            )
+          }
+          return null
+        }) as SidebarRootComponentProps['renderSlot']}
+      />
+    )
+    const view = render(renderTree(false))
+    const messagesBtn = screen.getByRole('button', { name: 'Messages' })
+    fireEvent.click(messagesBtn)
+    expect(selectPanel).not.toHaveBeenCalled()
+    expect(onNavigate).not.toHaveBeenCalled()
+    expect(screen.getByTestId('panel-view-comms-messages').getAttribute('data-active')).toBe('home')
+
+    // Escape returns to level 1.
+    fireEvent.keyDown(screen.getByRole('button', { name: en['nav.back'] }), { key: 'Escape' })
+    expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+
+    // Deep link onto comms-messages auto-opens level-2 view; Back suppresses reopen until leaving.
+    activePanelId = panelId('comms-messages')
+    view.rerender(renderTree(false))
+    expect(screen.getByTestId('panel-view-comms-messages').getAttribute('data-active')).toBe('comms-messages')
+    fireEvent.click(screen.getByRole('button', { name: en['nav.back'] }))
+    expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+    view.rerender(renderTree(false))
+    expect(screen.queryByTestId('panel-view-comms-messages')).toBeNull()
+
+    // Leaving and re-entering re-enables auto-open.
+    activePanelId = panelId('home')
+    view.rerender(renderTree(false))
+    activePanelId = panelId('comms-messages')
+    view.rerender(renderTree(false))
+    expect(screen.getByTestId('panel-view-comms-messages')).toBeTruthy()
+
+    // Collapsed rail expands when entering a hasView panel.
+    vi.useFakeTimers()
+    activePanelId = panelId('home')
+    view.rerender(renderTree(true))
+    act(() => { vi.advanceTimersByTime(200) })
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }))
+    expect(toggleSidebar).toHaveBeenCalledOnce()
+  })
 })

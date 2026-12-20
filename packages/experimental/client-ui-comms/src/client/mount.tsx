@@ -22,6 +22,8 @@ import { registerPagePath } from './paths.ts'
 import { createMessagesContainer } from '../messages/container.ts'
 import { en as messagesEn, NS as MESSAGES_NS, zh as messagesZh, type CommsMessagesKey } from '../messages/locales.ts'
 import { MessagesPage } from '../messages/MessagesPage.tsx'
+import { createMessagesRailState } from '../messages/rail-state.ts'
+import { MessagesBadge, MessagesNewSheetOverlay, MessagesSidebarView } from '../messages/MessagesSidebarView.tsx'
 import { createSessionContainer } from '../session/container.ts'
 import { en as sessionEn, NS as SESSION_NS, zh as sessionZh } from '../session/locales.ts'
 import type { UnifiedPermissionMode } from '../session/GrantsPopover.tsx'
@@ -306,6 +308,7 @@ export function apply(ctx: ClientContext): void {
   const store = ctx.workspaceStore
   const self = (): string => store.all('person').find(person => person.self)?.id ?? ''
   const messages = createMessagesContainer(store, self)
+  const railState = createMessagesRailState()
   void store.load('doc' as KindName)
   const inboxItems = store.project('inbox', item => item)
   ctx.effect(() => ctx.locale.register(SESSION_NS, { zh: sessionZh, en: sessionEn }), 'client-ui-comms: session dictionary')
@@ -358,6 +361,7 @@ export function apply(ctx: ClientContext): void {
       ? { messageId: cleanMessageId }
       : undefined
     closeSidePeek()
+    railState.setSelectedChannelId(cleanChannelId)
     ctx.get('layout')?.selectPanel(MESSAGES_PANEL)
     if (channelFocusListeners.size === 0) {
       pendingChannelFocus = { channelId: cleanChannelId, options: cleanOptions }
@@ -457,7 +461,9 @@ export function apply(ctx: ClientContext): void {
         plugins: session.hooks.plugins,
         workSessions: session.hooks.workSessions,
         spaceDefaultAutonomy: spaceDefaultAutonomySource,
+        railState,
       },
+      railState,
       act: messages.act,
       reload: messages.reload,
       self: self(),
@@ -513,6 +519,42 @@ export function apply(ctx: ClientContext): void {
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: MESSAGES_PANEL, order: 15, locale: MESSAGES_NS, label: () => tMessages('messages'),
   }, MessagesIcon))
+  ctx.slots.inject('sidebar.panel.badge', () => ctx.slots.register({
+    name: 'sidebar.panel.badge', id: MESSAGES_PANEL, locale: MESSAGES_NS,
+    inject: () => ({ hooks: { groups: messages.hooks.groups } }),
+  }, MessagesBadge))
+  ctx.slots.inject('sidebar.panel.view', () => ctx.slots.register({
+    name: 'sidebar.panel.view', id: MESSAGES_PANEL, locale: MESSAGES_NS,
+    inject: () => ({
+      hooks: {
+        groups: messages.hooks.groups,
+        messages: messages.hooks.messages,
+        people: messages.hooks.people,
+        railState,
+      },
+      railState,
+      panelId: MESSAGES_PANEL,
+      self: self(),
+      t: tMessages,
+      onOpenChannel: (channelId: string) => { openChannel(channelId) },
+      externalSources,
+    }),
+  }, MessagesSidebarView))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'comms-messages-new-sheet', locale: MESSAGES_NS,
+    inject: () => ({
+      hooks: {
+        groups: messages.hooks.groups,
+        people: messages.hooks.people,
+        railState,
+      },
+      railState,
+      self: self(),
+      t: tMessages,
+      act: messages.act,
+      onOpenChannel: (channelId: string) => { openChannel(channelId) },
+    }),
+  }, MessagesNewSheetOverlay))
   // Render Work Session / Main Agent runtime tool-draft and background permission requests directly above the composer.
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock', id: 'comms-session-approval', order: 30, locale: SESSION_NS,

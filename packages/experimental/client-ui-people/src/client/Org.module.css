@@ -40,7 +40,11 @@
 .owners { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px 32px; padding-top: 10px; }
 .ownerNodes { flex: none; max-width: 100%; }
 .ownerEsc { flex: 1 1 320px; min-width: 0; max-width: 560px; padding-left: 28px; border-left: 1px solid var(--dsw-border-subtle); }
-@container (max-width: 760px) { .ownerEsc { padding-left: 0; border-left: 0; flex-basis: 100%; } }
+@container (max-width: 760px) {
+  .ownerEsc { padding-left: 0; border-left: 0; flex-basis: 100%; }
+  .bar [role='group'][data-collapse='true'] button[aria-pressed='false'] > span { display: none; }
+  .bar [role='group'][data-collapse='true'] button { padding: 0 8px; }
+}
 .escRow { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; margin: 0; box-sizing: border-box; border: 0; background: none; font: inherit; color: var(--dsw-text-3); cursor: pointer; border-radius: var(--dsw-radius-6); text-align: left; transition: background var(--dsw-dur-color); }
 .escRow:hover, .escRow:focus-visible { background: var(--dsw-state-hover); }
 .escRow:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dsw-accent); }

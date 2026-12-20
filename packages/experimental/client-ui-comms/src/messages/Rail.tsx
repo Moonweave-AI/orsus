@@ -58,6 +58,8 @@ export interface RailProps {
   readonly hideToggle?: boolean
   /** Whether the narrow-viewport slide-over rail drawer is open. */
   readonly drawerOpen?: boolean
+  /** Render flush inside `ui-sidebar`'s level-2 panel view (drops fixed width and right border). */
+  readonly embedded?: boolean
   /** Optional WeChat / QQ external sources section state and configuration handler. */
   readonly externalSources?: ExternalSourcesInfo | undefined
   /** Ref for focusing the rail search input via ⌘F. */
@@ -72,7 +74,7 @@ export interface RailProps {
 export function Rail(props: RailProps) {
   const {
     t, dir, self, groups, lastByConv, selected, onSelect, onNew, query, onQuery,
-    collapsed, onToggle, hideToggle, drawerOpen, externalSources, searchRef,
+    collapsed, onToggle, hideToggle, drawerOpen, embedded, externalSources, searchRef,
   } = props
   const [open, setOpen] = useState<Record<GroupSection, boolean>>({ needs: true, pinned: true, groups: true, direct: true, hidden: false })
   const list = useRef<HTMLDivElement>(null)
@@ -86,7 +88,8 @@ export function Rail(props: RailProps) {
     items[Math.max(0, Math.min(items.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
   }
   return (
-    <aside className={css.rail} data-collapsed={collapsed} data-open={drawerOpen === true ? 'true' : undefined} aria-label={t('conversations')}>
+    <aside className={css.rail} data-collapsed={collapsed} data-open={drawerOpen === true ? 'true' : undefined}
+      data-embedded={embedded === true ? 'true' : undefined} aria-label={t('conversations')}>
       <div className={css.railHead}>
         {hideToggle !== true && (
           <IconButton icon={IconPanelLeftOutlineRegular} label={collapsed ? t('expandConversations') : t('collapseConversations')}
