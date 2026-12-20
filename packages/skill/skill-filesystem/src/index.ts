@@ -1267,6 +1267,13 @@ async function listBundleChildNames(root: SkillRoot, bundleDir: string, ctx: Con
   }
 }
 
+function isIgnoredSkillRootEntry(root: SkillRoot, name: string): boolean {
+  if (root.skipSystem && name === '.system') return true
+  if (name === DISABLED_DIR_NAME || name === DISABLED_OVERRIDES_FILE) return true
+  if (name === '.skills-trash-staging' || name.startsWith('.trash-tmp-')) return true
+  return false
+}
+
 async function discoverRoot(
   root: SkillRoot, ctx: Context, provider: string, third?: ThirdPartyDiscovery,
   maxBodyBytes = DEFAULT_MAX_BODY_BYTES, diagnostics?: SkillDiagnostic[],
@@ -1275,9 +1282,7 @@ async function discoverRoot(
   const skills: DiscoveredSkill[] = []
   const entries = await listSkillRootEntries(root, ctx, scanState)
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (root.skipSystem && entry.name === '.system') continue
-    if (entry.name === DISABLED_DIR_NAME || entry.name === DISABLED_OVERRIDES_FILE) continue
-    if (entry.name === '.skills-trash-staging' || entry.name.startsWith('.trash-tmp-')) continue
+    if (isIgnoredSkillRootEntry(root, entry.name)) continue
     let locator: LocalLocator | undefined
     if (entry.type === 'directory') {
       const childNames = await listBundleChildNames(root, entry.path, ctx)
@@ -1381,6 +1386,8 @@ async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context, scanS
 
   const result: SkillRootEntry[] = []
   for (const entry of entries) {
+    // Filter ignored entries before following symlinks so faults on excluded entries never mark discovery incomplete.
+    if (isIgnoredSkillRootEntry(root, entry.name)) continue
     const path = join(root.path, entry.name)
     const type = await nodeEntryKind(path, entry, ctx, scanState)
     result.push({ name: entry.name, type: type ?? 'other', path })

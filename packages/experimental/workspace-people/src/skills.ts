@@ -398,13 +398,14 @@ function parseDisabledList(raw: string): Set<string> {
  */
 export function readDisabledSkillOverrides(orsusHome?: string): Set<string> {
   const path = disabledOverridesPath(orsusHome)
-  if (!existsSync(path)) return new Set<string>()
+  let raw: string
   try {
-    return parseDisabledList(readFileSync(path, 'utf8'))
-  } catch (_error: unknown) {
-    // Missing or unreadable override file defaults to no overrides.
-    return new Set<string>()
+    raw = readFileSync(path, 'utf8')
+  } catch (error: unknown) {
+    if (isEnoentError(error)) return new Set<string>()
+    throw error
   }
+  return parseDisabledList(raw)
 }
 
 function parseDisabledListStrict(raw: string, path: string): Set<string> {

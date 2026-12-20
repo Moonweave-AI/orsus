@@ -1519,4 +1519,155 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       await rm(tmpHome, { recursive: true, force: true })
     }
   })
+
+  it('uses fixed-point scoped fallback, preserves disable without prior dir on cancel, restores local updateSkill, and fails closed on rollback override EACCES (Q02-R9)', async () => {
+    const { chmod, existsSync } = await import('node:fs')
+    const { mkdir, mkdtemp, readdir, readFile, rm, writeFile } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const pathMod = await import('node:path')
+    void chmod
+
+    // 1. @scope/mcp.-server previews and dispatches 'scope' (same fixed point as extension-normalizer).
+    const seenNames: string[] = []
+    const scopeMcp = createMcpInstaller({
+      workspaceDomain: () => ({
+        get: () => undefined,
+        act: vi.fn(async (_name: string, input: Record<string, unknown>) => {
+          seenNames.push(String(input['name']))
+          return { ok: true, value: { installedMcpServers: [{ id: `mcp:${String(input['name'])}` }], installedBundles: [], installedSkills: [] } }
+        }),
+      }),
+      configEditor: () => undefined, skills: () => undefined, emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined, grantMcpServer: async () => undefined, grantSkill: async () => undefined,
+      }),
+    })
+    for (const [raw, expected] of [['@scope/mcp.-server', 'scope'], ['@mcp/mcp.-server', 'mcp'], ['---', 'server']] as const) {
+      const preview = scopeMcp.preview({
+        entry: { ...ENTRY, id: capabilityEntryId('mcp-server', raw, '1.0.0'), kind: 'mcp-server', name: raw, digest: undefined, installTarget: { spec: 'https://s.example/mcp' } },
+        scope: 'deployment', agent: fakeAgent().agent,
+      })
+      expect(preview.changes[0]).toContain(`mcp:${expected}`)
+      await scopeMcp.install({
+        entry: { ...ENTRY, id: capabilityEntryId('mcp-server', raw, '1.0.0'), kind: 'mcp-server', name: raw, digest: undefined, installTarget: { spec: 'https://s.example/mcp' } },
+        scope: 'deployment', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)
+    }
+    expect(seenNames).toEqual(['scope', 'mcp', 'server'])
+
+    // 2. Disabled slug with NO prior canonical dir keeps its disable on racing abort of local createSkill.
+    const tmpHome = await mkdtemp(pathMod.join(tmpdir(), 'cap-r9-cancel-'))
+    try {
+      const skillsDir = pathMod.join(tmpHome, 'skills')
+      const disabledPath = pathMod.join(skillsDir, '.disabled.json')
+      await mkdir(skillsDir, { recursive: true })
+      await writeFile(disabledPath, JSON.stringify(['ghost-disabled'], null, 2) + '\n', 'utf8')
+      const ctrl1 = new AbortController()
+      const ghostSkillDir = pathMod.join(skillsDir, 'ghost-disabled')
+      const ghostWs = {
+        get: () => undefined,
+        act: vi.fn(async (name: string) => {
+          if (name === 'createSkill') {
+            await mkdir(ghostSkillDir, { recursive: true })
+            await writeFile(pathMod.join(ghostSkillDir, 'SKILL.md'), '---\nname: ghost-disabled\n---\nnew', 'utf8')
+            await writeFile(disabledPath, '[]\n', 'utf8')
+            ctrl1.abort(new DOMException('cancel ghost', 'AbortError'))
+            return { ok: true, value: 'ghost-disabled' }
+          }
+          if (name === 'deleteSkill') await rm(ghostSkillDir, { recursive: true, force: true })
+          return { ok: true }
+        }),
+      }
+      await expect(createSkillInstaller({
+        workspaceDomain: () => ghostWs, configEditor: () => undefined, skills: () => undefined,
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome, residentGrants: () => undefined,
+      }).install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'ghost-disabled', '1.0.0'), kind: 'skill', name: 'ghost-disabled', digest: undefined },
+        scope: 'deployment', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, ctrl1.signal)).rejects.toMatchObject({ name: 'AbortError' })
+      expect(existsSync(ghostSkillDir)).toBe(false)
+      expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['ghost-disabled'])
+
+      // 3. Cancellation of local updateSkill restores prior row and disabled override.
+      const updDir = pathMod.join(skillsDir, 'upd-disabled')
+      await mkdir(updDir, { recursive: true })
+      await writeFile(pathMod.join(updDir, 'SKILL.md'), '---\nname: upd-disabled\n---\nold', 'utf8')
+      await writeFile(disabledPath, JSON.stringify(['upd-disabled'], null, 2) + '\n', 'utf8')
+      const updOps: Array<{ name: string; input: Record<string, unknown> }> = []
+      const ctrl2 = new AbortController()
+      const updWs = {
+        get: (kind: string, id: string) => (kind === 'skill' && id === 'upd-disabled'
+          ? { id, desc: ['old-d', 'old-d'], body: 'old-body', on: false }
+          : undefined),
+        act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+          updOps.push({ name, input })
+          if (updOps.length === 1) {
+            await writeFile(pathMod.join(updDir, 'SKILL.md'), '---\nname: upd-disabled\n---\nnew', 'utf8')
+            await writeFile(disabledPath, '[]\n', 'utf8')
+            ctrl2.abort(new DOMException('cancel update', 'AbortError'))
+          }
+          return { ok: true }
+        }),
+      }
+      await expect(createSkillInstaller({
+        workspaceDomain: () => updWs, configEditor: () => undefined, skills: () => undefined,
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome, residentGrants: () => undefined,
+      }).install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'upd-disabled', '1.0.0'), kind: 'skill', name: 'upd-disabled', digest: undefined },
+        scope: 'deployment', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, ctrl2.signal)).rejects.toMatchObject({ name: 'AbortError' })
+      expect(updOps.map(item => item.name)).toEqual(['updateSkill', 'updateSkill'])
+      expect(updOps[1]?.input).toEqual({ id: 'upd-disabled', patch: { desc: ['old-d', 'old-d'], body: 'old-body', on: false } })
+      expect(await readFile(pathMod.join(updDir, 'SKILL.md'), 'utf8')).toBe('---\nname: upd-disabled\n---\nold')
+      expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['upd-disabled'])
+
+      // 4. Standalone rollback override EACCES fails closed (removes active manifest, backs up original, reports unresolved state).
+      const fsPromises = await import('node:fs/promises')
+      const rbDir = pathMod.join(skillsDir, 'rb-eacces')
+      const rbPath = pathMod.join(rbDir, 'SKILL.md')
+      await mkdir(rbDir, { recursive: true })
+      await writeFile(rbPath, '---\nname: rb-eacces\n---\norig', 'utf8')
+      await writeFile(disabledPath, JSON.stringify(['rb-eacces'], null, 2) + '\n', 'utf8')
+      await fsPromises.chmod(disabledPath, 0o000).catch(() => undefined)
+      const chmodEnforced = await readFile(disabledPath, 'utf8').then(() => false, () => true)
+      await fsPromises.chmod(disabledPath, 0o600).catch(() => undefined)
+      if (chmodEnforced) {
+        const rbInst = createSkillInstaller({
+          workspaceDomain: () => undefined, configEditor: () => undefined, skills: () => undefined,
+          emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+          orsusHome: () => tmpHome,
+          residentGrants: () => ({
+            resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+            grantPlugins: async () => undefined,
+            grantMcpServer: async () => undefined,
+            grantSkill: async () => {
+              await fsPromises.chmod(disabledPath, 0o000)
+              throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' })
+            },
+          }),
+        })
+        try {
+          await expect(rbInst.install({
+            entry: { ...ENTRY, id: capabilityEntryId('skill', 'rb-eacces', '1.0.0'), kind: 'skill', name: 'rb-eacces', digest: undefined },
+            scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+          }, new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+            typeof error === 'object' && error !== null
+            && 'code' in error && error.code === 'CAPABILITY_INSTALL_FAILED'
+            && error instanceof Error && /rb-eacces/.test(error.message) && /unresolved/.test(error.message)
+          ))
+        } finally {
+          await fsPromises.chmod(disabledPath, 0o600).catch(() => undefined)
+        }
+        expect(existsSync(rbPath)).toBe(false)
+        const holdFiles = await readdir(pathMod.join(tmpHome, '.skills-trash-staging'))
+        expect(holdFiles.some(name => name.startsWith('.rollback-unrestored-rb-eacces-'))).toBe(true)
+      }
+    } finally {
+      await rm(tmpHome, { recursive: true, force: true })
+    }
+  })
 })

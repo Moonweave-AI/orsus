@@ -13,7 +13,7 @@ import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import {
   inspectInternetExtension, normalizeSkillMarkdown, parseMcpServersPayload, sanitizeServerName,
 } from '../src/index.ts'
-import { readDisabledSkillOverrideState } from '../src/skills.ts'
+import { readDisabledSkillOverrideState, readDisabledSkillOverrides } from '../src/skills.ts'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -511,32 +511,40 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     await expect(readFile(marker, 'utf8')).rejects.toThrow()
   })
 
-  it('normalizes dotted and truncated MCP names idempotently and records per-item prior state without duplicate receipts (Q02-07)', async () => {
-    for (const raw of ['mcp.example.com', 'weather.mcp', 'io.example/mcp-server-mcp-weather', `${'a'.repeat(28)}-mcp-extra`]) {
+  it('normalizes dotted, scoped, and truncated MCP names idempotently and restores full prior state on rollback or partial failure (Q02-07, Q02-R9-MCP-NAME-FALLBACK, Q02-R9-MIXED-INSTALL-PARTIAL-COMMIT)', async () => {
+    for (const raw of [
+      'mcp.example.com', 'weather.mcp', 'io.example/mcp-server-mcp-weather',
+      `${'a'.repeat(28)}-mcp-extra`, '@scope/mcp.-server', '@mcp/mcp.-server',
+    ]) {
       const once = sanitizeServerName(raw)
       expect(sanitizeServerName(once)).toBe(once)
     }
     expect(sanitizeServerName('mcp.example.com')).toBe('example-com')
     expect(sanitizeServerName('weather.mcp')).toBe('weather')
     expect(sanitizeServerName(`${'a'.repeat(28)}-mcp-extra`)).toBe('a'.repeat(28))
+    expect(sanitizeServerName('@scope/mcp.-server')).toBe('scope')
+    expect(sanitizeServerName('@mcp/mcp.-server')).toBe('mcp')
+    expect(sanitizeServerName('---')).toBe('server')
 
     const tempHome = await mkdtemp(join(tmpdir(), 'ext-r8-prior-'))
     tempDirs.push(tempHome)
     process.env.ORSUS_HOME = tempHome
-    const host = await setup({ withResidents: true })
+    const host = await setup()
     hosts.push(host)
     await host.ctx.plugin(SkillRegistry)
     const admin = host.human(host.owner)
 
-    // Pre-seed one registered connector, one registered skill, and one unregistered skill dir with existing SKILL.md.
+    // Pre-seed one registered connector, one disabled skill, one trashed skill, and one unregistered skill dir.
     await host.act('installPlugin', { id: EntityId('mcp:existing-sec'), target: 'https://existing.example/mcp', transport: 'streamable-http' }, admin)
-    await host.act('createSkill', { name: 'existing-row', desc: ['d', 'd'], body: 'row-body', on: true }, admin)
+    await host.act('createSkill', { name: 'existing-row', desc: ['d', 'd'], body: 'row-body', on: false }, admin)
+    await host.act('createSkill', { name: 'trashed-row', desc: ['t', 't'], body: 'trash-body', on: true }, admin)
+    await host.act('deleteSkill', { id: EntityId('trashed-row') }, admin)
     const unregDir = join(tempHome, 'skills', 'unreg-dir')
     await mkdir(join(unregDir, 'references'), { recursive: true })
     await writeFile(join(unregDir, 'SKILL.md'), '---\nname: unreg-dir\ndescription: Old\n---\n\nold-body\n', 'utf8')
     await writeFile(join(unregDir, 'references', 'keep.md'), 'keep', 'utf8')
 
-    // Local Claude plugin bundle containing new + pre-existing connectors (including duplicate normalized names) and skills.
+    // Local Claude plugin bundle containing new + pre-existing connectors (incl. duplicate normalized names) and skills.
     const kitRoot = await mkdtemp(join(tmpdir(), 'ext-r8-kit-'))
     tempDirs.push(kitRoot)
     await mkdir(join(kitRoot, '.claude-plugin'), { recursive: true })
@@ -545,22 +553,29 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
       mcpServers: {
         weather: { url: 'https://weather.example/mcp' },
         'mcp.weather': { url: 'https://weather.example/mcp' },
-        'existing-sec': { url: 'https://existing.example/mcp' },
+        'existing-sec': { url: 'https://replaced.example/mcp' },
       },
     }))
-    for (const [slug, desc] of [['new-skill', 'New'], ['existing-row', 'Updated'], ['unreg-dir', 'Updated Unreg']] as const) {
+    for (const [slug, desc] of [
+      ['new-skill', 'New'],
+      ['existing-row', 'Updated'],
+      ['trashed-row', 'Resurrected'],
+      ['unreg-dir', 'Updated Unreg'],
+    ] as const) {
       await mkdir(join(kitRoot, 'skills', slug), { recursive: true })
       await writeFile(join(kitRoot, 'skills', slug, 'SKILL.md'), `---\nname: ${slug}\ndescription: ${desc}\n---\n\n${slug} body\n`, 'utf8')
     }
 
     const installed = await host.act('installExtensionFromSource', { source: kitRoot, grantAgents: false }, admin)
     expect(installed.ok).toBe(true)
+    if (!installed.ok) throw new Error('expected installExtensionFromSource to succeed')
     const value = installed.value as {
+      rollbackToken?: string
       installedMcpServers: Array<{ id: string; existedBefore?: boolean }>
       installedSkills: Array<{
         id: string
         existedBefore?: boolean
-        prior?: { rowExisted: boolean; dirExisted: boolean; hadSkillMd: boolean; priorSkillText?: string }
+        prior?: { rowExisted: boolean; rowState?: string; dirExisted: boolean; hadSkillMd: boolean; priorSkillText?: string }
       }>
     }
     expect(value.installedMcpServers.map(item => [item.id, item.existedBefore])).toEqual([
@@ -569,35 +584,75 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     ])
     expect(value.installedSkills.find(item => item.id === 'new-skill')).toMatchObject({
       existedBefore: false,
-      prior: { rowExisted: false, dirExisted: false, hadSkillMd: false },
+      prior: { rowExisted: false, rowState: 'absent', dirExisted: false, hadSkillMd: false },
     })
     expect(value.installedSkills.find(item => item.id === 'existing-row')).toMatchObject({
       existedBefore: true,
-      prior: { rowExisted: true, dirExisted: true, hadSkillMd: true },
+      prior: { rowExisted: true, rowState: 'active', dirExisted: true, hadSkillMd: true },
+    })
+    expect(value.installedSkills.find(item => item.id === 'trashed-row')).toMatchObject({
+      existedBefore: false,
+      prior: { rowExisted: true, rowState: 'trashed' },
     })
     expect(value.installedSkills.find(item => item.id === 'unreg-dir')?.prior).toMatchObject({
       rowExisted: false,
+      rowState: 'absent',
       dirExisted: true,
       hadSkillMd: true,
       priorSkillText: '---\nname: unreg-dir\ndescription: Old\n---\n\nold-body\n',
     })
 
-    // Non-ENOENT stat failure (ENOTDIR via file at skills/) must fail closed instead of treating .disabled.json as absent.
+    // Invoking the registered rollbackToken restores replaced connector, disabled skill, trashed row, and deletes new row.
+    expect(typeof value.rollbackToken).toBe('string')
+    const rollbacks = (globalThis as Record<PropertyKey, unknown>)[Symbol.for('orsus.extensionInstall.rollbacks')] as
+      Map<string, () => Promise<readonly { id: string; error: string }[]>>
+    const undoFn = rollbacks.get(value.rollbackToken!)!
+    rollbacks.delete(value.rollbackToken!)
+    expect(await undoFn()).toEqual([])
+    expect(host.domain.get('skill', EntityId('new-skill'), admin)).toBeUndefined()
+    expect(host.domain.get('skill', EntityId('existing-row'), admin)).toMatchObject({ on: false, body: 'row-body' })
+    expect(host.domain.get('skill', EntityId('trashed-row'), admin)).toMatchObject({ trashed: true })
+    expect(await readFile(join(unregDir, 'SKILL.md'), 'utf8')).toBe('---\nname: unreg-dir\ndescription: Old\n---\n\nold-body\n')
+    expect(JSON.parse(await readFile(join(tempHome, 'skills', '.disabled.json'), 'utf8'))).toContain('existing-row')
+
+    // Repeating the same install after rollback must still see new-skill absent and trashed-row trashed (not active!).
+    const second = await host.act('installExtensionFromSource', { source: kitRoot, grantAgents: false }, admin)
+    expect(second.ok).toBe(true)
+    if (!second.ok) throw new Error('expected second install to succeed')
+    const secondVal = second.value as {
+      rollbackToken?: string
+      installedSkills: Array<{ id: string; existedBefore?: boolean; prior?: { rowState?: string } }>
+    }
+    expect(secondVal.installedSkills.find(item => item.id === 'trashed-row')).toMatchObject({
+      existedBefore: false,
+      prior: { rowState: 'trashed' },
+    })
+    const undoSecond = rollbacks.get(secondVal.rollbackToken!)!
+    rollbacks.delete(secondVal.rollbackToken!)
+    expect(await undoSecond()).toEqual([])
+    expect(host.domain.get('skill', EntityId('trashed-row'), admin)).toMatchObject({ trashed: true })
+
+    // Non-ENOENT stat failure (ENOTDIR via file at skills/) must fail closed BEFORE mutating MCP connectors or skills.
     const badHome = await mkdtemp(join(tmpdir(), 'ext-r8-enotdir-'))
     tempDirs.push(badHome)
     await expect(readDisabledSkillOverrideState(badHome)).resolves.toEqual({ existed: false, slugs: new Set() })
+    expect(readDisabledSkillOverrides(badHome)).toEqual(new Set())
     await writeFile(join(badHome, 'skills'), 'not-a-directory', 'utf8')
     await expect(readDisabledSkillOverrideState(badHome)).rejects.toMatchObject({ code: 'ENOTDIR' })
+    expect(() => readDisabledSkillOverrides(badHome)).toThrow(/ENOTDIR/)
     process.env.ORSUS_HOME = badHome
-    const badHost = await setup({ withResidents: true })
+    const badHost = await setup()
     hosts.push(badHost)
     const badKit = await mkdtemp(join(tmpdir(), 'ext-r8-enotdir-kit-'))
     tempDirs.push(badKit)
     await mkdir(join(badKit, '.claude-plugin'), { recursive: true })
     await writeFile(join(badKit, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'bad-kit', version: '1.0.0' }))
+    await writeFile(join(badKit, '.mcp.json'), JSON.stringify({ mcpServers: { 'should-not-install': { url: 'https://x.example/mcp' } } }))
     await mkdir(join(badKit, 'skills', 's1'), { recursive: true })
     await writeFile(join(badKit, 'skills', 's1', 'SKILL.md'), '---\nname: s1\ndescription: D\n---\n\nbody\n', 'utf8')
-    await expect(badHost.act('installExtensionFromSource', { source: badKit, grantAgents: false }, badHost.human(badHost.owner)))
+    const badAdmin = badHost.human(badHost.owner)
+    await expect(badHost.act('installExtensionFromSource', { source: badKit, grantAgents: false }, badAdmin))
       .rejects.toMatchObject({ code: 'ENOTDIR' })
+    expect(badHost.domain.get('plugin', EntityId('mcp:should-not-install'), badAdmin)).toBeUndefined()
   })
 })

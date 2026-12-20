@@ -249,11 +249,55 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
       // Tampering with only a bundled reference file causes readResource to withhold bytes AND invalidate cache.
       await writeFile(join(skillDir, 'references', 'note.md'), 'tampered-v2', 'utf8')
       expect(await ctx.skills.readResource('acme-tool', 'references/note.md')).toBeUndefined()
-      expect(changeCount).toBeGreaterThanOrEqual(1)
+      expect(changeCount).toBe(1)
       const afterTamper = await ctx.skills.snapshot()
       expect(afterTamper.complete).toBe(true)
       expect(afterTamper.skills).toEqual([])
       expect((await ctx.skills.pendingReviews()).find(entry => entry.name === 'acme-tool')?.state).toBe('changed')
+
+      // Withheld body lookup (get) also emits exactly one skills/change event (NOTE-Q02-R9-DUPLICATE-WITHHELD-NOTIFICATION).
+      const [changed] = await ctx.skills.pendingReviews()
+      await ctx.skills.review({ action: 'approve', name: 'acme-tool', digest: changed!.publication.digest })
+      expect((await ctx.skills.get('acme-tool'))?.name).toBe('acme-tool')
+      let getChanges = 0
+      ctx.on('skills/change', () => { getChanges += 1 })
+      await writeFile(join(skillDir, 'references', 'note.md'), 'tampered-v3', 'utf8')
+      expect(await ctx.skills.get('acme-tool')).toBeUndefined()
+      expect(getChanges).toBe(1)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('ignores stat failures on excluded symlinks without marking discovery incomplete (Q02-R9-IGNORED-SYMLINK-INCOMPLETE)', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'skill-r9-ignored-sym-'))
+    tempDirs.push(home)
+    const dshHome = join(home, '.orsus')
+    const skillsDir = join(dshHome, 'skills')
+    const betaDir = join(skillsDir, 'beta')
+    await mkdir(betaDir, { recursive: true })
+    await writeFile(join(betaDir, 'SKILL.md'), '---\nname: beta\ndescription: Beta\n---\n\nBeta body\n', 'utf8')
+    const ignoredNames = ['.disabled', '.skills-trash-staging', '.trash-tmp-ignored']
+    for (const ignored of ignoredNames) {
+      await symlink(join(home, `missing-${ignored}`), join(skillsDir, ignored))
+    }
+
+    let ignoredStatCalls = 0
+    fsHook.failStat = (target) => {
+      if (ignoredNames.some(name => target.endsWith(`/${name}`))) {
+        ignoredStatCalls += 1
+        return Object.assign(new Error('EACCES: ignored symlink'), { code: 'EACCES' })
+      }
+      return undefined
+    }
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    try {
+      const snap = await ctx.skills.snapshot()
+      expect(snap.complete).toBe(true)
+      expect(snap.skills.map(item => item.name)).toEqual(['beta'])
+      expect(ignoredStatCalls).toBe(0)
     } finally {
       await ctx.fiber.dispose()
     }
