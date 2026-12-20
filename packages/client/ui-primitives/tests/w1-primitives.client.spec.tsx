@@ -247,6 +247,10 @@ describe('P1-16: PersonAvatar, AvatarStack, localized InlineProperty, and Person
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Assignee' }))
+    const portal = document.querySelector('[data-popover-portal]')
+    expect(portal?.getAttribute('role')).toBe('presentation')
+    expect(portal?.getAttribute('aria-label')).toBeNull()
+    expect(screen.getByRole('listbox', { name: 'Assignee' })).toBeTruthy()
     expect(screen.getByText('People')).toBeTruthy()
     expect(screen.getByText('Agents')).toBeTruthy()
     expect(screen.getByText('Agent')).toBeTruthy()

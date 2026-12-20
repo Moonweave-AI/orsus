@@ -365,6 +365,7 @@ export function apply(ctx: ClientContext): void {
     })
     hashHooks.applyPending = hashRouting.applyPending
     return () => {
+      hashHooks.applyPending = undefined
       hashRouting.dispose()
       stopReset()
       disposePeekBodies()

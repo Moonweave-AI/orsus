@@ -136,6 +136,7 @@ export function attachHashRouting(options: {
       }
     },
     dispose: () => {
+      pendingHashPanel = undefined
       unsubscribe()
       window.removeEventListener('hashchange', onHashOrPop)
       window.removeEventListener('popstate', onHashOrPop)

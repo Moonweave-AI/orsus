@@ -294,7 +294,6 @@ export function PersonPicker(props: PersonPickerProps): ReactNode {
         matchWidth={matchWidth && trigger === undefined}
         width={width}
         role="presentation"
-        label={ariaLabel}
       >
         <MenuSurface compact>
           {searchable && (
