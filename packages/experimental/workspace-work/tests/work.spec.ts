@@ -511,8 +511,14 @@ describe('stream and isolation', () => {
       ok(await act('updateProject', { id: projId, patch: { goalId: 'g1' } }))
       expect(goalState.get('g1')?.projects).toEqual([projId])
 
-      const scId = (ok(await act('createSchedule', { title: 'Nightly', every: 'Daily', project: projId })).value as { id: string }).id
-      const auId = (ok(await act('createAutomation', { title: 'Auto', trigger: 'On PR', project: projId })).value as { id: string }).id
+      await new Changes(host.workDomain)
+        .put('schedule', ACCESS.schedule, undefined, {
+          id: 'sc-proj-1', spaceId: host.space.id, title: 'Nightly', owner: host.owner, every: 'Daily', project: projId, paused: false, rev: 1,
+        })
+        .put('automation', ACCESS.automation, undefined, {
+          id: 'au-proj-1', spaceId: host.space.id, title: 'Auto', owner: host.owner, trigger: 'On PR', project: projId, on: true, rev: 1,
+        })
+        .apply(null)
       ok(await act('createMilestone', { project: projId, title: 'M1', at: 10 }))
 
       const blocked = await act('deleteProject', { id: projId })
@@ -521,8 +527,8 @@ describe('stream and isolation', () => {
         expect(blocked.bindings.map(b => b.kind).sort()).toEqual(['automation', 'goal', 'schedule'])
       }
       ok(await act('deleteProject', { id: projId }, actor, true))
-      expect(get('schedule', scId)).toMatchObject({ paused: true, pausedBy: 'project' })
-      expect(get('automation', auId)).toMatchObject({ on: false, pausedBy: 'project' })
+      expect(ACCESS.schedule.get(host.workDomain, host.space.id, 'sc-proj-1')).toMatchObject({ paused: true, pausedBy: 'project' })
+      expect(ACCESS.automation.get(host.workDomain, host.space.id, 'au-proj-1')).toMatchObject({ on: false, pausedBy: 'project' })
       expect(goalState.get('g1')?.projects).toEqual([])
       const secondId = ok(await act('createProject', { name: 'CrashCheck' })).value as string
       disposeGoalKind()

@@ -188,7 +188,7 @@ export function discoverPackageDependencyScope(
     if (pkg !== undefined && pkg.manifestPath.startsWith('packages/client/')) {
       violations.push(`clientFaceExclude cannot exempt packages/client package ${name}`)
     } else if (pkg !== undefined && !hasClientDeclaration(pkg.manifest.orsus)) {
-      violations.push(`clientFaceExclude names ${name}, which declares no dsh.client entry`)
+      violations.push(`clientFaceExclude names ${name}, which declares no orsus.client entry`)
     }
   }
 

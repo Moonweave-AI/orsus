@@ -56,11 +56,11 @@ describe('verify-u0-ownership', () => {
     expect(result.staleAllowlist).toEqual([])
   })
 
-  it('passes on the live repository with the exact shrinking baseline allowlist', () => {
+  it('passes on the live repository with an empty baseline allowlist', () => {
     const result = checkU0Ownership(REPO_ROOT)
     expect(result.violations).toEqual([])
     expect(result.staleAllowlist).toEqual([])
-    expect(result.matchedAllowlist.length).toBeGreaterThan(0)
+    expect(result.matchedAllowlist).toEqual([])
   })
 
   it('U0-G01 rejects duplicate package names and duplicate service providers', () => {
@@ -145,12 +145,48 @@ describe('verify-u0-ownership', () => {
     const root = makeTempRepo({
       ...baseRepo(),
       'packages/experimental/consumer/src/index.ts': "import '@moonweaveai/orsus-experimental-memory-sqlite'\n",
-      'packages/experimental/workspace-work/src/automations.ts': 'export {}\n',
+      'packages/experimental/workspace-work/src/automations.ts': 'export const run = (metaByRule: Map<string, string>, id: string) => metaByRule.delete(id)\n',
     })
     const result = checkU0Ownership(root, { allowlist: [] })
     const g06 = result.violations.filter(v => v.rule === 'U0-G06').map(v => v.key)
     expect(g06).toContain('retired-engine-ref:packages/experimental/consumer/src/index.ts')
-    expect(g06).toContain('duplicate-writer:packages/experimental/workspace-work/src/automations.ts')
+    expect(g06).not.toContain('duplicate-writer:packages/experimental/workspace-work/src/automations.ts')
+
+    const dirtyAutomations = [
+      'const x = new Changes(domain)\n',
+      'const y = localPlan()\n',
+      'const z = ACCESS.schedule\n',
+      'table.put(k, v)\n',
+      'other.delete(k)\n',
+    ]
+    for (const snippet of dirtyAutomations) {
+      const bad = makeTempRepo({
+        ...baseRepo(),
+        'packages/experimental/workspace-work/src/automations.ts': snippet,
+      })
+      const badResult = checkU0Ownership(bad, { allowlist: [] })
+      expect(badResult.violations.map(v => v.key))
+        .toContain('duplicate-writer:packages/experimental/workspace-work/src/automations.ts')
+    }
+
+    const badLegacy = makeTempRepo({
+      ...baseRepo(),
+      'packages/experimental/automations/src/legacy.ts': 'export const write = (m: Map<string, string>) => m.set("a", "b")\n',
+      'packages/experimental/workspace-comms/src/swarm-history.ts': 'export const sql = "INSERT INTO messages VALUES (1)"\n',
+    })
+    const badLegacyG06 = checkU0Ownership(badLegacy, { allowlist: [] })
+      .violations.filter(v => v.rule === 'U0-G06').map(v => v.key)
+    expect(badLegacyG06).toContain('duplicate-writer:packages/experimental/automations/src/legacy.ts')
+    expect(badLegacyG06).toContain('duplicate-writer:packages/experimental/workspace-comms/src/swarm-history.ts')
+
+    const cleanGuards = makeTempRepo({
+      ...baseRepo(),
+      'packages/experimental/automations/src/legacy.ts': '// cache.set("x", 1) never runs\nexport const adapt = () => ({})\n',
+      'packages/experimental/workspace-comms/src/swarm-history.ts': 'export const read = () => "SELECT id FROM messages"\n',
+    })
+    const cleanG06 = checkU0Ownership(cleanGuards, { allowlist: [] })
+      .violations.filter(v => v.rule === 'U0-G06').map(v => v.key)
+    expect(cleanG06).toEqual([])
   })
 
   it('U0-G07 rejects unmanaged standalone package-lock.json services', () => {

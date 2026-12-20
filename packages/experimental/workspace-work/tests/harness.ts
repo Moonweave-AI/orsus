@@ -8,6 +8,122 @@ import * as domainPlugin from '@moonweaveai/orsus-experimental-workspace-domain'
 import type { HumanInboxItem, InboxChangeListener, NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { ActResult, WorkspaceActor, WorkspaceChange } from '@moonweaveai/orsus-experimental-workspace-domain'
 import * as work from '../src/index.ts'
+import type { AutomationsServicePort, HostAutomationRuleView, HostAutomationRun } from '../src/automations.ts'
+import type { WorkDomain } from '../src/kernel.ts'
+
+/** Options controlling optional Host services mounted by {@link setup}. */
+export interface SetupOptions {
+  /** Mount the default in-memory `ctx.automations` bridge stub (defaults to `true`). */
+  readonly automations?: boolean
+}
+
+function createMemoryAutomations(): AutomationsServicePort {
+  const rules = new Map<string, HostAutomationRuleView>()
+  const runsList: HostAutomationRun[] = []
+  const runListeners = new Set<(change: { readonly runId: string; readonly ruleId: string }) => void>()
+  let ruleSeq = 0
+  let runSeq = 0
+  const requireRule = (id: string): HostAutomationRuleView => {
+    const rule = rules.get(id)
+    if (rule === undefined) throw new Error(`rule ${id} not found`)
+    return rule
+  }
+  return {
+    create(input) {
+      ruleSeq += 1
+      const id = `rule-${ruleSeq}`
+      const now = Date.now()
+      const rule: HostAutomationRuleView = {
+        id,
+        scopePage: input.scopePage,
+        authorizer: input.authorizer,
+        name: input.name,
+        trigger: input.trigger,
+        conditions: input.conditions ?? { kind: 'all', of: [] },
+        actions: [...input.actions],
+        enabled: input.enabled ?? false,
+        revision: 1,
+        ...(input.overlap === undefined ? {} : { overlap: input.overlap }),
+        createdAt: now,
+        updatedAt: now,
+      }
+      rules.set(id, rule)
+      return Promise.resolve(rule)
+    },
+    update(id, patch) {
+      const before = requireRule(id)
+      const next: HostAutomationRuleView = {
+        ...before,
+        ...(patch.name === undefined ? {} : { name: patch.name }),
+        ...(patch.trigger === undefined ? {} : { trigger: patch.trigger }),
+        ...(patch.conditions === undefined ? {} : { conditions: patch.conditions }),
+        ...(patch.actions === undefined ? {} : { actions: [...patch.actions] }),
+        ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
+        ...(patch.overlap === undefined ? {} : { overlap: patch.overlap }),
+        revision: before.revision + 1,
+        updatedAt: Date.now(),
+      }
+      rules.set(id, next)
+      return Promise.resolve(next)
+    },
+    remove(id) {
+      rules.delete(id)
+      return Promise.resolve()
+    },
+    get: id => rules.get(id),
+    list: scopePage => [...rules.values()].filter(rule => scopePage === undefined || rule.scopePage === scopePage),
+    previewRunNow(id) {
+      const rule = requireRule(id)
+      return {
+        revision: rule.revision,
+        wouldRun: rule.actions.map(action => typeof action['kind'] === 'string' ? action['kind'] : 'action'),
+        needsApproval: false,
+        disabled: !rule.enabled,
+      }
+    },
+    runNow(id, editor) {
+      const rule = requireRule(id)
+      runSeq += 1
+      const startedAt = Date.now()
+      const run: HostAutomationRun = {
+        id: `run-${runSeq}`,
+        ruleId: id,
+        ruleRevision: rule.revision,
+        eventId: `manual-${runSeq}`,
+        eventKind: typeof rule.trigger['kind'] === 'string' ? rule.trigger['kind'] : 'webhook',
+        startedAt,
+        finishedAt: startedAt,
+        outcome: 'succeeded',
+        manualBy: editor.principal,
+        receipts: rule.actions.map((action, index) => ({
+          index,
+          kind: typeof action['kind'] === 'string' ? action['kind'] : 'action',
+          status: 'done',
+        })),
+      }
+      runsList.unshift(run)
+      for (const listener of runListeners) listener({ runId: run.id, ruleId: id })
+      return Promise.resolve(run)
+    },
+    test(id, event) {
+      const rule = requireRule(id)
+      return {
+        matched: rule.trigger['kind'] === event.kind,
+        conditionsPassed: true,
+        wouldRun: rule.actions.map(action => typeof action['kind'] === 'string' ? action['kind'] : 'action'),
+        needsApproval: false,
+      }
+    },
+    runs(query) {
+      const filtered = runsList.filter(run => query?.ruleId === undefined || run.ruleId === query.ruleId)
+      return query?.limit === undefined ? filtered : filtered.slice(0, query.limit)
+    },
+    onRun(listener) {
+      runListeners.add(listener)
+      return () => { runListeners.delete(listener) }
+    },
+  }
+}
 
 class FakeInbox {
   readonly items: HumanInboxItem[] = []
@@ -26,7 +142,7 @@ class FakeInbox {
 }
 
 /** Host, one Space with an owner, a member, and a guest, and a second Space. */
-export async function setup() {
+export async function setup(options: SetupOptions = {}) {
   vi.useFakeTimers({ toFake: ['Date'] })
   const ctx = new Context()
   await mountMemoryStorageDomain(ctx)
@@ -53,14 +169,29 @@ export async function setup() {
   ctx.provide('residents', { get: (id: string) => residents.get(id) } as never)
   ctx.provide('autonomyCaps', { capOf: () => undefined } as never)
   ctx.provide('verifiedSpaceMember', ((peer: { member?: unknown }) => peer.member) as never)
+  if (options.automations !== false) {
+    ctx.provide('automations' as never, createMemoryAutomations() as never)
+  }
   ctx.root.accessor('invocation', { get: () => undefined })
   await ctx.plugin(domainPlugin, domainPlugin.Config({ approvalTtlMinutes: 60, activityPageSize: 50, activityScanLimit: 500 }))
-  await ctx.plugin(work, work.Config({}))
+  let workDomain: WorkDomain | undefined
+  const openDomain = ctx.storageDomain.open.bind(ctx.storageDomain)
+  ctx.storageDomain.open = async (...args) => {
+    const opened = await openDomain(...args)
+    if (args[0].name === work.workDomainSpec.name) workDomain = opened
+    return opened
+  }
+  try {
+    await ctx.plugin(work, work.Config({}))
+  } finally {
+    ctx.storageDomain.open = openDomain
+  }
+  if (workDomain === undefined) throw new Error('workspace-work did not open its storage domain')
   const changes: WorkspaceChange[] = []
   ctx.workspaceDomain.watch(change => changes.push(change))
   const human = (principal: string, spaceId = space.id): WorkspaceActor => ({ kind: 'human', id: principal, spaceId })
   const agent = (id: string): WorkspaceActor => ({ kind: 'agent', id, spaceId: space.id })
-  return { ctx, domain: ctx.workspaceDomain, registry, space, owner, guest, other, stranger, inbox, changes, human, agent }
+  return { ctx, domain: ctx.workspaceDomain, workDomain, registry, space, owner, guest, other, stranger, inbox, changes, human, agent }
 }
 
 export type Host = Awaited<ReturnType<typeof setup>>

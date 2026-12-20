@@ -69,45 +69,52 @@ describe('runs, schedules, and automations', () => {
     }
   })
 
-  it('creates, updates, pauses, runs manually, deletes, and undoes schedules and automations', async () => {
+  it('creates, updates, pauses, runs manually, deletes, and undoes schedules and automations via ctx.automations', async () => {
     const h = await setup()
     try {
       const actor = h.human(h.owner)
-      const sc = await h.domain.act('createSchedule', { id: 'sc-1', title: 'Morning brief', every: 'Daily 09:00', notify: true, project: 'proj-1', instruction: 'Summarize status' }, actor)
+      const sc = await h.domain.act('createSchedule', { title: 'Morning brief', every: 'Daily 09:00', notify: true, project: 'proj-1', instruction: 'Summarize status' }, actor)
       expect(sc.ok).toBe(true)
-      expect((await h.domain.act('updateSchedule', { id: 'sc-1', patch: { title: 'Daily brief', overlap: 'skip', project: 'proj-2', instruction: 'Updated' } }, actor)).ok).toBe(true)
-      expect((await h.domain.act('runNow', { kind: 'schedule', id: 'sc-1', durationMs: 42 }, actor)).ok).toBe(true)
-      expect((await h.domain.act('setSchedulePaused', { id: 'sc-1', paused: true }, actor)).ok).toBe(true)
-      const pausedRun = await h.domain.act('runNow', { kind: 'schedule', id: 'sc-1' }, actor)
-      expect(pausedRun.ok).toBe(true)
-      const scHistory = h.domain.get('schedule', EntityId('sc-1'), actor)?.['history'] as { durationMs?: number }[]
+      const scId = sc.ok ? (sc.value as { id: string }).id : ''
+      expect((await h.domain.act('updateSchedule', { id: scId, patch: { title: 'Daily brief', overlap: 'skip', project: 'proj-2', instruction: 'Updated' } }, actor)).ok).toBe(true)
+      expect((await h.domain.act('runNow', { kind: 'schedule', id: scId }, actor)).ok).toBe(true)
+      const paused = await h.domain.act('setSchedulePaused', { id: scId, paused: true }, actor)
+      expect(paused.ok).toBe(true)
+      if (paused.ok) {
+        expect(h.domain.get('schedule', EntityId(scId), actor)?.['paused']).toBe(true)
+        expect((await h.domain.undo(paused.id, actor)).ok).toBe(true)
+        expect(h.domain.get('schedule', EntityId(scId), actor)?.['paused']).toBe(false)
+      }
+      expect((await h.domain.act('runNow', { kind: 'schedule', id: scId }, actor)).ok).toBe(true)
+      const scHistory = h.domain.get('schedule', EntityId(scId), actor)?.['history'] as { durationMs?: number }[]
+      expect(scHistory).toHaveLength(2)
       expect(scHistory[0]?.durationMs).toBe(0)
-      expect(scHistory[1]?.durationMs).toBe(42)
-      const scDel = await h.domain.act('deleteSchedule', { id: 'sc-1' }, actor)
-      expect(scDel.ok).toBe(true)
-      if (scDel.ok) expect((await h.domain.undo(scDel.id, actor)).ok).toBe(true)
+      expect((await h.domain.act('deleteSchedule', { id: scId }, actor)).ok).toBe(true)
+      expect(h.domain.get('schedule', EntityId(scId), actor)).toBeUndefined()
 
-      const au = await h.domain.act('createAutomation', { id: 'au-1', title: 'Triage alerts', trigger: 'On alert' }, actor)
+      const au = await h.domain.act('createAutomation', { title: 'Triage alerts', trigger: 'On alert' }, actor)
       expect(au.ok).toBe(true)
-      expect((await h.domain.act('updateAutomation', { id: 'au-1', patch: { trigger: 'On critical alert' } }, actor)).ok).toBe(true)
-      expect((await h.domain.act('runNow', { kind: 'automation', id: 'au-1', fail: true }, actor)).ok).toBe(true)
-      expect((await h.domain.act('setAutomationOn', { id: 'au-1', on: false }, actor)).ok).toBe(true)
-      expect((await h.domain.act('runNow', { kind: 'automation', id: 'au-1', durationMs: 15 }, actor)).ok).toBe(true)
-      const auHistory = h.domain.get('automation', EntityId('au-1'), actor)?.['history'] as { durationMs?: number }[]
-      expect(auHistory[0]?.durationMs).toBe(15)
-      const auDel = await h.domain.act('deleteAutomation', { id: 'au-1' }, actor)
-      expect(auDel.ok).toBe(true)
-      if (auDel.ok) expect((await h.domain.undo(auDel.id, actor)).ok).toBe(true)
+      const auId = au.ok ? (au.value as { id: string }).id : ''
+      expect((await h.domain.act('updateAutomation', { id: auId, patch: { trigger: 'On critical alert' } }, actor)).ok).toBe(true)
+      expect((await h.domain.act('runNow', { kind: 'automation', id: auId }, actor)).ok).toBe(true)
+      const disabled = await h.domain.act('setAutomationOn', { id: auId, on: false }, actor)
+      expect(disabled.ok).toBe(true)
+      if (disabled.ok) {
+        expect(h.domain.get('automation', EntityId(auId), actor)?.['on']).toBe(false)
+        expect((await h.domain.undo(disabled.id, actor)).ok).toBe(true)
+        expect(h.domain.get('automation', EntityId(auId), actor)?.['on']).toBe(true)
+      }
+      expect((await h.domain.act('runNow', { kind: 'automation', id: auId }, actor)).ok).toBe(true)
+      const auHistory = h.domain.get('automation', EntityId(auId), actor)?.['history'] as { durationMs?: number }[]
+      expect(auHistory).toHaveLength(2)
+      expect((await h.domain.act('deleteAutomation', { id: auId }, actor)).ok).toBe(true)
+      expect(h.domain.get('automation', EntityId(auId), actor)).toBeUndefined()
+
       expect(h.domain.query('run', {}, actor).items).toHaveLength(0)
-      expect(h.domain.query('schedule', {}, actor).items).toHaveLength(1)
-      expect(h.domain.query('automation', {}, actor).items).toHaveLength(1)
-      // Cover resume/enable, duplicate id errors, auto-id generation, and run with optional fields.
-      expect((await h.domain.act('setSchedulePaused', { id: 'sc-1', paused: false }, actor)).ok).toBe(true)
-      expect((await h.domain.act('setAutomationOn', { id: 'au-1', on: true }, actor)).ok).toBe(true)
-      expect((await h.domain.act('createSchedule', { id: 'sc-1', title: 'Dup', every: 'Daily' }, actor)).ok).toBe(false)
-      expect((await h.domain.act('createAutomation', { id: 'au-1', title: 'Dup', trigger: 'On' }, actor)).ok).toBe(false)
       expect((await h.domain.act('createSchedule', { title: 'Auto SC', every: 'Weekly', agent: 'scout', note: 'n' }, actor)).ok).toBe(true)
       expect((await h.domain.act('createAutomation', { title: 'Auto AU', trigger: 'Event', agent: 'scout', note: 'n' }, actor)).ok).toBe(true)
+      expect(h.domain.query('schedule', {}, actor).items).toHaveLength(1)
+      expect(h.domain.query('automation', {}, actor).items).toHaveLength(1)
       const autoRun = await h.domain.act('startRun', { agent: 'scout', title: 'Auto run', day: 20000, start: 600, dur: 45 }, actor)
       expect(autoRun.ok).toBe(true)
       expect(h.domain.query('run', {}, actor).items).toHaveLength(1)
@@ -129,8 +136,39 @@ describe('runs, schedules, and automations', () => {
     }
   })
 
+  it('fails closed on every schedule and automation action when ctx.automations is unmounted', async () => {
+    const h = await setup({ automations: false })
+    try {
+      const actor = h.human(h.owner)
+      expect(h.domain.query('schedule', {}, actor)).toEqual({ items: [], nextCursor: null })
+      expect(h.domain.query('automation', {}, actor)).toEqual({ items: [], nextCursor: null })
+      expect(h.domain.get('schedule', EntityId('sc-1'), actor)).toBeUndefined()
+      expect(h.domain.get('automation', EntityId('au-1'), actor)).toBeUndefined()
+      const calls: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+        ['createSchedule', { title: 'Morning', every: 'Daily 09:00' }],
+        ['updateSchedule', { id: 'sc-1', patch: { title: 'Renamed' } }],
+        ['setSchedulePaused', { id: 'sc-1', paused: true }],
+        ['deleteSchedule', { id: 'sc-1' }],
+        ['createAutomation', { title: 'Alert', trigger: 'webhook:alert' }],
+        ['updateAutomation', { id: 'au-1', patch: { title: 'Renamed' } }],
+        ['setAutomationOn', { id: 'au-1', on: false }],
+        ['deleteAutomation', { id: 'au-1' }],
+        ['runNow', { kind: 'schedule', id: 'sc-1' }],
+        ['testAutomation', { id: 'au-1' }],
+      ]
+      for (const [action, input] of calls) {
+        expect(await h.domain.act(action, input, actor))
+          .toMatchObject({ ok: false, reason: { key: 'automation.engine-unavailable' } })
+      }
+      expect(ACCESS.schedule.rows(h.workDomain)).toEqual([])
+      expect(ACCESS.automation.rows(h.workDomain)).toEqual([])
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
+
   it('bridges schedules and automations to live ctx.automations with onRun SSE announcements and testAutomation', async () => {
-    const h = await setup()
+    const h = await setup({ automations: false })
     try {
       const actor = h.human(h.owner)
       const rules = new Map<string, {
@@ -863,32 +901,39 @@ describe('runs, schedules, and automations', () => {
 
       // createSchedule / updateSchedule / createAutomation / updateAutomation sanitize opaque & UUID-prefixed titles.
       const scCreated = await h.domain.act('createSchedule', {
-        id: 'sc-clean-1', title: `${residentUuid}: 早报汇总`, owner: residentUuid, every: 'Daily 09:00',
+        title: `${residentUuid}: 早报汇总`, owner: residentUuid, every: 'Daily 09:00',
       }, actor)
       expect(scCreated.ok).toBe(true)
-      expect(h.domain.get('schedule', EntityId('sc-clean-1'), actor)?.['title']).toBe('Scout: 早报汇总')
+      const scCleanId = scCreated.ok ? (scCreated.value as { id: string }).id : ''
+      expect(h.domain.get('schedule', EntityId(scCleanId), actor)?.['title']).toBe('Scout: 早报汇总')
 
       const scUpdated = await h.domain.act('updateSchedule', {
-        id: 'sc-clean-1', patch: { title: 'run_8899aabb' },
+        id: scCleanId, patch: { title: 'run_8899aabb' },
       }, actor)
       expect(scUpdated.ok).toBe(true)
-      expect(h.domain.get('schedule', EntityId('sc-clean-1'), actor)?.['title']).toBe('Scout: run')
+      expect(h.domain.get('schedule', EntityId(scCleanId), actor)?.['title']).toBe('Scout: run')
 
       const auCreated = await h.domain.act('createAutomation', {
-        id: 'au-clean-1', title: 'ses_abc12345', owner: residentUuid, trigger: 'webhook:deploy',
+        title: 'ses_abc12345', owner: residentUuid, trigger: 'webhook:deploy',
       }, actor)
       expect(auCreated.ok).toBe(true)
-      expect(h.domain.get('automation', EntityId('au-clean-1'), actor)?.['title']).toBe('Scout: run')
+      const auCleanId = auCreated.ok ? (auCreated.value as { id: string }).id : ''
+      expect(h.domain.get('automation', EntityId(auCleanId), actor)?.['title']).toBe('Scout: run')
 
       const auUpdated = await h.domain.act('updateAutomation', {
-        id: 'au-clean-1', patch: { title: `${residentUuid}: 告警分流` },
+        id: auCleanId, patch: { title: `${residentUuid}: 告警分流` },
       }, actor)
       expect(auUpdated.ok).toBe(true)
-      expect(h.domain.get('automation', EntityId('au-clean-1'), actor)?.['title']).toBe('Scout: 告警分流')
+      expect(h.domain.get('automation', EntityId(auCleanId), actor)?.['title']).toBe('Scout: 告警分流')
 
-      // createBlock linked to an automation with an opaque title inherits the clean automation title.
+      // createBlock linked to a stored automation row with an opaque input inherits the clean automation title.
+      await new Changes(h.workDomain)
+        .put('automation', ACCESS.automation, undefined, {
+          id: 'au-clean-legacy', spaceId: h.space.id, title: 'Scout: 告警分流', owner: residentUuid, trigger: 'webhook:deploy', on: true, rev: 1,
+        })
+        .apply(null)
       const blkLinkedAuto = await h.domain.act('createBlock', {
-        title: 'run_opaque_auto_1', day: 20001, from: 11, to: 12, who: residentUuid, kind: 'run', run: 'au-clean-1',
+        title: 'run_opaque_auto_1', day: 20001, from: 11, to: 12, who: residentUuid, kind: 'run', run: 'au-clean-legacy',
       }, actor)
       expect(blkLinkedAuto.ok).toBe(true)
       const blkAutoId = blkLinkedAuto.ok ? (blkLinkedAuto.value as string) : ''
@@ -926,9 +971,21 @@ describe('runs, schedules, and automations', () => {
           get: (id: string) => (id === residentUuid ? { name: 'Scout' } : undefined),
         } as never)
 
-        await healCtx.plugin({ name: 'workspace-work-auto-heal', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
+        let healedDomain: typeof seedDomain | undefined
+        const openHealDomain = healCtx.storageDomain.open.bind(healCtx.storageDomain)
+        healCtx.storageDomain.open = async (...args) => {
+          const opened = await openHealDomain(...args)
+          if (args[0].name === workDomainSpec.name) healedDomain = opened
+          return opened
+        }
+        try {
+          await healCtx.plugin({ name: 'workspace-work-auto-heal', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
+        } finally {
+          healCtx.storageDomain.open = openHealDomain
+        }
         const viewer = { kind: 'human' as const, id: 'owner-1', spaceId }
-        expect(adapters.get('schedule')?.get(EntityId('sc-heal-1'), viewer)?.['title']).toBe('Scout: 晚间巡检')
+        expect(adapters.get('schedule')?.get(EntityId('sc-heal-1'), viewer)).toBeUndefined()
+        expect(healedDomain && ACCESS.schedule.get(healedDomain, spaceId, 'sc-heal-1')?.title).toBe('Scout: 晚间巡检')
         expect(adapters.get('block')?.get(EntityId('b-auto-1'), viewer)?.['title']).toBe('Scout: 晚间巡检')
       } finally {
         await healCtx.fiber.dispose()
