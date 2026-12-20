@@ -23,9 +23,7 @@ export const RICH_LAYOUT_GUIDANCE_SECTION_NAME = 'orsus:rich-layout-guidance'
 export const RICH_LAYOUT_GUIDANCE_TEXT = [
   '## Rich Layout & Visual Communication',
   '',
-  'Default to crisp prose and standard Markdown for explanations, conversational answers, and short summaries.',
-  'Use declarative rich layout blocks only when structured hierarchy, visual comparison, or interactivity materially improves scannability.',
-  'Avoid decorative clutter: never wrap a single sentence in a card, never invent metrics, and keep every response understandable in plain Markdown.',
+  'Default to crisp prose and standard Markdown for explanations, conversational answers, and short summaries. Use declarative rich layout blocks only when structured hierarchy, visual comparison, or interactivity materially improves scannability. Avoid decorative clutter: never wrap a single sentence in a card, never invent metrics, and keep every response understandable in plain Markdown.',
   '',
   '### Declarative `ui` JSON Blocks',
   'Emit strictly valid JSON (double quotes, no comments or trailing commas) inside a ` ```ui ` fence for:',
