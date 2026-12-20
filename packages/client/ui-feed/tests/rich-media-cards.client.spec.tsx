@@ -339,6 +339,10 @@ describe('media-distinct feed cards and cross-source search UI', () => {
       resolve(process.cwd(), 'packages/experimental/client-ui-customize/src/client/Customize.module.css'),
       'utf8',
     )
+    const automationsCss = readFileSync(
+      resolve(process.cwd(), 'packages/experimental/client-ui-customize/src/client/Automations.module.css'),
+      'utf8',
+    )
     expect(feedCss).toMatch(
       /\.items\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(300px,\s*1fr\)\)[^}]*align-items:\s*stretch/,
     )
@@ -348,11 +352,15 @@ describe('media-distinct feed cards and cross-source search UI', () => {
     expect(feedCss).toContain("data-drawer='true'")
     expect(feedCss).toMatch(/\.itemFooter\s*\{[^}]*margin-top:\s*auto/)
     expect(feedCss).toMatch(/\.videoBanner\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9/)
-    expect(customizeCss).toMatch(/\.shelfGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(300px,\s*1fr\)\)/)
-    expect(customizeCss).toMatch(/\.autoGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(300px,\s*1fr\)\)/)
+    expect(customizeCss).toMatch(
+      /\.shelfGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(320px,\s*100%\),\s*1fr\)\)/,
+    )
+    expect(automationsCss).toMatch(
+      /\.autoGrid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(320px,\s*100%\),\s*1fr\)\)/,
+    )
     expect(customizeCss).toMatch(/\.shelfCard\s*\{[^}]*height:\s*100%/)
-    expect(customizeCss).toMatch(/\.autoCard\s*\{[^}]*height:\s*100%/)
-    expect(customizeCss).toMatch(/\.autoCardTop\s*\{[^}]*flex:\s*1/)
+    expect(automationsCss).toMatch(/\.autoCard\s*\{[^}]*height:\s*100%/)
+    expect(automationsCss).toMatch(/\.autoCardTop\s*\{[^}]*flex:\s*1/)
     expect(customizeCss).toMatch(/\.shelfPills\s*\{[^}]*flex-wrap:\s*nowrap/)
   })
 

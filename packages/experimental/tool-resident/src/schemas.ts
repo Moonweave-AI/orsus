@@ -5,6 +5,8 @@ import type { ParameterSchemaSpec } from '@moonweaveai/orsus-tools'
 
 const text = { type: 'string' } as const
 const integer = { type: 'integer' } as const
+const number = { type: 'number' } as const
+const boolean = { type: 'boolean' } as const
 const requiredText = { ...text, required: true } as const
 const requiredInteger = { ...integer, required: true } as const
 const level = { ...requiredInteger, enum: [0, 1, 2, 3, 4] } as const
@@ -64,9 +66,40 @@ const fields = {
   kpis: { type: 'array', items: object({ metric: requiredText, target: { type: 'number' } }) },
 } as const satisfies ParameterSchemaSpec
 
+const environmentRequest = object({
+  provider: text,
+  providers: { type: 'array', items: text },
+  profile: { ...text, enum: ['isolated', 'session'] },
+  desktopProfile: { ...text, enum: ['gui', 'core'] },
+  image: text,
+  volumes: {
+    type: 'array',
+    items: object({ name: requiredText, mountPath: requiredText, readOnly: { ...boolean, required: true } }),
+  },
+  network: object({
+    posture: { ...requiredText, enum: ['balanced', 'strict', 'disabled'] },
+    policyId: text,
+    allow: { type: 'array', items: text },
+    deny: { type: 'array', items: text },
+  }),
+  resources: object({ cpus: number, memoryMiB: integer, gpus: integer }),
+  idleSuspendMinutes: integer,
+  destroyAfterDays: integer,
+  guiIdleStopMinutes: integer,
+})
+
+const environment = object({
+  mode: { ...requiredText, enum: ['own', 'project', 'host', 'ephemeral'] },
+  profile: { ...text, enum: ['gui', 'core'] },
+  persistentVolumes: boolean,
+  autoFallbackToHost: boolean,
+  request: environmentRequest,
+})
+
 /** Current applied charter returned to the model. */
 export const READ_OUTPUT = object({
   ...Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, { ...value, required: true } as const])),
+  environment,
   residentId: requiredText,
   revision: requiredInteger,
 })

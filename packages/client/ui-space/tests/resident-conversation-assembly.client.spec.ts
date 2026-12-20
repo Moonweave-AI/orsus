@@ -162,6 +162,11 @@ test('follows resident evidence and preserves newer navigation over pending auth
     expect(pinnedChip.closest('[aria-busy]')?.getAttribute('aria-busy')).toBe('false')
     expect(client.ctx.layout.panelInfo.getSnapshot().activePanelId).toBeNull()
 
+    const sections = web.queryByRole('group', { name: 'Sidebar content' })
+    if (sections !== null) {
+      const pages = within(sections).getByRole('button', { name: 'Pages' })
+      if (pages.getAttribute('aria-pressed') !== 'true') fireEvent.click(pages)
+    }
     const sidebar = web.getByRole('navigation', { name: en['nav.label'] })
     const section = sidebar.querySelector(':scope > section[aria-label]')
     if (!(section instanceof HTMLElement)) throw new Error('The Space section did not mount')

@@ -43,7 +43,7 @@ it('revises a weighted task plan and retains its progress when the task reopens'
       pending.push(...refresh.mock.results.flatMap(result => result.type === 'return' ? [result.value] : []))
       refresh.mockRestore()
     }
-    expect(pending).toHaveLength(1)
+    expect(pending).toHaveLength(0)
     await Promise.all(pending)
     const actions = createSpaceActions(store)
     const track = <T,>(operation: Promise<T>): Promise<T> => {

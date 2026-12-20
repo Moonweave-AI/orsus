@@ -32,6 +32,9 @@ usePinnedBrowserLanguages('en-US')
 const test = createClientTest({ roster: webApp }, { mount: true })
 
 async function openSpaceTree(web: BoundFunctions<typeof queries>): Promise<HTMLElement> {
+  const sections = await web.findByRole('group', { name: 'Sidebar content' }, { timeout: 5000 })
+  const pages = within(sections).getByRole('button', { name: 'Pages' })
+  if (pages.getAttribute('aria-pressed') !== 'true') fireEvent.click(pages)
   const sidebar = await web.findByRole('navigation', { name: en['nav.label'] }, { timeout: 5000 })
   const section = sidebar.querySelector(':scope > section[aria-label]')
   if (!(section instanceof HTMLElement)) throw new Error('The Space section did not mount')

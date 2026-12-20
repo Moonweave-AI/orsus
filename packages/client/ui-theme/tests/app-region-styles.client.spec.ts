@@ -105,7 +105,7 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: CONVERSATION,
     selector: '.header',
     markup: 'client/ui-conversation/src/client/skeleton/ConversationHeader.tsx',
-    height: ['min-height', '44px'],
+    height: ['min-height', 'var(--dsw-topbar-h, 54px)'],
   },
   {
     file: DOCKKIT,

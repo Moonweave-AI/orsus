@@ -10,6 +10,7 @@ import SandboxPolicy from '../../../sandbox/sandbox-policy/src/index.ts'
 import BashSandbox from '../../../shell/bash-sandbox/src/index.ts'
 import Approval from '../../../interaction/user-approval/src/index.ts'
 import PermissionPresets from '../../../interaction/permission-presets/src/index.ts'
+import { intersectPreset } from '../../../api/space-controller/src/gates.ts'
 import { api, taskComposerFixture } from './space-api.ts'
 
 // Leave time to release and drain pending operations after two 5s checkpoints.
@@ -28,7 +29,7 @@ async function mountPermissions(host: Awaited<ReturnType<typeof api>>): Promise<
   await host.ctx.plugin(SandboxLocal)
   await host.ctx.plugin(SandboxPolicy, { mode: 'workspace-write' })
   await host.ctx.plugin(BashSandbox)
-  await host.ctx.plugin(Approval, { policy: 'ask' })
+  await host.ctx.plugin(Approval, { policy: 'auto' })
   await host.ctx.plugin(PermissionPresets, {})
 }
 
@@ -526,4 +527,16 @@ it('confirms an execution root without changing task placement or implicitly sel
   expect(host.space.snapshot(spaceId).runs).toEqual([])
   const preview = host.space.snapshot(spaceId).previews.at(-1)
   expect(preview).toMatchObject({ pageId: sourceId, status: 'open', op: 'run' })
+})
+
+it('intersects approval policies strictly across ask, auto, and never presets', async () => {
+  const { host } = await fixture()
+  await mountPermissions(host)
+  const presets = host.ctx.permissionPresets
+  expect(intersectPreset(presets, 'workspace-write', 'workspace-write')).toBe('workspace-write')
+  expect(intersectPreset(presets, 'workspace-write', 'danger-full-access')).toBe('workspace-write')
+  expect(intersectPreset(presets, 'danger-full-access', 'workspace-write')).toBe('workspace-write')
+  expect(intersectPreset(presets, 'read-only', 'workspace-write')).toBe('read-only')
+  expect(intersectPreset(presets, 'workspace-write', 'read-only')).toBe('read-only')
+  expect(intersectPreset(presets, 'danger-full-access', 'danger-full-access')).toBe('danger-full-access')
 })

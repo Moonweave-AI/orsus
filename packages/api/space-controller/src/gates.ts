@@ -15,7 +15,11 @@ export function intersectPreset(presets: PermissionPresetService, requested: str
   const right = presets.resolve(member)
   const sandbox = left.sandbox === 'read-only' || right.sandbox === 'read-only' ? 'read-only'
     : left.sandbox === 'workspace-write' || right.sandbox === 'workspace-write' ? 'workspace-write' : 'danger-full-access'
-  const approval = left.approval === 'ask' || right.approval === 'ask' ? 'ask' : 'never'
+  const approval = left.approval === 'ask' || right.approval === 'ask'
+    ? 'ask'
+    : left.approval === 'auto' || right.approval === 'auto'
+      ? 'auto'
+      : 'never'
   const matches = (value: PresetSpec): boolean => value.sandbox === sandbox && value.approval === approval
   if (matches(left)) return requested
   if (matches(right)) return member
