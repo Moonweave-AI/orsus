@@ -1235,4 +1235,87 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(registry.getPage(trashDb)).toBeUndefined()
     expect(knowledge().table('doc_db').get(trashDb)).toBeUndefined()
   })
+
+  it('persists legacy v1 projected bindings before renameDoc and deleteDoc emit observer callbacks and rolls back on failure', async () => {
+    const { ctx, domain, knowledge, registry, owner, human } = await mk()
+    const actor = human(owner)
+    const dbId = ok<{ id: string }>(await domain.act('createDoc', { title: 'Observer v1 DB', kind: 'db' }, actor)).value.id
+    const child = await registry.createPage({
+      spaceId: actor.spaceId, title: 'Shared', parentId: dbId, actorId: owner, requestId: 'v1-obs-child',
+      kind: 'content', bodyKind: 'prose', mediaType: 'text/markdown', text: 'body',
+    })
+    const writeLegacyV1 = async (childTitle: string) => {
+      await new Promise(resolve => setImmediate(resolve))
+      await registry.updatePage(child.page.id, { title: childTitle })
+      await new Promise(resolve => setImmediate(resolve))
+      await domain.withEntityLock(`doc_space:${actor.spaceId}`, () => knowledge().transaction((tx) => {
+        tx.table('doc_db').put(dbId, {
+          pageId: dbId,
+          spaceId: actor.spaceId,
+          views: [{ id: 'v-table', name: 'Table', kind: 'table' }],
+          schema: [{ id: 'name', name: 'Name', type: 'text', show: true, locked: true }],
+          rows: [
+            { id: 'r-agent', title: 'Agent Title', status: 'todo', owner: 'agent-1', date: '2026-12-19', area: [], risk: 'low' },
+            { id: 'r-legacy', title: childTitle, status: 'todo', owner, date: '2026-12-19', area: [], risk: 'low' },
+          ],
+          rev: Date.now(),
+        })
+      }))
+    }
+    const observe = (label: string) => {
+      const seenOwners: (string | null)[] = []
+      const seenCounts: number[] = []
+      const record = () => {
+        const rows = readRows(domain, dbId, actor)
+        seenCounts.push(rows.length)
+        const ownerRow = rows.find(row => row.rowPageId === child.page.id)
+        seenOwners.push(ownerRow?.id ?? null)
+      }
+      const unsubWatch = domain.watch(record)
+      const unsubSpace = ctx.on('space/changed', record)
+      return {
+        label,
+        seenOwners,
+        seenCounts,
+        stop: () => { unsubSpace(); unsubWatch() },
+      }
+    }
+
+    // 1. renameDoc to earlier Agent row title: zero transient transfer across space/changed and domain.watch.
+    await writeLegacyV1('Shared')
+    const obsAgent = observe('rename-agent-title')
+    ok(await domain.act('renameDoc', { id: child.page.id, title: 'Agent Title' }, actor))
+    obsAgent.stop()
+    expect(obsAgent.seenOwners.length).toBeGreaterThan(0)
+    expect(obsAgent.seenOwners.every(id => id === 'r-legacy')).toBe(true)
+
+    // 2. renameDoc to distinct title: zero transient null ownership across space/changed and domain.watch.
+    await writeLegacyV1('Shared')
+    const obsDistinct = observe('rename-distinct-title')
+    ok(await domain.act('renameDoc', { id: child.page.id, title: 'Distinct Title' }, actor))
+    obsDistinct.stop()
+    expect(obsDistinct.seenOwners.length).toBeGreaterThan(0)
+    expect(obsDistinct.seenOwners.every(id => id === 'r-legacy')).toBe(true)
+
+    // 3. Failed updatePage rolls back pre-persisted doc_db rowPageId binding.
+    await writeLegacyV1('Shared')
+    vi.spyOn(registry, 'updatePage').mockRejectedValueOnce(new Error('updatePage abort'))
+    await expect(domain.act('renameDoc', { id: child.page.id, title: 'Never' }, actor)).rejects.toThrow('updatePage abort')
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-legacy')?.rowPageId).toBeUndefined()
+
+    // 4. Failed trashPages rolls back pre-persisted doc_db rowPageId binding.
+    await writeLegacyV1('Shared')
+    vi.spyOn(registry, 'trashPages').mockRejectedValueOnce(new Error('trashPages abort'))
+    await expect(domain.act('deleteDoc', { id: child.page.id }, actor)).rejects.toThrow('trashPages abort')
+    expect(knowledge().table('doc_db').get(dbId)?.rows.find(row => row.id === 'r-legacy')?.rowPageId).toBeUndefined()
+
+    // 5. deleteDoc on projected v1 child: visible row count stays 1 on every synchronous observer callback.
+    await writeLegacyV1('Shared')
+    const obsDelete = observe('delete-projected')
+    ok(await domain.act('deleteDoc', { id: child.page.id }, actor))
+    obsDelete.stop()
+    expect(obsDelete.seenCounts.length).toBeGreaterThan(0)
+    expect(obsDelete.seenCounts.every(count => count === 1)).toBe(true)
+    expect(readRows(domain, dbId, actor).map(row => row.id)).toEqual(['r-agent'])
+  })
 })
