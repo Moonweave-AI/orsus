@@ -699,8 +699,8 @@ async function extractUnitsRecursive(
       const rightUnits = units.slice(mid)
       const rightContext = [...activeContext, ...leftUnits].slice(-deps.config.retain.recent_context_units)
       const [left, right] = await Promise.all([
-        extractUnitsRecursive(deps, tenantId, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
-        extractUnitsRecursive(deps, tenantId, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
+        extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, activeContext, leftUnits, depth + 1),
+        extractUnitsRecursive(deps, tenantId, namespace, sessionId, activeSummary, rightContext, rightUnits, depth + 1),
       ])
       return {
         episodes: [...left.episodes, ...right.episodes],
