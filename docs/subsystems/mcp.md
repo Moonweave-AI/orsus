@@ -223,14 +223,15 @@ list(scope?: ScopeKey): McpServerListing[]
 oauth(server: string, scope?: ScopeKey): McpServerOAuth
 
 /**
- * Offer a one-shot connection test, used by connector pages before a server is added. The first live offer answers.
+ * Register the single connection prober used by connector pages before a server is added.
  * @param prober - connects with a draft configuration and reports what it found.
  * @returns the disposer that withdraws the offer.
+ * @throws {Error} when another prober is already registered.
  */
 registerProber(prober: McpProber): () => void
 
 /**
- * Test a draft server configuration with the first live prober.
+ * Test a draft server configuration with the registered prober.
  * @param config - the MCP client plugin configuration to try; the prober validates it.
  * @returns the prober's result.
  * @throws {Error} when no MCP client plugin is loaded to answer.

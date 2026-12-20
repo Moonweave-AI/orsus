@@ -2805,6 +2805,32 @@ async setArchived(spaceId: string, archived: boolean, preconditions: SpaceWriteP
 async setDeleted(spaceId: string, deleted: boolean): Promise<Stored<SpaceRecord>>
 
 /**
+ * Look up the page id previously created with `(spaceId, actorId, requestId)`.
+ * @param spaceId - Space identifier.
+ * @param actorId - Creation actor principal id.
+ * @param requestId - Idempotency key supplied to `createPage`.
+ * @returns existing page id, or `undefined` when no matching creation request is recorded.
+ */
+findPageIdByCreationRequest(spaceId: string, actorId: string, requestId: string): string | undefined
+
+/**
+ * Restore a page's exact prior lifecycle and/or metadata fields in place without advancing `updatedAt`
+ * or appending receipts. Intended for error compensation when a multi-store action aborts.
+ * @param pageId - Page identifier.
+ * @param snapshot - Prior fields captured before the mutation.
+ * @returns after persisting the restored page record (no-op if the page is missing or purged).
+ */
+async restorePageSnapshot( pageId: string, snapshot: Partial<Pick<PageRecord, 'lifecycle' | 'parentId' | 'previousParentId' | 'trashedAt' | 'updatedAt' | 'title' | 'icon'>>, ): Promise<void>
+
+/**
+ * Trash multiple pages atomically in a single transaction along with their receipt and audit entries.
+ * @param pageIds - Page identifiers to trash.
+ * @param preconditions - Optional complete-state revision and live authorization checks.
+ * @returns Stored page records in input order.
+ */
+async trashPages(pageIds: readonly string[], preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>[]>
+
+/**
  * Append a revision when the caller still sees the current head.
  * @param pageId - page to revise.
  * @param expectedHeadId - head the caller read.
@@ -2846,7 +2872,20 @@ async restoreRevision(pageId: string, revisionId: string, options: Pick<Revision
 async purgePage(pageId: string, expectedHeadId?: string): Promise<Stored<PageRecord>>
 
 /**
- * Delete a page, its revisions, comments, and links. Disk bytes are not deleted.
+ * Capture a complete snapshot of a page and its owned rows before `deletePage` so a later failure can restore it intact.
+ * @param pageId - Page identifier.
+ * @returns Snapshot of the page and owned rows, or `undefined` when the page does not exist.
+ */
+snapshotDeletedPage(pageId: string): DeletedPageSnapshot | undefined
+
+/**
+ * Restore a page and all owned rows captured by {@link snapshotDeletedPage} in one transaction.
+ * @param snapshot - Snapshot returned by {@link snapshotDeletedPage}.
+ */
+async restoreDeletedPage(snapshot: DeletedPageSnapshot): Promise<void>
+
+/**
+ * Delete a page, its revisions, comments, and links in one transaction. Disk bytes are not deleted.
  * @param pageId - page id.
  * @returns whether a page was stored.
  */
@@ -5671,14 +5710,14 @@ Source: [`packages/api/workspace-controller/src/index.ts`](../../packages/api/wo
 
 ### `ctx.workspaceFiles` — `WorkspaceFiles`
 
-Host Remote file reads and workspace directory observations over the composed filesystem.
+Host Remote file reads, directory observations, and sandbox-enforced CRUD over the active filesystem.
 
 ```ts cordis-catalog
 /**
- * Read one page of lines from a UTF-8 file readable by the filesystem backend.
+ * Read one page of lines from a UTF-8 file readable by the Session's active filesystem backend.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - absolute path or path relative to the workspace root; files outside it are allowed.
- * @param range - the line window; omitted fields take the page defaults.
+ * @param range - the line window and optional session override; omitted fields take the page defaults.
  * @param signal - caller cancellation.
  * @returns the page, the file's version at the stat before it, and whether it reaches the last line.
  */
@@ -5688,7 +5727,7 @@ Host Remote file reads and workspace directory observations over the composed fi
  * Read a complete regular file or one byte range without text decoding.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - target path, absolute or workspace-relative; relative to the base file's directory when provided.
- * @param options - optional base file and range; without a range the complete-file cap applies.
+ * @param options - optional base file, range, and session override; without a range the complete-file cap applies.
  * @param signal - caller cancellation.
  * @returns native bytes with the file's version and size at the preceding stat, byte offset, and EOF marker.
  */
@@ -5713,7 +5752,7 @@ Host Remote file reads and workspace directory observations over the composed fi
 @Remote async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing>
 
 /**
- * Watch one file or a directory's direct entries in the Session's filesystem.
+ * Watch one file or a directory's direct entries in the Session's active filesystem.
  * Files use the backend's read authority; directories remain workspace-scoped.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - target path; the Host determines its type and confines directories to the workspace.
@@ -5722,6 +5761,72 @@ Host Remote file reads and workspace directory observations over the composed fi
  * @throws RemoteError when watching is unavailable or a directory is outside the workspace.
  */
 @Remote({ mode: 'stream' }) changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>
+
+/**
+ * Create or replace a UTF-8 text file inside the Session's workspace under the active sandbox policy.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param path - target file path inside the workspace.
+ * @param content - complete UTF-8 file text.
+ * @param options - optional version guard, create-only flag, and session override.
+ * @param signal - caller cancellation.
+ * @returns file identity, freshness version, byte size, and create/update operation tag.
+ */
+@Remote async writeFile( workspaceFileScope: WorkspaceFileScope, path: string, content: string, options: WorkspaceWriteFileOptions, signal: AbortSignal, ): Promise<WorkspaceWriteFileResult>
+
+/**
+ * Create a directory inside the Session's workspace under the active sandbox policy.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param path - directory path inside the workspace.
+ * @param options - optional recursion flag (default `true`) and session override.
+ * @param signal - caller cancellation.
+ * @returns canonical absolute path and workspace-relative path of the created directory.
+ */
+@Remote async createDirectory( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceCreateDirectoryOptions, signal: AbortSignal, ): Promise<WorkspaceCreateDirectoryResult>
+
+/**
+ * Rename or move an entry within the Session's workspace under the active sandbox policy.
+ * Both source and destination paths must remain strictly inside the workspace root.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param fromPath - existing source path inside the workspace.
+ * @param toPath - destination path inside the workspace.
+ * @param options - optional session override.
+ * @param signal - caller cancellation.
+ * @returns canonical source/destination paths and the workspace-relative destination path.
+ */
+@Remote async renameEntry( workspaceFileScope: WorkspaceFileScope, fromPath: string, toPath: string, options: WorkspaceRenameEntryOptions, signal: AbortSignal, ): Promise<WorkspaceRenameEntryResult>
+
+/**
+ * Delete a file or directory inside the Session's workspace under the active sandbox policy.
+ * Refuses deleting the workspace root itself or any path resolving outside the workspace.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param path - target entry path inside the workspace.
+ * @param options - optional recursive directory removal flag and session override.
+ * @param signal - caller cancellation.
+ * @returns canonical absolute path and deletion flag.
+ */
+@Remote async deleteEntry( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceDeleteEntryOptions, signal: AbortSignal, ): Promise<WorkspaceDeleteEntryResult>
+
+/**
+ * Upload binary bytes (base64-encoded over the Typert wire) into a file inside the Session's workspace.
+ * Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param path - destination file path inside the workspace.
+ * @param payload - base64-encoded bytes and optional session override.
+ * @param signal - caller cancellation.
+ * @returns file stat, create/update tag, and exact written byte count.
+ */
+@Remote async uploadBytes( workspaceFileScope: WorkspaceFileScope, path: string, payload: WorkspaceUploadBytesPayload, signal: AbortSignal, ): Promise<WorkspaceUploadBytesResult>
+
+/**
+ * Download raw bytes of a workspace-confined regular file under `maxFileBytes` (or a bounded byte range).
+ * Unlike preview `readBytes`, this endpoint strictly enforces workspace containment.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param path - regular file path inside the workspace.
+ * @param options - optional byte window and session override.
+ * @param signal - caller cancellation.
+ * @returns native file bytes with stat metadata, byte offset, and EOF marker.
+ */
+@Remote async downloadBytes( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceDownloadBytesOptions, signal: AbortSignal, ): Promise<WorkspaceFileBytes>
 ```
 
 Source: [`packages/api/workspace-files/src/index.ts`](../../packages/api/workspace-files/src/index.ts)

@@ -77,6 +77,12 @@ Persist complete raw configs and apply them through the normal Loader path.
  */
 entries(): Entry[]
 
+/**
+ * Inspect just the profile patch for rows it inserted, excluding inherited overrides.
+ * @returns Independent set of ids owned by the current on-disk profile.
+ */
+profileOwnedEntryIds(): ReadonlySet<string>
+
 /** Read inherited and explicit profile values for the active entries.
  * @returns Detached layer values alongside their Loader entries.
  */
@@ -319,6 +325,22 @@ Fetches, validates, and caches configured market indexes; annotates entries with
  * `plugin-market/settings-unavailable` without Settings or a profile entry.
  */
 @Remote async setIndexes(urls: string[]): Promise<void>
+
+/**
+ * Register an external plugin/skill/MCP marketplace catalog from a GitHub `owner/repo`, Git URL,
+ * optional branch/subpath, or direct catalog JSON URL so its entries appear browsable in Customize.
+ * @param input - source shorthand/URL plus optional branch and subpath overrides.
+ * @returns resolved catalog URL, title, and discovered entry count.
+ * @throws {RemoteError} `plugin-market/invalid-index-url`, `plugin-market/fetch-failed`, or `plugin-market/invalid-index`.
+ */
+@Remote async registerMarketplaceCatalog(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog>
+
+/**
+ * Alias of {@link registerMarketplaceCatalog} for registering an external marketplace source.
+ * @param input - source shorthand/URL plus optional branch and subpath overrides.
+ * @returns resolved catalog summary.
+ */
+@Remote async addSource(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog>
 
 /**
  * Return one page of the plugins of a configured index that match a query. Concurrent reads of a URL share one

@@ -9,8 +9,8 @@
   en: 6cc2cd9ced70bb09
   zh: 1c0e6cb4ba2ed637
 /tool-schema-catalog/tool-package-map:
-  en: 2417c2b40a6d0b2b
-  zh: 73251fa0823c5c3c
+  en: 92f9c426155cba81
+  zh: 74c68b55c8b8fdb6
 /tool-schema-catalog/moonweaveai-orsus-workspace-tools:
   en: 76bfd8687e49def5
   zh: 76bfd8687e49def5
@@ -204,7 +204,7 @@
   en: 80bfaec1075aee46
   zh: 80bfaec1075aee46
 /tool-schema-catalog/moonweaveai-orsus-tool-ask-user/ask-user-question:
-  en: 78c2ebc0438916fc
+  en: a0c9024d6870233e
   zh: f6940e7992941624
 /tool-schema-catalog/moonweaveai-orsus-tools:
   en: df620d6ebb6dc611
@@ -374,6 +374,15 @@
 /tool-schema-catalog/moonweaveai-orsus-tool-subagent:
   en: 5c49d3b9a872b417
   zh: 5c49d3b9a872b417
+/tool-schema-catalog/moonweaveai-orsus-tool-subagent/dispatch-harness:
+  en: cc5d347c1214a3e0
+  zh: 8d92b8a0a2c2b9d9
+/tool-schema-catalog/moonweaveai-orsus-tool-subagent/fan-out-harnesses:
+  en: f4085b9289769c43
+  zh: 2a18480dab1e3fba
+/tool-schema-catalog/moonweaveai-orsus-tool-subagent/list-harnesses:
+  en: 849497ba3d70fee9
+  zh: 9f4803da3ad1ae21
 /tool-schema-catalog/moonweaveai-orsus-tool-subagent/list-subagent-models:
   en: c89084b31ffccbce
   zh: d7b3b7000f2d2be9
@@ -383,6 +392,9 @@
 /tool-schema-catalog/moonweaveai-orsus-tool-subagent-control:
   en: ace7532eaa48e7fa
   zh: ace7532eaa48e7fa
+/tool-schema-catalog/moonweaveai-orsus-tool-subagent-control/harness-run-control:
+  en: 8ced84f24f26c99d
+  zh: 068132c4d82a5543
 /tool-schema-catalog/moonweaveai-orsus-tool-subagent-control/interrupt-agent:
   en: 9190a32df5e10ddd
   zh: 48e1b05956d63e26
@@ -467,14 +479,17 @@
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-memory:
   en: 028cf2c84d42e309
   zh: 028cf2c84d42e309
+/tool-schema-catalog/moonweaveai-orsus-experimental-tool-memory/memory-consolidate:
+  en: d567f24d8c935f57
+  zh: 8fb2e6869282d8c9
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-memory/memory-recall:
-  en: 79ace468d4e0e482
+  en: 3e05713af0a6c111
   zh: 9bbe3633483c1944
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-memory/memory-remember:
-  en: d5915d3dd82d75d9
+  en: 6a72a624c9882a3a
   zh: fd752b3d547cf8d0
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-memory/memory-request-forget:
-  en: 8b8c5c19375b6add
+  en: cd31f0456b24f5bc
   zh: b2f4738ba4a5e00b
 /tool-schema-catalog/moonweaveai-orsus-experimental-intervention:
   en: 36c365f594998d24
@@ -501,7 +516,7 @@
   en: 173b6bbcb0559fb6
   zh: 173b6bbcb0559fb6
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-environment/environment:
-  en: 13c8b062649ed090
+  en: e768835e13004a36
   zh: c04033a140fd7203
 /tool-schema-catalog/moonweaveai-orsus-experimental-tool-agent-bus:
   en: fa986fe757e99147

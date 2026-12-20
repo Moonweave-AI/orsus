@@ -357,8 +357,7 @@ type DynamicInjectContext = Context & {
 
 const FEED_COLLECTOR_PROMPT_SECTION = [
   '## Built-in Feed Tools (`feed_search`, `feed_read`, `feed_list`, `feed_sources`)',
-  'For social, video, community, developer, and news platforms — including Bilibili (`source: "bilibili"`), YouTube, X, Xiaohongshu, Weibo, Zhihu, Hacker News, Reddit, GitHub, arXiv, RSS, and all 485 catalog sources — ALWAYS call `feed_search` (`{ query, source?, mediaType?, live: true }`), `feed_read`, or `feed_list` FIRST.',
-  'Use `feed_sources` to discover exact source names/IDs across all 485 platforms. NEVER write `curl`, Python, or cookie-jar scraping scripts in `bash` for platforms covered by `feed_search`.',
+  'For social, video, community, developer, and news platforms — including Bilibili (`source: "bilibili"`), YouTube, X, Xiaohongshu, Weibo, Zhihu, Hacker News, Reddit, GitHub, arXiv, RSS, and all 485 catalog sources — ALWAYS call `feed_search` (`{ query, source?, mediaType?, live: true }`), `feed_read`, or `feed_list` FIRST. Use `feed_sources` to discover exact source names/IDs across all 485 platforms. NEVER write `curl`, Python, or cookie-jar scraping scripts in `bash` for platforms covered by `feed_search`.',
 ].join('\n')
 
 /**

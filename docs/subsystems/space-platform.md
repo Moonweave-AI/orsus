@@ -671,6 +671,82 @@ Types: [BusEnvelope](agent-bus.md) · [BusThread](agent-bus.md) · [MemberRef](r
 
 Source: [`packages/experimental/space-chat/src/types.ts`](../../packages/experimental/space-chat/src/types.ts)
 
+<a id="ctxswarmhistory--swarmhistoryservice"></a>
+
+### `ctx.swarmHistory` — `SwarmHistoryService`
+
+Service interface provided on `ctx.swarmHistory` for durable Swarm telemetry indexing and LOD queries.
+
+```ts cordis-catalog
+/**
+ * Durably record or update a mixed human-agent collaboration wave and its step spans/handoffs.
+ * Completed waves are retained permanently in durable history.
+ * @param wave - collaboration wave snapshot.
+ */
+recordCollabWave(wave: CollabWaveSnapshot): void
+
+/**
+ * Durably record one `agent-team` session event (`team/wave`, `team/span`, `team/handoff`, `team/state`, `team/task`, `team/insight`).
+ * @param input - space-scoped team event envelope.
+ */
+recordTeamEvent(input: SwarmTeamEventInput): void
+
+/**
+ * Durably record one `HarnessScheduler` fleet run (and its fan-out group wave when applicable).
+ * @param spaceId - owning Space id.
+ * @param run - normalized harness run snapshot.
+ */
+recordHarnessRun(spaceId: string, run: SwarmHarnessRunInput): void
+
+/**
+ * Durably record one `agent-bus` envelope as a handoff and bus span.
+ * @param spaceId - owning Space id.
+ * @param envelope - delivered bus envelope.
+ * @param resolveName - optional person name resolver.
+ */
+recordBusEnvelope(spaceId: string, envelope: BusEnvelope | SwarmBusEnvelopeInput, resolveName?: (id: string) => string): void
+
+/**
+ * Durably record one workspace `run` entity as a work-run span.
+ * @param spaceId - owning Space id.
+ * @param entity - projected `run` entity from `workspaceDomain`.
+ */
+recordWorkRun(spaceId: string, entity: WorkspaceEntity): void
+
+/**
+ * Idempotently backfill historical records from existing session projection caches, comms sessions,
+ * chat message runs, bus envelopes, and workspace work runs without duplicating already-indexed entries.
+ * @param sources - structured historical records and resolvers.
+ * @returns counts of newly added records per table.
+ */
+backfillFromRecords(sources: SwarmBackfillSources): SwarmBackfillStats
+
+/**
+ * List durable collaboration wave snapshots in reverse chronological order.
+ * @param spaceId - optional Space filter; omits foreign Spaces when provided.
+ * @returns stored collaboration wave snapshots.
+ */
+listCollabWaves(spaceId?: string): CollabWaveSnapshot[]
+
+/**
+ * Query historical bounds, downsampled LOD activity histogram buckets, and cursor-paginated
+ * Swarm waves/spans/handoffs/transitions within `[fromMs, toMs]` for one Space.
+ * @param query - time-window and pagination query parameters.
+ * @returns bounded, downsampled, paginated timeline payload.
+ */
+querySwarmTimeline(query: SwarmTimelineQuery): SwarmTimelineResult
+
+/**
+ * Flush all pending batched durable writes to the backing storage domain.
+ * @returns after every prior recorded item has been committed.
+ */
+flush(): Promise<void>
+```
+
+Types: [BusEnvelope](agent-bus.md)
+
+Source: [`packages/experimental/workspace-comms/src/swarm-history.ts`](../../packages/experimental/workspace-comms/src/swarm-history.ts)
+
 <a id="ctxworkspace--workspacecontroller"></a>
 
 ### `ctx.workspace` — `WorkspaceController`

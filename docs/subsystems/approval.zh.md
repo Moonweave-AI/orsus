@@ -115,8 +115,9 @@ Approval service that applies session policy before answerers and logs every ask
 ```ts cordis-catalog
 /**
  * Switch one live agent's policy and queue the transition for its next model
- * step. Session initialization uses {@link setApprovalPolicy} directly
- * because there is no previously visible policy to change.
+ * step. Mode switches apply to the next new action only and never batch-approve
+ * pending requests. Session initialization uses {@link setApprovalPolicy}
+ * directly because there is no previously visible policy to change.
  * @param agent - the live agent whose policy is changing.
  * @param policy - the new effective policy.
  */
@@ -139,13 +140,17 @@ requireFreshApproval(sessionId: SessionId, callId: ToolCallId): () => void
 listPending(sessionId?: SessionId): PendingApprovalSnapshot[]
 
 /**
- * Settle one in-flight approval request by id.
+ * Settle one in-flight approval request by id with single-consumption semantics.
+ * When `expected` supplies `targetFingerprint` or `policyRevision` and the pending request no longer matches,
+ * the request is invalidated (`'cancelled'` with source `'policy'`) and `false` is returned.
  * @param requestId - identifier of the pending request.
- * @param outcome - decision to apply.
+ * @param decision - decision outcome or structured reply with optional grant scope (`'once' | 'session' | 'always'`).
  * @param origin - optional decision origin recorded on `approval/decided`.
- * @returns true when a matching in-flight request was settled; false otherwise.
+ * @param scope - optional grant scope overriding the default `'once'` when `decision` is a plain outcome string.
+ * @param expected - optional payload fingerprint and policy revision guard preventing stale approvals.
+ * @returns true when a matching in-flight request was settled; false when absent, already settled, or invalidated.
  */
-resolvePending(requestId: ApprovalRequestId, outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin): boolean
+resolvePending( requestId: ApprovalRequestId, decision: ApprovalOutcome | ApprovalDecisionReply, origin?: ApprovalDecisionOrigin, scope?: ApprovalDecisionScope, expected?: { readonly targetFingerprint?: string; readonly policyRevision?: number }, ): boolean
 
 /**
  * Re-dispatch every in-flight approval for a Session (or its child Sessions) across the `approval/request`
@@ -174,6 +179,21 @@ replayPending(sessionId: SessionId): number
  *   append commit point.
  */
 async request(req: ApprovalRequest): Promise<ApprovalOutcome>
+
+/**
+ * Ask the composed answerers to decide one request and return both the closed outcome and any
+ * interactive grant scope (`'once' | 'session' | 'always'`, defaulting to `'once'`).
+ * @param req - the pending decision request.
+ * @returns the closed outcome paired with the resolved grant scope.
+ */
+async requestWithDecision( req: ApprovalRequest, ): Promise<{ readonly outcome: ApprovalOutcome; readonly scope: ApprovalDecisionScope }>
+
+/**
+ * Read the interactive grant scope recorded when `req` settled, if any.
+ * @param req - the request object passed to {@link request} or received by an answerer.
+ * @returns `'once'`, `'session'`, or `'always'`, or `undefined` when no scope was reported.
+ */
+decisionScopeOf(req: ApprovalRequestEvent): ApprovalDecisionScope | undefined
 
 /**
  * Report who or what decided a pending request. An answerer calls this with the request it received, before it

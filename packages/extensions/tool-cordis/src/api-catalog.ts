@@ -82,6 +82,73 @@ export interface TypeApiEntry {
 /** Every harness `ctx.<key>` service, sorted by key. */
 export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
+    key: 'agentBrowserTabs',
+    summary: 'Service Definition of `ctx.agentBrowserTabs`.',
+    description: 'Service Definition of `ctx.agentBrowserTabs`.',
+    methods: [
+      {
+        signature: 'inspect(agent: Agent): AgentBrowserTabHandle | undefined',
+        description: 'Read an Agent\'s already-open browser tab handle synchronously without opening a new tab.',
+        parameters: [{ name: 'agent', description: 'Exact live Agent to inspect.' }],
+        returns: 'The open handle, or `undefined` when no tab is currently open.',
+      },
+      {
+        signature: 'open(agent: Agent, signal?: AbortSignal): Promise<AgentBrowserTabHandle>',
+        description: 'Open (or reuse) one live Agent\'s isolated Electron browser tab and bearer-authenticated loopback CDP relay.',
+        parameters: [{ name: 'agent', description: 'Exact live Agent that owns the tab.' }, { name: 'signal', description: 'Optional cancellation for this wait.' }],
+        returns: 'The Agent\'s live {@link AgentBrowserTabHandle}.',
+      },
+      {
+        signature: 'run<R>( agent: Agent, signal: AbortSignal, operation: (tab: AgentBrowserTabHandle, signal: AbortSignal) => Promise<R>, ): Promise<R>',
+        description: 'Run one operation against the Agent\'s browser tab serialized after earlier operations on the same Agent.',
+        parameters: [{ name: 'agent', description: 'Exact live Agent that owns the tab.' }, { name: 'signal', description: 'Cancellation for this operation.' }, { name: 'operation', description: 'Callback using the opened tab handle.' }],
+        returns: 'The operation\'s result.',
+      },
+      {
+        signature: 'setScreencastVisibility(agent: Agent, visible: boolean, bounds?: ElectronTabBounds): Promise<void>',
+        description: 'Set dock visibility for an Agent\'s open browser tab (immediately stopping screencast to 0 fps when collapsed).',
+        parameters: [{ name: 'agent', description: 'Exact live Agent whose tab visibility is changing.' }, { name: 'visible', description: 'Whether the dock preview is expanded.' }, { name: 'bounds', description: 'Optional logical viewport bounds.' }],
+        returns: 'Completion once the visibility change settles (no-op when the Agent has no open tab).',
+      },
+      {
+        signature: 'beginSignInHandoff(agent: Agent, options?: BeginSignInHandoffOptions): Promise<AgentTabSignInHandoffState>',
+        description: 'Begin human sign-in handoff on an Agent\'s open browser tab.',
+        parameters: [{ name: 'agent', description: 'Exact live Agent owning the tab.' }, { name: 'options', description: 'Optional detection metadata, dock bounds, and cancellation signal.' }],
+        returns: 'Active sign-in handoff state.',
+      },
+      {
+        signature: 'completeSignInHandoff(agent: Agent, options?: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult>',
+        description: 'Complete human sign-in handoff and return control of the browser tab to the Agent.',
+        parameters: [{ name: 'agent', description: 'Exact live Agent owning the tab.' }, { name: 'options', description: 'Optional return reason and cancellation signal.' }],
+        returns: 'Completion result with elapsed duration.',
+      },
+      {
+        signature: 'getSitePolicy(): SitePolicyConfig',
+        description: 'Read the current runtime site policy applied to newly opened agent browser tabs.',
+        parameters: [],
+        returns: 'Current site navigation policy snapshot.',
+      },
+      {
+        signature: 'updateSitePolicy(policy: SitePolicyConfigInput): SitePolicyConfig',
+        description: 'Update the runtime site policy applied to newly opened agent browser tabs.',
+        parameters: [{ name: 'policy', description: 'Partial or full site policy update.' }],
+        returns: 'Validated effective site policy.',
+      },
+      {
+        signature: 'clearPartition(partitionKey: string): Promise<void>',
+        description: 'Close matching tabs and require confirmation from the injected cleanup hook or Desktop main.',
+        parameters: [{ name: 'partitionKey', description: 'Agent or resident partition key to reset.' }],
+        returns: 'Completion once tabs closed and storage cleared.',
+      },
+      {
+        signature: 'close(agent: Agent): Promise<void>',
+        description: 'Close an Agent\'s open browser tab, screencast controller, and loopback CDP gateway immediately.',
+        parameters: [{ name: 'agent', description: 'Exact live Agent whose tab should close.' }],
+        returns: 'Completion once teardown finishes (idempotent when no tab is open).',
+      },
+    ],
+  },
+  {
     key: 'agentBus',
     summary: 'Agent bus Service Definition.',
     description: 'Agent bus Service Definition. The provider stores threads and envelopes and delivers them; tools and hosts call it on behalf of a member.',
@@ -307,6 +374,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Restore an archived agent and list what must be granted again.',
         parameters: [{ name: 'manager', description: 'member restoring it.' }, { name: 'residentId', description: 'agent to restore.' }],
         returns: 'the restored agent and its re-grant list.',
+      },
+      {
+        signature: 'amendCharter?( manager: AgentManager, residentId: string, expectedRevision: number, amendment: Partial<CharterDraft>, ): Promise<ResidentView>',
+        description: 'Amend a resident charter directly on behalf of an authenticated managing human member using a single-use in-process grant (never a synthetic Human Inbox approval).',
+        parameters: [{ name: 'manager', description: 'managing human member.' }, { name: 'residentId', description: 'target resident in the manager\'s Space.' }, { name: 'expectedRevision', description: 'charter revision read by the caller.' }, { name: 'amendment', description: 'charter patch fields to apply.' }],
+        returns: 'updated resident view.',
       },
     ],
   },
@@ -799,7 +872,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     methods: [
       {
         signature: 'setPolicy(agent: Agent, policy: ApprovalPolicy): void',
-        description: 'Switch one live agent\'s policy and queue the transition for its next model step. Session initialization uses setApprovalPolicy directly because there is no previously visible policy to change.',
+        description: 'Switch one live agent\'s policy and queue the transition for its next model step. Mode switches apply to the next new action only and never batch-approve pending requests. Session initialization uses setApprovalPolicy directly because there is no previously visible policy to change.',
         parameters: [{ name: 'agent', description: 'the live agent whose policy is changing.' }, { name: 'policy', description: 'the new effective policy.' }],
       },
       {
@@ -815,10 +888,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'detached snapshots of matching pending requests.',
       },
       {
-        signature: 'resolvePending(requestId: ApprovalRequestId, outcome: ApprovalOutcome, origin?: ApprovalDecisionOrigin): boolean',
-        description: 'Settle one in-flight approval request by id.',
-        parameters: [{ name: 'requestId', description: 'identifier of the pending request.' }, { name: 'outcome', description: 'decision to apply.' }, { name: 'origin', description: 'optional decision origin recorded on `approval/decided`.' }],
-        returns: 'true when a matching in-flight request was settled; false otherwise.',
+        signature: 'resolvePending( requestId: ApprovalRequestId, decision: ApprovalOutcome | ApprovalDecisionReply, origin?: ApprovalDecisionOrigin, scope?: ApprovalDecisionScope, expected?: { readonly targetFingerprint?: string; readonly policyRevision?: number }, ): boolean',
+        description: 'Settle one in-flight approval request by id with single-consumption semantics. When `expected` supplies `targetFingerprint` or `policyRevision` and the pending request no longer matches, the request is invalidated (`\'cancelled\'` with source `\'policy\'`) and `false` is returned.',
+        parameters: [{ name: 'requestId', description: 'identifier of the pending request.' }, { name: 'decision', description: 'decision outcome or structured reply with optional grant scope (`\'once\' | \'session\' | \'always\'`).' }, { name: 'origin', description: 'optional decision origin recorded on `approval/decided`.' }, { name: 'scope', description: 'optional grant scope overriding the default `\'once\'` when `decision` is a plain outcome string.' }, { name: 'expected', description: 'optional payload fingerprint and policy revision guard preventing stale approvals.' }],
+        returns: 'true when a matching in-flight request was settled; false when absent, already settled, or invalidated.',
       },
       {
         signature: 'replayPending(sessionId: SessionId): number',
@@ -832,6 +905,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'req', description: 'the pending decision (agent, tool identity, reason, signal).' }],
         returns: 'the closed outcome; `\'allowed-once\'` is the only grant.',
         throws: ['when no turn is open or either audit event fails before the session append commit point.'],
+      },
+      {
+        signature: 'async requestWithDecision( req: ApprovalRequest, ): Promise<{ readonly outcome: ApprovalOutcome; readonly scope: ApprovalDecisionScope }>',
+        description: 'Ask the composed answerers to decide one request and return both the closed outcome and any interactive grant scope (`\'once\' | \'session\' | \'always\'`, defaulting to `\'once\'`).',
+        parameters: [{ name: 'req', description: 'the pending decision request.' }],
+        returns: 'the closed outcome paired with the resolved grant scope.',
+      },
+      {
+        signature: 'decisionScopeOf(req: ApprovalRequestEvent): ApprovalDecisionScope | undefined',
+        description: 'Read the interactive grant scope recorded when `req` settled, if any.',
+        parameters: [{ name: 'req', description: 'the request object passed to {@link request} or received by an answerer.' }],
+        returns: '`\'once\'`, `\'session\'`, or `\'always\'`, or `undefined` when no scope was reported.',
       },
       {
         signature: 'noteDecision(req: ApprovalRequestEvent, origin: ApprovalDecisionOrigin): void',
@@ -1265,6 +1350,47 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
         returns: 'the port, or undefined when no provider is registered.',
       },
+      {
+        signature: 'registerContextualReviewer?(reviewer: ContextualRiskReviewer): () => void',
+        description: 'Register a contextual risk reviewer consulted for Tier 2 actions under `auto` ("Approve for me") mode. The most recently registered reviewer wins until disposed.',
+        parameters: [{ name: 'reviewer', description: 'contextual reviewer implementation.' }],
+        returns: 'an idempotent disposer that removes this registration.',
+      },
+      {
+        signature: 'contextualReviewer?(): ContextualRiskReviewer | undefined',
+        description: 'Read the active explicitly registered contextual reviewer, if any.',
+        parameters: [],
+        returns: 'the active reviewer, or undefined when none is registered.',
+      },
+      {
+        signature: 'addRiskRule?(rule: RiskRule): () => void',
+        description: 'Add a static `allow` / `ask` / `deny` rule to the smart risk policy evaluator.',
+        parameters: [{ name: 'rule', description: 'rule to add.' }],
+        returns: 'an idempotent disposer that removes this rule.',
+      },
+      {
+        signature: 'rememberSessionPattern?(sessionId: SessionId, pattern: string): void',
+        description: 'Remember an approved Tier 2 pattern for one session so repeated safe calls do not re-prompt.',
+        parameters: [{ name: 'sessionId', description: 'Session id.' }, { name: 'pattern', description: 'canonical pattern key or glob pattern.' }],
+      },
+      {
+        signature: 'rememberedPatterns?(sessionId: SessionId): readonly string[]',
+        description: 'List remembered Tier 2 patterns for one session.',
+        parameters: [{ name: 'sessionId', description: 'Session id.' }],
+        returns: 'remembered pattern strings.',
+      },
+      {
+        signature: 'riskAuditLog?(sessionId: SessionId): readonly RiskAuditEntry[]',
+        description: 'Read the structured risk audit log recorded for one session.',
+        parameters: [{ name: 'sessionId', description: 'Session id.' }],
+        returns: 'chronological audit entries.',
+      },
+      {
+        signature: 'allRiskAuditLog?(filter?: { readonly sessionId?: SessionId | undefined readonly residentId?: ResidentId | undefined readonly limit?: number | undefined }): readonly RiskAuditEntry[]',
+        description: 'Read the bounded global risk audit log across sessions (including persisted entries loaded across restarts).',
+        parameters: [{ name: 'filter', description: 'optional Session, Resident, or tail limit filter.' }],
+        returns: 'chronological matching audit entries.',
+      },
     ],
   },
   {
@@ -1370,6 +1496,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read a resident\'s cap.',
         parameters: [{ name: 'residentId', description: 'resident to look up.' }],
         returns: 'the cap, or undefined when the resident is not capped.',
+      },
+    ],
+  },
+  {
+    key: 'autoReview',
+    summary: 'Contextual LLM reviewer service exposed as `ctx.autoReview`.',
+    description: 'Contextual LLM reviewer service exposed as `ctx.autoReview`.',
+    methods: [
+      {
+        signature: 'reviewContextualAction(request: ContextualAutoReviewRequest): Promise<ContextualAutoReviewVerdict>',
+        description: 'Evaluate one pending tool call against the session\'s instructions and history. Fails safe to `{ decision: \'uncertain\' }` on missing model route, timeout, abort, transport error, or invalid model output.',
+        parameters: [{ name: 'request', description: 'agent, pending execution, optional risk hint, and abort signal.' }],
+        returns: 'structured verdict guiding whether smart auto-approval may proceed or must prompt.',
       },
     ],
   },
@@ -1516,10 +1655,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Service Definition of `ctx.browserEnvironment`.',
     methods: [
       {
+        signature: 'hostBrowserMode?(): HostBrowserMode',
+        description: 'Read the current browser choice for authorized Host bindings.',
+        parameters: [],
+        returns: 'the active mode shared by the Dock and tools.',
+      },
+      {
+        signature: 'setHostBrowserMode?(mode: HostBrowserMode): void',
+        description: 'Change the browser used for subsequent Host operations and cancel outstanding Host commands.',
+        parameters: [{ name: 'mode', description: 'explicit user choice.' }],
+        throws: ['BrowserEnvironmentError when Desktop tabs are unavailable or disabled.'],
+      },
+      {
         signature: 'open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>',
-        description: 'Open the Agent\'s browser endpoint. The call binds a loopback listener; Chromium starts on first use.',
+        description: 'Open the Agent\'s current browser endpoint. An authorized Host binding may use a Desktop tab.',
         parameters: [{ name: 'agent', description: 'exact live Agent that owns the endpoint.' }, { name: 'signal', description: 'stops this caller waiting; the endpoint stays Agent-owned.' }],
-        returns: 'the endpoint, the same one for every call while the Agent lives.',
+        returns: 'the endpoint for this binding and browser mode.',
         throws: ['BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.'],
       },
       {
@@ -2099,15 +2250,58 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'computerUse',
-    summary: 'Owns one optional provider registration in the shared computer-use service.',
-    description: 'Owns one optional provider registration in the shared computer-use service.',
+    key: 'computerEnvironmentThumbnails',
+    summary: 'Host service exposing on-demand framebuffer thumbnails for running container environments.',
+    description: 'Host service exposing on-demand framebuffer thumbnails for running container environments.',
     methods: [
       {
-        signature: 'register(name: ComputerUseProviderName): () => Promise<void>',
-        description: 'Reserve the sole provider slot until the contribution is disposed. A second registration fails even when it repeats the current name. Providers must stop their tools and await owned work before releasing this registration.',
-        parameters: [{ name: 'name', description: 'provider-owned name used in registration diagnostics.' }],
+        signature: 'capture( environmentId: EnvironmentId, workspace: string, signal: AbortSignal, request?: DesktopThumbnailRequest, ): Promise<DesktopThumbnail>',
+        description: 'Capture a single low-resolution thumbnail of a running environment desktop.',
+        parameters: [{ name: 'environmentId', description: 'running environment to sample.' }, { name: 'workspace', description: 'working directory inside the environment.' }, { name: 'signal', description: 'cancels the capture command.' }, { name: 'request', description: 'optional target dimensions, format, and quality.' }],
+        returns: 'encoded thumbnail frame.',
+      },
+    ],
+  },
+  {
+    key: 'computerUse',
+    summary: 'Target-aware multi-provider registry for the shared computer-use service.',
+    description: 'Target-aware multi-provider registry for the shared computer-use service.',
+    methods: [
+      {
+        signature: 'providers(): readonly ComputerUseProviderRecord[]',
+        description: 'Snapshot every currently registered computer-use provider.',
+        parameters: [],
+        returns: 'read-only list of active provider records in registration order.',
+      },
+      {
+        signature: 'register(name: ComputerUseProviderName, options: ComputerUseProviderOptions = {}): () => Promise<void>',
+        description: 'Register a computer-use provider until its contribution is disposed. Providers with disjoint explicit scopes (`\'host\'` and `\'isolated\'`) coexist in the same runtime. A `\'any\'` registration remains exclusive with all other providers, and duplicate names or equal-priority collisions within the same scope fail immediately.',
+        parameters: [{ name: 'name', description: 'provider-owned name used in registration diagnostics.' }, { name: 'options', description: 'optional target scope (`\'host\' | \'isolated\' | \'any\'`), priority, and delegation executor.' }],
         returns: 'the effect disposer for this exact registration.',
+      },
+      {
+        signature: 'resolveFor(isolation: ComputerUseIsolation): ComputerUseProviderRecord | undefined',
+        description: 'Resolve the best registered provider for an Agent\'s environment isolation level. `\'same-world\'` and `undefined` resolve to `\'host\'` (or `\'any\'`); `\'isolated\'`, `\'container\'`, `\'vm\'`, and `\'remote\'` resolve to `\'isolated\'` (or `\'any\'`).',
+        parameters: [{ name: 'isolation', description: 'environment isolation mode of the calling Agent.' }],
+        returns: 'the highest-priority matching provider record, or `undefined` when no provider serves this target.',
+      },
+      {
+        signature: 'hasHostProvider(): boolean',
+        description: 'Check whether a provider capable of operating the local Host desktop (`scope: \'host\' | \'any\'`) is registered.',
+        parameters: [],
+        returns: '`true` when a Host-capable computer-use provider is registered.',
+      },
+      {
+        signature: 'hasIsolatedProvider(): boolean',
+        description: 'Check whether a provider capable of operating an isolated environment (`scope: \'isolated\' | \'any\'`) is registered.',
+        parameters: [],
+        returns: '`true` when an isolated-capable computer-use provider is registered.',
+      },
+      {
+        signature: 'claimToolSlot(mount: () => () => void): () => Promise<void>',
+        description: 'Coordinate exclusive ownership of the shared `cua` tool registration across coexisting providers. The first claimant mounts immediately; subsequent claimants wait and take over automatically if the active claimant unloads.',
+        parameters: [{ name: 'mount', description: 'callback that registers the `cua` tool and returns its synchronous disposer.' }],
+        returns: 'the effect disposer withdrawing this claim.',
       },
     ],
   },
@@ -2121,6 +2315,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Addressable profile rows; nested Includes have independent configuration ownership.',
         parameters: [],
         returns: 'Active entries with unique profile patch ids.',
+      },
+      {
+        signature: 'profileOwnedEntryIds(): ReadonlySet<string>',
+        description: 'Inspect just the profile patch for rows it inserted, excluding inherited overrides.',
+        parameters: [],
+        returns: 'Independent set of ids owned by the current on-disk profile.',
       },
       {
         signature: 'configuration(): Array<{ entry: Entry; inherited: Record<string, unknown>; override: Record<string, unknown> }>',
@@ -2270,6 +2470,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'readonly listenAddress: { readonly host: string; readonly port: number } | undefined',
         description: 'Address of the push listener, `undefined` when the listener is off.',
         parameters: [],
+      },
+    ],
+  },
+  {
+    key: 'containerRuntime',
+    summary: 'Host Cordis service (`ctx.containerRuntime`) owning container runtime detection, onboarding data, and size presets.',
+    description: 'Host Cordis service (`ctx.containerRuntime`) owning container runtime detection, onboarding data, and size presets.',
+    methods: [
+      {
+        signature: 'detect(signal?: AbortSignal): Promise<ContainerRuntimeDetectionResult>',
+        description: 'Probe container runtime sockets in configured order and update the service\'s cached detection result.',
+        parameters: [{ name: 'signal', description: 'cancels the live probe.' }],
+        returns: 'structured {@link ContainerRuntimeDetectionResult}.',
+      },
+      {
+        signature: 'getStatus(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>',
+        description: 'Return the latest status snapshot, performing a single-flight initial probe if none has completed yet.',
+        parameters: [{ name: 'signal', description: 'cancels an initial cold probe.' }],
+        returns: 'structured {@link ContainerRuntimeStatusSnapshot}.',
+      },
+      {
+        signature: 'reprobe(signal?: AbortSignal): Promise<ContainerRuntimeStatusSnapshot>',
+        description: 'Force a live re-probe of container runtime sockets and return the refreshed status snapshot.',
+        parameters: [{ name: 'signal', description: 'cancels the live re-probe.' }],
+        returns: 'freshly probed {@link ContainerRuntimeStatusSnapshot}.',
+      },
+      {
+        signature: 'peekLastDetection(): ContainerRuntimeDetectionResult | undefined',
+        description: 'Synchronously read the latest cached detection result without performing I/O.',
+        parameters: [],
+        returns: 'cached {@link ContainerRuntimeDetectionResult}, or `undefined` before the first probe completes.',
+      },
+      {
+        signature: 'getOnboarding(platform?: NodeJS.Platform): ContainerRuntimeOnboarding',
+        description: 'Return structured per-OS onboarding guidance and configured size presets without probing sockets.',
+        parameters: [{ name: 'platform', description: 'optional target OS platform override; defaults to the Host platform.' }],
+        returns: 'structured {@link ContainerRuntimeOnboarding}.',
+      },
+      {
+        signature: 'getSizePresets(): readonly ContainerSizePresetMetadata[]',
+        description: 'Return configured agent computer size presets with capacity fit against the last detected runtime when known.',
+        parameters: [],
+        returns: 'ordered {@link ContainerSizePresetMetadata} list.',
       },
     ],
   },
@@ -2433,6 +2676,99 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Remove one reference from a configuration surface.',
         parameters: [{ name: 'ref', description: 'reference name to remove.' }],
         throws: ['RemoteError when the request is invalid, no provider is mounted, or the provider refuses the write.'],
+      },
+    ],
+  },
+  {
+    key: 'cuaRouter',
+    summary: 'Deterministic-first CUA action router enforcing the L0 -> L1 -> L2 escalation ladder with live telemetry.',
+    description: 'Deterministic-first CUA action router enforcing the L0 -> L1 -> L2 escalation ladder with live telemetry.',
+    methods: [
+      {
+        signature: 'telemetry(): RouterTelemetry',
+        description: 'Snapshot every live router telemetry counter.',
+        parameters: [],
+        returns: 'immutable telemetry counters.',
+      },
+      {
+        signature: 'resetTelemetry(): void',
+        description: 'Reset tier hit and latency telemetry counters while retaining compiled skill counts.',
+        parameters: [],
+      },
+      {
+        signature: 'recordCompiledSkill(delta: number = 1): void',
+        description: 'Increment the compiled skill telemetry counter after a deterministic skill registers.',
+        parameters: [{ name: 'delta', description: 'positive increment; defaults to `1`.' }],
+      },
+      {
+        signature: 'setCompiledSkillsCount(count: number): void',
+        description: 'Set the exact count of active compiled skills.',
+        parameters: [{ name: 'count', description: 'non-negative skill count.' }],
+      },
+      {
+        signature: 'registerL0(adapter: L0ProtocolAdapter): () => void',
+        description: 'Register an L0 protocol/CDP/IPC adapter.',
+        parameters: [{ name: 'adapter', description: 'L0 adapter implementation.' }],
+        returns: 'disposer that unregisters this exact adapter.',
+      },
+      {
+        signature: 'setL1(adapter: L1AccessibilityAdapter | undefined): void',
+        description: 'Attach or replace the L1 accessibility tree adapter.',
+        parameters: [{ name: 'adapter', description: 'L1 adapter, or `undefined` to detach.' }],
+      },
+      {
+        signature: 'setL2(adapter: L2VisualAdapter | undefined): void',
+        description: 'Attach or replace the L2 hybrid visual grounding adapter.',
+        parameters: [{ name: 'adapter', description: 'L2 adapter, or `undefined` to detach.' }],
+      },
+      {
+        signature: 'buildSetOfMark(nodes: readonly CompressedUiNode[]): SetOfMarkBox[]',
+        description: 'Build numbered Set-of-Mark (SoM) bounding-box annotations for interactive nodes with screen bounds.',
+        parameters: [{ name: 'nodes', description: 'compressed UI nodes.' }],
+        returns: 'numbered SoM boxes in document order.',
+      },
+      {
+        signature: 'clickNode( shortId: string, options: Pick<RouterActionRequest, \'intent\' | \'ariaRef\' | \'cdpSelector\' | \'semanticAnchor\' | \'fallbackCoords\' | \'verify\'> & { readonly signal?: AbortSignal | undefined } = {}, ): Promise<RouterActionResult>',
+        description: 'Convenience helper clicking an L1 short-ID node with optional semantic anchor and L2 coordinate fallback.',
+        parameters: [{ name: 'shortId', description: 'stable short ID from {@link CompressedUiNode.shortId}.' }, { name: 'options', description: 'optional fallback anchors, L0 hints, and cancellation signal.' }],
+        returns: 'routed action outcome.',
+      },
+      {
+        signature: 'setValue( shortId: string, value: string, options: Pick<RouterActionRequest, \'intent\' | \'ariaRef\' | \'cdpSelector\' | \'semanticAnchor\' | \'fallbackCoords\' | \'verify\'> & { readonly signal?: AbortSignal | undefined } = {}, ): Promise<RouterActionResult>',
+        description: 'Convenience helper setting the value of an L1 short-ID input node.',
+        parameters: [{ name: 'shortId', description: 'stable short ID of the target input control.' }, { name: 'value', description: 'replacement text value.' }, { name: 'options', description: 'optional fallback anchors, L0 hints, and cancellation signal.' }],
+        returns: 'routed action outcome.',
+      },
+      {
+        signature: 'waitForNode( predicate: (node: CompressedUiNode) => boolean, options: { readonly timeoutMs?: number | undefined readonly pollIntervalMs?: number | undefined readonly signal?: AbortSignal | undefined } = {}, ): Promise<RouterActionResult>',
+        description: 'Poll the compressed L1 accessibility tree until a node satisfies `predicate` or `timeoutMs` elapses.',
+        parameters: [{ name: 'predicate', description: 'matcher evaluated on each observed compressed UI node.' }, { name: 'options', description: 'timeout, polling interval, and cancellation signal.' }],
+        returns: 'routed wait outcome with `matchedNode` on success.',
+      },
+      {
+        signature: 'async executeWithAdapters( request: RouterActionRequest, overrides: { readonly l0Adapters?: readonly L0ProtocolAdapter[] | undefined readonly l1Adapter?: L1AccessibilityAdapter | undefined readonly l2Adapter?: L2VisualAdapter | undefined }, signal?: AbortSignal, ): Promise<RouterActionResult>',
+        description: 'Execute an action through the L0 -> L1 -> L2 ladder using per-call adapter overrides without mutating shared router adapters, while aggregating winning tier and latency into this router\'s telemetry.',
+        parameters: [{ name: 'request', description: 'structured action request.' }, { name: 'overrides', description: 'optional per-invocation L0/L1/L2 adapters layered over this router\'s registered adapters.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'routed result carrying tier, escalation history, latency, and structural diff verification.',
+      },
+      {
+        signature: 'async execute(request: RouterActionRequest, signal?: AbortSignal): Promise<RouterActionResult>',
+        description: 'Execute an action strictly following the deterministic-first L0 -> L1 -> L2 ladder.',
+        parameters: [{ name: 'request', description: 'structured action request.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'routed result carrying tier, escalation history, latency, and structural diff verification.',
+      },
+    ],
+  },
+  {
+    key: 'cuaSkillStore',
+    summary: 'Compiles the current Agent\'s active trajectory through the same review path as the CUA tool.',
+    description: 'Compiles the current Agent\'s active trajectory through the same review path as the CUA tool.',
+    methods: [
+      {
+        signature: 'compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<{ skillName: string stepCount: number pendingReview?: boolean }>',
+        description: 'Save the active trajectory and report whether replay requires approval.',
+        parameters: [{ name: 'agent', description: 'Owner of the recorded trajectory.' }, { name: 'name', description: 'Optional human-selected skill name.' }, { name: 'signal', description: 'Cancels before saving.' }],
+        returns: 'The normalized skill name and recorded step count, or zero steps if no trajectory is active.',
       },
     ],
   },
@@ -2749,6 +3085,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'hook', description: 'called with the admitted trigger. Resolve before the trigger may be delivered.' }],
         returns: 'a disposer that removes the hook.',
       },
+      {
+        signature: 'setInterruptGate(gate: SocialAttentionGateDelegate): () => void',
+        description: 'Register the canonical Social Attention Interrupt Gate (`ctx.intervention`) so duty components delegate to one gate.',
+        parameters: [{ name: 'gate', description: 'canonical gate delegate.' }],
+        returns: 'idempotent disposer detaching the gate if it is still current.',
+      },
+      {
+        signature: 'interruptGate(): SocialAttentionGateDelegate | undefined',
+        description: 'Read the currently registered canonical Social Attention Interrupt Gate, if any.',
+        parameters: [],
+        returns: 'canonical gate delegate or `undefined`.',
+      },
+      {
+        signature: 'onUserActivity(listener: (activity: DutyUserActivity) => void): () => void',
+        description: 'Subscribe to interactive human activity admitted through direct messages or `chat`/`owner` triggers so background proactive tasks can pause cleanly without cross-talk.',
+        parameters: [{ name: 'listener', description: 'invoked with interactive activity details.' }],
+        returns: 'idempotent disposer.',
+      },
     ],
   },
   {
@@ -2799,6 +3153,23 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Report whether an environment is currently marked tainted.',
         parameters: [{ name: 'environmentId', description: 'target environment id.' }],
         returns: '`true` when tainted (`strict` posture forced).',
+      },
+      {
+        signature: 'openWebBrowsing(environmentId: EnvironmentId, holder: string, grant: EgressBrowsingGrant): void',
+        description: 'Open web browsing for an environment on behalf of one holder, such as the Session whose person approved it for the current turn. While any holder keeps it open, forward-proxy and DNS requests to any public domain pass the posture and taint allow lists. Explicit deny rules, private and IP-literal destinations, the allowed ports, the `disabled` posture, and the credential gateway\'s taint refusals still apply.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'holder', description: 'identity of the holder; one holder holds at most one grant per environment.' }, { name: 'grant', description: 'the approval, recorded in the audit stream.' }],
+        throws: ['EgressError `EGRESS_CLOSED` after disposal.'],
+      },
+      {
+        signature: 'closeWebBrowsing(environmentId: EnvironmentId, holder: string, reason: string): void',
+        description: 'Release one holder\'s web browsing. When no holder remains, open tunnels and in-flight requests are re-evaluated at once. Releasing a holder that holds nothing, or after disposal, does nothing.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }, { name: 'holder', description: 'identity the browsing was opened for.' }, { name: 'reason', description: 'short explanation recorded in the audit stream.' }],
+      },
+      {
+        signature: 'isWebBrowsingOpen(environmentId: EnvironmentId): boolean',
+        description: 'Report whether any holder keeps web browsing open for an environment.',
+        parameters: [{ name: 'environmentId', description: 'target environment id.' }],
+        returns: '`true` while browsing is open.',
       },
       {
         signature: 'evaluateDomain(environmentId: EnvironmentId, host: string, options?: EvaluateDomainOptions): EgressDecision',
@@ -2937,6 +3308,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'agent', description: 'the Agent to inspect.' }],
         returns: 'queued step labels and the outcomes of the latest run.',
       },
+      {
+        signature: 'async bindSsh( agent: Agent, alias: string, options: Partial<EnvironmentBindOptions> = {}, ): Promise<\'applied\' | \'queued\'>',
+        description: 'Bind or rebind an Agent to a configured SSH target alias (`provider: \'ssh\'`).',
+        parameters: [{ name: 'agent', description: 'target Agent.' }, { name: 'alias', description: 'OpenSSH host alias configured in `environment-ssh`.' }, { name: 'options', description: 'optional source and resident overrides.' }],
+        returns: '`\'applied\'` once bound, or `\'queued\'` when deferred to the next turn boundary.',
+        throws: ['EnvironmentError `ENVIRONMENT_INPUT_INVALID` when `alias` is invalid.'],
+      },
+      {
+        signature: 'async upgradeDegraded(agent: Agent): Promise<\'upgraded\' | \'still-degraded\' | \'not-degraded\'>',
+        description: 'Upgrade a degraded Host-fallback binding to its desired isolated container environment once a container runtime becomes available (for example after Docker Desktop / Colima / OrbStack starts).',
+        parameters: [{ name: 'agent', description: 'target Agent.' }],
+        returns: '`\'upgraded\'` when rebound to the isolated container, `\'still-degraded\'` when no runtime is ready, or `\'not-degraded\'` when the Agent does not hold a degraded fallback binding.',
+      },
     ],
   },
   {
@@ -2952,8 +3336,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['EnvironmentError `ENVIRONMENT_INPUT_INVALID` for an unknown image, an unconfigured platform, or a platform the entry lacks.'],
       },
       {
+        signature: 'defaultImageRef(profile?: \'gui\' | \'core\', platform?: ImagePlatform): ImageRef | undefined',
+        description: 'Return the default digest-pinned image reference for a logical profile (`\'gui\'` resolves `\'env-gui\'`, `\'core\'` resolves `\'env-core\'`). Honors configured `imageOverrides` when present and selects the matching host platform variant when available.',
+        parameters: [{ name: 'profile', description: 'requested image profile; defaults to `\'gui\'`.' }, { name: 'platform', description: 'optional target platform override.' }],
+        returns: 'the digest-pinned reference, or `undefined` when the requested image is absent from the catalog.',
+      },
+      {
         signature: 'lazyServicesOf(image: ImageRef): readonly EnvironmentLazyService[]',
-        description: 'List the on-demand services of an image, matched by its multi-architecture or platform reference.',
+        description: 'List the on-demand services of an image, matched by its multi-architecture, platform, or overridden reference.',
         parameters: [{ name: 'image', description: 'digest-pinned image reference of an environment.' }],
         returns: 'the services in start order; empty for an image outside the catalog or one that declares none.',
       },
@@ -3128,6 +3518,85 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
       },
       {
+        signature: 'registerDefaultImageSource(source: EnvironmentDefaultImageSource): () => void',
+        description: 'Register a source of default digest-pinned image references consulted by resolve when neither the caller nor `config.defaultImage` supplies an image.',
+        parameters: [{ name: 'source', description: 'default image source (typically `ctx.environmentImages`).' }],
+        returns: 'a disposer; calling it again has no effect.',
+        throws: ['EnvironmentError `ENVIRONMENT_CLOSED` when the service has disposed.'],
+      },
+      {
+        signature: 'probeRuntimeAvailability(signal?: AbortSignal): Promise<RuntimeAvailabilityReport>',
+        description: 'Dynamically probe all registered environment providers and host container runtime endpoints (Docker Desktop, Colima, OrbStack, `/var/run/docker.sock`, Windows named pipe, Apple `container`, SSH) without relying on boot-time state.',
+        parameters: [{ name: 'signal', description: 'cancels runtime probing.' }],
+        returns: 'structured availability status (`ready`, `runtime-unavailable`, `image-missing`, `degraded-host`) and per-provider diagnostics.',
+      },
+      {
+        signature: 'cachedRuntimeAvailability?( signal?: AbortSignal, options?: { readonly maxAgeMs?: number | undefined }, ): Promise<RuntimeAvailabilityReport>',
+        description: 'Read the cached single-flight runtime availability report (default 60s TTL), refreshing asynchronously in the background when stale so per-session resolution incurs zero blocking probe latency.',
+        parameters: [{ name: 'signal', description: 'cancels a cold initial probe when no cached snapshot exists yet.' }, { name: 'options', description: 'optional TTL override (`maxAgeMs`).' }],
+        returns: 'latest available {@link RuntimeAvailabilityReport}.',
+      },
+      {
+        signature: 'peekRuntimeAvailability?(): RuntimeAvailabilityReport | undefined',
+        description: 'Synchronously read the last probed runtime availability report without triggering I/O.',
+        parameters: [],
+        returns: 'cached {@link RuntimeAvailabilityReport}, or `undefined` before the first probe completes.',
+      },
+      {
+        signature: 'createEnv(options: SandboxCreateEnvOptions): Promise<SandboxCreateEnvResult>',
+        description: 'Canonical Sandbox Manager helper: probe availability, resolve defaults (including persistent `/workspace` volumes and `env-gui` image), provision an environment, optionally start it, and degrade cleanly to Host when `autoFallbackToHost` is enabled and no container runtime is running.',
+        parameters: [{ name: 'options', description: 'owner, profile, volume, fallback, and startup choices.' }],
+        returns: 'the persisted record, observed runtime status, and optional degradation reason.',
+      },
+      {
+        signature: 'startEnv(id: EnvironmentId, signal?: AbortSignal): Promise<EnvironmentRecord>',
+        description: 'Start or resume a stopped or suspended environment without acquiring a caller lease; idempotent while running.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels capacity wait or provider start.' }],
+        returns: 'the running environment record.',
+      },
+      {
+        signature: 'stopEnv(id: EnvironmentId, options?: EnvironmentSuspendOptions): Promise<EnvironmentRecord>',
+        description: 'Stop/suspend a running environment cleanly, preserving its persistent volumes.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'options', description: 'optional force flag, hold, and cancellation signal.' }],
+        returns: 'the stopped/suspended environment record.',
+      },
+      {
+        signature: 'destroyEnv(id: EnvironmentId, options?: SandboxDestroyEnvOptions): Promise<EnvironmentRecord>',
+        description: 'Permanently destroy an environment; defaults `keepVolumes` to `false`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'options', description: 'volume retention, actor, and cancellation options.' }],
+        returns: 'the destroyed environment record.',
+      },
+      {
+        signature: 'executeAction(id: EnvironmentId, action: SandboxActionRequest, signal?: AbortSignal): Promise<SandboxActionResult>',
+        description: 'Execute a structured command, shell script, or GUI lifecycle action inside an environment.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'action', description: 'command, shell, or GUI action to run.' }, { name: 'signal', description: 'cancels execution.' }],
+        returns: 'structured action output and status.',
+      },
+      {
+        signature: 'getStreamUrl(id: EnvironmentId, surface?: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint>',
+        description: 'Return the canonical live stream endpoint (`noVNC`/`desktop`, `vnc`, or `browser`/`cdp`) for an environment.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'surface', description: 'requested stream surface; defaults to `\'desktop\'`.' }, { name: 'signal', description: 'cancels provider lookup.' }],
+        returns: 'stream endpoint URL, protocol, port, readiness, and human-takeover lock state.',
+      },
+      {
+        signature: 'snapshotEnv(id: EnvironmentId, options: SandboxSnapshotOptions): Promise<EnvironmentSnapshotRecord>',
+        description: 'Create a named snapshot of an environment through its provider and persist metadata in `environment_snapshots`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'options', description: 'snapshot label, actor, and cancellation signal.' }],
+        returns: 'the persisted snapshot record.',
+      },
+      {
+        signature: 'restoreEnv(id: EnvironmentId, snapshotId: EnvironmentSnapshotId, options?: SandboxRestoreOptions): Promise<EnvironmentRecord>',
+        description: 'Restore an environment from a persisted snapshot. Routes through `environment/restore-approval` unless `options.approved` is explicitly `true`.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'snapshotId', description: 'snapshot identifier belonging to `id`.' }, { name: 'options', description: 'actor, pre-approval flag, and cancellation signal.' }],
+        returns: 'the updated environment record.',
+      },
+      {
+        signature: 'getEnvStats(id: EnvironmentId, signal?: AbortSignal): Promise<SandboxEnvStats>',
+        description: 'Query normalized point-in-time resource statistics (`cpuPercent`, `memoryUsedMiB`, `memoryLimitMiB`, `pids`, `diskUsageMiB?`).',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'signal', description: 'cancels stats collection.' }],
+        returns: 'normalized resource usage statistics.',
+      },
+      {
         signature: 'registerProcessLauncher(resolver: EnvironmentProcessLauncherResolver): () => void',
         description: 'Register a resolver that maps a lease connection to its process service.',
         parameters: [{ name: 'resolver', description: 'returns a launcher for connections it serves, else `undefined`. The plugin registers one for `remote-helper` connections first; later registrations are asked first.' }],
@@ -3148,22 +3617,58 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'registered provider kind identifiers.',
       },
       {
+        signature: 'acquireTargetInputLease(target: InputLeaseTarget, operation: EnvironmentInputOperation): TargetInputGuard',
+        description: 'Acquire a shared in-flight guard for one agent operation on `target` (`host`, `environment`, or `tab`). Fails closed immediately with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }, { name: 'operation', description: 'dispatching provider and optional caller id.' }],
+        returns: 'an idempotent guard released in `finally`.',
+      },
+      {
         signature: 'acquireInputLease(id: EnvironmentId, operation: EnvironmentInputOperation): EnvironmentInputGuard',
         description: 'Acquire a shared in-flight guard for one agent operation (browser or desktop). Fails closed immediately with `ENVIRONMENT_INPUT_LEASED` when human takeover holds or is draining exclusive input.',
         parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'operation', description: 'dispatching provider and optional caller id.' }],
         returns: 'an idempotent guard released in `finally`.',
       },
       {
+        signature: 'beginTargetExclusiveInput( target: InputLeaseTarget, owner: string, options?: ExclusiveInputOptions, ): Promise<ComputerInputLease>',
+        description: 'Request exclusive human input on `target` (`host`, `environment`, or `tab`). Synchronously blocks new agent input dispatches and drains already-admitted in-flight operations up to `drainTimeoutMs` before granting control.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }, { name: 'owner', description: 'exclusive owner identifier (such as a takeover id or screen session id).' }, { name: 'options', description: 'drain timeout, takeover reason, auto-expiry, pinning, release observer, and abort signal.' }],
+        returns: 'the granted exclusive input lease carrying its release token and pin/renew/release controls.',
+      },
+      {
         signature: 'beginExclusiveInput( id: EnvironmentId, owner: string, options?: ExclusiveInputOptions, ): Promise<EnvironmentExclusiveInputLease>',
         description: 'Request exclusive human input on `id`. Synchronously blocks all new agent input dispatches and drains every already-admitted in-flight agent operation up to `drainTimeoutMs` before granting human input.',
-        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'owner', description: 'exclusive owner identifier (such as a takeover id).' }, { name: 'options', description: 'bounded drain timeout and optional cancellation signal.' }],
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'owner', description: 'exclusive owner identifier (such as a takeover id).' }, { name: 'options', description: 'drain timeout, takeover reason, auto-expiry, pinning, release observer, and abort signal.' }],
         returns: 'the granted exclusive input lease carrying its release token.',
       },
       {
-        signature: 'endExclusiveInput(id: EnvironmentId, token: EnvironmentInputLeaseToken): boolean',
-        description: 'Release an active exclusive human input lease matching `token`, allowing agent operations to resume.',
-        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'token', description: 'token returned by {@link beginExclusiveInput}.' }],
+        signature: 'endTargetExclusiveInput( target: InputLeaseTarget, token: EnvironmentInputLeaseToken, returnReason?: ComputerTakeoverReturnReason, ): boolean',
+        description: 'Release an active exclusive human input lease on `target` matching `token`, allowing agent operations to resume.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }, { name: 'token', description: 'token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.' }, { name: 'returnReason', description: 'why control returned; defaults to `\'human\'`.' }],
         returns: '`true` when the matching lease was released, `false` otherwise.',
+      },
+      {
+        signature: 'endExclusiveInput( id: EnvironmentId, token: EnvironmentInputLeaseToken, returnReason?: ComputerTakeoverReturnReason, ): boolean',
+        description: 'Release an active exclusive human input lease matching `token`, allowing agent operations to resume.',
+        parameters: [{ name: 'id', description: 'target environment id.' }, { name: 'token', description: 'token returned by {@link beginExclusiveInput}.' }, { name: 'returnReason', description: 'why control returned; defaults to `\'human\'`.' }],
+        returns: '`true` when the matching lease was released, `false` otherwise.',
+      },
+      {
+        signature: 'pinTargetExclusiveInput(target: InputLeaseTarget, token: EnvironmentInputLeaseToken, pinned: boolean): boolean',
+        description: 'Pin or unpin an exclusive human input lease on `target`. Pinning suspends automatic expiry (`"Stay paused"`).',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }, { name: 'token', description: 'token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.' }, { name: 'pinned', description: '`true` to hold without auto-timeout, `false` to resume auto-timeout.' }],
+        returns: '`true` when the matching lease is active, `false` otherwise.',
+      },
+      {
+        signature: 'renewTargetExclusiveInput( target: InputLeaseTarget, token: EnvironmentInputLeaseToken, autoReleaseAfterMs?: number, ): boolean',
+        description: 'Reset the inactivity timeout on an active exclusive human input lease on `target` from now.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }, { name: 'token', description: 'token returned by {@link beginTargetExclusiveInput} or {@link beginExclusiveInput}.' }, { name: 'autoReleaseAfterMs', description: 'optional replacement inactivity timeout in milliseconds.' }],
+        returns: '`true` when the matching lease is active, `false` otherwise.',
+      },
+      {
+        signature: 'isTargetInputBlocked(target: InputLeaseTarget): boolean',
+        description: 'Report whether agent input dispatches on `target` are currently blocked by a draining or active exclusive lease.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }],
+        returns: '`true` while exclusive human input is draining or active.',
       },
       {
         signature: 'isInputBlocked(id: EnvironmentId): boolean',
@@ -3172,10 +3677,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: '`true` while exclusive human input is draining or active.',
       },
       {
+        signature: 'activeTargetInputCount(target: InputLeaseTarget): number',
+        description: 'Count currently admitted in-flight shared agent input operations on `target`.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }],
+        returns: 'active shared operation count.',
+      },
+      {
         signature: 'activeInputCount(id: EnvironmentId): number',
         description: 'Count currently admitted in-flight shared agent input operations on `id`.',
         parameters: [{ name: 'id', description: 'target environment id.' }],
         returns: 'active shared operation count.',
+      },
+      {
+        signature: 'activeTargetExclusiveInput(target: InputLeaseTarget): ComputerInputLeaseSnapshot | undefined',
+        description: 'Inspect the current draining or active exclusive input lease on `target`.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }],
+        returns: 'point-in-time lease snapshot, or `undefined` when unblocked.',
+      },
+      {
+        signature: 'waitForTargetInputAvailable(target: InputLeaseTarget, signal?: AbortSignal): Promise<void>',
+        description: 'Wait until `target` has no draining or active exclusive human input lease.',
+        parameters: [{ name: 'target', description: 'host, environment, or tab target.' }, { name: 'signal', description: 'cancels waiting.' }],
+        returns: 'resolution once no exclusive lease blocks `target`.',
       },
       {
         signature: 'registerSupervisedBrowser(browser: EnvironmentSupervisedBrowser): () => void',
@@ -3200,7 +3723,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'environmentTakeover',
     summary: 'Tracks takeovers per Session.',
-    description: 'Tracks takeovers per Session. A takeover starts only on a Session bound to an isolated environment, pauses the Agent\'s new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `environment/takeover` Session event.',
+    description: 'Tracks takeovers per Session. A takeover starts on a Session bound to an isolated environment (or an opted-in same-world Host browser), pauses the Agent\'s new tool calls, and ends by an explicit return, by the configured maximum duration, or when the binding or the Agent goes away. Each start and return is a logged `computer/takeover` Session event.',
     methods: [
       {
         signature: 'current(sessionId: SessionId): TakeoverRecord | undefined',
@@ -3233,16 +3756,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a disposer that removes the listener.',
       },
       {
-        signature: 'start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord',
+        signature: 'start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord',
         description: 'Give the environment of an Agent to a human. The Agent\'s later tool calls wait until control returns.',
-        parameters: [{ name: 'agent', description: 'the Agent whose Session is bound to the environment.' }, { name: 'surface', description: 'what the human takes over.' }, { name: 'viewId', description: 'attached stream allowed to submit human input, including when claiming an approved takeover.' }],
+        parameters: [{ name: 'agent', description: 'the Agent whose Session is bound to the environment.' }, { name: 'surface', description: 'what the human takes over.' }, { name: 'viewId', description: 'attached stream allowed to submit human input, including when claiming an approved takeover.' }, { name: 'options', description: 'optional target and acquisition-reason overrides; defaults to `\'environment\'` (or `\'host\'` in same-world mode) and `\'manual\'`.' }],
         returns: 'the started or claimed takeover.',
         throws: ['EnvironmentViewError `VIEW_NOT_BOUND` or `VIEW_UNSUPPORTED` when the Agent has no isolated environment, `VIEW_SURFACE_UNAVAILABLE` without a display, `VIEW_TAKEOVER_ACTIVE` if another viewer owns input, `VIEW_CLOSED` while the plugin stops, or `VIEW_LOG_FAILED` if the start could not be logged.'],
       },
       {
-        signature: 'returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>',
+        signature: 'returnControl(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord>',
         description: 'Hand control back to the Agent: run the summarizers, log the return, and release the paused tool calls. Concurrent calls share the first return. If the Session append fails, human input stays revoked and Agent calls stay paused. A later call retries the same return record.',
-        parameters: [{ name: 'sessionId', description: 'Session whose takeover ends.' }, { name: 'reason', description: 'why control returns.' }],
+        parameters: [{ name: 'sessionId', description: 'Session whose takeover ends.' }, { name: 'returnReason', description: 'why control returns.' }],
         returns: 'the ended takeover.',
         throws: ['EnvironmentViewError `VIEW_NO_TAKEOVER` when no takeover is in progress, or `VIEW_LOG_FAILED` on a failed append.'],
       },
@@ -3259,10 +3782,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'false when input was refused, or true when it was applied.',
       },
       {
+        signature: 'isPaused(sessionId: SessionId): boolean',
+        description: 'Read whether a Session is paused independently of an active input takeover.',
+        parameters: [{ name: 'sessionId', description: 'Session to inspect.' }],
+        returns: '`true` while the Session is paused.',
+      },
+      {
+        signature: 'setPaused(sessionId: SessionId, next: boolean): boolean',
+        description: 'Pause or resume a Session\'s Agent tool execution independently of interactive surface takeover.',
+        parameters: [{ name: 'sessionId', description: 'Session to pause or resume.' }, { name: 'next', description: '`true` to pause new tool calls, `false` to resume them.' }],
+        returns: 'the resulting pause state.',
+      },
+      {
+        signature: 'async handoffToSignIn<T>(sessionId: SessionId, begin: () => Promise<T>): Promise<T>',
+        description: 'Keep tool calls paused between returning a manual tab takeover and acquiring the native sign-in lease.',
+        parameters: [{ name: 'sessionId', description: 'Session changing input owner.' }, { name: 'begin', description: 'Starts the native handoff while the tool gate remains closed.' }],
+        returns: 'The new sign-in state.',
+      },
+      {
         signature: 'async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>',
-        description: 'Wait while a human controls the Session\'s environment. Used by the tool gate; callable by any Host code that must not act on the environment during a takeover.',
+        description: 'Wait while a human controls the Session\'s environment or while the Agent is paused. Used by the tool gate; callable by any Host code that must not act on the environment during a takeover or pause.',
         parameters: [{ name: 'sessionId', description: 'Session to wait on.' }, { name: 'signal', description: 'stops this caller waiting.' }],
-        returns: 'resolution once no takeover is in progress for the Session.',
+        returns: 'resolution once neither a takeover nor a standalone pause is active for the Session.',
       },
     ],
   },
@@ -3293,6 +3834,100 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Hand control back to the Agent.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels this caller\'s wait; the return itself still completes.' }],
         returns: 'resolution once the return is logged and the Agent\'s paused tool calls are released.',
+      },
+      {
+        signature: '@Remote setPaused(agent: Agent, paused: boolean, signal: AbortSignal): boolean',
+        description: 'Toggle standalone Agent pause/resume independently of interactive surface takeover.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'paused', description: '`true` to pause tool execution, `false` to resume.' }, { name: 'signal', description: 'cancels the call before it changes state.' }],
+        returns: 'resulting pause state.',
+      },
+      {
+        signature: '@Remote async listDesks(agent: Agent, signal: AbortSignal): Promise<DeskListSnapshot>',
+        description: 'List desks for the Computer Dock Desktop Strip (`This computer`, active browser tab, and agent computers).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels the read.' }],
+        returns: 'Ordered desk list, agents without computers, and `DK-4` container runtime readiness.',
+      },
+      {
+        signature: '@Remote async captureDeskThumbnails(agent: Agent, deskIds: readonly string[], signal: AbortSignal): Promise<DeskThumbnailBatch>',
+        description: 'Capture `152×95` thumbnails strictly on demand for currently visible Desktop Strip items.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'deskIds', description: 'Visible desk ids to sample.' }, { name: 'signal', description: 'cancels capture.' }],
+        returns: 'Encoded thumbnails keyed by desk id.',
+      },
+      {
+        signature: '@Remote async deskLifecycle(agent: Agent, request: DeskLifecycleRequest, signal: AbortSignal): Promise<DeskListSnapshot>',
+        description: 'Execute one DK-3 agent computer lifecycle action (`give`, `wake`, `sleep`, `restart`, `reset`, `remove`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'request', description: 'Lifecycle command.' }, { name: 'signal', description: 'cancels execution.' }],
+        returns: 'Refreshed Desktop Strip snapshot.',
+      },
+      {
+        signature: '@Remote async openFullScreen(agent: Agent, signal: AbortSignal): Promise<OpenFullScreenResult>',
+        description: 'Open or reveal full-screen mode when clicking `"Expand"` on `This computer` (`DK-1`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels the request.' }],
+        returns: 'Opened screen session outcome or structured unavailability.',
+      },
+      {
+        signature: '@Remote async browserTabSignIn( agent: Agent, action: \'begin\' | \'bounds\' | \'handback\', bounds: DockBoundsRect | null, signal: AbortSignal, ): Promise<DeskSignInState>',
+        description: 'Coordinate BT-2 browser-tab sign-in handoff (`begin`, `bounds`, or `handback`) from the Computer Dock.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'action', description: '`\'begin\'`, `\'bounds\'`, or `\'handback\'`.' }, { name: 'bounds', description: 'Dock viewport rect in logical DIPs, or `null`.' }, { name: 'signal', description: 'cancels the transition.' }],
+        returns: 'Current sign-in handoff state.',
+      },
+      {
+        signature: '@Remote async getComputerUseSettings(agent: Agent, signal: AbortSignal): Promise<ComputerUseSettingsSnapshot>',
+        description: 'Read the unified Settings › Computer use snapshot (`Browser`, `Full screen`, `Agents\' computers`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels live probes.' }],
+        returns: 'Complete settings snapshot.',
+      },
+      {
+        signature: '@Remote async updateComputerUseSettings( agent: Agent, patch: ComputerUseSettingsPatch, signal: AbortSignal, ): Promise<ComputerUseSettingsSnapshot>',
+        description: 'Apply partial updates to Settings › Computer use (`BT-3`, `CU-11`, `DK-7`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'patch', description: 'Nested settings changes.' }, { name: 'signal', description: 'cancels persistence or probes.' }],
+        returns: 'Refreshed settings snapshot.',
+      },
+      {
+        signature: '@Remote async reprobeContainerRuntime(agent: Agent, signal: AbortSignal): Promise<ContainerRuntimeReadiness>',
+        description: 'Force a live re-probe of the local container runtime (`DK-4` / `DK-7`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels probing.' }],
+        returns: 'Updated local container runtime readiness and onboarding options.',
+      },
+      {
+        signature: '@Remote async clearAgentBrowserPartition(agent: Agent, partitionKey: string, signal: AbortSignal): Promise<void>',
+        description: 'Clear persistent cookies and storage for one agent\'s isolated browser partition (`BT-3`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'partitionKey', description: 'Agent or resident partition identifier.' }, { name: 'signal', description: 'cancels cleanup.' }],
+      },
+      {
+        signature: '@Remote async saveScreenPreferences(agent: Agent, preferencesText: string, signal: AbortSignal): Promise<string>',
+        description: 'Save `"How you like things done"` natural-language full-screen preferences (`CU-11`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'preferencesText', description: 'Preference text edited by the user.' }, { name: 'signal', description: 'cancels persistence.' }],
+        returns: 'Stored preference text.',
+      },
+      {
+        signature: '@Remote resetFirstUseSheet(agent: Agent, signal: AbortSignal): void',
+        description: 'Reset the full-screen first-use introduction sheet flag so `"Show again"` displays it (`CU-11`).',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels the request.' }],
+      },
+      {
+        signature: '@Remote async controlPlane(agent: Agent, signal: AbortSignal): Promise<EnvironmentControlPlane>',
+        description: 'Read the unified Environment Control Plane: selectable Host/Container/SSH targets, lifecycle health, snapshots, Docker reachability, pause state, and CUA L0/L1/L2 telemetry.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'cancels the read.' }],
+        returns: 'registered target states and cached telemetry; does not sample container resource usage.',
+      },
+      {
+        signature: '@Remote async switchTarget(agent: Agent, targetId: string, signal: AbortSignal): Promise<EnvironmentControlPlane>',
+        description: 'Switch the Session\'s active execution target when the binding service supports dynamic rebinding.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'targetId', description: 'target identifier from {@link controlPlane}.' }, { name: 'signal', description: 'cancels the switch.' }],
+        returns: 'refreshed control-plane snapshot.',
+      },
+      {
+        signature: '@Remote async containerAction( agent: Agent, action: ContainerActionKind, snapshotId: string | null, label: string | null, signal: AbortSignal, ): Promise<EnvironmentControlPlane>',
+        description: 'Run a container lifecycle control (`start`, `stop`, `snapshot`, `restore`, or `reset`) on the bound environment.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'action', description: 'lifecycle operation to execute.' }, { name: 'snapshotId', description: 'snapshot id required when `action === \'restore\'`.' }, { name: 'label', description: 'optional snapshot label when `action === \'snapshot\'`.' }, { name: 'signal', description: 'cancels the operation.' }],
+        returns: 'refreshed control-plane snapshot.',
+      },
+      {
+        signature: '@Remote async compileRoutine(agent: Agent, name: string | null, signal: AbortSignal): Promise<CompileRoutineResult>',
+        description: 'Solidify the active Session\'s recorded CUA trajectory into a deterministic zero-token routine skill. Gracefully returns `{ skillName, stepCount: 0, telemetry }` when no CUA steps have been recorded yet.',
+        parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'name', description: 'optional human-chosen skill name override.' }, { name: 'signal', description: 'cancels the compilation.' }],
+        returns: 'compiled skill name, step count, and refreshed CUA telemetry when mounted.',
       },
       {
         signature: '@Remote({ mode: \'stream\' }) attach(agent: Agent, surface: ViewSurface, signal: AbortSignal): RemoteStream<ViewFrame, ViewInput>',
@@ -4324,6 +4959,121 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'harnessFleet',
+    summary: 'Host Remote controller for the Orca-style Harness Fleet Console.',
+    description: 'Host Remote controller for the Orca-style Harness Fleet Console. Delegates all state mutations and queries to `ctx.harnessRegistry` and `ctx.harnessScheduler`, returning JSON-safe wire views over Typert.',
+    methods: [
+      {
+        signature: '@Remote listHarnesses(signal: AbortSignal): Promise<readonly HarnessDescriptor[]>',
+        description: 'List all built-in and custom harnesses with their latest health, version, redacted auth readiness, capabilities, and live concurrency slot counts.',
+        parameters: [{ name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Detached harness descriptors.',
+      },
+      {
+        signature: '@Remote async probeHarnesses( request: HarnessProbeRequest, signal: AbortSignal, ): Promise<readonly HarnessDescriptor[]>',
+        description: 'Probe one harness (when `request.harnessId` is set) or all registered harnesses.',
+        parameters: [{ name: 'request', description: 'Optional target harness id.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Updated descriptors for all harnesses.',
+      },
+      {
+        signature: '@Remote async registerCustomHarness( spec: CustomHarnessSpec, signal: AbortSignal, ): Promise<HarnessDescriptor>',
+        description: 'Register, persist, and immediately probe a user-configured generic ACP or CLI harness.',
+        parameters: [{ name: 'spec', description: 'Custom harness definition.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Probed descriptor for the registered harness.',
+      },
+      {
+        signature: '@Remote async removeCustomHarness( id: string, signal: AbortSignal, ): Promise<HarnessRemoveResult>',
+        description: 'Remove a previously registered custom harness from registry and persistence.',
+        parameters: [{ name: 'id', description: 'Custom harness identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Whether a custom harness was removed.',
+      },
+      {
+        signature: '@Remote listRuns(signal: AbortSignal): Promise<HarnessFleetSnapshot>',
+        description: 'Return the complete live fleet snapshot: harnesses, runs, fan-out groups, and cross-harness token/USD budget accounting.',
+        parameters: [{ name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Fleet snapshot.',
+      },
+      {
+        signature: '@Remote async dispatchRun( request: HarnessDispatchRequest, signal: AbortSignal, ): Promise<HarnessRunRecord>',
+        description: 'Dispatch a single scheduled task onto the best eligible harness with optional worktree isolation and automatic failover.',
+        parameters: [{ name: 'request', description: 'Single-run dispatch parameters.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Created run snapshot.',
+      },
+      {
+        signature: '@Remote async fanOutRuns( request: HarnessFanOutRequest, signal: AbortSignal, ): Promise<HarnessFanOutGroup>',
+        description: 'Dispatch ONE prompt simultaneously across multiple selected harnesses in isolated Git worktrees for side-by-side comparison.',
+        parameters: [{ name: 'request', description: 'Fan-out prompt, selected harnesses, priority, and worktree flag.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Created fan-out comparison group.',
+      },
+      {
+        signature: '@Remote async steerRun( runId: string, message: string, signal: AbortSignal, ): Promise<HarnessSteerResult>',
+        description: 'Deliver a mid-run steering instruction to an active or queued run.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'message', description: 'Steering instruction text.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Acceptance receipt.',
+      },
+      {
+        signature: '@Remote async pauseRun( runId: string, signal: AbortSignal, ): Promise<HarnessPauseResult>',
+        description: 'Pause a queued or active harness run.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Resulting paused state.',
+      },
+      {
+        signature: '@Remote async resumeRun( runId: string, signal: AbortSignal, ): Promise<HarnessPauseResult>',
+        description: 'Resume a paused harness run.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Resulting paused state (`false` when resumed).',
+      },
+      {
+        signature: '@Remote async cancelRun( runId: string, signal: AbortSignal, ): Promise<HarnessCancelResult>',
+        description: 'Cancel a queued, paused, or running harness task.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Cancellation receipt.',
+      },
+      {
+        signature: '@Remote async getRunDiff( runId: string, signal: AbortSignal, ): Promise<HarnessDiffSummary>',
+        description: 'Capture or read the structured Git diff summary and unified patch for a run.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Structured diff summary.',
+      },
+      {
+        signature: '@Remote async acceptFanOutWinner( fanOutId: string, runId: string, signal: AbortSignal, ): Promise<HarnessAcceptWinnerResult>',
+        description: 'Accept and merge the winning branch of a fan-out comparison group and dispose all losing worktrees.',
+        parameters: [{ name: 'fanOutId', description: 'Fan-out group identifier.' }, { name: 'runId', description: 'Winning run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Winner merge and cleanup summary.',
+      },
+      {
+        signature: '@Remote async acceptRunWorktree( runId: string, signal: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>',
+        description: 'Accept and merge the isolated Git worktree branch of a single run back into the source checkout, then clean up the worktree.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Worktree merge and cleanup summary.',
+      },
+      {
+        signature: '@Remote async discardRunWorktree( runId: string, signal: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>',
+        description: 'Discard the isolated Git worktree checkout and branch of a single run without merging.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Worktree disposal receipt.',
+      },
+      {
+        signature: '@Remote listPendingApprovals(signal: AbortSignal): Promise<readonly HarnessPendingApproval[]>',
+        description: 'List all pending interactive Fleet approval prompts raised by UI-dispatched runs.',
+        parameters: [{ name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Pending approval prompts ordered oldest-first.',
+      },
+      {
+        signature: '@Remote async resolveFleetApproval( approvalId: string, decision: HarnessApprovalDecision, signal: AbortSignal, ): Promise<HarnessResolveApprovalResult>',
+        description: 'Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.',
+        parameters: [{ name: 'approvalId', description: 'Pending approval identifier.' }, { name: 'decision', description: 'Operator verdict (`allow` or `deny`).' }, { name: 'signal', description: 'Request cancellation signal.' }],
+        returns: 'Whether the pending approval was found and resolved.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) watchFleet(signal: AbortSignal): AsyncIterable<HarnessFleetStreamEvent>',
+        description: 'Stream live Fleet Console snapshots, normalized run events (output chunks, tool calls, telemetry, diff captures, status changes), and pending interactive approvals until aborted.',
+        parameters: [{ name: 'signal', description: 'Stream cancellation signal.' }],
+        returns: 'Async stream of {@link HarnessFleetStreamEvent} frames.',
+      },
+    ],
+  },
+  {
     key: 'harnessLearning',
     summary: 'Service mounted on `ctx.harnessLearning`.',
     description: 'Service mounted on `ctx.harnessLearning`.',
@@ -4380,6 +5130,229 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'harnessRegistry',
+    summary: 'Central multi-harness registry and live discovery engine.',
+    description: 'Central multi-harness registry and live discovery engine. Tracks all 7 canonical harness families, live version/auth/health probes, mounted execution adapters, slot utilization, and persistent custom ACP/CLI harnesses.',
+    methods: [
+      {
+        signature: 'listHarnesses(): readonly HarnessDescriptor[]',
+        description: 'Snapshot every registered harness (built-in and custom) in stable order.',
+        parameters: [],
+        returns: 'Detached immutable harness descriptors.',
+      },
+      {
+        signature: 'getHarness(id: string): HarnessDescriptor | undefined',
+        description: 'Look up one harness descriptor by id.',
+        parameters: [{ name: 'id', description: 'Harness identifier.' }],
+        returns: 'Detached descriptor, or `undefined` when absent.',
+      },
+      {
+        signature: 'getHarnessEnv(id: string): Readonly<Record<string, string>>',
+        description: 'Look up explicit environment overrides configured on a custom harness.',
+        parameters: [{ name: 'id', description: 'Harness identifier.' }],
+        returns: 'Detached copy of configured environment variables.',
+      },
+      {
+        signature: 'async probeAll( signal?: AbortSignal, options: HarnessProbeOptions = {}, ): Promise<readonly HarnessDescriptor[]>',
+        description: 'Probe all registered harnesses concurrently for binary availability, version, redacted auth readiness, latency, and health state. Uses single-flight deduplication and a 60s TTL cache unless `options.force` is true.',
+        parameters: [{ name: 'signal', description: 'Optional cancellation signal.' }, { name: 'options', description: 'Optional cache bypass flags.' }],
+        returns: 'Updated descriptors for all harnesses.',
+      },
+      {
+        signature: 'async probeHarness( id: string, signal?: AbortSignal, options: HarnessProbeOptions = {}, ): Promise<HarnessDescriptor>',
+        description: 'Probe one specific harness by id with single-flight deduplication and 60s TTL caching.',
+        parameters: [{ name: 'id', description: 'Harness identifier to probe.' }, { name: 'signal', description: 'Optional cancellation signal.' }, { name: 'options', description: 'Optional cache bypass flags.' }],
+        returns: 'Updated descriptor for the probed harness.',
+      },
+      {
+        signature: 'async registerCustomHarness(spec: CustomHarnessSpec, signal?: AbortSignal): Promise<HarnessDescriptor>',
+        description: 'Register and persist a user-configured generic ACP or CLI harness, then probe it.',
+        parameters: [{ name: 'spec', description: 'Custom harness definition.' }, { name: 'signal', description: 'Optional cancellation signal for initial probe.' }],
+        returns: 'Probed descriptor for the newly registered harness.',
+      },
+      {
+        signature: 'async unregisterCustomHarness(id: string): Promise<boolean>',
+        description: 'Remove a previously registered custom harness and update persistence. Built-in harnesses cannot be unregistered.',
+        parameters: [{ name: 'id', description: 'Custom harness id to remove.' }],
+        returns: '`true` if a custom harness was removed, `false` if not found.',
+      },
+      {
+        signature: 'registerAdapter(adapter: HarnessExecutionAdapter): () => Promise<void>',
+        description: 'Register a live execution adapter for a harness (effect-scoped and HMR-safe).',
+        parameters: [{ name: 'adapter', description: 'Live adapter mounted by Claude Code, Codex, ACP, or native provider.' }],
+        returns: 'Cordis effect disposer removing the adapter.',
+      },
+      {
+        signature: 'getAdapter(harnessId: string): HarnessExecutionAdapter | undefined',
+        description: 'Look up a mounted live execution adapter for a harness id.',
+        parameters: [{ name: 'harnessId', description: 'Harness identifier.' }],
+        returns: 'Mounted execution adapter, or `undefined` when absent.',
+      },
+      {
+        signature: 'registerDynamicAcpLauncher(launcher: DynamicAcpLauncher): () => Promise<void>',
+        description: 'Register the shared ACP dynamic launcher (owned by `subagent-acp`) so any ACP preset or user-registered custom ACP harness executes on one unified protocol engine.',
+        parameters: [{ name: 'launcher', description: 'Dynamic ACP execution launcher.' }],
+        returns: 'Cordis effect disposer.',
+      },
+      {
+        signature: 'getDynamicAcpLauncher(): DynamicAcpLauncher | undefined',
+        description: 'Resolve the shared ACP dynamic launcher when `subagent-acp` is mounted.',
+        parameters: [],
+        returns: 'Mounted dynamic ACP launcher, or `undefined`.',
+      },
+      {
+        signature: 'setSlotUsage(harnessId: string, activeSlots: number, maxSlots: number): void',
+        description: 'Update live concurrency slot counts reported on one harness descriptor.',
+        parameters: [{ name: 'harnessId', description: 'Target harness identifier.' }, { name: 'activeSlots', description: 'Currently running tasks occupying slots on this harness.' }, { name: 'maxSlots', description: 'Effective maximum concurrent slots allowed for this harness.' }],
+      },
+      {
+        signature: 'getMaxConcurrentOverride(harnessId: string): number | undefined',
+        description: 'Read the per-harness concurrency cap override if configured on a custom harness.',
+        parameters: [{ name: 'harnessId', description: 'Target harness identifier.' }],
+        returns: 'Configured slot limit, or `undefined` to inherit the scheduler default.',
+      },
+    ],
+  },
+  {
+    key: 'harnessScheduler',
+    summary: 'Orca-style multi-harness scheduler and fleet orchestrator.',
+    description: 'Orca-style multi-harness scheduler and fleet orchestrator. Manages per-harness concurrency pools, priority queues, capability/affinity routing, automatic failover, isolated Git worktree pools, multi-harness fan-out comparisons, winner merge + loser cleanup, and cross-harness budget telemetry.',
+    methods: [
+      {
+        signature: 'onEvent(listener: (event: HarnessRunEvent) => void): () => void',
+        description: 'Subscribe to all normalized HarnessRunEvent emissions.',
+        parameters: [{ name: 'listener', description: 'Callback receiving each event in emission order.' }],
+        returns: 'Disposer detaching the listener.',
+      },
+      {
+        signature: 'onApprovalsChanged(listener: (approvals: readonly HarnessPendingApproval[]) => void): () => void',
+        description: 'Subscribe to interactive pending Fleet approval queue changes.',
+        parameters: [{ name: 'listener', description: 'Callback receiving the current list of pending approvals.' }],
+        returns: 'Disposer detaching the listener.',
+      },
+      {
+        signature: 'requestFleetApproval(request: { readonly runId: string readonly harnessId: string readonly toolName: string readonly kind?: string | undefined readonly riskLevel: \'low\' | \'medium\' | \'high\' readonly reason: string readonly signal?: AbortSignal | undefined }): Promise<\'allow\' | \'deny\' | \'cancelled\'>',
+        description: 'Enqueue an interactive Fleet Console approval prompt for a UI-dispatched run and await the operator\'s `allow` or `deny` verdict (or run cancellation).',
+        parameters: [{ name: 'request', description: 'Run, harness, tool, risk tier, reason, and cancellation signal.' }],
+        returns: 'Operator verdict or `\'cancelled\'` if aborted.',
+      },
+      {
+        signature: 'listPendingApprovals(): readonly HarnessPendingApproval[]',
+        description: 'List all currently pending interactive Fleet approval prompts ordered oldest-first.',
+        parameters: [],
+        returns: 'Pending approval prompts awaiting operator action.',
+      },
+      {
+        signature: 'resolveFleetApproval(approvalId: string, decision: HarnessApprovalDecision): boolean',
+        description: 'Resolve one pending interactive Fleet approval prompt with `allow` or `deny`.',
+        parameters: [{ name: 'approvalId', description: 'Pending approval identifier.' }, { name: 'decision', description: 'Operator decision (`allow` or `deny`).' }],
+        returns: '`true` if a matching pending approval was resolved, `false` if already settled or unknown.',
+      },
+      {
+        signature: 'dispatch(request: HarnessDispatchRequest, context: HarnessDispatchContext = {}): HarnessRunRecord',
+        description: 'Dispatch a single task through capability/affinity routing, concurrency pooling, optional isolated Git worktree provisioning, and automatic failover.',
+        parameters: [{ name: 'request', description: 'Prompt, preferred harness, capability filters, priority, and worktree toggle.' }, { name: 'context', description: 'Optional live calling Agent and default cwd.' }],
+        returns: 'Initial snapshot of the created run record.',
+      },
+      {
+        signature: 'fanOut(request: HarnessFanOutRequest, context: HarnessDispatchContext = {}): HarnessFanOutGroup',
+        description: 'Dispatch ONE prompt simultaneously across N selected harnesses, each inside its own isolated Git worktree (by default), for side-by-side comparison. Uninstalled or missing harnesses are guarded against blind dispatch and replaced by healthy selectable engines when available.',
+        parameters: [{ name: 'request', description: 'Shared prompt, selected harness ids, priority, and worktree flag.' }, { name: 'context', description: 'Optional live calling Agent and default cwd.' }],
+        returns: 'Created fan-out comparison group containing all child run ids.',
+      },
+      {
+        signature: 'waitForRun(runId: string): Promise<HarnessRunRecord>',
+        description: 'Wait for one scheduled run to settle into `completed`, `failed`, or `cancelled`.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }],
+        returns: 'Settled run snapshot.',
+      },
+      {
+        signature: 'async pauseRun(runId: string): Promise<boolean>',
+        description: 'Pause a queued or running harness task. Queued tasks stay out of dispatch until resumed.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }],
+        returns: '`true` if the run is now paused.',
+      },
+      {
+        signature: 'async resumeRun(runId: string): Promise<boolean>',
+        description: 'Resume a previously paused harness task.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }],
+        returns: '`true` if the run resumed cleanly.',
+      },
+      {
+        signature: 'async steerRun(runId: string, message: string): Promise<boolean>',
+        description: 'Deliver a mid-run steering instruction to a queued or running harness task.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'message', description: 'Steering instruction text.' }],
+        returns: '`true` if delivered or queued for delivery on start.',
+      },
+      {
+        signature: 'async cancelRun(runId: string): Promise<boolean>',
+        description: 'Cancel a queued, paused, or running harness task and release its execution slot.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }],
+        returns: '`true` if the run was active and cancelled.',
+      },
+      {
+        signature: 'async getRunDiff(runId: string, signal?: AbortSignal): Promise<HarnessDiffSummary>',
+        description: 'Capture or return the latest structured Git diff summary for a run.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Structured diff summary (empty diff when no worktree is attached).',
+      },
+      {
+        signature: 'async acceptRunWorktree( runId: string, signal?: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>',
+        description: 'Accept and merge the isolated Git worktree branch of a single run back into its source repository, then remove the worktree checkout.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Merge summary and captured diff.',
+      },
+      {
+        signature: 'async discardRunWorktree( runId: string, signal?: AbortSignal, ): Promise<HarnessRunWorktreeActionResult>',
+        description: 'Discard the isolated Git worktree checkout and branch of a single run without merging.',
+        parameters: [{ name: 'runId', description: 'Target run identifier.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Cleanup receipt naming the removed worktree path.',
+      },
+      {
+        signature: 'async acceptWinner( fanOutId: string, winnerRunId: string, signal?: AbortSignal, ): Promise<HarnessAcceptWinnerResult>',
+        description: 'Accept one winning run in a multi-harness fan-out group: cancel losing runs, cleanly merge the winning worktree branch into the source repository, and dispose losing worktree checkouts.',
+        parameters: [{ name: 'fanOutId', description: 'Fan-out group identifier.' }, { name: 'winnerRunId', description: 'Selected winning run id belonging to `fanOutId`.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Merge summary and disposed worktree paths.',
+      },
+      {
+        signature: 'getRun(runId: string): HarnessRunRecord | undefined',
+        description: 'Read one run snapshot by id.',
+        parameters: [{ name: 'runId', description: 'Run identifier.' }],
+        returns: 'Detached run snapshot, or `undefined` if absent.',
+      },
+      {
+        signature: 'listRuns(filter: HarnessRunListFilter = {}): readonly HarnessRunRecord[]',
+        description: 'List scheduled runs ordered newest-first, optionally filtered.',
+        parameters: [{ name: 'filter', description: 'Optional harness, fan-out, or status filter.' }],
+        returns: 'Detached run snapshots.',
+      },
+      {
+        signature: 'getFanOut(fanOutId: string): HarnessFanOutGroup | undefined',
+        description: 'Read one fan-out group snapshot by id.',
+        parameters: [{ name: 'fanOutId', description: 'Fan-out identifier.' }],
+        returns: 'Detached fan-out snapshot, or `undefined` if absent.',
+      },
+      {
+        signature: 'listFanOuts(): readonly HarnessFanOutGroup[]',
+        description: 'List all fan-out comparison groups ordered newest-first.',
+        parameters: [],
+        returns: 'Detached fan-out group snapshots.',
+      },
+      {
+        signature: 'getBudgetSummary(): HarnessBudgetSummary',
+        description: 'Compute aggregate token and USD cost telemetry across all harnesses.',
+        parameters: [],
+        returns: 'Global and per-harness budget summary.',
+      },
+      {
+        signature: 'getSnapshot(): HarnessFleetSnapshot',
+        description: 'Build the complete fleet snapshot consumed by Console UI controllers.',
+        parameters: [],
+        returns: 'Combined harnesses, runs, fan-out groups, budget accounting, pending approvals, and workspaces.',
+      },
+    ],
+  },
+  {
     key: 'heartbeat',
     summary: 'Public service interface provided at `ctx.heartbeat`.',
     description: 'Public service interface provided at `ctx.heartbeat`.',
@@ -4424,11 +5397,207 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'ticks newest first.',
       },
       {
+        signature: 'allTicks(range?: HeartbeatTickRange): readonly HeartbeatTickRecord[]',
+        description: 'Read stored ticks across all residents and personal proactive cycles, newest first.',
+        parameters: [{ name: 'range', description: 'optional lower bound and limit.' }],
+        returns: 'ticks newest first.',
+      },
+      {
         signature: 'idleBudget(resident: ResidentId): Promise<IdleBudgetStatus | undefined>',
         description: 'Read how much idle spend a resident has left today.',
         parameters: [{ name: 'resident', description: 'resident to read.' }],
         returns: 'the status, or `undefined` when the resident has no heartbeat.',
         throws: ['HeartbeatError `HEARTBEAT_INVALID_SPEC` when the section cannot run with the plugin defaults.'],
+      },
+      {
+        signature: 'enqueueEvent(input: ProactiveEventInput): Promise<ProactiveEvent>',
+        description: 'Enqueue a proactive event from a message, heartbeat, cron, hook, or webhook producer into the unified bus.',
+        parameters: [{ name: 'input', description: 'event fields.' }],
+        returns: 'normalized event record.',
+      },
+      {
+        signature: 'registerEventSource(source: ProactiveEventSource): () => void',
+        description: 'Register and start a multi-source proactive event producer.',
+        parameters: [{ name: 'source', description: 'event source adapter.' }],
+        returns: 'idempotent disposer stopping the producer.',
+      },
+      {
+        signature: 'listRecentEvents(query?: ProactiveEventQuery): readonly ProactiveEvent[]',
+        description: 'List recent events received by the unified proactive event bus, newest first.',
+        parameters: [{ name: 'query', description: 'optional source, resident, status, and limit filters.' }],
+        returns: 'matching proactive events.',
+      },
+      {
+        signature: 'activeScratchpads(): readonly HeartbeatCycleScratchpadSnapshot[]',
+        description: 'Inspect currently active ephemeral cycle scratchpads (never appended to the user\'s primary thread).',
+        parameters: [],
+        returns: 'active scratchpad snapshots.',
+      },
+      {
+        signature: 'lastScratchpad(resident?: ResidentId): HeartbeatCycleScratchpadSnapshot | undefined',
+        description: 'Inspect the latest ephemeral scratchpad snapshot, optionally scoped to one resident.',
+        parameters: [{ name: 'resident', description: 'optional resident filter.' }],
+        returns: 'latest snapshot, or `undefined` when none ran yet.',
+      },
+      {
+        signature: 'circuitBreakerState(key: string): CircuitBreakerSnapshot',
+        description: 'Read the failure and burst circuit-breaker state for a resident or agenda key.',
+        parameters: [{ name: 'key', description: 'breaker key.' }],
+        returns: 'current circuit breaker snapshot.',
+      },
+      {
+        signature: 'listCircuitBreakers(): readonly CircuitBreakerSnapshot[]',
+        description: 'List all tracked circuit breakers, open breakers first.',
+        parameters: [],
+        returns: 'breaker snapshots.',
+      },
+      {
+        signature: 'resetCircuitBreaker(key: string): CircuitBreakerSnapshot',
+        description: 'Manually reset an open or degraded circuit breaker back to closed.',
+        parameters: [{ name: 'key', description: 'breaker key to reset.' }],
+        returns: 'cleared snapshot.',
+      },
+      {
+        signature: 'pauseProactive(): void',
+        description: 'Pause proactive ticks globally without stopping interactive sessions.',
+        parameters: [],
+      },
+      {
+        signature: 'resumeProactive(): void',
+        description: 'Resume proactive ticks globally.',
+        parameters: [],
+      },
+      {
+        signature: 'isProactivePaused(): boolean',
+        description: 'Report whether global proactive mode is paused.',
+        parameters: [],
+        returns: '`true` when paused.',
+      },
+      {
+        signature: 'onChange(listener: () => void): () => void',
+        description: 'Subscribe to state changes across ticks, proactive events, circuit breakers, Dreamer notes, and async tasks.',
+        parameters: [{ name: 'listener', description: 'invoked whenever proactive state changes.' }],
+        returns: 'idempotent disposer.',
+      },
+      {
+        signature: 'runDreamCycle(options?: DreamCycleOptions): Promise<DreamNote | undefined>',
+        description: 'Run one read-only background Dreamer exploration cycle, persisting structured checkpoint notes without messaging the user.',
+        parameters: [{ name: 'options', description: 'optional topic, authorized workspace roots, and extra read-only findings.' }],
+        returns: 'persisted checkpoint note, or `undefined` when nothing new was observed.',
+      },
+      {
+        signature: 'listDreamNotes(options?: { readonly includeConsumed?: boolean | undefined; readonly limit?: number | undefined }): readonly DreamNote[]',
+        description: 'List persisted Dreamer checkpoint notes newest first.',
+        parameters: [{ name: 'options', description: 'optional filter and limit.' }],
+        returns: 'checkpoint notes.',
+      },
+      {
+        signature: 'getDreamStatus(): DreamStatus',
+        description: 'Read the current read-only Dreamer status.',
+        parameters: [],
+        returns: 'status snapshot.',
+      },
+      {
+        signature: 'consumeDreamNotes(noteIds?: readonly string[]): Promise<readonly DreamNote[]>',
+        description: 'Mark Dreamer checkpoint notes as consumed by the Parent synthesis hook.',
+        parameters: [{ name: 'noteIds', description: 'optional note ids; omits to consume all unconsumed notes.' }],
+        returns: 'consumed notes.',
+      },
+      {
+        signature: 'synthesizeIcebreaker(options?: SynthesizeIcebreakerOptions): Promise<IcebreakerCard | undefined>',
+        description: 'Parent synthesis hook turning unconsumed Dreamer notes and top reservoir thoughts into a concise actionable check-in card.',
+        parameters: [{ name: 'options', description: 'thoughts, opportune-moment gate, and highlight limits.' }],
+        returns: 'synthesized card, or `undefined` when gated or empty.',
+      },
+      {
+        signature: 'getLatestIcebreaker(): IcebreakerCard | undefined',
+        description: 'Read the latest synthesized check-in card, if any.',
+        parameters: [],
+        returns: 'card or `undefined`.',
+      },
+      {
+        signature: 'registerDreamContextProvider(provider: DreamContextProvider): () => void',
+        description: 'Register a read-only Dreamer context provider.',
+        parameters: [{ name: 'provider', description: 'read-only inspector.' }],
+        returns: 'idempotent disposer.',
+      },
+      {
+        signature: 'startAsyncTask(request: StartAsyncTaskRequest): AsyncTaskRecord',
+        description: 'Start an isolated background proactive task with its own sub-session and revision-1 checkpoint.',
+        parameters: [{ name: 'request', description: 'task parameters.' }],
+        returns: 'running task snapshot.',
+      },
+      {
+        signature: 'checkpointTask(taskId: AsyncTaskId, input: CheckpointTaskInput): TaskCheckpoint',
+        description: 'Save a revision-guarded checkpoint snapshot on an async background task.',
+        parameters: [{ name: 'taskId', description: 'task id.' }, { name: 'input', description: 'checkpoint content and optional expected revision guard.' }],
+        returns: 'saved checkpoint.',
+      },
+      {
+        signature: 'pauseTask(taskId: AsyncTaskId, reason?: string): AsyncTaskRecord',
+        description: 'Pause a running background task cleanly while retaining its latest valid checkpoint.',
+        parameters: [{ name: 'taskId', description: 'task id.' }, { name: 'reason', description: 'optional pause cause.' }],
+        returns: 'updated paused task snapshot.',
+      },
+      {
+        signature: 'resumeTask(taskId: AsyncTaskId): AsyncTaskRecord',
+        description: 'Resume a paused background task from its latest valid checkpoint.',
+        parameters: [{ name: 'taskId', description: 'task id.' }],
+        returns: 'updated running task snapshot.',
+      },
+      {
+        signature: 'steerTask(taskId: AsyncTaskId, instruction: string): AsyncTaskRecord',
+        description: 'Attach steering guidance to a background task without corrupting its checkpoint state.',
+        parameters: [{ name: 'taskId', description: 'task id.' }, { name: 'instruction', description: 'steering note.' }],
+        returns: 'updated task snapshot.',
+      },
+      {
+        signature: 'cancelTask(taskId: AsyncTaskId, reason?: string): AsyncTaskRecord',
+        description: 'Cancel a background task cleanly.',
+        parameters: [{ name: 'taskId', description: 'task id.' }, { name: 'reason', description: 'optional cancellation note.' }],
+        returns: 'cancelled task snapshot.',
+      },
+      {
+        signature: 'completeTask(taskId: AsyncTaskId, summary?: string, artifacts?: readonly AsyncTaskArtifact[]): AsyncTaskRecord',
+        description: 'Mark a background task completed with an optional summary and output artifacts.',
+        parameters: [{ name: 'taskId', description: 'task id.' }, { name: 'summary', description: 'optional final summary.' }, { name: 'artifacts', description: 'optional output artifacts.' }],
+        returns: 'completed task snapshot.',
+      },
+      {
+        signature: 'listAsyncTasks(filter?: AsyncTaskFilter): readonly AsyncTaskRecord[]',
+        description: 'List isolated background tasks newest-updated first.',
+        parameters: [{ name: 'filter', description: 'optional state and resident filters.' }],
+        returns: 'task snapshots.',
+      },
+      {
+        signature: 'interruptForUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[]',
+        description: 'Pause or steer conflicting running background tasks when high-priority interactive user activity occurs.',
+        parameters: [{ name: 'activity', description: 'interactive session, scope, or resident signal.' }],
+        returns: 'affected background tasks.',
+      },
+      {
+        signature: 'reportUserActivity(activity: UserActivityInterrupt): readonly AsyncTaskRecord[]',
+        description: 'Report interactive user activity to pause or steer conflicting background tasks immediately.',
+        parameters: [{ name: 'activity', description: 'interactive session, scope, or resident signal.' }],
+        returns: 'affected background tasks.',
+      },
+      {
+        signature: 'resumeIdleTasks(): readonly AsyncTaskRecord[]',
+        description: 'Resume background tasks automatically paused for interactive user activity once the user becomes idle again.',
+        parameters: [],
+        returns: 'resumed tasks.',
+      },
+      {
+        signature: 'collectPersonalAgenda(now?: Date): Promise<readonly AgendaItem[]>',
+        description: 'Collect agenda items for zero-config personal proactive mode when no Resident is configured.',
+        parameters: [{ name: 'now', description: 'optional instant; defaults to current clock time.' }],
+        returns: 'collected agenda items.',
+      },
+      {
+        signature: 'runPersonalCycle( now?: Date, evaluator?: (items: readonly AgendaItem[]) => string | Promise<string>, ): Promise<PersonalCycleResult>',
+        description: 'Run one zero-config personal proactive cycle inside an isolated ephemeral scratchpad, folding empty or suppressed outcomes cleanly without creating a primary conversation thread.',
+        parameters: [{ name: 'now', description: 'optional instant; defaults to current clock time.' }, { name: 'evaluator', description: 'optional evaluator receiving the personal agenda and returning a reply text.' }],
+        returns: 'cycle outcome and sealed scratchpad snapshot.',
       },
     ],
   },
@@ -4472,6 +5641,60 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'requiredIds', description: 'Entry ids whose inactive state is reported as a failure even when it predates this call.' }],
         returns: 'Inactive-entry diagnostics, the changed modules that load after a restart, and a profile-wide restart reason.',
         throws: ['The patch read, publication, preparation, apply, or activation failure of the recomposition, including a replacement plugin that fails to load or start, whose previous code no longer runs.'],
+      },
+    ],
+  },
+  {
+    key: 'hostScreen',
+    summary: 'Host service mounted at `ctx.hostScreen`, consumed by takeover coordination (CU-10b), zoom-crop tools, and diagnostics.',
+    description: 'Host service mounted at `ctx.hostScreen`, consumed by takeover coordination (CU-10b), zoom-crop tools, and diagnostics.',
+    methods: [
+      {
+        signature: 'readonly driverCapabilities: HostScreenCapabilities',
+        description: 'Static capabilities of the active HostScreenDriver.',
+        parameters: [],
+      },
+      {
+        signature: 'listDisplays(signal?: AbortSignal): Promise<readonly DisplayInfo[]>',
+        description: 'Enumerate currently attached displays via the active host driver.',
+        parameters: [{ name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'list of attached displays.',
+      },
+      {
+        signature: 'inspectTarget( x: number, y: number, displayId?: DisplayId, signal?: AbortSignal, ): Promise<HostScreenTargetInspection>',
+        description: 'Inspect target app, AX metadata, and secure-field status at logical display point `(x, y)`.',
+        parameters: [{ name: 'x', description: 'display-local horizontal coordinate in logical points.' }, { name: 'y', description: 'display-local vertical coordinate in logical points.' }, { name: 'displayId', description: 'optional target display id.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'target inspection metadata.',
+      },
+      {
+        signature: 'cropLatestFrame(key: string, rect: CropRect, options?: CropFrameOptions): Promise<EncodedCrop>',
+        description: 'Crop a region from the latest cached full-resolution frame stored under `key` (display id or session key) without recapturing from the OS compositor.',
+        parameters: [{ name: 'key', description: 'cache key (display id or agent/session key).' }, { name: 'rect', description: 'crop rectangle.' }, { name: 'options', description: 'optional encoding format, quality, and cancellation.' }],
+        returns: 'encoded zoom crop.',
+      },
+      {
+        signature: 'subscribePersonInput(handler: PersonInputHandler): () => void',
+        description: 'Subscribe to filtered non-synthetic person pointer and keyboard events.',
+        parameters: [{ name: 'handler', description: 'listener invoked for genuine person events.' }],
+        returns: 'idempotent unsubscribe function.',
+      },
+      {
+        signature: 'subscribeDisplayChanges(handler: DisplayChangeHandler): () => void',
+        description: 'Subscribe to display hotplug and resolution change events.',
+        parameters: [{ name: 'handler', description: 'listener invoked on display reconfiguration.' }],
+        returns: 'idempotent unsubscribe function.',
+      },
+      {
+        signature: 'releaseHeldInputs(signal?: AbortSignal): Promise<ReleasedHeldInputs>',
+        description: 'Release any mouse buttons or modifier keys currently held by Tier-3 synthetic sequences.',
+        parameters: [{ name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'released button names and modifier key codes.',
+      },
+      {
+        signature: 'checkPermissions(signal?: AbortSignal): Promise<HostScreenPermissions>',
+        description: 'Check OS permission preflight flags without prompting.',
+        parameters: [{ name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'current permission flags and console lock state.',
       },
     ],
   },
@@ -4676,9 +5899,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'intervention',
-    summary: 'Public service interface provided at `ctx.intervention`.',
-    description: 'Public service interface provided at `ctx.intervention`.',
+    summary: 'Public service interface provided at `ctx.intervention` — the single canonical Social Attention Interrupt Gate.',
+    description: 'Public service interface provided at `ctx.intervention` — the single canonical Social Attention Interrupt Gate.',
     methods: [
+      {
+        signature: 'evaluateGate(request: GateEvaluateRequest): GateEvaluateVerdict',
+        description: 'Evaluate the canonical Social Attention Interrupt Gate without mutating storage or posting to the inbox.',
+        parameters: [{ name: 'request', description: 'candidate message signal, human, resident, and optional text/deadline.' }],
+        returns: 'deliver, digest, or drop decision with score and threshold.',
+      },
       {
         signature: 'notify(request: NotifyRequest): Promise<NotifyResult>',
         description: 'Decide a message and deliver it now, queue it for the next digest, or drop it. Calls run one after another, so the daily budget cannot be spent twice.',
@@ -4698,6 +5927,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Post the digest of every human with pending messages now, as at a digest time.',
         parameters: [],
         returns: 'the number of messages that left in a digest.',
+      },
+      {
+        signature: 'promoteDigest(id: NotificationId): Promise<NotificationRecord>',
+        description: 'Immediately promote a held digest notification into an alert in the human\'s inbox.',
+        parameters: [{ name: 'id', description: 'held notification id.' }],
+        returns: 'the updated delivered notification record.',
+        throws: ['InterventionError `INTERVENTION_UNKNOWN_NOTIFICATION` when absent.'],
+      },
+      {
+        signature: 'dismissDigest(id: NotificationId): Promise<NotificationRecord>',
+        description: 'Dismiss a held digest notification so it will not be included in future digests.',
+        parameters: [{ name: 'id', description: 'held notification id.' }],
+        returns: 'the updated dismissed notification record.',
+        throws: ['InterventionError `INTERVENTION_UNKNOWN_NOTIFICATION` when absent.'],
       },
       {
         signature: 'registerContext(source: HumanContextSource): () => void',
@@ -4734,6 +5977,107 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one stored notification.',
         parameters: [{ name: 'id', description: 'notification id.' }],
         returns: 'the record, or `undefined` when none is stored.',
+      },
+      {
+        signature: 'pushThought(input: ThoughtInput): ThoughtRecord',
+        description: 'Push a background observation into the bounded Inner Thoughts priority reservoir.',
+        parameters: [{ name: 'input', description: 'thought metadata, salience, urgency, decay half-life, and suppression reason.' }],
+        returns: 'stored thought with live decayed score.',
+      },
+      {
+        signature: 'listThoughts(query?: ThoughtQuery): readonly ThoughtRecord[]',
+        description: 'List thoughts from the Inner Thoughts reservoir ordered by live decayed priority.',
+        parameters: [{ name: 'query', description: 'optional filter and limit.' }],
+        returns: 'matching thoughts.',
+      },
+      {
+        signature: 'consumeEligibleThoughts(options?: ConsumeThoughtsOptions & { readonly ignorePresence?: boolean | undefined }): readonly ThoughtRecord[]',
+        description: 'Consume top eligible thoughts when the human is ready (respecting presence, active hours, and busy probes unless bypassed).',
+        parameters: [{ name: 'options', description: 'filter, threshold, and batch size.' }],
+        returns: 'consumed thoughts ready for synthesis or delivery.',
+      },
+      {
+        signature: 'pruneExpiredThoughts(nowMs?: number): number',
+        description: 'Prune expired or decayed thoughts from the reservoir.',
+        parameters: [{ name: 'nowMs', description: 'optional instant; defaults to current clock time.' }],
+        returns: 'count of pruned thoughts.',
+      },
+      {
+        signature: 'dismissThought(id: ThoughtId): boolean',
+        description: 'Dismiss a reservoir thought.',
+        parameters: [{ name: 'id', description: 'thought id.' }],
+        returns: '`true` if dismissed.',
+      },
+      {
+        signature: 'promoteThought(id: ThoughtId, human: PrincipalId): Promise<NotifyResult>',
+        description: 'Promote a reservoir thought into a live notification for `human`.',
+        parameters: [{ name: 'id', description: 'thought id.' }, { name: 'human', description: 'recipient principal id.' }],
+        returns: 'notification delivery result.',
+      },
+      {
+        signature: 'reportPresence(telemetry: PresenceTelemetry): PresenceSnapshot',
+        description: 'Push real OS/browser idle, visibility, focus, or typing telemetry.',
+        parameters: [{ name: 'telemetry', description: 'presence sample.' }],
+        returns: 'resolved presence snapshot.',
+      },
+      {
+        signature: 'getPresence(human: PrincipalId): PresenceSnapshot',
+        description: 'Read the resolved live presence snapshot for `human`.',
+        parameters: [{ name: 'human', description: 'principal id.' }],
+        returns: 'presence snapshot.',
+      },
+      {
+        signature: 'isUserIdle(human: PrincipalId, minIdleSeconds?: number): boolean',
+        description: 'Test whether `human` is currently idle and not typing.',
+        parameters: [{ name: 'human', description: 'principal id.' }, { name: 'minIdleSeconds', description: 'optional override for idle duration threshold.' }],
+        returns: '`true` when idle.',
+      },
+      {
+        signature: 'isWithinActiveHours(human: PrincipalId, at?: number, policy?: ActiveHoursPolicy): boolean',
+        description: 'Test whether `at` lies within active hours for `human`.',
+        parameters: [{ name: 'human', description: 'principal id.' }, { name: 'at', description: 'optional epoch milliseconds; defaults to now.' }, { name: 'policy', description: 'optional explicit active-hours override.' }],
+        returns: '`true` when inside active hours or unrestricted.',
+      },
+      {
+        signature: 'isEnvironmentBusy( human: PrincipalId, options?: { readonly excludeSessionId?: SessionId | undefined }, ): { readonly busy: boolean; readonly reasons: readonly string[] }',
+        description: 'Test whether `human`\'s environment is busy (environment takeover, active interactive chat turn, or active typing).',
+        parameters: [{ name: 'human', description: 'principal id.' }, { name: 'options', description: 'optional session id to exclude from the interactive-turn probe.' }],
+        returns: 'busy state and probe reasons.',
+      },
+      {
+        signature: 'registerPresenceProvider(provider: PresenceProvider): () => void',
+        description: 'Register a pull-based PresenceProvider.',
+        parameters: [{ name: 'provider', description: 'provider implementation.' }],
+        returns: 'idempotent disposer.',
+      },
+      {
+        signature: 'registerBusyProbe(probe: EnvironmentBusyProbe): () => void',
+        description: 'Register an EnvironmentBusyProbe.',
+        parameters: [{ name: 'probe', description: 'probe implementation.' }],
+        returns: 'idempotent disposer.',
+      },
+      {
+        signature: 'setActiveHours(human: PrincipalId, policy: ActiveHoursPolicy | undefined): void',
+        description: 'Configure or clear a per-human ActiveHoursPolicy.',
+        parameters: [{ name: 'human', description: 'principal id.' }, { name: 'policy', description: 'validated policy, or `undefined` to revert to defaults.' }],
+      },
+      {
+        signature: 'getActiveHours(human: PrincipalId): ActiveHoursPolicy | undefined',
+        description: 'Read the effective ActiveHoursPolicy for `human`.',
+        parameters: [{ name: 'human', description: 'principal id.' }],
+        returns: 'active-hours policy, or `undefined` when unrestricted.',
+      },
+      {
+        signature: 'canInterruptNow( human: PrincipalId, options?: { readonly urgency?: number | undefined readonly at?: number | undefined readonly excludeSessionId?: SessionId | undefined }, ): InterruptReadiness',
+        description: 'Evaluate whether a proactive interruption is permitted right now for `human`.',
+        parameters: [{ name: 'human', description: 'principal id.' }, { name: 'options', description: 'optional urgency, instant, and calling session id excluded from the interactive-turn probe.' }],
+        returns: 'combined readiness verdict.',
+      },
+      {
+        signature: 'onChange(listener: () => void): () => void',
+        description: 'Subscribe to changes across notifications, digests, thought reservoir, and presence.',
+        parameters: [{ name: 'listener', description: 'callback invoked on change.' }],
+        returns: 'idempotent disposer.',
       },
     ],
   },
@@ -4852,6 +6196,258 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'thread identity and optional publication language.' }, { name: 'signal', description: 'cancellation for this call.' }],
         returns: 'the new page id.',
         throws: ['RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.'],
+      },
+      {
+        signature: '@Remote async listMemories(request: MemoryExplorerListRequest, signal: AbortSignal): Promise<MemoryExplorerSnapshot>',
+        description: 'Load the authenticated Space member\'s layered Memory Explorer snapshot across all five scope layers.',
+        parameters: [{ name: 'request', description: 'optional layer filter, search text, archive flag, and item limit.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'facts, episodes, procedures, bi-temporal edges, live contradictions, and consolidation runs.',
+        throws: ['RemoteError when the caller is unsigned, the request is malformed, or reading memory fails.'],
+      },
+      {
+        signature: '@Remote async createMemory(request: MemoryExplorerCreateRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Create a new layered memory record (fact, preference, episode, or procedure) with optional graph edge.',
+        parameters: [{ name: 'request', description: 'statement, target layer, kind, entities, and optional relation triple.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the stored fact id when written.',
+        throws: ['RemoteError when the caller is unsigned, the request is malformed, or persistence fails.'],
+      },
+      {
+        signature: '@Remote async updateMemory(request: MemoryExplorerUpdateRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Inline-edit a fact by creating a superseding version that preserves bi-temporal history.',
+        parameters: [{ name: 'request', description: 'fact id, updated statement, and optional entities, layer, or kind.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the superseding fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async verifyMemory(request: MemoryExplorerFactRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Promote an active fact to `verified` trust after human confirmation.',
+        parameters: [{ name: 'request', description: 'fact id to verify.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the verified copy\'s fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async pinMemory(request: MemoryExplorerPinRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Pin or unpin a fact for priority visibility and protection against decay.',
+        parameters: [{ name: 'request', description: 'fact id and desired pinned boolean.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the updated fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async pauseMemory(request: MemoryExplorerPauseRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Toggle OpenMemory `Paused` state on one stored fact so it remains in the Vault while being excluded from recall and prompt injection.',
+        parameters: [{ name: 'request', description: 'fact id and desired paused boolean.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the updated fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async resolveGovernance( request: MemoryExplorerResolveGovernanceRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>',
+        description: 'Resolve one Governance Queue item (`approve`, `keep-existing`, or `reject`) covering both protected-fact proposals and live contradictions.',
+        parameters: [{ name: 'request', description: 'governance item id and human decision action.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the resulting active fact id when applicable.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async reviewProcedure( request: MemoryExplorerReviewProcedureRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>',
+        description: 'Review, deprecate, supersede, or delete one CUA learned procedural skill.',
+        parameters: [{ name: 'request', description: 'procedure id, review decision, optional reason, and optional replacement steps.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the procedure or successor fact id and any deletion closure receipt.',
+        throws: ['RemoteError when unsigned, invalid, or the active engine does not support procedural skill review.'],
+      },
+      {
+        signature: '@Remote async flushSession( request: MemoryExplorerFlushSessionRequest, signal: AbortSignal, ): Promise<MemoryExplorerFlushSessionResult>',
+        description: 'Flush authorized Sessions with live, unprocessed evidence in their recorded scopes.',
+        parameters: [{ name: 'request', description: 'named Session, or omit the id to include all pending authorized sources.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'aggregated flush receipt reporting memcells written, facts extracted, and projection status.',
+        throws: ['RemoteError when unsigned, invalid, unauthorized for the requested session, or flush is unavailable.'],
+      },
+      {
+        signature: '@Remote async forgetMemory(request: MemoryExplorerForgetRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Forget an authorized fact and its dependent records. The legacy provider only archives it.',
+        parameters: [{ name: 'request', description: 'fact id and optional withdrawal reason.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the archived fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async forgetSource( request: MemoryExplorerForgetSourceRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>',
+        description: 'Forget an ingested source episode through recursive `D_closure` dependency propagation.',
+        parameters: [{ name: 'request', description: 'source episode id and optional deletion reason.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt with the `D_closure` cleanup summary.',
+        throws: ['RemoteError when unsigned, invalid, or deletion fails.'],
+      },
+      {
+        signature: '@Remote async restoreMemory(request: MemoryExplorerFactRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>',
+        description: 'Restore a soft-archived or invalidated fact into active recall.',
+        parameters: [{ name: 'request', description: 'archived fact id to restore.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the restored active fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async resolveContradiction( request: MemoryExplorerResolveConflictRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>',
+        description: 'Resolve a contradiction by keeping one winning fact and withdrawing its conflicting siblings.',
+        parameters: [{ name: 'request', description: 'winning fact id and losing fact ids.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the winning fact id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async consolidateMemories( request: MemoryExplorerConsolidateRequest, signal: AbortSignal, ): Promise<MemoryExplorerConsolidateResult>',
+        description: 'Trigger immediate sleep-time consolidation for the authenticated Space member\'s memory.',
+        parameters: [{ name: 'request', description: 'optional source layer and target promotion layer.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'structured consolidation diff report.',
+        throws: ['RemoteError when unsigned, invalid, or consolidation fails.'],
+      },
+      {
+        signature: '@Remote async traceRecall( request: MemoryExplorerTraceRequest, signal: AbortSignal, ): Promise<MemoryExplorerTraceResult>',
+        description: 'Run a transparent Retrieval & Scoring Trace sandbox query combining `recallWithTrace` and `compileLayeredMemory` across all five memory layers (including unbound local Work Sessions) and return full per-stage score breakdowns, HippoRAG multi-hop PPR activation paths, layer token packing, and recent consolidation diffs.',
+        parameters: [{ name: 'request', description: 'query text, optional layer filter, entity hints, token budget, and candidate limit.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'complete diagnostic retrieval and scoring trace.',
+        throws: ['RemoteError when unsigned, invalid, or recall fails.'],
+      },
+      {
+        signature: '@Remote async getFactHistory( request: MemoryExplorerFactRequest, signal: AbortSignal, ): Promise<MemoryExplorerFactHistoryResult>',
+        description: 'Read the exact bi-temporal supersession version chain and lifecycle events for one fact.',
+        parameters: [{ name: 'request', description: 'fact id to inspect.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'ordered version chain and lifecycle events.',
+        throws: ['RemoteError when unsigned, invalid, or reading memory fails.'],
+      },
+      {
+        signature: '@Remote async queryGraph( request: MemoryExplorerGraphQueryRequest, signal: AbortSignal, ): Promise<MemoryExplorerGraphQueryResult>',
+        description: 'Query the bi-temporal knowledge graph at a specific point in time (`asOf`) or scope/entity slice.',
+        parameters: [{ name: 'request', description: 'optional `asOf` ISO instant, layer filters, focus entity, and invalidated toggle.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'edges, detected communities, and entity summaries for the requested graph slice.',
+        throws: ['RemoteError when unsigned, invalid, or reading memory fails.'],
+      },
+      {
+        signature: '@Remote async batchMutateMemories( request: MemoryExplorerBatchRequest, signal: AbortSignal, ): Promise<MemoryExplorerBatchResult>',
+        description: 'Apply a bulk lifecycle action (`pause`, `resume`, `pin`, `unpin`, `forget`, `restore`, `verify`) to multiple facts.',
+        parameters: [{ name: 'request', description: 'fact ids, action, and optional reason.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'succeeded and failed fact ids.',
+        throws: ['RemoteError when unsigned, invalid, or mutation fails.'],
+      },
+      {
+        signature: '@Remote async createEdge( request: MemoryExplorerCreateEdgeRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>',
+        description: 'Create a direct bi-temporal knowledge graph edge between two entities.',
+        parameters: [{ name: 'request', description: 'source entity, relation label, target entity, and optional layer/fact linkage.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the stored edge id.',
+        throws: ['RemoteError when unsigned, invalid, or persistence fails.'],
+      },
+      {
+        signature: '@Remote async invalidateEdge( request: MemoryExplorerInvalidateEdgeRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>',
+        description: 'Non-destructively invalidate one knowledge graph edge while retaining bi-temporal history.',
+        parameters: [{ name: 'request', description: 'edge id to invalidate.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'mutation receipt naming the invalidated edge id.',
+        throws: ['RemoteError when unsigned, invalid, missing, or inaccessible.'],
+      },
+      {
+        signature: '@Remote async updateEntityProfile( request: MemoryExplorerUpdateEntityRequest, signal: AbortSignal, ): Promise<MemoryExplorerEntitySummary>',
+        description: 'Update an entity\'s Zep-style narrative profile summary and type.',
+        parameters: [{ name: 'request', description: 'entity name and optional updated type or narrative summary.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'updated entity profile summary.',
+        throws: ['RemoteError when unsigned, invalid, or persistence fails.'],
+      },
+      {
+        signature: '@Remote async mergeEntities( request: MemoryExplorerMergeEntitiesRequest, signal: AbortSignal, ): Promise<MemoryExplorerMergeEntitiesResult>',
+        description: 'Merge one or more duplicate entity names into a canonical entity within the Space.',
+        parameters: [{ name: 'request', description: 'canonical display name and alias names to merge.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'number of live facts and relationships affected by the name change.',
+        throws: ['RemoteError when unsigned, invalid, or persistence fails.'],
+      },
+      {
+        signature: '@Remote async triggerBackfill( request: MemoryExplorerBackfillRequest, signal: AbortSignal, ): Promise<MemoryExplorerBackfillResult>',
+        description: 'Trigger incremental or forced workspace memory backfill across pages, comms, tasks, goals, and sessions.',
+        parameters: [{ name: 'request', description: 'optional `force` flag to ignore watermarks and re-scan.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'summary counts of processed sources and ingested items.',
+        throws: ['RemoteError when unsigned, invalid, or backfill fails.'],
+      },
+      {
+        signature: '@Remote async exportMemories( request: MemoryExplorerExportRequest, signal: AbortSignal, ): Promise<MemoryExplorerExportResult>',
+        description: 'Export Space memories, edges, and entity summaries as portable JSON or Markdown.',
+        parameters: [{ name: 'request', description: 'target format (`json` or `markdown`), optional layer filter, and archive toggle.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'portable serialized bundle with filename and record counts.',
+        throws: ['RemoteError when unsigned, invalid, or reading memory fails.'],
+      },
+      {
+        signature: '@Remote async setClientAcl( request: MemoryExplorerSetClientAclRequest, signal: AbortSignal, ): Promise<MemoryExplorerClientAcl>',
+        description: 'Create or update one OpenMemory per-client access control policy.',
+        parameters: [{ name: 'request', description: 'target client id and pause/read/write/layer permissions.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'persisted client ACL entry.',
+        throws: ['RemoteError when unsigned, invalid, or persistence fails.'],
+      },
+      {
+        signature: '@Remote async getEngineStatus( request: MemoryExplorerEmptyRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>',
+        description: 'Read active Orsus memory engine status, configured LLM bindings (zero secrets), local retrieval model tier/readiness, doctor diagnostics, and experimental switches.',
+        parameters: [{ name: 'request', description: 'empty object request.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'complete non-secret engine status snapshot.',
+        throws: ['RemoteError when unsigned, invalid, or reading engine status fails.'],
+      },
+      {
+        signature: '@Remote async getLocalModelStatus( request: MemoryExplorerEmptyRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus[\'localModel\']>',
+        description: 'Read progress without a database probe or token-usage query.',
+        parameters: [{ name: 'request', description: 'Empty object request.' }, { name: 'signal', description: 'Cancellation for this call.' }],
+        returns: 'Local retrieval runtime, downloads and background reindex status.',
+        throws: ['RemoteError when unsigned, invalid, or progress is unavailable.'],
+      },
+      {
+        signature: '@Remote async updateEngineSettings( request: MemoryExplorerUpdateEngineSettingsRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>',
+        description: 'Apply storage or model changes to the active engine. The response omits the PostgreSQL URL. Explicit SSL and pool settings override URL parameters and require the URL in the same request.',
+        parameters: [{ name: 'request', description: 'validated settings patch.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'updated engine status snapshot.',
+        throws: ['RemoteError when unsigned, invalid, or applying settings fails.'],
+      },
+      {
+        signature: '@Remote async testPostgresConnection( request: MemoryExplorerTestPostgresRequest, signal: AbortSignal, ): Promise<MemoryExplorerTestPostgresResult>',
+        description: 'Test connectivity to an optional PostgreSQL + ParadeDB backend without storing or echoing credentials.',
+        parameters: [{ name: 'request', description: 'PostgreSQL connection string, optional SSL mode, and optional pool size to test.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'sanitized connection test verdict, host display, and measured latency.',
+        throws: ['RemoteError when unsigned, malformed, or probing fails.'],
+      },
+      {
+        signature: '@Remote async manageLocalModel( request: MemoryExplorerLocalModelActionRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>',
+        description: 'Download, verify, cancel, unload, remove, or cancel background reindex for local retrieval model packs.',
+        parameters: [{ name: 'request', description: 'local model lifecycle action and optional pack/tier/mirror overrides.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'updated engine status snapshot reflecting Tier 0 / Tier 1 state.',
+        throws: ['RemoteError when unsigned, invalid, or the engine cannot perform the requested operation.'],
+      },
+      {
+        signature: '@Remote async runEngineDoctor( request: MemoryExplorerEmptyRequest, signal: AbortSignal, ): Promise<MemoryExplorerDoctorReport>',
+        description: 'Execute a live readiness (`doctor`) health probe across storage, local retrieval models, indexes, and retain flush.',
+        parameters: [{ name: 'request', description: 'empty object request.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'structured doctor readiness report.',
+        throws: ['RemoteError when unsigned, invalid, or probing fails.'],
+      },
+      {
+        signature: '@Remote async createBackup( request: MemoryExplorerBackupRequest, signal: AbortSignal, ): Promise<MemoryExplorerBackupResult>',
+        description: 'Create a consistent backup snapshot of the embedded memory store alongside durable tombstones.',
+        parameters: [{ name: 'request', description: 'optional destination path.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'backup file path, size in bytes, and tombstone count.',
+        throws: ['RemoteError when unsigned, invalid, or the active engine does not support backup.'],
+      },
+      {
+        signature: '@Remote async restoreBackup( request: MemoryExplorerRestoreRequest, signal: AbortSignal, ): Promise<MemoryExplorerRestoreResult>',
+        description: 'Restore a local backup snapshot while replaying durable tombstones so deleted records never resurrect.',
+        parameters: [{ name: 'request', description: 'backup file path and optional tombstone replay toggle.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'restore verification receipt.',
+        throws: ['RemoteError when unsigned, invalid, or the active engine does not support restore.'],
+      },
+      {
+        signature: '@Remote async repairEngine( request: MemoryExplorerRepairEngineRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>',
+        description: 'Execute one self-healing remediation action recommended by `doctor`.',
+        parameters: [{ name: 'request', description: 'remediation action identifier.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'refreshed engine status snapshot.',
+        throws: ['RemoteError when unsigned, invalid, or repair fails.'],
+      },
+      {
+        signature: '@Remote async listMentalModels( request: MemoryExplorerListMentalModelsRequest, signal: AbortSignal, ): Promise<MemoryExplorerListMentalModelsResult>',
+        description: 'List consolidated Mental Models (`profile`, `timeline`, `topic`, `entity`, `environment`) across authorized scopes.',
+        parameters: [{ name: 'request', description: 'optional model kind filter and limit.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'sanitized Mental Models ready for Memory Studio display.',
+        throws: ['RemoteError when unsigned, invalid, or storage read fails.'],
+      },
+      {
+        signature: '@Remote async triggerReflect( request: MemoryExplorerTriggerReflectRequest, signal: AbortSignal, ): Promise<MemoryExplorerTriggerReflectResult>',
+        description: 'Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic, Entity, and Environment summaries.',
+        parameters: [{ name: 'request', description: 'optional force refresh toggle.' }, { name: 'signal', description: 'cancellation for this call.' }],
+        returns: 'refreshed summaries (Mental Models), or an explicit `llmNotConfigured` flag when Orsus has no configured LLM.',
+        throws: ['RemoteError when unsigned, invalid, or reflection fails unexpectedly.'],
       },
     ],
   },
@@ -5212,13 +6808,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'registerProber(prober: McpProber): () => void',
-        description: 'Offer a one-shot connection test, used by connector pages before a server is added. The first live offer answers.',
+        description: 'Register the single connection prober used by connector pages before a server is added.',
         parameters: [{ name: 'prober', description: 'connects with a draft configuration and reports what it found.' }],
         returns: 'the disposer that withdraws the offer.',
+        throws: ['{Error} when another prober is already registered.'],
       },
       {
         signature: 'async test(config: unknown): Promise<JsonValue>',
-        description: 'Test a draft server configuration with the first live prober.',
+        description: 'Test a draft server configuration with the registered prober.',
         parameters: [{ name: 'config', description: 'the MCP client plugin configuration to try; the prober validates it.' }],
         returns: 'the prober\'s result.',
         throws: ['{Error} when no MCP client plugin is loaded to answer.'],
@@ -5389,14 +6986,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'memory',
     summary: 'Abstract resident memory service.',
-    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results are ordered by descending `score`; an `untrusted` fact has its score multiplied by the provider\'s configured weight and carries `untrustedMarker: true`. `minTrust` removes less trusted facts. The helpers resolveRecallQuery, scoreFact, and selectRecall implement these rules.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the named one.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.\n- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact\'s `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.\n\nThe service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.',
+    description: 'Abstract resident memory service. Subclass, implement the abstract methods, and load the subclass as a plugin; it registers as `ctx.memory` (one provider per context).\n\nFacts carry a validity interval: a fact holds from `validFrom` inclusive until `invalidAt` exclusive. Invalidating a fact sets `invalidAt` and keeps the row, so history stays readable and a wrong fact is withdrawn without erasure. Every fact names the Session event it came from and carries a Trust level.\n\nImplementations must honor these semantics:\n\n- recall evaluates facts at `asOf` (default: now) and never returns a fact with `validFrom > asOf` or `invalidAt <= asOf`. It also applies a knowledge cutoff, `recordedBy` (default: `asOf`): a fact the provider recorded after the cutoff is hidden, and an invalidation recorded after it is ignored, so an as-of query never sees later knowledge. Results follow the provider\'s relevance ranking. `untrusted` facts carry `untrustedMarker: true`, and `minTrust` removes less trusted facts.\n- Recall and listing return only the addressed resident\'s facts. Facts never move between residents.\n- remember never alters an existing statement. A write carrying `supersedes` invalidates the named fact at the new fact\'s `validFrom` in the same atomic step, and only when the new fact is at least as trusted as the named one.\n- invalidate never deletes. It rejects with a MemoryError and changes nothing when the fact is unknown, already invalidated, addressed by an agent of another resident, or `at` precedes its `validFrom`.\n- correctFact withdraws a currently valid fact of the addressed resident, rejecting missing, foreign, and inactive facts uniformly.\n- listCurrent lists facts that hold now in the order of compareListedFacts.\n- remember closes a current fact of the same `entity` and `predicate` that states something else, at the new fact\'s `validFrom`, only when the new fact is at least as trusted. Otherwise both stay current and compile reports the conflict.\n\nThe service holds four kinds of memory: facts (remember, recall), episodes (recordEpisode), procedures (recordProcedure), and notes (snapshotNotes). compile reads facts and episodes; procedures and notes have their own reads.',
     methods: [
       {
         signature: 'abstract recall(query: RecallQuery): Promise<readonly MemoryItem[]>',
         description: 'Find facts relevant to a query, as they held at one instant.',
-        parameters: [{ name: 'query', description: 'resident, text, optional entities, instant, limit, and minimum trust.' }],
+        parameters: [{ name: 'query', description: 'resident, optional scope chain, text, optional entities, instant, limit, and minimum trust.' }],
         returns: 'at most `limit` items that hold at the resolved `asOf`, best first.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or an invalid `asOf`.'],
+      },
+      {
+        signature: 'async recallWithTrace(query: RecallQuery): Promise<RecallWithTraceResult>',
+        description: 'Recall relevant facts and return the full retrieval pipeline trace alongside them. Providers that compute multi-stage graph/vector scores override this to report exact per-stage breakdowns.',
+        parameters: [{ name: 'query', description: 'recall request.' }],
+        returns: 'ranked items and diagnostic trace metadata.',
       },
       {
         signature: 'compile(query: CompileQuery, options: CompileOptions): Promise<MemoryBundle>',
@@ -5404,6 +7007,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'query', description: 'resident, text, optional entities, candidate limit, and minimum trust.' }, { name: 'options', description: 'the instant to evaluate at (default: now) and the token budget.' }],
         returns: 'facts and episodes that fit the budget, the contradictions among the returned facts, and the least trusted level present. Every member of a returned contradiction is among the facts.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` for a non-positive `limit` or `tokenBudget`, an invalid `asOf`, or a provider without compiled recall.'],
+      },
+      {
+        signature: 'compileLayered(request: LayeredMemoryCompileRequest): Promise<MemoryBundle>',
+        description: 'Compile budgeted 5-layer memory across the canonical `session -> agent -> project -> space -> global` scope chain.',
+        parameters: [{ name: 'request', description: 'runtime identity coordinates, query text, limits, and token budget.' }],
+        returns: 'compiled bundle packed within the budget alongside retrieval trace and contradictions.',
       },
       {
         signature: 'abstract remember(write: MemoryWrite): Promise<FactId>',
@@ -5420,23 +7029,23 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND`, `MEMORY_FACT_ALREADY_INVALID`, `MEMORY_INVALID_INTERVAL`, or `MEMORY_FORBIDDEN`; no fact changes.'],
       },
       {
-        signature: 'abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, ): Promise<void>',
+        signature: 'abstract correctFact( resident: ResidentId, fact: FactId, at: Date, reason: string, actor: MemoryActor, scopes?: readonly MemoryScope[], ): Promise<void>',
         description: 'Withdraw one resident\'s currently valid fact from recall, enforcing resident fact ownership.',
-        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to invalidate.' }, { name: 'at', description: 'first instant at which the fact no longer holds.' }, { name: 'reason', description: 'why the fact is withdrawn, recorded with the invalidation.' }, { name: 'actor', description: 'who withdraws it, recorded with the invalidation.' }],
+        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to invalidate.' }, { name: 'at', description: 'first instant at which the fact no longer holds.' }, { name: 'reason', description: 'why the fact is withdrawn, recorded with the invalidation.' }, { name: 'actor', description: 'who withdraws it, recorded with the invalidation.' }, { name: 'scopes', description: 'scopes authorized for this withdrawal. Omit for resident ownership.' }],
         returns: 'after the invalidation is durable.',
         throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is inactive.'],
       },
       {
-        signature: 'async confirmFact(resident: ResidentId, fact: FactId, at: Date): Promise<FactId>',
+        signature: 'async confirmFact(resident: ResidentId, fact: FactId, at: Date, scopes?: readonly MemoryScope[]): Promise<FactId>',
         description: 'Raise one currently valid fact to `verified` after a human confirmed it. The fact is replaced, at `at` (clamped to at least the fact\'s `validFrom` so clock skew cannot reject an approval), by a copy with the same statement, entities, and source whose trust is `verified`; the original keeps its history.',
-        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to confirm.' }, { name: 'at', description: 'requested instant at which the verified copy holds; clamped to at least the fact\'s `validFrom`.' }],
+        parameters: [{ name: 'resident', description: 'resident that owns the fact.' }, { name: 'fact', description: 'fact id to confirm.' }, { name: 'at', description: 'requested instant at which the verified copy holds; clamped to at least the fact\'s `validFrom`.' }, { name: 'scopes', description: 'scopes authorized for confirmation. An empty list admits no facts.' }],
         returns: 'the id of the verified copy.',
         throws: ['{MemoryError} `MEMORY_FACT_NOT_FOUND` when the fact is missing, belongs to another resident, or is not current; `MEMORY_INVALID_REQUEST` when `at` is an invalid date or the fact has a scheduled end (`invalidAt` in the future), which a verified copy could not keep. Nothing changes.'],
       },
       {
-        signature: 'abstract consolidate(resident: ResidentId, window: ConsolidationWindow): Promise<ConsolidationReport>',
-        description: 'Merge duplicates, invalidate contradicted facts, decay unused facts, and refresh the self-summary of one resident.',
-        parameters: [{ name: 'resident', description: 'whose memory to consolidate.' }, { name: 'window', description: 'the creation-time range of facts and episodes to examine.' }],
+        signature: 'abstract consolidate( resident: ResidentId, window: ConsolidationWindow, options?: ConsolidationOptions, ): Promise<ConsolidationReport>',
+        description: 'Merge duplicates, invalidate contradicted facts, decay unused facts, promote high-utility items, and refresh the self-summary.',
+        parameters: [{ name: 'resident', description: 'whose memory to consolidate.' }, { name: 'window', description: 'the creation-time range of facts and episodes to examine.' }, { name: 'options', description: 'optional scope and promotion settings for sleep-time consolidation.' }],
         returns: 'what the pass changed.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the window is empty or reversed.'],
       },
@@ -5462,13 +7071,36 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'readonly supportsExtraction: boolean = false',
-        description: 'Whether this provider can commit atomic, replay-safe extraction bundles.',
+        description: 'Whether this provider can durably receipt replay-safe extractions.',
         parameters: [],
       },
       {
+        signature: 'readonly supportsSourceBackedExtraction: boolean = false',
+        description: 'Whether the provider indexes original Resident work events separately from derived claims.',
+        parameters: [],
+      },
+      {
+        signature: 'adoptWorkSessionSources?( resident: ResidentId, session: SessionId, sources: readonly MemoryWorkSessionSource[], projectSources: boolean, ): Promise<void>',
+        description: 'Publish original durable work events in the owning Resident\'s private memory before extraction.',
+        parameters: [{ name: 'resident', description: 'owner established by the Host\'s retained work thread.' }, { name: 'session', description: 'original Session whose authoritative events were read.' }, { name: 'sources', description: 'eligible original events in Session sequence order.' }, { name: 'projectSources', description: 'queue normal memory derivation when no other writer owns this Session range.' }],
+        returns: 'after the events are independently available for source retrieval or excluded by deletion.',
+      },
+      {
+        signature: 'registerWorkSourceProjection?(residents: () => readonly ResidentId[]): () => Promise<void>',
+        description: 'Start the normal source projection worker using the Host\'s current Resident authority.',
+        parameters: [{ name: 'residents', description: 'returns the currently admitted Resident owners for their private namespaces.' }],
+        returns: 'a disposer that retires the worker and waits for its claimed step before dependency teardown.',
+      },
+      {
+        signature: 'retainConversationTurn?(scope: MemoryScope, session: SessionId, sources: readonly MemoryExtractionSource[]): Promise<void>',
+        description: 'Publish the original text of one completed conversation turn in `scope` and queue normal memory derivation for it. The provider derives facts from the published text later, in the same scope.',
+        parameters: [{ name: 'scope', description: 'scope that owns the published text and the facts derived from it.' }, { name: 'session', description: 'Session whose committed events supplied the sources.' }, { name: 'sources', description: 'the turn\'s eligible user and assistant events in Session sequence order.' }],
+        returns: 'after the sources are durable or excluded by an earlier deletion.',
+      },
+      {
         signature: 'commitExtraction(extraction: MemoryExtraction): Promise<MemoryExtractionReceipt>',
-        description: 'Commit an episode and its facts together under a stable extraction key. Repeating the key with the same input returns its original receipt. A different input is refused.',
-        parameters: [{ name: 'extraction', description: 'the validated source range, episode and facts.' }],
+        description: 'Confirm an episode and its facts under a stable extraction key. A matching retry resumes an interrupted commit or returns its receipt. A changed input or withdrawn original evidence is refused. Providers can publish source-backed records individually before issuing the receipt.',
+        parameters: [{ name: 'extraction', description: 'the validated source range, episode, facts and original sources when supported.' }],
         returns: 'the original or newly committed receipt.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider cannot commit extractions or the key conflicts.'],
       },
@@ -5513,6 +7145,194 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'resident, window end, and optional notes.' }],
         returns: 'the consolidation report and the notes receipt.',
         throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when `at` does not follow the previous pass or the provider has no maintenance pass.'],
+      },
+      {
+        signature: 'recordEdge(write: MemoryEdgeWrite): Promise<MemoryEdgeId>',
+        description: 'Record a bi-temporal entity-relation edge in the memory knowledge graph.',
+        parameters: [{ name: 'write', description: 'edge endpoints, relation label, optional fact link, weight, and valid interval.' }],
+        returns: 'the created edge id.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support graph edges.'],
+      },
+      {
+        signature: 'listEdges(resident: ResidentId, query: MemoryEdgeQuery): Promise<readonly MemoryEdge[]>',
+        description: 'List bi-temporal entity-relation edges matching the requested scope and filter.',
+        parameters: [{ name: 'resident', description: 'resident scope fallback.' }, { name: 'query', description: 'scope filter, optional entity filter, history flag, and limit.' }],
+        returns: 'matching graph edges ordered newest first.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support graph edges.'],
+      },
+      {
+        signature: 'listEpisodes(resident: ResidentId, query: MemoryEpisodeQuery): Promise<readonly MemoryEpisodeItem[]>',
+        description: 'List stored episodes in reverse chronological order.',
+        parameters: [{ name: 'resident', description: 'resident scope fallback.' }, { name: 'query', description: 'scope filter and maximum count.' }],
+        returns: 'matching episodes ordered newest first.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support episode listing.'],
+      },
+      {
+        signature: 'listFacts(query: MemoryListQuery): Promise<MemoryPage<MemoryFact>>',
+        description: 'List facts across scope layers, kinds, search terms, and optional archived history.',
+        parameters: [{ name: 'query', description: 'resident, scope filters, search text, archive toggle, and pagination.' }],
+        returns: 'one page of matching facts.',
+      },
+      {
+        signature: 'updateFact(resident: ResidentId, fact: FactId, update: MemoryFactUpdate): Promise<FactId>',
+        description: 'Update a fact by creating a superseding version that preserves full valid-time history.',
+        parameters: [{ name: 'resident', description: 'owner resident.' }, { name: 'fact', description: 'fact id to supersede.' }, { name: 'update', description: 'updated statement, entities, kind, or scope.' }],
+        returns: 'id of the superseding fact.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support inline updates.'],
+      },
+      {
+        signature: 'setFactPinned(resident: ResidentId, fact: FactId, pinned: boolean, _scopes?: readonly MemoryScope[]): Promise<void>',
+        description: 'Pin or unpin a stored fact for priority visibility.',
+        parameters: [{ name: 'resident', description: 'owning Resident or authorized scope anchor.' }, { name: 'fact', description: 'fact id to toggle.' }, { name: 'pinned', description: 'desired pinned flag.' }, { name: '_scopes', description: 'scopes authorized for pinning or unpinning. Omit for resident ownership.' }],
+        returns: 'after the flag is persisted.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pinning.'],
+      },
+      {
+        signature: 'restoreFact(resident: ResidentId, fact: FactId, at: Date, _scopes?: readonly MemoryScope[]): Promise<FactId>',
+        description: 'Restore a soft-archived or invalidated fact by recording an active copy linked to its original source.',
+        parameters: [{ name: 'resident', description: 'owning Resident or authorized scope anchor.' }, { name: 'fact', description: 'archived fact id to restore.' }, { name: 'at', description: 'instant the restored copy holds from.' }, { name: '_scopes', description: 'scopes authorized for restoration. Omit for resident ownership.' }],
+        returns: 'id of the restored active fact.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support restoration.'],
+      },
+      {
+        signature: 'resolveContradiction( resident: ResidentId, winnerFactId: FactId, loserFactIds: readonly FactId[], at: Date, actor: MemoryActor, _scopes?: readonly MemoryScope[], ): Promise<void>',
+        description: 'Resolve a contradiction by keeping one winning fact and invalidating its conflicting siblings.',
+        parameters: [{ name: 'resident', description: 'owner resident.' }, { name: 'winnerFactId', description: 'chosen surviving fact.' }, { name: 'loserFactIds', description: 'conflicting facts to withdraw.' }, { name: 'at', description: 'invalidation instant.' }, { name: 'actor', description: 'actor recording the resolution.' }, { name: '_scopes', description: 'scopes authorized for the winner and every loser. Omit for resident ownership.' }],
+        returns: 'after the resolution is committed.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support conflict resolution.'],
+      },
+      {
+        signature: 'listConsolidationRuns( resident: ResidentId, limit: number, scope?: MemoryScope, ): Promise<readonly ConsolidationRunRecord[]>',
+        description: 'List persisted sleep-time consolidation run records newest first.',
+        parameters: [{ name: 'resident', description: 'owner resident.' }, { name: 'limit', description: 'maximum records to return.' }, { name: 'scope', description: 'optional scope filter.' }],
+        returns: 'audit records of completed consolidation runs.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist consolidation logs.'],
+      },
+      {
+        signature: 'extractFromTurn(input: TurnExtractionInput): Promise<TurnExtractionResult>',
+        description: 'Deterministically extract high-signal preferences, decisions, entity-relation edges, procedures, and episodic summaries from one completed conversation turn without duplicating existing facts.',
+        parameters: [{ name: 'input', description: 'completed turn messages and scope metadata.' }],
+        returns: 'receipt naming every newly written record and duplicate skip count.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support turn extraction.'],
+      },
+      {
+        signature: 'async recordFact(write: MemoryWrite): Promise<MemoryReconciliationOutcome>',
+        description: 'Persist a candidate fact through explicit deterministic `ADD | UPDATE | DELETE | NOOP` reconciliation. Providers supporting Mem0 / Mnemosyne lifecycle semantics override this method; the default delegates to remember as an `ADD` operation. Explicit targets must be active in the write scope; shared-scope providers may reconcile other contributors, while private agent/session targets require the same resident. Weaker candidates cannot replace or retract more trusted facts; protected targets may queue proposals.',
+        parameters: [{ name: 'write', description: 'candidate fact write with optional conflict metadata, retraction flag, and client attribution.' }],
+        returns: 'reconciliation decision naming affected fact or queued governance proposal ids.',
+      },
+      {
+        signature: 'pauseFact( resident: ResidentId, fact: FactId, paused: boolean, clientId?: string, scopes?: readonly MemoryScope[], ): Promise<void>',
+        description: 'Toggle OpenMemory `Paused` state on one stored fact. Paused facts remain persisted and visible in Explorer listings, while recall and prompt compilation strictly exclude them.',
+        parameters: [{ name: 'resident', description: 'owning Resident or authorized scope anchor.' }, { name: 'fact', description: 'fact id to pause or resume.' }, { name: 'paused', description: 'true to pause prompt injection and recall; false to resume.' }, { name: 'clientId', description: 'optional harness/client attribution id (defaults to `\'orsus\'`).' }, { name: 'scopes', description: 'scopes explicitly authorized for this mutation by the Host caller. Omit for the owner\'s scope.' }],
+        returns: 'after the state change and audit event are persisted.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support pausing facts.'],
+      },
+      {
+        signature: 'listLifecycleEvents(query: MemoryLifecycleQuery): Promise<readonly MemoryLifecycleEvent[]>',
+        description: 'List persisted lifecycle audit events (`ADD | UPDATE | DELETE | NOOP | PAUSE | RESUME | RECALL`) newest first.',
+        parameters: [{ name: 'query', description: 'optional scope, space, client, operation filters and limit.' }],
+        returns: 'matching lifecycle events.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle logs.'],
+      },
+      {
+        signature: 'getClientAccessAnalytics( query?: Omit<MemoryLifecycleQuery, \'limit\' | \'operation\'>, ): Promise<readonly MemoryClientAnalytics[]>',
+        description: 'Compute per-client / harness access and mutation counts from persisted lifecycle events.',
+        parameters: [{ name: 'query', description: 'optional scope, space, and client filters.' }],
+        returns: 'analytics rows ordered by total events descending.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist lifecycle analytics.'],
+      },
+      {
+        signature: 'listGovernanceProposals(query: MemoryGovernanceQuery): Promise<readonly MemoryGovernanceProposal[]>',
+        description: 'List persisted Mnemosyne governance proposals (for example protected-fact update proposals).',
+        parameters: [{ name: 'query', description: 'optional scope, space, status filter, and limit.' }],
+        returns: 'matching governance proposals newest first.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not persist governance proposals.'],
+      },
+      {
+        signature: 'resolveGovernanceProposal( resident: ResidentId, proposalId: string, action: MemoryGovernanceResolutionAction, actor: MemoryActor, at: Date, ): Promise<FactId | undefined>',
+        description: 'Resolve a pending governance proposal (`approve`, `keep-existing`, or `reject`).',
+        parameters: [{ name: 'resident', description: 'owner resident.' }, { name: 'proposalId', description: 'governance proposal id.' }, { name: 'action', description: 'human decision.' }, { name: 'actor', description: 'actor recording the decision.' }, { name: 'at', description: 'resolution instant.' }],
+        returns: 'the newly created active fact id when `approve` supersedes a protected fact, otherwise `undefined`.',
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support governance resolution.'],
+      },
+      {
+        signature: 'async listEntitySummaries(_query?: MemoryEntitySummaryQuery): Promise<readonly MemoryEntitySummary[]>',
+        description: 'List incrementally maintained Zep-style narrative summaries for entities in the requested scopes. Providers without entity summary storage return an empty array.',
+        parameters: [{ name: '_query', description: 'optional scope filter and maximum count.' }],
+        returns: 'entity summaries ordered by mention count and freshness.',
+      },
+      {
+        signature: 'async backfillWorkspaceMemory(_options?: MemoryBackfillOptions): Promise<MemoryBackfillResult>',
+        description: 'Sync host-authorized workspace sources on explicit request. Providers without workspace ingestion return a zero-count summary.',
+        parameters: [{ name: '_options', description: 'Space, verified caller, authorized source stream and cancellation.' }],
+        returns: 'summary counts of ingested records and skipped watermarks.',
+      },
+      {
+        signature: 'async hasIngestionWatermarks(_spaceId?: string): Promise<boolean>',
+        description: 'Check whether at least one workspace ingestion watermark has been recorded.',
+        parameters: [{ name: '_spaceId', description: 'limit the check to shared workspace evidence for this Space.' }],
+        returns: 'true when workspace evidence has been recorded.',
+      },
+      {
+        signature: 'async getFactHistory(_resident: ResidentId, factId: FactId, _scopes?: readonly MemoryScope[]): Promise<MemoryFactHistory>',
+        description: 'Read authorized versions and lifecycle events for one fact. Every traversed version must be readable; inaccessible roots return empty history. Providers may bound chain depth and event count.',
+        parameters: [{ name: '_resident', description: 'private-fact owner; also restricts shared facts when scopes are absent.' }, { name: 'factId', description: 'target fact id.' }, { name: '_scopes', description: 'caller-authorized scopes; empty admits none. Shared scopes may include other contributors.' }],
+        returns: 'ordered readable versions and associated lifecycle events, excluding unauthorized chain references.',
+      },
+      {
+        signature: 'async batchMutateFacts( resident: ResidentId, factIds: readonly FactId[], action: MemoryBatchAction, actor: MemoryActor, at: Date, reason?: string, scopes?: readonly MemoryScope[], ): Promise<MemoryBatchResult>',
+        description: 'Apply a bulk lifecycle action (`pause`, `resume`, `pin`, `unpin`, `forget`, `restore`, `verify`) to multiple facts.',
+        parameters: [{ name: 'resident', description: 'owner resident context.' }, { name: 'factIds', description: 'fact ids to mutate.' }, { name: 'action', description: 'bulk action to apply.' }, { name: 'actor', description: 'actor recorded on invalidation or audit events.' }, { name: 'at', description: 'operation instant.' }, { name: 'reason', description: 'optional withdrawal reason when `action` is `\'forget\'`.' }, { name: 'scopes', description: 'scopes authorized for each action. Omit for resident ownership.' }],
+        returns: 'lists of succeeded and failed fact ids.',
+      },
+      {
+        signature: 'async forgetByFilter( _resident: ResidentId, _filter: MemoryForgetFilter, _actor: MemoryActor, _at: Date, ): Promise<number>',
+        description: 'Soft-archive active facts matching a filter (entity, source session, client, or cutoff time).',
+        parameters: [{ name: '_resident', description: 'owner resident context.' }, { name: '_filter', description: 'selective forgetting criteria.' }, { name: '_actor', description: 'actor recorded on invalidation.' }, { name: '_at', description: 'invalidation instant.' }],
+        returns: 'number of facts soft-archived.',
+      },
+      {
+        signature: 'async mergeEntities( _scopeId: string, _canonicalName: string, _aliasNames: readonly string[], ): Promise<number>',
+        description: 'Merge one or more entity aliases into a canonical entity name within a scope.',
+        parameters: [{ name: '_scopeId', description: 'target Space or scope id.' }, { name: '_canonicalName', description: 'surviving canonical entity display name.' }, { name: '_aliasNames', description: 'duplicate or variant entity names to merge.' }],
+        returns: 'count of rewritten entity/edge references.',
+      },
+      {
+        signature: 'async listEntityAliases(_scopeId: string): Promise<readonly MemoryEntityAlias[]>',
+        description: 'List persisted entity aliases within one scope.',
+        parameters: [{ name: '_scopeId', description: 'target Space or scope id.' }],
+        returns: 'alias records mapping variants to canonical entity names.',
+      },
+      {
+        signature: 'async updateEntitySummary( scopeId: string, entityName: string, patch: MemoryEntitySummaryPatch, ): Promise<MemoryEntitySummary>',
+        description: 'Update or create an entity\'s Zep-style narrative profile summary and type.',
+        parameters: [{ name: 'scopeId', description: 'target Space or scope id.' }, { name: 'entityName', description: 'entity display name.' }, { name: 'patch', description: 'updated entity type and/or narrative summary.' }],
+        returns: 'updated entity summary record.',
+      },
+      {
+        signature: 'invalidateEdge(resident: ResidentId, edgeId: MemoryEdgeId, at: Date, reason?: string, _scopes?: readonly MemoryScope[]): Promise<void>',
+        description: 'Non-destructively invalidate one bi-temporal knowledge graph edge.',
+        parameters: [{ name: 'resident', description: 'owner resident context.' }, { name: 'edgeId', description: 'edge id to invalidate.' }, { name: 'at', description: 'invalidation instant.' }, { name: 'reason', description: 'optional reason note.' }, { name: '_scopes', description: 'scopes already authorized by the caller. Providers default to the resident\'s agent scope.' }],
+        throws: ['{MemoryError} `MEMORY_INVALID_REQUEST` when the provider does not support edge invalidation.'],
+      },
+      {
+        signature: 'async listClientAcls(): Promise<readonly MemoryClientAcl[]>',
+        description: 'List OpenMemory per-client access control policies.',
+        parameters: [],
+        returns: 'configured client ACL entries.',
+      },
+      {
+        signature: 'async setClientAcl(clientId: string, update: MemoryClientAclUpdate): Promise<MemoryClientAcl>',
+        description: 'Create or update an OpenMemory per-client access control policy.',
+        parameters: [{ name: 'clientId', description: 'harness or MCP client identifier.' }, { name: 'update', description: 'pause/read/write/layer permissions.' }],
+        returns: 'persisted client ACL entry.',
+      },
+      {
+        signature: 'async listCommunities(_scopeKey?: string): Promise<readonly MemoryCommunity[]>',
+        description: 'List persisted Zep/Graphiti community clusters when supported by the provider.',
+        parameters: [{ name: '_scopeKey', description: 'optional scope key filter.' }],
+        returns: 'stored semantic community summaries.',
       },
     ],
   },
@@ -5834,6 +7654,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['ObjectiveNotFound, ObjectivesInvalid, ObjectiveCycle, ObjectiveDepthExceeded, ObjectivesClosed.'],
       },
       {
+        signature: 'linkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective>',
+        description: 'Link a project to an objective atomically and emit an objective change notification.',
+        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'projectId', description: 'project id to add to the objective\'s linked projects.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
+        returns: 'the stored objective.',
+        throws: ['ObjectiveNotFound, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesClosed.'],
+      },
+      {
+        signature: 'unlinkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective>',
+        description: 'Unlink a project from an objective atomically and emit an objective change notification.',
+        parameters: [{ name: 'id', description: 'objective id.' }, { name: 'projectId', description: 'project id to remove from the objective\'s linked projects.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
+        returns: 'the stored objective.',
+        throws: ['ObjectiveNotFound, ObjectivesClosed.'],
+      },
+      {
         signature: 'removeObjective(id: ObjectiveId, authorize?: ObjectiveWriteCheck): Promise<void>',
         description: 'Delete an objective that has no child objective and no key result.',
         parameters: [{ name: 'id', description: 'objective id.' }, { name: 'authorize', description: 'optional authorization against the current objective inside the transaction.' }],
@@ -5960,6 +7794,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'one outcome per affected key result.',
         throws: ['ObjectivesClosed.'],
       },
+      {
+        signature: 'onChange(listener: ObjectiveChangeListener): () => void',
+        description: 'Subscribe to committed objective creations, updates (including linked project changes), and removals.',
+        parameters: [{ name: 'listener', description: 'callback invoked after each objective transaction commits.' }],
+        returns: 'a disposer that removes the listener.',
+      },
     ],
   },
   {
@@ -5998,6 +7838,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     summary: 'Organization registry.',
     description: 'Organization registry. The provider stores each record kind in its own domain. Consumers create circles, roles, and assignments, and run integrative decisions.',
     methods: [
+      {
+        signature: 'onChange(listener: OrgChangeListener): () => void',
+        description: 'Subscribe to post-commit circle, role, and assignment changes for immediate dispatch or permission invalidation.',
+        parameters: [{ name: 'listener', description: 'callback invoked after each committed mutation.' }],
+        returns: 'disposer removing the listener.',
+        throws: ['OrgClosed when the registry is shutting down.'],
+      },
       {
         signature: 'isOwner(principal: string): boolean',
         description: 'Match the exact human principal configured as organization owner.',
@@ -6521,9 +8368,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'detached snapshots of live pending approvals.',
       },
       {
-        signature: '@Remote(\'resolvePendingApproval\') resolvePendingApproval(requestId: ApprovalRequestId, outcome: \'allowed-once\' | \'rejected\'): boolean',
-        description: 'Settle one in-flight approval request from a re-attached Client UI.',
-        parameters: [{ name: 'requestId', description: 'identifier of the pending approval request.' }, { name: 'outcome', description: 'interactive decision chosen by the user.' }],
+        signature: '@Remote(\'resolvePendingApproval\') resolvePendingApproval( requestId: ApprovalRequestId, outcome: \'allowed-once\' | \'rejected\', scope?: ApprovalDecisionScope, ): boolean',
+        description: 'Settle one in-flight approval request from a Client UI, optionally carrying a remembered grant scope.',
+        parameters: [{ name: 'requestId', description: 'identifier of the pending approval request.' }, { name: 'outcome', description: 'interactive decision chosen by the user.' }, { name: 'scope', description: 'optional remembered scope (`\'once\' | \'session\' | \'always\'`); defaults to `\'once\'`.' }],
         returns: 'true when the pending approval was still live and settled.',
       },
       {
@@ -6733,6 +8580,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Replace the configured index sources through Settings, without remounting this service. `plugin-market/changed` announces the committed list. A URL already configured is kept as written, so a client can add or remove sources beside one that `listIndexes` reports as unusable.',
         parameters: [{ name: 'urls', description: 'index URLs in display order.' }],
         throws: ['{RemoteError} `plugin-market/invalid-index-url` for an invalid new URL or a repeated URL; `plugin-market/settings-unavailable` without Settings or a profile entry.'],
+      },
+      {
+        signature: '@Remote async registerMarketplaceCatalog(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog>',
+        description: 'Register an external plugin/skill/MCP marketplace catalog from a GitHub `owner/repo`, Git URL, optional branch/subpath, or direct catalog JSON URL so its entries appear browsable in Customize.',
+        parameters: [{ name: 'input', description: 'source shorthand/URL plus optional branch and subpath overrides.' }],
+        returns: 'resolved catalog URL, title, and discovered entry count.',
+        throws: ['{RemoteError} `plugin-market/invalid-index-url`, `plugin-market/fetch-failed`, or `plugin-market/invalid-index`.'],
+      },
+      {
+        signature: '@Remote async addSource(input: RegisterMarketplaceCatalogInput): Promise<RegisteredMarketplaceCatalog>',
+        description: 'Alias of registerMarketplaceCatalog for registering an external marketplace source.',
+        parameters: [{ name: 'input', description: 'source shorthand/URL plus optional branch and subpath overrides.' }],
+        returns: 'resolved catalog summary.',
       },
       {
         signature: '@Remote async search(url: string, query: MarketQuery): Promise<MarketSearchResult>',
@@ -7042,6 +8902,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'name', description: 'unique logical connection name referenced by remote-helper provider configs.' }, { name: 'connection', description: 'live connection instance.' }],
         returns: 'a disposer unregistering the connection.',
         throws: ['when `name` is empty or already registered.'],
+      },
+      {
+        signature: 'replaceConnection(name: string, connection: RemoteHelperConnection): () => Promise<void>',
+        description: 'Atomically register or replace a live RemoteHelperConnection under a logical connection name. Existing providers watching `name` receive a single change notification and rebind seamlessly.',
+        parameters: [{ name: 'name', description: 'unique logical connection name referenced by remote-helper provider configs.' }, { name: 'connection', description: 'live connection instance.' }],
+        returns: 'a disposer unregistering this specific connection instance.',
+        throws: ['when `name` is empty.'],
       },
       {
         signature: 'getConnection(name: string): RemoteHelperConnection | undefined',
@@ -8136,6 +10003,210 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'screenSession',
+    summary: 'Service Definition mounted at `ctx.screenSession`.',
+    description: 'Service Definition mounted at `ctx.screenSession`. Owns full-screen session resolution, Session binding, state transitions, person takeover timers, double-Escape stop chords, review routing, orb visibility, and display providers.',
+    methods: [
+      {
+        signature: 'registerDisplayProvider(provider: ScreenDisplayProvider): () => void',
+        description: 'Register a ScreenDisplayProvider until the returned disposer runs.',
+        parameters: [{ name: 'provider', description: 'display provider to make active for `resolve()` and display actions.' }],
+        returns: 'idempotent disposer withdrawing this exact registration.',
+      },
+      {
+        signature: 'displayProvider(): ScreenDisplayProvider | undefined',
+        description: 'Read the currently active display provider, if one is registered.',
+        parameters: [],
+        returns: 'active display provider or `undefined`.',
+      },
+      {
+        signature: 'resolve(request: ScreenSessionRequest): ScreenSessionSpec',
+        description: 'Resolve a caller request into an immutable ScreenSessionSpec. Fills all defaults explicitly from validated plugin config and fails loudly on missing display, unknown Session, or a model route lacking image input.',
+        parameters: [{ name: 'request', description: 'caller-supplied overrides.' }],
+        returns: 'frozen, fully resolved specification ready for {@link open}.',
+      },
+      {
+        signature: 'resolveWithModelCheck(request: ScreenSessionRequest, signal?: AbortSignal): Promise<ScreenSessionSpec>',
+        description: 'Refresh displays and check model route image-input modalities against `ctx.llm` when `request.modelRoute` is provided without pre-resolved `inputModalities`.',
+        parameters: [{ name: 'request', description: 'caller-supplied overrides.' }, { name: 'signal', description: 'optional cancellation signal for display preparation and model lookup.' }],
+        returns: 'frozen, fully resolved specification ready for {@link open}.',
+      },
+      {
+        signature: 'open(spec: ScreenSessionSpec, actor: ScreenSessionActor): Promise<ScreenSessionHandle>',
+        description: 'Open a full-screen session bound to `spec.session` (binding an existing Session or creating a new work Session), log `screen/opened`, emit `screen/state`, and return a live handle.',
+        parameters: [{ name: 'spec', description: 'resolved specification from {@link resolve}.' }, { name: 'actor', description: 'principal opening this screen session.' }],
+        returns: 'live handle owning the session\'s `AbortSignal`.',
+      },
+      {
+        signature: 'get(id: ScreenSessionId): ScreenSessionSnapshot | undefined',
+        description: 'Read an immutable snapshot of one open screen session.',
+        parameters: [{ name: 'id', description: 'screen session identifier.' }],
+        returns: 'snapshot, or `undefined` when unknown or closed.',
+      },
+      {
+        signature: 'list(): readonly ScreenSessionSnapshot[]',
+        description: 'List snapshots of all currently open screen sessions in creation order.',
+        parameters: [],
+        returns: 'read-only list of open session snapshots.',
+      },
+      {
+        signature: 'findBySession(sessionId: SessionId): ScreenSessionSnapshot | undefined',
+        description: 'Look up the currently open screen session bound to work Session `sessionId`.',
+        parameters: [{ name: 'sessionId', description: 'bound work Session identifier.' }],
+        returns: 'immutable snapshot of the open screen session, or `undefined` when none is bound.',
+      },
+      {
+        signature: 'hostInputTarget(id: ScreenSessionId): InputLeaseTarget',
+        description: 'Resolve the shared `InputLease` target key (`{ kind: \'host\', displayId }`) owned by this screen session.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }],
+        returns: 'host input lease target descriptor.',
+      },
+      {
+        signature: 'acquireHostInputGuard(id: ScreenSessionId, operation: EnvironmentInputOperation): TargetInputGuard',
+        description: 'Acquire a shared in-flight agent input guard on the screen session\'s host `InputLease`. Raises `ENVIRONMENT_INPUT_LEASED` during pause, review or a display takeover, and `SCREEN_SESSION_INVALID_STATE` after completion.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'operation', description: 'dispatching provider and optional caller identifier.' }],
+        returns: 'idempotent guard that MUST be released in `finally`.',
+      },
+      {
+        signature: 'isHostInputBlocked(id: ScreenSessionId): boolean',
+        description: 'Report whether agent input dispatches are currently blocked on this screen session\'s host `InputLease`.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }],
+        returns: '`true` during pause, review, a display takeover or after completion.',
+      },
+      {
+        signature: 'activeHostInputLease(id: ScreenSessionId): ComputerInputLeaseSnapshot | undefined',
+        description: 'Inspect the active or draining exclusive host `InputLease` snapshot for this screen session.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }],
+        returns: 'lease snapshot when blocked, or `undefined` when unblocked.',
+      },
+      {
+        signature: 'startTeaching(id: ScreenSessionId, marks: readonly ScreenMark[]): void',
+        description: 'Enter the `teaching` state with numbered overlay marks and no input dispatch, arming the configured `teachMarkLifetimeMs` automatic expiry timer.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'marks', description: 'numbered overlay marks to present.' }],
+      },
+      {
+        signature: 'refreshTeachingMarks(id: ScreenSessionId, marks: readonly ScreenMark[]): void',
+        description: 'Replace the active `teaching` marks, refresh the configured `teachMarkLifetimeMs` timer, and emit updated overlay marks. Passing an empty list clears marks and returns to `ready`.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'marks', description: 'refreshed numbered overlay marks.' }],
+      },
+      {
+        signature: 'clearTeachingMarks(id: ScreenSessionId): void',
+        description: 'Cancel the active teach-mark timer, clear overlay marks, and return `teaching` to `ready` (for example when the person clicks "Got it" or starts a fresh prompt).',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }],
+      },
+      {
+        signature: 'continueFromTeaching(id: ScreenSessionId, options?: ContinueFromTeachingOptions): TeachToDoTransition',
+        description: 'Transition from `teaching` (or `ready` with retained marks) into `working` for a `"Do it, and …"` follow-up in the same bound Session, clearing active overlay marks and returning the prior annotated marks for target reuse.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'options', description: 'optional follow-up text and step caption.' }],
+        returns: 'transition summary carrying reused marks and the new `working` state.',
+      },
+      {
+        signature: 'listPreferences(options?: ScreenPreferenceScopeOptions): Promise<readonly ScreenPreference[]>',
+        description: 'List active global pinned "How you like things done" preferences from `ctx.memoryEngine`. Fails with `SCREEN_MEMORY_UNAVAILABLE` when `ctx.memoryEngine` is not mounted.',
+        parameters: [{ name: 'options', description: 'optional slot key, resident anchor and global scope id override.' }],
+        returns: 'ordered list of active global pinned preference facts.',
+      },
+      {
+        signature: 'addPreference(statement: string, options?: AddScreenPreferenceOptions): Promise<ScreenPreference>',
+        description: 'Store a new global pinned "How you like things done" preference fact in `ctx.memoryEngine`. Fails with `SCREEN_MEMORY_UNAVAILABLE` when `ctx.memoryEngine` is not mounted.',
+        parameters: [{ name: 'statement', description: 'non-blank preference text authored by the person.' }, { name: 'options', description: 'optional slot key, resident anchor, and global scope id override.' }],
+        returns: 'newly committed pinned global preference fact.',
+      },
+      {
+        signature: 'updatePreference( factId: FactId, statement: string, options?: UpdateScreenPreferenceOptions, ): Promise<ScreenPreferenceUpdateResult>',
+        description: 'Edit an existing preference by superseding the prior fact in `ctx.memoryEngine` (preserving full bitemporal history, never mutating in place).',
+        parameters: [{ name: 'factId', description: 'active preference fact id to supersede.' }, { name: 'statement', description: 'replacement non-blank preference text.' }, { name: 'options', description: 'optional audit reason, resident anchor, and global scope id override.' }],
+        returns: 'update result naming the superseded fact id and newly active preference fact.',
+      },
+      {
+        signature: 'removePreference( factId: FactId, options?: RemoveScreenPreferenceOptions, ): Promise<EngineDeletionClosureReceipt>',
+        description: 'Remove one active preference fact through `ctx.memoryEngine.forgetWithClosure`.',
+        parameters: [{ name: 'factId', description: 'active preference fact id to forget.' }, { name: 'options', description: 'optional audit reason, resident anchor, and global scope id override.' }],
+        returns: '`D_closure` deletion receipt from `ctx.memoryEngine`.',
+      },
+      {
+        signature: 'clearPreferences(options?: RemoveScreenPreferenceOptions): Promise<ScreenPreferencesClearResult>',
+        description: 'Clear all active global computer-use preferences through `ctx.memoryEngine.forgetWithClosure` without touching unrelated global memory facts.',
+        parameters: [{ name: 'options', description: 'optional audit reason, resident anchor, and global scope id override.' }],
+        returns: 'clear count, purged fact ids, and optional `D_closure` deletion receipt.',
+      },
+      {
+        signature: 'startWorking(id: ScreenSessionId, step?: StepCaption): void',
+        description: 'Enter the `working` state with an optional initial step caption.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'step', description: 'optional caption describing the active step.' }],
+      },
+      {
+        signature: 'updateStep(id: ScreenSessionId, step: StepCaption): void',
+        description: 'Update the active step caption while in the `working` state.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'step', description: 'new step caption.' }],
+      },
+      {
+        signature: 'markInputDispatched(id: ScreenSessionId, input: Omit<InFlightInputInfo, \'dispatchedAt\'>): void',
+        description: 'Record that a screen input action has been dispatched and is awaiting post-action verification.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'input', description: 'dispatched action verb, delivery tier, and optional label.' }],
+      },
+      {
+        signature: 'markInputVerified(id: ScreenSessionId): void',
+        description: 'Clear the pending unverified input marker after a subsequent look confirms screen state.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }],
+      },
+      {
+        signature: 'personInput(id: ScreenSessionId, input: PersonInput): void',
+        description: 'Report non-synthetic person input from the native monitor. Accumulates pointer travel against `thresholdPx` or pauses immediately on pointer button or key press, arming or resetting the `resumeAfterMs` stillness timer unless pinned.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'input', description: 'pointer or keyboard event from the person.' }],
+      },
+      {
+        signature: 'pin(id: ScreenSessionId, pinned: boolean): void',
+        description: 'Pin or unpin person control. Pinning holds a pause indefinitely (entering a manual pause if currently working); unpinning resumes work immediately.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'pinned', description: '`true` to hold pause indefinitely; `false` to resume.' }],
+      },
+      {
+        signature: 'waitUntilNotPaused(id: ScreenSessionId, signal?: AbortSignal): Promise<void>',
+        description: 'Wait until review and person control both end. Recheck the display lease and session state on each wake. Rejects immediately if the session stops, closes, or `signal` aborts.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'signal', description: 'optional caller cancellation signal.' }],
+        returns: 'resolution once agent input may proceed.',
+      },
+      {
+        signature: 'escPress(id: ScreenSessionId, actor?: ScreenSessionActor): Promise<EscPressResult>',
+        description: 'Handle a global Escape key press for the double-Escape stop chord. First press while working arms the `stopChordMs` hint; second press within the window stops cleanly. Escape during `review` never decides or cancels the pending approval.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'actor', description: 'optional principal attribution when the second press stops the session.' }],
+        returns: 'whether the press armed a hint, stopped the session, or was ignored.',
+      },
+      {
+        signature: 'enterReview(id: ScreenSessionId, approval: ApprovalId): void',
+        description: 'Transition to `review` bound to one shared approval identifier (bar card and Inbox share it).',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'approval', description: 'approval request id from `ctx.approval`.' }],
+      },
+      {
+        signature: 'resolveReview( id: ScreenSessionId, approval: ApprovalId, outcome: ApprovalOutcome, options?: ReviewResolutionOptions, ): void',
+        description: 'Leave `review` without dropping a person takeover. An unavailable approval holds a manual pause.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'approval', description: 'approval request id matching the active review state.' }, { name: 'outcome', description: 'closed approval outcome.' }, { name: 'options', description: 'optional behavior overrides (such as handing control to the person on cancel).' }],
+      },
+      {
+        signature: 'setHidden(id: ScreenSessionId, hidden: boolean): void',
+        description: 'Toggle bar visibility (orb mode) without changing the session\'s state or timers.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'hidden', description: '`true` to collapse to the orb, `false` to show the bar.' }],
+      },
+      {
+        signature: 'finish(id: ScreenSessionId, outcome: \'done\' | \'failed\', summary?: string): void',
+        description: 'Mark an open screen session completed or failed, logging `screen/closed` once.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'outcome', description: 'terminal non-stop outcome (`\'done\'` or `\'failed\'`).' }, { name: 'summary', description: 'optional final summary presented in the bar.' }],
+      },
+      {
+        signature: 'stop(id: ScreenSessionId, actor: ScreenSessionActor, reason: StopReason): Promise<void>',
+        description: 'Stop an open screen session immediately: abort its controller, cancel timers, attach a `"nothing is retried"` notice if the last dispatched input was unverified, and log `screen/closed`.',
+        parameters: [{ name: 'id', description: 'open screen session identifier.' }, { name: 'actor', description: 'principal stopping the session.' }, { name: 'reason', description: 'structured reason for stopping.' }],
+        returns: 'resolution once stop teardown has settled.',
+      },
+      {
+        signature: 'close(id: ScreenSessionId): Promise<void>',
+        description: 'Close a screen session, cleaning up all timers and listeners and logging `screen/closed` if the session had not already reached a terminal state. Idempotent after close.',
+        parameters: [{ name: 'id', description: 'screen session identifier.' }],
+        returns: 'resolution once resources are released.',
+      },
+    ],
+  },
+  {
     key: 'sessionController',
     summary: 'Host service backing the generated `ctx.remote.session` namespace.',
     description: 'Host service backing the generated `ctx.remote.session` namespace.',
@@ -9027,6 +11098,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'List third-party skills withheld pending a human review.',
         parameters: [{ name: 'options', description: 'view options; `scope` selects provider layers.' }],
         returns: 'pending reviews from every provider that supports them.',
+      },
+      {
+        signature: 'diagnostics(scope?: ScopeKey): SkillDiagnostic[]',
+        description: 'Collect structured diagnostics from every provider visible to `scope`.',
+        parameters: [{ name: 'scope', description: 'optional viewing scope selecting provider layers; omitted reads the global layer.' }],
+        returns: 'aggregated diagnostics in provider order.',
       },
       {
         signature: 'registerReviewAuthority(authority: SkillReviewAuthority): () => Promise<void>',
@@ -10431,6 +12508,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'Current stored Space.',
       },
       {
+        signature: 'findPageIdByCreationRequest(spaceId: string, actorId: string, requestId: string): string | undefined',
+        description: 'Look up the page id previously created with `(spaceId, actorId, requestId)`.',
+        parameters: [{ name: 'spaceId', description: 'Space identifier.' }, { name: 'actorId', description: 'Creation actor principal id.' }, { name: 'requestId', description: 'Idempotency key supplied to `createPage`.' }],
+        returns: 'existing page id, or `undefined` when no matching creation request is recorded.',
+      },
+      {
+        signature: 'async restorePageSnapshot( pageId: string, snapshot: Partial<Pick<PageRecord, \'lifecycle\' | \'parentId\' | \'previousParentId\' | \'trashedAt\' | \'updatedAt\' | \'title\' | \'icon\'>>, ): Promise<void>',
+        description: 'Restore a page\'s exact prior lifecycle and/or metadata fields in place without advancing `updatedAt` or appending receipts. Intended for error compensation when a multi-store action aborts.',
+        parameters: [{ name: 'pageId', description: 'Page identifier.' }, { name: 'snapshot', description: 'Prior fields captured before the mutation.' }],
+        returns: 'after persisting the restored page record (no-op if the page is missing or purged).',
+      },
+      {
+        signature: 'async trashPages(pageIds: readonly string[], preconditions: PageWritePreconditions = {}): Promise<Stored<PageRecord>[]>',
+        description: 'Trash multiple pages atomically in a single transaction along with their receipt and audit entries.',
+        parameters: [{ name: 'pageIds', description: 'Page identifiers to trash.' }, { name: 'preconditions', description: 'Optional complete-state revision and live authorization checks.' }],
+        returns: 'Stored page records in input order.',
+      },
+      {
         signature: 'async appendRevision( pageId: string, expectedHeadId: string, body: { text?: string | null; digest?: string | null }, options: RevisionOptions = {}, ): Promise<Stored<RevisionRecord>>',
         description: 'Append a revision when the caller still sees the current head.',
         parameters: [{ name: 'pageId', description: 'page to revise.' }, { name: 'expectedHeadId', description: 'head the caller read.' }, { name: 'body', description: 'next text or digest.' }, { name: 'options', description: 'revision metadata and optional serialized filesystem writer.' }],
@@ -10456,8 +12551,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the stored page.',
       },
       {
+        signature: 'snapshotDeletedPage(pageId: string): DeletedPageSnapshot | undefined',
+        description: 'Capture a complete snapshot of a page and its owned rows before `deletePage` so a later failure can restore it intact.',
+        parameters: [{ name: 'pageId', description: 'Page identifier.' }],
+        returns: 'Snapshot of the page and owned rows, or `undefined` when the page does not exist.',
+      },
+      {
+        signature: 'async restoreDeletedPage(snapshot: DeletedPageSnapshot): Promise<void>',
+        description: 'Restore a page and all owned rows captured by snapshotDeletedPage in one transaction.',
+        parameters: [{ name: 'snapshot', description: 'Snapshot returned by {@link snapshotDeletedPage}.' }],
+      },
+      {
         signature: 'async deletePage(pageId: string): Promise<boolean>',
-        description: 'Delete a page, its revisions, comments, and links. Disk bytes are not deleted.',
+        description: 'Delete a page, its revisions, comments, and links in one transaction. Disk bytes are not deleted.',
         parameters: [{ name: 'pageId', description: 'page id.' }],
         returns: 'whether a page was stored.',
       },
@@ -12202,6 +14308,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'spec', description: 'resolved input; a withdrawn or replaced registration is rejected.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'final transcript after provider settlement.',
       },
+      {
+        signature: 'resolveStream(request: SpeechStreamRequest): SpeechStreamSpec',
+        description: 'Apply composition defaults and capture the selected provider for real-time streaming. Missing providers, unsupported languages, invalid sample rates, and non-streaming providers fail explicitly.',
+        parameters: [{ name: 'request', description: 'stream sample rate and optional provider/language selection.' }],
+        returns: 'provider-pinned input for openStream().',
+      },
+      {
+        signature: 'openStream(specOrRequest: SpeechStreamSpec | SpeechStreamRequest, signal?: AbortSignal): SpeechStream',
+        description: 'Open a real-time speech recognition stream on the resolved provider without fallback. Provider removal or service disposal aborts and awaits clean teardown of every live stream.',
+        parameters: [{ name: 'specOrRequest', description: 'pre-resolved stream spec or raw stream request resolved via resolveStream().' }, { name: 'signal', description: 'optional caller cancellation signal combined with the provider\'s lifetime.' }],
+        returns: 'disposable live speech stream.',
+      },
     ],
   },
   {
@@ -12219,13 +14337,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'ssh',
-    summary: 'One non-reconnecting SSH session; loss invalidates all active operations.',
-    description: 'One non-reconnecting SSH session; loss invalidates all active operations.',
+    summary: 'Cross-platform OpenSSH session supporting optional exponential-backoff auto-reconnect.',
+    description: 'Cross-platform OpenSSH session supporting optional exponential-backoff auto-reconnect.',
     methods: [
       {
         signature: 'readonly ready: Promise<HelperHello>',
         description: 'Verified remote helper coordinates; callers must await this before launch.',
         parameters: [],
+      },
+      {
+        signature: 'onStateChange(listener: SshConnectionStateListener): () => void',
+        description: 'Observe connection state transitions on this SSH connection.',
+        parameters: [{ name: 'listener', description: 'callback receiving each state change.' }],
+        returns: 'disposer removing the listener.',
       },
       {
         signature: 'async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?: AbortSignal, wait: boolean = false): Promise<T>',
@@ -12241,8 +14365,86 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'dispose(): Promise<void>',
-        description: 'Tear down the helper\'s remote managed ranges before releasing the SSH master when reachable.',
+        description: 'Tear down the helper\'s remote managed ranges before releasing the SSH client when reachable.',
         parameters: [],
+      },
+    ],
+  },
+  {
+    key: 'sshProfiles',
+    summary: 'Dynamic SSH profile registry and Typert `@Remote` controller exposed on `ctx.sshProfiles`.',
+    description: 'Dynamic SSH profile registry and Typert `@Remote` controller exposed on `ctx.sshProfiles`. Isolates SSH passphrases and passwords in `ctx.credentials` (storing only `credentialRef`), syncs live profiles into SshEnvironmentProvider, and binds Sessions to SSH targets.',
+    methods: [
+      {
+        signature: 'ensureLoaded(): Promise<void>',
+        description: 'Ensure the durable profile store is hydrated and synced into SshEnvironmentProvider.',
+        parameters: [],
+        returns: 'resolution once stored profiles are loaded and registered.',
+      },
+      {
+        signature: 'syncProfiles(profiles: readonly SshProfile[]): void',
+        description: 'Register a batch of hydrated profiles with SshEnvironmentProvider.',
+        parameters: [{ name: 'profiles', description: 'profiles hydrated from durable storage.' }],
+      },
+      {
+        signature: 'getProfile(idOrAlias: string): SshProfile | undefined',
+        description: 'Look up one stored SSH profile in-process by id or alias without modifying state.',
+        parameters: [{ name: 'idOrAlias', description: 'profile id or OpenSSH alias.' }],
+        returns: 'stored profile record, or `undefined` when absent.',
+      },
+      {
+        signature: 'secretResolverFor(refName?: string): SshSecretResolver | undefined',
+        description: 'Build a lazy secret resolver backed by `ctx.credentials` for a profile\'s `credentialRef`.',
+        parameters: [{ name: 'refName', description: 'optional credential reference name.' }],
+        returns: 'resolver returning the current vault secret, or `undefined` when no reference is configured.',
+      },
+      {
+        signature: '@Remote async listProfiles(signal?: AbortSignal): Promise<readonly SshProfileView[]>',
+        description: 'List all saved SSH profiles with credential-presence and live connection-state metadata. Never returns raw secret values.',
+        parameters: [{ name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'sorted sanitized profile views.',
+      },
+      {
+        signature: '@Remote async upsertProfile(input: SshProfileUpsertInput, signal?: AbortSignal): Promise<SshProfileView>',
+        description: 'Create or update a durable SSH profile. Any transient `secret` is stored exclusively in `ctx.credentials` under a `credentialRef` and is never persisted to profile storage.',
+        parameters: [{ name: 'input', description: 'profile fields and optional transient `secret`.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'the saved, sanitized profile view.',
+      },
+      {
+        signature: '@Remote async deleteProfile(id: string, signal?: AbortSignal): Promise<{ readonly deleted: boolean }>',
+        description: 'Delete a durable SSH profile by id and remove its managed vault secret if applicable.',
+        parameters: [{ name: 'id', description: 'profile identifier to remove.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: '`{ deleted: true }` when removed, `{ deleted: false }` when absent.',
+      },
+      {
+        signature: '@Remote async importSshConfig( options?: SshConfigImportOptions, signal?: AbortSignal, ): Promise<SshConfigImportResult>',
+        description: 'Import concrete `Host` entries from the local `~/.ssh/config` into durable SSH profiles. Wildcard-only entries such as `Host *` are never imported as profiles.',
+        parameters: [{ name: 'options', description: 'optional config file path override and overwrite policy.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'imported profile views, skipped existing aliases, and the source path read.',
+      },
+      {
+        signature: '@Remote async testConnection(input: SshTestConnectionInput | string, signal?: AbortSignal): Promise<SshProfileHealth>',
+        description: 'Execute a lightweight real SSH health check against a saved profile or ad-hoc connection target. Updates `lastHealth` in the profile store when testing a saved profile.',
+        parameters: [{ name: 'input', description: 'saved `profileId` (or alias) or ad-hoc connection parameters.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'measured reachability, latency, remote OS, Node availability, and helper presence.',
+      },
+      {
+        signature: '@Remote async listRemoteDirectories( input: SshBrowseDirectoriesInput, signal?: AbortSignal, ): Promise<SshBrowseDirectoriesResult>',
+        description: 'List direct child subdirectories of a remote path over SSH for remote working-directory browsing. Resolves a stored profile and its vault secret when `profileId` is given, or uses ad-hoc host fields. Runs a read-only POSIX shell command over OpenSSH with optional `SSH_ASKPASS` support.',
+        parameters: [{ name: 'input', description: 'saved `profileId` (or alias) or ad-hoc connection fields, plus optional target `path`.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'canonical remote directory path, optional parent path, and sorted child directory entries.',
+      },
+      {
+        signature: '@Remote async bindSessionToSsh( agent: Agent, profileIdOrAlias: string, signal?: AbortSignal, ): Promise<SshSessionBindingResult>',
+        description: 'Bind an active Session\'s Agent to an SSH profile so its tools, terminal, and file explorer execute over that remote SSH host.',
+        parameters: [{ name: 'agent', description: 'target Session\'s Agent resolved by Typert Gateway (enforces `session` access control).' }, { name: 'profileIdOrAlias', description: 'durable profile id or alias to bind.' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'binding outcome (`\'applied\'` immediately when idle, or `\'queued\'` for the next turn boundary).',
+      },
+      {
+        signature: '@Remote async unbindSessionSsh(agent: Agent, signal?: AbortSignal): Promise<SshSessionUnbindResult>',
+        description: 'Unbind an active Session from its SSH environment and return execution to the Host world.',
+        parameters: [{ name: 'agent', description: 'target Session\'s Agent resolved by Typert Gateway (enforces `session` access control).' }, { name: 'signal', description: 'optional cancellation signal.' }],
+        returns: 'unbind status (`\'applied\'`, `\'queued\'`, or `\'already-unbound\'`).',
       },
     ],
   },
@@ -12445,6 +14647,62 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'swarmHistory',
+    summary: 'Service interface provided on `ctx.swarmHistory` for durable Swarm telemetry indexing and LOD queries.',
+    description: 'Service interface provided on `ctx.swarmHistory` for durable Swarm telemetry indexing and LOD queries.',
+    methods: [
+      {
+        signature: 'recordCollabWave(wave: CollabWaveSnapshot): void',
+        description: 'Durably record or update a mixed human-agent collaboration wave and its step spans/handoffs. Completed waves are retained permanently in durable history.',
+        parameters: [{ name: 'wave', description: 'collaboration wave snapshot.' }],
+      },
+      {
+        signature: 'recordTeamEvent(input: SwarmTeamEventInput): void',
+        description: 'Durably record one `agent-team` session event (`team/wave`, `team/span`, `team/handoff`, `team/state`, `team/task`, `team/insight`).',
+        parameters: [{ name: 'input', description: 'space-scoped team event envelope.' }],
+      },
+      {
+        signature: 'recordHarnessRun(spaceId: string, run: SwarmHarnessRunInput): void',
+        description: 'Durably record one `HarnessScheduler` fleet run (and its fan-out group wave when applicable).',
+        parameters: [{ name: 'spaceId', description: 'owning Space id.' }, { name: 'run', description: 'normalized harness run snapshot.' }],
+      },
+      {
+        signature: 'recordBusEnvelope(spaceId: string, envelope: BusEnvelope | SwarmBusEnvelopeInput, resolveName?: (id: string) => string): void',
+        description: 'Durably record one `agent-bus` envelope as a handoff and bus span.',
+        parameters: [{ name: 'spaceId', description: 'owning Space id.' }, { name: 'envelope', description: 'delivered bus envelope.' }, { name: 'resolveName', description: 'optional person name resolver.' }],
+      },
+      {
+        signature: 'recordWorkRun(spaceId: string, entity: WorkspaceEntity): void',
+        description: 'Durably record one workspace `run` entity as a work-run span.',
+        parameters: [{ name: 'spaceId', description: 'owning Space id.' }, { name: 'entity', description: 'projected `run` entity from `workspaceDomain`.' }],
+      },
+      {
+        signature: 'backfillFromRecords(sources: SwarmBackfillSources): SwarmBackfillStats',
+        description: 'Idempotently backfill historical records from existing session projection caches, comms sessions, chat message runs, bus envelopes, and workspace work runs without duplicating already-indexed entries.',
+        parameters: [{ name: 'sources', description: 'structured historical records and resolvers.' }],
+        returns: 'counts of newly added records per table.',
+      },
+      {
+        signature: 'listCollabWaves(spaceId?: string): CollabWaveSnapshot[]',
+        description: 'List durable collaboration wave snapshots in reverse chronological order.',
+        parameters: [{ name: 'spaceId', description: 'optional Space filter; omits foreign Spaces when provided.' }],
+        returns: 'stored collaboration wave snapshots.',
+      },
+      {
+        signature: 'querySwarmTimeline(query: SwarmTimelineQuery): SwarmTimelineResult',
+        description: 'Query historical bounds, downsampled LOD activity histogram buckets, and cursor-paginated Swarm waves/spans/handoffs/transitions within `[fromMs, toMs]` for one Space.',
+        parameters: [{ name: 'query', description: 'time-window and pagination query parameters.' }],
+        returns: 'bounded, downsampled, paginated timeline payload.',
+      },
+      {
+        signature: 'flush(): Promise<void>',
+        description: 'Flush all pending batched durable writes to the backing storage domain.',
+        parameters: [],
+        returns: 'after every prior recorded item has been committed.',
+      },
+    ],
+  },
+  {
     key: 'systemPrompt',
     summary: 'Registry service for the prompt inputs assembled before each model step.',
     description: 'Registry service for the prompt inputs assembled before each model step.',
@@ -12598,6 +14856,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'registerSinkClassifier(classifier: SinkClassifier): () => void',
         description: 'Add a sink classifier, asked before configured rules.',
         parameters: [{ name: 'classifier', description: 'the classifier.' }],
+        returns: 'a disposer that removes it.',
+      },
+      {
+        signature: 'registerSinkDescriber(describer: SinkDescriber): () => void',
+        description: 'Add a describer that names a sink call\'s action in the approval question.',
+        parameters: [{ name: 'describer', description: 'the describer.' }],
         returns: 'a disposer that removes it.',
       },
       {
@@ -13951,19 +16215,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceFiles',
-    summary: 'Host Remote file reads and workspace directory observations over the composed filesystem.',
-    description: 'Host Remote file reads and workspace directory observations over the composed filesystem.',
+    summary: 'Host Remote file reads, directory observations, and sandbox-enforced CRUD over the active filesystem.',
+    description: 'Host Remote file reads, directory observations, and sandbox-enforced CRUD over the active filesystem.',
     methods: [
       {
         signature: '@Remote async read( workspaceFileScope: WorkspaceFileScope, path: string, range: WorkspaceFileRange, signal: AbortSignal, ): Promise<WorkspaceFileText>',
-        description: 'Read one page of lines from a UTF-8 file readable by the filesystem backend.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'absolute path or path relative to the workspace root; files outside it are allowed.' }, { name: 'range', description: 'the line window; omitted fields take the page defaults.' }, { name: 'signal', description: 'caller cancellation.' }],
+        description: 'Read one page of lines from a UTF-8 file readable by the Session\'s active filesystem backend.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'absolute path or path relative to the workspace root; files outside it are allowed.' }, { name: 'range', description: 'the line window and optional session override; omitted fields take the page defaults.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'the page, the file\'s version at the stat before it, and whether it reaches the last line.',
       },
       {
         signature: '@Remote async readBytes( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceByteReadOptions, signal: AbortSignal, ): Promise<WorkspaceFileBytes>',
         description: 'Read a complete regular file or one byte range without text decoding.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target path, absolute or workspace-relative; relative to the base file\'s directory when provided.' }, { name: 'options', description: 'optional base file and range; without a range the complete-file cap applies.' }, { name: 'signal', description: 'caller cancellation.' }],
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target path, absolute or workspace-relative; relative to the base file\'s directory when provided.' }, { name: 'options', description: 'optional base file, range, and session override; without a range the complete-file cap applies.' }, { name: 'signal', description: 'caller cancellation.' }],
         returns: 'native bytes with the file\'s version and size at the preceding stat, byte offset, and EOF marker.',
       },
       {
@@ -13980,10 +16244,46 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote({ mode: \'stream\' }) changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>',
-        description: 'Watch one file or a directory\'s direct entries in the Session\'s filesystem. Files use the backend\'s read authority; directories remain workspace-scoped.',
+        description: 'Watch one file or a directory\'s direct entries in the Session\'s active filesystem. Files use the backend\'s read authority; directories remain workspace-scoped.',
         parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target path; the Host determines its type and confines directories to the workspace.' }, { name: 'signal', description: 'generation cancellation.' }],
         returns: '`ready` once the target watch is active, then current metadata for queued and live invalidations.',
         throws: ['RemoteError when watching is unavailable or a directory is outside the workspace.'],
+      },
+      {
+        signature: '@Remote async writeFile( workspaceFileScope: WorkspaceFileScope, path: string, content: string, options: WorkspaceWriteFileOptions, signal: AbortSignal, ): Promise<WorkspaceWriteFileResult>',
+        description: 'Create or replace a UTF-8 text file inside the Session\'s workspace under the active sandbox policy.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target file path inside the workspace.' }, { name: 'content', description: 'complete UTF-8 file text.' }, { name: 'options', description: 'optional version guard, create-only flag, and session override.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'file identity, freshness version, byte size, and create/update operation tag.',
+      },
+      {
+        signature: '@Remote async createDirectory( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceCreateDirectoryOptions, signal: AbortSignal, ): Promise<WorkspaceCreateDirectoryResult>',
+        description: 'Create a directory inside the Session\'s workspace under the active sandbox policy.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'directory path inside the workspace.' }, { name: 'options', description: 'optional recursion flag (default `true`) and session override.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'canonical absolute path and workspace-relative path of the created directory.',
+      },
+      {
+        signature: '@Remote async renameEntry( workspaceFileScope: WorkspaceFileScope, fromPath: string, toPath: string, options: WorkspaceRenameEntryOptions, signal: AbortSignal, ): Promise<WorkspaceRenameEntryResult>',
+        description: 'Rename or move an entry within the Session\'s workspace under the active sandbox policy. Both source and destination paths must remain strictly inside the workspace root.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'fromPath', description: 'existing source path inside the workspace.' }, { name: 'toPath', description: 'destination path inside the workspace.' }, { name: 'options', description: 'optional session override.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'canonical source/destination paths and the workspace-relative destination path.',
+      },
+      {
+        signature: '@Remote async deleteEntry( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceDeleteEntryOptions, signal: AbortSignal, ): Promise<WorkspaceDeleteEntryResult>',
+        description: 'Delete a file or directory inside the Session\'s workspace under the active sandbox policy. Refuses deleting the workspace root itself or any path resolving outside the workspace.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'target entry path inside the workspace.' }, { name: 'options', description: 'optional recursive directory removal flag and session override.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'canonical absolute path and deletion flag.',
+      },
+      {
+        signature: '@Remote async uploadBytes( workspaceFileScope: WorkspaceFileScope, path: string, payload: WorkspaceUploadBytesPayload, signal: AbortSignal, ): Promise<WorkspaceUploadBytesResult>',
+        description: 'Upload binary bytes (base64-encoded over the Typert wire) into a file inside the Session\'s workspace. Enforces the configured `maxFileBytes` cap, sandbox policy, and workspace containment.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'destination file path inside the workspace.' }, { name: 'payload', description: 'base64-encoded bytes and optional session override.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'file stat, create/update tag, and exact written byte count.',
+      },
+      {
+        signature: '@Remote async downloadBytes( workspaceFileScope: WorkspaceFileScope, path: string, options: WorkspaceDownloadBytesOptions, signal: AbortSignal, ): Promise<WorkspaceFileBytes>',
+        description: 'Download raw bytes of a workspace-confined regular file under `maxFileBytes` (or a bounded byte range). Unlike preview `readBytes`, this endpoint strictly enforces workspace containment.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'regular file path inside the workspace.' }, { name: 'options', description: 'optional byte window and session override.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'native file bytes with stat metadata, byte offset, and EOF marker.',
       },
     ],
   },
@@ -14062,14 +16362,43 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'worktrees',
-    summary: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers.',
-    description: 'Creates retained Git worktrees under the mounted filesystem and sandbox providers.',
+    summary: 'Creates and manages isolated Git worktrees under the mounted filesystem and sandbox providers.',
+    description: 'Creates and manages isolated Git worktrees under the mounted filesystem and sandbox providers.',
     methods: [
       {
         signature: 'async create(agent: Agent, request: CreateWorktreeRequest = {}, signal?: AbortSignal): Promise<CreatedWorktree>',
         description: 'Create a fresh branch and checkout at a pinned local revision, then enter it. Existing branches or checkout paths fail. Uncommitted files stay in the source checkout. Checkout disables configured clean, smudge, and process filters without changing Git config. Repository-local replacement refs still apply; baseCommit reports the resolved object name. The new checkout becomes current only after Git setup succeeds. Failures may retain newly allocated Git/filesystem artifacts; no branch or checkout is removed automatically.',
         parameters: [{ name: 'agent', description: 'caller whose current directory selects the source repository and file policy.' }, { name: 'request', description: 'optional new name and local revision; defaults are generated name and HEAD.' }, { name: 'signal', description: 'cancellation of lookup, creation, and working-directory publication.' }],
         returns: 'canonical checkout path, branch name, pinned commit, and source repository root.',
+      },
+      {
+        signature: 'async createDetached( target: Agent | WorktreeTarget, request: CreateWorktreeRequest = {}, signal?: AbortSignal, ): Promise<CreatedWorktree>',
+        description: 'Create an isolated Git branch and worktree checkout for a worker or fan-out run WITHOUT altering any Session\'s current working directory.',
+        parameters: [{ name: 'target', description: 'Calling Agent or explicit source directory + sandbox policy.' }, { name: 'request', description: 'Optional branch name and base Git revision.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Created isolated worktree coordinates.',
+      },
+      {
+        signature: 'async diff( worktreePath: string, options: WorktreeDiffOptions = {}, signal?: AbortSignal, ): Promise<WorktreeDiffSummary>',
+        description: 'Capture a structured diff summary (`filesChanged`, `insertions`, `deletions`, per-file stats, and bounded unified patch) for tracked and untracked changes in an isolated worktree.',
+        parameters: [{ name: 'worktreePath', description: 'Absolute path of the worktree checkout.' }, { name: 'options', description: 'Optional base commit, branch label, and calling Agent policy.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Structured diff summary.',
+      },
+      {
+        signature: 'async merge(request: WorktreeMergeRequest, signal?: AbortSignal): Promise<WorktreeMergeResult>',
+        description: 'Commit pending edits on a winning worktree branch (when `autoCommit !== false`) and cleanly merge that branch into the source repository with `--no-ff`. On merge conflicts, automatically aborts the merge so the source repository stays clean.',
+        parameters: [{ name: 'request', description: 'Source repository root, worktree checkout path, branch name, and commit options.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Merged branch name and resulting merge commit SHA.',
+      },
+      {
+        signature: 'async remove( worktreePath: string, options: WorktreeRemoveOptions = {}, signal?: AbortSignal, ): Promise<void>',
+        description: 'Safely remove an isolated worktree checkout (`git worktree remove --force`) and optionally delete its branch (`git branch -D`).',
+        parameters: [{ name: 'worktreePath', description: 'Absolute path of the worktree checkout to dispose.' }, { name: 'options', description: 'Repository root, branch name, deleteBranch flag, and optional Agent policy.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+      },
+      {
+        signature: 'async list(target: Agent | WorktreeTarget, signal?: AbortSignal): Promise<readonly WorktreeListEntry[]>',
+        description: 'List active Git worktrees registered in the source repository.',
+        parameters: [{ name: 'target', description: 'Calling Agent or explicit directory inside the repository.' }, { name: 'signal', description: 'Optional cancellation signal.' }],
+        returns: 'Parsed worktree entries in Git\'s registration order.',
       },
     ],
   },
@@ -14278,6 +16607,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'residentId', description: 'archived resident the Session is bound to.' }, { name: 'sessionId', description: 'calling Session id.' }, { name: 'toolName', description: 'the requested tool.' }],
   },
   {
+    name: 'autonomy/risk-audited',
+    mode: 'emit',
+    signature: '\'autonomy/risk-audited\'(entry: RiskAuditEntry): void',
+    summary: 'Structured audit event emitted after the unified 4-tier smart risk policy evaluates one tool invocation.',
+    description: 'Structured audit event emitted after the unified 4-tier smart risk policy evaluates one tool invocation. Observers must not block execution.',
+    parameters: [{ name: 'entry', description: 'risk tier, rule, decision, impact scope, and optional contextual reviewer outcome.' }],
+  },
+  {
     name: 'autonomy/untrusted-send-drafted',
     mode: 'emit',
     signature: '\'autonomy/untrusted-send-drafted\'(residentId: ResidentId, sessionId: string, toolName: string): void',
@@ -14300,6 +16637,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Recover a failed summary request by synchronously recording a durable change to its selected input.',
     description: 'Recover a failed summary request by synchronously recording a durable change to its selected input. Return true only after making progress; the provider re-derives and re-prices the selection before retrying. Call next() when the failure cannot be recovered. Decisions survive a later summary failure or cancellation.',
     parameters: [{ name: 'payload', description: '.signal - optional compaction cancellation signal.' }, { name: 'next', description: 'delegate to the next recovery listener.' }],
+  },
+  {
+    name: 'computer/takeover',
+    mode: 'emit',
+    signature: '\'computer/takeover\'(sessionId: SessionId, data: ComputerTakeoverData): void',
+    summary: 'A Session committed `computer/takeover` to its durable log.',
+    description: 'A Session committed `computer/takeover` to its durable log.',
+    parameters: [{ name: 'sessionId', description: 'the Session whose computer target changed hands.' }, { name: 'data', description: 'the logged takeover record.' }],
   },
   {
     name: 'connection/request',
@@ -14382,6 +16727,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'ref', description: 'the reference whose stored value changed.' }],
   },
   {
+    name: 'cua/before-action',
+    mode: 'waterfall',
+    signature: '\'cua/before-action\'( action: CuaBeforeAction, next: () => Promise<CuaBeforeActionResult>, ): Promise<CuaBeforeActionResult>',
+    summary: 'Allow, ask for human approval, or refuse before dispatching a CUA OS input action.',
+    description: 'Allow, ask for human approval, or refuse before dispatching a CUA OS input action. Return a decision to gate the action or call `next()` to delegate; the default terminal handler returns `{ kind: \'allow\' }`.',
+    parameters: [{ name: 'action', description: 'pending CUA input context including session, agent, target, action kind, and optional declared intent.' }, { name: 'next', description: 'delegates to the next guard listener or the terminal allow handler.' }],
+  },
+  {
     name: 'domain/changed',
     mode: 'emit',
     signature: '\'domain/changed\'(change: DomainChanged): void',
@@ -14422,20 +16775,20 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'event', description: 'the lifecycle change.' }],
   },
   {
+    name: 'environment/pause',
+    mode: 'emit',
+    signature: '\'environment/pause\'(sessionId: SessionId, paused: boolean): void',
+    summary: 'Standalone Agent pause state toggled for a Session.',
+    description: 'Standalone Agent pause state toggled for a Session.',
+    parameters: [{ name: 'sessionId', description: 'Session whose pause state changed.' }, { name: 'paused', description: '`true` when paused, `false` when resumed.' }],
+  },
+  {
     name: 'environment/restore-approval',
     mode: 'waterfall',
     signature: '\'environment/restore-approval\'( request: EnvironmentRestoreApprovalRequest, next: () => Promise<EnvironmentApprovalOutcome>, ): Promise<EnvironmentApprovalOutcome>',
     summary: 'Ask composed answerers whether a snapshot restore may replace an environment\'s state.',
     description: 'Ask composed answerers whether a snapshot restore may replace an environment\'s state. Return an outcome to decide or call `next()` to delegate; with no answerer the outcome is `\'unavailable\'` and the restore is refused.',
     parameters: [{ name: 'request', description: 'restore being asked about.' }, { name: 'next', description: 'delegates to the next answerer.' }],
-  },
-  {
-    name: 'environment/takeover',
-    mode: 'emit',
-    signature: '\'environment/takeover\'(sessionId: SessionId, data: EnvironmentTakeoverData): void',
-    summary: 'A Session committed `environment/takeover` to its durable log.',
-    description: 'A Session committed `environment/takeover` to its durable log.',
-    parameters: [{ name: 'sessionId', description: 'the Session whose environment changed hands.' }, { name: 'data', description: 'the logged takeover record.' }],
   },
   {
     name: 'environment/takeover-input-ready',
@@ -14508,6 +16861,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A human-approved skill or charter prompt version passed the regression gate and was published.',
     description: 'A human-approved skill or charter prompt version passed the regression gate and was published.',
     parameters: [{ name: 'version', description: 'immutable published version record.' }],
+  },
+  {
+    name: 'harness/changed',
+    mode: 'emit',
+    signature: '\'harness/changed\'(descriptors: readonly HarnessDescriptor[]): void',
+    summary: 'A harness descriptor was added, removed, re-probed, or changed slot occupancy.',
+    description: 'A harness descriptor was added, removed, re-probed, or changed slot occupancy.',
+    parameters: [{ name: 'descriptors', description: 'Current snapshot of all registered harnesses.' }],
+  },
+  {
+    name: 'harness/event',
+    mode: 'emit',
+    signature: '\'harness/event\'(event: HarnessRunEvent): void',
+    summary: 'Normalized event emitted for any scheduled harness run (streaming chunk, tool call, approval decision, telemetry update, diff capture, steer, or status transition).',
+    description: 'Normalized event emitted for any scheduled harness run (streaming chunk, tool call, approval decision, telemetry update, diff capture, steer, or status transition).',
+    parameters: [{ name: 'event', description: 'Normalized harness event payload.' }],
   },
   {
     name: 'hmr/change',
@@ -14654,6 +17023,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'delivery', description: 'the acknowledged delivery and its recipients.' }],
   },
   {
+    name: 'screen/state',
+    mode: 'emit',
+    signature: '\'screen/state\'(event: ScreenStateEvent): void',
+    summary: 'Root-bus state transition, orb visibility change, or stop-chord hint update for one full-screen session.',
+    description: 'Root-bus state transition, orb visibility change, or stop-chord hint update for one full-screen session. Drives the screen bar and overlay windows; never written to the Session log.',
+    parameters: [{ name: 'event', description: 'latest screen session id, state machine variant, and orb visibility flag.' }],
+  },
+  {
     name: 'session-telemetry/record',
     mode: 'waterfall',
     signature: '\'session-telemetry/record\'(record: SessionTelemetryRecord, next: () => SessionTelemetryRecord): SessionTelemetryRecord',
@@ -14708,6 +17085,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'One profile entry\'s form values, availability, or page policy changed.',
     description: 'One profile entry\'s form values, availability, or page policy changed. Form clients re-read its schema, resolved values, and revision.',
     parameters: [{ name: 'ns', description: 'Profile entry id.' }, { name: 'revision', description: 'The entry\'s new revision.' }],
+  },
+  {
+    name: 'skill-filesystem/reload',
+    mode: 'emit',
+    signature: '\'skill-filesystem/reload\'(changedPath?: string): void',
+    summary: 'Request local filesystem skill providers to invalidate cached catalogs immediately after a normalized skill is installed, edited, or removed outside the model\'s `fs` tools.',
+    description: 'Request local filesystem skill providers to invalidate cached catalogs immediately after a normalized skill is installed, edited, or removed outside the model\'s `fs` tools.',
+    parameters: [{ name: 'changedPath', description: 'optional absolute path of the changed skill file or directory; omitted invalidates unconditionally.' }],
+  },
+  {
+    name: 'skill/disabled-change',
+    mode: 'emit',
+    signature: '\'skill/disabled-change\'(disabledNames: ReadonlySet<string>): void',
+    summary: 'A provider\'s disabled-skill override set changed; active executions matching disabled names abort.',
+    description: 'A provider\'s disabled-skill override set changed; active executions matching disabled names abort.',
+    parameters: [{ name: 'disabledNames', description: 'current disabled skill names.' }],
   },
   {
     name: 'skills/change',
@@ -14772,6 +17165,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'A page was created, changed status, changed a property, or received a comment.',
     description: 'A page was created, changed status, changed a property, or received a comment. Emitted after the durable write.',
     parameters: [{ name: 'payload', description: 'the change and its actor.' }],
+  },
+  {
+    name: 'ssh/state-changed',
+    mode: 'emit',
+    signature: '\'ssh/state-changed\'(host: string, change: SshConnectionStateChange): void',
+    summary: 'Emitted whenever an SshConnection changes lifecycle state.',
+    description: 'Emitted whenever an SshConnection changes lifecycle state.',
+    parameters: [{ name: 'host', description: 'configured SSH host or alias.' }, { name: 'change', description: 'current state and optional attempt or error detail.' }],
   },
   {
     name: 'subagent/end',
@@ -15127,7 +17528,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ActionDefinition',
-    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly aliases?: readonly string[];\n    readonly summary?: string;\n    readonly area?: string;\n    readonly kind?: string;\n    readonly lockKeys?: (input: I, actor: WorkspaceActor) => readonly string[];\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor): ActionPlan<R> | Promise<ActionPlan<R>>;\n    preapproval?(input: I, actor: WorkspaceActor): Promise<string | undefined>;\n}',
+    declaration: 'export interface ActionDefinition<I = JsonValue, R = JsonValue> {\n    readonly authority: AuthKind;\n    readonly actionClass?: \'write-domain\' | \'task\' | \'message-agent\' | \'message-human\' | \'external-send\' | \'workforce\';\n    readonly aliases?: readonly string[];\n    readonly summary?: string;\n    readonly area?: string;\n    readonly kind?: string;\n    readonly lockKeys?: (input: I, actor: WorkspaceActor) => readonly string[];\n    readonly input: InputValidator<I>;\n    plan(input: I, actor: WorkspaceActor, context?: ActionPlanContext): ActionPlan<R> | Promise<ActionPlan<R>>;\n    preapproval?(input: I, actor: WorkspaceActor): Promise<string | undefined>;\n}',
   },
   {
     name: 'ActionFieldSchemaInfo',
@@ -15146,6 +17547,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActionPlan<R = JsonValue> {\n    readonly target: EntityRef;\n    readonly text: I18nText;\n    readonly ask?: I18nText;\n    readonly consequence?: I18nText;\n    readonly forbid?: I18nText;\n    readonly capability?: string;\n    readonly sensitive?: boolean;\n    readonly authority?: AuthKind;\n    readonly bindings?: readonly Binding[];\n    readonly silent?: boolean;\n    apply(): Promise<ApplyOutcome<R>>;\n    inverse?(outcome: ApplyOutcome<R>): ActionInverse | undefined;\n}',
   },
   {
+    name: 'ActionPlanContext',
+    declaration: 'export interface ActionPlanContext {\n    readonly isUndo?: boolean;\n}',
+  },
+  {
     name: 'ActionReceipt',
     declaration: 'export interface ActionReceipt {\n    readonly index: number;\n    readonly kind: AutomationActionKind;\n    readonly status: ReceiptStatus;\n    readonly detail?: string | undefined;\n    readonly inboxItem?: string | undefined;\n    readonly durationMs?: number | undefined;\n    readonly sessionId?: string | undefined;\n    readonly createdPageId?: string | undefined;\n}',
   },
@@ -15158,6 +17563,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActionSchemaInfo {\n    readonly name: string;\n    readonly authority: AuthKind;\n    readonly aliases: readonly string[];\n    readonly summary?: string;\n    readonly area?: string;\n    readonly kind?: string;\n    readonly input?: ActionInputSchemaInfo;\n}',
   },
   {
+    name: 'ActionTier',
+    declaration: 'export type ActionTier = \'L0\' | \'L1\' | \'L2\';',
+  },
+  {
     name: 'ActivatedDecision',
     declaration: 'export interface ActivatedDecision {\n    readonly decision: \'activated\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
   },
@@ -15168,6 +17577,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ActiveCredentialGrant',
     declaration: 'export interface ActiveCredentialGrant {\n    readonly residentId: ResidentId;\n    readonly credential: string;\n    readonly approvalRequestId: string;\n    readonly issuedAt: number;\n    readonly state: \'active\';\n}',
+  },
+  {
+    name: 'ActiveHoursPolicy',
+    declaration: 'export interface ActiveHoursPolicy {\n    readonly startHour: number;\n    readonly endHour: number;\n    readonly timeZone: string;\n    readonly idleOnly?: boolean | undefined;\n}',
   },
   {
     name: 'ActivityFilter',
@@ -15190,6 +17603,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ActivityPage {\n    readonly items: readonly ActivityEntry[];\n    readonly nextCursor: string | null;\n}',
   },
   {
+    name: 'ActorRef',
+    declaration: 'export type ActorRef = {\n    readonly kind: \'human\';\n    readonly principal: string;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: string;\n};',
+  },
+  {
     name: 'ActResult',
     declaration: 'export type ActResult<T = JsonValue> = {\n    readonly ok: true;\n    readonly value: T;\n    readonly id: ActivityId;\n    readonly undo?: UndoHandle;\n    readonly patches: readonly EntityPatch[];\n} | {\n    readonly ok: false;\n    readonly status: \'pending\';\n    readonly reason: I18nText;\n    readonly itemId: ApprovalItemId;\n} | {\n    readonly ok: false;\n    readonly status: \'in-use\';\n    readonly reason: I18nText;\n    readonly bindings: readonly Binding[];\n} | {\n    readonly ok: false;\n    readonly status: \'refused\' | \'invalid\' | \'forbidden\';\n    readonly reason: I18nText;\n    readonly remediation?: ActionRemediation;\n};',
   },
@@ -15208,6 +17625,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AddNodeInput',
     declaration: 'export interface AddNodeInput {\n    readonly campaignId: CampaignId;\n    readonly kind: CampaignNodeKind;\n    readonly title: string;\n    readonly summary?: string | undefined;\n    readonly status?: CampaignNodeStatus | undefined;\n    readonly path?: string | undefined;\n    readonly parentNodeIds?: readonly CampaignNodeId[] | undefined;\n    readonly experimentRole?: ExperimentRole | undefined;\n    readonly score?: number | undefined;\n    readonly claimIds?: readonly ClaimId[] | undefined;\n    readonly runId?: RunId | undefined;\n    readonly asOf?: string | undefined;\n    readonly metadata?: Readonly<Record<string, JsonValue>> | undefined;\n}',
+  },
+  {
+    name: 'AddScreenPreferenceOptions',
+    declaration: 'export type AddScreenPreferenceOptions = ScreenPreferenceScopeOptions;',
   },
   {
     name: 'AdmissionDecision',
@@ -15242,12 +17663,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Agent {\n    readonly id: SessionId;\n}',
   },
   {
+    name: 'AgentBrowserTabHandle',
+    declaration: 'export interface AgentBrowserTabHandle {\n    readonly partitionKey: string;\n    readonly canGoBack: boolean;\n    readonly canGoForward: boolean;\n    sendDockInput(input: DockInput, signal: AbortSignal): Promise<void>;\n    subscribePage(listener: () => void): () => void;\n    onClosed(listener: () => void): () => void;\n    readonly tabId: string;\n    readonly targetId: string;\n    readonly partition: string;\n    readonly endpoint: string;\n    readonly tokenizedEndpoint: string;\n    readonly wsEndpoint: string;\n    readonly tokenizedWsEndpoint: string;\n    readonly bearerSecret: string | undefined;\n    readonly url: string;\n    readonly title: string;\n    readonly screencastRunning: boolean;\n    readonly inputLocked: boolean;\n    readonly signInState: AgentTabSignInHandoffState;\n    setVisibility(visible: boolean, bounds?: ElectronTabBounds): Promise<void>;\n    reparent(mode: ElectronTabReparentMode, bounds?: ElectronTabBounds, signal?: AbortSignal): Promise<void>;\n    inspectAuthSurface(signal?: AbortSignal): Promise<AuthSurfaceDetection>;\n    beginSignInHandoff(options?: BeginSignInHandoffOptions): Promise<AgentTabSignInHandoffState>;\n    completeSignInHandoff(options?: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult>;\n    updateDockBounds(bounds: ElectronTabBounds, signal?: AbortSignal): Promise<void>;\n    subscribeScreencast(listener: (frame: ScreencastFrame) => void): () => void;\n}',
+  },
+  {
     name: 'AgentCancelCause',
     declaration: 'export type AgentCancelCause = {\n    readonly kind: \'user\';\n} | {\n    readonly kind: \'parent\';\n} | {\n    readonly kind: \'hook\';\n    readonly reason: string;\n} | {\n    readonly kind: \'disposed\';\n};',
   },
   {
     name: 'AgentCapabilityConfig',
-    declaration: 'export interface AgentCapabilityConfig {\n    readonly model: string;\n    readonly systemPrompt: string;\n    readonly skills: readonly string[];\n    readonly mcpServers: readonly string[];\n    readonly plugins: readonly string[];\n    readonly pluginPermissions?: Readonly<Record<string, PluginPermission>> | undefined;\n}',
+    declaration: 'export interface AgentCapabilityConfig {\n    readonly model: string;\n    readonly systemPrompt: string;\n    readonly harnessId?: string | undefined;\n    readonly skills: readonly string[];\n    readonly mcpServers: readonly string[];\n    readonly plugins: readonly string[];\n    readonly pluginPermissions?: Readonly<Record<string, PluginPermission>> | undefined;\n}',
   },
   {
     name: 'AgentFactory',
@@ -15308,6 +17733,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AgentSetupCommit',
     declaration: 'export interface AgentSetupCommit {\n    commit(): void;\n}',
+  },
+  {
+    name: 'AgentTabSignInHandoffState',
+    declaration: 'export interface AgentTabSignInHandoffState {\n    readonly active: boolean;\n    readonly tabId: string;\n    readonly sessionId: string;\n    readonly takeoverId?: string | undefined;\n    readonly kind?: AuthSurfaceKind | undefined;\n    readonly siteOrigin?: string | undefined;\n    readonly cue?: string | undefined;\n    readonly startedAt?: number | undefined;\n    readonly reparentedToDock: boolean;\n}',
+  },
+  {
+    name: 'AgentWithoutComputer',
+    declaration: 'export interface AgentWithoutComputer {\n    readonly residentId: string;\n    readonly name: string;\n    readonly role?: string | undefined;\n}',
   },
   {
     name: 'AggregateOp',
@@ -15398,6 +17831,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AlphaFoldStructureResult {\n    readonly uniprotAccession: UniProtAccession;\n    readonly entryId: string;\n    readonly format: \'cif\' | \'pdb\';\n    readonly content: string;\n    readonly bytes: number;\n    readonly structureHash: ContentHash;\n    readonly evidence: ScienceEvidenceSource;\n}',
   },
   {
+    name: 'AlternativeProviderCategory',
+    declaration: 'export type AlternativeProviderCategory = \'remote-ssh\' | \'local-vm\' | \'cloud\' | \'host\' | \'other\';',
+  },
+  {
     name: 'AnonymousTranslationProvider',
     declaration: 'export type AnonymousTranslationProvider = \'google\' | \'bing\';',
   },
@@ -15443,7 +17880,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalDecisionOrigin',
-    declaration: 'export interface ApprovalDecisionOrigin {\n    readonly by?: string | undefined;\n    readonly source: ApprovalDecisionSource;\n}',
+    declaration: 'export interface ApprovalDecisionOrigin {\n    readonly by?: string | undefined;\n    readonly source: ApprovalDecisionSource;\n    readonly scope?: ApprovalDecisionScope | undefined;\n}',
+  },
+  {
+    name: 'ApprovalDecisionReply',
+    declaration: 'export interface ApprovalDecisionReply {\n    readonly outcome: \'allowed-once\' | \'rejected\';\n    readonly scope?: ApprovalDecisionScope | undefined;\n}',
+  },
+  {
+    name: 'ApprovalDecisionScope',
+    declaration: 'export type ApprovalDecisionScope = (typeof APPROVAL_DECISION_SCOPES)[number];',
   },
   {
     name: 'ApprovalDecisionSource',
@@ -15452,6 +17897,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalFinding',
     declaration: 'export interface ApprovalFinding extends FindingBase {\n    readonly grader: \'approvals\';\n    readonly scope: \'task\' | \'class\';\n    readonly actionClass?: string | undefined;\n    readonly asked: number;\n    readonly allowed: number;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'ApprovalId',
+    declaration: 'export type ApprovalId = ApprovalRequestId;',
   },
   {
     name: 'ApprovalItemId',
@@ -15463,7 +17912,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalPolicy',
-    declaration: 'export type ApprovalPolicy = \'ask\' | \'never\';',
+    declaration: 'export type ApprovalPolicy = \'ask\' | \'auto\' | \'never\';',
   },
   {
     name: 'ApprovalRecord',
@@ -15475,7 +17924,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalRequestEvent',
-    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly requestId?: ApprovalRequestId;\n    readonly sourceSessionId?: SessionId;\n    readonly replayed?: boolean;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly signal?: AbortSignal;\n}',
+    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly requestId?: ApprovalRequestId;\n    readonly sourceSessionId?: SessionId;\n    readonly replayed?: boolean;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly riskTier?: ApprovalRiskTier;\n    readonly riskLevel?: ApprovalRiskLevel;\n    readonly riskReason?: string;\n    readonly impactScope?: string;\n    readonly matchedRule?: string;\n    readonly agentId?: string;\n    readonly computerAct?: ComputerActApprovalPayload;\n    readonly targetFingerprint?: string;\n    readonly policyRevision?: number;\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'ApprovalRiskLevel',
+    declaration: 'export type ApprovalRiskLevel = \'low\' | \'medium\' | \'high\' | \'critical\';',
   },
   {
     name: 'ApprovalScope',
@@ -15582,6 +18035,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AssistantStreamRecord = {\n    readonly type: \'text-chunks\';\n    readonly time0: number;\n    readonly index: number;\n    readonly dt: readonly number[];\n    readonly texts: readonly string[];\n} | {\n    readonly type: \'reasoning-chunks\';\n    readonly time0: number;\n    readonly index: number;\n    readonly dt: readonly number[];\n    readonly texts: readonly string[];\n} | {\n    readonly type: \'tool-call-chunks\';\n    readonly time0: number;\n    readonly index: number;\n    readonly dt: readonly number[];\n    readonly id: ToolCallId;\n    readonly name?: string;\n    readonly args: readonly string[];\n} | {\n    readonly type: \'chunk\';\n    readonly time: number;\n    readonly chunk: StreamChunk;\n};',
   },
   {
+    name: 'AsyncTaskArtifact',
+    declaration: 'export interface AsyncTaskArtifact {\n    readonly id: string;\n    readonly label: string;\n    readonly kind: string;\n    readonly path?: string | undefined;\n}',
+  },
+  {
+    name: 'AsyncTaskFilter',
+    declaration: 'export interface AsyncTaskFilter {\n    readonly state?: AsyncTaskState | undefined;\n    readonly residentId?: ResidentId | undefined;\n}',
+  },
+  {
+    name: 'AsyncTaskId',
+    declaration: 'export type AsyncTaskId = Branded<\'AsyncTaskId\'>;',
+  },
+  {
+    name: 'AsyncTaskRecord',
+    declaration: 'export interface AsyncTaskRecord {\n    readonly id: AsyncTaskId;\n    readonly title: string;\n    readonly residentId?: ResidentId | undefined;\n    readonly sessionId: SessionId;\n    readonly interactiveSessionId?: SessionId | undefined;\n    readonly state: AsyncTaskState;\n    readonly revision: number;\n    readonly priority: \'low\' | \'normal\' | \'high\';\n    readonly scopeKey?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly pausedReason?: string | undefined;\n    readonly steeringNote?: string | undefined;\n    readonly checkpoints: readonly TaskCheckpoint[];\n    readonly latestCheckpoint?: TaskCheckpoint | undefined;\n    readonly artifacts: readonly AsyncTaskArtifact[];\n    readonly autoResumeOnIdle: boolean;\n}',
+  },
+  {
+    name: 'AsyncTaskState',
+    declaration: 'export type AsyncTaskState = \'running\' | \'paused\' | \'completed\' | \'cancelled\' | \'failed\';',
+  },
+  {
     name: 'AtInput',
     declaration: 'export type AtInput = string | LocalAtInput;',
   },
@@ -15686,6 +18159,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
   },
   {
+    name: 'AuthSurfaceDetection',
+    declaration: 'export interface AuthSurfaceDetection {\n    readonly detected: boolean;\n    readonly kind?: AuthSurfaceKind | undefined;\n    readonly siteOrigin?: string | undefined;\n    readonly cue?: string | undefined;\n}',
+  },
+  {
+    name: 'AuthSurfaceKind',
+    declaration: 'export type AuthSurfaceKind = \'password\' | \'otp\' | \'webauthn\' | \'sso\';',
+  },
+  {
     name: 'AutomationAction',
     declaration: 'export type AutomationAction = {\n    readonly kind: \'set-property\';\n    readonly propertyId: string;\n    readonly value: string;\n} | {\n    readonly kind: \'move\';\n    readonly parentId: string | null;\n} | {\n    readonly kind: \'create-record\';\n    readonly title: string;\n    readonly recordKind: \'content\' | \'task\';\n    readonly parentId?: string | undefined;\n} | {\n    readonly kind: \'assign\';\n    readonly agentId: string | null;\n} | {\n    readonly kind: \'notify\';\n    readonly to: readonly PrincipalId[];\n    readonly text: string;\n} | {\n    readonly kind: \'ask-resident\';\n    readonly resident: ResidentId;\n    readonly instruction: string;\n    readonly autonomyCap: AutonomyLevel;\n    readonly budgetCap: number;\n} | {\n    readonly kind: \'mcp-call\';\n    readonly server: string;\n    readonly tool: string;\n    readonly args: {\n        readonly [key: string]: JsonValue;\n    };\n} | {\n    readonly kind: \'http\';\n    readonly method: (typeof HTTP_METHODS)[number];\n    readonly url: string;\n    readonly body?: string | undefined;\n} | {\n    readonly kind: \'a2a-call\';\n    readonly peer: string;\n    readonly text: string;\n    readonly actor: ResidentId;\n    readonly taskId?: string | undefined;\n    readonly contextId?: string | undefined;\n};',
   },
@@ -15735,11 +18216,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutomationRule',
-    declaration: 'export interface AutomationRule {\n    readonly id: AutomationId;\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions: AutomationCondition;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled: boolean;\n    readonly revision: number;\n    readonly externalApproval?: ExternalApproval | undefined;\n    readonly binding?: AutomationBinding | undefined;\n    readonly overlap?: OverlapPolicy | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+    declaration: 'export interface AutomationRule {\n    readonly id: AutomationId;\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions: AutomationCondition;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled: boolean;\n    readonly revision: number;\n    readonly externalApproval?: ExternalApproval | undefined;\n    readonly binding?: AutomationBinding | undefined;\n    readonly overlap?: OverlapPolicy | undefined;\n    readonly project?: string | undefined;\n    readonly notify?: boolean | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
   },
   {
     name: 'AutomationRulePatch',
-    declaration: 'export interface AutomationRulePatch {\n    readonly name?: string | undefined;\n    readonly trigger?: AutomationTrigger | undefined;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions?: readonly AutomationAction[] | undefined;\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | null | undefined;\n    readonly overlap?: OverlapPolicy | undefined;\n}',
+    declaration: 'export interface AutomationRulePatch {\n    readonly name?: string | undefined;\n    readonly trigger?: AutomationTrigger | undefined;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions?: readonly AutomationAction[] | undefined;\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | null | undefined;\n    readonly overlap?: OverlapPolicy | undefined;\n    readonly project?: string | null | undefined;\n    readonly notify?: boolean | null | undefined;\n}',
   },
   {
     name: 'AutomationRuleView',
@@ -15799,7 +18280,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomyContinuationPort',
-    declaration: 'export interface AutonomyContinuationPort {\n    suspend(suspension: AutonomySuspension): Promise<InboxItemId>;\n    consume(query: {\n        readonly session: SessionId;\n        readonly toolName: string;\n        readonly argumentsHash: string;\n    }): Promise<AutonomyApprovalDecision | undefined>;\n}',
+    declaration: 'export interface AutonomyContinuationPort {\n    suspend(suspension: AutonomySuspension): Promise<InboxItemId>;\n    consume(query: {\n        readonly session: SessionId;\n        readonly toolName: string;\n        readonly argumentsHash: string;\n        readonly toolDigest?: string | undefined;\n    }): Promise<AutonomyApprovalDecision | undefined>;\n}',
   },
   {
     name: 'AutonomyDraftId',
@@ -15819,7 +18300,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AutonomySuspension',
-    declaration: 'export interface AutonomySuspension {\n    readonly residentId: ResidentId;\n    readonly activation: AutonomyActivation;\n    readonly toolName: string;\n    readonly callId: ToolCallId;\n    readonly arguments: string;\n    readonly actionClass: AutonomyActionClass;\n    readonly reason: string;\n    readonly session: SessionId;\n    readonly untrusted: boolean;\n}',
+    declaration: 'export interface AutonomySuspension {\n    readonly residentId: ResidentId;\n    readonly activation: AutonomyActivation;\n    readonly toolName: string;\n    readonly callId: ToolCallId;\n    readonly arguments: string;\n    readonly actionClass: AutonomyActionClass;\n    readonly reason: string;\n    readonly session: SessionId;\n    readonly untrusted: boolean;\n    readonly toolDigest?: string | undefined;\n}',
   },
   {
     name: 'AutonomyTurnToken',
@@ -15856,6 +18337,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BatchOperationInput',
     declaration: 'export interface BatchOperationInput {\n    readonly id?: string;\n    readonly action: string;\n    readonly input: JsonValue;\n    readonly force?: boolean;\n}',
+  },
+  {
+    name: 'BeginSignInHandoffOptions',
+    declaration: 'export interface BeginSignInHandoffOptions {\n    readonly detection?: AuthSurfaceDetection | undefined;\n    readonly bounds?: ElectronTabBounds | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
   },
   {
     name: 'BenchArtifact',
@@ -16015,11 +18500,27 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BrowserEndpoint',
-    declaration: 'export interface BrowserEndpoint {\n    readonly endpoint: string;\n    readonly bearerSecret?: string | undefined;\n    authorizeAgent?(agentId: string, token: string, bearerSecret?: string): boolean;\n    ready(): Promise<BrowserReady>;\n}',
+    declaration: 'export interface BrowserEndpoint {\n    readonly endpoint: string;\n    readonly wsEndpoint?: string;\n    assertControl?(): void;\n    requestSignIn?(signal: AbortSignal): Promise<void>;\n    readonly bearerSecret?: string | undefined;\n    authorizeAgent?(agentId: string, token: string, bearerSecret?: string): boolean;\n    ready(): Promise<BrowserReady>;\n    recover?(): Promise<void>;\n}',
+  },
+  {
+    name: 'BrowserModeSetting',
+    declaration: 'export type BrowserModeSetting = \'builtin-tab\' | \'external-browser\';',
   },
   {
     name: 'BrowserReady',
     declaration: 'export interface BrowserReady {\n    readonly environmentId: EnvironmentId;\n    readonly contextId: string;\n    readonly profileDir?: string | undefined;\n}',
+  },
+  {
+    name: 'BrowserSignInKind',
+    declaration: 'export type BrowserSignInKind = \'password\' | \'otp\' | \'webauthn\' | \'sso\';',
+  },
+  {
+    name: 'BrowserSitePolicyModeSetting',
+    declaration: 'export type BrowserSitePolicyModeSetting = \'any\' | \'ask-new\' | \'listed-only\';',
+  },
+  {
+    name: 'BrowserTabMeta',
+    declaration: 'export interface BrowserTabMeta {\n    readonly targetId: string;\n    readonly title: string;\n    readonly url: string;\n    readonly active: boolean;\n}',
   },
   {
     name: 'BrowserUseProviderName',
@@ -16358,6 +18859,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];',
   },
   {
+    name: 'Candidate',
+    declaration: 'export interface Candidate {\n    readonly key: PaperKey;\n    readonly origin: string;\n    readonly id: string;\n    readonly title: string;\n    readonly authors: readonly string[];\n    readonly abstract?: string | undefined;\n    readonly url?: string | undefined;\n    readonly doi?: string | undefined;\n    readonly arxivId?: string | undefined;\n    readonly pmid?: string | undefined;\n    readonly pmcid?: string | undefined;\n    readonly venue?: string | undefined;\n    readonly publishedAt?: string | undefined;\n    readonly openAccessUrl?: string | undefined;\n}',
+  },
+  {
     name: 'CandidateId',
     declaration: 'export type CandidateId = Branded<\'CandidateId\'>;',
   },
@@ -16372,6 +18877,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CandidateStatus',
     declaration: 'export type CandidateStatus = \'accepted\' | \'rejected-correctness\' | \'rejected-unstable\' | \'rejected-patch\';',
+  },
+  {
+    name: 'CanonicalMemoryScopeInput',
+    declaration: 'export interface CanonicalMemoryScopeInput {\n    readonly principalId?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly primarySpaceId?: string | undefined;\n    readonly projectId?: string | undefined;\n    readonly residentId?: ResidentId | string | undefined;\n    readonly sessionId?: string | undefined;\n    readonly cwd?: string | undefined;\n    readonly extraSessionIds?: readonly string[] | undefined;\n    readonly extraResidentIds?: readonly string[] | undefined;\n    readonly includeDefaultWorkspaceFallback?: boolean | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n}',
   },
   {
     name: 'CapabilityEntry',
@@ -16507,11 +19016,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ChannelSendRequest',
-    declaration: 'export interface ChannelSendRequest {\n    readonly threadId: ChannelThreadId;\n    readonly text: string;\n    readonly agent?: Agent | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+    declaration: 'export interface ChannelSendRequest {\n    readonly threadId: ChannelThreadId;\n    readonly text: string;\n    readonly agent?: Agent | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly proactive?: boolean | undefined;\n    readonly urgency?: number | undefined;\n}',
   },
   {
     name: 'ChannelSendResult',
-    declaration: 'export type ChannelSendResult = {\n    readonly status: \'sent\';\n    readonly route: \'routine\' | \'approved\';\n    readonly messageId: string;\n} | {\n    readonly status: \'denied\';\n    readonly outcome: Exclude<ApprovalOutcome, \'allowed-once\'>;\n};',
+    declaration: 'export type ChannelSendResult = {\n    readonly status: \'sent\';\n    readonly route: \'routine\' | \'approved\';\n    readonly messageId: string;\n} | {\n    readonly status: \'denied\';\n    readonly outcome: Exclude<ApprovalOutcome, \'allowed-once\'>;\n} | {\n    readonly status: \'deferred\';\n    readonly reason: string;\n};',
   },
   {
     name: 'ChannelThreadId',
@@ -16523,7 +19032,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Charter',
-    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role?: RoleRef | undefined;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n    readonly environment?: CharterEnvironment | undefined;\n    readonly heartbeat?: CharterHeartbeat | undefined;\n}',
+    declaration: 'export interface Charter {\n    readonly capabilities?: AgentCapabilityConfig | undefined;\n    readonly residentId: ResidentId;\n    readonly revision: number;\n    readonly role?: RoleRef | undefined;\n    readonly purpose: string;\n    readonly domains: readonly ScopeRef[];\n    readonly accountabilities: readonly string[];\n    readonly duties: readonly DutySpec[];\n    readonly autonomy: Readonly<Record<ActionClass, AutonomyLevel>>;\n    readonly budget: BudgetPolicy;\n    readonly scopes: readonly ScopeGrant[];\n    readonly escalation: readonly MemberRef[];\n    readonly quietHours: readonly CronWindow[];\n    readonly presetId: PresetId;\n    readonly personaPage: PageRef;\n    readonly kpis: readonly KpiBinding[];\n    readonly environment?: CharterEnvironment | undefined;\n    readonly heartbeat?: CharterHeartbeat | undefined;\n    readonly harnessId?: string | undefined;\n}',
   },
   {
     name: 'CharterDraft',
@@ -16535,7 +19044,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CharterEnvironment',
-    declaration: 'export interface CharterEnvironment {\n    readonly mode: CharterEnvironmentMode;\n    readonly request?: CharterEnvironmentRequest | undefined;\n}',
+    declaration: 'export interface CharterEnvironment {\n    readonly mode: CharterEnvironmentMode;\n    readonly profile?: CharterEnvironmentProfile | undefined;\n    readonly persistentVolumes?: boolean | undefined;\n    readonly autoFallbackToHost?: boolean | undefined;\n    readonly request?: CharterEnvironmentRequest | undefined;\n}',
   },
   {
     name: 'CharterEnvironmentMode',
@@ -16546,8 +19055,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CharterEnvironmentNetwork {\n    readonly posture: \'balanced\' | \'strict\' | \'disabled\';\n    readonly policyId?: string | undefined;\n    readonly allow?: readonly string[] | undefined;\n    readonly deny?: readonly string[] | undefined;\n}',
   },
   {
+    name: 'CharterEnvironmentProfile',
+    declaration: 'export type CharterEnvironmentProfile = \'gui\' | \'core\';',
+  },
+  {
     name: 'CharterEnvironmentRequest',
-    declaration: 'export interface CharterEnvironmentRequest {\n    readonly provider?: string | undefined;\n    readonly providers?: readonly string[] | undefined;\n    readonly profile?: \'isolated\' | \'session\' | undefined;\n    readonly image?: string | undefined;\n    readonly volumes?: readonly {\n        readonly name: string;\n        readonly mountPath: string;\n        readonly readOnly: boolean;\n    }[] | undefined;\n    readonly network?: CharterEnvironmentNetwork | undefined;\n    readonly resources?: {\n        readonly cpus?: number | undefined;\n        readonly memoryMiB?: number | undefined;\n        readonly gpus?: number | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
+    declaration: 'export interface CharterEnvironmentRequest {\n    readonly provider?: string | undefined;\n    readonly providers?: readonly string[] | undefined;\n    readonly profile?: \'isolated\' | \'session\' | undefined;\n    readonly desktopProfile?: CharterEnvironmentProfile | undefined;\n    readonly image?: string | undefined;\n    readonly volumes?: readonly {\n        readonly name: string;\n        readonly mountPath: string;\n        readonly readOnly: boolean;\n    }[] | undefined;\n    readonly network?: CharterEnvironmentNetwork | undefined;\n    readonly resources?: {\n        readonly cpus?: number | undefined;\n        readonly memoryMiB?: number | undefined;\n        readonly gpus?: number | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
   },
   {
     name: 'CharterHeartbeat',
@@ -16567,15 +19080,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CharterResolver',
-    declaration: 'export interface CharterResolver {\n    hasPreset?(presetId: PresetId): boolean | Promise<boolean>;\n    hasSkill?(name: string): boolean | Promise<boolean>;\n    hasScope?(scope: ScopeRef): boolean | Promise<boolean>;\n    hasHuman?(principal: PrincipalId): boolean | Promise<boolean>;\n    verifyApproval?(approval: ApprovalRef, personaPage: PageRef): ApprovalVerdict | undefined | Promise<ApprovalVerdict | undefined>;\n}',
-  },
-  {
-    name: 'ChatAttachment',
-    declaration: 'export interface ChatAttachment extends ChatFile {\n    readonly id: ChatAttachmentId;\n}',
-  },
-  {
-    name: 'ChatAttachmentId',
-    declaration: 'export type ChatAttachmentId = Branded<\'ChatAttachmentId\'>;',
+    declaration: 'export interface CharterResolver {\n    hasPreset?(presetId: PresetId): boolean | Promise<boolean>;\n    hasSkill?(name: string): boolean | Promise<boolean>;\n    hasScope?(scope: ScopeRef): boolean | Promise<boolean>;\n    hasHuman?(principal: PrincipalId): boolean | Promise<boolean>;\n    verifyApproval?(approval: ApprovalRef, personaPage: PageRef, amendment?: unknown): ApprovalVerdict | undefined | Promise<ApprovalVerdict | undefined>;\n}',
   },
   {
     name: 'ChatChannel',
@@ -16602,10 +19107,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ChatDirect {\n    readonly peer: MemberRef;\n    readonly channel: ChatChannel;\n}',
   },
   {
-    name: 'ChatEdit',
-    declaration: 'export interface ChatEdit {\n    readonly content: string;\n    readonly at: number;\n}',
-  },
-  {
     name: 'ChatFailed',
     declaration: 'export interface ChatFailed {\n    readonly status: \'failed\';\n    readonly resident: ResidentId;\n    readonly phase: ChatFailurePhase;\n    readonly outcome: \'not-delivered\' | \'unknown\';\n    readonly message: string;\n    readonly error: SpaceChatError;\n}',
   },
@@ -16630,20 +19131,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ChatHandoffState = \'asking\' | \'needs-you\' | \'working\' | \'done\' | \'capped\' | \'stopped\';',
   },
   {
-    name: 'ChatMessage',
-    declaration: 'export interface ChatMessage {\n    readonly runs?: readonly Pick<ChatDelivered, \'resident\' | \'sessionId\' | \'via\'>[] | undefined;\n    readonly id: ChatMessageId;\n    readonly channelId: ChannelId;\n    readonly author: MemberRef;\n    readonly content: string;\n    readonly refs: readonly ChatRef[];\n    readonly referenceUrls?: readonly string[] | undefined;\n    readonly attachments?: readonly ChatAttachment[] | undefined;\n    readonly envelopeId?: EnvelopeId | undefined;\n    readonly createdAt: number;\n    readonly editedAt?: number | undefined;\n    readonly edits?: readonly ChatEdit[] | undefined;\n    readonly route?: readonly ResidentId[] | undefined;\n    readonly reactions?: readonly ChatReaction[] | undefined;\n    readonly pinned?: ChatTombstone | undefined;\n    readonly deleted?: ChatTombstone | undefined;\n}',
-  },
-  {
     name: 'ChatMessageId',
     declaration: 'export type ChatMessageId = Branded<\'ChatMessageId\'>;',
   },
   {
     name: 'ChatPreference',
     declaration: 'export interface ChatPreference {\n    readonly pinned: boolean;\n    readonly hidden: boolean;\n    readonly muted?: boolean | undefined;\n}',
-  },
-  {
-    name: 'ChatReaction',
-    declaration: 'export interface ChatReaction {\n    readonly emoji: string;\n    readonly by: MemberRef;\n}',
   },
   {
     name: 'ChatRef',
@@ -16667,11 +19160,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ChatTask',
-    declaration: 'export interface ChatTask {\n    readonly id: string;\n}',
+    declaration: 'export interface ChatTask {\n    readonly id: string;\n    readonly originChannelId?: ChannelId | undefined;\n    readonly originMessageId?: ChatMessageId | undefined;\n}',
   },
   {
-    name: 'ChatTombstone',
-    declaration: 'export interface ChatTombstone {\n    readonly by: MemberRef;\n    readonly at: number;\n}',
+    name: 'ChatTraceStep',
+    declaration: 'export interface ChatTraceStep {\n    readonly tool: string;\n    readonly summary?: string | undefined;\n    readonly entityUris?: readonly string[] | undefined;\n    readonly durationMs?: number | undefined;\n    readonly collaboratingResidents?: readonly string[] | undefined;\n    readonly workSessionId?: string | undefined;\n    readonly turnSeq?: number | undefined;\n    readonly status?: \'done\' | \'error\' | undefined;\n}',
   },
   {
     name: 'CheckFact',
@@ -16704,6 +19197,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CheckpointResumeListener',
     declaration: 'export type CheckpointResumeListener = (event: CheckpointResumeEvent) => void | Promise<void>;',
+  },
+  {
+    name: 'CheckpointTaskInput',
+    declaration: 'export interface CheckpointTaskInput {\n    readonly expectedRevision?: number | undefined;\n    readonly summary: string;\n    readonly cursor?: string | undefined;\n    readonly data?: Readonly<Record<string, unknown>> | undefined;\n    readonly artifacts?: readonly AsyncTaskArtifact[] | undefined;\n}',
   },
   {
     name: 'CheckReportRecord',
@@ -16740,6 +19237,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CircleWriteOptions',
     declaration: 'export interface CircleWriteOptions {\n    readonly actorId?: string | undefined;\n    readonly expectedRevision?: number | undefined;\n}',
+  },
+  {
+    name: 'CircuitBreakerSnapshot',
+    declaration: 'export interface CircuitBreakerSnapshot {\n    readonly key: string;\n    readonly state: \'closed\' | \'open\';\n    readonly reason?: CircuitBreakerTripReason | undefined;\n    readonly consecutiveFailures: number;\n    readonly tripCount: number;\n    readonly burstCount: number;\n    readonly openedAt?: number | undefined;\n    readonly retryAt?: number | undefined;\n    readonly backoffMs: number;\n}',
+  },
+  {
+    name: 'CircuitBreakerTripReason',
+    declaration: 'export type CircuitBreakerTripReason = \'consecutive-failures\' | \'notification-burst\';',
   },
   {
     name: 'CitationCheckSummary',
@@ -16799,7 +19304,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ClassifierCall',
-    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n    readonly residentId: ResidentId;\n    readonly tool?: Readonly<ToolDefinition> | undefined;\n}',
+    declaration: 'export interface ClassifierCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly writeRoots: readonly string[];\n    readonly residentId?: ResidentId | undefined;\n    readonly tool?: Readonly<ToolDefinition> | undefined;\n}',
   },
   {
     name: 'ClassResolver',
@@ -16864,6 +19369,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CoalescedDecision',
     declaration: 'export interface CoalescedDecision {\n    readonly decision: \'coalesced\';\n    readonly eventId: TriggerEventId;\n    readonly residentId: ResidentId;\n    readonly dutyId: DutyId;\n    readonly topicKey: TopicKey;\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'CollabHumanDecision',
+    declaration: 'export interface CollabHumanDecision {\n    readonly verdict: CollabHumanVerdict;\n    readonly note?: string | undefined;\n    readonly by: string;\n    readonly at: number;\n}',
+  },
+  {
+    name: 'CollabHumanVerdict',
+    declaration: 'export type CollabHumanVerdict = \'confirm\' | \'revise\' | \'abort\';',
+  },
+  {
+    name: 'CollabSynthesisMode',
+    declaration: 'export type CollabSynthesisMode = \'per-member\' | \'coordinator-synthesis\';',
+  },
+  {
+    name: 'CollabThreadKind',
+    declaration: 'export type CollabThreadKind = \'group\' | \'dm\' | \'session\' | \'task\' | \'goal\';',
+  },
+  {
+    name: 'CollabWaveMode',
+    declaration: 'export type CollabWaveMode = \'direct-single\' | \'parallel-split\' | \'mixed-human-agent-dag\';',
+  },
+  {
+    name: 'CollabWaveSnapshot',
+    declaration: 'export interface CollabWaveSnapshot {\n    readonly waveId: string;\n    readonly spaceId: string;\n    readonly threadId: string;\n    readonly sourceKind: CollabThreadKind;\n    readonly sourceId: string;\n    readonly sourceLabel: string;\n    readonly mode: CollabWaveMode;\n    readonly coordinatorAgentId: string;\n    readonly summary: string;\n    readonly status: WorkNodeStatus;\n    readonly synthesisMode: CollabSynthesisMode;\n    readonly steps: readonly CollabWaveStepState[];\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'CollabWaveStep',
+    declaration: 'export interface CollabWaveStep {\n    readonly stepId: string;\n    readonly title: string;\n    readonly assignee: ActorRef;\n    readonly assigneeName?: string | undefined;\n    readonly objective: string;\n    readonly dependsOn: readonly string[];\n    readonly writeScopes?: readonly string[] | undefined;\n    readonly humanPrompt?: string | undefined;\n    readonly expectedArtifact?: string | undefined;\n}',
+  },
+  {
+    name: 'CollabWaveStepState',
+    declaration: 'export interface CollabWaveStepState extends CollabWaveStep {\n    readonly status: WorkNodeStatus;\n    readonly startedAt?: number | undefined;\n    readonly endedAt?: number | undefined;\n    readonly sessionId?: string | undefined;\n    readonly humanDecision?: CollabHumanDecision | undefined;\n    readonly resultSummary?: string | undefined;\n}',
   },
   {
     name: 'CollectedOutput',
@@ -16955,7 +19492,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CompileQuery',
-    declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
+    declaration: 'export interface CompileQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly text: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly limit: number;\n    readonly minTrust?: Trust | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n}',
+  },
+  {
+    name: 'CompileRoutineResult',
+    declaration: 'export interface CompileRoutineResult {\n    readonly skillName: string;\n    readonly stepCount: number;\n    readonly pendingReview?: boolean | undefined;\n    readonly telemetry?: CuaTelemetrySummary | undefined;\n}',
+  },
+  {
+    name: 'CompleteSignInHandoffOptions',
+    declaration: 'export interface CompleteSignInHandoffOptions {\n    readonly returnReason?: \'human\' | \'timeout\' | \'released\' | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CompleteSignInHandoffResult',
+    declaration: 'export interface CompleteSignInHandoffResult {\n    readonly state: AgentTabSignInHandoffState;\n    readonly takeoverId?: string | undefined;\n    readonly durationMs: number;\n    readonly returnReason: \'human\' | \'timeout\' | \'released\';\n}',
   },
   {
     name: 'ComplexityClass',
@@ -17014,8 +19563,84 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type CompositionRowEnablement = boolean | \'conditional\';',
   },
   {
+    name: 'CompressedUiNode',
+    declaration: 'export interface CompressedUiNode {\n    readonly shortId: string;\n    readonly role: string;\n    readonly rawRole: string;\n    readonly subrole?: string | undefined;\n    readonly name: string;\n    readonly identifier?: string | undefined;\n    readonly value?: string | undefined;\n    readonly states: readonly string[];\n    readonly actions: readonly string[];\n    readonly bounds?: UiBounds | undefined;\n    readonly elementIndex?: number | undefined;\n    readonly depth: number;\n    readonly semanticPath: string;\n    readonly interactive: boolean;\n}',
+  },
+  {
+    name: 'ComputerInputLease',
+    declaration: 'export interface ComputerInputLease {\n    readonly token: EnvironmentInputLeaseToken;\n    readonly target: InputLeaseTarget;\n    readonly owner: string;\n    readonly reason: ComputerTakeoverReason;\n    readonly requestedAt: number;\n    readonly grantedAt: number;\n    readonly drainedOperations: number;\n    readonly active: boolean;\n    readonly pinned: boolean;\n    readonly expiresAt: number | undefined;\n    pin(pinned: boolean): boolean;\n    renew(autoReleaseAfterMs?: number): boolean;\n    release(returnReason?: ComputerTakeoverReturnReason): boolean;\n}',
+  },
+  {
+    name: 'ComputerInputLeaseSnapshot',
+    declaration: 'export interface ComputerInputLeaseSnapshot {\n    readonly token: EnvironmentInputLeaseToken;\n    readonly target: InputLeaseTarget;\n    readonly owner: string;\n    readonly reason: ComputerTakeoverReason;\n    readonly phase: \'draining\' | \'granted\';\n    readonly requestedAt: number;\n    readonly grantedAt: number | undefined;\n    readonly pinned: boolean;\n    readonly expiresAt: number | undefined;\n}',
+  },
+  {
+    name: 'ComputerTakeoverData',
+    declaration: 'export type ComputerTakeoverData = ComputerTakeoverStartedData | ComputerTakeoverReturnedData;',
+  },
+  {
+    name: 'ComputerTakeoverReason',
+    declaration: 'export type ComputerTakeoverReason = \'mouse\' | \'keyboard\' | \'manual\' | \'signin\';',
+  },
+  {
+    name: 'ComputerTakeoverReturnedData',
+    declaration: 'export interface ComputerTakeoverReturnedData {\n    readonly phase: \'returned\';\n    readonly takeoverId: TakeoverId;\n    readonly target: ComputerTakeoverTarget;\n    readonly reason: ComputerTakeoverReason;\n    readonly returnReason: ComputerTakeoverReturnReason;\n    readonly startedAt: number;\n    readonly endedAt: number;\n    readonly durationMs: number;\n    readonly surface?: ViewSurface;\n    readonly environmentId?: EnvironmentId;\n    readonly summary?: string;\n}',
+  },
+  {
+    name: 'ComputerTakeoverReturnReason',
+    declaration: 'export type ComputerTakeoverReturnReason = \'human\' | \'timeout\' | \'released\';',
+  },
+  {
+    name: 'ComputerTakeoverStartedData',
+    declaration: 'export interface ComputerTakeoverStartedData {\n    readonly phase: \'started\';\n    readonly takeoverId: TakeoverId;\n    readonly target: ComputerTakeoverTarget;\n    readonly reason: ComputerTakeoverReason;\n    readonly startedAt: number;\n    readonly surface?: ViewSurface;\n    readonly environmentId?: EnvironmentId;\n}',
+  },
+  {
+    name: 'ComputerTakeoverTarget',
+    declaration: 'export type ComputerTakeoverTarget = \'host\' | \'environment\' | \'tab\';',
+  },
+  {
+    name: 'ComputerUseAgentsComputersSettings',
+    declaration: 'export interface ComputerUseAgentsComputersSettings {\n    readonly containerRuntime: ContainerRuntimeReadiness;\n    readonly defaultSizePreset: DeskSizePreset;\n    readonly defaultSource: DeskProviderSource;\n    readonly sshProfileId?: string | undefined;\n    readonly cloudEndpoint?: string | undefined;\n    readonly registryMirror?: string | undefined;\n    readonly idleSleep: IdleSleepTimeoutSetting;\n    readonly keepFilesAndSignIns: boolean;\n    readonly agents: readonly {\n        readonly residentId: string;\n        readonly name: string;\n        readonly hasComputer: boolean;\n        readonly environmentId?: string | undefined;\n        readonly status?: \'running\' | \'suspended\' | \'provisioning\' | \'unavailable\' | undefined;\n        readonly sizePreset?: DeskSizePreset | undefined;\n        readonly source?: DeskProviderSource | undefined;\n    }[];\n}',
+  },
+  {
+    name: 'ComputerUseBrowserSettings',
+    declaration: 'export interface ComputerUseBrowserSettings {\n    readonly mode: BrowserModeSetting;\n    readonly separateProfile: boolean;\n    readonly sitePolicyMode: BrowserSitePolicyModeSetting;\n    readonly allowedOrigins: readonly string[];\n    readonly blockedOrigins: readonly string[];\n    readonly downloadFolder: string;\n    readonly partitions: readonly {\n        readonly residentId: string;\n        readonly name: string;\n        readonly partitionKey: string;\n        readonly activeTab: boolean;\n    }[];\n}',
+  },
+  {
+    name: 'ComputerUseExecutor',
+    declaration: 'export type ComputerUseExecutor = (args: Record<string, unknown>, execution: unknown) => Promise<unknown>;',
+  },
+  {
+    name: 'ComputerUseFullScreenSettings',
+    declaration: 'export interface ComputerUseFullScreenSettings {\n    readonly enabled: boolean;\n    readonly shortcut: string;\n    readonly shortcutConflict?: string | undefined;\n    readonly permissions: readonly ScreenPermissionItem[];\n    readonly speed: FullScreenSpeedSetting;\n    readonly confirmationPosture: \'always-confirm-sensitive\' | \'confirm-all\';\n    readonly preferencesText: string;\n    readonly preferencesUnavailable?: boolean | undefined;\n    readonly voiceMode: VoiceStreamingModeSetting;\n    readonly voiceModes: readonly VoiceStreamingModeSetting[];\n    readonly voiceModelStatus: \'ready\' | \'selected\' | \'standby\' | \'preparing\' | \'downloading\' | \'not-installed\' | \'unavailable\';\n    readonly voiceModelLabel: string;\n    readonly firstUseSheetSeen: boolean;\n}',
+  },
+  {
+    name: 'ComputerUseIsolation',
+    declaration: 'export type ComputerUseIsolation = \'same-world\' | \'isolated\' | \'container\' | \'vm\' | \'remote\' | undefined;',
+  },
+  {
     name: 'ComputerUseProviderName',
     declaration: 'export type ComputerUseProviderName = Branded<\'ComputerUseProviderName\'>;',
+  },
+  {
+    name: 'ComputerUseProviderOptions',
+    declaration: 'export interface ComputerUseProviderOptions {\n    readonly scope?: ComputerUseScope | undefined;\n    readonly priority?: number | undefined;\n    readonly execute?: ComputerUseExecutor | undefined;\n}',
+  },
+  {
+    name: 'ComputerUseProviderRecord',
+    declaration: 'export interface ComputerUseProviderRecord {\n    readonly name: ComputerUseProviderName;\n    readonly scope: ComputerUseScope;\n    readonly priority: number;\n    readonly execute?: ComputerUseExecutor | undefined;\n}',
+  },
+  {
+    name: 'ComputerUseScope',
+    declaration: 'export type ComputerUseScope = \'host\' | \'isolated\' | \'any\';',
+  },
+  {
+    name: 'ComputerUseSettingsPatch',
+    declaration: 'export interface ComputerUseSettingsPatch {\n    readonly browser?: Partial<Pick<ComputerUseBrowserSettings, \'mode\' | \'separateProfile\' | \'sitePolicyMode\' | \'allowedOrigins\' | \'blockedOrigins\'>> | undefined;\n    readonly fullScreen?: Partial<Pick<ComputerUseFullScreenSettings, \'enabled\' | \'shortcut\' | \'speed\' | \'confirmationPosture\' | \'preferencesText\' | \'voiceMode\' | \'firstUseSheetSeen\'>> | undefined;\n    readonly agentsComputers?: Partial<Pick<ComputerUseAgentsComputersSettings, \'defaultSizePreset\' | \'defaultSource\' | \'sshProfileId\' | \'cloudEndpoint\' | \'registryMirror\' | \'idleSleep\' | \'keepFilesAndSignIns\'>> | undefined;\n}',
+  },
+  {
+    name: 'ComputerUseSettingsSnapshot',
+    declaration: 'export interface ComputerUseSettingsSnapshot {\n    readonly browser: ComputerUseBrowserSettings;\n    readonly fullScreen: ComputerUseFullScreenSettings;\n    readonly agentsComputers: ComputerUseAgentsComputersSettings;\n}',
   },
   {
     name: 'ConfigureCall',
@@ -17142,12 +19767,68 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ConnectorScope = \'mail\' | \'calendar\';',
   },
   {
+    name: 'ConsolidationOptions',
+    declaration: 'export interface ConsolidationOptions {\n    readonly scope?: MemoryScope | undefined;\n    readonly promoteToScope?: MemoryScope | undefined;\n    readonly minAccessCountForPromotion?: number | undefined;\n}',
+  },
+  {
     name: 'ConsolidationReport',
-    declaration: 'export interface ConsolidationReport {\n    readonly resident: ResidentId;\n    readonly window: ConsolidationWindow;\n    readonly merged: number;\n    readonly invalidated: readonly FactId[];\n    readonly decayed: number;\n    readonly selfSummary?: string;\n}',
+    declaration: 'export interface ConsolidationReport {\n    readonly resident: ResidentId;\n    readonly window: ConsolidationWindow;\n    readonly merged: number;\n    readonly invalidated: readonly FactId[];\n    readonly decayed: number;\n    readonly selfSummary?: string | undefined;\n    readonly runId?: ConsolidationRunId | undefined;\n    readonly promoted?: number | undefined;\n    readonly contradictions?: readonly MemoryContradiction[] | undefined;\n    readonly summary?: string | undefined;\n}',
+  },
+  {
+    name: 'ConsolidationRunId',
+    declaration: 'export type ConsolidationRunId = Branded<\'ConsolidationRunId\'>;',
+  },
+  {
+    name: 'ConsolidationRunRecord',
+    declaration: 'export interface ConsolidationRunRecord {\n    readonly id: ConsolidationRunId;\n    readonly scopeKey: string;\n    readonly startedAt: Date;\n    readonly finishedAt: Date;\n    readonly promotedCount: number;\n    readonly mergedCount: number;\n    readonly invalidatedCount: number;\n    readonly contradictions: readonly MemoryContradiction[];\n    readonly summary: string;\n}',
   },
   {
     name: 'ConsolidationWindow',
     declaration: 'export interface ConsolidationWindow {\n    readonly from: Date;\n    readonly to: Date;\n}',
+  },
+  {
+    name: 'ConsumeThoughtsOptions',
+    declaration: 'export interface ConsumeThoughtsOptions {\n    readonly resident?: ResidentId | undefined;\n    readonly human?: PrincipalId | undefined;\n    readonly minScore?: number | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'ContainerActionKind',
+    declaration: 'export type ContainerActionKind = \'start\' | \'stop\' | \'snapshot\' | \'restore\' | \'reset\';',
+  },
+  {
+    name: 'ContainerRuntimeDetectionResult',
+    declaration: 'export type ContainerRuntimeDetectionResult = {\n    readonly status: \'available\';\n    readonly runtime: DetectedContainerRuntime;\n    readonly checked: readonly ProbedRuntimeCandidate[];\n    readonly sizePresets: readonly ContainerSizePresetMetadata[];\n    readonly defaultSizePreset: ContainerSizePresetId;\n    readonly probedAt: number;\n} | {\n    readonly status: \'unavailable\';\n    readonly errorCode: \'ENVIRONMENT_PROVIDER_UNAVAILABLE\';\n    readonly checked: readonly ProbedRuntimeCandidate[];\n    readonly onboarding: ContainerRuntimeOnboarding;\n    readonly probedAt: number;\n};',
+  },
+  {
+    name: 'ContainerRuntimeFailureCode',
+    declaration: 'export type ContainerRuntimeFailureCode = \'socket_missing\' | \'socket_unreachable\' | \'probe_timeout\' | \'engine_api_too_old\' | \'docker_engine_too_old\' | \'rootless_required\' | \'runtime_class_missing\' | \'data_streams_unsupported\' | \'protocol_error\' | \'api_error\';',
+  },
+  {
+    name: 'ContainerRuntimeKind',
+    declaration: 'export type ContainerRuntimeKind = \'docker-desktop\' | \'colima\' | \'orbstack\' | \'podman-machine\' | \'podman-rootless\' | \'docker-engine\' | \'docker-desktop-wsl2\' | \'custom\';',
+  },
+  {
+    name: 'ContainerRuntimeOnboarding',
+    declaration: 'export interface ContainerRuntimeOnboarding {\n    readonly platform: OnboardingPlatform;\n    readonly disabledReasonKey: string;\n    readonly titleKey: string;\n    readonly summaryKey: string;\n    readonly retryActionKey: string;\n    readonly remediationKeys: readonly string[];\n    readonly options: readonly ContainerRuntimeInstallOption[];\n    readonly sizePresets: readonly ContainerSizePresetMetadata[];\n    readonly defaultSizePreset: ContainerSizePresetId;\n}',
+  },
+  {
+    name: 'ContainerRuntimeReadiness',
+    declaration: 'export interface ContainerRuntimeReadiness {\n    readonly available: boolean;\n    readonly runtime?: string | undefined;\n    readonly errorCode?: \'ENVIRONMENT_PROVIDER_UNAVAILABLE\' | undefined;\n    readonly platform: \'macos\' | \'windows\' | \'linux\';\n    readonly message: string;\n    readonly installOptions: readonly ContainerRuntimeInstallOption[];\n    readonly canProvisionLocalContainer: boolean;\n    readonly hasAlternativeIsolatedProvider: boolean;\n    readonly otherProviders: readonly string[];\n    readonly defaultSizePreset: DeskSizePreset;\n}',
+  },
+  {
+    name: 'ContainerRuntimeStatusSnapshot',
+    declaration: 'export interface ContainerRuntimeStatusSnapshot {\n    readonly localContainer: ContainerRuntimeDetectionResult;\n    readonly canProvisionLocalContainer: boolean;\n    readonly otherProviders: readonly RegisteredProviderSummary[];\n    readonly hasAlternativeIsolatedProvider: boolean;\n    readonly sizePresets: readonly ContainerSizePresetMetadata[];\n    readonly defaultSizePreset: ContainerSizePresetId;\n    readonly probeOrder: readonly ContainerRuntimeKind[];\n    readonly probeTimeoutMs: number;\n    readonly hasExplicitSocketOverride: boolean;\n}',
+  },
+  {
+    name: 'ContainerSizePresetId',
+    declaration: 'export type ContainerSizePresetId = \'small\' | \'medium\' | \'large\';',
+  },
+  {
+    name: 'ContainerSizePresetMetadata',
+    declaration: 'export interface ContainerSizePresetMetadata {\n    readonly id: ContainerSizePresetId;\n    readonly labelKey: string;\n    readonly descriptionKey: string;\n    readonly isDefault: boolean;\n    readonly cpus: number;\n    readonly memoryMiB: number;\n    readonly memoryBytes: number;\n    readonly diskGiB: number;\n    readonly fitsDetectedRuntime?: boolean | undefined;\n}',
+  },
+  {
+    name: 'ContainerSnapshotSummary',
+    declaration: 'export interface ContainerSnapshotSummary {\n    readonly id: string;\n    readonly label: string;\n    readonly createdAt: number;\n}',
   },
   {
     name: 'ContentBlockMap',
@@ -17170,6 +19851,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ContextSnapshotSection {\n    readonly name: string;\n    readonly text: string;\n}',
   },
   {
+    name: 'ContextualAutoReviewRequest',
+    declaration: 'export interface ContextualAutoReviewRequest {\n    readonly agent: Agent;\n    readonly exec: ToolExecution;\n    readonly riskHint?: {\n        readonly tier?: number;\n        readonly impactScope?: string;\n        readonly reason?: string;\n    };\n    readonly signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'ContextualAutoReviewVerdict',
+    declaration: 'export type ContextualAutoReviewVerdict = {\n    readonly decision: \'allow\';\n    readonly risk: \'low\' | \'medium\';\n    readonly reason?: string;\n} | {\n    readonly decision: \'ask\';\n    readonly risk: \'medium\' | \'high\';\n    readonly reason: string;\n} | {\n    readonly decision: \'uncertain\';\n    readonly risk: \'medium\';\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'ContextualReviewRequest',
+    declaration: 'export interface ContextualReviewRequest {\n    readonly agent: Agent;\n    readonly exec: ToolExecution;\n    readonly assessment: RiskAssessment;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'ContextualReviewVerdict',
+    declaration: 'export type ContextualReviewVerdict = {\n    readonly decision: \'allow\';\n    readonly risk: \'low\' | \'medium\';\n    readonly reason?: string;\n} | {\n    readonly decision: \'ask\' | \'deny\' | \'uncertain\';\n    readonly risk: \'low\' | \'medium\' | \'high\';\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'ContextualRiskReviewer',
+    declaration: 'export interface ContextualRiskReviewer {\n    review(request: ContextualReviewRequest): Promise<ContextualReviewVerdict>;\n}',
+  },
+  {
     name: 'ContinuableCreateRequest',
     declaration: 'export interface ContinuableCreateRequest {\n    readonly cwd: string;\n    readonly sessionId: SessionId;\n    readonly parent: Agent;\n    readonly signal: AbortSignal;\n}',
   },
@@ -17179,7 +19880,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ContinuationQuery',
-    declaration: 'export interface ContinuationQuery {\n    readonly sessionId: SessionId;\n    readonly toolName: string;\n    readonly argumentsHash: string;\n}',
+    declaration: 'export interface ContinuationQuery {\n    readonly sessionId: SessionId;\n    readonly toolName: string;\n    readonly argumentsHash: string;\n    readonly toolDigest?: string | undefined;\n}',
+  },
+  {
+    name: 'ContinueFromTeachingOptions',
+    declaration: 'export interface ContinueFromTeachingOptions {\n    readonly followUp?: string;\n    readonly step?: StepCaption;\n}',
   },
   {
     name: 'ContradictionRecord',
@@ -17315,7 +20020,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CreatedWorktree',
-    declaration: 'export interface CreatedWorktree {\n    path: string;\n    branch: string;\n    baseCommit: string;\n    repositoryRoot: string;\n}',
+    declaration: 'export interface CreatedWorktree {\n    readonly path: string;\n    readonly branch: string;\n    readonly baseCommit: string;\n    readonly repositoryRoot: string;\n}',
   },
   {
     name: 'CreateGoalRequest',
@@ -17343,7 +20048,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'CreateWorktreeRequest',
-    declaration: 'export interface CreateWorktreeRequest {\n    name?: string;\n    from?: string;\n}',
+    declaration: 'export interface CreateWorktreeRequest {\n    readonly name?: string | undefined;\n    readonly from?: string | undefined;\n}',
   },
   {
     name: 'CredentialAccessGrant',
@@ -17410,8 +20115,64 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CronWindow {\n    readonly cron: string;\n    readonly durationMinutes: number;\n    readonly timeZone?: string | undefined;\n}',
   },
   {
+    name: 'CropFrameOptions',
+    declaration: 'export interface CropFrameOptions {\n    readonly format?: HostScreenImageFormat | undefined;\n    readonly quality?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CropRect',
+    declaration: 'export interface CropRect {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n    readonly coordinateSpace?: \'pixels\' | \'display-points\' | undefined;\n}',
+  },
+  {
     name: 'CslItem',
     declaration: 'export interface CslItem {\n    readonly [key: string]: string | {\n        readonly \'date-parts\': readonly (readonly number[])[];\n    };\n}',
+  },
+  {
+    name: 'CuaActionIntent',
+    declaration: 'export type CuaActionIntent = z.output<typeof CuaActionIntentSchema>;',
+  },
+  {
+    name: 'CuaAppHandle',
+    declaration: 'export type CuaAppHandle = Branded<\'CuaAppHandle\'>;',
+  },
+  {
+    name: 'CuaAppIdentity',
+    declaration: 'export interface CuaAppIdentity {\n    readonly appHandle?: CuaAppHandle | undefined;\n    readonly pid?: number | undefined;\n    readonly name?: string | undefined;\n    readonly bundleId?: string | undefined;\n    readonly executablePath?: string | undefined;\n    readonly displayId?: string | undefined;\n}',
+  },
+  {
+    name: 'CuaBeforeAction',
+    declaration: 'export interface CuaBeforeAction {\n    readonly session: Agent[\'id\'];\n    readonly agent: Agent;\n    readonly residentId?: string | undefined;\n    readonly target: CuaBeforeActionTarget;\n    readonly action: CuaBeforeActionKind;\n    readonly declaredIntent?: CuaActionIntent | undefined;\n    readonly key?: string | undefined;\n    readonly modifiers?: readonly CuaPointerModifier[] | undefined;\n    readonly secondaryAction?: string | undefined;\n    readonly frameAttachmentId?: string | undefined;\n    readonly callId?: ToolCallId | undefined;\n    readonly signal: AbortSignal;\n}',
+  },
+  {
+    name: 'CuaBeforeActionApproval',
+    declaration: 'export interface CuaBeforeActionApproval {\n    readonly agent?: Agent | undefined;\n    readonly toolName?: string | undefined;\n    readonly callId?: ToolCallId | undefined;\n    readonly reason?: string | undefined;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    } | undefined;\n    readonly actorName?: string | undefined;\n    readonly pluginId?: string | undefined;\n    readonly capability?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n    readonly riskTier?: 0 | 1 | 2 | 3 | undefined;\n    readonly riskLevel?: \'low\' | \'medium\' | \'high\' | \'critical\' | undefined;\n    readonly riskReason?: string | undefined;\n    readonly impactScope?: string | undefined;\n    readonly matchedRule?: string | undefined;\n    readonly agentId?: string | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'CuaBeforeActionKind',
+    declaration: 'export type CuaBeforeActionKind = \'click\' | \'typeText\' | \'pressKey\' | \'setValue\' | \'paste\' | \'drag\' | \'performSecondaryAction\' | \'scroll\' | \'hover\' | \'selectText\';',
+  },
+  {
+    name: 'CuaBeforeActionResult',
+    declaration: 'export type CuaBeforeActionResult = {\n    readonly kind: \'allow\';\n} | {\n    readonly kind: \'ask\';\n    readonly approval: CuaBeforeActionApproval;\n} | {\n    readonly kind: \'refuse\';\n    readonly code: string;\n    readonly message: string;\n};',
+  },
+  {
+    name: 'CuaBeforeActionTarget',
+    declaration: 'export interface CuaBeforeActionTarget {\n    readonly app: CuaAppIdentity;\n    readonly role?: string | undefined;\n    readonly title?: string | undefined;\n    readonly bounds?: CuaBounds | undefined;\n    readonly axIdentifier?: string | undefined;\n    readonly isSecureField?: boolean | undefined;\n}',
+  },
+  {
+    name: 'CuaBounds',
+    declaration: 'export type CuaBounds = CuaWindowInfo[\'bounds\'];',
+  },
+  {
+    name: 'CuaPointerModifier',
+    declaration: 'export type CuaPointerModifier = NonNullable<CuaParameters<\'click\'>[\'modifiers\']>[number];',
+  },
+  {
+    name: 'CuaTelemetrySummary',
+    declaration: 'export interface CuaTelemetrySummary {\n    readonly l0Hits: number;\n    readonly l1Hits: number;\n    readonly l2Fallbacks: number;\n    readonly avgLatencyMs: number;\n    readonly zeroTokenRatio: number;\n    readonly compiledSkillsCount: number;\n}',
+  },
+  {
+    name: 'CuaWindowInfo',
+    declaration: 'export type CuaWindowInfo = z.output<typeof WindowsResult>[number];',
   },
   {
     name: 'CursorRecord',
@@ -17420,6 +20181,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CursorStore',
     declaration: 'export interface CursorStore {\n    get(instance: string, scope: ConnectorScope): ConnectorCursorRecord | undefined;\n    update(instance: string, scope: ConnectorScope, patch: Partial<Omit<ConnectorCursorRecord, \'instance\' | \'scope\' | \'updatedAt\'>>): Promise<ConnectorCursorRecord>;\n    recordResync(instance: string, scope: ConnectorScope, reason: string, cursor: string | undefined): Promise<ConnectorCursorRecord>;\n}',
+  },
+  {
+    name: 'CustomHarnessSpec',
+    declaration: 'export interface CustomHarnessSpec {\n    readonly id: string;\n    readonly displayName: string;\n    readonly description?: string | undefined;\n    readonly protocol?: \'acp\' | \'cli\' | undefined;\n    readonly command: string;\n    readonly args?: readonly string[] | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n    readonly versionArgs?: readonly string[] | undefined;\n    readonly authEnvVars?: readonly string[] | undefined;\n    readonly capabilities?: Partial<HarnessCapabilities> | undefined;\n    readonly providerName?: string | undefined;\n    readonly maxConcurrent?: number | undefined;\n}',
   },
   {
     name: 'CustomTheme',
@@ -17563,7 +20328,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DecisionReason',
-    declaration: 'export type DecisionReason = \'positive-score\' | \'below-threshold\' | \'budget-exhausted\' | \'low-signal\' | \'deadline-before-digest\';',
+    declaration: 'export type DecisionReason = \'positive-score\' | \'below-threshold\' | \'budget-exhausted\' | \'hourly-cap\' | \'duplicate\' | \'backoff\' | \'low-signal\' | \'deadline-before-digest\' | \'environment-busy\' | \'user-typing\' | \'outside-active-hours\' | \'idle-only\' | \'do-not-disturb\' | \'focus-window\' | \'dismissed\';',
   },
   {
     name: 'DecisionRecord',
@@ -17630,6 +20395,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DeletedGroup {\n    readonly channel: ChatChannel;\n    readonly name: string;\n    readonly deletedAt: number;\n    readonly restorableUntil: number;\n}',
   },
   {
+    name: 'DeletedPageSnapshot',
+    declaration: 'export interface DeletedPageSnapshot {\n    readonly pageId: string;\n    readonly page: PageRecord;\n    readonly agents: readonly (readonly [\n        string,\n        AgentRecord\n    ])[];\n    readonly revisions: readonly (readonly [\n        string,\n        RevisionRecord\n    ])[];\n    readonly comments: readonly (readonly [\n        string,\n        CommentRecord\n    ])[];\n    readonly grants: readonly (readonly [\n        string,\n        GrantRecord\n    ])[];\n    readonly publicLinks: readonly (readonly [\n        string,\n        PublicDocumentLinkRecord\n    ])[];\n    readonly publicLinkPointers: readonly (readonly [\n        string,\n        string\n    ])[];\n}',
+  },
+  {
     name: 'DeliveryAcceptanceId',
     declaration: 'export type DeliveryAcceptanceId = Branded<\'DeliveryAcceptanceId\'>;',
   },
@@ -17662,6 +20431,46 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DeliveryState = (typeof DELIVERY_STATES)[number];',
   },
   {
+    name: 'DeskItem',
+    declaration: 'export interface DeskItem {\n    readonly id: string;\n    readonly place: DeskPlace;\n    readonly label: string;\n    readonly agentName?: string | undefined;\n    readonly residentId?: string | undefined;\n    readonly environmentId?: string | undefined;\n    readonly activeSessionId?: string | undefined;\n    readonly provider?: string | undefined;\n    readonly sizePreset?: DeskSizePreset | undefined;\n    readonly specSummary?: string | undefined;\n    readonly status: \'running\' | \'suspended\' | \'provisioning\' | \'unavailable\';\n    readonly runState: DeskRunState;\n    readonly statusLine?: string | undefined;\n    readonly url?: string | undefined;\n    readonly title?: string | undefined;\n    readonly signIn?: DeskSignInState | undefined;\n    readonly thumbnail?: DeskThumbnailFrame | undefined;\n}',
+  },
+  {
+    name: 'DeskLifecycleRequest',
+    declaration: 'export type DeskLifecycleRequest = {\n    readonly action: \'give\';\n    readonly residentId: string;\n    readonly sizePreset: DeskSizePreset;\n    readonly source: DeskProviderSource;\n    readonly sshProfileId?: string | undefined;\n    readonly registryMirror?: string | undefined;\n} | {\n    readonly action: \'wake\';\n    readonly environmentId: string;\n} | {\n    readonly action: \'sleep\';\n    readonly environmentId: string;\n} | {\n    readonly action: \'restart\';\n    readonly environmentId: string;\n} | {\n    readonly action: \'reset\';\n    readonly environmentId: string;\n    readonly confirmed: true;\n} | {\n    readonly action: \'remove\';\n    readonly residentId?: string | undefined;\n    readonly environmentId: string;\n    readonly confirmed: true;\n    readonly keepVolumes?: boolean | undefined;\n};',
+  },
+  {
+    name: 'DeskListSnapshot',
+    declaration: 'export interface DeskListSnapshot {\n    readonly desks: readonly DeskItem[];\n    readonly activeDeskId: string;\n    readonly agentsWithoutComputer: readonly AgentWithoutComputer[];\n    readonly containerRuntime: ContainerRuntimeReadiness;\n    readonly thumbnailIntervalMs: number;\n    readonly thumbnailWidth: number;\n    readonly thumbnailHeight: number;\n}',
+  },
+  {
+    name: 'DeskPlace',
+    declaration: 'export type DeskPlace = \'mine\' | \'tab\' | \'own\';',
+  },
+  {
+    name: 'DeskProviderSource',
+    declaration: 'export type DeskProviderSource = \'local-docker\' | \'remote-ssh\' | \'cloud\';',
+  },
+  {
+    name: 'DeskRunState',
+    declaration: 'export type DeskRunState = \'working\' | \'asking\' | \'paused\' | \'signin\' | \'idle\' | \'asleep\' | \'unavailable\';',
+  },
+  {
+    name: 'DeskSignInState',
+    declaration: 'export interface DeskSignInState {\n    readonly active: boolean;\n    readonly tabId?: string | undefined;\n    readonly kind?: BrowserSignInKind | undefined;\n    readonly siteOrigin?: string | undefined;\n    readonly cue?: string | undefined;\n    readonly startedAt?: number | undefined;\n    readonly reparentedToDock: boolean;\n}',
+  },
+  {
+    name: 'DeskSizePreset',
+    declaration: 'export type DeskSizePreset = \'small\' | \'medium\' | \'large\';',
+  },
+  {
+    name: 'DeskThumbnailBatch',
+    declaration: 'export interface DeskThumbnailBatch {\n    readonly frames: Readonly<Record<string, DeskThumbnailFrame>>;\n}',
+  },
+  {
+    name: 'DeskThumbnailFrame',
+    declaration: 'export interface DeskThumbnailFrame {\n    readonly deskId: string;\n    readonly mimeType: string;\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n    readonly capturedAt: number;\n    readonly stale?: boolean | undefined;\n}',
+  },
+  {
     name: 'DesktopFeedDetailItem',
     declaration: 'export type DesktopFeedDetailItem = Pick<ParsedFeedItem, \'id\' | \'url\'>;',
   },
@@ -17682,8 +20491,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type DesktopFeedView = typeof desktopFeedViews[number];',
   },
   {
+    name: 'DesktopThumbnail',
+    declaration: 'export interface DesktopThumbnail {\n    readonly mimeType: \'image/jpeg\' | \'image/png\';\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n    readonly capturedAt: number;\n}',
+  },
+  {
+    name: 'DesktopThumbnailFormat',
+    declaration: 'export type DesktopThumbnailFormat = \'jpeg\' | \'png\';',
+  },
+  {
+    name: 'DesktopThumbnailRequest',
+    declaration: 'export interface DesktopThumbnailRequest {\n    readonly width?: number | undefined;\n    readonly height?: number | undefined;\n    readonly format?: DesktopThumbnailFormat | undefined;\n    readonly quality?: number | undefined;\n}',
+  },
+  {
     name: 'DetailedBuckets',
     declaration: 'export interface DetailedBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly waiting: number;\n    readonly paused: number;\n    readonly failed: number;\n    readonly review: number;\n    readonly done: number;\n    readonly cancelled: number;\n}',
+  },
+  {
+    name: 'DetectedContainerRuntime',
+    declaration: 'export interface DetectedContainerRuntime {\n    readonly kind: ContainerRuntimeKind;\n    readonly displayName: string;\n    readonly socketPath: string;\n    readonly engineVersion: string;\n    readonly apiVersion: string;\n    readonly arch: string;\n    readonly rootless: boolean;\n    readonly securityOptions: readonly string[];\n    readonly runtimes: readonly string[];\n    readonly operatingSystem?: string | undefined;\n    readonly cpus?: number | undefined;\n    readonly memoryBytes?: number | undefined;\n}',
   },
   {
     name: 'DeveloperMessage',
@@ -17798,12 +20623,52 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DispatchSwarmWaveResult {\n    readonly wave: SwarmWaveSnapshot;\n    readonly tasks: TeamTaskView[];\n    readonly taskIdMap: Record<string, TeamTaskId>;\n    readonly spawnedMembers: TeamMemberView[];\n    readonly blockedTaskIds: TeamTaskId[];\n    readonly synthesisSummary: string;\n}',
   },
   {
+    name: 'DisplayBounds',
+    declaration: 'export interface DisplayBounds {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'DisplayChangeEvent',
+    declaration: 'export interface DisplayChangeEvent {\n    readonly count: number;\n    readonly displays: readonly DisplayInfo[];\n    readonly changedAt: number;\n}',
+  },
+  {
+    name: 'DisplayChangeHandler',
+    declaration: 'export type DisplayChangeHandler = (event: DisplayChangeEvent) => void;',
+  },
+  {
+    name: 'DisplayFrame',
+    declaration: 'export interface DisplayFrame {\n    readonly displayId: DisplayId;\n    readonly mimeType: \'image/png\' | \'image/jpeg\' | \'image/webp\';\n    readonly dataBase64: string;\n    readonly width: number;\n    readonly height: number;\n    readonly scaleFactor: number;\n    readonly capturedAt: number;\n}',
+  },
+  {
+    name: 'DisplayId',
+    declaration: 'export type DisplayId = Branded<\'DisplayId\'>;',
+  },
+  {
+    name: 'DisplayInfo',
+    declaration: 'export interface DisplayInfo {\n    readonly id: DisplayId;\n    readonly name: string;\n    readonly bounds: DisplayBounds;\n    readonly scaleFactor: number;\n    readonly primary: boolean;\n}',
+  },
+  {
+    name: 'DisplayInputAction',
+    declaration: 'export type DisplayInputAction = {\n    readonly kind: \'click\';\n    readonly x: number;\n    readonly y: number;\n    readonly button?: \'left\' | \'right\' | \'middle\';\n    readonly clickCount?: 1 | 2;\n    readonly tier?: 1 | 2 | 3;\n    readonly intent?: string;\n    readonly label?: string;\n} | {\n    readonly kind: \'typeText\';\n    readonly text: string;\n    readonly tier?: 1 | 2 | 3;\n    readonly intent?: string;\n    readonly label?: string;\n} | {\n    readonly kind: \'pressKey\';\n    readonly key: string;\n    readonly modifiers?: readonly string[];\n    readonly tier?: 1 | 2 | 3;\n    readonly intent?: string;\n    readonly label?: string;\n} | {\n    readonly kind: \'drag\';\n    readonly fromX: number;\n    readonly fromY: number;\n    readonly toX: number;\n    readonly toY: number;\n    readonly tier?: 1 | 2 | 3;\n    readonly intent?: string;\n    readonly label?: string;\n};',
+  },
+  {
+    name: 'DisplayInputReceipt',
+    declaration: 'export interface DisplayInputReceipt {\n    readonly dispatched: true;\n    readonly verified: boolean;\n    readonly tier: 1 | 2 | 3;\n}',
+  },
+  {
     name: 'DisposableOwner',
     declaration: 'export abstract class DisposableOwner {\n    dispose(): Promise<void>;\n}',
   },
   {
     name: 'DnsForwarderEndpointInfo',
     declaration: 'export interface DnsForwarderEndpointInfo {\n    readonly socketPath: string;\n}',
+  },
+  {
+    name: 'DockBoundsRect',
+    declaration: 'export interface DockBoundsRect {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'DockInput',
+    declaration: 'export type DockInput = (Point & {\n    readonly type: \'pointer\';\n    readonly action: \'move\' | \'down\' | \'up\';\n    readonly button: \'none\' | \'left\' | \'middle\' | \'right\';\n    readonly clicks: number;\n}) | (Point & {\n    readonly type: \'wheel\';\n    readonly deltaX: number;\n    readonly deltaY: number;\n}) | {\n    readonly type: \'key\';\n    readonly action: \'down\' | \'up\';\n    readonly key: string;\n    readonly code: string;\n    readonly text?: string;\n    readonly modifiers: number;\n    readonly windowsVirtualKeyCode?: number;\n} | {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'navigate\';\n    readonly url: string;\n} | {\n    readonly type: \'browser-nav\';\n    readonly action: \'back\' | \'forward\' | \'reload\' | \'new-tab\';\n} | {\n    readonly type: \'select-tab\';\n    readonly targetId: string;\n};',
   },
   {
     name: 'DocumentTextPort',
@@ -17868,6 +20733,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DoubanNativeConnection',
     declaration: 'export interface DoubanNativeConnection {\n    account: string;\n    actor: string;\n}',
+  },
+  {
+    name: 'DreamContextFinding',
+    declaration: 'export interface DreamContextFinding {\n    readonly source: string;\n    readonly finding: string;\n}',
+  },
+  {
+    name: 'DreamContextProvider',
+    declaration: 'export interface DreamContextProvider {\n    readonly name: string;\n    inspect(now: Date): readonly DreamContextFinding[] | Promise<readonly DreamContextFinding[]>;\n}',
+  },
+  {
+    name: 'DreamCycleOptions',
+    declaration: 'export interface DreamCycleOptions {\n    readonly topic?: string | undefined;\n    readonly workspaceRoots?: readonly string[] | undefined;\n    readonly extraFindings?: readonly DreamContextFinding[] | undefined;\n}',
+  },
+  {
+    name: 'DreamNote',
+    declaration: 'export interface DreamNote {\n    readonly id: string;\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly topic: string;\n    readonly summary: string;\n    readonly findings: readonly string[];\n    readonly sources: readonly string[];\n    readonly consumed: boolean;\n    readonly consumedAt?: number | undefined;\n    readonly filePath?: string | undefined;\n}',
+  },
+  {
+    name: 'DreamStatus',
+    declaration: 'export interface DreamStatus {\n    readonly phase: \'idle\' | \'dreaming\' | \'ready\' | \'error\';\n    readonly lastRunAt?: number | undefined;\n    readonly totalCycles: number;\n    readonly unconsumedNotes: number;\n    readonly notesDir: string;\n    readonly lastError?: string | undefined;\n}',
   },
   {
     name: 'DroppedDecision',
@@ -17938,8 +20823,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DutyTurnUsage {\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly at: number;\n    readonly tokens: number;\n    readonly costUsd?: number | undefined;\n}',
   },
   {
+    name: 'DutyUserActivity',
+    declaration: 'export interface DutyUserActivity {\n    readonly residentId?: ResidentId | undefined;\n    readonly conversationId?: string | undefined;\n    readonly principal?: string | undefined;\n    readonly at: number;\n}',
+  },
+  {
     name: 'DvcRunTrace',
     declaration: 'export interface DvcRunTrace {\n    readonly stage: string;\n    readonly dvcLockHash: string;\n}',
+  },
+  {
+    name: 'DynamicAcpLauncher',
+    declaration: 'export type DynamicAcpLauncher = (request: HarnessExecutionRequest) => Promise<HarnessExecutionHandle>;',
   },
   {
     name: 'DynamicCordisPackage',
@@ -17979,7 +20872,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EgressAuditAction',
-    declaration: 'export type EgressAuditAction = \'http-forward\' | \'tls-sni\' | \'http-connect\' | \'http-proxy\' | \'dns-resolve\' | \'git-credential\' | \'policy-update\' | \'taint-change\' | \'tunnel-revoke\';',
+    declaration: 'export type EgressAuditAction = \'http-forward\' | \'tls-sni\' | \'http-connect\' | \'http-proxy\' | \'dns-resolve\' | \'git-credential\' | \'policy-update\' | \'taint-change\' | \'browsing-change\' | \'tunnel-revoke\';',
   },
   {
     name: 'EgressAuditComponent',
@@ -17994,12 +20887,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EgressAuditFilter {\n    readonly environmentId?: EnvironmentId | undefined;\n    readonly component?: EgressAuditComponent | undefined;\n    readonly decision?: \'allow\' | \'deny\' | undefined;\n}',
   },
   {
+    name: 'EgressBrowsingGrant',
+    declaration: 'export interface EgressBrowsingGrant {\n    readonly approvedBy: EgressPolicyApprover;\n    readonly reason: string;\n}',
+  },
+  {
     name: 'EgressDecision',
     declaration: 'export interface EgressDecision {\n    readonly allowed: boolean;\n    readonly host: string;\n    readonly effectivePosture: EgressPosture;\n    readonly tainted: boolean;\n    readonly reasonCode: EgressDecisionReasonCode;\n    readonly message: string;\n}',
   },
   {
     name: 'EgressDecisionReasonCode',
-    declaration: 'export type EgressDecisionReasonCode = \'allowed-strict\' | \'allowed-balanced\' | \'allowed-env-allow\' | \'allowed-general-http-read\' | \'denied-disabled\' | \'denied-invalid-host\' | \'denied-port\' | \'denied-private-address\' | \'denied-explicit-deny\' | \'denied-tainted-strict\' | \'denied-not-allowed\' | \'denied-write-not-allowed\';',
+    declaration: 'export type EgressDecisionReasonCode = \'allowed-strict\' | \'allowed-balanced\' | \'allowed-env-allow\' | \'allowed-general-http-read\' | \'allowed-web-browsing\' | \'denied-disabled\' | \'denied-invalid-host\' | \'denied-port\' | \'denied-private-address\' | \'denied-explicit-deny\' | \'denied-tainted-strict\' | \'denied-not-allowed\' | \'denied-write-not-allowed\';',
   },
   {
     name: 'EgressErrorCode',
@@ -18034,8 +20931,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ElectricalRating {\n    readonly parameter: string;\n    readonly symbol: string;\n    readonly category: RatingCategory;\n    readonly min?: string | undefined;\n    readonly typ?: string | undefined;\n    readonly max?: string | undefined;\n    readonly unit: string;\n    readonly conditions?: string | undefined;\n    readonly evidence: EvidenceLocator;\n}',
   },
   {
+    name: 'ElectronTabBounds',
+    declaration: 'export interface ElectronTabBounds {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'ElectronTabReparentMode',
+    declaration: 'export type ElectronTabReparentMode = \'hidden\' | \'dock\';',
+  },
+  {
     name: 'EliteSummary',
     declaration: 'export interface EliteSummary {\n    readonly id: CandidateId;\n    readonly island: number;\n    readonly nicheKey: NicheKey;\n    readonly score: number;\n    readonly medianInstructions: number;\n    readonly medianPeakRssBytes: number;\n    readonly rationale: string;\n}',
+  },
+  {
+    name: 'EncodedCrop',
+    declaration: 'export interface EncodedCrop {\n    readonly displayId: DisplayId;\n    readonly mimeType: HostScreenImageMimeType;\n    readonly dataBase64: string;\n    readonly bytes: Uint8Array;\n    readonly pixelWidth: number;\n    readonly pixelHeight: number;\n    readonly scaleFactor: number;\n    readonly cropRect: {\n        readonly x: number;\n        readonly y: number;\n        readonly width: number;\n        readonly height: number;\n    };\n}',
   },
   {
     name: 'EncodedFileAttachment',
@@ -18060,6 +20969,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnforcementAck',
     declaration: 'export interface EnforcementAck {\n    readonly recorded: boolean;\n    readonly enforced: boolean;\n}',
+  },
+  {
+    name: 'EngineDeletionClosureReceipt',
+    declaration: 'export interface EngineDeletionClosureReceipt {\n    readonly deletionReceiptId: string;\n    readonly deletionEpoch: number;\n    readonly readBarrierActive: boolean;\n    readonly purgedFactsCount: number;\n    readonly purgedEpisodesCount: number;\n    readonly purgedChunksCount: number;\n    readonly purgedEdgesCount: number;\n    readonly purgedObservationsCount: number;\n    readonly revalidatedFactIds: readonly string[];\n    readonly purgedProjections: readonly string[];\n    readonly backupRetentionNotice: string;\n    readonly completedAt: string;\n}',
+  },
+  {
+    name: 'EngineSourceObservation',
+    declaration: 'export interface EngineSourceObservation {\n    readonly observationId: string;\n    readonly sessionId: string;\n    readonly speakerRole: string;\n    readonly content: string;\n    readonly eventTime: string | null;\n    readonly receivedAt: string;\n}',
   },
   {
     name: 'EnsureVerificationCase',
@@ -18123,7 +21040,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentBinding',
-    declaration: 'export interface EnvironmentBinding {\n    readonly data: EnvironmentBoundData;\n    readonly lease: EnvironmentLease;\n    readonly section: EnvironmentBindingSection;\n    readonly residentId: string | undefined;\n    readonly mounted: boolean;\n}',
+    declaration: 'export interface EnvironmentBinding {\n    readonly data: EnvironmentBoundData;\n    readonly lease: EnvironmentLease;\n    readonly section: EnvironmentBindingSection;\n    readonly residentId: string | undefined;\n    readonly mounted: boolean;\n    readonly degradedReason?: EnvironmentDegradedReason | undefined;\n    readonly desiredSection?: EnvironmentBindingSection | undefined;\n}',
   },
   {
     name: 'EnvironmentBindingMode',
@@ -18139,11 +21056,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentBindOptions',
-    declaration: 'export interface EnvironmentBindOptions {\n    readonly source: EnvironmentBindingSource;\n    readonly residentId?: string | undefined;\n    readonly projectId?: string | undefined;\n    readonly owner?: EnvironmentOwner | undefined;\n}',
+    declaration: 'export interface EnvironmentBindOptions {\n    readonly source: EnvironmentBindingSource;\n    readonly residentId?: string | undefined;\n    readonly projectId?: string | undefined;\n    readonly owner?: EnvironmentOwner | undefined;\n    readonly degradedReason?: EnvironmentDegradedReason | undefined;\n    readonly desiredSection?: EnvironmentBindingSection | undefined;\n}',
   },
   {
     name: 'EnvironmentBoundData',
-    declaration: 'export interface EnvironmentBoundData extends EnvironmentFacts {\n    readonly mode: EnvironmentBindingMode;\n    readonly source: EnvironmentBindingSource;\n    readonly owner: EnvironmentOwner;\n}',
+    declaration: 'export interface EnvironmentBoundData extends EnvironmentFacts {\n    readonly mode: EnvironmentBindingMode;\n    readonly source: EnvironmentBindingSource;\n    readonly owner: EnvironmentOwner;\n    readonly degradedReason?: EnvironmentDegradedReason | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentBusyProbe',
+    declaration: 'export interface EnvironmentBusyProbe {\n    readonly name: string;\n    isBusy(human: PrincipalId, options?: {\n        readonly excludeSessionId?: SessionId | undefined;\n    }): boolean;\n}',
   },
   {
     name: 'EnvironmentCapacityStatus',
@@ -18156,6 +21077,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentChangeReason',
     declaration: 'export type EnvironmentChangeReason = \'command\' | \'charter\' | \'released\' | \'failed\';',
+  },
+  {
+    name: 'EnvironmentControlPlane',
+    declaration: 'export interface EnvironmentControlPlane {\n    readonly targets: readonly ExecutionTargetSummary[];\n    readonly snapshots: readonly ContainerSnapshotSummary[];\n    readonly paused: boolean;\n    readonly dockerRunning: boolean;\n    readonly activeTargetId?: string | undefined;\n    readonly cuaTelemetry?: CuaTelemetrySummary | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentDefaultImageSource',
+    declaration: 'export interface EnvironmentDefaultImageSource {\n    defaultImageRef(profile?: EnvironmentDesktopProfile): ImageRef | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentDegradedReason',
+    declaration: 'export type EnvironmentDegradedReason = \'container-runtime-unavailable\' | \'image-missing\';',
+  },
+  {
+    name: 'EnvironmentDesktopProfile',
+    declaration: 'export type EnvironmentDesktopProfile = \'gui\' | \'core\';',
   },
   {
     name: 'EnvironmentDestroyOptions',
@@ -18171,7 +21108,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentExclusiveInputLease',
-    declaration: 'export interface EnvironmentExclusiveInputLease {\n    readonly token: EnvironmentInputLeaseToken;\n    readonly environmentId: EnvironmentId;\n    readonly owner: string;\n    readonly requestedAt: number;\n    readonly grantedAt: number;\n    readonly drainedOperations: number;\n}',
+    declaration: 'export interface EnvironmentExclusiveInputLease extends ComputerInputLease {\n    readonly target: {\n        readonly kind: \'environment\';\n        readonly environmentId: EnvironmentId;\n    };\n    readonly environmentId: EnvironmentId;\n}',
+  },
+  {
+    name: 'EnvironmentExecResult',
+    declaration: 'export interface EnvironmentExecResult {\n    readonly exitCode: number;\n    readonly stdout: string;\n    readonly stderr: string;\n}',
   },
   {
     name: 'EnvironmentFacts',
@@ -18198,12 +21139,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnvironmentHoldRecord extends EnvironmentHold {\n    readonly at: number;\n}',
   },
   {
-    name: 'EnvironmentId',
-    declaration: 'export type EnvironmentId = Branded<\'EnvironmentId\'>;',
-  },
-  {
     name: 'EnvironmentInputGuard',
-    declaration: 'export interface EnvironmentInputGuard {\n    readonly environmentId: EnvironmentId;\n    readonly active: boolean;\n    release(): void;\n}',
+    declaration: 'export interface EnvironmentInputGuard extends TargetInputGuard {\n    readonly target: {\n        readonly kind: \'environment\';\n        readonly environmentId: EnvironmentId;\n    };\n    readonly environmentId: EnvironmentId;\n}',
   },
   {
     name: 'EnvironmentInputLeaseToken',
@@ -18291,7 +21228,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentProvider',
-    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    readonly supportedEgressPostures?: readonly EgressPosture[] | undefined;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n}',
+    declaration: 'export interface EnvironmentProvider {\n    readonly kind: EnvironmentProviderKind;\n    readonly isolation: EnvironmentIsolation;\n    readonly supportedEgressPostures?: readonly EgressPosture[] | undefined;\n    probe(signal?: AbortSignal): Promise<ProbeResult>;\n    hasImage?(imageRef: ImageRef, signal?: AbortSignal): Promise<boolean>;\n    create(spec: EnvironmentSpec, id: EnvironmentId, signal?: AbortSignal): Promise<ProviderCreateResult>;\n    start(id: string, signal?: AbortSignal): Promise<void>;\n    stop(id: string, signal?: AbortSignal): Promise<void>;\n    pause?(id: string, signal?: AbortSignal): Promise<void>;\n    remove(id: string, keepVolumes: boolean, signal?: AbortSignal): Promise<void>;\n    connect(id: string, signal?: AbortSignal): Promise<RemoteHelperConnection>;\n    snapshot?(id: string, label: string, signal?: AbortSignal): Promise<string>;\n    restore?(id: string, snapshotRef: string, signal?: AbortSignal): Promise<void>;\n    reconfigure?(id: string, spec: EnvironmentSpec): Promise<void>;\n    stats(id: string, signal?: AbortSignal): Promise<EnvironmentStats>;\n    exec?(id: string, command: readonly string[], options?: EnvironmentExecOptions): Promise<EnvironmentExecResult>;\n    streamUrl?(id: string, surface: SandboxStreamSurface, signal?: AbortSignal): Promise<SandboxStreamEndpoint | undefined>;\n}',
   },
   {
     name: 'EnvironmentProviderKind',
@@ -18307,7 +21244,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentRequest',
-    declaration: 'export interface EnvironmentRequest {\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly providers?: readonly EnvironmentProviderKind[] | undefined;\n    readonly profile?: EnvironmentRequestProfile | undefined;\n    readonly image?: string | ImageRef | undefined;\n    readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined;\n    readonly network?: EgressPolicyRef | undefined;\n    readonly resources?: {\n        readonly [K in keyof EnvironmentResources]?: EnvironmentResources[K] | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
+    declaration: 'export interface EnvironmentRequest {\n    readonly provider?: EnvironmentProviderKind | undefined;\n    readonly providers?: readonly EnvironmentProviderKind[] | undefined;\n    readonly profile?: EnvironmentRequestProfile | undefined;\n    readonly desktopProfile?: EnvironmentDesktopProfile | undefined;\n    readonly image?: string | ImageRef | undefined;\n    readonly volumes?: readonly EnvironmentVolumeSpec[] | undefined;\n    readonly network?: EgressPolicyRef | undefined;\n    readonly resources?: {\n        readonly [K in keyof EnvironmentResources]?: EnvironmentResources[K] | undefined;\n    } | undefined;\n    readonly idleSuspendMinutes?: number | undefined;\n    readonly destroyAfterDays?: number | undefined;\n    readonly guiIdleStopMinutes?: number | undefined;\n}',
   },
   {
     name: 'EnvironmentRequestProfile',
@@ -18320,6 +21257,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'EnvironmentRestoreApprovalRequest',
     declaration: 'export interface EnvironmentRestoreApprovalRequest {\n    readonly environmentId: EnvironmentId;\n    readonly owner: EnvironmentOwner;\n    readonly snapshotId: EnvironmentSnapshotId;\n    readonly label: string;\n    readonly actor: EnvironmentActor;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'EnvironmentRuntimeStatus',
+    declaration: 'export type EnvironmentRuntimeStatus = \'ready\' | \'runtime-unavailable\' | \'image-missing\' | \'degraded-host\';',
   },
   {
     name: 'EnvironmentSamplesParams',
@@ -18347,7 +21288,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentStats',
-    declaration: 'export interface EnvironmentStats {\n    readonly memoryMiB: number;\n    readonly cpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n    readonly gpuSeconds?: number | undefined;\n    readonly running: boolean;\n}',
+    declaration: 'export interface EnvironmentStats {\n    readonly memoryMiB: number;\n    readonly cpuSeconds: number;\n    readonly diskMiB?: number | undefined;\n    readonly gpuSeconds?: number | undefined;\n    readonly running: boolean;\n    readonly cpuPercent?: number | undefined;\n    readonly memoryLimitMiB?: number | undefined;\n    readonly pids?: number | undefined;\n}',
   },
   {
     name: 'EnvironmentSupervisedBrowser',
@@ -18359,23 +21300,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'EnvironmentTakeover',
-    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock, private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId): TakeoverRecord;\n    returnControl(sessionId: SessionId, reason: EnvironmentTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
-  },
-  {
-    name: 'EnvironmentTakeoverData',
-    declaration: 'export type EnvironmentTakeoverData = EnvironmentTakeoverStartedData | EnvironmentTakeoverReturnedData;',
-  },
-  {
-    name: 'EnvironmentTakeoverReturnedData',
-    declaration: 'export interface EnvironmentTakeoverReturnedData {\n    readonly phase: \'returned\';\n    readonly takeoverId: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly environmentId: EnvironmentId;\n    readonly reason: EnvironmentTakeoverReturnReason;\n    readonly durationMs: number;\n    readonly summary?: string;\n}',
-  },
-  {
-    name: 'EnvironmentTakeoverReturnReason',
-    declaration: 'export type EnvironmentTakeoverReturnReason = \'human\' | \'timeout\' | \'released\';',
-  },
-  {
-    name: 'EnvironmentTakeoverStartedData',
-    declaration: 'export interface EnvironmentTakeoverStartedData {\n    readonly phase: \'started\';\n    readonly takeoverId: TakeoverId;\n    readonly surface: ViewSurface;\n    readonly environmentId: EnvironmentId;\n}',
+    declaration: 'export class EnvironmentTakeover extends Service {\n    static inject;\n    constructor(ctx: Context, private readonly config: Config, private readonly clock: Clock, private readonly releaseDesktopInput?: (takeover: TakeoverRecord) => Promise<void>);\n    current(sessionId: SessionId): TakeoverRecord | undefined;\n    view(sessionId: SessionId): TakeoverView | null;\n    list(): readonly TakeoverRecord[];\n    registerSummarizer(summarizer: TakeoverSummarizer): () => void;\n    onStart(listener: (takeover: TakeoverRecord, signal: AbortSignal) => void | Promise<void>): () => void;\n    start(agent: Agent, surface: ViewSurface, viewId?: ViewId, options?: StartTakeoverOptions): TakeoverRecord;\n    returnControl(sessionId: SessionId, returnReason: ComputerTakeoverReturnReason): Promise<TakeoverRecord>;\n    inputAuthority(sessionId: SessionId, viewId: ViewId): TakeoverId | undefined;\n    async applyInput(sessionId: SessionId, viewId: ViewId, apply: () => Promise<void>): Promise<boolean>;\n    isPaused(sessionId: SessionId): boolean;\n    setPaused(sessionId: SessionId, next: boolean): boolean;\n    async handoffToSignIn<T>(sessionId: SessionId, begin: () => Promise<T>): Promise<T>;\n    async waitForReturn(sessionId: SessionId, signal: AbortSignal): Promise<void>;\n}',
   },
   {
     name: 'EnvironmentViewStatus',
@@ -18404,6 +21329,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ErrorCascade',
     declaration: 'export interface ErrorCascade {\n    readonly traceId: string;\n    readonly rootCauseSpanId: string;\n    readonly rootCauseService: string;\n    readonly rootCauseOperation: string;\n    readonly topSpanId: string;\n    readonly depth: number;\n    readonly propagationPath: readonly string[];\n    readonly errorMessage?: string | undefined;\n}',
+  },
+  {
+    name: 'EscPressResult',
+    declaration: 'export type EscPressResult = {\n    readonly kind: \'hint\';\n    readonly expiresAt: number;\n} | {\n    readonly kind: \'stopped\';\n} | {\n    readonly kind: \'ignored\';\n    readonly reason: ScreenState[\'kind\'];\n};',
   },
   {
     name: 'EvalCase',
@@ -18523,7 +21452,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExclusiveInputOptions',
-    declaration: 'export interface ExclusiveInputOptions {\n    readonly drainTimeoutMs?: number | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+    declaration: 'export interface ExclusiveInputOptions {\n    readonly drainTimeoutMs?: number | undefined;\n    readonly reason?: ComputerTakeoverReason | undefined;\n    readonly autoReleaseAfterMs?: number | undefined;\n    readonly pinned?: boolean | undefined;\n    readonly onRelease?: ((release: ExclusiveInputRelease) => void) | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'ExclusiveInputRelease',
+    declaration: 'export interface ExclusiveInputRelease {\n    readonly token: EnvironmentInputLeaseToken;\n    readonly target: InputLeaseTarget;\n    readonly owner: string;\n    readonly reason: ComputerTakeoverReason;\n    readonly returnReason: ComputerTakeoverReturnReason;\n    readonly requestedAt: number;\n    readonly grantedAt: number;\n    readonly endedAt: number;\n    readonly durationMs: number;\n}',
   },
   {
     name: 'ExecRequest',
@@ -18552,6 +21485,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ExecutionSessions',
     declaration: 'export class ExecutionSessions extends DisposableOwner {\n    constructor(private readonly ctx: Context);\n    async isCoordinator(id: string): Promise<boolean>;\n    coordinator(request: Pick<ExecutionSessionRequest, \'actorId\' | \'projectId\' | \'taskId\' | \'cwd\' | \'label\'>): Promise<Agent>;\n    planner(projectId: string, actorId: string, plannerId: string): Promise<Agent>;\n    async planningAssignment(where: {\n        sessionId: string;\n    } | {\n        projectId: string;\n        actorId: string;\n    }): Promise<z.infer<typeof anchor> | undefined>;\n    async restore(sessionId: string): Promise<Agent>;\n    async continue(sessionId: string, message: UserMessage, prepare?: ExecutionSessionRequest[\'prepare\']): Promise<void>;\n    launch(request: ExecutionSessionRequest): Promise<string>;\n    async legacyExecution(sessionId: string, seqFrom: number): Promise<boolean>;\n    async list(actorId: string): Promise<ExecutionSession[]>;\n}',
+  },
+  {
+    name: 'ExecutionTargetHealth',
+    declaration: 'export type ExecutionTargetHealth = \'healthy\' | \'degraded\' | \'offline\';',
+  },
+  {
+    name: 'ExecutionTargetKind',
+    declaration: 'export type ExecutionTargetKind = \'host\' | \'container\' | \'ssh\';',
+  },
+  {
+    name: 'ExecutionTargetSummary',
+    declaration: 'export interface ExecutionTargetSummary {\n    readonly id: string;\n    readonly kind: ExecutionTargetKind;\n    readonly label: string;\n    readonly provider: string;\n    readonly active: boolean;\n    readonly state: string;\n    readonly health: ExecutionTargetHealth;\n    readonly latencyMs?: number | undefined;\n    readonly cpuPercent?: number | undefined;\n    readonly memoryMiB?: number | undefined;\n    readonly os?: string | undefined;\n}',
   },
   {
     name: 'ExpectedProperty',
@@ -18950,6 +21895,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FsWriteOutcome {\n    operation: \'create\' | \'update\';\n    version: FsVersion;\n    before: string | null;\n    after: string;\n}',
   },
   {
+    name: 'FullScreenSpeedSetting',
+    declaration: 'export type FullScreenSpeedSetting = \'deliberate\' | \'balanced\' | \'fast\';',
+  },
+  {
     name: 'GalaxyDatasetId',
     declaration: 'export type GalaxyDatasetId = Branded<\'GalaxyDatasetId\'>;',
   },
@@ -18980,6 +21929,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'GalaxyWorkflowResult',
     declaration: 'export interface GalaxyWorkflowResult {\n    readonly id: GalaxyWorkflowId;\n    readonly name: string;\n    readonly stepCount: number;\n    readonly annotation?: string | undefined;\n    readonly evidence: ScienceEvidenceSource;\n}',
+  },
+  {
+    name: 'GateEvaluateRequest',
+    declaration: 'export interface GateEvaluateRequest extends NotifySignal {\n    readonly resident: ResidentId;\n    readonly human: PrincipalId;\n    readonly audience?: NotificationAudience | undefined;\n    readonly agendaClass?: InterventionClass | undefined;\n    readonly title?: string | undefined;\n    readonly body?: string | undefined;\n    readonly deadline?: number | undefined;\n}',
+  },
+  {
+    name: 'GateEvaluateVerdict',
+    declaration: 'export interface GateEvaluateVerdict {\n    readonly action: \'deliver\' | \'digest\' | \'drop\';\n    readonly reason: DecisionReason;\n    readonly score: number;\n    readonly threshold: number;\n}',
   },
   {
     name: 'GatewayBar',
@@ -19035,7 +21992,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GenerateOptions',
-    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: RequestMessage[];\n    system?: string;\n    tools?: ToolSchema[];\n    toolHistory?: ToolHistory;\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\';\n}',
+    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: RequestMessage[];\n    system?: string;\n    jsonSchemaOutput?: LlmJsonSchemaOutput;\n    tools?: ToolSchema[];\n    toolHistory?: ToolHistory;\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\';\n}',
   },
   {
     name: 'GenericCallView',
@@ -19134,6 +22091,170 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type HardwareTargetClass = \'hardware-flash\' | \'virtual-routine\' | \'analysis-read\' | \'unclassified\';',
   },
   {
+    name: 'HarnessAcceptWinnerResult',
+    declaration: 'export interface HarnessAcceptWinnerResult {\n    readonly fanOutId: string;\n    readonly winnerRunId: string;\n    readonly mergedBranch?: string | undefined;\n    readonly disposedWorktrees: readonly string[];\n    readonly diff?: HarnessDiffSummary | undefined;\n}',
+  },
+  {
+    name: 'HarnessAdapterRunResult',
+    declaration: 'export interface HarnessAdapterRunResult {\n    readonly output: string;\n    readonly stopReason: \'completed\' | \'aborted\' | \'error\' | \'max-tokens\' | \'refusal\';\n    readonly diagnostic?: string | undefined;\n    readonly telemetry?: HarnessTelemetry | undefined;\n    readonly failoverEligible?: boolean | undefined;\n}',
+  },
+  {
+    name: 'HarnessApprovalDecision',
+    declaration: 'export type HarnessApprovalDecision = \'allow\' | \'deny\';',
+  },
+  {
+    name: 'HarnessAuthStatus',
+    declaration: 'export interface HarnessAuthStatus {\n    readonly ready: boolean;\n    readonly method: \'native\' | \'env\' | \'cli-session\' | \'none\';\n    readonly detail?: string | undefined;\n}',
+  },
+  {
+    name: 'HarnessBudgetSummary',
+    declaration: 'export interface HarnessBudgetSummary {\n    readonly totalInputTokens: number;\n    readonly totalOutputTokens: number;\n    readonly totalTokens: number;\n    readonly totalCostUsd: number;\n    readonly byHarness: Readonly<Record<string, HarnessTelemetry>>;\n}',
+  },
+  {
+    name: 'HarnessCancelResult',
+    declaration: 'export interface HarnessCancelResult {\n    readonly cancelled: boolean;\n}',
+  },
+  {
+    name: 'HarnessCapabilities',
+    declaration: 'export interface HarnessCapabilities {\n    readonly streaming: boolean;\n    readonly worktree: boolean;\n    readonly steer: boolean;\n    readonly approvalForwarding: boolean;\n    readonly mcp: boolean;\n    readonly structuredDiff: boolean;\n}',
+  },
+  {
+    name: 'HarnessCapabilityKey',
+    declaration: 'export type HarnessCapabilityKey = \'streaming\' | \'worktree\' | \'steer\' | \'approvalForwarding\' | \'mcp\' | \'structuredDiff\';',
+  },
+  {
+    name: 'HarnessCollaborationMode',
+    declaration: 'export type HarnessCollaborationMode = \'auto\' | \'compare\' | \'advisor\';',
+  },
+  {
+    name: 'HarnessDescriptor',
+    declaration: 'export interface HarnessDescriptor {\n    readonly id: string;\n    readonly family: HarnessFamily;\n    readonly displayName: string;\n    readonly description: string;\n    readonly protocol: HarnessProtocol;\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly providerName: string;\n    readonly custom: boolean;\n    readonly capabilities: HarnessCapabilities;\n    readonly health: HarnessHealthState;\n    readonly installed: boolean;\n    readonly resolvedBinary?: string | undefined;\n    readonly version?: string | undefined;\n    readonly auth: HarnessAuthStatus;\n    readonly latencyMs?: number | undefined;\n    readonly diagnostic?: string | undefined;\n    readonly lastProbedAt?: number | undefined;\n    readonly activeSlots: number;\n    readonly maxSlots: number;\n}',
+  },
+  {
+    name: 'HarnessDiffFile',
+    declaration: 'export interface HarnessDiffFile {\n    readonly path: string;\n    readonly insertions: number;\n    readonly deletions: number;\n    readonly status: \'added\' | \'modified\' | \'deleted\' | \'renamed\' | \'untracked\';\n}',
+  },
+  {
+    name: 'HarnessDiffSummary',
+    declaration: 'export interface HarnessDiffSummary {\n    readonly filesChanged: number;\n    readonly insertions: number;\n    readonly deletions: number;\n    readonly files: readonly HarnessDiffFile[];\n    readonly patch: string;\n    readonly branch?: string | undefined;\n    readonly baseCommit?: string | undefined;\n    readonly worktreePath?: string | undefined;\n}',
+  },
+  {
+    name: 'HarnessDispatchContext',
+    declaration: 'export interface HarnessDispatchContext {\n    readonly parent?: Agent | undefined;\n    readonly defaultCwd?: string | undefined;\n}',
+  },
+  {
+    name: 'HarnessDispatchRequest',
+    declaration: 'export interface HarnessDispatchRequest {\n    readonly prompt: string;\n    readonly label?: string | undefined;\n    readonly preferredHarness?: string | undefined;\n    readonly requiredCapabilities?: readonly HarnessCapabilityKey[] | undefined;\n    readonly priority?: HarnessRunPriority | undefined;\n    readonly isolateWorktree?: boolean | undefined;\n    readonly cwd?: string | undefined;\n    readonly allowFailover?: boolean | undefined;\n    readonly budgetUsd?: number | undefined;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly mode?: HarnessCollaborationMode | undefined;\n    readonly readOnly?: boolean | undefined;\n}',
+  },
+  {
+    name: 'HarnessExecutionAdapter',
+    declaration: 'export interface HarnessExecutionAdapter {\n    readonly harnessId: string;\n    readonly family?: HarnessFamily | undefined;\n    readonly capabilities?: Partial<HarnessCapabilities> | undefined;\n    readonly providerName?: string | undefined;\n    start(request: HarnessExecutionRequest): Promise<HarnessExecutionHandle>;\n}',
+  },
+  {
+    name: 'HarnessExecutionHandle',
+    declaration: 'export interface HarnessExecutionHandle {\n    readonly sessionId?: string | undefined;\n    readonly result: Promise<HarnessAdapterRunResult>;\n    steer?(message: string): Promise<boolean>;\n    pause?(): Promise<boolean>;\n    resume?(): Promise<boolean>;\n    interrupt(): void;\n    dispose(): Promise<void>;\n}',
+  },
+  {
+    name: 'HarnessExecutionRequest',
+    declaration: 'export interface HarnessExecutionRequest {\n    readonly runId: string;\n    readonly descriptor: HarnessDescriptor;\n    readonly prompt: string;\n    readonly label: string;\n    readonly cwd: string;\n    readonly signal: AbortSignal;\n    readonly parent?: Agent | undefined;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n    readonly onEvent: (event: HarnessRunEvent) => void;\n}',
+  },
+  {
+    name: 'HarnessFamily',
+    declaration: 'export type HarnessFamily = \'orsus\' | \'claude-code\' | \'codex\' | \'opencode\' | \'antigravity\' | \'gemini-cli\' | \'acp-custom\';',
+  },
+  {
+    name: 'HarnessFanOutGroup',
+    declaration: 'export interface HarnessFanOutGroup {\n    readonly fanOutId: string;\n    readonly prompt: string;\n    readonly label: string;\n    readonly createdAt: number;\n    readonly isolateWorktree: boolean;\n    readonly runIds: readonly string[];\n    readonly winnerRunId?: string | undefined;\n    readonly mergedAt?: number | undefined;\n    readonly status: \'running\' | \'ready-for-review\' | \'accepted\' | \'cancelled\';\n}',
+  },
+  {
+    name: 'HarnessFanOutRequest',
+    declaration: 'export interface HarnessFanOutRequest {\n    readonly prompt: string;\n    readonly label?: string | undefined;\n    readonly harnessIds: readonly string[];\n    readonly priority?: HarnessRunPriority | undefined;\n    readonly isolateWorktree?: boolean | undefined;\n    readonly cwd?: string | undefined;\n    readonly budgetUsd?: number | undefined;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly mode?: HarnessCollaborationMode | undefined;\n}',
+  },
+  {
+    name: 'HarnessFleetSnapshot',
+    declaration: 'export interface HarnessFleetSnapshot {\n    readonly harnesses: readonly HarnessDescriptor[];\n    readonly runs: readonly HarnessRunRecord[];\n    readonly fanOuts: readonly HarnessFanOutGroup[];\n    readonly budget: HarnessBudgetSummary;\n    readonly pendingApprovals?: readonly HarnessPendingApproval[] | undefined;\n    readonly defaultCwd?: string | undefined;\n    readonly workspaces?: readonly HarnessWorkspaceOption[] | undefined;\n}',
+  },
+  {
+    name: 'HarnessHealthState',
+    declaration: 'export type HarnessHealthState = \'ready\' | \'unauthenticated\' | \'missing\' | \'degraded\';',
+  },
+  {
+    name: 'HarnessPauseResult',
+    declaration: 'export interface HarnessPauseResult {\n    readonly paused: boolean;\n}',
+  },
+  {
+    name: 'HarnessPendingApproval',
+    declaration: 'export interface HarnessPendingApproval {\n    readonly approvalId: string;\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly toolName: string;\n    readonly kind?: string | undefined;\n    readonly riskLevel: \'low\' | \'medium\' | \'high\';\n    readonly reason: string;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'HarnessPermissionMode',
+    declaration: 'export type HarnessPermissionMode = \'ask\' | \'auto\' | \'full\';',
+  },
+  {
+    name: 'HarnessProbeOptions',
+    declaration: 'export interface HarnessProbeOptions {\n    readonly force?: boolean | undefined;\n}',
+  },
+  {
+    name: 'HarnessProbeRequest',
+    declaration: 'export interface HarnessProbeRequest {\n    readonly harnessId?: string | undefined;\n    readonly force?: boolean | undefined;\n}',
+  },
+  {
+    name: 'HarnessProtocol',
+    declaration: 'export type HarnessProtocol = \'native\' | \'claude-sdk\' | \'codex-app-server\' | \'acp\' | \'cli\';',
+  },
+  {
+    name: 'HarnessRemoveResult',
+    declaration: 'export interface HarnessRemoveResult {\n    readonly removed: boolean;\n}',
+  },
+  {
+    name: 'HarnessResolveApprovalResult',
+    declaration: 'export interface HarnessResolveApprovalResult {\n    readonly resolved: boolean;\n}',
+  },
+  {
+    name: 'HarnessRunEvent',
+    declaration: 'export type HarnessRunEvent = {\n    readonly kind: \'output-chunk\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly text: string;\n} | {\n    readonly kind: \'tool-call\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly toolName: string;\n    readonly callId?: string | undefined;\n    readonly status: \'started\' | \'completed\' | \'denied\' | \'failed\';\n    readonly summary?: string | undefined;\n} | {\n    readonly kind: \'approval\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly toolName: string;\n    readonly decision: \'allowed\' | \'denied\' | \'cancelled\';\n    readonly mode: string;\n} | {\n    readonly kind: \'telemetry\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly telemetry: HarnessTelemetry;\n} | {\n    readonly kind: \'diff\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly diff: HarnessDiffSummary;\n} | {\n    readonly kind: \'status\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly status: HarnessRunStatus;\n    readonly reason?: string | undefined;\n} | {\n    readonly kind: \'steer\';\n    readonly runId: string;\n    readonly harnessId: string;\n    readonly timestamp: number;\n    readonly message: string;\n};',
+  },
+  {
+    name: 'HarnessRunListFilter',
+    declaration: 'export interface HarnessRunListFilter {\n    readonly harnessId?: string | undefined;\n    readonly fanOutId?: string | undefined;\n    readonly status?: HarnessRunStatus | undefined;\n}',
+  },
+  {
+    name: 'HarnessRunPriority',
+    declaration: 'export type HarnessRunPriority = \'urgent\' | \'high\' | \'normal\' | \'low\';',
+  },
+  {
+    name: 'HarnessRunRecord',
+    declaration: 'export interface HarnessRunRecord {\n    readonly runId: string;\n    readonly fanOutId?: string | undefined;\n    readonly harnessId: string;\n    readonly family: HarnessFamily;\n    readonly providerName: string;\n    readonly label: string;\n    readonly prompt: string;\n    readonly priority: HarnessRunPriority;\n    readonly status: HarnessRunStatus;\n    readonly createdAt: number;\n    readonly startedAt?: number | undefined;\n    readonly endedAt?: number | undefined;\n    readonly cwd: string;\n    readonly worktreePath?: string | undefined;\n    readonly worktreeBranch?: string | undefined;\n    readonly baseCommit?: string | undefined;\n    readonly repositoryRoot?: string | undefined;\n    readonly outputPreview: string;\n    readonly output: string;\n    readonly telemetry: HarnessTelemetry;\n    readonly diff?: HarnessDiffSummary | undefined;\n    readonly diagnostic?: string | undefined;\n    readonly failoverFrom?: string | undefined;\n    readonly steeredCount: number;\n    readonly paused: boolean;\n    readonly permissionMode?: HarnessPermissionMode | undefined;\n    readonly toolCalls?: readonly HarnessRunToolCallRecord[] | undefined;\n    readonly worktreeResolution?: \'accepted\' | \'discarded\' | undefined;\n    readonly sessionId?: string | undefined;\n    readonly mode?: HarnessCollaborationMode | undefined;\n    readonly workspaceLabel?: string | undefined;\n}',
+  },
+  {
+    name: 'HarnessRunStatus',
+    declaration: 'export type HarnessRunStatus = \'queued\' | \'running\' | \'paused\' | \'completed\' | \'failed\' | \'cancelled\';',
+  },
+  {
+    name: 'HarnessRunToolCallRecord',
+    declaration: 'export interface HarnessRunToolCallRecord {\n    readonly toolName: string;\n    readonly callId?: string | undefined;\n    readonly status: \'started\' | \'completed\' | \'denied\' | \'failed\';\n    readonly summary?: string | undefined;\n    readonly timestamp: number;\n}',
+  },
+  {
+    name: 'HarnessRunWorktreeActionResult',
+    declaration: 'export interface HarnessRunWorktreeActionResult {\n    readonly runId: string;\n    readonly action: \'accepted\' | \'discarded\' | \'blocked\';\n    readonly mergedBranch?: string | undefined;\n    readonly retainedBranch?: string | undefined;\n    readonly blockedReason?: string | undefined;\n    readonly disposedWorktree?: string | undefined;\n    readonly diff?: HarnessDiffSummary | undefined;\n}',
+  },
+  {
+    name: 'HarnessSteerResult',
+    declaration: 'export interface HarnessSteerResult {\n    readonly accepted: boolean;\n}',
+  },
+  {
+    name: 'HarnessTelemetry',
+    declaration: 'export interface HarnessTelemetry {\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly totalTokens: number;\n    readonly costUsd: number;\n    readonly durationMs?: number | undefined;\n}',
+  },
+  {
+    name: 'HarnessWorkspaceOption',
+    declaration: 'export interface HarnessWorkspaceOption {\n    readonly id: string;\n    readonly label: string;\n    readonly cwd: string;\n    readonly isGitRepo?: boolean | undefined;\n    readonly defaultBranch?: string | undefined;\n}',
+  },
+  {
+    name: 'HeartbeatCycleScratchpadSnapshot',
+    declaration: 'export interface HeartbeatCycleScratchpadSnapshot {\n    readonly id: string;\n    readonly tickId: HeartbeatTickId;\n    readonly residentId: ResidentId;\n    readonly startedAt: number;\n    readonly closedAt?: number | undefined;\n    readonly isolated: true;\n    readonly closed: boolean;\n    readonly outcome?: TickOutcome | undefined;\n    readonly entries: readonly ScratchpadEntry[];\n}',
+  },
+  {
     name: 'HeartbeatSpec',
     declaration: 'export interface HeartbeatSpec {\n    readonly intervalMinutes: number;\n    readonly jitterMinutes: number;\n    readonly timeZone: string;\n    readonly activeHours?: HeartbeatWindow | undefined;\n    readonly quietHours: readonly HeartbeatWindow[];\n    readonly checklist: readonly string[];\n    readonly idleBudgetShare: number;\n}',
   },
@@ -19222,6 +22343,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n    scopeUnaryPeer(endpoints: readonly string[], resolve: ConnectionUnaryPeerResolver): () => Promise<void>;\n    scopeStandaloneUnaryPeer(endpoints: readonly string[], resolve: ConnectionStandaloneUnaryResolver): () => Promise<void>;\n}',
   },
   {
+    name: 'HostDesktopStatusCode',
+    declaration: 'export type HostDesktopStatusCode = \'HOST_SCREEN_READY\' | \'HOST_SCREEN_UNAVAILABLE\' | \'HOST_SCREEN_PERMISSION_REQUIRED\';',
+  },
+  {
+    name: 'HostScreenCapabilities',
+    declaration: 'export interface HostScreenCapabilities {\n    readonly platform: HostScreenPlatform;\n    readonly fullDisplay: boolean;\n    readonly supportsCaptureExclusion: boolean;\n    readonly supportsSyntheticEventTagging: boolean;\n    readonly supportsPersonInputMonitor: boolean;\n    readonly supportsSecureFieldDetection: boolean;\n    readonly supportsNativeCrop: boolean;\n    readonly supportedTiers: readonly (1 | 2 | 3)[];\n}',
+  },
+  {
+    name: 'HostScreenImageFormat',
+    declaration: 'export type HostScreenImageFormat = (typeof HOST_SCREEN_IMAGE_FORMATS)[number];',
+  },
+  {
+    name: 'HostScreenImageMimeType',
+    declaration: 'export type HostScreenImageMimeType = \'image/webp\' | \'image/jpeg\' | \'image/png\';',
+  },
+  {
+    name: 'HostScreenPermissions',
+    declaration: 'export interface HostScreenPermissions {\n    readonly screenRecording: boolean;\n    readonly accessibility: boolean;\n    readonly listenEvent: boolean;\n    readonly sessionLocked: boolean | null;\n}',
+  },
+  {
+    name: 'HostScreenPlatform',
+    declaration: 'export type HostScreenPlatform = \'macos\' | \'windows\' | \'linux\' | \'fake\';',
+  },
+  {
+    name: 'HostScreenTargetInspection',
+    declaration: 'export interface HostScreenTargetInspection {\n    readonly app: CuaAppIdentity;\n    readonly role?: string | undefined;\n    readonly subrole?: string | undefined;\n    readonly title?: string | undefined;\n    readonly identifier?: string | undefined;\n    readonly bounds?: DisplayBounds | undefined;\n    readonly isSecureField: boolean;\n}',
+  },
+  {
     name: 'HostSecretProtectionStatus',
     declaration: 'export type HostSecretProtectionStatus = \'enforced\' | \'absent\';',
   },
@@ -19247,7 +22396,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'HumanInboxItem',
-    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly spaceId?: string | undefined;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly continuation?: InboxContinuation | undefined;\n}',
+    declaration: 'export interface HumanInboxItem {\n    readonly id: InboxItemId;\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis: InboxBasis;\n    readonly section: string;\n    readonly spaceId?: string | undefined;\n    readonly deferredFor?: readonly PrincipalId[] | undefined;\n    readonly snoozedFor?: readonly {\n        readonly principal: PrincipalId;\n        readonly until: number;\n    }[] | undefined;\n    readonly completion?: number | undefined;\n    readonly state: InboxItemState;\n    readonly createdAt: number;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly readBy?: readonly PrincipalId[] | undefined;\n    readonly decision?: InboxDecisionRecord | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly continuation?: InboxContinuation | undefined;\n    readonly computerAct?: ComputerActApprovalPayload | undefined;\n}',
   },
   {
     name: 'I18nParam',
@@ -19286,8 +22435,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type IacRuleId = \'iac/destructive-replace\' | \'iac/resource-delete\' | \'iac/wide-open-ingress\' | \'iac/iam-wildcard\' | \'iac/missing-encryption\' | \'iac/missing-tags\';',
   },
   {
+    name: 'IcebreakerCard',
+    declaration: 'export interface IcebreakerCard {\n    readonly id: string;\n    readonly createdAt: number;\n    readonly title: string;\n    readonly summary: string;\n    readonly highlights: readonly string[];\n    readonly suggestedActions: readonly string[];\n    readonly sourceNoteIds: readonly string[];\n    readonly sourceThoughtIds: readonly string[];\n}',
+  },
+  {
+    name: 'IcebreakerSynthesizer',
+    declaration: 'export type IcebreakerSynthesizer = (input: {\n    readonly notes: readonly DreamNote[];\n    readonly thoughts: readonly ReservoirThoughtPreview[];\n    readonly highlights: readonly string[];\n}) => Promise<{\n    readonly title: string;\n    readonly summary: string;\n    readonly highlights?: readonly string[] | undefined;\n    readonly suggestedActions?: readonly string[] | undefined;\n} | undefined>;',
+  },
+  {
     name: 'IdleBudgetStatus',
     declaration: 'export interface IdleBudgetStatus {\n    readonly allowanceUsd?: number | undefined;\n    readonly allowanceTokens?: number | undefined;\n    readonly spentUsd: number;\n    readonly spentTokens: number;\n    readonly bounded: boolean;\n    readonly exhausted: boolean;\n    readonly day: string;\n}',
+  },
+  {
+    name: 'IdleSleepTimeoutSetting',
+    declaration: 'export type IdleSleepTimeoutSetting = \'5m\' | \'15m\' | \'1h\' | \'never\';',
   },
   {
     name: 'IfcDocument',
@@ -19451,7 +22612,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InboxContinuation',
-    declaration: 'export interface InboxContinuation {\n    readonly activationId: InboxActivationId;\n    readonly argumentsHash: string;\n    readonly validUntil?: number | undefined;\n    readonly consumedAt?: number | undefined;\n}',
+    declaration: 'export interface InboxContinuation {\n    readonly activationId: InboxActivationId;\n    readonly argumentsHash: string;\n    readonly toolDigest?: string | undefined;\n    readonly validUntil?: number | undefined;\n    readonly consumedAt?: number | undefined;\n}',
   },
   {
     name: 'InboxDecision',
@@ -19472,6 +22633,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InboxItemId',
     declaration: 'export type InboxItemId = Branded<\'InboxItemId\'>;',
+  },
+  {
+    name: 'InboxItemKind',
+    declaration: 'export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];',
   },
   {
     name: 'InboxItemState',
@@ -19510,6 +22675,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface InboxReviewBridge {\n    readonly spaceId: string;\n    readonly taskId: string;\n    readonly attemptId?: string | undefined;\n    readonly sessionId?: SessionId | undefined;\n}',
   },
   {
+    name: 'InboxRisk',
+    declaration: 'export interface InboxRisk {\n    readonly level: (typeof INBOX_RISK_LEVELS)[number];\n    readonly sandboxMode: InboxRiskMode;\n    readonly note: string;\n}',
+  },
+  {
+    name: 'InboxRiskMode',
+    declaration: 'export type InboxRiskMode = (typeof INBOX_RISK_MODES)[number];',
+  },
+  {
     name: 'InboxToolCall',
     declaration: 'export interface InboxToolCall {\n    readonly sessionId: SessionId;\n    readonly callId?: ToolCallId | undefined;\n    readonly toolName: string;\n    readonly pluginId?: string | undefined;\n    readonly arguments?: string | undefined;\n    readonly freshApproval?: boolean | undefined;\n}',
   },
@@ -19534,6 +22707,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type InferArgs<S> = InferProperties<S, [\n]>;',
   },
   {
+    name: 'InFlightInputInfo',
+    declaration: 'export interface InFlightInputInfo {\n    readonly action: string;\n    readonly tier: 1 | 2 | 3;\n    readonly label?: string;\n    readonly dispatchedAt: number;\n}',
+  },
+  {
     name: 'InjectReceipt',
     declaration: 'export interface InjectReceipt {\n    readonly injected: boolean;\n    readonly skipped?: \'empty\' | \'unchanged\';\n    readonly items: readonly FactId[];\n    readonly text?: string;\n}',
   },
@@ -19544,6 +22721,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InjectTarget',
     declaration: 'export type InjectTarget = Pick<Agent, \'inject\' | \'session\'>;',
+  },
+  {
+    name: 'InputLeaseTarget',
+    declaration: 'export type InputLeaseTarget = {\n    readonly kind: \'host\';\n    readonly displayId?: string | undefined;\n} | {\n    readonly kind: \'environment\';\n    readonly environmentId: EnvironmentId;\n} | {\n    readonly kind: \'tab\';\n    readonly tabId: string;\n};',
   },
   {
     name: 'InputTrust',
@@ -19595,7 +22776,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InstallRequest',
-    declaration: 'export interface InstallRequest {\n    readonly entry: CapabilityEntry;\n    readonly scope: CapabilityScope;\n    readonly agent: Agent;\n}',
+    declaration: 'export interface InstallRequest {\n    readonly entry: CapabilityEntry;\n    readonly scope: CapabilityScope;\n    readonly agent: Agent;\n    readonly approver?: {\n        readonly kind: \'human\';\n        readonly id: string;\n    };\n}',
   },
   {
     name: 'InstallSpecKind',
@@ -19624,6 +22805,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'InterruptionFinding',
     declaration: 'export interface InterruptionFinding extends FindingBase {\n    readonly grader: \'interruption\';\n    readonly title: string;\n    readonly verdict: FeedbackVerdict;\n}',
+  },
+  {
+    name: 'InterruptReadiness',
+    declaration: 'export interface InterruptReadiness {\n    readonly allowed: boolean;\n    readonly reason?: string | undefined;\n    readonly presence: PresenceSnapshot;\n    readonly withinActiveHours: boolean;\n    readonly busy: boolean;\n    readonly busyReasons: readonly string[];\n}',
   },
   {
     name: 'IntervalSchedule',
@@ -19679,7 +22864,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'IssuerProviderId',
-    declaration: 'export type IssuerProviderId = \'github\' | \'codeberg\' | \'spotify\' | \'vimeo\' | \'google\' | \'jira\' | \'slack\' | \'microsoft\' | \'zoho\' | \'notion\' | \'linear\' | \'asana\' | \'bluesky\' | \'tumblr\' | \'disqus\' | \'stocktwits\' | \'roboflow\' | \'blockworks\' | \'clickup\' | \'feishu\' | \'ebay\' | \'wordpress\' | \'eventbrite\' | \'confluence\' | \'producthunt\' | \'discord\' | \'aliexpress\' | \'vk\' | \'nextdoor\' | \'soundcloud\' | \'myanimelist\' | \'deviantart\' | \'nexusmods\' | \'outlook\' | \'pleroma\' | \'plurk\' | \'kugou\';',
+    declaration: 'export type IssuerProviderId = (typeof ISSUER_PROVIDER_IDS)[number];',
   },
   {
     name: 'JobAppendOptions',
@@ -19786,10 +22971,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface JobSpec {\n    kind: JobKind;\n    label: string;\n    owner?: SessionId;\n    toolCall?: JobToolCall;\n    outputLimitBytes?: number;\n    output?: readonly JobOutputSource[];\n    run(job: JobHandle): JobHooks;\n}',
   },
   {
-    name: 'JobStatus',
-    declaration: 'export type JobStatus = \'running\' | \'stopping\' | \'completed\' | \'killed\' | \'failed\';',
-  },
-  {
     name: 'JobToolCall',
     declaration: 'export interface JobToolCall {\n    readonly callId: SessionEventMap[\'tool/call\'][\'callId\'];\n    readonly rootCallId: SessionEventMap[\'tool/call\'][\'callId\'];\n}',
   },
@@ -19804,18 +22985,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'JsonLdValue',
     declaration: 'export type JsonLdValue = string | number | boolean | null | readonly JsonLdValue[] | JsonLdNode;',
-  },
-  {
-    name: 'JsonSchemaNode',
-    declaration: 'export interface JsonSchemaNode {\n    type?: JsonSchemaType;\n    oneOf?: JsonSchemaNode[];\n    properties?: Record<string, JsonSchemaNode>;\n    required?: string[];\n    additionalProperties?: boolean;\n    items?: JsonSchemaNode;\n    enum?: JsonSchemaScalar[];\n    const?: JsonSchemaScalar;\n    description?: string;\n    title?: string;\n    default?: JsonValue;\n    examples?: JsonValue;\n}',
-  },
-  {
-    name: 'JsonSchemaScalar',
-    declaration: 'export type JsonSchemaScalar = string | number | boolean | null;',
-  },
-  {
-    name: 'JsonSchemaType',
-    declaration: 'export type JsonSchemaType = \'object\' | \'array\' | \'string\' | \'number\' | \'integer\' | \'boolean\' | \'null\';',
   },
   {
     name: 'JudgePort',
@@ -19887,7 +23056,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KnowledgeAnswer',
-    declaration: 'export interface KnowledgeAnswer {\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n    readonly sessionSearchDisabled?: true;\n}',
+    declaration: 'export interface KnowledgeAnswer {\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly threadId: string;\n    readonly question: string;\n    readonly answer: string;\n    readonly citations: readonly KnowledgeCitation[];\n    readonly sessionSearchDisabled?: true | undefined;\n}',
   },
   {
     name: 'KnowledgeAskRequest',
@@ -19895,7 +23064,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KnowledgeCitation',
-    declaration: 'export type KnowledgeCitation = {\n    readonly kind: \'page\';\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly title?: string;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'session\';\n    readonly sessionId: string;\n    readonly seq: number;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'fact\';\n    readonly factId: string;\n    readonly excerpt: string;\n};',
+    declaration: 'export type KnowledgeCitation = {\n    readonly kind: \'page\';\n    readonly pageId: string;\n    readonly revisionId: string;\n    readonly title?: string | undefined;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'session\';\n    readonly sessionId: string;\n    readonly seq: number;\n    readonly excerpt: string;\n} | {\n    readonly kind: \'fact\';\n    readonly factId: string;\n    readonly excerpt: string;\n};',
   },
   {
     name: 'KnowledgePublicationLanguage',
@@ -19903,7 +23072,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'KnowledgeTaskRequest',
-    declaration: 'export interface KnowledgeTaskRequest extends KnowledgeThreadRequest {\n    readonly language?: KnowledgePublicationLanguage;\n}',
+    declaration: 'export interface KnowledgeTaskRequest extends KnowledgeThreadRequest {\n    readonly language?: KnowledgePublicationLanguage | undefined;\n}',
   },
   {
     name: 'KnowledgeThreadRequest',
@@ -19946,6 +23115,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
   },
   {
+    name: 'L0ExecutionResult',
+    declaration: 'export type L0ExecutionResult = {\n    readonly handled: true;\n    readonly detail?: string | undefined;\n    readonly stateChanged?: boolean | undefined;\n    readonly stateHash?: string | undefined;\n} | {\n    readonly handled: false;\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'L0ProtocolAdapter',
+    declaration: 'export interface L0ProtocolAdapter {\n    readonly name: string;\n    canHandle(request: RouterActionRequest): boolean;\n    execute(request: RouterActionRequest, signal?: AbortSignal): Promise<L0ExecutionResult>;\n}',
+  },
+  {
+    name: 'L1AccessibilityAdapter',
+    declaration: 'export interface L1AccessibilityAdapter {\n    getTree(signal?: AbortSignal): Promise<readonly CompressedUiNode[]>;\n    clickNode(node: CompressedUiNode, signal?: AbortSignal): Promise<void>;\n    setValue(node: CompressedUiNode, value: string, signal?: AbortSignal): Promise<void>;\n    hoverNode?(node: CompressedUiNode, signal?: AbortSignal): Promise<void>;\n    pressKey?(key: string, signal?: AbortSignal): Promise<void>;\n    typeText?(text: string, signal?: AbortSignal): Promise<void>;\n}',
+  },
+  {
+    name: 'L2ExecutionResult',
+    declaration: 'export type L2ExecutionResult = {\n    readonly handled: true;\n    readonly coords: readonly [\n        number,\n        number\n    ];\n    readonly markId?: number | undefined;\n    readonly detail?: string | undefined;\n} | {\n    readonly handled: false;\n    readonly reason: string;\n};',
+  },
+  {
+    name: 'L2VisualAdapter',
+    declaration: 'export interface L2VisualAdapter {\n    groundAndExecute(request: RouterActionRequest, marks: readonly SetOfMarkBox[], signal?: AbortSignal): Promise<L2ExecutionResult>;\n}',
+  },
+  {
     name: 'LatencyAnomaly',
     declaration: 'export interface LatencyAnomaly {\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly durationMs: number;\n    readonly selfTimeMs: number;\n    readonly baselineMedianMs?: number | undefined;\n    readonly ratio?: number | undefined;\n    readonly thresholdMs: number;\n}',
   },
@@ -19956,6 +23145,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LatexLogArtifact',
     declaration: 'export type LatexLogArtifact = z.infer<typeof latexLogSchema>;',
+  },
+  {
+    name: 'LayeredMemoryCompileRequest',
+    declaration: 'export interface LayeredMemoryCompileRequest extends CanonicalMemoryScopeInput {\n    readonly query: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly limit?: number | undefined;\n    readonly tokenBudget?: number | undefined;\n    readonly minTrust?: Trust | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly includeProcedures?: boolean | undefined;\n    readonly clientId?: string | undefined;\n}',
   },
   {
     name: 'LearningCycleId',
@@ -20098,6 +23291,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LlmImageRequestPricing {\n    priceImages(images: readonly ImageBlock[]): readonly LlmImageRequestPrice[];\n}',
   },
   {
+    name: 'LlmJsonSchemaOutput',
+    declaration: 'export interface LlmJsonSchemaOutput {\n    readonly name: string;\n    readonly schema: Readonly<Record<string, unknown>>;\n}',
+  },
+  {
     name: 'LlmModelContext',
     declaration: 'export interface LlmModelContext {\n    contextWindow: number;\n}',
   },
@@ -20135,7 +23332,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmResolvedModelInfo',
-    declaration: 'export interface LlmResolvedModelInfo extends LlmModelInfo {\n    context?: LlmModelContext;\n    defaultMaxTokens?: number;\n    reasoning?: LlmModelReasoningInfo;\n    systemPromptUpdate?: SystemPromptUpdate;\n    toolUpdate?: ToolUpdate;\n}',
+    declaration: 'export interface LlmResolvedModelInfo extends LlmModelInfo {\n    context?: LlmModelContext;\n    defaultMaxTokens?: number;\n    reasoning?: LlmModelReasoningInfo;\n    systemPromptUpdate?: SystemPromptUpdate;\n    supportsJsonSchemaOutput?: true;\n    toolUpdate?: ToolUpdate;\n}',
   },
   {
     name: 'LlmRouteUser',
@@ -20156,6 +23353,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LocalizedMessage',
     declaration: 'export interface LocalizedMessage {\n    readonly en: string;\n    readonly zh: string;\n}',
+  },
+  {
+    name: 'LocalizedRiskReason',
+    declaration: 'export interface LocalizedRiskReason {\n    readonly [locale: string]: string;\n    readonly en: string;\n    readonly zh: string;\n    readonly \'zh-CN\': string;\n}',
   },
   {
     name: 'LocalizedText',
@@ -20403,7 +23604,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MarketListingEntry',
-    declaration: 'export interface MarketListingEntry extends Omit<MarketPlugin, \'versions\'> {\n    readonly versions: readonly MarketListingVersion[];\n    readonly defaultVersion?: string;\n    readonly installation: MarketInstallation;\n}',
+    declaration: 'export interface MarketListingEntry extends Omit<MarketPlugin, \'versions\'> {\n    readonly versions: readonly MarketListingVersion[];\n    readonly defaultVersion?: string;\n    readonly installation: MarketInstallation;\n    readonly kind?: MarketExtensionKind;\n}',
   },
   {
     name: 'MarketListingVersion',
@@ -20574,6 +23775,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpTestView = {\n    readonly ok: true;\n    readonly tools: readonly {\n        readonly name: string;\n        readonly description?: string | undefined;\n    }[];\n    readonly protocolEra: string;\n    readonly durationMs: number;\n} | {\n    readonly ok: false;\n    readonly error: string;\n    readonly durationMs: number;\n};',
   },
   {
+    name: 'McpToolAdvisoryHints',
+    declaration: 'export interface McpToolAdvisoryHints {\n    readonly title?: string;\n    readonly readOnlyHint?: boolean;\n    readonly destructiveHint?: boolean;\n    readonly idempotentHint?: boolean;\n    readonly openWorldHint?: boolean;\n}',
+  },
+  {
     name: 'MeasureConfig',
     declaration: 'export interface MeasureConfig {\n    perfCommand: string[];\n    cgroupMemoryPeakPath: string;\n    timeCommand: string[];\n    repetitions: number;\n    instructionToleranceRatio: number;\n    rssToleranceRatio: number;\n    instructionWeight: number;\n    rssWeight: number;\n    wallClockWeight: number;\n}',
   },
@@ -20682,8 +23887,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type MemoryActor = {\n    readonly kind: \'human\';\n    readonly principal: string;\n} | {\n    readonly kind: \'agent\';\n    readonly resident: ResidentId;\n} | {\n    readonly kind: \'system\';\n    readonly job: MemorySystemJob;\n};',
   },
   {
+    name: 'MemoryBackfillOptions',
+    declaration: 'export interface MemoryBackfillOptions {\n    readonly force?: boolean | undefined;\n    readonly sources?: AsyncIterable<MemoryWorkspaceSource> | undefined;\n    readonly authorize?: (() => void) | undefined;\n    readonly signal?: AbortSignal | undefined;\n    readonly spaceId?: string | undefined;\n    readonly principalId?: string | undefined;\n    readonly maxItemsPerSource?: number | undefined;\n}',
+  },
+  {
+    name: 'MemoryBackfillResult',
+    declaration: 'export interface MemoryBackfillResult {\n    readonly processedSources: number;\n    readonly ingestedSources?: number | undefined;\n    readonly skippedSources?: number | undefined;\n    readonly ingestedFacts: number;\n    readonly ingestedEdges: number;\n    readonly ingestedEpisodes: number;\n    readonly updatedEntities: number;\n    readonly skippedWatermarks: number;\n}',
+  },
+  {
+    name: 'MemoryBatchAction',
+    declaration: 'export type MemoryBatchAction = \'pause\' | \'resume\' | \'pin\' | \'unpin\' | \'forget\' | \'restore\' | \'verify\';',
+  },
+  {
+    name: 'MemoryBatchResult',
+    declaration: 'export interface MemoryBatchResult {\n    readonly succeeded: readonly FactId[];\n    readonly failed: readonly {\n        readonly factId: FactId;\n        readonly reason: string;\n    }[];\n}',
+  },
+  {
     name: 'MemoryBundle',
-    declaration: 'export interface MemoryBundle {\n    readonly facts: readonly MemoryItem[];\n    readonly episodes: readonly MemoryEpisodeItem[];\n    readonly contradictions: readonly MemoryContradiction[];\n    readonly trustFloor: Trust;\n    readonly tokens: number;\n    readonly omitted: number;\n}',
+    declaration: 'export interface MemoryBundle {\n    readonly facts: readonly MemoryItem[];\n    readonly episodes: readonly MemoryEpisodeItem[];\n    readonly procedures?: readonly MemoryProcedureItem[] | undefined;\n    readonly contradictions: readonly MemoryContradiction[];\n    readonly trustFloor: Trust;\n    readonly tokens: number;\n    readonly omitted: number;\n    readonly renderedContext?: string | undefined;\n    readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined;\n    readonly readerReceipt?: MemoryReaderReceipt | undefined;\n    readonly unresolvedGaps?: readonly string[] | undefined;\n    readonly trace?: RetrievalTrace | undefined;\n}',
+  },
+  {
+    name: 'MemoryClientAcl',
+    declaration: 'export interface MemoryClientAcl {\n    readonly clientId: string;\n    readonly paused: boolean;\n    readonly canRead: boolean;\n    readonly canWrite: boolean;\n    readonly allowedLayers?: readonly MemoryScopeLayer[] | undefined;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'MemoryClientAclUpdate',
+    declaration: 'export interface MemoryClientAclUpdate {\n    readonly paused?: boolean | undefined;\n    readonly canRead?: boolean | undefined;\n    readonly canWrite?: boolean | undefined;\n    readonly allowedLayers?: readonly MemoryScopeLayer[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryClientAnalytics',
+    declaration: 'export interface MemoryClientAnalytics {\n    readonly clientId: string;\n    readonly totalEvents: number;\n    readonly adds: number;\n    readonly updates: number;\n    readonly deletes: number;\n    readonly noops: number;\n    readonly pauses: number;\n    readonly recalls: number;\n    readonly lastActivityAt: string;\n}',
+  },
+  {
+    name: 'MemoryCommunity',
+    declaration: 'export interface MemoryCommunity {\n    readonly id: string;\n    readonly label: string;\n    readonly summary: string;\n    readonly colorIndex: number;\n    readonly memberEntities: readonly string[];\n    readonly factCount: number;\n    readonly activeEdgeCount: number;\n}',
   },
   {
     name: 'MemoryConfirmation',
@@ -20702,28 +23939,488 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MemoryContradiction {\n    readonly entity: string;\n    readonly predicate: string;\n    readonly preferred: FactId;\n    readonly facts: readonly [\n        FactId,\n        FactId,\n        ...FactId[]\n    ];\n}',
   },
   {
+    name: 'MemoryEdge',
+    declaration: 'export interface MemoryEdge {\n    readonly id: MemoryEdgeId;\n    readonly scope: MemoryScope;\n    readonly sourceEntity: string;\n    readonly relation: string;\n    readonly targetEntity: string;\n    readonly factId?: FactId | undefined;\n    readonly weight: number;\n    readonly multiValued?: boolean | undefined;\n    readonly validFrom: Date;\n    readonly validTo?: Date | undefined;\n    readonly recordedAt: Date;\n    readonly invalidatedAt?: Date | undefined;\n    readonly invalidationRecordedAt?: Date | undefined;\n    readonly supersededByEdgeId?: MemoryEdgeId | undefined;\n}',
+  },
+  {
+    name: 'MemoryEdgeId',
+    declaration: 'export type MemoryEdgeId = Branded<\'MemoryEdgeId\'>;',
+  },
+  {
+    name: 'MemoryEdgeQuery',
+    declaration: 'export interface MemoryEdgeQuery {\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly entity?: string | undefined;\n    readonly includeInvalidated?: boolean | undefined;\n    readonly asOf?: Date | string | undefined;\n    readonly recordedBy?: Date | string | undefined;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MemoryEdgeWrite',
+    declaration: 'export interface MemoryEdgeWrite {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly sourceEntity: string;\n    readonly relation: string;\n    readonly targetEntity: string;\n    readonly factId?: FactId | undefined;\n    readonly weight?: number | undefined;\n    readonly multiValued?: boolean | undefined;\n    readonly validFrom: Date;\n    readonly validTo?: Date | undefined;\n}',
+  },
+  {
+    name: 'MemoryEntityAlias',
+    declaration: 'export interface MemoryEntityAlias {\n    readonly scopeId: string;\n    readonly alias: string;\n    readonly canonicalName: string;\n    readonly createdAt: string;\n}',
+  },
+  {
+    name: 'MemoryEntitySummary',
+    declaration: 'export interface MemoryEntitySummary {\n    readonly scopeId: string;\n    readonly entityName: string;\n    readonly entityType: string;\n    readonly summary: string;\n    readonly mentionCount: number;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'MemoryEntitySummaryPatch',
+    declaration: 'export interface MemoryEntitySummaryPatch {\n    readonly entityType?: string | undefined;\n    readonly summary?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryEntitySummaryQuery',
+    declaration: 'export interface MemoryEntitySummaryQuery {\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly scopeIds?: readonly string[] | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
     name: 'MemoryEpisode',
-    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n    readonly trust?: Trust;\n}',
+    declaration: 'export interface MemoryEpisode {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly commitments: readonly EpisodeCommitment[];\n    readonly trust?: Trust | undefined;\n}',
   },
   {
     name: 'MemoryEpisodeItem',
     declaration: 'export interface MemoryEpisodeItem {\n    readonly id: EpisodeId;\n    readonly session: SessionId;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly trust: Trust;\n    readonly recordedAt: Date;\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
   },
   {
+    name: 'MemoryEpisodeQuery',
+    declaration: 'export interface MemoryEpisodeQuery {\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MemoryEpistemicStatus',
+    declaration: 'export type MemoryEpistemicStatus = \'hypothesis\' | \'supported\' | \'disputed\' | \'superseded\' | \'invalidated\';',
+  },
+  {
+    name: 'MemoryExplorerBackfillRequest',
+    declaration: 'export interface MemoryExplorerBackfillRequest {\n    readonly force?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerBackfillResult',
+    declaration: 'export interface MemoryExplorerBackfillResult {\n    readonly processedSources: number;\n    readonly ingestedSources?: number | undefined;\n    readonly skippedSources?: number | undefined;\n    readonly ingestedFacts: number;\n    readonly ingestedEdges: number;\n    readonly ingestedEpisodes: number;\n    readonly updatedEntities: number;\n    readonly skippedWatermarks: number;\n}',
+  },
+  {
+    name: 'MemoryExplorerBackupRequest',
+    declaration: 'export interface MemoryExplorerBackupRequest {\n    readonly targetPath?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerBackupResult',
+    declaration: 'export interface MemoryExplorerBackupResult {\n    readonly ok: boolean;\n    readonly backupPath: string;\n    readonly bytes: number;\n    readonly tombstonesCount: number;\n    readonly createdAt: string;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerBatchAction',
+    declaration: 'export type MemoryExplorerBatchAction = \'pause\' | \'resume\' | \'pin\' | \'unpin\' | \'forget\' | \'restore\' | \'verify\';',
+  },
+  {
+    name: 'MemoryExplorerBatchRequest',
+    declaration: 'export interface MemoryExplorerBatchRequest {\n    readonly factIds: readonly string[];\n    readonly action: MemoryExplorerBatchAction;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerBatchResult',
+    declaration: 'export interface MemoryExplorerBatchResult {\n    readonly succeeded: readonly string[];\n    readonly failed: readonly {\n        readonly factId: string;\n        readonly reason: string;\n    }[];\n}',
+  },
+  {
+    name: 'MemoryExplorerClientAcl',
+    declaration: 'export interface MemoryExplorerClientAcl {\n    readonly clientId: string;\n    readonly paused: boolean;\n    readonly canRead: boolean;\n    readonly canWrite: boolean;\n    readonly allowedLayers?: readonly MemoryExplorerLayer[] | undefined;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerClientAnalytics',
+    declaration: 'export interface MemoryExplorerClientAnalytics {\n    readonly clientId: string;\n    readonly totalEvents: number;\n    readonly adds: number;\n    readonly updates: number;\n    readonly deletes: number;\n    readonly noops: number;\n    readonly pauses: number;\n    readonly recalls: number;\n    readonly lastActivityAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerCommunity',
+    declaration: 'export interface MemoryExplorerCommunity {\n    readonly id: string;\n    readonly label: string;\n    readonly summary: string;\n    readonly colorIndex: number;\n    readonly memberEntities: readonly string[];\n    readonly factCount: number;\n    readonly activeEdgeCount: number;\n}',
+  },
+  {
+    name: 'MemoryExplorerConfiguredModelOption',
+    declaration: 'export interface MemoryExplorerConfiguredModelOption {\n    readonly provider: string;\n    readonly model: string;\n    readonly label?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerConsolidateRequest',
+    declaration: 'export interface MemoryExplorerConsolidateRequest {\n    readonly layer?: MemoryExplorerLayer | undefined;\n    readonly promoteToLayer?: Exclude<MemoryExplorerLayer, \'session\'> | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerConsolidateResult',
+    declaration: 'export interface MemoryExplorerConsolidateResult {\n    readonly runId?: string | undefined;\n    readonly promoted: number;\n    readonly merged: number;\n    readonly invalidatedCount: number;\n    readonly decayed: number;\n    readonly contradictions: readonly MemoryExplorerContradiction[];\n    readonly summary: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerConsolidationRun',
+    declaration: 'export interface MemoryExplorerConsolidationRun {\n    readonly id: string;\n    readonly scopeKey: string;\n    readonly startedAt: string;\n    readonly finishedAt: string;\n    readonly promotedCount: number;\n    readonly mergedCount: number;\n    readonly invalidatedCount: number;\n    readonly contradictions: readonly MemoryExplorerContradiction[];\n    readonly summary: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerContradiction',
+    declaration: 'export interface MemoryExplorerContradiction {\n    readonly entity: string;\n    readonly predicate: string;\n    readonly preferred: string;\n    readonly facts: readonly string[];\n}',
+  },
+  {
+    name: 'MemoryExplorerCreateEdgeRequest',
+    declaration: 'export interface MemoryExplorerCreateEdgeRequest {\n    readonly sourceEntity: string;\n    readonly relation: string;\n    readonly targetEntity: string;\n    readonly layer?: MemoryExplorerLayer | undefined;\n    readonly factId?: string | undefined;\n    readonly multiValued?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerCreateRequest',
+    declaration: 'export interface MemoryExplorerCreateRequest {\n    readonly statement: string;\n    readonly layer: MemoryExplorerLayer;\n    readonly kind: MemoryExplorerKind;\n    readonly entities: readonly string[];\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly relationSource?: string | undefined;\n    readonly relationName?: string | undefined;\n    readonly relationTarget?: string | undefined;\n    readonly pinned?: boolean | undefined;\n    readonly tags?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerDeletionReceipt',
+    declaration: 'export interface MemoryExplorerDeletionReceipt {\n    readonly deletionReceiptId?: string | undefined;\n    readonly deletionEpoch?: number | undefined;\n    readonly purgedFactsCount: number;\n    readonly purgedEpisodesCount: number;\n    readonly purgedChunksCount: number;\n    readonly purgedEdgesCount: number;\n    readonly purgedObservationsCount: number;\n    readonly revalidatedSurvivorsCount: number;\n    readonly purgedProjections: readonly string[];\n    readonly backupRetentionNotice?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerDoctorComponent',
+    declaration: 'export interface MemoryExplorerDoctorComponent {\n    readonly ready: boolean;\n    readonly degraded?: boolean | undefined;\n    readonly code?: \'OK\' | \'MODEL_UNAVAILABLE\' | undefined;\n    readonly latencyMs?: number | undefined;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerDoctorRemediationAction',
+    declaration: 'export type MemoryExplorerDoctorRemediationAction = \'none\' | \'provision_runtime\' | \'install_tier1_eco\' | \'install_tier1_balanced\' | \'start_runtime\' | \'restart_runtime\' | \'reindex_storage\' | \'stay_tier0_low_ram\' | \'stay_tier0_low_disk\' | \'stay_tier0_unsupported_platform\';',
+  },
+  {
+    name: 'MemoryExplorerDoctorReport',
+    declaration: 'export interface MemoryExplorerDoctorReport {\n    readonly status: \'ready\' | \'degraded\' | \'not_ready\';\n    readonly checkedAt: string;\n    readonly raw_events_retained?: boolean | undefined;\n    readonly pending_derivation_jobs?: number | undefined;\n    readonly database: MemoryExplorerDoctorComponent;\n    readonly models: MemoryExplorerDoctorComponent;\n    readonly indexes: MemoryExplorerDoctorComponent;\n    readonly retainFlush?: MemoryExplorerDoctorComponent | undefined;\n    readonly remediationAction?: MemoryExplorerDoctorRemediationAction | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerEdge',
+    declaration: 'export interface MemoryExplorerEdge {\n    readonly id: string;\n    readonly scopeLayer: MemoryExplorerLayer;\n    readonly scopeId: string;\n    readonly sourceEntity: string;\n    readonly relation: string;\n    readonly targetEntity: string;\n    readonly factId?: string | undefined;\n    readonly weight: number;\n    readonly validFrom: string;\n    readonly validTo?: string | undefined;\n    readonly recordedAt: string;\n    readonly invalidatedAt?: string | undefined;\n    readonly supersededByEdgeId?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerEmptyRequest',
+    declaration: 'export interface MemoryExplorerEmptyRequest {\n    readonly _unused?: undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerEngineStatus',
+    declaration: 'export interface MemoryExplorerEngineStatus {\n    readonly storageMode: \'embedded\' | \'postgres\';\n    readonly engine_id?: \'orsus-memory-embedded\' | \'orsus-memory-postgres\' | undefined;\n    readonly pipeline_version?: string | undefined;\n    readonly schema_version?: string | undefined;\n    readonly storageSchemaVersion?: number | undefined;\n    readonly embedding_space_id?: string | undefined;\n    readonly raw_events_retained?: boolean | undefined;\n    readonly pending_derivation_jobs?: number | undefined;\n    readonly lastSuccessAt?: string | undefined;\n    readonly model_status?: \'OK\' | \'MODEL_UNAVAILABLE\' | undefined;\n    readonly embeddedPath?: string | undefined;\n    readonly postgresConfigured: boolean;\n    readonly postgresHostDisplay?: string | undefined;\n    readonly postgresSslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly postgresMaxPoolSize?: number | undefined;\n    readonly tokenUsage?: MemoryExplorerTokenUsageStats | undefined;\n    readonly migration?: {\n        readonly migratedFromLegacy: boolean;\n        readonly legacyBackupPath?: string | undefined;\n        readonly migratedFactsCount?: number | undefined;\n    } | undefined;\n    readonly llm: {\n        readonly configured: boolean;\n        readonly defaultProvider?: string | undefined;\n        readonly defaultModel?: string | undefined;\n        readonly availableModels: readonly MemoryExplorerConfiguredModelOption[];\n        readonly roleOverrides: MemoryExplorerLlmRoleOverrides;\n        rea /* …truncated — full shape in source */',
+  },
+  {
+    name: 'MemoryExplorerEntityAlias',
+    declaration: 'export interface MemoryExplorerEntityAlias {\n    readonly alias: string;\n    readonly canonicalName: string;\n    readonly createdAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerEntitySummary',
+    declaration: 'export interface MemoryExplorerEntitySummary {\n    readonly entityName: string;\n    readonly entityType: string;\n    readonly summary: string;\n    readonly mentionCount: number;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerEnvironmentFingerprint',
+    declaration: 'export interface MemoryExplorerEnvironmentFingerprint {\n    readonly os?: string | undefined;\n    readonly arch?: string | undefined;\n    readonly appBundleId?: string | undefined;\n    readonly appName?: string | undefined;\n    readonly appVersion?: string | undefined;\n    readonly displayScale?: string | number | undefined;\n    readonly raw: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerEpisode',
+    declaration: 'export interface MemoryExplorerEpisode {\n    readonly id: string;\n    readonly sessionId: string;\n    readonly sourceTitle?: string | undefined;\n    readonly fromSeq: number;\n    readonly toSeq: number;\n    readonly summary: string;\n    readonly trust: MemoryExplorerTrust;\n    readonly recordedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerEpistemicStatus',
+    declaration: 'export type MemoryExplorerEpistemicStatus = \'hypothesis\' | \'supported\' | \'disputed\' | \'superseded\' | \'invalidated\';',
+  },
+  {
+    name: 'MemoryExplorerExportRequest',
+    declaration: 'export interface MemoryExplorerExportRequest {\n    readonly format: \'json\' | \'markdown\';\n    readonly layer?: MemoryExplorerLayerFilter | undefined;\n    readonly includeArchived?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerExportResult',
+    declaration: 'export interface MemoryExplorerExportResult {\n    readonly format: \'json\' | \'markdown\';\n    readonly filename: string;\n    readonly content: string;\n    readonly factCount: number;\n    readonly edgeCount: number;\n}',
+  },
+  {
+    name: 'MemoryExplorerFact',
+    declaration: 'export interface MemoryExplorerFact {\n    readonly id: string;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly scopeLayer: MemoryExplorerLayer;\n    readonly scopeId: string;\n    readonly kind: MemoryExplorerKind;\n    readonly trust: MemoryExplorerTrust;\n    readonly pinned: boolean;\n    readonly paused?: boolean | undefined;\n    readonly pausedAt?: string | undefined;\n    readonly accessCount: number;\n    readonly validFrom: string;\n    readonly validTo?: string | undefined;\n    readonly invalidAt?: string | undefined;\n    readonly recordedFrom?: string | undefined;\n    readonly recordedTo?: string | undefined;\n    readonly epistemicStatus?: MemoryExplorerEpistemicStatus | undefined;\n    readonly revision?: number | undefined;\n    readonly archivedAt?: string | undefined;\n    readonly supersedesFactId?: string | undefined;\n    readonly tags?: readonly string[] | undefined;\n    readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined;\n    readonly sourceSessionId: string;\n    readonly sourceTitle?: string | undefined;\n    readonly sourceSeq: number;\n}',
+  },
+  {
+    name: 'MemoryExplorerFactHistoryResult',
+    declaration: 'export interface MemoryExplorerFactHistoryResult {\n    readonly factId: string;\n    readonly versions: readonly MemoryExplorerFact[];\n    readonly lifecycleEvents: readonly MemoryExplorerLifecycleEvent[];\n    readonly sourceObservations?: readonly MemoryExplorerSourceObservation[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerFactRequest',
+    declaration: 'export interface MemoryExplorerFactRequest {\n    readonly factId: string;\n    readonly validAt?: string | undefined;\n    readonly recordedAt?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerFlushSessionRequest',
+    declaration: 'export interface MemoryExplorerFlushSessionRequest {\n    readonly sessionId?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerFlushSessionResult',
+    declaration: 'export interface MemoryExplorerFlushSessionResult {\n    readonly ok: boolean;\n    readonly flushedSessions: number;\n    readonly memcellsWritten: number;\n    readonly factsExtracted: number;\n    readonly projectionStatus: \'ready\' | \'pending\' | \'degraded\';\n    readonly derivationFailure?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerForgetRequest',
+    declaration: 'export interface MemoryExplorerForgetRequest {\n    readonly factId: string;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerForgetSourceRequest',
+    declaration: 'export interface MemoryExplorerForgetSourceRequest {\n    readonly episodeId: string;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerGovernanceItem',
+    declaration: 'export interface MemoryExplorerGovernanceItem {\n    readonly id: string;\n    readonly kind: \'contradiction\' | \'protected-update\' | \'deletion-request\' | \'disputed-fact\' | \'skill-contract\';\n    readonly status: \'pending\' | \'approved\' | \'kept-existing\' | \'rejected\';\n    readonly scopeLayer?: MemoryExplorerLayer | undefined;\n    readonly scopeId?: string | undefined;\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly targetFactId?: string | undefined;\n    readonly existingStatement?: string | undefined;\n    readonly candidateStatement?: string | undefined;\n    readonly preferredFactId?: string | undefined;\n    readonly factIds?: readonly string[] | undefined;\n    readonly reason?: string | undefined;\n    readonly sourceCitations?: readonly MemoryExplorerSourceCitation[] | undefined;\n    readonly skillContract?: MemoryExplorerSkillContract | undefined;\n    readonly createdAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerGraphQueryRequest',
+    declaration: 'export interface MemoryExplorerGraphQueryRequest {\n    readonly asOf?: string | undefined;\n    readonly layer?: MemoryExplorerLayerFilter | undefined;\n    readonly layers?: readonly MemoryExplorerLayer[] | undefined;\n    readonly entity?: string | undefined;\n    readonly includeInvalidated?: boolean | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerGraphQueryResult',
+    declaration: 'export interface MemoryExplorerGraphQueryResult {\n    readonly edges: readonly MemoryExplorerEdge[];\n    readonly communities: readonly MemoryExplorerCommunity[];\n    readonly entitySummaries: readonly MemoryExplorerEntitySummary[];\n}',
+  },
+  {
+    name: 'MemoryExplorerInvalidateEdgeRequest',
+    declaration: 'export interface MemoryExplorerInvalidateEdgeRequest {\n    readonly edgeId: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerKind',
+    declaration: 'export type MemoryExplorerKind = \'fact\' | \'episode\' | \'procedure\' | \'preference\';',
+  },
+  {
+    name: 'MemoryExplorerLayer',
+    declaration: 'export type MemoryExplorerLayer = \'session\' | \'agent\' | \'project\' | \'space\' | \'global\';',
+  },
+  {
+    name: 'MemoryExplorerLayerFilter',
+    declaration: 'export type MemoryExplorerLayerFilter = \'all\' | MemoryExplorerLayer;',
+  },
+  {
+    name: 'MemoryExplorerLifecycleEvent',
+    declaration: 'export interface MemoryExplorerLifecycleEvent {\n    readonly id: string;\n    readonly spaceId?: string | undefined;\n    readonly scopeLayer?: MemoryExplorerLayer | undefined;\n    readonly scopeId?: string | undefined;\n    readonly factId?: string | undefined;\n    readonly operation: MemoryExplorerLifecycleOperation;\n    readonly clientId: string;\n    readonly previousStatement?: string | undefined;\n    readonly newStatement?: string | undefined;\n    readonly reason?: string | undefined;\n    readonly recordedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerLifecycleOperation',
+    declaration: 'export type MemoryExplorerLifecycleOperation = \'ADD\' | \'UPDATE\' | \'DELETE\' | \'NOOP\' | \'PAUSE\' | \'RESUME\' | \'RECALL\';',
+  },
+  {
+    name: 'MemoryExplorerListMentalModelsRequest',
+    declaration: 'export interface MemoryExplorerListMentalModelsRequest {\n    readonly kind?: MemoryExplorerMentalModelKind | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerListMentalModelsResult',
+    declaration: 'export interface MemoryExplorerListMentalModelsResult {\n    readonly models: readonly MemoryExplorerMentalModel[];\n}',
+  },
+  {
+    name: 'MemoryExplorerListRequest',
+    declaration: 'export interface MemoryExplorerListRequest {\n    readonly after?: Branded<\'FactId\'> | undefined;\n    readonly layer?: MemoryExplorerLayerFilter | undefined;\n    readonly layers?: readonly MemoryExplorerLayer[] | undefined;\n    readonly kinds?: readonly MemoryExplorerKind[] | undefined;\n    readonly trust?: MemoryExplorerTrust | undefined;\n    readonly pinnedOnly?: boolean | undefined;\n    readonly pausedOnly?: boolean | undefined;\n    readonly includePaused?: boolean | undefined;\n    readonly entity?: string | undefined;\n    readonly search?: string | undefined;\n    readonly includeArchived?: boolean | undefined;\n    readonly asOf?: string | undefined;\n    readonly recordedBy?: string | undefined;\n    readonly limit?: number | undefined;\n    readonly lite?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerLlmRoleOverrides',
+    declaration: 'export interface MemoryExplorerLlmRoleOverrides {\n    readonly router?: string | undefined;\n    readonly writer?: string | undefined;\n    readonly resolver?: string | undefined;\n    readonly judge?: string | undefined;\n    readonly answer?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerLocalModelActionRequest',
+    declaration: 'export interface MemoryExplorerLocalModelActionRequest {\n    readonly action: \'download\' | \'cancel\' | \'unload\' | \'clear-cache\' | \'verify\' | \'remove-pack\' | \'cancel-reindex\';\n    readonly tier?: \'tier1_eco\' | \'tier1_balanced\' | undefined;\n    readonly packId?: string | undefined;\n    readonly provisionRuntimeIfMissing?: boolean | undefined;\n    readonly mirror?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerMentalModel',
+    declaration: 'export interface MemoryExplorerMentalModel {\n    readonly modelId: string;\n    readonly modelKey: string;\n    readonly modelKind: MemoryExplorerMentalModelKind;\n    readonly title: string;\n    readonly content: string;\n    readonly scopeLayer: MemoryExplorerLayer;\n    readonly scopeId: string;\n    readonly sourceFactCount: number;\n    readonly sourceObservationCount: number;\n    readonly version: number;\n    readonly dirty: boolean;\n    readonly clusterCount?: number | undefined;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerMentalModelKind',
+    declaration: 'export type MemoryExplorerMentalModelKind = \'profile\' | \'entity\' | \'topic\' | \'timeline\' | \'environment\';',
+  },
+  {
+    name: 'MemoryExplorerMergeEntitiesRequest',
+    declaration: 'export interface MemoryExplorerMergeEntitiesRequest {\n    readonly canonicalName: string;\n    readonly aliasNames: readonly string[];\n}',
+  },
+  {
+    name: 'MemoryExplorerMergeEntitiesResult',
+    declaration: 'export interface MemoryExplorerMergeEntitiesResult {\n    readonly ok: true;\n    readonly updatedReferences: number;\n}',
+  },
+  {
+    name: 'MemoryExplorerMutationResult',
+    declaration: 'export interface MemoryExplorerMutationResult {\n    readonly ok: true;\n    readonly factId?: string | undefined;\n    readonly edgeId?: string | undefined;\n    readonly operation?: \'ADD\' | \'UPDATE\' | \'DELETE\' | \'NOOP\' | undefined;\n    readonly governanceProposalId?: string | undefined;\n    readonly deletionReceipt?: MemoryExplorerDeletionReceipt | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerPauseRequest',
+    declaration: 'export interface MemoryExplorerPauseRequest {\n    readonly factId: string;\n    readonly paused: boolean;\n}',
+  },
+  {
+    name: 'MemoryExplorerPinRequest',
+    declaration: 'export interface MemoryExplorerPinRequest {\n    readonly factId: string;\n    readonly pinned: boolean;\n}',
+  },
+  {
+    name: 'MemoryExplorerPostgresSslMode',
+    declaration: 'export type MemoryExplorerPostgresSslMode = \'disable\' | \'prefer\' | \'require\' | \'verify-full\';',
+  },
+  {
+    name: 'MemoryExplorerPprPath',
+    declaration: 'export interface MemoryExplorerPprPath {\n    readonly entities: readonly string[];\n    readonly hops: number;\n    readonly score: number;\n}',
+  },
+  {
+    name: 'MemoryExplorerProceduralSkill',
+    declaration: 'export interface MemoryExplorerProceduralSkill {\n    readonly backedByCuaFact?: boolean | undefined;\n    readonly procedureId: string;\n    readonly scopeLayer: MemoryExplorerLayer;\n    readonly scopeId: string;\n    readonly goalType: string;\n    readonly preconditions: readonly string[];\n    readonly steps: readonly string[];\n    readonly postconditions: readonly string[];\n    readonly failureSignals: readonly string[];\n    readonly recovery: readonly string[];\n    readonly environmentFingerprint?: string | undefined;\n    readonly parsedEnvironment?: MemoryExplorerEnvironmentFingerprint | undefined;\n    readonly validationStatus: MemoryExplorerProcedureValidationStatus;\n    readonly validatedByPrincipalId?: string | undefined;\n    readonly supportRunsCount: number;\n    readonly counterexamplesCount: number;\n    readonly revision: number;\n    readonly sourceCitations?: readonly MemoryExplorerSourceCitation[] | undefined;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerProcedure',
+    declaration: 'export interface MemoryExplorerProcedure {\n    readonly id: string;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly trust: MemoryExplorerTrust;\n    readonly scopeLayer: MemoryExplorerLayer;\n    readonly scopeId: string;\n    readonly successes: number;\n    readonly failures: number;\n    readonly lastOutcomeAt?: string | undefined;\n    readonly recordedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerProcedureReviewDecision',
+    declaration: 'export type MemoryExplorerProcedureReviewDecision = \'approve\' | \'reject\' | \'deprecate\' | \'supersede\' | \'delete\';',
+  },
+  {
+    name: 'MemoryExplorerProcedureValidationStatus',
+    declaration: 'export type MemoryExplorerProcedureValidationStatus = \'candidate\' | \'sandbox_validated\' | \'in_use\' | \'deprecated\';',
+  },
+  {
+    name: 'MemoryExplorerRepairEngineRequest',
+    declaration: 'export interface MemoryExplorerRepairEngineRequest {\n    readonly action: MemoryExplorerDoctorRemediationAction;\n}',
+  },
+  {
+    name: 'MemoryExplorerResolveConflictRequest',
+    declaration: 'export interface MemoryExplorerResolveConflictRequest {\n    readonly winnerFactId: string;\n    readonly loserFactIds: readonly string[];\n}',
+  },
+  {
+    name: 'MemoryExplorerResolveGovernanceRequest',
+    declaration: 'export interface MemoryExplorerResolveGovernanceRequest {\n    readonly itemId: string;\n    readonly action: \'approve\' | \'keep-existing\' | \'reject\';\n}',
+  },
+  {
+    name: 'MemoryExplorerRestoreRequest',
+    declaration: 'export interface MemoryExplorerRestoreRequest {\n    readonly backupPath: string;\n    readonly replayTombstones?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerRestoreResult',
+    declaration: 'export interface MemoryExplorerRestoreResult {\n    readonly ok: boolean;\n    readonly restoredFromPath: string;\n    readonly factsPurgedByTombstones: number;\n    readonly readBarrierLifted: boolean;\n    readonly restoredAt: string;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerReviewProcedureRequest',
+    declaration: 'export interface MemoryExplorerReviewProcedureRequest {\n    readonly procedureId: string;\n    readonly decision: MemoryExplorerProcedureReviewDecision;\n    readonly reason?: string | undefined;\n    readonly replacementSteps?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerScoreBreakdown',
+    declaration: 'export interface MemoryExplorerScoreBreakdown {\n    readonly factId: string;\n    readonly statement: string;\n    readonly scopeLayer: MemoryExplorerLayer;\n    readonly scopeId: string;\n    readonly trust: MemoryExplorerTrust;\n    readonly ppr: number;\n    readonly fts: number;\n    readonly vector: number;\n    readonly recency: number;\n    readonly entityBonus: number;\n    readonly trustWeight: number;\n    readonly total: number;\n    readonly packed: boolean;\n}',
+  },
+  {
+    name: 'MemoryExplorerSetClientAclRequest',
+    declaration: 'export interface MemoryExplorerSetClientAclRequest {\n    readonly clientId: string;\n    readonly paused?: boolean | undefined;\n    readonly canRead?: boolean | undefined;\n    readonly canWrite?: boolean | undefined;\n    readonly allowedLayers?: readonly MemoryExplorerLayer[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerSkillContract',
+    declaration: 'export interface MemoryExplorerSkillContract {\n    readonly procedureId: string;\n    readonly goalType: string;\n    readonly preconditions: readonly string[];\n    readonly steps: readonly string[];\n    readonly postconditions: readonly string[];\n    readonly failureSignals?: readonly string[] | undefined;\n    readonly recovery?: readonly string[] | undefined;\n    readonly validationStatus: MemoryExplorerProcedureValidationStatus;\n    readonly validatedByPrincipalId?: string | undefined;\n    readonly supportRunsCount?: number | undefined;\n    readonly counterexamplesCount?: number | undefined;\n    readonly environmentFingerprint?: string | undefined;\n    readonly parsedEnvironment?: MemoryExplorerEnvironmentFingerprint | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerSnapshot',
+    declaration: 'export interface MemoryExplorerSnapshot {\n    readonly next?: Branded<\'FactId\'> | undefined;\n    readonly spaceId: Branded<\'SpaceId\'>;\n    readonly facts: readonly MemoryExplorerFact[];\n    readonly episodes: readonly MemoryExplorerEpisode[];\n    readonly procedures: readonly MemoryExplorerProcedure[];\n    readonly edges: readonly MemoryExplorerEdge[];\n    readonly contradictions: readonly MemoryExplorerContradiction[];\n    readonly consolidationRuns: readonly MemoryExplorerConsolidationRun[];\n    readonly vaults?: readonly MemoryExplorerVault[] | undefined;\n    readonly communities?: readonly MemoryExplorerCommunity[] | undefined;\n    readonly governanceQueue?: readonly MemoryExplorerGovernanceItem[] | undefined;\n    readonly lifecycleEvents?: readonly MemoryExplorerLifecycleEvent[] | undefined;\n    readonly clientAnalytics?: readonly MemoryExplorerClientAnalytics[] | undefined;\n    readonly entitySummaries?: readonly MemoryExplorerEntitySummary[] | undefined;\n    readonly entityAliases?: readonly MemoryExplorerEntityAlias[] | undefined;\n    readonly clientAcls?: readonly MemoryExplorerClientAcl[] | undefined;\n    readonly proceduralSkills?: readonly MemoryExplorerProceduralSkill[] | undefined;\n    readonly archivedHistory?: readonly MemoryExplorerFact[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerSourceCitation',
+    declaration: 'export interface MemoryExplorerSourceCitation {\n    readonly ref: string;\n    readonly excerpt: string;\n    readonly sourceId?: string | undefined;\n    readonly recordedAt?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerSourceObservation',
+    declaration: 'export interface MemoryExplorerSourceObservation {\n    readonly observationId: string;\n    readonly sessionId: string;\n    readonly speakerRole: string;\n    readonly content: string;\n    readonly eventTime?: string | undefined;\n    readonly receivedAt: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerTestPostgresRequest',
+    declaration: 'export interface MemoryExplorerTestPostgresRequest {\n    readonly connectionString: string;\n    readonly sslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly maxPoolSize?: number | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerTestPostgresResult',
+    declaration: 'export interface MemoryExplorerTestPostgresResult {\n    readonly ok: boolean;\n    readonly latencyMs?: number | undefined;\n    readonly sanitizedHostDisplay?: string | undefined;\n    readonly detail: string;\n}',
+  },
+  {
+    name: 'MemoryExplorerTokenUsageStats',
+    declaration: 'export interface MemoryExplorerTokenUsageStats {\n    readonly totalPromptTokens: number;\n    readonly totalCompletionTokens: number;\n    readonly totalCalls: number;\n    readonly estimatedCostUsd: number;\n    readonly lastRunAt?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerTraceRequest',
+    declaration: 'export interface MemoryExplorerTraceRequest {\n    readonly query: string;\n    readonly layer?: MemoryExplorerLayerFilter | undefined;\n    readonly entities?: readonly string[] | undefined;\n    readonly tokenBudget?: number | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerTraceResult',
+    declaration: 'export interface MemoryExplorerTraceResult {\n    readonly query: string;\n    readonly answer?: string | undefined;\n    readonly scopesSearched: readonly {\n        readonly layer: MemoryExplorerLayer;\n        readonly id: string;\n    }[];\n    readonly seedEntities: readonly string[];\n    readonly pprHops: number;\n    readonly pprPaths: readonly MemoryExplorerPprPath[];\n    readonly candidatesEvaluated: number;\n    readonly evidenceFacts?: readonly {\n        readonly factId: string;\n        readonly statement: string;\n    }[] | undefined;\n    readonly scoreBreakdown: readonly MemoryExplorerScoreBreakdown[];\n    readonly contradictions: readonly MemoryExplorerContradiction[];\n    readonly tokenBudgetUsed: number;\n    readonly tokenBudgetMax: number;\n    readonly layerTokenUsage: Readonly<Partial<Record<MemoryExplorerLayer, number>>>;\n    readonly durationMs: number;\n    readonly compiledFactsCount: number;\n    readonly compiledEpisodesCount: number;\n    readonly compiledProceduresCount: number;\n    readonly recentConsolidations: readonly MemoryExplorerConsolidationRun[];\n    readonly unresolvedGaps?: readonly string[] | undefined;\n    readonly verifiedEvidenceCount?: number | undefined;\n    readonly sourceEvidence?: readonly MemorySourceEvidence[] | undefined;\n    readonly readerReceipt?: MemoryReaderReceipt | undefined;\n    readonly abstentionRequired?: boolean | undefined;\n    readonly degradedChannels?: readonly string[] | undefined;\n    readonly counterEvidence?: readonly {\n /* …truncated — full shape in source */',
+  },
+  {
+    name: 'MemoryExplorerTriggerReflectRequest',
+    declaration: 'export interface MemoryExplorerTriggerReflectRequest {\n    readonly force?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerTriggerReflectResult',
+    declaration: 'export interface MemoryExplorerTriggerReflectResult {\n    readonly updatedModels: readonly MemoryExplorerMentalModel[];\n    readonly skippedReason?: string | undefined;\n    readonly llmNotConfigured?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerTrust',
+    declaration: 'export type MemoryExplorerTrust = \'verified\' | \'internal\' | \'untrusted\';',
+  },
+  {
+    name: 'MemoryExplorerUpdateEngineSettingsRequest',
+    declaration: 'export interface MemoryExplorerUpdateEngineSettingsRequest {\n    readonly storageMode?: \'embedded\' | \'postgres\' | undefined;\n    readonly postgresUrl?: string | undefined;\n    readonly sslMode?: MemoryExplorerPostgresSslMode | undefined;\n    readonly maxPoolSize?: number | undefined;\n    readonly llmRoleOverrides?: MemoryExplorerLlmRoleOverrides | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerUpdateEntityRequest',
+    declaration: 'export interface MemoryExplorerUpdateEntityRequest {\n    readonly entityName: string;\n    readonly entityType?: string | undefined;\n    readonly summary?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerUpdateRequest',
+    declaration: 'export interface MemoryExplorerUpdateRequest {\n    readonly factId: string;\n    readonly statement: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly layer?: MemoryExplorerLayer | undefined;\n    readonly kind?: MemoryExplorerKind | undefined;\n    readonly tags?: readonly string[] | undefined;\n}',
+  },
+  {
+    name: 'MemoryExplorerVault',
+    declaration: 'export interface MemoryExplorerVault {\n    readonly layer: MemoryExplorerLayer;\n    readonly activeCount: number;\n    readonly pausedCount: number;\n    readonly protectedCount: number;\n    readonly usedTokens: number;\n    readonly budgetTokens: number;\n    readonly isolationMode: MemoryExplorerVaultIsolationMode;\n}',
+  },
+  {
+    name: 'MemoryExplorerVaultIsolationMode',
+    declaration: 'export type MemoryExplorerVaultIsolationMode = \'strict-space\' | \'inheritable\';',
+  },
+  {
     name: 'MemoryExtraction',
-    declaration: 'export interface MemoryExtraction {\n    readonly id: ExtractionId;\n    readonly episode: MemoryEpisode;\n    readonly facts: readonly (Omit<MemoryWrite, \'resident\' | \'source\' | \'trust\'> & {\n        readonly trust: Exclude<Trust, \'verified\'>;\n    })[];\n}',
+    declaration: 'export interface MemoryExtraction {\n    readonly id: ExtractionId;\n    readonly episode: MemoryEpisode;\n    readonly evidence?: MemoryExtractionEvidenceInput | undefined;\n    readonly facts: readonly (Omit<MemoryWrite, \'resident\' | \'source\' | \'trust\'> & {\n        readonly trust: \'untrusted\';\n    })[];\n}',
+  },
+  {
+    name: 'MemoryExtractionEvidenceInput',
+    declaration: 'export interface MemoryExtractionEvidenceInput {\n    readonly sources: readonly MemoryExtractionSource[];\n    readonly factSourceSeqs: readonly (readonly number[])[];\n}',
   },
   {
     name: 'MemoryExtractionReceipt',
     declaration: 'export interface MemoryExtractionReceipt {\n    readonly facts: readonly FactId[];\n}',
   },
   {
+    name: 'MemoryExtractionSource',
+    declaration: 'export interface MemoryExtractionSource {\n    readonly seq: number;\n    readonly speaker: string;\n    readonly speakerIdentityKind?: \'declared\' | \'role\' | \'unavailable\' | undefined;\n    readonly role: \'user\' | \'assistant\';\n    readonly at: Date;\n    readonly text: string;\n}',
+  },
+  {
     name: 'MemoryFact',
-    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string;\n    readonly predicate?: string;\n    readonly validFrom: Date;\n    readonly invalidAt?: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+    declaration: 'export interface MemoryFact {\n    readonly id: FactId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly scope?: MemoryScope | undefined;\n    readonly kind?: MemoryKind | undefined;\n    readonly pinned?: boolean | undefined;\n    readonly paused?: boolean | undefined;\n    readonly pausedAt?: Date | undefined;\n    readonly accessCount?: number | undefined;\n    readonly validFrom: Date;\n    readonly validTo?: Date | undefined;\n    readonly invalidAt?: Date | undefined;\n    readonly recordedFrom?: Date | undefined;\n    readonly recordedTo?: Date | undefined;\n    readonly epistemicStatus?: MemoryEpistemicStatus | undefined;\n    readonly revision?: number | undefined;\n    readonly archivedAt?: Date | undefined;\n    readonly supersedesFactId?: FactId | undefined;\n    readonly tags?: readonly string[] | undefined;\n    readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+  },
+  {
+    name: 'MemoryFactHistory',
+    declaration: 'export interface MemoryFactHistory {\n    readonly factId: FactId;\n    readonly versions: readonly MemoryFact[];\n    readonly sourceObservations?: readonly EngineSourceObservation[] | undefined;\n    readonly lifecycleEvents: readonly MemoryLifecycleEvent[];\n}',
+  },
+  {
+    name: 'MemoryFactUpdate',
+    declaration: 'export interface MemoryFactUpdate {\n    readonly statement: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly scope?: MemoryScope | undefined;\n    readonly kind?: MemoryKind | undefined;\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly tags?: readonly string[] | undefined;\n    readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined;\n    readonly at?: Date | undefined;\n}',
+  },
+  {
+    name: 'MemoryForgetFilter',
+    declaration: 'export interface MemoryForgetFilter {\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly entity?: string | undefined;\n    readonly sessionId?: string | undefined;\n    readonly clientId?: string | undefined;\n    readonly before?: Date | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryGovernanceProposal',
+    declaration: 'export interface MemoryGovernanceProposal {\n    readonly id: string;\n    readonly spaceId?: string | undefined;\n    readonly scopeLayer?: MemoryScopeLayer | undefined;\n    readonly scopeId?: string | undefined;\n    readonly kind: MemoryGovernanceProposalKind;\n    readonly targetFactId?: FactId | undefined;\n    readonly candidateStatement?: string | undefined;\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly reason?: string | undefined;\n    readonly status: MemoryGovernanceProposalStatus;\n    readonly createdAt: string;\n    readonly resolvedAt?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryGovernanceProposalKind',
+    declaration: 'export type MemoryGovernanceProposalKind = \'protected-update\' | \'contradiction\' | \'deletion-request\' | \'disputed-fact\' | \'skill-contract\';',
+  },
+  {
+    name: 'MemoryGovernanceProposalStatus',
+    declaration: 'export type MemoryGovernanceProposalStatus = \'pending\' | \'approved\' | \'kept-existing\' | \'rejected\';',
+  },
+  {
+    name: 'MemoryGovernanceQuery',
+    declaration: 'export interface MemoryGovernanceQuery {\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly spaceId?: string | undefined;\n    readonly status?: MemoryGovernanceProposalStatus | \'all\' | undefined;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MemoryGovernanceResolutionAction',
+    declaration: 'export type MemoryGovernanceResolutionAction = \'approve\' | \'keep-existing\' | \'reject\';',
   },
   {
     name: 'MemoryItem',
     declaration: 'export interface MemoryItem extends MemoryFact {\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
+  },
+  {
+    name: 'MemoryKind',
+    declaration: 'export type MemoryKind = \'fact\' | \'episode\' | \'procedure\' | \'preference\';',
+  },
+  {
+    name: 'MemoryLifecycleEvent',
+    declaration: 'export interface MemoryLifecycleEvent {\n    readonly id: string;\n    readonly spaceId?: string | undefined;\n    readonly scopeLayer?: MemoryScopeLayer | undefined;\n    readonly scopeId?: string | undefined;\n    readonly factId?: FactId | undefined;\n    readonly operation: MemoryLifecycleOperation;\n    readonly clientId: string;\n    readonly previousStatement?: string | undefined;\n    readonly newStatement?: string | undefined;\n    readonly reason?: string | undefined;\n    readonly recordedAt: string;\n}',
+  },
+  {
+    name: 'MemoryLifecycleOperation',
+    declaration: 'export type MemoryLifecycleOperation = MemoryReconciliationOperation | \'PAUSE\' | \'RESUME\' | \'RECALL\';',
+  },
+  {
+    name: 'MemoryLifecycleQuery',
+    declaration: 'export interface MemoryLifecycleQuery {\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly spaceId?: string | undefined;\n    readonly clientId?: string | undefined;\n    readonly operation?: MemoryLifecycleOperation | undefined;\n    readonly limit: number;\n}',
+  },
+  {
+    name: 'MemoryListQuery',
+    declaration: 'export interface MemoryListQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly search?: string | undefined;\n    readonly includeArchived?: boolean | undefined;\n    readonly includePaused?: boolean | undefined;\n    readonly trust?: Trust | undefined;\n    readonly pinnedOnly?: boolean | undefined;\n    readonly pausedOnly?: boolean | undefined;\n    readonly entity?: string | undefined;\n    readonly tags?: readonly string[] | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly limit: number;\n    readonly after?: FactId | undefined;\n}',
   },
   {
     name: 'MemoryNotes',
@@ -20739,19 +24436,59 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'MemoryProcedure',
-    declaration: 'export interface MemoryProcedure {\n    readonly id: ProcedureId;\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly successes: number;\n    readonly failures: number;\n    readonly lastOutcomeAt?: Date;\n    readonly recordedAt: Date;\n}',
+    declaration: 'export interface MemoryProcedure {\n    readonly id: ProcedureId;\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly successes: number;\n    readonly failures: number;\n    readonly lastOutcomeAt?: Date | undefined;\n    readonly recordedAt: Date;\n}',
+  },
+  {
+    name: 'MemoryProcedureItem',
+    declaration: 'export interface MemoryProcedureItem {\n    readonly id: ProcedureId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly trust: Trust;\n    readonly successes: number;\n    readonly failures: number;\n    readonly scope?: MemoryScope | undefined;\n    readonly score: number;\n    readonly untrustedMarker: boolean;\n}',
+  },
+  {
+    name: 'MemoryReaderReceipt',
+    declaration: 'export interface MemoryReaderReceipt {\n    readonly contextPackId: string;\n    readonly queryId: string;\n    readonly recordedTimeCutoff: string;\n    readonly presentedIds: readonly string[];\n    readonly renderedHash?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryReconciliationOperation',
+    declaration: 'export type MemoryReconciliationOperation = \'ADD\' | \'UPDATE\' | \'DELETE\' | \'NOOP\';',
+  },
+  {
+    name: 'MemoryReconciliationOutcome',
+    declaration: 'export interface MemoryReconciliationOutcome {\n    readonly operation: MemoryReconciliationOperation;\n    readonly factId?: FactId | undefined;\n    readonly supersededFactId?: FactId | undefined;\n    readonly governanceProposalId?: string | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'MemoryRelationLink',
+    declaration: 'export interface MemoryRelationLink {\n    readonly sourceEntity: string;\n    readonly relation: string;\n    readonly targetEntity: string;\n    readonly weight?: number | undefined;\n    readonly multiValued?: boolean | undefined;\n}',
+  },
+  {
+    name: 'MemoryScope',
+    declaration: 'export interface MemoryScope {\n    readonly layer: MemoryScopeLayer;\n    readonly id: string;\n}',
+  },
+  {
+    name: 'MemoryScopeLayer',
+    declaration: 'export type MemoryScopeLayer = \'session\' | \'agent\' | \'project\' | \'space\' | \'global\';',
   },
   {
     name: 'MemorySource',
     declaration: 'export interface MemorySource {\n    readonly session: SessionId;\n    readonly seq: number;\n}',
   },
   {
+    name: 'MemorySourceEvidence',
+    declaration: 'export interface MemorySourceEvidence {\n    readonly memoryVersionId: string;\n    readonly ref: string;\n    readonly observationId: string;\n    readonly scope: MemoryScope;\n    readonly text: string;\n    readonly start: number;\n    readonly end: number;\n    readonly sourceContentHash: string;\n    readonly offsetUnit: \'unicode_code_point\';\n    readonly sourceCoordinateSpace?: \'canonical_v1\' | \'literal_v2\' | undefined;\n    readonly renderedStart: number;\n    readonly renderedEnd: number;\n    readonly excerptHash: string;\n    readonly eventTime?: string | undefined;\n    readonly recordedAt?: string | undefined;\n    readonly speakerId?: string | undefined;\n    readonly speakerRole?: string | undefined;\n    readonly speakerIdentityKind?: MemoryExtractionSource[\'speakerIdentityKind\'];\n}',
+  },
+  {
     name: 'MemorySystemJob',
     declaration: 'export type MemorySystemJob = \'consolidation\' | \'supersession\';',
   },
   {
+    name: 'MemoryWorkSessionSource',
+    declaration: 'export type MemoryWorkSessionSource = MemoryExtractionSource | (Omit<MemoryExtractionSource, \'role\'> & {\n    readonly role: \'tool\';\n    readonly toolCallId: ToolCallId;\n});',
+  },
+  {
+    name: 'MemoryWorkspaceSource',
+    declaration: 'export type MemoryWorkspaceSource = {\n    readonly spaceId: string;\n    readonly id: string;\n    readonly text: string;\n    readonly recordedAt: string | null;\n    readonly readable: () => boolean;\n} & ({\n    readonly kind: \'page\' | \'task\' | \'project\' | \'goal\' | \'message\';\n} | {\n    readonly kind: \'session\';\n    readonly sessionId: SessionId;\n    readonly role: \'user\' | \'assistant\';\n    readonly speaker: string;\n});',
+  },
+  {
     name: 'MemoryWrite',
-    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string;\n    readonly predicate?: string;\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly supersedes?: FactId;\n}',
+    declaration: 'export interface MemoryWrite {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly kind?: MemoryKind | undefined;\n    readonly statement: string;\n    readonly entities: readonly string[];\n    readonly entity?: string | undefined;\n    readonly predicate?: string | undefined;\n    readonly validFrom: Date;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n    readonly pinned?: boolean | undefined;\n    readonly relations?: readonly MemoryRelationLink[] | undefined;\n    readonly tags?: readonly string[] | undefined;\n    readonly metadata?: Readonly<Record<string, string | number | boolean>> | undefined;\n    readonly clientId?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly retract?: boolean | undefined;\n    readonly supersedes?: FactId | undefined;\n}',
   },
   {
     name: 'Message',
@@ -20903,7 +24640,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly settingsNamespaces?: readonly string[];\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',
@@ -21071,7 +24808,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewAutomationRule',
-    declaration: 'export interface NewAutomationRule {\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | undefined;\n    readonly overlap?: OverlapPolicy | undefined;\n}',
+    declaration: 'export interface NewAutomationRule {\n    readonly scopePage: string;\n    readonly authorizer: PrincipalId;\n    readonly name: string;\n    readonly trigger: AutomationTrigger;\n    readonly conditions?: AutomationCondition | undefined;\n    readonly actions: readonly AutomationAction[];\n    readonly enabled?: boolean | undefined;\n    readonly binding?: AutomationBinding | undefined;\n    readonly overlap?: OverlapPolicy | undefined;\n    readonly project?: string | undefined;\n    readonly notify?: boolean | undefined;\n}',
   },
   {
     name: 'NewCircle',
@@ -21083,7 +24820,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NewInboxItem',
-    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n}',
+    declaration: 'export interface NewInboxItem {\n    readonly kind: InboxItemKind;\n    readonly to: readonly PrincipalId[];\n    readonly from: MemberRef;\n    readonly title: string;\n    readonly body: string;\n    readonly basis?: InboxBasis | undefined;\n    readonly section?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly expiresAt?: number | undefined;\n    readonly toolCall?: InboxToolCall | undefined;\n    readonly risk?: InboxRisk | undefined;\n    readonly draft?: InboxDraftPayload | undefined;\n    readonly question?: InboxQuestionPayload | undefined;\n    readonly review?: InboxReviewBridge | undefined;\n    readonly actions?: readonly InboxAction[] | undefined;\n    readonly mirrored?: boolean | undefined;\n    readonly computerAct?: ComputerActApprovalPayload | undefined;\n}',
   },
   {
     name: 'NewKeyResult',
@@ -21155,7 +24892,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'NotifyRequest',
-    declaration: 'export interface NotifyRequest extends NotifySignal {\n    readonly resident: ResidentId;\n    readonly human: PrincipalId;\n    readonly audience: NotificationAudience;\n    readonly agendaClass?: InterventionClass | undefined;\n    readonly title: string;\n    readonly body: string;\n    readonly evidence?: readonly string[] | undefined;\n    readonly deadline?: number | undefined;\n}',
+    declaration: 'export interface NotifyRequest extends NotifySignal {\n    readonly resident: ResidentId;\n    readonly human: PrincipalId;\n    readonly audience: NotificationAudience;\n    readonly agendaClass?: InterventionClass | undefined;\n    readonly title: string;\n    readonly body: string;\n    readonly evidence?: readonly string[] | undefined;\n    readonly deadline?: number | undefined;\n    readonly dedupeKey?: string | undefined;\n    readonly sourceSessionId?: SessionId | undefined;\n}',
   },
   {
     name: 'NotifyResult',
@@ -21172,6 +24909,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ObjectiveBindingResolver',
     declaration: 'export interface ObjectiveBindingResolver {\n    resolve(binding: ResolvableBinding, ctx: {\n        readonly signal: AbortSignal;\n    }): Promise<BindingReading>;\n}',
+  },
+  {
+    name: 'ObjectiveChange',
+    declaration: 'export type ObjectiveChange = {\n    readonly type: \'created\';\n    readonly objective: Objective;\n} | {\n    readonly type: \'updated\';\n    readonly before: Objective;\n    readonly after: Objective;\n} | {\n    readonly type: \'removed\';\n    readonly objective: Objective;\n};',
+  },
+  {
+    name: 'ObjectiveChangeListener',
+    declaration: 'export type ObjectiveChangeListener = (change: ObjectiveChange) => void;',
   },
   {
     name: 'ObjectiveCheckIn',
@@ -21254,6 +24999,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type OnboardingPage = \'onboarding_welcome\' | \'onboarding_recharge\' | \'onboarding_use_case\' | \'onboarding_process\';',
   },
   {
+    name: 'OnboardingPlatform',
+    declaration: 'export type OnboardingPlatform = \'darwin\' | \'win32\' | \'linux\' | \'other\';',
+  },
+  {
+    name: 'OpenFullScreenResult',
+    declaration: 'export interface OpenFullScreenResult {\n    readonly opened: boolean;\n    readonly screenSessionId?: string | undefined;\n    readonly state?: string | undefined;\n    readonly errorCode?: string | undefined;\n    readonly message?: string | undefined;\n}',
+  },
+  {
     name: 'OpenThreadRequest',
     declaration: 'export interface OpenThreadRequest {\n    readonly topic: string;\n    readonly participants: readonly BusTarget[];\n    readonly budgetRef: string;\n    readonly requestKey?: string;\n}',
   },
@@ -21276,6 +25029,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'OptionalSessionSeq',
     declaration: 'export type OptionalSessionSeq = SessionSeq | null;',
+  },
+  {
+    name: 'OrgChange',
+    declaration: 'export type OrgChange = {\n    readonly kind: \'circle-created\' | \'circle-updated\' | \'circle-archived\' | \'circle-restored\' | \'circle-restored-revision\';\n    readonly circle: Circle;\n} | {\n    readonly kind: \'role-created\' | \'role-updated\' | \'role-deleted\' | \'role-restored\' | \'role-moved\';\n    readonly role: Role;\n} | {\n    readonly kind: \'assignment-opened\';\n    readonly assignment: Assignment;\n} | {\n    readonly kind: \'assignment-handed-off\';\n    readonly previous: Assignment;\n    readonly assignment: Assignment;\n} | {\n    readonly kind: \'assignment-ended\';\n    readonly assignment: Assignment;\n};',
+  },
+  {
+    name: 'OrgChangeListener',
+    declaration: 'export type OrgChangeListener = (change: OrgChange) => void;',
   },
   {
     name: 'OrgMemberIdentity',
@@ -21426,6 +25187,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PathMembership {\n    readonly relativePath: string;\n    readonly pageId: string | null;\n}',
   },
   {
+    name: 'PauseCause',
+    declaration: 'export type PauseCause = \'mouse\' | \'keyboard\' | \'manual\';',
+  },
+  {
     name: 'PauseTarget',
     declaration: 'export type PauseTarget = \'all\' | ResidentId | {\n    readonly kind: \'resident\';\n    readonly id: ResidentId;\n} | {\n    readonly kind: \'circle\';\n    readonly id: string;\n};',
   },
@@ -21459,7 +25224,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PendingApprovalSnapshot',
-    declaration: 'export interface PendingApprovalSnapshot {\n    readonly requestId: ApprovalRequestId;\n    readonly sessionId: SessionId;\n    readonly rootSessionId: SessionId;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n}',
+    declaration: 'export interface PendingApprovalSnapshot {\n    readonly requestId: ApprovalRequestId;\n    readonly sessionId: SessionId;\n    readonly rootSessionId: SessionId;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly actorName?: string;\n    readonly pluginId?: string;\n    readonly capability?: string;\n    readonly freshApproval?: boolean;\n    readonly riskTier?: ApprovalRiskTier;\n    readonly riskLevel?: ApprovalRiskLevel;\n    readonly riskReason?: string;\n    readonly impactScope?: string;\n    readonly matchedRule?: string;\n    readonly agentId?: string;\n    readonly computerAct?: ComputerActApprovalPayload;\n    readonly targetFingerprint?: string;\n    readonly policyRevision?: number;\n}',
   },
   {
     name: 'PendingModule',
@@ -21474,8 +25239,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PermissionCatalog {\n    options: PresetOption[];\n    defaultOptions: PresetOption[];\n    defaultPreset: string;\n}',
   },
   {
+    name: 'PermissionMode',
+    declaration: 'export type PermissionMode = \'ask\' | \'auto\' | \'full\';',
+  },
+  {
     name: 'PermissionsDiff',
     declaration: 'export interface PermissionsDiff {\n    readonly effectRaised: boolean;\n    readonly effectLowered: boolean;\n    readonly domainsAdded: readonly string[];\n    readonly domainsRemoved: readonly string[];\n    readonly dataDestinationsAdded: readonly string[];\n    readonly dataDestinationsRemoved: readonly string[];\n    readonly secretsAdded: boolean;\n    readonly secretsRemoved: boolean;\n    readonly widened: boolean;\n    readonly unchanged: boolean;\n}',
+  },
+  {
+    name: 'PersonalCycleResult',
+    declaration: 'export interface PersonalCycleResult {\n    readonly tickId: HeartbeatTickId;\n    readonly outcome: TickOutcome;\n    readonly reason: string;\n    readonly agenda: readonly AgendaItem[];\n    readonly scratchpad: HeartbeatCycleScratchpadSnapshot;\n}',
+  },
+  {
+    name: 'PersonInput',
+    declaration: 'export type PersonInput = {\n    readonly kind: \'pointer-move\';\n    readonly dx: number;\n    readonly dy: number;\n    readonly x?: number;\n    readonly y?: number;\n} | {\n    readonly kind: \'pointer-button\';\n    readonly button: \'left\' | \'right\' | \'middle\';\n    readonly pressed: boolean;\n    readonly x?: number;\n    readonly y?: number;\n} | {\n    readonly kind: \'key\';\n    readonly key: string;\n    readonly pressed: boolean;\n};',
+  },
+  {
+    name: 'PersonInputHandler',
+    declaration: 'export type PersonInputHandler = (event: PersonInput) => void;',
   },
   {
     name: 'PinDirection',
@@ -21512,6 +25293,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PlanRequest',
     declaration: 'export interface PlanRequest {\n    readonly entry: string;\n    readonly scope: CapabilityScope;\n    readonly agent: Agent;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'Platform',
+    declaration: 'export type Platform = \'wechat\' | \'qq\' | \'import\';',
   },
   {
     name: 'PlatformAccountConnection',
@@ -21610,6 +25395,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type PluginUpdateReview = {\n    readonly status: \'reviewed\';\n    readonly name: string;\n    readonly installed: {\n        readonly version?: string;\n        readonly permissions?: DshPermissionsManifest;\n    };\n    readonly target: {\n        readonly version?: string;\n        readonly permissions?: DshPermissionsManifest;\n    };\n    readonly diff: PermissionsDiff;\n    readonly problems: readonly string[];\n} | {\n    readonly status: \'refused\';\n    readonly reason: string;\n    readonly problem?: PluginInspectProblem;\n};',
   },
   {
+    name: 'Point',
+    declaration: 'export type Point = readonly [\n    number,\n    number\n];',
+  },
+  {
     name: 'PointInTimeAudit',
     declaration: 'export interface PointInTimeAudit {\n    readonly asOf: string;\n    readonly droppedPostCutoffCount: number;\n    readonly droppedUndatedCount: number;\n}',
   },
@@ -21627,7 +25416,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PostMessageRequest',
-    declaration: 'export interface PostMessageRequest {\n    readonly channelId: ChannelId;\n    readonly content: string;\n    readonly refs?: readonly ChatRef[];\n    readonly referenceUrls?: readonly string[];\n    readonly attachments?: readonly ChatFile[];\n    readonly route?: readonly ResidentId[];\n}',
+    declaration: 'export interface PostMessageRequest {\n    readonly channelId: ChannelId;\n    readonly content: string;\n    readonly refs?: readonly ChatRef[];\n    readonly referenceUrls?: readonly string[];\n    readonly attachments?: readonly ChatFile[];\n    readonly route?: readonly ResidentId[];\n    readonly traceSteps?: readonly ChatTraceStep[];\n}',
   },
   {
     name: 'PostToolDecision',
@@ -21647,7 +25436,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PreparedLlmCall',
-    declaration: 'export interface PreparedLlmCall {\n    readonly config: LlmCallConfig;\n    readonly retryPolicy: ResolvedRetryPolicy;\n    readonly context?: LlmModelContext;\n    readonly inputModalities?: readonly ModelModality[];\n    readonly systemPromptUpdate?: SystemPromptUpdate;\n    readonly toolUpdate?: ToolUpdate;\n    readonly adapterDefaults: LlmCallConfigAdapterDefaults;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
+    declaration: 'export interface PreparedLlmCall {\n    readonly config: LlmCallConfig;\n    readonly retryPolicy: ResolvedRetryPolicy;\n    readonly context?: LlmModelContext;\n    readonly inputModalities?: readonly ModelModality[];\n    readonly systemPromptUpdate?: SystemPromptUpdate;\n    readonly toolUpdate?: ToolUpdate;\n    readonly supportsJsonSchemaOutput?: true;\n    readonly adapterDefaults: LlmCallConfigAdapterDefaults;\n    stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
   {
     name: 'PreparedOrsusLlmApiExtension',
@@ -21668,6 +25457,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'Presence',
     declaration: 'export type Presence = \'active\' | \'away\' | \'unknown\';',
+  },
+  {
+    name: 'PresenceProvider',
+    declaration: 'export interface PresenceProvider {\n    readonly name: string;\n    readPresence(human: PrincipalId, nowMs: number): PresenceTelemetry | undefined;\n}',
+  },
+  {
+    name: 'PresenceSnapshot',
+    declaration: 'export interface PresenceSnapshot {\n    readonly human: PrincipalId;\n    readonly state: UserPresenceState;\n    readonly idleSeconds: number;\n    readonly isIdle: boolean;\n    readonly windowVisible: boolean;\n    readonly windowFocused: boolean;\n    readonly typing: boolean;\n    readonly fullscreen: boolean;\n    readonly activeApp?: string | undefined;\n    readonly source: PresenceSourceKind;\n    readonly updatedAt: number;\n    readonly stale: boolean;\n}',
+  },
+  {
+    name: 'PresenceSourceKind',
+    declaration: 'export type PresenceSourceKind = \'browser\' | \'electron\' | \'os\' | \'manual\' | \'inferred\';',
+  },
+  {
+    name: 'PresenceTelemetry',
+    declaration: 'export interface PresenceTelemetry {\n    readonly human: PrincipalId;\n    readonly state: UserPresenceState;\n    readonly idleSeconds?: number | undefined;\n    readonly windowVisible?: boolean | undefined;\n    readonly windowFocused?: boolean | undefined;\n    readonly typing?: boolean | undefined;\n    readonly fullscreen?: boolean | undefined;\n    readonly activeApp?: string | undefined;\n    readonly source?: PresenceSourceKind | undefined;\n    readonly reportedAt?: number | undefined;\n}',
   },
   {
     name: 'PresentedClaim',
@@ -21714,10 +25519,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type Principal = PrincipalMap[keyof PrincipalMap];',
   },
   {
-    name: 'PrincipalId',
-    declaration: 'export type PrincipalId = string;',
-  },
-  {
     name: 'PrincipalMap',
     declaration: 'export interface PrincipalMap {\n    owner: {\n        readonly kind: \'owner\';\n    };\n}',
   },
@@ -21728,6 +25529,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PrincipalRole',
     declaration: 'export type PrincipalRole = (typeof PRINCIPAL_ROLES)[number];',
+  },
+  {
+    name: 'ProactiveEvent',
+    declaration: 'export interface ProactiveEvent {\n    readonly id: ProactiveEventId;\n    readonly source: ProactiveEventSourceKind;\n    readonly sourceName: string;\n    readonly kind: string;\n    readonly summary: string;\n    readonly priority: ProactiveEventPriority;\n    readonly residentId?: ResidentId | undefined;\n    readonly dedupeKey?: string | undefined;\n    readonly payload?: Readonly<Record<string, unknown>> | undefined;\n    readonly occurredAt: number;\n    readonly receivedAt: number;\n    readonly processedAt?: number | undefined;\n    readonly status: ProactiveEventStatus;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
+    name: 'ProactiveEventId',
+    declaration: 'export type ProactiveEventId = Branded<\'ProactiveEventId\'>;',
+  },
+  {
+    name: 'ProactiveEventInput',
+    declaration: 'export interface ProactiveEventInput {\n    readonly source: ProactiveEventSourceKind;\n    readonly sourceName: string;\n    readonly kind: string;\n    readonly summary: string;\n    readonly priority?: ProactiveEventPriority | undefined;\n    readonly residentId?: ResidentId | undefined;\n    readonly dedupeKey?: string | undefined;\n    readonly payload?: Readonly<Record<string, unknown>> | undefined;\n    readonly occurredAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ProactiveEventPriority',
+    declaration: 'export type ProactiveEventPriority = (typeof PROACTIVE_EVENT_PRIORITIES)[number];',
+  },
+  {
+    name: 'ProactiveEventQuery',
+    declaration: 'export interface ProactiveEventQuery {\n    readonly source?: ProactiveEventSourceKind | undefined;\n    readonly residentId?: ResidentId | undefined;\n    readonly status?: ProactiveEventStatus | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'ProactiveEventSource',
+    declaration: 'export interface ProactiveEventSource {\n    readonly name: string;\n    readonly kind: ProactiveEventSourceKind;\n    start(emit: (input: ProactiveEventInput) => Promise<ProactiveEvent>): () => void;\n}',
+  },
+  {
+    name: 'ProactiveEventSourceKind',
+    declaration: 'export type ProactiveEventSourceKind = (typeof PROACTIVE_EVENT_SOURCES)[number];',
+  },
+  {
+    name: 'ProactiveEventStatus',
+    declaration: 'export type ProactiveEventStatus = \'queued\' | \'dispatched\' | \'suppressed\' | \'failed\';',
   },
   {
     name: 'ProbationRun',
@@ -21744,6 +25577,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ProbationVerdict',
     declaration: 'export interface ProbationVerdict {\n    readonly passRate: number;\n    readonly evaluated: number;\n    readonly safetyPassed?: boolean | undefined;\n    readonly note?: string | undefined;\n    readonly passed: boolean;\n    readonly threshold: number;\n}',
+  },
+  {
+    name: 'ProbedCandidateStatus',
+    declaration: 'export type ProbedCandidateStatus = \'available\' | \'missing\' | \'unreachable\' | \'timeout\' | \'incompatible\' | \'error\';',
+  },
+  {
+    name: 'ProbedRuntimeCandidate',
+    declaration: 'export interface ProbedRuntimeCandidate {\n    readonly kind: ContainerRuntimeKind;\n    readonly displayName: string;\n    readonly source: RuntimeCandidateSource;\n    readonly socketPath: string;\n    readonly status: ProbedCandidateStatus;\n    readonly durationMs: number;\n    readonly reasonCode?: ContainerRuntimeFailureCode | undefined;\n    readonly reason?: string | undefined;\n}',
   },
   {
     name: 'ProbeResult',
@@ -21763,7 +25604,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ProcedureWrite',
-    declaration: 'export interface ProcedureWrite {\n    readonly resident: ResidentId;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
+    declaration: 'export interface ProcedureWrite {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly name: string;\n    readonly skill: string;\n    readonly description: string;\n    readonly source: MemorySource;\n    readonly trust: Trust;\n}',
   },
   {
     name: 'ProductEvent',
@@ -22178,6 +26019,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
   },
   {
+    name: 'PublicDocumentLinkRecord',
+    declaration: 'export type PublicDocumentLinkRecord = z.infer<typeof publicDocumentLinkRecord>;',
+  },
+  {
     name: 'PublishApprovalRecord',
     declaration: 'export interface PublishApprovalRecord {\n    readonly approvalId: string;\n    readonly actionClass: \'publish\';\n    readonly approvedBy: MemberRef;\n    readonly campaignId: CampaignId;\n    readonly target: ReleaseUploadTarget;\n    readonly packageDigest: string;\n    readonly approvedAt: number;\n    readonly expiresAt?: number | undefined;\n    readonly token: string;\n}',
   },
@@ -22271,7 +26116,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RecallQuery',
-    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly text: string;\n    readonly entities?: readonly string[];\n    readonly asOf?: Date;\n    readonly recordedBy?: Date;\n    readonly limit: number;\n    readonly minTrust?: Trust;\n    readonly recordUse?: boolean;\n}',
+    declaration: 'export interface RecallQuery {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly scopes?: readonly MemoryScope[] | undefined;\n    readonly layers?: readonly MemoryScopeLayer[] | undefined;\n    readonly kinds?: readonly MemoryKind[] | undefined;\n    readonly text: string;\n    readonly entities?: readonly string[] | undefined;\n    readonly asOf?: Date | undefined;\n    readonly recordedBy?: Date | undefined;\n    readonly limit: number;\n    readonly minTrust?: Trust | undefined;\n    readonly recordUse?: boolean | undefined;\n    readonly clientId?: string | undefined;\n}',
+  },
+  {
+    name: 'RecallScoreBreakdown',
+    declaration: 'export interface RecallScoreBreakdown {\n    readonly factId: FactId;\n    readonly statement: string;\n    readonly scopeLayer: MemoryScopeLayer;\n    readonly scopeId: string;\n    readonly trust: Trust;\n    readonly ppr: number;\n    readonly fts: number;\n    readonly vector: number;\n    readonly recency: number;\n    readonly entityBonus: number;\n    readonly trustWeight: number;\n    readonly total: number;\n}',
+  },
+  {
+    name: 'RecallWithTraceResult',
+    declaration: 'export interface RecallWithTraceResult {\n    readonly items: readonly MemoryItem[];\n    readonly trace: RetrievalTrace;\n}',
   },
   {
     name: 'ReceiptRecord',
@@ -22386,8 +26239,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RegisterDefinition {\n    readonly name: string;\n    readonly offset: number;\n    readonly widthBits: number;\n    readonly resetValue?: number | undefined;\n    readonly description: string;\n    readonly fields: readonly RegisterBitfield[];\n    readonly evidence: EvidenceLocator;\n}',
   },
   {
+    name: 'RegisteredMarketplaceCatalog',
+    declaration: 'export interface RegisteredMarketplaceCatalog {\n    readonly url: string;\n    readonly title: LocalizedText;\n    readonly description?: LocalizedText;\n    readonly entriesCount: number;\n    readonly alreadyRegistered: boolean;\n}',
+  },
+  {
+    name: 'RegisteredProviderSummary',
+    declaration: 'export interface RegisteredProviderSummary {\n    readonly kind: EnvironmentProviderKind;\n    readonly category: AlternativeProviderCategory;\n    readonly isHost: boolean;\n}',
+  },
+  {
     name: 'RegisterHeaderOptions',
     declaration: 'export interface RegisterHeaderOptions {\n    readonly guardPrefix: string;\n    readonly macroPrefix?: string | undefined;\n}',
+  },
+  {
+    name: 'RegisterMarketplaceCatalogInput',
+    declaration: 'export interface RegisterMarketplaceCatalogInput {\n    readonly source: string;\n    readonly branch?: string;\n    readonly subpath?: string;\n}',
   },
   {
     name: 'Registry',
@@ -22404,6 +26269,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReleaseCredentialGrant',
     declaration: 'export interface ReleaseCredentialGrant {\n    readonly credentialId: string;\n    readonly grantedBy: MemberRef;\n    readonly allowedTargets: readonly ReleaseUploadTarget[];\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ReleasedHeldInputs',
+    declaration: 'export interface ReleasedHeldInputs {\n    readonly releasedButtons: readonly string[];\n    readonly releasedModifiers: readonly number[];\n}',
   },
   {
     name: 'ReleaseFileDigest',
@@ -22532,6 +26401,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RemovePropertyDefinitionResult',
     declaration: 'export type RemovePropertyDefinitionResult = {\n    readonly previewId: string;\n    readonly revision: null;\n} | {\n    readonly previewId: null;\n    readonly revision: number;\n};',
+  },
+  {
+    name: 'RemoveScreenPreferenceOptions',
+    declaration: 'export interface RemoveScreenPreferenceOptions extends ScreenPreferenceScopeOptions {\n    readonly reason?: string;\n}',
   },
   {
     name: 'RenderAttachment',
@@ -22680,6 +26553,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ResearchRunId',
     declaration: 'export type ResearchRunId = Branded<\'ResearchRunId\'>;',
+  },
+  {
+    name: 'ReservoirThoughtPreview',
+    declaration: 'export interface ReservoirThoughtPreview {\n    readonly id: string;\n    readonly topic: string;\n    readonly summary: string;\n    readonly effectiveScore: number;\n}',
   },
   {
     name: 'ResidentAdmissionOwner',
@@ -22858,6 +26735,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RetractResult {\n    readonly retractedNodeIds: readonly CampaignNodeId[];\n    readonly retractedClaimIds: readonly ClaimId[];\n    readonly staleNodeIds: readonly CampaignNodeId[];\n    readonly staleManuscriptSectionIds: readonly CampaignNodeId[];\n}',
   },
   {
+    name: 'RetrievalPprPath',
+    declaration: 'export interface RetrievalPprPath {\n    readonly entities: readonly string[];\n    readonly hops: number;\n    readonly score: number;\n}',
+  },
+  {
+    name: 'RetrievalTrace',
+    declaration: 'export interface RetrievalTrace {\n    readonly query: string;\n    readonly scopesSearched: readonly MemoryScope[];\n    readonly seedEntities: readonly string[];\n    readonly pprHops: number;\n    readonly pprPaths?: readonly RetrievalPprPath[] | undefined;\n    readonly candidatesEvaluated: number;\n    readonly scoreBreakdown: readonly RecallScoreBreakdown[];\n    readonly contradictionsDetected: number;\n    readonly tokenBudgetUsed: number;\n    readonly tokenBudgetMax: number;\n    readonly layerTokenUsage?: Readonly<Partial<Record<MemoryScopeLayer, number>>> | undefined;\n    readonly durationMs: number;\n}',
+  },
+  {
     name: 'RetryStorm',
     declaration: 'export interface RetryStorm {\n    readonly traceId: string;\n    readonly parentSpanId: string;\n    readonly targetService: string;\n    readonly targetOperation: string;\n    readonly attemptCount: number;\n    readonly errorCount: number;\n    readonly windowMs: number;\n    readonly spanIds: readonly string[];\n}',
   },
@@ -22878,6 +26763,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];',
   },
   {
+    name: 'ReviewResolutionOptions',
+    declaration: 'export interface ReviewResolutionOptions {\n    readonly handControlToPerson?: boolean;\n}',
+  },
+  {
     name: 'RevisionRecord',
     declaration: 'export type RevisionRecord = z.infer<typeof revisionRecord>;',
   },
@@ -22896,6 +26785,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RevokedKind',
     declaration: 'export type RevokedKind = \'credential-grants\' | \'scopes\' | \'roles\' | \'budget\' | \'duties\' | \'objectives\' | \'schedules\' | \'automations\' | \'chat\' | \'allowances\';',
+  },
+  {
+    name: 'RiskAssessment',
+    declaration: 'export interface RiskAssessment {\n    readonly tier: RiskTier;\n    readonly riskLevel: ApprovalRiskLevel;\n    readonly impactScope: RiskImpactScope;\n    readonly rule: string;\n    readonly reason: string;\n    readonly displayReason: LocalizedRiskReason;\n    readonly usesInternet: boolean;\n    readonly patternKey?: string;\n    readonly shellSegments?: readonly ShellSegmentAssessment[];\n    readonly protectedPath?: string;\n}',
+  },
+  {
+    name: 'RiskAuditEntry',
+    declaration: 'export interface RiskAuditEntry {\n    readonly timestamp: number;\n    readonly sessionId: SessionId;\n    readonly residentId?: ResidentId | undefined;\n    readonly toolName: string;\n    readonly callId?: ToolCallId | undefined;\n    readonly mode: PermissionMode;\n    readonly tier: RiskTier;\n    readonly riskLevel: ApprovalRiskLevel;\n    readonly impactScope: RiskImpactScope;\n    readonly decision: \'auto-approved\' | \'escalated\' | \'denied\';\n    readonly rule: string;\n    readonly reason: string;\n    readonly reviewerOutcome?: \'allow\' | \'ask\' | \'deny\' | \'uncertain\' | \'skipped\' | undefined;\n}',
+  },
+  {
+    name: 'RiskImpactScope',
+    declaration: 'export type RiskImpactScope = \'read-only\' | \'workspace\' | \'dev-command\' | \'web-read\' | \'external-file\' | \'protected-path\' | \'credentials\' | \'network-write\' | \'package-install\' | \'config-mutation\' | \'external-mcp\' | \'browser-mutation\' | \'destructive-shell\' | \'privilege-escalation\' | \'remote-exec\' | \'git-history\' | \'external-send\' | \'merge-deploy\' | \'spend\' | \'workforce\' | \'unknown-command\';',
+  },
+  {
+    name: 'RiskRule',
+    declaration: 'export interface RiskRule {\n    readonly id?: string;\n    readonly effect: RiskRuleEffect;\n    readonly tool: string;\n    readonly pattern?: string;\n    readonly reason?: string;\n}',
+  },
+  {
+    name: 'RiskRuleEffect',
+    declaration: 'export type RiskRuleEffect = \'allow\' | \'ask\' | \'deny\';',
+  },
+  {
+    name: 'RiskTier',
+    declaration: 'export type RiskTier = 0 | 1 | 2 | 3;',
   },
   {
     name: 'RoCrateDocument',
@@ -22920,6 +26833,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RootCauseSpan',
     declaration: 'export interface RootCauseSpan {\n    readonly traceId: string;\n    readonly spanId: string;\n    readonly service: string;\n    readonly operation: string;\n    readonly durationMs: number;\n    readonly blastRadius: number;\n    readonly errorMessage?: string | undefined;\n}',
+  },
+  {
+    name: 'RouterActionKind',
+    declaration: 'export type RouterActionKind = \'click\' | \'setValue\' | \'waitForNode\' | \'hover\' | \'scroll\' | \'pressKey\' | \'typeText\';',
+  },
+  {
+    name: 'RouterActionRequest',
+    declaration: 'export interface RouterActionRequest {\n    readonly kind: RouterActionKind;\n    readonly intent?: string | undefined;\n    readonly ariaRef?: string | undefined;\n    readonly cdpSelector?: string | undefined;\n    readonly protocolCommand?: string | undefined;\n    readonly shortId?: string | undefined;\n    readonly semanticAnchor?: SemanticNodeAnchor | undefined;\n    readonly predicate?: ((node: CompressedUiNode) => boolean) | undefined;\n    readonly value?: string | undefined;\n    readonly key?: string | undefined;\n    readonly deltaX?: number | undefined;\n    readonly deltaY?: number | undefined;\n    readonly fallbackCoords?: readonly [\n        number,\n        number\n    ] | undefined;\n    readonly timeoutMs?: number | undefined;\n    readonly pollIntervalMs?: number | undefined;\n    readonly minTier?: ActionTier | undefined;\n    readonly verify?: boolean | undefined;\n}',
+  },
+  {
+    name: 'RouterActionResult',
+    declaration: 'export interface RouterActionResult {\n    readonly ok: boolean;\n    readonly tier: ActionTier;\n    readonly attemptedTiers: readonly ActionTier[];\n    readonly escalations: readonly TierEscalationRecord[];\n    readonly latencyMs: number;\n    readonly verified: boolean;\n    readonly stateChanged: boolean;\n    readonly diffSummary: string;\n    readonly preStateHash?: string | undefined;\n    readonly postStateHash?: string | undefined;\n    readonly matchedNode?: CompressedUiNode | undefined;\n    readonly somMarks?: readonly SetOfMarkBox[] | undefined;\n    readonly coords?: readonly [\n        number,\n        number\n    ] | undefined;\n    readonly tokensEstimated: number;\n    readonly error?: string | undefined;\n}',
+  },
+  {
+    name: 'RouterTelemetry',
+    declaration: 'export interface RouterTelemetry {\n    readonly l0Hits: number;\n    readonly l1Hits: number;\n    readonly l2Fallbacks: number;\n    readonly totalActions: number;\n    readonly avgLatencyMs: number;\n    readonly zeroTokenRatio: number;\n    readonly compiledSkillsCount: number;\n}',
   },
   {
     name: 'RoutineCategory',
@@ -23006,6 +26935,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RunRevalidationPreconditions extends RunWritePreconditions {\n    readonly artifacts: readonly RunArtifactRecord[];\n    readonly expectedAcceptanceDecisionId: string | null;\n}',
   },
   {
+    name: 'RuntimeAvailabilityReport',
+    declaration: 'export interface RuntimeAvailabilityReport {\n    readonly runtimeStatus: EnvironmentRuntimeStatus;\n    readonly isolatedAvailable: boolean;\n    readonly preferredIsolatedProvider?: EnvironmentProviderKind | undefined;\n    readonly defaultImage?: ImageRef | undefined;\n    readonly hostAvailable: boolean;\n    readonly providers: readonly RuntimeProbeCandidate[];\n    readonly discoveredDockerSockets: readonly string[];\n    readonly diagnostic: string;\n    readonly probedAt: number;\n}',
+  },
+  {
+    name: 'RuntimeCandidateSource',
+    declaration: 'export type RuntimeCandidateSource = \'explicit-config\' | \'docker-host-env\' | \'probe-order\' | \'custom-config\';',
+  },
+  {
+    name: 'RuntimeProbeCandidate',
+    declaration: 'export interface RuntimeProbeCandidate {\n    readonly kind: EnvironmentProviderKind;\n    readonly registered: boolean;\n    readonly available: boolean;\n    readonly isolation?: EnvironmentIsolation | undefined;\n    readonly runtime?: string | undefined;\n    readonly endpoint?: string | undefined;\n    readonly reason?: string | undefined;\n}',
+  },
+  {
     name: 'RunTupleField',
     declaration: 'export type RunTupleField = (typeof RUN_TUPLE_FIELDS)[number];',
   },
@@ -23014,8 +26955,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RunWritePreconditions {\n    readonly candidateId?: TaskEvidenceCandidateId;\n    readonly expectedRevision?: number;\n    readonly authorize?: () => void;\n    readonly reviewInputPins?: readonly {\n        readonly pageId: string;\n        readonly revisionId: string;\n    }[];\n}',
   },
   {
+    name: 'SandboxActionRequest',
+    declaration: 'export type SandboxActionRequest = {\n    readonly kind: \'exec\';\n    readonly command: readonly string[];\n    readonly cwd?: string | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n} | {\n    readonly kind: \'shell\';\n    readonly script: string;\n    readonly cwd?: string | undefined;\n    readonly env?: Readonly<Record<string, string>> | undefined;\n} | {\n    readonly kind: \'ensure-gui\';\n} | {\n    readonly kind: \'stop-gui\';\n};',
+  },
+  {
+    name: 'SandboxActionResult',
+    declaration: 'export interface SandboxActionResult {\n    readonly environmentId: EnvironmentId;\n    readonly ok: boolean;\n    readonly exitCode?: number | undefined;\n    readonly stdout?: string | undefined;\n    readonly stderr?: string | undefined;\n    readonly gui?: EnvironmentGuiStatus | undefined;\n}',
+  },
+  {
+    name: 'SandboxCreateEnvOptions',
+    declaration: 'export interface SandboxCreateEnvOptions {\n    readonly owner: EnvironmentOwner;\n    readonly actor?: EnvironmentActor | undefined;\n    readonly request?: EnvironmentRequest | undefined;\n    readonly desktopProfile?: EnvironmentDesktopProfile | undefined;\n    readonly persistentVolumes?: boolean | undefined;\n    readonly autoFallbackToHost?: boolean | undefined;\n    readonly autoStart?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SandboxCreateEnvResult',
+    declaration: 'export interface SandboxCreateEnvResult {\n    readonly record: EnvironmentRecord;\n    readonly runtimeStatus: EnvironmentRuntimeStatus;\n    readonly degradedReason?: \'container-runtime-unavailable\' | \'image-missing\' | undefined;\n}',
+  },
+  {
+    name: 'SandboxDestroyEnvOptions',
+    declaration: 'export interface SandboxDestroyEnvOptions {\n    readonly keepVolumes?: boolean | undefined;\n    readonly actor?: EnvironmentActor | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
     name: 'SandboxEnforcement',
     declaration: 'export type SandboxEnforcement = \'full\' | \'partial\';',
+  },
+  {
+    name: 'SandboxEnvStats',
+    declaration: 'export interface SandboxEnvStats {\n    readonly environmentId: EnvironmentId;\n    readonly running: boolean;\n    readonly cpuPercent: number;\n    readonly cpuSeconds: number;\n    readonly memoryUsedMiB: number;\n    readonly memoryLimitMiB: number;\n    readonly pids: number;\n    readonly diskUsageMiB?: number | undefined;\n    readonly gpuSeconds?: number | undefined;\n}',
   },
   {
     name: 'SandboxExecutionPolicy',
@@ -23044,6 +27009,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SandboxReadRestriction',
     declaration: 'export type SandboxReadRestriction = (session: Session) => SandboxReadDenyRequest | undefined;',
+  },
+  {
+    name: 'SandboxRestoreOptions',
+    declaration: 'export interface SandboxRestoreOptions {\n    readonly actor?: EnvironmentActor | undefined;\n    readonly approved?: boolean | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SandboxSnapshotOptions',
+    declaration: 'export interface SandboxSnapshotOptions {\n    readonly label: string;\n    readonly actor?: EnvironmentActor | undefined;\n    readonly signal?: AbortSignal | undefined;\n}',
+  },
+  {
+    name: 'SandboxStreamEndpoint',
+    declaration: 'export interface SandboxStreamEndpoint {\n    readonly environmentId: EnvironmentId;\n    readonly surface: SandboxStreamSurface;\n    readonly url: string;\n    readonly protocol: \'novnc\' | \'rfb\' | \'cdp\';\n    readonly port: number;\n    readonly ready: boolean;\n    readonly inputBlocked: boolean;\n}',
+  },
+  {
+    name: 'SandboxStreamSurface',
+    declaration: 'export type SandboxStreamSurface = \'desktop\' | \'browser\' | \'vnc\' | \'cdp\';',
   },
   {
     name: 'SanitizationReport',
@@ -23302,6 +27283,90 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ScopeViolation {\n    readonly kind: \'scope-violation\';\n    readonly actionClass: ActionClass;\n    readonly reason: string;\n}',
   },
   {
+    name: 'ScratchpadEntry',
+    declaration: 'export interface ScratchpadEntry {\n    readonly at: number;\n    readonly kind: ScratchpadEntryKind;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'ScratchpadEntryKind',
+    declaration: 'export type ScratchpadEntryKind = \'agenda\' | \'observation\' | \'model-reply\' | \'suppression\' | \'error\';',
+  },
+  {
+    name: 'ScreencastFormat',
+    declaration: 'export type ScreencastFormat = \'jpeg\' | \'png\';',
+  },
+  {
+    name: 'ScreencastFrame',
+    declaration: 'export interface ScreencastFrame {\n    readonly tabId: string;\n    readonly data: string;\n    readonly format: ScreencastFormat;\n    readonly width: number;\n    readonly height: number;\n    readonly timestamp: number;\n    readonly sessionId: number;\n}',
+  },
+  {
+    name: 'ScreenDisplayProvider',
+    declaration: 'export interface ScreenDisplayProvider {\n    readonly name: string;\n    prepareDisplays?(signal?: AbortSignal): Promise<void>;\n    listDisplays(): readonly DisplayInfo[];\n    displayUnderPointer(): DisplayInfo | undefined;\n    capture(displayId: DisplayId): Promise<DisplayFrame>;\n    dispatchInput(displayId: DisplayId, action: DisplayInputAction): Promise<DisplayInputReceipt>;\n    annotate?(displayId: DisplayId, marks: readonly ScreenMark[]): Promise<readonly ScreenMark[]>;\n}',
+  },
+  {
+    name: 'ScreenMark',
+    declaration: 'export interface ScreenMark {\n    readonly n: number;\n    readonly x: number;\n    readonly y: number;\n    readonly w: number;\n    readonly h: number;\n    readonly label: string;\n    readonly kind?: \'target\' | \'teach\' | \'info\';\n}',
+  },
+  {
+    name: 'ScreenOutcome',
+    declaration: 'export type ScreenOutcome = \'done\' | \'stopped\' | \'failed\';',
+  },
+  {
+    name: 'ScreenPermissionItem',
+    declaration: 'export interface ScreenPermissionItem {\n    readonly id: \'screen-recording\' | \'accessibility\' | \'microphone\';\n    readonly granted: boolean;\n    readonly required: boolean;\n}',
+  },
+  {
+    name: 'ScreenPreference',
+    declaration: 'export interface ScreenPreference {\n    readonly factId: FactId;\n    readonly revision: number;\n    readonly statement: string;\n    readonly key: string;\n    readonly scope: MemoryScope;\n    readonly pinned: boolean;\n    readonly validFrom: string;\n    readonly recordedFrom: string;\n    readonly supersedesFactId: string | null;\n}',
+  },
+  {
+    name: 'ScreenPreferencesClearResult',
+    declaration: 'export interface ScreenPreferencesClearResult {\n    readonly clearedCount: number;\n    readonly clearedFactIds: readonly FactId[];\n    readonly receipt?: EngineDeletionClosureReceipt;\n}',
+  },
+  {
+    name: 'ScreenPreferenceScopeOptions',
+    declaration: 'export interface ScreenPreferenceScopeOptions {\n    readonly resident?: ResidentId;\n    readonly scopeId?: string;\n    readonly key?: string;\n}',
+  },
+  {
+    name: 'ScreenPreferenceUpdateResult',
+    declaration: 'export interface ScreenPreferenceUpdateResult {\n    readonly previousFactId: FactId;\n    readonly preference: ScreenPreference;\n    readonly superseded: true;\n}',
+  },
+  {
+    name: 'ScreenSessionActor',
+    declaration: 'export type ScreenSessionActor = {\n    readonly kind: \'human\';\n    readonly id: string;\n} | {\n    readonly kind: \'resident\';\n    readonly id: string;\n} | {\n    readonly kind: \'system\';\n    readonly id: string;\n};',
+  },
+  {
+    name: 'ScreenSessionHandle',
+    declaration: 'export interface ScreenSessionHandle {\n    readonly id: ScreenSessionId;\n    readonly session: SessionId;\n    readonly spec: ScreenSessionSpec;\n    readonly signal: AbortSignal;\n    snapshot(): ScreenSessionSnapshot | undefined;\n    close(): Promise<void>;\n}',
+  },
+  {
+    name: 'ScreenSessionId',
+    declaration: 'export type ScreenSessionId = Branded<\'ScreenSessionId\'>;',
+  },
+  {
+    name: 'ScreenSessionModelRoute',
+    declaration: 'export interface ScreenSessionModelRoute {\n    readonly provider: string;\n    readonly model: string;\n    readonly inputModalities?: readonly ModelModality[];\n}',
+  },
+  {
+    name: 'ScreenSessionRequest',
+    declaration: 'export interface ScreenSessionRequest {\n    readonly session?: SessionId;\n    readonly agent?: ResidentId;\n    readonly display?: DisplayId;\n    readonly speed?: SpeedPreset;\n    readonly modelRoute?: ScreenSessionModelRoute;\n}',
+  },
+  {
+    name: 'ScreenSessionSnapshot',
+    declaration: 'export interface ScreenSessionSnapshot {\n    readonly id: ScreenSessionId;\n    readonly spec: ScreenSessionSpec;\n    readonly state: ScreenState;\n    readonly hidden: boolean;\n    readonly stopHint: boolean;\n    readonly stopHintExpiresAt?: number;\n    readonly teachMarksExpiresAt?: number;\n    readonly lastTeachMarks?: readonly ScreenMark[];\n    readonly recalledPreferences?: readonly ScreenPreference[];\n    readonly preferencesContextDegraded?: boolean;\n    readonly inFlightInput?: InFlightInputInfo;\n    readonly openedAt: number;\n    readonly closedAt?: number;\n    readonly takeoverCount: number;\n    readonly totalTakeoverMs: number;\n}',
+  },
+  {
+    name: 'ScreenSessionSpec',
+    declaration: 'export interface ScreenSessionSpec {\n    readonly session: SessionId;\n    readonly sessionBinding: \'existing\' | \'new\';\n    readonly agent: ResidentId;\n    readonly display: DisplayInfo;\n    readonly speed: SpeedProfile;\n    readonly takeover: TakeoverPolicy;\n    readonly stopChordMs: number;\n    readonly executionTarget: \'host\';\n    readonly computerUseProvider: string;\n    readonly modelRoute?: {\n        readonly provider: string;\n        readonly model: string;\n        readonly imageInputVerified: boolean;\n    };\n}',
+  },
+  {
+    name: 'ScreenState',
+    declaration: 'export type ScreenState = {\n    readonly kind: \'ready\';\n} | {\n    readonly kind: \'teaching\';\n    readonly marks: readonly ScreenMark[];\n} | {\n    readonly kind: \'working\';\n    readonly step?: StepCaption;\n} | {\n    readonly kind: \'paused\';\n    readonly by: PauseCause;\n    readonly pinned: boolean;\n    readonly since: number;\n} | {\n    readonly kind: \'review\';\n    readonly approval: ApprovalId;\n} | {\n    readonly kind: \'finished\';\n    readonly outcome: ScreenOutcome;\n    readonly summary?: string;\n    readonly unverifiedInputNotice?: string;\n};',
+  },
+  {
+    name: 'ScreenStateEvent',
+    declaration: 'export interface ScreenStateEvent {\n    readonly id: ScreenSessionId;\n    readonly session: SessionId;\n    readonly state: ScreenState;\n    readonly hidden: boolean;\n    readonly stopHint: boolean;\n    readonly stopHintExpiresAt?: number;\n    readonly teachMarksExpiresAt?: number;\n}',
+  },
+  {
     name: 'SealCheckRequest',
     declaration: 'export interface SealCheckRequest {\n    readonly action?: string | undefined;\n    readonly toolName?: string | undefined;\n    readonly input?: unknown;\n    readonly text?: string | undefined;\n}',
   },
@@ -23364,6 +27429,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SelectCandidateOptions',
     declaration: 'export interface SelectCandidateOptions {\n    readonly kinds?: readonly CampaignNodeKind[] | undefined;\n}',
+  },
+  {
+    name: 'SemanticNodeAnchor',
+    declaration: 'export interface SemanticNodeAnchor {\n    readonly role?: string | undefined;\n    readonly name?: string | undefined;\n    readonly semanticPath?: string | undefined;\n}',
   },
   {
     name: 'SendReceipt',
@@ -23624,10 +27693,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionHistoryRecord',
     declaration: 'export type SessionHistoryRecord = SessionEventEntry;',
-  },
-  {
-    name: 'SessionId',
-    declaration: 'export type SessionId = Branded<\'SessionId\'>;',
   },
   {
     name: 'SessionInspection',
@@ -24038,6 +28103,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SetEgressPolicyInput extends EgressPolicyRequest {\n    readonly agentId: string;\n}',
   },
   {
+    name: 'SetOfMarkBox',
+    declaration: 'export interface SetOfMarkBox {\n    readonly markId: number;\n    readonly shortId: string;\n    readonly role: string;\n    readonly name: string;\n    readonly bounds: UiBounds;\n    readonly center: readonly [\n        number,\n        number\n    ];\n}',
+  },
+  {
     name: 'SettingsDescribeOptions',
     declaration: 'export interface SettingsDescribeOptions {\n    redactSecrets?: boolean;\n}',
   },
@@ -24130,6 +28199,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
   },
   {
+    name: 'ShellSegmentAssessment',
+    declaration: 'export interface ShellSegmentAssessment {\n    readonly raw: string;\n    readonly command: string;\n    readonly tier: RiskTier;\n    readonly impactScope: RiskImpactScope;\n    readonly rule: string;\n    readonly reason: string;\n    readonly usesInternet: boolean;\n    readonly patternKey?: string;\n    readonly protectedPath?: string;\n}',
+  },
+  {
     name: 'SideChatId',
     declaration: 'export type SideChatId = Branded<\'side-chat-id\'>;',
   },
@@ -24155,7 +28228,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SinkCall',
-    declaration: 'export interface SinkCall {\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly tool: Readonly<ToolDefinition> | undefined;\n    readonly effect: ToolEffect | undefined;\n}',
+    declaration: 'export interface SinkCall {\n    readonly agent: Agent;\n    readonly callId: ToolExecution[\'callId\'];\n    readonly toolName: string;\n    readonly input: unknown;\n    readonly tool: Readonly<ToolDefinition> | undefined;\n    readonly effect: ToolEffect | undefined;\n}',
   },
   {
     name: 'SinkClass',
@@ -24166,12 +28239,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SinkClassifier = (call: SinkCall) => SinkClass | \'routine\' | undefined;',
   },
   {
+    name: 'SinkDescriber',
+    declaration: 'export type SinkDescriber = (call: SinkCall, sink: SinkClass) => SinkDescription | undefined;',
+  },
+  {
+    name: 'SinkDescription',
+    declaration: 'export interface SinkDescription {\n    readonly en: string;\n    readonly zh: string;\n    readonly approvalScope?: {\n        readonly en: string;\n        readonly zh: string;\n    } | undefined;\n}',
+  },
+  {
     name: 'SinkPolicy',
     declaration: 'export type SinkPolicy = (typeof SINK_POLICIES)[number];',
   },
   {
     name: 'SinkVerdict',
     declaration: 'export type SinkVerdict = {\n    readonly kind: \'pass\';\n} | {\n    readonly kind: \'sink\';\n    readonly sink: SinkClass;\n    readonly policy: SinkPolicy;\n};',
+  },
+  {
+    name: 'SitePolicyConfig',
+    declaration: 'export interface SitePolicyConfig {\n    mode: SitePolicyMode;\n    allow: string[];\n    deny: string[];\n}',
+  },
+  {
+    name: 'SitePolicyConfigInput',
+    declaration: 'export type SitePolicyConfigInput = Partial<SitePolicyConfig>;',
+  },
+  {
+    name: 'SitePolicyMode',
+    declaration: 'export type SitePolicyMode = \'all\' | \'allowlist\' | \'denylist\';',
   },
   {
     name: 'SkillCandidate',
@@ -24184,6 +28277,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillDefinition',
     declaration: 'export interface SkillDefinition extends SkillSummary {\n    readonly content: string;\n    readonly metadata?: Readonly<Record<string, unknown>>;\n}',
+  },
+  {
+    name: 'SkillDiagnostic',
+    declaration: 'export interface SkillDiagnostic {\n    readonly code: SkillDiagnosticCode;\n    readonly provider: string;\n    readonly severity: \'warning\' | \'error\';\n    readonly skillName?: string;\n    readonly path?: string;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'SkillDiagnosticCode',
+    declaration: 'export type SkillDiagnosticCode = \'disabled-store-corrupt\' | \'project-root-untrusted\' | \'skill-md-case-mismatch\' | \'body-too-large\' | \'missing-resource\' | \'reference-cycle\' | \'external-symlink\' | \'shadowed\' | \'malformed\';',
   },
   {
     name: 'SkillEntry',
@@ -24215,7 +28316,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillProvider',
-    declaration: 'export interface SkillProvider {\n    readonly name: string;\n    readonly list: (options: SkillLookupOptions) => Promise<readonly SkillCandidate[] | SkillProviderObservation>;\n    readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>;\n    readonly readResource?: (candidate: SkillCandidate, relativePath: string, options: SkillLookupOptions) => Promise<string | undefined>;\n    readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>;\n    readonly review?: (decision: SkillReviewDecision, reviewer: SkillReviewer, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>;\n}',
+    declaration: 'export interface SkillProvider {\n    readonly name: string;\n    readonly list: (options: SkillLookupOptions) => Promise<readonly SkillCandidate[] | SkillProviderObservation>;\n    readonly get: (candidate: SkillCandidate, options: SkillLookupOptions) => Promise<SkillDefinition | undefined>;\n    readonly readResource?: (candidate: SkillCandidate, relativePath: string, options: SkillLookupOptions) => Promise<string | undefined>;\n    readonly pendingReviews?: (options: SkillLookupOptions) => Promise<readonly SkillPendingReview[]>;\n    readonly review?: (decision: SkillReviewDecision, reviewer: SkillReviewer, options: SkillLookupOptions) => Promise<SkillReviewRecord | undefined>;\n    readonly diagnostics?: () => readonly SkillDiagnostic[];\n}',
   },
   {
     name: 'SkillProviderControl',
@@ -24259,7 +28360,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillSource',
-    declaration: 'export type SkillSource = \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
+    declaration: 'export type SkillSource = \'project-orsus\' | \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
   },
   {
     name: 'SkillSummary',
@@ -24280,6 +28381,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SnapshotActionClass',
     declaration: 'export type SnapshotActionClass = (typeof SNAPSHOT_ACTION_CLASSES)[number];',
+  },
+  {
+    name: 'SocialAttentionGateDelegate',
+    declaration: 'export interface SocialAttentionGateDelegate {\n    evaluateGate(request: {\n        readonly resident: ResidentId;\n        readonly human: PrincipalId;\n        readonly audience?: \'owner\' | \'member\' | undefined;\n        readonly title?: string | undefined;\n        readonly body?: string | undefined;\n        readonly value: number;\n        readonly urgency: number;\n        readonly confidence: number;\n        readonly deadline?: number | undefined;\n    }): {\n        readonly action: \'deliver\' | \'digest\' | \'drop\';\n        readonly reason: string;\n        readonly score: number;\n        readonly threshold: number;\n    };\n    notify(request: {\n        readonly resident: ResidentId;\n        readonly human: PrincipalId;\n        readonly audience: \'owner\' | \'member\';\n        readonly title: string;\n        readonly body: string;\n        readonly value: number;\n        readonly urgency: number;\n        readonly confidence: number;\n        readonly deadline?: number | undefined;\n    }): Promise<{\n        readonly id: string;\n        readonly outcome: \'delivered\' | \'digest\' | \'dropped\';\n        readonly reason: string;\n        readonly score: number;\n        readonly threshold: number;\n    }>;\n    notifications(range?: {\n        readonly human?: PrincipalId | undefined;\n        readonly outcome?: \'delivered\' | \'digest\' | \'dropped\' | undefined;\n    }): readonly {\n        readonly id: string;\n        readonly human: PrincipalId;\n        readonly resident: ResidentId;\n        readonly titl /* …truncated — full shape in source */',
   },
   {
     name: 'SolverDiagnostic',
@@ -24308,10 +28413,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SourceInput',
     declaration: 'export interface SourceInput {\n    readonly kind: SourceKind;\n    readonly locator: string;\n    readonly contentHash: ContentHash;\n    readonly retrievedAt?: number | undefined;\n    readonly excerpt?: string | undefined;\n    readonly page?: number | undefined;\n    readonly section?: string | undefined;\n    readonly figure?: string | undefined;\n}',
-  },
-  {
-    name: 'SourceKind',
-    declaration: 'export type SourceKind = (typeof SOURCE_KINDS)[number];',
   },
   {
     name: 'SourceOriginKey',
@@ -24468,6 +28569,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SpaceGrantRequest',
     declaration: 'export interface SpaceGrantRequest {\n    readonly pageId: string;\n    readonly agentId: string;\n    readonly level: \'view\' | \'edit\';\n}',
+  },
+  {
+    name: 'SpaceId',
+    declaration: 'export type SpaceId = Branded<\'SpaceId\'>;',
   },
   {
     name: 'SpaceListValue',
@@ -24731,7 +28836,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpawnTeammateResult',
-    declaration: 'export interface SpawnTeammateResult {\n    readonly member: TeamMemberView;\n}',
+    declaration: 'export interface SpawnTeammateResult {\n    readonly member: TeamMemberView;\n    readonly initialMessageId: MessageId;\n}',
   },
   {
     name: 'SpeechCatalog',
@@ -24771,7 +28876,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpeechProvider',
-    declaration: 'export interface SpeechProvider {\n    readonly info: SpeechProviderInfo;\n    readonly preparation?: SpeechPreparation;\n    transcribe(input: SpeechInput, signal: AbortSignal): Promise<Transcript>;\n}',
+    declaration: 'export interface SpeechProvider {\n    readonly info: SpeechProviderInfo;\n    readonly preparation?: SpeechPreparation;\n    transcribe(input: SpeechInput, signal: AbortSignal): Promise<Transcript>;\n    openStream?(input: SpeechStreamInput, signal: AbortSignal): SpeechStream;\n}',
   },
   {
     name: 'SpeechProviderId',
@@ -24779,7 +28884,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpeechProviderInfo',
-    declaration: 'export interface SpeechProviderInfo {\n    readonly id: SpeechProviderId;\n    readonly name: string;\n    readonly location: \'host-local\' | \'cloud\';\n    readonly languages: readonly string[];\n    readonly setupEstimate?: SpeechSetupEstimate;\n    readonly downloadSources?: readonly string[];\n}',
+    declaration: 'export interface SpeechProviderInfo {\n    readonly id: SpeechProviderId;\n    readonly name: string;\n    readonly location: \'host-local\' | \'cloud\';\n    readonly languages: readonly string[];\n    readonly streaming?: boolean;\n    readonly setupEstimate?: SpeechSetupEstimate;\n    readonly downloadSources?: readonly string[];\n}',
   },
   {
     name: 'SpeechProviderView',
@@ -24810,6 +28915,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SpeechSpec extends SpeechInput {\n    readonly provider: SpeechProvider;\n}',
   },
   {
+    name: 'SpeechStream',
+    declaration: 'export interface SpeechStream extends AsyncDisposable {\n    push(frame: Int16Array): void;\n    finish(): void;\n    readonly results: AsyncIterable<SpeechStreamEvent>;\n}',
+  },
+  {
+    name: 'SpeechStreamEvent',
+    declaration: 'export type SpeechStreamEvent = {\n    readonly kind: \'speech-start\';\n} | {\n    readonly kind: \'partial\';\n    readonly text: string;\n} | {\n    readonly kind: \'speech-end\';\n} | {\n    readonly kind: \'final\';\n    readonly text: string;\n    readonly startMs: number;\n    readonly endMs: number;\n};',
+  },
+  {
+    name: 'SpeechStreamInput',
+    declaration: 'export interface SpeechStreamInput {\n    readonly language: string;\n    readonly sampleRate: SpeechSampleRate;\n}',
+  },
+  {
+    name: 'SpeechStreamRequest',
+    declaration: 'export interface SpeechStreamRequest {\n    readonly language?: string;\n    readonly providerId?: SpeechProviderId;\n    readonly sampleRate: SpeechSampleRate;\n}',
+  },
+  {
+    name: 'SpeechStreamSpec',
+    declaration: 'export interface SpeechStreamSpec extends SpeechStreamInput {\n    readonly provider: SpeechProvider;\n}',
+  },
+  {
+    name: 'SpeedPreset',
+    declaration: 'export type SpeedPreset = (typeof SPEED_PRESETS)[number];',
+  },
+  {
+    name: 'SpeedProfile',
+    declaration: 'export interface SpeedProfile {\n    readonly preset: SpeedPreset;\n    readonly interStepDelayMs: number;\n    readonly verifyCadence: VerifyCadence;\n}',
+  },
+  {
     name: 'SpillLocator',
     declaration: 'export type SpillLocator = Branded<\'SpillLocator\'>;',
   },
@@ -24826,8 +28959,88 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SpillSource = {\n    kind: \'tool\';\n    toolName: string;\n    callId: ToolCallId;\n    label: string;\n} | {\n    kind: \'session-reference\';\n    sessionId: SessionId;\n    label: string;\n};',
   },
   {
+    name: 'SshAuthMethod',
+    declaration: 'export type SshAuthMethod = \'agent\' | \'key\' | \'password\' | \'ssh-config\';',
+  },
+  {
+    name: 'SshBrowseDirectoriesInput',
+    declaration: 'export interface SshBrowseDirectoriesInput {\n    readonly profileId?: string | undefined;\n    readonly host?: string | undefined;\n    readonly port?: number | undefined;\n    readonly username?: string | undefined;\n    readonly identityFile?: string | undefined;\n    readonly proxyJump?: string | undefined;\n    readonly credentialRef?: string | undefined;\n    readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined;\n    readonly forwardAgent?: boolean | undefined;\n    readonly path?: string | undefined;\n    readonly timeoutMs?: number | undefined;\n}',
+  },
+  {
+    name: 'SshBrowseDirectoriesResult',
+    declaration: 'export interface SshBrowseDirectoriesResult {\n    readonly path: string;\n    readonly parentPath?: string | undefined;\n    readonly entries: readonly SshRemoteDirectoryEntry[];\n}',
+  },
+  {
+    name: 'SshConfigImportOptions',
+    declaration: 'export interface SshConfigImportOptions {\n    readonly configPath?: string | undefined;\n    readonly overwrite?: boolean | undefined;\n}',
+  },
+  {
+    name: 'SshConfigImportResult',
+    declaration: 'export interface SshConfigImportResult {\n    readonly imported: readonly SshProfileView[];\n    readonly skipped: readonly string[];\n    readonly sourcePath: string;\n    readonly warnings?: readonly SshConfigWarning[] | undefined;\n}',
+  },
+  {
+    name: 'SshConfigWarning',
+    declaration: 'export interface SshConfigWarning {\n    readonly line: number;\n    readonly directive: string;\n    readonly reason: string;\n}',
+  },
+  {
+    name: 'SshConnectionState',
+    declaration: 'export type SshConnectionState = \'connecting\' | \'connected\' | \'reconnecting\' | \'disconnected\';',
+  },
+  {
+    name: 'SshConnectionStateChange',
+    declaration: 'export interface SshConnectionStateChange {\n    readonly state: SshConnectionState;\n    readonly attempt?: number | undefined;\n    readonly error?: Error | undefined;\n}',
+  },
+  {
+    name: 'SshConnectionStateListener',
+    declaration: 'export type SshConnectionStateListener = (change: SshConnectionStateChange) => void;',
+  },
+  {
+    name: 'SshHostKeyPolicy',
+    declaration: 'export type SshHostKeyPolicy = \'yes\' | \'accept-new\';',
+  },
+  {
+    name: 'SshProfile',
+    declaration: 'export interface SshProfile {\n    readonly id: string;\n    readonly alias: string;\n    readonly host: string;\n    readonly port: number;\n    readonly username: string;\n    readonly authMethod: SshAuthMethod;\n    readonly identityFile?: string | undefined;\n    readonly credentialRef?: string | undefined;\n    readonly proxyJump?: string | undefined;\n    readonly remoteWorkdir?: string | undefined;\n    readonly helperPath?: string | undefined;\n    readonly helperHash?: string | undefined;\n    readonly knownHostFingerprint?: string | undefined;\n    readonly strictHostKeyChecking: SshHostKeyPolicy;\n    readonly forwardAgent?: boolean | undefined;\n    readonly keepaliveSeconds?: number | undefined;\n    readonly autoReconnect: boolean;\n    readonly lastHealth?: SshProfileHealth | undefined;\n    readonly source?: \'manual\' | \'ssh-config\' | \'static\' | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'SshProfileConnectionState',
+    declaration: 'export type SshProfileConnectionState = \'connecting\' | \'connected\' | \'reconnecting\' | \'disconnected\';',
+  },
+  {
+    name: 'SshProfileHealth',
+    declaration: 'export interface SshProfileHealth {\n    readonly ok: boolean;\n    readonly latencyMs: number;\n    readonly checkedAt: number;\n    readonly remoteOs?: string | undefined;\n    readonly hasNode?: boolean | undefined;\n    readonly hasHelper?: boolean | undefined;\n    readonly error?: string | undefined;\n}',
+  },
+  {
+    name: 'SshProfileUpsertInput',
+    declaration: 'export interface SshProfileUpsertInput {\n    readonly id?: string | undefined;\n    readonly alias: string;\n    readonly host: string;\n    readonly port?: number | undefined;\n    readonly username?: string | undefined;\n    readonly authMethod?: SshAuthMethod | undefined;\n    readonly identityFile?: string | undefined;\n    readonly credentialRef?: string | undefined;\n    readonly secret?: string | undefined;\n    readonly proxyJump?: string | undefined;\n    readonly remoteWorkdir?: string | undefined;\n    readonly helperPath?: string | undefined;\n    readonly helperHash?: string | undefined;\n    readonly knownHostFingerprint?: string | undefined;\n    readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined;\n    readonly forwardAgent?: boolean | undefined;\n    readonly keepaliveSeconds?: number | undefined;\n    readonly autoReconnect?: boolean | undefined;\n    readonly source?: \'manual\' | \'ssh-config\' | \'static\' | undefined;\n}',
+  },
+  {
+    name: 'SshProfileView',
+    declaration: 'export interface SshProfileView extends SshProfile {\n    readonly hasCredential: boolean;\n    readonly connectionState: SshProfileConnectionState;\n}',
+  },
+  {
+    name: 'SshRemoteDirectoryEntry',
+    declaration: 'export interface SshRemoteDirectoryEntry {\n    readonly name: string;\n    readonly path: string;\n}',
+  },
+  {
+    name: 'SshSecretResolver',
+    declaration: 'export type SshSecretResolver = () => Promise<string | undefined>;',
+  },
+  {
+    name: 'SshSessionBindingResult',
+    declaration: 'export interface SshSessionBindingResult {\n    readonly sessionId: SessionId;\n    readonly profileId: string;\n    readonly alias: string;\n    readonly status: \'applied\' | \'queued\';\n    readonly environmentId?: string | undefined;\n}',
+  },
+  {
+    name: 'SshSessionUnbindResult',
+    declaration: 'export interface SshSessionUnbindResult {\n    readonly sessionId: SessionId;\n    readonly status: \'applied\' | \'queued\' | \'already-unbound\';\n}',
+  },
+  {
     name: 'SshStreamEndpoint',
     declaration: 'export type SshStreamEndpoint = z.infer<typeof streamEndpointSchema>;',
+  },
+  {
+    name: 'SshTestConnectionInput',
+    declaration: 'export interface SshTestConnectionInput {\n    readonly profileId?: string | undefined;\n    readonly host?: string | undefined;\n    readonly port?: number | undefined;\n    readonly username?: string | undefined;\n    readonly identityFile?: string | undefined;\n    readonly proxyJump?: string | undefined;\n    readonly credentialRef?: string | undefined;\n    readonly strictHostKeyChecking?: SshHostKeyPolicy | undefined;\n    readonly forwardAgent?: boolean | undefined;\n    readonly keepaliveSeconds?: number | undefined;\n    readonly helperPath?: string | undefined;\n    readonly timeoutMs?: number | undefined;\n}',
   },
   {
     name: 'StabilityFinding',
@@ -24846,6 +29059,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type StageStatus = \'pass\' | \'skip\' | \'drop\' | \'defer\' | \'coalesce\';',
   },
   {
+    name: 'StartAsyncTaskRequest',
+    declaration: 'export interface StartAsyncTaskRequest {\n    readonly title: string;\n    readonly residentId?: ResidentId | undefined;\n    readonly sessionId?: SessionId | undefined;\n    readonly interactiveSessionId?: SessionId | undefined;\n    readonly priority?: \'low\' | \'normal\' | \'high\' | undefined;\n    readonly scopeKey?: string | undefined;\n    readonly initialCheckpoint?: {\n        readonly summary: string;\n        readonly cursor?: string | undefined;\n        readonly data?: Readonly<Record<string, unknown>> | undefined;\n    } | undefined;\n    readonly artifacts?: readonly AsyncTaskArtifact[] | undefined;\n    readonly autoResumeOnIdle?: boolean | undefined;\n    readonly onPause?: ((task: AsyncTaskRecord) => void) | undefined;\n    readonly onResume?: ((task: AsyncTaskRecord) => void) | undefined;\n    readonly onSteer?: ((task: AsyncTaskRecord, instruction: string) => void) | undefined;\n    readonly onCancel?: ((task: AsyncTaskRecord) => void) | undefined;\n}',
+  },
+  {
+    name: 'StartTakeoverOptions',
+    declaration: 'export interface StartTakeoverOptions {\n    readonly target?: ComputerTakeoverTarget | undefined;\n    readonly reason?: ComputerTakeoverReason | undefined;\n    readonly tabId?: string | undefined;\n}',
+  },
+  {
     name: 'StatusChangeRecord',
     declaration: 'export interface StatusChangeRecord {\n    readonly claimId: ClaimId;\n    readonly index: number;\n    readonly status: ClaimStatus;\n    readonly previousStatus?: ClaimStatus | undefined;\n    readonly verifier?: string | undefined;\n    readonly confidence: number;\n    readonly changedBy: EvidenceActor;\n    readonly changedAt: number;\n    readonly note?: string | undefined;\n}',
   },
@@ -24854,8 +29075,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface StatusUpdate {\n    readonly actor: EvidenceActor;\n    readonly verifier?: string | undefined;\n    readonly confidence?: number | undefined;\n    readonly note?: string | undefined;\n    readonly refuseRetracted?: boolean | undefined;\n}',
   },
   {
+    name: 'StepCaption',
+    declaration: 'export interface StepCaption {\n    readonly label: string;\n    readonly detail?: string;\n    readonly stepIndex?: number;\n}',
+  },
+  {
     name: 'StopAttemptRequest',
     declaration: 'export interface StopAttemptRequest {\n    readonly taskId: string;\n    readonly actorId: string;\n    readonly rework?: {\n        readonly note: string;\n    };\n}',
+  },
+  {
+    name: 'StopReason',
+    declaration: 'export type StopReason = {\n    readonly kind: \'esc-chord\';\n} | {\n    readonly kind: \'bar-button\';\n} | {\n    readonly kind: \'menu-bar\';\n} | {\n    readonly kind: \'permission-revoked\';\n    readonly detail?: string;\n} | {\n    readonly kind: \'helper-crashed\';\n    readonly detail?: string;\n} | {\n    readonly kind: \'external\';\n    readonly detail?: string;\n};',
   },
   {
     name: 'StorageBackend',
@@ -25098,12 +29327,44 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SuspendEnvironmentParams {\n    readonly environmentId: EnvironmentId;\n    readonly rule: string;\n    readonly reason: string;\n}',
   },
   {
+    name: 'SwarmBackfillChatMessage',
+    declaration: 'export interface SwarmBackfillChatMessage {\n    readonly id: string;\n    readonly channelId: string;\n    readonly spaceId?: string | undefined;\n    readonly authorId?: string | undefined;\n    readonly authorKind?: \'human\' | \'agent\' | undefined;\n    readonly content: string;\n    readonly createdAt: number;\n    readonly runs?: readonly {\n        readonly resident: string;\n        readonly sessionId: string;\n        readonly via?: string;\n    }[] | undefined;\n    readonly traceSteps?: readonly {\n        readonly tool: string;\n        readonly summary?: string | undefined;\n        readonly durationMs?: number | undefined;\n        readonly workSessionId?: string | undefined;\n        readonly status?: \'done\' | \'error\' | undefined;\n    }[] | undefined;\n}',
+  },
+  {
+    name: 'SwarmBackfillCommsSession',
+    declaration: 'export interface SwarmBackfillCommsSession {\n    readonly id: string;\n    readonly spaceId: string;\n    readonly title: string;\n    readonly agent: string;\n    readonly sessionId?: string | undefined;\n    readonly created: number;\n    readonly closedAt?: number | undefined;\n    readonly teamId?: string | undefined;\n}',
+  },
+  {
+    name: 'SwarmBackfillProjCacheSession',
+    declaration: 'export interface SwarmBackfillProjCacheSession {\n    readonly sessionId: string;\n    readonly spaceId?: string | undefined;\n    readonly cwd?: string | undefined;\n    readonly createdAt?: number | undefined;\n    readonly title?: string | undefined;\n    readonly agentTeam?: unknown;\n    readonly subagents?: unknown;\n}',
+  },
+  {
+    name: 'SwarmBackfillSources',
+    declaration: 'export interface SwarmBackfillSources {\n    readonly projcacheSessions?: Iterable<SwarmBackfillProjCacheSession> | undefined;\n    readonly commsSessions?: Iterable<SwarmBackfillCommsSession> | undefined;\n    readonly chatMessages?: Iterable<SwarmBackfillChatMessage> | undefined;\n    readonly busEnvelopes?: Iterable<{\n        readonly spaceId?: string | undefined;\n        readonly envelope: BusEnvelope | SwarmBusEnvelopeInput;\n    }> | undefined;\n    readonly workRuns?: Iterable<{\n        readonly spaceId: string;\n        readonly entity: WorkspaceEntity;\n    }> | undefined;\n    readonly resolveName?: ((id: string) => string) | undefined;\n    readonly resolveSpaceId?: ((hint: {\n        readonly sessionId?: string | undefined;\n        readonly cwd?: string | undefined;\n        readonly agentId?: string | undefined;\n        readonly channelId?: string | undefined;\n    }) => string | undefined) | undefined;\n}',
+  },
+  {
+    name: 'SwarmBackfillStats',
+    declaration: 'export interface SwarmBackfillStats {\n    readonly wavesAdded: number;\n    readonly spansAdded: number;\n    readonly handoffsAdded: number;\n    readonly transitionsAdded: number;\n    readonly tasksAdded: number;\n}',
+  },
+  {
+    name: 'SwarmBusEnvelopeInput',
+    declaration: 'export interface SwarmBusEnvelopeInput {\n    readonly id: string;\n    readonly threadId: string;\n    readonly from: {\n        readonly kind: \'agent\';\n        readonly resident: string;\n    } | {\n        readonly kind: \'human\';\n        readonly principal: string;\n    };\n    readonly to: {\n        readonly kind: \'agent\';\n        readonly resident: string;\n    } | {\n        readonly kind: \'human\';\n        readonly principal: string;\n    } | {\n        readonly kind: \'circle\';\n        readonly id: string;\n    };\n    readonly act: string;\n    readonly content: string;\n    readonly hop: number;\n    readonly createdAt: number;\n    readonly delivery: {\n        readonly receipts: readonly {\n            readonly state: string;\n        }[];\n        readonly charges: readonly {\n            readonly tokens: number;\n        }[];\n    };\n}',
+  },
+  {
     name: 'SwarmContextPacket',
     declaration: 'export interface SwarmContextPacket {\n    readonly objective: string;\n    readonly constraints: string[];\n    readonly keyFacts: string[];\n    readonly artifactPaths: string[];\n    readonly openQuestions?: string[];\n    readonly tokenBudget: number;\n    readonly compressionRatio: number;\n    readonly droppedNoiseSummary?: string;\n}',
   },
   {
+    name: 'SwarmHandoffRecord',
+    declaration: 'export type SwarmHandoffRecord = z.infer<typeof swarmHandoffRecordSchema>;',
+  },
+  {
     name: 'SwarmHandoffSnapshot',
     declaration: 'export interface SwarmHandoffSnapshot {\n    readonly id: TeamHandoffId;\n    readonly fromAgent: string;\n    readonly toAgent: string;\n    readonly timestamp: number;\n    readonly packet: SwarmContextPacket;\n    readonly taskId?: TeamTaskId;\n}',
+  },
+  {
+    name: 'SwarmHarnessRunInput',
+    declaration: 'export interface SwarmHarnessRunInput {\n    readonly runId: string;\n    readonly fanOutId?: string | undefined;\n    readonly harnessId: string;\n    readonly family?: string | undefined;\n    readonly label: string;\n    readonly prompt?: string | undefined;\n    readonly status: string;\n    readonly createdAt: number;\n    readonly startedAt?: number | undefined;\n    readonly endedAt?: number | undefined;\n    readonly cwd?: string | undefined;\n    readonly sessionId?: string | undefined;\n    readonly teamId?: string | undefined;\n    readonly telemetry?: {\n        readonly inputTokens?: number | undefined;\n        readonly outputTokens?: number | undefined;\n        readonly totalTokens?: number | undefined;\n        readonly durationMs?: number | undefined;\n    } | undefined;\n}',
   },
   {
     name: 'SwarmInsightKind',
@@ -25112,6 +29373,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SwarmInsightSnapshot',
     declaration: 'export interface SwarmInsightSnapshot {\n    readonly id: TeamInsightId;\n    readonly key: string;\n    readonly kind: SwarmInsightKind;\n    readonly summary: string;\n    readonly authorAgent: string;\n    readonly confidence: number;\n    readonly tags: string[];\n    readonly linksTo: string[];\n    readonly timestamp: number;\n    readonly revision: number;\n}',
+  },
+  {
+    name: 'SwarmSpanRecord',
+    declaration: 'export type SwarmSpanRecord = z.infer<typeof swarmSpanRecordSchema>;',
+  },
+  {
+    name: 'SwarmStateTransitionRecord',
+    declaration: 'export type SwarmStateTransitionRecord = z.infer<typeof swarmStateTransitionRecordSchema>;',
+  },
+  {
+    name: 'SwarmTaskEventRecord',
+    declaration: 'export type SwarmTaskEventRecord = z.infer<typeof swarmTaskEventRecordSchema>;',
+  },
+  {
+    name: 'SwarmTeamEventInput',
+    declaration: 'export interface SwarmTeamEventInput {\n    readonly spaceId: string;\n    readonly sessionId: string;\n    readonly teamId?: string | undefined;\n    readonly type: SwarmTeamEventType;\n    readonly data: unknown;\n    readonly timestamp?: number | undefined;\n}',
+  },
+  {
+    name: 'SwarmTeamEventType',
+    declaration: 'export type SwarmTeamEventType = \'team/wave\' | \'team/span\' | \'team/handoff\' | \'team/state\' | \'team/task\' | \'team/insight\';',
+  },
+  {
+    name: 'SwarmTimelineQuery',
+    declaration: 'export interface SwarmTimelineQuery {\n    readonly spaceId: string;\n    readonly sessionId?: string | undefined;\n    readonly teamId?: string | undefined;\n    readonly fromMs?: number | undefined;\n    readonly toMs?: number | undefined;\n    readonly bucketMs?: number | undefined;\n    readonly limit?: number | undefined;\n    readonly cursor?: string | undefined;\n}',
+  },
+  {
+    name: 'SwarmTimelineResult',
+    declaration: 'export interface SwarmTimelineResult {\n    readonly spaceId: string;\n    readonly earliestMs: number | null;\n    readonly latestMs: number | null;\n    readonly totalWaves: number;\n    readonly totalSpans: number;\n    readonly totalHandoffs: number;\n    readonly totalStateTransitions: number;\n    readonly totalTaskEvents: number;\n    readonly windowFromMs: number | null;\n    readonly windowToMs: number | null;\n    readonly bucketMs: number;\n    readonly buckets: readonly SwarmTimelineBucket[];\n    readonly waves: readonly SwarmWaveRecord[];\n    readonly spans: readonly SwarmSpanRecord[];\n    readonly handoffs: readonly SwarmHandoffRecord[];\n    readonly stateTransitions: readonly SwarmStateTransitionRecord[];\n    readonly taskEvents: readonly SwarmTaskEventRecord[];\n    readonly nextCursor: string | null;\n}',
+  },
+  {
+    name: 'SwarmWaveRecord',
+    declaration: 'export type SwarmWaveRecord = z.infer<typeof swarmWaveRecordSchema>;',
   },
   {
     name: 'SwarmWaveSnapshot',
@@ -25124,6 +29417,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SwarmWaveTaskInput',
     declaration: 'export interface SwarmWaveTaskInput extends OrgMemberIdentity {\n    readonly id: string;\n    readonly role: string;\n    readonly title?: string;\n    readonly objective: string;\n    readonly dependsOn?: readonly string[];\n    readonly writeScope?: readonly string[];\n    readonly context?: \'fresh\' | \'fork\';\n    readonly model?: string;\n    readonly contextPacket?: {\n        readonly constraints?: readonly string[];\n        readonly keyFacts?: readonly string[];\n        readonly artifactPaths?: readonly string[];\n        readonly openQuestions?: readonly string[];\n        readonly tokenBudget?: number;\n        readonly droppedNoiseSummary?: string;\n    };\n}',
+  },
+  {
+    name: 'SynthesizeIcebreakerOptions',
+    declaration: 'export interface SynthesizeIcebreakerOptions {\n    readonly thoughts?: readonly ReservoirThoughtPreview[] | undefined;\n    readonly isOpportuneMoment?: (() => boolean) | undefined;\n    readonly force?: boolean | undefined;\n    readonly maxHighlights?: number | undefined;\n    readonly llmSynthesizer?: IcebreakerSynthesizer | undefined;\n    readonly deliver?: ((card: IcebreakerCard) => void | Promise<void>) | undefined;\n}',
   },
   {
     name: 'SynthesizeSpeechRequest',
@@ -25194,8 +29491,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TakeoverId = Branded<\'TakeoverId\'>;',
   },
   {
+    name: 'TakeoverPolicy',
+    declaration: 'export interface TakeoverPolicy {\n    readonly thresholdPx: number;\n    readonly resumeAfterMs: number;\n}',
+  },
+  {
     name: 'TakeoverRecord',
-    declaration: 'export interface TakeoverRecord {\n    readonly id: TakeoverId;\n    readonly sessionId: SessionId;\n    readonly environmentId: EnvironmentId;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n}',
+    declaration: 'export interface TakeoverRecord {\n    readonly id: TakeoverId;\n    readonly sessionId: SessionId;\n    readonly target: ComputerTakeoverTarget;\n    readonly reason: ComputerTakeoverReason;\n    readonly environmentId: EnvironmentId;\n    readonly tabId?: string | undefined;\n    readonly surface: ViewSurface;\n    readonly startedAt: number;\n}',
   },
   {
     name: 'TakeoverSummarizer',
@@ -25212,6 +29513,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TargetedLiteratureProbeResult',
     declaration: 'export interface TargetedLiteratureProbeResult {\n    readonly surveyNode: CampaignNodeRecord;\n    readonly parentNode: CampaignNodeRecord;\n    readonly edge: CampaignEdgeRecord;\n    readonly probe: LiteratureProbeResult;\n}',
+  },
+  {
+    name: 'TargetInputGuard',
+    declaration: 'export interface TargetInputGuard {\n    readonly target: InputLeaseTarget;\n    readonly active: boolean;\n    release(): void;\n}',
   },
   {
     name: 'TargetLanguage',
@@ -25244,6 +29549,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskBuckets',
     declaration: 'export interface TaskBuckets {\n    readonly start: number;\n    readonly active: number;\n    readonly review: number;\n    readonly done: number;\n}',
+  },
+  {
+    name: 'TaskCheckpoint',
+    declaration: 'export interface TaskCheckpoint {\n    readonly revision: number;\n    readonly createdAt: number;\n    readonly summary: string;\n    readonly cursor?: string | undefined;\n    readonly data: Readonly<Record<string, unknown>>;\n}',
   },
   {
     name: 'TaskContext',
@@ -25364,6 +29673,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TaskWorkingCopyDrift',
     declaration: 'export interface TaskWorkingCopyDrift {\n    readonly candidateId: TaskEvidenceCandidateId;\n    readonly changed: boolean;\n    readonly outputPageIds: readonly string[];\n    readonly inputPageIds: readonly string[];\n}',
+  },
+  {
+    name: 'TeachToDoTransition',
+    declaration: 'export interface TeachToDoTransition {\n    readonly reusedMarks: readonly ScreenMark[];\n    readonly followUp?: string;\n    readonly state: Extract<ScreenState, {\n        readonly kind: \'working\';\n    }>;\n}',
   },
   {
     name: 'TeamActivityPage',
@@ -25562,6 +29875,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ThemeSpec {\n    v: 1;\n    base: HexColor;\n    accent: HexColor;\n    contrast: number;\n    saturation: number;\n    overrides?: ThemeOverrides | undefined;\n}',
   },
   {
+    name: 'ThoughtId',
+    declaration: 'export type ThoughtId = Branded<\'ThoughtId\'>;',
+  },
+  {
+    name: 'ThoughtInput',
+    declaration: 'export interface ThoughtInput {\n    readonly resident: ResidentId;\n    readonly human?: PrincipalId | undefined;\n    readonly topic: string;\n    readonly summary: string;\n    readonly detail?: string | undefined;\n    readonly salience: number;\n    readonly urgency: number;\n    readonly confidence?: number | undefined;\n    readonly decayHalfLifeMs?: number | undefined;\n    readonly suppressionReason?: string | undefined;\n    readonly source?: string | undefined;\n    readonly evidence?: readonly string[] | undefined;\n    readonly dedupeKey?: string | undefined;\n    readonly expiresAt?: number | undefined;\n}',
+  },
+  {
+    name: 'ThoughtQuery',
+    declaration: 'export interface ThoughtQuery {\n    readonly resident?: ResidentId | undefined;\n    readonly human?: PrincipalId | undefined;\n    readonly includeConsumed?: boolean | undefined;\n    readonly includeDismissed?: boolean | undefined;\n    readonly minScore?: number | undefined;\n    readonly limit?: number | undefined;\n}',
+  },
+  {
+    name: 'ThoughtRecord',
+    declaration: 'export interface ThoughtRecord {\n    readonly id: ThoughtId;\n    readonly resident: ResidentId;\n    readonly human?: PrincipalId | undefined;\n    readonly topic: string;\n    readonly summary: string;\n    readonly detail?: string | undefined;\n    readonly salience: number;\n    readonly urgency: number;\n    readonly confidence: number;\n    readonly decayHalfLifeMs: number;\n    readonly suppressionReason?: string | undefined;\n    readonly source?: string | undefined;\n    readonly evidence: readonly string[];\n    readonly dedupeKey?: string | undefined;\n    readonly createdAt: number;\n    readonly updatedAt: number;\n    readonly expiresAt: number;\n    readonly consumedAt?: number | undefined;\n    readonly dismissedAt?: number | undefined;\n    readonly effectiveScore: number;\n}',
+  },
+  {
     name: 'ThreadFreezeRecord',
     declaration: 'export interface ThreadFreezeRecord {\n    readonly sessionId: SessionId;\n    readonly residentId: ResidentId;\n    readonly topicKey: TopicKey;\n    readonly reason: string;\n    readonly frozenAt: number;\n    readonly incidentId?: string | undefined;\n}',
   },
@@ -25588,6 +29917,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TickState',
     declaration: 'export type TickState = TickOutcome | \'dispatched\';',
+  },
+  {
+    name: 'TierEscalationRecord',
+    declaration: 'export interface TierEscalationRecord {\n    readonly tier: ActionTier;\n    readonly reason: string;\n}',
   },
   {
     name: 'TimedUserQuestionResult',
@@ -25683,7 +30016,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolDefinition',
-    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    readonly mcpServer?: string;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
+    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    readonly mcpServer?: string;\n    readonly mcpAnnotations?: McpToolAdvisoryHints;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
   },
   {
     name: 'ToolDispatchExecution',
@@ -25815,7 +30148,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolSuspension',
-    declaration: 'export interface ToolSuspension {\n    readonly item: NewInboxItem;\n    readonly activationId: InboxActivationId;\n    readonly call: Pick<ToolApprovalDetail, \'sessionId\' | \'toolName\' | \'arguments\'> & {\n        readonly callId?: ToolApprovalDetail[\'callId\'] | undefined;\n        readonly pluginId?: string | undefined;\n        readonly freshApproval?: boolean | undefined;\n    };\n}',
+    declaration: 'export interface ToolSuspension {\n    readonly item: NewInboxItem;\n    readonly activationId: InboxActivationId;\n    readonly toolDigest?: string | undefined;\n    readonly call: Pick<ToolApprovalDetail, \'sessionId\' | \'toolName\' | \'arguments\'> & {\n        readonly callId?: ToolApprovalDetail[\'callId\'] | undefined;\n        readonly pluginId?: string | undefined;\n        readonly freshApproval?: boolean | undefined;\n    };\n}',
   },
   {
     name: 'ToolUpdate',
@@ -25998,6 +30331,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TurnEndReasonMap {\n    completed: {\n        kind: \'completed\';\n    };\n    aborted: {\n        kind: \'aborted\';\n        reason: TurnEndCancelCause;\n    };\n    blocked: {\n        kind: \'blocked\';\n        code?: string;\n    };\n    \'step-cap\': {\n        kind: \'step-cap\';\n        limit: number;\n    };\n    error: {\n        kind: \'error\';\n        error: LlmFailure;\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    interrupted: {\n        kind: \'interrupted\';\n    };\n    forked: {\n        kind: \'forked\';\n    };\n}',
   },
   {
+    name: 'TurnExtractionInput',
+    declaration: 'export interface TurnExtractionInput {\n    readonly resident: ResidentId;\n    readonly scope?: MemoryScope | undefined;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly userText: string;\n    readonly assistantText: string;\n    readonly trust?: Exclude<Trust, \'verified\'> | undefined;\n    readonly at?: Date | undefined;\n    readonly principalId?: string | undefined;\n    readonly spaceId?: string | undefined;\n    readonly projectId?: string | undefined;\n    readonly cwd?: string | undefined;\n    readonly clientId?: string | undefined;\n}',
+  },
+  {
+    name: 'TurnExtractionResult',
+    declaration: 'export interface TurnExtractionResult {\n    readonly factIds: readonly FactId[];\n    readonly edgeIds: readonly MemoryEdgeId[];\n    readonly procedureIds: readonly ProcedureId[];\n    readonly episodeRecorded: boolean;\n    readonly skippedDuplicates: number;\n    readonly operations?: readonly MemoryReconciliationOutcome[] | undefined;\n    readonly governanceProposalIds?: readonly string[] | undefined;\n}',
+  },
+  {
     name: 'TurnStartInput',
     declaration: 'export interface TurnStartInput {\n    text: string;\n    turnId: string;\n    agentId?: string;\n}',
   },
@@ -26146,6 +30487,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface TypographyPrefs {\n    uiFont: \'system\' | \'sans\' | \'serif\';\n    codeFont: string;\n    baseSize: number;\n    lineSpacing: \'compact\' | \'comfortable\';\n}',
   },
   {
+    name: 'UiBounds',
+    declaration: 'export interface UiBounds {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
     name: 'UiElement',
     declaration: 'export interface UiElement {\n    readonly type: \'Box\' | \'Text\' | \'Button\';\n    readonly props: Readonly<Record<string, unknown>>;\n}',
   },
@@ -26218,6 +30563,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UpdatePageInput {\n    readonly title?: string;\n    readonly parentId?: string | null;\n    readonly assigneeAgentId?: string | null;\n    readonly weight?: number | null;\n    readonly organizationRole?: PageRecord[\'organizationRole\'];\n    readonly favorite?: boolean;\n    readonly dueAt?: string | null;\n    readonly aclMode?: PageRecord[\'aclMode\'];\n    readonly tags?: readonly string[];\n    readonly orderKey?: string;\n    readonly cover?: string | null;\n    readonly icon?: string | null;\n    readonly locked?: boolean;\n    readonly fullWidth?: boolean;\n    readonly smallText?: boolean;\n    readonly template?: boolean;\n    readonly beforePageId?: string | null;\n}',
   },
   {
+    name: 'UpdateScreenPreferenceOptions',
+    declaration: 'export interface UpdateScreenPreferenceOptions extends ScreenPreferenceScopeOptions {\n    readonly reason?: string;\n}',
+  },
+  {
     name: 'UpdateTeamTaskRequest',
     declaration: 'export interface UpdateTeamTaskRequest {\n    readonly taskId: TeamTaskId;\n    readonly expectedRevision: number;\n    readonly action: TeamTaskAction;\n    readonly subject?: string;\n    readonly description?: string;\n    readonly blockedBy?: readonly TeamTaskId[];\n    readonly writeScopes?: readonly string[];\n    readonly owner?: string;\n}',
   },
@@ -26238,6 +30587,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface UpsertAgentInput {\n    readonly spaceId: string;\n    readonly actorId?: string;\n    readonly agentId?: string;\n    readonly expectedName?: string;\n    readonly name: string;\n    readonly duty: string;\n    readonly instructions: string;\n    readonly modelId: string;\n    readonly toolPreset: string;\n    readonly mayOwnTasks: boolean;\n    readonly readableScope?: AgentRecord[\'readableScope\'];\n    readonly writableScope?: AgentRecord[\'writableScope\'];\n    readonly collaboratorIds?: readonly string[];\n    readonly access?: AgentRecord[\'access\'];\n    readonly shareLevel?: AgentRecord[\'shareLevel\'];\n    readonly avatar: AgentRecord[\'avatar\'];\n}',
   },
   {
+    name: 'UserActivityInterrupt',
+    declaration: 'export interface UserActivityInterrupt {\n    readonly sessionId?: SessionId | undefined;\n    readonly scopeKey?: string | undefined;\n    readonly residentId?: ResidentId | undefined;\n    readonly mode?: \'pause\' | \'steer\' | undefined;\n    readonly note?: string | undefined;\n    readonly global?: boolean | undefined;\n}',
+  },
+  {
     name: 'UserMessage',
     declaration: 'export interface UserMessage extends MessageBase {\n    readonly role: \'user\';\n}',
   },
@@ -26256,6 +30609,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'UserModelQuery',
     declaration: 'export interface UserModelQuery {\n    readonly kind?: UserModelKind;\n}',
+  },
+  {
+    name: 'UserPresenceState',
+    declaration: 'export type UserPresenceState = \'active\' | \'idle\' | \'away\' | \'focus\' | \'dnd\' | \'unknown\';',
   },
   {
     name: 'VariantMetricSummary',
@@ -26358,6 +30715,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface VerifierStageReport {\n    readonly verifier: \'latex-compile-log\' | \'latex-claim-consistency\';\n    readonly claimId?: ClaimId | undefined;\n    readonly status: VerdictStatus;\n    readonly confidence: number;\n    readonly findings: readonly Finding[];\n    readonly reviewNodeId?: CampaignNodeId | undefined;\n    readonly skipped?: boolean | undefined;\n}',
   },
   {
+    name: 'VerifyCadence',
+    declaration: 'export type VerifyCadence = (typeof VERIFY_CADENCES)[number];',
+  },
+  {
     name: 'VerifyOptions',
     declaration: 'export interface VerifyOptions {\n    readonly claim: string;\n    readonly claimKind?: ClaimKind | undefined;\n    readonly createdBy: EvidenceActor;\n    readonly session: SessionId;\n    readonly seq: number;\n    readonly cwd: string;\n    readonly signal?: AbortSignal | undefined;\n    readonly parent?: Agent | undefined;\n    readonly producer?: ModelRoute | undefined;\n}',
   },
@@ -26367,7 +30728,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ViewClosedReason',
-    declaration: 'export type ViewClosedReason = \'unbound\' | \'unavailable\' | \'ended\' | \'failed\';',
+    declaration: 'export type ViewClosedReason = \'unbound\' | \'browser-mode\' | \'unavailable\' | \'ended\' | \'failed\';',
   },
   {
     name: 'ViewConfig',
@@ -26379,7 +30740,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ViewFrame',
-    declaration: 'export type ViewFrame = {\n    readonly type: \'ready\';\n    readonly surface: ViewSurface;\n    readonly viewId: ViewId | null;\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'takeover\';\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'waiting\';\n} | {\n    readonly type: \'frame\';\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n} | {\n    readonly type: \'refused\';\n} | {\n    readonly type: \'closed\';\n    readonly reason: ViewClosedReason;\n};',
+    declaration: 'export type ViewFrame = {\n    readonly type: \'ready\';\n    readonly surface: ViewSurface;\n    readonly viewId: ViewId | null;\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'takeover\';\n    readonly controlling: boolean;\n    readonly takeover: TakeoverView | null;\n} | {\n    readonly type: \'waiting\';\n} | {\n    readonly type: \'frame\';\n    readonly data: string;\n    readonly width: number;\n    readonly height: number;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n} | {\n    readonly type: \'refused\';\n} | {\n    readonly type: \'cursor\';\n    readonly cursor: VirtualCursorState;\n} | {\n    readonly type: \'pause\';\n    readonly paused: boolean;\n} | {\n    readonly type: \'browser-meta\';\n    readonly agentTab?: DeskSignInState | undefined;\n    readonly url: string;\n    readonly title: string;\n    readonly canGoBack: boolean;\n    readonly canGoForward: boolean;\n    readonly tabs: readonly BrowserTabMeta[];\n} | {\n    readonly type: \'step-in\';\n    readonly active: boolean;\n    readonly reason?: string | undefined;\n} | {\n    readonly type: \'host-status\';\n    readonly code: HostDesktopStatusCode;\n    readonly message: string;\n} | {\n    readonly type: \'closed\';\n    readonly reason: ViewClosedReason;\n    readonly failure?: \'runtime\' | \'display\';\n};',
   },
   {
     name: 'ViewId',
@@ -26387,7 +30748,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ViewInput',
-    declaration: 'export type ViewInput = {\n    readonly type: \'pointer\';\n    readonly action: \'move\' | \'down\' | \'up\';\n    readonly x: number;\n    readonly y: number;\n    readonly button: ViewPointerButton;\n    readonly clicks: number;\n    readonly modifiers: number;\n} | {\n    readonly type: \'wheel\';\n    readonly x: number;\n    readonly y: number;\n    readonly deltaX: number;\n    readonly deltaY: number;\n    readonly modifiers: number;\n} | {\n    readonly type: \'key\';\n    readonly action: \'down\' | \'up\';\n    readonly key: string;\n    readonly code: string;\n    readonly text?: string;\n    readonly modifiers: number;\n} | {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n};',
+    declaration: 'export type ViewInput = {\n    readonly type: \'viewport\';\n    readonly width: number;\n    readonly height: number;\n} | {\n    readonly type: \'pointer\';\n    readonly action: \'move\' | \'down\' | \'up\';\n    readonly x: number;\n    readonly y: number;\n    readonly button: ViewPointerButton;\n    readonly clicks: number;\n    readonly modifiers: number;\n} | {\n    readonly type: \'wheel\';\n    readonly x: number;\n    readonly y: number;\n    readonly deltaX: number;\n    readonly deltaY: number;\n    readonly modifiers: number;\n} | {\n    readonly type: \'key\';\n    readonly action: \'down\' | \'up\';\n    readonly key: string;\n    readonly code: string;\n    readonly text?: string;\n    readonly modifiers: number;\n} | {\n    readonly type: \'text\';\n    readonly text: string;\n} | {\n    readonly type: \'vnc\';\n    readonly data: string;\n} | {\n    readonly type: \'navigate\';\n    readonly url: string;\n} | {\n    readonly type: \'browser-nav\';\n    readonly action: \'back\' | \'forward\' | \'reload\' | \'new-tab\';\n} | {\n    readonly type: \'select-tab\';\n    readonly targetId: string;\n};',
   },
   {
     name: 'ViewJson',
@@ -26406,6 +30767,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ViewSurface = (typeof VIEW_SURFACES)[number];',
   },
   {
+    name: 'VirtualCursorActionStatus',
+    declaration: 'export type VirtualCursorActionStatus = \'thinking\' | \'clicking\' | \'typing\' | \'scrolling\' | \'dragging\' | \'hovering\' | \'idle\';',
+  },
+  {
+    name: 'VirtualCursorBounds',
+    declaration: 'export interface VirtualCursorBounds {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'VirtualCursorState',
+    declaration: 'export interface VirtualCursorState {\n    readonly agentName: string;\n    readonly status: VirtualCursorActionStatus;\n    readonly x: number;\n    readonly y: number;\n    readonly prevX?: number | undefined;\n    readonly prevY?: number | undefined;\n    readonly viewportWidth?: number | undefined;\n    readonly viewportHeight?: number | undefined;\n    readonly targetBounds?: VirtualCursorBounds | undefined;\n    readonly targetLabel?: string | undefined;\n    readonly targetRole?: string | undefined;\n    readonly stepInReason?: string | undefined;\n    readonly clickSeq: number;\n    readonly tier?: \'L0\' | \'L1\' | \'L2\' | undefined;\n    readonly updatedAt: number;\n}',
+  },
+  {
     name: 'VisualDefectKind',
     declaration: 'export type VisualDefectKind = (typeof VISUAL_DEFECT_KINDS)[number];',
   },
@@ -26416,6 +30789,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VisualStageReport',
     declaration: 'export interface VisualStageReport {\n    readonly pagesInspected: number;\n    readonly pages: readonly PageVisualInspection[];\n    readonly findings: readonly VisualPageFinding[];\n    readonly passed: boolean;\n    readonly reviewNodeId?: CampaignNodeId | undefined;\n    readonly skipped?: boolean | undefined;\n}',
+  },
+  {
+    name: 'VoiceStreamingModeSetting',
+    declaration: 'export type VoiceStreamingModeSetting = \'local\' | \'cloud\';',
   },
   {
     name: 'WatchdogEnforcementMethod',
@@ -26726,6 +31103,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WorkforceState = (typeof WORKFORCE_STATES)[number];',
   },
   {
+    name: 'WorkNodeStatus',
+    declaration: 'export type WorkNodeStatus = \'todo\' | \'running\' | \'input-required\' | \'verifying\' | \'done\' | \'stopped\' | \'failed\';',
+  },
+  {
     name: 'WorkSetRecord',
     declaration: 'export type WorkSetRecord = z.infer<typeof workSetRecord>;',
   },
@@ -26767,7 +31148,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceByteReadOptions',
-    declaration: 'export interface WorkspaceByteReadOptions {\n    readonly range?: WorkspaceByteRange;\n    readonly baseFile?: string;\n}',
+    declaration: 'export interface WorkspaceByteReadOptions {\n    readonly range?: WorkspaceByteRange;\n    readonly baseFile?: string;\n    readonly sessionId?: SessionId;\n}',
   },
   {
     name: 'WorkspaceChange',
@@ -26782,12 +31163,28 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceChangesSummary {\n    turn: number;\n    cwd: string;\n    files: WorkspaceChangedFile[];\n    total: number;\n    added: number;\n    deleted: number;\n    snapshot?: {\n        before: string;\n        after: string;\n    };\n    tests?: WorkspaceTestRun;\n}',
   },
   {
+    name: 'WorkspaceCreateDirectoryOptions',
+    declaration: 'export interface WorkspaceCreateDirectoryOptions {\n    readonly recursive?: boolean;\n    readonly sessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceCreateDirectoryResult',
+    declaration: 'export interface WorkspaceCreateDirectoryResult {\n    readonly absolutePath: string;\n    readonly path: string;\n}',
+  },
+  {
     name: 'WorkspaceCreateRequest',
     declaration: 'export interface WorkspaceCreateRequest {\n    readonly path: string;\n}',
   },
   {
     name: 'WorkspaceCreateValue',
     declaration: 'export interface WorkspaceCreateValue {\n    readonly workspace: WorkspaceView;\n    readonly created: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteEntryOptions',
+    declaration: 'export interface WorkspaceDeleteEntryOptions {\n    readonly recursive?: boolean;\n    readonly sessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteEntryResult',
+    declaration: 'export interface WorkspaceDeleteEntryResult {\n    readonly absolutePath: string;\n    readonly deleted: boolean;\n}',
   },
   {
     name: 'WorkspaceDeleteRequest',
@@ -26818,6 +31215,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceDirectoryListing {\n    readonly path: string;\n    readonly entries: readonly WorkspaceDirectoryEntry[];\n    readonly truncated: boolean;\n}',
   },
   {
+    name: 'WorkspaceDownloadBytesOptions',
+    declaration: 'export interface WorkspaceDownloadBytesOptions {\n    readonly range?: WorkspaceByteRange;\n    readonly sessionId?: SessionId;\n}',
+  },
+  {
     name: 'WorkspaceFileBytes',
     declaration: 'export interface WorkspaceFileBytes<Data extends Uint8Array = Uint8Array> extends WorkspaceFileStat {\n    readonly offset: number;\n    readonly data: Data;\n    readonly eof: boolean;\n}',
   },
@@ -26831,7 +31232,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFileRange',
-    declaration: 'export interface WorkspaceFileRange {\n    readonly offset?: number;\n    readonly limit?: number;\n}',
+    declaration: 'export interface WorkspaceFileRange {\n    readonly offset?: number;\n    readonly limit?: number;\n    readonly sessionId?: SessionId;\n}',
   },
   {
     name: 'WorkspaceFileScope',
@@ -26894,6 +31295,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceQueryRequest {\n    readonly kind: string;\n    readonly filter?: EntityFilter;\n}',
   },
   {
+    name: 'WorkspaceRenameEntryOptions',
+    declaration: 'export interface WorkspaceRenameEntryOptions {\n    readonly sessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceRenameEntryResult',
+    declaration: 'export interface WorkspaceRenameEntryResult {\n    readonly fromAbsolutePath: string;\n    readonly toAbsolutePath: string;\n    readonly path: string;\n}',
+  },
+  {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
   },
@@ -26934,12 +31343,60 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceUnpinSessionRequest {\n    readonly sessionId: SessionId;\n}',
   },
   {
+    name: 'WorkspaceUploadBytesPayload',
+    declaration: 'export interface WorkspaceUploadBytesPayload {\n    readonly base64: string;\n    readonly sessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceUploadBytesResult',
+    declaration: 'export interface WorkspaceUploadBytesResult extends WorkspaceFileStat {\n    readonly operation: \'create\' | \'update\';\n    readonly bytes: number;\n}',
+  },
+  {
     name: 'WorkspaceValue',
     declaration: 'export interface WorkspaceValue {\n    readonly workspace: WorkspaceView;\n}',
   },
   {
     name: 'WorkspaceView',
     declaration: 'export interface WorkspaceView {\n    readonly workspaceId: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly sessionIds: readonly SessionId[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'WorkspaceWriteFileOptions',
+    declaration: 'export interface WorkspaceWriteFileOptions {\n    readonly expectedVersion?: string;\n    readonly createIfAbsent?: boolean;\n    readonly sessionId?: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceWriteFileResult',
+    declaration: 'export interface WorkspaceWriteFileResult extends WorkspaceFileStat {\n    readonly operation: \'create\' | \'update\';\n}',
+  },
+  {
+    name: 'WorktreeDiffFile',
+    declaration: 'export interface WorktreeDiffFile {\n    readonly path: string;\n    readonly insertions: number;\n    readonly deletions: number;\n    readonly status: \'added\' | \'modified\' | \'deleted\' | \'renamed\' | \'untracked\';\n}',
+  },
+  {
+    name: 'WorktreeDiffOptions',
+    declaration: 'export interface WorktreeDiffOptions {\n    readonly baseCommit?: string | undefined;\n    readonly branch?: string | undefined;\n    readonly agent?: Agent | undefined;\n}',
+  },
+  {
+    name: 'WorktreeDiffSummary',
+    declaration: 'export interface WorktreeDiffSummary {\n    readonly filesChanged: number;\n    readonly insertions: number;\n    readonly deletions: number;\n    readonly files: readonly WorktreeDiffFile[];\n    readonly patch: string;\n    readonly branch?: string | undefined;\n    readonly baseCommit?: string | undefined;\n    readonly worktreePath: string;\n    readonly clean: boolean;\n}',
+  },
+  {
+    name: 'WorktreeListEntry',
+    declaration: 'export interface WorktreeListEntry {\n    readonly path: string;\n    readonly head?: string | undefined;\n    readonly branch?: string | undefined;\n    readonly detached: boolean;\n    readonly bare: boolean;\n}',
+  },
+  {
+    name: 'WorktreeMergeRequest',
+    declaration: 'export interface WorktreeMergeRequest {\n    readonly repositoryRoot: string;\n    readonly worktreePath: string;\n    readonly branch: string;\n    readonly commitMessage?: string | undefined;\n    readonly autoCommit?: boolean | undefined;\n    readonly agent?: Agent | undefined;\n}',
+  },
+  {
+    name: 'WorktreeMergeResult',
+    declaration: 'export interface WorktreeMergeResult {\n    readonly mergedBranch: string;\n    readonly mergeCommit: string;\n}',
+  },
+  {
+    name: 'WorktreeRemoveOptions',
+    declaration: 'export interface WorktreeRemoveOptions {\n    readonly repositoryRoot?: string | undefined;\n    readonly branch?: string | undefined;\n    readonly deleteBranch?: boolean | undefined;\n    readonly agent?: Agent | undefined;\n}',
+  },
+  {
+    name: 'WorktreeTarget',
+    declaration: 'export interface WorktreeTarget {\n    readonly cwd: string;\n    readonly agent?: Agent | undefined;\n    readonly policy?: SandboxExecutionPolicy | undefined;\n}',
   },
   {
     name: 'WriteScopeResolver',

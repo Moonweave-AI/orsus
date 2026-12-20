@@ -208,6 +208,16 @@ connect(transport: HelperTransport, config: RemoteHelperConnectionConfig): Remot
 registerConnection(name: string, connection: RemoteHelperConnection): () => Promise<void>
 
 /**
+ * Atomically register or replace a live {@link RemoteHelperConnection} under a logical connection name.
+ * Existing providers watching `name` receive a single change notification and rebind seamlessly.
+ * @param name - unique logical connection name referenced by remote-helper provider configs.
+ * @param connection - live connection instance.
+ * @returns a disposer unregistering this specific connection instance.
+ * @throws when `name` is empty.
+ */
+replaceConnection(name: string, connection: RemoteHelperConnection): () => Promise<void>
+
+/**
  * Look up a registered connection by logical name.
  * @param name - logical connection name.
  * @returns the connection, or `undefined` when absent.
@@ -244,9 +254,16 @@ Source: [`packages/ssh/remote-helper/src/index.ts`](../../packages/ssh/remote-he
 
 ### `ctx.ssh` — `SshConnection`
 
-One non-reconnecting SSH session; loss invalidates all active operations.
+Cross-platform OpenSSH session supporting optional exponential-backoff auto-reconnect.
 
 ```ts cordis-catalog
+/**
+ * Observe connection state transitions on this SSH connection.
+ * @param listener - callback receiving each state change.
+ * @returns disposer removing the listener.
+ */
+onStateChange(listener: SshConnectionStateListener): () => void
+
 /**
  * Send a helper operation; cancellation never replays an ambiguous mutation.
  * @param method - the private helper operation.
@@ -266,8 +283,140 @@ async request<T>(method: string, params: unknown, result: z.ZodType<T>, signal?:
  */
 async connectStream(endpoint: SshStreamEndpoint, signal?: AbortSignal): Promise<Socket>
 
-/** Tear down the helper's remote managed ranges before releasing the SSH master when reachable. */
+/** Tear down the helper's remote managed ranges before releasing the SSH client when reachable. */
 dispose(): Promise<void>
+```
+
+Source: [`packages/ssh/ssh/src/index.ts`](../../packages/ssh/ssh/src/index.ts)
+
+<a id="ctxsshprofiles--sshprofilesservice"></a>
+
+### `ctx.sshProfiles` — `SshProfilesService`
+
+Dynamic SSH profile registry and Typert `@Remote` controller exposed on `ctx.sshProfiles`. Isolates SSH passphrases and passwords in `ctx.credentials` (storing only `credentialRef`), syncs live profiles into SshEnvironmentProvider, and binds Sessions to SSH targets.
+
+```ts cordis-catalog
+/**
+ * Ensure the durable profile store is hydrated and synced into {@link SshEnvironmentProvider}.
+ * @returns resolution once stored profiles are loaded and registered.
+ */
+ensureLoaded(): Promise<void>
+
+/**
+ * Register a batch of hydrated profiles with {@link SshEnvironmentProvider}.
+ * @param profiles - profiles hydrated from durable storage.
+ */
+syncProfiles(profiles: readonly SshProfile[]): void
+
+/**
+ * Look up one stored SSH profile in-process by id or alias without modifying state.
+ * @param idOrAlias - profile id or OpenSSH alias.
+ * @returns stored profile record, or `undefined` when absent.
+ */
+getProfile(idOrAlias: string): SshProfile | undefined
+
+/**
+ * Build a lazy secret resolver backed by `ctx.credentials` for a profile's `credentialRef`.
+ * @param refName - optional credential reference name.
+ * @returns resolver returning the current vault secret, or `undefined` when no reference is configured.
+ */
+secretResolverFor(refName?: string): SshSecretResolver | undefined
+
+/**
+ * List all saved SSH profiles with credential-presence and live connection-state metadata.
+ * Never returns raw secret values.
+ * @param signal - optional cancellation signal.
+ * @returns sorted sanitized profile views.
+ */
+@Remote async listProfiles(signal?: AbortSignal): Promise<readonly SshProfileView[]>
+
+/**
+ * Create or update a durable SSH profile.
+ * Any transient `secret` is stored exclusively in `ctx.credentials` under a `credentialRef`
+ * and is never persisted to profile storage.
+ * @param input - profile fields and optional transient `secret`.
+ * @param signal - optional cancellation signal.
+ * @returns the saved, sanitized profile view.
+ */
+@Remote async upsertProfile(input: SshProfileUpsertInput, signal?: AbortSignal): Promise<SshProfileView>
+
+/**
+ * Delete a durable SSH profile by id and remove its managed vault secret if applicable.
+ * @param id - profile identifier to remove.
+ * @param signal - optional cancellation signal.
+ * @returns `{ deleted: true }` when removed, `{ deleted: false }` when absent.
+ */
+@Remote async deleteProfile(id: string, signal?: AbortSignal): Promise<{ readonly deleted: boolean }>
+
+/**
+ * Import concrete `Host` entries from the local `~/.ssh/config` into durable SSH profiles.
+ * Wildcard-only entries such as `Host *` are never imported as profiles.
+ * @param options - optional config file path override and overwrite policy.
+ * @param signal - optional cancellation signal.
+ * @returns imported profile views, skipped existing aliases, and the source path read.
+ */
+@Remote async importSshConfig( options?: SshConfigImportOptions, signal?: AbortSignal, ): Promise<SshConfigImportResult>
+
+/**
+ * Execute a lightweight real SSH health check against a saved profile or ad-hoc connection target.
+ * Updates `lastHealth` in the profile store when testing a saved profile.
+ * @param input - saved `profileId` (or alias) or ad-hoc connection parameters.
+ * @param signal - optional cancellation signal.
+ * @returns measured reachability, latency, remote OS, Node availability, and helper presence.
+ */
+@Remote async testConnection(input: SshTestConnectionInput | string, signal?: AbortSignal): Promise<SshProfileHealth>
+
+/**
+ * List direct child subdirectories of a remote path over SSH for remote working-directory browsing.
+ * Resolves a stored profile and its vault secret when `profileId` is given, or uses ad-hoc host fields.
+ * Runs a read-only POSIX shell command over OpenSSH with optional `SSH_ASKPASS` support.
+ * @param input - saved `profileId` (or alias) or ad-hoc connection fields, plus optional target `path`.
+ * @param signal - optional cancellation signal.
+ * @returns canonical remote directory path, optional parent path, and sorted child directory entries.
+ */
+@Remote async listRemoteDirectories( input: SshBrowseDirectoriesInput, signal?: AbortSignal, ): Promise<SshBrowseDirectoriesResult>
+
+/**
+ * Bind an active Session's Agent to an SSH profile so its tools, terminal, and file explorer
+ * execute over that remote SSH host.
+ * @param agent - target Session's Agent resolved by Typert Gateway (enforces `session` access control).
+ * @param profileIdOrAlias - durable profile id or alias to bind.
+ * @param signal - optional cancellation signal.
+ * @returns binding outcome (`'applied'` immediately when idle, or `'queued'` for the next turn boundary).
+ */
+@Remote async bindSessionToSsh( agent: Agent, profileIdOrAlias: string, signal?: AbortSignal, ): Promise<SshSessionBindingResult>
+
+/**
+ * Unbind an active Session from its SSH environment and return execution to the Host world.
+ * @param agent - target Session's Agent resolved by Typert Gateway (enforces `session` access control).
+ * @param signal - optional cancellation signal.
+ * @returns unbind status (`'applied'`, `'queued'`, or `'already-unbound'`).
+ */
+@Remote async unbindSessionSsh(agent: Agent, signal?: AbortSignal): Promise<SshSessionUnbindResult>
+```
+
+Types: [Agent](core.md) · [SshBrowseDirectoriesInput](environments.md) · [SshBrowseDirectoriesResult](environments.md) · [SshConfigImportOptions](environments.md) · [SshConfigImportResult](environments.md) · [SshProfile](environments.md) · [SshProfileHealth](environments.md) · [SshProfileUpsertInput](environments.md) · [SshProfileView](environments.md) · [SshSecretResolver](environments.md) · [SshSessionBindingResult](environments.md) · [SshSessionUnbindResult](environments.md) · [SshTestConnectionInput](environments.md)
+
+Source: [`packages/experimental/environment-ssh/src/profiles-service.ts`](../../packages/experimental/environment-ssh/src/profiles-service.ts)
+
+<a id="ssh-events"></a>
+
+### `ssh/*` events
+
+<a id="sshstate-changed--emit"></a>
+
+#### `ssh/state-changed` — emit
+
+Emitted whenever an SshConnection changes lifecycle state.
+
+```ts cordis-catalog
+/**
+ * Emitted whenever an {@link SshConnection} changes lifecycle state.
+ * @param host - configured SSH host or alias.
+ * @param change - current state and optional attempt or error detail.
+ * @mode emit
+ */
+'ssh/state-changed'(host: string, change: SshConnectionStateChange): void
 ```
 
 Source: [`packages/ssh/ssh/src/index.ts`](../../packages/ssh/ssh/src/index.ts)

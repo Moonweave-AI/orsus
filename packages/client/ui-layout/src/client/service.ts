@@ -53,7 +53,10 @@ export interface ILayout {
   openRightbar(track: boolean, fullscreen: boolean): void
   /** Report the right panel as hidden: no track, no handle. */
   closeRightbar(): void
-  /** Set an explicit right-panel width in px (clamped by `computeColumns` to keep `>= 400 px` center) or `null` to restore default. */
+  /**
+   * Set an explicit right-panel width in px (clamped by `computeColumns` to keep `>= 400 px` center) or `null` to restore default.
+   * @param px - explicit right-panel width in px, or `null` to restore the default width.
+   */
   setRightbarWidth?(px: number | null): void
 }
 

@@ -18,7 +18,7 @@ The published `@deepseek-ai/dsh-subagent-in-process-driver` package is removed. 
 1. Remove `backgroundMode` and `enableRunInBackground` from `tool-subagent` rows in `cordis.yml`, profile patches, and overlays. Keep the provider and remaining configuration. For example:
 
    ```yaml
-   - name: '@deepseek-ai/dsh-tool-subagent'
+   - name: '@moonweaveai/orsus-tool-subagent'
      config:
        provider: spawn
        toolName: subagent
@@ -31,8 +31,8 @@ The published `@deepseek-ai/dsh-subagent-in-process-driver` package is removed. 
 3. For host code that must await a result, replace `ctx.subagents.start()` or `startContinuable()` with `startActivation()` and caller delivery. Given a composed service and live parent:
 
    ```ts
-   import type { Agent } from '@deepseek-ai/dsh-agent'
-   import type SubagentRuntime from '@deepseek-ai/dsh-subagent'
+   import type { Agent } from '@moonweaveai/orsus-agent'
+   import type SubagentRuntime from '@moonweaveai/orsus-subagent'
 
    async function collect(subagents: SubagentRuntime, parent: Agent, signal: AbortSignal) {
      const activation = await subagents.startActivation({

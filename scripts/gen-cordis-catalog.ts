@@ -251,6 +251,17 @@ export const SERVICE_PAGE: Record<string, string> = {
   workspaceChanges: 'deliverables.md',
   terminalController: 'workspace.md',
   directoryPickerController: 'workspace.md',
+  agentBrowserTabs: 'browser-use.md',
+  autoReview: 'permission-presets.md',
+  computerEnvironmentThumbnails: 'computer-use.md',
+  cuaRouter: 'computer-use.md',
+  cuaSkillStore: 'computer-use.md',
+  harnessFleet: 'subagent.md',
+  harnessRegistry: 'subagent.md',
+  harnessScheduler: 'subagent.md',
+  hostScreen: 'computer-use.md',
+  sshProfiles: 'ssh.md',
+  swarmHistory: 'space-platform.md',
 }
 
 /**
@@ -361,6 +372,21 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   sidebarRightTabs: 'client-side right-Sidebar tab-type registry — packages/client/ui-sidebar-right/README.md owns the API',
   scheduleAutomationRules: 'client-side rule-provider registry of the Automations page — packages/client/ui-schedule/README.md owns the API',
   documentPreviews: 'client-side document renderer registry — docs/subsystems/sidebar-right.md owns the API',
+  directoryBrowserPicker: 'Client-face directory browser picker owned by packages/client/ui-directory-picker-browse/README.md',
+  weekStartPreference: 'Client-face week-start preference owned by packages/client/ui-settings-general/README.md',
+  uiSpaceMountDirectory: 'Client-face Space directory mount hook owned by packages/client/ui-space/README.md',
+  a2aPeers: 'Optional Host-side A2A peer client injected alongside ctx.agentBus — packages/experimental/agent-bus/README.md owns the API',
+  uiCommsOpenDm: 'Client-face DM opener hook owned by packages/experimental/client-ui-comms/README.md',
+  screenSessionEntry: 'Client-face screen-session entry owned by packages/experimental/client-ui-environment-view/README.md',
+  computerDock: 'Client-face computer dock state owned by packages/experimental/client-ui-environment-view/README.md',
+  uiGoalsWorkspaceComponent: 'Client-face goals workspace embed owned by packages/experimental/client-ui-goals-dashboards/README.md',
+  proactive: 'Host-only workspace-kind provider (proactive ambient state) owned by packages/experimental/client-ui-home-inbox/README.md',
+  uiPeopleOpenAgentProfile: 'Client-face agent-profile opener hook owned by packages/experimental/client-ui-people/README.md',
+  uiWorkOpenProject: 'Client-face project opener hook owned by packages/experimental/client-ui-work/README.md',
+  uiWorkOpenGoals: 'Client-face goals opener hook owned by packages/experimental/client-ui-work/README.md',
+  uiWorkOpenCalendar: 'Client-face calendar opener hook owned by packages/experimental/client-ui-work/README.md',
+  memoryEngine: 'Optional Host-side OrsusMem engine service declared in packages/experimental/memory/src/index.ts and owned by packages/experimental/memory/README.md',
+  extensionInstallRollbacks: 'Per-host internal rollback port registered by registerExtensionNormalizer — packages/experimental/workspace-people/README.md owns the contract',
 }
 
 /**
@@ -419,6 +445,10 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'webserver': 'web-server.md',
   'workflow': 'workflow.md',
   'workspace': 'workspace.md',
+  'harness': 'subagent.md',
+  'skill': 'skills.md',
+  'skill-filesystem': 'skills.md',
+  'ssh': 'ssh.md',
 }
 
 /**

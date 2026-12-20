@@ -97,6 +97,17 @@ archive(manager: AgentManager, residentId: string): Promise<ArchiveAgentResult>
  * @returns the restored agent and its re-grant list.
  */
 restore(manager: AgentManager, residentId: string): Promise<RestoreAgentResult>
+
+/**
+ * Amend a resident charter directly on behalf of an authenticated managing human member using a single-use
+ * in-process grant (never a synthetic Human Inbox approval).
+ * @param manager - managing human member.
+ * @param residentId - target resident in the manager's Space.
+ * @param expectedRevision - charter revision read by the caller.
+ * @param amendment - charter patch fields to apply.
+ * @returns updated resident view.
+ */
+amendCharter?( manager: AgentManager, residentId: string, expectedRevision: number, amendment: Partial<CharterDraft>, ): Promise<ResidentView>
 ```
 
 Source: [`packages/experimental/resident-profile-controller/src/agent-lifecycle-service.ts`](../../packages/experimental/resident-profile-controller/src/agent-lifecycle-service.ts)
@@ -134,6 +145,336 @@ Remote `knowledgePage` controller.
  * @throws RemoteError when the thread is inaccessible, no shareable page remains, or publication is refused.
  */
 @Remote makeTask(request: KnowledgeTaskRequest, signal: AbortSignal): Promise<KnowledgeWriteResult>
+
+/**
+ * Load the authenticated Space member's layered Memory Explorer snapshot across all five scope layers.
+ * @param request - optional layer filter, search text, archive flag, and item limit.
+ * @param signal - cancellation for this call.
+ * @returns facts, episodes, procedures, bi-temporal edges, live contradictions, and consolidation runs.
+ * @throws RemoteError when the caller is unsigned, the request is malformed, or reading memory fails.
+ */
+@Remote async listMemories(request: MemoryExplorerListRequest, signal: AbortSignal): Promise<MemoryExplorerSnapshot>
+
+/**
+ * Create a new layered memory record (fact, preference, episode, or procedure) with optional graph edge.
+ * @param request - statement, target layer, kind, entities, and optional relation triple.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the stored fact id when written.
+ * @throws RemoteError when the caller is unsigned, the request is malformed, or persistence fails.
+ */
+@Remote async createMemory(request: MemoryExplorerCreateRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Inline-edit a fact by creating a superseding version that preserves bi-temporal history.
+ * @param request - fact id, updated statement, and optional entities, layer, or kind.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the superseding fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async updateMemory(request: MemoryExplorerUpdateRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Promote an active fact to `verified` trust after human confirmation.
+ * @param request - fact id to verify.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the verified copy's fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async verifyMemory(request: MemoryExplorerFactRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Pin or unpin a fact for priority visibility and protection against decay.
+ * @param request - fact id and desired pinned boolean.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the updated fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async pinMemory(request: MemoryExplorerPinRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Toggle OpenMemory `Paused` state on one stored fact so it remains in the Vault while being excluded from recall
+ * and prompt injection.
+ * @param request - fact id and desired paused boolean.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the updated fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async pauseMemory(request: MemoryExplorerPauseRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Resolve one Governance Queue item (`approve`, `keep-existing`, or `reject`) covering both protected-fact proposals
+ * and live contradictions.
+ * @param request - governance item id and human decision action.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the resulting active fact id when applicable.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async resolveGovernance( request: MemoryExplorerResolveGovernanceRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Review, deprecate, supersede, or delete one CUA learned procedural skill.
+ * @param request - procedure id, review decision, optional reason, and optional replacement steps.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the procedure or successor fact id and any deletion closure receipt.
+ * @throws RemoteError when unsigned, invalid, or the active engine does not support procedural skill review.
+ */
+@Remote async reviewProcedure( request: MemoryExplorerReviewProcedureRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Flush authorized Sessions with live, unprocessed evidence in their recorded scopes.
+ * @param request - named Session, or omit the id to include all pending authorized sources.
+ * @param signal - cancellation for this call.
+ * @returns aggregated flush receipt reporting memcells written, facts extracted, and projection status.
+ * @throws RemoteError when unsigned, invalid, unauthorized for the requested session, or flush is unavailable.
+ */
+@Remote async flushSession( request: MemoryExplorerFlushSessionRequest, signal: AbortSignal, ): Promise<MemoryExplorerFlushSessionResult>
+
+/**
+ * Forget an authorized fact and its dependent records. The legacy provider only archives it.
+ * @param request - fact id and optional withdrawal reason.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the archived fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async forgetMemory(request: MemoryExplorerForgetRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Forget an ingested source episode through recursive `D_closure` dependency propagation.
+ * @param request - source episode id and optional deletion reason.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt with the `D_closure` cleanup summary.
+ * @throws RemoteError when unsigned, invalid, or deletion fails.
+ */
+@Remote async forgetSource( request: MemoryExplorerForgetSourceRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Restore a soft-archived or invalidated fact into active recall.
+ * @param request - archived fact id to restore.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the restored active fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async restoreMemory(request: MemoryExplorerFactRequest, signal: AbortSignal): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Resolve a contradiction by keeping one winning fact and withdrawing its conflicting siblings.
+ * @param request - winning fact id and losing fact ids.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the winning fact id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async resolveContradiction( request: MemoryExplorerResolveConflictRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Trigger immediate sleep-time consolidation for the authenticated Space member's memory.
+ * @param request - optional source layer and target promotion layer.
+ * @param signal - cancellation for this call.
+ * @returns structured consolidation diff report.
+ * @throws RemoteError when unsigned, invalid, or consolidation fails.
+ */
+@Remote async consolidateMemories( request: MemoryExplorerConsolidateRequest, signal: AbortSignal, ): Promise<MemoryExplorerConsolidateResult>
+
+/**
+ * Run a transparent Retrieval & Scoring Trace sandbox query combining `recallWithTrace` and `compileLayeredMemory`
+ * across all five memory layers (including unbound local Work Sessions) and return full per-stage score breakdowns,
+ * HippoRAG multi-hop PPR activation paths, layer token packing, and recent consolidation diffs.
+ * @param request - query text, optional layer filter, entity hints, token budget, and candidate limit.
+ * @param signal - cancellation for this call.
+ * @returns complete diagnostic retrieval and scoring trace.
+ * @throws RemoteError when unsigned, invalid, or recall fails.
+ */
+@Remote async traceRecall( request: MemoryExplorerTraceRequest, signal: AbortSignal, ): Promise<MemoryExplorerTraceResult>
+
+/**
+ * Read the exact bi-temporal supersession version chain and lifecycle events for one fact.
+ * @param request - fact id to inspect.
+ * @param signal - cancellation for this call.
+ * @returns ordered version chain and lifecycle events.
+ * @throws RemoteError when unsigned, invalid, or reading memory fails.
+ */
+@Remote async getFactHistory( request: MemoryExplorerFactRequest, signal: AbortSignal, ): Promise<MemoryExplorerFactHistoryResult>
+
+/**
+ * Query the bi-temporal knowledge graph at a specific point in time (`asOf`) or scope/entity slice.
+ * @param request - optional `asOf` ISO instant, layer filters, focus entity, and invalidated toggle.
+ * @param signal - cancellation for this call.
+ * @returns edges, detected communities, and entity summaries for the requested graph slice.
+ * @throws RemoteError when unsigned, invalid, or reading memory fails.
+ */
+@Remote async queryGraph( request: MemoryExplorerGraphQueryRequest, signal: AbortSignal, ): Promise<MemoryExplorerGraphQueryResult>
+
+/**
+ * Apply a bulk lifecycle action (`pause`, `resume`, `pin`, `unpin`, `forget`, `restore`, `verify`) to multiple facts.
+ * @param request - fact ids, action, and optional reason.
+ * @param signal - cancellation for this call.
+ * @returns succeeded and failed fact ids.
+ * @throws RemoteError when unsigned, invalid, or mutation fails.
+ */
+@Remote async batchMutateMemories( request: MemoryExplorerBatchRequest, signal: AbortSignal, ): Promise<MemoryExplorerBatchResult>
+
+/**
+ * Create a direct bi-temporal knowledge graph edge between two entities.
+ * @param request - source entity, relation label, target entity, and optional layer/fact linkage.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the stored edge id.
+ * @throws RemoteError when unsigned, invalid, or persistence fails.
+ */
+@Remote async createEdge( request: MemoryExplorerCreateEdgeRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Non-destructively invalidate one knowledge graph edge while retaining bi-temporal history.
+ * @param request - edge id to invalidate.
+ * @param signal - cancellation for this call.
+ * @returns mutation receipt naming the invalidated edge id.
+ * @throws RemoteError when unsigned, invalid, missing, or inaccessible.
+ */
+@Remote async invalidateEdge( request: MemoryExplorerInvalidateEdgeRequest, signal: AbortSignal, ): Promise<MemoryExplorerMutationResult>
+
+/**
+ * Update an entity's Zep-style narrative profile summary and type.
+ * @param request - entity name and optional updated type or narrative summary.
+ * @param signal - cancellation for this call.
+ * @returns updated entity profile summary.
+ * @throws RemoteError when unsigned, invalid, or persistence fails.
+ */
+@Remote async updateEntityProfile( request: MemoryExplorerUpdateEntityRequest, signal: AbortSignal, ): Promise<MemoryExplorerEntitySummary>
+
+/**
+ * Merge one or more duplicate entity names into a canonical entity within the Space.
+ * @param request - canonical display name and alias names to merge.
+ * @param signal - cancellation for this call.
+ * @returns number of live facts and relationships affected by the name change.
+ * @throws RemoteError when unsigned, invalid, or persistence fails.
+ */
+@Remote async mergeEntities( request: MemoryExplorerMergeEntitiesRequest, signal: AbortSignal, ): Promise<MemoryExplorerMergeEntitiesResult>
+
+/**
+ * Trigger incremental or forced workspace memory backfill across pages, comms, tasks, goals, and sessions.
+ * @param request - optional `force` flag to ignore watermarks and re-scan.
+ * @param signal - cancellation for this call.
+ * @returns summary counts of processed sources and ingested items.
+ * @throws RemoteError when unsigned, invalid, or backfill fails.
+ */
+@Remote async triggerBackfill( request: MemoryExplorerBackfillRequest, signal: AbortSignal, ): Promise<MemoryExplorerBackfillResult>
+
+/**
+ * Export Space memories, edges, and entity summaries as portable JSON or Markdown.
+ * @param request - target format (`json` or `markdown`), optional layer filter, and archive toggle.
+ * @param signal - cancellation for this call.
+ * @returns portable serialized bundle with filename and record counts.
+ * @throws RemoteError when unsigned, invalid, or reading memory fails.
+ */
+@Remote async exportMemories( request: MemoryExplorerExportRequest, signal: AbortSignal, ): Promise<MemoryExplorerExportResult>
+
+/**
+ * Create or update one OpenMemory per-client access control policy.
+ * @param request - target client id and pause/read/write/layer permissions.
+ * @param signal - cancellation for this call.
+ * @returns persisted client ACL entry.
+ * @throws RemoteError when unsigned, invalid, or persistence fails.
+ */
+@Remote async setClientAcl( request: MemoryExplorerSetClientAclRequest, signal: AbortSignal, ): Promise<MemoryExplorerClientAcl>
+
+/**
+ * Read active Orsus memory engine status, configured LLM bindings (zero secrets), local retrieval model
+ * tier/readiness, doctor diagnostics, and experimental switches.
+ * @param request - empty object request.
+ * @param signal - cancellation for this call.
+ * @returns complete non-secret engine status snapshot.
+ * @throws RemoteError when unsigned, invalid, or reading engine status fails.
+ */
+@Remote async getEngineStatus( request: MemoryExplorerEmptyRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>
+
+/**
+ * Read progress without a database probe or token-usage query.
+ * @param request - Empty object request.
+ * @param signal - Cancellation for this call.
+ * @returns Local retrieval runtime, downloads and background reindex status.
+ * @throws RemoteError when unsigned, invalid, or progress is unavailable.
+ */
+@Remote async getLocalModelStatus( request: MemoryExplorerEmptyRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus['localModel']>
+
+/**
+ * Apply storage or model changes to the active engine. The response omits the PostgreSQL URL.
+ * Explicit SSL and pool settings override URL parameters and require the URL in the same request.
+ * @param request - validated settings patch.
+ * @param signal - cancellation for this call.
+ * @returns updated engine status snapshot.
+ * @throws RemoteError when unsigned, invalid, or applying settings fails.
+ */
+@Remote async updateEngineSettings( request: MemoryExplorerUpdateEngineSettingsRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>
+
+/**
+ * Test connectivity to an optional PostgreSQL + ParadeDB backend without storing or echoing credentials.
+ * @param request - PostgreSQL connection string, optional SSL mode, and optional pool size to test.
+ * @param signal - cancellation for this call.
+ * @returns sanitized connection test verdict, host display, and measured latency.
+ * @throws RemoteError when unsigned, malformed, or probing fails.
+ */
+@Remote async testPostgresConnection( request: MemoryExplorerTestPostgresRequest, signal: AbortSignal, ): Promise<MemoryExplorerTestPostgresResult>
+
+/**
+ * Download, verify, cancel, unload, remove, or cancel background reindex for local retrieval model packs.
+ * @param request - local model lifecycle action and optional pack/tier/mirror overrides.
+ * @param signal - cancellation for this call.
+ * @returns updated engine status snapshot reflecting Tier 0 / Tier 1 state.
+ * @throws RemoteError when unsigned, invalid, or the engine cannot perform the requested operation.
+ */
+@Remote async manageLocalModel( request: MemoryExplorerLocalModelActionRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>
+
+/**
+ * Execute a live readiness (`doctor`) health probe across storage, local retrieval models, indexes, and retain flush.
+ * @param request - empty object request.
+ * @param signal - cancellation for this call.
+ * @returns structured doctor readiness report.
+ * @throws RemoteError when unsigned, invalid, or probing fails.
+ */
+@Remote async runEngineDoctor( request: MemoryExplorerEmptyRequest, signal: AbortSignal, ): Promise<MemoryExplorerDoctorReport>
+
+/**
+ * Create a consistent backup snapshot of the embedded memory store alongside durable tombstones.
+ * @param request - optional destination path.
+ * @param signal - cancellation for this call.
+ * @returns backup file path, size in bytes, and tombstone count.
+ * @throws RemoteError when unsigned, invalid, or the active engine does not support backup.
+ */
+@Remote async createBackup( request: MemoryExplorerBackupRequest, signal: AbortSignal, ): Promise<MemoryExplorerBackupResult>
+
+/**
+ * Restore a local backup snapshot while replaying durable tombstones so deleted records never resurrect.
+ * @param request - backup file path and optional tombstone replay toggle.
+ * @param signal - cancellation for this call.
+ * @returns restore verification receipt.
+ * @throws RemoteError when unsigned, invalid, or the active engine does not support restore.
+ */
+@Remote async restoreBackup( request: MemoryExplorerRestoreRequest, signal: AbortSignal, ): Promise<MemoryExplorerRestoreResult>
+
+/**
+ * Execute one self-healing remediation action recommended by `doctor`.
+ * @param request - remediation action identifier.
+ * @param signal - cancellation for this call.
+ * @returns refreshed engine status snapshot.
+ * @throws RemoteError when unsigned, invalid, or repair fails.
+ */
+@Remote async repairEngine( request: MemoryExplorerRepairEngineRequest, signal: AbortSignal, ): Promise<MemoryExplorerEngineStatus>
+
+/**
+ * List consolidated Mental Models (`profile`, `timeline`, `topic`, `entity`, `environment`) across authorized scopes.
+ * @param request - optional model kind filter and limit.
+ * @param signal - cancellation for this call.
+ * @returns sanitized Mental Models ready for Memory Studio display.
+ * @throws RemoteError when unsigned, invalid, or storage read fails.
+ */
+@Remote async listMentalModels( request: MemoryExplorerListMentalModelsRequest, signal: AbortSignal, ): Promise<MemoryExplorerListMentalModelsResult>
+
+/**
+ * Trigger LLM-native Reflect consolidation to refresh Profile, Timeline, Topic, Entity, and Environment summaries.
+ * @param request - optional force refresh toggle.
+ * @param signal - cancellation for this call.
+ * @returns refreshed summaries (Mental Models), or an explicit `llmNotConfigured` flag when Orsus has no configured LLM.
+ * @throws RemoteError when unsigned, invalid, or reflection fails unexpectedly.
+ */
+@Remote async triggerReflect( request: MemoryExplorerTriggerReflectRequest, signal: AbortSignal, ): Promise<MemoryExplorerTriggerReflectResult>
 ```
 
 Source: [`packages/experimental/client-ui-knowledge/src/controller.ts`](../../packages/experimental/client-ui-knowledge/src/controller.ts)

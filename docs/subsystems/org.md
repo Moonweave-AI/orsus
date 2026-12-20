@@ -60,6 +60,26 @@ createObjective(input: NewObjective): Promise<Objective>
 updateObjective(id: ObjectiveId, patch: ObjectivePatch, authorize?: ObjectiveWriteCheck): Promise<Objective>
 
 /**
+ * Link a project to an objective atomically and emit an objective change notification.
+ * @param id - objective id.
+ * @param projectId - project id to add to the objective's linked projects.
+ * @param authorize - optional authorization against the current objective inside the transaction.
+ * @returns the stored objective.
+ * @throws ObjectiveNotFound, ObjectivesInvalid, ObjectivesLimitExceeded, ObjectivesClosed.
+ */
+linkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective>
+
+/**
+ * Unlink a project from an objective atomically and emit an objective change notification.
+ * @param id - objective id.
+ * @param projectId - project id to remove from the objective's linked projects.
+ * @param authorize - optional authorization against the current objective inside the transaction.
+ * @returns the stored objective.
+ * @throws ObjectiveNotFound, ObjectivesClosed.
+ */
+unlinkProject(id: ObjectiveId, projectId: LinkedProjectId, authorize?: ObjectiveWriteCheck): Promise<Objective>
+
+/**
  * Delete an objective that has no child objective and no key result.
  * @param id - objective id.
  * @param authorize - optional authorization against the current objective inside the transaction.
@@ -221,6 +241,13 @@ refreshAll(): Promise<readonly RefreshOutcome[]>
  * @throws ObjectivesClosed.
  */
 notifyChanged(change: BindingChange): Promise<readonly RefreshOutcome[]>
+
+/**
+ * Subscribe to committed objective creations, updates (including linked project changes), and removals.
+ * @param listener - callback invoked after each objective transaction commits.
+ * @returns a disposer that removes the listener.
+ */
+onChange(listener: ObjectiveChangeListener): () => void
 ```
 
 Types: [MemberRef](resident.md)
@@ -234,6 +261,14 @@ Source: [`packages/experimental/objectives/src/types.ts`](../../packages/experim
 Organization registry. The provider stores each record kind in its own domain. Consumers create circles, roles, and assignments, and run integrative decisions.
 
 ```ts cordis-catalog
+/**
+ * Subscribe to post-commit circle, role, and assignment changes for immediate dispatch or permission invalidation.
+ * @param listener - callback invoked after each committed mutation.
+ * @returns disposer removing the listener.
+ * @throws OrgClosed when the registry is shutting down.
+ */
+onChange(listener: OrgChangeListener): () => void
+
 /**
  * Match the exact human principal configured as organization owner.
  * @param principal - verified human principal.

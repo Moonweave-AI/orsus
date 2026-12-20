@@ -282,9 +282,58 @@ applyTriggerLimits?(session: Session, limits: TriggerLimitInput): boolean
  * @returns the port, or undefined when no provider is registered.
  */
 inbox(): AutonomyInboxPort | undefined
+
+/**
+ * Register a contextual risk reviewer consulted for Tier 2 actions under `auto` ("Approve for me") mode.
+ * The most recently registered reviewer wins until disposed.
+ * @param reviewer - contextual reviewer implementation.
+ * @returns an idempotent disposer that removes this registration.
+ */
+registerContextualReviewer?(reviewer: ContextualRiskReviewer): () => void
+
+/**
+ * Read the active explicitly registered contextual reviewer, if any.
+ * @returns the active reviewer, or undefined when none is registered.
+ */
+contextualReviewer?(): ContextualRiskReviewer | undefined
+
+/**
+ * Add a static `allow` / `ask` / `deny` rule to the smart risk policy evaluator.
+ * @param rule - rule to add.
+ * @returns an idempotent disposer that removes this rule.
+ */
+addRiskRule?(rule: RiskRule): () => void
+
+/**
+ * Remember an approved Tier 2 pattern for one session so repeated safe calls do not re-prompt.
+ * @param sessionId - Session id.
+ * @param pattern - canonical pattern key or glob pattern.
+ */
+rememberSessionPattern?(sessionId: SessionId, pattern: string): void
+
+/**
+ * List remembered Tier 2 patterns for one session.
+ * @param sessionId - Session id.
+ * @returns remembered pattern strings.
+ */
+rememberedPatterns?(sessionId: SessionId): readonly string[]
+
+/**
+ * Read the structured risk audit log recorded for one session.
+ * @param sessionId - Session id.
+ * @returns chronological audit entries.
+ */
+riskAuditLog?(sessionId: SessionId): readonly RiskAuditEntry[]
+
+/**
+ * Read the bounded global risk audit log across sessions (including persisted entries loaded across restarts).
+ * @param filter - optional Session, Resident, or tail limit filter.
+ * @returns chronological matching audit entries.
+ */
+allRiskAuditLog?(filter?: { readonly sessionId?: SessionId | undefined readonly residentId?: ResidentId | undefined readonly limit?: number | undefined }): readonly RiskAuditEntry[]
 ```
 
-Types: [Agent](core.zh.md) · [Charter](resident.zh.md) · [InboxItemId](approval.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md) · [ToolExecution](tools.zh.md)
+Types: [Agent](core.zh.md) · [Charter](resident.zh.md) · [InboxItemId](approval.zh.md) · [ResidentId](resident.zh.md) · [Session](session.zh.md) · [SessionId](core.zh.md) · [ToolDefinition](tools.zh.md) · [ToolEffect](tools.zh.md) · [ToolExecution](tools.zh.md)
 
 Source: [`packages/experimental/autonomy/src/types.ts`](../../packages/experimental/autonomy/src/types.ts)
 
@@ -489,6 +538,13 @@ verdictOf(exec: ToolExecution): SinkVerdict
 registerSinkClassifier(classifier: SinkClassifier): () => void
 
 /**
+ * Add a describer that names a sink call's action in the approval question.
+ * @param describer - the describer.
+ * @returns a disposer that removes it.
+ */
+registerSinkDescriber(describer: SinkDescriber): () => void
+
+/**
  * Add a result labeler, asked before configured rules.
  * @param labeler - the labeler.
  * @returns a disposer that removes it.
@@ -540,6 +596,24 @@ A Session bound to an archived resident (directly or through an ancestor) attemp
 ```
 
 Types: [ResidentId](resident.zh.md) · [SessionId](core.zh.md)
+
+Source: [`packages/experimental/autonomy/src/index.ts`](../../packages/experimental/autonomy/src/index.ts)
+
+<a id="autonomyrisk-audited--emit"></a>
+
+#### `autonomy/risk-audited` — emit
+
+Structured audit event emitted after the unified 4-tier smart risk policy evaluates one tool invocation. Observers must not block execution.
+
+```ts cordis-catalog
+/**
+ * Structured audit event emitted after the unified 4-tier smart risk policy evaluates one tool invocation.
+ * Observers must not block execution.
+ * @param entry - risk tier, rule, decision, impact scope, and optional contextual reviewer outcome.
+ * @mode emit
+ */
+'autonomy/risk-audited'(entry: RiskAuditEntry): void
+```
 
 Source: [`packages/experimental/autonomy/src/index.ts`](../../packages/experimental/autonomy/src/index.ts)
 

@@ -50,6 +50,94 @@ The [decision record](../../.agents/notes/implemented/architecture/2026-09-12-br
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxagentbrowsertabs--agentbrowsertabsservice"></a>
+
+### `ctx.agentBrowserTabs` — `AgentBrowserTabsService`
+
+Service Definition of `ctx.agentBrowserTabs`.
+
+```ts cordis-catalog
+/**
+ * Read an Agent's already-open browser tab handle synchronously without opening a new tab.
+ * @param agent - Exact live Agent to inspect.
+ * @returns The open handle, or `undefined` when no tab is currently open.
+ */
+inspect(agent: Agent): AgentBrowserTabHandle | undefined
+
+/**
+ * Open (or reuse) one live Agent's isolated Electron browser tab and bearer-authenticated loopback CDP relay.
+ * @param agent - Exact live Agent that owns the tab.
+ * @param signal - Optional cancellation for this wait.
+ * @returns The Agent's live {@link AgentBrowserTabHandle}.
+ */
+open(agent: Agent, signal?: AbortSignal): Promise<AgentBrowserTabHandle>
+
+/**
+ * Run one operation against the Agent's browser tab serialized after earlier operations on the same Agent.
+ * @param agent - Exact live Agent that owns the tab.
+ * @param signal - Cancellation for this operation.
+ * @param operation - Callback using the opened tab handle.
+ * @returns The operation's result.
+ */
+run<R>( agent: Agent, signal: AbortSignal, operation: (tab: AgentBrowserTabHandle, signal: AbortSignal) => Promise<R>, ): Promise<R>
+
+/**
+ * Set dock visibility for an Agent's open browser tab (immediately stopping screencast to 0 fps when collapsed).
+ * @param agent - Exact live Agent whose tab visibility is changing.
+ * @param visible - Whether the dock preview is expanded.
+ * @param bounds - Optional logical viewport bounds.
+ * @returns Completion once the visibility change settles (no-op when the Agent has no open tab).
+ */
+setScreencastVisibility(agent: Agent, visible: boolean, bounds?: ElectronTabBounds): Promise<void>
+
+/**
+ * Begin human sign-in handoff on an Agent's open browser tab.
+ * @param agent - Exact live Agent owning the tab.
+ * @param options - Optional detection metadata, dock bounds, and cancellation signal.
+ * @returns Active sign-in handoff state.
+ */
+beginSignInHandoff(agent: Agent, options?: BeginSignInHandoffOptions): Promise<AgentTabSignInHandoffState>
+
+/**
+ * Complete human sign-in handoff and return control of the browser tab to the Agent.
+ * @param agent - Exact live Agent owning the tab.
+ * @param options - Optional return reason and cancellation signal.
+ * @returns Completion result with elapsed duration.
+ */
+completeSignInHandoff(agent: Agent, options?: CompleteSignInHandoffOptions): Promise<CompleteSignInHandoffResult>
+
+/**
+ * Read the current runtime site policy applied to newly opened agent browser tabs.
+ * @returns Current site navigation policy snapshot.
+ */
+getSitePolicy(): SitePolicyConfig
+
+/**
+ * Update the runtime site policy applied to newly opened agent browser tabs.
+ * @param policy - Partial or full site policy update.
+ * @returns Validated effective site policy.
+ */
+updateSitePolicy(policy: SitePolicyConfigInput): SitePolicyConfig
+
+/**
+ * Close matching tabs and require confirmation from the injected cleanup hook or Desktop main.
+ * @param partitionKey - Agent or resident partition key to reset.
+ * @returns Completion once tabs closed and storage cleared.
+ */
+clearPartition(partitionKey: string): Promise<void>
+
+/**
+ * Close an Agent's open browser tab, screencast controller, and loopback CDP gateway immediately.
+ * @param agent - Exact live Agent whose tab should close.
+ * @returns Completion once teardown finishes (idempotent when no tab is open).
+ */
+close(agent: Agent): Promise<void>
+```
+
+Types: [Agent](core.md)
+
+Source: [`packages/experimental/browser-use-electron-tab/src/index.ts`](../../packages/experimental/browser-use-electron-tab/src/index.ts)
+
 <a id="ctxbrowserenvironment--browserenvironmentservice"></a>
 
 ### `ctx.browserEnvironment` — `BrowserEnvironmentService`
@@ -58,10 +146,23 @@ Service Definition of `ctx.browserEnvironment`.
 
 ```ts cordis-catalog
 /**
- * Open the Agent's browser endpoint. The call binds a loopback listener; Chromium starts on first use.
+ * Read the current browser choice for authorized Host bindings.
+ * @returns the active mode shared by the Dock and tools.
+ */
+hostBrowserMode?(): HostBrowserMode
+
+/**
+ * Change the browser used for subsequent Host operations and cancel outstanding Host commands.
+ * @param mode - explicit user choice.
+ * @throws BrowserEnvironmentError when Desktop tabs are unavailable or disabled.
+ */
+setHostBrowserMode?(mode: HostBrowserMode): void
+
+/**
+ * Open the Agent's current browser endpoint. An authorized Host binding may use a Desktop tab.
  * @param agent - exact live Agent that owns the endpoint.
  * @param signal - stops this caller waiting; the endpoint stays Agent-owned.
- * @returns the endpoint, the same one for every call while the Agent lives.
+ * @returns the endpoint for this binding and browser mode.
  * @throws BrowserEnvironmentError `BROWSER_ENV_NOT_BOUND` or `BROWSER_ENV_UNSUPPORTED` when the Agent has no isolated environment.
  */
 open(agent: Agent, signal?: AbortSignal): Promise<BrowserEndpoint>

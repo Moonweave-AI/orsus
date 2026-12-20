@@ -18,7 +18,7 @@ description: "受管理的子 agent activation 替代前台与 Job 后台委派�
 1. 从 `cordis.yml`、配置文件补丁和覆盖文件中的 `tool-subagent` 配置项删除 `backgroundMode` 和 `enableRunInBackground`。保留提供方和其余配置。例如：
 
    ```yaml
-   - name: '@deepseek-ai/dsh-tool-subagent'
+   - name: '@moonweaveai/orsus-tool-subagent'
      config:
        provider: spawn
        toolName: subagent
@@ -31,8 +31,8 @@ description: "受管理的子 agent activation 替代前台与 Job 后台委派�
 3. 对于必须等待结果的宿主代码，将 `ctx.subagents.start()` 或 `startContinuable()` 替换为 `startActivation()`，并选择调用方投递。以下示例假设服务已组合且父 agent 在线：
 
    ```ts
-   import type { Agent } from '@deepseek-ai/dsh-agent'
-   import type SubagentRuntime from '@deepseek-ai/dsh-subagent'
+   import type { Agent } from '@moonweaveai/orsus-agent'
+   import type SubagentRuntime from '@moonweaveai/orsus-subagent'
 
    async function collect(subagents: SubagentRuntime, parent: Agent, signal: AbortSignal) {
      const activation = await subagents.startActivation({

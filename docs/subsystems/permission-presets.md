@@ -82,6 +82,25 @@ interface PresetOption {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxautoreview--autoreviewservice"></a>
+
+### `ctx.autoReview` — `AutoReviewService`
+
+Contextual LLM reviewer service exposed as `ctx.autoReview`.
+
+```ts cordis-catalog
+/**
+ * Evaluate one pending tool call against the session's instructions and history.
+ * Fails safe to `{ decision: 'uncertain' }` on missing model route, timeout, abort,
+ * transport error, or invalid model output.
+ * @param request - agent, pending execution, optional risk hint, and abort signal.
+ * @returns structured verdict guiding whether smart auto-approval may proceed or must prompt.
+ */
+reviewContextualAction(request: ContextualAutoReviewRequest): Promise<ContextualAutoReviewVerdict>
+```
+
+Source: [`packages/experimental/auto-review/src/index.ts`](../../packages/experimental/auto-review/src/index.ts)
+
 <a id="ctxpermissionpresets--permissionpresetservice"></a>
 
 ### `ctx.permissionPresets` — `PermissionPresetService`
@@ -103,12 +122,13 @@ Owns the deployment's configured permission presets, the fixed Auto integration 
 @Remote('pendingApprovals') pendingApprovals(sessionId: SessionId): PendingApprovalSnapshot[]
 
 /**
- * Settle one in-flight approval request from a re-attached Client UI.
+ * Settle one in-flight approval request from a Client UI, optionally carrying a remembered grant scope.
  * @param requestId - identifier of the pending approval request.
  * @param outcome - interactive decision chosen by the user.
+ * @param scope - optional remembered scope (`'once' | 'session' | 'always'`); defaults to `'once'`.
  * @returns true when the pending approval was still live and settled.
  */
-@Remote('resolvePendingApproval') resolvePendingApproval(requestId: ApprovalRequestId, outcome: 'allowed-once' | 'rejected'): boolean
+@Remote('resolvePendingApproval') resolvePendingApproval( requestId: ApprovalRequestId, outcome: 'allowed-once' | 'rejected', scope?: ApprovalDecisionScope, ): boolean
 
 /**
  * Replay all live pending approvals for a Session across the `approval/request` waterfall.
@@ -162,7 +182,7 @@ optionOf(name: string): PresetOption
 set(session: Session, name: string): void
 ```
 
-Types: [PendingApprovalSnapshot](approval.md) · [Session](session.md) · [SessionId](core.md)
+Types: [ApprovalDecisionScope](approval.md) · [PendingApprovalSnapshot](approval.md) · [Session](session.md) · [SessionId](core.md)
 
 Source: [`packages/interaction/permission-presets/src/index.ts`](../../packages/interaction/permission-presets/src/index.ts)
 
