@@ -17,10 +17,19 @@ function readSqliteUnit<T extends object>(db: DatabaseSync, unit: string): { raw
   for (const { name } of names) {
     const logical = name.slice(prefix.length)
     const rows = db.prepare(`SELECT key, value FROM "${name}"`).all() as { key: string; value: string }[]
+    const scopeIds = new Set<string>()
     const entries: [string, unknown][] = rows.map((row) => {
       const parsed: unknown = JSON.parse(row.value)
+      const sep = row.key.indexOf('\0')
+      if (sep >= 0) {
+        scopeIds.add(row.key.slice(0, sep))
+        return [row.key.slice(sep + 1), parsed]
+      }
       return [row.key, parsed]
     })
+    if (scopeIds.size > 1) {
+      throw new Error(`readSqliteUnit(${unit}.${logical}): expected at most one Space scope, got ${[...scopeIds].join(', ')}`)
+    }
     tables[logical] = Object.fromEntries(entries)
   }
   return { raw: JSON.stringify({ tables }), tables: tables as T }

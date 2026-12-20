@@ -1172,4 +1172,72 @@ describe('runs, schedules, and automations', () => {
       await h.ctx.fiber.dispose()
     }
   })
+
+  it('duplicates schedules and automations as paused/disabled copies and pauses all Space rules atomically (VG#34)', async () => {
+    const h = await setup()
+    try {
+      const actor = h.human(h.owner)
+      const sc = await h.domain.act('createSchedule', {
+        title: 'Daily brief', every: 'Daily 08:00', project: 'proj-1', notify: false,
+      }, actor)
+      expect(sc.ok).toBe(true)
+      const scId = sc.ok ? (sc.value as { id: string }).id : ''
+
+      const au = await h.domain.act('createAutomation', {
+        title: 'Triage alert', trigger: 'On alert', project: 'proj-2', notify: true,
+      }, actor)
+      expect(au.ok).toBe(true)
+      const auId = au.ok ? (au.value as { id: string }).id : ''
+
+      const dupSc = await h.domain.act('duplicateSchedule', { id: scId }, actor)
+      expect(dupSc.ok).toBe(true)
+      const dupScId = dupSc.ok ? (dupSc.value as { id: string }).id : ''
+      expect(dupScId).not.toBe(scId)
+      expect(h.domain.get('schedule', EntityId(dupScId), actor)).toMatchObject({
+        title: 'Daily brief (copy)', paused: true, project: 'proj-1', notify: false,
+      })
+
+      const dupAu = await h.domain.act('duplicateAutomation', { id: auId }, actor)
+      expect(dupAu.ok).toBe(true)
+      const dupAuId = dupAu.ok ? (dupAu.value as { id: string }).id : ''
+      expect(dupAuId).not.toBe(auId)
+      expect(h.domain.get('automation', EntityId(dupAuId), actor)).toMatchObject({
+        title: 'Triage alert (copy)', on: false, project: 'proj-2', notify: true,
+      })
+
+      // Undo removes duplicate copy cleanly.
+      if (dupSc.ok && dupSc.undo !== undefined) {
+        expect((await h.domain.undo(dupSc.undo.id, actor)).ok).toBe(true)
+        expect(h.domain.get('schedule', EntityId(dupScId), actor)).toBeUndefined()
+      }
+
+      // Mid-loop failure during pauseAllAutomations rolls back earlier paused rules.
+      const engine = (h.ctx as { automations?: AutomationsServicePort }).automations!
+      let failSecond = true
+      const origUpdate = engine.update.bind(engine)
+      const spy = vi.spyOn(engine, 'update').mockImplementation(async (id, patch, editor, rev) => {
+        if (id === auId && patch.enabled === false && failSecond) {
+          failSecond = false
+          throw new Error('pause boom')
+        }
+        return await origUpdate(id, patch, editor, rev)
+      })
+      const failedPause = await h.domain.act('pauseAllAutomations', {}, actor)
+      spy.mockRestore()
+      expect(failedPause.ok).toBe(false)
+      expect(h.domain.get('schedule', EntityId(scId), actor)).toMatchObject({ paused: false })
+      expect(h.domain.get('automation', EntityId(auId), actor)).toMatchObject({ on: true })
+
+      // Healthy pauseAllAutomations pauses both enabled rules and leaves already-disabled copies untouched.
+      const pausedAll = await h.domain.act('pauseAllAutomations', {}, actor)
+      expect(pausedAll.ok).toBe(true)
+      if (pausedAll.ok) {
+        expect(pausedAll.value).toMatchObject({ count: 2 })
+      }
+      expect(h.domain.get('schedule', EntityId(scId), actor)).toMatchObject({ paused: true })
+      expect(h.domain.get('automation', EntityId(auId), actor)).toMatchObject({ on: false })
+    } finally {
+      await h.ctx.fiber.dispose()
+    }
+  })
 })

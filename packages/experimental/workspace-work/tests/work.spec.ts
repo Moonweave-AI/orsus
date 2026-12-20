@@ -523,7 +523,7 @@ describe('stream and isolation', () => {
           project: projId, createdAt: 1, updatedAt: 1,
         },
       ]
-      const disposeAutomations = host.ctx.provide('automations' as never, {
+      const mockAutomations = {
         list: () => liveRules,
         get: (id: string) => liveRules.find(rule => rule.id === id),
         create: async () => { throw new Error('unused') },
@@ -541,7 +541,8 @@ describe('stream and isolation', () => {
         test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
         runs: () => [],
         onRun: () => () => {},
-      } as never)
+      }
+      const disposeAutomations = host.ctx.provide('automations' as never, mockAutomations as never)
       try {
         ok(await act('createMilestone', { project: projId, title: 'M1', at: 10 }))
 
@@ -560,8 +561,7 @@ describe('stream and isolation', () => {
 
         // Partial pause failure during deleteProject rolls back rule #1 and keeps the project active.
         let failSecondOnce = true
-        const origUpdate = host.ctx.get('automations') as { update: (id: string, patch: { enabled?: boolean }, editor: unknown, expectedRevision?: number) => Promise<unknown> }
-        const updateSpy = vi.spyOn(origUpdate, 'update').mockImplementation(async (id, patch, editor, expectedRevision) => {
+        const updateSpy = vi.spyOn(mockAutomations, 'update').mockImplementation(async (id, patch, _editor, expectedRevision) => {
           if (id === 'au-proj-1' && patch.enabled === false && failSecondOnce) {
             failSecondOnce = false
             throw new Error('pause rule #2 failed')
