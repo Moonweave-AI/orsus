@@ -306,6 +306,7 @@ function parseV9EpistemicKind(raw: string | undefined): V9UnifiedStorageHit['epi
 }
 
 function parseV9EpistemicStatus(raw: string | undefined): V9UnifiedStorageHit['epistemic_status'] {
+  if (raw === 'deferred') return 'hypothesis'
   if (
     raw === 'unassessed' || raw === 'hypothesis' || raw === 'supported'
     || raw === 'disputed' || raw === 'superseded' || raw === 'invalidated'
@@ -1705,7 +1706,11 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
             modality: action.proposition.modality,
             category: action.proposition.category,
             epistemicKind: toPgEpistemicKind(action.proposition.epistemic_kind),
-            ...(entry.new_epistemic_status === 'hypothesis' ? { epistemicStatus: 'deferred' as const } : {}),
+            ...(entry.new_epistemic_status === 'hypothesis'
+              || action.proposition.epistemic_kind === 'inference'
+              || action.proposition.epistemic_kind === 'prediction'
+              ? { epistemicStatus: 'deferred' as const }
+              : {}),
             statement: action.proposition.statement,
             validFrom: action.valid_from ?? input.now_iso,
             validTo: action.valid_to,
@@ -2582,9 +2587,11 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         valid_to: e.validTo?.toISOString() ?? null,
         recorded_from: e.recordedFrom.toISOString(),
         recorded_to: null,
-        epistemic_status: status === 'hypothesis' || status === 'disputed' || status === 'superseded' || status === 'invalidated'
-          ? status
-          : 'supported',
+        epistemic_status: status === 'deferred'
+          ? 'hypothesis'
+          : status === 'hypothesis' || status === 'disputed' || status === 'superseded' || status === 'invalidated'
+            ? status
+            : 'supported',
         retention_status: 'active',
         source_refs: Array.isArray(refs) ? parseSourceRefs(refs) : [],
         ...(typeof label === 'string' ? { label } : {}),
@@ -3948,6 +3955,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         ...(ep.community_key === undefined ? {} : { communityKey: ep.community_key }),
         ...(ep.embedding_vector === undefined ? {} : { embeddingVector: ep.embedding_vector }),
       }))
+      const cc = input.checkpoint_completion
       const res = await this.#engine.v9.commitV9ExtractionAndReconciliation(ctx, {
         namespace: input.namespace,
         expectedScopeEpoch: input.expected_scope_epoch,
@@ -3959,6 +3967,21 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         ...(input.model_fingerprint === undefined ? {} : { modelFingerprint: input.model_fingerprint }),
         ...(input.model_run_id === undefined ? {} : { modelRunId: input.model_run_id }),
         nowIso: input.now_iso,
+        ...(cc === undefined ? {} : {
+          checkpointCompletion: {
+            sessionId: cc.session_id,
+            seqStart: cc.seq_start,
+            seqEnd: cc.seq_end,
+            passageTargetTokens: cc.passage_target_tokens,
+            passageMaxTokens: cc.passage_max_tokens,
+            ...(cc.reservation_token === undefined ? {} : { reservationToken: cc.reservation_token }),
+            sourceReceipt: cc.source_receipt,
+            ...(cc.unresolved_transition_count === undefined ? {} : { unresolvedTransitionCount: cc.unresolved_transition_count }),
+            ...(cc.window_unresolved_transition_count === undefined
+              ? {}
+              : { windowUnresolvedTransitionCount: cc.window_unresolved_transition_count }),
+          },
+        }),
       })
       const createdIds = [...new Set([...res.addedFactIds, ...res.updatedFactIds, ...res.extendedFactIds])]
       const hydratedFacts = createdIds.length === 0
@@ -3981,6 +4004,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         incidences_closed: res.incidencesClosed,
         passages_superseded: res.passagesSuperseded,
         syntheses_marked_dirty: res.synthesesMarkedDirty,
+        ...(res.completedSourceSummary === undefined ? {} : { completed_source_summary: res.completedSourceSummary }),
       }
     } catch (err: unknown) {
       mapPgError(err)

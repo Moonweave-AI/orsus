@@ -1,7 +1,7 @@
 /** Durable job queue with FOR UPDATE SKIP LOCKED claims, fenced leases, clock_timestamp() checks, and lease reaper. */
 
 import type { PoolClient } from 'pg'
-import { parsePgInt, PgConnectionManager } from '../connection.ts'
+import { lockScopeStates, parsePgInt, PgConnectionManager } from '../connection.ts'
 import { ConflictError, NotFoundError, StaleLeaseError, ValidationError } from '../errors.ts'
 import { mintId } from '../hashing.ts'
 import type { JobRecord, JobStatus, TenantContext } from '../types.ts'
@@ -627,6 +627,15 @@ export class JobRepository {
   ): Promise<JobRecord | null> {
     if (input.namespaces.length === 0) return null
     return this.#conn.withTenantTransaction(ctx, async (client) => {
+      // Read immutable scope_id first so Lock Order Step 1 (scope_state) always precedes Step 2 (jobs FOR UPDATE).
+      const scopeLookup = await client.query<{ scope_id: string }>(
+        'SELECT scope_id FROM memory.jobs WHERE tenant_id = $1 AND job_id = $2',
+        [ctx.tenantId, input.jobId],
+      )
+      const scopeId = scopeLookup.rows[0]?.scope_id
+      if (scopeId === undefined || !input.namespaces.includes(scopeId)) return null
+      await lockScopeStates(client, ctx.tenantId, [scopeId], 'share')
+
       const res = await client.query<JobRow>(
         'SELECT * FROM memory.jobs WHERE tenant_id = $1 AND job_id = $2 FOR UPDATE',
         [ctx.tenantId, input.jobId],
@@ -658,10 +667,27 @@ export class JobRepository {
       }
       if (row.job_type === 'segment' && row.idempotency_key.startsWith('retain:')) {
         const obsId = row.idempotency_key.slice('retain:'.length)
-        const cpRes = await client.query<{ seq: string; seq_start: string | null; seq_end: string | null; done: boolean }>(
+        const cpRes = await client.query<{
+          seq: string
+          seq_start: string | null
+          seq_end: string | null
+          done: boolean
+          has_receipt: boolean
+        }>(
           `SELECT o.seq::text AS seq, c.seq_start::text AS seq_start, c.seq_end::text AS seq_end,
-                  (c.completed_memcell_ids IS NOT NULL) AS done
+                  (c.completed_memcell_ids IS NOT NULL) AS done,
+                  EXISTS (
+                    SELECT 1 FROM memory.retain_window_source_receipts r
+                    WHERE r.tenant_id = o.tenant_id AND r.namespace = o.namespace
+                      AND r.session_id = o.session_id AND r.scope_epoch = s.deletion_epoch
+                      AND r.seq_start <= o.seq AND r.seq_end >= o.seq
+                      AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(r.receipt_json->'source_dispositions') d
+                        WHERE (d->>'sequence')::bigint = o.seq
+                      )
+                  ) AS has_receipt
            FROM memory.observations o
+           JOIN memory.scope_state s ON s.tenant_id = o.tenant_id AND s.scope_id = o.namespace
            LEFT JOIN memory.retain_checkpoints c
              ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
            WHERE o.tenant_id = $1 AND o.namespace = $2 AND o.observation_id = $3`,
@@ -672,7 +698,7 @@ export class JobRepository {
           const obsSeq = parsePgInt(cp.seq)
           const cpStart = parsePgInt(cp.seq_start)
           const cpEnd = parsePgInt(cp.seq_end)
-          if (obsSeq < cpStart || (cp.done && obsSeq <= cpEnd)) {
+          if ((obsSeq < cpStart || (cp.done && obsSeq <= cpEnd)) && !cp.has_receipt) {
             throw new ConflictError(
               `Cannot retry retain job "${row.job_id}": checkpoint already passed sequence ${String(obsSeq)}`,
               { jobId: row.job_id, sequence: obsSeq, seqStart: cpStart, seqEnd: cpEnd },

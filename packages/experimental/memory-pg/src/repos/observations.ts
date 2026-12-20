@@ -442,18 +442,34 @@ export class ObservationRepository {
         if (input.expectedScopeEpoch !== undefined && input.expectedScopeEpoch !== scope.deletionEpoch) {
           throw new ConflictError('Observation scope epoch changed before the authorized intake')
         }
+        const original = input.metadata?.['original_source_id']
+        const tombstoneTargets = [
+          input.observationId ?? null,
+          dedupKey,
+          input.sourceEventId,
+          typeof original === 'string' ? original : null,
+        ].filter((id): id is string => id !== null)
         if (input.nativeSourceRecordedAt !== undefined) {
           const recorded = input.nativeSourceRecordedAt === null ? null : toUtcDate(input.nativeSourceRecordedAt, 'nativeSourceRecordedAt')
-          const original = input.metadata?.['original_source_id']
           const { rows: [withdrawn] } = await client.query<{ readonly blocked: boolean }>(`SELECT EXISTS (
             SELECT 1 FROM memory.tombstones t
             WHERE t.tenant_id = $1 AND t.scope_id = $2 AND
               ((t.target_type = 'scope' AND ($3::timestamptz IS NULL OR t.deleted_at >= $3))
               OR (t.target_type = 'observation' AND t.target_id = ANY($4::text[])))
           ) AS blocked`,
-          [ctx.tenantId, input.namespace, recorded, [input.observationId, input.sourceEventId, typeof original === 'string' ? original : null]])
+          [ctx.tenantId, input.namespace, recorded, tombstoneTargets])
           if (withdrawn?.blocked === true) {
             throw new DeletionEpochConflictError('Session source predates a withdrawal or lacks a trusted recording time')
+          }
+        } else {
+          const { rows: [withdrawn] } = await client.query<{ readonly blocked: boolean }>(`SELECT EXISTS (
+            SELECT 1 FROM memory.tombstones t
+            WHERE t.tenant_id = $1 AND t.scope_id = $2
+              AND t.target_type = 'observation' AND t.target_id = ANY($3::text[])
+          ) AS blocked`,
+          [ctx.tenantId, input.namespace, tombstoneTargets])
+          if (withdrawn?.blocked === true) {
+            throw new DeletionEpochConflictError('Observation source has been withdrawn')
           }
         }
         await hooks?.afterScopeLock?.()
@@ -477,7 +493,8 @@ export class ObservationRepository {
           }
           const workingState = await readWorkingStateInTx(client, ctx.tenantId, input.namespace, input.sessionId)
           const existingObs = mapObservationRow(existingRow)
-          if (input.nativeSourceRecordedAt !== undefined && existingObs.retentionStatus !== 'active') {
+          if (existingObs.retentionStatus === 'tombstoned' || existingObs.retentionStatus === 'purged'
+            || (input.nativeSourceRecordedAt !== undefined && existingObs.retentionStatus !== 'active')) {
             throw new DeletionEpochConflictError('The original Session observation has been withdrawn')
           }
           const knowledgeWatermark = await readProjectionWatermarkInTx(
@@ -969,6 +986,25 @@ export class ObservationRepository {
           }
           const workingState = await readWorkingStateInTx(client, ctx.tenantId, input.namespace, input.sessionId)
           const existingObs = mapObservationRow(row)
+          if (row.retention_status !== 'active') {
+            throw new DeletionEpochConflictError('The original observation has been withdrawn')
+          }
+          const original = input.metadata?.['original_source_id']
+          const tombstoneTargets = [
+            row.observation_id,
+            row.dedup_key,
+            input.sourceEventId,
+            typeof original === 'string' ? original : null,
+          ].filter((id): id is string => id !== null)
+          const { rows: [withdrawn] } = await client.query<{ readonly blocked: boolean }>(`SELECT EXISTS (
+            SELECT 1 FROM memory.tombstones t
+            WHERE t.tenant_id = $1 AND t.scope_id = $2
+              AND t.target_type = 'observation' AND t.target_id = ANY($3::text[])
+          ) AS blocked`,
+          [ctx.tenantId, input.namespace, tombstoneTargets])
+          if (withdrawn?.blocked === true) {
+            throw new DeletionEpochConflictError('Observation source has been withdrawn')
+          }
           if (input.nativeSourceRecordedAt !== undefined) {
             throw new ConflictError('Retry Session adoption against the current authorized scope')
           }
@@ -1138,7 +1174,9 @@ export class ObservationRepository {
     return this.#conn.withTenantTransaction(ctx, async (client) => {
       const res = await client.query(
         `SELECT 1 FROM memory.retain_window_source_receipts r
+         JOIN memory.scope_state s ON s.tenant_id = r.tenant_id AND s.scope_id = r.namespace
          WHERE r.tenant_id = $1 AND r.namespace = $2 AND r.session_id = $3
+           AND r.scope_epoch = s.deletion_epoch
            AND r.seq_start <= $4 AND r.seq_end >= $4
            AND EXISTS (
              SELECT 1 FROM jsonb_array_elements(r.receipt_json->'source_dispositions') d
