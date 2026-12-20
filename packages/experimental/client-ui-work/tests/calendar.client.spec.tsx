@@ -60,7 +60,7 @@ describe('Calendar page', () => {
     const { props } = mount()
     for (const kind of ['block', 'task', 'project', 'label', 'milestone']) expect(props.load).toHaveBeenCalledWith(kind)
     expect(heading()).toBe('December 2026')
-    expect(screen.getByText('Beta')).toBeTruthy()
+    expect(screen.getAllByText('Beta').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByLabelText('Next'))
     expect(heading()).toBe('January 2027')
     fireEvent.click(screen.getByLabelText('Previous'))
@@ -169,7 +169,7 @@ describe('Calendar page', () => {
       ]),
     })
     const chip = screen.getByText('Late').closest('button') as HTMLElement
-    const cell = screen.getByText('Beta').closest('[data-today]') as HTMLElement
+    const cell = screen.getAllByText('Beta')[0]?.closest('[data-today]') as HTMLElement
     const data = { getData: (k: string) => (k === 'text/plain' ? 'CAN-3' : ''), setData: () => undefined }
     fireEvent.click(cell)
     fireEvent.dragStart(chip, { dataTransfer: data })
@@ -436,7 +436,11 @@ describe('calendar helpers', () => {
         <CalendarView key="mo" tasks={richModel.tasks} ops={ops} peekId={null} mode="month" setMode={vi.fn()} onMilestone={onMs} />
       </WorkProvider>,
     )
-    fireEvent.click(screen.getByText('Unlinked'))
+    const monthGrid = document.querySelector('[class*="pj-month"]') as HTMLElement
+    const agendaPanel = document.querySelector('[class*="pj-agenda"]') as HTMLElement
+    fireEvent.click(within(monthGrid).getAllByText('Unlinked')[0] as HTMLElement)
+    fireEvent.click(within(agendaPanel).getByText('Unlinked'))
+    fireEvent.click(within(agendaPanel).getByText(/^Linked/))
     fireEvent.click(screen.getByText('Write copy'))
     expect(ops.open).toHaveBeenCalledWith('CAN-1')
     const cells = document.querySelectorAll('[data-today]')
@@ -650,7 +654,7 @@ describe('calendar helpers', () => {
         <CalendarView tasks={model.tasks} ops={ops} peekId={null} mode="month" setMode={vi.fn()} />
       </WorkProvider>,
     )
-    fireEvent.click(screen.getByText('每日数据巡检会话'))
+    fireEvent.click(screen.getAllByText('每日数据巡检会话')[0] as HTMLElement)
     const dialog = screen.getByRole('dialog', { name: 'Agent run' })
     const prominentOpenBtn = within(dialog).getByRole('button', { name: 'Open session · 每日数据巡检会话' })
     fireEvent.click(prominentOpenBtn)
@@ -741,5 +745,35 @@ describe('calendar helpers', () => {
     const css = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-work/src/client/projects/projects.module.css'), 'utf8')
     expect(css).toContain('.pj-calbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; height: auto; min-height: 44px; padding-block: 9px; }')
     expect(css).toContain('.pj-calbar { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; }')
+  })
+
+  it('populates the Month agenda for the active day on load and updates on date button, Today, and month navigation', () => {
+    mount()
+    const agenda = document.querySelector('[class*="pj-agenda"]') as HTMLElement
+    // Initial agenda reflects TODAY without requiring a cell click first.
+    expect(within(agenda).getByText('Beta')).toBeTruthy()
+    expect(within(agenda).queryByText('Nothing on the calendar')).toBeNull()
+    const todayBtn = document.querySelector('[data-today="true"] button[aria-pressed]') as HTMLElement
+    expect(todayBtn.getAttribute('aria-pressed')).toBe('true')
+
+    // Selecting an empty date via its accessible day button updates aria-pressed and agenda.
+    const emptyDayBtn = screen.getByRole('button', { name: /Wednesday, December 2, 2026/ })
+    fireEvent.click(emptyDayBtn)
+    expect(emptyDayBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(todayBtn.getAttribute('aria-pressed')).toBe('false')
+    expect(within(agenda).getByText('Nothing on the calendar')).toBeTruthy()
+
+    // Clicking Today resets selDay back to TODAY and restores its agenda items.
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }))
+    expect(todayBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(within(agenda).getByText('Beta')).toBeTruthy()
+
+    // Navigating to Next month resets selDay so the new month's active day drives selection.
+    fireEvent.click(emptyDayBtn)
+    expect(emptyDayBtn.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByLabelText('Next'))
+    expect(heading()).toBe('January 2027')
+    const jan1Btn = screen.getByRole('button', { name: /Friday, January 1, 2027/ })
+    expect(jan1Btn.getAttribute('aria-pressed')).toBe('true')
   })
 })

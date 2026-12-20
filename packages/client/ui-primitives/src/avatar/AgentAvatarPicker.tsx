@@ -82,7 +82,7 @@ export interface AgentAvatarPickerProps {
  */
 export function AgentAvatarPicker({ name, agentId, value, onChange, compact = false }: AgentAvatarPickerProps): ReactNode {
   const t = useLabT()
-  const useZh = t('avatarUseZhLabels') === '1'
+  const useZh = t('avatarUseZhLabels') === '中文'
   const theme = useLabTheme()
   const reduced = useReducedMotion()
   const seedName = name.trim() === '' ? 'Agent' : name.trim()

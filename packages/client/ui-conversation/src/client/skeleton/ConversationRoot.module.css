@@ -95,7 +95,6 @@
   gap: 8px;
   min-width: 0;
   flex: 1;
-  overflow: hidden;
 }
 
 .deckTop {
@@ -104,7 +103,6 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .deckMeta {
@@ -189,7 +187,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
+  min-width: 48px;
   overflow: hidden;
   white-space: nowrap;
 }
@@ -347,7 +345,7 @@ button.sessionState {
   .tab { padding-inline: 5px; }
 }
 
-@container (width < 580px) {
+@container (width < 860px) {
   .titleCluster {
     flex: 1 1 100%;
     min-width: 0;
