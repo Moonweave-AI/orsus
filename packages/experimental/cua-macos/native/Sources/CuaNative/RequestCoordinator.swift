@@ -340,7 +340,7 @@ import Darwin
             case .hover(let route, let point):
                 let latch = cancellation
                 try WindowPointerInput.hover(in: route, at: point, checkCancellation: { try latch.check() })
-                result = AXWorker.hoverResult(route: "system-pointer", pointerMoved: true)
+                result = AXWorker.hoverResult(route: "system-pointer", pointerMoved: false)
             case .paste(let plan):
                 try await clipboard.perform(text: plan.text, format: plan.format, maxBytes: plan.maxBytes, readTimeout: plan.readTimeout,
                     checkCancellation: { try cancellation.check() }) { requireClipboard in
