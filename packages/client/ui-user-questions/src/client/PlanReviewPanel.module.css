@@ -10,7 +10,7 @@
   flex-direction: column;
   overflow: hidden;
   width: 100%;
-  max-width: var(--dsh-chat-content-width);
+  max-width: var(--dsw-chat-content-width);
   max-height: min(65vh, 560px);
   border: 1px solid var(--dsw-alias-accent-fill);
   border-radius: var(--dsw-radius-xl);

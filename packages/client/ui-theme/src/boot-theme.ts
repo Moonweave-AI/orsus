@@ -33,8 +33,8 @@ function bootThemeBodyScript(
   const sizes = FONT_ROLES.map(role =>
     `\n  document.body.style.setProperty(${JSON.stringify(FONT_SIZE_SPECS[role].variable)}, ${JSON.stringify(`${fontSizes[role]}px`)})`).join('')
   const fontScale = String(Number((fontSizes.text / FONT_SIZE_SPECS.text.default).toFixed(4)))
-  const scaleLines = `\n  document.documentElement.style.setProperty('--dsh-font-scale', ${JSON.stringify(fontScale)})`
-    + `\n  document.body.style.setProperty('--dsh-font-scale', ${JSON.stringify(fontScale)})`
+  const scaleLines = `\n  document.documentElement.style.setProperty('--dsw-font-scale', ${JSON.stringify(fontScale)})`
+    + `\n  document.body.style.setProperty('--dsw-font-scale', ${JSON.stringify(fontScale)})`
   const families = FONT_ROLES.flatMap((kind) => {
     const list = normalizeFontFamily(fontFamilies[kind])
     return list === '' ? [] : [`\n  document.body.style.setProperty(${JSON.stringify(fontFamilyVariable(kind))}, ${JSON.stringify(list)})`]

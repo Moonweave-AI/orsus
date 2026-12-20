@@ -3,7 +3,7 @@
  * document — `html { color-scheme }` for native UA chrome (scrollbars, form
  * controls), `body[data-ds-dark-theme]` for the token palette, the active
  * theme's alias-token overrides as inline CSS variables on body, the content
- * font-size axis (`--dsh-content-font-size`), the code and terminal sizes
+ * font-size axis (`--dsw-content-font-size`), the code and terminal sizes
  * (`--dsh-code-font-size`, `--dsh-terminal-font-size`), the user font lists
  * (`--dsh-font-family-<role>`), `html[data-ds-theme-source]`
  * for native-chrome mirroring, and one presenter-owned
@@ -34,10 +34,10 @@ export const ACCENT_ATTRIBUTE = 'data-accent'
 export const THEME_SOURCE_ATTRIBUTE = 'data-ds-theme-source'
 
 /** Body variable carrying the user's content font size in px. */
-export const CONTENT_FONT_SIZE_VARIABLE = '--dsh-content-font-size'
+export const CONTENT_FONT_SIZE_VARIABLE = '--dsw-content-font-size'
 
 /** Root and body scale factor derived from `fontSizes.text / 14` so app typography scales live. */
-export const FONT_SCALE_VARIABLE = '--dsh-font-scale'
+export const FONT_SCALE_VARIABLE = '--dsw-font-scale'
 
 const BASE_FONT_SIZE_PX = 14
 

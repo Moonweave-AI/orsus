@@ -140,7 +140,7 @@ it.each([
         const readFontSizes = () => page.evaluate(() => {
           const style = document.body.style
           return {
-            text: Number.parseInt(style.getPropertyValue('--dsh-content-font-size'), 10),
+            text: Number.parseInt(style.getPropertyValue('--dsw-content-font-size'), 10),
             code: Number.parseInt(style.getPropertyValue('--dsh-code-font-size'), 10),
             terminal: Number.parseInt(style.getPropertyValue('--dsh-terminal-font-size'), 10),
           }

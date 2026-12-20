@@ -23,8 +23,8 @@ afterEach(() => {
   delete document.documentElement.dataset.dsThemeSource
   delete document.body.dataset.layoutFullWidth
   document.body.removeAttribute(DARK_ATTRIBUTE)
-  for (const name of ['--dsh-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size', '--dsh-font-scale']) document.body.style.removeProperty(name)
-  document.documentElement.style.removeProperty('--dsh-font-scale')
+  for (const name of ['--dsw-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size', '--dsw-font-scale']) document.body.style.removeProperty(name)
+  document.documentElement.style.removeProperty('--dsw-font-scale')
   for (const kind of ['text', 'code', 'terminal']) document.body.style.removeProperty(`--dsh-font-family-${kind}`)
 })
 
@@ -81,14 +81,14 @@ describe('theme bootstrap row', () => {
   it('writes the durable font sizes and their defaults', () => {
     mockSystemDark(false)
     executeBootstrap('light', { text: 22, code: 15, terminal: 18 })
-    expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('22px')
-    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('1.5714')
-    expect(document.body.style.getPropertyValue('--dsh-font-scale')).toBe('1.5714')
+    expect(document.body.style.getPropertyValue('--dsw-content-font-size')).toBe('22px')
+    expect(document.documentElement.style.getPropertyValue('--dsw-font-scale')).toBe('1.5714')
+    expect(document.body.style.getPropertyValue('--dsw-font-scale')).toBe('1.5714')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('15px')
     expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('18px')
     executeBootstrap('light')
-    expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('14px')
-    expect(document.documentElement.style.getPropertyValue('--dsh-font-scale')).toBe('1')
+    expect(document.body.style.getPropertyValue('--dsw-content-font-size')).toBe('14px')
+    expect(document.documentElement.style.getPropertyValue('--dsw-font-scale')).toBe('1')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('11px')
     expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('13px')
   })

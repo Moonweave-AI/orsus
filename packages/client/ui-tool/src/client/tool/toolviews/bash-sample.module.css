@@ -97,7 +97,7 @@
 .root {
   display: flex;
   align-items: center;
-  height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
+  height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px));
   min-width: 0;
   color: var(--dsw-text-3);
   transition: color var(--dsw-dur-color) var(--dsw-ease-standard);
@@ -116,8 +116,8 @@
 .leading {
   position: relative; /* .chevronHover overlay anchor */
   flex: none;
-  width: calc(var(--dsw-space-4) + var(--dsh-content-font-delta, 0px));
-  height: calc(var(--dsw-space-4) + var(--dsh-content-font-delta, 0px));
+  width: calc(var(--dsw-space-4) + var(--dsw-content-font-delta, 0px));
+  height: calc(var(--dsw-space-4) + var(--dsw-content-font-delta, 0px));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -132,8 +132,8 @@
    .compactionLeading, and MessageIconActions); migrating the bash row onto
    the shared DisclosureRow would collapse them to one. */
 .leading svg:not([data-state]) {
-  width: calc(var(--dsw-font-size-14) + var(--dsh-content-font-delta, 0px));
-  height: calc(var(--dsw-font-size-14) + var(--dsh-content-font-delta, 0px));
+  width: calc(var(--dsw-font-size-14) + var(--dsw-content-font-delta, 0px));
+  height: calc(var(--dsw-font-size-14) + var(--dsw-content-font-delta, 0px));
 }
 
 .chevron {

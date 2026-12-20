@@ -46,7 +46,8 @@
   --dsx-track-kpi: 0;
   --dsx-features: 'cv11', 'ss03';
   --dsx-features-num: 'cv11', 'ss03', 'tnum';
-  --dsh-font-scale: 1;
+  --dsw-font-scale: 1;
+  --dsh-font-scale: var(--dsw-font-scale, 1);
   --dsx-body-lh: var(--dsw-leading-14);
 
   /* Density: html[data-density] re-derives these. */
@@ -54,7 +55,7 @@
   --dsx-table-row-h: 44px;
   --dsx-nav-h: 32px;
   --dsx-gap: 12px;
-  --dsx-page-pad: 28px;
+  --dsx-page-pad: var(--dsw-page-pad);
   --dsx-card-pad: 20px;
   --dsx-rail-w: var(--dsw-rail-w);
   --dsx-content-w: var(--dsw-chat-max);
@@ -84,7 +85,8 @@ html[data-density='compact'],
   --dsx-table-row-h: 36px;
   --dsx-nav-h: 28px;
   --dsx-gap: 8px;
-  --dsx-page-pad: 20px;
+  --dsw-page-pad: 20px;
+  --dsx-page-pad: var(--dsw-page-pad);
   --dsx-card-pad: 14px;
 }
 
@@ -94,7 +96,8 @@ html[data-density='comfortable'],
   --dsx-table-row-h: 52px;
   --dsx-nav-h: 36px;
   --dsx-gap: 16px;
-  --dsx-page-pad: 36px;
+  --dsw-page-pad: 36px;
+  --dsx-page-pad: var(--dsw-page-pad);
   --dsx-card-pad: 24px;
 }
 
@@ -123,35 +126,40 @@ html[data-density='comfortable'],
 body {
   --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
   --ds-font-family-code: var(--dsh-font-family-code, var(--dsh-font-family-code-default)), var(--dsh-font-family-code-default);
-  /* Live root font-scale derivation: scaling --dsh-font-scale scales every type step and role across the app. */
-  --dsw-font-scale: var(--dsh-font-scale, 1);
-  --dsw-font-size-12: calc(12px * var(--dsh-font-scale, 1));
-  --dsw-font-size-13: calc(13px * var(--dsh-font-scale, 1));
-  --dsw-font-size-14: calc(14px * var(--dsh-font-scale, 1));
-  --dsw-font-size-15: calc(15px * var(--dsh-font-scale, 1));
-  --dsw-font-size-16: calc(16px * var(--dsh-font-scale, 1));
-  --dsw-font-size-20: calc(20px * var(--dsh-font-scale, 1));
-  --dsw-font-size-24: calc(24px * var(--dsh-font-scale, 1));
-  --dsw-font-size-28: calc(28px * var(--dsh-font-scale, 1));
-  --dsw-font-size-32: calc(32px * var(--dsh-font-scale, 1));
-  --dsw-leading-12: calc(18px * var(--dsh-font-scale, 1));
-  --dsw-leading-13: calc(20px * var(--dsh-font-scale, 1));
-  --dsw-leading-14: calc(22px * var(--dsh-font-scale, 1));
-  --dsw-leading-15: calc(26px * var(--dsh-font-scale, 1));
-  --dsw-leading-16: calc(24px * var(--dsh-font-scale, 1));
-  --dsw-leading-20: calc(28px * var(--dsh-font-scale, 1));
-  --dsw-leading-24: calc(32px * var(--dsh-font-scale, 1));
-  --dsw-leading-28: calc(36px * var(--dsh-font-scale, 1));
-  --dsw-leading-32: calc(40px * var(--dsh-font-scale, 1));
+  /* Live root font-scale derivation: scaling --dsw-font-scale scales every type step and role across the app. */
+  --dsh-font-scale: var(--dsw-font-scale, 1);
+  --dsh-content-font-size: var(--dsw-content-font-size, 14px);
+  --dsw-font-size-12: calc(12px * var(--dsw-font-scale, 1));
+  --dsw-font-size-13: calc(13px * var(--dsw-font-scale, 1));
+  --dsw-font-size-14: calc(14px * var(--dsw-font-scale, 1));
+  --dsw-font-size-15: calc(15px * var(--dsw-font-scale, 1));
+  --dsw-font-size-16: calc(16px * var(--dsw-font-scale, 1));
+  --dsw-font-size-20: calc(20px * var(--dsw-font-scale, 1));
+  --dsw-font-size-24: calc(24px * var(--dsw-font-scale, 1));
+  --dsw-font-size-28: calc(28px * var(--dsw-font-scale, 1));
+  --dsw-font-size-32: calc(32px * var(--dsw-font-scale, 1));
+  --dsw-leading-12: calc(18px * var(--dsw-font-scale, 1));
+  --dsw-leading-13: calc(20px * var(--dsw-font-scale, 1));
+  --dsw-leading-14: calc(22px * var(--dsw-font-scale, 1));
+  --dsw-leading-15: calc(26px * var(--dsw-font-scale, 1));
+  --dsw-leading-16: calc(24px * var(--dsw-font-scale, 1));
+  --dsw-leading-20: calc(28px * var(--dsw-font-scale, 1));
+  --dsw-leading-24: calc(32px * var(--dsw-font-scale, 1));
+  --dsw-leading-28: calc(36px * var(--dsw-font-scale, 1));
+  --dsw-leading-32: calc(40px * var(--dsw-font-scale, 1));
   --dsx-body-lh: var(--dsw-leading-14);
   /* Message display density defaults (cozy); overridden by body[data-message-display='compact']. */
   --dsh-message-flow-gap: 6px;
   --dsh-message-response-gap: 12px;
   --dsh-message-turn-gap: 16px;
-  --dsh-message-bubble-pad-y: 10px;
-  --dsh-message-bubble-pad-x: 16px;
-  --dsh-message-block-gap: 16px;
-  --dsh-message-actions-gap: 16px;
+  --dsw-message-bubble-pad-y: 10px;
+  --dsw-message-bubble-pad-x: 16px;
+  --dsw-message-block-gap: 16px;
+  --dsw-message-actions-gap: 16px;
+  --dsh-message-bubble-pad-y: var(--dsw-message-bubble-pad-y);
+  --dsh-message-bubble-pad-x: var(--dsw-message-bubble-pad-x);
+  --dsh-message-block-gap: var(--dsw-message-block-gap);
+  --dsh-message-actions-gap: var(--dsw-message-actions-gap);
   --dsh-message-avatar-size: 32px;
   /* Type roles: weight size/line-height family. Weights are 400/500/600 only. */
   --dsw-type-caption: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
@@ -164,8 +172,8 @@ body {
   --dsw-type-heading: var(--dsw-font-weight-semibold) var(--dsw-font-size-16)/var(--dsw-leading-16) var(--dsw-font-family);
   --dsw-type-title: var(--dsw-font-weight-semibold) var(--dsw-font-size-20)/var(--dsw-leading-20) var(--dsw-font-family);
   --dsw-type-display: var(--dsw-font-weight-semibold) var(--dsw-font-size-28)/var(--dsw-leading-28) var(--dsw-font-family);
-  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsh-font-scale, 1)) var(--dsw-font-family-code);
-  --dsw-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsh-font-scale, 1))/calc(36px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
+  --dsw-type-mono: var(--dsw-font-weight-regular) var(--dsw-font-size-12)/calc(18px * var(--dsw-font-scale, 1)) var(--dsw-font-family-code);
+  --dsw-type-kpi: var(--dsw-font-weight-semibold) calc(30px * var(--dsw-font-scale, 1))/calc(36px * var(--dsw-font-scale, 1)) var(--dsw-font-family);
 
   /* LEGACY ALIAS type roles. title/kpi sizes outside the scale stay until consumers migrate. */
   --dsx-type-display: var(--dsw-type-display);
@@ -179,7 +187,7 @@ body {
   --dsx-type-meta-strong: var(--dsw-type-caption-strong);
   --dsx-type-micro: var(--dsw-font-weight-medium) var(--dsw-font-size-12)/var(--dsw-leading-12) var(--dsw-font-family);
   --dsx-type-kpi: var(--dsw-type-kpi);
-  --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) calc(40px * var(--dsh-font-scale, 1))/calc(44px * var(--dsh-font-scale, 1)) var(--dsw-font-family);
+  --dsx-type-kpi-hero: var(--dsw-font-weight-semibold) calc(40px * var(--dsw-font-scale, 1))/calc(44px * var(--dsw-font-scale, 1)) var(--dsw-font-family);
   --dsx-type-mono: var(--dsw-type-mono);
   --dsw-alias-settings-card-fill: var(--dsw-alias-bg-layer-2);
   --dsw-alias-settings-card-stroke: var(--dsw-alias-border-l4);
@@ -196,18 +204,18 @@ body[data-message-display='compact'] {
   --dsh-message-flow-gap: 3px;
   --dsh-message-response-gap: 6px;
   --dsh-message-turn-gap: 8px;
-  --dsh-message-bubble-pad-y: 6px;
-  --dsh-message-bubble-pad-x: 12px;
-  --dsh-message-block-gap: 10px;
-  --dsh-message-actions-gap: 8px;
+  --dsw-message-bubble-pad-y: 6px;
+  --dsw-message-bubble-pad-x: 12px;
+  --dsw-message-block-gap: 10px;
+  --dsw-message-actions-gap: 8px;
   --dsh-message-avatar-size: 20px;
 }
 
 body:lang(zh) {
-  --dsw-leading-14: calc(24px * var(--dsh-font-scale, 1));
-  --dsw-leading-20: calc(30px * var(--dsh-font-scale, 1));
-  --dsw-leading-24: calc(34px * var(--dsh-font-scale, 1));
-  --dsw-leading-32: calc(44px * var(--dsh-font-scale, 1));
+  --dsw-leading-14: calc(24px * var(--dsw-font-scale, 1));
+  --dsw-leading-20: calc(30px * var(--dsw-font-scale, 1));
+  --dsw-leading-24: calc(34px * var(--dsw-font-scale, 1));
+  --dsw-leading-32: calc(44px * var(--dsw-font-scale, 1));
   --dsx-body-lh: var(--dsw-leading-14);
 }
 
@@ -226,21 +234,21 @@ body:lang(zh) {
 
 /* Lab typography utilities. */
 .t-doc-title {
-  font-size: calc(28px * var(--dsh-font-scale, 1));
-  line-height: calc(36px * var(--dsh-font-scale, 1));
+  font-size: calc(28px * var(--dsw-font-scale, 1));
+  line-height: calc(36px * var(--dsw-font-scale, 1));
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .t-prose {
-  font-size: calc(15px * var(--dsh-font-scale, 1));
-  line-height: calc(26px * var(--dsh-font-scale, 1));
+  font-size: calc(15px * var(--dsw-font-scale, 1));
+  line-height: calc(26px * var(--dsw-font-scale, 1));
   font-weight: 400;
 }
 
 .t-overline {
-  font-size: calc(11px * var(--dsh-font-scale, 1));
-  line-height: calc(16px * var(--dsh-font-scale, 1));
+  font-size: calc(11px * var(--dsw-font-scale, 1));
+  line-height: calc(16px * var(--dsw-font-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;

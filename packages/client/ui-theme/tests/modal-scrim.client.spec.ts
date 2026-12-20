@@ -14,7 +14,7 @@ describe('modal scrims', () => {
 
   it.each([
     ['ui-primitives/src/Modal.module.css', 'var(--dsw-alias-bg-mask-1)'],
-    ['ui-layout/src/client/AppFrame.module.css', 'var(--dsx-scrim)'],
+    ['ui-layout/src/client/AppFrame.module.css', 'var(--dsw-scrim)'],
     ['ui-settings-general/src/client/SettingsRoot.module.css', 'var(--dsw-alias-bg-mask-1)'],
   ])('paints %s with the shared token and leaves the page unblurred', (path, token) => {
     const styles = read(path)

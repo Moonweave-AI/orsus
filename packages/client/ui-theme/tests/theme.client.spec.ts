@@ -57,13 +57,13 @@ describe('ThemeRuntime', () => {
   it('seeds the initial font size from the boot-script body variable, ignoring junk', () => {
     // The Host boot script writes the durable size on body before any plugin
     // runs; the first snapshot must match it so activation never flashes 14.
-    document.body.style.setProperty('--dsh-content-font-size', '22px')
+    document.body.style.setProperty('--dsw-content-font-size', '22px')
     try {
       expect(make().theme.getTheme().fontSizes.text).toBe(22)
-      document.body.style.setProperty('--dsh-content-font-size', '23px')
+      document.body.style.setProperty('--dsw-content-font-size', '23px')
       expect(make().theme.getTheme().fontSizes.text).toBe(14)
     } finally {
-      document.body.style.removeProperty('--dsh-content-font-size')
+      document.body.style.removeProperty('--dsw-content-font-size')
     }
   })
 
