@@ -952,7 +952,7 @@ describe('A04 local peer HTTP interop, auth/tenant isolation, bus bridge, and fe
         return await fakeBus.bus.send(...args)
       },
     }
-    const onDispatch = vi.fn((event: { spaceId: string; taskId: string; fencingToken: string; bridge: A2aTaskBridge }) => {
+    const onDispatch = vi.fn((event: { spaceId: string; taskId: string; fencingToken: FencingToken; bridge: A2aTaskBridge }) => {
       event.bridge.transitionStatus(event.spaceId, event.taskId, 'TASK_STATE_WORKING', { fencingToken: event.fencingToken })
     })
     const bridge = createA2aTaskBridge({
@@ -990,6 +990,6 @@ describe('A04 local peer HTTP interop, auth/tenant isolation, bus bridge, and fe
     expect(onEvent).not.toHaveBeenCalled()
     const after = bridge.getTask(principal, initial.id)
     expect(after.status.state).toBe('TASK_STATE_CANCELED')
-    expect(after.history.map(m => m.messageId)).toEqual(['m-init'])
+    expect(after.history?.map(m => m.messageId)).toEqual(['m-init'])
   })
 })

@@ -194,6 +194,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       space: registry,
       domain: knowledge(),
       now: () => Date.now(),
+      rootOf: () => undefined,
       limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
     }, actor.spaceId)
     expect(reconciled).toHaveLength(0)
@@ -207,6 +208,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
       space: registry,
       domain: knowledge(),
       now: () => Date.now(),
+      rootOf: () => undefined,
       limits: { maxInlineBytes: 64, fileScanLimit: 50, trashDirectory: '.dsh-trash' },
     }, actor.spaceId)
     expect(directReconciled.some(patch => patch.id === dbId)).toBe(true)
