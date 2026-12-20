@@ -234,11 +234,13 @@ export class TeamRoster {
    * or any active/provisioning teammate's claimed Org Resident identity.
    * @param root - exact live Team Lead Agent.
    * @param query - candidate resident id, name, display name, or role.
+   * @param extraMembers - optional simulated members already planned earlier in the same wave.
    * @returns Lead resident, claimed resident ids, resolved unclaimed resident (if any), and whether a collision occurred.
    */
   resolveUnclaimedOrgResident(
     root: Agent,
     query: OrgResidentQuery,
+    extraMembers: readonly Pick<TeamMemberSnapshot, 'phase' | 'residentId' | 'displayName'>[] = [],
   ): {
     readonly leadOrg: ResolvedOrgResident | undefined
     readonly claimedResidentIds: Set<string>
@@ -254,7 +256,7 @@ export class TeamRoster {
       const leadDisplay = normKey(leadOrg.displayName)
       if (leadDisplay.length > 0) claimedDisplayNames.add(leadDisplay)
     }
-    for (const existing of state.members) {
+    for (const existing of [...state.members, ...extraMembers]) {
       if (existing.phase !== 'active' && existing.phase !== 'provisioning') continue
       if (existing.residentId !== undefined) {
         claimedResidentIds.add(existing.residentId)

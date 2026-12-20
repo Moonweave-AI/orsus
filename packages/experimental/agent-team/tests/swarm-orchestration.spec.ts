@@ -930,4 +930,132 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
     expect(memberCapProj.waves ?? []).toEqual([])
     expect(memberCapProj.spans ?? []).toEqual([])
   })
+
+  it('simulates earlier spawned residentId and displayName claims accurately in wave preflight (no over-admission or false rejection)', async () => {
+    const mountResidents = async (maxMembers: number, script: ConstructorParameters<typeof MockAdapter>[0]) => {
+      const h = await setup(script, { maxMembers })
+      const residents = [
+        { id: 'boss', name: 'Boss', state: 'active', charter: { role: { title: 'Lead' } } },
+        { id: 'writer', name: 'Writer', state: 'active', charter: { role: { title: 'Writer' } } },
+      ]
+      h.ctx.provide('residents' as never, {
+        get: (id: string) => residents.find(r => r.id === id),
+        list: () => residents,
+      } as never)
+      h.ctx.provide('residentBindings' as never, {
+        boundResidentId: (sessionId: SessionId) => (sessionId === h.lead.id ? 'boss' : undefined),
+      } as never)
+      const existing = await h.ctx.agentTeams.spawnTeammate(h.lead, {
+        name: 'reviewer',
+        description: 'Existing reviewer',
+        prompt: [{ type: 'text', text: 'Stand by for review.' }],
+        context: 'fresh',
+        provider: 'spawn',
+        signal: SIGNAL,
+      })
+      await vi.waitFor(() => { expect(h.ctx.agents.get(existing.member.id)).toBeUndefined() }, { timeout: 5_000 })
+      return h
+    }
+
+    // Repro 1: task 1 claims displayName 'Reviewer', colliding with task 2 -> needs 2 new members (> maxMembers 2).
+    const over = await mountResidents(2, [textResponse('reviewer ready')])
+    await expect(over.ctx.agentTeams.dispatchWave(over.lead, {
+      label: 'Display Claim Over Admission',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'writer', residentId: 'writer', displayName: 'Reviewer', objective: 'Claim writer with Reviewer display' },
+        { id: 't2', role: 'author', displayName: 'Reviewer', objective: 'Should not silently match existing reviewer' },
+      ],
+    })).rejects.toMatchObject({ code: 'TEAM_MEMBER_LIMIT' })
+    const overProj = over.ctx.sessionProjections.snapshot(over.lead.session).values.agentTeam!
+    expect(overProj.tasks).toEqual([])
+    expect(overProj.members).toHaveLength(2) // Lead + existing reviewer only
+    expect(overProj.handoffs ?? []).toEqual([])
+    expect(overProj.waves ?? []).toEqual([])
+
+    // Repro 2: task 1 claims displayName 'Writer', so task 2 collides onto role 'reviewer' and reuses existing reviewer (fits cap 2).
+    const fits = await mountResidents(2, [
+      textResponse('reviewer ready'),
+      textResponse('writer task done'),
+      textResponse('reviewer task done'),
+      textResponse('lead settled'),
+    ])
+    const okWave = await fits.ctx.agentTeams.dispatchWave(fits.lead, {
+      label: 'Display Claim Reuse Fits',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'writer', residentId: 'writer', displayName: 'Writer', objective: 'Spawn writer' },
+        { id: 't2', role: 'reviewer', displayName: 'Writer', objective: 'Reuse existing reviewer on display collision' },
+      ],
+    })
+    expect(okWave.spawnedMembers).toHaveLength(1)
+    expect(okWave.tasks).toHaveLength(2)
+    expect(okWave.wave.memberNames).toContain('reviewer')
+    for (const member of okWave.spawnedMembers) {
+      await vi.waitFor(() => { expect(fits.ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
+
+  it('serializes concurrent dispatchWave calls per Lead so maxTasks and maxMembers admit cleanly without partial waves', async () => {
+    const taskRace = await setup([textResponse('a1'), textResponse('a2'), textResponse('lead1'), textResponse('lead2')], { maxTasks: 2 })
+    const taskResults = await Promise.allSettled([
+      taskRace.ctx.agentTeams.dispatchWave(taskRace.lead, {
+        label: 'Race Wave A',
+        freshProvider: 'spawn',
+        forkProvider: 'fork',
+        signal: SIGNAL,
+        tasks: [
+          { id: 'a1', role: 'alpha-one', objective: 'Alpha 1' },
+          { id: 'a2', role: 'alpha-two', objective: 'Alpha 2' },
+        ],
+      }),
+      taskRace.ctx.agentTeams.dispatchWave(taskRace.lead, {
+        label: 'Race Wave B',
+        freshProvider: 'spawn',
+        forkProvider: 'fork',
+        signal: SIGNAL,
+        tasks: [
+          { id: 'b1', role: 'beta-one', objective: 'Beta 1' },
+          { id: 'b2', role: 'beta-two', objective: 'Beta 2' },
+        ],
+      }),
+    ])
+    expect(taskResults.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    expect(taskResults.filter(r => r.status === 'rejected')).toHaveLength(1)
+    const rejectedTask = taskResults.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    expect(rejectedTask?.reason).toMatchObject({ code: 'TEAM_TASK_LIMIT' })
+    const taskRaceProj = taskRace.ctx.sessionProjections.snapshot(taskRace.lead.session).values.agentTeam!
+    expect(taskRaceProj.tasks).toHaveLength(2)
+    expect(taskRaceProj.waves).toHaveLength(1)
+
+    const memberRace = await setup([textResponse('m1'), textResponse('lead1')], { maxMembers: 1 })
+    const memberResults = await Promise.allSettled([
+      memberRace.ctx.agentTeams.dispatchWave(memberRace.lead, {
+        label: 'Member Race A',
+        freshProvider: 'spawn',
+        forkProvider: 'fork',
+        signal: SIGNAL,
+        tasks: [{ id: 'm1', role: 'solo-alpha', objective: 'Solo alpha' }],
+      }),
+      memberRace.ctx.agentTeams.dispatchWave(memberRace.lead, {
+        label: 'Member Race B',
+        freshProvider: 'spawn',
+        forkProvider: 'fork',
+        signal: SIGNAL,
+        tasks: [{ id: 'm2', role: 'solo-beta', objective: 'Solo beta' }],
+      }),
+    ])
+    expect(memberResults.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    expect(memberResults.filter(r => r.status === 'rejected')).toHaveLength(1)
+    const rejectedMember = memberResults.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    expect(rejectedMember?.reason).toMatchObject({ code: 'TEAM_MEMBER_LIMIT' })
+    const memberRaceProj = memberRace.ctx.sessionProjections.snapshot(memberRace.lead.session).values.agentTeam!
+    expect(memberRaceProj.tasks).toHaveLength(1)
+    expect(memberRaceProj.waves).toHaveLength(1)
+    expect(memberRaceProj.members).toHaveLength(2) // Lead + 1 admitted teammate
+  })
 })

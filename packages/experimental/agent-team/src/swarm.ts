@@ -8,6 +8,7 @@ import type { Session, SessionEvent, SessionId } from '@moonweaveai/orsus-sessio
 import { errorMessage, TeamError } from './error.ts'
 import type { TeamJournal } from './journal.ts'
 import type { TeamRuntimeLifecycle } from './lifecycle.ts'
+import { mergeOrgIdentity, toOrgMemberIdentity } from './org-bridge.ts'
 import type { TeamMembership, TeamRoster } from './roster.ts'
 import { extractConciseRoleLabel, resolveActiveMember } from './roster.ts'
 import type { TeamTaskBoard } from './task-board.ts'
@@ -269,6 +270,7 @@ function orderWaveTasks(
 export class TeamSwarmCoordinator {
   private readonly trackedSpans = new Map<SessionId, TrackedWorkerSpan>()
   private readonly pendingTelemetry = new Map<SessionId, PendingChildTelemetry>()
+  private readonly waveLocks = new Map<SessionId, Promise<void>>()
 
   /**
    * @param ctx - Team service context for resolving live Lead Agents and logging.
@@ -363,6 +365,24 @@ export class TeamSwarmCoordinator {
     }
   }
 
+  /** Serialize wave admission and creation per Lead so concurrent waves cannot race past capacity. */
+  private async withWaveLock<T>(rootId: SessionId, work: () => Promise<T>): Promise<T> {
+    const previous = this.waveLocks.get(rootId) ?? Promise.resolve()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const tail = previous.then(() => gate, () => gate)
+    this.waveLocks.set(rootId, tail)
+    await previous.catch(() => undefined)
+    try {
+      return await work()
+    } finally {
+      release()
+      if (this.waveLocks.get(rootId) === tail) {
+        this.waveLocks.delete(rootId)
+      }
+    }
+  }
+
   /** Resolve a wave task's reused member or newly generated lower-kebab-case slug. */
   private resolveWaveWorkerTarget(
     root: Agent,
@@ -371,16 +391,18 @@ export class TeamSwarmCoordinator {
     members: ReturnType<TeamJournal['state']>['members'],
     assignedMembers: ReadonlySet<string>,
     existingNames: ReadonlySet<string>,
+    extraMembers: readonly Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>[] = [],
   ): {
     readonly existingMember: ReturnType<TeamJournal['state']>['members'][number] | undefined
     readonly desiredName: string
+    readonly simulatedClaim: Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>
   } {
     const resolvedOrg = this.roster.resolveUnclaimedOrgResident(root, {
       ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
       name: spec.role,
       ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
       role: spec.roleTitle ?? spec.role,
-    })
+    }, extraMembers)
     const leadId = resolvedOrg.leadOrg?.residentId
     const leadSlugLower = resolvedOrg.leadOrg?.slug.trim().toLowerCase() ?? ''
     const specRoleLabel = extractConciseRoleLabel(spec.role)
@@ -408,7 +430,22 @@ export class TeamSwarmCoordinator {
     const desiredName = existingMember !== undefined
       ? existingMember.name
       : deduplicateMemberName(baseName, existingNames)
-    return { existingMember, desiredName }
+    // Mirror roster.spawn identity merging so subsequent tasks in the same wave see
+    // both the residentId and displayName claims produced by earlier planned spawns.
+    const orgIdentity = !resolvedOrg.collided
+      ? mergeOrgIdentity(spec, resolvedOrg.matchedOrg)
+      : resolvedOrg.matchedOrg !== undefined
+        ? toOrgMemberIdentity(resolvedOrg.matchedOrg)
+        : {}
+    return {
+      existingMember,
+      desiredName,
+      simulatedClaim: {
+        phase: 'active',
+        ...orgIdentity.residentId === undefined ? {} : { residentId: orgIdentity.residentId },
+        ...orgIdentity.displayName === undefined ? {} : { displayName: orgIdentity.displayName },
+      },
+    }
   }
 
   /** Store buffered child telemetry with a small FIFO cap so fast-completing workers never lose settlement. */
@@ -433,252 +470,259 @@ export class TeamSwarmCoordinator {
     }
     request.signal.throwIfAborted()
     const root = membership.root
-    const initialState = this.journal.state(root)
-    const existingTaskIds = new Set(
-      initialState.tasks.filter(task => task.status !== 'deleted').map(task => task.id),
-    )
-    const ordered = orderWaveTasks(request.tasks, existingTaskIds)
-    const now = Date.now()
-    const waveId = TeamWaveId(`wave-${initialState.waves.length + 1}-${randomUUID().slice(0, 6)}`)
-    const waveLabel = request.label === undefined || request.label.trim().length === 0
-      ? `Wave ${initialState.waves.length + 1}`
-      : requiredText(request.label, 'label', 160)
-    const waveSpanId = TeamSpanId(`span-${randomUUID().slice(0, 8)}`)
+    return this.withWaveLock(root.id, async () => {
+      if (this.lifecycle.disposed) throw new TeamError('Agent Teams service is disposing', 'TEAM_DISPOSED')
+      request.signal.throwIfAborted()
+      const initialState = this.journal.state(root)
+      const existingTaskIds = new Set(
+        initialState.tasks.filter(task => task.status !== 'deleted').map(task => task.id),
+      )
+      const ordered = orderWaveTasks(request.tasks, existingTaskIds)
+      const now = Date.now()
+      const waveId = TeamWaveId(`wave-${initialState.waves.length + 1}-${randomUUID().slice(0, 6)}`)
+      const waveLabel = request.label === undefined || request.label.trim().length === 0
+        ? `Wave ${initialState.waves.length + 1}`
+        : requiredText(request.label, 'label', 160)
+      const waveSpanId = TeamSpanId(`span-${randomUUID().slice(0, 8)}`)
 
-    // Pre-validate every task specification before any durable state transition,
-    // task creation, or worker spawn so invalid inputs never leave partial waves.
-    const preparedTasks = ordered.map((spec) => {
-      const seenDeps = new Set<string>()
-      for (const dep of spec.dependsOn ?? []) {
-        if (seenDeps.has(dep)) {
-          throw new TeamError(`duplicate blocker "${dep}"`, 'TEAM_INVALID_ARGUMENT')
+      // Pre-validate every task specification before any durable state transition,
+      // task creation, or worker spawn so invalid inputs never leave partial waves.
+      const preparedTasks = ordered.map((spec) => {
+        const seenDeps = new Set<string>()
+        for (const dep of spec.dependsOn ?? []) {
+          if (seenDeps.has(dep)) {
+            throw new TeamError(`duplicate blocker "${dep}"`, 'TEAM_INVALID_ARGUMENT')
+          }
+          seenDeps.add(dep)
         }
-        seenDeps.add(dep)
-      }
-      const shortTitle = requiredText(conciseWaveTitle(spec), 'subject', 200)
-      const roleDescription = requiredText(spec.role, 'role', 200)
-      const packet = buildContextPacket({
-        objective: spec.objective,
-        ...spec.contextPacket,
-      })
-      const writeScopes = [...new Set((spec.writeScope ?? []).map(writeScope))]
-      return { spec, shortTitle, roleDescription, packet, writeScopes }
-    })
-
-    // Pre-validate capacity and every generated worker name before any durable state transition,
-    // task creation, or worker spawn so capacity or naming errors never leave partial waves.
-    this.tasks.assertCanCreate(membership, preparedTasks.length)
-    const waveLocalIds = new Set(preparedTasks.map(item => item.spec.id))
-    const completedTaskIds = new Set(
-      initialState.tasks.filter(task => task.status === 'completed').map(task => task.id),
-    )
-    const plannedExistingNames = new Set(initialState.members.map(member => member.name))
-    const plannedAssignedMembers = new Set<string>()
-    let plannedWorkerIndex = 0
-    let plannedNewSpawns = 0
-    for (const prepared of preparedTasks) {
-      const { spec } = prepared
-      const initiallyReady = (spec.dependsOn ?? []).every(
-        dep => !waveLocalIds.has(dep) && completedTaskIds.has(TeamTaskId(dep)),
-      )
-      if (!initiallyReady) continue
-      plannedWorkerIndex += 1
-      const target = this.resolveWaveWorkerTarget(
-        root,
-        spec,
-        plannedWorkerIndex,
-        initialState.members,
-        plannedAssignedMembers,
-        plannedExistingNames,
-      )
-      plannedAssignedMembers.add(target.desiredName)
-      if (target.existingMember === undefined) {
-        this.roster.assertMemberName(target.desiredName)
-        plannedExistingNames.add(target.desiredName)
-        plannedNewSpawns += 1
-      }
-    }
-    this.roster.assertCanSpawn(root, plannedNewSpawns)
-
-    await this.recordState(root, 'lead', 'idle', 'planning', now, `Planning ${waveLabel}`)
-
-    const taskIdMap: Record<string, TeamTaskId> = {}
-    const createdTasks: TeamTaskView[] = []
-    for (const prepared of preparedTasks) {
-      const blockedBy = (prepared.spec.dependsOn ?? []).map(dep => taskIdMap[dep] ?? TeamTaskId(dep))
-      const created = await this.tasks.create(membership, {
-        subject: prepared.shortTitle,
-        description: prepared.packet.objective,
-        blockedBy,
-        ...prepared.spec.writeScope === undefined ? {} : { writeScopes: prepared.writeScopes },
-      })
-      taskIdMap[prepared.spec.id] = created.id
-      createdTasks.push(created)
-    }
-
-    const spawnedMembers: TeamMemberView[] = []
-    const blockedTaskIds: TeamTaskId[] = []
-    const assignedMembers = new Set<string>()
-    const finalTasks: TeamTaskView[] = []
-    const sharedInsights = this.journal.state(root).insights
-
-    await this.recordState(root, 'lead', 'planning', 'executing', Date.now(), `Dispatching ${preparedTasks.length} tasks`)
-
-    let workerIndex = 0
-    for (let i = 0; i < preparedTasks.length; i++) {
-      const prepared = preparedTasks[i]
-      const taskView = createdTasks[i]
-      if (prepared === undefined || taskView === undefined) continue
-      const { spec, shortTitle, roleDescription, packet } = prepared
-      if (!taskView.ready) {
-        blockedTaskIds.push(taskView.id)
-        finalTasks.push(taskView)
-        continue
-      }
-
-      workerIndex += 1
-      const currentState = this.journal.state(root)
-      const existingNames = new Set(currentState.members.map(member => member.name))
-      const { existingMember, desiredName } = this.resolveWaveWorkerTarget(
-        root,
-        spec,
-        workerIndex,
-        currentState.members,
-        assignedMembers,
-        existingNames,
-      )
-      const promptText = formatIsolatedPrompt(packet, {
-        senderName: 'lead',
-        taskId: taskView.id,
-        writeScopes: taskView.writeScopes,
-        insights: sharedInsights,
-      })
-
-      const dispatchStartMs = Date.now()
-      let targetName: string
-      let targetSessionId: SessionId
-      let targetDisplayName: string
-      if (existingMember !== undefined) {
-        targetName = existingMember.name
-        targetSessionId = existingMember.id
-        targetDisplayName = existingMember.displayName ?? targetName
-        this.pendingTelemetry.delete(targetSessionId)
-        await this.deliverMessage(caller, {
-          target: targetName,
-          content: [{ type: 'text', text: promptText }],
-          signal: request.signal,
+        const shortTitle = requiredText(conciseWaveTitle(spec), 'subject', 200)
+        const roleDescription = requiredText(spec.role, 'role', 200)
+        const packet = buildContextPacket({
+          objective: spec.objective,
+          ...spec.contextPacket,
         })
-      } else {
-        const contextMode = spec.context ?? 'fresh'
-        const provider = contextMode === 'fork' ? request.forkProvider : request.freshProvider
-        const spawned = await this.roster.spawn(caller, {
-          name: desiredName,
-          description: roleDescription,
-          prompt: [{ type: 'text', text: promptText }],
-          context: contextMode,
-          provider,
-          ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
-          ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
-          ...spec.roleTitle === undefined ? {} : { roleTitle: spec.roleTitle },
-          ...spec.teamId === undefined ? {} : { teamId: spec.teamId },
-          ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
-          ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
-          ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
-          ...spec.model === undefined ? {} : { model: spec.model },
-          signal: request.signal,
-        })
-        spawnedMembers.push(spawned.member)
-        targetName = spawned.member.name
-        targetSessionId = spawned.member.id
-        targetDisplayName = spawned.member.displayName ?? targetName
-      }
-      assignedMembers.add(targetName)
-
-      const reassigned = await this.tasks.update(caller, membership, {
-        taskId: taskView.id,
-        expectedRevision: taskView.revision,
-        action: 'reassign',
-        owner: targetName,
+        const writeScopes = [...new Set((spec.writeScope ?? []).map(writeScope))]
+        return { spec, shortTitle, roleDescription, packet, writeScopes }
       })
-      finalTasks.push(reassigned)
 
-      const dispatchTime = Date.now()
-      const handoff: SwarmHandoffSnapshot = {
-        id: TeamHandoffId(`handoff-${randomUUID().slice(0, 8)}`),
-        fromAgent: 'lead',
-        toAgent: targetName,
-        timestamp: dispatchTime,
-        packet,
-        taskId: taskView.id,
+      // Pre-validate capacity and every generated worker name before any durable state transition,
+      // task creation, or worker spawn so capacity or naming errors never leave partial waves.
+      this.tasks.assertCanCreate(membership, preparedTasks.length)
+      const waveLocalIds = new Set(preparedTasks.map(item => item.spec.id))
+      const completedTaskIds = new Set(
+        initialState.tasks.filter(task => task.status === 'completed').map(task => task.id),
+      )
+      const plannedExistingNames = new Set(initialState.members.map(member => member.name))
+      const plannedAssignedMembers = new Set<string>()
+      const simulatedClaims: Pick<ReturnType<TeamJournal['state']>['members'][number], 'phase' | 'residentId' | 'displayName'>[] = []
+      let plannedWorkerIndex = 0
+      let plannedNewSpawns = 0
+      for (const prepared of preparedTasks) {
+        const { spec } = prepared
+        const initiallyReady = (spec.dependsOn ?? []).every(
+          dep => !waveLocalIds.has(dep) && completedTaskIds.has(TeamTaskId(dep)),
+        )
+        if (!initiallyReady) continue
+        plannedWorkerIndex += 1
+        const target = this.resolveWaveWorkerTarget(
+          root,
+          spec,
+          plannedWorkerIndex,
+          initialState.members,
+          plannedAssignedMembers,
+          plannedExistingNames,
+          simulatedClaims,
+        )
+        plannedAssignedMembers.add(target.desiredName)
+        if (target.existingMember === undefined) {
+          this.roster.assertMemberName(target.desiredName)
+          plannedExistingNames.add(target.desiredName)
+          simulatedClaims.push(target.simulatedClaim)
+          plannedNewSpawns += 1
+        }
       }
-      const workerSpan: SwarmSpanSnapshot = {
-        id: TeamSpanId(`span-${randomUUID().slice(0, 8)}`),
-        parentSpanId: waveSpanId,
-        agentId: targetSessionId,
-        agentName: targetDisplayName,
-        kind: 'worker',
-        label: shortTitle,
-        startMs: dispatchStartMs,
-        tokenIn: estimatePacketTokens(packet),
-        tokenOut: 0,
+      this.roster.assertCanSpawn(root, plannedNewSpawns)
+
+      await this.recordState(root, 'lead', 'idle', 'planning', now, `Planning ${waveLabel}`)
+
+      const taskIdMap: Record<string, TeamTaskId> = {}
+      const createdTasks: TeamTaskView[] = []
+      for (const prepared of preparedTasks) {
+        const blockedBy = (prepared.spec.dependsOn ?? []).map(dep => taskIdMap[dep] ?? TeamTaskId(dep))
+        const created = await this.tasks.create(membership, {
+          subject: prepared.shortTitle,
+          description: prepared.packet.objective,
+          blockedBy,
+          ...prepared.spec.writeScope === undefined ? {} : { writeScopes: prepared.writeScopes },
+        })
+        taskIdMap[prepared.spec.id] = created.id
+        createdTasks.push(created)
+      }
+
+      const spawnedMembers: TeamMemberView[] = []
+      const blockedTaskIds: TeamTaskId[] = []
+      const assignedMembers = new Set<string>()
+      const finalTasks: TeamTaskView[] = []
+      const sharedInsights = this.journal.state(root).insights
+
+      await this.recordState(root, 'lead', 'planning', 'executing', Date.now(), `Dispatching ${preparedTasks.length} tasks`)
+
+      let workerIndex = 0
+      for (let i = 0; i < preparedTasks.length; i++) {
+        const prepared = preparedTasks[i]
+        const taskView = createdTasks[i]
+        if (prepared === undefined || taskView === undefined) continue
+        const { spec, shortTitle, roleDescription, packet } = prepared
+        if (!taskView.ready) {
+          blockedTaskIds.push(taskView.id)
+          finalTasks.push(taskView)
+          continue
+        }
+
+        workerIndex += 1
+        const currentState = this.journal.state(root)
+        const existingNames = new Set(currentState.members.map(member => member.name))
+        const { existingMember, desiredName } = this.resolveWaveWorkerTarget(
+          root,
+          spec,
+          workerIndex,
+          currentState.members,
+          assignedMembers,
+          existingNames,
+        )
+        const promptText = formatIsolatedPrompt(packet, {
+          senderName: 'lead',
+          taskId: taskView.id,
+          writeScopes: taskView.writeScopes,
+          insights: sharedInsights,
+        })
+
+        const dispatchStartMs = Date.now()
+        let targetName: string
+        let targetSessionId: SessionId
+        let targetDisplayName: string
+        if (existingMember !== undefined) {
+          targetName = existingMember.name
+          targetSessionId = existingMember.id
+          targetDisplayName = existingMember.displayName ?? targetName
+          this.pendingTelemetry.delete(targetSessionId)
+          await this.deliverMessage(caller, {
+            target: targetName,
+            content: [{ type: 'text', text: promptText }],
+            signal: request.signal,
+          })
+        } else {
+          const contextMode = spec.context ?? 'fresh'
+          const provider = contextMode === 'fork' ? request.forkProvider : request.freshProvider
+          const spawned = await this.roster.spawn(caller, {
+            name: desiredName,
+            description: roleDescription,
+            prompt: [{ type: 'text', text: promptText }],
+            context: contextMode,
+            provider,
+            ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
+            ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
+            ...spec.roleTitle === undefined ? {} : { roleTitle: spec.roleTitle },
+            ...spec.teamId === undefined ? {} : { teamId: spec.teamId },
+            ...spec.teamName === undefined ? {} : { teamName: spec.teamName },
+            ...spec.ownerId === undefined ? {} : { ownerId: spec.ownerId },
+            ...spec.avatarSeed === undefined ? {} : { avatarSeed: spec.avatarSeed },
+            ...spec.model === undefined ? {} : { model: spec.model },
+            signal: request.signal,
+          })
+          spawnedMembers.push(spawned.member)
+          targetName = spawned.member.name
+          targetSessionId = spawned.member.id
+          targetDisplayName = spawned.member.displayName ?? targetName
+        }
+        assignedMembers.add(targetName)
+
+        const reassigned = await this.tasks.update(caller, membership, {
+          taskId: taskView.id,
+          expectedRevision: taskView.revision,
+          action: 'reassign',
+          owner: targetName,
+        })
+        finalTasks.push(reassigned)
+
+        const dispatchTime = Date.now()
+        const handoff: SwarmHandoffSnapshot = {
+          id: TeamHandoffId(`handoff-${randomUUID().slice(0, 8)}`),
+          fromAgent: 'lead',
+          toAgent: targetName,
+          timestamp: dispatchTime,
+          packet,
+          taskId: taskView.id,
+        }
+        const workerSpan: SwarmSpanSnapshot = {
+          id: TeamSpanId(`span-${randomUUID().slice(0, 8)}`),
+          parentSpanId: waveSpanId,
+          agentId: targetSessionId,
+          agentName: targetDisplayName,
+          kind: 'worker',
+          label: shortTitle,
+          startMs: dispatchStartMs,
+          tokenIn: estimatePacketTokens(packet),
+          tokenOut: 0,
+          status: 'running',
+          depth: 1,
+        }
+        await this.journal.transact(root.id, async () => {
+          const teamId = TeamId(root.id)
+          await this.journal.appendAndFlush(root, 'team/handoff', { version: 2, teamId, handoff })
+          await this.journal.appendAndFlush(root, 'team/span', { version: 2, teamId, span: workerSpan })
+          await this.journal.appendAndFlush(root, 'team/state', {
+            version: 2,
+            teamId,
+            transition: { agentName: targetName, from: 'idle', to: 'executing', timestamp: dispatchTime, reason: shortTitle },
+          })
+        })
+        this.registerWorkerSpan(root, targetSessionId, workerSpan, targetName, waveId, waveSpanId)
+      }
+
+      const waveEndMs = Date.now()
+      const waveStartSpan: SwarmSpanSnapshot = {
+        id: waveSpanId,
+        agentId: root.id,
+        agentName: 'lead',
+        kind: 'orchestrator',
+        label: waveLabel,
+        startMs: now,
+        endMs: waveEndMs,
+        durationMs: Math.max(1, waveEndMs - now),
+        tokenIn: ordered.length * 160,
+        tokenOut: ordered.length * 90,
+        status: 'ok',
+        depth: 0,
+      }
+      const wave: SwarmWaveSnapshot = {
+        id: waveId,
+        label: waveLabel,
         status: 'running',
-        depth: 1,
+        taskIds: finalTasks.map(task => task.id),
+        memberNames: [...assignedMembers],
+        parentAgent: 'lead',
+        startedAt: now,
+        summary: `Dispatched ${finalTasks.length - blockedTaskIds.length} active task(s) and queued ${blockedTaskIds.length} dependent task(s).`,
       }
+
       await this.journal.transact(root.id, async () => {
         const teamId = TeamId(root.id)
-        await this.journal.appendAndFlush(root, 'team/handoff', { version: 2, teamId, handoff })
-        await this.journal.appendAndFlush(root, 'team/span', { version: 2, teamId, span: workerSpan })
-        await this.journal.appendAndFlush(root, 'team/state', {
-          version: 2,
-          teamId,
-          transition: { agentName: targetName, from: 'idle', to: 'executing', timestamp: dispatchTime, reason: shortTitle },
-        })
+        await this.journal.appendAndFlush(root, 'team/span', { version: 2, teamId, span: waveStartSpan })
+        await this.journal.appendAndFlush(root, 'team/wave', { version: 2, teamId, wave })
+        await this.reconcileWaveAfterWorkerSettlementInTx(root, waveId, waveSpanId, waveEndMs)
       })
-      this.registerWorkerSpan(root, targetSessionId, workerSpan, targetName, waveId, waveSpanId)
-    }
 
-    const waveEndMs = Date.now()
-    const waveStartSpan: SwarmSpanSnapshot = {
-      id: waveSpanId,
-      agentId: root.id,
-      agentName: 'lead',
-      kind: 'orchestrator',
-      label: waveLabel,
-      startMs: now,
-      endMs: waveEndMs,
-      durationMs: Math.max(1, waveEndMs - now),
-      tokenIn: ordered.length * 160,
-      tokenOut: ordered.length * 90,
-      status: 'ok',
-      depth: 0,
-    }
-    const wave: SwarmWaveSnapshot = {
-      id: waveId,
-      label: waveLabel,
-      status: 'running',
-      taskIds: finalTasks.map(task => task.id),
-      memberNames: [...assignedMembers],
-      parentAgent: 'lead',
-      startedAt: now,
-      summary: `Dispatched ${finalTasks.length - blockedTaskIds.length} active task(s) and queued ${blockedTaskIds.length} dependent task(s).`,
-    }
-
-    await this.journal.transact(root.id, async () => {
-      const teamId = TeamId(root.id)
-      await this.journal.appendAndFlush(root, 'team/span', { version: 2, teamId, span: waveStartSpan })
-      await this.journal.appendAndFlush(root, 'team/wave', { version: 2, teamId, wave })
-      await this.reconcileWaveAfterWorkerSettlementInTx(root, waveId, waveSpanId, waveEndMs)
+      const synthesisSummary = `Wave "${waveLabel}" (${waveId}): ${finalTasks.length - blockedTaskIds.length} ready task(s) dispatched to [${[...assignedMembers].join(', ') || 'none'}], ${blockedTaskIds.length} blocked on DAG dependencies.`
+      return {
+        wave,
+        tasks: finalTasks,
+        taskIdMap,
+        spawnedMembers,
+        blockedTaskIds,
+        synthesisSummary,
+      }
     })
-
-    const synthesisSummary = `Wave "${waveLabel}" (${waveId}): ${finalTasks.length - blockedTaskIds.length} ready task(s) dispatched to [${[...assignedMembers].join(', ') || 'none'}], ${blockedTaskIds.length} blocked on DAG dependencies.`
-    return {
-      wave,
-      tasks: finalTasks,
-      taskIdMap,
-      spawnedMembers,
-      blockedTaskIds,
-      synthesisSummary,
-    }
   }
 
   /**
