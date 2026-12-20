@@ -128,7 +128,13 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
   }
 
   const moveSeatSelection = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
-    const cols = compact ? 5 : 8
+    const buttons = seatButtonRefs.current
+    const first = filteredSeats[0]
+    if (first === undefined) return
+    const top = buttons[first.assetId]?.offsetTop
+    const secondRow = filteredSeats.findIndex(seat => buttons[seat.assetId]?.offsetTop !== top)
+    const cols = secondRow > 0 ? secondRow : filteredSeats.length
+    const column = index % cols
     let nextIndex: number | undefined
     switch (event.key) {
       case 'ArrowRight':
@@ -138,10 +144,10 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
         nextIndex = (index - 1 + filteredSeats.length) % filteredSeats.length
         break
       case 'ArrowDown':
-        nextIndex = (index + cols) % filteredSeats.length
+        nextIndex = index + cols < filteredSeats.length ? index + cols : column
         break
       case 'ArrowUp':
-        nextIndex = (index - cols + filteredSeats.length) % filteredSeats.length
+        nextIndex = index >= cols ? index - cols : column + Math.floor((filteredSeats.length - column - 1) / cols) * cols
         break
       case 'Home':
         nextIndex = 0
@@ -248,7 +254,7 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
           agentId={agentId ?? 'avatar-picker-preview'}
           name={seedName}
           avatar={isAuto ? undefined : value}
-          size={compact ? 40 : 48}
+          size={compact ? 54 : 68}
           presence
         />
         <div className={css.avPickerMeta}>
@@ -368,7 +374,7 @@ export function AgentAvatarPicker({ name, agentId, value, onChange, compact = fa
                   >
                     <AnimeAvatar
                       seat={seat}
-                      size={compact ? 32 : 34}
+                      size={compact ? 46 : 54}
                       theme={theme}
                       activity="idle"
                       live={false}

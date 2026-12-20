@@ -292,7 +292,7 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
     }
     const animeSeat = getAnimeAvatarById(ref.assetId)
     if (animeSeat !== undefined) {
-      if (ref.sha256 !== animeSeat.sha256) {
+      if (ref.sha256 !== animeSeat.sha256 && ref.sha256 !== animeSeat.previousSha256) {
         return {
           def: FALLBACK_SHAPE.def,
           color: FALLBACK_COLOR[theme],
@@ -308,7 +308,7 @@ export function botLook(name: string, theme: LabTheme, avatar?: string, seedId?:
         color: colorPreset[theme],
         shapeId: FALLBACK_SHAPE.id,
         colorId: colorPreset.id,
-        assetRef: ref,
+        assetRef: { ...ref, sha256: animeSeat.sha256 },
         animeSeat,
         fallback: false,
       }

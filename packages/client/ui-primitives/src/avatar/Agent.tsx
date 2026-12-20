@@ -383,19 +383,21 @@ export function AgentAvatar({
     observer.observe(el)
     return () => { observer.disconnect() }
   }, [live])
-  const botAccent = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar, agentId).color
+  const portrait = effectiveAvatar === undefined ? undefined : botLook(name ?? agentId, theme, effectiveAvatar, agentId)
+  const botAccent = portrait?.color
+  const anime = portrait?.animeSeat !== undefined
   const a: Activity = live ? (forced ?? snap.activity) : (forced ?? 'idle')
   const spec = ACTIVITY[a]
   const canPlay = live && !reduced && pageVisible && inView && spec.still !== true
   const granted = useHeavySlot(canPlay)
-  const isAnimating = canPlay && (a !== 'idle' || snap.react !== null)
+  const isAnimating = canPlay && (anime || a !== 'idle' || snap.react !== null)
   const reactName = isAnimating ? snap.react : null
   const look = isAnimating ? (snap.look ?? spec.look ?? null) : null
   const still = !isAnimating
   return (
-    <span ref={rootRef} className={css.agav} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
+    <span ref={rootRef} className={css.agav} data-anime={anime || undefined} data-k="agent" data-live={live || undefined} data-online={online ? 'true' : undefined} data-tinted={botAccent !== undefined ? 'true' : undefined} data-act={a} data-dim={a === 'offline' ? 'off' : a === 'paused' ? 'pause' : undefined} style={{ '--s': `${size}px`, '--pc': spec.tone, flexShrink: 0, ...(botAccent === undefined ? {} : { '--bot-accent': botAccent }) } as CSSProperties}>
       <span className={css.agavTile} data-react={reactName ?? undefined}>
-        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={Math.round(size * 0.86)} state={live || forced !== undefined ? spec.state : 'idle'} activity={live || forced !== undefined ? a : 'idle'} mood={live || forced !== undefined ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
+        <Bot name={name ?? agentId} seedId={agentId} avatar={effectiveAvatar} size={anime ? size : Math.round(size * 0.86)} state={live || forced !== undefined ? spec.state : 'idle'} activity={live || forced !== undefined ? a : 'idle'} mood={live || forced !== undefined ? spec.mood : undefined} lookAt={look} still={still} live={canPlay ? granted : false} />
       </span>
       {isAnimating && size >= 28 && spec.ring !== 'none' && <i className={cx(css.prsRing, css.agavRing)} data-ring={spec.ring} aria-hidden />}
       {presence && (

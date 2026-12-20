@@ -84,6 +84,48 @@ describe('V03 40-seat original anime roster integrity and security', () => {
     expect(accessories.size).toBe(40)
   })
 
+  it('keeps existing seat assignments and rejects a digest belonging to another seat', () => {
+    for (const [index, seat] of ANIME_AVATAR_ROSTER.entries()) {
+      expect(seat.previousSha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(seat.previousSha256).not.toEqual(seat.sha256)
+      const old = `v1:${seat.assetId}:${seat.previousSha256!}:coral`
+      const migrated = botLook('Prior name', 'dark', old)
+      expect(migrated.animeSeat).toBe(seat)
+      expect(migrated.assetRef?.sha256).toBe(seat.sha256)
+      expect(migrated.colorId).toBe('coral')
+      const other = ANIME_AVATAR_ROSTER[(index + 1) % ANIME_AVATAR_ROSTER.length]!
+      expect(botLook('Rename', 'light', old.replace(seat.assetId, other.assetId)).fallback).toBe(true)
+    }
+  })
+
+  it('shows the full portrait at rest and changes the expression even when motion is off', () => {
+    const { container, rerender } = render(<AgentAvatar agentId="face" avatar="av02" size={32} live />)
+    const svg = container.querySelector('svg[data-anime-seat]')!
+    expect(svg.getAttribute('data-anime-motion')).toBe('live')
+    expect(svg.getAttribute('width')).toBe('32')
+    const eyes = svg.querySelector('[data-layer="eyes"]')!.innerHTML
+    const mouth = svg.querySelector('[data-layer="mouth"]')!.getAttribute('d')
+    rerender(<AgentAvatar agentId="face" avatar="av02" size={32} activity="done" live={false} />)
+    const still = container.querySelector('svg[data-anime-seat]')!
+    expect(still.getAttribute('data-anime-motion')).toBe('still')
+    expect(still.querySelector('[data-layer="eyes"]')!.innerHTML).not.toBe(eyes)
+    expect(still.querySelector('[data-layer="mouth"]')!.getAttribute('d')).not.toBe(mouth)
+  })
+
+  it('moves vertically in the displayed column and wraps within a short final row', () => {
+    render(<AgentAvatarPicker name="Sora" value="av01" onChange={vi.fn()} />)
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-anime-option]')]
+    for (const [index, button] of buttons.entries()) {
+      Object.defineProperty(button, 'offsetTop', { value: Math.floor(index / 6) * 52 })
+    }
+    fireEvent.keyDown(buttons[2]!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(buttons[8])
+    fireEvent.keyDown(buttons[5]!, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(buttons[35])
+    fireEvent.keyDown(buttons[35]!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(buttons[5])
+  })
+
   it('documents first-party MIT license and rejects unsafe SVG markup or remote URLs (T-AV-NEG-02)', () => {
     const license = readFileSync(join(process.cwd(), 'packages/client/ui-primitives/src/avatar/AVATAR-LICENSE.md'), 'utf8')
     expect(license).toContain('MIT License')

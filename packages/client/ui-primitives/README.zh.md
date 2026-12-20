@@ -72,6 +72,7 @@ kind: "package-library"
 | `ListRow` | 32px 或 36px 的行，含前置、标题、说明与后置插槽；`actions` 在悬停或焦点位于行内时出现，触摸指针下常显，且位于行按钮之外。 |
 | `TreeRow`、`useTreeKeys` | 32px 的树行，含深度缩进、箭头、图标、标签与说明，供所有树和文件夹列表共用。`useTreeKeys()` 返回容器的 `onKeyDown`：方向键、Home、End，左右键折叠、展开或回到父级，以及按名称前缀的输入跳转。行暴露 `data-tree-*` 属性；`onOpen` 激活行，`onToggle` 激活箭头。 |
 | `EmptyState`、`Skeleton`、`SkeletonRows`、`Avatar` | `EmptyState` 为一个图标、一行文字和一个 `action`；`Skeleton` 保持最终尺寸，在 `SKELETON_DELAY_MS`（300ms）后才绘制，可用 `delayMs` 调整；智能体 `Avatar` 为圆角方形，带 `state` 状态环（`idle`、`thinking`、`working`、`waiting`、`blocked`、`done`）和供调用方传入 SVG 的 `artwork` 插槽。 |
+| `kit.AnimeAvatar`、`kit.AgentAvatarPicker` | 40 个悬浮头像跟随智能体的活动状态。空闲时，动态头像的视线跟随头像内的指针。静态预览和减少动态效果模式保留当前表情。选择器按可用宽度排列头像，方向键按显示行移动。已保存的引用接受同一头像当前或上一次的摘要值。选择时写入当前摘要值。 |
 | `SegmentedTabs` | 受控的等宽分段标签，支持滑动指示条及左／右方向键、Home、End 导航。`appearance="line"` 在无填充的标签行中显示下划线。调用方提供文案、标签与面板 id，以及面板内容。 |
 | `Tag` | 只读胶囊徽章；`tone` 选择八种配色之一。 |
 | `PathLabel` | 单行文件路径：目录使用弱化颜色，文件名使用主色，悬停可查看完整路径。空间足够时靠左显示；溢出时保留尾部并在左侧渐隐，路径或尺寸变化时更新。 |

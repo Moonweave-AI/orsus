@@ -1,5 +1,5 @@
 /** First-party original 40-seat declarative dynamic anime character SVG avatar roster and renderer. */
-import { createElement, useId, type ReactElement, type ReactNode } from 'react'
+import { createElement, useId, type CSSProperties, type PointerEvent, type ReactElement, type ReactNode } from 'react'
 import rawRoster from './anime-roster-40.json' with { type: 'json' }
 import css from '../kit/kit.module.css'
 
@@ -95,6 +95,8 @@ export interface AnimeAvatarDef {
   readonly hairStyle: string
   readonly accessoryId: string
   readonly traits: readonly string[]
+  /** Digest accepted only for previously saved portraits of this seat. */
+  readonly previousSha256?: string
   readonly sha256: string
   readonly palette: AnimePalette
   readonly layers: AnimeLayers
@@ -183,6 +185,7 @@ export function hasSafeAnimeMarkup(value: string): boolean {
  */
 export function validateAnimeAvatarDef(def: AnimeAvatarDef): boolean {
   if (!SAFE_ID.test(def.assetId) || !HEX_DIGEST.test(def.sha256)) return false
+  if (def.previousSha256 !== undefined && !HEX_DIGEST.test(def.previousSha256)) return false
   const shapeLists = [
     def.layers.backdrop,
     def.layers.outfit,
@@ -230,90 +233,83 @@ function renderShape(shape: AnimeSvgShape, key: string): ReactNode {
   return createElement(shape.tag, props)
 }
 
-function renderPoseOverlay(activity: AnimeActivity, accent: string): ReactNode {
+/** Eyes keep their own neutral expression until the agent starts a distinct action. */
+function eyesFor(seat: AnimeAvatarDef, activity: AnimeActivity): ReactNode {
+  const ink = seat.palette.eye
   switch (activity) {
+    case 'done':
+      return <path d="M34 59q5-9 10 0M56 59q5-9 10 0" stroke={ink} strokeWidth="3" />
+    case 'paused':
+    case 'offline':
+      return <path d={activity === 'paused' ? 'M35 57q4 4 8 0M57 57q4 4 8 0' : 'M35 58h8M57 58h8'} stroke={ink} strokeWidth="2.6" />
+    case 'blocked':
+      return <path d="M35 52l8 5-8 5M65 52l-8 5 8 5" stroke={ink} strokeWidth="2.9" />
+    case 'handoff':
+      return <><rect x="36" y="51" width="6.3" height="12" rx="3.1" fill={ink} /><path d="M57 59q4-8 8 0" stroke={ink} strokeWidth="3" /></>
+    case 'approval':
     case 'listening':
       return (
-        <g data-pose="listening">
-          <path d="M13 44Q9 50 13 56" fill="none" stroke={accent} strokeWidth="2.2" strokeLinecap="round" opacity="0.82" />
-          <path d="M87 44Q91 50 87 56" fill="none" stroke={accent} strokeWidth="2.2" strokeLinecap="round" opacity="0.82" />
-        </g>
-      )
-    case 'reading':
-      return (
-        <g data-pose="reading">
-          <rect x="64" y="75" width="22" height="16" rx="2.5" fill="#f8fafc" stroke={accent} strokeWidth="1.5" />
-          <line x1="68" y1="80" x2="82" y2="80" stroke={accent} strokeWidth="1.3" strokeLinecap="round" />
-          <line x1="68" y1="84.5" x2="79" y2="84.5" stroke={accent} strokeWidth="1.3" strokeLinecap="round" />
+        <g fill={ink}>
+          <ellipse cx="39" cy="57" rx="4" ry="6.9" />
+          <ellipse cx="61" cy="57" rx="4" ry="6.9" />
+          <path d="M38 54h.2M60 54h.2" stroke="white" strokeWidth="2.5" />
         </g>
       )
     case 'thinking':
-      return (
-        <g data-pose="thinking">
-          <circle cx="78" cy="24" r="2.2" fill={accent} opacity="0.7" />
-          <circle cx="84" cy="18" r="2.8" fill={accent} opacity="0.85" />
-          <circle cx="91" cy="12" r="3.4" fill={accent} />
-        </g>
-      )
-    case 'tool':
-      return (
-        <g data-pose="tool">
-          <circle cx="83" cy="22" r="5.5" fill="none" stroke={accent} strokeWidth="2" strokeDasharray="3.2 2.4" />
-          <circle cx="83" cy="22" r="2" fill={accent} />
-        </g>
-      )
     case 'writing':
+    case 'tool':
+    case 'reading':
       return (
-        <g data-pose="writing">
-          <path d="M74 87L87 72L91 76L78 91L72 92Z" fill={accent} stroke="#ffffff" strokeWidth="1" />
+        <g stroke={ink}>
+          <path d="M39 54v6M61 54v6" strokeWidth="6.2" />
+          {activity === 'thinking' && <path d="M33 50l7-2M59 50h7" strokeWidth="1.8" />}
+          {activity === 'tool' && <path d="M34 49l8 3M66 49l-8 3" strokeWidth="2.2" />}
+          {activity === 'reading' && <path d="M36 52h6M58 52h6" strokeWidth="2.5" />}
         </g>
       )
+    case 'idle':
+      return seat.layers.eyes.map((shape, idx) => renderShape(shape, String(idx)))
+  }
+}
+
+const MOUTHS: Record<Exclude<AnimeActivity, 'idle'>, string> = {
+  listening: 'M48 70q2 2 4 0',
+  reading: 'M48 70h4',
+  thinking: 'M48 71q1-2 3-1',
+  tool: 'M47 70l3 1 3-1',
+  writing: 'M47 69q3 4 6 0',
+  approval: 'M48 71a2 2.8 0 1 0 4 0a2 2.8 0 1 0-4 0Z',
+  paused: 'M48 71q2 1 4 0',
+  blocked: 'M46 71q2-3 4 0q2-3 4 0',
+  handoff: 'M46 69q2 4 4 1q2 3 4-1',
+  done: 'M46.5 69q3.5 1.5 7 0q-.4 5-3.5 5q-3.1 0-3.5-5Z',
+  offline: 'M48 71h4',
+}
+
+function gesture(activity: AnimeActivity, accent: string): ReactNode {
+  switch (activity) {
+    case 'listening':
+      return <path d="M10 50q-4 5 0 10M5 46q-6 9 0 18M90 50q4 5 0 10M95 46q6 9 0 18" stroke={accent} strokeWidth="2.4" />
+    case 'thinking':
+      return <g fill={accent}><circle cx="80" cy="18" r="2.1" /><circle cx="86" cy="12" r="2.8" /><circle cx="93" cy="7" r="3.8" /></g>
+    case 'reading':
+      return <><path d="M32 76q9-1 18 4q7-5 18-4v12q-11 0-18 3q-10-3-18-3Z" fill="#fffaf0" stroke={accent} strokeWidth="2.6" /><path d="M50 80v10M37 81l8 2M63 81l-8 2" stroke={accent} strokeWidth="1.9" /></>
+    case 'tool':
+      return <path d="M82 9l-5 5 5 5m10-10 5 5-5 5M89 7l-4 14" stroke={accent} strokeWidth="3.3" />
+    case 'writing':
+      return <><path d="M69 82l12-15 5 4-12 15-6 2Z" fill="#ffcc66" stroke="#ac6239" strokeWidth="1.5" /><path d="M68 88l1-5 4 3Z" fill="#533343" /></>
     case 'approval':
-      return (
-        <g data-pose="approval">
-          <circle cx="83" cy="20" r="8" fill="#d97706" stroke="#ffffff" strokeWidth="1.4" />
-          <line x1="83" y1="15.5" x2="83" y2="21.5" stroke="#ffffff" strokeWidth="2.1" strokeLinecap="round" />
-          <circle cx="83" cy="24.8" r="1.2" fill="#ffffff" />
-        </g>
-      )
-    case 'paused':
-      return (
-        <g data-pose="paused">
-          <circle cx="83" cy="20" r="7.5" fill="#475569" stroke="#ffffff" strokeWidth="1.2" />
-          <rect x="79.5" y="16.5" width="2.4" height="7" rx="0.8" fill="#ffffff" />
-          <rect x="84.1" y="16.5" width="2.4" height="7" rx="0.8" fill="#ffffff" />
-        </g>
-      )
+      return <path d="M83 10q0-5 5-5c6 0 7 6 3 9q-3 2-3 4m0 5v.2" stroke="#ffa13d" strokeWidth="3.8" />
     case 'blocked':
-      return (
-        <g data-pose="blocked">
-          <circle cx="83" cy="20" r="8" fill="#dc2626" stroke="#ffffff" strokeWidth="1.4" />
-          <line x1="79.5" y1="16.5" x2="86.5" y2="23.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
-          <line x1="86.5" y1="16.5" x2="79.5" y2="23.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      )
+      return <path d="M80 33q-11 15 0 16q11-1 0-16Z" fill="#73cdff" stroke="white" strokeWidth="1.3" />
     case 'handoff':
-      return (
-        <g data-pose="handoff">
-          <circle cx="83" cy="20" r="7.5" fill="#0d9488" stroke="#ffffff" strokeWidth="1.2" />
-          <path d="M78.5 20H87M83.5 16.5L87.5 20L83.5 23.5" fill="none" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" />
-        </g>
-      )
+      return <path d="M87 9c-7-7-14 3 0 12 14-9 7-19 0-12Z" fill="#fb7193" stroke="#fff4f7" strokeWidth="1.7" />
     case 'done':
-      return (
-        <g data-pose="done">
-          <circle cx="83" cy="20" r="7.5" fill="#16a34a" stroke="#ffffff" strokeWidth="1.2" />
-          <path d="M79 20.2L82 23.2L87.5 17" fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      )
+      return <path d="M88 3q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11M11 37q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8" fill="#ffcd46" stroke="#fff6cd" strokeWidth="1" />
+    case 'paused':
+      return <path d="M80 19h6l-6 6h6M86 6h8l-8 8h8" stroke={accent} strokeWidth="2.2" />
+    case 'idle':
     case 'offline':
-      return (
-        <g data-pose="offline">
-          <circle cx="83" cy="20" r="6.5" fill="none" stroke="#94a3b8" strokeWidth="2" />
-          <line x1="78.5" y1="24.5" x2="87.5" y2="15.5" stroke="#94a3b8" strokeWidth="1.8" strokeLinecap="round" />
-        </g>
-      )
-    default:
       return null
   }
 }
@@ -328,6 +324,26 @@ function eyeGazeOffset(activity: AnimeActivity, lookAt?: { x: number; y: number 
     case 'handoff': return { dx: 2, dy: 0 }
     case 'listening': return { dx: 0, dy: -0.6 }
     default: return { dx: 0, dy: 0 }
+  }
+}
+
+/** Follow the local pointer without subscribing every roster tile to window events. */
+function followPointer(event: PointerEvent<SVGSVGElement>): void {
+  const el = event.currentTarget
+  const box = el.getBoundingClientRect()
+  if (!box.width || !box.height) return
+  const x = (event.clientX - box.left) / box.width * 2 - 1
+  const y = (event.clientY - box.top) / box.height * 2 - 1
+  el.style.setProperty('--av-eye-x', `${x * 2}px`)
+  el.style.setProperty('--av-eye-y', `${y * 1.25}px`)
+  el.style.setProperty('--av-dx', `${x * 1.3}px`)
+  el.style.setProperty('--av-dy', `${y * 1.05}px`)
+  el.style.setProperty('--av-roll', `${x * 4}deg`)
+}
+
+function resetPointer(event: PointerEvent<SVGSVGElement>): void {
+  for (const prop of ['--av-eye-x', '--av-eye-y', '--av-dx', '--av-dy', '--av-roll']) {
+    event.currentTarget.style.removeProperty(prop)
   }
 }
 
@@ -375,13 +391,11 @@ export function AnimeAvatar({
   const bg = theme === 'dark' ? seat.palette.backdropDark : seat.palette.backdropLight
   const accent = accentOverride ?? seat.palette.trim
   const motionLive = live && !still && activity !== 'offline'
-  const closedEyes = activity === 'paused' || activity === 'offline' || activity === 'done'
   const gaze = eyeGazeOffset(activity, lookAt)
   const clipId = `${prefix}-clip`
   const bgGradId = `${prefix}-bg`
   const hairGradId = `${prefix}-hair`
   const glowId = `${prefix}-glow`
-  const pose = renderPoseOverlay(activity, accent)
 
   if (!safe) {
     return (
@@ -402,116 +416,93 @@ export function AnimeAvatar({
     )
   }
 
+  const layers = seat.layers
+  const p = seat.palette
+  const mouth = activity === 'idle' ? (mood === 'happy' ? MOUTHS.done : layers.mouthPath) : MOUTHS[activity]
+  const small = size <= 32
+  const follow = motionLive && lookAt === null && activity === 'idle'
+  const delay = -(Number(seat.assetId.slice(2)) * 1.73 % 5.75)
   return (
     <svg
       className={css.animeSvg}
-      viewBox="0 0 100 100"
+      viewBox={small ? '4 4 92 92' : '0 0 100 100'}
       width={size}
       height={size}
       fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       data-anime-seat={seat.assetId}
+      style={{ '--av-delay': `${delay.toFixed(2)}s` } as CSSProperties}
+      onPointerMove={follow ? followPointer : undefined}
+      onPointerLeave={resetPointer}
+      onPointerCancel={resetPointer}
       data-anime-activity={activity}
       data-anime-motion={motionLive ? 'live' : 'still'}
       data-anime-theme={theme}
       aria-hidden="true"
     >
       <defs>
-        <clipPath id={clipId}>
-          <rect x="0" y="0" width="100" height="100" rx="28" />
-        </clipPath>
-        <linearGradient id={bgGradId} x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={bg} />
-          <stop offset="100%" stopColor={accentOverride ?? seat.palette.trim} stopOpacity={theme === 'dark' ? '0.42' : '0.26'} />
+        <clipPath id={clipId}><path d={layers.facePath} /></clipPath>
+        <linearGradient id={bgGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor={accent} stopOpacity={theme === 'dark' ? 0.2 : accentOverride === undefined ? 0.022 : 0.1} />
+          <stop offset="1" stopColor={bg} stopOpacity="0.1" />
         </linearGradient>
-        <linearGradient id={hairGradId} x1="50" y1="12" x2="50" y2="90" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={seat.palette.hairHi} />
-          <stop offset="45%" stopColor={seat.palette.hair} />
-          <stop offset="100%" stopColor={seat.palette.hairSh} />
+        <linearGradient id={hairGradId} x1="50" y1="14" x2="50" y2="83" gradientUnits="userSpaceOnUse">
+          <stop stopColor={p.hairHi} />
+          <stop offset=".55" stopColor={p.hair} />
+          <stop offset="1" stopColor={p.hairSh} />
         </linearGradient>
-        <radialGradient id={glowId} cx="50%" cy="32%" r="55%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity={theme === 'dark' ? '0.16' : '0.45'} />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </radialGradient>
+        <linearGradient id={glowId} x1="0" y1="0" x2="0" y2="1">
+          <stop stopColor={p.hair} />
+          <stop offset="1" stopColor={p.hairSh} />
+        </linearGradient>
       </defs>
-      <g clipPath={`url(#${clipId})`}>
-        <g data-layer="backdrop">
-          <rect x="0" y="0" width="100" height="100" fill={bg} />
-          <rect x="0" y="0" width="100" height="100" fill={`url(#${bgGradId})`} />
-          <circle cx="50" cy="36" r="46" fill={`url(#${glowId})`} />
-          {seat.layers.backdrop.map((shape, idx) => renderShape(shape, `bg-${String(idx)}`))}
-        </g>
-        <g className={css.animeHead} data-layer="character">
-          <g data-layer="back-hair">
-            <path d={seat.layers.backHairPath} fill={`url(#${hairGradId})`} stroke={seat.palette.hairSh} strokeWidth="1.2" />
+      <g data-layer="backdrop">
+        <circle cx="50" cy="50" r={small ? 46 : 50} fill={bg} />
+        <circle cx="50" cy="50" r={small ? 46 : 50} fill={`url(#${bgGradId})`} />
+        {!small && <ellipse className={css.animeShadow} cx="50" cy="91" rx="30" ry="3.15" fill={p.hairSh} opacity=".11" />}
+      </g>
+      <g className={css.animeHead} data-layer="character">
+        <g className={follow ? css.animeTurn : undefined}>
+          <g className={css.animeLocks} data-layer="back-hair">
+            {layers.backdrop.map((shape, i) => renderShape(shape, String(i)))}
+            <path d={layers.backHairPath} fill={`url(#${glowId})`} />
+            <path d={layers.neckPath} fill={p.hairSh} />
+            {layers.outfit.map((shape, i) => renderShape(shape, String(i)))}
           </g>
-          <g data-layer="neck">
-            <path d={seat.layers.neckPath} fill={seat.palette.skin} />
-            <ellipse cx="50" cy="73.5" rx="6.2" ry="2.2" fill="#c98e7c" fillOpacity="0.28" />
-          </g>
-          <g data-layer="outfit">
-            {seat.layers.outfit.map((shape, idx) => renderShape(shape, `out-${String(idx)}`))}
-          </g>
-          <g data-layer="ears">
-            {seat.layers.ears.map((ear, idx) => (
-              <circle key={`ear-${String(idx)}`} cx={ear.cx} cy={ear.cy} r="3.6" fill={seat.palette.skin} />
-            ))}
-          </g>
+          {layers.ears.map(({ cx, cy }) => <circle key={cx} cx={cx} cy={cy} r="4.1" fill={p.skin} />)}
           <g data-layer="face">
-            <path d={seat.layers.facePath} fill={seat.palette.skin} stroke="#d4a090" strokeWidth="0.9" />
-            <ellipse cx="34.5" cy="60.5" rx="4.2" ry="2.2" fill={seat.palette.blush} fillOpacity="0.48" />
-            <ellipse cx="65.5" cy="60.5" rx="4.2" ry="2.2" fill={seat.palette.blush} fillOpacity="0.48" />
+            <path d={layers.facePath} fill={p.skin} />
+            {!small && (
+              <g clipPath={`url(#${clipId})`}>
+                <path d={layers.bangsPath} fill={p.hairSh} opacity=".065" transform="translate(0 4.5)" />
+              </g>
+            )}
+            <g fill={p.blush} opacity={activity === 'done' ? 0.88 : 0.66}>
+              <ellipse cx="36.1" cy="65.1" rx="3.95" ry="1.82" transform="rotate(10 36.1 65.1)" />
+              <ellipse cx="63.9" cy="65.1" rx="3.95" ry="1.82" transform="rotate(-10 63.9 65.1)" />
+            </g>
+            <g transform={`translate(${gaze.dx} ${gaze.dy})`}>
+              <g transform={small ? 'translate(0 1)' : 'translate(5 11.3) scale(.9 .82)'}>
+                <g className={css.animeGaze}>
+                  <g className={follow ? css.animeFollow : undefined}>
+                    <g className={css.animeEyes} data-layer="eyes">{eyesFor(seat, activity)}</g>
+                  </g>
+                </g>
+              </g>
+            </g>
+            {activity === 'idle' && layers.brows.map(d => <path key={d} d={d} stroke={p.eye} strokeWidth="1.8" />)}
+            <path data-layer="mouth" transform="translate(10 10.95) scale(.8)" d={mouth} stroke={p.eye} strokeWidth={small ? 2.4 : 1.85} fill={mouth.endsWith('Z') ? '#ff929a' : 'none'} />
           </g>
-          <g
-            className={css.animeEyes}
-            data-layer="eyes"
-            transform={gaze.dx !== 0 || gaze.dy !== 0 ? `translate(${gaze.dx.toFixed(1)} ${gaze.dy.toFixed(1)})` : undefined}
-          >
-            {closedEyes ? (
-              activity === 'done' ? (
-                <>
-                  <path d="M33.5 55.5Q38.5 50.5 43.5 55.5" fill="none" stroke="#261f30" strokeWidth="2" strokeLinecap="round" />
-                  <path d="M56.5 55.5Q61.5 50.5 66.5 55.5" fill="none" stroke="#261f30" strokeWidth="2" strokeLinecap="round" />
-                </>
-              ) : (
-                <>
-                  <path d="M33.5 55.2Q38.5 57.6 43.5 55.2" fill="none" stroke="#261f30" strokeWidth="1.9" strokeLinecap="round" />
-                  <path d="M56.5 55.2Q61.5 57.6 66.5 55.2" fill="none" stroke="#261f30" strokeWidth="1.9" strokeLinecap="round" />
-                </>
-              )
-            ) : seat.layers.eyes.map((shape, idx) => renderShape(shape, `eye-${String(idx)}`))}
-          </g>
-          <g data-layer="brows" transform={activity === 'blocked' ? 'translate(0 1.4)' : activity === 'approval' ? 'translate(0 -1.5)' : undefined}>
-            {seat.layers.brows.map((d, idx) => (
-              <path key={`br-${String(idx)}`} d={d} fill="none" stroke={seat.palette.hairSh} strokeWidth="1.3" strokeLinecap="round" />
-            ))}
-          </g>
-          <g data-layer="mouth">
-            <path
-              d={activity === 'approval' ? 'M47.8 65.5A2.2 2.4 0 1 0 52.2 65.5A2.2 2.4 0 1 0 47.8 65.5Z'
-                : activity === 'blocked' ? 'M46 67Q50 64.5 54 67'
-                  : mood === 'happy' || activity === 'done' || activity === 'writing'
-                    ? 'M45.5 64.8Q50 69.2 54.5 64.8'
-                    : seat.layers.mouthPath}
-              fill={activity === 'approval' ? '#a64d56' : 'none'}
-              stroke={activity === 'approval' ? '#8c3b44' : '#9c5a5a'}
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </g>
-          <g data-layer="side-locks">
-            <path d={seat.layers.sideLocksPath} fill={`url(#${hairGradId})`} stroke={seat.palette.hairSh} strokeWidth="0.9" />
-          </g>
-          <g data-layer="bangs">
-            <path d={seat.layers.bangsPath} fill={`url(#${hairGradId})`} stroke={seat.palette.hairSh} strokeWidth="1.1" />
-            <path d="M31 28C39 24 61 24 69 28" fill="none" stroke="#ffffff" strokeOpacity="0.34" strokeWidth="3.2" strokeLinecap="round" />
-          </g>
-          <g data-layer="accessory">
-            {seat.layers.accessory.map((shape, idx) => renderShape(shape, `acc-${String(idx)}`))}
+          <path className={css.animeLocks} data-layer="side-locks" d={layers.sideLocksPath} fill={`url(#${hairGradId})`} />
+          <path data-layer="bangs" transform="translate(0 -1.4) scale(1 1.1)" d={layers.bangsPath} fill={`url(#${hairGradId})`} />
+          <g data-layer="accessory" className={css.animeOrnament}>
+            {layers.accessory.map((shape, i) => renderShape(shape, String(i)))}
           </g>
         </g>
-        <g className={css.animeFx} data-layer="pose-fx">
-          {pose}
-        </g>
+      </g>
+      <g className={css.animeFx} data-layer="pose-fx" data-pose={activity}>
+        <g transform={small ? 'translate(5 5) scale(.9)' : undefined}>{gesture(activity, accent)}</g>
       </g>
     </svg>
   )
