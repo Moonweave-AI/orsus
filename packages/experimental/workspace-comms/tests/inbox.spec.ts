@@ -332,4 +332,43 @@ describe('inbox kind', () => {
     expect((await host.act(actor, 'allowRequest', { id: draftId, scope: 'once' })).ok).toBe(true)
     expect(host.domain.get('inbox', draftId as never, actor)).toMatchObject({ status: 'allowed' })
   })
+
+  it('preserves runtime trigger prefixes over basis.triage in projected inbox entities', async () => {
+    const host = await setup()
+    const actor = host.human(host.owner)
+    const cases = [
+      { id: 'ses', trigger: 'session-approval:s-1' },
+      { id: 'aut', trigger: 'autonomy:act-1' },
+      { id: 'wsa', trigger: 'workspace-action:wa-1' },
+    ] as const
+    for (const entry of cases) {
+      const plainId = await post(host, {
+        kind: 'decision',
+        section: 'work-updates',
+        from: { kind: 'human', principal: host.owner },
+        title: `Plain ${entry.id}`,
+        body: 'runtime decision',
+        basis: { trigger: entry.trigger },
+      })
+      const triagedId = await post(host, {
+        kind: 'decision',
+        section: 'work-updates',
+        from: { kind: 'human', principal: host.owner },
+        title: `Triaged ${entry.id}`,
+        body: 'runtime decision',
+        basis: { trigger: entry.trigger, triage: 'accepted' },
+      })
+      expect(host.domain.get('inbox', plainId as never, actor)?.['basis']).toBe(entry.trigger)
+      expect(host.domain.get('inbox', triagedId as never, actor)?.['basis']).toBe(entry.trigger)
+    }
+    const nonRuntimeId = await post(host, {
+      kind: 'decision',
+      section: 'work-updates',
+      from: { kind: 'human', principal: host.owner },
+      title: 'Non-runtime task decision',
+      body: 'task decision',
+      basis: { trigger: 'task:T-9:1', triage: 'accepted' },
+    })
+    expect(host.domain.get('inbox', nonRuntimeId as never, actor)?.['basis']).toBe('accepted')
+  })
 })

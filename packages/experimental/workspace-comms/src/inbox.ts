@@ -190,6 +190,12 @@ function channelIdOf(c: CommsContext, item: HumanInboxItem): string | undefined 
 const INTERNAL_SECTIONS: ReadonlySet<string> = new Set()
 const RUNTIME_APPROVAL_SECTIONS: ReadonlySet<string> = new Set(['approvals', 'autonomy', 'workspace-action'])
 
+function isRuntimeTrigger(trigger: string | undefined): boolean {
+  return trigger?.startsWith('session-approval:') === true
+    || trigger?.startsWith('autonomy:') === true
+    || trigger?.startsWith('workspace-action:') === true
+}
+
 function domainRefsOf(item: HumanInboxItem): {
   readonly category?: InboxDomainCategory
   readonly task?: string
@@ -204,10 +210,8 @@ function domainRefsOf(item: HumanInboxItem): {
     || item.toolCall !== undefined
     || RUNTIME_APPROVAL_SECTIONS.has(item.section)
     || (item.kind === 'draft' && item.title.startsWith('Draft: '))
-    || trigger?.startsWith('session-approval:') === true
     || trigger?.startsWith('chat-mention:') === true
-    || trigger?.startsWith('autonomy:') === true
-    || trigger?.startsWith('workspace-action:') === true
+    || isRuntimeTrigger(trigger)
   const task = item.review?.taskId ?? prefixed(trigger, 'task:')
   const project = prefixed(trigger, 'project:') ?? prefixed(trigger, 'milestone:')
   const calendar = prefixed(trigger, 'calendar:') ?? prefixed(trigger, 'block:') ?? prefixed(trigger, 'schedule:')
@@ -289,7 +293,7 @@ function inboxEntity(c: CommsContext, item: HumanInboxItem, principal: string, s
     section: item.section,
     targetHref,
     draft: item.draft === undefined ? undefined : plain({ to: item.draft.to, subject: item.draft.subject, body: item.draft.body }),
-    basis: item.basis.triage ?? trigger,
+    basis: isRuntimeTrigger(trigger) ? trigger : (item.basis.triage ?? trigger),
     op: opOf(item, agent),
     plugin: freshApproval ? undefined : (item.toolCall?.pluginId ?? prefixed(trigger, 'connector:')),
     category: refs.category,

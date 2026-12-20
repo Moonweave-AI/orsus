@@ -798,10 +798,10 @@ export class ProactiveDomain {
       const browserSessionId = activeEnv?.sessionId ?? residentSessionId ?? task?.subSessionId
       const lastActiveAt = task?.updatedAt ?? lastThreadAt
       const dmChannelId = dmChannelFor(resident.id)
-      const role = resident.charter?.role
+      const role = resident.charter.role
       byId.set(resident.id, {
         id: resident.id,
-        name: resident.charter?.displayName ?? resident.name ?? resident.id,
+        name: resident.charter.displayName ?? resident.name ?? resident.id,
         ...(role === undefined ? {} : { role }),
         running: task?.state === 'running' || containerState === 'running',
         ...(lastActiveAt === undefined ? {} : { lastActiveAt }),

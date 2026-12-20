@@ -832,7 +832,15 @@ export async function apply(ctx: Context): Promise<void> {
       turnSeqBySession.clear()
       return settleQueue.then(() => domain.close())
     }
-    yield registerProjects(ctx.workspaceDomain, domain, () => dayOf(now()), () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'), getAutomations)
+    yield registerProjects(
+      ctx.workspaceDomain,
+      domain,
+      () => dayOf(now()),
+      () => readOptionalObject<ObjectivesSyncPort>(ctx, 'objectives'),
+      getAutomations,
+      pageId => readOptionalObject<{ recordSnapshot?(id: string): { readonly spaceId?: string } | undefined }>(ctx, 'spaceRegistry')
+        ?.recordSnapshot?.(pageId)?.spaceId,
+    )
     yield registerTasks(ctx.workspaceDomain, domain, now, taskOptions)
     yield registerMilestones(ctx.workspaceDomain, domain)
     yield registerViews(ctx.workspaceDomain, domain)
