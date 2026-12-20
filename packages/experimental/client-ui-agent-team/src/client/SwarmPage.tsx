@@ -29,7 +29,7 @@ import {
 import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
 import {
   EMPTY_HARNESS_FLEET_STATE,
-  type HarnessFleetActions,
+  type HarnessFleetReadActions,
   type HarnessFleetState,
 } from './harness-fleet-store.ts'
 import { SwarmWorkbench } from './SwarmWorkbench.tsx'
@@ -165,16 +165,12 @@ function sameSwarmSessionsSlice(prev: SwarmSessionsSlice, next: SwarmSessionsSli
   return true
 }
 
-/** Actions injected into the full-screen Swarm Observatory page. */
+/** Actions injected into the strictly read-only Swarm Observatory monitor page. */
 export interface SwarmPageInjected {
-  /** Create and open a fresh Work Session with Composer Swarm Mode pre-enabled. */
-  readonly createSwarmSession: (options?: { readonly teamId?: string; readonly agentIds?: readonly string[] }) => Promise<void>
   /** Navigate directly to the `组织与智能体` (`org-chart`) management page. */
   readonly openOrgPage: () => void
   /** Open one Lead or teammate session in the main Conversation view. */
   readonly openSession: (leadSessionId: SessionId, memberSessionId?: SessionId) => void
-  /** Optional callback to settle an inline Inbox approval item (`Approve` / `Deny`). */
-  readonly decideApproval?: (waitingId: string, decision: 'approved' | 'denied') => Promise<void>
   /** Optional setter for the shared Observatory scope filter. */
   readonly setScope?: (scope: SwarmObservatoryScope) => void
   /** Optional setter persisting the active Affect-UI view across re-renders and tab switches. */
@@ -187,8 +183,8 @@ export interface SwarmPageInjected {
   readonly setSelectedRunId?: (runId: SessionId | null) => void
   /** Optional interactive controls for the durable full-lifecycle timeline scrubber. */
   readonly timelineActions?: SwarmTimelineActions
-  /** Optional interactive controls for the Orca-style Harness Fleet Console. */
-  readonly harnessFleetActions?: HarnessFleetActions
+  /** Optional read-only controls (`refresh`, `loadRunDiff`) for the Harness Fleet monitor tab. */
+  readonly harnessFleetActions?: HarnessFleetReadActions
   /** Optional reactive stores bound by the renderer into selector hooks. */
   readonly hooks?: {
     readonly org?: ObservableSnapshot<OrgSnapshot>

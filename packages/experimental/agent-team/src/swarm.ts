@@ -38,7 +38,7 @@ import type {
   TeamMemberView,
   TeamTaskView,
 } from './types.ts'
-import { requiredText } from './validation.ts'
+import { requiredText, writeScope } from './validation.ts'
 
 const DEFAULT_TOKEN_BUDGET = 4_000
 const MAX_WAVE_TASKS = 32
@@ -394,23 +394,40 @@ export class TeamSwarmCoordinator {
       : requiredText(request.label, 'label', 160)
     const waveSpanId = TeamSpanId(`span-${randomUUID().slice(0, 8)}`)
 
+    // Pre-validate every task specification before any durable state transition,
+    // task creation, or worker spawn so invalid inputs never leave partial waves.
+    const preparedTasks = ordered.map((spec) => {
+      const seenDeps = new Set<string>()
+      for (const dep of spec.dependsOn ?? []) {
+        if (seenDeps.has(dep)) {
+          throw new TeamError(`duplicate blocker "${dep}"`, 'TEAM_INVALID_ARGUMENT')
+        }
+        seenDeps.add(dep)
+      }
+      const shortTitle = requiredText(conciseWaveTitle(spec), 'subject', 200)
+      const roleDescription = requiredText(spec.role, 'role', 200)
+      const packet = buildContextPacket({
+        objective: spec.objective,
+        ...spec.contextPacket,
+      })
+      const writeScopes = [...new Set((spec.writeScope ?? []).map(writeScope))]
+      return { spec, shortTitle, roleDescription, packet, writeScopes }
+    })
+
     await this.recordState(root, 'lead', 'idle', 'planning', now, `Planning ${waveLabel}`)
 
     const taskIdMap: Record<string, TeamTaskId> = {}
     const createdTasks: TeamTaskView[] = []
-    const shortTitles: string[] = []
-    for (const spec of ordered) {
-      const blockedBy = (spec.dependsOn ?? []).map(dep => taskIdMap[dep] ?? TeamTaskId(dep))
-      const shortTitle = requiredText(conciseWaveTitle(spec), 'subject', 200)
+    for (const prepared of preparedTasks) {
+      const blockedBy = (prepared.spec.dependsOn ?? []).map(dep => taskIdMap[dep] ?? TeamTaskId(dep))
       const created = await this.tasks.create(membership, {
-        subject: shortTitle,
-        description: requiredText(spec.objective, 'objective', 16_384),
+        subject: prepared.shortTitle,
+        description: prepared.packet.objective,
         blockedBy,
-        ...spec.writeScope === undefined ? {} : { writeScopes: spec.writeScope },
+        ...prepared.spec.writeScope === undefined ? {} : { writeScopes: prepared.writeScopes },
       })
-      taskIdMap[spec.id] = created.id
+      taskIdMap[prepared.spec.id] = created.id
       createdTasks.push(created)
-      shortTitles.push(shortTitle)
     }
 
     const spawnedMembers: TeamMemberView[] = []
@@ -419,13 +436,14 @@ export class TeamSwarmCoordinator {
     const finalTasks: TeamTaskView[] = []
     const sharedInsights = this.journal.state(root).insights
 
-    await this.recordState(root, 'lead', 'planning', 'executing', Date.now(), `Dispatching ${ordered.length} tasks`)
+    await this.recordState(root, 'lead', 'planning', 'executing', Date.now(), `Dispatching ${preparedTasks.length} tasks`)
 
     let workerIndex = 0
-    for (let i = 0; i < ordered.length; i++) {
-      const spec = ordered[i]
+    for (let i = 0; i < preparedTasks.length; i++) {
+      const prepared = preparedTasks[i]
       const taskView = createdTasks[i]
-      if (spec === undefined || taskView === undefined) continue
+      if (prepared === undefined || taskView === undefined) continue
+      const { spec, shortTitle, roleDescription, packet } = prepared
       if (!taskView.ready) {
         blockedTaskIds.push(taskView.id)
         finalTasks.push(taskView)
@@ -433,10 +451,6 @@ export class TeamSwarmCoordinator {
       }
 
       workerIndex += 1
-      const packet = buildContextPacket({
-        objective: spec.objective,
-        ...spec.contextPacket,
-      })
       const resolvedOrg = this.roster.resolveUnclaimedOrgResident(root, {
         ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
         name: spec.role,
@@ -498,7 +512,7 @@ export class TeamSwarmCoordinator {
         const provider = contextMode === 'fork' ? request.forkProvider : request.freshProvider
         const spawned = await this.roster.spawn(caller, {
           name: desiredName,
-          description: requiredText(spec.role, 'role', 200),
+          description: roleDescription,
           prompt: [{ type: 'text', text: promptText }],
           context: contextMode,
           provider,
@@ -528,7 +542,6 @@ export class TeamSwarmCoordinator {
       finalTasks.push(reassigned)
 
       const dispatchTime = Date.now()
-      const shortTitle = shortTitles[i] ?? taskView.subject
       const handoff: SwarmHandoffSnapshot = {
         id: TeamHandoffId(`handoff-${randomUUID().slice(0, 8)}`),
         fromAgent: 'lead',

@@ -1120,6 +1120,7 @@ export function createA2aTaskBridge(options: A2aTaskBridgeOptions): A2aTaskBridg
           if (request.message.contextId !== undefined && request.message.contextId !== existing.contextId) {
             throw new A2aProtocolError(A2A_ERROR_CODES.INVALID_PARAMS, 'message.contextId does not match task.contextId')
           }
+          const expectedFencingToken = existing.fencingToken
           if (options.bus !== undefined && existing.threadId !== undefined) {
             const draft: BusDraft = {
               to: { kind: 'agent', resident: options.targetResident },
@@ -1129,12 +1130,23 @@ export function createA2aTaskBridge(options: A2aTaskBridgeOptions): A2aTaskBridg
             }
             await options.bus.send({ kind: 'human', principal: principal.principalId }, draft)
           }
+          // Re-check terminal state and fencing token after awaiting delivery so a cancel
+          // arriving mid-await prevents post-cancel history appends, events, and dispatch.
+          if (A2A_TERMINAL_TASK_STATES.has(existing.status.state) || existing.fencingToken !== expectedFencingToken) {
+            throw new A2aProtocolError(
+              A2A_ERROR_CODES.TASK_NOT_CANCELABLE,
+              `Task '${existing.id}' is already in terminal state '${existing.status.state}'`,
+            )
+          }
           existing.history.push(request.message)
           dedupeMessageToTask.set(dedupeKey, existing.id)
           if (callOptions?.onEvent !== undefined) existing.listeners.add(callOptions.onEvent)
           try {
             callOptions?.onEvent?.({ task: cloneTask(existing, request.configuration?.historyLength) })
-            if (options.onDispatch !== undefined && !disposed) {
+            if (options.onDispatch !== undefined
+              && !disposed
+              && !A2A_TERMINAL_TASK_STATES.has(existing.status.state)
+              && existing.fencingToken === expectedFencingToken) {
               await options.onDispatch({
                 spaceId: principal.spaceId,
                 taskId: existing.id,
@@ -1188,7 +1200,10 @@ export function createA2aTaskBridge(options: A2aTaskBridgeOptions): A2aTaskBridg
         if (callOptions?.onEvent !== undefined) record.listeners.add(callOptions.onEvent)
         try {
           callOptions?.onEvent?.({ task: cloneTask(record, request.configuration?.historyLength) })
-          if (options.onDispatch !== undefined && !disposed) {
+          if (options.onDispatch !== undefined
+            && !disposed
+            && !A2A_TERMINAL_TASK_STATES.has(record.status.state)
+            && record.fencingToken === fencingToken) {
             await options.onDispatch({
               spaceId: principal.spaceId,
               taskId,

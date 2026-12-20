@@ -19,19 +19,21 @@ import { MenuSurface, useDismissOnOutsidePointer } from '@moonweaveai/orsus-clie
 import type { NS, TeamKey } from '../locales.ts'
 import type { SwarmTimelineState } from '../swarm-timeline-store.ts'
 import { useVirtualWindow } from '../virtual-window.ts'
-import type {
-  HarnessFleetActions,
-  HarnessFleetCollaborationMode,
-  HarnessFleetDescriptor,
-  HarnessFleetDiffFile,
-  HarnessFleetDiffSummary,
-  HarnessFleetFamily,
-  HarnessFleetFanOutGroup,
-  HarnessFleetHealth,
-  HarnessFleetRunRecord,
-  HarnessFleetRunStatus,
-  HarnessFleetState,
-  HarnessFleetWorkspaceOption,
+import {
+  isWritableFleetActions,
+  type HarnessFleetActions,
+  type HarnessFleetCollaborationMode,
+  type HarnessFleetDescriptor,
+  type HarnessFleetDiffFile,
+  type HarnessFleetDiffSummary,
+  type HarnessFleetFamily,
+  type HarnessFleetFanOutGroup,
+  type HarnessFleetHealth,
+  type HarnessFleetReadActions,
+  type HarnessFleetRunRecord,
+  type HarnessFleetRunStatus,
+  type HarnessFleetState,
+  type HarnessFleetWorkspaceOption,
 } from '../harness-fleet-store.ts'
 import css from '../SwarmWorkbench.module.css'
 
@@ -39,8 +41,8 @@ import css from '../SwarmWorkbench.module.css'
 export interface HarnessFleetViewProps {
   /** Live Harness Fleet snapshot from `harnessFleet` RPC store. */
   readonly state: HarnessFleetState
-  /** Interactive RPC action suite for probing, dispatching, steering, diffing, and merging. */
-  readonly actions?: HarnessFleetActions | undefined
+  /** Read-only (`refresh`, `loadRunDiff`) or full writable RPC actions for the Harness Fleet Console. */
+  readonly actions?: HarnessFleetReadActions | HarnessFleetActions | undefined
   /** Optional global Swarm timeline state used to surface historical harness runs when scrubbing. */
   readonly timeline?: SwarmTimelineState | undefined
   /** Optional callback opening the durable Orsus Session backing a workspace run. */
@@ -606,6 +608,7 @@ function WorkspaceRunCard({
 }
 
 function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOnly = false, t }: HarnessFleetViewProps) {
+  const writeActions = !readOnly && isWritableFleetActions(actions) ? actions : undefined
   const [intent, setIntent] = useState<HarnessFleetCollaborationMode>('auto')
   const [prompt, setPrompt] = useState('')
   const [selectedEngine, setSelectedEngine] = useState<string>('auto')
@@ -739,7 +742,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
   const submitLauncher = async (event?: FormEvent): Promise<void> => {
     event?.preventDefault()
     const trimmedPrompt = prompt.trim()
-    if (trimmedPrompt.length === 0 || actions === undefined) return
+    if (trimmedPrompt.length === 0 || writeActions === undefined) return
     const targetCwd = activeWorkspace?.cwd ?? (selectedCwd.trim().length > 0 && selectedCwd !== '/' ? selectedCwd.trim() : undefined)
     const canIsolate = activeWorkspace?.isGitRepo !== false
 
@@ -751,7 +754,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
       }
       const pair = orderedIds.slice(0, 2)
       if (pair.length >= 2) {
-        const createdGroup = await actions.fanOutRuns({
+        const createdGroup = await writeActions.fanOutRuns({
           prompt: trimmedPrompt,
           harnessIds: pair,
           isolateWorktree: canIsolate,
@@ -761,7 +764,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
         if (createdGroup !== undefined) setPrompt('')
         return
       }
-      const solo = await actions.dispatchRun({
+      const solo = await writeActions.dispatchRun({
         prompt: trimmedPrompt,
         ...(pair[0] === undefined ? {} : { preferredHarness: pair[0] }),
         isolateWorktree: canIsolate,
@@ -776,7 +779,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
       const contrasting = selectedEngine !== 'auto'
         ? selectedEngine
         : (readyEngines.find(engine => engine.id !== 'orsus')?.id ?? readyEngines[0]?.id)
-      const created = await actions.dispatchRun({
+      const created = await writeActions.dispatchRun({
         prompt: trimmedPrompt,
         ...(contrasting === undefined ? {} : { preferredHarness: contrasting }),
         isolateWorktree: false,
@@ -788,7 +791,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
       return
     }
 
-    const created = await actions.dispatchRun({
+    const created = await writeActions.dispatchRun({
       prompt: trimmedPrompt,
       ...(selectedEngine === 'auto' ? {} : { preferredHarness: selectedEngine }),
       isolateWorktree: canIsolate,
@@ -807,7 +810,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
 
   const handleRegisterCustom = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    if (actions === undefined || savingCustom) return
+    if (writeActions === undefined || savingCustom) return
     const id = customId.trim().toLowerCase()
     const displayName = customName.trim()
     const command = customCommand.trim()
@@ -820,7 +823,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
     const parsedSlots = Number.parseInt(customMaxSlots, 10)
     setSavingCustom(true)
     try {
-      const ok = await actions.registerCustomHarness({
+      const ok = await writeActions.registerCustomHarness({
         id,
         displayName,
         protocol: customProtocol,
@@ -1085,7 +1088,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
               <button
                 type="submit"
                 className={`${css.btn} ${css.btnPrimary}`}
-                disabled={!state.connected || state.dispatching || prompt.trim().length === 0 || actions === undefined}
+                disabled={!state.connected || state.dispatching || prompt.trim().length === 0 || writeActions === undefined}
                 data-dispatch-submit="true"
               >
                 {state.dispatching ? t('harness.dispatch.submitting') : t(intentSubmitKey(intent))}
@@ -1120,18 +1123,18 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                         <button
                           type="button"
                           className={`${css.btn} ${css.btnPrimary}`}
-                          disabled={actions?.resolveFleetApproval === undefined}
+                          disabled={writeActions?.resolveFleetApproval === undefined}
                           data-approval-allow={approval.approvalId}
-                          onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'allow') }}
+                          onClick={() => { void writeActions?.resolveFleetApproval?.(approval.approvalId, 'allow') }}
                         >
                           {t('harness.approvals.allow')}
                         </button>
                         <button
                           type="button"
                           className={css.btnQuiet}
-                          disabled={actions?.resolveFleetApproval === undefined}
+                          disabled={writeActions?.resolveFleetApproval === undefined}
                           data-approval-deny={approval.approvalId}
-                          onClick={() => { void actions?.resolveFleetApproval?.(approval.approvalId, 'deny') }}
+                          onClick={() => { void writeActions?.resolveFleetApproval?.(approval.approvalId, 'deny') }}
                         >
                           {t('harness.approvals.deny')}
                         </button>
@@ -1161,9 +1164,9 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                 <button
                   type="button"
                   className={css.btn}
-                  disabled={!state.connected || state.probing || actions === undefined}
+                  disabled={!state.connected || state.probing || writeActions === undefined}
                   data-harness-reprobe-all="true"
-                  onClick={() => { void actions?.probeHarnesses() }}
+                  onClick={() => { void writeActions?.probeHarnesses() }}
                 >
                   {state.probing ? t('harness.probing') : t('harness.reprobeAll')}
                 </button>
@@ -1319,9 +1322,9 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                     <button
                       type="button"
                       className={css.btnQuiet}
-                      disabled={!state.connected || state.probing || actions === undefined}
+                      disabled={!state.connected || state.probing || writeActions === undefined}
                       data-harness-probe={harness.id}
-                      onClick={() => { void actions?.probeHarnesses(harness.id) }}
+                      onClick={() => { void writeActions?.probeHarnesses(harness.id) }}
                     >
                       {t('harness.reprobeOne')}
                     </button>
@@ -1329,9 +1332,9 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                       <button
                         type="button"
                         className={css.btnQuiet}
-                        disabled={!state.connected || actions === undefined}
+                        disabled={!state.connected || writeActions === undefined}
                         data-harness-remove={harness.id}
-                        onClick={() => { void actions?.removeCustomHarness(harness.id) }}
+                        onClick={() => { void writeActions?.removeCustomHarness(harness.id) }}
                       >
                         {t('harness.removeCustom')}
                       </button>
@@ -1370,7 +1373,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                             const isWinner = group.winnerRunId === run.runId
                             const canAccept = group.status !== 'accepted'
                               && group.status !== 'cancelled'
-                              && actions !== undefined
+                              && writeActions !== undefined
                               && (run.status === 'completed' || run.status === 'running')
                             const engineName = harnessById.get(run.harnessId)?.displayName ?? run.harnessId
                             return (
@@ -1382,13 +1385,13 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                                 diff={state.diffsByRunId[run.runId] ?? run.diff}
                                 selectedForSplit={selectedSplitRunId === run.runId}
                                 onSelectChanges={() => { openChangesSplit(run.runId) }}
-                                actions={actions}
+                                actions={writeActions}
                                 onOpenSession={onOpenSession}
                                 t={t}
                                 winnerBadge={isWinner}
                                 canAcceptWinner={canAccept}
                                 acceptingWinner={state.acceptingFanOutId === group.fanOutId}
-                                onAcceptWinner={() => { void actions?.acceptFanOutWinner(group.fanOutId, run.runId) }}
+                                onAcceptWinner={() => { void writeActions?.acceptFanOutWinner(group.fanOutId, run.runId) }}
                                 readOnly={readOnly}
                               />
                             )
@@ -1432,7 +1435,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
                         diff={state.diffsByRunId[run.runId] ?? run.diff}
                         selectedForSplit={selectedSplitRunId === run.runId}
                         onSelectChanges={() => { openChangesSplit(run.runId) }}
-                        actions={actions}
+                        actions={writeActions}
                         onOpenSession={onOpenSession}
                         t={t}
                         busyWorktree={state.busyWorktreeRunId === run.runId}
@@ -1453,7 +1456,7 @@ function HarnessFleetViewInner({ state, actions, timeline, onOpenSession, readOn
             workspaceLabel={runWorkspaceDisplay(splitRun, state.workspaces, t('harness.launcher.defaultWorkspace'))}
             diff={state.diffsByRunId[splitRun.runId] ?? splitRun.diff}
             loadingDiff={state.loadingDiffRunIds.includes(splitRun.runId)}
-            actions={actions}
+            actions={writeActions}
             onOpenSession={onOpenSession}
             onClose={() => { setSelectedSplitRunId(null) }}
             readOnly={readOnly}

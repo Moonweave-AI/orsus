@@ -678,7 +678,7 @@ export class TeamRoster {
         const loaded = await readPersistedSession(this.ctx.sessionPersistence, member.id, signal)
         const suffix = loaded.events.slice(loaded.inheritedEventCount)
         const descriptor = foldSubagentDescriptor(suffix)
-        const acceptedInitialPrompt = messageAccepted(suffix, message => message.source.kind === 'user')
+        const acceptedInitialPrompt = messageAccepted(suffix, message => isTeamInitialPrompt(message, root.id))
         if (loaded.header.parentSession === root.id
           && descriptor?.mode === 'continuable'
           && descriptor.provider === member.provider
@@ -764,6 +764,17 @@ export class TeamRoster {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     return foldSubagentDescriptor(agent.session.snapshotEvents(agent.session.inheritedEventCount)) !== undefined
   }
+}
+
+/** Whether a durable message is the Team Lead's initial activation prompt (or a legacy user-originated prompt). */
+function isTeamInitialPrompt(
+  message: { readonly source: { readonly kind: string; readonly form?: string; readonly senderSessionId?: string } },
+  rootId: SessionId,
+): boolean {
+  if (message.source.kind === 'user') return true
+  return message.source.kind === 'agent-message'
+    && message.source.form === 'relay'
+    && message.source.senderSessionId === rootId
 }
 
 /** Turn availability is independent of whether the Agent is loaded. */

@@ -668,7 +668,7 @@ To message another teammate, use send_message({ target: "<teammate name>", messa
               title: { type: 'string', description: 'Optional concise task and trace span title (<= 36 characters).' },
               resident_id: { type: 'string', description: 'Optional canonical Org Resident agent id to bind this task worker to.' },
               display_name: { type: 'string', description: 'Optional human-facing display name for this task worker.' },
-              objective: { type: 'string', required: true, description: 'Concrete subtask objective.' },
+              objective: { type: 'string', required: true, description: 'Concrete subtask objective (maximum 2048 characters).' },
               depends_on: { type: 'array', items: { type: 'string' }, description: 'Wave-local ids or existing task ids that must complete first.' },
               write_scope: { type: 'array', items: { type: 'string' }, description: 'Advisory workspace-relative paths this subtask owns.' },
               context: { type: 'string', enum: ['fresh', 'fork'], description: 'Worker context isolation mode. Defaults to fresh.' },

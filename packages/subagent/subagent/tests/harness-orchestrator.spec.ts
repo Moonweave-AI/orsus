@@ -823,4 +823,36 @@ describe('HarnessScheduler concurrency, failover, worktree fan-out, winner merge
     expect(restored.some(r => r.runId === settledGit.runId && r.worktreeResolution === 'accepted')).toBe(true)
     expect(restored.some(r => r.runId === settledNonGit.runId && r.sessionId === `durable-ses-${nonGitRun.runId}`)).toBe(true)
   })
+
+  it('rejects mutating RPCs with harnessFleet/forbidden when HarnessFleetController is mounted readOnly', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(HarnessRegistry, { probeDeps: makeProbeDeps() })
+    await ctx.plugin(HarnessScheduler, { defaultCwd: '/repo' })
+    await ctx.plugin(HarnessFleetController, { readOnly: true })
+    const signal = new AbortController().signal
+
+    await expect(ctx.harnessFleet.listHarnesses(signal)).resolves.toBeInstanceOf(Array)
+    await expect(ctx.harnessFleet.listRuns(signal)).resolves.toMatchObject({ runs: [] })
+    await expect(ctx.harnessFleet.listPendingApprovals(signal)).resolves.toEqual([])
+
+    const dispatchSpy = vi.spyOn(ctx.harnessScheduler, 'dispatch')
+    const cancelSpy = vi.spyOn(ctx.harnessScheduler, 'cancelRun')
+    const probeSpy = vi.spyOn(ctx.harnessRegistry, 'probeAll')
+    const approvalSpy = vi.spyOn(ctx.harnessScheduler, 'resolveFleetApproval')
+
+    await expect(ctx.harnessFleet.dispatchRun({ prompt: 'blocked' }, signal))
+      .rejects.toMatchObject({ code: 'harnessFleet/forbidden' })
+    await expect(ctx.harnessFleet.cancelRun('run-1', signal))
+      .rejects.toMatchObject({ code: 'harnessFleet/forbidden' })
+    await expect(ctx.harnessFleet.probeHarnesses({}, signal))
+      .rejects.toMatchObject({ code: 'harnessFleet/forbidden' })
+    await expect(ctx.harnessFleet.resolveFleetApproval('appr-1', 'allow', signal))
+      .rejects.toMatchObject({ code: 'harnessFleet/forbidden' })
+
+    expect(dispatchSpy).not.toHaveBeenCalled()
+    expect(cancelSpy).not.toHaveBeenCalled()
+    expect(probeSpy).not.toHaveBeenCalled()
+    expect(approvalSpy).not.toHaveBeenCalled()
+  })
 })

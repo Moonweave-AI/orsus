@@ -43,6 +43,7 @@ declare module '@moonweaveai/cordis' {
 declare module '@moonweaveai/orsus-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'harnessFleet/unavailable': Record<string, never>
+    'harnessFleet/forbidden': Record<string, never>
     'harnessFleet/not-found': Record<string, never>
     'harnessFleet/bad-request': Record<string, never>
     'harnessFleet/probe-failed': Record<string, never>
@@ -91,18 +92,28 @@ function rethrowAsRemoteError(error: unknown, fallbackCode: HarnessFleetErrorCod
   throw new RemoteError(fallbackCode, message, {}, { cause: error })
 }
 
+/** Configuration options for {@link HarnessFleetController}. */
+export interface HarnessFleetControllerConfig {
+  /** Refuse all mutating RPC methods while keeping read and stream queries available. */
+  readonly readOnly?: boolean | undefined
+}
+
 /**
  * Host Remote controller for the Orca-style Harness Fleet Console.
  * Delegates all state mutations and queries to `ctx.harnessRegistry` and
  * `ctx.harnessScheduler`, returning JSON-safe wire views over Typert.
  */
 export class HarnessFleetController extends TypertRemoteService {
+  private readonly readOnly: boolean
+
   /**
    * Register the `harnessFleet` Remote namespace on the owning Host context.
    * @param ctx - Host Cordis context carrying `harnessRegistry` and `harnessScheduler`.
+   * @param config - Optional controller policy; `readOnly: true` rejects every mutating RPC.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config: HarnessFleetControllerConfig = {}) {
     super(ctx, 'harnessFleet', { namespace: 'harnessFleet' })
+    this.readOnly = config.readOnly === true
   }
 
   /**
@@ -129,6 +140,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<readonly HarnessDescriptor[]> {
     signal.throwIfAborted()
+    this.assertWritable('probeHarnesses')
     const registry = this.requireRegistry()
     const options = request.force === undefined ? {} : { force: request.force }
     try {
@@ -155,6 +167,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessDescriptor> {
     signal.throwIfAborted()
+    this.assertWritable('registerCustomHarness')
     try {
       return await this.requireRegistry().registerCustomHarness(spec, signal)
     } catch (error: unknown) {
@@ -175,6 +188,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessRemoveResult> {
     signal.throwIfAborted()
+    this.assertWritable('removeCustomHarness')
     try {
       const removed = await this.requireRegistry().unregisterCustomHarness(id)
       return { removed }
@@ -204,13 +218,14 @@ export class HarnessFleetController extends TypertRemoteService {
    * @returns Created run snapshot.
    */
   @Remote
-  dispatchRun(
+  async dispatchRun(
     request: HarnessDispatchRequest,
     signal: AbortSignal,
   ): Promise<HarnessRunRecord> {
     signal.throwIfAborted()
+    this.assertWritable('dispatchRun')
     try {
-      return Promise.resolve(this.requireScheduler().dispatch(request))
+      return await Promise.resolve(this.requireScheduler().dispatch(request))
     } catch (error: unknown) {
       rethrowAsRemoteError(error, 'harnessFleet/dispatch-failed')
     }
@@ -224,13 +239,14 @@ export class HarnessFleetController extends TypertRemoteService {
    * @returns Created fan-out comparison group.
    */
   @Remote
-  fanOutRuns(
+  async fanOutRuns(
     request: HarnessFanOutRequest,
     signal: AbortSignal,
   ): Promise<HarnessFanOutGroup> {
     signal.throwIfAborted()
+    this.assertWritable('fanOutRuns')
     try {
-      return Promise.resolve(this.requireScheduler().fanOut(request))
+      return await Promise.resolve(this.requireScheduler().fanOut(request))
     } catch (error: unknown) {
       rethrowAsRemoteError(error, 'harnessFleet/fanout-failed')
     }
@@ -250,6 +266,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessSteerResult> {
     signal.throwIfAborted()
+    this.assertWritable('steerRun')
     try {
       const accepted = await this.requireScheduler().steerRun(runId, message)
       return { accepted }
@@ -271,6 +288,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessPauseResult> {
     signal.throwIfAborted()
+    this.assertWritable('pauseRun')
     try {
       const paused = await this.requireScheduler().pauseRun(runId)
       return { paused }
@@ -292,6 +310,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessPauseResult> {
     signal.throwIfAborted()
+    this.assertWritable('resumeRun')
     try {
       const resumed = await this.requireScheduler().resumeRun(runId)
       return { paused: !resumed }
@@ -313,6 +332,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessCancelResult> {
     signal.throwIfAborted()
+    this.assertWritable('cancelRun')
     try {
       const cancelled = await this.requireScheduler().cancelRun(runId)
       return { cancelled }
@@ -357,6 +377,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessAcceptWinnerResult> {
     signal.throwIfAborted()
+    this.assertWritable('acceptFanOutWinner')
     try {
       return await this.requireScheduler().acceptWinner(fanOutId, runId, signal)
     } catch (error: unknown) {
@@ -378,6 +399,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessRunWorktreeActionResult> {
     signal.throwIfAborted()
+    this.assertWritable('acceptRunWorktree')
     try {
       return await this.requireScheduler().acceptRunWorktree(runId, signal)
     } catch (error: unknown) {
@@ -398,6 +420,7 @@ export class HarnessFleetController extends TypertRemoteService {
     signal: AbortSignal,
   ): Promise<HarnessRunWorktreeActionResult> {
     signal.throwIfAborted()
+    this.assertWritable('discardRunWorktree')
     try {
       return await this.requireScheduler().discardRunWorktree(runId, signal)
     } catch (error: unknown) {
@@ -425,15 +448,16 @@ export class HarnessFleetController extends TypertRemoteService {
    * @returns Whether the pending approval was found and resolved.
    */
   @Remote
-  resolveFleetApproval(
+  async resolveFleetApproval(
     approvalId: string,
     decision: HarnessApprovalDecision,
     signal: AbortSignal,
   ): Promise<HarnessResolveApprovalResult> {
     signal.throwIfAborted()
+    this.assertWritable('resolveFleetApproval')
     try {
       const resolved = this.requireScheduler().resolveFleetApproval(approvalId, decision)
-      return Promise.resolve({ resolved })
+      return await Promise.resolve({ resolved })
     } catch (error: unknown) {
       rethrowAsRemoteError(error, 'harnessFleet/approval-failed')
     }
@@ -500,6 +524,16 @@ export class HarnessFleetController extends TypertRemoteService {
       signal.removeEventListener('abort', onAbort)
       stopEvents()
       stopApprovals()
+    }
+  }
+
+  private assertWritable(operation: string): void {
+    if (this.readOnly) {
+      throw new RemoteError(
+        'harnessFleet/forbidden',
+        `Harness Fleet controller is read-only; "${operation}" is not permitted`,
+        {},
+      )
     }
   }
 

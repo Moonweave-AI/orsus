@@ -932,4 +932,64 @@ describe('A04 local peer HTTP interop, auth/tenant isolation, bus bridge, and fe
     expect(bridge.transitionStatus('space-a', taskId, 'TASK_STATE_WORKING')).toBe(false)
     expect(subSpy).not.toHaveBeenCalled()
   })
+
+  it('suppresses post-cancel continuation history, events, and onDispatch when canceled mid-await', async () => {
+    const principal: A2aAuthPrincipal = { principalId: 'user-a', spaceId: 'space-a' }
+    const fakeBus = makeFakeBus()
+    let releaseSend!: () => void
+    let enteredSend!: () => void
+    const sendStarted = new Promise<void>((resolve) => { enteredSend = resolve })
+    const sendGate = new Promise<void>((resolve) => { releaseSend = resolve })
+    let blockNextSend = false
+    const wrappedBus: typeof fakeBus.bus = {
+      ...fakeBus.bus,
+      send: async (...args) => {
+        if (blockNextSend) {
+          blockNextSend = false
+          enteredSend()
+          await sendGate
+        }
+        return await fakeBus.bus.send(...args)
+      },
+    }
+    const onDispatch = vi.fn((event: { spaceId: string; taskId: string; fencingToken: string; bridge: A2aTaskBridge }) => {
+      event.bridge.transitionStatus(event.spaceId, event.taskId, 'TASK_STATE_WORKING', { fencingToken: event.fencingToken })
+    })
+    const bridge = createA2aTaskBridge({
+      bus: wrappedBus,
+      targetResident: TARGET_RESIDENT,
+      onDispatch,
+    })
+    activeBridges.push(bridge)
+
+    const initial = await bridge.sendMessage(principal, {
+      message: { messageId: 'm-init', role: 'ROLE_USER', parts: [{ text: 'start task' }] },
+    })
+    expect(initial.status.state).toBe('TASK_STATE_WORKING')
+    expect(onDispatch).toHaveBeenCalledTimes(1)
+
+    blockNextSend = true
+    const onEvent = vi.fn()
+    const continuation = bridge.sendMessage(principal, {
+      message: {
+        messageId: 'm-cont',
+        taskId: initial.id,
+        contextId: initial.contextId,
+        role: 'ROLE_USER',
+        parts: [{ text: 'continue after cancel' }],
+      },
+    }, { onEvent })
+
+    await sendStarted
+    const canceled = bridge.cancelTask(principal, initial.id)
+    expect(canceled.status.state).toBe('TASK_STATE_CANCELED')
+    releaseSend()
+
+    await expect(continuation).rejects.toMatchObject({ code: A2A_ERROR_CODES.TASK_NOT_CANCELABLE })
+    expect(onDispatch).toHaveBeenCalledTimes(1)
+    expect(onEvent).not.toHaveBeenCalled()
+    const after = bridge.getTask(principal, initial.id)
+    expect(after.status.state).toBe('TASK_STATE_CANCELED')
+    expect(after.history.map(m => m.messageId)).toEqual(['m-init'])
+  })
 })

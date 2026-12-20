@@ -840,4 +840,25 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
     expect(spawned.member.residentId).toBe('res-domain-spec')
     await vi.waitFor(() => { expect(ctx.agents.get(spawned.member.id)).toBeUndefined() }, { timeout: 5_000 })
   })
+
+  it('rejects a wave with an invalid 2049-character later task objective without creating partial tasks, workers, or handoffs', async () => {
+    const { ctx, lead } = await setup([textResponse('should never run')])
+    await expect(ctx.agentTeams.dispatchWave(lead, {
+      label: 'Atomic Wave Validation',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'alpha-worker', title: 'Valid task', objective: 'Do valid work' },
+        { id: 't2', role: 'beta-worker', title: 'Too long', objective: 'x'.repeat(2_049) },
+      ],
+    })).rejects.toMatchObject({ code: 'TEAM_INVALID_ARGUMENT' })
+
+    const projection = ctx.sessionProjections.snapshot(lead.session).values.agentTeam!
+    expect(projection.tasks).toEqual([])
+    expect(projection.members).toHaveLength(1)
+    expect(projection.handoffs ?? []).toEqual([])
+    expect(projection.waves ?? []).toEqual([])
+    expect(projection.spans ?? []).toEqual([])
+  })
 })

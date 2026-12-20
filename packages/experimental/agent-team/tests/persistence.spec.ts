@@ -312,6 +312,54 @@ for (const backend of backends) {
       await second.dispose()
     })
 
+    it('reconciles a provisioning child with a Team relay initial prompt and rejects a foreign sender', {
+      timeout: PERSISTENCE_TEST_TIMEOUT_MS,
+    }, async () => {
+      const storageRoot = mkdtempSync(join(tmpdir(), `dsh-team-relay-${backend.name.toLowerCase()}-`))
+      roots.push(storageRoot)
+      const rootId = SessionId(`${backend.name.toLowerCase()}-relay-root`)
+      const validChildId = SessionId(`${backend.name.toLowerCase()}-relay-valid-child`)
+      const foreignChildId = SessionId(`${backend.name.toLowerCase()}-relay-foreign-child`)
+      const first = await stack(backend, storageRoot, [])
+      const root = await first.ctx.agentLoop.create(rootId, { provider: 'mock', model: 'mock' })
+      await Promise.resolve()
+      await Promise.resolve()
+      root.session.append('team/member', {
+        version: 2,
+        teamId: TeamId(root.id),
+        member: provisioning(validChildId, 'relay-worker'),
+      })
+      root.session.append('team/member', {
+        version: 2,
+        teamId: TeamId(root.id),
+        member: provisioning(foreignChildId, 'foreign-worker'),
+      })
+      await persistedChild(first.ctx, rootId, validChildId, createUserMessage({
+        content: [{ type: 'text', text: 'relay prompt from lead' }],
+        source: { kind: 'agent-message', form: 'relay', senderSessionId: rootId },
+      }))
+      await persistedChild(first.ctx, rootId, foreignChildId, createUserMessage({
+        content: [{ type: 'text', text: 'relay prompt from stranger' }],
+        source: { kind: 'agent-message', form: 'relay', senderSessionId: SessionId('foreign-lead') },
+      }))
+      await first.ctx.sessions.flush(root.session)
+      await first.dispose()
+
+      const second = await stack(backend, storageRoot, [])
+      const rootHandle = await second.ctx.agents.resume({
+        resumeSessionId: rootId,
+        agentOptions: { provider: 'mock', model: 'mock' },
+      })
+      await vi.waitFor(() => {
+        const members = durable(rootHandle.agent).members
+        expect(members.find(m => m.id === validChildId)?.phase).toBe('active')
+        expect(members.find(m => m.id === foreignChildId)?.phase).toBe('failed')
+      })
+
+      await rootHandle.dispose()
+      await second.dispose()
+    })
+
     it('keeps historical queued mail readable without delivering it after restart', {
       timeout: PERSISTENCE_TEST_TIMEOUT_MS,
     }, async () => {

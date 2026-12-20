@@ -296,9 +296,22 @@ type RemoteEnvelope<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: { readonly message?: string | undefined } }
 
-/** Structural client face for the Host `harnessFleet` Typert remote namespace. */
-export interface HarnessFleetRemoteClient {
+/** Structural read-only client face for the Host `harnessFleet` Typert remote namespace. */
+export interface HarnessFleetReadRemoteClient {
   listHarnesses(signal?: AbortSignal): Promise<RemoteEnvelope<readonly HarnessFleetDescriptor[]>>
+  listRuns(signal?: AbortSignal): Promise<RemoteEnvelope<HarnessFleetWireSnapshot>>
+  getRunDiff(
+    runId: string,
+    signal?: AbortSignal,
+  ): Promise<RemoteEnvelope<HarnessFleetDiffSummary>>
+  listPendingApprovals?(
+    signal?: AbortSignal,
+  ): Promise<RemoteEnvelope<readonly HarnessFleetPendingApproval[]>>
+  watchFleet?(signal?: AbortSignal): AsyncIterable<HarnessFleetStreamEvent | { readonly ok: true; readonly value: HarnessFleetStreamEvent }>
+}
+
+/** Structural client face for the Host `harnessFleet` Typert remote namespace. */
+export interface HarnessFleetRemoteClient extends HarnessFleetReadRemoteClient {
   probeHarnesses(
     request: { readonly harnessId?: string | undefined; readonly force?: boolean | undefined },
     signal?: AbortSignal,
@@ -311,7 +324,6 @@ export interface HarnessFleetRemoteClient {
     id: string,
     signal?: AbortSignal,
   ): Promise<RemoteEnvelope<{ readonly removed: boolean }>>
-  listRuns(signal?: AbortSignal): Promise<RemoteEnvelope<HarnessFleetWireSnapshot>>
   dispatchRun(
     request: HarnessFleetDispatchInput,
     signal?: AbortSignal,
@@ -337,10 +349,6 @@ export interface HarnessFleetRemoteClient {
     runId: string,
     signal?: AbortSignal,
   ): Promise<RemoteEnvelope<{ readonly cancelled: boolean }>>
-  getRunDiff(
-    runId: string,
-    signal?: AbortSignal,
-  ): Promise<RemoteEnvelope<HarnessFleetDiffSummary>>
   acceptFanOutWinner(
     fanOutId: string,
     runId: string,
@@ -354,15 +362,11 @@ export interface HarnessFleetRemoteClient {
     runId: string,
     signal?: AbortSignal,
   ): Promise<RemoteEnvelope<HarnessFleetWorktreeActionResult>>
-  listPendingApprovals?(
-    signal?: AbortSignal,
-  ): Promise<RemoteEnvelope<readonly HarnessFleetPendingApproval[]>>
   resolveFleetApproval?(
     approvalId: string,
     decision: HarnessFleetApprovalDecision,
     signal?: AbortSignal,
   ): Promise<RemoteEnvelope<{ readonly resolved: boolean }>>
-  watchFleet?(signal?: AbortSignal): AsyncIterable<HarnessFleetStreamEvent | { readonly ok: true; readonly value: HarnessFleetStreamEvent }>
 }
 
 /** Reactive client state consumed by {@link HarnessFleetView}. */
@@ -385,9 +389,14 @@ export interface HarnessFleetState {
   readonly busyWorktreeRunId: string | null
 }
 
-/** Interactive actions bound to the Harness Fleet Console UI. */
-export interface HarnessFleetActions {
+/** Read-only actions exposed to the U10 Agent Cluster monitor surface. */
+export interface HarnessFleetReadActions {
   readonly refresh: () => Promise<void>
+  readonly loadRunDiff: (runId: string) => Promise<HarnessFleetDiffSummary | undefined>
+}
+
+/** Interactive actions bound to the writable Harness Fleet Console UI. */
+export interface HarnessFleetActions extends HarnessFleetReadActions {
   readonly probeHarnesses: (harnessId?: string) => Promise<void>
   readonly registerCustomHarness: (spec: HarnessFleetCustomSpec) => Promise<boolean>
   readonly removeCustomHarness: (id: string) => Promise<boolean>
@@ -397,16 +406,47 @@ export interface HarnessFleetActions {
   readonly pauseRun: (runId: string) => Promise<boolean>
   readonly resumeRun: (runId: string) => Promise<boolean>
   readonly cancelRun: (runId: string) => Promise<boolean>
-  readonly loadRunDiff: (runId: string) => Promise<HarnessFleetDiffSummary | undefined>
   readonly acceptFanOutWinner: (fanOutId: string, runId: string) => Promise<HarnessFleetAcceptWinnerResult | undefined>
   readonly acceptRunWorktree?: (runId: string) => Promise<HarnessFleetWorktreeActionResult | undefined>
   readonly discardRunWorktree?: (runId: string) => Promise<HarnessFleetWorktreeActionResult | undefined>
   readonly resolveFleetApproval?: (approvalId: string, decision: HarnessFleetApprovalDecision) => Promise<boolean>
 }
 
+/** Reactive store + read-only actions returned by {@link createHarnessFleetMonitor}. */
+export interface HarnessFleetMonitorController extends HarnessFleetReadActions {
+  readonly store: SnapshotStore<HarnessFleetState>
+}
+
 /** Reactive store + interactive actions returned by {@link createHarnessFleetController}. */
 export interface HarnessFleetController extends HarnessFleetActions {
   readonly store: SnapshotStore<HarnessFleetState>
+}
+
+/**
+ * Narrow a fleet action bundle to the writable interface when mutating callbacks exist.
+ * @param actions - Optional read-only or writable fleet action object.
+ * @returns Whether the object carries writable fleet controls.
+ */
+export function isWritableFleetActions(
+  actions: HarnessFleetReadActions | HarnessFleetActions | undefined,
+): actions is HarnessFleetActions {
+  return actions !== undefined
+    && 'cancelRun' in actions
+    && typeof actions.cancelRun === 'function'
+    && 'dispatchRun' in actions
+    && typeof actions.dispatchRun === 'function'
+}
+
+/**
+ * Project any fleet action bundle to a frozen read-only surface containing only `refresh` and `loadRunDiff`.
+ * @param actions - Source read-only or writable fleet action object.
+ * @returns Frozen object without mutating methods.
+ */
+export function toReadOnlyFleetActions(actions: HarnessFleetReadActions): HarnessFleetReadActions {
+  return Object.freeze({
+    refresh: actions.refresh,
+    loadRunDiff: actions.loadRunDiff,
+  })
 }
 
 const DEFAULT_FALLBACK_HARNESSES: readonly HarnessFleetDescriptor[] = [
@@ -605,23 +645,23 @@ interface DuckRemoteContainer {
   readonly harnessFleet?: HarnessFleetRemoteClient | undefined
 }
 
-/**
- * Create a reactive Harness Fleet browser controller wired optionally to
- * `ctx.remote.harnessFleet` (or an injected client in tests).
- * @param ctx - Client Cordis context.
- * @param explicitClient - Optional test or direct remote client override.
- * @returns Reactive store and RPC action suite for the Harness Fleet Console UI.
- */
-export function createHarnessFleetController(
+interface HarnessFleetReadCore<TClient extends HarnessFleetReadRemoteClient> {
+  readonly store: SnapshotStore<HarnessFleetState>
+  readonly refresh: () => Promise<void>
+  readonly loadRunDiff: (runId: string) => Promise<HarnessFleetDiffSummary | undefined>
+  readonly getClient: () => TClient | null
+}
+
+function createHarnessFleetReadCore<TClient extends HarnessFleetReadRemoteClient>(
   ctx: ClientContext,
-  explicitClient?: HarnessFleetRemoteClient,
-): HarnessFleetController {
+  explicitClient?: TClient,
+): HarnessFleetReadCore<TClient> {
   const store = createSnapshotStore<HarnessFleetState>(
     explicitClient === undefined
       ? EMPTY_HARNESS_FLEET_STATE
       : { ...EMPTY_HARNESS_FLEET_STATE, connected: true },
   )
-  let activeClient: HarnessFleetRemoteClient | null = explicitClient ?? null
+  let activeClient: TClient | null = explicitClient ?? null
   let pollTimer: ReturnType<typeof setInterval> | undefined
   let streamAbort: AbortController | undefined
   let streamActive = false
@@ -664,7 +704,7 @@ export function createHarnessFleetController(
     if (!streamActive) syncPolling(snapshot.runs)
   }
 
-  const startStream = (client: HarnessFleetRemoteClient): void => {
+  const startStream = (client: TClient): void => {
     stopStream()
     if (typeof client.watchFleet !== 'function') return
     const controller = new AbortController()
@@ -764,156 +804,6 @@ export function createHarnessFleetController(
     }
   }
 
-  const probeHarnesses = async (harnessId?: string, force = true): Promise<void> => {
-    const client = activeClient
-    if (client === null) return
-    store.set({ ...store.getSnapshot(), probing: true, error: null })
-    try {
-      const request = harnessId === undefined
-        ? (force ? { force: true } : {})
-        : { harnessId, ...(force ? { force: true } : {}) }
-      const harnesses = unwrapRemote(await client.probeHarnesses(request))
-      store.set({
-        ...store.getSnapshot(),
-        probing: false,
-        error: null,
-        harnesses,
-      })
-    } catch (error: unknown) {
-      store.set({
-        ...store.getSnapshot(),
-        probing: false,
-        error: errorMessage(error),
-      })
-    }
-  }
-
-  const registerCustomHarness = async (spec: HarnessFleetCustomSpec): Promise<boolean> => {
-    const client = activeClient
-    if (client === null) return false
-    store.set({ ...store.getSnapshot(), probing: true, error: null })
-    try {
-      unwrapRemote(await client.registerCustomHarness(spec))
-      const harnesses = unwrapRemote(await client.listHarnesses())
-      store.set({
-        ...store.getSnapshot(),
-        probing: false,
-        error: null,
-        harnesses,
-      })
-      return true
-    } catch (error: unknown) {
-      store.set({
-        ...store.getSnapshot(),
-        probing: false,
-        error: errorMessage(error),
-      })
-      return false
-    }
-  }
-
-  const removeCustomHarness = async (id: string): Promise<boolean> => {
-    const client = activeClient
-    if (client === null) return false
-    try {
-      const result = unwrapRemote(await client.removeCustomHarness(id))
-      if (result.removed) {
-        const harnesses = unwrapRemote(await client.listHarnesses())
-        store.set({ ...store.getSnapshot(), error: null, harnesses })
-      }
-      return result.removed
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
-      return false
-    }
-  }
-
-  const dispatchRun = async (
-    request: HarnessFleetDispatchInput,
-  ): Promise<HarnessFleetRunRecord | undefined> => {
-    const client = activeClient
-    if (client === null) return undefined
-    store.set({ ...store.getSnapshot(), dispatching: true, error: null })
-    try {
-      const record = unwrapRemote(await client.dispatchRun(request))
-      store.set({ ...store.getSnapshot(), dispatching: false })
-      await refresh()
-      return record
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), dispatching: false, error: errorMessage(error) })
-      return undefined
-    }
-  }
-
-  const fanOutRuns = async (
-    request: HarnessFleetFanOutInput,
-  ): Promise<HarnessFleetFanOutGroup | undefined> => {
-    const client = activeClient
-    if (client === null) return undefined
-    store.set({ ...store.getSnapshot(), dispatching: true, error: null })
-    try {
-      const group = unwrapRemote(await client.fanOutRuns(request))
-      store.set({ ...store.getSnapshot(), dispatching: false })
-      await refresh()
-      return group
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), dispatching: false, error: errorMessage(error) })
-      return undefined
-    }
-  }
-
-  const steerRun = async (runId: string, message: string): Promise<boolean> => {
-    const client = activeClient
-    if (client === null) return false
-    try {
-      const res = unwrapRemote(await client.steerRun(runId, message))
-      await refresh()
-      return res.accepted
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
-      return false
-    }
-  }
-
-  const pauseRun = async (runId: string): Promise<boolean> => {
-    const client = activeClient
-    if (client === null || client.pauseRun === undefined) return false
-    try {
-      const res = unwrapRemote(await client.pauseRun(runId))
-      await refresh()
-      return res.paused
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
-      return false
-    }
-  }
-
-  const resumeRun = async (runId: string): Promise<boolean> => {
-    const client = activeClient
-    if (client === null || client.resumeRun === undefined) return false
-    try {
-      const res = unwrapRemote(await client.resumeRun(runId))
-      await refresh()
-      return !res.paused
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
-      return false
-    }
-  }
-
-  const cancelRun = async (runId: string): Promise<boolean> => {
-    const client = activeClient
-    if (client === null) return false
-    try {
-      const res = unwrapRemote(await client.cancelRun(runId))
-      await refresh()
-      return res.cancelled
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
-      return false
-    }
-  }
-
   const loadRunDiff = async (runId: string): Promise<HarnessFleetDiffSummary | undefined> => {
     const client = activeClient
     if (client === null) return undefined
@@ -941,103 +831,10 @@ export function createHarnessFleetController(
     }
   }
 
-  const acceptFanOutWinner = async (
-    fanOutId: string,
-    runId: string,
-  ): Promise<HarnessFleetAcceptWinnerResult | undefined> => {
-    const client = activeClient
-    if (client === null) return undefined
-    store.set({ ...store.getSnapshot(), acceptingFanOutId: fanOutId, error: null })
-    try {
-      const result = unwrapRemote(await client.acceptFanOutWinner(fanOutId, runId))
-      store.set({ ...store.getSnapshot(), acceptingFanOutId: null })
-      await refresh()
-      return result
-    } catch (error: unknown) {
-      store.set({
-        ...store.getSnapshot(),
-        acceptingFanOutId: null,
-        error: errorMessage(error),
-      })
-      return undefined
-    }
-  }
-
-  const acceptRunWorktree = async (
-    runId: string,
-  ): Promise<HarnessFleetWorktreeActionResult | undefined> => {
-    const client = activeClient
-    if (client === null || client.acceptRunWorktree === undefined) return undefined
-    store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
-    try {
-      const result = unwrapRemote(await client.acceptRunWorktree(runId))
-      store.set({
-        ...store.getSnapshot(),
-        busyWorktreeRunId: null,
-        ...(result.action === 'blocked' && result.blockedReason !== undefined
-          ? { error: result.blockedReason }
-          : {}),
-      })
-      await refresh()
-      return result
-    } catch (error: unknown) {
-      store.set({
-        ...store.getSnapshot(),
-        busyWorktreeRunId: null,
-        error: errorMessage(error),
-      })
-      return undefined
-    }
-  }
-
-  const discardRunWorktree = async (
-    runId: string,
-  ): Promise<HarnessFleetWorktreeActionResult | undefined> => {
-    const client = activeClient
-    if (client === null || client.discardRunWorktree === undefined) return undefined
-    store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
-    try {
-      const result = unwrapRemote(await client.discardRunWorktree(runId))
-      store.set({ ...store.getSnapshot(), busyWorktreeRunId: null })
-      await refresh()
-      return result
-    } catch (error: unknown) {
-      store.set({
-        ...store.getSnapshot(),
-        busyWorktreeRunId: null,
-        error: errorMessage(error),
-      })
-      return undefined
-    }
-  }
-
-  const resolveFleetApproval = async (
-    approvalId: string,
-    decision: HarnessFleetApprovalDecision,
-  ): Promise<boolean> => {
-    const client = activeClient
-    if (client === null || client.resolveFleetApproval === undefined) return false
-    try {
-      const res = unwrapRemote(await client.resolveFleetApproval(approvalId, decision))
-      if (res.resolved) {
-        const prev = store.getSnapshot()
-        store.set({
-          ...prev,
-          pendingApprovals: prev.pendingApprovals.filter(item => item.approvalId !== approvalId),
-        })
-      }
-      await refresh()
-      return res.resolved
-    } catch (error: unknown) {
-      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
-      return false
-    }
-  }
-
   if (explicitClient === undefined) {
     ctx.inject(['remote.harnessFleet' as never], (scope) => {
       const remoteContainer = (scope as { get?: (name: string) => DuckRemoteContainer | undefined }).get?.('remote')
-      const client = remoteContainer?.harnessFleet
+      const client = remoteContainer?.harnessFleet as TClient | undefined
       if (client === undefined) return
       scope.effect(() => {
         activeClient = client
@@ -1067,6 +864,290 @@ export function createHarnessFleetController(
         stopPolling()
       }
     }, 'client-ui-agent-team: explicit harness fleet bridge')
+  }
+
+  return {
+    store,
+    refresh,
+    loadRunDiff,
+    getClient: () => activeClient,
+  }
+}
+
+/**
+ * Create a strictly read-only Harness Fleet monitor wired to `ctx.remote.harnessFleet`
+ * (or an injected read-only client). Exposes only `store`, `refresh`, and `loadRunDiff`.
+ * @param ctx - Client Cordis context.
+ * @param explicitClient - Optional read-only remote client override for tests.
+ * @returns Frozen read-only monitor controller with zero mutating methods.
+ */
+export function createHarnessFleetMonitor(
+  ctx: ClientContext,
+  explicitClient?: HarnessFleetReadRemoteClient,
+): HarnessFleetMonitorController {
+  const core = createHarnessFleetReadCore<HarnessFleetReadRemoteClient>(ctx, explicitClient)
+  return Object.freeze({
+    store: core.store,
+    refresh: core.refresh,
+    loadRunDiff: core.loadRunDiff,
+  })
+}
+
+/**
+ * Create a reactive Harness Fleet browser controller wired optionally to
+ * `ctx.remote.harnessFleet` (or an injected client in tests).
+ * @param ctx - Client Cordis context.
+ * @param explicitClient - Optional test or direct remote client override.
+ * @returns Reactive store and RPC action suite for the Harness Fleet Console UI.
+ */
+export function createHarnessFleetController(
+  ctx: ClientContext,
+  explicitClient?: HarnessFleetRemoteClient,
+): HarnessFleetController {
+  const core = createHarnessFleetReadCore<HarnessFleetRemoteClient>(ctx, explicitClient)
+  const { store, refresh, loadRunDiff, getClient } = core
+
+  const probeHarnesses = async (harnessId?: string, force = true): Promise<void> => {
+    const client = getClient()
+    if (client === null) return
+    store.set({ ...store.getSnapshot(), probing: true, error: null })
+    try {
+      const request = harnessId === undefined
+        ? (force ? { force: true } : {})
+        : { harnessId, ...(force ? { force: true } : {}) }
+      const harnesses = unwrapRemote(await client.probeHarnesses(request))
+      store.set({
+        ...store.getSnapshot(),
+        probing: false,
+        error: null,
+        harnesses,
+      })
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        probing: false,
+        error: errorMessage(error),
+      })
+    }
+  }
+
+  const registerCustomHarness = async (spec: HarnessFleetCustomSpec): Promise<boolean> => {
+    const client = getClient()
+    if (client === null) return false
+    store.set({ ...store.getSnapshot(), probing: true, error: null })
+    try {
+      unwrapRemote(await client.registerCustomHarness(spec))
+      const harnesses = unwrapRemote(await client.listHarnesses())
+      store.set({
+        ...store.getSnapshot(),
+        probing: false,
+        error: null,
+        harnesses,
+      })
+      return true
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        probing: false,
+        error: errorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const removeCustomHarness = async (id: string): Promise<boolean> => {
+    const client = getClient()
+    if (client === null) return false
+    try {
+      const result = unwrapRemote(await client.removeCustomHarness(id))
+      if (result.removed) {
+        const harnesses = unwrapRemote(await client.listHarnesses())
+        store.set({ ...store.getSnapshot(), error: null, harnesses })
+      }
+      return result.removed
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
+  }
+
+  const dispatchRun = async (
+    request: HarnessFleetDispatchInput,
+  ): Promise<HarnessFleetRunRecord | undefined> => {
+    const client = getClient()
+    if (client === null) return undefined
+    store.set({ ...store.getSnapshot(), dispatching: true, error: null })
+    try {
+      const record = unwrapRemote(await client.dispatchRun(request))
+      store.set({ ...store.getSnapshot(), dispatching: false })
+      await refresh()
+      return record
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), dispatching: false, error: errorMessage(error) })
+      return undefined
+    }
+  }
+
+  const fanOutRuns = async (
+    request: HarnessFleetFanOutInput,
+  ): Promise<HarnessFleetFanOutGroup | undefined> => {
+    const client = getClient()
+    if (client === null) return undefined
+    store.set({ ...store.getSnapshot(), dispatching: true, error: null })
+    try {
+      const group = unwrapRemote(await client.fanOutRuns(request))
+      store.set({ ...store.getSnapshot(), dispatching: false })
+      await refresh()
+      return group
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), dispatching: false, error: errorMessage(error) })
+      return undefined
+    }
+  }
+
+  const steerRun = async (runId: string, message: string): Promise<boolean> => {
+    const client = getClient()
+    if (client === null) return false
+    try {
+      const res = unwrapRemote(await client.steerRun(runId, message))
+      await refresh()
+      return res.accepted
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
+  }
+
+  const pauseRun = async (runId: string): Promise<boolean> => {
+    const client = getClient()
+    if (client === null || client.pauseRun === undefined) return false
+    try {
+      const res = unwrapRemote(await client.pauseRun(runId))
+      await refresh()
+      return res.paused
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
+  }
+
+  const resumeRun = async (runId: string): Promise<boolean> => {
+    const client = getClient()
+    if (client === null || client.resumeRun === undefined) return false
+    try {
+      const res = unwrapRemote(await client.resumeRun(runId))
+      await refresh()
+      return !res.paused
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
+  }
+
+  const cancelRun = async (runId: string): Promise<boolean> => {
+    const client = getClient()
+    if (client === null) return false
+    try {
+      const res = unwrapRemote(await client.cancelRun(runId))
+      await refresh()
+      return res.cancelled
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
+  }
+
+  const acceptFanOutWinner = async (
+    fanOutId: string,
+    runId: string,
+  ): Promise<HarnessFleetAcceptWinnerResult | undefined> => {
+    const client = getClient()
+    if (client === null) return undefined
+    store.set({ ...store.getSnapshot(), acceptingFanOutId: fanOutId, error: null })
+    try {
+      const result = unwrapRemote(await client.acceptFanOutWinner(fanOutId, runId))
+      store.set({ ...store.getSnapshot(), acceptingFanOutId: null })
+      await refresh()
+      return result
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        acceptingFanOutId: null,
+        error: errorMessage(error),
+      })
+      return undefined
+    }
+  }
+
+  const acceptRunWorktree = async (
+    runId: string,
+  ): Promise<HarnessFleetWorktreeActionResult | undefined> => {
+    const client = getClient()
+    if (client === null || client.acceptRunWorktree === undefined) return undefined
+    store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
+    try {
+      const result = unwrapRemote(await client.acceptRunWorktree(runId))
+      store.set({
+        ...store.getSnapshot(),
+        busyWorktreeRunId: null,
+        ...(result.action === 'blocked' && result.blockedReason !== undefined
+          ? { error: result.blockedReason }
+          : {}),
+      })
+      await refresh()
+      return result
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        busyWorktreeRunId: null,
+        error: errorMessage(error),
+      })
+      return undefined
+    }
+  }
+
+  const discardRunWorktree = async (
+    runId: string,
+  ): Promise<HarnessFleetWorktreeActionResult | undefined> => {
+    const client = getClient()
+    if (client === null || client.discardRunWorktree === undefined) return undefined
+    store.set({ ...store.getSnapshot(), busyWorktreeRunId: runId, error: null })
+    try {
+      const result = unwrapRemote(await client.discardRunWorktree(runId))
+      store.set({ ...store.getSnapshot(), busyWorktreeRunId: null })
+      await refresh()
+      return result
+    } catch (error: unknown) {
+      store.set({
+        ...store.getSnapshot(),
+        busyWorktreeRunId: null,
+        error: errorMessage(error),
+      })
+      return undefined
+    }
+  }
+
+  const resolveFleetApproval = async (
+    approvalId: string,
+    decision: HarnessFleetApprovalDecision,
+  ): Promise<boolean> => {
+    const client = getClient()
+    if (client === null || client.resolveFleetApproval === undefined) return false
+    try {
+      const res = unwrapRemote(await client.resolveFleetApproval(approvalId, decision))
+      if (res.resolved) {
+        const prev = store.getSnapshot()
+        store.set({
+          ...prev,
+          pendingApprovals: prev.pendingApprovals.filter(item => item.approvalId !== approvalId),
+        })
+      }
+      await refresh()
+      return res.resolved
+    } catch (error: unknown) {
+      store.set({ ...store.getSnapshot(), error: errorMessage(error) })
+      return false
+    }
   }
 
   return {

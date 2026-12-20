@@ -111,7 +111,7 @@ export type {
   HarnessWorktreePool,
   ProvisionedHarnessWorktree,
 } from './harness-scheduler.ts'
-export { HarnessFleetController } from './harness-fleet-controller.ts'
+export { HarnessFleetController, type HarnessFleetControllerConfig } from './harness-fleet-controller.ts'
 export { createOrsusNativeAdapter } from './harness-native.ts'
 export { AssistantOutputFold, finalAssistantOutput } from './assistant-output.ts'
 export { SubagentRunId } from './types.ts'

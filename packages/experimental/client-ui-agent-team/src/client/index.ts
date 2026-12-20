@@ -17,7 +17,10 @@ export { SwarmWorkbench, type SwarmWorkbenchProps } from './SwarmWorkbench.tsx'
 export { HarnessFleetView, type HarnessFleetViewProps } from './views/HarnessFleetView.tsx'
 export {
   createHarnessFleetController,
+  createHarnessFleetMonitor,
   EMPTY_HARNESS_FLEET_STATE,
+  isWritableFleetActions,
+  toReadOnlyFleetActions,
   type HarnessFleetAcceptWinnerResult,
   type HarnessFleetActions,
   type HarnessFleetAuthStatus,
@@ -35,7 +38,10 @@ export {
   type HarnessFleetFanOutGroup,
   type HarnessFleetFanOutInput,
   type HarnessFleetHealth,
+  type HarnessFleetMonitorController,
   type HarnessFleetPriority,
+  type HarnessFleetReadActions,
+  type HarnessFleetReadRemoteClient,
   type HarnessFleetRemoteClient,
   type HarnessFleetRunRecord,
   type HarnessFleetRunStatus,
