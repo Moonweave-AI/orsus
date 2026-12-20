@@ -101,6 +101,7 @@ export function createNotifyTool(
         confidence: args.confidence,
         evidence: args.evidence,
         deadline: parseDeadline(args.deadline),
+        sourceSessionId: exec.agent.session.id,
       })
       return present(result)
     },

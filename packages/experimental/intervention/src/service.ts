@@ -10,6 +10,7 @@ import { nextLocalOccurrence } from '@moonweaveai/orsus-experimental-duty'
 import { localTime, windowContains } from '@moonweaveai/orsus-experimental-heartbeat'
 import type { NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
 import type { PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { Domain } from '@moonweaveai/orsus-storage-domain'
 import type { Clock, TimerHandle } from '@moonweaveai/orsus-util-time'
 import type { Config } from './config.ts'
@@ -306,8 +307,11 @@ export class InterventionServiceImpl implements InterventionService {
   }
 
   /** @inheritDoc */
-  isEnvironmentBusy(human: PrincipalId): { readonly busy: boolean; readonly reasons: readonly string[] } {
-    return this.presence.isEnvironmentBusy(human)
+  isEnvironmentBusy(
+    human: PrincipalId,
+    options?: { readonly excludeSessionId?: SessionId | undefined },
+  ): { readonly busy: boolean; readonly reasons: readonly string[] } {
+    return this.presence.isEnvironmentBusy(human, options)
   }
 
   /** @inheritDoc */
@@ -333,7 +337,11 @@ export class InterventionServiceImpl implements InterventionService {
   /** @inheritDoc */
   canInterruptNow(
     human: PrincipalId,
-    options: { readonly urgency?: number | undefined; readonly at?: number | undefined } = {},
+    options: {
+      readonly urgency?: number | undefined
+      readonly at?: number | undefined
+      readonly excludeSessionId?: SessionId | undefined
+    } = {},
   ): InterruptReadiness {
     return this.presence.canInterruptNow(human, options)
   }
@@ -534,7 +542,11 @@ export class InterventionServiceImpl implements InterventionService {
       }
     }
     if (action === 'deliver') {
-      const readiness = this.presence.canInterruptNow(human, { urgency: request.urgency, at: now })
+      const readiness = this.presence.canInterruptNow(human, {
+        urgency: request.urgency,
+        at: now,
+        ...(request.sourceSessionId === undefined ? {} : { excludeSessionId: request.sourceSessionId }),
+      })
       if (!readiness.allowed) {
         const expected = request.value * request.urgency * request.confidence
         if (expected < config.digestMinSignal) {

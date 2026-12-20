@@ -6,6 +6,7 @@
  */
 
 import type { PrincipalId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import { canonicalClientTimeZone, type Clock } from '@moonweaveai/orsus-util-time'
 import { localTime } from '@moonweaveai/orsus-experimental-heartbeat'
 import { InterventionError } from './errors.ts'
@@ -86,9 +87,10 @@ export interface EnvironmentBusyProbe {
   /**
    * Test whether the environment is occupied for `human`.
    * @param human - principal id.
+   * @param options - optional calling session id excluded from the interactive-turn probe.
    * @returns `true` when proactive interruptions must wait.
    */
-  isBusy(human: PrincipalId): boolean
+  isBusy(human: PrincipalId, options?: { readonly excludeSessionId?: SessionId | undefined }): boolean
 }
 
 /** Combined interrupt-readiness verdict computed from presence, active hours, `idleOnly`, and busy probes. */
@@ -286,12 +288,16 @@ export class PresenceManager {
   /**
    * Evaluate every registered environment busy probe (such as environment takeover or active interactive chat turns).
    * @param human - principal id.
+   * @param options - optional calling session id excluded from the interactive-turn probe.
    * @returns whether the environment is busy and the names of probes reporting busy.
    */
-  isEnvironmentBusy(human: PrincipalId): { readonly busy: boolean; readonly reasons: readonly string[] } {
+  isEnvironmentBusy(
+    human: PrincipalId,
+    options?: { readonly excludeSessionId?: SessionId | undefined },
+  ): { readonly busy: boolean; readonly reasons: readonly string[] } {
     const reasons: string[] = []
     for (const probe of this.busyProbes) {
-      if (probe.isBusy(human)) reasons.push(probe.name)
+      if (probe.isBusy(human, options)) reasons.push(probe.name)
     }
     const snap = this.getPresence(human)
     if (snap.typing) reasons.push('typing')
@@ -348,18 +354,25 @@ export class PresenceManager {
    * Evaluate whether a proactive message may interrupt `human` right now based on typing, takeover/busy probes,
    * DND/focus state, active hours, and `idleOnly` policy.
    * @param human - principal id.
-   * @param options - optional urgency and instant.
+   * @param options - optional urgency, instant, and calling session id excluded from the interactive-turn probe.
    * @returns readiness verdict and diagnostics.
    */
   canInterruptNow(
     human: PrincipalId,
-    options: { readonly urgency?: number | undefined; readonly at?: number | undefined } = {},
+    options: {
+      readonly urgency?: number | undefined
+      readonly at?: number | undefined
+      readonly excludeSessionId?: SessionId | undefined
+    } = {},
   ): InterruptReadiness {
     const at = options.at ?? this.clock.now().getTime()
     const urgency = options.urgency ?? 0.5
     const presence = this.getPresence(human)
     const withinActiveHours = this.isWithinActiveHours(human, at)
-    const busyStatus = this.isEnvironmentBusy(human)
+    const busyStatus = this.isEnvironmentBusy(
+      human,
+      options.excludeSessionId === undefined ? undefined : { excludeSessionId: options.excludeSessionId },
+    )
     const policy = this.getActiveHours(human)
     const override = urgency >= this.config.quietOverrideUrgency
 

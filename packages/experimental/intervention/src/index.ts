@@ -157,7 +157,13 @@ async function start(ctx: Context, config: Config, options: InterventionPluginOp
     })
     yield service.registerBusyProbe({
       name: 'interactive-turn',
-      isBusy: () => activeInteractiveSessions.size > 0,
+      isBusy: (_human, options) => {
+        if (options?.excludeSessionId === undefined) return activeInteractiveSessions.size > 0
+        for (const sessionId of activeInteractiveSessions) {
+          if (sessionId !== options.excludeSessionId) return true
+        }
+        return false
+      },
     })
 
     const tool = createNotifyTool(ctx.residentCharters, service)

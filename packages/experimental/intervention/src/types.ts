@@ -5,6 +5,7 @@
  */
 
 import type { HeartbeatWindow, PrincipalId, ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
+import type { SessionId } from '@moonweaveai/orsus-session/types'
 import type { FeedbackVerdict, InterventionClass, NotificationId, ThoughtId } from './ids.ts'
 import type {
   ActiveHoursPolicy, EnvironmentBusyProbe, InterruptReadiness, PresenceProvider, PresenceSnapshot, PresenceTelemetry,
@@ -46,6 +47,8 @@ export interface NotifyRequest extends NotifySignal {
   readonly deadline?: number | undefined
   /** Optional deduplication key suppressing duplicate notifications within `dedupeWindowMs`. */
   readonly dedupeKey?: string | undefined
+  /** Calling session excluded from the interactive-turn busy probe so explicit `notify` tool calls do not suppress themselves. */
+  readonly sourceSessionId?: SessionId | undefined
 }
 
 /** What the policy did with a message. */
@@ -399,9 +402,13 @@ export interface InterventionService {
   /**
    * Test whether `human`'s environment is busy (environment takeover, active interactive chat turn, or active typing).
    * @param human - principal id.
+   * @param options - optional session id to exclude from the interactive-turn probe.
    * @returns busy state and probe reasons.
    */
-  isEnvironmentBusy(human: PrincipalId): { readonly busy: boolean; readonly reasons: readonly string[] }
+  isEnvironmentBusy(
+    human: PrincipalId,
+    options?: { readonly excludeSessionId?: SessionId | undefined },
+  ): { readonly busy: boolean; readonly reasons: readonly string[] }
 
   /**
    * Register a pull-based {@link PresenceProvider}.
@@ -434,12 +441,16 @@ export interface InterventionService {
   /**
    * Evaluate whether a proactive interruption is permitted right now for `human`.
    * @param human - principal id.
-   * @param options - optional urgency and instant.
+   * @param options - optional urgency, instant, and calling session id excluded from the interactive-turn probe.
    * @returns combined readiness verdict.
    */
   canInterruptNow(
     human: PrincipalId,
-    options?: { readonly urgency?: number | undefined; readonly at?: number | undefined },
+    options?: {
+      readonly urgency?: number | undefined
+      readonly at?: number | undefined
+      readonly excludeSessionId?: SessionId | undefined
+    },
   ): InterruptReadiness
 
   /**
