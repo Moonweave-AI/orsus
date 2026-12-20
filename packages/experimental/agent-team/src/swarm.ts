@@ -52,6 +52,7 @@ function slugMemberName(raw: string, fallbackIndex: number): string {
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-+|-+$/gu, '')
     .slice(0, 56)
+    .replace(/-+$/gu, '')
   if (cleaned.length === 0 || cleaned === 'lead') return `worker-${fallbackIndex}`
   return cleaned
 }
@@ -59,13 +60,15 @@ function slugMemberName(raw: string, fallbackIndex: number): string {
 /** Deduplicate a candidate teammate slug against already-taken names in the Team roster. */
 function deduplicateMemberName(base: string, existingNames: ReadonlySet<string>): string {
   if (!existingNames.has(base)) return base
+  const trimmedBase = base.slice(0, 58).replace(/-+$/gu, '') || 'worker'
   let suffix = 2
   while (suffix < 10_000) {
-    const candidate = `${base.slice(0, 58)}-${suffix}`
+    const candidate = `${trimmedBase}-${suffix}`
     if (!existingNames.has(candidate)) return candidate
     suffix += 1
   }
-  return `${base.slice(0, 50)}-${randomUUID().slice(0, 6)}`
+  const fallbackBase = base.slice(0, 50).replace(/-+$/gu, '') || 'worker'
+  return `${fallbackBase}-${randomUUID().slice(0, 6)}`
 }
 
 /** Extract a concise first clause (up to `maxChars`) from a potentially long task objective. */
@@ -360,6 +363,54 @@ export class TeamSwarmCoordinator {
     }
   }
 
+  /** Resolve a wave task's reused member or newly generated lower-kebab-case slug. */
+  private resolveWaveWorkerTarget(
+    root: Agent,
+    spec: SwarmWaveTaskInput,
+    workerIndex: number,
+    members: ReturnType<TeamJournal['state']>['members'],
+    assignedMembers: ReadonlySet<string>,
+    existingNames: ReadonlySet<string>,
+  ): {
+    readonly existingMember: ReturnType<TeamJournal['state']>['members'][number] | undefined
+    readonly desiredName: string
+  } {
+    const resolvedOrg = this.roster.resolveUnclaimedOrgResident(root, {
+      ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
+      name: spec.role,
+      ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
+      role: spec.roleTitle ?? spec.role,
+    })
+    const leadId = resolvedOrg.leadOrg?.residentId
+    const leadSlugLower = resolvedOrg.leadOrg?.slug.trim().toLowerCase() ?? ''
+    const specRoleLabel = extractConciseRoleLabel(spec.role)
+    const rawBaseSource = resolvedOrg.matchedOrg !== undefined
+      ? (resolvedOrg.matchedOrg.slug || resolvedOrg.matchedOrg.displayName)
+      : resolvedOrg.collided
+        ? (specRoleLabel ?? spec.role)
+        : (spec.displayName ?? specRoleLabel ?? spec.role)
+    let baseName = slugMemberName(rawBaseSource, workerIndex)
+    if (leadSlugLower.length > 0 && baseName === leadSlugLower) {
+      baseName = `worker-${workerIndex}`
+    }
+    const existingMember = members.find(
+      member => member.phase === 'active'
+        && !assignedMembers.has(member.name)
+        && (
+          member.name === baseName
+          || (
+            spec.residentId !== undefined
+            && spec.residentId !== leadId
+            && member.residentId === spec.residentId
+          )
+        ),
+    )
+    const desiredName = existingMember !== undefined
+      ? existingMember.name
+      : deduplicateMemberName(baseName, existingNames)
+    return { existingMember, desiredName }
+  }
+
   /** Store buffered child telemetry with a small FIFO cap so fast-completing workers never lose settlement. */
   private setPendingTelemetry(sessionId: SessionId, entry: PendingChildTelemetry): void {
     this.pendingTelemetry.set(sessionId, entry)
@@ -414,6 +465,41 @@ export class TeamSwarmCoordinator {
       return { spec, shortTitle, roleDescription, packet, writeScopes }
     })
 
+    // Pre-validate capacity and every generated worker name before any durable state transition,
+    // task creation, or worker spawn so capacity or naming errors never leave partial waves.
+    this.tasks.assertCanCreate(membership, preparedTasks.length)
+    const waveLocalIds = new Set(preparedTasks.map(item => item.spec.id))
+    const completedTaskIds = new Set(
+      initialState.tasks.filter(task => task.status === 'completed').map(task => task.id),
+    )
+    const plannedExistingNames = new Set(initialState.members.map(member => member.name))
+    const plannedAssignedMembers = new Set<string>()
+    let plannedWorkerIndex = 0
+    let plannedNewSpawns = 0
+    for (const prepared of preparedTasks) {
+      const { spec } = prepared
+      const initiallyReady = (spec.dependsOn ?? []).every(
+        dep => !waveLocalIds.has(dep) && completedTaskIds.has(TeamTaskId(dep)),
+      )
+      if (!initiallyReady) continue
+      plannedWorkerIndex += 1
+      const target = this.resolveWaveWorkerTarget(
+        root,
+        spec,
+        plannedWorkerIndex,
+        initialState.members,
+        plannedAssignedMembers,
+        plannedExistingNames,
+      )
+      plannedAssignedMembers.add(target.desiredName)
+      if (target.existingMember === undefined) {
+        this.roster.assertMemberName(target.desiredName)
+        plannedExistingNames.add(target.desiredName)
+        plannedNewSpawns += 1
+      }
+    }
+    this.roster.assertCanSpawn(root, plannedNewSpawns)
+
     await this.recordState(root, 'lead', 'idle', 'planning', now, `Planning ${waveLabel}`)
 
     const taskIdMap: Record<string, TeamTaskId> = {}
@@ -451,41 +537,16 @@ export class TeamSwarmCoordinator {
       }
 
       workerIndex += 1
-      const resolvedOrg = this.roster.resolveUnclaimedOrgResident(root, {
-        ...spec.residentId === undefined ? {} : { residentId: spec.residentId },
-        name: spec.role,
-        ...spec.displayName === undefined ? {} : { displayName: spec.displayName },
-        role: spec.roleTitle ?? spec.role,
-      })
-      const leadId = resolvedOrg.leadOrg?.residentId
-      const leadSlugLower = resolvedOrg.leadOrg?.slug.trim().toLowerCase() ?? ''
-      const specRoleLabel = extractConciseRoleLabel(spec.role)
-      const rawBaseSource = resolvedOrg.matchedOrg !== undefined
-        ? (resolvedOrg.matchedOrg.slug || resolvedOrg.matchedOrg.displayName)
-        : resolvedOrg.collided
-          ? (specRoleLabel ?? spec.role)
-          : (spec.displayName ?? specRoleLabel ?? spec.role)
-      let baseName = slugMemberName(rawBaseSource, workerIndex)
-      if (leadSlugLower.length > 0 && baseName === leadSlugLower) {
-        baseName = `worker-${workerIndex}`
-      }
       const currentState = this.journal.state(root)
-      const existingMember = currentState.members.find(
-        member => member.phase === 'active'
-          && !assignedMembers.has(member.name)
-          && (
-            member.name === baseName
-            || (
-              spec.residentId !== undefined
-              && spec.residentId !== leadId
-              && member.residentId === spec.residentId
-            )
-          ),
-      )
       const existingNames = new Set(currentState.members.map(member => member.name))
-      const desiredName = existingMember !== undefined
-        ? existingMember.name
-        : deduplicateMemberName(baseName, existingNames)
+      const { existingMember, desiredName } = this.resolveWaveWorkerTarget(
+        root,
+        spec,
+        workerIndex,
+        currentState.members,
+        assignedMembers,
+        existingNames,
+      )
       const promptText = formatIsolatedPrompt(packet, {
         senderName: 'lead',
         taskId: taskView.id,

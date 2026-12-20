@@ -36,6 +36,24 @@ export class TeamTaskBoard {
   ) {}
 
   /**
+   * Fail loud before wave mutations when creating `additionalCount` tasks would exceed `maxTasks`.
+   * @param membership - exact caller membership resolved by the Team roster.
+   * @param additionalCount - number of tasks the operation plans to create.
+   */
+  assertCanCreate(membership: TeamMembership, additionalCount: number): void {
+    if (additionalCount <= 0) return
+    const state = this.journal.state(membership.root)
+    const active = state.tasks.filter(task => task.status !== 'deleted').length
+    if (active + additionalCount > this.maxTasks) {
+      throw new TeamError(`Team task limit ${this.maxTasks} reached`, 'TEAM_TASK_LIMIT')
+    }
+    const lastId = TeamTaskId(`task-${state.nextTaskNumber + additionalCount - 1}`)
+    if (state.tasks.some(task => task.id === lastId)) {
+      throw new TeamError('Team task id space exhausted', 'TEAM_TASK_LIMIT')
+    }
+  }
+
+  /**
    * Create one unowned pending task in the Team Lead log.
    * @param membership - exact caller membership resolved by the Team roster.
    * @param request - task text, blockers, and advisory write scopes.

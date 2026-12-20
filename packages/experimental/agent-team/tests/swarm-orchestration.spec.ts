@@ -25,7 +25,10 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-async function setup(script: ConstructorParameters<typeof MockAdapter>[0]) {
+async function setup(
+  script: ConstructorParameters<typeof MockAdapter>[0],
+  teamConfig?: { readonly maxTasks?: number; readonly maxMembers?: number },
+) {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
@@ -38,7 +41,7 @@ async function setup(script: ConstructorParameters<typeof MockAdapter>[0]) {
   await ctx.plugin(SubagentService)
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
   await ctx.plugin(SubagentFork, { providerName: 'fork' })
-  await ctx.plugin(TeamService)
+  await ctx.plugin(TeamService, teamConfig)
   const adapter = new MockAdapter(script)
   ctx.llm.registerAdapter(['mock'], adapter)
   const lead = await ctx.agentLoop.create(SessionId('swarm-lead'), { provider: 'mock', model: 'mock' })
@@ -860,5 +863,71 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
     expect(projection.handoffs ?? []).toEqual([])
     expect(projection.waves ?? []).toEqual([])
     expect(projection.spans ?? []).toEqual([])
+  })
+
+  it('strips trailing hyphens from 56-character truncated displayName slugs so wave dispatch never fails mid-wave', async () => {
+    const { ctx, lead } = await setup([textResponse('alpha done'), textResponse('long done')])
+    const dispatched = await ctx.agentTeams.dispatchWave(lead, {
+      label: 'Long Display Name Wave',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'alpha-worker', title: 'Alpha', objective: 'Run alpha work' },
+        {
+          id: 't2',
+          role: 'support-worker',
+          displayName: 'Research Documentation and Platform Engineering Support Agent',
+          title: 'Support',
+          objective: 'Run documentation support work',
+        },
+      ],
+    })
+    expect(dispatched.spawnedMembers).toHaveLength(2)
+    const second = dispatched.spawnedMembers[1]
+    expect(second?.name).toBe('research-documentation-and-platform-engineering-support')
+    expect(second?.name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+    for (const member of dispatched.spawnedMembers) {
+      await vi.waitFor(() => { expect(ctx.agents.get(member.id)).toBeUndefined() }, { timeout: 5_000 })
+    }
+  })
+
+  it('rejects a wave exceeding maxTasks or maxMembers before committing any task, member, handoff, or wave', async () => {
+    const taskCap = await setup([textResponse('should not run')], { maxTasks: 1 })
+    await expect(taskCap.ctx.agentTeams.dispatchWave(taskCap.lead, {
+      label: 'Over Task Cap',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: [
+        { id: 't1', role: 'alpha-worker', objective: 'First task' },
+        { id: 't2', role: 'beta-worker', objective: 'Second task' },
+      ],
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_LIMIT' })
+    const taskCapProj = taskCap.ctx.sessionProjections.snapshot(taskCap.lead.session).values.agentTeam!
+    expect(taskCapProj.tasks).toEqual([])
+    expect(taskCapProj.members).toHaveLength(1)
+    expect(taskCapProj.handoffs ?? []).toEqual([])
+    expect(taskCapProj.waves ?? []).toEqual([])
+    expect(taskCapProj.spans ?? []).toEqual([])
+
+    const memberCap = await setup([textResponse('should not run')], { maxMembers: 8 })
+    await expect(memberCap.ctx.agentTeams.dispatchWave(memberCap.lead, {
+      label: 'Over Member Cap',
+      freshProvider: 'spawn',
+      forkProvider: 'fork',
+      signal: SIGNAL,
+      tasks: Array.from({ length: 9 }, (_, i) => ({
+        id: `m-${i + 1}`,
+        role: `worker-${i + 1}`,
+        objective: `Independent task ${i + 1}`,
+      })),
+    })).rejects.toMatchObject({ code: 'TEAM_MEMBER_LIMIT' })
+    const memberCapProj = memberCap.ctx.sessionProjections.snapshot(memberCap.lead.session).values.agentTeam!
+    expect(memberCapProj.tasks).toEqual([])
+    expect(memberCapProj.members).toHaveLength(1)
+    expect(memberCapProj.handoffs ?? []).toEqual([])
+    expect(memberCapProj.waves ?? []).toEqual([])
+    expect(memberCapProj.spans ?? []).toEqual([])
   })
 })

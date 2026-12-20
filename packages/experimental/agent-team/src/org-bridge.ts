@@ -210,6 +210,7 @@ export function residentSlug(raw: string): string {
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-+|-+$/gu, '')
     .slice(0, 56)
+    .replace(/-+$/gu, '')
 }
 
 interface RolePlacement {
