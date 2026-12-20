@@ -23,7 +23,7 @@ afterEach(() => {
 const SID = 's-metrics' as SessionId
 
 describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS', () => {
-  it('publishes --dsh-composer-height immediately on mount and updates on ResizeObserver resize', () => {
+  it('publishes --dsw-composer-height immediately on mount and updates on ResizeObserver resize', () => {
     let resizeCallback: (() => void) | undefined
     let seatHeight = 168
     const observe = vi.fn()
@@ -83,13 +83,13 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
 
       const view = render(<ConversationContent {...props} />)
       const scroller = view.container.querySelector<HTMLElement>('[data-conversation-scroll]')!
-      expect(scroller.style.getPropertyValue('--dsh-composer-height')).toBe('168px')
+      expect(scroller.style.getPropertyValue('--dsw-composer-height')).toBe('168px')
       expect(observe).toHaveBeenCalled()
 
       // Simulate ApprovalPanel opening above composer, doubling seat height.
       seatHeight = 342
       act(() => { resizeCallback?.() })
-      expect(scroller.style.getPropertyValue('--dsh-composer-height')).toBe('342px')
+      expect(scroller.style.getPropertyValue('--dsw-composer-height')).toBe('342px')
 
       view.unmount()
       expect(disconnect).toHaveBeenCalled()
@@ -104,7 +104,7 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
       'utf8',
     )
     expect(css).toContain(":global(body[data-layout-full-width='true']) .body")
-    expect(css).toContain('--dsh-chat-default-width: 100%;')
+    expect(css).toContain('--dsw-chat-default-width: 100%;')
     expect(css).toContain(":global(body[data-message-display='compact']) .composerStack")
   })
 })

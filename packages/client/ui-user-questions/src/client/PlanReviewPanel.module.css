@@ -1,7 +1,7 @@
 .frame {
   display: flex;
   justify-content: center;
-  padding: 6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;
+  padding: 6px calc(var(--dsw-composer-side-clearance) + 16px) 10px;
 }
 
 .card {

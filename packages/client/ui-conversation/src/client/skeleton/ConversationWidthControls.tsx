@@ -76,7 +76,7 @@ function WidthHandle(props: {
     if (!dragging.current) return
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
     const box = event.currentTarget.getBoundingClientRect()
-    event.currentTarget.style.setProperty('--dsh-width-handle-pointer-y', `${event.clientY - box.top}px`)
+    event.currentTarget.style.setProperty('--dsw-width-handle-pointer-y', `${event.clientY - box.top}px`)
     latest.current = event.clientX
     frame.current ??= requestAnimationFrame(() => {
       frame.current = null
@@ -140,9 +140,9 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
     const column = container.offsetWidth
     target.style.setProperty('--dsh-conversation-column-width', `${column}px`)
     const preference = readWidthPreference()
-    target.style.setProperty('--dsh-chat-default-width', `${resolveContentWidth(column, null)}px`)
-    if (preference === null) target.style.removeProperty('--dsh-chat-user-width')
-    else target.style.setProperty('--dsh-chat-user-width', `${resolveContentWidth(column, preference)}px`)
+    target.style.setProperty('--dsw-chat-default-width', `${resolveContentWidth(column, null)}px`)
+    if (preference === null) target.style.removeProperty('--dsw-chat-user-width')
+    else target.style.setProperty('--dsw-chat-user-width', `${resolveContentWidth(column, preference)}px`)
   }, [])
 
   useLayoutEffect(() => {
@@ -160,7 +160,7 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
   const onDrag = useCallback((width: number): void => {
     if (container === null) return
     const target = container.parentElement ?? container
-    target.style.setProperty('--dsh-chat-user-width', `${resolveContentWidth(container.offsetWidth, width)}px`)
+    target.style.setProperty('--dsw-chat-user-width', `${resolveContentWidth(container.offsetWidth, width)}px`)
   }, [container])
   const onCommit = useCallback((width: number): void => {
     if (container === null) return

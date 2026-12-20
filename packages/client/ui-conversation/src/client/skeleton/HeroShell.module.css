@@ -38,17 +38,17 @@
   display: grid;
   gap: 8px;
   width: 100%;
-  max-width: calc(640px + 2 * var(--dsh-composer-side-clearance));
+  max-width: calc(640px + 2 * var(--dsw-composer-side-clearance));
   margin-inline: auto;
-  padding: 0 var(--dsh-composer-side-clearance);
+  padding: 0 var(--dsw-composer-side-clearance);
   box-sizing: border-box;
 }
 
 .taskActions {
   width: 100%;
-  max-width: calc(640px + 2 * var(--dsh-composer-side-clearance));
+  max-width: calc(640px + 2 * var(--dsw-composer-side-clearance));
   margin-inline: auto;
-  padding: 0 var(--dsh-composer-side-clearance);
+  padding: 0 var(--dsw-composer-side-clearance);
   box-sizing: border-box;
 }
 

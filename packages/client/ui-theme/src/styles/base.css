@@ -149,9 +149,12 @@ body {
   --dsw-leading-32: calc(40px * var(--dsw-font-scale, 1));
   --dsx-body-lh: var(--dsw-leading-14);
   /* Message display density defaults (cozy); overridden by body[data-message-display='compact']. */
-  --dsh-message-flow-gap: 6px;
-  --dsh-message-response-gap: 12px;
-  --dsh-message-turn-gap: 16px;
+  --dsw-message-flow-gap: 6px;
+  --dsw-message-response-gap: 12px;
+  --dsw-message-turn-gap: 16px;
+  --dsh-message-flow-gap: var(--dsw-message-flow-gap);
+  --dsh-message-response-gap: var(--dsw-message-response-gap);
+  --dsh-message-turn-gap: var(--dsw-message-turn-gap);
   --dsw-message-bubble-pad-y: 10px;
   --dsw-message-bubble-pad-x: 16px;
   --dsw-message-block-gap: 16px;
@@ -201,9 +204,9 @@ body {
 }
 
 body[data-message-display='compact'] {
-  --dsh-message-flow-gap: 3px;
-  --dsh-message-response-gap: 6px;
-  --dsh-message-turn-gap: 8px;
+  --dsw-message-flow-gap: 3px;
+  --dsw-message-response-gap: 6px;
+  --dsw-message-turn-gap: 8px;
   --dsw-message-bubble-pad-y: 6px;
   --dsw-message-bubble-pad-x: 12px;
   --dsw-message-block-gap: 10px;

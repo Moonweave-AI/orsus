@@ -81,9 +81,9 @@ function FullConversationContent(props: ConversationContentProps) {
   const pickerAnchor = useRef<HTMLButtonElement>(null)
 
   // Publishes the two live measurements floating View chrome reads off the
-  // scroll body: the seat's height as --dsh-composer-height, so controls clear
+  // scroll body: the seat's height as --dsw-composer-height, so controls clear
   // the composer as it grows, and the scrollport's own height as
-  // --dsh-conversation-viewport-height, so a control can sit in the band the
+  // --dsw-conversation-viewport-height, so a control can sit in the band the
   // seat leaves visible. Callback ref, not an effect; stable identity prevents
   // observer churn while the first blank session fills the resident body
   // outlet.
@@ -93,9 +93,9 @@ function FullConversationContent(props: ConversationContentProps) {
     const scroller = seat.parentElement
     if (scroller === null) return
     const height = Math.max(seat.offsetHeight, Math.ceil(seat.getBoundingClientRect().height))
-    if (height > 0) scroller.style.setProperty('--dsh-composer-height', `${height}px`)
+    if (height > 0) scroller.style.setProperty('--dsw-composer-height', `${height}px`)
     scroller.style.setProperty(
-      '--dsh-conversation-viewport-height',
+      '--dsw-conversation-viewport-height',
       `${scroller.clientHeight}px`,
     )
   }, [])

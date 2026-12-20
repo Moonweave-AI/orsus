@@ -25,7 +25,7 @@
   overflow-y: auto;
   /* Sides = composer clearance + 16px: on narrow viewports the transcript
      stays exactly 32px narrower than the input card (the shared width rule). */
-  padding: 16px calc(var(--dsh-composer-side-clearance) + 16px);
+  padding: 16px calc(var(--dsw-composer-side-clearance) + 16px);
   /* Inline-size query container: wide markdown tables size their breakout
      against this box's content width (100cqw in AssistantMarkdown's
      md-table-wide rule) — the CSS stand-in for deepsuite chat's JS-measured
@@ -93,7 +93,7 @@
    is mounted (32px avatar + 12px gap = 44px), align the turn's process pill, tool
    groups, markdown reply, and footer actions directly beneath the agent name column. */
 .column:has([data-chat-turn-header]:not(:empty)) {
-  --dsh-agent-indent: 44px;
+  --dsw-agent-indent: 44px;
 }
 
 .flowItem[data-chat-flow-kind="assistant-step"],
@@ -104,7 +104,7 @@
 .flowItem[data-chat-flow-kind="model-retry"],
 :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-step-process] {
   box-sizing: border-box;
-  padding-left: var(--dsh-agent-indent, 0px);
+  padding-left: var(--dsw-agent-indent, 0px);
 }
 
 /* Nested members inside an already-indented step-process group do not double-indent. */
@@ -158,8 +158,8 @@
 
 .hint {
   color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));
+  font-size: var(--dsw-content-font-size-secondary, 13px);
+  line-height: calc(18px + var(--dsw-content-font-delta-secondary, 0px));
 }
 
 .running {
@@ -169,8 +169,8 @@
   --dsw-chat-flow-gap: 12px;
   --dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);
   color: var(--dsw-alias-label-deep-diving);
-  font-size: calc(var(--dsh-content-font-size, 14px) - 2px);
-  line-height: calc(22px + var(--dsh-content-font-delta, 0px));
+  font-size: calc(var(--dsw-content-font-size, 14px) - 2px);
+  line-height: calc(22px + var(--dsw-content-font-delta, 0px));
 }
 
 /* The last visible row before the status must contain output, not an input.
@@ -207,8 +207,8 @@
   position: relative;
   display: inline-flex;
   flex: none;
-  width: calc(14px + var(--dsh-content-font-delta, 0px));
-  height: calc(14px + var(--dsh-content-font-delta, 0px));
+  width: calc(14px + var(--dsw-content-font-delta, 0px));
+  height: calc(14px + var(--dsw-content-font-delta, 0px));
   contain: strict;
   overflow: hidden;
 }
@@ -220,8 +220,8 @@
 
 .openError {
   color: var(--dsw-alias-state-error-primary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(18px + var(--dsh-content-font-delta-secondary, 0px));
+  font-size: var(--dsw-content-font-size-secondary, 13px);
+  line-height: calc(18px + var(--dsw-content-font-delta-secondary, 0px));
 }
 
 .older {
@@ -266,10 +266,10 @@
 :global([data-conversation-scroll]) .toBottomSlot {
   position: sticky;
   /* Clears the sticky composer stack (approval box + docks + input card + stats):
-     the live height rides --dsh-composer-height (ConversationRoot's seat observer)
+     the live height rides --dsw-composer-height (ConversationRoot's seat observer)
      so the control follows a growing textarea or mounted approval panel; the
      fallback covers the first paint before the observer fires. */
-  bottom: calc(var(--dsh-composer-height, 152px) + 12px);
+  bottom: calc(var(--dsw-composer-height, 152px) + 12px);
   transition: bottom var(--dsw-dur-move-fast, 140ms) var(--dsw-ease-out, ease);
 }
 
@@ -314,23 +314,23 @@
 }
 
 :global(body[data-message-display='compact']) .column {
-  --dsw-chat-flow-gap: var(--dsh-message-flow-gap, 3px);
+  --dsw-chat-flow-gap: var(--dsw-message-flow-gap, 3px);
 }
 
 :global(body[data-message-display='compact']) .column:has([data-chat-turn-header]:not(:empty)) {
-  --dsh-agent-indent: 0px;
+  --dsw-agent-indent: 0px;
 }
 
 :global(body[data-message-display='compact']) .flowItem[data-chat-group-part="response"],
 :global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-group-part="response"]:not([hidden]):not(:empty)
   + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
-  --dsw-chat-flow-gap: var(--dsh-message-response-gap, 6px);
+  --dsw-chat-flow-gap: var(--dsw-message-response-gap, 6px);
 }
 
 :global(body[data-message-display='compact']) .flowItem[data-chat-flow-kind="turn-process"],
 :global(body[data-message-display='compact']) .flowItem[data-turn-process-answer],
 :global(body[data-message-display='compact']) :is(.column, :global([data-slot="conversation.chat.flow"])) > [data-chat-flow-kind="turn-process"] + :not([hidden]):not(.flowItem:is(:empty, :has(> [data-slot="conversation.chat.node"]:empty))):not(.running) {
-  --dsw-chat-flow-gap: var(--dsh-message-turn-gap, 8px);
+  --dsw-chat-flow-gap: var(--dsw-message-turn-gap, 8px);
 }
 
 @keyframes deepLinkPulse {
