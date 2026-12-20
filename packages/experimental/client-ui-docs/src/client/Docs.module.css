@@ -1007,6 +1007,11 @@ button.fileChip:hover, button.taskChip:hover, button.docLink:hover { background:
   .topslot { gap: 2px; }
   .topslot [data-doc-saved] { display: none; }
 }
+@media (max-width: 640px) {
+  .topslot { gap: 2px; margin-right: 0; }
+  .topslotLabel { display: none; }
+  .modeToggle, .shareButton { min-width: 28px; padding-inline: 6px; }
+}
 @container db-wrap (max-width: 700px) {
   .dbWrap { padding: 6px 16px 48px; }
   .dbBar { flex-wrap: wrap; height: auto; gap: 4px; padding-bottom: 8px; }

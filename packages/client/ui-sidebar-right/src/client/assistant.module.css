@@ -20,3 +20,8 @@
 .sessionEmpty { margin: 4px 12px 12px; color: var(--dsw-text-3); font-size: 12px; }
 .sessionChoiceChild { display: inline-block; padding-inline-start: calc(var(--choice-depth, 1) * 14px); }
 @media (hover: hover) { .button:hover { background: var(--dsw-state-hover); color: var(--dsw-text-1); } }
+@media (max-width: 640px) {
+  .launcher:not(:first-child) { padding-inline-start: 6px; }
+  .button { padding: 0 6px; }
+  .button > span, .kbd { display: none; }
+}
