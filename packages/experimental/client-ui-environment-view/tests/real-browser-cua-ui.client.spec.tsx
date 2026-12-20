@@ -26,8 +26,7 @@ describe('In-browser CUA live viewport rendering (Control Glow + Trajectory + St
       sessionId: SESSION,
       createViewer: () => Promise.resolve({ viewOnly: true, disconnect: vi.fn() }),
     } as Parameters<typeof EnvironmentTab>[0]))
-    await view.findByRole('button', { name: en['action.takeover'] })
-
+    await view.findByRole('button', { name: en['header.moreActions'] })
     const sampleJpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q=='
     act(() => {
       remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
@@ -60,6 +59,7 @@ describe('In-browser CUA live viewport rendering (Control Glow + Trajectory + St
         },
       })
     })
+    await view.findByRole('button', { name: en['action.takeover'] })
 
     await waitFor(() => {
       const img = view.container.querySelector('img')
@@ -96,8 +96,7 @@ describe('In-browser CUA live viewport rendering (Control Glow + Trajectory + St
       onClose,
       createViewer: () => Promise.resolve({ viewOnly: true, disconnect: vi.fn() }),
     } as Parameters<typeof EnvironmentTab>[0]))
-    await view.findByRole('button', { name: en['action.takeover'] })
-
+    await view.findByRole('button', { name: en['header.moreActions'] })
     act(() => {
       remote.handle.emit({ type: 'ready', surface: 'browser', viewId: VIEW, takeover: null, controlling: false })
       remote.handle.emit({
@@ -109,6 +108,7 @@ describe('In-browser CUA live viewport rendering (Control Glow + Trajectory + St
         tabs: [{ targetId: 't-1', title: 'SearXNG', url: 'http://127.0.0.1:8080/', active: true }],
       })
     })
+    await view.findByRole('button', { name: en['action.takeover'] })
 
     // Wait for async ready + browser-meta frames to attach viewId before interacting.
     await waitFor(() => {

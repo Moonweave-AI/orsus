@@ -7,7 +7,8 @@ import type {
   ThemeSnapshot,
   ThemeTokenOverrides,
 } from '@moonweaveai/orsus-client-ui-theme/client'
-import { DEFAULT_APPEARANCE, ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
+import { ThemeRuntime } from '@moonweaveai/orsus-client-ui-theme/client'
+import { DEFAULT_APPEARANCE } from '../src/member-appearance.ts'
 
 const make = (host = stubConfigForm<ThemeSettings>()): {
   ctx: Context
