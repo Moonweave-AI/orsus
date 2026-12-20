@@ -238,9 +238,11 @@ function Row({ task: x, ops, selected, focused, peeked, anySel, onToggle, onFocu
         <button type="button" ref={ref} className={css['pj-cell']} data-cell="status" aria-label={`${t('status')}: ${statusLabel(t, x.status)}`} onClick={stop(toggle)}><StatusIcon status={x.status} /></button>
       )} />
       <span className={cx(css['pj-title'], css['t-ui'], css['trunc'])}>{x.title[0]}</span>
-      {x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <kit.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</kit.Badge>}
-      {x.by !== undefined && creator?.kind === 'agent' && <span className={css['c3']} title={t('createdByP1', { p1: name(creator) })}><Bot size={14} /></span>}
-      {x.recurring === true && <span className={css['c3']} title={t('repeatsWeekly')}><Repeat size={14} /></span>}
+      <span className={css['pj-flags']}>
+        {x.blocked === true && x.status !== 'done' && x.status !== 'canceled' && <kit.Badge v="danger"><ShieldAlert size={11} strokeWidth={1.75} />{t('blocked')}</kit.Badge>}
+        {x.by !== undefined && creator?.kind === 'agent' && <span className={css['c3']} title={t('createdByP1', { p1: name(creator) })}><Bot size={14} /></span>}
+        {x.recurring === true && <span className={css['c3']} title={t('repeatsWeekly')}><Repeat size={14} /></span>}
+      </span>
       <span className={css['pj-labels']}>
         <LabelPicker value={x.labels} onChange={(v) => { ops.patch(x.id, { labels: v }) }}
           trigger={({ ref, onClick }) => (
