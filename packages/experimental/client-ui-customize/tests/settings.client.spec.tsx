@@ -232,6 +232,7 @@ describe('Settings page', () => {
     fireEvent.change(name, { target: { value: 'Nova' } })
     fireEvent.keyDown(name, { key: 'Enter', metaKey: true })
     await waitFor(() => { expect(createAgent).toHaveBeenLastCalledWith('Nova', undefined, undefined) })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('tab', { name: /Classic/ }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Crown' }))
     fireEvent.keyDown(within(screen.getByRole('dialog')).getByLabelText(en.agentName), { key: 'Enter', metaKey: true })
     await waitFor(() => { expect(createAgent).toHaveBeenLastCalledWith('Nova', undefined, undefined, expect.stringMatching(/^crown:/)) })

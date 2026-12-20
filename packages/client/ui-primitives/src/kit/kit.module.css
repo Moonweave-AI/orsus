@@ -1080,6 +1080,7 @@ button.schip:hover { background: var(--dsw-state-hover); }
   box-sizing: border-box;
   border: 0;
   border-radius: 50%;
+  corner-shape: round;
   background: transparent;
   cursor: pointer;
   transition: box-shadow var(--dsw-dur-color);
@@ -1093,8 +1094,8 @@ button.schip:hover { background: var(--dsw-state-hover); }
 .avLicenseRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 4px; border-top: var(--dsw-border-width) solid var(--dsw-border-subtle); font-size: 11px; color: var(--dsw-text-3); }
 .avDigestBadge { font-family: var(--dsw-font-family-code, ui-monospace, monospace); font-size: 10px; color: var(--dsw-text-3); }
 
-.agav[data-anime] .agavTile { background: transparent; box-shadow: none; border-radius: 50%; }
-.agav[data-anime] .agavRing { border-radius: 50%; }
+.agav[data-anime] .agavTile { background: transparent; box-shadow: none; border-radius: 50%; corner-shape: round; }
+.agav[data-anime] .agavRing { border-radius: 50%; corner-shape: round; }
 .animeSvg { display: block; overflow: hidden; }
 .animeHead, .animeTurn { transform-origin: 50px 56px; }
 .animeEyes { transform-origin: 50px 57px; }

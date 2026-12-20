@@ -262,6 +262,7 @@ describe('PersonPeek', () => {
     fireEvent.blur(titleInput)
     expect(commands.renameAgent).not.toHaveBeenCalled()
 
+    fireEvent.click(screen.getByRole('tab', { name: /Classic/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Crown' }))
     expect(commands.updateAgent).not.toHaveBeenCalled()
 

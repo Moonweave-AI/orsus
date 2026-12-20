@@ -114,8 +114,11 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
       'utf8',
     )
     expect(css).toMatch(/\.titleRow\s*\{[^}]*flex-wrap:\s*wrap;/s)
-    expect(css).toContain('@container (width < 580px)')
-    const narrow = css.slice(css.indexOf('@container (width < 580px)'))
+    expect(css).not.toMatch(/\.titleDeck\s*\{[^}]*overflow:\s*hidden;/s)
+    expect(css).not.toMatch(/\.deckTop\s*\{[^}]*overflow:\s*hidden;/s)
+    expect(css).toMatch(/\.crumbs\s*\{[^}]*min-width:\s*48px;[^}]*overflow:\s*hidden;/s)
+    expect(css).toContain('@container (width < 860px)')
+    const narrow = css.slice(css.indexOf('@container (width < 860px)'))
     expect(narrow).not.toMatch(/\.titleRow\s*\{/)
     expect(narrow).toMatch(/\.titleCluster\s*\{[^}]*flex:\s*1 1 100%;/s)
     expect(narrow).toMatch(/\.titleDeck\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)

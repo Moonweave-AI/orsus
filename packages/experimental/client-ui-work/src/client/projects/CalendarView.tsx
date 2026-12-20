@@ -121,7 +121,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   const curDate = dateOf(cur)
   const monthOff = (year: number, month: number): number => Math.floor(Date.UTC(year, month, 1) / DAY_MS) - today
   const step = (dir: 1 | -1): void => {
-    if (mode === 'month') setCur(monthOff(curDate.getUTCFullYear(), curDate.getUTCMonth() + dir))
+    if (mode === 'month') { setCur(monthOff(curDate.getUTCFullYear(), curDate.getUTCMonth() + dir)); setSelDay(null) }
     else setCur(cur + dir * (mode === 'week' ? 7 : 1))
   }
   const title = mode === 'month' ? fmt(cur, { month: 'long', year: 'numeric' })
@@ -201,7 +201,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
       <span className={css['t-heading']} style={{ minWidth: 0 }}>{title}</span>
       <span className={css['row']} style={{ gap: 2 }}>
         <IconButton icon={ChevronLeft} size="xs" label={t('cal.previous')} onClick={() => { step(-1) }} />
-        <Button variant="ghost" size="xs" onClick={() => { setCur(0) }}>{t('cal.today')}</Button>
+        <Button variant="ghost" size="xs" onClick={() => { setCur(0); setSelDay(null) }}>{t('cal.today')}</Button>
         <IconButton icon={ChevronRight} size="xs" label={t('cal.next')} onClick={() => { step(1) }} />
       </span>
       <span className={css['grow']} />
@@ -221,15 +221,14 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
     const startOff = weekStart(firstOff)
     const lastOff = monthOff(curDate.getUTCFullYear(), curDate.getUTCMonth() + 1) - 1
     const weeks = Math.ceil((lastOff - startOff + 1) / 7)
+    const activeDay = selDay ?? cur
     const agendaItems: { key: string; node: ReactNode }[] = []
-    if (selDay !== null) {
-      for (const m of msOn(selDay)) agendaItems.push({ key: m.id, node: msButton(m, false) })
-      for (const b of blocksOn(selDay)) {
-        const blockLabel = displayBlockTitle(b)
-        agendaItems.push({ key: b.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={() => { if (b.task !== undefined) ops.open(b.task); else setDlg(b) }}><span className={cx(css['tnum'], css['c3'])}>{fmtHour(b.from)}</span><span className={css['trunc']}>{blockLabel}</span></button> })
-      }
-      for (const x of dueOn(selDay)) agendaItems.push({ key: x.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} data-done={x.status === 'done'} data-peek={peekId === x.id} style={{ '--ev': hue(x) } as CSSProperties} onClick={() => { ops.open(x.id) }}><span className={css['trunc']}>{l(x.title)}</span></button> })
+    for (const m of msOn(activeDay)) agendaItems.push({ key: m.id, node: msButton(m, false) })
+    for (const b of blocksOn(activeDay)) {
+      const blockLabel = displayBlockTitle(b)
+      agendaItems.push({ key: b.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} style={{ '--ev': KIND_COLOR[b.kind] } as CSSProperties} onClick={() => { if (b.task !== undefined) ops.open(b.task); else setDlg(b) }}><span className={cx(css['tnum'], css['c3'])}>{fmtHour(b.from)}</span><span className={css['trunc']}>{blockLabel}</span></button> })
     }
+    for (const x of dueOn(activeDay)) agendaItems.push({ key: x.id, node: <button type="button" className={cx(css['ev'], css['trunc'])} data-done={x.status === 'done'} data-peek={peekId === x.id} style={{ '--ev': hue(x) } as CSSProperties} onClick={() => { ops.open(x.id) }}><span className={css['trunc']}>{l(x.title)}</span></button> })
     return (
       <div className={css['pj-calrow']}>
         <div className={css['pj-cal']}>
@@ -252,7 +251,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                   return true
                 }
                 return (
-                  <div key={off} className={css['pj-cal-c']} data-out={out} data-today={off === 0} data-wk={weekday(off) === 0 || weekday(off) === 6} data-s={dropDay === off ? 'drop' : selDay === off ? 'selected' : undefined}
+                  <div key={off} className={css['pj-cal-c']} data-out={out} data-today={off === 0} data-wk={weekday(off) === 0 || weekday(off) === 6} data-s={dropDay === off ? 'drop' : activeDay === off ? 'selected' : undefined}
                     onClick={() => { setSelDay(off) }} onDragOver={(e) => { e.preventDefault(); setDropDay(off) }} onDragLeave={() => { setDropDay(x => (x === off ? null : x)) }}
                     onDrop={(e) => {
                       if (moveBlock(e.dataTransfer.getData('text/block'))) { setDropSlot(null); return }
@@ -260,7 +259,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                       if (id !== '') ops.patch(id, { due: off })
                       setDropDay(null)
                     }}>
-                    <span className={css['cal-d']}>{dateOf(off).getUTCDate()}</span>
+                    <button type="button" className={css['cal-d']} aria-pressed={activeDay === off} aria-label={fmt(off, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} onClick={(e) => { e.stopPropagation(); setSelDay(off) }}>{dateOf(off).getUTCDate()}</button>
                     {items.length > 0 && <span className={css['pj-markers']} aria-hidden="true">{items.slice(0, 3).map(it => <i key={it.key} />)}</span>}
                     <span className={css['cal-add']}><IconButton icon={G.plus} size="xs" label={t('cal.addOnThisDay')} onClick={() => { setCur(off); setMode('day') }} /></span>
                     {items.slice(0, 3).map(it => <span key={it.key} style={{ display: 'contents' }}>{it.node}</span>)}
@@ -271,7 +270,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
               })}
             </div>
             <div className={css['pj-agenda']} aria-live="polite">
-              <h3>{fmt(selDay ?? cur, { weekday: 'short', month: 'short', day: 'numeric' })}</h3>
+              <h3>{fmt(activeDay, { weekday: 'short', month: 'short', day: 'numeric' })}</h3>
               {agendaItems.length === 0
                 ? <span className={cx(css['t-caption'], css['c3'])}>{t('cal.nothingOnTheCalendar')}</span>
                 : agendaItems.map(it => <div key={it.key}>{it.node}</div>)}
