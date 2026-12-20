@@ -77,13 +77,14 @@ describe('Q02 r10 standalone pre-write rollback and install-service unresolved r
         kind: 'skill',
         name: 'pre-write-sk',
         version: '1.0.0',
-        source: 'url',
         description: 'd',
-        trust: 'reviewed',
+        publisher: 'acme',
+        publisherEvidence: 'none',
+        digest: undefined,
         permissions: [],
         network: [],
         credentials: [],
-        publisher: 'acme',
+        costNotes: '',
       },
       scope: 'deployment',
       agent: { id: 'a-1', ctx: new Context() } as never,
@@ -104,7 +105,7 @@ describe('Q02 r10 standalone pre-write rollback and install-service unresolved r
     await ctx.plugin(ApprovalService)
     await ctx.plugin(
       createCapabilityCatalogPlugin({ clock: createFakeClock(new Date(0)), transport: fetchTransport }),
-      CatalogConfig({ install: { allowDeploymentScope: true } }),
+      CatalogConfig({ install: { allowDeploymentScope: true, timeoutSeconds: 30 } }),
     )
     const entry = {
       id: capabilityEntryId('skill', 'unres-sk', '1.0.0'),
@@ -112,12 +113,13 @@ describe('Q02 r10 standalone pre-write rollback and install-service unresolved r
       name: 'unres-sk',
       version: '1.0.0',
       publisher: 'acme',
-      source: 'market',
+      publisherEvidence: 'none' as const,
+      digest: undefined,
       description: 'unres',
-      trust: 'reviewed' as const,
       permissions: [],
       network: [],
       credentials: [],
+      costNotes: '',
     }
     ctx.capabilities.registerSource({ name: 'unres', read: async () => ({ entries: [entry], rejected: [] }) })
     await ctx.capabilities.refresh()

@@ -129,7 +129,7 @@ describe('Q02 r10 extension regressions', () => {
     await host.act('createSkill', { name: 'sparse-skill', desc: ['Sparse', 'Sparse'], body: 'sparse body', on: true }, admin)
     // Rewrite sparse manifest without source/version/digest to match pre-existing sparse skill.
     await writeFile(join(sparseDir, 'SKILL.md'), '---\nname: sparse-skill\ndescription: Sparse\n---\n\nsparse body\n', 'utf8')
-    host.ctx.emit('skill-filesystem/reload' as never, join(sparseDir, 'SKILL.md'))
+    ;(host.ctx.emit as (name: string, path: string) => void)('skill-filesystem/reload', join(sparseDir, 'SKILL.md'))
     const beforeEntity = host.domain.get('skill', EntityId('sparse-skill'), admin) as Record<string, unknown>
 
     const kit = await mkdtemp(join(tmpdir(), 'q02r10-kit-q07-'))
@@ -190,12 +190,12 @@ describe('Q02 r10 extension regressions', () => {
     expect(res.ok).toBe(true)
     if (!res.ok) throw new Error('install failed')
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).toEqual(['existing-a', 'added-sk'])
-    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.pluginPermissions[SKILL_PLUGIN_ID]).toBe('read')
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.pluginPermissions?.[SKILL_PLUGIN_ID]).toBe('read')
 
     const token = (res.value as { rollbackToken: string }).rollbackToken
     expect(await host.ctx.extensionInstallRollbacks!.consume(token)).toEqual([])
     expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.skills).toEqual(['existing-a'])
-    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.pluginPermissions[SKILL_PLUGIN_ID]).toBeUndefined()
+    expect(host.ctx.residents.get('ask' as never)?.charter.capabilities?.pluginPermissions?.[SKILL_PLUGIN_ID]).toBeUndefined()
 
     // Inject a SQLite failure during person revision bump() right after amendCharter commits:
     // onAmended must ALREADY be registered so rollback reverts both the MCP and skill grants!
