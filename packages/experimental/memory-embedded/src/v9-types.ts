@@ -33,6 +33,24 @@ export interface V9RelationTriple {
   readonly target: string
 }
 
+/** Trust lattice level propagated across derived memories (`untrusted` dominates). */
+export type V9TrustLevel = 'verified' | 'internal' | 'untrusted'
+
+/**
+ * Compute the least-trusted level across all inputs, failing closed to `'untrusted'` when absent or empty.
+ * @param values - Trust labels of participating sources.
+ * @returns Worst-case {@link V9TrustLevel}.
+ */
+export function resolveWorstV9Trust(values: readonly (V9TrustLevel | undefined)[]): V9TrustLevel {
+  if (values.length === 0) return 'untrusted'
+  let hasInternal = false
+  for (const value of values) {
+    if (value === undefined || value === 'untrusted') return 'untrusted'
+    if (value === 'internal') hasInternal = true
+  }
+  return hasInternal ? 'internal' : 'verified'
+}
+
 /** L1 self-contained episodic narrative record persisted in `v9_episodes`. */
 export interface V9EpisodeRecord {
   readonly episode_id: string
@@ -50,6 +68,7 @@ export interface V9EpisodeRecord {
   readonly community_key: string | null
   readonly retention_status: RetentionStatus
   readonly content_sha256: string
+  readonly trust?: V9TrustLevel | undefined
 }
 
 /** Symmetric forward/reverse entity-assertion incidence row persisted in `memory_entity_incidences`. */
@@ -86,6 +105,7 @@ export interface V9SynthesisRecord {
   readonly support_groups: readonly (readonly SourceRef[])[]
   readonly dirty: boolean
   readonly retention_status: RetentionStatus
+  readonly trust?: V9TrustLevel | undefined
 }
 
 /** Input for one L1 episode committed inside a V9 window transaction. */
@@ -204,6 +224,7 @@ export interface V9UnifiedStorageHit {
   readonly embedding?: readonly number[] | undefined
   readonly raw_score: number
   readonly rank: number
+  readonly trust?: V9TrustLevel | undefined
 }
 
 /** Common authorization and bitemporal filter for V9 unified discovery queries. */
@@ -280,6 +301,7 @@ export interface V9UpsertSynthesisInput {
   readonly expected_scope_epoch: number
   readonly expected_acl_version?: number | undefined
   readonly now_iso: string
+  readonly trust?: V9TrustLevel | undefined
 }
 
 /**

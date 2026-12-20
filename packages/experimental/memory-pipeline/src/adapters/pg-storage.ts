@@ -252,6 +252,7 @@ function mapPgV9EpisodeRow(row: PgV9EpisodeRow): V9EpisodeRecord {
     community_key: row.communityKey,
     retention_status: row.retentionStatus,
     content_sha256: row.contentSha256,
+    ...(row.trust === undefined ? {} : { trust: row.trust }),
   }
 }
 
@@ -290,6 +291,7 @@ function mapPgV9SynthesisRow(row: PgV9SynthesisRow): V9SynthesisRecord {
     support_groups: row.supportGroups.map(group => group.map(fromPgV9SourceRef)),
     dirty: row.dirty,
     retention_status: row.retentionStatus,
+    ...(row.trust === undefined ? {} : { trust: row.trust }),
   }
 }
 
@@ -343,6 +345,7 @@ function mapPgV9UnifiedHit(hit: PgV9UnifiedHit): V9UnifiedStorageHit {
     ...(hit.embedding === undefined ? {} : { embedding: hit.embedding }),
     raw_score: hit.rawScore,
     rank: hit.rank,
+    ...(hit.trust === undefined ? {} : { trust: hit.trust }),
   }
 }
 
@@ -3052,6 +3055,55 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
   }
 
   /** @inheritdoc */
+  async countPendingJobs(input: {
+    readonly tenant_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+  }): Promise<number> {
+    try {
+      return await this.#engine.jobs.countPendingJobs(this.#ctx(input.tenant_id, input.namespaces), input.namespaces)
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
+  async transitionJobStatus(input: {
+    readonly tenant_id: string
+    readonly job_id: string
+    readonly namespaces: readonly QualifiedNamespace[]
+    readonly action: 'retry' | 'cancel'
+    readonly now_iso: string
+  }): Promise<MemoryJobRecord | null> {
+    try {
+      const updated = await this.#engine.jobs.transitionJobStatus(this.#ctx(input.tenant_id, input.namespaces), {
+        jobId: input.job_id,
+        namespaces: input.namespaces,
+        action: input.action,
+      })
+      if (updated === null) return null
+      return {
+        job_id: updated.jobId,
+        tenant_id: updated.tenantId,
+        job_type: parseJobType(updated.jobType),
+        idempotency_key: updated.idempotencyKey,
+        payload: updated.payload,
+        status: updated.status,
+        available_at: updated.availableAt.toISOString(),
+        leased_until: updated.leasedUntil?.toISOString() ?? null,
+        lease_owner: updated.leaseOwner,
+        fence: updated.fence,
+        attempts: updated.attempts,
+        max_attempts: updated.maxAttempts,
+        last_error: updated.lastError,
+        created_at: updated.createdAt.toISOString(),
+        updated_at: updated.updatedAt.toISOString(),
+      }
+    } catch (err: unknown) {
+      mapPgError(err)
+    }
+  }
+
+  /** @inheritdoc */
   async executeDeletionClosure(input: Parameters<MemoryStoragePort['executeDeletionClosure']>[0]): Promise<{
     readonly deletion_epoch: number
     readonly closure: DeletionClosure
@@ -3105,20 +3157,20 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       deletion_epoch: epoch,
       closure: {
         root_ids: [...input.observation_ids, ...input.episode_ids, ...input.fact_ids],
-        observation_ids: input.observation_ids,
-        episode_ids: input.episode_ids,
+        observation_ids: receipt.closureObservationIds ?? input.observation_ids,
+        episode_ids: receipt.closureEpisodeIds ?? input.episode_ids,
         chunk_ids: [],
         passage_ids: purgedL0.passageIds,
         trajectory_ids: purgedL0.trajectoryIds,
         memcell_ids: purgedL0.memcellIds,
         mental_model_ids: purgedL0.mentalModelIds,
-        fact_ids_to_purge: input.fact_ids,
+        fact_ids_to_purge: receipt.closureFactIds ?? input.fact_ids,
         fact_ids_to_revalidate: receipt.revalidatedFactIds,
-        relation_edge_ids: [],
+        relation_edge_ids: receipt.closureRelationEdgeIds ?? [],
         relation_edges_purged_count: receipt.purgedCounts['relationEdges'] ?? 0,
         cache_keys_invalidated: receipt.purgedCounts['modelRunsCache'] ?? receipt.purgedCounts['model_runs_cache'] ?? 0,
       },
-      cancelled_job_ids: [],
+      cancelled_job_ids: receipt.cancelledJobIds ?? [],
       revalidated_fact_ids: receipt.revalidatedFactIds,
     }
   }
@@ -4111,6 +4163,7 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         expectedScopeEpoch: input.expected_scope_epoch,
         ...(input.expected_acl_version === undefined ? {} : { expectedAclVersion: input.expected_acl_version }),
         nowIso: input.now_iso,
+        ...(input.trust === undefined ? {} : { trust: input.trust }),
       })
       return mapPgV9SynthesisRow(row)
     } catch (err: unknown) {

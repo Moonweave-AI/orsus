@@ -214,7 +214,12 @@ export {
 } from './retain-window-source-receipts.ts'
 
 export { partitionDiscourseUnits, type AtomicDiscourseSpan } from './discourse.ts'
-export { isV9BitemporallyEligible, normalizeV9EntityKey } from './v9-types.ts'
+export {
+  isV9BitemporallyEligible,
+  normalizeV9EntityKey,
+  resolveWorstV9Trust,
+  type V9TrustLevel,
+} from './v9-types.ts'
 export type {
   V9ActiveConsolidationGraph,
   V9CommitEpisodeInput,

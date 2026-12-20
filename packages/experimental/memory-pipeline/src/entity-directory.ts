@@ -13,7 +13,7 @@ import type { EntityAliasRow, ListFactsInput } from '@moonweaveai/orsus-experime
 import { MemoryPipelineError } from './errors.ts'
 import type { CompleteMemoryStoragePort } from './ports.ts'
 import type { FactVersionRecord, MentalModelRecord, ObservationRecord, QualifiedNamespace } from './types.ts'
-import { sha256Hex } from './utils.ts'
+import { compareStringsDeterministic, sha256Hex } from './utils.ts'
 
 const profilePrefix = 'entity:studio:'
 
@@ -139,7 +139,7 @@ export class SpaceEntityDirectory {
     const { rows } = await this.storage.transactEntityAliases(this.tenantId, space(scopeId))
     return [...aliasIndex(rows).values()].map(row => ({
       scopeId, alias: row.raw_alias, canonicalName: row.entity_id, createdAt: row.created_at,
-    })).sort((a, b) => a.canonicalName.localeCompare(b.canonicalName) || a.alias.localeCompare(b.alias))
+    })).sort((a, b) => compareStringsDeterministic(a.canonicalName, b.canonicalName) || compareStringsDeterministic(a.alias, b.alias))
   }
 
   /**
@@ -222,7 +222,7 @@ export class SpaceEntityDirectory {
     const namespaces = [...new Set(scopeIds.map(space))]
     if (!namespaces.length) return []
     const rows = await this.profiles(namespaces, await this.names(namespaces), { limit: query.limit })
-    return rows.map(row => row.summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, query.limit)
+    return rows.map(row => row.summary).sort((a, b) => compareStringsDeterministic(b.updatedAt, a.updatedAt)).slice(0, query.limit)
   }
 
   /**

@@ -20,7 +20,7 @@ import type {
   QualifiedNamespace,
   ReplayCandidate,
 } from '../types.ts'
-import { authorizeNamespace } from '../utils.ts'
+import { authorizeNamespace, compareStringsDeterministic } from '../utils.ts'
 
 /** Input item scored by the budgeted maintenance replay scheduler (LIFE-01). */
 export interface ReplayScheduleInputItem {
@@ -74,7 +74,7 @@ export function selectBudgetedReplayCandidates(
   scored.sort(
     (a, b) =>
       b.candidate.replay_priority_score - a.candidate.replay_priority_score
-      || a.candidate.memory_id.localeCompare(b.candidate.memory_id),
+      || compareStringsDeterministic(a.candidate.memory_id, b.candidate.memory_id),
   )
 
   const selected: ReplayCandidate[] = []

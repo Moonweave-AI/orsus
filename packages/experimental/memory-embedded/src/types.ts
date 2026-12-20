@@ -1150,6 +1150,8 @@ export interface DurableEmbeddedTombstone {
     | 'trajectory'
     | 'memcell'
     | 'mental_model'
+    | 'v9_episode'
+    | 'v9_synthesis'
   readonly target_id: string
   readonly deletion_epoch: number
   readonly authorized_request_id: string

@@ -8,9 +8,11 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import type {
-  V9ActiveConsolidationGraph,
-  V9SynthesisRecord,
+import {
+  resolveWorstV9Trust,
+  type V9ActiveConsolidationGraph,
+  type V9SynthesisRecord,
+  type V9TrustLevel,
 } from '@moonweaveai/orsus-experimental-memory-embedded'
 import { SYNTHESIZE_COMMUNITY_V9_SCHEMA } from './adapters/structured-task.ts'
 import {
@@ -31,6 +33,7 @@ import type {
 } from './types.ts'
 import {
   authorizeNamespace,
+  compareStringsDeterministic,
   estimateTokensConservative,
   isLlmNotConfiguredError,
   sha256Hex,
@@ -156,6 +159,14 @@ interface CommunityEvidenceItem {
   readonly text: string
   readonly support_groups: readonly (readonly SourceRef[])[]
   readonly token_count: number
+  readonly trust: V9TrustLevel
+}
+
+function resolveFactConsolidationTrust(fact: V9ActiveConsolidationGraph['facts'][number]): V9TrustLevel {
+  const trustRaw = fact.qualifiers['trust']
+  if (trustRaw === 'verified' || trustRaw === 'internal' || trustRaw === 'untrusted') return trustRaw
+  if (fact.epistemic_kind === 'observed_fact' || fact.epistemic_kind === 'declared_policy') return 'verified'
+  return fact.epistemic_kind === 'reported_fact' ? 'internal' : 'untrusted'
 }
 
 interface DetectedCommunityBucket {
@@ -204,12 +215,12 @@ export function runWeightedLabelPropagation(
       let bestLabel = current
       let bestScore = -1
       let bestSize = -1
-      for (const [cand, score] of [...scores.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      for (const [cand, score] of [...scores.entries()].sort(([a], [b]) => compareStringsDeterministic(a, b))) {
         const size = counts.get(cand) ?? 0
         if (
           score > bestScore + 1e-12
           || (Math.abs(score - bestScore) <= 1e-12 && size > bestSize)
-          || (Math.abs(score - bestScore) <= 1e-12 && size === bestSize && cand.localeCompare(bestLabel) < 0)
+          || (Math.abs(score - bestScore) <= 1e-12 && size === bestSize && compareStringsDeterministic(cand, bestLabel) < 0)
         ) {
           bestScore = score
           bestSize = size
@@ -233,7 +244,7 @@ export function runWeightedLabelPropagation(
     list.push(node)
     buckets.set(lbl, list)
   }
-  return [...buckets.values()].sort((a, b) => (a[0] ?? '').localeCompare(b[0] ?? ''))
+  return [...buckets.values()].sort((a, b) => compareStringsDeterministic(a[0] ?? '', b[0] ?? ''))
 }
 
 function buildCommunityBuckets(
@@ -321,6 +332,7 @@ function buildCommunityBuckets(
       text: fact.statement,
       support_groups: fact.source_refs.length > 0 ? [fact.source_refs] : [],
       token_count: Math.max(1, countTokens(fact.statement)) + 16,
+      trust: resolveFactConsolidationTrust(fact),
     }
     const ents = entitiesByFact.get(fact.fact_id)
     let assignedIdx: number | undefined
@@ -354,6 +366,7 @@ function buildCommunityBuckets(
       text: ep.narrative_text,
       support_groups: ep.support_groups,
       token_count: Math.max(1, countTokens(ep.narrative_text)) + 16,
+      trust: ep.trust ?? 'untrusted',
     }
     let assignedIdx: number | undefined
     for (const group of ep.support_groups) {
@@ -385,7 +398,7 @@ function buildCommunityBuckets(
     const cluster = entityClusters[i]
     const items = bucketItems.get(i)
     if (cluster === undefined || items === undefined || items.length === 0) continue
-    items.sort((a, b) => a.valid_from.localeCompare(b.valid_from) || a.id.localeCompare(b.id))
+    items.sort((a, b) => compareStringsDeterministic(a.valid_from, b.valid_from) || compareStringsDeterministic(a.id, b.id))
     const keyHash = sha256Hex(cluster.join('|')).slice(0, 12)
     let totalTokens = 0
     for (const item of items) totalTokens += item.token_count
@@ -399,7 +412,7 @@ function buildCommunityBuckets(
   entityBuckets.sort((a, b) =>
     (b.items.length - a.items.length)
     || (b.totalTokens - a.totalTokens)
-    || a.keyBase.localeCompare(b.keyBase),
+    || compareStringsDeterministic(a.keyBase, b.keyBase),
   )
   const keptLimit = Math.max(0, maxTopicCommunities)
   const rawBuckets: { readonly keyBase: string; readonly entities: readonly string[]; readonly items: CommunityEvidenceItem[] }[] = []
@@ -417,7 +430,7 @@ function buildCommunityBuckets(
     }
   }
   if (unassignedItems.length > 0) {
-    unassignedItems.sort((a, b) => a.valid_from.localeCompare(b.valid_from) || a.id.localeCompare(b.id))
+    unassignedItems.sort((a, b) => compareStringsDeterministic(a.valid_from, b.valid_from) || compareStringsDeterministic(a.id, b.id))
     rawBuckets.push({
       keyBase: 'community:chronological',
       entities: [],
@@ -559,6 +572,7 @@ export async function reflectScope(
   const synthesizeOne = async (
     communityKey: string,
     previousSummary: string | null,
+    previousTrust: V9TrustLevel | undefined,
     items: readonly CommunityEvidenceItem[],
     entities: readonly string[],
   ): Promise<{ readonly syn: V9SynthesisRecord | undefined; readonly modelRunId?: string }> => {
@@ -572,6 +586,7 @@ export async function reflectScope(
         kind: item.kind,
         valid_from: item.valid_from,
         valid_to: item.valid_to,
+        trust: item.trust,
         text: item.text,
       })),
     })
@@ -615,6 +630,11 @@ export async function reflectScope(
       }
     }
     const groundingItems = citedItems.length > 0 ? citedItems : items
+    // Taint follows every source fed into the LLM prompt (plus any prior summary text), not only cited indices.
+    const synthesisTrust = resolveWorstV9Trust([
+      ...items.map(item => item.trust),
+      ...(previousSummary !== null && previousSummary.length > 0 ? [previousTrust ?? 'untrusted'] : []),
+    ])
     const supportGroups: (readonly SourceRef[])[] = []
     for (const item of groundingItems) {
       for (const group of item.support_groups) {
@@ -666,6 +686,7 @@ export async function reflectScope(
       expected_scope_epoch: scopeState.deletion_epoch,
       expected_acl_version: scopeState.acl_version,
       now_iso: nowIso,
+      trust: synthesisTrust,
     })
     return { syn, modelRunId }
   }
@@ -683,6 +704,7 @@ export async function reflectScope(
         const outcome = await synthesizeOne(
           bucket.community_key,
           existing?.summary_text ?? null,
+          existing?.trust,
           bucket.items,
           bucket.entities,
         )
@@ -709,6 +731,7 @@ export async function reflectScope(
         text: s.summary_text,
         support_groups: s.support_groups,
         token_count: Math.max(1, countTokens(s.summary_text)),
+        trust: s.trust ?? 'untrusted',
       }))
       : buckets.flatMap(b => b.items).slice(-32)
 
@@ -716,6 +739,7 @@ export async function reflectScope(
       const rollingOutcome = await synthesizeOne(
         'scope_rolling_summary',
         scopeSummaryExisting?.summary_text ?? null,
+        scopeSummaryExisting?.trust,
         summarySourceItems,
         [],
       )

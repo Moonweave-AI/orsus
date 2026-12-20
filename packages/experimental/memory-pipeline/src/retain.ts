@@ -66,6 +66,7 @@ import {
   canonicalJson,
   canonicalizeObservationContent,
   codePointLength,
+  compareStringsDeterministic,
   computePropositionKey,
   computeSlotKey,
   sha256Hex,
@@ -999,65 +1000,81 @@ export async function flushSessionMemCells(
       if (firstObs === undefined || lastObs === undefined) {
         throw new MemoryPipelineError({ code: 'INTERNAL_INVARIANT', message: 'Non-empty loaded session missing endpoints' })
       }
+      // When an open reservation exists and contains live observations, complete that exact window first.
+      const pendingSlice = checkpoint !== null && checkpoint.completed_memcell_ids === null
+        ? loaded.filter(o => o.sequence >= checkpoint.seq_start && o.sequence <= checkpoint.seq_end)
+        : []
+      const targetLoaded = pendingSlice.length > 0 ? pendingSlice : loaded
+      const targetFirst = targetLoaded[0] ?? firstObs
+      const targetLast = targetLoaded[targetLoaded.length - 1] ?? lastObs
       const receipt: RetainWindowSourceReceipt = {
         schema_version: 'retain-window-sources.v2',
-        seq_start: firstObs.sequence,
-        seq_end: lastObs.sequence,
-        source_dispositions: loaded.map(o => ({ sequence: o.sequence, disposition: 'source_only' as const })),
+        seq_start: targetFirst.sequence,
+        seq_end: targetLast.sequence,
+        source_dispositions: targetLoaded.map(o => ({ sequence: o.sequence, disposition: 'source_only' as const })),
       }
       const prev = checkpoint?.completed_source_summary
       const prevSourceOnly = prev !== undefined && prev.schema_version === 'retain-session-sources.v2'
         ? prev.source_only_source_count
         : 0
-      const summary: RetainSessionSourceSummary = {
+      const fallbackSummary: RetainSessionSourceSummary = {
         schema_version: 'retain-session-sources.v2',
         unknown_prefix: prev?.unknown_prefix ?? false,
         completed_through_sequence: Math.max(prev?.completed_through_sequence ?? 0, receipt.seq_end),
-        expected_source_count: (prev?.expected_source_count ?? 0) + loaded.length,
+        expected_source_count: (prev?.expected_source_count ?? 0) + targetLoaded.length,
         grounded_source_count: prev?.grounded_source_count ?? 0,
         nonassertion_source_count: prev?.nonassertion_source_count ?? 0,
         unsupported_source_count: prev?.unsupported_source_count ?? 0,
         unresolved_source_count: prev?.unresolved_source_count ?? 0,
-        source_only_source_count: prevSourceOnly + loaded.length,
+        source_only_source_count: prevSourceOnly + targetLoaded.length,
       }
-      const obsIds = loaded.map(o => o.observation_id)
+      const obsIds = targetLoaded.map(o => o.observation_id)
       const checkpointFence = {
         expected_scope_epoch: state.deletion_epoch,
         expected_acl_version: state.acl_version,
         observation_ids: obsIds,
       }
-      if (checkpoint === null || checkpoint.completed_memcell_ids !== null) {
-        await deps.storage.saveRetainCheckpoint(
+      if (checkpoint === null || checkpoint.completed_memcell_ids !== null || pendingSlice.length === 0) {
+        const reserved = await deps.storage.saveRetainCheckpoint(
           {
             tenant_id: tenantId,
             namespace,
             session_id: sessionId,
-            seq_start: firstObs.sequence,
-            seq_end: lastObs.sequence,
+            seq_start: targetFirst.sequence,
+            seq_end: targetLast.sequence,
             passage_target_tokens: deps.config.retain.passage_target_tokens,
             passage_max_tokens: deps.config.retain.passage_max_tokens,
             completed_memcell_ids: null,
           },
           checkpointFence,
         )
+        if (reserved.completed_memcell_ids !== null
+          || reserved.seq_start !== targetFirst.sequence
+          || reserved.seq_end !== targetLast.sequence) {
+          throw new MemoryPipelineError({
+            code: 'VERSION_CONFLICT',
+            message: 'Another writer holds a different Retain window reservation for this session',
+          })
+        }
       }
-      await deps.storage.saveRetainCheckpoint(
+      const completed = await deps.storage.saveRetainCheckpoint(
         {
           tenant_id: tenantId,
           namespace,
           session_id: sessionId,
-          seq_start: firstObs.sequence,
-          seq_end: lastObs.sequence,
+          seq_start: targetFirst.sequence,
+          seq_end: targetLast.sequence,
           passage_target_tokens: deps.config.retain.passage_target_tokens,
           passage_max_tokens: deps.config.retain.passage_max_tokens,
           completed_memcell_ids: [],
           completed_source_receipt: receipt,
-          completed_source_summary: summary,
+          completed_source_summary: fallbackSummary,
           unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
           window_unresolved_transition_count: 0,
         },
         checkpointFence,
       )
+      const authoritativeSummary = completed.completed_source_summary ?? fallbackSummary
       return {
         namespace,
         session_id: sessionId,
@@ -1068,12 +1085,12 @@ export async function flushSessionMemCells(
         invalidated_fact_ids: [],
         unresolved_transition_count: 0,
         unresolved_transition_windows: [],
-        session_unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
+        session_unresolved_transition_count: completed.unresolved_transition_count ?? checkpoint?.unresolved_transition_count ?? 0,
         edges_created: 0,
         edges_invalidated: 0,
         model_run_ids: [],
         source_receipts: [receipt],
-        session_source_summary: summary,
+        session_source_summary: authoritativeSummary,
         write_parallel_windows: 0,
         episodes_committed: 0,
       }
@@ -1287,12 +1304,13 @@ export async function flushSessionsMemCells(
   const namespace = scope.namespace
   const nowIso = (deps.now ?? (() => new Date()))().toISOString()
 
-  // Acquire per-session locks deterministically so concurrent single-session flushes never race.
+  // Acquire per-session locks in deterministic code-unit order to prevent AB-BA deadlocks across concurrent batches.
+  const lockOrder = [...uniqueSessions].sort(compareStringsDeterministic)
   const runNestedLocks = async (
     idx: number,
     task: () => Promise<readonly FlushSessionResult[]>,
   ): Promise<readonly FlushSessionResult[]> => {
-    const sid = uniqueSessions[idx]
+    const sid = lockOrder[idx]
     if (sid === undefined) return task()
     return deps.buffer.runSerializedForSession(tenantId, namespace, sid, () => runNestedLocks(idx + 1, task))
   }

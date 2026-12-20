@@ -23,7 +23,7 @@ import {
 } from '@moonweaveai/orsus-experimental-memory'
 import { SessionId } from '@moonweaveai/orsus-session'
 import { MemoryPipelineError } from './errors.ts'
-import { canonicalJson } from './utils.ts'
+import { canonicalJson, compareStringsDeterministic } from './utils.ts'
 
 /** Wire schema version embedded in persisted CUA procedural facts. */
 export const CUA_PROCEDURE_SCHEMA_VERSION = 'cua_procedure.v1' as const
@@ -1345,7 +1345,7 @@ export async function listCuaProcedures(
   }
 
   return matches.sort((left, right) =>
-    right.updatedAt.localeCompare(left.updatedAt) || left.procedureId.localeCompare(right.procedureId),
+    compareStringsDeterministic(right.updatedAt, left.updatedAt) || compareStringsDeterministic(left.procedureId, right.procedureId),
   )
 }
 
@@ -1816,7 +1816,7 @@ export async function recallCuaProcedures(
     if (left.procedure.counterexampleCount !== right.procedure.counterexampleCount) {
       return left.procedure.counterexampleCount - right.procedure.counterexampleCount
     }
-    return right.procedure.updatedAt.localeCompare(left.procedure.updatedAt)
+    return compareStringsDeterministic(right.procedure.updatedAt, left.procedure.updatedAt)
   })
 
   return matches.slice(0, limit)
