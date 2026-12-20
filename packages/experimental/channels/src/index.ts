@@ -33,6 +33,19 @@ import type {
   MailTransport,
 } from './types.ts'
 import { createWecomWechatAdapter, createWecomWechatWebhook, WECOM_WECHAT_ADAPTER_ID } from './wecom-wechat.ts'
+import {
+  createWechatCustomerServiceAdapter,
+  createWechatCustomerServiceWebhook,
+  createWechatKfSharedState,
+  WECHAT_CUSTOMER_SERVICE_ADAPTER_ID,
+  type WechatKfCursorStore,
+} from './wechat-customer-service.ts'
+import {
+  createWechatOfficialAccountAdapter,
+  createWechatOfficialAccountWebhook,
+  WECHAT_OFFICIAL_ACCOUNT_ADAPTER_ID,
+} from './wechat-official-account.ts'
+import { type WechatWindowRecord, type WechatWindowStore } from './wechat-shared.ts'
 import type { WebhookDedupStore } from './webhook-http.ts'
 
 export * from './ids.ts'
@@ -50,6 +63,9 @@ export * from './platform-http.ts'
 export * from './signatures.ts'
 export * from './wecom-wechat.ts'
 export * from './wecom-readiness.ts'
+export * from './wechat-shared.ts'
+export * from './wechat-official-account.ts'
+export * from './wechat-customer-service.ts'
 export * from './qq.ts'
 export * from './slack.ts'
 export * from './discord.ts'
@@ -134,6 +150,7 @@ interface WebhookPlan {
   readonly principals: Parameters<ChannelServiceImpl['syncPrincipals']>[1]
   readonly path: string
   readonly handler: (request: IncomingMessage, response: ServerResponse) => Promise<void>
+  readonly onDispose?: (() => void | Promise<void>) | undefined
 }
 
 const DURABLE_DEDUP_MAX_ENTRIES = 1_000
@@ -265,6 +282,127 @@ function createDurableSequenceStore(
   }
 }
 
+function createDurableWindowStore(
+  domain: ChannelThreadDomain,
+  key: string,
+  clock: Clock,
+  pendingWrites: Set<Promise<void>>,
+  warn: (message: string) => void,
+): WechatWindowStore {
+  const entries = new Map<string, WechatWindowRecord>()
+  const raw = domain.table('cursors').get(key)?.cursor
+  if (raw !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (
+            Array.isArray(item)
+            && typeof item[0] === 'string'
+            && typeof item[1] === 'object'
+            && item[1] !== null
+          ) {
+            const candidate = item[1] as { lastInboundAt?: unknown; expiresAt?: unknown; kind?: unknown; remaining?: unknown }
+            if (
+              typeof candidate.lastInboundAt === 'number'
+              && Number.isFinite(candidate.lastInboundAt)
+              && typeof candidate.expiresAt === 'number'
+              && Number.isFinite(candidate.expiresAt)
+              && (candidate.kind === '48h' || candidate.kind === '1m')
+              && typeof candidate.remaining === 'number'
+              && Number.isInteger(candidate.remaining)
+              && candidate.remaining >= 0
+            ) {
+              entries.set(item[0], {
+                lastInboundAt: candidate.lastInboundAt,
+                expiresAt: candidate.expiresAt,
+                kind: candidate.kind,
+                remaining: candidate.remaining,
+              })
+            }
+          }
+        }
+      } else {
+        warn(`channels: ignored non-array durable window cursor '${key}'`)
+      }
+    } catch (_corruptWindow) {
+      warn(`channels: ignored unreadable durable window cursor '${key}'`)
+    }
+  }
+  const persist = createSerializedCursorWriter(
+    domain,
+    key,
+    'dedup',
+    () => JSON.stringify([...entries.entries()]),
+    clock,
+    pendingWrites,
+    warn,
+  )
+  const prune = (nowMs: number): void => {
+    for (const [entryKey, record] of entries) {
+      if (record.expiresAt <= nowMs) entries.delete(entryKey)
+    }
+    while (entries.size >= DURABLE_DEDUP_MAX_ENTRIES) {
+      const oldest = entries.keys().next().value
+      if (oldest === undefined) break
+      entries.delete(oldest)
+    }
+  }
+  return {
+    get: entryKey => entries.get(entryKey),
+    set(entryKey, record): void {
+      if (!entries.has(entryKey) && entries.size >= DURABLE_DEDUP_MAX_ENTRIES) prune(clock.now().getTime())
+      entries.delete(entryKey)
+      entries.set(entryKey, record)
+      persist()
+    },
+    delete(entryKey): void {
+      if (!entries.delete(entryKey)) return
+      persist()
+    },
+  }
+}
+
+function createDurableKfCursorStore(
+  domain: ChannelThreadDomain,
+  clock: Clock,
+  pendingWrites: Set<Promise<void>>,
+  warn: (message: string) => void,
+): WechatKfCursorStore {
+  const latest = new Map<string, string>()
+  const writers = new Map<string, () => void>()
+  const writerFor = (openKfid: string): (() => void) => {
+    let persist = writers.get(openKfid)
+    if (persist === undefined) {
+      persist = createSerializedCursorWriter(
+        domain,
+        `kf_cursor:${openKfid}`,
+        'sequence',
+        () => latest.get(openKfid) ?? '',
+        clock,
+        pendingWrites,
+        warn,
+      )
+      writers.set(openKfid, persist)
+    }
+    return persist
+  }
+  return {
+    read(openKfid: string): string | undefined {
+      const cached = latest.get(openKfid)
+      if (cached !== undefined) return cached
+      const persisted = domain.table('cursors').get(`kf_cursor:${openKfid}`)?.cursor
+      if (persisted !== undefined && persisted !== '') latest.set(openKfid, persisted)
+      return persisted === '' ? undefined : persisted
+    },
+    write(openKfid: string, cursor: string): void {
+      if (cursor === '') return
+      latest.set(openKfid, cursor)
+      writerFor(openKfid)()
+    },
+  }
+}
+
 function webhookPlans(
   resolved: ResolvedChannelsConfig,
   ctx: Context,
@@ -279,7 +417,7 @@ function webhookPlans(
   const logger = ctx.logger
   const warn = (message: string): void => { logger.warn(message) }
   const plans: WebhookPlan[] = []
-  const { telegram, wecomWechat, qq, slack, discord } = resolved
+  const { telegram, wecomWechat, wechatOfficialAccount, wechatCustomerService, qq, slack, discord } = resolved
   if (telegram !== undefined) {
     plans.push({
       adapter: createTelegramAdapter({ config: telegram, credentials, http, clock }),
@@ -295,6 +433,65 @@ function webhookPlans(
       principals: wecomWechat.principals,
       path: wecomWechat.path,
       handler: createWecomWechatWebhook({ config: wecomWechat, credentials, clock, ingest, logger, dedupStore, isActive }),
+    })
+  }
+  if (wechatOfficialAccount !== undefined) {
+    const dedupStore = createDurableDedupStore(threadDomain, `dedup:${WECHAT_OFFICIAL_ACCOUNT_ADAPTER_ID}`, clock, pendingWrites, warn)
+    const windowStore = createDurableWindowStore(threadDomain, `window:${WECHAT_OFFICIAL_ACCOUNT_ADAPTER_ID}`, clock, pendingWrites, warn)
+    const adapter = createWechatOfficialAccountAdapter({ config: wechatOfficialAccount, credentials, http, clock, windowStore, isActive })
+    plans.push({
+      adapter,
+      principals: wechatOfficialAccount.principals,
+      path: wechatOfficialAccount.path,
+      onDispose: () => { adapter.invalidateTokenCache() },
+      handler: createWechatOfficialAccountWebhook({
+        config: wechatOfficialAccount,
+        credentials,
+        clock,
+        ingest,
+        logger,
+        dedupStore,
+        windowStore,
+        isActive,
+      }),
+    })
+  }
+  if (wechatCustomerService !== undefined) {
+    const dedupStore = createDurableDedupStore(threadDomain, `dedup:${WECHAT_CUSTOMER_SERVICE_ADAPTER_ID}`, clock, pendingWrites, warn)
+    const windowStore = createDurableWindowStore(threadDomain, `window:${WECHAT_CUSTOMER_SERVICE_ADAPTER_ID}`, clock, pendingWrites, warn)
+    const cursorStore = createDurableKfCursorStore(threadDomain, clock, pendingWrites, warn)
+    const sharedState = createWechatKfSharedState(clock)
+    const adapter = createWechatCustomerServiceAdapter({
+      config: wechatCustomerService,
+      credentials,
+      http,
+      clock,
+      windowStore,
+      sharedState,
+      isActive,
+    })
+    const handler = createWechatCustomerServiceWebhook({
+      config: wechatCustomerService,
+      adapter,
+      credentials,
+      clock,
+      ingest,
+      logger,
+      cursorStore,
+      dedupStore,
+      windowStore,
+      sharedState,
+      isActive,
+    })
+    plans.push({
+      adapter,
+      principals: wechatCustomerService.principals,
+      path: wechatCustomerService.path,
+      onDispose: async () => {
+        adapter.invalidateTokenCache()
+        await handler.dispose()
+      },
+      handler,
     })
   }
   if (qq !== undefined) {
@@ -394,6 +591,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     ctx.effect(function* () {
       yield async () => {
         active = false
+        await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
         await service.dispose()
         while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
         await threadDomain.close()
@@ -414,6 +612,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     }
   } catch (error: unknown) {
     active = false
+    await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
     await service.dispose()
     while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
     await threadDomain.close()

@@ -27,9 +27,15 @@ import {
   resolveDiscord,
   resolveQq,
   resolveSlack,
+  resolveWechatCustomerService,
+  resolveWechatOfficialAccount,
   resolveWecomWechat,
   slackConfig,
   slackSchema,
+  wechatCustomerServiceConfig,
+  wechatCustomerServiceSchema,
+  wechatOfficialAccountConfig,
+  wechatOfficialAccountSchema,
   wecomWechatConfig,
   wecomWechatSchema,
   type DiscordConfig,
@@ -37,8 +43,12 @@ import {
   type ResolvedDiscordConfig,
   type ResolvedQqConfig,
   type ResolvedSlackConfig,
+  type ResolvedWechatCustomerServiceConfig,
+  type ResolvedWechatOfficialAccountConfig,
   type ResolvedWecomWechatConfig,
   type SlackConfig,
+  type WechatCustomerServiceConfig,
+  type WechatOfficialAccountConfig,
   type WecomWechatConfig,
 } from './config-platforms.ts'
 import type { PrincipalSeed } from './service.ts'
@@ -114,6 +124,10 @@ export interface AdaptersConfig {
   telegram?: TelegramConfig | undefined
   /** The WeCom WeChat adapter. */
   wecomWechat?: WecomWechatConfig | undefined
+  /** The WeChat Official Account adapter. */
+  wechatOfficialAccount?: WechatOfficialAccountConfig | undefined
+  /** The WeChat Customer Service adapter. */
+  wechatCustomerService?: WechatCustomerServiceConfig | undefined
   /** The QQ bot adapter. */
   qq?: QqConfig | undefined
   /** The Slack adapter. */
@@ -167,6 +181,8 @@ const adaptersConfig: z<AdaptersConfig> = z.object({
   email: z.union([emailConfig, z.const(undefined)]),
   telegram: z.union([telegramConfig, z.const(undefined)]),
   wecomWechat: z.union([wecomWechatConfig, z.const(undefined)]),
+  wechatOfficialAccount: z.union([wechatOfficialAccountConfig, z.const(undefined)]),
+  wechatCustomerService: z.union([wechatCustomerServiceConfig, z.const(undefined)]),
   qq: z.union([qqConfig, z.const(undefined)]),
   slack: z.union([slackConfig, z.const(undefined)]),
   discord: z.union([discordConfig, z.const(undefined)]),
@@ -224,6 +240,10 @@ export interface ResolvedChannelsConfig {
   readonly email?: ResolvedEmailConfig | undefined
   /** Enabled WeCom WeChat adapter, if any. */
   readonly wecomWechat?: ResolvedWecomWechatConfig | undefined
+  /** Enabled WeChat Official Account adapter, if any. */
+  readonly wechatOfficialAccount?: ResolvedWechatOfficialAccountConfig | undefined
+  /** Enabled WeChat Customer Service adapter, if any. */
+  readonly wechatCustomerService?: ResolvedWechatCustomerServiceConfig | undefined
   /** Enabled QQ bot adapter, if any. */
   readonly qq?: ResolvedQqConfig | undefined
   /** Enabled Slack adapter, if any. */
@@ -268,6 +288,8 @@ const configSchema = zod.object({
       requestTimeoutMs: zod.number().int().positive().max(MAX_CLOCK_DELAY_MS).optional(),
     }).strict().optional(),
     wecomWechat: wecomWechatSchema.optional(),
+    wechatOfficialAccount: wechatOfficialAccountSchema.optional(),
+    wechatCustomerService: wechatCustomerServiceSchema.optional(),
     qq: qqSchema.optional(),
     slack: slackSchema.optional(),
     discord: discordSchema.optional(),
@@ -325,6 +347,8 @@ export function resolveChannelsConfig(config: Config): ResolvedChannelsConfig {
   const routed = [
     ['telegram', resolved.telegram],
     ['wecomWechat', resolved.wecomWechat],
+    ['wechatOfficialAccount', resolved.wechatOfficialAccount],
+    ['wechatCustomerService', resolved.wechatCustomerService],
     ['qq', resolved.qq],
     ['slack', resolved.slack],
     ['discord', resolved.discord],
@@ -343,6 +367,12 @@ function resolveEnabled(maxMessageBytes: number | undefined, adapters: AdaptersC
     ...adapters?.telegram?.enabled === true ? { telegram: resolveTelegram(adapters.telegram) } : {},
     ...adapters?.email?.enabled === true ? { email: resolveEmail(adapters.email) } : {},
     ...adapters?.wecomWechat?.enabled === true ? { wecomWechat: resolveWecomWechat(adapters.wecomWechat) } : {},
+    ...adapters?.wechatOfficialAccount?.enabled === true
+      ? { wechatOfficialAccount: resolveWechatOfficialAccount(adapters.wechatOfficialAccount) }
+      : {},
+    ...adapters?.wechatCustomerService?.enabled === true
+      ? { wechatCustomerService: resolveWechatCustomerService(adapters.wechatCustomerService) }
+      : {},
     ...adapters?.qq?.enabled === true ? { qq: resolveQq(adapters.qq) } : {},
     ...adapters?.slack?.enabled === true ? { slack: resolveSlack(adapters.slack) } : {},
     ...adapters?.discord?.enabled === true ? { discord: resolveDiscord(adapters.discord) } : {},

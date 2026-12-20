@@ -5,7 +5,7 @@
  * @module @moonweaveai/orsus-experimental-channels/signatures
  */
 
-import { createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, sign, verify, type KeyObject } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
 const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex')
@@ -133,4 +133,28 @@ export function decryptWecom(aesKey: Buffer, encrypted: string): WecomPlaintext 
     message: plain.subarray(20, 20 + length).toString('utf8'),
     receiveId: plain.subarray(20 + length).toString('utf8'),
   }
+}
+
+/**
+ * Encrypt a WeChat or WeCom callback XML payload using AES-256-CBC with the first 16 key bytes as IV, PKCS#7 padding
+ * to 32-byte blocks, and the layout `random(16) | length(4, big endian) | message | receiveId`.
+ * @param aesKey - 32-byte key from {@link wecomAesKey}.
+ * @param message - UTF-8 XML payload to encrypt.
+ * @param receiveId - trailing corp id (WeCom/Kf) or app id (Official Account).
+ * @param randomPrefix - optional 16-byte random prefix for deterministic tests.
+ * @returns base64 ciphertext.
+ */
+export function encryptWecom(aesKey: Buffer, message: string, receiveId: string, randomPrefix?: Buffer): string {
+  const prefix = randomPrefix ?? randomBytes(16)
+  if (prefix.byteLength !== 16) {
+    throw new RangeError('encryptWecom randomPrefix must be exactly 16 bytes')
+  }
+  const body = Buffer.from(message, 'utf8')
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(body.byteLength, 0)
+  const plain = Buffer.concat([prefix, length, body, Buffer.from(receiveId, 'utf8')])
+  const pad = WECOM_BLOCK_BYTES - (plain.byteLength % WECOM_BLOCK_BYTES)
+  const cipher = createCipheriv('aes-256-cbc', aesKey, aesKey.subarray(0, 16))
+  cipher.setAutoPadding(false)
+  return Buffer.concat([cipher.update(Buffer.concat([plain, Buffer.alloc(pad, pad)])), cipher.final()]).toString('base64')
 }

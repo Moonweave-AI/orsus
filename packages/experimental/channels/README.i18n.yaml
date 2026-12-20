@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/channels/README.md
 /:
-  en: ba1a419096a6801e
-  zh: 4b541f274daa2341
+  en: 28041b95472e8d36
+  zh: 559bf7701b7a43d6
 /moonweaveai-orsus-experimental-channels:
   en: 052c873efb88acfd
   zh: 30ca198c521138e9
 /moonweaveai-orsus-experimental-channels/summary:
-  en: f71153019a37a5b2
-  zh: f96ffef91ca241d4
+  en: 8d7d11545346ef67
+  zh: 968b0b018392cd6b
 /moonweaveai-orsus-experimental-channels/table-of-contents:
   en: d152484eb41ac6b4
   zh: 9f0336825ccdaacd
@@ -21,8 +21,8 @@
   en: 4e3598342a4251da
   zh: 89e2c972d3831cab
 /moonweaveai-orsus-experimental-channels/use-this-package/minimal-configuration:
-  en: f57a06981b388379
-  zh: a72bf22f1289b854
+  en: a575a6ddc95c045d
+  zh: a4dee55f6b8c8a0a
 /moonweaveai-orsus-experimental-channels/use-this-package/providing-the-mail-transport:
   en: 8116e4c1cee45d0a
   zh: 1bc912f6439b6eda
@@ -30,8 +30,8 @@
   en: 45bc35761aba9ff5
   zh: f37821c8162015f7
 /moonweaveai-orsus-experimental-channels/understand-the-implementation:
-  en: fa5389f8abef02a7
-  zh: 31cbbd134d4c3039
+  en: ec281676bead36aa
+  zh: d0ba044e0924c0cc
 /moonweaveai-orsus-experimental-channels/understand-the-implementation/live-wecom-reply-test:
   en: c0a5d5413bbd1f0d
   zh: 0358a4bcc6036229
@@ -54,8 +54,8 @@
   en: 2248f3c060be81ec
   zh: bf7d163583799539
 /moonweaveai-orsus-experimental-channels/known-limitations-and-deferred-work:
-  en: 7299d774fb855cfa
-  zh: ac53fbfa9d1157a1
+  en: 7702b0db82a95816
+  zh: 930b91600b6d8365
 /moonweaveai-orsus-experimental-channels/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

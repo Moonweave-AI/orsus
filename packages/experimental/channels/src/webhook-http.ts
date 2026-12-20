@@ -106,6 +106,38 @@ export function parseJson(text: string): unknown {
   }
 }
 
+const XML_DTD_OR_ENTITY_PATTERN = /<!\s*(?:DOCTYPE|ENTITY)\b/i
+
+/**
+ * Reject XML payloads containing DTD or entity declarations (XXE defense) outside well-formed CDATA sections.
+ * @param xml - raw or decrypted XML body.
+ * @throws HttpRefusal with `400` when a `<!DOCTYPE` or `<!ENTITY` declaration is present.
+ */
+export function assertSafeFlatXml(xml: string): void {
+  const outsideCdata = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '')
+  if (XML_DTD_OR_ENTITY_PATTERN.test(outsideCdata)) {
+    throw new HttpRefusal(400, 'XML DTD and entity declarations are not allowed')
+  }
+}
+
+/**
+ * Read one flat XML element after rejecting DTD and entity declarations. Never expands entities or follows DTDs, and
+ * reads only the first element matching `tag`.
+ * @param xml - raw or decrypted XML body.
+ * @param tag - literal XML element name.
+ * @returns inner CDATA or text content, or `undefined` when absent.
+ * @throws HttpRefusal with `400` when a `<!DOCTYPE` or `<!ENTITY` declaration is present.
+ */
+export function safeFlatXmlField(xml: string, tag: string): string | undefined {
+  assertSafeFlatXml(xml)
+  const match = new RegExp(`<${tag}>((?:<!\\[CDATA\\[[\\s\\S]*?\\]\\]>)+|[^<]*)</${tag}>`).exec(xml)
+  if (match === null) return undefined
+  const inner = match[1]
+  if (inner === undefined) return undefined
+  if (!inner.startsWith('<![CDATA[')) return inner
+  return inner.replaceAll(']]><![CDATA[', '').slice('<![CDATA['.length, -']]>'.length)
+}
+
 /**
  * Check a platform timestamp against the replay window.
  * @param timestampSeconds - Unix seconds the platform signed.
