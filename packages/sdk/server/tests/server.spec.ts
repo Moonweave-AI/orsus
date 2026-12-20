@@ -1012,7 +1012,7 @@ describe('HarnessSdkJsonRpcServer', () => {
       expect(inspect.hasAdapterFor('missing-provider')).toBe(false)
       await server.initialize({ cwd: storageDir, provider: 'orsus-official', model: 'preinstalled-model' })
 
-      expect(ctx.get('llm')?.listProviders().filter(provider => provider.id === 'orsus-official')).toEqual([{ id: 'orsus-official', name: 'Orsus Gateway' }])
+      expect(ctx.get('llm')?.listProviders().filter(provider => provider.id === 'orsus-official')).toEqual([{ id: 'orsus-official', name: 'Messages API' }])
       await server.shutdown()
     } finally {
       await ctx.fiber.dispose()
@@ -1032,7 +1032,7 @@ describe('HarnessSdkJsonRpcServer', () => {
         .rejects.toThrow('no adapter registered for provider "private"')
 
       expect(ctx.get('llm')?.listProviders()).toEqual([
-        { id: 'orsus-official', name: 'Orsus Gateway' },
+        { id: 'orsus-official', name: 'Messages API' },
       ])
       await server.shutdown()
     } finally {

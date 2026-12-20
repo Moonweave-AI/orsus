@@ -9,6 +9,7 @@
 
 - id: llm-orsus-account
   name: '@moonweaveai/orsus-llm-orsus-account'
+  disabled: false
   config:
     thinking: enabled
     reasoningEffort: max
