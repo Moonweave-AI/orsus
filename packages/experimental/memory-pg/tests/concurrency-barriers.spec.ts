@@ -16,6 +16,7 @@ import {
 } from '../src/index.ts'
 import type { PgMemoryEngine } from '../src/index.ts'
 import {
+  createIsolatedTestDatabase,
   createLatch,
   createMigratedTestEngine,
   createTestTenant,
@@ -1428,167 +1429,174 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
   })
 
   it('Barrier 10: real backup.sh + restore_with_tombstones.sh prevents deleted memories from resurrecting after restoring a pre-deletion pg_dump', async () => {
+    const isolated = await createIsolatedTestDatabase('b10')
+    const bakEngine = isolated.engine
     const tenant = createTestTenant('backup_nonres')
-    await engine.scopes.ensureScope(tenant, { scopeId: 'project:bak', namespaceKind: 'project' })
     const uniqueToken = `resurrection_guard_${tenant.tenantId}`
-
-    // 1. Insert secret observation + derived fact + BM25 doc BEFORE taking backup!
-    const obs = await engine.observations.ingest(tenant, {
-      namespace: 'project:bak',
-      ownerId: 'u1',
-      sessionId: 's_bak',
-      sourceId: 'chat',
-      sourceEventId: 'bak_1',
-      speakerId: 'u1',
-      speakerRole: 'user',
-      sourceKind: 'direct_statement',
-      content: `Top secret payload ${uniqueToken}`,
-      enqueueSegmentation: false,
-    })
-    const independent = await engine.observations.ingest(tenant, {
-      namespace: 'project:bak',
-      ownerId: 'u1',
-      sessionId: 's_bak',
-      sourceId: 'chat',
-      sourceEventId: 'bak_2',
-      speakerId: 'u1',
-      speakerRole: 'user',
-      sourceKind: 'direct_statement',
-      content: 'The retained source for a directly deleted fact.',
-      enqueueSegmentation: false,
-    })
-    await engine.facts.commitConsolidation(tenant, {
-      expectedScopeEpochs: { 'project:bak': 0 },
-      actorId: 'w1',
-      actions: [
-        {
-          kind: 'new',
-          factId: 'fact_bak_secret',
-          namespace: 'project:bak',
-          cardinality: 'single',
-          subjectId: 'proj',
-          predicate: 'secret_note',
-          value: uniqueToken,
-          epistemicKind: 'reported_fact',
-          statement: `Derived fact containing ${uniqueToken}`,
-          validFrom: '2026-12-09T00:00:00Z',
-          sourceRefs: [{ observationId: obs.observation.observationId }],
-          evidenceLinks: [
-            {
-              parentType: 'observation',
-              parentId: obs.observation.observationId,
-              parentRevision: 1,
-              relation: 'supports',
-              originalSourceId: obs.observation.observationId,
-              evidenceFamilyId: obs.observation.observationId,
-            },
-          ],
-        },
-      ],
-    })
-    await engine.facts.commitConsolidation(tenant, {
-      expectedScopeEpochs: { 'project:bak': 0 },
-      actorId: 'w1',
-      actions: [{
-        kind: 'new',
-        factId: 'directly_deleted_fact',
-        cardinality: 'single',
-        namespace: 'project:bak',
-        subjectId: 'project',
-        predicate: 'direct_note',
-        value: uniqueToken,
-        epistemicKind: 'reported_fact',
-        statement: `A separate fact ${uniqueToken}`,
-        validFrom: '2026-12-09T00:00:00Z',
-        sourceRefs: [{ observationId: independent.observation.observationId }],
-        evidenceLinks: [{
-          parentType: 'observation',
-          parentId: independent.observation.observationId,
-          parentRevision: 1,
-          relation: 'supports',
-          originalSourceId: independent.observation.observationId,
-          evidenceFamilyId: independent.observation.observationId,
-        }],
-      }],
-    })
-    await engine.search.upsertSearchDocument(tenant, {
-      scopeId: 'project:bak',
-      objectType: 'fact',
-      objectId: 'fact_bak_secret',
-      objectRevision: 1,
-      searchText: `Derived fact containing ${uniqueToken}`,
-    })
-    const graph = {
-      namespace: 'project:bak',
-      sourceType: 'entity',
-      sourceId: 'project',
-      targetType: 'entity',
-      targetId: uniqueToken,
-      relationType: 'related_to',
-      validFrom: '2026-12-09T00:00:00Z',
-    } as const
-    await engine.auxiliary.createRelationEdge(tenant, {
-      ...graph,
-      edgeId: 'based_on_deleted_source',
-      evidenceRef: { source_refs: [{ observation_id: obs.observation.observationId }] },
-    })
-    await engine.auxiliary.createRelationEdge(tenant, {
-      ...graph,
-      edgeId: 'independent_association',
-      targetId: 'public',
-    })
-    await engine.auxiliary.createRelationEdge(tenant, {
-      ...graph,
-      edgeId: 'based_on_deleted_fact',
-      evidenceRef: { label: 'based on a fact', fact_id: 'directly_deleted_fact' },
-    })
-    await engine.projections.recordPositionOutcome(tenant, {
-      indexName: 'bm25',
-      scopeId: 'project:bak',
-      position: 1,
-      outcome: 'applied',
-    })
-
-    const readHistoryGrants = (database: PgMemoryEngine) => database.conn.queryUnbound<{
-      name: string
-      app_select: boolean
-      app_insert: boolean
-      app_update: boolean
-      app_delete: boolean
-      readonly_select: boolean
-      readonly_insert: boolean
-    }>(`
-      SELECT name,
-             has_table_privilege('memory_app', name, 'SELECT') AS app_select,
-             has_table_privilege('memory_app', name, 'INSERT') AS app_insert,
-             has_table_privilege('memory_app', name, 'UPDATE') AS app_update,
-             has_table_privilege('memory_app', name, 'DELETE') AS app_delete,
-             has_table_privilege('memory_readonly', name, 'SELECT') AS readonly_select,
-             has_table_privilege('memory_readonly', name, 'INSERT') AS readonly_insert
-      FROM unnest(ARRAY['memory.schema_migrations', 'memory.context_pack_receipts', 'memory.retain_action_receipts']) AS tbl(name)
-      ORDER BY name
-    `)
-    const freshGrants = await readHistoryGrants(engine)
-    expect(freshGrants.rows).toEqual([
-      {
-        name: 'memory.context_pack_receipts', app_select: true, app_insert: true, app_update: false, app_delete: false,
-        readonly_select: true, readonly_insert: false,
-      },
-      {
-        name: 'memory.retain_action_receipts', app_select: true, app_insert: true, app_update: false, app_delete: true,
-        readonly_select: true, readonly_insert: false,
-      },
-      {
-        name: 'memory.schema_migrations', app_select: true, app_insert: false, app_update: false, app_delete: false,
-        readonly_select: true, readonly_insert: false,
-      },
-    ])
-
     const tmpDir = await mkdtemp(join(tmpdir(), 'orsus-mem-pg-bak-'))
     const restoredDb = `agent_memory_restore_${tenant.tenantId.slice(-8)}`
+    const backupEnv = {
+      ...process.env,
+      MEMORY_PG_CONTAINER: isolated.container,
+      POSTGRES_DB: isolated.database,
+    }
     try {
+      await bakEngine.scopes.ensureScope(tenant, { scopeId: 'project:bak', namespaceKind: 'project' })
+
+      // 1. Insert secret observation + derived fact + BM25 doc BEFORE taking backup!
+      const obs = await bakEngine.observations.ingest(tenant, {
+        namespace: 'project:bak',
+        ownerId: 'u1',
+        sessionId: 's_bak',
+        sourceId: 'chat',
+        sourceEventId: 'bak_1',
+        speakerId: 'u1',
+        speakerRole: 'user',
+        sourceKind: 'direct_statement',
+        content: `Top secret payload ${uniqueToken}`,
+        enqueueSegmentation: false,
+      })
+      const independent = await bakEngine.observations.ingest(tenant, {
+        namespace: 'project:bak',
+        ownerId: 'u1',
+        sessionId: 's_bak',
+        sourceId: 'chat',
+        sourceEventId: 'bak_2',
+        speakerId: 'u1',
+        speakerRole: 'user',
+        sourceKind: 'direct_statement',
+        content: 'The retained source for a directly deleted fact.',
+        enqueueSegmentation: false,
+      })
+      await bakEngine.facts.commitConsolidation(tenant, {
+        expectedScopeEpochs: { 'project:bak': 0 },
+        actorId: 'w1',
+        actions: [
+          {
+            kind: 'new',
+            factId: 'fact_bak_secret',
+            namespace: 'project:bak',
+            cardinality: 'single',
+            subjectId: 'proj',
+            predicate: 'secret_note',
+            value: uniqueToken,
+            epistemicKind: 'reported_fact',
+            statement: `Derived fact containing ${uniqueToken}`,
+            validFrom: '2026-12-09T00:00:00Z',
+            sourceRefs: [{ observationId: obs.observation.observationId }],
+            evidenceLinks: [
+              {
+                parentType: 'observation',
+                parentId: obs.observation.observationId,
+                parentRevision: 1,
+                relation: 'supports',
+                originalSourceId: obs.observation.observationId,
+                evidenceFamilyId: obs.observation.observationId,
+              },
+            ],
+          },
+        ],
+      })
+      await bakEngine.facts.commitConsolidation(tenant, {
+        expectedScopeEpochs: { 'project:bak': 0 },
+        actorId: 'w1',
+        actions: [{
+          kind: 'new',
+          factId: 'directly_deleted_fact',
+          cardinality: 'single',
+          namespace: 'project:bak',
+          subjectId: 'project',
+          predicate: 'direct_note',
+          value: uniqueToken,
+          epistemicKind: 'reported_fact',
+          statement: `A separate fact ${uniqueToken}`,
+          validFrom: '2026-12-09T00:00:00Z',
+          sourceRefs: [{ observationId: independent.observation.observationId }],
+          evidenceLinks: [{
+            parentType: 'observation',
+            parentId: independent.observation.observationId,
+            parentRevision: 1,
+            relation: 'supports',
+            originalSourceId: independent.observation.observationId,
+            evidenceFamilyId: independent.observation.observationId,
+          }],
+        }],
+      })
+      await bakEngine.search.upsertSearchDocument(tenant, {
+        scopeId: 'project:bak',
+        objectType: 'fact',
+        objectId: 'fact_bak_secret',
+        objectRevision: 1,
+        searchText: `Derived fact containing ${uniqueToken}`,
+      })
+      const graph = {
+        namespace: 'project:bak',
+        sourceType: 'entity',
+        sourceId: 'project',
+        targetType: 'entity',
+        targetId: uniqueToken,
+        relationType: 'related_to',
+        validFrom: '2026-12-09T00:00:00Z',
+      } as const
+      await bakEngine.auxiliary.createRelationEdge(tenant, {
+        ...graph,
+        edgeId: 'based_on_deleted_source',
+        evidenceRef: { source_refs: [{ observation_id: obs.observation.observationId }] },
+      })
+      await bakEngine.auxiliary.createRelationEdge(tenant, {
+        ...graph,
+        edgeId: 'independent_association',
+        targetId: 'public',
+      })
+      await bakEngine.auxiliary.createRelationEdge(tenant, {
+        ...graph,
+        edgeId: 'based_on_deleted_fact',
+        evidenceRef: { label: 'based on a fact', fact_id: 'directly_deleted_fact' },
+      })
+      await bakEngine.projections.recordPositionOutcome(tenant, {
+        indexName: 'bm25',
+        scopeId: 'project:bak',
+        position: 1,
+        outcome: 'applied',
+      })
+
+      const readHistoryGrants = (database: PgMemoryEngine) => database.conn.queryUnbound<{
+        name: string
+        app_select: boolean
+        app_insert: boolean
+        app_update: boolean
+        app_delete: boolean
+        readonly_select: boolean
+        readonly_insert: boolean
+      }>(`
+        SELECT name,
+               has_table_privilege('memory_app', name, 'SELECT') AS app_select,
+               has_table_privilege('memory_app', name, 'INSERT') AS app_insert,
+               has_table_privilege('memory_app', name, 'UPDATE') AS app_update,
+               has_table_privilege('memory_app', name, 'DELETE') AS app_delete,
+               has_table_privilege('memory_readonly', name, 'SELECT') AS readonly_select,
+               has_table_privilege('memory_readonly', name, 'INSERT') AS readonly_insert
+        FROM unnest(ARRAY['memory.schema_migrations', 'memory.context_pack_receipts', 'memory.retain_action_receipts']) AS tbl(name)
+        ORDER BY name
+      `)
+      const freshGrants = await readHistoryGrants(bakEngine)
+      expect(freshGrants.rows).toEqual([
+        {
+          name: 'memory.context_pack_receipts', app_select: true, app_insert: true, app_update: false, app_delete: false,
+          readonly_select: true, readonly_insert: false,
+        },
+        {
+          name: 'memory.retain_action_receipts', app_select: true, app_insert: true, app_update: false, app_delete: true,
+          readonly_select: true, readonly_insert: false,
+        },
+        {
+          name: 'memory.schema_migrations', app_select: true, app_insert: false, app_update: false, app_delete: false,
+          readonly_select: true, readonly_insert: false,
+        },
+      ])
+
       // 2. Take REAL pg_dump backup BEFORE deletion!
-      await execFileAsync(join(INFRA_DIR, 'backup.sh'), [tmpDir], { timeout: 60_000 })
+      await execFileAsync(join(INFRA_DIR, 'backup.sh'), [tmpDir], { timeout: 60_000, env: backupEnv })
       const files = await execFileAsync('ls', [tmpDir])
       const dumpFileName = files.stdout
         .split('\n')
@@ -1597,7 +1605,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       expect(dumpFileName).toBeDefined()
 
       // 3. Delete the observation AFTER the backup was taken, and export durable post-deletion tombstones!
-      await engine.deletion.executeDeletion(tenant, {
+      await bakEngine.deletion.executeDeletion(tenant, {
         authorizedRequestId: `req_bak_del_${tenant.tenantId}`,
         targets: [
           {
@@ -1608,7 +1616,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
           { scopeId: 'project:bak', targetType: 'fact', targetId: 'directly_deleted_fact' },
         ],
       })
-      const postDeletionTombstones = await engine.deletion.exportTombstones(tenant)
+      const postDeletionTombstones = await bakEngine.deletion.exportTombstones(tenant)
       expect(postDeletionTombstones.length).toBeGreaterThanOrEqual(1)
       const postTombFile = join(tmpDir, 'post_deletion_tombstones.jsonl')
       await writeFile(
@@ -1633,7 +1641,7 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       await execFileAsync(
         join(INFRA_DIR, 'restore_with_tombstones.sh'),
         [join(tmpDir, dumpFileName ?? ''), postTombFile, restoredDb],
-        { timeout: 60_000 },
+        { timeout: 60_000, env: backupEnv },
       )
 
       // 5. Connect to restored DB as memory_app and PROVE the deleted memory did NOT resurrect!
@@ -1676,16 +1684,9 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
       }
     } finally {
       await rm(tmpDir, { recursive: true, force: true })
-      // Clean up temporary restored test database inside running PostgreSQL container.
-      const pgPort = process.env['MEMORY_PG_PORT'] ?? '5439'
-      const detectedContainer = process.env['MEMORY_PG_CONTAINER']
-        ?? (await execFileAsync('docker', ['ps', '--filter', `publish=${pgPort}`, '--format', '{{.Names}}'])
-          .then(res => res.stdout.split('\n').map(s => s.trim()).find(s => s.length > 0))
-          .catch(() => undefined))
-        ?? 'orsus-memory-pg'
       await execFileAsync('docker', [
         'exec',
-        detectedContainer,
+        isolated.container,
         'psql',
         '-U',
         'postgres',
@@ -1693,7 +1694,8 @@ describe('Real PostgreSQL Deterministic Concurrency-Barrier & Deletion Invariant
         'postgres',
         '-c',
         `DROP DATABASE IF EXISTS ${restoredDb} WITH (FORCE);`,
-      ]).catch(() => {})
+      ]).catch(() => undefined)
+      await isolated.cleanup()
     }
   }, 60_000)
 })

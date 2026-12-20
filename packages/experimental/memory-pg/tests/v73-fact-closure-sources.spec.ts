@@ -11,7 +11,7 @@ import { createPgMemoryEngine } from '../src/engine.ts'
 import { computeContentSha256, computeDedupKey, sha256Hex } from '../src/hashing.ts'
 import { MEMORY_PG_MIGRATIONS } from '../src/migrations/index.ts'
 import type { FactEvidenceLink, IngestObservationInput, SourceOffsetRef, TenantContext } from '../src/types.ts'
-import { createMigratedTestEngine, createTestTenant, getTestPgConfig, getTestPgContainer } from './helpers/pg-test-env.ts'
+import { createIsolatedTestDatabase, createMigratedTestEngine, createTestTenant, getTestPgConfig, getTestPgContainer } from './helpers/pg-test-env.ts'
 
 const exec = promisify(execFile)
 const infra = fileURLToPath(new URL('../../../../memory-system/infra/', import.meta.url))
@@ -95,8 +95,9 @@ function indexConditions(node: ExplainPlanNode, name: string): readonly string[]
 
 it.each([['update', 'closure-source'], ['invalidate', 'closure-parent'], ['update', 'closure-origin']] as const)(
   'retires only the witnessed revision on deletion and replay after %s via %s', async (kind, revokedId) => {
-    const db = await createMigratedTestEngine()
-    onTestFinished(() => db.close())
+    const isolated = await createIsolatedTestDatabase('v73')
+    const db = isolated.engine
+    onTestFinished(() => isolated.cleanup())
     const ctx = createTestTenant('witness', [scope])
     const prepare = async (engine: typeof db, legacy = false) => {
       await engine.scopes.ensureScope(ctx, { scopeId: scope, namespaceKind: 'project' })
@@ -235,7 +236,7 @@ it.each([['update', 'closure-source'], ['invalidate', 'closure-parent'], ['updat
       })
       const env = { ...process.env, MEMORY_PG_CONTAINER: container, POSTGRES_USER: 'postgres' }
       await exec('bash', [join(infra, 'backup.sh'), snapshot], { env: { ...env, POSTGRES_DB: oldDatabase } })
-      await exec('bash', [join(infra, 'backup.sh'), latest], { env })
+      await exec('bash', [join(infra, 'backup.sh'), latest], { env: { ...env, POSTGRES_DB: isolated.database } })
       const archive = (await readdir(snapshot)).find(name => name.endsWith('.dump'))
       const tombstones = (await readdir(latest)).find(name => name.endsWith('.jsonl'))
       if (archive === undefined || tombstones === undefined) throw new Error('Closure backup did not export the archive and ledger')
