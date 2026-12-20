@@ -57,8 +57,8 @@
   width: min(264px, calc(100vw - 24px));
   padding: 12px;
   border: 0;
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-specific-menu, var(--dsw-bg-elevated));
+  border-radius: var(--dsw-radius-12);
+  background: var(--dsw-bg-float, var(--dsw-specific-menu, var(--dsw-bg-elevated)));
   backdrop-filter: var(--dsw-menu-backdrop-filter);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   box-shadow: var(--dsw-elevation-prominent);

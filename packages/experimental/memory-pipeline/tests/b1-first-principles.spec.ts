@@ -101,6 +101,9 @@ function makeMockModels(onSynth?: (user: string) => Record<string, unknown>): Me
         latency_ms: 1,
       }
     },
+    async checkHealth() {
+      return { ready: true, degraded: false, detail: 'mock' }
+    },
   }
 }
 
@@ -210,7 +213,6 @@ describe('Slice B1 First-Principles Regressions', () => {
       {
         tenant_id: tenantId,
         namespace: ns,
-        access: 'write',
       },
       {
         uuid: obsId,
@@ -502,7 +504,6 @@ describe('Slice B1 First-Principles Regressions', () => {
         }],
         model_run_ids: [],
         rejected_rows: 0,
-        is_not_configured: false,
       }],
       initial_checkpoint: null,
       expected_scope_epoch: st.deletion_epoch,

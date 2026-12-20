@@ -59,6 +59,7 @@
   padding: 0;
   border: 0;
   border-radius: var(--dsw-radius-full);
+  corner-shape: round;
   background: transparent;
   color: var(--dsw-text-2);
   cursor: pointer;

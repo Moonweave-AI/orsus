@@ -5,6 +5,8 @@
  * grip drag + 3-position transform snap, 30 Hz waveform, reduced motion, and orb mode.
  */
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createScreenBarTranslator } from '../src/client/locales.ts'
@@ -613,5 +615,17 @@ describe('ReviewCard payload-mutation invalidation and review dock hold', () => 
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /Allow/ }).disabled).toBe(false)
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true })
     expect(onApprove).toHaveBeenCalledWith('appr-100')
+  })
+
+  it('keeps Skydive bar pill geometry, sheet caps, font weights, and narrow media rules in ScreenBar.module.css', () => {
+    const css = readFileSync(join(process.cwd(), 'packages/client/ui-screen-bar/src/client/ScreenBar.module.css'), 'utf8')
+    expect(css).toContain('min-height: 42px;')
+    expect(css).toContain('border-radius: 22px;')
+    expect(css).toContain('max-width: 440px;')
+    expect(css).toContain('max-height: 367px;')
+    expect(css).toContain('border-radius: var(--dsw-radius-16);')
+    expect(css).toContain('@media (max-width: 480px)')
+    expect(css).toContain('container-type: inline-size;')
+    expect(css).not.toMatch(/font-weight:\s*(?:600|700|800|bold)\b/u)
   })
 })
