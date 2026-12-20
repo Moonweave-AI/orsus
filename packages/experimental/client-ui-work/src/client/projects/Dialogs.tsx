@@ -270,7 +270,7 @@ export function CancelTaskDialog({ tasks, onClose, onDone }: { tasks: Task[]; on
  * @returns the dialog.
  */
 export function MergeTasksDialog({ ids, tasks, onClose, onDone }:
-{ ids: [string, string]; tasks: Task[]; onClose: () => void; onDone: () => void }) {
+{ ids: [string, string]; tasks: readonly Task[]; onClose: () => void; onDone: () => void }) {
   const t = useT(); const d = useDo()
   const [into, setInto] = useState(ids[0])
   const from = ids[0] === into ? ids[1] : ids[0]

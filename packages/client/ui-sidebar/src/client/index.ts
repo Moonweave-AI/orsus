@@ -322,6 +322,7 @@ export function apply(ctx: ClientContext): void {
       'sidebar.toggle.badge': { kind: 'single', scope: 'root' },
       'sidebar.panellist': { kind: 'list', scope: 'root' },
       'sidebar.panel.badge': { kind: 'list', scope: 'root' },
+      'sidebar.panel.view': { kind: 'list', scope: 'root' },
       'sidebar.navigation': { kind: 'list', scope: 'root' },
       'sidebar.workspaces': { kind: 'single', scope: 'root' },
       'sidebar.recent': { kind: 'single', scope: 'root' },
