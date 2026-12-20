@@ -1162,17 +1162,38 @@ async function rollbackWorkspaceSkill(
     }
     return
   }
+  const skillMd = join(snapshot.skillDir, 'SKILL.md')
   const stagingRoot = join(home, '.skills-trash-staging')
-  if (!await verifyRollbackStagingRoot(home, stagingRoot)) {
-    throw new Error(`Skill rollback staging root "${stagingRoot}" is not a real directory contained within "${home}"; preserving existing files.`)
-  }
   const holdDir = join(stagingRoot, `.rollback-hold-${randomUUID()}`)
-  await rename(snapshot.skillDir, holdDir)
+  try {
+    if (!await verifyRollbackStagingRoot(home, stagingRoot)) {
+      throw new Error(
+        `Skill rollback staging root "${stagingRoot}" is not a real directory contained within "${home}"; preserving existing files.`,
+      )
+    }
+    await rename(snapshot.skillDir, holdDir)
+  } catch (stagingErr: unknown) {
+    // Staging failure must never skip fail-closed cleanup; delete only SKILL.md so unrelated references/* survive.
+    const rmNote = await failClosedRemoveRejectedManifest(home, skillId, skillMd, snapshot.priorSkillText)
+    let overrideNote = ''
+    try {
+      await restoreSkillOverrideFailClosed(home, skillId, snapshot, skillMd)
+    } catch (overrideErr: unknown) {
+      overrideNote = ` (override restore failed: ${describeErr(overrideErr)})`
+    }
+    const deactivateNote = (await runDeactivateFailClosed(rollbacks, actor.spaceId, skillId)) ?? ''
+    emitSkillReload(skillMd)
+    emitSkillReload(snapshot.disabledPath)
+    const msg = describeErr(stagingErr)
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not stage rollback for skill "${skillId}" (${msg})${rmNote}${overrideNote}${deactivateNote}; skill state is unresolved.`,
+      zh: `无法暂存技能“${skillId}”的回滚（${msg}）${rmNote}${overrideNote}${deactivateNote}；技能状态尚未确认。`,
+    }, stagingErr)
+  }
   let deleteError: Error | undefined
   let overrideError: unknown
   let restoreError: unknown
   let restoreNote = ''
-  const skillMd = join(snapshot.skillDir, 'SKILL.md')
   try {
     const undo = await workspace.act('deleteSkill', { id: skillId }, actor, { force: true })
     if (!undo.ok) deleteError = new Error(outcomeReason(undo.reason))

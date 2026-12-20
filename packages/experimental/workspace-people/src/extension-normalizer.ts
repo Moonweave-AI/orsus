@@ -2090,6 +2090,7 @@ async function installNormalizedSkills(
   },
   orsusHome: string,
   rollbackSteps: RollbackStep[],
+  hostState?: RollbackRegistryHostState,
 ): Promise<{ readonly receipts: InstalledSkillReceipt[]; readonly patches: EntityPatch[] }> {
   const { ctx, domain } = env
   const receipts: InstalledSkillReceipt[] = []
@@ -2176,32 +2177,51 @@ async function installNormalizedSkills(
             }
           }
           const failClosed = (overrideErr !== undefined && item.priorDisabled) || fileRestoreErr !== undefined
-          // Always revert DB row, transient metadata, registrar state, and catalogs so rejected skills cannot stay live.
-          if (priorRow !== undefined) {
-            const restoredRow = failClosed ? { ...priorRow, on: false } : priorRow
-            await domain.transaction((tx) => {
-              scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, restoredRow)
-            })
-            await bump(domain, actor.spaceId, SKILL_KIND, plan.slug)
+          // Always complete runtime cleanup (clearMeta/unregister/reload/refresh) even when DB row restore or bump fails.
+          let storageError: unknown
+          try {
+            if (priorRow !== undefined) {
+              const restoredRow = failClosed ? { ...priorRow, on: false } : priorRow
+              await domain.transaction((tx) => {
+                scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, restoredRow)
+              })
+              await bump(domain, actor.spaceId, SKILL_KIND, plan.slug)
+            } else {
+              await domain.transaction((tx) => {
+                scopedTxTable(tx.table('skill'), actor.spaceId).delete(plan.slug)
+              })
+            }
+          } catch (dbErr: unknown) {
+            storageError = dbErr
+          } finally {
             // Replace transient metadata hints completely so rejected source/digest/version fields never survive rollback.
             skillRegistrar.clearMeta(actor.spaceId, plan.slug)
-            if (failClosed) {
+            if (failClosed || priorRow === undefined || storageError !== undefined || hostState?.disposed === true) {
               skillRegistrar.unregister(actor.spaceId, plan.slug)
             } else {
               if (priorMeta !== undefined) skillRegistrar.setMeta(actor.spaceId, plan.slug, priorMeta)
               skillRegistrar.sync(actor.spaceId, plan.slug)
             }
-          } else {
-            await domain.transaction((tx) => {
-              scopedTxTable(tx.table('skill'), actor.spaceId).delete(plan.slug)
-            })
-            skillRegistrar.clearMeta(actor.spaceId, plan.slug)
-            skillRegistrar.unregister(actor.spaceId, plan.slug)
+            emitter.emit('skill-filesystem/reload', skillPath)
+            emitter.emit('skill-filesystem/reload', disabledOverridesPath(orsusHome))
+            if (hostState?.disposed !== true) {
+              try {
+                await skillCatalog.refresh()
+              } catch (refreshErr: unknown) {
+                storageError ??= refreshErr
+              }
+            }
           }
-          emitter.emit('skill-filesystem/reload', skillPath)
-          emitter.emit('skill-filesystem/reload', disabledOverridesPath(orsusHome))
-          await skillCatalog.refresh()
+          if (unresolvedError !== undefined && storageError !== undefined) {
+            throw new Error(
+              `${unresolvedError.message}; storage rollback failed: ${formatUnknownError(storageError)}`,
+              { cause: unresolvedError },
+            )
+          }
           if (unresolvedError !== undefined) throw unresolvedError
+          if (storageError !== undefined) {
+            throw storageError instanceof Error ? storageError : new Error(formatUnknownError(storageError))
+          }
         },
       })
     }
@@ -2410,7 +2430,7 @@ async function installUniversalExtensionWithState(
 
     if (preflightSkillItems.length > 0) {
       const sk = await installNormalizedSkills(
-        env, actor, skillRegistrar, skillCatalog, preflightSkillItems, input, orsusHome, rollbackSteps,
+        env, actor, skillRegistrar, skillCatalog, preflightSkillItems, input, orsusHome, rollbackSteps, hostState,
       )
       installedSkills = sk.receipts
       patches.push(...sk.patches)
@@ -2490,7 +2510,15 @@ export function registerExtensionNormalizer(
       const fn = rollbackRegistry.get(token)
       if (fn === undefined) return undefined
       rollbackRegistry.delete(token)
-      return await fn()
+      // Track accepted rollbacks in activeInstalls so teardown drains them before closing storage.
+      const runPromise = fn()
+      const tracked = runPromise.then(() => undefined, () => undefined)
+      hostState.activeInstalls.add(tracked)
+      try {
+        return await runPromise
+      } finally {
+        hostState.activeInstalls.delete(tracked)
+      }
     },
     discard(token: string | undefined): void {
       if (!isDisposed() && token !== undefined) rollbackRegistry.delete(token)
