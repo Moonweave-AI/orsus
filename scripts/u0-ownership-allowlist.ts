@@ -54,57 +54,9 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-approval/src/client/ApprovalPanel.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-card-max-width, --dsh-composer-side-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/ChatView.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-agent-indent, --dsh-chat-content-width, --dsh-chat-flow-gap) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/TurnNavigator.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-height, --dsh-composer-side-clearance, --dsh-conversation-viewport-height) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/TurnProcessNodeView.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-agent-indent) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/queue/QueueDock.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-card-max-width, --dsh-composer-dock-inset, --dsh-composer-side-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css',
     deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-chat-content-width, --dsh-chat-default-width, --dsh-chat-user-width) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/skeleton/HeroShell.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-side-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/skeleton/InputBar.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-card-max-width, --dsh-composer-hint, --dsh-composer-model-icon-display) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/skeleton/TodoPanel.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-card-max-width, --dsh-composer-side-clearance) pending Z01 retirement',
+    reason: 'retains --dsh-scrollbar-width (b5 scrollbar.css + scrollbar-styles.client.spec.ts:335) and --dsh-frame-{leading,trailing}-clearance (b3 AppFrame.module.css); retire together with b3/b5',
   },
   {
     rule: 'U0-G04',
@@ -123,12 +75,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-layout/src/client/AppFrame.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-frame-leading-clearance, --dsh-frame-navigation-inset, --dsh-frame-top-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-model-selection/src/client/ModelSelect.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-model-icon-display, --dsh-composer-model-text-display) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -171,12 +117,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-space/src/client/SpaceTaskPeek.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-frame-top-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-space/src/client/SpaceTeamContext.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsh-composer-card-max-width, --dsh-composer-dock-inset, --dsh-composer-side-clearance) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -231,18 +171,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-trajectory/src/client/views.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-trajectory-toolbar-height) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-chat-content-width, --dsh-composer-side-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-user-questions/src/client/QuestionComposer.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-answer-field-padding, --dsh-chat-content-width, --dsh-composer-side-clearance) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',

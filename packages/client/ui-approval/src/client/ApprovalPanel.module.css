@@ -4,12 +4,12 @@
   align-items: center;
   width: 100%;
   box-sizing: border-box;
-  padding: 0 var(--dsh-composer-side-clearance) 8px;
+  padding: 0 var(--dsw-composer-side-clearance) 8px;
 }
 
 .inlineWrap {
   width: 100%;
-  max-width: var(--dsh-composer-card-max-width);
+  max-width: var(--dsw-composer-card-max-width);
   margin: 0 auto;
   box-sizing: border-box;
   outline: none;

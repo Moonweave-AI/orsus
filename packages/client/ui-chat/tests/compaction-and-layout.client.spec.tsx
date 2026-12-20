@@ -61,11 +61,11 @@ describe('P1-31: Canonical OrsusMark on compaction rows', () => {
 })
 
 describe('P1-30 & P1-35: Centered scroll-to-latest and compact message display styles', () => {
-  it('centers .toBottomSlot and tracks --dsh-composer-height smoothly', () => {
+  it('centers .toBottomSlot and tracks --dsw-composer-height smoothly', () => {
     const css = readChatCss('ChatView.module.css')
     expect(css).toContain('justify-content: center;')
     expect(css).toContain('padding-right: 0;')
-    expect(css).toContain('bottom: calc(var(--dsh-composer-height, 152px) + 12px);')
+    expect(css).toContain('bottom: calc(var(--dsw-composer-height, 152px) + 12px);')
     expect(css).toContain('transition: bottom')
   })
 

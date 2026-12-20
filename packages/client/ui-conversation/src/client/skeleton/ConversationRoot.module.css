@@ -141,7 +141,7 @@
   height: 3px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--dsx-text-4, var(--dsw-text-3));
+  background: var(--dsw-text-3);
   flex: none;
 }
 
@@ -386,7 +386,7 @@ button.sessionState {
 /* The glow: a short 2px bar following the captured pointer's Y, centered in the strip
    (29px from the content column), not a full-height rule — a 16px solid core
    centered on the pointer
-   (published during drag as --dsh-width-handle-pointer-y), fading to
+   (published during drag as --dsw-width-handle-pointer-y), fading to
    transparent over 28px each side (72px total). A solid CORE, not a single
    solid stop: a lone peak washes out over the fade. The resting scrollbar
    tint keeps this secondary affordance quiet in both themes. Before the first
@@ -400,10 +400,10 @@ button.sessionState {
   border-radius: 2px;
   background: linear-gradient(
     to bottom,
-    transparent calc(var(--dsh-width-handle-pointer-y, 50%) - 36px),
-    var(--dsw-alias-scrollbar-bg-l1) calc(var(--dsh-width-handle-pointer-y, 50%) - 8px),
-    var(--dsw-alias-scrollbar-bg-l1) calc(var(--dsh-width-handle-pointer-y, 50%) + 8px),
-    transparent calc(var(--dsh-width-handle-pointer-y, 50%) + 36px)
+    transparent calc(var(--dsw-width-handle-pointer-y, 50%) - 36px),
+    var(--dsw-alias-scrollbar-bg-l1) calc(var(--dsw-width-handle-pointer-y, 50%) - 8px),
+    var(--dsw-alias-scrollbar-bg-l1) calc(var(--dsw-width-handle-pointer-y, 50%) + 8px),
+    transparent calc(var(--dsw-width-handle-pointer-y, 50%) + 36px)
   );
   opacity: 0;
   pointer-events: none;
@@ -440,11 +440,11 @@ button.sessionState {
 .composerStack {
   /* Horizontal geometry (card width, clearance, dock inset) rides the shared
      .root variables above so takeover siblings match the stack. */
-  --dsh-composer-stack-gap: 6px;
+  --dsw-composer-stack-gap: 6px;
 
   display: flex;
   flex-direction: column;
-  gap: var(--dsh-composer-stack-gap);
+  gap: var(--dsw-composer-stack-gap);
 }
 
 /* Common seat for the composer chain (fallback + elected overlay siblings). */
@@ -459,7 +459,7 @@ button.sessionState {
      the seat because it is the chain's only shared ancestor — fallback and
      elected overlay are siblings — and custom properties inherit down to
      whichever entry is mounted. */
-  --dsh-composer-text-max-height: 336px;
+  --dsw-composer-text-max-height: 336px;
 }
 
 /* Keep the composer visible below inline approval cards instead of hiding the fallback. */
@@ -495,20 +495,20 @@ button.sessionState {
 
   /* Main width controls publish the default and any saved width within the available column. */
   --dsw-chat-content-width: var(
-    --dsh-chat-user-width,
-    var(--dsh-chat-default-width, 688px)
+    --dsw-chat-user-width,
+    var(--dsw-chat-default-width, 688px)
   );
-  --dsh-composer-card-max-width: calc(var(--dsw-chat-content-width) + 32px);
-  --dsh-composer-side-clearance: 16px;
-  --dsh-composer-dock-inset: 8px;
+  --dsw-composer-card-max-width: calc(var(--dsw-chat-content-width) + 32px);
+  --dsw-composer-side-clearance: 16px;
+  --dsw-composer-dock-inset: 8px;
 }
 
 .embeddedBody {
   overflow: hidden;
   --dsw-chat-content-width: min(calc(100% - 32px), 920px);
-  --dsh-composer-card-max-width: min(calc(100% - 16px), 952px);
-  --dsh-composer-side-clearance: 8px;
-  --dsh-composer-dock-inset: 8px;
+  --dsw-composer-card-max-width: min(calc(100% - 16px), 952px);
+  --dsw-composer-side-clearance: 8px;
+  --dsw-composer-dock-inset: 8px;
 }
 
 .scrollBody {
@@ -603,8 +603,8 @@ button.sessionState {
   gap: 20px;
   margin-inline: auto;
   padding-block: 24px;
-  width: min(100%, calc(640px + 2 * var(--dsh-composer-side-clearance)));
-  --dsh-composer-card-max-width: 640px;
+  width: min(100%, calc(640px + 2 * var(--dsw-composer-side-clearance)));
+  --dsw-composer-card-max-width: 640px;
 }
 
 .heroWorkspaceRow {
@@ -615,7 +615,7 @@ button.sessionState {
   flex-wrap: wrap;
   min-width: 0;
   margin-bottom: 4px;
-  padding-inline: var(--dsh-composer-side-clearance);
+  padding-inline: var(--dsw-composer-side-clearance);
 }
 
 .heroOptions {
@@ -668,17 +668,17 @@ button.sessionState {
 
 /* Compact message display density (Settings > Appearance > Message display). */
 :global(body[data-message-display='compact']) .composerStack {
-  --dsh-composer-stack-gap: 4px;
+  --dsw-composer-stack-gap: 4px;
 }
 
 /* Live Full-Width appearance preference (Settings > Appearance > Full width). */
 :global(body[data-layout-full-width='true']) .body {
-  --dsh-chat-default-width: 100%;
+  --dsw-chat-default-width: 100%;
   --dsw-chat-content-width: 100%;
-  --dsh-composer-card-max-width: 100%;
+  --dsw-composer-card-max-width: 100%;
 }
 
 :global(body[data-layout-full-width='true']) .embeddedBody {
   --dsw-chat-content-width: calc(100% - 32px);
-  --dsh-composer-card-max-width: calc(100% - 16px);
+  --dsw-composer-card-max-width: calc(100% - 16px);
 }

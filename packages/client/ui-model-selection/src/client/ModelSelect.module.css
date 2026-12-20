@@ -64,7 +64,7 @@
 
 /* The Models glyph replaces the text when the composer row cannot fit it. */
 .triggerIcon {
-  display: var(--dsh-composer-model-icon-display, none);
+  display: var(--dsw-composer-model-icon-display, none);
   flex: 0 0 auto;
 }
 
@@ -72,7 +72,7 @@
    Outside a composer, the trigger retains its text. */
 .triggerLabel,
 .triggerEffort {
-  display: var(--dsh-composer-model-text-display, block);
+  display: var(--dsw-composer-model-text-display, block);
 }
 
 .chevron {
