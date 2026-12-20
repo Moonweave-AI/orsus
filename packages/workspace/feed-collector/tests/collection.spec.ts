@@ -11,7 +11,7 @@ describe('collected feeds', () => {
   it('filters source, flow, and normalized terms against complete retained text', () => {
     const collection = new FeedCollection(4096)
     const a = collection.retain(rss, 'F5', undefined, { status: 'ok', fetchedAt,
-      items: [{ id: 'same', title: 'Weekly notes', content: { text: 'Ｃａｎｔｉｌｕｎｅ 真實消息', format: 'text' } }],
+      items: [{ id: 'same', title: 'Weekly notes', content: { text: 'Ｏｒｓｕｓ 真實消息', format: 'text' } }],
     })
     const b = collection.retain(atom, 'F2', undefined, { status: 'ok', fetchedAt,
       items: [{ id: 'same', title: 'Orsus', summary: 'Preview only' }],
@@ -24,7 +24,7 @@ describe('collected feeds', () => {
     expect(collection.search({ mode: 'collected', query: 'orsus', source: atom, flow: 'F5' }))
       .toEqual({ status: 'ok', mode: 'collected', items: [], truncated: false })
     expect(collection.readItem(ref)).toMatchObject({
-      status: 'ok', content: { kind: 'full', text: 'Ｃａｎｔｉｌｕｎｅ 真實消息', format: 'text' },
+      status: 'ok', content: { kind: 'full', text: 'Ｏｒｓｕｓ 真實消息', format: 'text' },
     })
     expect(collection.readItem(b.items[0]!.ref!)).toMatchObject({
       status: 'ok', content: { kind: 'summary', text: 'Preview only' },

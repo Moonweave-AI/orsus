@@ -196,7 +196,7 @@ export const publicRoutes: readonly FeedRoute[] = [
   { sourceName: 'Discourse站点集群', flow: 'F5', url: 'https://meta.discourse.org/posts.rss' },
   { sourceName: '博客CMS公开API', flow: 'F2', url: 'https://wordpress.org/news/feed/' },
   { sourceName: '博客CMS公开API', flow: 'F5', url: wordpressPosts + '?per_page=20', parse: parseWordPressPosts },
-  { sourceName: '官方产品Changelog', flow: 'F5', url: 'https://github.blog/changelog/feed/' },
+  { sourceName: '官方产品Changelog', flow: 'F5', url: 'https://blog.github.com/changelog/feed/' },
 ]
 
 /** Resource-selected endpoints for this group. */
