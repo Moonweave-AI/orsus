@@ -24,7 +24,7 @@ import type { LocaleSnapshot } from '@moonweaveai/orsus-client-locale/client'
 import type {
   PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, SnapshotSelectorHook,
 } from '@moonweaveai/orsus-client-ui-slots'
-import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
+import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, MOBILE_NAVIGATION_MAX, RAIL_MIN, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
 import { HostConnectionBanner, type HostConnectionBannerProps } from './HostConnectionBanner.tsx'
 import { HierarchyBar, type HierarchyBarProps } from './HierarchyBar.tsx'
@@ -58,16 +58,34 @@ function CenterColumn(props: { children?: ReactNode }) {
   return <main id="main" className={css.centerCol}>{props.children}</main>
 }
 
+/** Panels that render their own header row; the shell hides its breadcrumb bar and floats trailing controls. */
+const OWN_HEADER_PANELS: ReadonlySet<string> = new Set([
+  'home',
+  'comms-inbox',
+  'comms-messages',
+  'swarm',
+  'org-chart',
+])
+
 /**
- * The top-bar actions seat: present for every main panel except the Conversation, which has its own header.
- * Subscribes to the panel id here so the frame itself does not re-render per panel.
+ * The top-bar actions seat: present for panels without their own header; panels in {@link OWN_HEADER_PANELS}
+ * suppress the redundant breadcrumb row and float trailing actions inside the panel's top-right edge.
  */
 function TopBar({ usePanelInfo, renderSlot, children }:
 Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'shell.topbar' | 'shell.topbar.root'>
 & { children: (actions: ReactNode, root: ReactNode, hideEmpty: boolean) => ReactNode }) {
-  const isConversation = usePanelInfo(info => info.activePanelId === null)
+  const activePanelId = usePanelInfo(info => info.activePanelId)
+  const isConversation = activePanelId === null
+  const ownHeader = activePanelId !== null && OWN_HEADER_PANELS.has(activePanelId)
   const entries = useMemo(() => renderSlot('shell.topbar', {}), [renderSlot])
   const root = useMemo(() => renderSlot('shell.topbar.root', {}), [renderSlot])
+  if (ownHeader) {
+    return (
+      <div className={css.barControls} data-shell-bar-controls>
+        {entries}
+      </div>
+    )
+  }
   return children(
     isConversation ? undefined : <div className={css.trailActions} data-shell-trail-actions>{entries}</div>,
     root,
@@ -271,15 +289,17 @@ export function AppFrame({
   }, [actions])
 
   const narrow = viewport < SIDEBAR_AUTO_COLLAPSE
-  const sidebarCollapsed = narrow ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0
+  // Desktop reopen controls occupy the frame's shell.leading seat (macOS) or
+  // the Windows caption row; neither platform keeps an icon rail. On Web,
+  // 860-1023px stays in a 56px icon rail with the inset panel preserved.
+  const darwin = document.documentElement.dataset.platform === 'darwin'
+  const windowsTitlebar = document.documentElement.hasAttribute('data-windows-titlebar')
+  const drawer = darwin || windowsTitlebar ? narrow : viewport < RAIL_MIN
+  const rail = !drawer && narrow
+  const sidebarCollapsed = drawer || rail ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0
   const sidebarPreference = sidebarCollapsed
     ? 0
     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
-  // Desktop reopen controls occupy the frame's shell.leading seat (macOS) or
-  // the Windows caption row; neither platform keeps an icon rail.
-  const darwin = document.documentElement.dataset.platform === 'darwin'
-  const windowsTitlebar = document.documentElement.hasAttribute('data-windows-titlebar')
-  const drawer = narrow
   const drawerOpen = drawer && !sidebarCollapsed
   const mobile = drawer && viewport <= MOBILE_NAVIGATION_MAX
   const collapsedWidth = darwin || windowsTitlebar || drawer ? 0 : SIDEBAR_COLLAPSED
@@ -412,6 +432,7 @@ export function AppFrame({
           `${cols.sidebar}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       }}
       data-sidebar-collapsed={sidebarCollapsed || undefined}
+      data-rail={rail || undefined}
       data-drawer={drawer || undefined}
       data-drawer-open={drawerOpen || undefined}
       data-mobile={mobile || undefined}

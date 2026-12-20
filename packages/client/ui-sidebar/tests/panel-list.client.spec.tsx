@@ -148,7 +148,7 @@ describe('sidebar global panels', () => {
     expect(view.getByText('Conversation content')).toBeTruthy()
 
     const { alpha, beta } = await mountPanels(runtime, locale)
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     expect(within(navigation).getAllByRole('button')).toHaveLength(2)
     fireEvent.click(within(navigation).getByRole('button', { name: 'Alpha panel' }))
     expect(view.getByRole('heading', { name: 'Alpha content' })).toBeTruthy()
@@ -173,7 +173,7 @@ describe('sidebar global panels', () => {
   it.each([false, true])('renders ordered rows, icon sizes, and tooltip labels with collapsed=%s', async (collapsed) => {
     const { runtime, locale, view } = await bench(collapsed)
     await mountPanels(runtime, locale)
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     const rows = within(navigation).getAllByRole('button')
     expect(rows.map(row => row.getAttribute('aria-label'))).toEqual(['Beta panel', 'Alpha panel'])
     for (const [id, label] of [[BETA, 'Beta panel'], [ALPHA, 'Alpha panel']] as const) {
@@ -198,14 +198,14 @@ describe('sidebar global panels', () => {
   it('keeps registration order when panel rows have equal order', async () => {
     const { runtime, locale, view } = await bench()
     await mountPanels(runtime, locale, 20)
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     expect(within(navigation).getAllByRole('button').map(row => row.textContent)).toEqual(['Alpha panel', 'Beta panel'])
   })
 
   it('selects registered main content and keeps a repeated selection active', async () => {
     const { runtime, locale, layout, view } = await bench()
     await mountPanels(runtime, locale)
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     const alpha = within(navigation).getByRole('button', { name: 'Alpha panel' })
     const beta = within(navigation).getByRole('button', { name: 'Beta panel' })
     fireEvent.click(alpha)
@@ -236,7 +236,7 @@ describe('sidebar global panels', () => {
   it('refreshes locale labels without re-registering icons or changing plain labels', async () => {
     const { runtime, locale, view } = await bench()
     await mountPanels(runtime, locale)
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     const entries = runtime.slots.entries('sidebar.panellist')
     act(() => { locale.setLocale('zh') })
     await waitFor(() => {
@@ -250,7 +250,7 @@ describe('sidebar global panels', () => {
     const { runtime, view } = await bench()
     await mountPanel(runtime, { id: ALPHA, heading: 'Alpha content', label: 'Alpha panel', order: 20 })
     await mountPanel(runtime, { id: BETA, heading: 'Beta content' })
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     expect(within(navigation).getAllByRole('button').map(row => row.textContent)).toEqual([BETA, 'Alpha panel'])
     fireEvent.click(within(navigation).getByRole('button', { name: BETA }))
     expect(view.getByRole('heading', { name: 'Beta content' })).toBeTruthy()
@@ -259,7 +259,7 @@ describe('sidebar global panels', () => {
   it.each([false, true])('keeps main selection while DOM focus moves between controls with collapsed=%s', async (collapsed) => {
     const { runtime, locale, layout, view } = await bench(collapsed)
     await mountPanels(runtime, locale)
-    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    const navigation = await view.findByRole('navigation', { name: 'Shortcuts' })
     const alpha = within(navigation).getByRole('button', { name: 'Alpha panel' })
     const beta = within(navigation).getByRole('button', { name: 'Beta panel' })
     act(() => { alpha.focus() })

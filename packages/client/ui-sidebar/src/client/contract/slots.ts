@@ -198,6 +198,7 @@ export type SidebarRootInjected = {
   hooks: {
     panels: ObservableSnapshot<readonly SidebarPanelMetadata[]>
     shortcuts: ObservableSnapshot<readonly ShortcutCatalogEntry[]>
+    navIds: ObservableSnapshot<readonly string[]>
   }
 }
 

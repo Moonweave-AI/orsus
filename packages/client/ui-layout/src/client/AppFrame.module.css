@@ -4,7 +4,7 @@
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   overflow: hidden;
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-specific-sidebar-fill);
 }
 
 .frame[data-rightbar-collapsed]:not([data-drawer]),
@@ -87,7 +87,7 @@
 /* Inset panel on the chrome-colored frame: the sidebar column sits on the
    chrome, the content is a rounded surface with a hairline ring. */
 .centerCol {
-  --dsw-trail-row-size: 44px;
+  --dsw-trail-row-size: var(--dsw-topbar-h, 54px);
   --ovp-top: var(--dsw-trail-row-size);
   position: relative;
   min-width: 0;
@@ -102,11 +102,33 @@
 
 .centerMain {
   --ovp-top: 0px;
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* Unified trailing global controls pinned at the inset panel edge on ownHeader pages. */
+.barControls {
+  position: absolute;
+  z-index: 27;
+  inset-block-start: 0;
+  inset-inline-end: 14px;
+  height: var(--dsw-topbar-h, 54px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.barControls > * {
+  pointer-events: auto;
+}
+
+.barControls:empty {
+  display: none;
 }
 
 .responsiveNavigation { grid-column: 1 / -1; }
@@ -561,7 +583,7 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-specific-sidebar-fill);
 }
 
 .overlayLayer {

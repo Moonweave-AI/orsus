@@ -58,7 +58,8 @@ function mountShell({ collapsed = false, width = 300, shortcuts = [], responsive
       {...(current.responsiveNavigation === undefined ? {} : { responsiveNavigation: current.responsiveNavigation })}
       {...(onNavigate === undefined ? {} : { onNavigate })}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector(shortcuts)}
+      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+      useNavIds={selector => selector([])} useShortcuts={selector => selector(shortcuts)}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={startSession} toggleSidebar={toggleSidebar} t={t}
@@ -198,7 +199,8 @@ describe('SidebarRoot shell', () => {
     const { container } = render(<SidebarRoot
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector([])}
+      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -219,7 +221,8 @@ describe('SidebarRoot shell', () => {
     render(<SidebarRoot
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector([])}
+      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -235,7 +238,8 @@ describe('SidebarRoot shell', () => {
     render(<SidebarRoot
       collapsed={false} width={300}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector([])}
+      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -287,7 +291,8 @@ describe('SidebarRoot shell', () => {
     render(<SidebarRoot
       collapsed width={56}
       useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useShortcuts={selector => selector([])}
+      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])}
+      useNavIds={selector => selector([])} useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
@@ -377,4 +382,66 @@ it('uses the same effective sidebar binding for hover/focus hints and ARIA', () 
   expect(toggle.getAttribute('aria-keyshortcuts')).toBe('Meta+B')
   fireEvent.focus(toggle)
   expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['⌘', 'B'])
+})
+
+describe('Design Lab v7 sidebar structure', () => {
+  it('places New session before sidebar.command, splits nav 4+More with stay-open level 2 and Escape, and switches Sessions/Pages/Files', () => {
+    const selectPanel = vi.fn()
+    const panels = [
+      { id: 'home', order: 5, label: 'Home' },
+      { id: 'comms-inbox', order: 10, label: 'Inbox' },
+      { id: 'comms-messages', order: 15, label: 'Messages' },
+      { id: 'work-projects', order: 20, label: 'Projects' },
+      { id: 'org-chart', order: 30, label: 'Org' },
+      { id: 'customize', order: 44, label: 'Customize' },
+    ] as SidebarRootComponentProps['usePanels'] extends (s: (v: infer V) => unknown) => unknown ? V : never
+    const renderedSlots: string[] = []
+    render(<SidebarRoot
+      collapsed={false} width={284}
+      useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
+      usePanelInfo={usePanelInfo} selectPanel={selectPanel}
+      usePanels={selector => selector(panels)}
+      useNavIds={selector => selector(['favorites', 'docs-spaces', 'spaces', 'space-files'])}
+      useShortcuts={selector => selector([])}
+      useResource={useResource} useWorkspaces={neverHook}
+      {...allowAllAccess}
+      startSession={vi.fn()} toggleSidebar={vi.fn()} t={t}
+      renderSlot={((key: string, _owner: unknown, options?: { only?: string }) => {
+        renderedSlots.push(options?.only === undefined ? key : `${key}:${options.only}`)
+        if (key === 'sidebar.command') return <button type="button">Cmd</button>
+        if (key === 'sidebar.workspaces') return <div data-testid="workspaces-pane" />
+        if (key === 'sidebar.navigation') return <div data-testid={`nav-${options?.only ?? 'all'}`} />
+        return null
+      }) as SidebarRootComponentProps['renderSlot']}
+    />)
+
+    const actionsRow = document.querySelector('[data-sidebar-actions]')!
+    expect(actionsRow.firstElementChild?.getAttribute('aria-label')).toBe('New session')
+    expect(actionsRow.lastElementChild?.textContent).toBe('Cmd')
+
+    const nav = screen.getByRole('navigation', { name: 'Shortcuts' })
+    expect(within(nav).getAllByRole('button').map(btn => btn.getAttribute('aria-label')))
+      .toEqual(['Home', 'Inbox', 'Messages', 'Projects', 'More'])
+
+    const switcher = screen.getByRole('group', { name: 'Sidebar content' })
+    expect(screen.getByTestId('workspaces-pane')).toBeTruthy()
+    fireEvent.click(within(switcher).getByRole('button', { name: 'Pages' }))
+    expect(screen.getByTestId('nav-docs-spaces')).toBeTruthy()
+    expect(screen.queryByTestId('nav-spaces')).toBeNull()
+    fireEvent.click(within(switcher).getByRole('button', { name: 'Files' }))
+    expect(screen.getByTestId('nav-space-files')).toBeTruthy()
+
+    const more = within(nav).getByRole('button', { name: 'More' })
+    fireEvent.click(more)
+    expect(document.querySelector('[data-sidebar-view="more"]')).not.toBeNull()
+    expect(screen.getByTestId('nav-favorites')).toBeTruthy()
+    const org = screen.getByRole('button', { name: 'Org' })
+    fireEvent.click(org)
+    expect(selectPanel).toHaveBeenCalledWith('org-chart')
+    expect(document.querySelector('[data-sidebar-view="more"]')).not.toBeNull()
+
+    fireEvent.keyDown(org, { key: 'Escape' })
+    expect(document.querySelector('[data-sidebar-view="more"]')).toBeNull()
+    expect(renderedSlots).toContain('sidebar.navigation:favorites')
+  })
 })

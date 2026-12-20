@@ -154,6 +154,15 @@ export function apply(ctx: ClientContext): void {
   const workspaceNavigation = ctx.get('uiWorkspace') as unknown as WorkspaceNavigation
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-sidebar: dictionaries')
   const panels = createSnapshotStore<readonly SidebarPanelMetadata[]>([])
+  const navIds = createSnapshotStore<readonly string[]>([])
+  const syncNavIds = (): void => {
+    const ids = ctx.slots.entriesOfSlot('sidebar.navigation')
+      .map(({ options }) => options.id)
+      .filter((id): id is string => typeof id === 'string')
+    const previous = navIds.getSnapshot()
+    if (previous.length === ids.length && previous.every((id, index) => id === ids[index])) return
+    navIds.set(ids)
+  }
   const syncPanels = (): void => {
     const badgeIds = new Set(ctx.slots.entriesOfSlot('sidebar.panel.badge').map(({ options }) => options.id))
     const registered = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
@@ -174,6 +183,7 @@ export function apply(ctx: ClientContext): void {
     panels.set(next)
   }
   ctx.effect(() => ctx.slots.subscribe('sidebar.panellist', syncPanels), 'ui-sidebar: panel entries')
+  ctx.effect(() => ctx.slots.subscribe('sidebar.navigation', syncNavIds), 'ui-sidebar: navigation section entries')
   ctx.effect(() => ctx.slots.subscribe('sidebar.panel.badge', syncPanels), 'ui-sidebar: panel attention counts')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sidebar: panel labels')
 
@@ -198,7 +208,7 @@ export function apply(ctx: ClientContext): void {
       icons = render
       return () => { if (icons === render) icons = undefined }
     },
-    hooks: { panels, shortcuts: ctx.shortcuts.catalog },
+    hooks: { panels, shortcuts: ctx.shortcuts.catalog, navIds },
   })
   const remote = ctx.get('remote')
   const memberPlaces: PlacesPort | undefined = remote === undefined ? undefined : {
@@ -328,4 +338,5 @@ export function apply(ctx: ClientContext): void {
     inject: injectProps,
   }, HeaderLeadingControls))
   syncPanels()
+  syncNavIds()
 }

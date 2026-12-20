@@ -44,11 +44,8 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     </div>
     <div
       class="quickRow"
+      data-sidebar-actions="true"
     >
-      <div
-        data-slot="sidebar.command"
-        style="display: contents;"
-      />
       <button
         aria-label="New session"
         class="iconButton newSession"
@@ -69,6 +66,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           xmlns="http://www.w3.org/2000/svg"
         />
       </button>
+      <div
+        data-slot="sidebar.command"
+        style="display: contents;"
+      />
     </div>
     <div
       class="body"
@@ -233,11 +234,8 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     </div>
     <div
       class="quickRow"
+      data-sidebar-actions="true"
     >
-      <div
-        data-slot="sidebar.command"
-        style="display: contents;"
-      />
       <button
         aria-label="New session"
         class="iconButton newSession"
@@ -263,6 +261,10 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           New session
         </span>
       </button>
+      <div
+        data-slot="sidebar.command"
+        style="display: contents;"
+      />
     </div>
     <div
       class="body"
@@ -378,11 +380,8 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
     </div>
     <div
       class="quickRow"
+      data-sidebar-actions="true"
     >
-      <div
-        data-slot="sidebar.command"
-        style="display: contents;"
-      />
       <button
         aria-label="New session"
         class="iconButton newSession"
@@ -403,6 +402,10 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           xmlns="http://www.w3.org/2000/svg"
         />
       </button>
+      <div
+        data-slot="sidebar.command"
+        style="display: contents;"
+      />
     </div>
     <div
       class="body"
@@ -567,11 +570,8 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
     </div>
     <div
       class="quickRow"
+      data-sidebar-actions="true"
     >
-      <div
-        data-slot="sidebar.command"
-        style="display: contents;"
-      />
       <button
         aria-label="New session"
         class="iconButton newSession"
@@ -597,6 +597,10 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, quick 
           New session
         </span>
       </button>
+      <div
+        data-slot="sidebar.command"
+        style="display: contents;"
+      />
     </div>
     <div
       class="body"
@@ -761,11 +765,8 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
     </div>
     <div
       class="quickRow"
+      data-sidebar-actions="true"
     >
-      <div
-        data-slot="sidebar.command"
-        style="display: contents;"
-      />
       <button
         aria-label="新建会话"
         class="iconButton newSession"
@@ -791,6 +792,10 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           新建会话
         </span>
       </button>
+      <div
+        data-slot="sidebar.command"
+        style="display: contents;"
+      />
     </div>
     <div
       class="body"

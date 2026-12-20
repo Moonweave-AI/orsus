@@ -38,7 +38,7 @@ export function SidebarScreenButton({ wide, openScreen, useSidebarScreen, t }: S
   const ariaLabel = view.active ? t('screen.useMyScreen.activeAria') : t('screen.useMyScreen.aria')
 
   return (
-    <Tooltip label={label} side={wide ? 'top' : 'right'}>
+    <Tooltip label={label} shortcutKeys={['⌃', '⌥', '␣']} side={wide ? 'top' : 'right'}>
       <button
         type="button"
         className={css.railButton}
