@@ -246,6 +246,8 @@ export const docDbSchema = z.object({
   views: z.array(dbViewSchema),
   schema: z.array(dbPropertySchema),
   rows: z.array(dbRowSchema),
+  /** Child page ids explicitly unlinked with `rowPageId: null`; excluded from automatic orphan adoption. */
+  unlinkedPageIds: z.array(z.string().min(1)).optional(),
   rev: z.number().int().positive(),
 })
 

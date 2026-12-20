@@ -17,7 +17,8 @@ import {
 import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import {
-  appendLinkedDbRow, assertUniqueRowIds, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
+  appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, docSpaceLockKey, initializeDocDb,
+  linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
 } from './db.ts'
 import { DOC_STATUSES, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
@@ -616,7 +617,10 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
   const sk = workspace.schemaKit
   const { dbViewField, dbPropertyField, dbInitialRowField } = buildDbSchemaFields(sk)
   const docIdField = sk.entityRef(DOC_KIND, { aliases: ['docId', 'pageId'], description: 'Document id or orsus://doc/<id> URI.' })
-  const docLockKey = (input: { readonly id: string }, actor: WorkspaceActor): readonly string[] => [`doc:${actor.spaceId}:${input.id}`]
+  const docLockKey = (input: { readonly id: string }, actor: WorkspaceActor): readonly string[] => [
+    docSpaceLockKey(actor.spaceId),
+    `doc:${actor.spaceId}:${input.id}`,
+  ]
 
   const idFields = { id: docIdField }
   const idInput = sk.object(idFields, { description: 'Identify a document by id.' })
@@ -738,15 +742,25 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       area: 'knowledge',
       kind: DOC_KIND,
       summary: 'Create a doc page, folder, or structured database (with optional initial text or DB rows/schema/views).',
+      lockKeys: (_input, actor) => [docSpaceLockKey(actor.spaceId)],
       input: createInput,
       plan(input, actor) {
         if (input.parent != null) ownDoc(ports, input.parent, actor)
         // Normalize legacy `folder` requests to editable `page` documents (Everything-is-a-Page).
         const kind: 'page' | 'db' = input.kind === 'db' ? 'db' : 'page'
+        const requestId = input.requestId ?? randomUUID()
         if (kind === 'db' && input.rows !== undefined) {
           assertUniqueRowIds([], input.rows.flatMap(row => row.id === undefined ? [] : [{ id: row.id }]))
+          const seenPages = new Set<string>()
+          for (const row of input.rows) {
+            if (row.rowPageId === undefined) continue
+            if (seenPages.has(row.rowPageId)) {
+              throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-in-use', params: { pageId: row.rowPageId } })
+            }
+            seenPages.add(row.rowPageId)
+            assertRowPageAssignable(ports, actor.spaceId, requestId, { id: row.id ?? '', rowPageId: row.rowPageId })
+          }
         }
-        const requestId = input.requestId ?? randomUUID()
         const initialText = input.text ?? ''
         return {
           target: { kind: DOC_KIND, id: EntityId(requestId), label: input.title },
@@ -786,10 +800,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             if (input.parent !== null && input.parent !== undefined) {
               const parentPage = ports.space.getPage(input.parent)
               if (parentPage !== undefined && parentPage.spaceId === actor.spaceId && parentPage.organizationRole === 'database') {
-                const linkedPatch = await workspace.withEntityLock(
-                  `doc_db:${actor.spaceId}:${parentPage.id}`,
-                  () => appendLinkedDbRow(ports, parentPage, created.page, actor),
-                )
+                const linkedPatch = await appendLinkedDbRow(ports, parentPage, created.page, actor)
                 patches.push(linkedPatch)
               }
             }
@@ -880,10 +891,19 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(root),
           text: { key: 'doc.deleted', params: { title: root.title } },
           async apply() {
+            const liveRoot = ports.space.getPage(root.id)
+            if (liveRoot === undefined || liveRoot.spaceId !== actor.spaceId || liveRoot.lifecycle !== 'active') {
+              throw new WorkspaceActionInvalid({ key: 'doc.already-trashed' })
+            }
             const ids = [root.id, ...subtreeOf(ports, actor.spaceId, root.id, 'active').map(page => page.id)]
             for (const id of ids) await guard(() => ports.space.trashPage(id))
             await ports.domain.transaction((tx) => {
-              for (const id of ids) tx.table('doc_trash').put(id, { pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id })
+              for (const id of ids) {
+                const existingTrash = ports.domain.table('doc_trash').get(id)
+                tx.table('doc_trash').put(id, existingTrash?.detachedRow !== undefined
+                  ? { ...existingTrash, pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id }
+                  : { pageId: id, spaceId: actor.spaceId, with: root.id, by: actor.id })
+              }
             })
             const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' })
             return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
@@ -916,8 +936,14 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         const assertNoDetachedIdCollision = (detachedRows: ReadonlyMap<string, NonNullable<DocTrashRow['detachedRow']>>) => {
           for (const [id, detached] of detachedRows) {
             const storedDb = ports.domain.table('doc_db').get(detached.dbPageId)
-            if (storedDb?.rows.some(row => row.id === detached.row.id && row.rowPageId !== id)) {
+            if (storedDb?.rows.some(row => row.id === detached.row.id)) {
               throw new WorkspaceActionInvalid({ key: 'doc.db-row-exists', params: { rowId: detached.row.id } })
+            }
+            for (const [, otherDb] of ports.domain.table('doc_db').entries()) {
+              if (otherDb.spaceId !== actor.spaceId) continue
+              if (otherDb.rows.some(row => row.rowPageId === id)) {
+                throw new WorkspaceActionInvalid({ key: 'doc.db-row-page-in-use', params: { pageId: id } })
+              }
             }
           }
         }
@@ -927,17 +953,26 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           target: target(root),
           text: { key: 'doc.restored', params: { title: root.title } },
           async apply() {
-            const { detachedRows: plannedDetached } = collectRestoreScope()
-            const dbLockKeys = [...new Set([...plannedDetached.values()].map(entry => `doc_db:${actor.spaceId}:${entry.dbPageId}`))].sort()
-            const execute = async () => {
-              const { ids, detachedRows } = collectRestoreScope()
-              assertNoDetachedIdCollision(detachedRows)
-              for (const id of ids) await guard(() => ports.space.untrashPage(id))
-              const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' }, detachedRows)
-              await ports.domain.transaction((tx) => { for (const id of ids) tx.table('doc_trash').delete(id) })
+            const { ids, detachedRows } = collectRestoreScope()
+            assertNoDetachedIdCollision(detachedRows)
+            const untrashedDone: string[] = []
+            try {
+              for (const id of ids) {
+                await guard(() => ports.space.untrashPage(id))
+                untrashedDone.push(id)
+              }
+              const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' }, detachedRows, ids)
               return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
+            } catch (error) {
+              for (const id of [...untrashedDone].reverse()) {
+                try {
+                  await ports.space.trashPage(id)
+                } catch {
+                  // Best-effort rollback re-trashes pages restored before the failing atomic commit.
+                }
+              }
+              throw error
             }
-            return dbLockKeys.length === 0 ? execute() : workspace.withEntityLock(dbLockKeys, execute)
           },
           inverse: () => ({ action: 'deleteDoc', input: { id: root.id } }),
         }

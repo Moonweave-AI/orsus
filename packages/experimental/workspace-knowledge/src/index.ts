@@ -12,7 +12,7 @@ import type {} from '@moonweaveai/orsus-space'
 import type {} from '@moonweaveai/orsus-storage-domain'
 import { WorkspaceId } from '@moonweaveai/orsus-workspace'
 import { COMMENT_KIND, commentRev, registerComments } from './comments.ts'
-import { reconcileSpaceDatabasesFromLedger, registerDb } from './db.ts'
+import { docSpaceLockKey, reconcileSpaceDatabasesFromLedger, registerDb } from './db.ts'
 import { DOC_KIND, docRev, isDoc, isResidentPersonaPage, registerDocs } from './docs.ts'
 import { mountFiles } from './files.ts'
 import type { KnowledgeLimits, KnowledgePorts, KnowledgeResidentPort } from './ports.ts'
@@ -126,9 +126,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const prev = dbSyncChains.get(spaceId) ?? Promise.resolve()
       const next = prev.then(() => Promise.resolve()).then(async () => {
         if (disposed) return
-        const dbPatches = await reconcileSpaceDatabasesFromLedger(ports, spaceId, {
-          withDbLock: (dbPageId, fn) => ctx.workspaceDomain.withEntityLock(`doc_db:${spaceId}:${dbPageId}`, fn),
-        })
+        const dbPatches = await ctx.workspaceDomain.withEntityLock(
+          docSpaceLockKey(spaceId),
+          () => reconcileSpaceDatabasesFromLedger(ports, spaceId),
+        )
         if (!isDisposed() && dbPatches.length > 0) ctx.workspaceDomain.announce(spaceId, dbPatches)
       }).catch(() => {
         // Best-effort ledger-to-db projection; explicit db actions remain authoritative.
