@@ -2,7 +2,7 @@
 /** Projects & tasks page over the store: tabs, list, board, timeline, filters, saved views, dialogs, and undo. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { containerProps, project, task, TODAY } from './support.client.ts'
 
@@ -81,7 +81,7 @@ describe('Projects & tasks page', () => {
   it('quick-creates with the C shortcut and Enter', async () => {
     const { props } = mount()
     props.act.mockResolvedValue(applied('CAN-9'))
-    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'c' })
+    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'c' })
     const input = screen.getByLabelText('New task title')
     fireEvent.change(input, { target: { value: 'Quick one' } })
     fireEvent.keyDown(input, { key: 'Enter' })
@@ -95,7 +95,8 @@ describe('Projects & tasks page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Timeline' }))
     expect(screen.getAllByText('Ship release').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'List' }))
-    expect(screen.getByRole('listbox', { name: 'Task list' })).toBeTruthy()
+    expect(screen.getByRole('list', { name: 'Task list' })).toBeTruthy()
+    expect(document.querySelector(modalSelector)).toBeNull()
   })
 
   it('moves a board card between legal columns only', async () => {

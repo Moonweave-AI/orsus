@@ -2,7 +2,7 @@
 /** Deep coverage for ListView and ProjectsPage interactions, keyboard navigation, bulk ops, views, and menus. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, modalSelector } from '@moonweaveai/orsus-client-ui-primitives'
 import { ProjectsContainer } from '../src/client/containers.tsx'
 import { ListView, type GroupBy } from '../src/client/projects/ListView.tsx'
 import { WorkProvider, buildModel, type WorkModel } from '../src/client/projects/model.tsx'
@@ -53,8 +53,9 @@ describe('ListView', () => {
       </WorkProvider>,
     )
     expect(screen.getByText(/hidden by filters/i)).toBeTruthy()
-    // First focus on a fresh listbox sets focus to flat[0] (when focus === null), then test j/Shift+j with focus===null on a second mount
-    const list = screen.getByRole('listbox', { name: 'Task list' })
+    // First focus on a fresh list sets focus to flat[0] (when focus === null), then test j/Shift+j with focus===null on a second mount
+    const list = screen.getByRole('list', { name: 'Task list' })
+    expect(document.querySelector(modalSelector)).toBeNull()
     fireEvent.focus(list)
     fireEvent.keyDown(list, { key: 'Escape' })
     fireEvent.keyDown(list, { key: 'z' })
@@ -71,7 +72,7 @@ describe('ListView', () => {
     expect(setComposing).toHaveBeenCalledWith('todo')
     // Also test Shift+j when focus === null on a fresh key
     view.rerender(<WorkProvider model={model}><ListView key="unfocused" tasks={model.tasks} by="status" ops={ops} peekId={null} sel={new Set()} setSel={setSel} composing={null} setComposing={setComposing} total={3} /></WorkProvider>)
-    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'j', shiftKey: true })
+    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'j', shiftKey: true })
     // Collapse group with throwing localStorage.setItem, then expand it again, then click + on expanded & collapsed
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
     fireEvent.click(screen.getAllByRole('button', { name: /Todo/ })[0] as HTMLElement)
@@ -113,7 +114,7 @@ describe('ListView', () => {
     }
     const emptyProjModel = { ...model, projects: [] }
     view.rerender(<WorkProvider model={emptyProjModel}><ListView key="empty-p" tasks={[]} by="project" ops={ops} peekId={null} sel={new Set()} setSel={setSel} composing={null} setComposing={setComposing} total={0} /></WorkProvider>)
-    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'j' })
+    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'j' })
     // Empty tasks with status grouping (groups[0].key fallback)
     view.rerender(
       <WorkProvider model={model}>
@@ -134,7 +135,7 @@ describe('ListView', () => {
       </WorkProvider>,
     )
     // Escape clears non-empty selection
-    fireEvent.keyDown(screen.getByRole('listbox', { name: 'Task list' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByRole('list', { name: 'Task list' }), { key: 'Escape' })
     expect(setSel).toHaveBeenCalledWith(new Set())
     // Row actions: open in side peek, start run, More menu (copy link, duplicate, delete fallback to ops.remove)
     fireEvent.click(screen.getAllByLabelText('Open in side peek')[0] as HTMLElement)
